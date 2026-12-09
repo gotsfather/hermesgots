@@ -62,7 +62,7 @@ function Cell({
       disabled={disabled}
       onClick={onPick}
       className={cn(
-        "flex aspect-square items-center justify-center rounded-xl outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50",
+        "flex aspect-square items-center justify-center rounded-xl transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50",
         selected ? "bg-muted ring-1 ring-foreground/15" : "hover:bg-muted/60",
       )}
     >
@@ -310,7 +310,9 @@ export function CanvasMarkPicker({
 }) {
   return (
     <Popup open={open} onOpenChange={onOpenChange} anchor={anchor}>
-      <PopupContent dataSlot="canvas-mark-picker" fixedHeight={PICKER}>
+      {/* The wider shape: this menu's rows are eight icon cells across, and `md` leaves each of them
+          under 30px. */}
+      <PopupContent size="lg" dataSlot="canvas-mark-picker" fixedHeight={PICKER}>
         <PopupHeader className="pb-0">
           <h2 className="cn-font-heading w-full truncate text-center text-base font-medium text-foreground">
             Edit Appearance

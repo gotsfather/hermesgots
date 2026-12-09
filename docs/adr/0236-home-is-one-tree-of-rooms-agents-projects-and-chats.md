@@ -35,9 +35,12 @@ bot image and a folder's its project glyph; none of them wears a disc, the mark 
 half as far apart as a list's, and the child rows line up on the bot image rather than indenting under
 it — only a project's sessions step in under their folder. An agent's row names how much work stands
 under it (`X Projects, Y Threads`), and an unread count stands before each agent's and each folder's
-fold; an agent whose fold is open, or whose Main is the item beside the tree, is shaded. A resolved,
-discarded or archived session, and an archived chat or project, are no row of Home: the screens that
-own those marks keep them.
+fold; an agent whose fold is open, or whose Main is the item beside the tree, is shaded. A row's
+press is the row's own box, and the tree keeps 4px of a row's height outside that box rather than
+inside it: every row is drawn 4px shorter than the list row of its kind and each of the tree's lists
+stands that 4px back as a gap, so two rows' shades never meet while a row stands as far from the next
+as it did. A resolved, discarded or archived session, and an archived chat or project, are no row of
+Home: the screens that own those marks keep them.
 
 **What Home is not.** It is not a replacement for Chat, Projects or Code. Those screens keep their
 pills, their sections and their own orders, and the session that a start screen makes still opens on
