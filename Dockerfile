@@ -29,11 +29,13 @@ RUN install -d -m 755 /etc/apt/keyrings \
  && rm -rf /var/lib/apt/lists/*
 
 # `psmisc` is fuser, which `pnpm e2e down` shells out to. Debian 13's python3 is 3.13, the version
-# the plugin's tests run on in CI, and they import cryptography the same way — into the
-# interpreter itself, not a venv: Debian's /etc/profile rewrites PATH for login shells, so a
-# venv's python3 would not be the one `python3 -m unittest` finds. Debian marks the interpreter
-# externally managed, hence --break-system-packages.
-RUN python3 -m pip install --no-cache-dir --break-system-packages cryptography
+# the plugin's tests run on in CI, and they import these the same way — into the interpreter itself,
+# not a venv: Debian's /etc/profile rewrites PATH for login shells, so a venv's python3 would not be
+# the one `python3 -m unittest` finds. Debian marks the interpreter externally managed, hence
+# --break-system-packages. The three are what `.github/workflows/tests.yml` installs for the plugin's
+# tests: cryptography for the plugin itself, aiohttp for the routes, and websockets for the Chromium
+# `plugin/browser.py` drives — this image has the browser, so those cases run here and need it.
+RUN python3 -m pip install --no-cache-dir --break-system-packages cryptography aiohttp websockets
 
 # PlatformIO Core, for the Gots Charm firmware (hermesgots-charm, ESP32-S3 / M5Stack StopWatch).
 # Installed into the system interpreter for the same login-shell reason as above. The ESP32
