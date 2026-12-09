@@ -5,6 +5,7 @@ import { BrowserRouter } from "react-router"
 
 import App from "@/App"
 import { PushLinks } from "@/routes/open-session"
+import { CanvasShortcutLinks } from "@/components/canvas-shortcut-links"
 import { CrashBoundary } from "@/components/crash-screen"
 import { Toaster } from "@/components/ui/sonner"
 import { recoverInterruptedMessages } from "@/lib/chat"
@@ -60,6 +61,7 @@ createRoot(document.getElementById("root")!).render(
         <BrowserRouter>
           <App />
           <PushLinks />
+          <CanvasShortcutLinks />
         </BrowserRouter>
       </CrashBoundary>
       <Toaster

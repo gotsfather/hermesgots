@@ -10,7 +10,7 @@
 import type { LucideIcon } from "lucide-react"
 import { useEffect, useSyncExternalStore } from "react"
 
-import { markWords } from "@/lib/canvas-marks"
+import { markName, markWords } from "@/lib/canvas-marks"
 import { createSignal } from "@/lib/store"
 
 /** One mark a canvas can wear: the icon, and its name in words for the grid and the search. */
@@ -22,19 +22,6 @@ export interface MarkIcon {
 /** The icons by the name the record stores, which is what a canvas's mark names. */
 export type MarkIcons = ReadonlyMap<string, MarkIcon>
 
-/**
- * `AlarmClockMinus` as `alarm-clock-minus`: lucide names an icon as a component, and a record keeps
- * the same name as the words it reads as. Nothing here is a lucide alias, so one name is one icon.
- */
-function nameOf(component: string): string {
-  return component
-    .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
-    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1-$2")
-    .replace(/([a-zA-Z])([0-9])/g, "$1-$2")
-    .replace(/([0-9])([a-zA-Z])/g, "$1-$2")
-    .toLowerCase()
-}
-
 let set: MarkIcons | undefined
 let loading: Promise<MarkIcons> | undefined
 const landed = createSignal()
@@ -43,7 +30,7 @@ async function load(): Promise<MarkIcons> {
   const { icons } = await import("lucide-react")
   const marks = new Map<string, MarkIcon>()
   for (const [component, Icon] of Object.entries(icons as unknown as Record<string, LucideIcon>)) {
-    const name = nameOf(component)
+    const name = markName(component)
     // Two components spelling one name would make a stored mark ambiguous, and the first is the
     // only one a name can mean: the set is keyed once.
     if (!marks.has(name)) marks.set(name, { Icon, words: markWords(name) })
