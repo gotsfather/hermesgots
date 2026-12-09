@@ -141,6 +141,21 @@ test("a thread opened again starts from the device's copy, running and waiting o
   again.leave()
 })
 
+test("a thread opened again does not replay the copy a closed page was typing over", async () => {
+  const database = deviceDatabase()
+  const first = opened(database, "s-replay")
+  await first.store.apply({ type: "transcript", rows: [user(1, "go"), reply(2, "Half")] })
+  await first.store.apply({ type: "attach", run: "run_1" })
+  assert.ok(first.store.get().live?.replay, "a run joined from its start replays over the copy")
+  first.leave()
+  await sleep(FLUSH_INTERVAL_MS * 2)
+
+  const again = opened(database, "s-replay")
+  await again.store.apply({ type: "answered" })
+  assert.equal(again.store.get().live?.replay, undefined, "the replay belonged to the closed page")
+  again.leave()
+})
+
 test("an answer given here is on the device, so a thread reopened mid-call still reads it", async () => {
   const database = deviceDatabase()
   const first = opened(database, "s-answer")

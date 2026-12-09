@@ -90,9 +90,11 @@ const doingOf = ({
  * gap — it keeps its words, and reads as a stretch this device did not watch all of (ADR 0038).
  */
 function resumedTurn(live: LiveTurn): LiveTurn {
-  if (!live.turn.thoughtAt) return live
+  // A replay copy belongs to the page that attached it: one held from before a reload is not typed again.
+  const { replay: _replay, ...kept } = live
+  if (!live.turn.thoughtAt) return kept
   const { thoughtAt: _cut, ...turn } = live.turn
-  return { ...live, turn }
+  return { ...kept, turn }
 }
 
 /** The position the first of a session's rows is held at; older rows added above count down from it. */
