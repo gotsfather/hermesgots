@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { botMainPath } from "@/lib/bot-tabs"
 import { stateLine } from "@/lib/bot-chrome"
+import type { PresenceAnswer } from "@/lib/presence"
 import { closeCanvas, useCanvasOpened } from "@/lib/canvas-open"
 import { updateCanvas, usePinnedCanvases, type Canvas } from "@/lib/canvases"
 import { chatOwner } from "@/lib/chat-owner"
@@ -86,6 +87,13 @@ const railClass = ({ isActive }: { isActive: boolean }) =>
 type PinRow = SidebarPinRow<Canvas>
 
 /**
+ * How a row is drawn: its icon alone on the rail, its whole row in the open sidebar, or its whole
+ * row in the rail's peek — which is a picture of the rail's own row, so it claims none of the row's
+ * identity (`data-sidebar-row`, the current page) a second time.
+ */
+type RowForm = "icon" | "row" | "peek"
+
+/**
  * A sidebar destination: top-level, so it opens as the only entry and back leaves the app.
  */
 function RootLink({
@@ -114,18 +122,17 @@ function RowAge({ at, now }: { at: number; now: number }) {
 }
 
 /**
- * One row of the sidebar's list, drawn from the table (`lib/sidebar-layout.ts`) — a feature's screen,
- * or the canvas the reader pinned. A pin's own body is `CanvasRow`, since a pin is marked by the tab
- * that opened it and not by its address, and the table's row is all either kind has in common.
+ * One feature row of the sidebar's list, drawn from the table (`lib/sidebar-layout.ts`). A pin's own
+ * body is `CanvasRow`, since a pin is marked by the tab that opened it and not by its address.
  */
 function SidebarRow({
   row,
-  collapsed,
+  form,
   onNavigate,
   news,
 }: {
-  row: SidebarLayoutRow<Canvas>
-  collapsed: boolean
+  row: Exclude<SidebarLayoutRow<Canvas>, PinRow>
+  form: RowForm
   onNavigate?: () => void
   /**
    * What this row reports, worn on its mark. Chat, Code, Research and Meetings carry news; Routines
@@ -133,18 +140,18 @@ function SidebarRow({
    */
   news?: SidebarNews
 }) {
-  if (row.kind === "pin")
-    return <CanvasRow row={row} collapsed={collapsed} onNavigate={onNavigate} />
+  const collapsed = form === "icon"
   return (
     <RootLink
       to={row.address}
       end={row.end}
       onClick={onNavigate}
+      aria-current={form === "peek" ? false : undefined}
       // On the rail the label is the row's whole name, so a row's news rides it (`newsName`).
       aria-label={
         collapsed ? (wearsDot(news) ? newsName(row.label, spokenNews(news)) : row.label) : undefined
       }
-      data-sidebar-row={row.id}
+      data-sidebar-row={form === "peek" ? undefined : row.id}
       className={collapsed ? railClass : rowClass}
     >
       <SidebarRowBody row={row} collapsed={collapsed} news={news} />
@@ -158,15 +165,19 @@ function SidebarRow({
  */
 function CanvasRow({
   row,
-  collapsed,
+  form,
+  opened,
   onNavigate,
 }: {
   row: PinRow
-  collapsed: boolean
+  form: RowForm
+  /** This tab opened the canvas (`useCanvasOpened`), read once for both of the pin's forms. */
+  opened: boolean
   onNavigate?: () => void
 }) {
   const { root } = useNav()
-  const opened = useCanvasOpened(row.pin.id)
+  const collapsed = form === "icon"
+  const peek = form === "peek"
   return (
     <Link
       to={row.address}
@@ -178,9 +189,9 @@ function CanvasRow({
         if (plainPress(event)) closeCanvas()
       })}
       aria-label={collapsed ? row.label : undefined}
-      aria-current={opened ? "page" : undefined}
-      data-canvas-pinned=""
-      data-sidebar-row={row.id}
+      aria-current={opened && !peek ? "page" : undefined}
+      data-canvas-pinned={peek ? undefined : ""}
+      data-sidebar-row={peek ? undefined : row.id}
       className={(collapsed ? railClass : rowClass)({ isActive: opened })}
     >
       <SidebarRowBody row={row} collapsed={collapsed} />
@@ -188,47 +199,61 @@ function CanvasRow({
   )
 }
 
-/**
- * A row as the sidebar draws it, and on the icon rail the same row as the open sidebar draws it in a
- * peek beside its icon (`RailPeek`), so a collapsed sidebar still says what each icon is and where it
- * stands without being opened.
- */
-function Peeked({ collapsed, row }: { collapsed: boolean; row: (rail: boolean) => ReactNode }) {
-  if (!collapsed) return row(false)
-  return <RailPeek peek={row(false)}>{row(true)}</RailPeek>
+/** A row in the form the sidebar draws it, peeked on the rail so its icon still says what it is. */
+function Peeked({ collapsed, row }: { collapsed: boolean; row: (form: RowForm) => ReactNode }) {
+  if (!collapsed) return row("row")
+  return <RailPeek peek={() => row("peek")}>{row("icon")}</RailPeek>
 }
 
-/** A bot's row: its picture, its name and age, and the line saying its state. */
+/** A pinned canvas, its tab's open mark read once for the rail's icon and its peek alike. */
+function CanvasPin({
+  row,
+  collapsed,
+  onNavigate,
+}: {
+  row: PinRow
+  collapsed: boolean
+  onNavigate?: () => void
+}) {
+  const opened = useCanvasOpened(row.pin.id)
+  return (
+    <Peeked
+      collapsed={collapsed}
+      row={(form) => <CanvasRow row={row} form={form} opened={opened} onNavigate={onNavigate} />}
+    />
+  )
+}
+
 function BotRow({
   summary: { bot, label, latest, unread },
-  collapsed,
-  owned,
+  form,
+  addressIsBotChat,
   now,
   answer,
   onNavigate,
 }: {
   summary: BotSummary
-  collapsed: boolean
-  /** The address is one of the bot's own chats. */
-  owned: boolean
+  form: RowForm
+  addressIsBotChat: boolean
   now: number
-  answer: Parameters<typeof stateLine>[0]["answer"]
+  answer: PresenceAnswer | undefined
   onNavigate?: () => void
 }) {
+  const collapsed = form === "icon"
   const age = latest?.updatedAt
   // A bot's row is the design's row for a title with a line under it, not the menu's 44px one: a
   // 36px picture and two lines leave a 44px row no air, and draw the picture against its top edge
-  // (ADR 0153, amended 2026-11-14). A rail shows no line, so the news the dot carries rides the
-  // row's own name, as the feature rows' does (`newsName`): a label overrides the words in a link.
+  // (ADR 0153, amended 2026-11-14).
   return (
     <RootLink
       to={botMainPath(bot.id)}
       onClick={onNavigate}
+      aria-current={form === "peek" ? false : undefined}
       aria-label={collapsed ? (unread > 0 ? newsName(label) : label) : undefined}
       className={({ isActive }) =>
         collapsed
-          ? railClass({ isActive: isActive || owned })
-          : cn(rowClass({ isActive: isActive || owned }), "min-h-14 py-2")
+          ? railClass({ isActive: isActive || addressIsBotChat })
+          : cn(rowClass({ isActive: isActive || addressIsBotChat }), "min-h-14 py-2")
       }
     >
       <span className="relative flex shrink-0">
@@ -322,11 +347,11 @@ function Bots({ onNavigate, collapsed = false }: { onNavigate?: () => void; coll
           <li key={summary.bot.id}>
             <Peeked
               collapsed={collapsed}
-              row={(rail) => (
+              row={(form) => (
                 <BotRow
                   summary={summary}
-                  collapsed={rail}
-                  owned={owner === summary.bot.id}
+                  form={form}
+                  addressIsBotChat={owner === summary.bot.id}
                   now={now}
                   answer={chatStores[summary.bot.id]}
                   onNavigate={onNavigate}
@@ -340,21 +365,22 @@ function Bots({ onNavigate, collapsed = false }: { onNavigate?: () => void; coll
   )
 }
 
-/** A session waiting on the reader: the reason's mark, its title, and why and where it waits. */
 function WaitingRow({
   session: { sessionId, title, reason, project },
-  collapsed,
+  form,
   onNavigate,
 }: {
   session: WaitingSession
-  collapsed: boolean
+  form: RowForm
   onNavigate?: () => void
 }) {
+  const collapsed = form === "icon"
   const Icon = REASON_ICONS[reason.kind]
   return (
     <RootLink
       to={`/c/${sessionId}`}
       onClick={onNavigate}
+      aria-current={form === "peek" ? false : undefined}
       aria-label={collapsed ? title : undefined}
       className={(state) => (collapsed ? railClass(state) : cn(rowClass(state), "min-h-14 py-2"))}
     >
@@ -415,9 +441,7 @@ function Waiting({
             <li key={session.sessionId}>
               <Peeked
                 collapsed={collapsed}
-                row={(rail) => (
-                  <WaitingRow session={session} collapsed={rail} onNavigate={onNavigate} />
-                )}
+                row={(form) => <WaitingRow session={session} form={form} onNavigate={onNavigate} />}
               />
             </li>
           ))}
@@ -643,20 +667,24 @@ export function ConversationList({
                 onReset={() => saveLayout({ ...DEFAULT_SIDEBAR_LAYOUT })}
               />
             ) : (
-              rows.map((row) => (
-                <Peeked
-                  key={row.id}
-                  collapsed={collapsed}
-                  row={(rail) => (
-                    <SidebarRow
-                      row={row}
-                      collapsed={rail}
-                      onNavigate={onNavigate}
-                      news={news[row.id]}
-                    />
-                  )}
-                />
-              ))
+              rows.map((row) =>
+                row.kind === "pin" ? (
+                  <CanvasPin key={row.id} row={row} collapsed={collapsed} onNavigate={onNavigate} />
+                ) : (
+                  <Peeked
+                    key={row.id}
+                    collapsed={collapsed}
+                    row={(form) => (
+                      <SidebarRow
+                        row={row}
+                        form={form}
+                        onNavigate={onNavigate}
+                        news={news[row.id]}
+                      />
+                    )}
+                  />
+                ),
+              )
             )}
           </nav>
           <Waiting onNavigate={onNavigate} collapsed={collapsed} />

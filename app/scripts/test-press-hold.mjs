@@ -80,8 +80,14 @@ test("the phone's own menu is held back while a press is under way or has fired"
   assert.equal(holdsMenu(run([down(), { type: "elapsed" }]).hold), true)
 })
 
-test("a peek opens at once only right after another closed", () => {
-  assert.equal(opensAtOnce(1_000, 1_200, 350), true)
-  assert.equal(opensAtOnce(1_000, 1_400, 350), false)
-  assert.equal(opensAtOnce(0, 5_000, 350), false, "no peek closed yet")
+test("a peek opens at once while another of its group is open, from the first hop", () => {
+  // The pointer leaves the open peek's item for the next inside the crossing grace, so the first
+  // one has not closed yet: that is running down the rail, not arriving at it.
+  assert.equal(opensAtOnce({ open: 1, lastClosedAt: 0 }, 5_000, 350), true)
+})
+
+test("a peek opens at once right after another closed, and waits once the rail is cold", () => {
+  assert.equal(opensAtOnce({ open: 0, lastClosedAt: 1_000 }, 1_200, 350), true)
+  assert.equal(opensAtOnce({ open: 0, lastClosedAt: 1_000 }, 1_400, 350), false)
+  assert.equal(opensAtOnce({ open: 0, lastClosedAt: 0 }, 5_000, 350), false, "none opened yet")
 })
