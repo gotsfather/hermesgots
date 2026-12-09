@@ -816,7 +816,8 @@ export function DeveloperSettings() {
         {/*
           The app's three list screens — Chat, Projects and Code — taken away together: their rows,
           their addresses, and every way back or out that would land one (`list-screens.ts`, ADR
-          0240). Local, like the layout above it, so one device may draw the smaller app.
+          0240). On by default, so a device draws the smaller app until its developer turns this off,
+          and local, like the layout above it: a phone and a laptop answer it separately.
         */}
         <SwitchRow
           id="hide-list-screens"

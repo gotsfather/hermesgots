@@ -522,8 +522,40 @@ test("the switch takes Chat, Projects and Code out of the sidebar", async () => 
   )
 })
 
-test("the Developer page offers the switch, off until this device turns it on", async () => {
+test("a settings row that never wrote the switch hides the three screens", async () => {
+  // The default is the smaller app, so the field's absence — not a stored true — is what a device
+  // meets first. The suite seeds an explicit off for the cases about the screens; this one takes it
+  // back out.
+  await seed([], { meetings: true, layout: "chats" })
+  const row = await db.settings.get("settings")
+  if (row) {
+    delete row.hideListScreens
+    await db.settings.put(row)
+  }
+  globalThis.fetch = async () => json({})
+  await mount(
+    <MemoryRouter initialEntries={["/"]}>
+      <ConversationList />
+    </MemoryRouter>,
+    async () => {
+      await until(async () => Boolean(find('a[href="/routines"]')), "the sidebar's rows")
+      assert.deepEqual(
+        mainRows().map((row) => row.getAttribute("href")),
+        ["/", "/routines", "/research", "/meetings", "/canvas"],
+        "no Chat, Projects or Code row on a row that never wrote the switch",
+      )
+    },
+  )
+})
+
+test("the Developer page offers the switch, on until this device turns it off", async () => {
   await seed([], { developer: true })
+  // The suite seeds an explicit off; this case reads the default a fresh device meets.
+  const stored = await db.settings.get("settings")
+  if (stored) {
+    delete stored.hideListScreens
+    await db.settings.put(stored)
+  }
   globalThis.fetch = async () => json({})
   await mount(
     <MemoryRouter initialEntries={["/settings/developer"]}>
@@ -538,8 +570,8 @@ test("the Developer page offers the switch, off until this device turns it on", 
       assert.ok(toggle, "the switch is offered")
       assert.equal(
         toggle.getAttribute("aria-checked"),
-        "false",
-        "and it is off on a device that never turned it on",
+        "true",
+        "and it is on by default: the row never wrote it",
       )
     },
   )

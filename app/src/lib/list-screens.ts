@@ -30,14 +30,16 @@ export const CODE_PATH = "/code"
 export const HOME_PATH = "/"
 
 /**
- * Whether this device hides the three list screens. A device that has not answered — settings not
- * read yet, or a fresh install — reads as off, as a layout not yet answered reads as `chats`: the
- * three screens are what the app draws until someone asks for fewer.
+ * Whether this device hides the three list screens. **On by default**: a device whose settings row
+ * never wrote it — a fresh install, one that predates the switch — draws the smaller app, and only an
+ * explicit `false` brings the three lists back. A row not yet read is `undefined` at the hook, which
+ * every gate treats as "wait", so a device that turned the switch off is never hidden even for a
+ * frame.
  */
 export function hidesListScreens(
   settings: { hideListScreens?: boolean } | null | undefined,
 ): boolean {
-  return settings?.hideListScreens === true
+  return settings?.hideListScreens !== false
 }
 
 /**

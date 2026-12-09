@@ -790,7 +790,7 @@ _Avoid_: old UX, legacy layout, classic mode, sides layout, flat chat list
 **List screen**:
 One of the three screens the app draws as a list of what a bot works in: **Chat** (`/chat`),
 **Projects** (`/projects`) and **Code** (`/code`). Developer Settings' **Hide Chat, Projects and Code**
-takes the three away together: their sidebar rows and their addresses go, a visit lands **Home**, and
+(on by default) takes the three away together: their sidebar rows and their addresses go, a visit lands **Home**, and
 every way back or out that would land one lands Home too — while a project's own screen and a
 session's chat stay screens of their own (`list-screens.ts`, ADR 0240).
 _Avoid_: list page, feature screen, hidden screens

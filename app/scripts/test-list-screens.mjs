@@ -26,12 +26,14 @@ test("the three list screens answer at the addresses the app already links to", 
   assert.equal(HOME_PATH, "/", "and Home, where a hidden one lands")
 })
 
-test("the switch is off until a device turns it on", () => {
-  assert.equal(hidesListScreens(undefined), false, "a device whose settings have not been read")
-  assert.equal(hidesListScreens(null), false, "no row at all")
-  assert.equal(hidesListScreens({}), false, "a row that never wrote it")
-  assert.equal(hidesListScreens({ hideListScreens: false }), false, "a device that turned it off")
+test("the switch is on until a device turns it off", () => {
+  // The default is the smaller app: a device that never wrote the field — a fresh install, a row
+  // from before the switch — hides the three lists, and only an explicit false draws them.
+  assert.equal(hidesListScreens(undefined), true, "no settings read at all")
+  assert.equal(hidesListScreens(null), true, "no row at all")
+  assert.equal(hidesListScreens({}), true, "a row that never wrote it")
   assert.equal(hidesListScreens({ hideListScreens: true }), true, "a device that turned it on")
+  assert.equal(hidesListScreens({ hideListScreens: false }), false, "a device that turned it off")
 })
 
 test("a list screen is one of the three addresses, exactly", () => {

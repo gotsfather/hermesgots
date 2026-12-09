@@ -10,8 +10,14 @@ A reader who does not use one or all of them still meets them everywhere: three 
 three addresses, a chat's way back, a session's way out, a project's way out, and the list lane each
 of the three draws beside what it opened.
 
-**The decision: Developer Settings offers one switch, *Hide Chat, Projects and Code*, off on every
-device until that device turns it on, that takes the three list screens away together.**
+**The decision: Developer Settings offers one switch, *Hide Chat, Projects and Code*, on by default,
+that takes the three list screens away together.**
+
+**On by default: the app draws the three lists only where a device has turned the switch off.** A
+fresh install, and a device whose settings row never wrote the field, is the smaller app. Home's tree
+is the way to the same work either way, so a reader who wants a list turns the switch off and gets
+all three back. The switch stays local — a phone that wants the smaller app and a laptop that wants
+the whole one are two devices' answers, as **Bot Chat v1** is.
 
 **Home is where a hidden screen lands, whatever `/` draws.** Under the new UX that is the tree of
 rooms, agents and work (ADR 0236); under **Bot Chat v1** it is the active bot's door, since that
@@ -28,9 +34,8 @@ either. The switch removes three lists, not the work they list.
 **Nothing is deleted, and nothing stops being read.** The three screens' code stays, their live
 queries stay, and the account's sidebar record keeps the three rows' ids and the places the reader
 gave them: the gate decides what is drawn, never what the record says, so turning the switch back on
-returns every row where it was. The switch itself is local to the device and never rides
-`APPEARANCE_FIELDS` — a phone that wants a smaller app and a laptop that wants the whole one are two
-devices' answers, as **Bot Chat v1** is.
+returns every row where it was. It never rides `APPEARANCE_FIELDS` either, so one account's devices
+can differ.
 
 **Every way in, back and out asks the same rule.** `/chat`, `/projects` and `/code` are gated on it;
 `/b/<bot>/sidechats` and `/browser`'s fallback, which landed the Chat list, land `/`; and so do a
@@ -59,5 +64,9 @@ the settings row.
 - **A Settings switch rather than a Developer one.** Rejected: it is a developer's own preference
   about which screens exist, beside **Bot Chat v1** and the lab switches, and not a thing a reader is
   asked about in setup.
+- **Off by default, so a reader opts in to the smaller app.** Rejected by the feature's owner: the
+  smaller app is the app, and the three lists are what a device opts back into. The cost is the one
+  recorded above — a fresh install draws no Chat, Projects or Code until someone opens Developer
+  Settings and turns the switch off.
 - **Deleting the screens' code or stopping their reads.** Rejected as YAGNI in reverse: the switch is
   a gate, and a screen turned back on must draw from what it drew before.

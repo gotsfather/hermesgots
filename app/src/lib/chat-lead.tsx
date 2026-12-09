@@ -74,12 +74,17 @@ export function useChatLead({
   // bot's Side Chat List under `v1`, the app's one Chat list under `chats` (ADR 0182) — and until it
   // has answered, there is no list to name and no control onto one, since a control drawn on a guess
   // would land a reader on a list this device may not draw.
-  const listPath = bot ? landingOf(listPathOf(layout, bot), screensHidden) : undefined
+  const listPath =
+    bot && screensHidden !== undefined ? landingOf(listPathOf(layout, bot), screensHidden) : undefined
   // A row pressed in Home carries Home in the address: its list is the tree, not the Chat list the
   // row's record belongs to, so the way back lands where the press came from.
   const fromHome = Boolean((useLocation().state as { home?: boolean } | null)?.home)
   const homePane = useHomePane()
-  const list = fromHome ? "/" : landingOf(backPathOf(layout, bot, main), screensHidden)
+  const list = fromHome
+    ? "/"
+    : screensHidden === undefined
+      ? undefined
+      : landingOf(backPathOf(layout, bot, main), screensHidden)
   // Which list stands beside this screen is the pane's to say: under Bot Chat v1 the bot's list names
   // its own address, so a chat asks whether its list is the one held rather than whether the lane
   // belongs to the same bot; under the new UX the Chat list's lane is the one, and it holds every

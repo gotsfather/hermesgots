@@ -233,7 +233,7 @@ function SideChatsRoute() {
   // or the tree where that list is hidden (ADR 0240).
   const screensHidden = useListScreensHidden()
   if (!profileId) return <Navigate to="/" replace />
-  if (!layout) return null
+  if (!layout || screensHidden === undefined) return null
   if (layout !== "v1") return <Navigate to={landingOf(CHATS_PATH, screensHidden)} replace />
   return <SideChatsPage />
 }
@@ -271,8 +271,8 @@ function MovedBrowser() {
   const profile = useLiveQuery(() => getActiveProfile(), [])
   // The fallback is the Chat list, which a device may hide: it lands the tree there (ADR 0240).
   const screensHidden = useListScreensHidden()
-  // The answer is still out on the first read, so nothing is drawn until it lands.
-  if (profile === undefined) return null
+  // The answers are still out on the first read, so nothing is drawn until they land.
+  if (profile === undefined || screensHidden === undefined) return null
   return (
     <Navigate
       to={profile ? botProfileTabPath(profile.id, "browser") : landingOf(CHATS_PATH, screensHidden)}

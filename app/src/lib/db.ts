@@ -96,9 +96,10 @@ export interface Settings {
   /**
    * Hides the app's three **list screens** — **Chat**, **Projects** and **Code** — from the sidebar,
    * from their addresses and from every way back or out that would land one: a visit to one lands
-   * Home instead (`list-screens.ts`). Developer, local, off by default, and never in
-   * `APPEARANCE_FIELDS`: a phone that wants a smaller app and a laptop that wants the whole one are
-   * two devices' answers, as the layout switch above them is.
+   * Home instead (`list-screens.ts`). Developer, local, **on by default** — the smaller app is what
+   * a device draws until someone asks for the three lists — and never in `APPEARANCE_FIELDS`: a phone
+   * that wants one and a laptop that wants the other are two devices' answers, as the layout switch
+   * above them is.
    */
   hideListScreens?: boolean
   /**
