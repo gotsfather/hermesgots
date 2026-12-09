@@ -21,19 +21,23 @@
  */
 import assert from "node:assert/strict"
 import test from "node:test"
-import { MemoryRouter } from "react-router"
+import { MemoryRouter, Route, Routes } from "react-router"
 
 import { AppRoutes } from "@/App"
+import { AppShell } from "@/components/app-shell"
 import { SideChatsButton } from "@/components/chat/side-chats-button"
 import { ConversationList } from "@/components/conversation-list"
 import { backPathOf } from "@/lib/chat-layout"
 import { db, type Settings } from "@/lib/db"
+import { LAST_OPEN_KEY, writeLastOpen } from "@/lib/last-open"
 import { acknowledgeRead } from "@/lib/read-state"
+import { ChatPage } from "@/routes/chat"
 import { DeveloperSettings } from "@/routes/settings"
 
 import {
   Nav,
   Path,
+  SwitchTo,
   atWidth,
   botProfile,
   click,
@@ -311,18 +315,52 @@ test("with nothing stored the app lands the Chat list, and draws no bot row", as
   )
 })
 
-test("a chat open writes no memory", async () => {
+test("a chat open remembers where the reader is", async () => {
   await seed([mainRow()])
-  localStorage.removeItem("gots:last-chat")
+  localStorage.removeItem(LAST_OPEN_KEY)
   globalThis.fetch = async () => json({})
+  const before = Date.now()
   await mount(app(`/c/${MAIN}`), async () => {
     await until(async () => Boolean(composerField()) || Boolean(find("header")), "the chat")
-    assert.equal(
-      localStorage.getItem("gots:last-chat"),
-      null,
-      "a chat open remembers nothing as the conversation the app was last left in",
-    )
+    const raw = localStorage.getItem(LAST_OPEN_KEY)
+    assert.ok(raw, "a chat open remembers the conversation the app last drew")
+    const { id, at } = JSON.parse(raw!)
+    assert.equal(id, MAIN, "the chat the reader is in")
+    assert.ok(at >= before && at <= Date.now(), "with the clock it was drawn at")
   })
+})
+
+test("a conversation left after the hour is stamped again as the reader leaves it", async () => {
+  await seed([mainRow()])
+  globalThis.fetch = async () => json({})
+  await mount(
+    <MemoryRouter initialEntries={[`/c/${MAIN}`]}>
+      <Path />
+      <Nav />
+      <SwitchTo to="/" />
+      <Routes>
+        <Route element={<AppShell />}>
+          <Route path="/" element={<p data-home />} />
+          <Route path="c/:id" element={<ChatPage slot="route" />} />
+        </Route>
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await until(async () => Boolean(composerField()) || Boolean(find("header")), "the chat")
+      // The reader stays past the hour: the memory the screen wrote on the way in is old now, so only
+      // the leave can put them back where they were.
+      writeLastOpen(MAIN, undefined, Date.now() - 2 * 60 * 60 * 1000)
+      const before = Date.now()
+      await click(find("[data-switch]"))
+      await until(async () => path() === "/", "the tree")
+      const { id, at } = JSON.parse(localStorage.getItem(LAST_OPEN_KEY)!)
+      assert.equal(id, MAIN, "the conversation the reader left")
+      assert.ok(
+        at >= before,
+        "stamped again as they left it, so Home opens it rather than the bot's Main",
+      )
+    },
+  )
 })
 
 test("a device that kept the flat flag lands on the new UX, and the page offers Bot Chat v1", async () => {

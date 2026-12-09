@@ -10,7 +10,7 @@
 import { useLiveQuery } from "dexie-react-hooks"
 import { MessageCircleIcon } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
-import { useLocation, useNavigate } from "react-router"
+import { Navigate, useLocation, useNavigate } from "react-router"
 
 import { BotChooser } from "@/components/chat/bot-picker"
 import { BotChatRow } from "@/components/chat/bot-chat-row"
@@ -20,10 +20,11 @@ import { ItemGroup } from "@/components/item-list"
 import { EmptyPane } from "@/components/empty-pane"
 import { CHATS_SEARCH_FIELD_ID, ListFoot } from "@/components/list-foot"
 import { SearchField } from "@/components/search-field"
-import { useBotRows } from "@/lib/chat-rows"
+import { botMainPath } from "@/lib/bot-tabs"
+import { useBotMain, useBotRows } from "@/lib/chat-rows"
 import { useSessionRows } from "@/lib/code"
 import { connectionKey, hostTargets } from "@/lib/connection"
-import { listEnabledProfiles } from "@/lib/db"
+import { db, getOpeningBot, listEnabledProfiles } from "@/lib/db"
 import { homeTree, narrowHome } from "@/lib/home-tree"
 import {
   isOpen,
@@ -33,6 +34,7 @@ import {
   writeHomeOpen,
   type HomeOpen,
 } from "@/lib/home-open"
+import { readLastOpen } from "@/lib/last-open"
 import { PAGE_BODY } from "@/lib/layout"
 import { useXLarge } from "@/lib/media"
 import { setBackGuard } from "@/lib/native"
@@ -51,14 +53,57 @@ import { HOME_STATE } from "@/lib/home-open"
 /** Home's own screen: the tree. At the split width it is the item lane beside `HomePane`. */
 export function HomePage() {
   // The tree stands in the lane beside this screen, so the item lane asks for one rather than
-  // drawing the list a second time.
-  return useHomePane() ? (
-    <EmptyPane icon={MessageCircleIcon} slot="home-pane-empty">
-      Pick a chat
-    </EmptyPane>
-  ) : (
-    <HomeList />
-  )
+  // drawing the list a second time — and at a width that holds two panes it opens the conversation
+  // the reader left rather than an empty pane (ADR 0240).
+  return useHomePane() ? <HomeOpening /> : <HomeList />
+}
+
+/** What Home's item lane opens with nothing beside it yet: the conversation, or the bot whose Main. */
+type HomeItem = { chat: string } | { bot: string } | { none: true }
+
+/**
+ * Home's item lane at the split width, with no row pressed: the conversation this device drew last,
+ * while it drew it within the hour — else the **Main** of the bot this device was last on, else the
+ * first bot the picker lists — so a wide screen lands in a conversation rather than in an empty pane.
+ * A bot this device holds no Main for opens its doorway, as its agent's row does. Nothing stands in
+ * the lane where this device holds no bot at all, which onboarding does not leave reachable.
+ */
+function HomeOpening() {
+  const opening = useLiveQuery<HomeItem | undefined>(async () => {
+    const last = readLastOpen()
+    if (last) {
+      const chat = await db.conversations.get(last)
+      const bot = chat ? await db.profiles.get(chat.profileId) : undefined
+      // A canvas's chat and a run's record have screens of their own, and a bot this device turned
+      // off is no row of Home, so none of them is where Home opens.
+      if (chat && bot && !bot.disabled && !chat.canvasId && !chat.routine) return { chat: last }
+    }
+    const bot = await getOpeningBot()
+    return bot ? { bot: bot.id } : { none: true }
+  }, [])
+  const botId = opening && "bot" in opening ? opening.bot : ""
+  if (!opening) return null
+  if ("chat" in opening) return <Navigate to={`/c/${opening.chat}`} state={HOME_STATE} replace />
+  if ("none" in opening) {
+    return (
+      <EmptyPane icon={MessageCircleIcon} slot="home-pane-empty">
+        Pick a chat
+      </EmptyPane>
+    )
+  }
+  // Keyed by the bot, so a Main read for one bot is never drawn for another while its own is out.
+  return <BotOpening key={botId} bot={opening.bot} />
+}
+
+/**
+ * The bot Home opens: its **Main** where this device holds one, else its doorway — the same target the
+ * bot's agent row presses. Nothing is drawn while the Main is read, so a lane never flashes the
+ * doorway it is about to leave.
+ */
+function BotOpening({ bot }: { bot: string }) {
+  const main = useBotMain(bot)
+  if (main === undefined) return null
+  return <Navigate to={main ? `/c/${main}` : botMainPath(bot)} state={HOME_STATE} replace />
 }
 
 /** The list kept on screen beside the screen Home opened (ADR 0236). */
