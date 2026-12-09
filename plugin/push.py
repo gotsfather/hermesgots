@@ -54,7 +54,7 @@ from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-from . import answers, device_keys, link, ntfy
+from . import answers, device_keys, link, media, ntfy
 from .notice import (
     CATEGORIES,
     KINDS,
@@ -922,39 +922,24 @@ def _signs(path: Path) -> bool:
 # then every path segment up to the plugin's own routes (a bot at /p/<profile> carries that too).
 # A button posts back to the same address, since the same phone reaches both.
 BASE = re.compile(r"^https?://[^\s/?#]+(?:/[^\s?#]*)?$")
-_FORWARDED = ("X-Forwarded-Proto", "X-Forwarded-Host")
-
-
-def _header(request: Any, name: str) -> Optional[str]:
-    """One request header by name, first value only.
-
-    The server's own mapping already answers whatever case a client sent it in, so the name is asked
-    for once. A proxy appends what it forwarded to a list, and the first is the client's own.
-    """
-    headers = getattr(request, "headers", None) or {}
-    value = headers.get(name)
-    if isinstance(value, str) and value.strip():
-        return value.split(",")[0].strip()
-    return None
 
 
 def base_url(request: Any, tail: str) -> Optional[str]:
     """The address an app dialled this bot at, to the plugin's own prefix: for a button's link.
 
-    Read off the request the app subscribed with — ``request.scheme`` and ``Host``, or what a proxy
-    forwarded as ``X-Forwarded-Proto``/``X-Forwarded-Host``, since a host behind one is reached by the
-    proxy's name and scheme, not its own. ``tail`` is this route's own path under the plugin, which is
-    cut off; ``None`` where the request doesn't say (an app that reached a route some other way), which
-    leaves no button rather than a guess at where one lives.
+    The address is :func:`media.dialled_at`'s — the one rule this button and a file's minted address
+    both read, so a host behind a proxy is reached by the proxy's name and scheme, not its own.
+    ``tail`` is this route's own path under the plugin, which is cut off; ``None`` where the request
+    doesn't say (an app that reached a route some other way), which leaves no button rather than a
+    guess at where one lives.
     """
     path = getattr(request, "path", "") or ""
     if not isinstance(path, str) or not path.endswith(tail):
         return None
-    proto = _header(request, _FORWARDED[0]) or getattr(request, "scheme", None)
-    host = _header(request, _FORWARDED[1]) or _header(request, "Host")
-    if proto not in ("http", "https") or not isinstance(host, str) or not host:
+    address = media.dialled_at(request)
+    if address is None:
         return None
-    base = f"{proto}://{host}{path[: -len(tail)]}"
+    base = f"{address}{path[: -len(tail)]}"
     return base if BASE.match(base) else None
 
 
