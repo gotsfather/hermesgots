@@ -21,6 +21,7 @@ import {
   Path,
   botProfile,
   find,
+  findAll,
   json,
   laptop,
   missing,
@@ -118,7 +119,11 @@ test(
       assert.ok(find(LANE), "the tree keeps its lane beside it")
       assert.ok(find(`${LANE} [data-slot="home-agents"]`), "and the lane holds the tree")
       assert.ok(item(), "the conversation stands in the item lane")
-      assert.equal(openRow(), null, "and no agent's row is marked: the item is a side chat, not a Main")
+      assert.equal(
+        findAll(`${LANE} ul a[aria-current="page"]`).length,
+        0,
+        "and no agent's row is marked: the item is a side chat, not a Main",
+      )
     })
   }),
 )
