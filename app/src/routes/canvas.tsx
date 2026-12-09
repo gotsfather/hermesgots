@@ -1166,7 +1166,6 @@ export function CanvasView() {
             libraries,
             scroll,
             foreign,
-            // The Android shell's own bar is the WebView's; the page inside it steps aside (ADR 0184).
             native: isNative(),
           }),
         }

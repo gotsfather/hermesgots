@@ -364,8 +364,7 @@ function withMode(html: string, mode: CanvasMode): string {
 }
 
 /**
- * `data-native`, where the app is the Android shell: the mark `index.css` already reads to leave the
- * scrollbar to the WebView (ADR 0184). A page's own browsers draw the app's thin bar instead.
+ * `data-native`, where the app is the Android shell: the mark the scrollbar rule above steps aside for.
  */
 function withNative(html: string, native: boolean): string {
   if (!native) return html
@@ -414,7 +413,7 @@ export function canvasDocument(
     css?: string
     /** A page from outside this bot: drawn under `FOREIGN_CANVAS_CSP`. */
     foreign?: boolean
-    /** The Android shell: the page leaves its scrollbar to the WebView, as the app does (ADR 0184). */
+    /** Whether the app is the Android shell, which leaves the bar to its WebView. */
     native?: boolean
   },
 ): string {
