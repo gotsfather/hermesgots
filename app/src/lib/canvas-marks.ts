@@ -32,6 +32,23 @@ export function markWords(name: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
+/**
+ * `AlarmClockMinus` as `alarm-clock-minus`: lucide names an icon as a component, and a record keeps
+ * the same name as the words it reads as. Nothing here is a lucide alias, so one name is one icon.
+ *
+ * One rule for both sets that read lucide — the picker's (`canvas-mark-icons.ts`) and the home-screen
+ * shortcut's (`canvas-shortcut.ts`) — since a name the record holds has to mean the same icon in
+ * both.
+ */
+export function markName(component: string): string {
+  return component
+    .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1-$2")
+    .replace(/([a-zA-Z])([0-9])/g, "$1-$2")
+    .replace(/([0-9])([a-zA-Z])/g, "$1-$2")
+    .toLowerCase()
+}
+
 /** Whether a mark's words survive a search's words: an empty field narrows nothing. */
 export function markMatches(words: string, query: string): boolean {
   return words.toLowerCase().includes(query.trim().toLowerCase())
