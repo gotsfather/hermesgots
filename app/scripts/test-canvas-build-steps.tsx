@@ -188,7 +188,6 @@ const CANVAS = {
   archived: false,
   at: 5,
   created_at: 1,
-  can_undo: true,
   html: PAGE,
   tools: [],
   builds: true,
@@ -333,7 +332,7 @@ const sheetMessages = () =>
   findAll('[data-popup-form] [data-slot="message"]').map((one) => wordsOf(one))
 
 test(
-  "the lane draws a build as one row, under its request, with the version it published",
+  "the lane draws a build as one row, under its request, saying it published",
   threePanes(async () => {
     await drawLane(BUILDS, async () => {
       await laneDrew("b1")
@@ -357,16 +356,16 @@ test(
       assert.ok(!summary.closest('[data-slot="bubble"]'), "and wears no bubble")
       const rows = findAll('[data-canvas-build="b1"] [data-build-details]')
       assert.equal(rows.length, 1, "a finished build folds into its one card")
-      assert.equal(stateOf(rows[0]), "Version 3 published", "saying the version it published")
+      assert.equal(stateOf(rows[0]), "Published", "saying it published, and naming no version")
       const fold = find('[data-canvas-build="b1"] [data-build-steps-toggle]')
       assert.equal(
         wordsOf(fold?.querySelector("[data-build-count]") ?? null),
         "6 steps",
         "how many steps it took, the wait for the reader not among them",
       )
-      assert.ok(!fold?.closest("[data-version-card]"), "said outside the version's card")
+      assert.ok(!fold?.closest("[data-build-card]"), "said outside the build's card")
       assert.ok(
-        missing('[data-canvas-build="b1"] [data-version-card] [data-build-count]'),
+        missing('[data-canvas-build="b1"] [data-build-card] [data-build-count]'),
         "which holds the finished build alone",
       )
       assert.ok(missing('[data-canvas-build="b1"] [data-build-step]'), "its steps folded away")
@@ -462,8 +461,8 @@ test(
       )
       assert.equal(card?.getAttribute("aria-expanded"), "true")
       assert.ok(
-        missing('[data-canvas-build="b4"] [data-version-card] [data-build-step]'),
-        "and none of them inside the version's card",
+        missing('[data-canvas-build="b4"] [data-build-card] [data-build-step]'),
+        "and none of them inside the build's card",
       )
       assert.ok(missing("[data-popup-form]"), "unfolding opens no sheet")
       await click(card)
@@ -758,7 +757,7 @@ test(
 )
 
 test(
-  "a build that published no version reads as an answer, not as a build to wait on",
+  "a build that published no page reads as an answer, not as a build to wait on",
   threePanes(async () => {
     const answered = {
       id: "b10",
@@ -778,7 +777,7 @@ test(
       assert.equal(
         stateOf(find('[data-canvas-build="b10"] [data-build-details]')),
         "Answered",
-        "a build that wrote nothing says it answered, not that a version is ready",
+        "a build that wrote nothing says it answered, not that a page is ready",
       )
     })
   }),

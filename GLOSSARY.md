@@ -975,17 +975,17 @@ _Avoid_: status, badge, health
 A build's final reply: what changed, kept on the version it published, drawn in the canvas's lane and carried into later builds.
 _Avoid_: changelog, recap, description
 
-**Canvas preview**:
-The screen a canvas opens on: its page drawn in its frame, and on a wide screen its canvas session beside it. A canvas that has no version yet has nothing to preview, so a phone opens its edit screen instead.
-_Avoid_: viewer, canvas view, page mode
+**Canvas page**:
+The screen a canvas opens on: its page drawn in its frame, and on a wide screen its canvas session beside it. There is one page and it is the latest the host holds; the host's versions are its own record and the app draws no other (ADR 0231). A canvas with no page yet has nothing to draw, so a phone opens its edit screen instead.
+_Avoid_: preview, viewer, canvas view, page mode
 
 **Canvas edit screen**:
-A page of its own that holds a canvas's session and nothing else, opened from the Edit control in a canvas's header and left by the head's leading control — a step back to the canvas list where the list opened it, the drawer where the app opened the canvas directly and the sidebar is collapsed behind one, and nothing where the sidebar stands beside it — with a back press making that same move; its Preview control opens the page this chat edits. A phone has no room for the page and its session together, so that is where they are talked to; on a wide screen the session sits beside the page instead and there is no edit screen.
+A page of its own that holds a canvas's session and nothing else, opened from *Edit canvas* in the canvas's options and left by the head's leading control — a step back to the page it edits, the canvas list where the list opened it, the drawer where the app opened the canvas directly and the sidebar is collapsed behind one, and nothing where the sidebar stands beside it — with a back press making that same move. A phone has no room for the page and its session together, so that is where they are talked to; on a wide screen the session sits beside the page instead and there is no edit screen.
 _Avoid_: edit mode, drawer, sheet, full-screen chat
 
-**Version**:
-One saved state of a canvas's HTML. Where builds are on, each build publishes one, carrying its requests, its build summary and its check flag; otherwise every write its bot does makes one. The newest twenty are kept, and none is deleted otherwise; a canvas's data is not part of a version.
-_Avoid_: revision, snapshot, draft
+**Canvas version** (internal):
+One saved state of a canvas's HTML, kept by its host as its own record. Where builds are on, each build publishes one, carrying its requests, its build summary and its check flag; otherwise every write its bot does makes one. The newest twenty are kept, and none is deleted otherwise; a canvas's data is not part of a version. The app never names one — a canvas shows its page, and the page is always the latest (ADR 0231).
+_Avoid_: revision, snapshot, draft, v3, version number
 
 **Restore**:
 Bringing back a kept version of a canvas by copying it forward as the next version, so nothing above it is lost. Undo is a restore of the version before. Neither can happen while a build is working on the canvas.

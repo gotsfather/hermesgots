@@ -1,5 +1,11 @@
 # A restore copies a version forward, and Undo is a restore
 
+**Superseded in its UI by [ADR 0231](0231-a-canvas-shows-its-page-and-the-host-keeps-its-versions.md)**
+(2026-12-09): a canvas shows its page, always the latest, and the host's versions are its own record —
+so no card previews a version, nothing restores one from the app, and no version is named. The host's
+rule stands: a restore copies a version forward, Undo is a restore of the one before, and the
+refusals are checked in that order.
+
 [ADR 0113](./0113-a-canvas-is-its-bots-record-edited-only-through-its-own-session.md) made Undo a
 pointer: the record moved back one version and the versions above it stayed stored but unreachable,
 until the next write deleted them, since there was no redo. That was enough while Undo was the only way

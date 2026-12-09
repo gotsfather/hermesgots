@@ -1049,8 +1049,8 @@ test(
       assert.equal((await cachedCanvas(bot, "c1"))?.version, 2, "and the page's copy with it")
     })
     // The list a screen draws is the store's, and a stale record must not move that either: /canvas
-    // would say a version the canvas has left until the next sweep. The host is away, so the list is
-    // what this device holds.
+    // would draw the record the canvas has left until the next sweep. The host is away, so the list
+    // is what this device holds — and it names no version, since the app shows none (ADR 0231).
     serveNothing([])
     await mount(
       <MemoryRouter initialEntries={["/canvas"]}>
@@ -1060,10 +1060,10 @@ test(
       </MemoryRouter>,
       async () => {
         await until(
-          () => /· v2\b/.test(document.body.textContent ?? ""),
-          "the list to say the version the canvas is at",
+          () => (document.body.textContent ?? "").includes(KEPT.title),
+          "the list to draw the canvas this device holds",
         )
-        assert.doesNotMatch(document.body.textContent ?? "", /· v3\b/)
+        assert.doesNotMatch(document.body.textContent ?? "", /\bv\d+\b|version/i)
       },
     )
   }),

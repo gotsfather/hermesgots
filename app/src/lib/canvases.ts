@@ -85,9 +85,6 @@ import {
   listCanvases,
   runRequest,
   undoCanvas as undoCanvasOnHost,
-  readCanvasVersion as readCanvasVersionOnHost,
-  restoreCanvas as restoreCanvasOnHost,
-  type CanvasVersionAnswer,
   updateCanvas as updateCanvasOnHost,
   approveCanvasBuild as approveCanvasBuildOnHost,
   stopCanvasBuild as stopCanvasBuildOnHost,
@@ -1121,14 +1118,6 @@ export async function undoCanvas(id: string) {
 }
 
 /**
- * Restore a kept version (ADR 0177): the host copies it forward as the canvas's next version and
- * answers the canvas as it now is, which is folded over the copy this device draws, as an undo is.
- */
-export async function restoreCanvas(id: string, version: number) {
-  return readInto(id, (profile, canvasId) => restoreCanvasOnHost(profile, canvasId, version))
-}
-
-/**
  * What the Gallery holds for an installed canvas, from the index the host keeps: refused quietly
  * where the bot is away, since nothing on screen asked for it.
  */
@@ -1167,16 +1156,6 @@ export function updateClosed(failure: unknown) {
     failure instanceof HermesError &&
     (failure.code === "canvas_update_latest" || failure.code === "canvas_update_unlisted")
   )
-}
-
-/** One kept version, for the read-only preview; the host's own words where it no longer keeps one. */
-export async function readCanvasVersion(id: string, version: number): Promise<CanvasVersionAnswer> {
-  const { value } = await withHost(
-    id,
-    (bot) => readCanvasVersionOnHost(bot, id, version),
-    CANVAS_UNREACHABLE,
-  )
-  return value
 }
 
 /**
