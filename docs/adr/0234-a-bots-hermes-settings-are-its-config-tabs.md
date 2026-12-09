@@ -54,7 +54,7 @@ because those are written through routes that keep their keys consistent.
   fifty), the measured speech-model picker with this host's realtime factors, the recommendation and
   the probe, the cleanup model and level, the Hearing prompt switch, and the provider key forms
   (`POST`/`DELETE stt/key`). The routes behind them all still serve; only the screen is gone. The
-  three that are not keys at all — the vocabulary, the cleanup model and its level — are picked up
-  in `docs/plans/2026-12-09-ai-dictation-a-bots-own-speech-settings.md`, as a page of their own.
+  three that are not keys at all — the vocabulary, the cleanup model and its level — are a follow-up
+  of their own: a page in the bot's Settings list, not yet built.
 - The Advanced list grows with the app's pages, not the host's schema: adding a tab is a line in
   `BOT_PAGES`, `HOST_TABS`, `CONFIG_ROUTES`, `KEYED_PAGES` and the plugin's table.
