@@ -26,8 +26,8 @@ import { DictationTab } from "@/components/bot-dictation-tab"
 import { McpsTab } from "@/components/mcps-tab"
 import { SkillsTab } from "@/components/skills-tab"
 import { NTFY_FEATURE, NtfyTab } from "@/components/bot-ntfy-tab"
-import { BrowserCapabilityRow, BrowserPage } from "@/components/bot-browser-page"
-import { WEBBRIDGE_FEATURE } from "@/lib/webbridge"
+import { BrowserModeIcon, BrowserSettingsPage } from "@/components/bot-browser-page"
+import { modeShort, useWebBridge, WEBBRIDGE_FEATURE } from "@/lib/webbridge"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import {
   Caption,
@@ -51,6 +51,7 @@ import { AFK_PICKS_FEATURE } from "@/lib/afk-picks"
 import {
   botPath,
   botTabPath,
+  isCapability,
   SETTING_PAGES,
   type BotPage,
   type BotTab,
@@ -250,6 +251,7 @@ function PageRow({
   botId,
   replace,
   onOpen,
+  leading,
 }: {
   page: BotPage
   botId: string
@@ -257,11 +259,13 @@ function PageRow({
   replace?: boolean
   /** What the press does instead of leaving for the page's address, where the page opens in place. */
   onOpen?: () => void
+  /** A mark that says the row's value, in place of the page's own icon (the browser's mode). */
+  leading?: ReactNode
 }) {
   const Icon = PAGE_META[page.segment].icon
   const inside = (
     <>
-      <Icon className="size-5 shrink-0 text-muted-foreground" />
+      {leading ?? <Icon className="size-5 shrink-0 text-muted-foreground" />}
       <RowText title={page.title} subtitle={page.subtitle ?? ""} />
     </>
   )
@@ -347,26 +351,42 @@ export function CapabilityRows({
   const answers = usePluginFeatureAnswers(profile, PAGE_FEATURES)
   return (
     <>
-      {SETTING_PAGES.filter((page) => page.segment === "mcps" || page.segment === "skills").map(
-        (page) => {
-          if (gated(page.segment) && answers[page.segment] === "no") return null
-          return (
-            <PageRow
-              key={page.segment}
-              page={{ segment: page.segment, title: page.title }}
-              botId={profile.id}
-              onOpen={onOpen ? () => onOpen(page.segment) : undefined}
-            />
-          )
-        },
-      )}
-      {answers["web-browser"] !== "no" && (
-        <BrowserCapabilityRow
-          profile={profile}
-          onOpen={onOpen ? () => onOpen("web-browser") : undefined}
-        />
-      )}
+      {SETTING_PAGES.filter((page) => isCapability(page.segment)).map((page) => {
+        if (gated(page.segment) && answers[page.segment] === "no") return null
+        const open = onOpen ? () => onOpen(page.segment) : undefined
+        if (page.segment === "web-browser")
+          return <BrowserRow key={page.segment} profile={profile} page={page} onOpen={open} />
+        return (
+          <PageRow
+            key={page.segment}
+            page={{ segment: page.segment, title: page.title }}
+            botId={profile.id}
+            onOpen={open}
+          />
+        )
+      })}
     </>
+  )
+}
+
+/** The browser's capability row: the browser the bot uses now, as its mark and its subtitle. */
+function BrowserRow({
+  profile,
+  page,
+  onOpen,
+}: {
+  profile: Profile
+  page: BotPage
+  onOpen?: () => void
+}) {
+  const { value } = useWebBridge(profile)
+  return (
+    <PageRow
+      page={{ segment: page.segment, title: page.title, subtitle: modeShort(value.mode) }}
+      botId={profile.id}
+      onOpen={onOpen}
+      leading={<BrowserModeIcon mode={value.mode} className="text-muted-foreground" />}
+    />
   )
 }
 
@@ -497,7 +517,7 @@ const PAGE_BODIES: Record<BotTab, (page: PageBody) => ReactNode> = {
     />
   ),
   "web-browser": ({ profile, sub, close, large }) => (
-    <BrowserPage
+    <BrowserSettingsPage
       key={`${profile.id}:browser`}
       profile={profile}
       sub={sub}

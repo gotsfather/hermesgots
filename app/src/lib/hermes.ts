@@ -1655,6 +1655,8 @@ export type WebBridgeRecord = {
   scripts: boolean
   defaultUrl: string
   status: { state: WebBridgeState; version: string | null; update: boolean }
+  /** On a write only: the fields it changed, sent alone so a field another device moved stays. */
+  change?: Partial<Pick<WebBridgeRecord, "mode" | "url" | "scripts">>
 }
 
 /** The address a plugin uses where the bot set none: the daemon's own loopback port. */

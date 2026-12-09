@@ -8,12 +8,7 @@ import {
 } from "@/lib/hermes"
 import { useHostRecord, type HostRoute } from "@/lib/host-record"
 
-/**
- * A bot's browser, held on its host (`plugin/webbridge.py`): the built-in headless browser alone,
- * Kimi WebBridge — the user's own signed-in Chrome — beside it, or WebBridge alone with the built-in
- * browser's tools switched off. A host setting, since the tools it switches run there with the app
- * closed, and a plugin older than it offers no row.
- */
+/** A host setting, since the tools it switches run there with the app closed. */
 export const WEBBRIDGE_FEATURE = "webbridge"
 
 export const WEBBRIDGE: HostRoute<WebBridgeRecord> = {
@@ -23,7 +18,7 @@ export const WEBBRIDGE: HostRoute<WebBridgeRecord> = {
   write: (server, record, signal) =>
     setWebBridge(
       server,
-      { mode: record.mode, url: record.url, scripts: record.scripts },
+      record.change ?? { mode: record.mode, url: record.url, scripts: record.scripts },
       signal,
       record.status,
     ),
@@ -37,7 +32,6 @@ export const WEBBRIDGE_INITIAL: WebBridgeRecord = {
   status: { state: "unknown", version: null, update: false },
 }
 
-/** Each mode as the picker offers it and as the row says which one the bot is on. */
 export const BROWSER_MODES: { id: WebBridgeMode; label: string; short: string; detail: string }[] =
   [
     {
@@ -64,11 +58,9 @@ export function modeShort(mode: WebBridgeMode) {
   return BROWSER_MODES.find((one) => one.id === mode)?.short ?? "Built-in"
 }
 
-/** Whether a mode hands the bot the user's own Chrome. */
 export const usesWebBridge = (mode: WebBridgeMode) => mode !== "builtin"
 
-/** How the daemon answered, as the page's status line says it. */
-export function stateLine(state: WebBridgeState, version: string | null) {
+export function daemonLine(state: WebBridgeState, version: string | null) {
   switch (state) {
     case "ready":
       return version ? `Connected, ${version}` : "Connected"

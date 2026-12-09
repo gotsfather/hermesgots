@@ -46,14 +46,13 @@ import { useBotLabels } from "@/lib/use-bot-labels"
 import type { BotSub } from "@/lib/bot-subs"
 import {
   ADVANCED_SEGMENT,
-  botAdvancedPath,
   botPageOf,
   botPath,
   botTabOf,
   botTabPath,
   botMainPath,
-  botProfileTabPath,
   isCapability,
+  pageBack,
   profileTabOf,
   type BotPage,
   type ProfileTab,
@@ -254,7 +253,7 @@ export function SettingsPage() {
         ? botMainPath(botId)
         : botId && botTab
           ? isCapability(botTab)
-            ? botProfileTabPath(botId, "profile")
+            ? pageBack(botId, botTab)
             : botPath(botId)
           : "/settings"
     return setBackGuard(() => {
@@ -307,42 +306,24 @@ export function SettingsPage() {
     )
   }
 
-  // A capability page is the profile's, so it stands in the profile's lane rather than beside the
-  // Advanced list, which never lists it; its back is the profile it was opened from.
-  if (botScreen && page && isCapability(botTab)) {
-    if (!bot) return null
-    const detail = botSub?.kind === "detail" ? botSub : undefined
-    return (
-      <div className="flex min-h-0 flex-1 justify-center">
-        <Screen
-          key={botTab}
-          subject={botSubject(bot.id, botTab!, botSub?.id)}
-          title={detail?.title ?? page.title}
-          leading={
-            <PaneBack
-              to={detail ? botTabPath(bot.id, botTab!) : botProfileTabPath(bot.id, "profile")}
-            />
-          }
-          className="w-103 flex-none border-x duration-200 ease-out motion-safe:animate-in motion-safe:fade-in-0"
-        >
-          <BotSettingsPage profile={bot} tab={botTab} sub={botSub} />
-        </Screen>
-      </div>
-    )
-  }
-
   // A bot's settings is two panes of its own: the list where the menu was, the page beside it.
+  // A capability page is the profile's, so it stands alone in the profile's lane rather than beside
+  // the Advanced list, which never lists it, and steps back onto the profile.
   if (botScreen) {
     if (!bot) return null
+    const solo = isCapability(botTab)
+    const detail = botSub?.kind === "detail"
     return (
-      <div className="flex min-h-0 flex-1">
-        <Screen
-          title={labelOf(labels, bot)}
-          className="w-90 flex-none border-r min-[1200px]:w-103"
-          leading={<BackButton label="Back" onClick={() => up("/settings")} />}
-        >
-          <BotSettingsList profile={bot} replace />
-        </Screen>
+      <div className={cn("flex min-h-0 flex-1", solo && "justify-center")}>
+        {!solo && (
+          <Screen
+            title={labelOf(labels, bot)}
+            className="w-90 flex-none border-r min-[1200px]:w-103"
+            leading={<BackButton label="Back" onClick={() => up("/settings")} />}
+          >
+            <BotSettingsList profile={bot} replace />
+          </Screen>
+        )}
         <Screen
           key={botTab ?? "bot"}
           // The pane is about this bot's page, and a refusal is about the thing that was written: the
@@ -355,8 +336,15 @@ export function SettingsPage() {
             page?.title ??
             botPageOf("general").title
           }
-          leading={botSub && botTab ? <PaneBack to={botTabPath(bot.id, botTab)} /> : undefined}
-          className="duration-200 ease-out motion-safe:animate-in motion-safe:fade-in-0"
+          leading={
+            botTab && (solo || botSub) ? (
+              <PaneBack to={pageBack(bot.id, botTab, solo ? detail : true)} />
+            ) : undefined
+          }
+          className={cn(
+            "duration-200 ease-out motion-safe:animate-in motion-safe:fade-in-0",
+            solo && "w-103 flex-none border-x",
+          )}
         >
           <BotSettingsPage profile={bot} tab={botTab} sub={botSub} />
         </Screen>
@@ -433,11 +421,7 @@ function BotPageScreen({ profile, page, sub }: { profile: Profile; page: BotPage
   const { up } = useNav()
   // A page's own step back is the list of pages it was opened from: `Advanced`, or the profile for a
   // capability; a sub-screen's is its page.
-  const back = sub
-    ? botTabPath(profile.id, page.segment)
-    : isCapability(page.segment)
-      ? botProfileTabPath(profile.id, "profile")
-      : botAdvancedPath(profile.id)
+  const back = pageBack(profile.id, page.segment, Boolean(sub))
   // An edit holding changes asks before its back throws them away — the header's back and the
   // system's own (Android's gesture) alike, since both leave the same screen.
   const guard = useLeaveGuard(() => up(back))

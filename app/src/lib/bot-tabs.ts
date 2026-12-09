@@ -163,9 +163,17 @@ export function openedByVisit(state: unknown): string | undefined {
  */
 export const CAPABILITY_PAGES: readonly BotTab[] = ["mcps", "skills", "web-browser"]
 
-/** Whether a page is one of the profile's capabilities. */
 export function isCapability(tab: BotTab | undefined): boolean {
   return tab !== undefined && CAPABILITY_PAGES.includes(tab)
+}
+
+/**
+ * Where a page steps back to: a sub-screen to its page, a capability to the profile that lists it,
+ * and any other page to `Advanced`.
+ */
+export function pageBack(botId: string, tab: BotTab, inSub = false): string {
+  if (inSub) return botTabPath(botId, tab)
+  return isCapability(tab) ? botProfileTabPath(botId, "profile") : botAdvancedPath(botId)
 }
 
 /** A page's address: every page carries its own segment, General's included. */

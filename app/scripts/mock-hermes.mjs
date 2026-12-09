@@ -5519,18 +5519,30 @@ http
           } catch {
             return refuse("That isn't a web address.", "bad_address")
           }
-          const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname)
+          // The plugin's own rules (`webbridge.address`): all of 127/8 is loopback, and a login is refused.
+          const loopback =
+            ["localhost", "[::1]"].includes(parsed.hostname) || /^127\./.test(parsed.hostname)
+          if (parsed.username || parsed.password)
+            return refuse(
+              "Give WebBridge's address alone, with no path, query or login.",
+              "bad_address",
+            )
           if (parsed.protocol === "http:" && !loopback)
             return refuse(
               "Plain http is only allowed on this host's own loopback. Put WebBridge behind https to reach it from another computer.",
               "insecure_address",
             )
-          if (!["http:", "https:"].includes(parsed.protocol) || parsed.pathname !== "/")
+          if (
+            !["http:", "https:"].includes(parsed.protocol) ||
+            parsed.pathname !== "/" ||
+            parsed.search ||
+            parsed.hash
+          )
             return refuse(
               "Give WebBridge's address alone, with no path, query or login.",
               "bad_address",
             )
-          held.url = parsed.origin
+          held.url = `${parsed.protocol}//${parsed.host}`
         }
         if (body.url === null) held.url = WEBBRIDGE_DEFAULT
         if ("mode" in body) held.mode = body.mode
@@ -5552,7 +5564,6 @@ http
               state,
               version: state === "ready" || state === "no_extension" ? "v2.0.21" : null,
               update: false,
-              checked_at: Math.floor(Date.now() / 1000),
             }
           : null,
       })
