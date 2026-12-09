@@ -35,7 +35,9 @@ Three things had to stop riding the front for that to hold, and they are the rul
 - **A reminder row filed past the typing waits.** It used to be drawn at the front, under the words it
   was filed after.
 - **A break — an approval card, a steer, a compaction divider — waits for its own offset.** It used to
-  be clamped to the front, which is the same fault in a different part.
+  be clamped to the front, which is the same fault in a different part. A steer no longer waits:
+  [ADR 0233](0233-what-the-reader-sends-stands-from-the-press-until-the-host-holds-it.md) stands the
+  reader's own words from the press.
 
 A reply's typing is bounded so a card is never held long: the pace reveals a share of what's waiting
 each frame, and never less than the whole text needs to finish in about a second and a half. A

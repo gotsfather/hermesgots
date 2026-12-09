@@ -189,6 +189,7 @@ const recordOf = (session: string, state: ThreadState): SessionState => ({
   thinking: state.thinking,
   failures: state.failures,
   unsent: state.unsent,
+  steering: state.steering,
   answers: state.answers,
   // The form, without the prompt it last answered: the marker is the live page's guard, and a page
   // opened again has no way to know whether the host took an answer that was in flight (`TakenForm`).
@@ -214,6 +215,7 @@ const sameRecord = (a: SessionState | undefined, b: SessionState) =>
   a.thinking === b.thinking &&
   a.failures === b.failures &&
   a.unsent === b.unsent &&
+  a.steering === b.steering &&
   a.answers === b.answers &&
   equal(a.clarifyForm, b.clarifyForm)
 
@@ -257,6 +259,7 @@ function createStore(database: SessionDb, session: string, drop: () => void): Th
       thinking: record?.thinking,
       failures: record?.failures,
       unsent: record?.unsent,
+      steering: record?.steering,
       answers: record?.answers,
       // A form read back is handed the marker the host's own answer confirmed, and never the send in
       // flight it may have been carrying (`HeldForm.delivered`).
@@ -265,9 +268,7 @@ function createStore(database: SessionDb, session: string, drop: () => void): Th
         taken: {
           form: record.clarifyForm.taken.form,
           ...(record.clarifyForm.taken.handed ? { handed: true as const } : {}),
-          ...(record.clarifyForm.delivered
-            ? { answeredPrompt: record.clarifyForm.delivered }
-            : {}),
+          ...(record.clarifyForm.delivered ? { answeredPrompt: record.clarifyForm.delivered } : {}),
         },
       },
     }

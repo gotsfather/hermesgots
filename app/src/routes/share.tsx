@@ -14,6 +14,8 @@ import { Textarea } from "@/components/ui/textarea"
 import { ROOM_MAX_ATTACHMENTS, carriedFiles, isPhoto, roomRefusal } from "@/lib/attachment-caps"
 import { prepareIntake } from "@/lib/attachments"
 import { queueMessage, sendMessage } from "@/lib/chat"
+import type { Handover } from "@/chat-next/page"
+import { opensOnChatNext } from "@/chat-next/route"
 import { botsByLabel } from "@/lib/bot-name"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import { serverConfig } from "@/lib/connection"
@@ -41,6 +43,7 @@ import {
   type ShareTarget,
 } from "@/lib/share-list"
 import { tell } from "@/lib/tell"
+import { readLiveRunOf } from "@/lib/waiting"
 import { beginChat, useNow } from "@/lib/threads"
 import { randomId } from "@/lib/utils"
 
@@ -248,11 +251,11 @@ export function SharePage() {
   const canSend =
     Boolean(profile) && configured && !imagesBlocked && !empty && !sending && !preparing
 
-  const handed = (id: string, bot: string) => {
+  const handed = (id: string, bot: string, handover?: Handover) => {
     void setActiveProfile(bot)
     leaving.current = true
     clearShare()
-    root(`/c/${id}`)
+    root(`/c/${id}`, handover ? { quiet: true, handover } : undefined)
   }
 
   const couldNot = (error: unknown) => {
@@ -339,14 +342,28 @@ export function SharePage() {
       const text = shareText(share, note)
       const attachments = files
       const existing = target !== "new" ? await db.conversations.get(target) : undefined
-      // As the chat's own composer does, so the message follows another device's latest turn.
-      if (existing)
+      // As the chat's own composer does, so the message follows another device's latest turn. A chat
+      // on chat-next reads its own thread from the host, so it waits for nothing here.
+      if (existing && !opensOnChatNext(existing, profile))
         await Promise.race([
           reconcileHistory(existing.id).catch(() => undefined),
           new Promise((resolve) => setTimeout(resolve, 1500)),
         ])
       const chat = existing ?? (await beginChat(profile.id))
       const id = chat.id
+      // A chat that opens on chat-next sends from there: the thread draws the message the moment it
+      // lands and follows its turn, which a send made from this sheet never shows it. A turn running
+      // there makes it wait in the queue, which the thread draws at once too — posted as a turn, it
+      // would wait in Hermes's own line, out of sight until the running turn ended.
+      if (opensOnChatNext(chat, profile)) {
+        // A chat this sheet just made has nothing running to ask about.
+        const live = existing
+          ? await readLiveRunOf(serverConfig(profile), chat.hermesSessionId).catch(() => undefined)
+          : undefined
+        if (leaving.current) return
+        handed(id, profile.id, { id: randomId(), text, attachments, queue: Boolean(live) })
+        return
+      }
       // A chat is asked what any chat is: a turn still streaming there means the note waits in the
       // queue rather than being dropped by a second send. Read through the `status` index, so the
       // check costs the one running row rather than every message the chat holds.
@@ -491,7 +508,6 @@ export function SharePage() {
               <p className="px-1 text-sm text-muted-foreground">Nothing matches.</p>
             )}
           </section>
-
         </div>
         {/*
           The search at the foot. The sheet's content is its scroller, so this stays on screen while

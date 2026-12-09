@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict"
 import test from "node:test"
-import { MemoryRouter, Route, Routes } from "react-router"
+import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 
 import { MAX_ATTACHMENTS, MAX_FILE_BYTES } from "@/lib/attachment-caps"
 import { db } from "@/lib/db"
@@ -31,12 +31,23 @@ import {
   wordsOf,
 } from "./component-kit.tsx"
 
+/** The chat a share lands on, saying what was handed to it to send. */
+function Chat() {
+  const handover = (useLocation().state as { handover?: object } | null)?.handover
+  return <p data-handover={handover ? JSON.stringify(handover) : ""}>the chat</p>
+}
+
+const handedOver = () => {
+  const said = find("[data-handover]")?.getAttribute("data-handover")
+  return said ? (JSON.parse(said) as { text: string; attachments: unknown[]; queue?: boolean }) : undefined
+}
+
 const screen = () => (
   <MemoryRouter initialEntries={["/share"]}>
     <Path />
     <Routes>
       <Route path="/share" element={<SharePage />} />
-      <Route path="/c/:id" element={<p>the chat</p>} />
+      <Route path="/c/:id" element={<Chat />} />
     </Routes>
   </MemoryRouter>
 )
@@ -287,51 +298,42 @@ test("Share's new-chat option starts a chat of the bot's", async () => {
       const [chat] = await db.conversations.toArray()
       await until(async () => path() === `/c/${chat.id}`, "the address on the chat it made")
       assert.ok(!chat.main, "a plain chat: nothing makes a Main any more (G1)")
-      const written = () => db.messages.where("conversationId").equals(chat.id).toArray()
-      await until(
-        async () => (await written()).some((message) => message.content === "Read this later"),
-        "the note in the chat",
-      )
-      await until(async () => host.asked.runs === 1, "the chat sent the note as a turn")
-      assert.deepEqual(
-        host.latest.body?.input,
-        [{ role: "user", content: "Read this later" }],
-        "the note the share carried",
-      )
-      assert.equal(host.latest.body?.session_id, chat.hermesSessionId, "on the chat's own session")
+      // The chat sends it, so it draws the message the moment it lands and follows the turn.
+      await until(async () => Boolean(handedOver()), "the note handed to the chat")
+      assert.equal(handedOver()?.text, "Read this later", "the note the share carried")
+      assert.ok(!handedOver()?.queue, "a chat just made has nothing to wait behind")
+      assert.equal(host.asked.runs, 0, "the sheet posts no turn of its own")
     })
     assert.deepEqual(said, [], "nothing was refused")
   })
 })
 
-test("a share into a chat this device holds sends into it, and a streaming one waits its turn", async () => {
+test("a share into a chat this device holds sends into it, and a running one waits its turn", async () => {
   const bot = botProfile("share-busy")
   const main = "c-streaming"
   await seedChats([{ id: main, at: Date.now() - 60_000, messages: ["Still working on it"] }], {
     bots: [bot],
   })
-  await db.messages.where("conversationId").equals(main).modify({ status: "streaming" })
-  const host = fakeHost(`gots-${main}`)
+  const host = fakeHost(`gots-${main}`, { plugin: true })
+  host.startElsewhere("Still working on it")
   await withToasts(async (said) => {
     receiveShare(toShare({ text: "One more thing" }))
     await mount(screen(), async () => {
-      // The bot's chats stand under the new-chat option, so the one that is streaming is a row.
+      // The bot's chats stand under the new-chat option, so the one that is running is a row.
       const row = () =>
         findAll('[aria-label="Recent"] button').find((one) =>
           wordsOf(one).startsWith("A chat"),
         ) ?? null
       await until(async () => Boolean(row()), "the chat's own row")
+      const posted = host.asked.runs
       await click(row())
       await until(async () => path() === `/c/${main}`, "the address on the chat")
-      const written = () => db.messages.where("conversationId").equals(main).toArray()
-      await until(
-        async () =>
-          (await written()).some(
-            (message) => message.content === "One more thing" && message.status === "queued",
-          ),
-        "the note queued behind the turn",
-      )
-      assert.equal(host.asked.runs, 0, "the host was sent nothing while Main streamed")
+      // A turn posted now would wait in Hermes's own line, drawn nowhere until the running one ended:
+      // the chat queues it instead, and draws it at once.
+      await until(async () => Boolean(handedOver()), "the note handed to the chat")
+      assert.equal(handedOver()?.text, "One more thing")
+      assert.equal(handedOver()?.queue, true, "the host's running turn makes it wait in the queue")
+      assert.equal(host.asked.runs, posted, "the sheet posted nothing while the turn ran")
     })
     assert.deepEqual(said, [], "nothing was refused")
   })

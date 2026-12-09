@@ -752,11 +752,20 @@ export interface ComposerControls {
 }
 
 /** A message the new chat's surface hands the thread that opens: its words and the files it carried. */
+/** How long a queued message's echo waits for the plugin's item to be drawn in its place. */
+const ECHO_HOLD_MS = 5000
+
 export interface Handover {
   /** Its own id, so a thread that mounts twice takes it once. */
   id: string
   text: string
   attachments: Attachment[]
+  /**
+   * The host was running a turn of this chat when the message was handed over (a share sent into a
+   * busy chat): it waits in the queue, drawn at once, as a message sent mid-reply from the composer
+   * does — a turn posted instead waits in Hermes's own line and shows nowhere until it starts.
+   */
+  queue?: boolean
 }
 
 interface ThreadOptions {
@@ -925,10 +934,10 @@ export function ChatNextThread({
   const { turns, origin } = useMemo(() => {
     const next = shared(
       drawn.current.turns,
-      turnsOf(folded, held?.live, doing.waiting, held?.answers, held?.failures),
+      turnsOf(folded, held?.live, doing.waiting, held?.answers, held?.failures, held?.steering),
     )
     return (drawn.current = { turns: next, origin: originOf(drawn.current, next) })
-  }, [folded, held?.live, doing.waiting, held?.answers, held?.failures])
+  }, [folded, held?.live, doing.waiting, held?.answers, held?.failures, held?.steering])
   const offersEarlier = compacted || seamIn(turns)
   const [draft, setDraft] = useState("")
   const [earlier, setEarlier] = useState<"idle" | "reading" | "failed" | "spent">("idle")
@@ -1269,7 +1278,23 @@ export function ChatNextThread({
    * end of the thread where they will wait. They live here rather than in the thread's state because
    * they are this press's alone: a reload makes no post, so there is nothing to draw again (ADR 0173).
    */
-  const [echoed, setEchoed] = useState<Queued[]>([])
+  const [echoed, setEchoed] = useState<(Queued & { item?: string })[]>([])
+  // An echo the plugin answered stands until the item it answered with is in the queue the thread
+  // draws: the thread's state reaches the device a beat after the answer, and the row must not blink
+  // out in between. One whose item never shows (started at once, or taken by another device) goes
+  // after `ECHO_HOLD_MS`.
+  const heldItems = held?.queue?.items
+  useEffect(() => {
+    if (!echoed.some((row) => row.item)) return
+    const landed = new Set(heldItems?.map((item) => item.id))
+    if (echoed.some((row) => row.item && landed.has(row.item)))
+      setEchoed((rows) => rows.filter((row) => !row.item || !landed.has(row.item)))
+    const timer = setTimeout(
+      () => setEchoed((rows) => rows.filter((row) => !row.item)),
+      ECHO_HOLD_MS,
+    )
+    return () => clearTimeout(timer)
+  }, [echoed, heldItems])
 
   const busy =
     live || following || working || owed || starting || inQueue > 0 || handedOff || hostBusy
@@ -1647,6 +1672,22 @@ export function ChatNextThread({
   // The run this chat is on, as Stop and the composer's acknowledgement both name it: the one this
   // page follows, else the one the host lists — the press reaches it either way (ADR 0085).
   const currentRun = followingRun.current ?? hostRunId
+  // A steer stands in the thread until its row lands or its run ends (`ThreadState.steering`); a run
+  // that ended out of this page's sight is the host's to say, and only its plain "nothing runs" — never
+  // a poll that has yet to answer — lets the steers go.
+  const steersHeld = Boolean(held?.steering?.length)
+  useEffect(() => {
+    if (!steersHeld || hostRunId || doing.running || !server || !key || !session) return
+    let here = true
+    void readLiveRunOf({ baseUrl: server, apiKey: key }, session)
+      .then((run) => {
+        if (here && run === null) dispatch({ type: "steers-lapsed" })
+      })
+      .catch(quietly("Reading a session's run"))
+    return () => {
+      here = false
+    }
+  }, [steersHeld, hostRunId, doing.running, server, key, session, dispatch])
   useEffect(() => {
     if (!ready || !hostRunId || !server || !key || !session) return
     join(hostRunId)
@@ -1842,7 +1883,11 @@ export function ChatNextThread({
   useEffect(() => {
     if (!handed || takenBy.current === handed.id) return
     takenBy.current = handed.id
-    void sendTurn(handed.text, handed.attachments)
+    const { text, attachments } = handed
+    // A queue that refuses it still leaves a send, which Hermes holds behind the running turn.
+    if (handed.queue && queueTurn)
+      void queueMessage(text, attachments).catch(() => sendTurn(text, attachments))
+    else void sendTurn(text, attachments)
     navigate(".", { replace: true, state: { quiet: true } })
   })
 
@@ -1885,12 +1930,16 @@ export function ChatNextThread({
       // The session the item is filed under is the one this thread is drawn from: the canvas chat's
       // own, or the build's where one is running, which is where the queue has to hold it.
       const item = await queueTurn(text, attachments, session ?? undefined)
-      if (item) dispatch({ type: "queue-item", item })
+      if (item) {
+        dispatch({ type: "queue-item", item })
+        // The row is the plugin's own from here: the echo stands until that item is drawn.
+        setEchoed((rows) => rows.map((row) => (row.id === send ? { ...row, item: item.id } : row)))
+      } else setEchoed((rows) => rows.filter((row) => row.id !== send))
       void catchUp()
-    } finally {
-      // Whatever the answer was, the row is the plugin's own from here or it is gone: a refusal hands
-      // the words back to the field, where the composer draws its own notice.
+    } catch (error) {
+      // A refusal hands the words back to the field, where the composer draws its own notice.
       setEchoed((rows) => rows.filter((row) => row.id !== send))
+      throw error
     }
   }
 
@@ -2217,7 +2266,12 @@ export function ChatNextThread({
         queue={
           held?.queue?.items.length || echoed.length
             ? {
-                items: [...(held?.queue?.items ?? []), ...echoed],
+                items: [
+                  ...(held?.queue?.items ?? []),
+                  ...echoed.filter(
+                    (row) => !row.item || !held?.queue?.items.some((one) => one.id === row.item),
+                  ),
+                ],
                 paused: held?.queue?.paused ?? false,
                 act: onQueued,
               }

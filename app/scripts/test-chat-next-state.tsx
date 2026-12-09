@@ -1639,3 +1639,59 @@ test("a run joined again between two prompts keeps the call's set, and the form 
   assert.equal(other.questionSet, undefined, "another run does not inherit the call's set")
   assert.equal(other.clarifyForm, undefined, "nor the form taken under it")
 })
+
+// The steers this device sent stand in the thread until the transcript writes their rows, wherever
+// the live turn that drew them went: Hermes writes a steer's row only once the agent reads it, after
+// the tool call running then, and the live turn is rebuilt from nothing when the run is joined again.
+const ASKED: Row[] = [{ id: 1, role: "user", content: "go" }]
+const runningTurn = () =>
+  reduce(reduce(initial, { type: "transcript", rows: ASKED }), { type: "attach", run: "run_1" })
+const steersDrawn = (state: ThreadState) =>
+  (threadTurns(state).at(-1)?.parts ?? []).flatMap((part) =>
+    part.kind === "steer" ? [part.text] : [],
+  )
+const steered = (state: ThreadState) =>
+  reduce(state, { type: "steer-drawn", send: "s1", text: "also lint" })
+
+test("a steer drawn with no live turn to stand in stands at the foot of the last turn", () => {
+  const state = steered(reduce(initial, { type: "transcript", rows: ASKED }))
+  assert.equal(state.live, undefined)
+  assert.deepEqual(steersDrawn(state), ["also lint"])
+})
+
+test("a steer outlives the run being joined again, which rebuilds the live turn from nothing", () => {
+  const state = steered(runningTurn())
+  assert.deepEqual(steersDrawn(state), ["also lint"])
+  const rejoined = reduce(state, { type: "attach", run: "run_1" })
+  assert.deepEqual(rejoined.live?.turn.parts, [], "the rejoined turn holds nothing of its own")
+  assert.deepEqual(steersDrawn(rejoined), ["also lint"])
+})
+
+test("a steer goes once its row lands, drawn once", () => {
+  const landed = reduce(steered(runningTurn()), {
+    type: "transcript",
+    rows: [...ASKED, { id: 2, role: "user", display_kind: "steer", content: "also lint" }],
+    final: true,
+  })
+  assert.equal(landed.steering, undefined)
+  assert.deepEqual(steersDrawn(landed), ["also lint"])
+})
+
+test("a copy that reads as finished mid-run keeps the steers it does not hold", () => {
+  const read = reduce(steered(reduce(initial, { type: "transcript", rows: ASKED })), {
+    type: "transcript",
+    rows: [...ASKED, { id: 2, role: "assistant", content: "Starting the build." }],
+  })
+  assert.deepEqual(steersDrawn(read), ["also lint"])
+})
+
+test("a steer the host never took, nothing running, or the run's end takes it out", () => {
+  const state = steered(runningTurn())
+  assert.equal(reduce(state, { type: "unsteered", send: "s1" }).steering, undefined)
+  assert.equal(reduce(state, { type: "steers-lapsed" }).steering, undefined)
+  const ended = reduce(state, {
+    type: "run",
+    event: { event: "run.completed", run_id: "run_1" } as RunEvent,
+  })
+  assert.equal(ended.steering, undefined)
+})

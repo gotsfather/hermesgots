@@ -2,7 +2,7 @@ import Dexie, { type EntityTable, type Table, type Transaction } from "dexie"
 
 import type { Agent } from "@/chat-next/agents"
 import type { Queued } from "@/chat-next/api"
-import type { Row, Turn } from "@/chat-next/fold"
+import type { Part, Row, Turn } from "@/chat-next/fold"
 import { BOTS, LEGACY_BOT_IDS, botIdOf } from "@/components/bots"
 import { carriesPart } from "@/lib/attachment-caps"
 import { botLabels, botsByLabel } from "@/lib/bot-name"
@@ -1182,6 +1182,8 @@ export interface SessionState {
   queue?: { items: Queued[]; paused: boolean }
   /** Messages a send could not get to the host, kept until one is sent again or taken back. */
   unsent?: Unsent[]
+  /** The steers this device sent that the transcript has no row for yet (`ThreadState.steering`). */
+  steering?: SentSteer[]
   /**
    * The results the page wrote onto calls the host's stream carries none for — a clarify's answer —
    * by the id of the call. Kept on the device so a thread reopened on this one still reads the
@@ -1205,6 +1207,9 @@ export interface SessionState {
  * and when they were first sent — which is where it stands in the thread. It belongs to this
  * device: never written to the host's transcript, and never synced.
  */
+/** A steer this device sent, as the reply draws it: the send it settles by is always named. */
+export type SentSteer = Extract<Part, { kind: "steer" }> & { send: string }
+
 export interface Unsent {
   id: string
   text: string

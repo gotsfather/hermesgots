@@ -612,6 +612,8 @@ export const MessageItem = memo(function MessageItem({
     time: number
     toolsBefore?: number
     node: ReactNode
+    /** The reader's own words, which never wait for the reply's typing to reach them. */
+    own?: boolean
   }[] = []
   if (approval?.resolved && approval.contentOffset !== undefined)
     breaks.push({
@@ -626,6 +628,7 @@ export const MessageItem = memo(function MessageItem({
       offset: steer.contentOffset,
       time: steer.at,
       toolsBefore: steer.toolsBefore,
+      own: true,
       node: (
         <SteerBubble
           conversationId={message.conversationId}
@@ -646,8 +649,12 @@ export const MessageItem = memo(function MessageItem({
   }
   breaks.sort((a, b) => a.offset - b.offset || a.time - b.time)
   // A break past the typing is not drawn yet: it takes its place when the words before it are done,
-  // as a call's row does, so nothing stands under text still moving.
-  const shownBreaks = breaks.filter((one) => one.offset <= content.length)
+  // as a call's row does, so nothing stands under text still moving. A steer is the exception: the
+  // reader's own words stand from the press, under the words typed so far, and take their place once
+  // the typing reaches it — a reply replayed after a rejoin types out again from its start.
+  const shownBreaks = breaks.flatMap((one) =>
+    one.offset <= content.length ? [one] : one.own ? [{ ...one, offset: content.length }] : [],
+  )
   const segments: Segment[] = []
   let start = 0
   let since: { time: number; toolsBefore?: number } = { time: -Infinity }
@@ -928,9 +935,7 @@ function AssistantRow({
             return (
               <div key={part.at} className={cn(edge, "flex flex-col gap-1")}>
                 <Markdown className={REPLY_TEXT}>{part.text}</Markdown>
-                {streaming ? null : (
-                  <BlockActions id={`${reply}-${part.at}`} text={part.text} />
-                )}
+                {streaming ? null : <BlockActions id={`${reply}-${part.at}`} text={part.text} />}
               </div>
             )
           })}
