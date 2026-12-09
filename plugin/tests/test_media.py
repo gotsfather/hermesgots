@@ -267,18 +267,29 @@ class HeadersTest(unittest.TestCase):
 
 
 class _Asked:
-    """A request as the mint reads it: the path it arrived at, and the URL it came with."""
+    """A request as the mint reads it: the path it arrived at, the URL it came with, and what a
+    proxy in front of the host said it forwarded."""
 
-    def __init__(self, path: str, query: dict | None = None) -> None:
+    def __init__(
+        self,
+        path: str,
+        query: dict | None = None,
+        *,
+        scheme: str = "http",
+        headers: dict | None = None,
+    ) -> None:
         self.path = path
         self.query = dict(query or {})
+        self.scheme = scheme
+        self.netloc = "host"
+        self.headers = dict(headers if headers is not None else {"Host": "host"})
         self.url = self
 
     def with_path(self, path: str) -> "_Asked":
-        return _Asked(path, self.query)
+        return _Asked(path, self.query, scheme=self.scheme, headers=self.headers)
 
     def with_query(self, query: dict) -> "_Asked":
-        return _Asked(self.path, query)
+        return _Asked(self.path, query, scheme=self.scheme, headers=self.headers)
 
     def __str__(self) -> str:
         return "http://host" + self.path + ("?" + urlencode(self.query) if self.query else "")
@@ -311,6 +322,31 @@ class SignedUrlTest(unittest.TestCase):
         parsed = urlsplit(url)
         self.assertEqual(parsed.path, "/api/plugins/gots/rooms/room-1/attachment/att_0001")
         self.assertEqual(parse_qs(parsed.query)["event"], ["e1"])
+
+    # The app dials the bot at a proxy's name and scheme, and the proxy hands the request on over
+    # plain http to the API server: a mint that read the hop rather than the dialled address would
+    # answer `http://` for a bot the app reached over `https://`, and the page's own `fetch` is what
+    # a browser blocks (an image it upgrades). `push.base_url` already reads the address this way.
+    DIALED = {
+        "Host": "127.0.0.1:8642",
+        "X-Forwarded-Proto": "https",
+        "X-Forwarded-Host": "hermes-ser9.example.ts.net:8642",
+    }
+
+    def test_a_signed_url_wears_the_address_the_app_dialled(self) -> None:
+        request = _Asked("/api/plugins/gots/media/url", headers=self.DIALED)
+        url, _ = media.signed_url(request, self.KEY, self.PATH, "", {"path": self.PATH})
+        self.assertTrue(
+            url.startswith("https://hermes-ser9.example.ts.net:8642/api/plugins/gots/media?"), url
+        )
+
+    def test_a_pages_folder_wears_the_address_the_app_dialled(self) -> None:
+        request = _Asked("/api/plugins/gots/media/url", headers=self.DIALED)
+        url, _ = media.page_url(request, self.KEY, Path("/home/h/report"), "")
+        self.assertTrue(
+            url.startswith("https://hermes-ser9.example.ts.net:8642/api/plugins/gots/media/page/"),
+            url,
+        )
 
 
 class SignatureTest(unittest.TestCase):
