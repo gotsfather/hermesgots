@@ -545,6 +545,19 @@ test("the Developer page offers the switch, off until this device turns it on", 
   )
 })
 
+test("a hidden list screen's address lands Home", async () => {
+  // The three list screens are refused by their own addresses, so a kept link, a redirect or a
+  // notification naming one lands the tree rather than a screen this device hides.
+  await seed([], { hideListScreens: true, layout: "chats" })
+  globalThis.fetch = async () => json({})
+  for (const at of ["/chat", "/projects", "/code"]) {
+    await mount(app(at), async () => {
+      await until(async () => path() === "/", `${at} lands Home`)
+      assert.equal(nav(), "REPLACE:/", `${at} is replaced by Home, so back is no hidden screen`)
+    })
+  }
+})
+
 /**
  * A word the bot said in a chat at `at`: the message itself, and the record clock an arrival moves —
  * what the reply flush writes as a turn lands (`chat.ts`), and the clock the unread rule and the
