@@ -227,7 +227,7 @@ export function fakeHost(
   const expected: ExpectedTurn[] = []
   const runs = new Map<string, RunState>()
   let droppedRun: string | undefined
-  let heldRun: Promise<void> | undefined
+  let heldRun: Promise<"go" | "refuse"> | undefined
   const answers: { run: string; prompt_id: string; generation: number; answer: string }[] = []
   const approvals: { run: string; choice: string }[] = []
   /** What the host kept of the session's last failed run: the plugin's `failure` route answers it. */
@@ -773,7 +773,8 @@ export function fakeHost(
           { error: { message: "Run is waiting on the user", code: "run_waiting_for_user" } },
           409,
         )
-      if (heldRun) await heldRun
+      if (heldRun && (await heldRun) === "refuse")
+        return reply({ error: { message: "The host is restarting." } }, 503)
       asked.runs++
       const { id, run } = start(durable(body.input))
       latest.run = run
@@ -1176,16 +1177,15 @@ export function fakeHost(
    * Holds every `POST /v1/runs` until `release`: the window between a send and the run id it names,
    * which is when a press has no run to stop yet.
    */
+  /** Holds every run's post until `release` starts them, or `refuse` answers them with an error. */
   function holdRuns() {
-    let release = () => {}
-    const wait = new Promise<void>((resolve) => (release = resolve))
-    heldRun = wait
-    return {
-      release: () => {
-        heldRun = undefined
-        release()
-      },
+    let settle: (how: "go" | "refuse") => void = () => {}
+    heldRun = new Promise((resolve) => (settle = resolve))
+    const done = (how: "go" | "refuse") => {
+      heldRun = undefined
+      settle(how)
     }
+    return { release: () => done("go"), refuse: () => done("refuse") }
   }
 
   /** The transcript page at `offset` answers 500 until `fix`. */

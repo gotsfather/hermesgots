@@ -145,15 +145,15 @@ test("taking a message back removes it, and its words don't come back to the fie
   }
 })
 
-/** Kept on this device across a reopen; the words are out of the field either way. */
-test("a message still on its way when the chat is left is kept, not lost", async () => {
+/**
+ * A message still on its way when the reader leaves goes on to the host (ADR 0233): the chat opened
+ * again draws it from the press, and the run it starts once the host takes it.
+ */
+test("a message still on its way when the chat is left goes on, and stands when it is opened again", async () => {
   const host = fakeHost("gots-unsent-in-flight", { plugin: true })
   const first = await openDevice(host)
   await turn(first, host, "an ask", "An answer.")
   await showsEverything(first, host, "the turn")
-  // The host takes nothing while the reader is away: no run of its own, and no row for the turn. A
-  // reader who leaves here closes the chat on a message the host never answered, which is when the
-  // words must not go with it.
   const held = host.holdRuns()
   try {
     await first.send("still on its way")
@@ -163,6 +163,49 @@ test("a message still on its way when the chat is left is kept, not lost", async
     )
     assert.equal(first.draft(), "", "and out of the field")
     await first.close()
+
+    await withDevice(openDevice(host, { database: first.database }), async (again) => {
+      await eventually(
+        () => assert.equal(lastTurn(again)?.user, "still on its way"),
+        "the message drawn while the host has yet to answer",
+      )
+      assert.deepEqual(again.unsent(), [], "and not taken for one the host refused")
+      const before = host.asked.runs
+      held.release()
+      await eventually(
+        () => assert.equal(host.asked.runs, before + 1),
+        "the host taking the run",
+      )
+      const run = host.latest.run!
+      run.say("On it.")
+      run.finish("On it.")
+      await eventually(
+        () => assert.deepEqual(again.turns().at(-1)?.texts, ["On it."]),
+        "the reply of the run it started, under the message",
+      )
+      assert.equal(lastTurn(again)?.user, "still on its way")
+      assert.deepEqual(again.unsent(), [])
+    })
+  } finally {
+    held.release()
+  }
+})
+
+/** Kept on this device across a reopen, where the host refuses it after the reader left. */
+test("a message the host refuses after the chat is left is kept, not lost", async () => {
+  const host = fakeHost("gots-unsent-refused-away", { plugin: true })
+  const first = await openDevice(host)
+  await turn(first, host, "an ask", "An answer.")
+  await showsEverything(first, host, "the turn")
+  const held = host.holdRuns()
+  try {
+    await first.send("still on its way")
+    await eventually(
+      () => assert.equal(lastTurn(first)?.user, "still on its way"),
+      "the message drawn at the press",
+    )
+    await first.close()
+    held.refuse()
 
     await withDevice(openDevice(host, { database: first.database }), async (again) => {
       await eventually(
