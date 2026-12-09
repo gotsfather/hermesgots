@@ -54,7 +54,12 @@ async function check(rows, title, expectedAnswers = []) {
         apiKey: "mock-key",
         pluginChats: true,
       })
-      await db.settings.put({ id: "settings", activeProfileId: profile.id, onboarded: true })
+      await db.settings.put({
+      id: "settings",
+      activeProfileId: profile.id,
+      onboarded: true,
+      hideListScreens: false,
+    })
       const c = await createConversation(profile.id, {
         title: "Fresh transcript",
         projectId: "p_1a2b3c4d",

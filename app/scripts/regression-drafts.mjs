@@ -17,7 +17,12 @@ try {
       baseUrl: `${mock}/v1`,
       apiKey: "mock-key",
     })
-    await db.settings.put({ id: "settings", activeProfileId: profile.id, onboarded: true })
+    await db.settings.put({
+      id: "settings",
+      activeProfileId: profile.id,
+      onboarded: true,
+      hideListScreens: false,
+    })
     const at = Date.now()
     await db.conversations.bulkPut(
       ["one", "two"].map((id) => ({

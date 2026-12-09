@@ -99,6 +99,8 @@ export const onDevice =
       ...DEFAULT_SETTINGS,
       onboarded: true,
       developer: true,
+      // The stories draw the whole app; the switch's default hides the three lists.
+      hideListScreens: false,
       activeProfileId: active,
       ...device.settings,
       id: "settings",

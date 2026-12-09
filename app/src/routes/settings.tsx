@@ -22,6 +22,7 @@ import {
   TerminalIcon,
   DatabaseIcon,
   EyeOffIcon,
+  LayoutListIcon,
   MessagesSquareIcon,
   MessageSquareTextIcon,
   PaletteIcon,
@@ -42,6 +43,7 @@ import { CommunitySettings } from "@/components/community-settings"
 import { BotSettingsList, BotSettingsPage } from "@/components/bot-settings"
 import { botLabels, botsByLabel, byBotLabel, labelOf } from "@/lib/bot-name"
 import { chatLayout } from "@/lib/chat-layout"
+import { hidesListScreens } from "@/lib/list-screens"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import type { BotSub } from "@/lib/bot-subs"
 import {
@@ -810,6 +812,19 @@ export function DeveloperSettings() {
           subtitle="Bots in the sidebar, each opening on its Main, instead of the Chat list"
           checked={chatLayout(settings) === "v1"}
           onCheckedChange={(checked) => saveSettings({ botChatV1: checked })}
+        />
+        {/*
+          The app's three list screens — Chat, Projects and Code — taken away together: their rows,
+          their addresses, and every way back or out that would land one (`list-screens.ts`, ADR
+          0240). On by default, so a device draws the smaller app until its developer turns this off,
+          and local, like the layout above it: a phone and a laptop answer it separately.
+        */}
+        <SwitchRow
+          id="hide-list-screens"
+          icon={LayoutListIcon}
+          title="Hide Chat, Projects and Code"
+          checked={hidesListScreens(settings)}
+          onCheckedChange={(checked) => saveSettings({ hideListScreens: checked })}
         />
         <SwitchRow
           id="show-progress-reminders"

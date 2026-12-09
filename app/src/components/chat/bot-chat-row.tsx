@@ -54,6 +54,7 @@ export function BotChatRow({
   icon,
   badge,
   face = true,
+  short,
   link,
 }: {
   row: BotListRow
@@ -77,6 +78,8 @@ export function BotChatRow({
    * face is over them, passes `false`.
    */
   face?: boolean
+  /** Drawn 4px shorter, for a list that stands a 4px gap between its rows (`ItemRow`'s `short`). */
+  short?: boolean
   /** Where the press goes, made by the list that draws the row. */
   link: ChatRowPress
 }) {
@@ -113,6 +116,7 @@ export function BotChatRow({
       pinned={row.pinned}
       muted={row.muted}
       warn={Boolean(row.needs)}
+      short={short}
       link={link}
     />
   )
