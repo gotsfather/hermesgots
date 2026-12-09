@@ -6,10 +6,13 @@ const DEFINITION = /^ {0,3}\[[^\]]+\]:/m
 /**
  * Splits markdown into top-level blocks that render the same on their own: at a blank line outside
  * a code fence, before a line that can't continue what came before it (not indented, not a list
- * item). Text with link or footnote definitions stays whole, since those reach across blocks.
+ * item). Text with link or footnote definitions, or a `<details>`, stays whole, since those reach
+ * across blocks.
  */
 export function markdownBlocks(text: string) {
-  if (DEFINITION.test(text)) return [text]
+  // A `<details>` holds blocks of its own across blank lines, so cut inside it its body leaves the
+  // fold; like a definition, it keeps the text whole.
+  if (DEFINITION.test(text) || /<details[\s>]/i.test(text)) return [text]
   const blocks: string[] = []
   let start = 0
   let fence: string | undefined

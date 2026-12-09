@@ -11,6 +11,7 @@ import { useState } from "react"
 import { Globe, MonitorIcon, XIcon } from "lucide-react"
 import { Link } from "react-router"
 
+import { BrowserModeIcon } from "@/components/bot-browser-page"
 import { EmptyPane } from "@/components/empty-pane"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
@@ -82,7 +83,10 @@ export function BrowserTab({ profile }: { profile: Profile }) {
   // the moment a turn asks for a browser, which is usually while this tab sits behind a chat.
   usePoll(
     (signal) => {
-      void getBrowserSessions(config, AbortSignal.any([signal, AbortSignal.timeout(READ_TIMEOUT_MS)]))
+      void getBrowserSessions(
+        config,
+        AbortSignal.any([signal, AbortSignal.timeout(READ_TIMEOUT_MS)]),
+      )
         .then((rows) => {
           setSessions(rows)
           setFailure(null)
@@ -130,6 +134,29 @@ export function BrowserTab({ profile }: { profile: Profile }) {
           {sessions.map((session) => {
             const when = session.at ? Date.parse(session.at) : Number.NaN
             const page = session.title || session.url || "Untitled page"
+            const line = (
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate text-sm font-medium">{page}</span>
+                <span className="truncate text-xs text-muted-foreground">
+                  {Number.isNaN(when) ? session.url : formatWhen(when, now)}
+                  {session.url ? ` · ${session.url}` : ""}
+                </span>
+              </span>
+            )
+            // A page in the user's own Chrome is nothing the phone can open — not the bot's browser,
+            // which never held it, nor the phone's, signed in as nobody — so its row opens nothing.
+            if (session.browser === "webbridge")
+              return (
+                <div
+                  key={session.id}
+                  data-browser-session={session.id}
+                  data-browser-session-kind="webbridge"
+                  className="flex items-center gap-3 rounded-2xl border bg-card px-4 py-3 text-left"
+                >
+                  <BrowserModeIcon mode="webbridge" className="size-4 text-muted-foreground" />
+                  {line}
+                </div>
+              )
             return (
               <div
                 key={session.id}
@@ -141,14 +168,8 @@ export function BrowserTab({ profile }: { profile: Profile }) {
                   data-browser-session={session.id}
                   className="flex min-w-0 flex-1 items-center gap-3 py-3 pr-1 pl-4 text-left"
                 >
-                  <MonitorIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate text-sm font-medium">{page}</span>
-                    <span className="truncate text-xs text-muted-foreground">
-                      {Number.isNaN(when) ? session.url : formatWhen(when, now)}
-                      {session.url ? ` · ${session.url}` : ""}
-                    </span>
-                  </span>
+                  <BrowserModeIcon mode="builtin" className="size-4 text-muted-foreground" />
+                  {line}
                 </Link>
                 {closes ? (
                   <Button
@@ -187,4 +208,3 @@ export function BrowserTab({ profile }: { profile: Profile }) {
     </div>
   )
 }
-

@@ -286,11 +286,13 @@ export function BotProfile({
 
       {/* The update a bot's plugin needs is the page's, not one tab's: it stands under the bar and over
           the face, so a reader who lands on any of the five tabs is told it before reading that tab. The
-          bar's own foot is the only gap above it; the space below keeps it off the face. */}
+          bar's own foot is the only gap above it; the space below keeps it off the face. The words
+          are short for a reason: a phone's banner column holds 300px, and a sentence that spends it
+          wraps into two rows, so the update is asked for in the one line that fits. */}
       {!profile.disabled && pluginOutdated(profile.pluginVersion) && (
         <div className={cn(PAGE_BODY, "pb-4")}>
           <Banner tone="warning">
-            {`This bot's plugin is out of date! Update it to ${MIN_PLUGIN_VERSION} or newer.`}
+            {`Update this bot's plugin to ${MIN_PLUGIN_VERSION} or newer.`}
           </Banner>
         </div>
       )}

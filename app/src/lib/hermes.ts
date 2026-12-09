@@ -541,6 +541,8 @@ export interface BrowserSession {
   at: string
   url: string
   title: string
+  /** Where the page was opened: the user's own Chrome through Kimi WebBridge, or the bot's own browser. */
+  browser: "webbridge" | "builtin"
 }
 
 function sessionOf(row: unknown): BrowserSession | null {
@@ -551,6 +553,7 @@ function sessionOf(row: unknown): BrowserSession | null {
     at: typeof data.at === "string" ? data.at : "",
     url: typeof data.url === "string" ? data.url : "",
     title: typeof data.title === "string" ? data.title : "",
+    browser: data.browser === "webbridge" ? "webbridge" : "builtin",
   }
 }
 
@@ -1713,6 +1716,91 @@ export async function setModelTimeout(config: HermesConfig, seconds: number, sig
     signal,
   })
   return timeoutSeconds(await response.json(), seconds)
+}
+
+/** How a bot browses: the built-in browser alone, Kimi WebBridge beside it, or WebBridge alone. */
+export type WebBridgeMode = "builtin" | "alongside" | "webbridge"
+
+/** How the bot's WebBridge daemon answered, in the plugin's one word for it (`plugin/webbridge.py`). */
+export type WebBridgeState =
+  "ready" | "no_extension" | "daemon_down" | "unreachable" | "not_webbridge" | "unknown"
+
+/** A bot's WebBridge setting, held on its host, with how the daemon answered when the host asked. */
+export type WebBridgeRecord = {
+  mode: WebBridgeMode
+  url: string
+  scripts: boolean
+  defaultUrl: string
+  status: { state: WebBridgeState; version: string | null; update: boolean }
+  /** On a write only: the fields it changed, sent alone so a field another device moved stays. */
+  change?: Partial<Pick<WebBridgeRecord, "mode" | "url" | "scripts">>
+}
+
+/** The address a plugin uses where the bot set none: the daemon's own loopback port. */
+export const WEBBRIDGE_DEFAULT_URL = "http://127.0.0.1:10086"
+
+const WEBBRIDGE_MODES: readonly WebBridgeMode[] = ["builtin", "alongside", "webbridge"]
+const WEBBRIDGE_STATES: readonly WebBridgeState[] = [
+  "ready",
+  "no_extension",
+  "daemon_down",
+  "unreachable",
+  "not_webbridge",
+  "unknown",
+]
+
+/**
+ * The host's answer as the record the page draws. Anything it can't read reads as the built-in
+ * browser alone, which is what the plugin itself falls back on: a bot is never shown as holding the
+ * user's browser on an answer nobody can read.
+ */
+export function webBridgeRecord(body: unknown, last?: WebBridgeRecord["status"]): WebBridgeRecord {
+  const held = (body ?? {}) as Record<string, unknown>
+  // The host asks its daemon only when the answer is about it; a `null` status means "nothing was
+  // asked", so the last answer stands rather than reading as unchecked.
+  if (held.status == null && last)
+    return { ...webBridgeRecord({ ...held, status: {} }), status: last }
+  const status = (held.status ?? {}) as Record<string, unknown>
+  const defaultUrl = typeof held.default_url === "string" ? held.default_url : WEBBRIDGE_DEFAULT_URL
+  return {
+    mode: WEBBRIDGE_MODES.find((one) => one === held.mode) ?? "builtin",
+    url: typeof held.url === "string" && held.url ? held.url : defaultUrl,
+    scripts: held.scripts === true,
+    defaultUrl,
+    status: {
+      state: WEBBRIDGE_STATES.find((one) => one === status.state) ?? "unknown",
+      version: typeof status.version === "string" ? status.version : null,
+      update: status.update === true,
+    },
+  }
+}
+
+/** Reads the bot's WebBridge setting; the host asks its daemon as it answers while it is in use. */
+export async function getWebBridge(config: HermesConfig, signal?: AbortSignal) {
+  const response = await request(`${pluginRoot(config.baseUrl)}/webbridge`, {
+    headers: headers(config),
+    signal,
+  })
+  return webBridgeRecord(await response.json())
+}
+
+/**
+ * Writes any of the setting's three fields and answers the whole record. The host refuses an address
+ * it won't hold (`insecure_address`, `bad_address`) with its own sentence.
+ */
+export async function setWebBridge(
+  config: HermesConfig,
+  change: Partial<Pick<WebBridgeRecord, "mode" | "url" | "scripts">>,
+  signal?: AbortSignal,
+  last?: WebBridgeRecord["status"],
+) {
+  const response = await request(`${pluginRoot(config.baseUrl)}/webbridge`, {
+    method: "POST",
+    headers: headers(config),
+    body: JSON.stringify(change),
+    signal,
+  })
+  return webBridgeRecord(await response.json(), last)
 }
 
 /** The bot's password managers, as the Desktop's Settings list them (`plugin/vault.py`). */

@@ -63,9 +63,12 @@ test("the article draws one of every element the renderer can", async () => {
       "a picture whose bytes will not decode",
     )
     const words = root.textContent ?? ""
-    assert.match(words, /<kbd>Ctrl<\/kbd>/, "raw HTML stays the characters typed")
+    assert.ok(drawn("kbd").length, "a key is drawn, not its tag")
+    assert.ok(drawn("mark").length, "a highlight is drawn")
+    assert.ok(drawn("details > summary").length, "a fold is drawn")
+    assert.ok(!words.includes("<kbd>"), "and the tag is not on screen")
     assert.ok(words.includes("$e^{i\\pi} + 1 = 0$"), "math stays as written")
-    assert.ok(drawn("input[type=checkbox]").length, "a task list's boxes")
+    assert.ok(drawn("[role=checkbox]").length, "a task list's boxes")
     assert.ok(drawn("sup").length, "a footnote's mark")
     assert.ok(drawn("br").length, "a hard break")
   })

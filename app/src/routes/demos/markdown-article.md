@@ -121,9 +121,18 @@ These are the ones worth a second look, because they are where the renderer and 
 
 ###### A sixth level
 
-The three above are body text with no size or weight of their own: the app styles `h1` to `h3` and leaves the rest to the browser's reset, which takes their size away.
+The first three have a size and a weight each; the three above are body size in a medium weight and a quieter tone, so a fourth level still reads as a heading.
 
-Raw HTML is not drawn. <kbd>Ctrl</kbd> and <mark>this</mark> arrive as the characters a person typed.
+A small set of raw HTML is drawn: <kbd>Ctrl</kbd>, <mark>a highlight</mark>, H<sub>2</sub>O and x<sup>2</sup>, and a fold:
+
+<details>
+<summary>Open the fold</summary>
+
+What was folded away, in the same words as the rest.
+
+</details>
+
+Scripts, styles, frames and event handlers are dropped before anything is drawn.
 
 Math is not drawn either: $e^{i\pi} + 1 = 0$ stays exactly as written.
 
@@ -131,7 +140,7 @@ An image whose bytes will not decode keeps its cell and says so, rather than lea
 
 ![a picture that will not decode](data:image/png;base64,zzz)
 
-The boxes in the task list above are the browser's own rather than the app's, and a bullet is still drawn beside each of them.
+The boxes in the task list above are the app's own, drawn in the words' colour, with no bullet beside them.
 
 ---
 

@@ -571,7 +571,12 @@ test("the profile's last tab holds the bot's capabilities above its deletion", a
     const rows = findAll("[data-profile-profile] [data-bot-page]").map((one) =>
       one.getAttribute("data-bot-page"),
     )
-    assert.deepEqual(rows, ["mcps", "skills"], "MCP and Skills, in that order")
+    assert.deepEqual(
+      rows,
+      ["mcps", "skills", "web-browser"],
+      "MCP, Skills and the browser, in that order",
+    )
+    assert.match(wordsOf(find('[data-bot-page="web-browser"]')), /^Browser/, "titled Browser")
     const caption = findAll("[data-profile-profile] > p").find(
       (one) => wordsOf(one) === "Capabilities",
     )
@@ -690,17 +695,19 @@ test("a plugin older than the app asks for is said on the profile, and only whil
     await until(async () => Boolean(find('[data-setting="brain-model"]')), "the tab")
     assert.match(
       wordsOf(find("[data-bot-profile]")),
-      /This bot's plugin is out of date/,
+      /Update this bot's plugin to/,
       "the update it needs is said under the page's own bar, not on the list of pages",
     )
     assert.doesNotMatch(
       wordsOf(find("[data-profile-profile]")),
-      /out of date/,
+      /Update this bot's plugin/,
       "and not inside one tab's body, where a reader on another tab would never see it",
     )
     // The page's own order: the bar, then the alert, then the face and its name — the words stand
     // where a reader meets them first, whatever tab they landed on.
-    const banner = findAll('[data-slot="alert"]').find((one) => /out of date/.test(wordsOf(one)))!
+    const banner = findAll('[data-slot="alert"]').find((one) =>
+      /Update this bot's plugin/.test(wordsOf(one)),
+    )!
     const name = find("[data-bot-profile-name]")!
     assert.ok(
       find("header")!.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -723,7 +730,7 @@ test("a bot that is off wears no banner for the update it would need", async () 
     await until(async () => Boolean(find('[data-setting="brain-model"]')), "the tab")
     assert.doesNotMatch(
       wordsOf(find("[data-bot-profile]")),
-      /out of date/,
+      /Update this bot's plugin/,
       "a bot nobody is running is not asked to update",
     )
   })

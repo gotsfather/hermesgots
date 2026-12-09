@@ -107,3 +107,33 @@ test("an image outside a block is still its own part", () => {
   )
   assert.match(text(parts), /const x = 1/, "and the block after it is still drawn")
 })
+
+test("the text either side of a fence is one part, so a definition after it still reaches its mark", () => {
+  const reply = [
+    "A claim.[^a]",
+    "",
+    "```ts",
+    "const x = 1",
+    "```",
+    "",
+    "After.",
+    "",
+    "[^a]: The note.",
+  ].join("\n")
+  const parts = mediaImages(reply)
+  assert.equal(parts.length, 1, "one text part, not three")
+  assert.equal(parts[0].text, reply, "the reply as written, fence and definition in the same part")
+})
+
+test("a tag between two fences still splits the text and keeps both sides whole", () => {
+  const reply = ["```a", "one", "```", "", "MEDIA: /tmp/chart.png", "", "```b", "two", "```"].join(
+    "\n",
+  )
+  const parts = mediaImages(reply)
+  assert.deepEqual(
+    parts.map((part) => part.kind),
+    ["text", "media", "text"],
+  )
+  assert.equal(parts[0].text, "```a\none\n```")
+  assert.equal(parts[2].text, "```b\ntwo\n```")
+})

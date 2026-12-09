@@ -49,14 +49,28 @@ function languageOf(hljs: Hljs, hint?: string) {
   return extension && hljs.getLanguage(extension) ? extension : undefined
 }
 
+const colour = (hljs: Hljs, code: string, language: string) =>
+  hljs.highlight(code, { language, ignoreIllegals: true }).value
+
 function highlightWith(hljs: Hljs, text: string, language?: string): Block {
   const numbered = unnumber(text)
   if (numbered) return { ...highlightWith(hljs, numbered.code, language), lines: numbered.lines }
   const code = text
-  if (language)
-    return { code, html: hljs.highlight(code, { language, ignoreIllegals: true }).value }
+  if (language) return { code, html: colour(hljs, code, language) }
   const auto = hljs.highlightAuto(code)
   return auto.relevance >= MIN_RELEVANCE ? { code, html: auto.value } : { code }
+}
+
+/**
+ * A fence's source as highlighted HTML, only where the fence names a language highlight.js knows:
+ * a fence with no label, or a label it doesn't have, is left as the plain text it is rather than
+ * guessed at.
+ */
+export async function highlightFence(code: string, hint?: string) {
+  if (!hint) return undefined
+  const hljs = await load()
+  const language = languageOf(hljs, hint)
+  return language ? colour(hljs, code, language) : undefined
 }
 
 const json = (hljs: Hljs, value: unknown) =>

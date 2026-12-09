@@ -100,6 +100,8 @@ from . import (
     todos,
     usage,
     vault,
+    webbridge,
+    webbridge_tools,
 )
 from .store import current_path, db_path, home_of
 
@@ -516,6 +518,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     ship.wire(adapter)
     # The agent files its generated files in the project's library; see library.py.
     library.wire(adapter)
+    # The user's own Chrome through Kimi WebBridge, as the bot's mode allows; see webbridge_tools.py.
+    webbridge_tools.wire(adapter)
     # Research missions' researchers record their claims; see research.py.
     research.wire(adapter)
     # A canvas's session writes and reads its own page, and no other session does; see canvases.py.
@@ -774,6 +778,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     "talk",
                     # How long a Research or Meetings model call may take, per bot (model_timeout.py).
                     "model_timeout",
+                    # The user's own signed-in Chrome through Kimi WebBridge, a bot's second browser
+                    # (`GET` and `POST webbridge`, webbridge.py): the setting and how the daemon is.
+                    webbridge.FEATURE,
                     # A project's ready tasks, read from its repositories' GitHub issues; see tasks.py.
                     "afk",
                     # Whether that project is left to work them: AFK's switch, the project's own
@@ -1403,6 +1410,37 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         except Exception:
             return _error(web, "Couldn't save this bot's reminders setting.", 503)
         return web.json_response(progress.record(held))
+
+    async def get_webbridge(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        held = await asyncio.to_thread(webbridge.settings, store_path())
+        # A reader opening the setting while WebBridge is in use is waiting on how the daemon is, so
+        # this asks it now; a built-in-only bot never waits on a computer it doesn't use.
+        answer = None
+        if webbridge.asks(held):
+            answer = await asyncio.to_thread(webbridge.probe, held["url"])
+        return web.json_response(webbridge.record(held, answer))
+
+    async def set_webbridge(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        body = await json_body(request)
+        try:
+            before = await asyncio.to_thread(webbridge.settings, store_path())
+            held = await asyncio.to_thread(webbridge.save, store_path(), body)
+        except webbridge.Refused as refused:
+            return _error(web, str(refused), 400, refused.code)
+        except Exception:
+            return _error(web, "Couldn't save this bot's WebBridge setting.", 503)
+        # Only a write that moved the address or the mode is about the daemon: a switch saved alone
+        # answers with no status rather than wait out a sleeping computer for one.
+        answer = None
+        if webbridge.asks(held, before):
+            answer = await asyncio.to_thread(webbridge.probe, held["url"])
+        return web.json_response(webbridge.record(held, answer))
 
     async def get_model_timeout(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
@@ -3467,6 +3505,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_get(f"{PREFIX}/openui", get_openui)
     app.router.add_get(f"{PREFIX}/reminders", get_reminders)
     app.router.add_get(f"{PREFIX}/model-timeout", get_model_timeout)
+    app.router.add_get(f"{PREFIX}/webbridge", get_webbridge)
     app.router.add_get(f"{PREFIX}/vault", get_vault)
     app.router.add_post(f"{PREFIX}/vault/unlock", unlock_vault)
     app.router.add_post(f"{PREFIX}/vault/lock", lock_vault)
@@ -3498,6 +3537,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/openui", set_openui)
     app.router.add_post(f"{PREFIX}/reminders", set_reminders)
     app.router.add_post(f"{PREFIX}/model-timeout", set_model_timeout)
+    app.router.add_post(f"{PREFIX}/webbridge", set_webbridge)
     app.router.add_get(f"{PREFIX}/github", github_status)
     app.router.add_get(f"{PREFIX}/github/repos", github_repos)
     app.router.add_get(f"{PREFIX}/charm/firmware", charm_firmware)
@@ -5441,6 +5481,8 @@ def register(ctx) -> None:
     if browser_gots.register(ctx):
         browser_gots.ensure_setting()
     register_hook("pre_tool_call", browser_gots.before_tool)
+    # A browser tool the bot's WebBridge mode switched off is refused on every surface.
+    register_hook("pre_tool_call", webbridge_tools.before_tool)
     register_cli = getattr(ctx, "register_cli_command", None)
     if register_cli is not None:
         register_cli(
@@ -5451,6 +5493,7 @@ def register(ctx) -> None:
         )
     ship.register(ctx)
     library.register(ctx)
+    webbridge_tools.register(ctx)
     research.register(ctx)
     canvases.register(ctx)
     meetings.register(ctx)
