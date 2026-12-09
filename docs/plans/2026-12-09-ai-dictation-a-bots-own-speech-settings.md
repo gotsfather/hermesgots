@@ -17,7 +17,7 @@ them and nothing draws them today:
 | ------- | -------------- | -------------------------- |
 | **Vocabulary** — the bot's own words, one per line, cased-unique, fifty at most | the bot's record (`Profile.vocabulary`, synced) | none: the record write the page made |
 | **Cleanup model** — which model tidies a finished take, or the bot's own | the plugin's host settings, per bot (`speech_cleanup_model`) | `POST speech {cleanup_model}`, read from `GET speech`'s `cleanup` |
-| **Cleanup level** — Off / Light / Medium / High | the plugin's host settings, per bot (`cleanup_level`) | `POST speech {cleanup_level}`, read from `GET speech`'s `cleanup.level` |
+| **Cleanup level** — None / Light / Medium / High, each a card with its purpose and a sample sentence | the plugin's host settings, per bot (`cleanup_level`) | `POST speech {cleanup_level}`, read from `GET speech`'s `cleanup.level` |
 
 The owner asked for them on a new **AI Dictation** page in the bot's own Settings list, last row.
 The Hearing prompt (developer-only, `POST speech {hearing_prompt}`) is the same verb and should be
@@ -47,7 +47,9 @@ the _Heard by_ line. Those are still unplaced (see _Not now_).
 2. **Recover the rows, not the page.** `git show bc1834d5:app/src/components/bot-dictation-tab.tsx`
    holds `VocabularyRow`, `VocabularyPage`, `AddWordSheet`, `CleanupRow`, `LevelPick` and
    `CleanupSection`. Take those six and leave `SpeechModelRow`, `ProbeNote`, `ProviderPage`,
-   `KeyForm`, `HostRow`/`SettingRows` and `SpeechGroups` behind. The cleanup rows read the `speech`
+   `KeyForm`, `HostRow`/`SettingRows` and `SpeechGroups` behind. The level cards' own copy is still in
+   `speech.ts` (`CLEANUP_LEVELS`, `CLEANUP_LEVEL_ROWS`, `levelName`), so the recovered `LevelPick`
+   draws them unchanged. The cleanup rows read the `speech`
    record's own `cleanup` block through `useSpeech` (`app/src/lib/speech.ts`,
    `app/src/lib/host-speech.ts`), which is untouched; the vocabulary row reads and writes the bot's
    record through `updateProfile(profile.id, { vocabulary })` and `vocabulary.ts`'s own rules
