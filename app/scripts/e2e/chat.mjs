@@ -531,36 +531,54 @@ await flow("chat", async ({ page, until, shot }) => {
   assert.equal(await page.locator(LANE).count(), 0, "no lane on a phone")
   assert.equal(await rung(page), 0, "the list stands at the app's only entry")
 
-  // Three bots to a page on a phone: the tiles are a third of the column less their share of its two
-  // gaps, so three of them fill the strip exactly — nothing peeking in at either edge — and a fourth
-  // begins the next page. Only a browser has widths.
+  // Four bots to a row on a phone, two rows a page: the tiles are a quarter of the column less their
+  // share of its three gaps, so four of them fill a row exactly — nothing peeking in at either edge —
+  // and a page's grid holds two of those rows. Only a browser has widths.
   const pageOfBots = (count) =>
     page.evaluate((count) => {
       const strip = document.querySelector('[aria-label="Bots"]')
-      const tile = strip?.querySelector("a")
-      if (!strip || !tile) return null
-      const style = getComputedStyle(strip)
+      const grid = strip?.querySelector('[data-slot="bot-page"]')
+      const tile = grid?.querySelector("a")
+      if (!strip || !grid || !tile) return null
+      const style = getComputedStyle(grid)
       const gap = parseFloat(style.columnGap) || 0
       return {
-        across: strip.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+        across:
+          strip.clientWidth -
+          parseFloat(getComputedStyle(strip).paddingLeft) -
+          parseFloat(getComputedStyle(strip).paddingRight),
         page: tile.getBoundingClientRect().width * count + gap * (count - 1),
       }
     }, count)
-  const phonePage = await pageOfBots(3)
+  const phonePage = await pageOfBots(4)
   assert.ok(phonePage, "the strip is on the phone's screen")
   assert.ok(
     Math.abs(phonePage.across - phonePage.page) <= 2,
-    `three bots fill a phone's page (${phonePage.page.toFixed(1)} of ${phonePage.across.toFixed(1)}px)`,
+    `four bots fill a phone's row (${phonePage.page.toFixed(1)} of ${phonePage.across.toFixed(1)}px)`,
   )
   await shot("phone")
 
-  // More bots than a page (ADR 0205's strip): four to a page, and the row never rests with a bot cut by
-  // the edge — a swipe moves a whole page of whole tiles. Geometry, so it is measured here.
+  // More bots than a page (ADR 0205's grid): a page is two rows — four a row on a phone — and it never
+  // rests with a bot cut by the edge, since a swipe moves a whole page of whole tiles. Geometry, so it
+  // is measured here.
   await page.evaluate(async () => {
     const { db } = await import("/src/lib/db.ts")
     const first = (await db.profiles.toArray())[0]
     await db.profiles.bulkPut(
-      ["Alder", "Birch", "Cedar", "Dogwood"].map((name, at) => ({
+      [
+        "Alder",
+        "Birch",
+        "Cedar",
+        "Dogwood",
+        "Elder",
+        "Fir",
+        "Gum",
+        "Hazel",
+        "Ivy",
+        "Juniper",
+        "Koa",
+        "Larch",
+      ].map((name, at) => ({
         ...first,
         id: `e2e-strip-${at}`,
         name,
@@ -570,7 +588,7 @@ await flow("chat", async ({ page, until, shot }) => {
   })
   const STRIP_TILES = '[aria-label="Bots"] [data-slot="bot-tile"]'
   await until(
-    async () => (await page.locator(STRIP_TILES).count()) >= 6,
+    async () => (await page.locator(STRIP_TILES).count()) >= 9,
     20_000,
     "more bots than a page",
   )
@@ -585,15 +603,18 @@ await flow("chat", async ({ page, until, shot }) => {
         const rect = tile.getBoundingClientRect()
         const inside = rect.left >= left - 0.5 && rect.right <= right + 0.5
         const outside = rect.right <= left + 0.5 || rect.left >= right - 0.5
-        return { inside, outside }
+        return { inside, outside, top: Math.round(rect.top) }
       })
+      const shown = tiles.filter((tile) => tile.inside)
       return {
-        whole: tiles.filter((tile) => tile.inside).length,
+        whole: shown.length,
         cut: tiles.filter((tile) => !tile.inside && !tile.outside).length,
+        rows: new Set(shown.map((tile) => tile.top)).size,
       }
     })
   const firstPage = await pageOf()
-  assert.equal(firstPage.whole, 3, "three bots to a page on a phone")
+  assert.equal(firstPage.whole, 8, "eight bots to a page on a phone: four a row")
+  assert.equal(firstPage.rows, 2, "in two rows")
   assert.equal(firstPage.cut, 0, "and none cut by the edge")
   await shot("phone-many")
   await page.evaluate(() => {
@@ -604,26 +625,48 @@ await flow("chat", async ({ page, until, shot }) => {
   const nextPage = await pageOf()
   assert.equal(nextPage.cut, 0, "a swipe lands on whole tiles too")
   assert.ok(nextPage.whole >= 2, `the page it lands on holds bots (${nextPage.whole})`)
+  assert.ok(nextPage.rows <= 2, `and no more rows than a page holds (${nextPage.rows})`)
   await shot("phone-many-swiped")
 
-  // From the tablet step the page is four, measured where the breakpoint sits: the strip is still the
-  // list's column, so the four fill it exactly and nothing peeks in.
+  // From the tablet step a page is two rows of six, measured where the breakpoint sits: the grid is
+  // still the list's column, so the six fill it exactly and nothing peeks in.
   await page.setViewportSize({ width: 820, height: 1000 })
   await page.goto(`${app}/chat`)
   await until(
-    async () => (await page.locator(STRIP_TILES).count()) >= 6,
+    async () => (await page.locator(STRIP_TILES).count()) >= 13,
     20_000,
-    "six bots at 820px",
+    "fourteen bots at 820px",
   )
   const tabletPage = await pageOf()
-  assert.equal(tabletPage.whole, 4, "four bots to a page from the tablet step")
+  assert.equal(tabletPage.whole, 12, "twelve bots to a page from the tablet step: six a row")
+  assert.equal(tabletPage.rows, 2, "in two rows there too")
   assert.equal(tabletPage.cut, 0, "and none cut by the edge there either")
-  const tabletFit = await pageOfBots(4)
+  const tabletFit = await pageOfBots(6)
   assert.ok(
     Math.abs(tabletFit.across - tabletFit.page) <= 2,
-    `four fill a tablet's page (${tabletFit.page.toFixed(1)} of ${tabletFit.across.toFixed(1)}px)`,
+    `six fill a tablet's row (${tabletFit.page.toFixed(1)} of ${tabletFit.across.toFixed(1)}px)`,
   )
   await shot("tablet-many")
+
+  // And from 1024px the row is four again — a page of two rows of eight — measured at the breakpoint
+  // itself, where the docked sidebar has taken the width the extra two columns would have used.
+  await page.setViewportSize({ width: 1024, height: 1000 })
+  await page.goto(`${app}/chat`)
+  await until(
+    async () => (await page.locator(STRIP_TILES).count()) >= 13,
+    20_000,
+    "fourteen bots at 1024px",
+  )
+  const displayPage = await pageOf()
+  assert.equal(displayPage.whole, 8, "eight bots to a page from 1024px: four a row")
+  assert.equal(displayPage.rows, 2, "in two rows")
+  assert.equal(displayPage.cut, 0, "and none cut by the edge")
+  const displayFit = await pageOfBots(4)
+  assert.ok(
+    Math.abs(displayFit.across - displayFit.page) <= 2,
+    `four fill a 1024px row (${displayFit.page.toFixed(1)} of ${displayFit.across.toFixed(1)}px)`,
+  )
+  await shot("display-many")
   await page.setViewportSize({ width: 390, height: 844 })
 
   await page.goto(`${app}/chat`)
@@ -700,6 +743,33 @@ await flow("chat", async ({ page, until, shot }) => {
       `${path}'s bar stands at Code's step (${bar.step}px against ${code.step}px)`,
     )
   }
+
+  // The list's `…` swaps the grid for agents (ADR 0233): off until asked, one row a bot placed by the
+  // newest answer it said — the bot that answered last stands first, saying what it said — in the grid's
+  // place, and this device remembers the drawing until it is asked again. Geometry-free, but the toggle
+  // and the swap are the browser's to prove.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`${app}/chat`)
+  await until(async () => (await page.locator(STRIP_TILES).count()) >= 13, 20_000, "the grid again")
+  const AGENT_ROWS = '[data-slot="agent-rows"] li'
+  assert.equal(await page.locator(AGENT_ROWS).count(), 0, "the grid draws no agents until asked")
+  await page.locator('button[aria-label="Chat options"]').click()
+  await page.locator('[data-bar-menu-item="agents"]').click()
+  await until(async () => (await page.locator(AGENT_ROWS).count()) >= 13, 20_000, "an agent a bot")
+  assert.equal(
+    await page.locator(STRIP_TILES).count(),
+    0,
+    "the section stands in the grid's place, never beside it",
+  )
+  assert.match(
+    await page.locator(`${AGENT_ROWS} a`).first().innerText(),
+    /It doubled overnight\./,
+    "the agent that answered last stands first, saying what it said",
+  )
+  await shot("agents")
+  await page.locator('button[aria-label="Chat options"]').click()
+  await page.locator('[data-bar-menu-item="agents"]').click()
+  await until(async () => (await page.locator(STRIP_TILES).count()) >= 13, 20_000, "the grid back")
 
   // The Main this flow seeded is taken out of the host's chat list and off the device again: the mock
   // keeps that list between flows, and a second Main for a bot is a state the app has no rule for. The
