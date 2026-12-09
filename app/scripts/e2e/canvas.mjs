@@ -766,6 +766,30 @@ await flow(
     )
     pass("a canvas's own app is the page alone, edge to edge, and its press arms then leaves")
 
+    // The same page at a display's width: the list's lane, the chat's lane and the app's own docked
+    // sidebar are all absent, and the page is still the whole screen — the boxes are the browser's,
+    // which no class name can say (ADR 0233, amended 2026-12-09).
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await settled(page)
+    const wide = await page.evaluate(() => {
+      const box = document.querySelector("iframe[data-canvas-frame]")?.getBoundingClientRect()
+      return {
+        asides: document.querySelectorAll("aside").length,
+        lane: Boolean(document.querySelector('[data-slot="list-lane"]')),
+        chat: Boolean(document.querySelector("[data-canvas-chat]")),
+        box: box ? [box.x, box.y, box.width, box.height].map((n) => Math.round(n)) : null,
+        screen: [window.innerWidth, window.innerHeight],
+      }
+    })
+    assert.deepEqual(
+      wide,
+      { asides: 0, lane: false, chat: false, box: [0, 0, 1440, 900], screen: [1440, 900] },
+      "at a display's width no list, chat or app sidebar stands beside it, and the page is still whole",
+    )
+    await shot("standalone-wide")
+    await page.setViewportSize({ width: 390, height: 844 })
+    await settled(page)
+
     // The list opens a canvas as its child, so the head leads back to it, named for the screen it
     // goes to, with no drawer drawn beside it — and the press steps there.
     await page.goto(`${app}/canvas`)
