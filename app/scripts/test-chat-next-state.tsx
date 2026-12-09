@@ -1044,6 +1044,24 @@ test("the item the plugin took for a queued message is drawn at once, behind the
   )
 })
 
+test("a message the plugin already started is drawn before the page joins, and its run fills it in", () => {
+  const started = [{ ...queued("q1", "the queued one"), run: "r2" }]
+  let state = reduce(initial, { type: "queue", items: [], paused: false, started })
+  const texts = () => threadTurns(state).map((turn) => turn.user)
+  assert.deepEqual(texts(), ["the queued one"], "drawn though no run is followed yet")
+  state = reduce(state, { type: "attach", run: "r2" })
+  state = reduce(state, {
+    type: "run",
+    event: { event: "message.delta", delta: "On it.", seq: 1 } as RunEvent,
+  })
+  assert.deepEqual(
+    texts(),
+    ["the queued one"],
+    "the joined run fills that turn, never a second one",
+  )
+  assert.equal(threadTurns(state).at(-1)?.parts.length, 1)
+})
+
 test("a steer the host refused comes back out of the reply, and nothing of it stands there", () => {
   let state = play([{ event: "message.delta", delta: "Working.", seq: 1 } as RunEvent])
   state = reduce(state, { type: "steer-drawn", send: "s1", text: "please slow down" })

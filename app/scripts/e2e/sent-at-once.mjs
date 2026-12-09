@@ -199,11 +199,20 @@ await flow("sent-at-once", async (ctx) => {
   const SHARED = "https://example.com/an-article-to-read"
   await page.evaluate((text) => window.gotsShare({ text }), SHARED)
   await until(async () => page.url().endsWith("/share"), 10_000, "the share sheet")
-  await page
-    .getByRole("button", { name: new RegExp(title) })
-    .first()
-    .click()
-  await until(async () => page.url() === chatUrl, 10_000, "the chat the share went to")
+  // The sheet lists chats as the host answers, so a press can land on a row about to be replaced.
+  await until(
+    async () => {
+      if (page.url() === chatUrl) return true
+      await page
+        .getByRole("button", { name: new RegExp(title) })
+        .first()
+        .click({ timeout: 1500 })
+        .catch(() => {})
+      return false
+    },
+    10_000,
+    "the chat the share went to",
+  )
   const busySession = await sessionOf(page)
   await until(async () => (await placeOf(page, SHARED)) === "shown", 1500, "the share at once")
   await shot("3-share-queued")

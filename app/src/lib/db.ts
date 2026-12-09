@@ -1184,6 +1184,8 @@ export interface SessionState {
   unsent?: Unsent[]
   /** The steers this device sent that the transcript has no row for yet (`ThreadState.steering`). */
   steering?: SentSteer[]
+  /** The queued messages the plugin started as runs still going (`ThreadState.started`). */
+  started?: (Queued & { run: string })[]
   /**
    * The results the page wrote onto calls the host's stream carries none for — a clarify's answer —
    * by the id of the call. Kept on the device so a thread reopened on this one still reads the

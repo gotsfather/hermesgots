@@ -358,10 +358,12 @@ export function SharePage() {
       if (opensOnChatNext(chat, profile)) {
         // A chat this sheet just made has nothing running to ask about.
         const live = existing
-          ? await readLiveRunOf(serverConfig(profile), chat.hermesSessionId).catch(() => undefined)
-          : undefined
+          ? await readLiveRunOf(serverConfig(profile), chat.hermesSessionId, {
+              join: false,
+            }).catch(() => undefined)
+          : null
         if (leaving.current) return
-        handed(id, profile.id, { id: randomId(), text, attachments, queue: Boolean(live) })
+        handed(id, profile.id, { id: randomId(), text, attachments, queue: live !== null })
         return
       }
       // A chat is asked what any chat is: a turn still streaming there means the note waits in the

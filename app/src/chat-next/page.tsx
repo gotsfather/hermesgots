@@ -935,10 +935,26 @@ export function ChatNextThread({
   const { turns, origin } = useMemo(() => {
     const next = shared(
       drawn.current.turns,
-      turnsOf(folded, held?.live, doing.waiting, held?.answers, held?.failures, held?.steering),
+      turnsOf(
+        folded,
+        held?.live,
+        doing.waiting,
+        held?.answers,
+        held?.failures,
+        held?.steering,
+        held?.started,
+      ),
     )
     return (drawn.current = { turns: next, origin: originOf(drawn.current, next) })
-  }, [folded, held?.live, doing.waiting, held?.answers, held?.failures, held?.steering])
+  }, [
+    folded,
+    held?.live,
+    doing.waiting,
+    held?.answers,
+    held?.failures,
+    held?.steering,
+    held?.started,
+  ])
   const offersEarlier = compacted || seamIn(turns)
   const [draft, setDraft] = useState("")
   const [earlier, setEarlier] = useState<"idle" | "reading" | "failed" | "spent">("idle")
@@ -1448,11 +1464,13 @@ export function ChatNextThread({
       if (letGo) {
         if (alive.current.signal.aborted) return
         if (lastRun.current === run) lastRun.current = undefined
-        const going = await readLiveRunOf({ baseUrl: server, apiKey: key }, session).catch(
-          () => undefined,
-        )
+        const going = await readLiveRunOf({ baseUrl: server, apiKey: key }, session, {
+          join: false,
+        }).catch(() => undefined)
         if (alive.current.signal.aborted) return
         if (going) return void joining.current?.(going)
+        // Only the host's plain "nothing runs" ends the turn; a read that couldn't say leaves it be.
+        if (going === undefined) return void joinLive()
         dispatch({ type: "ended" })
         await catchUp(true)
         return void joinLive()
@@ -1700,9 +1718,10 @@ export function ChatNextThread({
   useEffect(() => {
     if (!steersHeld || hostRunId || doing.running || !server || !key || !session) return
     let here = true
-    void readLiveRunOf({ baseUrl: server, apiKey: key }, session)
+    void readLiveRunOf({ baseUrl: server, apiKey: key }, session, { join: false })
       .then((run) => {
-        if (here && run === null) dispatch({ type: "steers-lapsed" })
+        if (here && run === null && !followingRun.current && !streaming.current)
+          dispatch({ type: "steers-lapsed" })
       })
       .catch(quietly("Reading a session's run"))
     return () => {

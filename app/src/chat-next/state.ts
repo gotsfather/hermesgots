@@ -12,7 +12,7 @@ import { noteWatched, watchedSpan, type ReasoningRun } from "@/lib/thinking"
 import { isCountedPreview } from "@/lib/tool-preview"
 
 import type { Agent } from "./agents"
-import type { Queued, RunEvent } from "./api"
+import type { Queued, RunEvent, Started } from "./api"
 import { overlay, prepend } from "./pages.ts"
 import {
   foldTurns,
@@ -79,6 +79,13 @@ export interface ThreadState {
   pending?: Failure
   /** What the plugin holds for the session, drawn after the thread; none before it has said. */
   queue?: { items: Queued[]; paused: boolean }
+  /**
+   * The queued messages the plugin started as runs that still go, as the last read of its queue named
+   * them: Hermes writes a run's row only after its first round of calls, so until then the run is the
+   * only record of the message that started it, and the thread draws it from here (ADR 0233). Not kept
+   * on the device: a page asks the plugin again.
+   */
+  started?: Started[]
   /**
    * Messages a send could not get to the host, kept on this device and drawn at the end of the
    * thread in the app's own not-sent shape until one is sent again or taken back (ADR 0071). It is
@@ -268,7 +275,7 @@ export type ThreadEvent =
    */
   | { type: "gone"; run: string }
   | { type: "agents"; agents: Agent[] }
-  | { type: "queue"; items: Queued[]; paused: boolean }
+  | { type: "queue"; items: Queued[]; paused: boolean; started?: Started[] }
   /**
    * The item the plugin took for a message this device sent: drawn at once, under the row the press
    * drew, so the row never goes missing between the echo leaving and the next queue read landing.
@@ -534,11 +541,28 @@ export function turnsOf(
   answers?: Record<string, string>,
   failures?: Record<string, string>,
   steering?: SentSteer[],
+  started?: Started[],
 ): Turn[] {
   return withSteering(
-    withFailures(withAnswers(drawn(folded, live, waiting), answers), failures),
+    withStarted(
+      withFailures(withAnswers(drawn(folded, live, waiting), answers), failures),
+      started,
+      live,
+    ),
     steering,
   )
+}
+
+/**
+ * The turns with the messages the plugin started from its queue standing at the end, where the run
+ * has not been joined yet and the transcript holds no turn of it: between the queue handing the
+ * message over and the page following its run, the message was nowhere (ADR 0233).
+ */
+function withStarted(turns: Turn[], started?: Started[], live?: LiveTurn): Turn[] {
+  if (!started?.length) return turns
+  const last = turns.at(-1)
+  const missing = started.filter((one) => last?.user !== one.text && live?.turn.user !== one.text)
+  return missing.length ? [...turns, ...missing.map((one) => startedTurn(one))] : turns
 }
 
 /** The steers of `steering` the turn holds no part for yet, paired off by their words. */
@@ -871,6 +895,53 @@ const sameQueue = (a: ThreadState["queue"], b: NonNullable<ThreadState["queue"]>
       one.error === b.items[at].error &&
       one.files.join() === b.items[at].files.join(),
   )
+
+const sameStarted = (a: Started[] | undefined, b: Started[] | undefined) =>
+  (a?.length ?? 0) === (b?.length ?? 0) &&
+  (a ?? []).every((one, at) => one.id === b![at].id && one.run === b![at].run)
+
+/**
+ * The queued message the plugin started as `run`, where the transcript holds no turn of it yet: the
+ * turn above is not that message's, whose own row Hermes writes after the run's first round of calls.
+ */
+function startedBy(state: ThreadState, run: string | undefined): Started | undefined {
+  if (!run) return undefined
+  const last = foldedOf(state.rows, state).at(-1)
+  return state.started?.find((one) => one.run === run && last?.user !== one.text)
+}
+
+/** A turn drawn for a message sent from the queue, which the run fills in as it streams. */
+const startedTurn = (one: Started, parts: Part[] = []): Turn => ({
+  user: one.text,
+  ...(one.files.length
+    ? {
+        files: one.files.map((file) => ({
+          ...file,
+          image: file.type.startsWith("image/"),
+        })),
+      }
+    : {}),
+  parts,
+  done: false,
+  delivered: [],
+})
+
+/**
+ * A run joined before the queue was read, or the queue read before the run was joined, either way
+ * the thread is on the turn above — the run's events replayed over it — and the message that started
+ * the run is nowhere: it is drawn as the turn of its own the run is (ADR 0233).
+ */
+function adoptStarted(state: ThreadState): ThreadState {
+  const live = state.live
+  const one = startedBy(state, state.run)
+  if (!live || !one || !live.replaces) return state
+  const last = foldedOf(state.rows, state).at(-1)
+  if (live.turn.row === undefined || live.turn.row !== last?.row) return state
+  return {
+    ...state,
+    live: { turn: startedTurn(one, live.turn.parts), replaces: false },
+  }
+}
 
 const SETTLED = ["approval.settled", "clarify.settled"]
 const ENDINGS = ["run.completed", "run.failed", "run.cancelled", "run.interrupted"]
@@ -1263,7 +1334,10 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       // again from nothing — but the wait this page read off the run's own status is the run's, and
       // a join of the same run keeps it.
       const folded = foldedOf(state.rows, state)
-      const last = turnsOf(folded, state.live, state.waiting).at(-1)
+      const fresh = startedBy(state, event.run)
+      const last = fresh
+        ? startedTurn(fresh)
+        : turnsOf(folded, state.live, state.waiting).at(-1)
       const waiting = state.waiting?.run === event.run ? state.waiting : undefined
       // A join of the run this page was already on keeps the rest of what that run carries too: its
       // replay omits a prompt raised while the page was away, and the call's set is the key a taken
@@ -1307,7 +1381,11 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
         : { ...state, summaries: event.summaries }
     case "queue": {
       const next = { items: event.items, paused: event.paused }
-      return sameQueue(state.queue, next) ? state : { ...state, queue: next }
+      const started = event.started?.length ? event.started : undefined
+      const held = sameStarted(state.started, started)
+        ? state
+        : { ...state, started }
+      return adoptStarted(sameQueue(state.queue, next) ? held : { ...held, queue: next })
     }
     case "queue-item": {
       const items = state.queue?.items ?? []
@@ -1562,4 +1640,5 @@ export const threadTurns = (state: ThreadState) =>
     state.answers,
     state.failures,
     state.steering,
+    state.started,
   )

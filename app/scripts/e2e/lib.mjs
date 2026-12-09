@@ -300,7 +300,7 @@ export const TEST_HOST = /^http:\/\/[a-z0-9.-]+\.test\//
 
 const botPatch = (baseUrl) => ({
   baseUrl: `${baseUrl}/v1`,
-  apiKey: "mock-key",
+  apiKey: process.env.E2E_API_KEY ?? "mock-key",
   pluginChats: true,
   // A bot on a Host is one of its profiles: the name is what seats it in a room, and what the
   // sidebar's Rooms section needs to offer New room (ADR 0124, ADR 0138).
@@ -318,7 +318,7 @@ export async function setUpBot(page) {
   }, botPatch(botHost))
 }
 
-const hostAuth = { Authorization: "Bearer mock-key", "Content-Type": "application/json" }
+const hostAuth = { Authorization: `Bearer ${process.env.E2E_API_KEY ?? "mock-key"}`, "Content-Type": "application/json" }
 
 /** What the plugin holds for a session's queue: the items waiting, and the runs it started. */
 export async function queueOf(sessionId) {
@@ -1003,7 +1003,7 @@ export const pass = (text) => console.log(`PASS: ${text}`)
 /** The mock's own key, for the calls a flow makes to it as another device would. */
 export const mockAuth = {
   "Content-Type": "application/json",
-  Authorization: "Bearer mock-key",
+  Authorization: `Bearer ${process.env.E2E_API_KEY ?? "mock-key"}`,
 }
 
 /** Posts to one of the mock's own routes, as a flow sets a host's state up. */
