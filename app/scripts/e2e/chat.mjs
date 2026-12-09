@@ -667,6 +667,21 @@ await flow("chat", async ({ page, until, shot }) => {
     `four fill a 1024px row (${displayFit.page.toFixed(1)} of ${displayFit.across.toFixed(1)}px)`,
   )
   await shot("display-many")
+
+  // And a laptop's width, where the list keeps its 412px lane beside the item pane: a page is still
+  // eight — four a row, two rows — of the narrower column.
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto(`${app}/chat`)
+  await until(
+    async () => (await page.locator(STRIP_TILES).count()) >= 13,
+    20_000,
+    "fourteen bots at 1280px",
+  )
+  const laptopPage = await pageOf()
+  assert.equal(laptopPage.whole, 8, "eight bots to a page from 1280px: four a row")
+  assert.equal(laptopPage.rows, 2, "in two rows there too")
+  assert.equal(laptopPage.cut, 0, "and none cut by the edge")
+  await shot("laptop-many")
   await page.setViewportSize({ width: 390, height: 844 })
 
   await page.goto(`${app}/chat`)
