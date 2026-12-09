@@ -142,6 +142,62 @@ async function drive({ page, seed, until, shot }) {
   await page.locator("#chats-search").fill("")
   await until(async () => (await page.locator(folders).count()) > 1, 5_000, "every folder again")
   await shot("search")
+
+  // A start made from Home is Home's item: the tree keeps the lane while the chat the first send
+  // makes stands beside it, rather than the Chat list whose record holds it (ADR 0236, amended
+  // 2026-12-09). Only the split width has a lane to keep.
+  if ((page.viewportSize()?.width ?? 0) >= 1024) {
+    // A fresh Home, so the search the last step left open is no part of this press.
+    await page.goto(`${app}/`)
+    await until(async () => (await page.locator(agents).count()) === 1, 20_000, "the tree again")
+    // Two panes need the sidebar as a rail at this width, and the reader asks for it with a press.
+    const collapse = page.getByRole("button", { name: "Collapse sidebar" })
+    if (await collapse.count()) await collapse.click()
+    await until(
+      async () => (await page.locator('[data-slot="list-lane"]').count()) === 1,
+      10_000,
+      "Home's lane",
+    )
+    await page.locator("[data-new-menu]").click()
+    const picks = page.locator("[data-picks]")
+    await until(
+      async () =>
+        (await picks.getAttribute("aria-hidden")) === "false" &&
+        !(await picks.evaluate((el) => el.hasAttribute("inert"))),
+      5_000,
+      "the foot's picks",
+    )
+    await page.getByRole("button", { name: "New chat", exact: true }).click({ timeout: 15_000 })
+    await page.waitForURL("**/new", { timeout: 15_000 })
+    const composer = page.getByLabel("Message", { exact: true })
+    await composer.waitFor({ timeout: 15_000 })
+    await composer.fill("Where do I start?")
+    await composer.press("Control+Enter")
+    await page.waitForURL("**/c/**", { timeout: 15_000 })
+    await page.getByText("Where do I start?").first().waitFor({ timeout: 15_000 })
+    assert.equal(
+      (await page.locator('[data-slot="list-lane"] [data-slot="header-title"]').textContent())?.trim(),
+      "Home",
+      "the tree keeps the lane beside the chat it started",
+    )
+    assert.equal(
+      await page.locator('[data-slot="list-lane"] [data-slot="home-agents"]').count(),
+      1,
+      "and the lane draws the tree, not the Chat list",
+    )
+    await shot("start")
+    // The lane is proven; the chat is put away so the tree the next variant walks is the seeded one.
+    await page.getByRole("button", { name: "Chat options" }).click()
+    await page.getByRole("menuitem", { name: "Archive" }).click()
+    await until(
+      async () =>
+        !(await page.locator(threads).allTextContents()).some((one) =>
+          one.includes("Where do I start"),
+        ),
+      10_000,
+      "the started chat put away",
+    )
+  }
 }
 
 for (const { width, dark } of [
@@ -159,5 +215,5 @@ for (const { width, dark } of [
 }
 
 pass(
-  "Home draws Agents and Rooms headings only where they hold something, unfolds an agent into its projects alphabetically and its chats by activity, leads an unread chat with the dot and keeps its short age at the end, says each agent's project and thread counts with the unread count before its fold, opens a project and its open sessions, and reveals a search's match",
+  "Home draws Agents and Rooms headings only where they hold something, unfolds an agent into its projects alphabetically and its chats by activity, leads an unread chat with the dot and keeps its short age at the end, says each agent's project and thread counts with the unread count before its fold, opens a project and its open sessions, reveals a search's match, and keeps the tree in the lane beside a chat started from its own foot",
 )

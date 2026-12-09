@@ -133,7 +133,7 @@ export const FLOWS = {
   home: {
     script: "e2e/home.mjs",
     about:
-      "Home's tree at /: the Agents heading with no empty Rooms heading over it, every agent collapsed on a first visit, an agent unfolding into its projects alphabetically and then its chats by recent activity, an unread chat leading with the dot while its short age stays at the end, each agent's project and thread counts under its name with its unread count before the fold, a project's row opening the project while its arrow unfolds its open sessions, and a search opening the branch it matched in — at 390, 768 and 1024px, light and dark",
+      "Home's tree at /: the Agents heading with no empty Rooms heading over it, every agent collapsed on a first visit, an agent unfolding into its projects alphabetically and then its chats by recent activity, an unread chat leading with the dot while its short age stays at the end, each agent's project and thread counts under its name with its unread count before the fold, a project's row opening the project while its arrow unfolds its open sessions, a search opening the branch it matched in, and a chat started from its foot keeping the tree in the lane beside it — at 390, 768 and 1024px, light and dark",
   },
   "approval-missed": {
     script: "e2e/approval-missed.mjs",
