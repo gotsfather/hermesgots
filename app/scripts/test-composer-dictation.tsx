@@ -58,7 +58,7 @@ test("flipping the switch on puts the mic in a chat opened afterwards, without w
   installFakeMedia()
   const calls = await seed(
     "mic-on",
-    ["dictation", "speech_model", "stt_settings"],
+    ["dictation", "speech_model", "stt_settings", "stt_page"],
     {},
     { speech: speech({ stt: sttWith(false) }), nextStt: sttWith(true) },
   )
@@ -80,7 +80,7 @@ test("flipping the switch off takes the mic away from a chat opened afterwards",
   installFakeMedia()
   const calls = await seed(
     "mic-off",
-    ["dictation", "speech_model", "stt_settings"],
+    ["dictation", "speech_model", "stt_settings", "stt_page"],
     {},
     { speech: speech({ stt: sttWith(true) }), nextStt: sttWith(false) },
   )
@@ -102,7 +102,7 @@ test("a chat already open takes a setting written on another device, on the stre
   installFakeMedia()
   await seed(
     "mic-live",
-    ["dictation", "speech_model", "stt_settings"],
+    ["dictation", "speech_model", "stt_settings", "stt_page"],
     {},
     { speech: speech({ stt: sttWith(false) }), nextStt: sttWith(true) },
   )

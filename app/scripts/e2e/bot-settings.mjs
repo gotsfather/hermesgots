@@ -481,6 +481,10 @@ const wide = async ({ page, profileId, shot }) => {
     "every key the host's browser section declares is a row, not the handful a fixture guessed",
   )
   await shot("browser")
+  // The rows past the fold: the real-profile and dialog keys are the ones a hand-written fixture
+  // left out, so the tail of the page is the part worth seeing.
+  await page.locator('[data-setting="browser.dialog_timeout_s"]').scrollIntoViewIfNeeded()
+  await shot("browser-tail")
 
   // Speech-to-text is that same page over the host's stt tab (ADR 0234): the keys it declares, and
   // none of the bespoke rows its own page used to carry.
@@ -498,6 +502,9 @@ const wide = async ({ page, profileId, shot }) => {
     "the tab draws the host's stt section, not three keys of it",
   )
   await shot("speech-to-text")
+  // And its provider cards, one per vendor the host files keys under.
+  await page.locator('[data-setting="stt.deepinfra.model"]').scrollIntoViewIfNeeded()
+  await shot("speech-to-text-tail")
 
   await page.goto(`${app}/settings/dictation`)
   await page.getByRole("tab", { name: "Bots" }).waitFor({ timeout: 15_000 })
@@ -746,6 +753,23 @@ const phone = async ({ page, profileId, shot }) => {
   })
   await page.locator('[data-setting="browser.headed"]').waitFor({ timeout: 15_000 })
   await shot("browser")
+  await page.goBack()
+  await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}/advanced`, {
+    timeout: 15_000,
+  })
+  await settled(page)
+
+  // And the speech tab on a phone, whose user's own settings page this replaces (ADR 0234).
+  await list.locator('[data-bot-page="speech-to-text"]').click()
+  await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}/speech-to-text`, {
+    timeout: 15_000,
+  })
+  await settled(page)
+  await page.getByRole("heading", { level: 1, name: "Speech-to-text", exact: true }).waitFor({
+    timeout: 15_000,
+  })
+  await page.locator('[data-setting="stt.enabled"]').waitFor({ timeout: 15_000 })
+  await shot("speech-to-text")
   await page.goBack()
   await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}/advanced`, {
     timeout: 15_000,

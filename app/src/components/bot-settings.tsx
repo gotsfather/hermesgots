@@ -100,6 +100,7 @@ import {
   type ConfigTab,
 } from "@/lib/hermes"
 import { cachedHost, keepHost } from "@/lib/host-cache"
+import { noteHeardSetting } from "@/lib/host-speech"
 import { useLarge } from "@/lib/media"
 import { LLM_PROVIDERS } from "@/lib/llm-providers"
 import { MCP_FEATURES } from "@/lib/mcps"
@@ -834,6 +835,9 @@ function GeneralPage({
         // rather than closing the form over the value it held before.
         if (!next) throw new AppWords("The host answered without its settings.")
         keep(next)
+        // A key the composer's microphone hangs on moves the host's own answer about what it can
+        // hear, so the next chat opens on the write rather than on an answer this device still holds.
+        if (tab === "stt") noteHeardSetting(profile, key)
       } finally {
         setSaving(undefined)
       }
