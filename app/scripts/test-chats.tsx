@@ -1098,11 +1098,11 @@ test("the Chat list's `…` links a bot", async () => {
 
 /**
  * The list's `…` swaps the strip of faces for an **Agents** section (ADR 0233): off until the reader
- * asks, one row a bot — its face, its name, the newest answer it said and when — placed by that answer
- * rather than by when its chats last moved, leading where its tile led. The drawing is this device's, so
- * a list opened again draws the agents without being asked again.
+ * asks, one row a bot — its face, its name, what its **Main** last said and when — placed by that Main's
+ * own tail rather than by the bot's threads, and a bot with no Main saying so. The drawing is this
+ * device's, so a list opened again draws the agents without being asked again.
  */
-test("the `…` swaps the grid of faces for agents, placed by the newest answer", async () => {
+test("the `…` swaps the grid of faces for agents, placed by their Main", async () => {
   await seed(device())
   // Alpha's Main moved after the reader last had it in front of them, so its agent wears the dot its
   // tile wore; Beta has no Main here, and so none (ADR 0188).
@@ -1121,23 +1121,23 @@ test("the `…` swaps the grid of faces for agents, placed by the newest answer"
     await until(async () => agentRows().length === 2, "an agent a bot")
     assert.equal(strip().length, 0, "the section stands in the grid's place, never beside it")
 
-    // Beta answered last (its notes at 350), and Alpha's newest answer is its trip's at 300 — while the
-    // list's own order follows the chat the reader last wrote in, which would put Alpha's first.
+    // Alpha's Main said "Morning" at 900, and Beta holds none: the Main places Alpha first, though the
+    // chats under the list would have put Beta's newer thread on top.
     assert.deepEqual(
       agentRows().map((row) => row.getAttribute("href")),
-      ["/b/bot-b", "/c/main-a"],
-      "the bot that answered last stands first, and each row leads where its tile led",
+      ["/c/main-a", "/b/bot-b"],
+      "a Main places its bot, and a bot with no Main still leads to its doorway",
     )
-    assert.match(wordsOf(agentRows()[0]), /Beta/, "the first is the bot that answered last")
+    assert.match(wordsOf(agentRows()[0]), /Alpha/, "the bot whose Main moved last stands first")
+    assert.match(wordsOf(agentRows()[0]), /Morning/, "saying what that Main last said")
+    assert.match(wordsOf(agentRows()[1]), /Beta/)
     assert.match(
-      wordsOf(agentRows()[0]),
-      /Move the standup an hour later/,
-      "saying what it answered with",
+      wordsOf(agentRows()[1]),
+      /No messages yet/,
+      "and a bot with no Main saying what a silent chat says",
     )
-    assert.match(wordsOf(agentRows()[1]), /Alpha/)
-    assert.match(wordsOf(agentRows()[1]), /Booked the flights/, "and its own last answer")
     assert.ok(
-      agentRows()[1].querySelector("[data-unread]"),
+      agentRows()[0].querySelector("[data-unread]"),
       "an agent whose Main is unread wears the dot its tile wore",
     )
   })

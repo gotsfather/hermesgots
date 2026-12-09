@@ -28,17 +28,21 @@ has. The rows are still sorted A–Z, and read left to right within a row.
 size the phone's four take; from 1024px the docked sidebar takes back the width two more columns would
 have needed, so the row is four again rather than six squeezed.
 
-**An agent is a bot, placed by the newest answer it said, and it costs no read.** The Chat list already
-walks every enabled bot's chats and reads the tail of each (`useBotRows`); the section is that walk, one
-entry a bot, sorted by the newest moment one of its chats holds a **reply** (`ChatListRow.answeredAt`: the
-reply's own clock where the device keeps messages, and the host's stamp on the row where it keeps
-session rows). An agent is not placed by `at`, which falls back to the record's clock — a clock the
-reader's own send moves — nor by `latest`, which is the chat's own; so a chat the reader has just
-written in, and the bot has not answered, places nothing. A row is the app's own list row — the bot's
-face where a chat's disc stands, its name, the words of that answer and when — and it leads where its
-tile led: the bot's **Main** where this device holds one and the bot's doorway where it does not (ADR
-0222). A bot that has answered nothing in a chat this device read stands last, with no line: its **Main**
-is no row of this list and its tail is never read (ADR 0182), so there is nothing to say about it yet.
+**An agent is a bot, placed by the tail of its own Main.** The **Main** is the chat a bot's own address
+opens — its one permanent conversation with its host, and the one it answers as itself — so the section
+is a map of the bots rather than of their threads, and a side chat that moved a minute ago cannot carry
+a quiet bot to the top. The Chat list already walks every enabled bot's chats and reads the tail of each
+(`useBotRows`); the Mains' tails ride that same walk, handed out beside the rows as `mainRows`, on the
+read the strip has always asked for. The Main is the one chat whose tail the list now reads for a bot
+rather than for a row — one tail a bot — because before this it was dropped with the rest of the Main's
+row (ADR 0182).
+
+**An agent's row is the app's list row**: the bot's face where a chat's disc stands, its name, what that
+Main last said and when, wearing the tile's dot; and it leads where its tile led — the Main's own address
+where this device holds one, the bot's doorway where it does not (ADR 0222). A Main that has said
+nothing — a fresh bot, or a device that has not read it yet — draws the app's own sentence, *No messages
+yet*, rather than an empty line, and a bot this device holds no Main for stands last, saying the same. A
+**room** places no bot: its record is the Host's, and no bot has said anything in it.
 
 **The section stands where the grid stood, and the drawing is this device's record.** The `…`'s row is
 one toggle, *Show agents* and *Hide agents*, and the choice is kept in `localStorage`
@@ -51,8 +55,8 @@ opens exactly as it did before.
 
 - A device with more bots than a page still pages sideways, and a reader who never swipes sees one page:
   the bargain the strip has always made.
-- The section says only what this device holds. A bot whose chats have not synced answers nothing, and
-  stands without a line until they do.
-- A row's line is the row's own — the last thing that chat told the reader — so a chat the reader wrote
-  in and the bot has not answered says the reader's words. The agent is still placed by the bot's answer,
-  since `at` is the bot's clock and not the chat's last move.
+- The section says only what this device holds. A bot whose Main has not synced says *No messages yet*
+  and stands last, which is the truth of this device rather than of the bot.
+- A Main's clock is its row's own — the newest message the bot sent, else the record's — so a Main the
+  reader wrote in and the bot has not answered moves by the reader's words, as every row of this list
+  already does. It is the Main's own tail either way, which is what the section is a map of.

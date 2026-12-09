@@ -159,22 +159,16 @@ const isSaidRow = (row: SessionRow["row"]) => Boolean(drawnWordsOf(row).trim())
 const saidByBot = (row: SessionRow["row"]) => row.role === "assistant" && isSaidRow(row)
 
 /**
- * What a chat's own session gives its row: the newest row the bot wrote — and where the bot has not
- * answered yet the newest row of either role, which is the line a chat holds while the answer is out —
- * with the bot's own row's clock where it wrote one. `undefined` where the session holds no such row,
- * which is a chat this device has never opened.
+ * The line a chat's own session gives its row: the newest row the bot wrote, and where the bot has
+ * not answered yet the newest row of either role — the reader's own, which is the line a chat holds
+ * while the answer is still out. `undefined` where the session holds no such row, which is a chat
+ * this device has never opened.
  */
-async function sessionLineOf(
-  chat: Conversation,
-): Promise<{ line: string; answeredAt?: number } | undefined> {
+async function sessionLineOf(chat: Conversation): Promise<string | undefined> {
   if (!chat.hermesSessionId) return undefined
   const reply = await newestSessionRow(chat.hermesSessionId, saidByBot)
   const last = reply ?? (await newestSessionRow(chat.hermesSessionId, isSaidRow))
-  if (!last) return undefined
-  // The host stamps a row in Unix seconds, and a row it wrote no stamp for answers all the same: the
-  // line is what the row says, and the clock is what places it where there is one.
-  const stamped = typeof reply?.row.timestamp === "number" ? reply.row.timestamp * 1000 : undefined
-  return { line: drawnWordsOf(last.row), ...(stamped ? { answeredAt: stamped } : {}) }
+  return last ? drawnWordsOf(last.row) : undefined
 }
 
 /**
@@ -211,13 +205,7 @@ async function rowOfChat(
     // may have been written by the other screen before its bot could be called, so the message store
     // is still asked, and the newest words the device holds are the ones the row says.
     if (said !== undefined)
-      return {
-        ...chatRowOf(chat),
-        bot,
-        line: lineOf(said.line),
-        ...(said.answeredAt ? { answeredAt: said.answeredAt } : {}),
-        newsAt: chat.updatedAt,
-      }
+      return { ...chatRowOf(chat), bot, line: lineOf(said), newsAt: chat.updatedAt }
   }
   const newest = await newestMessage(chat.id)
   // The row says what the bot last said, and a question or an approval sits on a reply: a read of the
@@ -357,6 +345,11 @@ export interface BotChats {
    * the store again (the Chat list's strip), so a Main costs no query of its own.
    */
   mains: Conversation[]
+  /**
+   * Those Mains as rows, their tails read with the chats' — what the Chat list's Agents section places
+   * a bot by (ADR 0233). A bot's own list, which draws its Main, reads them out of its rows instead.
+   */
+  mainRows: ChatWithBot[]
 }
 
 /** An answer with the key it was read under, so one set of bots' answer cannot pass for another's. */
@@ -368,6 +361,8 @@ interface BotChatAnswer {
   rows: ChatWithBot[]
   /** The bots' Mains, out of the same walk: the one record of theirs flagged `main`. */
   mains: Conversation[]
+  /** Those Mains as rows, their tails read with the chats' — a Main is a chat of the bot's. */
+  mainRows: ChatWithBot[]
 }
 
 /**
@@ -400,7 +395,7 @@ function useBotChats(
     const found = await db.profiles.bulkGet([...profileIds])
     const bots = profileIds.map((_, at) => found[at] ?? null)
     const held = bots.filter((bot): bot is Profile => Boolean(bot))
-    if (!held.length) return { key, bots, rows: [], mains: [] }
+    if (!held.length) return { key, bots, rows: [], mains: [], mainRows: [] }
     const byId = new Map(held.map((bot) => [bot.id, bot]))
     // The chats their lists draw — a chat nothing has been said in and no draft is holding is no row
     // (ADR 0158) — so a row left behind by a chat that never started is never drawn. One read over
@@ -413,12 +408,18 @@ function useBotChats(
     // A list that draws no Main takes it out here, before the bound: a slot spent on a row the screen
     // never draws is a chat the reader does see left with no line at all.
     const chats = dropMain ? listed.filter((chat) => !chat.main) : listed
-    const tailed = tailedIds(chats, filter)
+    // A list that draws no Main leaves it out of its rows but still reads its tail: the Chat list's
+    // Agents section places a bot by its own chat, and a Main read for that costs one tail a bot.
+    const tailed = tailedIds([...chats, ...(dropMain ? mains : [])], filter)
     // A chat is read with the bot its record names, which is one of `held` by the read above.
     const rows = await Promise.all(
       chats.map((chat) => rowOfChat(chat, tailed, byId.get(chat.profileId)!)),
     )
-    return { key, bots, rows, mains }
+    // A list that draws its Main already holds it in `rows`; one that leaves it out reads it here.
+    const mainRows = dropMain
+      ? await Promise.all(mains.map((chat) => rowOfChat(chat, tailed, byId.get(chat.profileId)!)))
+      : rows.filter((row) => row.main)
+    return { key, bots, rows, mains, mainRows }
   }, [key, filter, dropMain])
 }
 
@@ -470,6 +471,7 @@ export function useBotRows(
       bots: fresh.bots,
       rows: rows.map((row) => ({ ...row, botLabel: labelOf(labels, row.bot) })),
       mains: fresh.mains,
+      mainRows: fresh.mainRows,
     }
   }, [fresh, rooms, labels])
 }

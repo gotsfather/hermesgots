@@ -745,9 +745,10 @@ await flow("chat", async ({ page, until, shot }) => {
   }
 
   // The list's `…` swaps the grid for agents (ADR 0233): off until asked, one row a bot placed by the
-  // newest answer it said — the bot that answered last stands first, saying what it said — in the grid's
-  // place, and this device remembers the drawing until it is asked again. Captured in both modes, since a
-  // section that only exists in the light is half a section.
+  // tail of its own **Main** — the bot whose Main moved last stands first, saying what it said, and a
+  // bot with no Main says what a silent chat says — in the grid's place, and this device remembers the
+  // drawing until it is asked again. Captured in both modes, since a section that only exists in the
+  // light is half a section.
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`${app}/chat`)
   await until(async () => (await page.locator(STRIP_TILES).count()) >= 13, 20_000, "the grid again")
@@ -757,7 +758,11 @@ await flow("chat", async ({ page, until, shot }) => {
   await shot("grid-dark")
   await page.evaluate(() => localStorage.setItem("theme", "light"))
   await page.reload()
-  await until(async () => (await page.locator(STRIP_TILES).count()) >= 13, 20_000, "the grid, light")
+  await until(
+    async () => (await page.locator(STRIP_TILES).count()) >= 13,
+    20_000,
+    "the grid, light",
+  )
   const AGENT_ROWS = '[data-slot="agent-rows"] li'
   assert.equal(await page.locator(AGENT_ROWS).count(), 0, "the grid draws no agents until asked")
   await page.locator('button[aria-label="Chat options"]').click()
@@ -770,8 +775,13 @@ await flow("chat", async ({ page, until, shot }) => {
   )
   assert.match(
     await page.locator(`${AGENT_ROWS} a`).first().innerText(),
-    /It doubled overnight\./,
-    "the agent that answered last stands first, saying what it said",
+    /The bot's own chat\./,
+    "the bot whose Main moved last stands first, saying what its own chat said",
+  )
+  assert.match(
+    await page.locator(`${AGENT_ROWS} a`).nth(1).innerText(),
+    /No messages yet/,
+    "and a bot with no Main says what a silent chat says",
   )
   await shot("agents")
   // A tablet's width, where the section is the same row list under a wider column, and the reading is

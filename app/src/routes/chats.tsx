@@ -144,7 +144,7 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
         press={press}
         above={
           view === "agents" ? (
-            <AgentsSection bots={over} rows={answer.rows} mains={answer.mains} />
+            <AgentsSection bots={over} mains={answer.mainRows} />
           ) : (
             <BotStrip bots={over} mains={answer.mains} />
           )

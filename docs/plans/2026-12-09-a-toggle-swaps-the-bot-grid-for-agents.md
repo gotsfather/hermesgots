@@ -5,8 +5,9 @@
 - **G1** The Chat list's `…` offers one more row, a toggle. Off, the list draws exactly what it draws
   today. On, it draws an **Agents** section where the grid of bot tiles stood.
 - **G2** The Agents section lists every bot the pressed pill keeps, one row each — the bot's face, its
-  name, the words it last answered with and when — ordered by that answer, newest first; a bot that has
-  answered nothing this device holds stands last, without a line.
+  name, what its **Main** last said and when — ordered by that Main's tail, newest first; a Main nothing
+  has been said in, and a bot this device holds no Main for, stand where an agent with no message stands
+  and say *No messages yet*.
 - **G3** The grid of bot tiles stands **two rows** deep, four tiles to a row on a phone, six from the
   tablet step, and four again from 1024px; more bots than two rows hold page sideways, a page being the
   next two rows.
@@ -75,8 +76,9 @@ The grid's two rows cross no layer: a layout change in one component.
 - **The section stands in place of the tile grid, not beside it.** Made by the user (Q2).
 - **Two wrapping rows a page, 4 / 6 / 4 tiles a row, paging sideways.** Made by the user (Q3's follow-up
   message), because a grid taller than the list's front page would push the threads down.
-- **The rule reads the list's own rows and not its Mains.** Made by the agent, because a Main's tail is
-  never read on this list (`dropMain`), so using it would cost a read the strip does not make.
+- **The rule reads each bot's Main, not its threads.** Made by the user after the first build, because
+  "agents are to be sorted by main's tail and not threads tail" — so the list now reads the Mains' tails
+  too (`mainRows`), one tail a bot, in the walk it already makes.
 - **The toggle is this device's record, not a synced setting.** Made by the agent, because it is a
   drawing of this screen, as the routines screen's view is; the account's appearance record carries no
   such switch.
@@ -88,8 +90,8 @@ The grid's two rows cross no layer: a layout change in one component.
 
 - With more bots than two rows hold, a reader who never swipes sees only the first page — the same
   bargain the strip makes today.
-- The Agents section shows only what this device holds; a bot whose chats have not synced stands without
-  a line until they do.
+- The Agents section shows only what this device holds; a bot whose Main has not synced says *No
+  messages yet* until it does.
 
 ## Not now
 

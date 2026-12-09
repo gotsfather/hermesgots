@@ -24,6 +24,7 @@ import {
   sideChats,
 } from "../src/lib/chat-list.ts"
 import { botLabels, labelOf } from "../src/lib/bot-name.ts"
+import { NO_MESSAGES } from "../src/lib/words.ts"
 import { roomRowOf } from "../src/lib/rooms.ts"
 
 const HOUR = 3_600_000
@@ -826,70 +827,70 @@ test("Main is offered no pin and no way to put it away", () => {
 })
 
 /**
- * The Agents section the Chat list's `…` swaps its grid for: one row a bot, placed by the newest answer
- * it has said in any of the chats the list read, and a bot that has answered nothing last — in the
- * order the section was handed, which is the strip's own (by this device's label).
+ * The Agents section the Chat list's `…` swaps its grid for: one row a bot, placed by the tail of its
+ * **Main** — the chat the bot's own address opens — and a bot with no Main at all standing last, with
+ * the sentence a chat nothing has been said in says.
  */
-test("agents stand by their newest answer, and a bot that has not answered stands last", () => {
+test("agents stand by their Main's tail, and a bot with no Main says so last", () => {
   const QUIET = { id: "quiet", name: "Quiet", baseUrl: "https://quiet.test" }
-  const bots = [HERMES, STUDIO, QUIET]
-  const rows = [
-    botRow("packed", 120, STUDIO, {}, "Packed the bags"),
-    botRow("trip", 300, HERMES, {}, "Booked the flights"),
-    botRow("late", 400, STUDIO, {}, "Packed a second bag"),
-    botRow("heard", 200, HERMES, {}, "Heard from the host"),
-  ]
-  const agents = agentsOf(bots, rows)
+  // A Main, as the list's own walk answers one: a row of the bot's permanent chat, carrying its bot.
+  const mainRow = (bot, at, words, patch = {}) => ({
+    ...chatRowOf(
+      {
+        id: `main-${bot.id}`,
+        title: "Bot Chat",
+        main: true,
+        createdAt: 1,
+        updatedAt: at,
+        ...patch,
+      },
+      words ? said(words, at) : undefined,
+    ),
+    bot,
+    botLabel: labelOf(LABELS, bot),
+  })
+
+  const agents = agentsOf(
+    [HERMES, STUDIO, QUIET],
+    [mainRow(STUDIO, 400, "Packed a second bag"), mainRow(HERMES, 300, "Booked the flights")],
+  )
   assert.deepEqual(
     agents.map((agent) => agent.bot.id),
     ["studio", "hermes", "quiet"],
-    "the bot that answered last stands first, and the one that answered nothing last of all",
+    "the bot whose Main moved last stands first, and the bot with no Main last of all",
   )
-  assert.equal(agents[0].at, 400, "an agent's clock is the answer, not the chat's own record")
-  assert.equal(agents[0].line, "Packed a second bag", "and its line is that answer's words")
-  assert.equal(agents[1].at, 300, "a bot is placed by its newest answer across every chat of its")
-  assert.equal(agents[2].at, undefined, "the bot with nothing said keeps no clock")
-  assert.equal(agents[2].line, undefined, "and draws no line")
+  assert.equal(agents[0].at, 400, "an agent's clock is its Main's own")
+  assert.equal(agents[0].line, "Packed a second bag", "and its line that Main's last words")
+  assert.equal(agents[2].at, undefined, "a bot with no Main keeps no clock")
+  assert.equal(agents[2].line, NO_MESSAGES, "and says what a chat nothing was said in says")
 
-  // The reader wrote in one of them last, and nothing has come back: the bot's own answer is what
-  // places an agent, so the chat spoken in last does not carry its bot up the section.
-  const spoken = [
-    botRow("answered", 300, HERMES, {}, "Said last"),
-    botRow("spoken-in", 100, STUDIO, {}, "Said first"),
-  ]
-  spoken[1] = { ...spoken[1], latest: 900 }
+  // A Main nothing has been said in yet is the same answer as no Main at all: the bot stands last and
+  // says so, rather than drawing an empty line.
+  const silent = agentsOf([HERMES], [mainRow(HERMES, 500)])
+  assert.equal(silent[0].line, NO_MESSAGES, "a Main holding nothing says so")
+  assert.equal(silent[0].at, 500, "and is still placed by what the chat's own clock says")
+
+  // The Main's tail is the Main's, not a side chat's: a bot whose side chats moved after its Main is
+  // placed by the Main, and the same bot in another order proves it.
+  const side = agentsOf(
+    [HERMES, STUDIO],
+    [mainRow(HERMES, 300, "Said last"), mainRow(STUDIO, 100, "Said first")],
+  )
   assert.deepEqual(
-    agentsOf([HERMES, STUDIO], spoken).map((agent) => agent.bot.id),
+    side.map((agent) => agent.bot.id),
     ["hermes", "studio"],
-    "the bot answered most recently stands first, whatever the reader typed after it",
+    "the Main that moved last carries its bot to the top",
   )
 
-  // A room is nobody's answer: its record is the Host's, so a bot that only seats one has said nothing
-  // and keeps no clock, however recently the room moved.
-  const seated = [
-    botRow("answered", 300, HERMES, {}, "Said last"),
-    { ...roomRow("den", 900), bot: STUDIO, botLabel: labelOf(LABELS, STUDIO) },
-  ]
-  const withRoom = agentsOf([HERMES, STUDIO], seated)
+  // A room is nobody's Main: it places no bot, however recently the room moved.
+  const withRoom = agentsOf(
+    [HERMES, STUDIO],
+    [{ ...roomRow("den", 900), bot: STUDIO, botLabel: labelOf(LABELS, STUDIO) }],
+  )
   assert.deepEqual(
     withRoom.map((agent) => agent.bot.id),
     ["hermes", "studio"],
-    "the bot that only seats a room stands where an unanswered bot stands",
+    "a room places no bot, so both stand in the order they were handed",
   )
-  assert.equal(withRoom[1].at, undefined, "and the room's clock is none of its own")
-  assert.equal(withRoom[1].line, undefined, "nor its words")
-
-  // The reader's own words are not a response: a chat the bot has not answered places no agent, so a
-  // bot that never answered stands below one that did, however recently the reader wrote in it.
-  const reading = [
-    botRow("answered", 300, HERMES, {}, "Said last"),
-    { ...botRow("spoken-in", 900, STUDIO, {}, "Now do the next thing"), answeredAt: undefined },
-  ]
-  const byAnswer = agentsOf([STUDIO, HERMES], reading)
-  assert.deepEqual(
-    byAnswer.map((agent) => agent.bot.id),
-    ["hermes", "studio"],
-    "the bot that answered stands first, and the one only written to stands last",
-  )
-  assert.equal(byAnswer[1].line, undefined, "with no words of its own to say")
+  assert.equal(withRoom[1].line, NO_MESSAGES, "and a bot with no Main says so")
 })
