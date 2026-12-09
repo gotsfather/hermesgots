@@ -142,17 +142,17 @@ const botId = (page) =>
   page.evaluate(async () => (await (await import("/src/lib/db.ts")).db.profiles.toArray())[0].id)
 
 async function addWord(page, word) {
-  // The bot's words live on the Dictation tab's own page, which the tab drills into (ADR 0063).
+  // The bot's words live on its AI Dictation page, which the Vocabulary row drills into (ADR 0063).
   const id = await botId(page)
-  await page.goto(`${app}/settings/bots/${id}/speech-to-text/vocabulary`)
+  await page.goto(`${app}/settings/bots/${id}/dictation-settings/vocabulary`)
   const field = page.locator("#vocabulary-word")
   await field.waitFor({ timeout: 15_000 })
   await field.fill(word)
   await page.getByRole("button", { name: "Add" }).click()
   await page.getByRole("button", { name: `Remove ${word}` }).waitFor({ timeout: 10_000 })
-  // Back on the tab itself, where the page's other rows live.
-  await page.goto(`${app}/settings/bots/${id}/speech-to-text`)
-  await page.locator("[data-bot-dictation]").waitFor({ timeout: 15_000 })
+  // Back on the page itself, where its other rows live.
+  await page.goto(`${app}/settings/bots/${id}/dictation-settings`)
+  await page.locator("[data-bot-dictation-settings]").waitFor({ timeout: 15_000 })
 }
 
 /** Every recorder errors 1.2 s into its stretch, as an encoder that dies mid-take does. */
@@ -439,7 +439,7 @@ try {
     await shot(page, "phone-light-18-dictation-word")
 
     // The word the page wrote is the bot's on its host, so a reopen reads it back from there.
-    await page.goto(`${app}/settings/bots/${await botId(page)}/speech-to-text/vocabulary`)
+    await page.goto(`${app}/settings/bots/${await botId(page)}/dictation-settings/vocabulary`)
     await page.getByRole("button", { name: "Remove Gots" }).waitFor({ timeout: 15_000 })
     assert.equal(
       await page.getByRole("button", { name: "Remove Gots" }).count(),
