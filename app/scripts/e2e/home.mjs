@@ -261,6 +261,20 @@ async function drive({ page, seed, until, shot }) {
     .first()
     .getAttribute("href")
   assert.ok(projectHref?.startsWith("/projects/"), `the folder opens the project (${projectHref})`)
+  // Two shaded rows never meet: an open agent is shaded and so is the row beside the tree, and the
+  // tree stacks every row 2px off the next, so the one under the other cannot run into it as one block.
+  const seams = await page.locator('[data-slot="home-agents"]').evaluate((tree) => {
+    // A row is a li's first child: an agent's or a folder's wrapper over its panel, or a chat's link.
+    const rows = [...tree.querySelectorAll("li > :first-child")]
+      .map((row) => row.getBoundingClientRect())
+      .sort((a, b) => a.top - b.top)
+    return rows.slice(1).map((row, i) => Math.round((row.top - rows[i].bottom) * 10) / 10)
+  })
+  assert.ok(seams.length >= 4, `the tree's rows were read (${seams.length + 1})`)
+  assert.ok(
+    seams.every((gap) => gap >= 2),
+    `every row stands 2px or more off the one above it (${seams.join(", ")})`,
+  )
   await shot("sessions")
 
   // Search opens the branch it matched in, and clearing it gives the reader's own arrangement back.

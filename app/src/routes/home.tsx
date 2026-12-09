@@ -15,7 +15,7 @@ import { Navigate, useLocation, useNavigate } from "react-router"
 import { BotChooser } from "@/components/chat/bot-picker"
 import { BotChatRow } from "@/components/chat/bot-chat-row"
 import { ChatHeader } from "@/components/chat/chat-header"
-import { AgentRow } from "@/components/home/rows"
+import { AgentRow, TREE_STACK } from "@/components/home/rows"
 import { ItemGroup } from "@/components/item-list"
 import { EmptyPane } from "@/components/empty-pane"
 import { CHATS_SEARCH_FIELD_ID, ListFoot } from "@/components/list-foot"
@@ -252,6 +252,7 @@ function HomeList() {
             <ItemGroup
               group={{ label: "Agents", items: shown.agents }}
               listSlot="home-agents"
+              listClassName={TREE_STACK}
             >
               {shown.agents.map((agent) => (
                 <AgentRow

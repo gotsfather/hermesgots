@@ -39,6 +39,15 @@ import type { LiveRunStatus } from "@/lib/hermes"
 import { lastActivityAt, runInFlight, type ReadPoint } from "@/lib/session-work"
 import { cn } from "@/lib/utils"
 
+/**
+ * How the tree's rows stack: 2px apart, so two shaded rows never meet as one. An open agent is
+ * shaded and so is the row beside the tree, and where the one stands right under the other — an
+ * agent's first chat, or a bot's Main over the next agent opened — the two shades ran together into
+ * one block. Every list and every row-over-its-panel in the tree stacks this way, the agents' own
+ * list included (`home.tsx`), so no pair of neighbours can touch.
+ */
+export const TREE_STACK = "flex flex-col gap-0.5"
+
 const ROW =
   "-mx-2 flex min-h-14 w-[calc(100%+1rem)] items-center gap-1.5 rounded-2xl px-2 py-2 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
 
@@ -167,7 +176,7 @@ export function AgentRow({
 }) {
   const panel = `home-agent-${agent.bot.id}`
   return (
-    <li>
+    <li className={TREE_STACK}>
       {/* The row is the wrapper, so an opened agent's shade covers its count and its fold too. */}
       <div className={cn(ROW, "gap-1", (open || selected) && "bg-muted hover:bg-muted")}>
         <Link
@@ -248,7 +257,7 @@ function AgentBody({
   return (
     <>
       {agent.projects.length > 0 && (
-        <ul data-slot="home-folders" className="flex flex-col">
+        <ul data-slot="home-folders" className={TREE_STACK}>
           {agent.projects.map((folder) => (
             <FolderRow
               key={folder.key}
@@ -266,7 +275,7 @@ function AgentBody({
         </ul>
       )}
       {agent.threads.length > 0 && (
-        <ul data-slot="home-threads" className="flex flex-col">
+        <ul data-slot="home-threads" className={TREE_STACK}>
           {agent.threads.map((row) => (
             <li key={row.id}>
               <ChatRow
@@ -317,7 +326,7 @@ function FolderRow({
   // itself carries the connection (and its API key), which has no place in an attribute.
   const panel = `home-folder-${agent.bot.id}-${folder.project.id}`
   return (
-    <li>
+    <li className={TREE_STACK}>
       {/* The row is the wrapper, so the unread count and the fold stand inside it rather than past a
           link that took the whole width. */}
       <div className={cn(ROW, "gap-1")}>
@@ -354,7 +363,7 @@ function FolderRow({
       {open && (
         <div id={panel} className="pl-4">
           {folder.sessions.length ? (
-            <ul data-slot="home-sessions" className="flex flex-col">
+            <ul data-slot="home-sessions" className={TREE_STACK}>
               {folder.sessions.map((row) => (
                 <li key={row.c.id}>
                   <SessionRow
