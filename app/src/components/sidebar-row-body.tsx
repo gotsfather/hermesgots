@@ -13,6 +13,7 @@ import {
   CodeXmlIcon,
   FolderKanbanIcon,
   FrameIcon,
+  HouseIcon,
   MessagesSquareIcon,
   RotateCcwClockIcon,
   TelescopeIcon,
@@ -37,6 +38,7 @@ import { cn } from "@/lib/utils"
  * the table without an icon here fails `pnpm typecheck` rather than drawing a row with no mark.
  */
 const FEATURE_ICONS: Record<SidebarFeatureId, typeof FolderKanbanIcon> = {
+  home: HouseIcon,
   projects: FolderKanbanIcon,
   chat: MessagesSquareIcon,
   code: CodeXmlIcon,
@@ -90,6 +92,13 @@ export function RowGutter({
 }
 
 type RowPlacement = "end" | "rail"
+
+/**
+ * How a row is drawn: its icon alone on the rail, its whole row in the open sidebar, or its whole
+ * row in the rail's peek — which is a picture of the rail's own row, so it claims none of the row's
+ * identity (`data-sidebar-row`, the current page) a second time.
+ */
+export type RowForm = "icon" | "row" | "peek"
 
 function SidebarRowMark({
   id,
@@ -155,12 +164,12 @@ function SidebarRowEnd({
  */
 export function SidebarRowBody<Pin extends SidebarPin>({
   row,
-  collapsed = false,
+  form = "row",
   news,
 }: {
   row: SidebarLayoutRow<Pin>
-  /** The icon rail draws no name: the row's own `aria-label` says it to a reader who hears the list. */
-  collapsed?: boolean
+  /** The form the caller draws it in: the rail draws no name, and the peek no mark. */
+  form?: RowForm
   /**
    * What this row has to report, worn as the same dot an unread chat's row does. Only the row a
    * caller has news for passes it, so a feature that has none draws nothing new.
@@ -172,16 +181,19 @@ export function SidebarRowBody<Pin extends SidebarPin>({
     // no pill.
     return (
       <>
-        <CanvasMark mark={row.pin.mark} />
-        {!collapsed && <span className="min-w-0 flex-1 truncate">{row.label}</span>}
+        {form !== "peek" && <CanvasMark mark={row.pin.mark} />}
+        {form !== "icon" && <span className="min-w-0 flex-1 truncate">{row.label}</span>}
       </>
     )
-  const placement: RowPlacement = collapsed ? "rail" : "end"
+  const placement: RowPlacement = form === "icon" ? "rail" : "end"
   const unread = wearsDot(news)
   return (
     <>
-      <SidebarRowMark id={row.id} placement={placement} unread={unread} tone={news?.tone} />
-      {!collapsed && <SidebarRowName label={row.label} lab={row.lab} />}
+      {/* The peek stands beside the rail's own row, so the mark it would repeat is already there. */}
+      {form !== "peek" && (
+        <SidebarRowMark id={row.id} placement={placement} unread={unread} tone={news?.tone} />
+      )}
+      {form !== "icon" && <SidebarRowName label={row.label} lab={row.lab} />}
       <SidebarRowEnd unread={unread} placement={placement} words={news?.words} tone={news?.tone} />
     </>
   )

@@ -189,7 +189,7 @@ test("the foot's + lands the address New session is drawn at", async () => {
       <Path />
       <Routes>
         <Route path="/code" element={<CodePage />} />
-        <Route path="/code/new" element={<p data-start-screen />} />
+        <Route path="/new" element={<p data-start-screen />} />
       </Routes>
     </MemoryRouter>,
     async () => {
@@ -197,7 +197,7 @@ test("the foot's + lands the address New session is drawn at", async () => {
       await until(async () => Boolean(foot()), "the foot's +")
       await click(foot())
       await until(async () => Boolean(find("[data-start-screen]")), "the start screen")
-      assert.equal(path(), "/code/new", "the address the press lands")
+      assert.equal(path(), "/new", "the address the press lands")
     },
   )
 })

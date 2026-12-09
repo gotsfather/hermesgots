@@ -13,6 +13,7 @@ import { db, deleteConversation, type Conversation } from "@/lib/db"
 import { draftKey, loadDraft, saveDraftToChat } from "@/lib/drafts"
 import { quietly } from "@/lib/report"
 import { setBackGuard } from "@/lib/native"
+import { useLocation } from "react-router"
 import { useNav } from "@/lib/nav"
 
 const CODE = "/code"
@@ -40,19 +41,22 @@ export function useSessionLeave({
   unsent: (chat: Conversation) => Promise<boolean>
 }): { leave: () => Promise<void>; underCode: boolean; dialog: ReactNode } {
   const { up } = useNav()
+  // A session opened from Home sits under the tree, not Code: leaving lands where it was opened.
+  const fromHome = Boolean((useLocation().state as { home?: boolean } | null)?.home)
+  const backTo = fromHome ? "/" : CODE
   const [asking, setAsking] = useState(false)
   const leave = useCallback(async () => {
     if (!session) return
-    if (!(await unsent(session))) return up(CODE)
+    if (!(await unsent(session))) return up(backTo)
     // A draft already kept is kept again, not asked about twice.
     if (session.draftAt) {
       await saveDraftToChat(session.id).catch(quietly("Keeping a session's draft"))
-      return up(CODE)
+      return up(backTo)
     }
     if ((await loadDraft(draftKey(session.id))).trim()) return setAsking(true)
     void deleteConversation(session.id)
-    up(CODE)
-  }, [session, unsent, up])
+    up(backTo)
+  }, [backTo, session, unsent, up])
   const leaveRef = useRef(leave)
   useEffect(() => {
     leaveRef.current = leave

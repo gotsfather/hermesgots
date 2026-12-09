@@ -26,11 +26,12 @@ export const newsName = (label: string, words = NEW_ACTIVITY) =>
  * The ink a mark is drawn in: `info` for news a reader has not caught up with, `destructive` for a
  * row whose mark is a failure — the same red the app draws a failure in everywhere else.
  */
-export type MarkerTone = "info" | "destructive"
+export type MarkerTone = "info" | "warning" | "destructive"
 
 /** Each tone's dot and the halo it throws, so one mark cannot be red in one place and blue in another. */
 const TONE: Record<MarkerTone, { dot: string; halo: string }> = {
   info: { dot: "bg-info", halo: "shadow-[0_0_6px_1px_var(--info)]" },
+  warning: { dot: "bg-warning", halo: "shadow-[0_0_6px_1px_var(--warning)]" },
   destructive: { dot: "bg-destructive", halo: "shadow-[0_0_6px_1px_var(--destructive)]" },
 }
 

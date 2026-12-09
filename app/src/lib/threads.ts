@@ -10,10 +10,10 @@ import {
   type SessionMode,
 } from "@/lib/db"
 import { labelOf } from "@/lib/bot-name"
+import { BOT_SORTS, sortBots } from "@/lib/bot-sort"
 import { newestReplyOf, readListedChats } from "@/lib/chat-rows"
-import { byName } from "@/lib/compare"
 import { useRoomNeeds } from "@/lib/room"
-import { withDir, type Sort, type SortKey } from "@/lib/sort"
+import { type Sort } from "@/lib/sort"
 import { useStoredSort } from "@/lib/use-sort"
 import { hasNews } from "@/lib/session-work"
 import { useReadPoint } from "@/lib/read-point"
@@ -83,38 +83,14 @@ export interface BotSummary {
   unread: number
 }
 
-/** The keys the sidebar's bots rank by, each with the way it reads best (ADR 0091). */
-export const BOT_SORTS: readonly SortKey<BotSort>[] = [
-  { key: "recent", label: "Recent", dir: "desc" },
-  { key: "waiting", label: "Waiting", dir: "desc" },
-  { key: "name", label: "Name", dir: "asc" },
-  { key: "added", label: "Added", dir: "asc" },
-]
-
 /** The sidebar's bot order, kept on this device. */
 export function useBotSort(): [Sort<BotSort>, (sort: Sort<BotSort>) => void] {
   return useStoredSort(BOT_SORTS, ["botSort", "botSortDir"])
 }
 
-const active = (summary: BotSummary) => summary.latest?.updatedAt ?? -Infinity
-const byRecent = (a: BotSummary, b: BotSummary) => active(a) - active(b)
-const byAdded = (a: BotSummary, b: BotSummary) => a.bot.createdAt - b.bot.createdAt
-const byBotName = (a: BotSummary, b: BotSummary) => byName(a.label, b.label)
-
-/**
- * `recent`: the newest chat first, bots without one last. `waiting`: the most chats waiting on the
- * user first, then recent. `name`: A to Z. `added`: the order the bots were linked in. The arrow
- * turns the result round, and each key keeps its own tie-break, which the arrow turns with it.
- */
-export function sortBots(bots: BotSummary[], sort: Sort<BotSort>): BotSummary[] {
-  const rank = (a: BotSummary, b: BotSummary) => {
-    if (sort.key === "recent") return byRecent(a, b) || byBotName(a, b)
-    if (sort.key === "waiting") return a.waiting - b.waiting || byRecent(a, b) || byBotName(a, b)
-    if (sort.key === "name") return byBotName(a, b)
-    return byAdded(a, b)
-  }
-  return [...bots].sort((a, b) => withDir(rank(a, b), sort.dir))
-}
+// The order itself is a pure rule, and Home ranks the agents it composes by it: re-exported so the
+// sidebar's callers keep one import, and the rule keeps no React of its own.
+export { BOT_SORTS, sortBots }
 
 /**
  * Every bot that's turned on, with its newest chat and how much of its list is unread, for the

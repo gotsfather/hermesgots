@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router"
 
 import { AppRoutes } from "@/App"
 import { SETUP_COPY } from "@/components/chat/empty-states"
-import { NEW_CHAT_PATH, CHATS_PATH } from "@/lib/chat-layout"
+import { NEW_CHAT_PATH } from "@/lib/chat-layout"
 import { db, getSettings, type Profile } from "@/lib/db"
 import { linesFor } from "@/lib/greeting"
 import { anySession } from "./chat-next-host.ts"
@@ -49,7 +49,7 @@ async function seed(bots: Profile[], active: string | null = null) {
 const picker = () => find('[data-slot="composer-slot"] button[aria-label^="Bot: "]')
 const pickerSays = () => picker()?.getAttribute("aria-label") ?? ""
 const offered = () => findAll('[role="menuitemradio"]').map((row) => wordsOf(row))
-const pane = () => find("[data-new-chat] .pt-24")
+const pane = () => find("[data-new-start] .pt-24")
 const face = () => pane()?.querySelector('[role="img"]')?.getAttribute("aria-label") ?? null
 const line = () => wordsOf(pane()?.querySelector("p:last-of-type") ?? null)
 const linesOf = (bot: Profile) => linesFor(bot.botId)
@@ -96,24 +96,24 @@ test("a first run opens on the first bot the picker lists, not the oldest record
   })
 })
 
-test("a device with no enabled bot comes to rest on the Chat list", async () => {
+test("a device with no enabled bot comes to rest on Home, where one is made", async () => {
   await seed([{ ...alpha, disabled: true }], alpha.id)
   await mount(screen(), async () => {
-    await until(async () => path() === CHATS_PATH, "the Chat list")
-    assert.equal(nav(), `REPLACE:${CHATS_PATH}`, "stepped onto it, so back is not New chat again")
+    await until(async () => path() === "/", "Home")
+    assert.equal(nav(), "REPLACE:/", "stepped onto it, so back is not the start screen again")
     assert.ok(missing('[data-slot="composer-slot"]'), "and no composer to send from")
   })
 })
 
-test("a reloaded New chat leads back to the Chat list", async () => {
+test("a reloaded start screen leads back to Home", async () => {
   await seed([alpha, zeta], zeta.id)
   await mount(screen(), async () => {
-    await until(async () => Boolean(picker()), "the New chat screen")
-    const back = find('a[aria-label="Back to Chat"]')
+    await until(async () => Boolean(picker()), "the start screen")
+    const back = find('a[aria-label="Back"]')
     assert.ok(back, "the bar carries a way back an address can be reloaded at")
-    assert.equal(back.getAttribute("href"), CHATS_PATH, "and it names the Chat list")
+    assert.equal(back.getAttribute("href"), "/", "and it names Home")
     await click(back)
-    await until(async () => path() === CHATS_PATH, "the Chat list the control lands")
+    await until(async () => path() === "/", "Home the control lands")
   })
 })
 

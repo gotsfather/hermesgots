@@ -1,0 +1,359 @@
+/**
+ * Home's rows: an agent, a project folder, a chat and a session, all drawn as the tree's own
+ * controls rather than as a list's rows.
+ *
+ * An agent and a folder each answer two presses, so each is a row with a link and a trailing fold
+ * button — the shape no single `ItemRow` can be, since a button may not stand inside one. A chat and
+ * a session have one press, so they are `ItemRow`s: the title at the start, and at the end either the
+ * last activity or, where there is news, the dot in its place.
+ */
+import type { ReactNode } from "react"
+import { ChevronDownIcon, CircleAlertIcon, FolderKanbanIcon } from "lucide-react"
+import { Link } from "react-router"
+
+import { Bot } from "@/components/bot"
+import { ItemRow } from "@/components/item-list"
+import { Spinner } from "@/components/ui/spinner"
+import { UnreadNews } from "@/components/unread-dot"
+import { botMainPath } from "@/lib/bot-tabs"
+import { type BotListRow } from "@/lib/chat-list"
+import {
+  homeAge,
+  sessionNeeds,
+  sessionUnread,
+  threadUnread,
+  type HomeAgent,
+  type HomeFolder,
+} from "@/lib/home-tree"
+import { HOME_STATE } from "@/lib/home-open"
+import { lastActivityAt, type ReadPoint } from "@/lib/session-work"
+import { cn } from "@/lib/utils"
+
+const ROW =
+  "-mx-2 flex min-h-14 w-[calc(100%+1rem)] items-center gap-1.5 rounded-2xl px-2 py-2 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
+
+/** Home's leading slot, drawn bare: no disc behind the mark, so the tree is a list of things itself. */
+function Lead({ children }: { children: ReactNode }) {
+  return (
+    <span data-slot="home-lead" className="flex h-10 w-10 shrink-0 items-center justify-center">
+      {children}
+    </span>
+  )
+}
+
+/** A bare mark's ink, the same for every row's glyph. */
+const ICON = "size-5 text-muted-foreground"
+
+/** One count with its word, singular where there is one. */
+const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
+
+/** The unread count a fold wears before its chevron: how much under it this device has not read. */
+function UnreadCount({ n }: { n: number }) {
+  if (!n) return null
+  return (
+    <span
+      data-slot="home-unread-count"
+      className="shrink-0 text-xs font-medium tabular-nums text-info"
+    >
+      {n}
+      <span className="sr-only"> unread</span>
+    </span>
+  )
+}
+
+const FOLD =
+  "flex size-11 shrink-0 items-center justify-center rounded-2xl text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+
+/** What a row reads of this device's clocks: how old it is, and how far it has been read. */
+export interface RowClocks {
+  now: number
+  readPoint: ReadPoint
+}
+
+/** The row of one agent: a press onto its Main, and an arrow that unfolds its work. */
+export function AgentRow({
+  agent,
+  mainId,
+  open,
+  onToggle,
+  clocks,
+  projectOpen,
+  onProject,
+  selected,
+  selectedId,
+  replace,
+}: {
+  agent: HomeAgent
+  /** The bot's Main, where this device holds one; its own door where it doesn't. */
+  mainId?: string
+  open: boolean
+  onToggle: () => void
+  clocks: RowClocks
+  /** Whether a project of this agent's is unfolded, by its key. */
+  projectOpen: (key: string) => boolean
+  onProject: (key: string) => void
+  /** Whether this agent's Main is the row the lane holds open. */
+  selected?: boolean
+  /** The row the lane holds open among this agent's work, by its id: a chat, a session or a project. */
+  selectedId?: string
+  /** Whether the press takes the place of the item already beside Home, rather than stepping onto it. */
+  replace?: boolean
+}) {
+  const panel = `home-agent-${agent.bot.id}`
+  return (
+    <li>
+      {/* The row is the wrapper, so an opened agent's shade covers its count and its fold too. */}
+      <div className={cn(ROW, "gap-1", (open || selected) && "bg-muted hover:bg-muted")}>
+        <Link
+          to={mainId ? `/c/${mainId}` : botMainPath(agent.bot.id)}
+          state={HOME_STATE}
+          replace={replace}
+          aria-current={selected ? "page" : undefined}
+          className="flex min-w-0 flex-1 items-center gap-3 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <Lead>
+            <Bot id={agent.bot.botId} label={agent.label} className="size-9" />
+          </Lead>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-medium">{agent.label}</span>
+            <span
+              data-slot="home-agent-counts"
+              className="block truncate text-xs text-muted-foreground"
+            >
+              {count(agent.projects.length, "Project")}, {count(agent.threads.length, "Thread")}
+            </span>
+          </span>
+        </Link>
+        <UnreadCount n={agent.unread} />
+        <button
+          type="button"
+          className={FOLD}
+          aria-expanded={open}
+          aria-controls={panel}
+          aria-label={`${open ? "Collapse" : "Expand"} ${agent.label}`}
+          onClick={onToggle}
+        >
+          <ChevronDownIcon
+            className={cn("size-5 transition-transform", open && "rotate-180")}
+            aria-hidden
+          />
+        </button>
+      </div>
+      {open && (
+        <div id={panel} data-slot="home-agent-body" className="flex flex-col gap-1 pb-2">
+          <AgentBody
+            agent={agent}
+            clocks={clocks}
+            projectOpen={projectOpen}
+            onProject={onProject}
+            selectedId={selectedId}
+            replace={replace}
+          />
+        </div>
+      )}
+    </li>
+  )
+}
+
+/** What an open agent holds: its projects first, alphabetical, then its chats by recent activity. */
+function AgentBody({
+  agent,
+  clocks,
+  projectOpen,
+  onProject,
+  selectedId,
+  replace,
+}: {
+  agent: HomeAgent
+  clocks: RowClocks
+  projectOpen: (key: string) => boolean
+  onProject: (key: string) => void
+  selectedId?: string
+  replace?: boolean
+}) {
+  if (!agent.projects.length && !agent.threads.length)
+    return <p className="px-1 py-2 text-sm text-muted-foreground">Nothing here yet.</p>
+  return (
+    <>
+      {agent.projects.length > 0 && (
+        <ul data-slot="home-folders" className="flex flex-col">
+          {agent.projects.map((folder) => (
+            <FolderRow
+              key={folder.key}
+              agent={agent}
+              folder={folder}
+              open={projectOpen(folder.key)}
+              onToggle={() => onProject(folder.key)}
+              clocks={clocks}
+              selected={selectedId === `${agent.bot.id}/${folder.project.id}`}
+              selectedId={selectedId}
+              replace={replace}
+            />
+          ))}
+        </ul>
+      )}
+      {agent.threads.length > 0 && (
+        <ul data-slot="home-threads" className="flex flex-col">
+          {agent.threads.map((row) => (
+            <li key={row.id}>
+              <ChatRow
+                row={row}
+                clocks={clocks}
+                selected={selectedId === row.id}
+                replace={replace}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  )
+}
+
+/**
+ * One project: the row opens the project's page, and the arrow at its end unfolds the open sessions
+ * it holds. A project with none still stands — the folder is the project, not a filter over work.
+ */
+function FolderRow({
+  agent,
+  folder,
+  open,
+  onToggle,
+  clocks,
+  selected,
+  selectedId,
+  replace,
+}: {
+  agent: HomeAgent
+  folder: HomeFolder
+  open: boolean
+  onToggle: () => void
+  clocks: RowClocks
+  selected?: boolean
+  selectedId?: string
+  replace?: boolean
+}) {
+  // The panel's id is a DOM name, so it is built from the two local ids that name a folder: the key
+  // itself carries the connection (and its API key), which has no place in an attribute.
+  const panel = `home-folder-${agent.bot.id}-${folder.project.id}`
+  return (
+    <li>
+      {/* The row is the wrapper, so the unread count and the fold stand inside it rather than past a
+          link that took the whole width. */}
+      <div className={cn(ROW, "gap-1")}>
+        <Link
+          to={`/projects/${agent.bot.id}/${folder.project.id}`}
+          state={HOME_STATE}
+          replace={replace}
+          aria-current={selected ? "page" : undefined}
+          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <Lead>
+            <FolderKanbanIcon className={ICON} />
+          </Lead>
+          <span className="min-w-0 flex-1 truncate">{folder.project.name}</span>
+        </Link>
+        <UnreadCount
+          n={folder.sessions.filter((row) => sessionUnread(row, clocks.readPoint)).length}
+        />
+        <button
+          type="button"
+          className={FOLD}
+          aria-expanded={open}
+          aria-controls={panel}
+          aria-label={`${open ? "Collapse" : "Expand"} ${folder.project.name}`}
+          onClick={onToggle}
+        >
+          <ChevronDownIcon
+            className={cn("size-5 transition-transform", open && "rotate-180")}
+            aria-hidden
+          />
+        </button>
+      </div>
+      {open && (
+        <div id={panel} className="pl-4">
+          {folder.sessions.length ? (
+            <ul data-slot="home-sessions" className="flex flex-col">
+              {folder.sessions.map((row) => (
+                <li key={row.c.id}>
+                  <SessionRow
+                    row={row}
+                    clocks={clocks}
+                    selected={selectedId === row.c.id}
+                    replace={replace}
+                  />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="px-1 py-2 text-sm text-muted-foreground">No open sessions.</p>
+          )}
+        </div>
+      )}
+    </li>
+  )
+}
+
+/** A chat's row: its title, and the last activity — or the dot, when there is news at the end. */
+function ChatRow({
+  row,
+  clocks,
+  selected,
+  replace,
+}: {
+  row: BotListRow
+  clocks: RowClocks
+  selected?: boolean
+  replace?: boolean
+}) {
+  const unread = threadUnread(row, clocks.readPoint)
+  return (
+    <ItemRow
+      lead={<Lead>{unread ? <UnreadNews /> : null}</Lead>}
+      center
+      tight
+      title={row.title}
+      when={homeAge(row.latest ?? row.at, clocks.now)}
+      endColumn
+      selected={selected}
+      link={{ to: `/c/${row.id}`, state: HOME_STATE, replace }}
+    />
+  )
+}
+
+/** A session's row, drawn as a chat's: the same title, the same end, a code mark in the disc. */
+function SessionRow({
+  row,
+  clocks,
+  selected,
+  replace,
+}: {
+  row: HomeFolder["sessions"][number]
+  clocks: RowClocks
+  selected?: boolean
+  replace?: boolean
+}) {
+  const unread = sessionUnread(row, clocks.readPoint)
+  // What the row is doing leads it: a run in flight is the loader, a question waiting for the
+  // reader the alert, and only then the dot — news nothing is doing anything about.
+  const mark =
+    row.state === "working" ? (
+      <Spinner />
+    ) : sessionNeeds(row) ? (
+      <CircleAlertIcon className="size-5 text-warning" />
+    ) : unread ? (
+      <UnreadNews />
+    ) : null
+  return (
+    <ItemRow
+      lead={<Lead>{mark}</Lead>}
+      center
+      tight
+      title={row.c.title}
+      when={homeAge(lastActivityAt(row.c), clocks.now)}
+      endColumn
+      selected={selected}
+      link={{ to: `/c/${row.c.id}`, state: HOME_STATE, replace }}
+    />
+  )
+}

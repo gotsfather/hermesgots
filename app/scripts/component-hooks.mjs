@@ -151,6 +151,13 @@ Object.defineProperty(globalThis, "ResizeObserver", {
 })
 
 dom.window.ResizeObserver = ResizeObserver
+// jsdom carries a `DOMRect` on its window; the app builds one where a rail's peek is anchored to the
+// rail's edge, and floating-ui measures it. A browser hands both off the global, so the global gets it.
+Object.defineProperty(globalThis, "DOMRect", {
+  value: dom.window.DOMRect,
+  writable: true,
+  configurable: true,
+})
 dom.window.matchMedia = globals.matchMedia
 dom.window.HTMLElement.prototype.scrollIntoView = () => {}
 dom.window.HTMLElement.prototype.setPointerCapture = () => {}
