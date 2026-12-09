@@ -25,7 +25,8 @@
     "mock": "node scripts/mock-hermes.mjs",
     "e2e": "node scripts/e2e/cli.mjs",
     "storybook": "pnpm build:canvas-libraries && storybook dev -p 6006",
-    "build-storybook": "pnpm build:canvas-libraries && storybook build"
+    "build-storybook": "pnpm build:canvas-libraries && storybook build",
+    "prepare": "git config core.hooksPath .githooks"
   },
   "dependencies": {
     "@alpinejs/csp": "^3.17.5",

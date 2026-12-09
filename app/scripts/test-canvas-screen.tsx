@@ -18,7 +18,8 @@ import { refreshCanvas, refreshCanvases, startCanvas } from "@/lib/canvases"
 import { recordOf } from "@/lib/canvas-cache"
 import { BUILDING_ACTIVITY } from "@/lib/format"
 import { db } from "@/lib/db"
-import { pressBack } from "@/lib/native"
+import { AppShell } from "@/components/app-shell"
+import { answerBackPress, pressBack, setMenuOpener } from "@/lib/native"
 import { listsAsChat } from "@/lib/lists-as-chat"
 import { connectionKey, noteChange } from "@/lib/live"
 import { CanvasEdit, CanvasView } from "@/routes/canvas"
@@ -758,7 +759,7 @@ test(
       )
       assert.equal(
         find('[role="alertdialog"]')?.textContent?.includes(
-          "Its page, its data and its chat go with it. This can't be undone.",
+          "Its page, data and chat go with it. This can't be undone.",
         ),
         true,
         "and says what goes with it, in the sheet's words",
@@ -799,10 +800,10 @@ test(
   }),
 )
 
-test("a phone's canvas opens on the page, and its chat is an address the options open", async () => {
-  // The phone holds one screen at a time: the page, with the chat one row down in its options, or the
+test("a phone's canvas opens on the page, and its head's Edit opens the chat", async () => {
+  // The phone holds one screen at a time: the page, with the chat one press away in its head, or the
   // chat at its own address with the page leading back. A wide screen has room for both, so the edit
-  // address folds into the canvas's own and no row offers it (ADR 0130).
+  // address folds into the canvas's own and no control offers it (ADR 0130, ADR 0234).
   const phone = async () => {
     serveCanvases({ version: 3 })
     await seedCanvasChat(CANVAS.id)
@@ -822,16 +823,20 @@ test("a phone's canvas opens on the page, and its chat is an address the options
       })
       assert.ok(missing("[data-canvas-flip]"), "the head draws no corner")
       assert.ok(missing("[data-canvas-edit-pill]"), "the pill is gone")
-      await click(find("[data-canvas-options-open]"))
-      await until(() => Boolean(find("[data-canvas-options]")), "the options to open")
-      const edit = findText("[data-canvas-options] button", "Edit canvas")
-      assert.ok(edit, "the sheet offers the canvas's chat, in the words it goes by")
+      const edit = find("[data-canvas-edit]")
+      assert.ok(edit, "the head offers the canvas's chat, in the words it goes by")
+      assert.equal(edit!.getAttribute("aria-label"), "Edit canvas")
+      assert.equal(
+        edit!.nextElementSibling?.getAttribute("aria-label"),
+        "Canvas options",
+        "and stands to the left of the marks, where a thumb looks for it",
+      )
 
       await click(edit)
       assert.equal(
         nav(),
         `PUSH:/canvas/${CANVAS.id}/edit`,
-        "Edit canvas steps onto the chat, leaving the page behind it",
+        "Edit steps onto the chat, leaving the page behind it",
       )
       await until(() => Boolean(composerField()), "the chat to draw")
       assert.ok(missing("iframe[data-canvas-frame]"), "the edit screen draws no page")
@@ -1090,6 +1095,11 @@ test("a canvas with no version opens on Edit and leads to its page once one land
       assert.equal(nav(), `POP:/canvas/${BUILT}`, "a wide screen keeps the canvas's address")
       assert.ok(missing("[data-canvas-flip]"), "and the lane draws no flip")
       const chat = find("[data-canvas-chat]")!
+      assert.equal(
+        /\bborder-l\b/.test(chat.className),
+        false,
+        "the chat lane draws no border of its own: the page's inset is the only seam",
+      )
       assert.doesNotMatch(
         chat.textContent ?? "",
         BUILDING_LINE,
@@ -1152,6 +1162,35 @@ test("a canvas with no version opens on Edit and leads to its page once one land
       await read
       await until(() => Boolean(find("iframe[data-canvas-frame]")), "the page to draw")
       assert.ok(missing("[data-slot=canvas-empty]"), "and the empty page goes with it")
+    })
+
+    // The chat is the third pane, and the head folds it away: the page keeps the room, the device
+    // keeps the choice, and the one control is the door back to a lane that is gone.
+    await drawCanvas([`/canvas/${VERSIONED}`], async () => {
+      await until(() => Boolean(composerField()), "the chat beside the page")
+      assert.ok(find("[data-canvas-chat]"), "the chat stands beside the page")
+      const fold = labelled("button", "Hide chat")
+      assert.ok(fold, "the head draws the control that folds it away")
+      assert.equal(fold!.getAttribute("aria-expanded"), "true", "and says the lane stands")
+      await click(fold)
+      await until(() => missing("[data-canvas-chat]"), "the chat to fold away")
+      assert.ok(
+        find("iframe[data-canvas-frame]"),
+        "and the page keeps the room the chat gave up",
+      )
+      assert.ok(labelled("button", "Show chat"), "the same control now offers it back")
+      assert.equal(
+        (await db.settings.get("settings"))?.canvasChatHidden,
+        true,
+        "the fold is kept on this device",
+      )
+      await click(labelled("button", "Show chat")!)
+      await until(() => Boolean(find("[data-canvas-chat]")), "the chat to come back")
+      assert.equal(
+        (await db.settings.get("settings"))?.canvasChatHidden,
+        false,
+        "and so is the way back",
+      )
     })
   }
   try {
@@ -1536,7 +1575,7 @@ test(
 )
 
 test(
-  "a canvas opened as its own app draws no way back, and the press is the app's",
+  "a canvas opened as its own app is the page alone, edge to edge",
   atWidth(390, async () => {
     serveCanvases({ version: 3 })
     await seedCanvasChat("c1")
@@ -1555,11 +1594,62 @@ test(
             () => Boolean(document.querySelector("iframe[data-canvas-frame]")),
             "the canvas to draw",
           )
-          // A canvas's own icon opens its page as an app of its own: no control back to the list,
-          // and no drawer's door either, so nothing on the bar leads into the app (ADR 0233).
+          // A canvas's own icon opens its page as an app of its own: the page is the whole screen —
+          // no head over it, no border or corner of the app's, and nothing inset (ADR 0233).
+          assert.ok(missing("header"), "no head stands over the page")
           assert.ok(missing('[aria-label="Back to Canvas"]'), "no way back to the list")
           assert.ok(missing('[aria-label="Open conversations"]'), "and no drawer door")
-          assert.equal(pressBack(), "app", "the press is the app's own exit")
+          const frame = document.querySelector("iframe[data-canvas-frame]")
+          assert.equal(frame?.className.includes("border"), false, "no border round the page")
+          assert.equal(frame?.className.includes("rounded"), false, "nor a corner of the app's")
+          const pane = document.querySelector("[data-canvas-page]")
+          assert.equal(
+            /\b(px-|pt-|pb-|p-)/.test(pane?.className ?? ""),
+            false,
+            "and nothing inset from the screen's edge",
+          )
+          // The first press is the page's own: it arms the exit and says so, with no menu opened over
+          // the canvas; the press it promised leaves (ADR 0233).
+          let opened = 0
+          const unset = setMenuOpener(() => void (opened += 1))
+          try {
+            assert.equal(answerBackPress(), "screen", "the page takes the first press")
+            assert.equal(opened, 0, "and opens no menu over it")
+            assert.equal(answerBackPress(), "leave", "the press it promised leaves")
+          } finally {
+            unset()
+          }
+        },
+      )
+    } finally {
+      history.restore()
+    }
+  }),
+)
+
+test(
+  "a canvas's own app keeps no list beside the page where the app would draw one",
+  atWidth(1440, async () => {
+    serveCanvases({ version: 3 })
+    await seedCanvasChat("c1")
+    const history = atDepth(1)
+    try {
+      await mount(
+        <MemoryRouter initialEntries={["/canvas/c1?standalone=1"]}>
+          <Routes>
+            <Route element={<AppShell />}>
+              <Route path="/canvas/:id" element={<CanvasView />} />
+            </Route>
+          </Routes>
+        </MemoryRouter>,
+        async () => {
+          await until(
+            () => Boolean(document.querySelector("iframe[data-canvas-frame]")),
+            "the canvas to draw",
+          )
+          assert.ok(missing('[data-slot="list-lane"]'), "the Canvas list keeps no lane beside it")
+          // The app's own docked sidebar is a pane too, and a canvas that stands alone keeps none.
+          assert.ok(missing("aside"), "and the app's sidebar stands beside no page of its own")
         },
       )
     } finally {
@@ -1586,7 +1676,12 @@ test(
           assert.ok(missing('[aria-label="Back to the page"]'), "no way back to the page")
           assert.ok(missing('[aria-label="Back to Canvas"]'), "no way back to the list")
           assert.ok(missing('[aria-label="Open conversations"]'), "and no drawer door")
-          assert.equal(pressBack(), "app", "the press leaves the app, never the canvas")
+          assert.equal(answerBackPress(), "screen", "the chat takes the first press")
+          assert.equal(
+            answerBackPress(),
+            "leave",
+            "and the press it promised leaves, never the canvas",
+          )
         },
       )
     } finally {

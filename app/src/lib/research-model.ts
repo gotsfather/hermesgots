@@ -442,11 +442,12 @@ export interface ReviewOutput {
 
 /** The parts of a place a visit can cover; history rides on each place to visit. */
 export type VisitSection = "centre" | "places" | "food" | "stay"
-export const VISIT_SECTIONS: { id: VisitSection; name: string }[] = [
-  { id: "centre", name: "City centre" },
-  { id: "places", name: "Places to visit" },
-  { id: "food", name: "Food" },
-  { id: "stay", name: "Where to stay" },
+/** Each section's heading, and the one word its part of the guide is picked by. */
+export const VISIT_SECTIONS: { id: VisitSection; name: string; chip: string }[] = [
+  { id: "centre", name: "City centre", chip: "Centre" },
+  { id: "places", name: "Places to visit", chip: "See" },
+  { id: "food", name: "Food", chip: "Eat" },
+  { id: "stay", name: "Where to stay", chip: "Stay" },
 ]
 
 /** The kinds of named thing a visit's claims are about, as the reading stats count them. */
@@ -550,7 +551,63 @@ export interface VisitImage {
   page: string
 }
 
-export interface VisitPlace {
+/**
+ * One key fact a card shows at a glance, such as the hours or a night's rate, each held to the claim
+ * that states it as a diet is: a fact no claim states is not drawn.
+ */
+export const VISIT_FACT_KINDS = [
+  "rate",
+  "hours",
+  "duration",
+  "entry",
+  "meals",
+  "best_time",
+  "booking",
+] as const
+/** In the order a row picks the one fact it has room for: a night's rate first, booking last. */
+export type VisitFactKind = (typeof VISIT_FACT_KINDS)[number]
+export const VISIT_FACT_NAMES: Record<VisitFactKind, string> = {
+  hours: "Hours",
+  entry: "Entry",
+  duration: "Time to spend",
+  best_time: "Best time",
+  rate: "A night",
+  meals: "Serves",
+  booking: "Booking",
+}
+/** The one fact a card's row leads with, the first of its facts in the registry's order. */
+export const leadFact = (facts: VisitFact[] = []) =>
+  VISIT_FACT_KINDS.map((kind) => facts.find((fact) => fact.kind === kind)).find(Boolean)
+
+/** The most words a card is scanned by; the plugin asks for as many. */
+export const MAX_TAGS = 3
+
+export interface VisitFact {
+  kind: VisitFactKind
+  value: string
+  claim: string
+}
+
+/** Where a named thing is on a map, as the plugin looked it up; absent where it found none. */
+export interface VisitPoint {
+  lat: number
+  lng: number
+}
+
+/**
+ * What every named card carries besides its prose: a few words to scan it by (a hotel's amenities, a
+ * place's draw), the facts a source states, the point it stands on, and the area card it is in.
+ */
+export interface VisitStructure {
+  /** Absent on a guide written before cards carried them, as a frozen share's are. */
+  tags?: string[]
+  facts?: VisitFact[]
+  point?: VisitPoint
+  /** The id of the area to stay in that it is in, where it is in one. */
+  areaId?: string
+}
+
+export interface VisitPlace extends VisitStructure {
   id: string
   name: string
   /** What it is: a mosque, a museum, a beach. */
@@ -569,7 +626,7 @@ export interface VisitPlace {
   checkedAt: number
 }
 
-export interface VisitVenue {
+export interface VisitVenue extends VisitStructure {
   id: string
   name: string
   area: string
@@ -588,7 +645,8 @@ export interface VisitVenue {
  * covers. A holiday rental is never a listing, which changes by the day and which the rental sites
  * don't let a bot read: the area is the finding, and the reader searches it themselves.
  */
-export interface VisitArea {
+/** An area is scanned by its words alone: the plugin states no facts, point or area for one. */
+export interface VisitArea extends Pick<VisitStructure, "tags"> {
   id: string
   name: string
   /** Who it suits, in a few words: "Families, divers". */
@@ -601,7 +659,7 @@ export interface VisitArea {
 }
 
 /** A hotel, named where a source names it, with its price band and what was said about it. */
-export interface VisitStay {
+export interface VisitStay extends VisitStructure {
   id: string
   name: string
   /** What it is: a resort, a boutique hotel, a guesthouse. */
@@ -629,6 +687,8 @@ export interface VisitOutput {
   areas: VisitArea[]
   stays: VisitStay[]
   checkedAt: number
+  /** The parts whose map points the plugin has looked up, each once, when a reader opened it. */
+  located: VisitSection[]
 }
 
 export const MAX_PLAN_POINTS = 8
@@ -978,6 +1038,35 @@ function toVisitImage(raw: unknown): VisitImage | undefined {
   }
 }
 
+/** A card's tags, facts, point and area, each left out where the plugin sent nothing usable. */
+function toStructure(raw: Record<string, unknown>): VisitStructure {
+  const point = raw.point as Record<string, unknown> | null | undefined
+  const lat = Number(point?.lat)
+  const lng = Number(point?.lng)
+  return {
+    tags: list(raw.tags)
+      .filter((tag): tag is string => typeof tag === "string" && !!tag.trim())
+      .slice(0, MAX_TAGS),
+    facts: list(raw.facts)
+      .map((f: Record<string, unknown>) => ({
+        kind: f.kind as VisitFactKind,
+        value: text(f.value),
+        claim: text(f.claim),
+      }))
+      .filter((f) => VISIT_FACT_KINDS.includes(f.kind) && f.value && f.claim),
+    point:
+      point &&
+      Number.isFinite(lat) &&
+      Number.isFinite(lng) &&
+      Math.abs(lat) <= 90 &&
+      Math.abs(lng) <= 180 &&
+      (lat || lng)
+        ? { lat, lng }
+        : undefined,
+    areaId: text(raw.area_id) || undefined,
+  }
+}
+
 function toVisitOutput(raw: Record<string, unknown>): VisitOutput {
   const at = (value: unknown) => Number(value) || 0
   return {
@@ -996,6 +1085,7 @@ function toVisitOutput(raw: Record<string, unknown>): VisitOutput {
       history: spans(p.history),
       practical: spans(p.practical),
       image: toVisitImage(p.image),
+      ...toStructure(p),
       unconfirmed: Boolean(p.unconfirmed),
       checkedAt: at(p.checked_at),
     })),
@@ -1019,6 +1109,7 @@ function toVisitOutput(raw: Record<string, unknown>): VisitOutput {
         }))
         .filter((d) => DIET_IDS.includes(d.diet)),
       image: toVisitImage(v.image),
+      ...toStructure(v),
       unconfirmed: Boolean(v.unconfirmed),
       checkedAt: at(v.checked_at),
     })),
@@ -1029,6 +1120,7 @@ function toVisitOutput(raw: Record<string, unknown>): VisitOutput {
       suits: text(a.suits),
       why: spans(a.why),
       image: toVisitImage(a.image),
+      tags: toStructure(a).tags,
       unconfirmed: Boolean(a.unconfirmed),
       checkedAt: at(a.checked_at),
     })),
@@ -1041,10 +1133,14 @@ function toVisitOutput(raw: Record<string, unknown>): VisitOutput {
       why: spans(h.why),
       practical: spans(h.practical),
       image: toVisitImage(h.image),
+      ...toStructure(h),
       unconfirmed: Boolean(h.unconfirmed),
       checkedAt: at(h.checked_at),
     })),
     checkedAt: at(raw.checked_at),
+    located: list(raw.located).filter((id): id is VisitSection =>
+      VISIT_SECTIONS.some((section) => section.id === id),
+    ),
   }
 }
 
@@ -1370,7 +1466,10 @@ export const LANES: { id: Lane; name: string }[] = [
   { id: "against", name: "Against" },
 ]
 
-const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`
+/** "1 hotel", "2 hotels", or nothing for none. */
+export const counted = (n: number, one: string, many: string) =>
+  n ? `${n} ${n === 1 ? one : many}` : ""
+const plural = (count: number, one: string) => counted(count, one, `${one}s`) || `0 ${one}s`
 export const sourcesLine = (verdict: Verdict) => plural(verdict.sources, "independent source")
 export const leadsLine = (verdict: Verdict) => plural(verdict.leads, "unverifiable lead")
 
@@ -1593,6 +1692,27 @@ function reviewMarkdown(mission: Mission, cite: (ids?: string[]) => string) {
 /** A card's facts in one line: "Mosque · El Dahar · About 2 hours by road". */
 export const factsLine = (parts: (string | undefined)[]) => parts.filter(Boolean).join(" · ")
 
+/** Any named card of a visit guide: a place to see, a venue, an area or a hotel, with what it is. */
+export type VisitThing =
+  | { kind: "place"; item: VisitPlace }
+  | { kind: "venue"; item: VisitVenue }
+  | { kind: "area"; item: VisitArea }
+  | { kind: "stay"; item: VisitStay }
+
+/** The line under a card's name, on screen and in the export: what it is, where, its price or reach. */
+export function thingFacts(thing: VisitThing) {
+  switch (thing.kind) {
+    case "place":
+      return factsLine([thing.item.kind, thing.item.area, thing.item.travel])
+    case "venue":
+      return factsLine([thing.item.cuisine, thing.item.area, thing.item.price])
+    case "area":
+      return thing.item.suits ? `Good for ${thing.item.suits.toLowerCase()}` : ""
+    case "stay":
+      return factsLine([thing.item.kind, thing.item.area, thing.item.price])
+  }
+}
+
 /** A place as the brief names it: its name, then its region and country where they add anything. */
 export const placeLine = (place: VisitBrief["place"]) =>
   [place.name, place.region, place.country].filter(Boolean).join(", ")
@@ -1666,7 +1786,7 @@ function visitMarkdown(mission: Mission, cite: (ids?: string[]) => string) {
       if (!places.length) continue
       out.push(`### ${group.name}`, "")
       for (const place of places) {
-        const facts = factsLine([place.kind, place.area, place.travel])
+        const facts = thingFacts({ kind: "place", item: place })
         out.push(
           `**${place.name}**${facts ? ` (${facts})` : ""}${place.unconfirmed ? " · Unconfirmed" : ""}`,
           "",
@@ -1687,7 +1807,7 @@ function visitMarkdown(mission: Mission, cite: (ids?: string[]) => string) {
     if (visit.venues.length) {
       out.push("### Places to eat", "")
       for (const venue of visit.venues) {
-        const facts = factsLine([venue.cuisine, venue.area, venue.price])
+        const facts = thingFacts({ kind: "venue", item: venue })
         const diets = venue.diets
           .map(
             (d) =>
@@ -1709,7 +1829,8 @@ function visitMarkdown(mission: Mission, cite: (ids?: string[]) => string) {
     if (visit.areas.length) {
       out.push("### Areas", "")
       for (const area of visit.areas) {
-        out.push(`**${area.name}**${area.suits ? ` (${area.suits})` : ""}`, "")
+        const facts = thingFacts({ kind: "area", item: area })
+        out.push(`**${area.name}**${facts ? ` (${facts})` : ""}`, "")
         out.push(...prose(area.why).flatMap((p) => [p, ""]))
         if (brief?.stay.kinds.includes("rental"))
           out.push(`[Search homes in ${area.name}](${rentalsUrl(area.name, brief.place)})`, "")
@@ -1718,7 +1839,7 @@ function visitMarkdown(mission: Mission, cite: (ids?: string[]) => string) {
     if (visit.stays.length) {
       out.push("### Hotels", "")
       for (const stay of visit.stays) {
-        const facts = factsLine([stay.kind, stay.area, stay.price])
+        const facts = thingFacts({ kind: "stay", item: stay })
         out.push(
           `**${stay.name}**${facts ? ` (${facts})` : ""}${stay.unconfirmed ? " · Unconfirmed" : ""}`,
           "",

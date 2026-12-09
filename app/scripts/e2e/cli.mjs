@@ -466,6 +466,11 @@ export const FLOWS = {
     script: "e2e/research.mjs",
     about: "A research mission from question to guide, another format, and a citation's source",
   },
+  visit: {
+    script: "e2e/visit.mjs",
+    about:
+      "A Visit a place guide from question to delivered: an overview with a door to each part, then See, Eat and Stay as rows that open their detail, each part's map and the areas side by side",
+  },
   "research-literature": {
     script: "e2e/research-literature.mjs",
     about:

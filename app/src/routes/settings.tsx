@@ -1154,7 +1154,7 @@ function DataSettings() {
           open={clearing}
           onOpenChange={setClearing}
           title="Clear everything?"
-          description="Deletes all bots, chats and settings stored in this browser. Sessions on your Hermes server are untouched."
+          description="Deletes every bot, chat and setting in this browser. Server sessions stay."
           confirmLabel="Clear"
           onConfirm={async () => {
             await clearAllData()

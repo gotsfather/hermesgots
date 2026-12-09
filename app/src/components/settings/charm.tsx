@@ -536,7 +536,7 @@ export function CharmSettings() {
             open={forgetting}
             onOpenChange={setForgetting}
             title="Forget this charm?"
-            description="This phone stops syncing to it. The charm keeps the bot it has. To pair again, remove it from Android's Bluetooth settings too."
+            description="This phone stops syncing. To pair again, remove it in Android Bluetooth too."
             confirmLabel="Forget"
             onConfirm={async () => {
               forgetCharm()

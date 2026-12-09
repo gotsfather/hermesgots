@@ -2870,12 +2870,22 @@ export async function getResearch(config: HermesConfig, id: string, signal?: Abo
 /**
  * `brief` confirms the brief, `edit` goes back to it, `start` passes the Scope Gate, `formats`
  * makes another format, `followup` reads again for questions it missed, `rewrite` writes it again
- * with another model, `retry` runs a failed step again and `remove` deletes the mission.
+ * with another model, `retry` runs a failed step again, `remove` deletes the mission and `points`
+ * asks for the map points of a visit guide's part the reader opened.
  */
 export async function researchAction(
   config: HermesConfig,
   id: string,
-  action: "brief" | "edit" | "start" | "formats" | "followup" | "rewrite" | "retry" | "remove",
+  action:
+    | "brief"
+    | "edit"
+    | "start"
+    | "formats"
+    | "followup"
+    | "rewrite"
+    | "retry"
+    | "remove"
+    | "points",
   body: Record<string, unknown> = {},
 ) {
   const response = await request(`${researchRoot(config, id)}/${action}`, {

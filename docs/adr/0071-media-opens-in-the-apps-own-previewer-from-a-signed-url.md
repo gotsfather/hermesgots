@@ -80,3 +80,14 @@ at the file and the browser tells the app whether it arrived.
 - **Draw a failed cell with a "couldn't load" mark.** Rejected for the common case: a cell that
   failed once is retried, and a mark on a photo the host simply hadn't finished writing reads as a
   broken file. The mark is for a file the host says it doesn't have.
+
+**A minted address is the one the app dialled** (2026-12-09 amendment). The mint rewrote the URL the
+request arrived at, and a bot behind a TLS terminator is a proxy's name and scheme carried to the API
+server over plain http — so the address the app was handed was `http://` for a bot it had reached over
+`https://`. That is the one address a page can't read: a browser blocks an `http://` `fetch` from an
+`https://` page, which is how a page's markup and a note's markdown are read, while it upgrades an image
+for itself, so a note failed on the tap where its folder's photos still drew (ADR 0228 is where a
+markdown file became a fetch rather than a hand-over). `media.dialled_at` reads the address now —
+`X-Forwarded-Proto`/`X-Forwarded-Host` first and the hop's own scheme and `Host` after — and
+`signed_url`, `page_url` and a push button's base are all built on it: one rule for the three places
+that put an address in front of the app.

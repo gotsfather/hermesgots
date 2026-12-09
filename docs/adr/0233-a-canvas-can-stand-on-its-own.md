@@ -11,6 +11,16 @@ icon's navy plate. A tap opens the canvas's page at `/canvas/<id>?standalone=1`,
 app of its own: no control back to the Canvas list, no drawer's door, and no back guard, so Android's
 press leaves the app rather than walking into it.
 
+**Amended 2026-12-09, on what standing alone draws.** The page is the whole screen. A standalone
+canvas draws no head over it — the title, its options door and the marks' menu go with it, so the
+shortcut's app is read and used rather than managed, and every one of those stays in the app itself —
+and the page is drawn to the screen's edges, with no border, no corner and no inset of the app's. It
+also stands alone at a display's width: no Canvas list beside it, no chat lane, and none of the app's
+own sidebar. The press is the one thing the app still answers, and it answers it here: the first press
+arms "Press back again to exit" without opening the menu, and a second press within the window leaves.
+The "no back guard" above is history — what stands in its place is a guard that arms rather than
+steps, so the app's own rule, which opens the sidebar over the page, is never the press's.
+
 The row exists only where the bridge carries the `HomeShortcut` plugin: the Android app, on a launcher
 that supports pinned shortcuts. The web's install is the whole PWA and can carry one icon and one
 start address, so the browser draws no row rather than one that could only fail.
@@ -38,12 +48,14 @@ Android's own, so the app says nothing when the request is sent.
 
 ## Consequences
 
-- `scripts/test-canvas-shortcut.mjs` holds the link, the path, the mark and the SVG as rules;
+- `scripts/test-canvas-shortcut.mjs` holds the link, the path, the flag and the mark as rules;
   `scripts/test-canvas-menu-android.tsx` stands in for the phone and reads the call it receives;
-  `scripts/test-canvas-screen.tsx` proves the standalone page draws no way back.
+  `scripts/test-canvas-screen.tsx` proves the standalone page is the page alone, at a phone's and a
+  display's width, and that its press is the screen's.
 - The native plugin is Kotlin and the app's gates cannot compile it: `lintDebug` and the APK build in
   CI are its first real compile.
 - Pinning again after a rename or a re-mark updates the shortcut already on the home screen, since a
   shortcut's id is the canvas's (`canvas:<id>`).
 - A canvas opened as its own app keeps the options sheet, so its name, mark, edit and delete remain
-  reachable; only the app's navigation is gone.
+  reachable; only the app's navigation is gone. (Superseded 2026-12-09: the standalone page draws no
+  head, and the options sheet's only door was its title — those live in the app itself now.)

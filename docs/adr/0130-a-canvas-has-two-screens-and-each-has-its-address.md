@@ -196,3 +196,9 @@ canvas shows its page, and the page is always the latest.
 - A reader holding the address of a canvas that never got a version now lands on its session rather
   than its page. A plugin older than this change still answers that address, so an old link opens
   the page it always did.
+
+**Amended 2026-12-09, on the list and the sheet**: the Canvas list draws rows rather than picture
+tiles, flat and in name order, and the screen that makes a canvas is its own address, `/canvas/new`
+(ADR 0234). The sentence above that puts the way to the chat in the sheet no longer holds: the page's
+head carries Edit to the left of its `…`, and Export is a row of that menu, so the sheet is the
+canvas's record and nothing else.
