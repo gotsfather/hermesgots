@@ -1,9 +1,11 @@
-import type { HTMLAttributes, ReactNode, Ref } from "react"
+import { useEffect, useState, type HTMLAttributes, type ReactNode, type Ref } from "react"
 import { CheckIcon, CopyIcon } from "lucide-react"
 
 import { useMonoFace } from "@/components/chat/code-face"
 import { Button } from "@/components/ui/button"
 import { copyText, useCopied } from "@/lib/copied"
+import { boundedStore } from "@/lib/bounded-cache"
+import { highlightFence } from "@/lib/highlight"
 import { cn } from "@/lib/utils"
 
 /**
@@ -77,6 +79,66 @@ export function CodeFrame({
   )
 }
 
+/** A pause this long in a fence's growth, and it is highlighted: a streaming fence isn't, per flush. */
+const HIGHLIGHT_AFTER_MS = 200
+/** Past this, the colour isn't worth the time it takes to lay down. */
+const HIGHLIGHT_MAX = 20_000
+
+/** What has been coloured, by language and source, so a fence drawn again costs nothing. */
+const coloured = boundedStore<string>({ limit: 200 })
+const keyOf = (language: string, code: string) => `${language}\0${code}`
+
+/**
+ * One fence is coloured per turn of the event loop, so a thread that mounts ten of them never holds
+ * a frame for all ten: a job waits behind the ones asked for before it.
+ */
+const queue: (() => void)[] = []
+let draining = false
+function drain() {
+  const job = queue.shift()
+  if (!job) {
+    draining = false
+    return
+  }
+  job()
+  setTimeout(drain, 0)
+}
+function enqueue(job: () => void) {
+  queue.push(job)
+  if (!draining) {
+    draining = true
+    setTimeout(drain, 0)
+  }
+}
+
+/** The source as highlighted HTML once its words stop changing; nothing until then. */
+function useHighlighted(code: string, language: string | undefined, colour: boolean) {
+  const wanted =
+    colour && language && code.length <= HIGHLIGHT_MAX ? keyOf(language, code) : undefined
+  const [done, setDone] = useState<{ key: string; html: string }>()
+  useEffect(() => {
+    if (!wanted || !language || coloured.get(wanted)) return
+    let live = true
+    const timer = setTimeout(() => {
+      enqueue(() => {
+        highlightFence(code, language)
+          .then((html) => {
+            if (!html) return
+            coloured.set(wanted, html)
+            if (live) setDone({ key: wanted, html })
+          })
+          .catch(() => undefined)
+      })
+    }, HIGHLIGHT_AFTER_MS)
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [wanted, code, language])
+  if (!wanted) return undefined
+  return coloured.get(wanted) ?? (done?.key === wanted ? done.html : undefined)
+}
+
 /**
  * A block of code anywhere the app draws one: a reply's fence, and the command an approval asks
  * about. One piece, so a command reads the same in a card as in the words it came from, and can be
@@ -87,6 +149,7 @@ export function CodeBlock({
   code,
   tone = "page",
   scrolling = false,
+  highlight = false,
   className,
 }: {
   language?: string
@@ -94,10 +157,13 @@ export function CodeBlock({
   tone?: Tone
   /** A block that would push what follows it off the screen scrolls inside its own box. */
   scrolling?: boolean
+  /** Colours what the label names a language of, once the source stops changing: a reply's fence. */
+  highlight?: boolean
   /** The block's own spacing, where it stands in something that already spaces its children. */
   className?: string
 }) {
   const mono = useMonoFace()
+  const html = useHighlighted(code, language, highlight)
 
   return (
     <CodeFrame data-md-code language={language} code={code} tone={tone} className={className}>
@@ -108,7 +174,7 @@ export function CodeBlock({
           scrolling && "max-h-[30dvh] overflow-y-auto overscroll-contain",
         )}
       >
-        <code>{code}</code>
+        {html ? <code dangerouslySetInnerHTML={{ __html: html }} /> : <code>{code}</code>}
       </pre>
     </CodeFrame>
   )

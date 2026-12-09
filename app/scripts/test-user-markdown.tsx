@@ -54,34 +54,38 @@ test("the code on a bubble is drawn on the bubble's own colour, not the page's",
   })
 })
 
-test("the typed line breaks ride the elements, not the blank lines between them", async () => {
+test("the typed line breaks are breaks, and the blank lines between blocks paint nothing", async () => {
   await mountMarkdown(<MessageItem message={ask("one\ntwo\n\nthree")} showStats />, () => {
     // jsdom lays nothing out, so what a case can hold is the chain the rule lives in: the wrapper
-    // normalises, so react-markdown's newline between blocks paints nothing, and every element
-    // under it keeps pre-wrap, so the break the reader typed stays in the paragraph. The pixels
-    // are the browser flow's.
+    // normalises, so react-markdown's newline between blocks paints nothing, and the line the reader
+    // typed is a `<br>` rather than a newline that only pre-wrap would keep. The pixels are the
+    // browser flow's (ADR 0083, amended).
     const words = find("[data-slot=markdown]")
     assert.match(words?.className ?? "", /whitespace-normal/)
-    // On the elements but not on a list's container: react-markdown leaves a newline between one
-    // `<li>` and the next, and pre-wrap there paints it as an empty line between bullets.
-    assert.match(words?.className ?? "", /\[&_\*:not\(ul\):not\(ol\)\]:whitespace-pre-wrap/)
-    assert.equal(
-      words?.querySelector("p")?.textContent,
-      "one\ntwo",
-      "the line is where it was typed, inside the one paragraph",
-    )
+    assert.ok(!/pre-wrap/.test(words?.className ?? ""), "and no pre-wrap handed down to elements")
+    const first = words?.querySelector("p")
+    assert.equal(first?.querySelectorAll("br").length, 1, "the typed line is a break")
+    assert.match(first?.textContent ?? "", /^one\s*two$/, "inside the one paragraph")
   })
 })
 
-test("a bubble's bullets sit tight, and a reply's keep the page's rhythm", async () => {
+test("a reply does not turn its newlines into breaks, a message does", async () => {
+  await mountMarkdown(<MessageItem message={reply("r-3", "one\ntwo")} showStats />, () => {
+    assert.equal(find("[data-slot=markdown] p")?.querySelectorAll("br").length, 0)
+  })
+})
+
+test("a bubble and a reply space their blocks and bullets the same way", async () => {
   await mountMarkdown(<MessageItem message={ask("- one\n- two\n- three")} showStats />, () => {
     const words = find("[data-slot=markdown]")
-    assert.match(words?.className ?? "", /\[&_li\]:my-0\b/, "bullets on their line height alone")
-    assert.match(words?.className ?? "", /\[&_ul\]:my-0/, "and no block gap of their own")
+    assert.match(words?.className ?? "", /space-y-3/, "the page's block gap")
+    assert.match(words?.className ?? "", /\[&_li\]:my-1/, "the page's item spacing")
+    assert.ok(!/\[&_ul\]:my-0/.test(words?.className ?? ""), "no list of its own that eats the gap")
     assert.equal(words?.querySelectorAll("li").length, 3, "the list is drawn")
   })
   await mountMarkdown(<MessageItem message={reply("r-2", "- one\n- two")} showStats />, () => {
     const page = find("[data-slot=markdown]")
+    assert.match(page?.className ?? "", /space-y-3/)
     assert.match(page?.className ?? "", /\[&_li\]:my-1/, "a reply keeps the page's item spacing")
   })
 })
