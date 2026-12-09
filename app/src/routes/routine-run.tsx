@@ -29,7 +29,7 @@ import {
 } from "@/components/ui/message-scroller"
 import { Spinner } from "@/components/ui/spinner"
 import { connectionKey, serverConfig } from "@/lib/connection"
-import type { CronRun } from "@/lib/cron"
+import { RUN_STATUS } from "@/lib/cron"
 import { db, type Message, type Profile } from "@/lib/db"
 import { formatDuration } from "@/lib/format"
 import { COMPOSER_SLOT, THREAD_GUTTER } from "@/lib/layout"
@@ -45,14 +45,6 @@ import { cn } from "@/lib/utils"
 
 /** No rows at all, as the same value on every render. */
 const NO_ROWS: Message[] = []
-
-/** What the bar says of a run that did not just succeed, in the words the card's bars say it in. */
-const OUTCOME: Record<CronRun["status"], string> = {
-  ok: "Succeeded",
-  failed: "Failed",
-  running: "Running",
-  unknown: "Unknown outcome",
-}
 
 /** A run an older plugin published a record for: the bot it ran for, its name and when it ran. */
 interface RecordedRun {
@@ -135,7 +127,7 @@ export function RoutineRunPage() {
   // and an empty read there is nothing to say rather than a run the host has swept.
   const inFlight = owner?.run.status === "running"
   const gone = !inFlight && transcript.loaded && messages.length === 0
-  const outcome = owner && owner.run.status !== "ok" ? OUTCOME[owner.run.status] : undefined
+  const outcome = owner && owner.run.status !== "ok" ? RUN_STATUS[owner.run.status].words : undefined
   const took =
     owner?.run.finishedAt && owner.run.finishedAt > owner.run.startedAt
       ? formatDuration(owner.run.finishedAt - owner.run.startedAt)

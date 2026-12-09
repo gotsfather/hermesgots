@@ -14,7 +14,7 @@ import { MemoryRouter, Route, Routes } from "react-router"
 
 import { db } from "@/lib/db"
 import { BotRoutinesRoute } from "@/App"
-import { RoutinesScreen } from "@/routes/routines"
+import { RoutineScreen, RoutinesScreen } from "@/routes/routines"
 import { RoutinePage } from "@/routes/routine"
 
 import {
@@ -162,8 +162,8 @@ async function seedHost({
 }
 
 /**
- * A routine's screen at the address its card's Edit opens, with the app's one screen of routines behind
- * the way back its bar carries: that address is the doorway onto it now.
+ * A routine's form at the address its page's Edit opens, with the Routines list and the routine's
+ * own page behind the ways back its bar carries.
  */
 const routineScreen = (botId = BOT.id, jobId = JOB.id) => (
   <MemoryRouter initialEntries={[`/b/${botId}/routines/${jobId}`]}>
@@ -172,17 +172,18 @@ const routineScreen = (botId = BOT.id, jobId = JOB.id) => (
       <Route path="b/:profileId/routines/:jobId" element={<RoutinePage />} />
       <Route path="b/:profileId/routines" element={<BotRoutinesRoute />} />
       <Route path="routines" element={<RoutinesScreen />} />
+      <Route path="routines/:profileId/:jobId" element={<p data-routine-page />} />
     </Routes>
   </MemoryRouter>
 )
 
-/** The one screen, with a routine's own screen behind the address its card's Edit opens. */
-const listScreen = () => (
-  <MemoryRouter initialEntries={["/routines"]}>
+/** A routine's page, with its form behind the address the page's Edit opens. */
+const routinePage = (botId: string, jobId = JOB.id) => (
+  <MemoryRouter initialEntries={[`/routines/${botId}/${jobId}`]}>
     <Path />
     <Routes>
-      <Route path="routines" element={<RoutinesScreen />} />
-      <Route path="b/:profileId/routines" element={<BotRoutinesRoute />} />
+      <Route path="routines" element={<p data-list />} />
+      <Route path="routines/:profileId/:jobId" element={<RoutineScreen />} />
       <Route path="b/:profileId/routines/:jobId" element={<p data-routine />} />
     </Routes>
   </MemoryRouter>
@@ -267,15 +268,9 @@ test("a routine that is gone says so, and leads back to the one screen", async (
     assert.ok(findText("p", "This routine is gone."), "the screen says the routine is gone")
     absent("#routine-name", "and draws no form for a routine the host doesn't have")
     await click(buttonSaying("Back to routines"))
-    // The way back is the bot's routines address, which is the doorway onto the one screen: it lands
-    // there with this bot's heading open.
-    await until(async () => path() === "/routines", "the one screen in the address's place")
+    // A routine that is gone has no page to step back onto, so the way back is the list itself.
+    await until(async () => path() === "/routines", "the list in the address's place")
     assert.equal(find("header h1")?.textContent, "Routines", "the screen the way back names")
-    await until(async () => Boolean(findText("h3", "Morning watch")), "this bot's routines")
-    assert.ok(
-      find('section[aria-label="Editable"]'),
-      "with the bot the routine belongs to drawn open",
-    )
   })
 })
 
@@ -340,44 +335,32 @@ test("a refusal keeps the form and says the host's sentence", async () => {
   })
 })
 
-test("a card's Edit opens the routine only where the host advertises it", async () => {
+test("a routine's Edit opens its form only where the host advertises it", async () => {
   await seedHost({
     bots: [BOT_EDIT, BOT_OLD],
     jobs: [{ ...JOB, schedule_display: "every 30m" }],
     features: ["routine_edit"],
   })
-  await mount(listScreen(), async () => {
-    await until(
-      async () =>
-        Boolean(find('section[aria-label="Editable"] [aria-label="Morning watch options"]')),
-      "the card's options",
-    )
-    await click(find('section[aria-label="Editable"] [aria-label="Morning watch options"]'))
-    const edit = () => findAll('[role="menuitem"]').find((one) => wordsOf(one) === "Edit") ?? null
-    await until(async () => Boolean(edit()), "the card's Edit")
-    await click(edit())
+  const menuRow = (words: string) =>
+    findAll('[role="menuitem"]').find((one) => wordsOf(one) === words) ?? null
+  await mount(routinePage(BOT_EDIT.id), async () => {
+    await until(async () => Boolean(find('[aria-label="Routine options"]')), "the page's options")
+    await click(find('[aria-label="Routine options"]'))
+    await until(async () => Boolean(menuRow("Edit")), "the page's Edit")
+    await click(menuRow("Edit"))
     await until(
       async () => path() === `/b/${BOT_EDIT.id}/routines/job-morning`,
-      "the routine's address",
+      "the routine's form address",
     )
-    assert.ok(find("[data-routine]"), "the routine's own screen under the bot")
+    assert.ok(find("[data-routine]"), "the routine's form under the bot")
   })
 
-  // The same card on a host whose plugin is too old to write a routine: no Edit to fail.
-  await mount(listScreen(), async () => {
-    await until(
-      async () => Boolean(find('section[aria-label="Oldly"] [aria-label="Morning watch options"]')),
-      "the card's options",
-    )
-    await click(find('section[aria-label="Oldly"] [aria-label="Morning watch options"]'))
-    await until(
-      async () => Boolean(findAll('[role="menuitem"]').find((one) => wordsOf(one) === "Run now")),
-      "the card's options",
-    )
-    assert.ok(
-      !findAll('[role="menuitem"]').some((one) => wordsOf(one) === "Edit"),
-      "a host that cannot save a routine offers no screen that could not",
-    )
+  // The same page on a host whose plugin is too old to write a routine: no Edit to fail.
+  await mount(routinePage(BOT_OLD.id), async () => {
+    await until(async () => Boolean(find('[aria-label="Routine options"]')), "the page's options")
+    await click(find('[aria-label="Routine options"]'))
+    await until(async () => Boolean(menuRow("Run now")), "the page's options, open")
+    assert.ok(!menuRow("Edit"), "a host that cannot save a routine offers no form that could not")
   })
 })
 
@@ -458,6 +441,7 @@ test("creating a routine sends what the form holds and lands on its own page", a
       <Routes>
         <Route path="b/:profileId/routines/:jobId" element={<RoutinePage />} />
         <Route path="b/:profileId/routines" element={<p data-list />} />
+        <Route path="routines/:profileId/:jobId" element={<p data-routine-page />} />
       </Routes>
     </MemoryRouter>,
     async () => {
@@ -500,8 +484,8 @@ test("creating a routine sends what the form holds and lands on its own page", a
         },
         "all five settings, since a create has nothing to be partial about",
       )
-      await until(async () => path() === `/b/${BOT.id}/routines/job-new`, "the routine's own page")
-      assert.equal(find("header h1")?.textContent, "Tide watch", "the routine it made")
+      await until(async () => path() === `/routines/${BOT.id}/job-new`, "the routine's own page")
+      assert.ok(find("[data-routine-page]"), "the page of the routine it made")
     },
   )
 })

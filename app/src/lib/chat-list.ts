@@ -21,10 +21,11 @@
  */
 import { formatDate } from "./format.ts"
 import { filterByFuzzy } from "./fuzzy.ts"
-import { hasNews, type ReadPoint } from "./session-work.ts"
+import { bandRank, type ListBand } from "./item-groups.ts"
+import { hasNews, runInFlight, type ReadPoint } from "./session-work.ts"
 import { reasonText } from "./wait-text.ts"
 import { NO_MESSAGES, plainLine } from "./words.ts"
-import type { WaitingReason } from "./hermes.ts"
+import type { LiveRunStatus, WaitingReason } from "./hermes.ts"
 import type { Conversation, Message, Profile } from "./db.ts"
 
 /**
@@ -364,22 +365,54 @@ function clockOf(row: Pick<ChatListRow, "at" | "latest">, clock: ChatClock): num
 }
 
 /**
- * A row's place in the list's one order: a pinned row first, then the pins in the order they were made
- * — `pinnedAt` ascending, so the earliest pin is on top and the last pin at the bottom of the group,
- * with a pin that carries no clock reading as the earliest. Pins made at one moment fall back to the
- * list's own rule, as does the whole unpinned band under them: what was last said in the row, newest
- * on top, ties by id so every device draws them alike. Named on its own so a list that draws the same
- * rows for another screen — the app's one Chat list, or a bot's Side Chat List — ranks them by the
- * same rule.
+ * The band a chat's row stands in: what it waits on the reader for, what runs in it, and nothing at
+ * rest. A chat is never Ready — that is a pull request's claim, and a chat holds none (`listsAsChat`
+ * keeps a project's session out of a chat list) — so the ladder has four bands here, not five.
  *
- * `clock` is the row's own time the band is read by (`ChatClock`): one rule for both lists, so the two
- * layouts cannot order the same rows two ways.
+ * `live` is what the host says of the chat's session: a run started on another device is in flight
+ * here too, and a reply this device still streams is one as well (`runInFlight`), unless the row
+ * already waits on the reader — a wait outranks the run that moved past it.
  */
-export function compareChatOrder(
-  a: Pick<ChatListRow, "id" | "at" | "latest" | "pinned" | "pinnedAt">,
-  b: Pick<ChatListRow, "id" | "at" | "latest" | "pinned" | "pinnedAt">,
-  clock: ChatClock = "at",
-): number {
+export function chatBand(
+  row: Pick<ChatListRow, "needs" | "streaming">,
+  live?: LiveRunStatus,
+): ListBand {
+  const waiting = Boolean(row.needs)
+  if (waiting) return "waiting"
+  return runInFlight(live, { streaming: row.streaming, waiting }) ? "running" : "idle"
+}
+
+/** What a band reads of a row: the band it stands in, with a pin above every band. */
+export type BandOf<T> = (row: T) => ListBand
+
+/** The band a row of a flat list stands in, a pin read where a pin is. */
+export const pinnedBand = (pinned: boolean, band: ListBand): ListBand => (pinned ? "pinned" : band)
+
+/**
+ * A row's place in the list's one order: a pinned row first, then the ladder's bands — what waits,
+ * what a green pull request left, what runs, what rests — and inside a band what was last said, the
+ * newest on top, ties by id so every device draws them alike. A pin's own band reads the order the
+ * pins were made — `pinnedAt` ascending, the earliest on top, and a pin written before the app kept a
+ * clock reading as the earliest. Named on its own so a list that draws the same rows for another
+ * screen — the app's one Chat list, a bot's Side Chat List, Home's own — ranks them by the same rule.
+ *
+ * `clock` is the row's own time the band is read by (`ChatClock`): one rule for both lists, so the
+ * two layouts cannot order the same rows two ways. `bandOf` is the ladder a list hands in; a list
+ * that names none keeps the order it had before the ladder existed — a pin, then the clock — since
+ * some lists draw rows with no state to band by.
+ */
+export function compareChatOrder<
+  T extends Pick<ChatListRow, "id" | "at" | "latest" | "pinned" | "pinnedAt">,
+>(a: T, b: T, clock: ChatClock = "at", bandOf?: BandOf<T>): number {
+  if (bandOf) {
+    const band = bandRank(bandOf(a)) - bandRank(bandOf(b))
+    if (band) return band
+    if (bandOf(a) === "pinned") {
+      const pin = (a.pinnedAt ?? 0) - (b.pinnedAt ?? 0)
+      if (pin) return pin
+    }
+    return clockOf(b, clock) - clockOf(a, clock) || (a.id < b.id ? -1 : 1)
+  }
   const band = Number(b.pinned) - Number(a.pinned)
   if (band) return band
   if (a.pinned) {
@@ -396,8 +429,9 @@ export function compareChatOrder(
 export function orderChatRows<T extends ChatListRow>(
   rows: readonly T[],
   clock: ChatClock = "at",
+  bandOf?: BandOf<T>,
 ): T[] {
-  return [...rows].sort((a, b) => compareChatOrder(a, b, clock))
+  return [...rows].sort((a, b) => compareChatOrder(a, b, clock, bandOf))
 }
 
 /**
@@ -414,8 +448,9 @@ export function chatList<T extends ChatListRow>(
   rows: readonly T[],
   query: string,
   clock: ChatClock = "at",
+  bandOf?: BandOf<T>,
 ): T[] {
-  return filterByFuzzy(orderChatRows(rows, clock), query, (row) => [
+  return filterByFuzzy(orderChatRows(rows, clock, bandOf), query, (row) => [
     row.title,
     row.line,
     row.botLabel,
