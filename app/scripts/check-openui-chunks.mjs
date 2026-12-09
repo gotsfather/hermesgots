@@ -1,7 +1,7 @@
 /**
  * The library's heavy drawing code arrives only when a block draws it: Recharts in the chart's own
  * lazy chunk, Leaflet in the map's, never in the entry chunk the chat route loads, and the library
- * must reach each of them with a dynamic import. Reads the build, so run it after `pnpm build`:
+ * (and for the map, the Research route's visit guide) must reach each of them with a dynamic import. Reads the build, so run it after `pnpm build`:
  *
  *   node scripts/check-openui-chunks.mjs
  */
@@ -21,6 +21,8 @@ const LIBRARIES = [
     marker: "leaflet-container",
     chunk: /^map-surface-/,
     entryPattern: /leaflet/i,
+    // A Visit a place guide draws its parts on the same map, from the Research route's chunk.
+    also: [/^research-/],
   },
 ]
 
@@ -35,7 +37,7 @@ assert.ok(entry, "dist/index.html names the chunk the chat route loads")
 const canvas = canvasRoute()
 assert.ok(canvas, "dist names the canvas route's chunk")
 
-function carried({ name, marker, chunk: named, entryPattern }) {
+function carried({ name, marker, chunk: named, entryPattern, also = [] }) {
   const carriers = carriersOf(marker)
   const own = carriers.filter((file) => named.test(file))
   assert.equal(own.length, 1, `${name} draws in exactly one chunk, found ${own.join(", ") || "none"}`)
@@ -58,13 +60,19 @@ function carried({ name, marker, chunk: named, entryPattern }) {
   )
 
   const importers = importersOf(lazy)
-  assert.equal(importers.length, 1, `one chunk names ${name}'s: ${importers.join(", ")}`)
-  assert.match(importers[0], /^openui-block-/, "the component library, and no earlier module")
-  assert.ok(
-    read(importers[0]).includes(`import(\`./${lazy}\`)`),
-    `${importers[0]} reaches ${name} with a dynamic import`,
+  const library = importers.filter((file) => /^openui-block-/.test(file))
+  assert.equal(library.length, 1, `the component library names ${name}'s: ${importers.join(", ")}`)
+  assert.deepEqual(
+    importers.filter((file) => !/^openui-block-/.test(file) && !also.some((re) => re.test(file))),
+    [],
+    `no other chunk names ${name}'s: ${importers.join(", ")}`,
   )
-  return { name, lazy, importer: importers[0] }
+  for (const file of importers)
+    assert.ok(
+      read(file).includes(`import(\`./${lazy}\`)`),
+      `${file} reaches ${name} with a dynamic import`,
+    )
+  return { name, lazy, importer: library[0] }
 }
 
 const found = LIBRARIES.map(carried)
