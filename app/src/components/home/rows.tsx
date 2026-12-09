@@ -79,6 +79,8 @@ export function AgentRow({
   clocks,
   projectOpen,
   onProject,
+  pressUnfolds,
+  onUnfold,
   selected,
   selectedId,
   replace,
@@ -92,6 +94,9 @@ export function AgentRow({
   /** Whether a project of this agent's is unfolded, by its key. */
   projectOpen: (key: string) => boolean
   onProject: (key: string) => void
+  /** Whether a project's press opens the folder too, beside the project it opens (ADR 0239). */
+  pressUnfolds?: boolean
+  onUnfold?: (key: string) => void
   /** Whether this agent's Main is the row the lane holds open. */
   selected?: boolean
   /** The row the lane holds open among this agent's work, by its id: a chat, a session or a project. */
@@ -146,6 +151,8 @@ export function AgentRow({
             clocks={clocks}
             projectOpen={projectOpen}
             onProject={onProject}
+            pressUnfolds={pressUnfolds}
+            onUnfold={onUnfold}
             selectedId={selectedId}
             replace={replace}
           />
@@ -161,6 +168,8 @@ function AgentBody({
   clocks,
   projectOpen,
   onProject,
+  pressUnfolds,
+  onUnfold,
   selectedId,
   replace,
 }: {
@@ -168,6 +177,8 @@ function AgentBody({
   clocks: RowClocks
   projectOpen: (key: string) => boolean
   onProject: (key: string) => void
+  pressUnfolds?: boolean
+  onUnfold?: (key: string) => void
   selectedId?: string
   replace?: boolean
 }) {
@@ -184,6 +195,8 @@ function AgentBody({
               folder={folder}
               open={projectOpen(folder.key)}
               onToggle={() => onProject(folder.key)}
+              pressUnfolds={pressUnfolds}
+              onUnfold={() => onUnfold?.(folder.key)}
               clocks={clocks}
               selected={selectedId === `${agent.bot.id}/${folder.project.id}`}
               selectedId={selectedId}
@@ -213,12 +226,17 @@ function AgentBody({
 /**
  * One project: the row opens the project's page, and the arrow at its end unfolds the open sessions
  * it holds. A project with none still stands — the folder is the project, not a filter over work.
+ * Where the tree stands beside what it opened, the press unfolds the folder it names too, since it
+ * made room for it; where one pane stands alone the press leaves the tree, so the arrow is the way in
+ * (ADR 0239).
  */
 function FolderRow({
   agent,
   folder,
   open,
   onToggle,
+  pressUnfolds,
+  onUnfold,
   clocks,
   selected,
   selectedId,
@@ -228,6 +246,9 @@ function FolderRow({
   folder: HomeFolder
   open: boolean
   onToggle: () => void
+  /** Whether the press opens the folder as well as the project. */
+  pressUnfolds?: boolean
+  onUnfold: () => void
   clocks: RowClocks
   selected?: boolean
   selectedId?: string
@@ -246,6 +267,7 @@ function FolderRow({
           state={HOME_STATE}
           replace={replace}
           aria-current={selected ? "page" : undefined}
+          onClick={pressUnfolds ? onUnfold : undefined}
           className="flex min-w-0 flex-1 items-center gap-1.5 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Lead>
