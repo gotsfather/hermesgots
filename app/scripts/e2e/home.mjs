@@ -2,11 +2,11 @@
 // under the Agents heading, collapsed on a first visit; its arrow unfolds its projects alphabetically
 // and then its chats by recent activity, an unread chat wearing the dot where its age would stand; a
 // project's row is the way to the project, and its arrow unfolds the open sessions under it. Every
-// row's mark leads it at one measure — the dot for news, the pin where the reader pinned it, the
-// pull request's arrow where one is green, and the dotted circle where nothing is doing anything.
-// Then a search opens the branch it matched in. Everything here is order, placement and a press —
-// the geometry a DOM without layout cannot measure — so the phone, the tablet and the laptop are
-// walked, light and dark.
+// row's icon leads it at one measure — the alert for a wait, the pin where the reader pinned it, the
+// pull request's arrow where one is green, and the dotted circle where nothing is doing anything —
+// while the news dot keeps the app's one marker's own size. Then a search opens the branch it matched
+// in. Everything here is order, placement and a press — the geometry a DOM without layout cannot
+// measure — so the phone, the tablet and the laptop are walked, light and dark.
 import { app, assert, flow, pass } from "./lib.mjs"
 
 const agents = '[data-slot="home-agents"] > li'
@@ -50,6 +50,14 @@ async function drive({ page, seed, until, shot }) {
           at: now - 20_000,
         },
       ],
+    },
+    {
+      id: "home-wait",
+      title: "Waiting on a plan",
+      projectId: "p_1a2b3c4d",
+      createdAt: now - 40_000,
+      updatedAt: now - 35_000,
+      planPending: true,
     },
   ])
   // Read before its newest word, so the chat is news and its row wears the dot.
@@ -98,7 +106,7 @@ async function drive({ page, seed, until, shot }) {
     1,
     "the unread chat leads with the dot",
   )
-  // Every mark is the loader's own measure: the dotted circle where the row is at rest, the pin
+  // Every icon is the loader's own measure: the dotted circle where the row is at rest, the pin
   // where the reader pinned it, and the pull request's arrow where one is green.
   const markOf = (index, slot) =>
     page.locator(threads).nth(index).locator(`[data-slot="home-lead"] [data-slot="${slot}"]`)
@@ -140,7 +148,7 @@ async function drive({ page, seed, until, shot }) {
 
   // The folder's arrow unfolds the open sessions it holds; its own row is the way to the project.
   await page.locator('button[aria-label="Expand Gots"]').click()
-  await until(async () => (await page.locator(sessions).count()) === 2, 10_000, "the sessions")
+  await until(async () => (await page.locator(sessions).count()) === 3, 10_000, "the sessions")
   assert.ok((await page.locator(sessions).first().textContent())?.includes("Fix the walls"), "the session")
   assert.equal(
     await page.locator(`${sessions} a`).first().getAttribute("href"),
@@ -155,6 +163,14 @@ async function drive({ page, seed, until, shot }) {
     .locator('[data-slot="home-lead"] [data-slot="home-ready"]')
   assert.equal(await arrow.count(), 1, "a ready session leads with its pull request's arrow")
   assert.deepEqual(await sizeOf(arrow), [16, 16], "at the loader's own measure")
+  // A session a plan waits on leads with the alert, at that measure too — the glyph that used to be
+  // drawn larger than the loader.
+  const alert = page
+    .locator(sessions)
+    .filter({ hasText: "Waiting on a plan" })
+    .locator('[data-slot="home-lead"] [data-slot="home-waiting"]')
+  assert.equal(await alert.count(), 1, "a waiting session leads with the alert")
+  assert.deepEqual(await sizeOf(alert), [16, 16], "drawn at the loader's 16px")
   assert.equal(
     await page
       .locator(sessions)
@@ -213,5 +229,5 @@ for (const { width, dark } of [
 }
 
 pass(
-  "Home draws Agents and Rooms headings only where they hold something, unfolds an agent into its projects alphabetically and its chats by activity, leads an unread chat with the dot, a pinned one with its pin and a ready session with its pull request's arrow at the loader's 16px, keeps each row's short age at the end, says each agent's project and thread counts with the unread count before its fold, opens a project and its open sessions, and reveals a search's match",
+  "Home draws Agents and Rooms headings only where they hold something, unfolds an agent into its projects alphabetically and its chats by activity, leads an unread chat with the dot, a pinned one with its pin, a waiting session with the alert and a ready one with its pull request's arrow — every icon at the loader's 16px — keeps each row's short age at the end, says each agent's project and thread counts with the unread count before its fold, opens a project and its open sessions, and reveals a search's match",
 )

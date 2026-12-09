@@ -71,7 +71,7 @@ function Mark({ mark }: { mark: HomeMark }) {
     case "working":
       return <Spinner className={MARK} />
     case "waiting":
-      return <CircleAlertIcon className={cn(MARK, "text-warning")} />
+      return <CircleAlertIcon data-slot="home-waiting" className={cn(MARK, "text-warning")} />
     case "unread":
       return <UnreadNews />
     case "ready":

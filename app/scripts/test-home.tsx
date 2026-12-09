@@ -217,6 +217,7 @@ test("a pinned row leads with its pin, and a ready session with its pull request
   ])
   await db.conversations.bulkPut([
     session("s-pin", alpha.id, "p_maze", "Pinned work", 450, { pinned: true, pinnedAt: 3 }),
+    session("s-wait", alpha.id, "p_maze", "Waiting work", 455, { planPending: true }),
     session("s-ready", alpha.id, "p_maze", "Ready work", 460, {
       prs: [
         {
@@ -257,13 +258,18 @@ test("a pinned row leads with its pin, and a ready session with its pull request
     )
 
     await click(find('button[aria-label="Expand Maze"]'))
-    await until(async () => sessions().length === 3, "the sessions")
+    await until(async () => sessions().length === 4, "the sessions")
     const pinned = sessions().find((one) => wordsOf(one).includes("Pinned work"))
+    const waiting = sessions().find((one) => wordsOf(one).includes("Waiting work"))
     const ready = sessions().find((one) => wordsOf(one).includes("Ready work"))
     const quiet = sessions().find((one) => wordsOf(one).includes("Maze work"))
     assert.ok(
       pinned?.querySelector('[data-slot="home-lead"] [data-slot="home-pinned"]'),
       "a pinned session leads with the pin",
+    )
+    assert.ok(
+      waiting?.querySelector('[data-slot="home-lead"] [data-slot="home-waiting"]'),
+      "a session a plan waits on leads with the alert",
     )
     assert.ok(
       ready?.querySelector('[data-slot="home-lead"] [data-slot="home-ready"]'),
