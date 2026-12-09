@@ -21,9 +21,13 @@ const CODING = "Away From Keyboard and this bot's pick budget"
 const PACES = [
   ["coding", "Coding"],
   ["general", "General"],
+  ["terminal", "Terminal"],
+  ["delegation", "Delegation"],
+  ["browser-settings", "Browser"],
+  ["text-to-speech", "Text-to-speech"],
   ["llm-providers", "LLM Providers"],
   ["speech-to-text", "Speech-to-text"],
-  ["delegation", "Delegation"],
+  ["vault", "Vault"],
 ]
 
 /** A Settings row of the menu, which the bot's own list takes the place of. */
@@ -356,7 +360,8 @@ const assertList = async (page, viewport) => {
     0,
     "the list carries no headings — its groups are cards, not headings",
   )
-  // Two sections, and one card of pages inside each: Gots's own two pages, then Hermes's four.
+  // Two sections, and one card of pages inside each: Gots's own two pages, then the host's tabs and
+  // the app's providers beside them (ADR 0234).
   assert.equal(
     await list.getByText("Gots", { exact: true }).count(),
     1,
@@ -458,6 +463,19 @@ const wide = async ({ page, profileId, shot }) => {
   assert.ok(after, "the list still has a box")
   assert.ok(same(before, after), "the list's box did not move while the pane beside it swapped")
   await shot("coding")
+
+  // The host's browser tab, drawn by the same page as General and Coding (ADR 0234): a page of its
+  // own in the pane beside the list, its keys read from the host.
+  await list.locator('[data-bot-page="browser-settings"]').click()
+  await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}/browser-settings`, {
+    timeout: 15_000,
+  })
+  await settled(page)
+  await page.getByRole("heading", { level: 1, name: "Browser", exact: true }).waitFor({
+    timeout: 15_000,
+  })
+  await page.locator('[data-setting="browser.headed"]').waitFor({ timeout: 15_000 })
+  await shot("browser")
 
   await page.goto(`${app}/settings/dictation`)
   await page.getByRole("tab", { name: "Bots" }).waitFor({ timeout: 15_000 })
@@ -693,6 +711,24 @@ const phone = async ({ page, profileId, shot }) => {
     "back from the page does not skip the list for Settings",
   )
   await shot("back-to-list")
+
+  // The host's browser tab on a phone: the row sits under General's and the page pushes over the
+  // list like any other (ADR 0234).
+  await list.locator('[data-bot-page="browser-settings"]').click()
+  await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}/browser-settings`, {
+    timeout: 15_000,
+  })
+  await settled(page)
+  await page.getByRole("heading", { level: 1, name: "Browser", exact: true }).waitFor({
+    timeout: 15_000,
+  })
+  await page.locator('[data-setting="browser.headed"]').waitFor({ timeout: 15_000 })
+  await shot("browser")
+  await page.goBack()
+  await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}/advanced`, {
+    timeout: 15_000,
+  })
+  await settled(page)
 
   // Out of the list the way it was entered: one step back to the profile tab it was opened from,
   // which is an address of its own, and from there to the chat behind it.

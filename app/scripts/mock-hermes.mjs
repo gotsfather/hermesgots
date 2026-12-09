@@ -4124,6 +4124,84 @@ const GENERAL_FIELDS = [
   },
 ]
 const delegationsOf = new Map()
+// The host's other config tabs, as `general.py` answers them: one block per category, each key filed
+// under the segment after the tab's own name, and the host's defaults behind them. A tab that isn't
+// here is one this mock's host carries no category for, which the app draws no row for.
+const HOST_TAB_FIELDS = {
+  terminal: [
+    { key: "terminal.backend", kind: "select", section: "", options: ["local", "docker", "ssh"] },
+    { key: "terminal.timeout", kind: "number", section: "" },
+    { key: "terminal.cwd", kind: "string", section: "" },
+    { key: "terminal.env_passthrough", kind: "list", section: "" },
+    { key: "terminal.docker_image", kind: "string", section: "" },
+  ],
+  browser: [
+    { key: "browser.inactivity_timeout", kind: "number", section: "" },
+    { key: "browser.command_timeout", kind: "number", section: "" },
+    { key: "browser.headed", kind: "boolean", section: "" },
+    { key: "browser.allow_private_urls", kind: "boolean", section: "" },
+    { key: "browser.engine", kind: "string", section: "" },
+    { key: "browser.cdp_url", kind: "string", section: "" },
+    { key: "browser.use_real_profile", kind: "boolean", section: "" },
+    { key: "browser.dialog_policy", kind: "string", section: "" },
+    { key: "browser.dialog_timeout_s", kind: "number", section: "" },
+  ],
+  tts: [
+    {
+      key: "tts.provider",
+      kind: "select",
+      section: "",
+      options: ["edge", "elevenlabs", "openai", "gemini"],
+    },
+    { key: "tts.keep_warm_seconds", kind: "number", section: "" },
+    { key: "tts.edge.voice", kind: "string", section: "edge" },
+    { key: "tts.openai.model", kind: "string", section: "openai" },
+  ],
+  vault: [
+    { key: "vault.onepassword.enabled", kind: "boolean", section: "onepassword" },
+    { key: "vault.onepassword.binary_path", kind: "string", section: "onepassword" },
+    { key: "vault.bitwarden.enabled", kind: "boolean", section: "bitwarden" },
+  ],
+}
+const HOST_TAB_DEFAULTS = {
+  terminal: {
+    "terminal.backend": "local",
+    "terminal.timeout": 300,
+    "terminal.cwd": "",
+    "terminal.env_passthrough": [],
+    "terminal.docker_image": "",
+  },
+  browser: {
+    "browser.inactivity_timeout": 120,
+    "browser.command_timeout": 30,
+    "browser.headed": false,
+    "browser.allow_private_urls": false,
+    "browser.engine": "auto",
+    "browser.cdp_url": "",
+    "browser.use_real_profile": false,
+    "browser.dialog_policy": "must_respond",
+    "browser.dialog_timeout_s": 300,
+  },
+  tts: {
+    "tts.provider": "edge",
+    "tts.keep_warm_seconds": 0,
+    "tts.edge.voice": "",
+    "tts.openai.model": "",
+  },
+  vault: {
+    "vault.onepassword.enabled": true,
+    "vault.onepassword.binary_path": "",
+    "vault.bitwarden.enabled": true,
+  },
+}
+/** What each tab's file holds to begin with, before a write lands on it. */
+const HOST_TAB_VALUES = {
+  terminal: { "terminal.backend": "local" },
+  browser: { "browser.engine": "auto", "browser.inactivity_timeout": 120 },
+  tts: { "tts.provider": "edge" },
+  vault: { "vault.onepassword.enabled": true },
+}
+const hostTabValues = new Map()
 // The provider figure every later usage read serves, set by `usage?percent=N` and cleared by
 // `percent=`: a dev-only override, so an e2e flow can move an account from approaching to out
 // without restarting the mock (which the env alone can't do mid-run).
@@ -4798,6 +4876,12 @@ http
           "vault_unlock",
           // The Dashboard's General tab, as a plugin that carries it advertises it (general.py).
           "general_page",
+          // The host's other config tabs (general.py's HOST_TABS): a host whose schema carries the
+          // category advertises its page, and one without draws no row.
+          "terminal_page",
+          "browser_page",
+          "tts_page",
+          "vault_page",
           // The bot's API-key providers, each key as the mask the host makes of it
           // (llm_providers.py): the page is absent where this host can't list or mask them.
           "llm_providers",
@@ -5701,7 +5785,43 @@ http
       if (req.method === "GET" && route === "") return json(res, 200, { object: "gots.vault", sources: rows() })
       return refuse(`No route ${url.pathname}`, "not_found", 404)
     }
-    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/general") {
+    const configTab =
+      PLUGIN && !profile ? url.pathname.match(/^\/api\/plugins\/gots\/config\/([^/]+)$/) : null
+    if (configTab && HOST_TAB_FIELDS[configTab[1]]) {
+      // One of the host's other config tabs (general.py's `HOST_TABS`): the block the app's page
+      // draws, and a write that lands on the one key and answers the fresh block.
+      const tab = configTab[1]
+      const heldKey = `${pluginProfile ?? ""}\n${tab}`
+      if (req.method === "POST") {
+        const body = await readBody(req)
+        if (
+          !body ||
+          typeof body.key !== "string" ||
+          !HOST_TAB_FIELDS[tab].some((field) => field.key === body.key)
+        )
+          return json(res, 400, {
+            error: { message: `${body?.key} isn't a setting this page can write.` },
+          })
+        const held = { ...(hostTabValues.get(heldKey) ?? HOST_TAB_VALUES[tab]) }
+        if (body.value === null) delete held[body.key]
+        else held[body.key] = body.value
+        hostTabValues.set(heldKey, held)
+      }
+      return json(res, 200, {
+        object: "gots.config",
+        config: {
+          fields: HOST_TAB_FIELDS[tab],
+          values: hostTabValues.get(heldKey) ?? HOST_TAB_VALUES[tab],
+          defaults: HOST_TAB_DEFAULTS[tab],
+        },
+      })
+    }
+    if (
+      PLUGIN &&
+      !profile &&
+      (url.pathname === "/api/plugins/gots/general" ||
+        url.pathname === "/api/plugins/gots/config/general")
+    ) {
       // The bot's own General page: the keys this mock's Hermes holds, the defaults behind them, and
       // the kinds the app draws — the shape general.py answers with. A write lands on the one key.
       const key = pluginProfile ?? ""
@@ -5719,18 +5839,18 @@ http
         else held[body.key] = body.value
         generalValues.set(key, held)
       }
-      return json(res, 200, {
-        object: "gots.general",
-        general: {
-          fields: GENERAL_FIELDS,
-          values: generalValues.get(key) ?? {
-            timezone: "Europe/London",
-            "updates.check": true,
-            model_context_length: 200000,
-          },
-          defaults: GENERAL_DEFAULTS,
+      const block = {
+        fields: GENERAL_FIELDS,
+        values: generalValues.get(key) ?? {
+          timezone: "Europe/London",
+          "updates.check": true,
+          model_context_length: 200000,
         },
-      })
+        defaults: GENERAL_DEFAULTS,
+      }
+      // The tab's own route answers `config`, and `/general` the block's old name; both are carried
+      // so a device on an older build reads the same page from the address it knows (ADR 0234).
+      return json(res, 200, { object: "gots.config", config: block, general: block })
     }
     if (
       PLUGIN &&
