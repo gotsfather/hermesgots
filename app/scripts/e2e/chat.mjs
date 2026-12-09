@@ -756,6 +756,14 @@ await flow("chat", async ({ page, until, shot }) => {
   await page.reload()
   await until(async () => (await page.locator(STRIP_TILES).count()) >= 13, 20_000, "the grid, dark")
   await shot("grid-dark")
+  await page.locator('button[aria-label="Chat options"]').click()
+  await until(
+    async () => (await page.locator('[data-bar-menu-item="agents"]').count()) === 1,
+    20_000,
+    "the menu in the dark",
+  )
+  await shot("menu-dark")
+  await page.keyboard.press("Escape")
   await page.evaluate(() => localStorage.setItem("theme", "light"))
   await page.reload()
   await until(
@@ -765,6 +773,15 @@ await flow("chat", async ({ page, until, shot }) => {
   )
   const AGENT_ROWS = '[data-slot="agent-rows"] li'
   assert.equal(await page.locator(AGENT_ROWS).count(), 0, "the grid draws no agents until asked")
+  // The `…` itself, as the reader meets it: the drawing it offers, and the link beside it.
+  await page.locator('button[aria-label="Chat options"]').click()
+  await until(
+    async () => (await page.locator('[data-bar-menu-item="agents"]').count()) === 1,
+    20_000,
+    "the list's menu",
+  )
+  await shot("menu")
+  await page.keyboard.press("Escape")
   await page.locator('button[aria-label="Chat options"]').click()
   await page.locator('[data-bar-menu-item="agents"]').click()
   await until(async () => (await page.locator(AGENT_ROWS).count()) >= 13, 20_000, "an agent a bot")
@@ -784,6 +801,16 @@ await flow("chat", async ({ page, until, shot }) => {
     "and a bot with no Main says what a silent chat says",
   )
   await shot("agents")
+  // The menu again, now offering the way back to the grid: one toggle, worded both ways.
+  await page.locator('button[aria-label="Chat options"]').click()
+  await until(
+    async () =>
+      (await page.locator('[data-bar-menu-item="agents"]').innerText()).includes("Hide agents"),
+    20_000,
+    "the menu's other word",
+  )
+  await shot("menu-hide")
+  await page.keyboard.press("Escape")
   // A tablet's width, where the section is the same row list under a wider column, and the reading is
   // kept across the reload.
   await page.setViewportSize({ width: 820, height: 1000 })
