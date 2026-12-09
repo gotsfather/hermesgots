@@ -6,6 +6,7 @@ import { MODEL_SORTS, sortByFacts, type ModelSort } from "@/components/chat/mode
 import { SortMenu } from "@/components/sort-menu"
 import { defaultSort, type Sort } from "@/lib/sort"
 import { PickGroup, PickRow } from "@/components/pick-row"
+import { ProviderMark } from "@/components/provider-marks"
 import { SearchField } from "@/components/search-field"
 import { CentredTitle, Popup, PopupContent, PopupHeader } from "@/components/popup"
 import { usePopupForm } from "@/lib/popup-form"
@@ -185,6 +186,7 @@ export function ModelPicker({
             {sorted.map((p) => (
               <PickRow
                 key={p.slug}
+                leading={<ProviderMark slug={p.slug} name={p.name} className="size-5" />}
                 title={p.name}
                 line={`${p.models.length} ${p.models.length === 1 ? "model" : "models"}`}
                 onPick={() => setOpenSlug(p.slug)}
