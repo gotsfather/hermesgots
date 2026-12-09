@@ -199,7 +199,7 @@ export const FLOWS = {
     script: "e2e/sent-at-once.mjs",
     mock: "fifo",
     about:
-      "What the reader sends stands in the thread from the press and stays there on a host that queues a mid-run turn as Hermes does: a steer across a long tool call and a rejoin, a steer into a run the page had not joined, and a share into a running chat",
+      "What the reader sends stands in the thread from the press and stays there on a host that queues a mid-run turn as Hermes does: a steer across a long tool call and a rejoin, a steer into a run the page had not joined, a share into a running chat, and a send in a chat and in a new chat left while it is on its way",
   },
   "steer-offer": {
     script: "e2e/steer-offer.mjs",

@@ -6,8 +6,11 @@
 //     writes a steer's row only once the call returns;
 //   - a steer sent into a run the page had not joined yet: there was no live turn to draw it on;
 //   - a share sent into a chat whose turn is running: it was posted from the share sheet, Hermes held
-//     the turn behind the running one, and the thread showed nothing until that turn ended.
+//     the turn behind the running one, and the thread showed nothing until that turn ended;
+//   - a send the reader left while it was on its way, in a chat and in a new one: leaving cancelled
+//     the post, and coming back read the host's silence as a message it never took.
 import {
+  app,
   assert,
   chatPane,
   flow,
@@ -63,6 +66,34 @@ const sessionOf = (page) =>
     return (await db.conversations.get(id)).hermesSessionId
   }, new URL(page.url()).pathname.split("/").at(-1))
 
+/** Holds every new run's post for `ms`, as a slow network would, so the reader can leave mid-send. */
+const slowPosts = (page, ms) =>
+  page.route(/\/v1\/runs$/, async (route) => {
+    if (route.request().method() === "POST") await new Promise((done) => setTimeout(done, ms))
+    // `fallback`, so the post still goes through the flow's own rewrite to the mock.
+    await route.fallback()
+  })
+
+/**
+ * Leaves the chat a beat after the press and opens it again from the chat list before the post has
+ * landed, then follows the message until the reply is in: it must stand there the whole time.
+ */
+async function leaveAndReturn(page, words, title, what) {
+  await page.waitForTimeout(200)
+  await page.locator('a[href="/projects"]').first().click()
+  await page.waitForTimeout(600)
+  await page.locator('a[href="/chat"]').first().click()
+  await page.getByText(title).first().click()
+  await stays(page, words, {
+    firstMs: 1500,
+    done: async () => (await chatPane(page).innerText()).includes(REPLY),
+    what,
+  })
+  assert.equal(await placeOf(page, "didn't take the message"), "absent", `${what}: not refused`)
+}
+
+const REPLY = "Here's where the space is going"
+
 const steerOn = (page) =>
   page.evaluate(async () => {
     const { saveSettings } = await import("/src/lib/db.ts")
@@ -92,9 +123,12 @@ await flow("sent-at-once", async (ctx) => {
   await until(async () => (await placeOf(page, STEER)) === "shown", 1000, "the steer at the press")
   await shot("1-steer-at-press")
   // Back online, as a phone coming back is: the run's stream is let go and the run joined again, its
-  // turn rebuilt from the replay.
-  const rejoined = Date.now()
+  // turn rebuilt from the replay. The replayed reply types out again, and the steer waits for that
+  // typing (ADR 0203), so it is owed back within the typing's cap and then stays.
   await page.evaluate(() => window.dispatchEvent(new Event("online")))
+  await page.waitForTimeout(300)
+  await until(async () => (await placeOf(page, STEER)) === "shown", 3000, "the steer after a rejoin")
+  const rejoined = Date.now()
   await stays(page, STEER, {
     firstMs: 0,
     done: async () => Date.now() - rejoined > 3000,
@@ -106,6 +140,10 @@ await flow("sent-at-once", async (ctx) => {
   await page.reload()
   await pane.waitFor({ timeout: 20_000 })
   await until(() => said("Starting the build."), 10_000, "the turn drawn again")
+  // A page opened again joins the run from its start, and the words of the round still running are
+  // typed out again from the replay (the transcript has no row of them yet): the steer waits for that
+  // typing, as it waits for any (ADR 0203), so it is owed back once the replay is drawn, then stays.
+  await page.waitForTimeout(2500)
   await until(
     async () => (await placeOf(page, STEER)) === "shown",
     3000,
@@ -185,4 +223,27 @@ await flow("sent-at-once", async (ctx) => {
   })
   await shot("3-share-started")
   pass("a share sent into a running chat is drawn at once, queued behind the turn, and stays")
+
+  // 4. A send left on its way, in a chat that has a record.
+  await slowPosts(page, 3000)
+  const leftTitle = `Left mid-send ${runId()}`
+  await openChatNext(ctx, { id: `e2e-left-${runId()}`, title: leftTitle })
+  const LEFT = "tidy the disk please"
+  await field().fill(LEFT)
+  await field().press(SEND_CHORD)
+  await leaveAndReturn(page, LEFT, leftTitle, "a send left on its way")
+  await shot("4-left-mid-send")
+  pass("a send the reader left on its way still reaches the host, and stands when they come back")
+
+  // 5. The same from a new chat, whose first send is handed to the thread it opens.
+  await page.goto(`${app}/new-chat`)
+  const NEW = `a new chat left ${runId()}`
+  const blank = page.getByLabel("Message", { exact: true })
+  await blank.waitFor({ timeout: 15_000 })
+  await blank.fill(NEW)
+  await blank.press(SEND_CHORD)
+  await until(async () => new URL(page.url()).pathname.startsWith("/c/"), 15_000, "the new chat")
+  await leaveAndReturn(page, NEW, NEW, "a new chat's first send left on its way")
+  await shot("5-new-chat-left")
+  pass("a new chat's first send left on its way reaches the host, and stands when they come back")
 })

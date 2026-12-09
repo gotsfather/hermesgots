@@ -7,8 +7,7 @@ mock, three ways in had a gap between the press and the host's own record of the
 - **A steer.** Hermes writes a steer's row only once the agent reads it, after the tool call that is
   running. Until then chat-next drew it only on the live turn, and that turn is rebuilt from nothing when
   the run is joined again (a phone coming back, a stream that reconnects) or is not there yet (a run the
-  page had not joined). Then [ADR 0203](0203-a-reply-types-its-words-and-what-follows-them-waits.md) held
-  it behind the reply's typing, and a rejoined reply types out again from its start.
+  page had not joined).
 - **A share into a running chat.** The share sheet posted the turn itself, into a chat chat-next draws from
   the host. Hermes admits a turn posted while another runs to the session's own line (`queued`, no row,
   upstream `api_server_runs.py`, read 2026-12-09), so the thread drew nothing until the running turn ended:
@@ -23,13 +22,24 @@ record of it is on screen in its place.**
   foot of the last turn wherever that turn holds no part for it. It goes when the transcript's row lands,
   when the run ends (one Hermes hands back unread is the plugin's queued message, which the queue draws),
   when a new turn is sent, or when the host says nothing runs.
-- **A steer does not wait for the typing.** This narrows ADR 0203's third condition: an approval card and a
-  compaction divider still wait for their offset, and a steer past the typing stands under the words typed
-  so far, taking its place once the typing reaches it. The reader's own words moving down a line as the
-  reply above them types is a smaller fault than their words leaving the thread.
+- **A steer still waits for the reply's typing** ([ADR 0203](0203-a-reply-types-its-words-and-what-follows-them-waits.md)):
+  Haseeb chose this on 2026-12-09 over standing it under words still typing. It keeps the place it was
+  drawn at (`SentSteer.reached`, the words and calls the reply had at the press), so words written after
+  it stand under it and never hold it back once it shows.
+- **A run joined again stands on the turn on screen** wherever the transcript's copy holds less of it
+  (`LiveTurn.replay.copy`): Hermes writes a round's words only once its call returns, so a replay drawn
+  from the transcript's copy typed them out again and hid the steer under them. A stream let go of (a
+  phone waking, a dead connection) joins a run still going without a transcript read first. A page
+  opened again still types the running round's words out once, and the steer waits for them.
+- **A send outlives the page** (`sends.ts`): leaving a chat while its message is on the way no longer
+  cancels the post. What the host answers lands in the chat's store, and a page opened again waits for
+  that answer before it asks the host which run it has, so it neither marks the message as one the host
+  never took nor draws an empty chat. A reload or a closed app still cancels a post that has not left
+  the device, which then reads as not sent, with Retry.
 - **A share into a chat-next chat is handed to the chat** (`Handover.queue`), as a new chat's first message
   is (ADR 0111): the thread sends it, and queues it where the host lists a run for the session.
-- **A queued message's echo stands until the plugin's item is drawn**, or five seconds pass.
+- **A queued message's echo stands until the plugin's item is drawn**, or five seconds pass, and a read
+  of the queue asked before the plugin held the item is not taken.
 
 ## Considered
 

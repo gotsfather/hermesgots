@@ -89,7 +89,7 @@ elsewhere, set `PLAYWRIGHT_MODULE` to its `index.mjs`. The CommonJS `index.js` l
 | `dictation` | Dictation pieces, retries, the kept recording, the bot's words on the clip and on the end cleanup, and no mic where the host can't transcribe |
 | `drafts` | Composer drafts are kept per chat and cleared on send |
 | `submission` | Concurrent sends start one run and get one reply |
-| `sent-at-once` | On the `fifo` mock, a steer during a long tool call stays in the thread across a rejoin and a reload until Hermes reads it, a steer into a run the page has not joined shows at once, and a share into a running chat is drawn at once and stays past the plugin starting it |
+| `sent-at-once` | On the `fifo` mock, a steer during a long tool call stays in the thread across a rejoin and a reload until Hermes reads it, a steer into a run the page has not joined shows at once, a share into a running chat is drawn at once and stays past the plugin starting it, and a send left on its way (a chat and a new chat) reaches the host and stands when the chat is opened again |
 | `image-skeleton` | A reply's images hold their cell while the plugin serves them (the route is held), then land at that size: one image and a gallery alike, phone and tablet, light and dark |
 | `file-message` | A message sent with a file and a photo through the composer's `+` draws the photo in a Gallery cell and the file as a row naming it and its size; the same message read back on a device holding none of its bytes draws the same, and a tap on the row downloads it under the file's own name |
 | `image-viewer` | A photo opened from a message holds its own box while it decodes |
