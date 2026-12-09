@@ -128,6 +128,7 @@ import { PAGE_BODY, COLUMN } from "@/lib/layout"
 import { cn } from "@/lib/utils"
 import type { CanvasPoint } from "@/lib/point-marker"
 import { openExternal } from "@/lib/native"
+import { isNative } from "@/lib/platform"
 import { useOnline } from "@/lib/online"
 import { useDark } from "@/lib/theme"
 import { BUILDING_ACTIVITY, formatRelative } from "@/lib/format"
@@ -1157,6 +1158,8 @@ export function CanvasView() {
             libraries,
             scroll,
             foreign,
+            // The Android shell's own bar is the WebView's; the page inside it steps aside (ADR 0184).
+            native: isNative(),
           }),
         }
       } catch {

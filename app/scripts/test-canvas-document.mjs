@@ -147,6 +147,30 @@ test("theme variables follow the mode", () => {
   assert.ok(light.indexOf("--background") < light.indexOf("<body"))
 })
 
+test("a page's scrollbar is the app's thin bar", () => {
+  const html = canvasDocument(PAGE, { mode: "light", tokens: LIGHT })
+  // The app's own rule (`index.css`, ADR 0166): thin, and a grey mixed down from the ink, so a page's
+  // bar is the one the screen around it draws rather than the engine's 15px rail inside it.
+  assert.match(html, /scrollbar-width: ?thin/)
+  assert.match(html, /scrollbar-color: ?var\(--scrollbar-thumb\) transparent/)
+  assert.match(html, /--scrollbar-thumb: ?color-mix\(in oklch, ?var\(--foreground\) 18%, ?transparent\)/)
+  assert.match(html, /width: ?8px; ?height: ?8px/)
+  // The mix is of the token the theme declares, and the theme is written first.
+  assert.ok(html.indexOf("--foreground:") < html.indexOf("--scrollbar-thumb"))
+  // A page that styles its own bar still wins: its own `<style>` comes after this one.
+  assert.ok(html.indexOf("--scrollbar-thumb") < html.indexOf("<body"))
+})
+
+test("the Android shell keeps the WebView's own scrollbar", () => {
+  // ADR 0184: the native app leaves the bar to its WebView, so a page inside it has to step aside the
+  // same way, by the same mark.
+  const native = canvasDocument(PAGE, { mode: "light", tokens: LIGHT, native: true })
+  assert.match(native, /<html[^>]*\bdata-native\b/)
+  assert.match(native, /:root:not\(\[data-native\]\)/)
+  const web = canvasDocument(PAGE, { mode: "light", tokens: LIGHT })
+  assert.equal(/<html[^>]*\bdata-native\b/.test(web), false, "the web draws the app's bar")
+})
+
 test("a comment naming the head is not where the policy lands", () => {
   // The page's own comment can say `<head>`; splicing the policy into it would draw the page with
   // no policy at all, which is the one thing this module exists to prevent.
