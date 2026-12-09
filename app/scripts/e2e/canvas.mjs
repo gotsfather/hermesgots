@@ -731,6 +731,41 @@ await flow(
     await shot("head-entry")
     pass("the page screen: a phone's page leads to the list, and back arms the exit")
 
+    // A canvas opened from its home-screen shortcut stands as an app of its own (ADR 0233, amended
+    // 2026-12-09): no head over the page, nothing of the app's drawn round it, the page to the
+    // screen's own edges — a box only a browser can measure — and its first press arming the exit
+    // with no menu opened, the press after it leaving.
+    await page.goto(`${app}/canvas/${many.id}?standalone=1`)
+    await page.locator(FRAME).waitFor({ timeout: 20_000 })
+    await settled(page)
+    const alone = await page.evaluate(() => {
+      const box = document.querySelector("iframe[data-canvas-frame]")?.getBoundingClientRect()
+      return {
+        head: Boolean(document.querySelector("header")),
+        drawer: Boolean(document.querySelector('button[aria-label="Open conversations"]')),
+        box: box ? [box.x, box.y, box.width, box.height].map((n) => Math.round(n)) : null,
+        screen: [window.innerWidth, window.innerHeight],
+      }
+    })
+    assert.equal(alone.head, false, "no head stands over the page")
+    assert.equal(alone.drawer, false, "and no drawer's door")
+    assert.deepEqual(
+      alone.box,
+      [0, 0, alone.screen[0], alone.screen[1]],
+      "the page is the whole screen, with no border, corner or inset of the app's",
+    )
+    await shot("standalone")
+    const alonePresses = await page.evaluate(async () => {
+      const { answerBackPress } = await import("/src/lib/native.ts")
+      return [answerBackPress(), answerBackPress()]
+    })
+    assert.deepEqual(
+      alonePresses,
+      ["screen", "leave"],
+      "the first press is the page's own, and the one after it leaves",
+    )
+    pass("a canvas's own app is the page alone, edge to edge, and its press arms then leaves")
+
     // The list opens a canvas as its child, so the head leads back to it, named for the screen it
     // goes to, with no drawer drawn beside it — and the press steps there.
     await page.goto(`${app}/canvas`)
