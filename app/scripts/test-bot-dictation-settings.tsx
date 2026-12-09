@@ -26,6 +26,7 @@ import {
   seedCache,
   sheetButton,
   speech,
+  speechReads,
   switchIn,
   valueColour,
   valueOf,
@@ -40,7 +41,6 @@ import {
   mount,
   type,
   until,
-  wordsOf,
 } from "./component-kit.tsx"
 import { connectionKey } from "@/lib/connection"
 import { db } from "@/lib/db"
@@ -503,5 +503,53 @@ test("a bot this device never read shows a loader in place of its rows", async (
   await mount(editor("/settings/bots/bot-1/dictation-settings"), async () => {
     assert.ok(loading(), "a loader, rather than a page of blanks")
     assert.equal(row("cleanup-model"), null, "and none of the page's rows")
+  })
+})
+
+test("a failed read leaves the cached copy muted, under the host's own sentence", async () => {
+  await seed(
+    "cached-failed",
+    ["dictation", "speech_model", "cleanup_level"],
+    {},
+    { refuseSpeech: "Speech-to-text is turned off on this host." },
+  )
+  await seedCache()
+  await mount(editor("/settings/bots/bot-1/dictation-settings"), async () => {
+    await until(async () => Boolean(find("[data-bot-dictation-settings] [role='alert']")), "the sentence")
+    assert.match(
+      find("[data-bot-dictation-settings] [role='alert']")?.textContent ?? "",
+      /turned off on this host/,
+      "the reason the copy may be old",
+    )
+    assert.equal(valueOf(row("cleanup-level")), "Light", "the cached answer stays under it")
+    assert.equal(off(row("cleanup-level")), true, "muted, not trusted")
+  })
+})
+
+test("a read the host refused says so, with a way to ask again, and the tap draws the page", async () => {
+  const calls = await seed(
+    "refused-read",
+    ["dictation", "speech_model", "cleanup_level"],
+    {},
+    { speech: speech(), speechRefusals: 1 },
+  )
+
+  await mount(editor("/settings/bots/bot-1/dictation-settings"), async () => {
+    const notice = '[data-bot-dictation-settings] [role="alert"]'
+    await until(async () => Boolean(find(notice)), "the refusal to be said")
+    assert.equal(
+      find(notice)?.textContent?.trim(),
+      "Speech-to-text is turned off on this host.",
+      "the notice holds the host's own sentence",
+    )
+    const retry = findAll(`${notice} button`)[0] ?? null
+    assert.ok(retry, "and one control offering to ask the same read again")
+    assert.equal(speechReads(calls).length, 1, "the page asked its speech read once, and was refused")
+
+    await click(retry)
+    await until(async () => Boolean(row("cleanup-level")), "the host's own answer")
+
+    assert.equal(speechReads(calls).length, 2, "the tap asked the same route again, once")
+    assert.ok(missing(notice), "the notice goes with it")
   })
 })
