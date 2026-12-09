@@ -25,9 +25,22 @@ export function ProviderMark({
   className?: string
 }) {
   const key = providerMarkKey(slug, name)
-  if (!key) return <BoxesIcon className={cn("opacity-70", className)} aria-hidden="true" />
+  if (!key)
+    return (
+      <BoxesIcon
+        data-provider-mark="none"
+        className={cn("opacity-70", className)}
+        aria-hidden="true"
+      />
+    )
   return (
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
+    <svg
+      data-provider-mark={key}
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+      className={className}
+    >
       <path d={PROVIDER_MARKS[key]} />
     </svg>
   )
