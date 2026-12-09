@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button"
 import { CanvasMark } from "@/components/canvas-mark"
 import { CanvasExport } from "@/components/canvas-export"
 import { CanvasMarkPicker } from "@/components/canvas-mark-picker"
-import { DownloadIcon, PencilIcon } from "lucide-react"
+import { DownloadIcon } from "lucide-react"
 
 import { ActionRow, Caption, Group, SwitchRow } from "@/components/settings-chrome"
 import {
@@ -166,7 +166,8 @@ const READ_LIST = (() => {
  * flipped. Under that, one row per tool of the union: every tool this version declares, and every
  * tool the host holds an answer for that this version no longer declares, which is still the
  * reader's to revoke. Last, where the host saves one, Export. Pin, Archive and Delete are the canvas
- * chat head's (G7, G9), and the delete's question travelled with the row that opens it.
+ * chat head's (G7, G9), and the delete's question travelled with the row that opens it; the way to
+ * the canvas's chat is the head's Edit control beside them (ADR 0233), so no row here leads there.
  *
  * The backup row is drawn only where the host advertises `canvas_vault` (`vaultable`): a plugin from
  * before it has no writer, and a switch that writes nothing is a promise the host can't keep. The
@@ -184,7 +185,6 @@ export function CanvasOptions({
   vaultable,
   markable,
   exportable = false,
-  onEdit,
   onGrant,
   onUpdate,
 }: {
@@ -197,8 +197,6 @@ export function CanvasOptions({
   markable: boolean
   /** Whether this bot's host saves a canvas as a file (`canvas_transfer`), which offers Export. */
   exportable?: boolean
-  /** The press the sheet offers for the canvas's chat, where the screen beside it draws none. */
-  onEdit?: () => void
   onGrant: (tool: string, allow: boolean) => Promise<boolean>
   /** Writes the canvas's own record; the host's answer is what the screens redraw from. */
   onUpdate: (changes: CanvasChanges) => Promise<void>
@@ -333,14 +331,9 @@ export function CanvasOptions({
               </div>
             </section>
 
-            {/* The way to the canvas's chat, where the screen this sheet is over draws no chat of
-                its own: at a display's width the chat stands beside the page, so the row is absent
-                there rather than leading to a screen that would send the reader back. */}
-            {onEdit && (
-              <Group>
-                <ActionRow icon={PencilIcon} title="Edit canvas" onClick={onEdit} />
-              </Group>
-            )}
+            {/* The way to the canvas's chat is the head's Edit control (ADR 0233): a sheet opened
+                over the page would be a second door to the same screen, and the reader's thumb
+                looks for it beside the `…` the marks open. */}
 
             {vaultable && (
               <Group>

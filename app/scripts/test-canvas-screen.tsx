@@ -799,10 +799,10 @@ test(
   }),
 )
 
-test("a phone's canvas opens on the page, and its chat is an address the options open", async () => {
-  // The phone holds one screen at a time: the page, with the chat one row down in its options, or the
+test("a phone's canvas opens on the page, and its head's Edit opens the chat", async () => {
+  // The phone holds one screen at a time: the page, with the chat one press away in its head, or the
   // chat at its own address with the page leading back. A wide screen has room for both, so the edit
-  // address folds into the canvas's own and no row offers it (ADR 0130).
+  // address folds into the canvas's own and no control offers it (ADR 0130, ADR 0233).
   const phone = async () => {
     serveCanvases({ version: 3 })
     await seedCanvasChat(CANVAS.id)
@@ -822,16 +822,20 @@ test("a phone's canvas opens on the page, and its chat is an address the options
       })
       assert.ok(missing("[data-canvas-flip]"), "the head draws no corner")
       assert.ok(missing("[data-canvas-edit-pill]"), "the pill is gone")
-      await click(find("[data-canvas-options-open]"))
-      await until(() => Boolean(find("[data-canvas-options]")), "the options to open")
-      const edit = findText("[data-canvas-options] button", "Edit canvas")
-      assert.ok(edit, "the sheet offers the canvas's chat, in the words it goes by")
+      const edit = find("[data-canvas-edit]")
+      assert.ok(edit, "the head offers the canvas's chat, in the words it goes by")
+      assert.equal(edit!.getAttribute("aria-label"), "Edit canvas")
+      assert.equal(
+        edit!.nextElementSibling?.getAttribute("aria-label"),
+        "Canvas options",
+        "and stands to the left of the marks, where a thumb looks for it",
+      )
 
       await click(edit)
       assert.equal(
         nav(),
         `PUSH:/canvas/${CANVAS.id}/edit`,
-        "Edit canvas steps onto the chat, leaving the page behind it",
+        "Edit steps onto the chat, leaving the page behind it",
       )
       await until(() => Boolean(composerField()), "the chat to draw")
       assert.ok(missing("iframe[data-canvas-frame]"), "the edit screen draws no page")

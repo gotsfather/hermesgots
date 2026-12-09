@@ -890,13 +890,12 @@ test(
         "and no card is titled for tools a version never declared",
       )
       const groups = findAll("[data-canvas-options] [data-settings-group]")
-      assert.equal(groups.length, 1, "the one card drawn is the way to the canvas's chat")
-      assert.match(wordsOf(groups[0]), /Edit canvas/, "which the sheet offers on this screen")
+      assert.equal(groups.length, 0, "no card is drawn at all: the chat's way is the head's Edit")
       assert.equal(toolSwitches().length, 0, "and no tool row is drawn at all")
       assert.equal(
         wordsOf(find("[data-canvas-options]")).includes("Delete canvas"),
         false,
-        "the sheet ends on the name and that one row",
+        "the sheet ends on the name",
       )
     })
   }),
@@ -936,10 +935,10 @@ test(
       await until(async () => vaultSwitch() !== null, "the backup switch")
       const row = vaultSwitch()!
       assert.equal(row.getAttribute("aria-checked"), "false", "and it starts off")
-      // It stands in its own card beside the row that opens the canvas's chat, now that Pin and
-      // Archive have left for the canvas's head.
+      // It stands in its own card, now that Pin and Archive have left for the canvas's head and the
+      // way to the chat is the head's Edit control (ADR 0233).
       const groups = findAll("[data-canvas-options] [data-settings-group]")
-      assert.equal(groups.length, 2, "the way to the chat, then the record's own card")
+      assert.equal(groups.length, 1, "the record's own card, and nothing above it")
       const record = groups.find((group) => wordsOf(group).includes("Back up to a wiki"))
       assert.ok(record, "the backup is drawn in the record's card")
 

@@ -12,7 +12,7 @@ import { MemoryRouter, Route, Routes, useNavigate } from "react-router"
 import { AppShell } from "@/components/app-shell"
 import { canvasAt, closeCanvas } from "@/lib/canvas-open"
 import { db } from "@/lib/db"
-import { CanvasEdit, CanvasPage, CanvasView } from "@/routes/canvas"
+import { CanvasEdit, CanvasNew, CanvasPage, CanvasView } from "@/routes/canvas"
 
 import {
   SwitchTo,
@@ -20,7 +20,6 @@ import {
   botProfile,
   click,
   find,
-  findText,
   labelled,
   findAll,
   json,
@@ -100,6 +99,7 @@ const app = (entries: string[]) => (
     <Routes>
       <Route element={<AppShell />}>
         <Route path="canvas" element={<CanvasPage />} />
+        <Route path="canvas/new" element={<CanvasNew />} />
         <Route path="canvas/:id" element={<CanvasView />} />
         <Route path="canvas/:id/edit" element={<CanvasEdit />} />
         <Route path="*" element={<p data-elsewhere />} />
@@ -172,8 +172,8 @@ test("a reload on a canvas's screen marks nothing", async () => {
   await tablet(async () => {
     // Opened through the flow first, so the mark this case loses is one the app really made.
     await mount(app(["/canvas"]), async () => {
-      await until(async () => Boolean(find("[data-canvas-tile]")), "the canvas's tile")
-      await click(find("[data-canvas-tile]"))
+      await until(async () => Boolean(find("[data-canvas-rows] a")), "the canvas's row")
+      await click(find("[data-canvas-rows] a"))
       await until(async () => Boolean(find("[data-canvas-frame]")), "the canvas's own screen")
       assert.equal(says("p1").current, "page", "the flow's open marks the row")
     })
@@ -207,8 +207,8 @@ test("back onto a canvas the flow opened marks nothing", async () => {
 
   await tablet(async () => {
     await mount(app(["/canvas"]), async () => {
-      await until(async () => Boolean(find("[data-canvas-tile]")), "the canvas's tile")
-      await click(find("[data-canvas-tile]"))
+      await until(async () => Boolean(find("[data-canvas-rows] a")), "the canvas's row")
+      await click(find("[data-canvas-rows] a"))
       await until(async () => Boolean(find("[data-canvas-frame]")), "the canvas's own screen")
       assert.equal(says("p1").current, "page", "the flow's open marks the row")
 
@@ -230,17 +230,15 @@ test("a canvas the flow opened marks its row", async () => {
 
   await tablet(async () => {
     await mount(app(["/canvas"]), async () => {
-      await until(async () => Boolean(find("[data-canvas-tile]")), "the canvas's tile")
-      await click(find("[data-canvas-tile]"))
+      await until(async () => Boolean(find("[data-canvas-rows] a")), "the canvas's row")
+      await click(find("[data-canvas-rows] a"))
       await until(async () => Boolean(find("[data-canvas-frame]")), "the canvas's own screen")
       await until(async () => Boolean(marked().length), "the row the flow marked")
       assert.deepEqual(says("p1"), { current: "page", filled: true }, "the canvas this tab opened")
       assert.equal(marked().length, 1, "one row is the page, never two")
 
       // The edit screen is the same canvas (ADR 0130), so the mark goes with it.
-      await click(find("[data-canvas-options-open]"))
-      await until(() => Boolean(find("[data-canvas-options]")), "the options to open")
-      await click(findText("[data-canvas-options] button", "Edit canvas"))
+      await click(find("[data-canvas-edit]"))
       await until(async () => Boolean(labelled("button", "Back to the page")), "the edit screen")
       assert.deepEqual(says("p1"), { current: "page", filled: true }, "the canvas's own chat")
     })
@@ -254,8 +252,8 @@ test("a marked canvas's row is an arrival, not an open", async () => {
 
   await tablet(async () => {
     await mount(app(["/canvas"]), async () => {
-      await until(async () => Boolean(find("[data-canvas-tile]")), "the canvas's tile")
-      await click(find("[data-canvas-tile]"))
+      await until(async () => Boolean(find("[data-canvas-rows] a")), "the canvas's row")
+      await click(find("[data-canvas-rows] a"))
       await until(async () => Boolean(find("[data-canvas-frame]")), "the canvas's own screen")
       assert.equal(says("p1").current, "page", "the flow's open marks the row")
 
@@ -274,7 +272,8 @@ test("a start marks the canvas it opened", async () => {
   freshDocument()
 
   await tablet(async () => {
-    await mount(app(["/canvas"]), async () => {
+    // The start screen is its own address now (ADR 0233), and a start is still the flow's open.
+    await mount(app(["/canvas/new"]), async () => {
       await until(
         async () => Boolean(find('textarea[aria-label="What the canvas should be"]')),
         "the start's field",

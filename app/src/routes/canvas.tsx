@@ -15,6 +15,7 @@ import {
   FrameIcon,
   ImportIcon,
   LayoutGridIcon,
+  PencilIcon,
 } from "lucide-react"
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router"
 
@@ -121,7 +122,7 @@ import {
   CanvasBuildsLane,
   CanvasBuildsView,
 } from "@/components/canvas-builds"
-import { PAGE_BODY, COLUMN } from "@/lib/layout"
+import { PAGE_BODY, COLUMN, HEADER_BUTTON } from "@/lib/layout"
 import { cn } from "@/lib/utils"
 import type { CanvasPoint } from "@/lib/point-marker"
 import { openExternal } from "@/lib/native"
@@ -743,9 +744,9 @@ function useCanvasManagement(id: string, hold: RefusalHold) {
  * What leads the row is decided here rather than by either of the screens. Where the Canvas list
  * stands beside the item — the split widths — the list is already the head's left, so nothing leads
  * and a control back to it would be the list answering itself. On a phone the page leads back to the
- * list, which is the rung above it, and that press steps there; the chat leads onto the page once it
- * has one, and to the list where it has none. The title is the options door on either screen, and the
- * marks are the menu beside it; there is no corner control between the two screens any more.
+ * list, which is the rung above it; the chat leads onto the page once it has one, and to the list
+ * where it has none. The title is the options door on either screen, and the caller's actions stand
+ * at the row's end — the page's Edit, left of the marks (ADR 0233).
  */
 function CanvasHead({
   canvas,
@@ -1261,7 +1262,7 @@ export function CanvasView() {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* One head over the item pane, and the page under it: the list lane stands beside this one, so
-          a head inside it would be a second bar over the tiles. A display wide enough for three draws
+          a head inside it would be a second bar over the rows. A display wide enough for three draws
           the chat beside the page, whose words are this canvas's own, so there is nothing to flip to
           there (ADR 0130); a canvas no bot holds has no chat to open, and no Edit either. */}
       <div className={cn(COLUMN, "pt-2")}>
@@ -1280,10 +1281,28 @@ export function CanvasView() {
         // list already stands there, so the head leads with nothing (ADR 0130, amended 2026-12-08).
         {...(pane ? {} : { leaveLabel: "Back to Canvas", onLeave: () => up("/canvas") })}
         actions={
-          // The canvas's marks (G7, G9): the page's head carries them too, since at a display's
-          // width this head is the one over both of the canvas's screens (ADR 0130, amended).
+          // The canvas's chat, where this screen draws none beside it, and then the canvas's marks
+          // (G7, G9): the Edit control stands to the left of the `…` so the two heads of a canvas
+          // offer the reader the same actions in the same place (ADR 0233). At a display's width
+          // the chat already stands beside the page, so there is nothing to lead to.
           canvas && !missing ? (
-            <CanvasMenu canvas={canvas} onUpdate={update} onRemove={remove} />
+            <>
+              {!wide && (
+                <Button
+                  variant="outline"
+                  size="icon-lg"
+                  className={HEADER_BUTTON}
+                  aria-label="Edit canvas"
+                  data-canvas-edit
+                  onClick={() =>
+                    navigate(`/canvas/${id}/edit`, { state: { pageBehind: true } })
+                  }
+                >
+                  <PencilIcon />
+                </Button>
+              )}
+              <CanvasMenu canvas={canvas} onUpdate={update} onRemove={remove} />
+            </>
           ) : undefined
         }
       />
@@ -1329,9 +1348,6 @@ export function CanvasView() {
         vaultable={vaultable}
         markable={markable}
         exportable={exportable}
-        {...(!wide && canvas && !missing
-          ? { onEdit: () => navigate(`/canvas/${id}/edit`, { state: { pageBehind: true } }) }
-          : {})}
         onGrant={grant}
         onUpdate={update}
       />
