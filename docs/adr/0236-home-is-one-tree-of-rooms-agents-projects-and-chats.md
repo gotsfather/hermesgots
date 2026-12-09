@@ -1,5 +1,8 @@
 # Home is one tree of rooms, agents, projects and chats
 
+**Amended by [ADR 0239](0239-a-project-s-press-unfolds-it-where-the-tree-stands-beside-it.md)**: where
+the tree stands beside what it opened, a project's press unfolds the folder too.
+
 The app keeps three lists of the same work. **Chat** (`/chat`) is every bot's chats and rooms as one
 flat band (ADR 0182). **Projects** (`/projects`) is every bot's Hermes Projects. **Code** (`/code`) is
 every project session, grouped by state. A reader asking "what have my bots been doing" has to visit

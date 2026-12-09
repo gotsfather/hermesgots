@@ -92,3 +92,13 @@ export function toggleOpen(open: HomeOpen, bucket: Bucket, id: string): HomeOpen
     [bucket]: held.includes(id) ? held.filter((one) => one !== id) : [...held, id],
   }
 }
+
+/**
+ * One branch opened, and nothing closed: the set itself when it is already open, so a press that finds
+ * it open writes nothing. A row whose press opens what it names — a project's at the split width, where
+ * the tree stands beside it (ADR 0239) — reads this rather than a toggle.
+ */
+export function openBranch(open: HomeOpen, bucket: Bucket, id: string): HomeOpen {
+  if (isOpen(open, bucket, id)) return open
+  return { ...open, [bucket]: [...open[bucket], id] }
+}

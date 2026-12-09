@@ -25,7 +25,14 @@ import { useSessionRows } from "@/lib/code"
 import { connectionKey, hostTargets } from "@/lib/connection"
 import { listEnabledProfiles } from "@/lib/db"
 import { homeTree, narrowHome } from "@/lib/home-tree"
-import { isOpen, readHomeOpen, toggleOpen, writeHomeOpen, type HomeOpen } from "@/lib/home-open"
+import {
+  isOpen,
+  openBranch,
+  readHomeOpen,
+  toggleOpen,
+  writeHomeOpen,
+  type HomeOpen,
+} from "@/lib/home-open"
 import { PAGE_BODY } from "@/lib/layout"
 import { useXLarge } from "@/lib/media"
 import { setBackGuard } from "@/lib/native"
@@ -132,6 +139,16 @@ function HomeList() {
       writeHomeOpen(next)
       return next
     })
+  // A project's press unfolds it where the tree stands beside the project it opens, since the press
+  // made room for the folder; at one pane it leaves the tree, so the arrow stays the way in. A search
+  // is a look rather than an edit, so its reveal writes nothing (ADR 0236, ADR 0239).
+  const unfold = (key: string) =>
+    setOpen((held) => {
+      if (searching) return held
+      const next = openBranch(held, "projects", key)
+      if (next !== held) writeHomeOpen(next)
+      return next
+    })
   const agentOpen = (id: string) =>
     searching ? reveal.agents.includes(id) : isOpen(open, "agents", id)
   const projectOpen = (key: string) =>
@@ -196,6 +213,7 @@ function HomeList() {
                   clocks={{ now, readPoint }}
                   projectOpen={projectOpen}
                   onProject={(key) => setBranch("projects", key)}
+                  onUnfold={pane?.open ? unfold : undefined}
                   selected={Boolean(mains.get(agent.bot.id) && mains.get(agent.bot.id) === selectedId)}
                   selectedId={selectedId}
                   replace={replace}
