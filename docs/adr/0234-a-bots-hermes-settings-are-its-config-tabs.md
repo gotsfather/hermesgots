@@ -53,7 +53,8 @@ because those are written through routes that keep their keys consistent.
   `config.yaml` is no longer drawn anywhere: the bot's vocabulary (a bot-record field, capped at
   fifty), the measured speech-model picker with this host's realtime factors, the recommendation and
   the probe, the cleanup model and level, the Hearing prompt switch, and the provider key forms
-  (`POST`/`DELETE stt/key`). The routes behind them all still serve; only the screen is gone, until
-  another one is chosen for them.
+  (`POST`/`DELETE stt/key`). The routes behind them all still serve; only the screen is gone. The
+  three that are not keys at all — the vocabulary, the cleanup model and its level — are picked up
+  in `docs/plans/2026-12-09-ai-dictation-a-bots-own-speech-settings.md`, as a page of their own.
 - The Advanced list grows with the app's pages, not the host's schema: adding a tab is a line in
   `BOT_PAGES`, `HOST_TABS`, `CONFIG_ROUTES`, `KEYED_PAGES` and the plugin's table.
