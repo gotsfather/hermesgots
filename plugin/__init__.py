@@ -4118,15 +4118,20 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
 
         return handler
 
-    # /delegation is the subagent model's route, so the tab is on /delegation-settings. Fields are
-    # the host's own schema, so there is no table here to drift from it. A null value clears the key.
-    for tab, route, label in (
-        (general.TAB, "general", "General"),
-        (general.DELEGATION, "delegation-settings", "Delegation"),
-    ):
+    # A bot's Hermes settings are the host's config tabs (`general.py`'s table), so one route pair per
+    # tab answers the same block under `config/<tab>`. `/general` and `/delegation-settings` are the
+    # addresses the app asked for before the list, and they stay for the apps that still ask for them.
+    # Fields are the host's own schema, so there is no table here to drift from it. A null value
+    # clears the key.
+    routes = [(tab, f"config/{tab}", "config") for tab in general.HOST_TABS]
+    routes += [
+        (general.TAB, "general", "general"),
+        (general.DELEGATION, "delegation-settings", "delegation"),
+    ]
+    for tab, route, field in routes:
         read_tab = partial(general.read, tab=tab)
-        object_name = f"gots.{route.replace('-', '_')}"
-        field = route.split("-")[0]
+        object_name = f"gots.{route.replace('-', '_').replace('/', '_')}"
+        label = general.LABELS[tab]
         no_schema = f"This Hermes version can't show its own {label} settings."
         app.router.add_get(
             f"{PREFIX}/{route}",

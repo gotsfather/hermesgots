@@ -1,17 +1,23 @@
-"""The bot's General page: the Hermes settings its own Dashboard's Config > General tab shows.
+"""The bot's Hermes settings: one page per config tab of the host's own Dashboard.
 
 Every row is a real key of the profile's ``config.yaml`` — the same knob, named as Hermes names it,
 not a copy of it. The list is not written here: it comes from the host's own schema, the same walk
-the Dashboard's General tab is drawn from, so a key Hermes adds later appears without an app release
+the Dashboard's Config tabs are drawn from, so a key Hermes adds later appears without an app release
 and a key this host spells differently is never a row that writes nothing.
 
-The three keys Hermes's own tab leads with are drawn here too, because that is where Hermes keeps
+One table names the tabs the app draws (``HOST_TABS``), in the Dashboard's order, and everything else
+is the same three questions for every one of them — which keys the tab's category files, how a value
+is written back, and whether this host has the tab at all. The tab with a page of its own
+(Speech-to-text, whose provider key forms are not ``config.yaml`` keys, ADR 0063) is not in the table:
+a page that draws itself is not a page this module draws.
+
+The three keys Hermes's General tab leads with are drawn here too, because that is where Hermes keeps
 them: the main model and the chain after it as the app's own rows, over the routes that own them
 (``OWNED`` — Hermes's writers set a pick's provider and base URL together, and the chain has its own
 validated writer with a two-entry cap), and the model's context window as a host key whose value
 Hermes files under ``model`` (``VIRTUAL``).
 
-Five rules decide what the page may touch:
+Five rules decide what a page may touch:
 
 - A key the app writes through another route is left out of the host's own rows (``OWNED``).
 - A key whose default is ``None`` has no type in the schema, so ``NUMBERED`` names the ones that
@@ -44,9 +50,27 @@ from .config_keys import coerce, is_scalar, is_scalar_list, walk
 
 logger = logging.getLogger(__name__)
 
-# The Dashboard tab this page mirrors.
+# The Dashboard tab this module's family leads with.
 TAB = "general"
 DELEGATION = host_model.DELEGATION_SECTION
+
+# The host's config tabs the app draws, in the Dashboard's own order (``_CATEGORY_ORDER`` in
+# ``hermes_cli/web_routers/config_env.py``): a bot's Advanced settings is one row per tab, and every
+# one is the same page with a different category. Speech-to-text is not here — its page draws itself,
+# provider key forms included (ADR 0063), so it is no page this module draws.
+HOST_TABS: Tuple[str, ...] = (TAB, "terminal", DELEGATION, "browser", "tts", "vault")
+
+# What each tab's page is called, in the words the Dashboard's tab wears.
+LABELS: Dict[str, str] = {
+    TAB: "General",
+    "terminal": "Terminal",
+    DELEGATION: "Delegation",
+    "browser": "Browser",
+    "tts": "Text-to-speech",
+    "vault": "Vault",
+}
+
+
 # Settings this app already edits elsewhere — the model and the chain after it — through writers
 # that keep their keys consistent: the page draws those two rows itself and writes them on the routes
 # that own them, so the host never offers them here.
@@ -106,12 +130,28 @@ def available() -> Optional[str]:
 
 
 def delegation_available() -> Optional[str]:
-    return _tab_available(DELEGATION, "Delegation")
+    return _tab_available(DELEGATION, LABELS[DELEGATION])
 
 
+def _page_gate(tab: str):
+    """A tab's own gate: this host carries that category, or the sentence saying why it doesn't."""
+
+    def gate() -> Optional[str]:
+        return _tab_available(tab, LABELS[tab])
+
+    return gate
+
+
+# One feature per tab, General's first: ``_advertised`` reads the first entry as the family's own
+# availability, so a host with no schema offers none of the tabs rather than five gates answering
+# separately.
 FEATURES: Tuple[Tuple[str, Any], ...] = (
     ("general_page", available),
+    ("terminal_page", _page_gate("terminal")),
     ("delegation_page", delegation_available),
+    ("browser_page", _page_gate("browser")),
+    ("tts_page", _page_gate("tts")),
+    ("vault_page", _page_gate("vault")),
 )
 
 
@@ -156,7 +196,7 @@ def _fields(
     for key, entry in schema.items():
         if not isinstance(entry, dict) or entry.get("category") != tab:
             continue
-        if key in OWNED_BY_TAB[tab]:
+        if key in OWNED_BY_TAB.get(tab, frozenset()):
             continue
         kind = _kind(key, entry)
         if kind not in WRITABLE:
