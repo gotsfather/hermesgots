@@ -1,7 +1,7 @@
 /**
  * A canvas's `…`, drawn by every head that carries it (ADR 0130): Export where the host saves one,
  * Pin and Archive over a rule, Delete under it, the question the delete opens, and the sentence its
- * answer leaves (ADR 0233).
+ * answer leaves (ADR 0234).
  *
  * The menu is mounted alone here — what it asks and what it says are its own, and both of the canvas's
  * screens draw the same component — so a case can answer the question without a canvas's host, and the

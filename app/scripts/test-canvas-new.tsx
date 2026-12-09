@@ -1,5 +1,5 @@
 /**
- * New canvas is a screen of its own, at `/canvas/new` (ADR 0233): the list's foot opens it, it draws
+ * New canvas is a screen of its own, at `/canvas/new` (ADR 0234): the list's foot opens it, it draws
  * the app's one form for starting a canvas, and at the split widths it stands in the item lane beside
  * the list whose foot asked for it — the third of the family New chat and New session belong to
  * (ADR 0230). An empty Canvas list's item lane lands on it rather than drawing the form inside the

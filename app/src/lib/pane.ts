@@ -91,7 +91,7 @@ export function useCanvasPane(): CanvasFeaturePane | undefined {
   if (!split) return undefined
   if (matchPath(CANVAS_PATH, pathname)) return { open: true }
   // The screen that makes one is this list's item rather than a page of its own: it stands in the
-  // item lane with no row selected, as Code's New session stands beside Code's list (ADR 0233).
+  // item lane with no row selected, as Code's New session stands beside Code's list (ADR 0234).
   if (matchPath(CANVAS_NEW_PATH, pathname)) return { open: true }
   const edit = matchPath(`${CANVAS_PATH}/:id/edit`, pathname)?.params.id
   if (edit) return { open: true, selected: edit, screen: "edit" }

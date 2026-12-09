@@ -59,6 +59,7 @@ import { barLine } from "@/lib/bar-line"
 import { hostAnswered } from "@/lib/hermes"
 import { bridgeHandler, foreignOpen, pointWatch } from "@/lib/canvas-bridge"
 import { openCanvas, useCanvasOpened } from "@/lib/canvas-open"
+import { STANDALONE } from "@/lib/canvas-shortcut"
 import { canvasCss, canvasCssKey } from "@/lib/canvas-css"
 import {
   canvasDocument,
@@ -167,7 +168,7 @@ const openedBy = (id: string) => (event: MouseEvent<HTMLAnchorElement>) => {
  * A canvas in the list: the app's list row, as Code's sessions and the dated lists draw theirs — the
  * canvas's own mark on a 40px disc with its bot's face on the corner, its name, one line saying where
  * it is (the bot that holds it, or what its build is doing) and how long since it moved at the row's
- * end (ADR 0233). A row rather than a tile: a list is scanned by name, and the picture a canvas may
+ * end (ADR 0234). A row rather than a tile: a list is scanned by name, and the picture a canvas may
  * carry is one press away on its page.
  */
 function CanvasRow({
@@ -245,7 +246,7 @@ function CanvasRowSkeleton() {
 /**
  * The Canvas route at `/canvas`: the list on a phone, and beside a list lane the item the lane holds —
  * the canvas the reader opened last, or the screen that makes one where there is none (ADR 0130,
- * ADR 0233).
+ * ADR 0234).
  */
 export function CanvasPage() {
   if (!useCanvasPane()) return <CanvasList />
@@ -273,7 +274,7 @@ function CanvasOpen() {
 }
 
 /**
- * New canvas, as a screen of its own at `/canvas/new` (ADR 0233): the question, the bot that answers
+ * New canvas, as a screen of its own at `/canvas/new` (ADR 0234): the question, the bot that answers
  * it and the composer, under a bar that names the screen. It is the third of the family New chat and
  * New session belong to — the list's New opens it, and at the split widths it stands in the item lane
  * beside the list whose foot asked for it (ADR 0230).
@@ -395,7 +396,7 @@ function CanvasCreate({ showBlocked = true }: { showBlocked?: boolean }) {
 
 /**
  * Every canvas, as rows: the app's one list anatomy, narrowed by the bar's pills and one search field,
- * and ordered by name (ADR 0233). Beside a list lane this is the list alone; on a phone it is the
+ * and ordered by name (ADR 0234). Beside a list lane this is the list alone; on a phone it is the
  * screen, and its foot opens the screen that makes one.
  */
 function CanvasList({ pane }: { pane?: FeaturePane }) {
@@ -755,7 +756,7 @@ function useCanvasManagement(id: string, hold: RefusalHold) {
  * and a control back to it would be the list answering itself. On a phone the page leads back to the
  * list, which is the rung above it; the chat leads onto the page once it has one, and to the list
  * where it has none. The title is the options door on either screen, and the caller's actions stand
- * at the row's end — the page's Edit, left of the marks (ADR 0233).
+ * at the row's end — the page's Edit, left of the marks (ADR 0234).
  */
 function CanvasHead({
   canvas,
@@ -768,6 +769,7 @@ function CanvasHead({
   onOpenOptions,
   leaveLabel,
   onLeave,
+  standalone = false,
   actions,
 }: {
   canvas: Canvas | undefined
@@ -791,6 +793,12 @@ function CanvasHead({
    */
   leaveLabel?: string
   onLeave?: () => void
+  /**
+   * Whether this screen was opened from the canvas's own home-screen shortcut (ADR 0233): it stands
+   * as an app of its own, so the bar leads with nothing — not a back control, and not the drawer's
+   * door either.
+   */
+  standalone?: boolean
   actions: ReactNode
 }) {
   const leadsBack = onLeave !== undefined
@@ -836,6 +844,7 @@ function CanvasHead({
           <BackButton label={leaveLabel ?? "Back to Canvas"} onClick={onLeave} />
         ) : undefined
       }
+      leadingDoor={!standalone}
       // The subtitle's away sentence stays outside the control: a live region inside a button
       // becomes part of its name.
       onTitlePress={canvas ? onOpenOptions : undefined}
@@ -984,6 +993,16 @@ function CanvasPagePane({
 }
 
 /**
+ * A canvas address with the flag that says it stands as its own app, where it does: a canvas opened
+ * from its home-screen shortcut keeps that standing as it moves between its page and its chat, and
+ * as it arms a point on the page (ADR 0233).
+ */
+function standaloneAddress(path: string, standalone: boolean): string {
+  if (!standalone) return path
+  return `${path}${path.includes("?") ? "&" : "?"}${STANDALONE}=1`
+}
+
+/**
  * One canvas, drawn from its record's page — always the latest the host holds (ADR 0232) — with its
  * chat beside it on a wide screen and the header's Edit for the chat's own page on a phone.
  */
@@ -991,7 +1010,16 @@ export function CanvasView() {
   const { id = "" } = useParams()
   const { back, up } = useNav()
   const navigate = useNavigate()
-  useEffect(() => setBackGuard(back()), [back])
+  // The address asks for a point to be picked on the page, and whether this page was opened from the
+  // canvas's own home-screen shortcut: an app of its own, whose Android press leaves the app rather
+  // than stepping into the one behind it (ADR 0233).
+  const [params] = useSearchParams()
+  const picking = params.get("point") === "1"
+  const standalone = params.get(STANDALONE) === "1"
+  useEffect(() => {
+    if (standalone) return
+    return setBackGuard(back())
+  }, [back, standalone])
   // Whether the Canvas list stands beside this page: where it does, the list is the head's left, and a
   // control back to it would be the list answering itself. On a phone it is the one thing that leads.
   const pane = useCanvasPane()
@@ -1021,10 +1049,6 @@ export function CanvasView() {
   // A page from outside this bot is drawn under the tighter policy and opens links from a tap alone.
   const foreign = canvas?.foreign === true
   const wide = useSplitWide()
-  // The address asks for a point to be picked on the page: the edit screen has no page of its own,
-  // so it sends the reader here with `?point=1` and takes the chip back when they return.
-  const [params] = useSearchParams()
-  const picking = params.get("point") === "1"
   // The first version is what makes there be a page at all, so it is also what there is to point at.
   const versioned = hasVersion(canvas)
   // How many times the frame has been drawn for this version (a document that left is drawn again),
@@ -1181,7 +1205,7 @@ export function CanvasView() {
   }
 
   /** The reader changing their mind: back to the chat they came from, with nothing kept for it. */
-  const cancelPick = () => void navigate(`/canvas/${id}/edit`, { replace: true })
+  const cancelPick = () => void navigate(standaloneAddress(`/canvas/${id}/edit`, standalone), { replace: true })
   /**
    * A point asked for by the address, picked on the page and carried back to the chat that asked for
    * it. The arm goes through this screen's own `listen` — the same arm the chat beside the page uses —
@@ -1197,16 +1221,16 @@ export function CanvasView() {
   useEffect(() => {
     if (!picking) return
     if (wide) {
-      void navigate(`/canvas/${id}`, { replace: true })
+      void navigate(standaloneAddress(`/canvas/${id}`, standalone), { replace: true })
       return
     }
     // A canvas with no version is already answered by the edit address below: it has no page to arm.
     if (!versioned) return
     return points.listen((point) => {
       keepPoint(id, point)
-      void navigate(`/canvas/${id}/edit`, { replace: true })
+      void navigate(standaloneAddress(`/canvas/${id}/edit`, standalone), { replace: true })
     })
-  }, [picking, wide, versioned, id, navigate, points])
+  }, [picking, wide, versioned, id, navigate, points, standalone])
 
   // A page that leaves the document it was drawn from — `location` to an outside URL, or a reload —
   // is refused by the app's own `frame-src 'self'`, and the browser leaves its error page in the
@@ -1266,7 +1290,8 @@ export function CanvasView() {
   // edit one — a replacement, never a push, so back cannot land here and be sent there again
   // (ADR 0130). A wide screen keeps the lane, which is already where a canvas is built, and a
   // redirect there would chase its own address for ever.
-  if (canvas && !versioned && !wide) return <Navigate to={`/canvas/${id}/edit`} replace />
+  if (canvas && !versioned && !wide)
+    return <Navigate to={standaloneAddress(`/canvas/${id}/edit`, standalone)} replace />
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -1286,13 +1311,17 @@ export function CanvasView() {
           missing={missing}
         optionsOpen={optionsOpen}
         onOpenOptions={() => setOptionsOpen(true)}
+        standalone={standalone}
         // A phone's page is a rung below the list, and its head leads back to it; beside the lane the
         // list already stands there, so the head leads with nothing (ADR 0130, amended 2026-12-08).
-        {...(pane ? {} : { leaveLabel: "Back to Canvas", onLeave: () => up("/canvas") })}
+        // A canvas opened from its own shortcut is an app of its own, and leads nowhere (ADR 0233).
+        {...(pane || standalone
+          ? {}
+          : { leaveLabel: "Back to Canvas", onLeave: () => up("/canvas") })}
         actions={
           // The canvas's chat, where this screen draws none beside it, and then the canvas's marks
           // (G7, G9): the Edit control stands to the left of the `…` so the two heads of a canvas
-          // offer the reader the same actions in the same place (ADR 0233). At a display's width
+          // offer the reader the same actions in the same place (ADR 0234). At a display's width
           // the chat already stands beside the page, so there is nothing to lead to.
           canvas && !missing ? (
             <>
@@ -1304,7 +1333,9 @@ export function CanvasView() {
                   aria-label="Edit canvas"
                   data-canvas-edit
                   onClick={() =>
-                    navigate(`/canvas/${id}/edit`, { state: { pageBehind: true } })
+                    navigate(standaloneAddress(`/canvas/${id}/edit`, standalone), {
+                      state: { pageBehind: true },
+                    })
                   }
                 >
                   <PencilIcon />
@@ -1402,6 +1433,10 @@ export function CanvasEdit() {
   const { up } = useNav()
   const navigate = useNavigate()
   const behind = Boolean((useLocation().state as { pageBehind?: boolean } | null)?.pageBehind)
+  // A canvas opened from its own home-screen shortcut (ADR 0233): this screen stands as its own app
+  // too, with no way back into the app.
+  const [params] = useSearchParams()
+  const standalone = params.get(STANDALONE) === "1"
   // The record alone: this screen draws no page, so what keeps it right is the list's sweep.
   const { canvas, profile, missing, elsewhere, away, loaded, reading } = useCanvasRecord(id)
   useLeftElsewhere(id, canvas, elsewhere)
@@ -1433,10 +1468,11 @@ export function CanvasEdit() {
     () => ({
       listen: () => () => {},
       answer: () => {},
-      onArm: () => void navigate(`/canvas/${id}?point=1`, { replace: true }),
+      onArm: () =>
+        void navigate(standaloneAddress(`/canvas/${id}?point=1`, standalone), { replace: true }),
       take: () => takePoint(id),
     }),
-    [id, navigate],
+    [id, navigate, standalone],
   )
   // A record that hasn't landed yet: nothing of the canvas is known, so the body says Loading… —
   // and it keeps saying so until the store has a record or a verdict, since one sweep that missed the
@@ -1467,17 +1503,17 @@ export function CanvasEdit() {
     if (behind && depth() > 0) return void window.history.back()
     void navigate(`/canvas/${id}`, { replace: true })
   }, [versioned, behind, up, navigate, id])
-  useEffect(
-    () =>
-      setBackGuard(() => {
-        leave()
-        return true
-      }),
-    [leave],
-  )
+  useEffect(() => {
+    // An app of its own takes no guard: Android's press is the app's, which leaves it.
+    if (standalone) return
+    return setBackGuard(() => {
+      leave()
+      return true
+    })
+  }, [leave, standalone])
   // A wide screen's item pane is the page with the chat beside it, so this address has nowhere of its
   // own to be: it is the canvas's address in its place, never a step, and back cannot return here.
-  if (wide) return <Navigate to={`/canvas/${id}`} replace />
+  if (wide) return <Navigate to={standaloneAddress(`/canvas/${id}`, standalone)} replace />
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <CanvasHead
@@ -1489,10 +1525,16 @@ export function CanvasEdit() {
         missing={missing}
         optionsOpen={optionsOpen}
         onOpenOptions={() => setOptionsOpen(true)}
-        leaveLabel={versioned ? "Back to the page" : "Back to Canvas"}
+        standalone={standalone}
         // This screen always leads somewhere: the page when it has one, and the list where it does
-        // not — the two rungs of the canvas above it (ADR 0130, amended).
-        onLeave={leave}
+        // not — the two rungs of the canvas above it (ADR 0130, amended) — unless the canvas was
+        // opened as its own app, where nothing leads out (ADR 0233).
+        {...(standalone
+          ? {}
+          : {
+              leaveLabel: versioned ? "Back to the page" : "Back to Canvas",
+              onLeave: leave,
+            })}
         actions={
           // The canvas's marks (G7, G9), from one component: the page's head draws the same menu,
           // and the question and its sentence travel with it (ADR 0130, amended).

@@ -1,5 +1,5 @@
 /**
- * The Canvas list is rows, flat and in name order (ADR 0233): the app's one list anatomy, drawn as
+ * The Canvas list is rows, flat and in name order (ADR 0234): the app's one list anatomy, drawn as
  * Code's sessions and the dated lists draw theirs — the canvas's own mark on a 40px disc with its
  * bot's face on the corner, its name, one line saying where it is, and how long since it moved at the
  * row's end. A list is scanned by name, so the name is what orders it and the pin is a mark on the

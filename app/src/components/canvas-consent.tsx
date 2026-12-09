@@ -165,7 +165,7 @@ const READ_LIST = (() => {
  * tool the host holds an answer for that this version no longer declares, which is still the
  * reader's to revoke. Pin, Archive and Delete are the canvas chat head's (G7, G9), and the delete's
  * question travelled with the row that opens it; the way to the canvas's chat is the head's Edit
- * control beside them, and Export is a row of the same menu (ADR 0233), so no row here leads to
+ * control beside them, and Export is a row of the same menu (ADR 0234), so no row here leads to
  * either.
  *
  * The backup row is drawn only where the host advertises `canvas_vault` (`vaultable`): a plugin from

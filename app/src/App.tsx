@@ -330,7 +330,7 @@ export function AppRoutes() {
         <Route path="routines" element={<RoutinesScreen />} />
         <Route path="routines/run/:runId" element={<RoutineRunPage />} />
         <Route path="canvas" element={<CanvasPage />} />
-        {/* The screen that makes one: its list's item, and the third of New chat's family (ADR 0233). */}
+        {/* The screen that makes one: its list's item, and the third of New chat's family (ADR 0234). */}
         <Route path="canvas/new" element={<CanvasNew />} />
         <Route path="canvas/:id" element={<CanvasView />} />
         <Route path="canvas/:id/edit" element={<CanvasEdit />} />

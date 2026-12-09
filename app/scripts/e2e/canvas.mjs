@@ -44,7 +44,7 @@ const FRAME = "iframe[data-canvas-frame]"
 
 /**
  * A canvas's chat, from either of its screens: the head's Edit control, left of the `…`, pushes the
- * edit address with the page behind it (ADR 0130, ADR 0233).
+ * edit address with the page behind it (ADR 0130, ADR 0234).
  */
 async function toEdit(page) {
   // One item pane draws one head, and a switch keeps a still copy of the one it left for a beat: the
@@ -95,7 +95,7 @@ await flow(
     const pageLead = () => page.getByRole("button", { name: "Back to the page" })
 
     await page.goto(`${app}/canvas`)
-    // The foot's New opens the screen that makes one, wherever the list stands (ADR 0233): a phone
+    // The foot's New opens the screen that makes one, wherever the list stands (ADR 0234): a phone
     // steps onto it, and its bar names it at the list's step.
     await page.locator("[data-new-menu]").click()
     await page.waitForURL(/\/canvas\/new$/, { timeout: 20_000 })
@@ -747,7 +747,7 @@ await flow(
     await page.goto(`${app}/canvas`)
     // The list opens a canvas as its child, so the head leads back to it, named for the screen it
     // goes to, with no drawer drawn beside it — and the press steps there. The rows are the app's
-    // own list anatomy, flat and in name order (ADR 0233).
+    // own list anatomy, flat and in name order (ADR 0234).
     await page.locator("[data-canvas-rows] a").first().waitFor({ timeout: 20_000 })
     assert.ok(
       (await page.locator("[data-canvas-rows] a").count()) > 0,
@@ -812,7 +812,7 @@ await flow(
   "canvas-wide",
   async ({ page, shot }) => {
     await page.goto(`${app}/canvas`)
-    // The foot's New opens the screen that makes one, wherever the list stands (ADR 0233).
+    // The foot's New opens the screen that makes one, wherever the list stands (ADR 0234).
     await page.locator("[data-new-menu]").click()
     await page.getByRole("textbox", { name: "What the canvas should be" }).fill(PROMPT)
     // The page that isn't there yet is the pane's own empty state, and it is on screen for one gap
@@ -1044,7 +1044,7 @@ await flow(
     await page.locator('[aria-label="Canvas options"]').click()
     const pin = page.locator('[data-bar-menu-item="pin"]')
     await pin.waitFor({ timeout: 10_000 })
-    // Export is the menu's first row, above the marks, where the host saves one (ADR 0233).
+    // Export is the menu's first row, above the marks, where the host saves one (ADR 0234).
     const exportRow = page.locator('[data-bar-menu-item="export"]')
     await exportRow.waitFor({ timeout: 10_000 })
     await shot("menu-export")
@@ -1122,7 +1122,7 @@ await flow(
     // The split width: the list keeps its lane and the item lane holds the page alone — the chat is
     // its own screen there, one press away on the head, and back from it pops to the page.
     await page.goto(`${app}/canvas`)
-    // The foot's New opens the screen that makes one, wherever the list stands (ADR 0233).
+    // The foot's New opens the screen that makes one, wherever the list stands (ADR 0234).
     await page.locator("[data-new-menu]").click()
     await page.getByRole("textbox", { name: "What the canvas should be" }).fill(PROMPT)
     await page.getByRole("button", { name: "Make it", exact: true }).click()

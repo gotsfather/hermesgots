@@ -12,7 +12,7 @@ import { byName } from "./compare.ts"
 /** The list's own address, which is also the key its pill is kept under (ADR 0193). */
 export const CANVAS_PATH = "/canvas"
 
-/** The screen that makes one, its list's item rather than a page of its own (ADR 0233). */
+/** The screen that makes one, its list's item rather than a page of its own (ADR 0234). */
 export const CANVAS_NEW_PATH = `${CANVAS_PATH}/new`
 
 export type CanvasPill = "all" | "building" | "archived"
@@ -54,7 +54,7 @@ export const emptyOf = (pill: CanvasPill) => EMPTY_OF[pill]
  * them (`byName`: case-blind, digits as numbers). The store answers pinned first and then newest,
  * which is how a page's own list of what changed is read; the Canvas list is a shelf the reader
  * recognises by name, so the name is what orders it and the pin is a mark on its row rather than a
- * band above the rest (ADR 0233).
+ * band above the rest (ADR 0234).
  */
 export function inNameOrder<T extends { title: string }>(canvases: T[]): T[] {
   return [...canvases].sort((a, b) => byName(a.title, b.title))

@@ -272,7 +272,7 @@ test("a start marks the canvas it opened", async () => {
   freshDocument()
 
   await tablet(async () => {
-    // The start screen is its own address now (ADR 0233), and a start is still the flow's open.
+    // The start screen is its own address now (ADR 0234), and a start is still the flow's open.
     await mount(app(["/canvas/new"]), async () => {
       await until(
         async () => Boolean(find('textarea[aria-label="What the canvas should be"]')),

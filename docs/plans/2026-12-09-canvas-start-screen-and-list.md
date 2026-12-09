@@ -21,7 +21,7 @@
 | Canvas list rule (`lib/canvas-list.ts`) | changed | G1, G2 | `scripts/test-canvas-list.mjs` (unit) |
 | Canvas marks menu (`components/canvas-menu.tsx`) | changed | G4 | `scripts/test-canvas-menu.tsx` |
 | Canvas options sheet (`components/canvas-consent.tsx`) | changed | G3, G4 | `scripts/test-canvas-consent.tsx` |
-| Docs (`docs/agents/app-layout.md`, `docs/adr/0233-…`) | changed | G1–G4 | review |
+| Docs (`docs/agents/app-layout.md`, `docs/adr/0234-…`) | changed | G1–G4 | review |
 | End-to-end flow (`scripts/e2e/canvas.mjs`) | affected | G1, G3, G4 | `pnpm e2e canvas` |
 
 ## Flows

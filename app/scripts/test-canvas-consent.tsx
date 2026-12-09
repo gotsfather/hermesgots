@@ -826,7 +826,7 @@ test(
   atWidth(390, async () => {
     // G9: Canvas Options keeps the mark and name block and the tool grants; a canvas's Export, Pin,
     // Archive and Delete live in its chat head's `…` now, and the delete's question travelled with
-    // the row that opens it (ADR 0233).
+    // the row that opens it (ADR 0234).
     const host: Host = {
       tools: ["files.search"],
       grants: {},
@@ -936,7 +936,7 @@ test(
       const row = vaultSwitch()!
       assert.equal(row.getAttribute("aria-checked"), "false", "and it starts off")
       // It stands in its own card, now that Pin and Archive have left for the canvas's head and the
-      // way to the chat is the head's Edit control (ADR 0233).
+      // way to the chat is the head's Edit control (ADR 0234).
       const groups = findAll("[data-canvas-options] [data-settings-group]")
       assert.equal(groups.length, 1, "the record's own card, and nothing above it")
       const record = groups.find((group) => wordsOf(group).includes("Back up to a wiki"))

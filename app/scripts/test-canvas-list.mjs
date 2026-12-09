@@ -1,6 +1,6 @@
 /**
  * The Canvas list's own rules, as a pure rule: the pills and what each keeps, the sentence a pill
- * says when it keeps nothing, and the order the list draws its rows in (ADR 0233) — by name, A to Z,
+ * says when it keeps nothing, and the order the list draws its rows in (ADR 0234) — by name, A to Z,
  * so the shelf is read the way a reader looks for a canvas on it.
  */
 import assert from "node:assert/strict"
