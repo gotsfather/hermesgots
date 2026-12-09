@@ -863,4 +863,19 @@ test("agents stand by their newest answer, and a bot that has not answered stand
     ["hermes", "studio"],
     "the bot answered most recently stands first, whatever the reader typed after it",
   )
+
+  // A room is nobody's answer: its record is the Host's, so a bot that only seats one has said nothing
+  // and keeps no clock, however recently the room moved.
+  const seated = [
+    botRow("answered", 300, HERMES, {}, "Said last"),
+    { ...roomRow("den", 900), bot: STUDIO, botLabel: labelOf(LABELS, STUDIO) },
+  ]
+  const withRoom = agentsOf([HERMES, STUDIO], seated)
+  assert.deepEqual(
+    withRoom.map((agent) => agent.bot.id),
+    ["hermes", "studio"],
+    "the bot that only seats a room stands where an unanswered bot stands",
+  )
+  assert.equal(withRoom[1].at, undefined, "and the room's clock is none of its own")
+  assert.equal(withRoom[1].line, undefined, "nor its words")
 })

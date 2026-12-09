@@ -588,10 +588,13 @@ export interface AgentRow {
  * A bot that has answered nothing stands last, in the order it was handed (the strip's own, by this
  * device's label). Its **Main** is no row of this list and its tail is never read (ADR 0182), so a bot
  * whose only conversation is its Main stands without a line until something is said in one of its chats.
+ * A **room** is no answer of a bot's either: its record is the Host's, and a bot that only seats one has
+ * said nothing in it (`ChatListRow.room`).
  */
 export function agentsOf(bots: readonly Profile[], rows: readonly ChatWithBot[]): AgentRow[] {
   const newest = new Map<string, ChatWithBot>()
   for (const row of rows) {
+    if (row.room) continue
     const held = newest.get(row.bot.id)
     if (!held || row.at > held.at) newest.set(row.bot.id, row)
   }
