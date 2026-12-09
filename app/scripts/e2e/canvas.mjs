@@ -1,6 +1,7 @@
-// A canvas on a phone, end to end: the page its bot writes and the chat it is edited in, each on a
-// screen of its own, the chat reached from the page's options — a canvas made from a prompt opens on
-// its chat while the bot builds, the page appears with the first version and draws it, its head's asks
+// A canvas, end to end: the page its bot writes and the chat it is edited in — on a phone a screen
+// each, at the split width the item's two swapped, and on a large display side by side — the chat
+// reached from the page's options; a canvas made from a prompt opens on its chat while the bot
+// builds, the page appears with the first build and draws it, its head's asks
 // for Chart.js and d3 answered so both libraries run inside the frame (the drawn page a refactor
 // has to leave as it was), a box ticked on the page is kept by the host, an edit sent from the chat
 // lands as a new page, the lane's card says Published and its Details opens the build's run — with no
@@ -14,14 +15,13 @@
 // row and narrowed by the field, an icon then an emoji picked as the mark its row draws, and the one
 // Remove Icon button under the grid clearing it back to the app's frame — and a pinned canvas's row
 // in the docked sidebar wearing the mark it chose.
-// A wide screen is the same canvas in two panes, and only boxes say where they are: no DOM without
-// layout can measure which pane a header spans.
+// The split width is the same canvas in two panes, and a large display in three; only boxes say where
+// they are: no DOM without layout can measure which pane a header spans.
 // The head is the last thing it reads, and only a browser can: how tight its line sits under its
 // title's words, against a code session's head drawn in the same browser, and that the title stands
-// at that head's floating step rather than a list's; whether the drawer or the
-// way back to the list leads it, for a canvas the browser opened as the app's own entry and one the
-// list opened; and the app's back press arming its exit at that entry, with the press after it
-// leaving.
+// at that head's floating step rather than a list's; the way back to the list leading a phone's page
+// at any history, the browser's own entry included; and the app's back press at that entry arming
+// its exit, with the press after it leaving.
 
 // A browser is the tier that holds it: the page is a sandboxed `srcdoc` document with an opaque
 // origin of its own, the refusal of an outside navigation is the browser's own policy, the outline
