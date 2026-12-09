@@ -420,8 +420,8 @@ and the field's own hairline is `{colors.input}` where one is drawn.
 at `{rounded.sheet}`, a drag handle above a centred heading, a scrim behind it, and its last row
 clear of the home bar. From 1024px the same content is a side drawer at a third of the viewport —
 never narrower than the 412px list it stands beside — or, for a pick made from a button, a menu at
-`{rounded.2xl}` beside that button. A confirmation is neither: it is a centred dialog on every
-screen.
+`{rounded.2xl}` beside that button, 320px wide unless its rows carry facts across the width and its
+caller asks for more. A confirmation is neither: it is a centred dialog on every screen.
 
 **Tone plates and tone lines.** A tone is drawn twice. `warning-plate` and `destructive-plate` are
 the tint a banner, a badge or a count sits on; `warning-line` and `destructive-line` are the ink
