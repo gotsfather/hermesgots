@@ -12,6 +12,7 @@ import json
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 from typing import Any, Dict, List, Optional
 
 from plugin import browser_sessions, webbridge, webbridge_tools
@@ -96,12 +97,27 @@ class ToolsTest(unittest.TestCase):
             self.assertEqual(webbridge_tools.before_tool(name)["code"], "webbridge_held", name)
             self.assertEqual(self.call(name, {"url": "https://example.com", "text": "x"})["code"], "webbridge_held", name)
         self.assertEqual(self.daemon.calls, [])
-        # The built-in browser is a different browser: the user's hold on Chrome leaves it alone.
         self.assertIsNone(webbridge_tools.before_tool("browser_exec"))
         webbridge.hold(self.path, "bot")
         self.assertIsNone(webbridge_tools.before_tool("webbridge_navigate"))
         self.call("webbridge_snapshot")
         self.assertEqual([call["action"] for call in self.daemon.calls], ["snapshot"])
+
+    def test_the_hold_comes_before_the_scripts_switch_on_both_gates(self) -> None:
+        self.addCleanup(webbridge._holds.clear)
+        self.mode("alongside", scripts=False)
+        webbridge.hold(self.path, "human")
+        self.assertEqual(self.call("webbridge_eval", {"code": "1"})["code"], "webbridge_held")
+        self.assertEqual(webbridge_tools.before_tool("webbridge_eval")["code"], "webbridge_held")
+        webbridge.hold(self.path, "bot")
+        self.assertEqual(self.call("webbridge_eval", {"code": "1"})["code"], "scripts_off")
+        self.assertEqual(self.daemon.calls, [])
+
+    def test_a_hold_that_cant_be_read_keeps_the_tools_out(self) -> None:
+        self.mode("alongside")
+        with mock.patch.object(webbridge_tools, "_human_holds", side_effect=RuntimeError("store")):
+            self.assertEqual(webbridge_tools.before_tool("webbridge_navigate")["code"], "webbridge_held")
+            self.assertIsNone(webbridge_tools.before_tool("browser_exec"))
 
     def test_a_switched_off_tool_is_refused_as_off_even_while_the_user_holds_chrome(self) -> None:
         self.addCleanup(webbridge._holds.clear)

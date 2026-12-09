@@ -257,7 +257,7 @@ function BrowserRoute() {
   const [params] = useSearchParams()
   const botId = params.get("bot") ?? ""
   // The user's own Chrome, through WebBridge, where the address names it: `chrome=` and the task's
-  // row, or nothing for the newest task (ADR 0241).
+  // row, or nothing for the newest task (ADR 0244).
   const chrome = params.get("chrome")
   if (botId)
     return (

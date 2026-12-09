@@ -187,16 +187,18 @@ def switched_off(mode: str) -> SwitchedOff:
     return SwitchedOff(frozenset(), TOOLS)
 
 
-def _setting() -> Dict[str, Any]:
+def _path() -> Path:
     from .store import current_path
 
-    return webbridge.settings(current_path())
+    return current_path()
+
+
+def _setting() -> Dict[str, Any]:
+    return webbridge.settings(_path())
 
 
 def _human_holds() -> bool:
-    from .store import current_path
-
-    return webbridge.human_holds(current_path())
+    return webbridge.human_holds(_path())
 
 
 def _home() -> Path:
@@ -360,17 +362,17 @@ def _note(name: str, task_id: Optional[str], answer: Any) -> None:
 
 
 def handler(name: str) -> Callable[..., str]:
-    """The handler Hermes calls for ``name``: the mode, the scripts switch, then the daemon."""
+    """The handler Hermes calls for ``name``: the mode, who holds the browser, the scripts switch, then the daemon."""
 
     def handle(args: Any, task_id: Optional[str] = None, session_id: Optional[str] = None, **_: Any) -> str:
         args = args if isinstance(args, dict) else {}
         held = _setting()
         if name in switched_off(held["mode"]).webbridge:
             return _refused(OFF, "webbridge_off")
-        if name in SCRIPT_TOOLS and not held["scripts"]:
-            return _refused(SCRIPTS_OFF, "scripts_off")
         if _human_holds():
             return _refused(HELD, "webbridge_held")
+        if name in SCRIPT_TOOLS and not held["scripts"]:
+            return _refused(SCRIPTS_OFF, "scripts_off")
         try:
             answer = _act(name, held, _group(task_id, session_id), args)
         except webbridge.CommandFailed as failed:
@@ -419,10 +421,13 @@ def before_tool(tool_name: str, **_kwargs: Any) -> Optional[Dict[str, Any]]:
         return {"action": "block", "message": OFF, "code": "webbridge_off"}
     if tool_name in TOOLS:
         try:
-            if _human_holds():
-                return {"action": "block", "message": HELD, "code": "webbridge_held"}
+            held = _human_holds()
         except Exception:
-            logger.debug("gots: couldn't read who holds the WebBridge browser", exc_info=True)
+            # A hold that can't be read is a hold: the user may be typing a password into that page.
+            logger.warning("gots: couldn't read who holds the WebBridge browser", exc_info=True)
+            held = True
+        if held:
+            return {"action": "block", "message": HELD, "code": "webbridge_held"}
     return None
 
 

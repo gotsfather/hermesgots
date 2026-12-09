@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import browser_sessions
+from .hold import BOT, HUMAN, Hold
 
 logger = logging.getLogger(__name__)
 
@@ -60,8 +61,6 @@ _FLAGS: Tuple[str, ...] = (
     "--disable-features=Translate",
     "--disable-dev-shm-usage",
 )
-
-BOT, HUMAN = "bot", "human"
 
 
 class BrowserError(RuntimeError):
@@ -295,8 +294,7 @@ class Browser:
         self._task = ""
         self._found = ""
         self._recorded = ""
-        self._control = BOT
-        self._control_at = 0.0
+        self._hold = Hold()
         self._used = 0.0
         self._token = secrets.token_urlsafe(24)
 
@@ -367,7 +365,7 @@ class Browser:
                 "url": self._url,
                 "title": self._title,
                 "viewport": {"w": self._viewport[0], "h": self._viewport[1]},
-                "control": self._control,
+                "control": self._hold.get()["control"],
                 "frame": self._frame_at,
                 "token": self._token if live else "",
             }
@@ -378,17 +376,15 @@ class Browser:
 
     def control(self, holder: str) -> Dict[str, Any]:
         """Who is driving: ``human`` refuses the bot's browser tools until it is given back."""
-        if holder not in (BOT, HUMAN):
-            raise BrowserError(f"A control is {BOT} or {HUMAN}; {holder!r} is neither.")
-        with self._lock:
-            if holder != self._control:
-                self._control, self._control_at = holder, time.time()
-            self._used = time.time()
-            return {"control": self._control, "since": self._control_at}
+        try:
+            answer = self._hold.set(holder)
+        except ValueError as exc:
+            raise BrowserError(str(exc)) from None
+        self._used = time.time()
+        return answer
 
     def human_holds(self) -> bool:
-        with self._lock:
-            return self._control == HUMAN
+        return self._hold.human
 
     def close_tab(self, target: str) -> bool:
         """Close one page this browser opened, answering whether it was still there to close.

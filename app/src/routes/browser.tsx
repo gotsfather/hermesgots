@@ -91,7 +91,7 @@ type HermesConfigOf = ReturnType<typeof serverConfig>
 
 /**
  * Where the screen's page comes from: the bot's own browser, or the user's Chrome through WebBridge
- * (ADR 0241). The two answer the same shapes, so everything the screen does to a page — the frame,
+ * (ADR 0244). The two answer the same shapes, so everything the screen does to a page — the frame,
  * a tap, the address, the holder — is one screen for both.
  */
 type Source = {

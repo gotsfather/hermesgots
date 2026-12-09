@@ -46,7 +46,7 @@ export function BrowserTab({ profile }: { profile: Profile }) {
   const lists = usePluginFeature(config, "browser_sessions")
   /** Whether this host can close the tab a session opened (ADR 0228). */
   const closes = usePluginFeature(config, "browser_close") === "yes"
-  /** Whether this host can draw the user's Chrome on the phone (ADR 0241). */
+  /** Whether this host can draw the user's Chrome on the phone (ADR 0244). */
   const views = usePluginFeature(config, "webbridge_view") === "yes"
   const [sessions, setSessions] = useState<BrowserSession[] | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
@@ -146,7 +146,7 @@ export function BrowserTab({ profile }: { profile: Profile }) {
               </span>
             )
             // A page in the user's own Chrome opens that Chrome's view, where the host can draw it
-            // (ADR 0241); on an older host it is nothing the phone can open, so the row opens nothing.
+            // (ADR 0244); on an older host it is nothing the phone can open, so the row opens nothing.
             if (session.browser === "webbridge" && views)
               return (
                 <Link

@@ -1,6 +1,6 @@
 # The phone draws the user's Chrome by asking for each frame
 
-ADR 0240 lets the user take their Chrome over from a WebBridge bot, but they still had to be at that
+ADR 0243 lets the user take their Chrome over from a WebBridge bot, but they still had to be at that
 computer to do anything with it. The point of taking over is usually the opposite: the bot is stuck
 on a sign-in or a check while the user is away, holding only their phone.
 
