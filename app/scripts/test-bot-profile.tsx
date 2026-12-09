@@ -455,7 +455,7 @@ function serveJobs(jobs: unknown[]) {
   }) as unknown as typeof fetch
 }
 
-test("the Upcoming tab draws each routine's card, A to Z, under the head of its schedule", async () => {
+test("the Upcoming tab draws each routine's row, A to Z, under the head of its schedule", async () => {
   await seedChats([], { bots: [botProfile("upcoming", { id: "bot-1" })] })
   const soon = new Date(Date.now() + 5 * 60_000).toISOString()
   serveJobs([
@@ -508,13 +508,19 @@ test("the Upcoming tab draws each routine's card, A to Z, under the head of its 
     assert.deepEqual(
       sections.map((one) => one.getAttribute("aria-label")),
       ["Daily", "Weekly", "Monthly"],
-      "each head says how often its cards run",
+      "each head says how often its routines run",
     )
     assert.match(wordsOf(sections[0]), /Apple check[\s\S]*Zebra check/, "A to Z inside a head")
     assert.doesNotMatch(text(), /A paused routine/, "a paused routine is not coming up")
-    assert.ok(find('[aria-label="Apple check"]'), "a card, not a row")
-    assert.ok(find('button[aria-label="Apple check options"]'), "with the card's own menu")
-    assert.match(wordsOf(sections[0]), /Every 30 minutes/, "the schedule in the card's words")
+    const apple = findAll("[data-profile-upcoming] a").find((one) =>
+      wordsOf(one).includes("Apple check"),
+    )
+    assert.match(
+      apple?.getAttribute("href") ?? "",
+      /^\/routines\/[^/]+\/job-apple$/,
+      "a row opening the routine's page on the Routines screen",
+    )
+    assert.match(wordsOf(sections[0]), /Every 30 minutes/, "the schedule in the row's words")
     assert.match(wordsOf(sections[2]), /Monthly on the 1st/, "and the monthly one in its own")
   })
 })

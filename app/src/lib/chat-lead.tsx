@@ -109,12 +109,17 @@ export function useChatLead({
     return setBackGuard(listed)
   }, [list, listed])
   // A Code session's way out leads to Code, which is a place a screen opened, not a list its row
-  // stands in; every other screen of a bot leads back to the list its row stands in. The words name
+  // stands in; every other screen of a bot leads back to the list its row stands in. A session begun
+  // from Home is the tree's item, so its way out leads back to the tree (ADR 0236). The words name
   // that list: under `v1` it is the bot's own, so it names the bot the way this device does; under
   // `chats` it is the app's one Chat list, which is no bot's and cannot be named as one.
   const words = fromHome ? "Back to Home" : layout === "chats" ? "Back to Chat" : named ? `Back to ${named}` : UNNAMED
   const leading = underCode ? (
-    <BackButton label="Back to Code" onClick={() => void leave?.()} floating />
+    <BackButton
+      label={fromHome ? "Back to Home" : "Back to Code"}
+      onClick={() => void leave?.()}
+      floating
+    />
   ) : list && !besideList ? (
     // A screen the list stands beside is the list's open item, not a step off it: the row is how the
     // reader moves on, so the bar offers no way back or out of it.
