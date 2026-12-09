@@ -82,8 +82,12 @@ export function readGeneral(raw: unknown): GeneralSettings | undefined {
 function fieldOf(raw: unknown): GeneralField[] {
   const row = mappingOf(raw)
   if (!row) return []
-  const kind = CONTROL[String(row.kind)]
-  if (typeof row.key !== "string" || !row.key || !kind) return []
+  const named = String(row.kind ?? "")
+  // An object is another page's shape, and a row with no name can't be drawn; anything else the app
+  // has no control for is the text it holds, since a type a host names differently should not hide a
+  // setting a reader can see.
+  if (typeof row.key !== "string" || !row.key || named === "object") return []
+  const kind = CONTROL[named] ?? "text"
   const field: GeneralField = {
     key: row.key,
     kind,

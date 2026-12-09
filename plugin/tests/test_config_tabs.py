@@ -100,6 +100,19 @@ class TabReadTest(unittest.TestCase):
         keys = [row["key"] for row in payload["fields"]]
         self.assertNotIn("browser.camofox", keys, "an object is another page's shape, not a row")
 
+    def test_a_type_this_app_has_no_row_for_is_the_text_it_holds(self) -> None:
+        schema = dict(SCHEMA)
+        schema["browser.notes"] = {"type": "multiline", "category": "browser"}
+        defaults = {"browser": {**DEFAULTS["browser"], "notes": ""}}
+        with GeneralHost(schema=schema, defaults=defaults) as host:
+            payload = general.read(Path("/tmp/config.yaml"), "browser")
+        rows = {row["key"]: row for row in payload["fields"]}
+        self.assertEqual(
+            rows["browser.notes"]["kind"],
+            "string",
+            "a host that names a type differently gets a row, not a hole",
+        )
+
     def test_only_the_keys_the_file_holds_are_values(self) -> None:
         payload = read("browser", config=dict(CONFIG))
         self.assertEqual(payload["values"]["browser.headed"], True)

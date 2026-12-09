@@ -175,10 +175,19 @@ def _defaults() -> Dict[str, Any]:
 
 
 def _kind(key: str, entry: Dict[str, Any]) -> str:
-    """What the page draws for a key: the schema's type, with the None-defaulted ones corrected."""
+    """What the page draws for a key: the schema's type, or the text it holds where there is no row
+    for that name.
+
+    A host names its own types, and Hermes has called a string ``text`` or ``multiline``; drawing one
+    as the text it holds is better than a row a version difference hid. An object is the one shape no
+    row can carry, so ``_fields`` drops it.
+    """
     if key in NUMBERED:
         return "number"
-    return str(entry.get("type") or "string")
+    kind = str(entry.get("type") or "string")
+    if kind == "object":
+        return "object"
+    return kind if kind in WRITABLE else "string"
 
 
 def _section(key: str, tab: str = TAB) -> str:
