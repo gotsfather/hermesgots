@@ -60,7 +60,13 @@ export function ProjectSheet({
           The list is a visit's own: it mounts with the pop-up, so its search starts empty and its
           read is made as the pop-up opens rather than when the screen does.
         */}
-        <Picks bot={bot} chosen={chosen} onPick={onPick} onClear={onClear} onNewProject={onNewProject} />
+        <Picks
+          bot={bot}
+          chosen={chosen}
+          onPick={onPick}
+          onClear={onClear}
+          onNewProject={onNewProject}
+        />
       </PopupContent>
     </Popup>
   )
@@ -140,19 +146,19 @@ function Picks({
               // it and takes no press; a ready one that can't start a session says why.
               const blocked = project.status === "ready" ? startBlocked(project) : undefined
               const repos = reposOf(project)
-              // A project that can start a session is one line — its name. The line stands only
-              // where it is the reason the row takes no press: a clone still going or one that
-              // failed, or a ready project with nowhere to work.
-              const line =
+              // Every row is one line — the project's name. A row that takes no press carries why
+              // behind the info mark at its end: a clone still going or one that failed, or a ready
+              // project with nowhere to work.
+              const reason =
                 project.status !== "ready" ? (project.error ?? cloneLine(project)) : blocked
               return (
                 <PickRow
                   key={key}
                   leading={repos.git ? <FolderGit2Icon /> : <FolderIcon />}
                   title={project.name}
-                  line={line}
                   selected={key === chosen}
-                  disabled={project.status !== "ready" || Boolean(blocked)}
+                  reason={reason}
+                  disabled={Boolean(reason)}
                   onPick={() => onPick(key)}
                 />
               )
