@@ -92,10 +92,11 @@ async function drive({ page, seed, until, shot }) {
   assert.deepEqual(listed, [...listed].sort((a, b) => a.localeCompare(b)), "projects alphabetically")
   assert.ok(listed.includes("Gots"), `the bot's own project stands (${listed.join(", ")})`)
 
-  // The rows settle as the list's tail reads land, so the order is waited for rather than caught.
+  // The rows settle as the list's tail reads land, so the order is waited for rather than caught —
+  // with the room the agent row's own read takes on a cold device.
   await until(
     async () => ((await page.locator(threads).nth(0).textContent()) ?? "").includes("Newer chat"),
-    10_000,
+    20_000,
     "the newest chat first",
   )
   const chatRows = await page.locator(threads).allTextContents()
@@ -114,14 +115,27 @@ async function drive({ page, seed, until, shot }) {
     const box = await mark.boundingBox()
     return box ? [Math.round(box.width), Math.round(box.height)] : null
   }
+  /**
+   * A mark's 16px, waited for: a row mounts as the tree draws and as its own tail reads land, so a
+   * first frame can catch a glyph a beat before it is laid out — the flow waits rather than catches,
+   * as it does for the rows' order.
+   */
+  const sized = (mark, label) =>
+    until(
+      async () => {
+        const box = await sizeOf(mark)
+        return box?.[0] === 16 && box?.[1] === 16
+      },
+      5_000,
+      label,
+    )
   const idle = markOf(1, "home-idle")
   const pin = markOf(2, "home-pinned")
   assert.equal(await idle.count(), 1, "a chat at rest leads with the dotted circle")
   assert.equal(await pin.count(), 1, "a pinned chat leads with the pin, in its place")
   assert.equal(await markOf(2, "home-idle").count(), 0, "and the dotted circle gives way to it")
-  assert.deepEqual(await sizeOf(idle), [16, 16], "the dotted circle is the loader's 16px")
-  assert.deepEqual(await sizeOf(pin), [16, 16], "and the pin is drawn at the same measure")
-
+  await sized(idle, "the dotted circle at the loader's 16px")
+  await sized(pin, "and the pin drawn at the same measure")
   assert.equal(
     await page.locator(`${threads}`).nth(0).locator('[data-slot="row-when"]').count(),
     1,
@@ -162,7 +176,7 @@ async function drive({ page, seed, until, shot }) {
     .filter({ hasText: "Green pull request" })
     .locator('[data-slot="home-lead"] [data-slot="home-ready"]')
   assert.equal(await arrow.count(), 1, "a ready session leads with its pull request's arrow")
-  assert.deepEqual(await sizeOf(arrow), [16, 16], "at the loader's own measure")
+  await sized(arrow, "at the loader's own measure")
   // A session a plan waits on leads with the alert, at that measure too — the glyph that used to be
   // drawn larger than the loader.
   const alert = page
@@ -170,7 +184,7 @@ async function drive({ page, seed, until, shot }) {
     .filter({ hasText: "Waiting on a plan" })
     .locator('[data-slot="home-lead"] [data-slot="home-waiting"]')
   assert.equal(await alert.count(), 1, "a waiting session leads with the alert")
-  assert.deepEqual(await sizeOf(alert), [16, 16], "drawn at the loader's 16px")
+  await sized(alert, "drawn at the loader's 16px")
   assert.equal(
     await page
       .locator(sessions)
