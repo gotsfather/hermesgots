@@ -677,15 +677,13 @@ for (const width of [390, 1024]) {
         } else {
           await page.goto(`${app}/routines`)
         }
-        await page.waitForURL("**/routines", { timeout: 15_000 })
-        const heading = page.locator('section[aria-label="Test bot"] h2 button')
-        await heading.waitFor({ timeout: 15_000 })
-        assert.equal(
-          await heading.getAttribute("aria-expanded"),
-          "true",
-          `the bot's heading is open at ${look}`,
-        )
-        await page.getByText("Inbox triage").first().waitFor({ timeout: 15_000 })
+        // Beside the list a wide screen opens a routine at once, so the address may move on from the
+        // list's own: the list's rows are what say the screen is drawn.
+        await page.waitForURL("**/routines**", { timeout: 15_000 })
+        await page
+          .locator('[data-slot="routine-rows"] a', { hasText: "Inbox triage" })
+          .first()
+          .waitFor({ timeout: 15_000 })
         await settled(page)
         await shot("routines")
 

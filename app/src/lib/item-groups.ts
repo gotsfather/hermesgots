@@ -89,6 +89,31 @@ const SECTION_LABELS = {
 export type SessionSectionKey = keyof typeof SECTION_LABELS
 
 /**
+ * The order a list of chats and sessions stands in, top first: what the reader pinned, what waits on
+ * them, what a green pull request left for them, what runs, and what rests. A flat list reads it as
+ * a rank (one band above the next, each by its own clock); a sectioned list reads it as sections,
+ * which is why the ladder lives beside the labels rather than in either list.
+ */
+export const BAND_ORDER = ["pinned", "waiting", "ready", "running", "idle"] as const
+
+export type ListBand = (typeof BAND_ORDER)[number]
+
+/** A band's place in the ladder: the smaller the number, the higher the row. */
+export function bandRank(band: ListBand): number {
+  return BAND_ORDER.indexOf(band)
+}
+
+/**
+ * The band a session's state gives it. Code's list names the run's band Running rather than Working,
+ * since that is the word a reader sees, and a closed session is no band of an open list.
+ */
+export function sessionBand(state: SessionState): ListBand {
+  if (state === "working") return "running"
+  if (state === "resolved" || state === "archived") return "idle"
+  return state
+}
+
+/**
  * Code's list: the five sections an open session can be drawn under. A resolved session is the
  * Resolved pill's and an archived one is its project's, so neither draws a section here — the pill
  * that names it is the whole list, unheaded (ADR 0202).
