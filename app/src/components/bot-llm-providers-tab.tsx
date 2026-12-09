@@ -380,7 +380,7 @@ export function LlmProviderKeyScreen({
           refusal ? (
             <span role="alert">{refusal}</span>
           ) : (
-            "Its key is deleted from this bot's Hermes, and anything using it stops working until a new one is set."
+            "Anything using it stops working until a new key is set."
           )
         }
         confirmLabel="Remove"
@@ -642,7 +642,7 @@ function EndpointForm({
       <ConfirmDestructive
         open={asking}
         title={`Remove ${endpoint.name}?`}
-        description="The endpoint and its key are deleted from this bot's Hermes. Anything pinned to it stops working."
+        description="Anything pinned to it stops working."
         confirmLabel="Remove"
         busy={removing}
         staysOpen

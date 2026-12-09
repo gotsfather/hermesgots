@@ -410,7 +410,7 @@ export function BotProfile({
         <ConfirmDestructive
           open={asking !== null}
           title="Discard changes?"
-          description="What you typed in this file isn't saved. Leaving it here leaves the file as it was."
+          description="Your edits to this file are lost."
           confirmLabel="Discard"
           cancelLabel="Keep editing"
           onOpenChange={(open) => !open && setAsking(null)}

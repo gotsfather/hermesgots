@@ -315,12 +315,7 @@ export function RoutineCard({
       <ConfirmDestructive
         open={deleting}
         title="Delete this routine?"
-        description={
-          <>
-            “{job.title}” and its run history are removed from the bot's server. This can't be
-            undone.
-          </>
-        }
+        description="Its run history goes too. This can't be undone."
         confirmLabel="Delete routine"
         onOpenChange={setDeleting}
         onConfirm={async () => {

@@ -178,7 +178,7 @@ test("a removed repository takes the project's drafts with it", async () => {
     await until(() => Boolean(find('[role="alertdialog"]')), "the question")
     assert.match(
       wordsOf(find('[role="alertdialog"]')),
-      /nothing was sent in is deleted/,
+      /a session with nothing sent in it/,
       "the question says the project's drafts go",
     )
 

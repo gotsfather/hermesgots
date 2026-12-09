@@ -86,7 +86,7 @@ export function CanvasMenu({
         open={deleting}
         onOpenChange={setDeleting}
         title={`Delete ${canvas.title}?`}
-        description="Its page, its data and its chat go with it. This can't be undone."
+        description="Its page, data and chat go with it. This can't be undone."
         confirmLabel="Delete"
         cancelLabel="Keep it"
         onConfirm={remove}

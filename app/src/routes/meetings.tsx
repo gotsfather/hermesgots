@@ -849,9 +849,7 @@ function RecordForm({ target, onAdded }: { target: Target; onAdded: () => void }
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Stop recording?</AlertDialogTitle>
-            <AlertDialogDescription>
-              End the meeting and have it written up, or discard what was recorded.
-            </AlertDialogDescription>
+            <AlertDialogDescription>Ending it writes the meeting up.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep recording</AlertDialogCancel>
