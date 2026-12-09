@@ -312,6 +312,7 @@ export function ItemRow({
   lead,
   center,
   tight,
+  endColumn,
   disabled,
   onOpen,
   link,
@@ -350,6 +351,11 @@ export function ItemRow({
   center?: boolean
   /** Draw the mark and the words a little closer: half the usual 12px, for a tree whose marks are bare. */
   tight?: boolean
+  /**
+   * Hold the row's end in the 44px column a fold's chevron wears, centred on it, so a tree's ages and
+   * its chevrons stand on one line down the right edge.
+   */
+  endColumn?: boolean
   /**
    * A row a list draws but cannot pick — a project a start screen may not choose. The button takes
    * no press and the row dims; nothing dims a row a list only reads.
@@ -408,7 +414,10 @@ export function ItemRow({
           the pin, which gives way to it. Each part takes the height of the line it stands beside, so
           the mark is centred on the row's subtext however the two are worded. */}
       {(when || unread || muted || pinned) && (
-        <span data-slot="row-end" className="grid shrink-0 justify-items-end">
+        <span
+          data-slot="row-end"
+          className={cn("grid shrink-0 justify-items-end", endColumn && "w-11 justify-items-center")}
+        >
           {when && (
             <span
               data-slot="row-when"

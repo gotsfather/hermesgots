@@ -35,6 +35,8 @@ async function drive({ page, seed, until, shot }) {
   await page.evaluate(async () => {
     const { acknowledgeRead } = await import("/src/lib/read-state.ts")
     acknowledgeRead("home-new", Date.now() - 60_000)
+    // The session, too: a folder's count is the unread work under it.
+    acknowledgeRead("home-session", Date.now() - 5_000)
   })
   await page.goto(`${app}/`)
   await until(async () => (await page.locator(agents).count()) === 1, 20_000, "the agent")
@@ -92,7 +94,7 @@ async function drive({ page, seed, until, shot }) {
   )
   assert.equal(
     ((await page.locator('[data-slot="home-unread-count"]').first().textContent()) ?? "").trim(),
-    "1 unread",
+    "2 unread",
     "the agent's unread count, before its fold",
   )
   const counts = await page.locator('[data-slot="home-agent-counts"]').first().textContent()
@@ -107,6 +109,15 @@ async function drive({ page, seed, until, shot }) {
     await page.locator(`${sessions} a`).first().getAttribute("href"),
     "/c/home-session",
     "and a press opens it at its chat's address",
+  )
+  assert.equal(
+    ((await page
+      .locator(`${folders}`)
+      .filter({ hasText: "Gots" })
+      .locator('[data-slot="home-unread-count"]')
+      .textContent()) ?? "").trim(),
+    "1 unread",
+    "and the folder counts its unread session, before its fold",
   )
   const projectHref = await page
     .locator(`${folders}`)

@@ -238,13 +238,15 @@ function FolderRow({
   const panel = `home-folder-${agent.bot.id}-${folder.project.id}`
   return (
     <li>
-      <div className="flex items-center gap-1">
+      {/* The row is the wrapper, so the unread count and the fold stand inside it rather than past a
+          link that took the whole width. */}
+      <div className={cn(ROW, "gap-1")}>
         <Link
           to={`/projects/${agent.bot.id}/${folder.project.id}`}
           state={HOME_STATE}
           replace={replace}
           aria-current={selected ? "page" : undefined}
-          className={ROW}
+          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Lead>
             <FolderKanbanIcon className={ICON} />
@@ -269,7 +271,7 @@ function FolderRow({
         </button>
       </div>
       {open && (
-        <div id={panel} className="pl-6">
+        <div id={panel} className="pl-4">
           {folder.sessions.length ? (
             <ul data-slot="home-sessions" className="flex flex-col">
               {folder.sessions.map((row) => (
@@ -312,6 +314,7 @@ function ChatRow({
       tight
       title={row.title}
       when={homeAge(row.latest ?? row.at, clocks.now)}
+      endColumn
       selected={selected}
       link={{ to: `/c/${row.id}`, state: HOME_STATE, replace }}
     />
@@ -348,6 +351,7 @@ function SessionRow({
       tight
       title={row.c.title}
       when={homeAge(lastActivityAt(row.c), clocks.now)}
+      endColumn
       selected={selected}
       link={{ to: `/c/${row.c.id}`, state: HOME_STATE, replace }}
     />
