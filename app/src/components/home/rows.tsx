@@ -35,7 +35,8 @@ import {
   type HomeMark,
 } from "@/lib/home-tree"
 import { HOME_STATE } from "@/lib/home-open"
-import { lastActivityAt, type ReadPoint } from "@/lib/session-work"
+import type { LiveRunStatus } from "@/lib/hermes"
+import { lastActivityAt, runInFlight, type ReadPoint } from "@/lib/session-work"
 import { cn } from "@/lib/utils"
 
 const ROW =
@@ -141,6 +142,7 @@ export function AgentRow({
   selected,
   selectedId,
   replace,
+  runs,
 }: {
   agent: HomeAgent
   /** The bot's Main, where this device holds one; its own door where it doesn't. */
@@ -157,6 +159,8 @@ export function AgentRow({
   selectedId?: string
   /** Whether the press takes the place of the item already beside Home, rather than stepping onto it. */
   replace?: boolean
+  /** What the host says of each run, by the session a chat answers at. */
+  runs?: Record<string, LiveRunStatus>
 }) {
   const panel = `home-agent-${agent.bot.id}`
   return (
@@ -207,6 +211,7 @@ export function AgentRow({
             onProject={onProject}
             selectedId={selectedId}
             replace={replace}
+            runs={runs}
           />
         </div>
       )}
@@ -222,6 +227,7 @@ function AgentBody({
   onProject,
   selectedId,
   replace,
+  runs,
 }: {
   agent: HomeAgent
   clocks: RowClocks
@@ -229,6 +235,7 @@ function AgentBody({
   onProject: (key: string) => void
   selectedId?: string
   replace?: boolean
+  runs?: Record<string, LiveRunStatus>
 }) {
   if (!agent.projects.length && !agent.threads.length)
     return <p className="px-1 py-2 text-sm text-muted-foreground">Nothing here yet.</p>
@@ -258,6 +265,7 @@ function AgentBody({
               <ChatRow
                 row={row}
                 clocks={clocks}
+                live={row.session ? runs?.[row.session] : undefined}
                 selected={selectedId === row.id}
                 replace={replace}
               />
@@ -357,20 +365,27 @@ function FolderRow({
 function ChatRow({
   row,
   clocks,
+  live,
   selected,
   replace,
 }: {
   row: BotListRow
   clocks: RowClocks
+  /** What the host says of this chat's run: a run started on another device is in flight here too. */
+  live?: LiveRunStatus
   selected?: boolean
   replace?: boolean
 }) {
   const unread = threadUnread(row, clocks.readPoint)
+  // What the chat is doing, before what it has not been read: a question or an approval it waits on,
+  // then a reply still arriving here or a run the host reports, then news, the pin, the dotted circle.
+  const waiting = Boolean(row.needs)
+  const working = runInFlight(live, { streaming: row.streaming, waiting })
   return (
     <ItemRow
       lead={
         <Lead>
-          <Mark mark={homeMark({ unread, pinned: row.pinned })} />
+          <Mark mark={homeMark({ working, waiting, unread, pinned: row.pinned })} />
         </Lead>
       }
       center

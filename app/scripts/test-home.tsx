@@ -287,6 +287,43 @@ test("a pinned row leads with its pin, and a ready session with its pull request
   })
 })
 
+test("a chat leads with what it is doing: the loader while it runs, the alert while it waits", async () => {
+  await seed()
+  // The bot's answer in the newer chat is still arriving; the older chat's last answer asks for an
+  // approval, so it waits. Both are the row's own state, not news, and a wait outranks a run.
+  await db.messages.update("a-new-0", { status: "streaming" })
+  await db.messages.put({
+    id: "a-old-0",
+    conversationId: "a-old",
+    role: "assistant",
+    content: "Run the suite?",
+    status: "done",
+    createdAt: 400,
+    approval: { resolved: false, command: "pnpm test" },
+  })
+  await mount(screen(), async () => {
+    await until(async () => agents().length === 2, "the agents")
+    await click(find('button[aria-label="Expand Alpha"]'))
+    await until(async () => threads().length === 2, "the chats")
+    const [first, second] = threads()
+    assert.ok(wordsOf(first).includes("Older chat"), `the waiting chat leads (${wordsOf(first)})`)
+    assert.ok(
+      first.querySelector('[data-slot="home-lead"] [data-slot="home-waiting"]'),
+      "with the alert, since a question outranks a run",
+    )
+    assert.ok(wordsOf(second).includes("Newer chat"), "and the running one follows it")
+    assert.ok(
+      second.querySelector('[data-slot="home-lead"] [data-slot="spinner"]'),
+      "with the loader",
+    )
+    assert.equal(
+      second.querySelector('[data-slot="home-lead"] [data-slot="home-idle"]'),
+      null,
+      "in place of the dotted circle",
+    )
+  })
+})
+
 test("an agent's row reads how much work stands under it", async () => {
   await seed()
   await mount(screen(), async () => {
