@@ -74,7 +74,7 @@ sequenceDiagram
    `CanvasShortcutLinks`, mounted beside `PushLinks` in `main.tsx`, which turns the link into that
    path. Goals: G2, G3. After: none. Layers: the rules, `main.tsx`. Check:
    `scripts/test-canvas-shortcut.mjs` — red on an unknown link, green on the canvas path and default
-   mark.
+   mark. Done.
 
 2. **The pin, and the row that asks for it.** `HomeShortcutPlugin.kt` pins a shortcut through
    `ShortcutManagerCompat.requestPinShortcut` with the label, the intent and the PNG the page draws;
@@ -83,18 +83,18 @@ sequenceDiagram
    `isNative() && Capacitor.isPluginAvailable("HomeShortcut")`. Goals: G1, G2. After: 1. Layers: the
    bridge, the menu, the rules. Check: `scripts/test-canvas-menu-android.tsx` — red with no row, green
    on the row, its call's `{ id, label }`; `scripts/test-canvas-menu.tsx` — the row is absent on the
-   web.
+   web. Done.
 
 3. **An app of its own.** `CanvasView` and `CanvasEdit` read the `standalone` search param: the page
    draws no leading control and no drawer door, the edit screen keeps neither way back, and the
    no-page redirect carries the flag to the edit address. Goals: G3. After: 1. Layers: the screen, the
    header. Check: `scripts/test-canvas-screen.tsx` — red with a *Back to Canvas* at
-   `/canvas/c1?standalone=1`, green with none and with the app's own back press.
+   `/canvas/c1?standalone=1`, green with none and with the app's own back press. Done.
 
 4. **The record.** The ADR says why the shortcut is Android's and what standalone changes;
    `docs/agents/app-layout.md` names `canvas-shortcut.ts` and the menu's new row. Goals: G1, G2, G3.
    After: 1, 2, 3. Layers: the record. Check: `pnpm lint` and `pnpm typecheck` pass with the docs in
-   place.
+   place. Done.
 
 ## Decisions
 
