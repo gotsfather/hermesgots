@@ -442,7 +442,6 @@ function ProjectView({
                       </Group>
                     )
                   })}
-                  {/* Under the last group, or alone where the week hid everything this project has. */}
                   {olderMerges > 0 && (
                     <p className="px-1 text-sm text-muted-foreground">{OLDER_MERGES_NOTE}</p>
                   )}
