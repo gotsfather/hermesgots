@@ -69,7 +69,7 @@ function OpenLastSession() {
         <CodeXmlIcon className="size-8" aria-hidden />
       </span>
       <h2 className="text-lg font-semibold tracking-tight">No sessions yet</h2>
-      <Button size="lg" className="h-12 rounded-full px-5" onClick={() => navigate("/code/new")}>
+      <Button size="lg" className="h-12 rounded-full px-5" onClick={() => navigate(NEW_CHAT_PATH, { state: { from: CODE_PATH } })}>
         <PlusIcon /> New session
       </Button>
     </div>

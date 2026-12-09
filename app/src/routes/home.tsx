@@ -10,12 +10,12 @@
 import { useLiveQuery } from "dexie-react-hooks"
 import { MessageCircleIcon } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
-import { useNavigate } from "react-router"
+import { useLocation, useNavigate } from "react-router"
 
 import { BotChooser } from "@/components/chat/bot-picker"
 import { BotChatRow } from "@/components/chat/bot-chat-row"
 import { ChatHeader } from "@/components/chat/chat-header"
-import { AgentRow, HOME_STATE } from "@/components/home/rows"
+import { AgentRow } from "@/components/home/rows"
 import { ItemGroup } from "@/components/item-list"
 import { EmptyPane } from "@/components/empty-pane"
 import { CHATS_SEARCH_FIELD_ID, ListFoot } from "@/components/list-foot"
@@ -39,6 +39,7 @@ import { useReadPoint } from "@/lib/read-point"
 import { cn } from "@/lib/utils"
 import type { FeaturePane } from "@/lib/pane"
 import { useHomePane } from "@/lib/pane"
+import { HOME_STATE } from "@/lib/home-open"
 
 /** Home's own screen: the tree. At the split width it is the item lane beside `HomePane`. */
 export function HomePage() {
@@ -73,6 +74,14 @@ function HomeList() {
   const labels = useBotLabels()
   const readPoint = useReadPoint()
   const [sort] = useBotSort()
+  // The lane's open item: Home marks the row it holds, and a second press takes its place rather
+  // than stacking another step behind it.
+  const pane = useHomePane()
+  const selectedId = pane?.selected
+  // Home's own address is the list, not the item beside it: the first press steps off the tree, and
+  // a second — with a row already beside it — takes that row's place, as every list's rows do.
+  const { pathname } = useLocation()
+  const replace = Boolean(pane?.open) && pathname !== "/"
   const now = useNow()
   const wide = useXLarge()
   const canMakeRoom = useCanMakeRoom()
@@ -165,7 +174,8 @@ function HomeList() {
                     row={row}
                     now={now}
                     readPoint={readPoint(row.id)}
-                    link={{ to: `/c/${row.id}`, state: HOME_STATE }}
+                    selected={row.id === selectedId}
+                    link={{ to: `/c/${row.id}`, state: HOME_STATE, replace }}
                   />
                 </li>
               ))}
@@ -186,6 +196,9 @@ function HomeList() {
                   clocks={{ now, readPoint }}
                   projectOpen={projectOpen}
                   onProject={(key) => setBranch("projects", key)}
+                  selected={Boolean(mains.get(agent.bot.id) && mains.get(agent.bot.id) === selectedId)}
+                  selectedId={selectedId}
+                  replace={replace}
                 />
               ))}
             </ItemGroup>

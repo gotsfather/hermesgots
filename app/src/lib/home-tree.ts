@@ -84,7 +84,9 @@ export function homeTree({
   const agents = sortBots(
     bots.map((bot): HomeAgent => {
       const mine = live.filter((row) => row.bot.id === bot.id && !row.main)
-      const threads = mine.filter((row) => !row.room).sort((a, b) => compareChatOrder(a, b, "latest"))
+      const threads = mine
+        .filter((row) => !row.room)
+        .sort((a, b) => clockOf(b) - clockOf(a))
       const folders = foldersOf(bot, projects, sessions)
       return {
         bot,

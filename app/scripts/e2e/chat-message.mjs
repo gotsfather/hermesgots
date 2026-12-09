@@ -7,12 +7,13 @@ await flow("chat-message", async ({ page, profileId, until, shot }) => {
   const chats = () =>
     page.evaluate(async () => {
       const { db } = await import("/src/lib/db.ts")
-      return db.conversations.count()
+      // A room the mock syncs in is a conversation too: what the press may not make is a chat.
+      return db.conversations.filter((one) => !one.room && !one.main).count()
     })
   const before = await chats()
   await page.getByRole("button", { name: "New", exact: true }).click()
   await page.getByRole("button", { name: "New chat", exact: true }).click()
-  await page.waitForURL("**/new-chat", { timeout: 15_000 })
+  await page.waitForURL("**/new", { timeout: 15_000 })
   const composer = page.getByLabel("Message", { exact: true })
   await composer.waitFor({ timeout: 15_000 })
   assert.equal(await chats(), before, "the press makes no chat")
@@ -20,7 +21,7 @@ await flow("chat-message", async ({ page, profileId, until, shot }) => {
   await composer.fill("a first line")
   await composer.press("Enter")
   assert.equal(await composer.inputValue(), "a first line\n", "Enter inserted a line, not a send")
-  assert.equal(new URL(page.url()).pathname, "/new-chat", "and no chat was started")
+  assert.equal(new URL(page.url()).pathname, "/new", "and no chat was started")
   assert.equal(await chats(), before, "nothing was said")
 
   await composer.fill("sent by the chord")

@@ -251,6 +251,8 @@ export function useHomePane(): FeaturePane | undefined {
   if (!(state as { home?: boolean } | null)?.home) return undefined
   if (matchPath(NEW_CHAT_PATH, pathname) || matchPath(NEW_ROOM_PATH, pathname))
     return { open: true }
+  // An agent's door, where this device holds no Main to open instead: it is Home's item too.
+  if (matchPath("/b/:id", pathname)) return { open: true }
   const chat = matchPath("/c/:id", pathname)?.params.id
   if (chat) return { open: true, selected: chat }
   const project = matchPath(`${PROJECTS_PATH}/:profileId/:projectId`, pathname)?.params

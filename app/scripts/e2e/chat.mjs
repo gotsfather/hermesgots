@@ -490,7 +490,7 @@ await flow("chat", async ({ page, until, shot }) => {
 
   await page.getByRole("button", { name: "New", exact: true }).click()
   await page.getByRole("button", { name: "New chat", exact: true }).click()
-  await until(async () => new URL(page.url()).pathname === "/new-chat", 20_000, "New chat")
+  await until(async () => new URL(page.url()).pathname === "/new", 20_000, "New chat")
   await until(
     async () => (await itemTitle(page)) === "New chat",
     20_000,
@@ -692,7 +692,7 @@ await flow("chat", async ({ page, until, shot }) => {
   // The screens a reader starts something on stand at that step too: New chat and New session are
   // their list's item rather than a page one rung down, so the bar a reader lands on says what the
   // list behind it says (ADR 0230).
-  for (const path of ["/new-chat", "/code/new"]) {
+  for (const path of ["/new"]) {
     const bar = await barOf(path)
     assert.equal(
       bar.step,

@@ -435,8 +435,8 @@ test("the sidebar draws Chat and no Bots under the new default, and Bots under B
     const rows = findAll('nav[aria-label="Main"] a')
     assert.deepEqual(
       rows.map((row) => row.getAttribute("data-sidebar-row")),
-      ["chat", "projects", "code", "routines", "research", "canvas"],
-      "the Chat row leads the list, as the reader asked for it",
+      ["home", "chat", "projects", "code", "routines", "research", "canvas"],
+      "Home leads the list, and the Chat row follows it",
     )
     assert.equal(missing(botRow()), true, "and no Bots section: the bots are Settings' to open")
     assert.equal(findAll("h2").some((one) => wordsOf(one) === "Bots"), false, "not even its heading")

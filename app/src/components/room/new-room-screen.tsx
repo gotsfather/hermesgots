@@ -66,7 +66,9 @@ export function NewRoomScreen({ slot }: { slot?: string }) {
   // The bot's list this picker was opened from, where the press that opened it named one: the way back
   // is that list, and the platform's back makes the same move. A picker opened from the sidebar's own
   // row, or reloaded at its address, names none — the drawer keeps the bar's left there.
-  const startedFrom = (useLocation().state as { bot?: string } | null)?.bot
+  const address = useLocation().state as { bot?: string; home?: boolean } | null
+  const startedFrom = address?.bot
+  const fromHome = Boolean(address?.home)
   const lead = useChatLead({ bot: startedFrom })
   const bots = useLiveQuery(() => db.profiles.toArray(), []) ?? []
   const labels = useBotLabels()
@@ -165,7 +167,7 @@ export function NewRoomScreen({ slot }: { slot?: string }) {
       // The room exists: its own screen takes the address and sends the first message into it.
       navigate(`/c/${roomId}`, {
         replace: true,
-        state: { first: { text, attachments, seated } },
+        state: { first: { text, attachments, seated }, ...(fromHome ? { home: true } : {}) },
       })
     } catch (error) {
       // A create that failed is the one moment the roster could have been wrong, and the roster is

@@ -3,7 +3,7 @@ import { BellOffIcon, ChevronUpIcon, PinIcon } from "lucide-react"
 import { Link } from "react-router"
 
 import { Bot } from "@/components/bot"
-import { UnreadNews } from "@/components/unread-dot"
+import { UnreadNews, type MarkerTone } from "@/components/unread-dot"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import type { ListGroup } from "@/lib/item-groups"
 import type { RowTone } from "@/lib/session-work"
@@ -307,6 +307,7 @@ export function ItemRow({
   warn,
   children,
   selected,
+  unreadTone,
   disabled,
   onOpen,
   link,
@@ -331,6 +332,11 @@ export function ItemRow({
   warn?: boolean
   children?: ReactNode
   selected?: boolean
+  /**
+   * The ink of the row's news dot: the unread blue by default, the warning ink where the row's news
+   * is a wait for the reader (a session holding a question) rather than something to catch up on.
+   */
+  unreadTone?: MarkerTone
   /**
    * A row a list draws but cannot pick — a project a start screen may not choose. The button takes
    * no press and the row dims; nothing dims a row a list only reads.
@@ -404,7 +410,7 @@ export function ItemRow({
             >
               {unread && (
                 <span data-slot="row-unread" className="flex items-center">
-                  <UnreadNews />
+                  <UnreadNews tone={unreadTone} />
                 </span>
               )}
               {muted && (

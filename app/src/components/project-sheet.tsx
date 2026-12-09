@@ -97,7 +97,8 @@ function Picks({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a fresh read per open, host and change
   }, [baseUrl, apiKey, changes])
 
-  // The Projects list's own order. One bot's list has nothing to fold, and the rows are rebuilt only
+  // Alphabetical, the picker's own order: a pin is the Projects list's, and this sheet has no bands. One
+  // bot's list has nothing to fold, and the rows are rebuilt only
   // when the list or the bot moves — not on every keystroke in the search above.
   const listed = useMemo(
     () =>

@@ -17,10 +17,11 @@ import { hold, type HoldSlot } from "@/lib/chat-hold"
 import type { Attachment } from "@/lib/db"
 import { dictationHint } from "@/lib/dictation-hint"
 import { draftKey } from "@/lib/drafts"
+import { CHATS_PATH, CODE_PATH } from "@/lib/chat-layout"
 import { COLUMN, COMPOSER_SLOT } from "@/lib/layout"
 import { setBackGuard } from "@/lib/native"
 import { useNav } from "@/lib/nav"
-import { useHomePane } from "@/lib/pane"
+import { useHomePane, useSplit } from "@/lib/pane"
 import { useSessionStart } from "@/lib/use-session-start"
 import { cn } from "@/lib/utils"
 
@@ -62,8 +63,14 @@ export function NewStartScreen({ slot }: { slot: HoldSlot }) {
   // The pill the project picker opens from: from 1024px the pop-up is a menu beside it.
   const pill = useRef<HTMLButtonElement>(null)
   const [sheet, setSheet] = useState(false)
-  // Beside Home's tree there is no way back to draw — the tree is already on screen.
-  const beside = Boolean(useHomePane())
+  // Beside the list it was opened from there is no way back to draw — that list is on screen: Home's
+  // tree, or Chat's and Code's lists, which the address's `from` names. Only a split draws it, so a
+  // phone keeps the way back whichever list opened the screen.
+  // The hooks are called before the answer is worked out: a `&&` or `??` over them would skip one
+  // whenever the split settled after the first render, and the hook list would change under React.
+  const split = useSplit()
+  const home = useHomePane()
+  const beside = split && (Boolean(home) || from === CHATS_PATH || from === CODE_PATH)
   const navigate = useNavigate()
   const { up } = useNav()
   const step = useCallback(() => {

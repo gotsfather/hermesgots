@@ -7,6 +7,9 @@
  * reading position, not a fact about the bots. The rule is pure but for the storage it is handed, so
  * a unit test drives it with a map.
  */
+/** The tag Home's presses carry, so the shell keeps Home's lane beside what it opened. */
+export const HOME_STATE = { home: true } as const
+
 export const HOME_OPEN_KEY = "gots:home-open"
 
 export interface HomeOpen {

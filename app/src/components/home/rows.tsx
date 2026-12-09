@@ -14,12 +14,10 @@ import { ItemRow, RowMark } from "@/components/item-list"
 import { UnreadNews } from "@/components/unread-dot"
 import { botMainPath } from "@/lib/bot-tabs"
 import { chatAge, type BotListRow } from "@/lib/chat-list"
-import { sessionUnread, threadUnread, type HomeAgent, type HomeFolder } from "@/lib/home-tree"
+import { sessionNeeds, sessionUnread, threadUnread, type HomeAgent, type HomeFolder } from "@/lib/home-tree"
+import { HOME_STATE } from "@/lib/home-open"
 import { lastActivityAt, type ReadPoint } from "@/lib/session-work"
 import { cn } from "@/lib/utils"
-
-/** The tag Home's presses carry, so the shell keeps Home's lane beside what it opened. */
-export const HOME_STATE = { home: true } as const
 
 const ROW =
   "-mx-2 flex min-h-14 w-[calc(100%+1rem)] items-center gap-3 rounded-2xl px-2 py-2 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
@@ -42,6 +40,9 @@ export function AgentRow({
   clocks,
   projectOpen,
   onProject,
+  selected,
+  selectedId,
+  replace,
 }: {
   agent: HomeAgent
   /** The bot's Main, where this device holds one; its own door where it doesn't. */
@@ -52,6 +53,12 @@ export function AgentRow({
   /** Whether a project of this agent's is unfolded, by its key. */
   projectOpen: (key: string) => boolean
   onProject: (key: string) => void
+  /** Whether this agent's Main is the row the lane holds open. */
+  selected?: boolean
+  /** The row the lane holds open among this agent's work, by its id: a chat, a session or a project. */
+  selectedId?: string
+  /** Whether the press takes the place of the item already beside Home, rather than stepping onto it. */
+  replace?: boolean
 }) {
   const panel = `home-agent-${agent.bot.id}`
   return (
@@ -60,6 +67,8 @@ export function AgentRow({
         <Link
           to={mainId ? `/c/${mainId}` : botMainPath(agent.bot.id)}
           state={HOME_STATE}
+          replace={replace}
+          aria-current={selected ? "page" : undefined}
           className={ROW}
         >
           <RowMark
@@ -92,6 +101,8 @@ export function AgentRow({
             clocks={clocks}
             projectOpen={projectOpen}
             onProject={onProject}
+            selectedId={selectedId}
+            replace={replace}
           />
         </div>
       )}
@@ -105,11 +116,15 @@ function AgentBody({
   clocks,
   projectOpen,
   onProject,
+  selectedId,
+  replace,
 }: {
   agent: HomeAgent
   clocks: RowClocks
   projectOpen: (key: string) => boolean
   onProject: (key: string) => void
+  selectedId?: string
+  replace?: boolean
 }) {
   if (!agent.projects.length && !agent.threads.length)
     return <p className="px-1 py-2 text-sm text-muted-foreground">Nothing here yet.</p>
@@ -125,6 +140,9 @@ function AgentBody({
               open={projectOpen(folder.key)}
               onToggle={() => onProject(folder.key)}
               clocks={clocks}
+              selected={selectedId === `${agent.bot.id}/${folder.project.id}`}
+              selectedId={selectedId}
+              replace={replace}
             />
           ))}
         </ul>
@@ -133,7 +151,12 @@ function AgentBody({
         <ul data-slot="home-threads" className="flex flex-col">
           {agent.threads.map((row) => (
             <li key={row.id}>
-              <ChatRow row={row} clocks={clocks} />
+              <ChatRow
+                row={row}
+                clocks={clocks}
+                selected={selectedId === row.id}
+                replace={replace}
+              />
             </li>
           ))}
         </ul>
@@ -152,20 +175,30 @@ function FolderRow({
   open,
   onToggle,
   clocks,
+  selected,
+  selectedId,
+  replace,
 }: {
   agent: HomeAgent
   folder: HomeFolder
   open: boolean
   onToggle: () => void
   clocks: RowClocks
+  selected?: boolean
+  selectedId?: string
+  replace?: boolean
 }) {
-  const panel = `home-folder-${folder.key}`
+  // The panel's id is a DOM name, so it is built from the two local ids that name a folder: the key
+  // itself carries the connection (and its API key), which has no place in an attribute.
+  const panel = `home-folder-${agent.bot.id}-${folder.project.id}`
   return (
     <li>
       <div className="flex items-center gap-1">
         <Link
           to={`/projects/${agent.bot.id}/${folder.project.id}`}
           state={HOME_STATE}
+          replace={replace}
+          aria-current={selected ? "page" : undefined}
           className={ROW}
         >
           <RowMark icon={<FolderKanbanIcon />} className="mt-0" />
@@ -191,7 +224,12 @@ function FolderRow({
             <ul data-slot="home-sessions" className="flex flex-col">
               {folder.sessions.map((row) => (
                 <li key={row.c.id}>
-                  <SessionRow row={row} clocks={clocks} />
+                  <SessionRow
+                    row={row}
+                    clocks={clocks}
+                    selected={selectedId === row.c.id}
+                    replace={replace}
+                  />
                 </li>
               ))}
             </ul>
@@ -205,7 +243,17 @@ function FolderRow({
 }
 
 /** A chat's row: its title, and the last activity — or the dot, when there is news at the end. */
-function ChatRow({ row, clocks }: { row: BotListRow; clocks: RowClocks }) {
+function ChatRow({
+  row,
+  clocks,
+  selected,
+  replace,
+}: {
+  row: BotListRow
+  clocks: RowClocks
+  selected?: boolean
+  replace?: boolean
+}) {
   const unread = threadUnread(row, clocks.readPoint)
   return (
     <ItemRow
@@ -213,7 +261,8 @@ function ChatRow({ row, clocks }: { row: BotListRow; clocks: RowClocks }) {
       title={row.title}
       unread={unread}
       when={unread ? undefined : chatAge(row.latest ?? row.at, clocks.now)}
-      link={{ to: `/c/${row.id}`, state: HOME_STATE }}
+      selected={selected}
+      link={{ to: `/c/${row.id}`, state: HOME_STATE, replace }}
     />
   )
 }
@@ -222,9 +271,13 @@ function ChatRow({ row, clocks }: { row: BotListRow; clocks: RowClocks }) {
 function SessionRow({
   row,
   clocks,
+  selected,
+  replace,
 }: {
   row: HomeFolder["sessions"][number]
   clocks: RowClocks
+  selected?: boolean
+  replace?: boolean
 }) {
   const unread = sessionUnread(row, clocks.readPoint)
   return (
@@ -233,7 +286,9 @@ function SessionRow({
       title={row.c.title}
       unread={unread}
       when={unread ? undefined : chatAge(lastActivityAt(row.c), clocks.now)}
-      link={{ to: `/c/${row.c.id}`, state: HOME_STATE }}
+      unreadTone={sessionNeeds(row) ? "warning" : undefined}
+      selected={selected}
+      link={{ to: `/c/${row.c.id}`, state: HOME_STATE, replace }}
     />
   )
 }

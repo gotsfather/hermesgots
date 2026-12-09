@@ -115,6 +115,24 @@ test("an agent's chats stand by recent activity, and archived ones are no row of
   )
 })
 
+test("a pin leads the list, not the tree: an agent's chats go by activity", () => {
+  // The sidebar's `latest` puts pinned rows first; Home's rows are the tree's own reading, and a chat
+  // pinned weeks ago is still older than the one spoken in a minute ago.
+  const tree = build({
+    rows: [
+      row("pinned", alpha, { latest: 5, pinned: true }),
+      row("newest", alpha, { latest: 100 }),
+      row("between", alpha, { latest: 50 }),
+    ],
+  })
+  const first = tree.agents.find((agent) => agent.bot.id === "alpha")
+  assert.deepEqual(
+    first.threads.map((one) => one.id),
+    ["newest", "between", "pinned"],
+  )
+  assert.equal(first.latest.updatedAt, 100, "and the agent reads as recent as its newest chat")
+})
+
 test("every project stands, alphabetical, with only its open sessions under it", () => {
   const maze = project("https://alpha.example\nmaze", alpha, "Maze")
   const home = project("https://alpha.example\nhome", alpha, "Smart Home")
