@@ -32,7 +32,7 @@ import {
   useMeetingsPane,
   useProjectsPane,
   useResearchPane,
-  useRoutinesV2Pane,
+  useRoutinesPane,
 } from "@/lib/pane"
 import { setMenuOpener } from "@/lib/native"
 import { useRoutineDotPass } from "@/lib/routine-dot"
@@ -67,8 +67,8 @@ function screenOf(path: string, large: boolean, pane: ListPane | undefined) {
   return large && path.startsWith("/settings") ? "/settings" : path
 }
 
-const RoutinesV2Pane = lazy(() =>
-  import("@/routes/routines-v2").then((m) => ({ default: m.RoutinesV2Pane })),
+const RoutinesPane = lazy(() =>
+  import("@/routes/routines").then((m) => ({ default: m.RoutinesPane })),
 )
 const MeetingsPane = lazy(() =>
   import("@/routes/meetings").then((m) => ({ default: m.MeetingsPane })),
@@ -237,7 +237,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
   const meetings = useMeetingsPane()
   const research = useResearchPane()
   const canvas = useCanvasPane()
-  const routinesV2 = useRoutinesV2Pane()
+  const routines = useRoutinesPane()
   const pane: ListPane | undefined = home
     ? {
         screen: "/",
@@ -289,12 +289,12 @@ export function AppShell({ children }: { children?: ReactNode }) {
                     itemKey: research.selected,
                     node: <ResearchPane pane={research} />,
                   }
-                : routinesV2
+                : routines
                   ? {
-                      screen: "/routines-v2",
-                      open: routinesV2.open,
-                      itemKey: routinesV2.selected,
-                      node: <RoutinesV2Pane pane={routinesV2} />,
+                      screen: "/routines",
+                      open: routines.open,
+                      itemKey: routines.selected,
+                      node: <RoutinesPane pane={routines} />,
                     }
                   : canvas && {
                       screen: "/canvas",

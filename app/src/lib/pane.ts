@@ -18,6 +18,7 @@ import { useBotMain } from "@/lib/chat-rows"
 import { db } from "@/lib/db"
 import { listsAsChat } from "@/lib/lists-as-chat"
 import { useHuge, useLarge, useXLarge, useXXLarge } from "@/lib/media"
+import { ROUTINES_PATH } from "@/lib/routine-run"
 import { useSidebarCollapsed } from "@/lib/sidebar"
 
 /**
@@ -72,8 +73,21 @@ function useFeaturePane(base: string): FeaturePane | undefined {
 
 export const useMeetingsPane = () => useFeaturePane("/meetings")
 export const useResearchPane = () => useFeaturePane("/research")
-/** Routines v2's design mock (Developer > Routines v2), in the same lane as Meetings and Research. */
-export const useRoutinesV2Pane = () => useFeaturePane("/routines-v2")
+
+/**
+ * Routines, in Meetings' and Research's lane (ADR 0239): the list beside the routine it opened, named
+ * by its bot and its job (`<bot>/<job>`). A run's screen is no routine: it takes the whole screen, as
+ * a run's transcript needs, and steps back onto the list.
+ */
+export function useRoutinesPane(): FeaturePane | undefined {
+  const split = useSplit()
+  const { pathname } = useLocation()
+  if (!split) return undefined
+  if (matchPath(ROUTINES_PATH, pathname)) return { open: true }
+  if (matchPath(`${ROUTINES_PATH}/run/:runId`, pathname)) return undefined
+  const params = matchPath(`${ROUTINES_PATH}/:profileId/:jobId`, pathname)?.params
+  return params ? { open: true, selected: `${params.profileId}/${params.jobId}` } : undefined
+}
 
 /**
  * The canvas open beside the Canvas list, and which of its two screens the item lane is holding: the
@@ -137,10 +151,7 @@ export function useCodePane(): FeaturePane | undefined {
   if ((state as { home?: boolean } | null)?.home) return undefined
   // The one start screen, opened from Code's foot, is Code's item: it stands beside this list and
   // starts either a session or a chat (ADR 0237).
-  if (
-    matchPath(NEW_CHAT_PATH, pathname) &&
-    (state as { from?: string } | null)?.from === CODE_PATH
-  )
+  if (matchPath(NEW_CHAT_PATH, pathname) && (state as { from?: string } | null)?.from === CODE_PATH)
     return { open: true }
   // Every address under Code is its list's item pane — a session's, or the start screen where one
   // would stand — claimed once here, before the chat branch, so a later `/code/...` screen is never

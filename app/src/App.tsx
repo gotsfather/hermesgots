@@ -64,9 +64,13 @@ const RoutinePage = lazy(() => import("@/routes/routine").then((m) => ({ default
 const RoutineRunPage = lazy(() =>
   import("@/routes/routine-run").then((m) => ({ default: m.RoutineRunPage })),
 )
-/** The app's one screen of routines: every enabled bot's, at `/routines`. */
+/** The app's one list of routines, every enabled bot's, at `/routines`. */
 const RoutinesScreen = lazy(() =>
   import("@/routes/routines").then((m) => ({ default: m.RoutinesScreen })),
+)
+/** One routine's page, beside that list where there is room (ADR 0239). */
+const RoutineScreen = lazy(() =>
+  import("@/routes/routines").then((m) => ({ default: m.RoutineScreen })),
 )
 const SharePage = lazy(() => import("@/routes/share").then((m) => ({ default: m.SharePage })))
 const SettingsPage = lazy(() =>
@@ -81,13 +85,6 @@ const ChatNextPage = lazy(() =>
 )
 const NewStartScreen = lazy(() =>
   import("@/components/new-start-screen").then((m) => ({ default: m.NewStartScreen })),
-)
-/** Routines v2's design mock, reached from `/routines` while Developer's Routines v2 is on. */
-const RoutinesV2Page = lazy(() =>
-  import("@/routes/routines-v2").then((m) => ({ default: m.RoutinesV2Page })),
-)
-const RoutineV2Page = lazy(() =>
-  import("@/routes/routines-v2").then((m) => ({ default: m.RoutineV2Page })),
 )
 const MarkdownDemoPage = lazy(() =>
   import("@/routes/demos/markdown").then((m) => ({ default: m.MarkdownDemoPage })),
@@ -278,9 +275,9 @@ function MovedBrowser() {
 
 /**
  * A bot's routines address. It is a doorway rather than a screen: routines are every bot's on one
- * screen now, so the address lands that screen in its own place with the bot it named open for the
+ * screen now, so the address lands that screen in its own place with the bot's pill on for the
  * visit. The bot rides navigation state, never the address, so a kept or reloaded link does not
- * encode a one-visit fold — and the screen writes nothing, so the reader's own fold stands.
+ * keep a one-visit filter.
  */
 export function BotRoutinesRoute() {
   const { profileId } = useParams()
@@ -339,8 +336,7 @@ export function AppRoutes() {
         {/* The app's one screen of routines, every enabled bot's — where the sidebar's row lands. */}
         <Route path="routines" element={<RoutinesScreen />} />
         <Route path="routines/run/:runId" element={<RoutineRunPage />} />
-        <Route path="routines-v2" element={<RoutinesV2Page />} />
-        <Route path="routines-v2/:id" element={<RoutineV2Page />} />
+        <Route path="routines/:profileId/:jobId" element={<RoutineScreen />} />
         <Route path="canvas" element={<CanvasPage />} />
         {/* The screen that makes one: its list's item, and the third of New chat's family (ADR 0236). */}
         <Route path="canvas/new" element={<CanvasNew />} />

@@ -33,7 +33,7 @@ import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { Bot } from "@/components/bot"
 import { BOTS, botIdOf } from "@/components/bots"
 import { PickSurface } from "@/components/pick-surface"
-import { RoutineCard } from "@/components/routine-card"
+import { RoutineRow } from "@/components/routine-row"
 import { Caption, Group, Screen } from "@/components/settings-chrome"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { PAGE_BODY } from "@/lib/layout"
@@ -57,7 +57,6 @@ import { labelOf } from "@/lib/bot-name"
 import { botSubOf, botSubPath, botSubject } from "@/lib/bot-subs"
 import { useNav } from "@/lib/nav"
 import { holdsUnsavedChanges } from "@/lib/unsaved"
-import { usePluginFeatureOn } from "@/lib/features"
 import { MIN_PLUGIN_VERSION } from "@/lib/plugin-version"
 import { pluginOutdated } from "@/lib/version"
 import { useProfileFilesRead } from "@/lib/profile-files"
@@ -87,6 +86,7 @@ import { usePoll } from "@/lib/poll"
 import { useReadPoint } from "@/lib/read-point"
 import { askRoutine, useRoutineReads } from "@/lib/routine-reads"
 import { routineGroups } from "@/lib/routine-groups"
+import { standingOf } from "@/lib/routine-standing"
 import { useSyncState } from "@/lib/sync"
 import { reasonText, useAllLiveRuns, useWaitingSessions } from "@/lib/waiting"
 import { useNow } from "@/lib/threads"
@@ -562,7 +562,7 @@ function ProfileTab({
 }
 
 /**
- * What the bot has coming up: its enabled routines, each drawn as the card the Routines screen draws,
+ * What the bot has coming up: its enabled routines, each drawn as the row the Routines list draws,
  * under the head of how often it runs — Daily, Weekly, Monthly and Custom — and A to Z inside each
  * head. One read of its host when the tab opens and whenever the app comes back, which is the pace a
  * routine's own screen keeps when it holds no run in flight.
@@ -578,9 +578,8 @@ function UpcomingTab({ profile }: { profile: Profile }) {
     false,
     [profile.id, connection],
   )
-  // A routine's screen writes through the plugin's own route, so a host whose plugin doesn't
-  // advertise it offers no Edit on a card here, as it offers none on the routines screen.
-  const canEdit = usePluginFeatureOn(profile, "routine_edit")
+  const labels = useBotLabels()
+  const now = useNow()
   const jobs = (read?.cron?.jobs ?? []).filter((job) => job.enabled)
   const groups = routineGroups(jobs)
 
@@ -599,19 +598,20 @@ function UpcomingTab({ profile }: { profile: Profile }) {
       {groups.map((group) => (
         <section key={group.key} className="flex flex-col gap-2" aria-label={group.label}>
           <GroupHeading label={group.label} count={group.items.length} />
-          <div className="grid grid-cols-1 gap-3">
+          <ul className="flex flex-col">
             {group.items.map((job) => (
-              <RoutineCard
-                key={job.id}
-                profile={profile}
-                job={job}
-                runs={read?.cron?.runs[job.id] ?? []}
-                canEdit={canEdit}
-                now={read?.syncedAt ?? 0}
-                onChanged={() => void askRoutine(profile)}
-              />
+              <li key={job.id}>
+                <RoutineRow
+                  profileId={profile.id}
+                  botId={profile.botId}
+                  botName={labelOf(labels, profile)}
+                  job={job}
+                  standing={standingOf(job, read?.cron?.runs[job.id])}
+                  now={now}
+                />
+              </li>
             ))}
-          </div>
+          </ul>
         </section>
       ))}
     </div>

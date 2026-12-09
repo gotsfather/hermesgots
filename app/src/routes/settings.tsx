@@ -5,7 +5,6 @@ import { useTheme } from "next-themes"
 import { Navigate, useParams } from "react-router"
 import {
   ActivityIcon,
-  CalendarClockIcon,
   BugIcon,
   AudioLinesIcon,
   BellIcon,
@@ -835,14 +834,6 @@ export function DeveloperSettings() {
         />
         <GenUISwitch />
         <MeetingsSwitch />
-        <SwitchRow
-          id="routines-v2"
-          icon={CalendarClockIcon}
-          title="Routines v2"
-          subtitle="The redesigned Routines screen, as a mock with sample routines"
-          checked={Boolean(settings?.routinesV2)}
-          onCheckedChange={(checked) => saveSettings({ routinesV2: checked })}
-        />
       </Group>
       <TestPushRow />
       <Group>

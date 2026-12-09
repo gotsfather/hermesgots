@@ -33,7 +33,7 @@ import { noteRoutineState, useRoutineDotPass } from "@/lib/routine-dot"
 import {
   botProfile,
   click,
-  findText,
+  findAll,
   json,
   missing,
   mount,
@@ -534,7 +534,13 @@ test("the Routines row wears the dot while a bot is failing, wears none once a r
 
       // Opening the screen reads every bot again and reports what it read; a read is not a clearance.
       await click(row)
-      await shown(async () => Boolean(findText("h3", "Morning watch")), "the screen's routine")
+      await shown(
+        async () =>
+          findAll('[data-slot="routine-rows"] a').some((one) =>
+            wordsOf(one).includes("Morning watch"),
+          ),
+        "the screen's routine",
+      )
       assert.equal(dotted("/routines"), true, "opening the screen does not clear the dot")
     })
 

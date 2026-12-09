@@ -1,5 +1,7 @@
 # The routines screen is a grid of cards, and a run is read where it was run
 
+> Superseded by [ADR 0239](0239-routines-are-a-list-and-a-page.md): routines are a list and a page.
+
 ADR [0200](0200-routines-is-one-screen-for-every-bot.md) gave the screen one section per bot, a
 heading carrying the bot's name, its count and a mark saying whether any of its routines were failing
 or paused, and a column of cards under it. Reading it at eight bots showed what that shape costs: a

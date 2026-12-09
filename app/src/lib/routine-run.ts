@@ -25,6 +25,17 @@ export interface RunOwner {
   run: CronRun
 }
 
+/** The Routines list's own address (ADR 0239). */
+export const ROUTINES_PATH = "/routines"
+
+/**
+ * One routine's page, beside the list where there is room: the bot and the job, since a job's id is
+ * only its host's. A bot id is never `run`, so the run screen's address cannot be read as one.
+ */
+export function routinePath(profileId: string, jobId: string): string {
+  return `${ROUTINES_PATH}/${encodeURIComponent(profileId)}/${encodeURIComponent(jobId)}`
+}
+
 /** The address a run's screen has, pushed on the routines section. */
 export function routineRunPath(runId: string): string {
   return `/routines/run/${encodeURIComponent(runId)}`

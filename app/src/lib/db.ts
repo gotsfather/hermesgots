@@ -112,12 +112,6 @@ export interface Settings {
    */
   composerModelPicker?: boolean
   /**
-   * Opens Routines as the v2 design mock (`routes/routines-v2.tsx`) in place of today's screen: a
-   * list-and-detail drawn from fixed data, with nothing read from or written to a host. Developer,
-   * local, off by default, and gone once the design is built for real.
-   */
-  routinesV2?: boolean
-  /**
    * Records this device's own requests to each bot's host — how long each took, what it answered and
    * how it ended — for the Network log screen (`net-log.ts`, ADR 0086). Developer, local, off by
    * default: nothing is measured or written until it is on.
