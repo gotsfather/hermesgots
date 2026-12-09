@@ -202,6 +202,31 @@ export function setMenuOpener(opener: () => void) {
 }
 
 /**
+ * Whether this press is the one the exit toast promised: the same address, the same step, inside the
+ * window. The one rule both the app's press and a screen that stands on its own read, so the promise
+ * the toast makes is kept the same way wherever it is made (ADR 0143, 0233).
+ */
+function leavingOnSecondBack(): boolean {
+  if (
+    !armed ||
+    armed.href !== location.href ||
+    armed.idx !== depth() ||
+    Date.now() - armed.at >= EXIT_WINDOW
+  )
+    return false
+  armed = undefined
+  tell.dismiss()
+  void minimizeAndroidApp()
+  return true
+}
+
+/** Arms the exit and says what the next press does. */
+function armExit() {
+  armed = { href: location.href, idx: depth(), at: Date.now() }
+  tell.note("Press back again to exit", { long: true })
+}
+
+/**
  * The press the toast armed leaves, whatever is in front — the sheet the first press opened included,
  * since closing it there would make "press back again to exit" false. Every other pop-up is closed by
  * the press that meets it, which is the order below this one.
@@ -210,26 +235,30 @@ export function setMenuOpener(opener: () => void) {
  * streaming and the screen stays.
  */
 export function answerBackPress(): BackAnswer {
-  if (
-    armed &&
-    armed.href === location.href &&
-    armed.idx === depth() &&
-    Date.now() - armed.at < EXIT_WINDOW
-  ) {
-    armed = undefined
-    tell.dismiss()
-    void minimizeAndroidApp()
-    return "leave"
-  }
+  if (leavingOnSecondBack()) return "leave"
+  const before = armed
   const taken = pressBack()
   if (taken !== "app") {
-    armed = undefined
+    // A press a screen takes cancels a promise an earlier press made — it stepped somewhere, or opened
+    // a pop-up — unless this very press armed the exit, as a screen that stands on its own does.
+    if (armed === before) armed = undefined
     return taken
   }
-  armed = { href: location.href, idx: depth(), at: Date.now() }
-  tell.note("Press back again to exit", { long: true })
+  armExit()
   menuOpener?.()
   return "armed"
+}
+
+/**
+ * The press a screen that stands on its own takes — a canvas opened from its home-screen shortcut
+ * (ADR 0233): the first arms the exit and says so, and the press it promised leaves. The app's menu
+ * is never opened, since a screen standing on its own has none to offer, and the sidebar over the page
+ * is exactly what the app's own rule would have drawn. Registered as the screen's back guard, so it
+ * answers `true` whichever press it was.
+ */
+export function exitOnSecondBack(): boolean {
+  if (!leavingOnSecondBack()) armExit()
+  return true
 }
 
 /** One module's answer to a link: whether the address was its own to act on. */

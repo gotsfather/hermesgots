@@ -38,3 +38,24 @@ test("the press the toast promised leaves by minimizing the app, once", async ()
   await settle()
   assert.deepEqual(calls, ["App.minimizeApp"], "by minimizing the app, exactly once")
 })
+
+/**
+ * An app of its own — a canvas opened from its home-screen shortcut — answers the press itself: the
+ * first arms the exit, and the press the toast promised leaves. The app's menu never opens over it,
+ * since a screen that stands on its own has none to offer (ADR 0233).
+ */
+test("a screen that stands on its own arms the exit without opening the menu", async () => {
+  const { answerBackPress, exitOnSecondBack, setMenuOpener } = await import("@/lib/native")
+  calls.length = 0
+  let opened = 0
+  const done = setMenuOpener(() => void (opened += 1))
+  try {
+    assert.equal(exitOnSecondBack(), true, "the screen takes the first press")
+    assert.equal(opened, 0, "and opens no menu over it")
+    assert.equal(answerBackPress(), "leave", "the press the toast promised leaves")
+    await settle()
+    assert.deepEqual(calls, ["App.minimizeApp"], "by minimizing the app")
+  } finally {
+    done()
+  }
+})

@@ -47,7 +47,7 @@ import { UnreadDot } from "@/components/unread-dot"
 import { acknowledgeRead } from "@/lib/read-state"
 import { useReadPoint } from "@/lib/read-point"
 import { hasNews } from "@/lib/session-work"
-import { setBackGuard } from "@/lib/native"
+import { exitOnSecondBack, setBackGuard } from "@/lib/native"
 import { plainPress, depth, useNav } from "@/lib/nav"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -1062,9 +1062,10 @@ export function CanvasView() {
   const [params] = useSearchParams()
   const picking = params.get("point") === "1"
   const standalone = standsAlone(params)
+  // A canvas opened from its own home-screen shortcut stands as an app of its own, so its press arms
+  // the exit and never opens the app's menu; any other canvas steps as it always did (ADR 0233).
   useEffect(() => {
-    if (standalone) return
-    return setBackGuard(back())
+    return setBackGuard(standalone ? exitOnSecondBack : back())
   }, [back, standalone])
   // Whether the Canvas list stands beside this page: where it does, the list is the head's left, and a
   // control back to it would be the list answering itself. On a phone it is the one thing that leads.
@@ -1541,8 +1542,9 @@ export function CanvasEdit() {
     void navigate(`/canvas/${id}`, { replace: true })
   }, [versioned, behind, up, navigate, id])
   useEffect(() => {
-    // An app of its own takes no guard: Android's press is the app's, which leaves it.
-    if (standalone) return
+    // An app of its own arms the exit rather than stepping into the app: the first press says so, and
+    // the press it promised leaves — with no menu drawn over the chat (ADR 0233).
+    if (standalone) return setBackGuard(exitOnSecondBack)
     return setBackGuard(() => {
       leave()
       return true

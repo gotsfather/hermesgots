@@ -19,7 +19,7 @@ import { recordOf } from "@/lib/canvas-cache"
 import { BUILDING_ACTIVITY } from "@/lib/format"
 import { db } from "@/lib/db"
 import { AppShell } from "@/components/app-shell"
-import { pressBack } from "@/lib/native"
+import { answerBackPress, pressBack, setMenuOpener } from "@/lib/native"
 import { listsAsChat } from "@/lib/lists-as-chat"
 import { connectionKey, noteChange } from "@/lib/live"
 import { CanvasEdit, CanvasView } from "@/routes/canvas"
@@ -1570,7 +1570,17 @@ test(
             false,
             "and nothing inset from the screen's edge",
           )
-          assert.equal(pressBack(), "app", "the press is the app's own exit")
+          // The first press is the page's own: it arms the exit and says so, with no menu opened over
+          // the canvas; the press it promised leaves (ADR 0233).
+          let opened = 0
+          const unset = setMenuOpener(() => void (opened += 1))
+          try {
+            assert.equal(answerBackPress(), "screen", "the page takes the first press")
+            assert.equal(opened, 0, "and opens no menu over it")
+            assert.equal(answerBackPress(), "leave", "the press it promised leaves")
+          } finally {
+            unset()
+          }
         },
       )
     } finally {
@@ -1626,7 +1636,12 @@ test(
           assert.ok(missing('[aria-label="Back to the page"]'), "no way back to the page")
           assert.ok(missing('[aria-label="Back to Canvas"]'), "no way back to the list")
           assert.ok(missing('[aria-label="Open conversations"]'), "and no drawer door")
-          assert.equal(pressBack(), "app", "the press leaves the app, never the canvas")
+          assert.equal(answerBackPress(), "screen", "the chat takes the first press")
+          assert.equal(
+            answerBackPress(),
+            "leave",
+            "and the press it promised leaves, never the canvas",
+          )
         },
       )
     } finally {
