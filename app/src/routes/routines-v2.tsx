@@ -40,7 +40,6 @@ import {
   failStreak,
   mockRoutines,
   mockState,
-  todayMarks,
   untilWords,
   type MockRoutine,
   type MockRun,
@@ -189,7 +188,6 @@ function RoutinesList({ pane }: { pane?: FeaturePane }) {
           "flex flex-col gap-4 pt-2 pb-[max(6rem,env(safe-area-inset-bottom))]",
         )}
       >
-        {!query.trim() && filter === "all" && !bot && <TodayStrip />}
         {shown.length === 0 && (
           <p className="py-8 text-center text-sm text-muted-foreground">No routines match.</p>
         )}
@@ -213,53 +211,6 @@ function RoutinesList({ pane }: { pane?: FeaturePane }) {
         searchLabel="Search routines"
       />
     </div>
-  )
-}
-
-/**
- * Today at a glance, in one line of words over one quiet track: how far through the day it is, with
- * a red dot only where a run failed. Successes and runs ahead are counted in the words rather than
- * drawn one by one.
- */
-function TodayStrip() {
-  const marks = todayMarks(ROUTINES, NOW)
-  const start = new Date(NOW)
-  start.setHours(0, 0, 0, 0)
-  const at = (time: number) => ((time - start.getTime()) / (24 * 3_600_000)) * 100
-  const ran = marks.filter((m) => m.status !== "ahead")
-  const failures = ran.filter((m) => m.status === "failed")
-  const ahead = marks.length - ran.length
-  return (
-    <section
-      aria-label="Today"
-      className="flex flex-col gap-2.5 px-1 pt-1 pb-2"
-      data-slot="routines-today"
-    >
-      <p className="flex items-baseline justify-between gap-3 text-sm">
-        <span className="font-medium">Today</span>
-        <span className="text-muted-foreground tabular-nums">
-          {ran.length} ran
-          {failures.length > 0 && (
-            <span className="text-destructive-ink"> · {failures.length} failed</span>
-          )}{" "}
-          · {ahead} to go
-        </span>
-      </p>
-      <div className="relative h-1.5 rounded-full bg-muted">
-        <div
-          className="absolute inset-y-0 left-0 rounded-full bg-success/70"
-          style={{ width: `${at(NOW)}%` }}
-        />
-        {failures.map((mark, index) => (
-          <span
-            key={`${mark.routine.id}-${index}`}
-            title={`${mark.routine.name}, ${clock(mark.at)}`}
-            className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-destructive ring-2 ring-background"
-            style={{ left: `${at(mark.at)}%` }}
-          />
-        ))}
-      </div>
-    </section>
   )
 }
 

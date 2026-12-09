@@ -298,33 +298,6 @@ export function failStreak(routine: MockRoutine) {
   return count
 }
 
-/** Every run that falls on today, ahead and behind, as the day strip draws them. */
-export interface DayMark {
-  routine: MockRoutine
-  at: number
-  status: MockRunStatus | "ahead"
-}
-
-/** The day's runs: what each routine ran today, and its next run where that is still today. */
-export function todayMarks(routines: MockRoutine[], now: number): DayMark[] {
-  const start = new Date(now)
-  start.setHours(0, 0, 0, 0)
-  const end = start.getTime() + 24 * HOUR
-  const marks: DayMark[] = []
-  for (const routine of routines) {
-    if (routine.paused) continue
-    for (const run of routine.runs)
-      if (run.at >= start.getTime() && run.at < end)
-        marks.push({ routine, at: run.at, status: run.status })
-    // Ahead: the interval the history keeps, walked forward through the rest of the day.
-    const runs = routine.runs
-    const every = runs.length > 1 ? runs[runs.length - 1].at - runs[runs.length - 2].at : 0
-    for (let next = routine.nextAt; next && every > 0 && next < end; next += every)
-      marks.push({ routine, at: next, status: "ahead" })
-  }
-  return marks.sort((a, b) => a.at - b.at)
-}
-
 /** "in 40 min", "in 3 hr", "in 2 days": the next run, as the row's end says it. */
 export function untilWords(next: number, now: number) {
   const minutes = Math.max(1, Math.round((next - now) / MIN))
