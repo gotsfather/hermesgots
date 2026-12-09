@@ -252,10 +252,13 @@ function MovedCharm() {
 function BrowserRoute() {
   const [params] = useSearchParams()
   const botId = params.get("bot") ?? ""
+  // The user's own Chrome, through WebBridge, where the address names it: `chrome=` and the task's
+  // row, or nothing for the newest task (ADR 0241).
+  const chrome = params.get("chrome")
   if (botId)
     return (
       <Suspense fallback={null}>
-        <BrowserPage botId={botId} />
+        <BrowserPage botId={botId} chrome={chrome} />
       </Suspense>
     )
   return <MovedBrowser />

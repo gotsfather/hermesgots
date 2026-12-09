@@ -102,6 +102,7 @@ from . import (
     vault,
     webbridge,
     webbridge_tools,
+    webbridge_view,
 )
 from .store import current_path, db_path, home_of
 
@@ -784,6 +785,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # Taking the user's Chrome over from the bot and handing it back
                     # (`POST webbridge/control`): the hold keeps the webbridge_* tools out.
                     webbridge.CONTROL_FEATURE,
+                    # Drawing that Chrome on the phone and driving it while the user holds it
+                    # (`webbridge/view`, `frame`, `input`; webbridge_view.py).
+                    webbridge_view.FEATURE,
                     # A project's ready tasks, read from its repositories' GitHub issues; see tasks.py.
                     "afk",
                     # Whether that project is left to work them: AFK's switch, the project's own
@@ -1473,6 +1477,57 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         held = await asyncio.to_thread(webbridge.settings, store_path())
         return web.json_response(
             {"object": "gots.webbridge.control", "mode": held["mode"], **answer}
+        )
+
+    def webbridge_view_answer(request: "web.Request", seen: Dict[str, Any]) -> Dict[str, Any]:
+        """The view's state with the signed address of its next frame, as ``browser_routes`` answers."""
+        from urllib.parse import quote
+
+        token = seen.pop("token", "")
+        seen["frame_url"] = ""
+        if token:
+            base = str(request.url.with_path(request.path).with_query(None)).rsplit("/webbridge", 1)[0]
+            seen["frame_url"] = f"{base}/webbridge/frame?token={quote(token)}"
+        return {"object": "gots.webbridge.view", **seen}
+
+    async def get_webbridge_view(request: "web.Request") -> "web.Response":
+        """What the user's Chrome shows in a task's tab (`webbridge_view.py`, ADR 0241)."""
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        path, home = store_path(), profile_home()
+        session = request.query.get("session") or None
+        try:
+            seen = await asyncio.to_thread(webbridge_view.state, path, home, session)
+        except webbridge_view.ViewRefused as refused:
+            return _error(web, str(refused), 409, refused.code)
+        return web.json_response(webbridge_view_answer(request, seen))
+
+    async def get_webbridge_frame(request: "web.Request") -> "web.Response":
+        """The newest frame: the view's own token admits it, since an `<img>` carries no key."""
+        path = store_path()
+        if not webbridge_view.admits(path, request.query.get("token") or ""):
+            return _error(web, "That view has run out.", 403)
+        try:
+            drawn = await asyncio.to_thread(webbridge_view.frame, path)
+        except webbridge_view.ViewRefused as refused:
+            return _error(web, str(refused), 404 if refused.code == "no_page" else 409, refused.code)
+        return web.Response(body=drawn, content_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+    async def webbridge_input(request: "web.Request") -> "web.Response":
+        """One input from the phone into the user's Chrome, refused unless the user holds it."""
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        body = await json_body(request)
+        action = body.get("action") if isinstance(body, dict) else None
+        path = store_path()
+        try:
+            answer = await asyncio.to_thread(webbridge_view.act, path, action)
+        except webbridge_view.ViewRefused as refused:
+            return _error(web, str(refused), 409 if refused.code == "not_held" else 400, refused.code)
+        return web.json_response(
+            {"object": "gots.webbridge.input", **answer, "control": webbridge.holder(path)["control"]}
         )
 
     async def get_model_timeout(request: "web.Request") -> "web.Response":
@@ -3573,6 +3628,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/webbridge", set_webbridge)
     app.router.add_get(f"{PREFIX}/webbridge/control", get_webbridge_control)
     app.router.add_post(f"{PREFIX}/webbridge/control", control_webbridge)
+    app.router.add_get(f"{PREFIX}/webbridge/view", get_webbridge_view)
+    app.router.add_get(f"{PREFIX}/webbridge/frame", get_webbridge_frame)
+    app.router.add_post(f"{PREFIX}/webbridge/input", webbridge_input)
     app.router.add_get(f"{PREFIX}/github", github_status)
     app.router.add_get(f"{PREFIX}/github/repos", github_repos)
     app.router.add_get(f"{PREFIX}/charm/firmware", charm_firmware)

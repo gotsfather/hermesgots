@@ -8,7 +8,14 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { holdBrowser, openBrowser, readBrowser, sendBrowserInput } from "@/lib/hermes"
+import {
+  holdBrowser,
+  openBrowser,
+  readBrowser,
+  readChrome,
+  sendBrowserInput,
+  sendChromeInput,
+} from "@/lib/hermes"
 import { json } from "./component-kit.tsx"
 
 const config = { baseUrl: "http://browser.test/v1", apiKey: "key" }
@@ -94,4 +101,23 @@ test("an answer missing its page reads as a browser that is not running", async 
   assert.equal(page.alive, false)
   assert.equal(page.url, "")
   assert.deepEqual(page.viewport, { w: 390, h: 844 })
+})
+
+test("the user's Chrome is read through its own route, for the task the row names", async () => {
+  let sent = host({ frame_url: "http://browser.test/api/plugins/gots/webbridge/frame?token=t" })
+  const page = await readChrome(config, "webbridge:task-3")
+  assert.equal(sent[0].path, "/api/plugins/gots/webbridge/view")
+  assert.equal(sent[0].method, "GET")
+  assert.match(page.frame_url, /webbridge\/frame\?token=t$/)
+  sent = host()
+  await readChrome(config, "")
+  assert.equal(sent[0].path, "/api/plugins/gots/webbridge/view", "no row: the newest task")
+})
+
+test("an input into the user's Chrome is posted to its own route", async () => {
+  const sent = host({ control: "human", focus: null })
+  const answer = await sendChromeInput(config, { type: "text", text: "hello" })
+  assert.equal(sent[0].path, "/api/plugins/gots/webbridge/input")
+  assert.deepEqual(sent[0].body, { action: { type: "text", text: "hello" } })
+  assert.deepEqual(answer, { control: "human", focus: null })
 })

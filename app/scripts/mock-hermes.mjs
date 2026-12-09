@@ -5135,6 +5135,7 @@ http
           "model_timeout",
           "webbridge",
           "webbridge_control",
+          "webbridge_view",
           // A password manager unlocked from the app, as the Desktop's Settings unlock one (vault.py).
           "vault_unlock",
           // The Dashboard's General tab, as a plugin that carries it advertises it (general.py).
@@ -5957,6 +5958,45 @@ http
         mode: webbridgeOf(key).mode,
         ...(webbridgeHolds.get(key) ?? { control: "bot", since: 0 }),
       })
+    }
+    // The user's Chrome through WebBridge (`webbridge_view.py`): the same still as the bot's browser,
+    // at a laptop's size, and input refused until the user holds it, as the plugin refuses it.
+    if (PLUGIN && !profile && url.pathname.startsWith("/api/plugins/gots/webbridge/")) {
+      const key = pluginProfile ?? ""
+      const route = url.pathname.slice("/api/plugins/gots/webbridge".length)
+      const holder = webbridgeHolds.get(key)?.control ?? "bot"
+      if (route === "/view" && req.method === "GET") {
+        if (webbridgeOf(key).mode === "builtin")
+          return json(res, 409, {
+            error: { message: "This bot doesn't use your Chrome.", code: "webbridge_off" },
+          })
+        return json(res, 200, {
+          object: "gots.webbridge.view",
+          alive: true,
+          url: "https://shop.example.com/login",
+          title: "Sign in",
+          viewport: { w: 1440, h: 810 },
+          control: holder,
+          frame_url: `${url.origin}/api/plugins/gots/webbridge/frame?token=mock`,
+        })
+      }
+      if (route === "/frame" && req.method === "GET") {
+        res.writeHead(200, { "content-type": "image/png", "cache-control": "no-store" })
+        return res.end(BROWSER_FRAME)
+      }
+      if (route === "/input" && req.method === "POST") {
+        const body = await readBody(req)
+        if (holder !== "human")
+          return json(res, 409, {
+            error: { message: "Take your Chrome over to use the page.", code: "not_held" },
+          })
+        return json(res, 200, {
+          object: "gots.webbridge.input",
+          type: body?.action?.type ?? null,
+          control: holder,
+          focus: null,
+        })
+      }
     }
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/webbridge") {
       const key = pluginProfile ?? ""

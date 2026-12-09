@@ -28,8 +28,7 @@ does, and while the user holds it every `webbridge_*` tool is refused as `webbri
 
 ## Consequences
 
-- The phone does not yet draw the user's Chrome or send it taps; the user finishes at their computer.
-  Drawing it is the next step: polled `Page.captureScreenshot` and `Input.*` through the daemon's
-  `cdp` action, since its request-and-answer API has no screencast.
+- The phone draws the user's Chrome and sends it taps in ADR 0241; without it the user finishes at
+  their computer.
 - Giving it back starts no turn: the bot was told to stop and wait, and the user's next message is
   what sends it on, as with the built-in hold.

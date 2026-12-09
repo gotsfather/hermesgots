@@ -517,6 +517,39 @@ export async function sendBrowserInput(
   return inputOf(await response.json())
 }
 
+/**
+ * What the user's own Chrome shows in a WebBridge task's tab, in the built-in browser's shape: the
+ * host asks the daemon each time (`webbridge/view`). `session` is the Browser tab's row
+ * (`webbridge:<task>`); without one the host draws the newest WebBridge task.
+ */
+export async function readChrome(
+  config: HermesConfig,
+  session: string,
+  signal?: AbortSignal,
+): Promise<BrowserState> {
+  const query = session ? `?session=${encodeURIComponent(session)}` : ""
+  const response = await request(`${pluginRoot(config.baseUrl)}/webbridge/view${query}`, {
+    headers: headers(config),
+    signal,
+  })
+  return browserOf(await response.json())
+}
+
+/** One input into the user's Chrome; the host refuses it (`not_held`) until the user holds it. */
+export async function sendChromeInput(
+  config: HermesConfig,
+  action: BrowserAction,
+  signal?: AbortSignal,
+): Promise<BrowserInput> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/webbridge/input`, {
+    method: "POST",
+    headers: headers(config),
+    body: JSON.stringify({ action }),
+    signal,
+  })
+  return inputOf(await response.json())
+}
+
 /** Takes the browser over, or gives it back, answering who holds it now. */
 export async function holdBrowser(
   config: HermesConfig,

@@ -230,6 +230,19 @@ class RouteTest(unittest.TestCase):
         self.assertEqual(self.call("POST", {"control": "bot"}, "/webbridge/control")["payload"]["control"], "bot")
         self.assertEqual(self.call("GET")["payload"]["control"], "bot")
 
+    def test_the_view_routes_answer_a_frame_url_admit_its_token_and_refuse_input_until_held(self) -> None:
+        self.addCleanup(webbridge._holds.clear)
+        self.call("POST", {"mode": "alongside", "url": self.daemon.url})
+        # No WebBridge task yet: nothing to draw, and no frame address to fetch.
+        seen = self.call("GET", None, "/webbridge/view")["payload"]
+        self.assertEqual((seen["object"], seen["alive"], seen["frame_url"]), ("gots.webbridge.view", False, ""))
+        refused = self.call("POST", {"action": {"type": "reload"}}, "/webbridge/input")
+        self.assertEqual((refused["status"], refused["payload"]["error"]["code"]), (409, "not_held"))
+        request = FakeWeb.Request()
+        request.match_info, request.headers, request.query = {}, {}, {"token": "wrong"}
+        frame = asyncio.run(route(self.app, plugin.PREFIX + "/webbridge/frame", "GET")(request))
+        self.assertEqual(frame["status"], 403)
+
     def test_a_control_that_is_neither_holder_is_a_400_with_its_code(self) -> None:
         for body in ({"control": "someone"}, {}, None):
             answered = self.call("POST", body, "/webbridge/control")
@@ -267,6 +280,7 @@ class RouteTest(unittest.TestCase):
         info = asyncio.run(route(self.app, plugin.PREFIX + "/info", "GET")(request))
         self.assertIn("webbridge", info["payload"]["features"])
         self.assertIn("webbridge_control", info["payload"]["features"])
+        self.assertIn("webbridge_view", info["payload"]["features"])
 
 
 if __name__ == "__main__":

@@ -38,10 +38,14 @@ import { usePluginBrowserReason, usePluginFeature, usePluginSettled } from "@/li
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import {
   holdBrowser,
+  holdWebBridge,
   openBrowser,
   readBrowser,
+  readChrome,
   sendBrowserInput,
+  sendChromeInput,
   type BrowserAction,
+  type BrowserInput,
   type BrowserField,
   type BrowserState,
 } from "@/lib/hermes"
@@ -57,6 +61,11 @@ const POLL_MS = 1500
  * had, so 2.5 a second keeps roughly the bandwidth the smaller page cost at four.
  */
 const FRAME_MS = 400
+/**
+ * The user's own Chrome is asked for each frame through its daemon, often over a tunnel, so it is
+ * asked about half as often as the built-in browser's screencast is read.
+ */
+const CHROME_FRAME_MS = 800
 /** A launch is the slow part of opening the screen, so it waits longer than a read does. */
 const OPEN_TIMEOUT_MS = 30_000
 /** How far in the reader can draw the page: four times its width, which is four times its text. */
@@ -75,6 +84,53 @@ type Point = { x: number; y: number }
  */
 const NO_BROWSER = "This bot's host can't show a browser."
 const NO_ANSWER = "This bot's host didn't answer whether it can show a browser."
+const NO_CHROME = "This bot's host can't show your Chrome."
+const NO_CHROME_PAGE = "The bot hasn't opened a page in your Chrome yet."
+
+type HermesConfigOf = ReturnType<typeof serverConfig>
+
+/**
+ * Where the screen's page comes from: the bot's own browser, or the user's Chrome through WebBridge
+ * (ADR 0241). The two answer the same shapes, so everything the screen does to a page — the frame,
+ * a tap, the address, the holder — is one screen for both.
+ */
+type Source = {
+  feature: string
+  frameMs: number
+  open: (config: HermesConfigOf, signal: AbortSignal) => Promise<BrowserState>
+  read: (config: HermesConfigOf, signal: AbortSignal) => Promise<BrowserState>
+  input: (
+    config: HermesConfigOf,
+    action: BrowserAction,
+    signal: AbortSignal,
+  ) => Promise<BrowserInput>
+  hold: (
+    config: HermesConfigOf,
+    control: "bot" | "human",
+    signal: AbortSignal,
+  ) => Promise<"bot" | "human">
+}
+
+const BUILT_IN: Source = {
+  feature: "browser",
+  frameMs: FRAME_MS,
+  open: openBrowser,
+  read: readBrowser,
+  input: sendBrowserInput,
+  hold: holdBrowser,
+}
+
+function chromeSource(session: string): Source {
+  const read = (config: HermesConfigOf, signal: AbortSignal) => readChrome(config, session, signal)
+  return {
+    feature: "webbridge_view",
+    frameMs: CHROME_FRAME_MS,
+    open: read,
+    read,
+    input: sendChromeInput,
+    hold: async (config, control, signal) => (await holdWebBridge(config, control, signal)).control,
+  }
+}
 
 const message = (error: unknown) =>
   error instanceof Error && error.message ? error.message : "The browser didn't answer."
@@ -89,11 +145,14 @@ const message = (error: unknown) =>
  * The bot rides the address (`?bot=`), since a browser is one bot's and the only way in is that bot's
  * Browser tab (ADR 0226): a page opened for the wrong bot would hold and drive somebody else's.
  */
-export function BrowserPage({ botId }: { botId: string }) {
+export function BrowserPage({ botId, chrome = null }: { botId: string; chrome?: string | null }) {
   const { root } = useNav()
   const profile = useLiveQuery(() => db.profiles.get(botId), [botId])
   const config = serverConfig(profile)
-  const answer = usePluginFeature(config, "browser")
+  /** Whose page this is: the user's Chrome where the address names it (`chrome=`), else the bot's. */
+  const mine = chrome !== null
+  const source = mine ? chromeSource(chrome) : BUILT_IN
+  const answer = usePluginFeature(config, source.feature)
   /** The host's own words for why it can't, where it gave any (ADR 0225). */
   const why = usePluginBrowserReason(config)
   const supported = answer === "yes"
@@ -140,7 +199,8 @@ export function BrowserPage({ botId }: { botId: string }) {
     let live = true
     const stop = new AbortController()
     setOpening(true)
-    void openBrowser(config, AbortSignal.any([stop.signal, AbortSignal.timeout(OPEN_TIMEOUT_MS)]))
+    void source
+      .open(config, AbortSignal.any([stop.signal, AbortSignal.timeout(OPEN_TIMEOUT_MS)]))
       .then((next) => {
         if (!live) return
         setPage(next)
@@ -157,28 +217,29 @@ export function BrowserPage({ botId }: { botId: string }) {
       stop.abort()
     }
     // The bot's id is what a reopen depends on: `config` is made fresh off it every render.
-  }, [bot, supported]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [bot, supported, chrome]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // The page's address and who holds it, while the screen is open and the app is in front.
   useEffect(() => {
     if (!bot || !supported) return
     const timer = setInterval(() => {
       if (document.visibilityState !== "visible") return
-      void readBrowser(config, AbortSignal.timeout(READ_TIMEOUT_MS))
+      void source
+        .read(config, AbortSignal.timeout(READ_TIMEOUT_MS))
         .then((next) => setPage(next))
         .catch(() => undefined)
     }, POLL_MS)
     return () => clearInterval(timer)
-  }, [bot, supported]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [bot, supported, chrome]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // The frame itself: the same address again with a new stamp, so the browser fetches a new one.
   useEffect(() => {
     if (!page?.alive) return
     const timer = setInterval(() => {
       if (document.visibilityState === "visible") setTick((count) => count + 1)
-    }, FRAME_MS)
+    }, source.frameMs)
     return () => clearInterval(timer)
-  }, [page?.alive])
+  }, [page?.alive, source.frameMs])
 
   // Where the page has got to, unless the reader is typing an address of their own: the bot's own
   // navigation moves the field with it, and a half-typed address is never replaced under a thumb.
@@ -203,12 +264,8 @@ export function BrowserPage({ botId }: { botId: string }) {
   const send = useCallback(
     async (action: BrowserAction) => {
       try {
-        const answer = await sendBrowserInput(
-          config,
-          action,
-          AbortSignal.timeout(READ_TIMEOUT_MS),
-        )
-        setPage(await readBrowser(config, AbortSignal.timeout(READ_TIMEOUT_MS)))
+        const answer = await source.input(config, action, AbortSignal.timeout(READ_TIMEOUT_MS))
+        setPage(await source.read(config, AbortSignal.timeout(READ_TIMEOUT_MS)))
         setError(null)
         // A tap that landed in something text goes into is the phone's own way to type: the page
         // has focused the field, and what is missing is a keyboard this screen does not have.
@@ -217,7 +274,7 @@ export function BrowserPage({ botId }: { botId: string }) {
         setError(message(failed))
       }
     },
-    [bot], // eslint-disable-line react-hooks/exhaustive-deps
+    [bot, chrome], // eslint-disable-line react-hooks/exhaustive-deps
   )
 
   /**
@@ -246,7 +303,7 @@ export function BrowserPage({ botId }: { botId: string }) {
   const give = useCallback(
     async (control: "bot" | "human") => {
       try {
-        const holder = await holdBrowser(config, control, AbortSignal.timeout(READ_TIMEOUT_MS))
+        const holder = await source.hold(config, control, AbortSignal.timeout(READ_TIMEOUT_MS))
         setPage((current) => (current ? { ...current, control: holder } : current))
         // The FAB says the mode once it has landed; the toast is what a thumb that covered the FAB
         // reads, and what tells the reader the bot's own tools are waiting (ADR 0228).
@@ -255,7 +312,7 @@ export function BrowserPage({ botId }: { botId: string }) {
         setError(message(failed))
       }
     },
-    [bot], // eslint-disable-line react-hooks/exhaustive-deps
+    [bot, chrome], // eslint-disable-line react-hooks/exhaustive-deps
   )
 
   const close = () => root(botProfileTabPath(botId, "browser"))
@@ -279,7 +336,8 @@ export function BrowserPage({ botId }: { botId: string }) {
     if (to === from) return
     const box = scroller.current
     const rect = box?.getBoundingClientRect()
-    const at = focus ?? (rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : null)
+    const at =
+      focus ?? (rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : null)
     const held =
       box && rect && at
         ? {
@@ -320,9 +378,12 @@ export function BrowserPage({ botId }: { botId: string }) {
 
   /** The card is drawn only once the host has a page, so its listener goes on when it mounts. */
   // A timer left behind by a screen the reader left is a render on an unmounted screen.
-  useEffect(() => () => {
-    if (sayTimer.current) clearTimeout(sayTimer.current)
-  }, [])
+  useEffect(
+    () => () => {
+      if (sayTimer.current) clearTimeout(sayTimer.current)
+    },
+    [],
+  )
 
   const attachScroller = useCallback(
     (node: HTMLDivElement | null) => {
@@ -415,7 +476,11 @@ export function BrowserPage({ botId }: { botId: string }) {
     const x = (event.clientX - area.left) / area.w
     const y = (event.clientY - area.top) / area.h
     if (x < 0 || x > 1 || y < 0 || y > 1) return
-    void pageInput({ type: "click", x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 })
+    void pageInput({
+      type: "click",
+      x: Math.round(x * 1000) / 1000,
+      y: Math.round(y * 1000) / 1000,
+    })
   }
 
   const frame = page?.frame_url ? `${page.frame_url}&f=${tick}` : ""
@@ -424,7 +489,7 @@ export function BrowserPage({ botId }: { botId: string }) {
       <ChatHeader
         pinned
         wide
-        title={page?.title || "Browser"}
+        title={page?.title || (mine ? "Your Chrome" : "Browser")}
         leading={<BackButton label="Back" onClick={close} />}
         middle={
           supported ? (
@@ -435,7 +500,7 @@ export function BrowserPage({ botId }: { botId: string }) {
             */
             <form
               data-browser-address
-              className="mx-auto w-full min-w-0 max-w-[672px] flex-1"
+              className="mx-auto w-full max-w-[672px] min-w-0 flex-1"
               onSubmit={(event) => {
                 event.preventDefault()
                 const address = pageAddress(where)
@@ -538,8 +603,8 @@ export function BrowserPage({ botId }: { botId: string }) {
         </div>
       ) : !supported ? (
         <EmptyPane icon={Globe} slot="browser-empty">
-          {answer === "no" ? NO_BROWSER : NO_ANSWER}
-          {answer === "no" && why ? (
+          {answer === "no" ? (mine ? NO_CHROME : NO_BROWSER) : NO_ANSWER}
+          {answer === "no" && why && !mine ? (
             <span className="mt-1 block text-xs text-muted-foreground/80" data-browser-why>
               {why}
             </span>
@@ -551,6 +616,10 @@ export function BrowserPage({ botId }: { botId: string }) {
         </div>
       ) : error && !page ? (
         <p className={cn(PAGE_BODY, "py-4 text-sm text-muted-foreground")}>{error}</p>
+      ) : mine && page && !page.alive ? (
+        <EmptyPane icon={Globe} slot="browser-empty">
+          {NO_CHROME_PAGE}
+        </EmptyPane>
       ) : (
         <>
           {error ? (
@@ -630,6 +699,19 @@ export function BrowserPage({ botId }: { botId: string }) {
                 >
                   {Math.round(zoom * 100)}%
                 </button>
+              ) : null}
+              {mine && took ? (
+                // The user's Chrome answers no field for a tap while page scripts are off, so the
+                // keyboard stands beside the holder rather than only in the menu.
+                <Button
+                  variant="outline"
+                  data-browser-keyboard
+                  aria-label="Type into the page"
+                  onClick={() => typeIntoField(null)}
+                  className="size-14 rounded-full bg-background shadow-lg"
+                >
+                  <KeyboardIcon className="size-5" />
+                </Button>
               ) : null}
               <ControlFab
                 state={took ? "human" : "bot"}

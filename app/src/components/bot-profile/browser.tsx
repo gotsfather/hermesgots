@@ -47,6 +47,8 @@ export function BrowserTab({ profile }: { profile: Profile }) {
   const lists = usePluginFeature(config, "browser_sessions")
   /** Whether this host can close the tab a session opened (ADR 0228). */
   const closes = usePluginFeature(config, "browser_close") === "yes"
+  /** Whether this host can draw the user's Chrome on the phone (ADR 0241). */
+  const views = usePluginFeature(config, "webbridge_view") === "yes"
   const [sessions, setSessions] = useState<BrowserSession[] | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   /** The row being closed, so its own control says it is at work rather than the whole list. */
@@ -146,8 +148,21 @@ export function BrowserTab({ profile }: { profile: Profile }) {
                 </span>
               </span>
             )
-            // A page in the user's own Chrome is nothing the phone can open — not the bot's browser,
-            // which never held it, nor the phone's, signed in as nobody — so its row opens nothing.
+            // A page in the user's own Chrome opens that Chrome's view, where the host can draw it
+            // (ADR 0241); on an older host it is nothing the phone can open, so the row opens nothing.
+            if (session.browser === "webbridge" && views)
+              return (
+                <Link
+                  key={session.id}
+                  to={`${open}&chrome=${encodeURIComponent(session.id)}`}
+                  data-browser-session={session.id}
+                  data-browser-session-kind="webbridge"
+                  className="flex items-center gap-3 rounded-2xl border bg-card px-4 py-3 text-left transition-colors hover:bg-muted/60"
+                >
+                  <BrowserModeIcon mode="webbridge" className="size-4 text-muted-foreground" />
+                  {line}
+                </Link>
+              )
             if (session.browser === "webbridge")
               return (
                 <div
