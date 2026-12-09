@@ -43,14 +43,13 @@ const checkReport = (version) => `version ${version} drew its heading and its bo
 const FRAME = "iframe[data-canvas-frame]"
 
 /**
- * A canvas's chat, from either of its screens: its title is the options door, and the sheet's one row
- * to the chat pushes the edit address with the page behind it (ADR 0130, amended 2026-12-08).
+ * A canvas's chat, from either of its screens: the head's Edit control, left of the `…`, pushes the
+ * edit address with the page behind it (ADR 0130, ADR 0234).
  */
 async function toEdit(page) {
   // One item pane draws one head, and a switch keeps a still copy of the one it left for a beat: the
   // press goes to the head that is drawn, never the fading one.
-  await page.locator("[data-canvas-options-open]:visible").first().click()
-  await page.getByRole("button", { name: "Edit canvas" }).click()
+  await page.locator("[data-canvas-edit]:visible").first().click()
 }
 
 /**
@@ -96,10 +95,27 @@ await flow(
     const pageLead = () => page.getByRole("button", { name: "Back to the page" })
 
     await page.goto(`${app}/canvas`)
-    // Beside the list the hero is the item lane's, so the foot's New is what asks that lane for it.
+    // The foot's New opens the screen that makes one, wherever the list stands (ADR 0234): a phone
+    // steps onto it, and its bar names it at the list's step.
     await page.locator("[data-new-menu]").click()
-    await page.getByRole("textbox", { name: "What the canvas should be" }).fill(PROMPT)
-    await page.getByRole("button", { name: "Make it", exact: true }).click()
+    await page.waitForURL(/\/canvas\/new$/, { timeout: 20_000 })
+    await page.getByRole("heading", { name: "New canvas" }).waitFor({ timeout: 20_000 })
+    assert.equal(
+      await page.locator("[data-new-canvas] textarea").count(),
+      1,
+      "the screen makes one, and is the only form on it",
+    )
+    await shot("new-screen")
+    await page.emulateMedia({ colorScheme: "dark" })
+    await settled(page)
+    await shot("new-screen-dark")
+    await page.emulateMedia({ colorScheme: "light" })
+    await settled(page)
+    // The start wears the canvas chat's own composer, so the field is the chat's and the send its
+    // chord (ADR 0234).
+    const startField = page.getByLabel("Message", { exact: true })
+    await startField.fill(PROMPT)
+    await startField.press(SEND_CHORD)
     // A canvas with no version has no page to preview, so its own address is the chat's: a phone
     // lands on the edit screen, and there is nothing in the header to flip to yet.
     await page.waitForURL(/\/canvas\/c_[^/]+\/edit$/, { timeout: 20_000 })
@@ -793,7 +809,23 @@ await flow(
     // The list opens a canvas as its child, so the head leads back to it, named for the screen it
     // goes to, with no drawer drawn beside it — and the press steps there.
     await page.goto(`${app}/canvas`)
-    await page.locator("[data-canvas-tile]").first().click()
+    // The list opens a canvas as its child, so the head leads back to it, named for the screen it
+    // goes to, with no drawer drawn beside it — and the press steps there. The rows are the app's
+    // own list anatomy, flat and in name order (ADR 0234).
+    await page.locator("[data-canvas-rows] a").first().waitFor({ timeout: 20_000 })
+    assert.ok(
+      (await page.locator("[data-canvas-rows] a").count()) > 0,
+      "the list draws its canvases as rows",
+    )
+    await shot("list-rows")
+    // The same screen in the dark: the list draws the app's tokens, and a row that forgets one shows
+    // here rather than on a reader's phone at night.
+    await page.emulateMedia({ colorScheme: "dark" })
+    await settled(page)
+    await shot("list-rows-dark")
+    await page.emulateMedia({ colorScheme: "light" })
+    await settled(page)
+    await page.locator("[data-canvas-rows] a").first().click()
     await page.waitForURL(new RegExp(`/canvas/c_[^/]+$`), { timeout: 20_000 })
     await page.locator(FRAME).waitFor({ timeout: 20_000 })
     await settled(page)
@@ -844,12 +876,13 @@ await flow(
   "canvas-wide",
   async ({ page, shot }) => {
     await page.goto(`${app}/canvas`)
-    // Beside the list the hero is the item lane's, so the foot's New is what asks that lane for it.
+    // The foot's New opens the screen that makes one, wherever the list stands (ADR 0234).
     await page.locator("[data-new-menu]").click()
-    await page.getByRole("textbox", { name: "What the canvas should be" }).fill(PROMPT)
+    await page.getByLabel("Message", { exact: true }).fill(PROMPT)
     // The page that isn't there yet is the pane's own empty state, and it is on screen for one gap
-    // between the start and the first version. A watch takes it at first sight — its words and where
-    // its two parts sit — rather than reading the screen again after the page has landed.
+    // between the start and the first version. The watch is in place before the send, so it takes
+    // that state at first sight — its words and where its two parts sit — rather than reading the
+    // screen again after the page has landed.
     await page.evaluate(() => {
       window.__emptySeen = null
       const box = (node) => {
@@ -881,7 +914,7 @@ await flow(
       watch.observe(document.body, { childList: true, subtree: true })
       look()
     })
-    await page.getByRole("button", { name: "Make it", exact: true }).click()
+    await page.getByLabel("Message", { exact: true }).press(SEND_CHORD)
     // A wide screen has room for both panes, so a start lands on the canvas's own address and nothing
     // forwards it to the chat's: the lane is already drawn there.
     await page.waitForURL(/\/canvas\/c_[^/]+$/, { timeout: 20_000 })
@@ -1031,10 +1064,10 @@ await flow(
     }
     assert.deepEqual(inset, { left: 8, right: 8 }, "the frame keeps its 8px inset on both sides")
 
-    // No version is named anywhere a reader picks or reads the canvas — not on a tile, not in the
+    // No version is named anywhere a reader picks or reads the canvas — not on a row, not in the
     // head, not in the lane: the host keeps its versions and the app shows none (ADR 0232).
     const wording = await page.evaluate(() => ({
-      tiles: [...document.querySelectorAll("[data-canvas-tile]")]
+      rows: [...document.querySelectorAll("[data-canvas-rows] a")]
         .map((one) => one.textContent ?? "")
         .join("\n"),
       head: document.querySelector('[data-slot="header-line"]')?.textContent ?? "",
@@ -1076,6 +1109,10 @@ await flow(
     await page.locator('[aria-label="Canvas options"]').click()
     const pin = page.locator('[data-bar-menu-item="pin"]')
     await pin.waitFor({ timeout: 10_000 })
+    // Export is the menu's first row, above the marks, where the host saves one (ADR 0234).
+    const exportRow = page.locator('[data-bar-menu-item="export"]')
+    await exportRow.waitFor({ timeout: 10_000 })
+    await shot("menu-export")
     const pinned = page.waitForResponse(
       (answer) =>
         /\/canvases\/[^/]+$/.test(answer.url()) &&
@@ -1150,10 +1187,10 @@ await flow(
     // The split width: the list keeps its lane and the item lane holds the page alone — the chat is
     // its own screen there, one press away on the head, and back from it pops to the page.
     await page.goto(`${app}/canvas`)
-    // Beside the list the hero is the item lane's, so the foot's New is what asks that lane for it.
+    // The foot's New opens the screen that makes one, wherever the list stands (ADR 0234).
     await page.locator("[data-new-menu]").click()
-    await page.getByRole("textbox", { name: "What the canvas should be" }).fill(PROMPT)
-    await page.getByRole("button", { name: "Make it", exact: true }).click()
+    await page.getByLabel("Message", { exact: true }).fill(PROMPT)
+    await page.getByLabel("Message", { exact: true }).press(SEND_CHORD)
     // A canvas with no page has none to draw, so the item lane holds its chat until the first version
     // lands — then the chat's lead is the page, and pressing it steps onto the page.
     await page.waitForURL(/\/canvas\/c_[^/]+(\/edit)?$/, { timeout: 20_000 })
@@ -1212,9 +1249,9 @@ await flow(
     // than a walk back through every canvas opened before (ADR 0130, amended 2026-12-08).
     const other = await mockJson("/__mock/canvas", { fixture: "plain" })
     const before = await page.evaluate(() => window.history.state?.idx ?? 0)
-    const tile = page.locator(`a[data-canvas-tile][href="/canvas/${other.id}"]`)
-    await until(async () => (await tile.count()) === 1, 20_000, "the other canvas's tile")
-    await tile.click()
+    const otherRow = page.locator(`[data-canvas-rows] a[href="/canvas/${other.id}"]`)
+    await until(async () => (await otherRow.count()) === 1, 20_000, "the other canvas's row")
+    await otherRow.click()
     await page.waitForURL(new RegExp(`/canvas/${other.id}$`), { timeout: 20_000 })
     await page.locator(FRAME).waitFor({ timeout: 20_000 })
     await settled(page)
@@ -1239,7 +1276,7 @@ await flow(
     await shot("split-switched")
     pass("the split width: switching canvases replaces the one before it, and nothing leads the head")
     // Back to the canvas this leg opened, so the screens below read the one they mean.
-    await page.locator(`a[data-canvas-tile][href="/canvas/${id}"]`).click()
+    await page.locator(`[data-canvas-rows] a[href="/canvas/${id}"]`).click()
     await page.waitForURL(new RegExp(`/canvas/${id}$`), { timeout: 20_000 })
     await page.locator(FRAME).waitFor({ timeout: 20_000 })
     await settled(page)

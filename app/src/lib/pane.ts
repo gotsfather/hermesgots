@@ -3,7 +3,7 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { matchPath, useLocation } from "react-router"
 
 import { botChatsPath, botMainPath } from "@/lib/bot-tabs"
-import { CANVAS_PATH } from "@/lib/canvas-list"
+import { CANVAS_NEW_PATH, CANVAS_PATH } from "@/lib/canvas-list"
 import { standsAlone } from "@/lib/canvas-shortcut"
 import {
   CHATS_PATH,
@@ -95,6 +95,9 @@ export function useCanvasPane(): CanvasFeaturePane | undefined {
   if (standsAlone(new URLSearchParams(search))) return undefined
   if (!split) return undefined
   if (matchPath(CANVAS_PATH, pathname)) return { open: true }
+  // The screen that makes one is this list's item rather than a page of its own: it stands in the
+  // item lane with no row selected, as Code's New session stands beside Code's list (ADR 0234).
+  if (matchPath(CANVAS_NEW_PATH, pathname)) return { open: true }
   const edit = matchPath(`${CANVAS_PATH}/:id/edit`, pathname)?.params.id
   if (edit) return { open: true, selected: edit, screen: "edit" }
   const id = matchPath(`${CANVAS_PATH}/:id`, pathname)?.params.id

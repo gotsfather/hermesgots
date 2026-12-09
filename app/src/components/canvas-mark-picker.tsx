@@ -1,12 +1,13 @@
 /**
  * The picker a canvas's face is chosen from (issues #1065, #1074): lucide's icons, one search over
- * them, and — on a tab of its own — the thumbnail the Canvas list draws. It opens the way the model
- * selector does — a menu anchored to the button it came from on a laptop and up, a bottom sheet below
- * that — and it names itself in the same words everywhere: Edit Appearance.
+ * them, and — on a tab of its own — the canvas's thumbnail, one inline image the host keeps beside the
+ * mark. It opens the way the model selector does — a menu anchored to the button it came from on a
+ * laptop and up, a bottom sheet below that — and it names itself in the same words everywhere: Edit
+ * Appearance.
  *
- * A pick is the record's, not this device's: it posts the mark — or the thumbnail, which is one
- * inline image the host keeps on the same record — to the host, the host's answer folds into the
- * store, and the row and the tile it was opened for redraw from it.
+ * A pick is the record's, not this device's: the mark is posted to the host, the host's answer folds
+ * into the store, and the row it was opened for redraws from it. The thumbnail rides the same record
+ * and is drawn by this sheet alone — the list draws marks, not pictures (ADR 0234).
  */
 import { useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
 
@@ -115,7 +116,7 @@ function MarkPicker({
 
   /**
    * Writes what the reader chose, and closes on it: the choice is the answer to what the picker was
-   * opened for, and the host's answer is what the grid and the tile redraw from.
+   * opened for, and the host's answer is what the sheet redraws from.
    */
   const commit = async (changes: CanvasChanges) => {
     if (await write(changes)) onDone()

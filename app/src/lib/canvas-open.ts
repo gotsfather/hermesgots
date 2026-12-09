@@ -7,6 +7,7 @@
 import { useEffect } from "react"
 import { matchPath, useLocation } from "react-router"
 
+import { CANVAS_NEW_PATH } from "@/lib/canvas-list"
 import { createStore } from "@/lib/store"
 
 /**
@@ -24,9 +25,11 @@ export const closeCanvas = () => opened.set(null)
 /**
  * The canvas a path stands on: its preview, and the edit screen beside it (ADR 0130). Exactly those
  * two addresses — anything else under a canvas's name is no screen the app draws, and is no canvas
- * for the mark.
+ * for the mark. The screen that makes one is not a canvas: its address reads as an id named `new`,
+ * and a reader on it has opened nothing (ADR 0234).
  */
 export function canvasAt(path: string): string | undefined {
+  if (matchPath(CANVAS_NEW_PATH, path)) return undefined
   const screen = matchPath("/canvas/:id", path) ?? matchPath("/canvas/:id/edit", path)
   return screen?.params.id
 }
