@@ -114,7 +114,7 @@ export function useProjectsPane(): FeaturePane | undefined {
   // Developer's **Hide Chat, Projects and Code**: the lane waits for the settings row to answer, as a
   // row gated to a layout waits for its layout, so a device that hides the list never draws its lane
   // for a commit first; once it answers that the list is hidden, no lane of it stands beside a
-  // project either (ADR 0239).
+  // project either (ADR 0240).
   if (screensHidden !== false) return undefined
   // A project Home opened keeps Home's lane, as a chat Home opened does (ADR 0236).
   if ((state as { home?: boolean } | null)?.home) return undefined
@@ -141,7 +141,7 @@ export function useCodePane(): FeaturePane | undefined {
   if (!split) return undefined
   // Developer's **Hide Chat, Projects and Code**: the lane waits for the settings row to answer, so a
   // hidden list's lane is never drawn for a commit first; answered hidden, a session draws no lane of
-  // it (ADR 0239).
+  // it (ADR 0240).
   if (screensHidden !== false) return undefined
   // A chat Home opened is Home's item, not Code's: the press carried `home` (ADR 0236).
   if ((state as { home?: boolean } | null)?.home) return undefined
@@ -223,7 +223,7 @@ export function useChatsPane(): FeaturePane | undefined {
   const last = useRef<{ open: boolean }>({ open: false })
   // Developer's **Hide Chat, Projects and Code**: the lane waits for the settings row to answer, so a
   // hidden list's lane is never drawn for a frame first; answered hidden, no lane of it stands beside
-  // a chat — or beside the screens it would start something on (ADR 0239).
+  // a chat — or beside the screens it would start something on (ADR 0240).
   if (screensHidden !== false) return undefined
   let pane: FeaturePane | undefined
   if (split && layout === "chats") {

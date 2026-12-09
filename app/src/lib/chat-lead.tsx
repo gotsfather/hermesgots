@@ -122,7 +122,7 @@ export function useChatLead({
   // stands in; every other screen of a bot leads back to the list its row stands in. The words name
   // that list: under `v1` it is the bot's own, so it names the bot the way this device does; under
   // `chats` it is the app's one Chat list, which is no bot's and cannot be named as one. A device that
-  // hides the list screens names the tree those ways back land on (ADR 0239).
+  // hides the list screens names the tree those ways back land on (ADR 0240).
   const words =
     fromHome || listPath === "/"
       ? "Back to Home"

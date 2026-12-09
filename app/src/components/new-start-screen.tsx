@@ -42,7 +42,7 @@ export function NewStartScreen({ slot }: { slot: HoldSlot }) {
   const location = useLocation()
   const state = (location.state as { project?: string; from?: string; home?: boolean } | null) ?? null
   // Developer's **Hide Chat, Projects and Code**: the list that opened this screen may be one the
-  // device hides, so the way back names the tree instead (ADR 0239).
+  // device hides, so the way back names the tree instead (ADR 0240).
   const screensHidden = useListScreensHidden()
   const from = landingOf(state?.from ?? "/", screensHidden)
   const {

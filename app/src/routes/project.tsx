@@ -82,7 +82,7 @@ export function ProjectPage() {
   const { up, back } = useNav()
   const fromHome = Boolean((useLocation().state as { home?: boolean } | null)?.home)
   // Developer's **Hide Chat, Projects and Code**: with Projects' list hidden, a project's way out is
-  // the tree, and its control names that (ADR 0239).
+  // the tree, and its control names that (ADR 0240).
   const screensHidden = useListScreensHidden()
   const leave = useCallback(
     () => up(landingOf(fromHome ? "/" : "/projects", screensHidden)),

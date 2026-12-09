@@ -518,7 +518,7 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
   // disagree — and one reading of the layout, which decides whether that flag is a Main at all.
   const layout = useChatLayout()
   // Developer's **Hide Chat, Projects and Code**: a deleted session steps onto the tree where Code's
-  // list is hidden (ADR 0239).
+  // list is hidden (ADR 0240).
   const screensHidden = useListScreensHidden()
   const botChat = Boolean(chat?.main)
   const main = drawsMain(layout, botChat)
@@ -1201,7 +1201,7 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
   // One reading of the flag, which the lead shares, and of the layout that makes it a Main.
   const layout = useChatLayout()
   // Developer's **Hide Chat, Projects and Code**: a deleted session steps onto the tree where Code's
-  // list is hidden (ADR 0239).
+  // list is hidden (ADR 0240).
   const screensHidden = useListScreensHidden()
   const botChat = Boolean(conversation?.main)
   const main = drawsMain(layout, botChat)

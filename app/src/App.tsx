@@ -230,7 +230,7 @@ function SideChatsRoute() {
   const { profileId } = useParams()
   const layout = useChatLayout()
   // Developer's **Hide Chat, Projects and Code**: this address lands the Chat list under the new UX,
-  // or the tree where that list is hidden (ADR 0239).
+  // or the tree where that list is hidden (ADR 0240).
   const screensHidden = useListScreensHidden()
   if (!profileId) return <Navigate to="/" replace />
   if (!layout) return null
@@ -269,7 +269,7 @@ function BrowserRoute() {
 /** Where an old `/browser` link lands: the bot whose browser it would have opened. */
 function MovedBrowser() {
   const profile = useLiveQuery(() => getActiveProfile(), [])
-  // The fallback is the Chat list, which a device may hide: it lands the tree there (ADR 0239).
+  // The fallback is the Chat list, which a device may hide: it lands the tree there (ADR 0240).
   const screensHidden = useListScreensHidden()
   // The answer is still out on the first read, so nothing is drawn until it lands.
   if (profile === undefined) return null
@@ -315,7 +315,7 @@ export function AppRoutes() {
         <Route path="b/:profileId/sidechats" element={<SideChatsRoute />} />
         <Route path="b/:profileId/routines" element={<BotRoutinesRoute />} />
         {/* The app's one list of every enabled bot's chats and rooms — behind Developer's switch
-            that hides the three list screens (ADR 0239). */}
+            that hides the three list screens (ADR 0240). */}
         <Route
           path="chat"
           element={

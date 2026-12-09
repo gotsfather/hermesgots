@@ -44,7 +44,7 @@ export function useSessionLeave({
 }): { leave: () => Promise<void>; underCode: boolean; dialog: ReactNode } {
   const { up } = useNav()
   // A session opened from Home sits under the tree, not Code: leaving lands where it was opened. With
-  // Code hidden, its own way out is the tree as well (ADR 0239).
+  // Code hidden, its own way out is the tree as well (ADR 0240).
   const fromHome = Boolean((useLocation().state as { home?: boolean } | null)?.home)
   const screensHidden = useListScreensHidden()
   const backTo = landingOf(fromHome ? "/" : CODE, screensHidden)
