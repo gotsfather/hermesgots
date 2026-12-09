@@ -93,17 +93,26 @@ async function drive({ page, seed, until, shot }) {
   assert.ok(listed.includes("Gots"), `the bot's own project stands (${listed.join(", ")})`)
 
   // The rows settle as the list's tail reads land, so the order is waited for rather than caught —
-  // with the room the agent row's own read takes on a cold device.
+  // with the room the agent row's own read takes on a cold device. The ladder puts the pinned chat
+  // first, then the chats by when each was last spoken in.
   await until(
-    async () => ((await page.locator(threads).nth(0).textContent()) ?? "").includes("Newer chat"),
+    async () => {
+      const rows = await page.locator(threads).allTextContents()
+      return (
+        rows.length === 3 &&
+        (rows[0] ?? "").includes("Pinned chat") &&
+        (rows[1] ?? "").includes("Newer chat")
+      )
+    },
     20_000,
-    "the newest chat first",
+    "the pinned chat first, then the newest",
   )
   const chatRows = await page.locator(threads).allTextContents()
-  assert.ok(chatRows[0]?.includes("Newer chat"), `the newest chat is first (${chatRows[0]})`)
-  assert.ok(chatRows[1]?.includes("Older chat"), `and the older one under it (${chatRows[1]})`)
+  assert.ok(chatRows[0]?.includes("Pinned chat"), `the pinned chat leads (${chatRows[0]})`)
+  assert.ok(chatRows[1]?.includes("Newer chat"), `then the newest (${chatRows[1]})`)
+  assert.ok(chatRows[2]?.includes("Older chat"), `and the oldest last (${chatRows[2]})`)
   assert.equal(
-    await page.locator(`${threads}`).nth(0).locator('[data-slot="home-lead"] [data-unread]').count(),
+    await page.locator(`${threads}`).nth(1).locator('[data-slot="home-lead"] [data-unread]').count(),
     1,
     "the unread chat leads with the dot",
   )
@@ -129,11 +138,11 @@ async function drive({ page, seed, until, shot }) {
       5_000,
       label,
     )
-  const idle = markOf(1, "home-idle")
-  const pin = markOf(2, "home-pinned")
+  const idle = markOf(2, "home-idle")
+  const pin = markOf(0, "home-pinned")
   assert.equal(await idle.count(), 1, "a chat at rest leads with the dotted circle")
   assert.equal(await pin.count(), 1, "a pinned chat leads with the pin, in its place")
-  assert.equal(await markOf(2, "home-idle").count(), 0, "and the dotted circle gives way to it")
+  assert.equal(await markOf(0, "home-idle").count(), 0, "and the dotted circle gives way to it")
   await sized(idle, "the dotted circle at the loader's 16px")
   await sized(pin, "and the pin drawn at the same measure")
   assert.equal(
@@ -163,9 +172,18 @@ async function drive({ page, seed, until, shot }) {
   // The folder's arrow unfolds the open sessions it holds; its own row is the way to the project.
   await page.locator('button[aria-label="Expand Gots"]').click()
   await until(async () => (await page.locator(sessions).count()) === 3, 10_000, "the sessions")
-  assert.ok((await page.locator(sessions).first().textContent())?.includes("Fix the walls"), "the session")
+  // The ladder holds the folder too: the session a plan waits on, then the one a green pull request
+  // left, then the one at rest.
+  const sessionRows = await page.locator(sessions).allTextContents()
+  assert.ok(sessionRows[0]?.includes("Waiting on a plan"), `the waiting session leads (${sessionRows[0]})`)
+  assert.ok(sessionRows[1]?.includes("Green pull request"), `then the ready one (${sessionRows[1]})`)
+  assert.ok(sessionRows[2]?.includes("Fix the walls"), `and the one at rest last (${sessionRows[2]})`)
   assert.equal(
-    await page.locator(`${sessions} a`).first().getAttribute("href"),
+    await page
+      .locator(sessions)
+      .filter({ hasText: "Fix the walls" })
+      .locator("a")
+      .getAttribute("href"),
     "/c/home-session",
     "and a press opens it at its chat's address",
   )
@@ -243,5 +261,5 @@ for (const { width, dark } of [
 }
 
 pass(
-  "Home draws Agents and Rooms headings only where they hold something, unfolds an agent into its projects alphabetically and its chats by activity, leads an unread chat with the dot, a pinned one with its pin, a waiting session with the alert and a ready one with its pull request's arrow — every icon at the loader's 16px — keeps each row's short age at the end, says each agent's project and thread counts with the unread count before its fold, opens a project and its open sessions, and reveals a search's match",
+  "Home draws Agents and Rooms headings only where they hold something, unfolds an agent into its projects alphabetically, orders its chats and a folder's sessions pinned first, then what waits, what a green pull request left, what runs and what rests, leads an unread chat with the dot, a pinned one with its pin, a waiting session with the alert and a ready one with its pull request's arrow — every icon at the loader's 16px — keeps each row's short age at the end, says each agent's project and thread counts with the unread count before its fold, opens a project and its open sessions, and reveals a search's match",
 )
