@@ -1114,8 +1114,13 @@ test("the `…` swaps the grid of faces for agents, placed by their Main", async
     await until(async () => Boolean(find('[data-bar-menu-item="agents"]')), "the agents row")
     assert.equal(
       wordsOf(find('[data-bar-menu-item="agents"]')),
-      "Show agents",
-      "the row says what it turns on",
+      "Agents List",
+      "the row names the drawing the press gives, under the one action",
+    )
+    assert.equal(
+      wordsOf(find('[data-bar-menu-item="link"]')),
+      "Link a bot",
+      "and the action stands above it",
     )
     await click(find('[data-bar-menu-item="agents"]'))
     await until(async () => agentRows().length === 2, "an agent a bot")

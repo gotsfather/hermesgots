@@ -98,9 +98,11 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
   // Linking a bot is the list's own `…` now that the Settings menu lists none: the sheet is where a
   // host is given the code it claims, and every bot that links appears over the rows as a door.
   const [linking, setLinking] = useState(false)
+  // The row names the drawing the press gives the reader, not the one it takes away: the grid while the
+  // agents stand, the list while the faces do. It stands under a rule of its own, below the one action.
   const agentItem: BarMenuItem = {
     id: "agents",
-    label: view === "agents" ? "Hide agents" : "Show agents",
+    label: view === "agents" ? "Agents Grid" : "Agents List",
     icon: view === "agents" ? LayoutGridIcon : UsersIcon,
     onSelect: () => setAgentsView(view === "agents" ? "grid" : "agents"),
   }
@@ -133,7 +135,7 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
     <>
       <ChatList
         title="Chat"
-        actions={<BarMenu label="Chat options" above={[agentItem, linkItem]} />}
+        actions={<BarMenu label="Chat options" above={[linkItem]} marks={[agentItem]} />}
         pills={PILLS}
         filter={filter}
         onFilter={(next) =>

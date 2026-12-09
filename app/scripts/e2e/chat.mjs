@@ -805,7 +805,7 @@ await flow("chat", async ({ page, until, shot }) => {
   await page.locator('button[aria-label="Chat options"]').click()
   await until(
     async () =>
-      (await page.locator('[data-bar-menu-item="agents"]').innerText()).includes("Hide agents"),
+      (await page.locator('[data-bar-menu-item="agents"]').innerText()).includes("Agents Grid"),
     20_000,
     "the menu's other word",
   )

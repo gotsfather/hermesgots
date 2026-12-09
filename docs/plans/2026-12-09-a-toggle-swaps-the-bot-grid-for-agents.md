@@ -39,7 +39,7 @@ sequenceDiagram
   participant Menu as BarMenu row
   participant Record as chats-agents record
   participant List as Chat list body
-  Reader->>Menu: press "Show agents"
+  Reader->>Menu: press "Agents List"
   rect rgb(255, 245, 200)
   Menu->>Record: write on (this device only)
   Record-->>List: re-draw
@@ -56,8 +56,9 @@ The grid's two rows cross no layer: a layout change in one component.
    reply last in the order it was handed. No new read: it is the tails the list already holds. Goals: G2.
    After: none. Layers: rule. Check: `pnpm test` — the new cases in `scripts/test-chat-list.mjs` fail on
    the missing export before the rule lands, and pass after.
-2. **The toggle and the section.** The `…` gains its row (`Show agents` / `Hide agents`, remembered on
-   this device, off until pressed); with it on, the Agents section draws in the place the grid stood, each
+2. **The toggle and the section.** The `…` gains its row (`Agents List` / `Agents Grid`, remembered on
+   this device, off until pressed, and standing under a rule below *Link a bot*); with it on, the Agents
+   section draws in the place the grid stood, each
    row a bot's face over its name with its last answer and when, linking where its tile links. Goals: G1,
    G2. After: 1. Layers: device record, UI, screen. Check: `pnpm test` — the new cases in
    `scripts/test-chats.tsx` fail before the row exists, and pass after.

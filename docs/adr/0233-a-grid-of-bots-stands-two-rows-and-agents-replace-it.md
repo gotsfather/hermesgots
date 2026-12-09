@@ -14,8 +14,8 @@ width:
   that answered them.
 
 **The decision: the grid stands two rows a page — four tiles a row on a phone, six from the tablet step,
-and four again from 1024px — and the list's `…` offers *Show agents*, which draws one row a bot placed by
-the newest answer it said, in that grid's place.**
+and four again from 1024px — and the list's `…` offers *Agents List*, which draws one row a bot placed by the
+tail of its Main, in that grid's place.**
 
 **A page is two rows, and a swipe moves one whole page.** The strip's rule that a page never rests with a
 tile cut by the edge (ADR 0205) is kept by making the page a grid of exactly two rows rather than a line
@@ -44,8 +44,10 @@ nothing — a fresh bot, or a device that has not read it yet — draws the app'
 yet*, rather than an empty line, and a bot this device holds no Main for stands last, saying the same. A
 **room** places no bot: its record is the Host's, and no bot has said anything in it.
 
-**The section stands where the grid stood, and the drawing is this device's record.** The `…`'s row is
-one toggle, *Show agents* and *Hide agents*, and the choice is kept in `localStorage`
+**The section stands where the grid stood, and the drawing is this device's record.** The `…`'s
+second row names the drawing a press gives rather than the one it takes away — *Agents List* while the
+grid stands, *Agents Grid* while the agents do — and it stands under a rule, below *Link a bot*, which is
+the menu's one action. The choice is kept in `localStorage`
 (`lib/chats-agents.ts`) rather than in the account's appearance document: it is a drawing of this
 screen, as the routines screen's list-and-agenda is, and a phone and a laptop may want different ones.
 Off is the grid, which is what the list has always drawn, so a device that has never touched the toggle

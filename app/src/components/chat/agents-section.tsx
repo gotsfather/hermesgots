@@ -1,6 +1,6 @@
 /**
  * The Chat list's **Agents** section: one row a bot, placed by the tail of its **Main**, drawn where
- * the grid of bot tiles stands once the reader picks *Show agents* in the list's `…` (ADR 0233).
+ * the grid of bot tiles stands once the reader picks *Agents List* in the list's `…` (ADR 0233).
  *
  * A row is the app's list row — the bot's face, its name, what that Main last said and when — and it
  * leads where its tile led: the bot's **Main** where this device holds one, and the bot's doorway where
