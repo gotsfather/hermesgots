@@ -227,6 +227,35 @@ test("the back control leaves for the projects list and opens nothing", async ()
   })
 })
 
+/** The project opened by its own address, with the tree it lands on while Projects is hidden. */
+const atWithHome = (bot: Profile) => (
+  <MemoryRouter initialEntries={[`/projects/${bot.id}/${PROJECT_ID}`]}>
+    <Path />
+    <Routes>
+      <Route path="/projects/:profileId/:projectId" element={<ProjectPage />} />
+      <Route path="/" element={<p>the tree</p>} />
+    </Routes>
+  </MemoryRouter>
+)
+
+test("the back control lands Home while the three list screens are hidden", async () => {
+  // Developer's **Hide Chat, Projects and Code**: a project's way back names the tree it lands on,
+  // never the list this device does not draw.
+  const bot = await standUp("hidden-back")
+  await seedSettings({ developer: true, activeProfileId: bot.id, hideListScreens: true })
+
+  await mount(atWithHome(bot), async () => {
+    await until(() => Boolean(labelled("button", "Back to Home")), "the back control")
+    assert.equal(
+      missing('button[aria-label="Back to Projects"]'),
+      true,
+      "the hidden list is not named",
+    )
+    await click(labelled("button", "Back to Home"))
+    await until(() => path() === "/", "the tree")
+  })
+})
+
 test("the strip runs Sessions, Library and Pull requests, and a project opens on Sessions", async () => {
   const bot = await standUp("strip")
   // A project with no sessions yet, so the panel the strip opens on says what it has.

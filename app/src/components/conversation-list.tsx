@@ -31,7 +31,7 @@ import { updateCanvas, usePinnedCanvases, type Canvas } from "@/lib/canvases"
 import { chatOwner } from "@/lib/chat-owner"
 import { useChatsUnread } from "@/lib/chat-rows"
 import { useCharmEnabled, usePairedCharm } from "@/lib/charm"
-import { useChatLayout } from "@/lib/chat-layout"
+import { useChatLayout, useListScreensHidden } from "@/lib/chat-layout"
 import { useCodeUnread } from "@/lib/code"
 import { db } from "@/lib/db"
 import { formatRelative } from "@/lib/format"
@@ -502,6 +502,9 @@ export function ConversationList({
   // device is never drawn under the other layout for a frame — no Chat row that is about to go, no
   // Bots that are about to arrive — while the rows no layout gates draw at once.
   const appLayout = useChatLayout()
+  // Developer's **Hide Chat, Projects and Code** (`list-screens.ts`): the three list screens' rows go
+  // together, and `undefined` until the settings row has been read.
+  const screensHidden = useListScreensHidden()
   // The Charm is the charm's own timeline: its row needs a paired charm **and** Developer Settings'
   // Charm switch on, and draws nothing until both have answered. The screen keeps its own refusal
   // for a bot whose host cannot take takes, which is a thing to say and not a row to leave out.
@@ -509,6 +512,9 @@ export function ConversationList({
   const charmEnabled = useCharmEnabled() === true
   const gates: Record<SidebarSwitch, boolean> = {
     meetings: meetings === true,
+    // Drawn only once the settings row has answered that the three are not hidden: a row this switch
+    // can take away waits for its answer, as a row gated to a layout waits for its layout.
+    listScreens: screensHidden === false,
   }
   // Canvas has no switch left anywhere (ADR 0199), so a row naming no switch is always drawn.
   const open = (row: SidebarLayoutRow<Canvas>) => {

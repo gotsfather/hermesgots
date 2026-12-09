@@ -336,6 +336,11 @@ export const FLOWS = {
     about:
       "Developer's network log records this device's own requests to a bot's host, draws them per bot and all together, and empties on Clear",
   },
+  "hidden-screens": {
+    script: "e2e/hidden-screens.mjs",
+    about:
+      "Developer's Hide Chat, Projects and Code, turned on from its own switch: a visit to /chat, /projects or /code lands Home, the sidebar draws no row of the three, and a chat's way back names the tree — at 390 and 1024px, light and dark",
+  },
   "afk-switch-reasons": {
     script: "e2e/afk-switch-reasons.mjs",
     about:

@@ -312,7 +312,14 @@ export async function setUpBot(page) {
     const { db } = await import("/src/lib/db.ts")
     const profile = (await db.profiles.toArray())[0]
     await db.profiles.update(profile.id, { ...patch, name: "Test bot" })
-    await db.settings.put({ id: "settings", activeProfileId: profile.id, onboarded: true })
+    // Developer's **Hide Chat, Projects and Code** is on by default; these flows drive the three
+    // screens, so their device turns it off explicitly.
+    await db.settings.put({
+      id: "settings",
+      activeProfileId: profile.id,
+      onboarded: true,
+      hideListScreens: false,
+    })
     return profile.id
   }, botPatch(botHost))
 }

@@ -11,6 +11,8 @@ import {
 } from "@/components/ui/alert-dialog"
 import { db, deleteConversation, type Conversation } from "@/lib/db"
 import { draftKey, loadDraft, saveDraftToChat } from "@/lib/drafts"
+import { useListScreensHidden } from "@/lib/chat-layout"
+import { landingOf } from "@/lib/list-screens"
 import { quietly } from "@/lib/report"
 import { setBackGuard } from "@/lib/native"
 import { useLocation } from "react-router"
@@ -41,9 +43,11 @@ export function useSessionLeave({
   unsent: (chat: Conversation) => Promise<boolean>
 }): { leave: () => Promise<void>; underCode: boolean; dialog: ReactNode } {
   const { up } = useNav()
-  // A session opened from Home sits under the tree, not Code: leaving lands where it was opened.
+  // A session opened from Home sits under the tree, not Code: leaving lands where it was opened. With
+  // Code hidden, its own way out is the tree as well (ADR 0240).
   const fromHome = Boolean((useLocation().state as { home?: boolean } | null)?.home)
-  const backTo = fromHome ? "/" : CODE
+  const screensHidden = useListScreensHidden()
+  const backTo = landingOf(fromHome ? "/" : CODE, screensHidden)
   const [asking, setAsking] = useState(false)
   const leave = useCallback(async () => {
     if (!session) return
@@ -100,7 +104,7 @@ export function useSessionLeave({
             onClick={async () => {
               if (!session) return
               await deleteConversation(session.id)
-              up(CODE)
+              up(backTo)
             }}
           >
             Delete
@@ -109,7 +113,7 @@ export function useSessionLeave({
             onClick={async () => {
               if (!session) return
               await saveDraftToChat(session.id)
-              up(CODE)
+              up(backTo)
             }}
           >
             Save draft

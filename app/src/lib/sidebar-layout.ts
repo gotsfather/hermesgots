@@ -20,8 +20,12 @@
  */
 export type SidebarLayoutName = "chats" | "v1"
 
-/** The device switches that can take a row away. Canvas has none: it runs always (ADR 0199). */
-export type SidebarSwitch = "meetings"
+/**
+ * The device switches that can take a row away. Canvas has none: it runs always (ADR 0199).
+ * `listScreens` is Developer's **Hide Chat, Projects and Code**, which takes the three list screens'
+ * rows together (`list-screens.ts`); `meetings` is its own feature's switch.
+ */
+export type SidebarSwitch = "meetings" | "listScreens"
 
 /**
  * What a row reports about being drawn: whether it is a Labs feature (`lab`), the device switch that
@@ -74,7 +78,7 @@ export const SIDEBAR_FEATURES = [
     label: "Chat",
     address: "/chat",
     lab: false,
-    switch: null,
+    switch: "listScreens",
     layout: "chats",
     charm: false,
     end: true,
@@ -84,7 +88,7 @@ export const SIDEBAR_FEATURES = [
     label: "Projects",
     address: "/projects",
     lab: false,
-    switch: null,
+    switch: "listScreens",
     layout: null,
     charm: false,
     end: false,
@@ -94,7 +98,7 @@ export const SIDEBAR_FEATURES = [
     label: "Code",
     address: "/code",
     lab: false,
-    switch: null,
+    switch: "listScreens",
     layout: null,
     charm: false,
     end: false,

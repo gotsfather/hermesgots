@@ -93,6 +93,8 @@ async function seed(
   patch: {
     developer?: boolean
     meetings?: boolean
+    /** Developer's **Hide Chat, Projects and Code** switch. */
+    hideListScreens?: boolean
     /** The layout the device draws: Bot Chat v1 unless a case is about the new UX. */
     layout?: "chats" | "v1"
   } = {},
@@ -534,6 +536,122 @@ test("the sidebar draws today's rows, in today's order, with today's labels", as
       )
     },
   )
+})
+
+test("the switch takes Chat, Projects and Code out of the sidebar", async () => {
+  // Developer's **Hide Chat, Projects and Code**: the three list screens' rows go, and every other
+  // row keeps the place it had (the case above draws them all with the switch off).
+  await seed([], { hideListScreens: true, meetings: true, layout: "chats" })
+  // No canvas this device's host answers with: a pin is a host's read, and the case before this one
+  // left that host standing.
+  globalThis.fetch = async () => json({})
+  await mount(
+    <MemoryRouter initialEntries={["/"]}>
+      <ConversationList />
+    </MemoryRouter>,
+    async () => {
+      await until(async () => Boolean(find('a[href="/routines"]')), "the sidebar's rows")
+      assert.deepEqual(
+        mainRows().map((row) => row.getAttribute("href")),
+        ["/", "/routines", "/research", "/meetings", "/canvas"],
+        "the three list screens' rows are gone, and the rest stand where they stood",
+      )
+    },
+  )
+})
+
+test("a settings row that never wrote the switch hides the three screens", async () => {
+  // The default is the smaller app, so the field's absence — not a stored true — is what a device
+  // meets first. The suite seeds an explicit off for the cases about the screens; this one takes it
+  // back out.
+  await seed([], { meetings: true, layout: "chats" })
+  const row = await db.settings.get("settings")
+  if (row) {
+    delete row.hideListScreens
+    await db.settings.put(row)
+  }
+  globalThis.fetch = async () => json({})
+  await mount(
+    <MemoryRouter initialEntries={["/"]}>
+      <ConversationList />
+    </MemoryRouter>,
+    async () => {
+      await until(async () => Boolean(find('a[href="/routines"]')), "the sidebar's rows")
+      assert.deepEqual(
+        mainRows().map((row) => row.getAttribute("href")),
+        ["/", "/routines", "/research", "/meetings", "/canvas"],
+        "no Chat, Projects or Code row on a row that never wrote the switch",
+      )
+    },
+  )
+})
+
+test("the Developer page offers the switch, on until this device turns it off", async () => {
+  await seed([], { developer: true })
+  // The suite seeds an explicit off; this case reads the default a fresh device meets.
+  const stored = await db.settings.get("settings")
+  if (stored) {
+    delete stored.hideListScreens
+    await db.settings.put(stored)
+  }
+  globalThis.fetch = async () => json({})
+  await mount(
+    <MemoryRouter initialEntries={["/settings/developer"]}>
+      <DeveloperSettings />
+    </MemoryRouter>,
+    async () => {
+      await until(async () => Boolean(find('[role="switch"]')), "the Developer page's switches")
+      const row = findAll("[data-settings-group] label").find((label) =>
+        label.textContent?.includes("Hide Chat, Projects and Code"),
+      )
+      const toggle = row?.querySelector('[role="switch"]') ?? null
+      assert.ok(toggle, "the switch is offered")
+      assert.equal(
+        toggle.getAttribute("aria-checked"),
+        "true",
+        "and it is on by default: the row never wrote it",
+      )
+    },
+  )
+})
+
+test("a hidden list screen's address lands Home", async () => {
+  // The three list screens are refused by their own addresses, so a kept link, a redirect or a
+  // notification naming one lands the tree rather than a screen this device hides.
+  await seed([], { hideListScreens: true, layout: "chats" })
+  globalThis.fetch = async () => json({})
+  for (const at of ["/chat", "/projects", "/code"]) {
+    await mount(app(at), async () => {
+      await until(async () => path() === "/", `${at} lands Home`)
+      assert.equal(nav(), "REPLACE:/", `${at} is replaced by Home, so back is no hidden screen`)
+    })
+  }
+})
+
+test("a chat's way back reads Back to Home and lands there while the list screens are hidden", async () => {
+  // The Chat list is a hidden screen, so the control a chat draws names the tree it lands on rather
+  // than a list this device does not draw.
+  await seed([mainRow(), sideRow()], { hideListScreens: true, layout: "chats" })
+  globalThis.fetch = async () => json({})
+  await mount(app(`/c/${SIDE}`), async () => {
+    const back = () => find('button[aria-label="Back to Home"]')
+    await until(async () => Boolean(back()), "the chat's way back")
+    assert.equal(missing('button[aria-label="Back to Chat"]'), true, "the hidden list is not named")
+    await click(back() as Element)
+    await until(async () => path() === "/", "Home")
+    assert.equal(nav(), "REPLACE:/", "and the press lands the tree, not a bounced address")
+  })
+})
+
+test("a bot's side chat list lands Home while the list screens are hidden", async () => {
+  // `/b/<bot>/sidechats` is the old address that lands the app's Chat list under the new UX: hidden,
+  // it lands the tree rather than the screen this device refuses.
+  await seed([mainRow(), sideRow()], { hideListScreens: true, layout: "chats" })
+  globalThis.fetch = async () => json({})
+  await mount(app(`/b/${bot.id}/sidechats`), async () => {
+    await until(async () => path() === "/", "Home")
+    assert.equal(nav(), "REPLACE:/", "one replace, straight to the tree")
+  })
 })
 
 /**
