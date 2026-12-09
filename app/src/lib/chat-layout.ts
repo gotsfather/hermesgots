@@ -15,23 +15,19 @@ import { useLiveQuery } from "dexie-react-hooks"
 
 import { botChatsPath } from "@/lib/bot-tabs"
 import { getSettings, type Settings } from "@/lib/db"
+import { CHATS_PATH, CODE_PATH, PROJECTS_PATH } from "@/lib/list-screens"
 
 export type ChatLayout = "chats" | "v1"
 
 /**
- * The app's one list of every bot's chats and rooms: the address the Chat row opens, the screen a
- * chat's way back lands on under `chats`, and the one place the layout names it.
+ * The three list screens' addresses — Chat's, Projects' and Code's — are named in `list-screens.ts`,
+ * with the rule that hides them, and re-exported here so the layout, the panes and every stored key
+ * keep naming one string. `CHATS_PATH` is the address the Chat row opens and the screen a chat's way
+ * back lands on under `chats`; the other two are where each list keeps its pill (`saveChatFilter`,
+ * ADR 0193), so the string a screen names in a stored key is the same string the pane matches and a
+ * link opens.
  */
-export const CHATS_PATH = "/chat"
-
-/**
- * Code's and Projects' own addresses, named once: each list keeps its pill under its address
- * (`saveChatFilter`, ADR 0193), so the string a screen names in a stored key is the same string the
- * pane matches and a link opens — a screen reading a literal of its own would silently leave every
- * kept pill behind the day the address moved.
- */
-export const CODE_PATH = "/code"
-export const PROJECTS_PATH = "/projects"
+export { CHATS_PATH, CODE_PATH, PROJECTS_PATH }
 
 /**
  * New chat: the address one start screen is opened at, where the bot is picked above the composer,
