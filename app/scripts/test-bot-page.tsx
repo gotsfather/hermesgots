@@ -671,12 +671,16 @@ test("a host that answers without a plugin says No plugin, and nothing is writte
     await until(() => rowText("plugin") === "Plugin versionNo plugin", "the host's answer")
     assert.equal(accent("plugin"), null, "an absence reads muted rather than as a value")
     // The host said it runs no plugin, so the version this device stored is gone: the banner that
-    // read it cannot keep calling a bot out of date on an answer that says otherwise.
+    // read it cannot keep asking for an update on an answer that says otherwise.
     await until(
       async () => (await db.profiles.get("bot-1"))?.pluginVersion === undefined,
       "the stored version to go with the plugin it named",
     )
-    assert.doesNotMatch(wordsOf(page()), /out of date/, "and no banner on this page to say otherwise")
+    assert.doesNotMatch(
+      wordsOf(page()),
+      /Update this bot's plugin/,
+      "and no banner on this page to say otherwise",
+    )
   })
 })
 
