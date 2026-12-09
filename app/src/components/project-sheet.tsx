@@ -111,10 +111,10 @@ function Picks({
         .sort((a, b) => a.project.name.localeCompare(b.project.name)),
     [projects, baseUrl, apiKey],
   )
-  const shown = filterByFuzzy(listed, query, (row) => [
-    row.project.name,
-    row.project.description ?? undefined,
-  ])
+  // The search reads what the row draws, which is the project's name: its description left the row
+  // with the repository line, and a word only the description holds would list a project with nothing
+  // on screen saying why.
+  const shown = filterByFuzzy(listed, query, (row) => [row.project.name])
 
   return (
     <div className="flex min-h-0 flex-col gap-3 px-4 pb-4">

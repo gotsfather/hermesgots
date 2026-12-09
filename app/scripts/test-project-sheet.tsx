@@ -187,6 +187,11 @@ test("the sheet lists Chat and the bot's projects, the search narrows them, and 
     assert.ok(!text.includes("Old work"), "an archived project is not listed at all")
 
     // The search at the sheet's top narrows the projects, keeps Chat, and clearing brings them back.
+    // It reads what the row shows: a project's description is no longer on the row, so a word only the
+    // description holds is not a match.
+    await type(search(), "halls")
+    await until(async () => rows().length >= 1, "the rows the search left")
+    assert.deepEqual(rows(), ["Chat"], "a description is not a thing the picker's search answers")
     await type(search(), "maze")
     await until(async () => rows().length === 2, "the chat row and the search's one project")
     assert.ok(rows()[1].includes("Maze"), "the row the search kept")
