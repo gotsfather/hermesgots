@@ -540,7 +540,7 @@ export const FLOWS = {
   prs: {
     script: "e2e/prs.mjs",
     about:
-      "A shipped pull request lists in its project's Pull requests tab; a host that can't reach GitHub keeps the ones it knows",
+      "A shipped pull request lists in its project's Pull requests tab; a host that can't reach GitHub keeps the ones it knows; and the tab keeps the week's merges, naming GitHub for the older ones",
   },
   outputs: {
     script: "e2e/outputs.mjs",

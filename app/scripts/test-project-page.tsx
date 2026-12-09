@@ -18,6 +18,7 @@ import { createRoot } from "react-dom/client"
 import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router"
 
 import { ProjectPage } from "@/routes/project"
+import { OLDER_MERGES_NOTE } from "@/components/chat/pr-look"
 import { db, type Conversation, type Profile } from "@/lib/db"
 import type { HermesProject } from "@/lib/hermes"
 import { markRead } from "@/lib/read-marks"
@@ -320,7 +321,7 @@ test("the strip keeps no gutter of its own, and every panel carries its own", as
   })
 })
 
-test("opening the Pull requests tab reads a closed session's live pull request, and it leaves Open", async () => {
+test("a project opens reading a closed session's live pull request, and it leaves Open", async () => {
   const bot = await standUp("held")
   // A session that shipped and closed, its merge landing after the close: the copy this device holds
   // still says open, and the list never reads a closed row again.
@@ -365,13 +366,24 @@ test("opening the Pull requests tab reads a closed session's live pull request, 
 
   await mount(at(bot), async () => {
     await until(() => strip().length > 0, "the tab strip")
+    // The project's own open is the read: the Pull requests tab is never pressed to start one, so
+    // the tab is already right the moment the reader reaches it.
+    await until(
+      () => heldReads() === 1,
+      "the closed session's own route, asked as the project opened",
+    )
+    assert.equal(wordsOf(activeTab()), "Sessions", "asked before the tab was ever opened")
     await click(strip()[2])
     await until(() => wordsOf(activeTab()) === "Pull requests", "the Pull requests tab")
     await until(
       () => Boolean(group("Done")?.textContent?.includes("Held open")),
       "the merged row under Done",
     )
-    assert.equal(heldReads(), 1, "the tab asked the session's own route, once, as it opened")
+    assert.equal(
+      heldReads(),
+      1,
+      "one read, made on the project's open, and none the tab's own",
+    )
     assert.ok(
       !(group("Open")?.textContent ?? "").includes("Held open"),
       "and the row is no longer drawn under Open",
@@ -381,6 +393,90 @@ test("opening the Pull requests tab reads a closed session's live pull request, 
       "merged",
       "the device's copy took the host's answer",
     )
+  })
+})
+
+/** A pull request a closed session still holds: merged, `daysAgo` days before now. */
+const mergedPr = (number: number, title: string, daysAgo: number) => ({
+  repo: REPO,
+  number,
+  title,
+  state: "merged" as const,
+  checks: null,
+  url: `https://github.com/${REPO}/pull/${number}`,
+  at: 1,
+  mergedAt: Date.now() - daysAgo * 24 * 60 * 60_000,
+})
+
+/** A session that shipped and closed, holding the pull requests it is given. */
+const closedWith = (
+  bot: Profile,
+  id: string,
+  prs: ReturnType<typeof mergedPr>[],
+): Conversation => ({
+  ...sessionRow({
+    id,
+    profileId: bot.id,
+    projectId: PROJECT_ID,
+    title: id,
+    hermesSessionId: `${id}-hermes`,
+    createdAt: 10,
+    updatedAt: 20,
+  }),
+  resolvedAt: 21,
+  prs,
+})
+
+test("the Pull requests tab draws the week's merges, and says where the rest are", async () => {
+  const bot = await standUp("week")
+  // Nothing reads a closed row, so the copy the device holds is the one the tab draws.
+  await db.conversations.bulkPut([
+    closedWith(bot, "s-week-new", [mergedPr(11, "This week's merge", 2)]),
+    closedWith(bot, "s-week-old", [mergedPr(10, "Last month's merge", 30)]),
+  ])
+
+  await mount(at(bot), async () => {
+    await until(() => strip().length > 0, "the tab strip")
+    await click(strip()[2])
+    await until(() => Boolean(group("Done")), "the Done group")
+
+    assert.ok(
+      (group("Done")?.textContent ?? "").includes("This week's merge"),
+      "the week's merge is drawn",
+    )
+    assert.ok(
+      !text().includes("Last month's merge"),
+      "and the one merged a month ago is not",
+    )
+    assert.ok(
+      panelBody()?.lastElementChild?.textContent?.includes(OLDER_MERGES_NOTE),
+      "the line under the list says where it went",
+    )
+    const note = [...(panelBody()?.querySelectorAll("p") ?? [])].at(-1)
+    assert.ok(carries(note, "text-center"), "and it is centred under the list")
+    assert.ok(
+      carries(note, "text-muted-foreground/80"),
+      "in the quiet tone a footnote wears, under the rows' own",
+    )
+  })
+})
+
+test("a tab whose merges are all older than a week says where they went, not that it has none", async () => {
+  const bot = await standUp("all-old")
+  await db.conversations.bulkPut([
+    closedWith(bot, "s-all-old", [mergedPr(10, "Last month's merge", 30)]),
+  ])
+
+  await mount(at(bot), async () => {
+    await until(() => strip().length > 0, "the tab strip")
+    await click(strip()[2])
+    await until(() => text().includes(OLDER_MERGES_NOTE), "the line saying where merges go")
+
+    assert.ok(
+      !text().includes("No pull requests yet."),
+      "the tab does not claim the project has none",
+    )
+    absent('section[aria-label="Done"]', "and no empty group is drawn")
   })
 })
 

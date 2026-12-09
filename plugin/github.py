@@ -525,6 +525,8 @@ def _pr(repo: str, row: Any, auth: Optional[str], checks: bool = True) -> Option
         "title": row.get("title") if isinstance(row.get("title"), str) else "",
         "url": row.get("html_url") if isinstance(row.get("html_url"), str) else None,
         "state": _state(row),
+        # When GitHub made it, for the readers that keep only the recent merges; null otherwise.
+        "mergedAt": row.get("merged_at") if isinstance(row.get("merged_at"), str) else None,
         # The commit the checks above were read on, so the merge can guard the one the gate judged.
         "sha": sha if isinstance(sha, str) else None,
         "checks": _checks(repo, sha, auth) if checks and isinstance(sha, str) and sha else None,
