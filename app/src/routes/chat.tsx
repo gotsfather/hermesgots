@@ -295,7 +295,7 @@ export function ChatPage(props: ChatPageProps) {
   // The push that named this chat leaves the tray now that its screen is open (ADR 0132).
   useDismissChatPushes(id)
   // Where the reader is: the conversation this screen draws is the one the app last had open, for
-  // Home to open beside its tree at a two-pane width (ADR 0239). Written on the address rather than
+  // Home to open beside its tree at a two-pane width (ADR 0240). Written on the address rather than
   // on the record, so a conversation whose row is still out is remembered too — and stamped again as
   // the reader leaves it, since an hour spent inside one conversation must not read as an hour away
   // from it.

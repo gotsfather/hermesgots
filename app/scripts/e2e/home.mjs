@@ -24,7 +24,7 @@ async function drive({ page, seed, until, shot }) {
     { id: "home-new", title: "Newer chat", createdAt: now - 9_000, updatedAt: now },
     { id: "home-old", title: "Older chat", createdAt: now - 10_000, updatedAt: now - 5_000 },
     // The bot's Main: no row of the tree, and the conversation a two-pane width opens when this
-    // device drew none (ADR 0239).
+    // device drew none (ADR 0240).
     {
       id: "home-main",
       title: "Bot Chat",
@@ -52,7 +52,7 @@ async function drive({ page, seed, until, shot }) {
 
   // A width that holds two panes opens the conversation the bot was last in beside the tree — its
   // Main, on a device that has drawn none — rather than an empty pane; a single pane opens nothing
-  // and stays on Home's own address (ADR 0239).
+  // and stays on Home's own address (ADR 0240).
   const wide = (page.viewportSize()?.width ?? 0) >= 1280
   if (wide) {
     await until(

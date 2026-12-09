@@ -1,5 +1,5 @@
 /**
- * The conversation this device last drew (ADR 0239): the chat, room or project session Home opens
+ * The conversation this device last drew (ADR 0240): the chat, room or project session Home opens
  * beside its tree at a two-pane width, while it was drawn within the hour.
  *
  * Kept in local storage rather than the account: where a reader was standing on one device is that

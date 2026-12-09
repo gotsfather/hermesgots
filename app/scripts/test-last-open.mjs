@@ -1,5 +1,5 @@
 /**
- * The conversation this device last drew (`lib/last-open.ts`, ADR 0239): a conversation read back
+ * The conversation this device last drew (`lib/last-open.ts`, ADR 0240): a conversation read back
  * while it was drawn within the hour and forgotten once the hour is out, a value that is not the
  * shape opening nothing rather than throwing, a second draw taking the first's place, and storage that
  * refuses a write costing the screen nothing. Pure but for the store and the clock it is handed.

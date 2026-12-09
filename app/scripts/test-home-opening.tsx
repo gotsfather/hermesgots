@@ -2,7 +2,7 @@
  * Home's item lane at a two-pane width (`routes/home.tsx`): the conversation this device drew last
  * opens beside the tree, the bot the device was last on opens on its Main once that memory has lapsed,
  * a device that has never opened a conversation opens the first bot the picker lists, a bot this
- * device holds no Main for opens its doorway, and a phone keeps the tree and opens nothing (ADR 0239).
+ * device holds no Main for opens its doorway, and a phone keeps the tree and opens nothing (ADR 0240).
  *
  * The memory is written by the chat screen; this test writes it as that screen would, so what is
  * proved here is the choice Home makes of it and not the write itself (`test-main-navigation.tsx`).

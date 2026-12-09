@@ -9,7 +9,7 @@ record first named, and a bot's list is the only screen that keeps the drawer th
 two back controls stands.
 
 **Amended 2026-12-09**: the clause below headed *No conversation is remembered* is superseded by
-[ADR 0239](0239-home-opens-the-conversation-the-reader-left.md) — Home keeps the conversation this
+[ADR 0240](0240-home-opens-the-conversation-the-reader-left.md) — Home keeps the conversation this
 device drew last, for an hour, and opens it beside its tree at a two-pane width. Everything else in
 this record, the one way back included, stands.
 
