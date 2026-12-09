@@ -79,16 +79,22 @@ def carries_room_marks(value: Any) -> bool:
 
 
 def _with_archive(value: Dict[str, Any], archived: bool) -> Dict[str, Any]:
-    """One record's value with its archive spelled the way the app spells it: set, or the key gone.
+    """One record's value with its archive spelled the way the app spells it: set, or the keys gone.
 
     A chat's archive is one field of the record the app merges (ADR 0159), written and read back by
     the two places below; spelled twice, one of them would drift from the app's own spelling of an
-    unset flag — absent, never false.
+    unset flag — absent, never false. An unarchive drops the legacy ``discardedAt`` with it (ADR
+    0235): that mark reads as archived, so a record keeping it would put the row straight back on
+    every device the next time it pulled, however the device that unarchived had cleared its copy.
     """
     return (
         {**value, "archived": True}
         if archived
-        else {field: item for field, item in value.items() if field != "archived"}
+        else {
+            field: item
+            for field, item in value.items()
+            if field not in ("archived", "discardedAt")
+        }
     )
 
 

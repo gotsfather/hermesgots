@@ -340,6 +340,14 @@ class ClosedRecords(unittest.TestCase):
         self.assertNotIn("archived", written["value"])
         self.assertEqual(written["value"]["title"], "A chat", "the rest of the chat is kept")
 
+    def test_an_unarchive_drops_the_legacy_discard_too(self):
+        # The old mark reads as archived, so a record keeping it would put the row straight back on
+        # every device that pulled it — whatever the device that unarchived had cleared here.
+        self.record(archived=True, discardedAt=7)
+        written = chats.set_archived(self.path, "c1", False, 9)
+        self.assertNotIn("discardedAt", written["value"])
+        self.assertFalse(chats.closed(chats.one(self.path, "c1")))
+
     def test_the_archive_can_be_taken_on_a_resolved_record(self):
         self.record(resolvedAt=5)
         written = chats.set_archived(self.path, "c1", True, 9)
