@@ -113,6 +113,88 @@ test("one read answers the list, and the session it names unread keeps what the 
   assert.equal(profile.id, "bot-1")
 })
 
+test("a stored pull request keeps the date GitHub merged it", async () => {
+  await seedTwo("prs-merged", ["prs-m", "prs-n"])
+  serve({
+    features: ["prs", "prs_batch"],
+    answer: () => ({
+      object: "gots.prs",
+      prs: {
+        "prs-m-hermes": [
+          {
+            repo: "me/app",
+            number: 7,
+            title: "#7",
+            state: "merged",
+            checks: null,
+            url: null,
+            mergedAt: "2026-01-01T00:00:00Z",
+          },
+        ],
+      },
+      unread: [],
+    }),
+  })
+
+  await refreshPrsOf(["prs-m"])
+
+  const stored = (await db.conversations.get("prs-m"))?.prs?.[0]
+  assert.equal(stored?.state, "merged")
+  assert.equal(
+    stored?.mergedAt,
+    Date.parse("2026-01-01T00:00:00Z"),
+    "the host's merge date rode its answer onto the device",
+  )
+})
+
+test("a record stored before the host reported merge dates takes one on its next read", async () => {
+  await seedTwo("prs-upgrade", ["prs-u", "prs-v"])
+  // This device held the merge before the plugin said when GitHub made it: every other field of the
+  // host's answer already matches, so the merge date is the one thing that has moved.
+  await db.conversations.update("prs-u", {
+    prs: [
+      {
+        repo: "me/app",
+        number: 7,
+        title: "#7",
+        state: "merged",
+        checks: null,
+        url: null,
+        at: 1,
+      },
+    ],
+  })
+  serve({
+    features: ["prs", "prs_batch"],
+    answer: () => ({
+      object: "gots.prs",
+      prs: {
+        "prs-u-hermes": [
+          {
+            repo: "me/app",
+            number: 7,
+            title: "#7",
+            state: "merged",
+            checks: null,
+            url: null,
+            mergedAt: "2026-01-01T00:00:00Z",
+          },
+        ],
+      },
+      unread: [],
+    }),
+  })
+
+  await refreshPrsOf(["prs-u"], { force: true })
+
+  const stored = (await db.conversations.get("prs-u"))?.prs?.[0]
+  assert.equal(
+    stored?.mergedAt,
+    Date.parse("2026-01-01T00:00:00Z"),
+    "the read wrote the date onto the record it held without one",
+  )
+})
+
 test("a chat's own read of a row joins the batch already out", async () => {
   await seedTwo("prs-join", ["prs-c", "prs-d"])
   let release = () => {}

@@ -549,7 +549,7 @@ test("the Delegation page's Subagent model row opens the host's models, and a pi
       ["subagent-model", ...DELEGATION.fields.map((field) => field.key)],
       "the model leads, then the host's own keys, with no caption between",
     )
-    assert.equal(accent("subagent-model"), "Default model", "nothing set says Default model")
+    assert.equal(accent("subagent-model"), "Current Model", "nothing set says Current Model")
 
     await openPick("subagent-model")
     assert.ok(modelOption("cheap-model"), "the host's models, in a sheet")

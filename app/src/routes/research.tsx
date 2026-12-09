@@ -848,7 +848,7 @@ function RewritePicker({ mission, onDone }: { mission: Mission; onDone: () => vo
       </div>
       <ModelPicker
         providers={info?.providers ?? []}
-        fallback={{ label: "Default", model: info?.model }}
+        fallback={{ label: "Current Model", model: info?.model, provider: info?.provider }}
         recent={profile?.recentModels}
         choice={mission.writer}
         onChoose={(next) => void choose(next)}

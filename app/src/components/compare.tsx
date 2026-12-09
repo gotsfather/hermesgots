@@ -249,14 +249,14 @@ function JudgePicker({
           onClick={() => setOpen(true)}
         >
           <SparklesIcon data-icon="inline-start" />
-          {choice?.model ?? "Default model"}
+          {choice?.model ?? "Current Model"}
         </Button>
       </div>
       <Popup open={open} onOpenChange={setOpen}>
         <PopupContent initialFocus={false} fixedHeight={PICKER_HEIGHT}>
           <ModelPicker
             providers={info?.providers ?? []}
-            fallback={{ label: "Default", model: info?.model }}
+            fallback={{ label: "Current Model", model: info?.model, provider: info?.provider }}
             recent={profile?.recentModels}
             choice={choice}
             onChoose={(next) => {

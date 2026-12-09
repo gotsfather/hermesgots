@@ -36,6 +36,7 @@ function notifier() {
 
 const wakeTurn = notifier()
 const returnToApp = notifier()
+const leftTheScreen = notifier()
 
 let hiddenAt: number | undefined
 
@@ -43,10 +44,14 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") {
     hiddenAt ??= Date.now()
     returnToApp.reopen()
+    leftTheScreen.announce()
     return
   }
   const away = hiddenAt === undefined ? 0 : Date.now() - hiddenAt
   hiddenAt = undefined
+  // Both edges are re-armed by the other one: an app that came back inside the debounce has left
+  // again by a leave of its own, exactly as `returnToApp` is re-armed by the leave.
+  leftTheScreen.reopen()
   returnToApp.announce()
   if (away >= AWAY_MS) wakeTurn.announce()
 })
@@ -54,11 +59,15 @@ window.addEventListener("online", () => {
   returnToApp.announce()
   wakeTurn.announce()
 })
-if (isNative())
+if (isNative()) {
+  // `resume` is the phone's own word for coming back, and `pause` for leaving: the webview does not
+  // always report its own visibility, so both edges are read from the phone as well as the page.
   void App.addListener("resume", () => {
     returnToApp.announce()
     wakeTurn.announce()
   })
+  void App.addListener("pause", () => leftTheScreen.announce())
+}
 
 /**
  * Calls `listener` when the app comes back after a while away (the screen was off, another app was
@@ -76,4 +85,13 @@ export function onWake(listener: () => void) {
  */
 export function onReturn(listener: () => void) {
   return returnToApp.on(listener)
+}
+
+/**
+ * Calls `listener` when the app leaves the screen: the page hidden, or Android's `pause`. The app is
+ * still running and its screen is still drawn, so this is the moment a standing that only the visit
+ * deserved is put down, rather than the moment the phone comes back to it. Returns the cleanup.
+ */
+export function onHidden(listener: () => void) {
+  return leftTheScreen.on(listener)
 }
