@@ -239,6 +239,23 @@ test(
 )
 
 test(
+  "a session opened from Home on a phone leads back to the tree",
+  atWidth(390, async () => {
+    localStorage.clear()
+    await seed()
+    await db.conversations.update("a-old", { projectId: "p_maze" })
+    await mount(app({ pathname: "/c/a-old", state: { home: true } }), async () => {
+      // The bar's own words, not the record's list: the session is the tree's item, so its way out
+      // names the tree it came from rather than Code, where the same session would otherwise lead.
+      const back = () => find('[data-slot="header-leading"] button[aria-label="Back to Home"]')
+      await until(async () => Boolean(back()), "the way back to the tree")
+      await click(back())
+      await until(async () => path() === "/", "the tree the session came from")
+    })
+  }),
+)
+
+test(
   "a chat started from Home keeps the tree in the lane, not the Chat list",
   laptop(async () => {
     localStorage.clear()
