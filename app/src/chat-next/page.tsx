@@ -58,6 +58,7 @@ import {
   type Unsent,
 } from "@/lib/db"
 import { randomId } from "@/lib/utils"
+import { laneState } from "@/lib/home-open"
 
 import { equal } from "@/lib/equal"
 import { progressRemindersShown } from "@/lib/progress-reminder"
@@ -1920,9 +1921,11 @@ export function ChatNextThread({
   }
 
   // A message the new chat's surface handed over: the thread that opens sends it as its first turn,
-  // so the row drawn is this thread's own (ADR 0111). Taken once, and the address forgets it.
+  // so the row drawn is this thread's own (ADR 0111). Taken once, and the address forgets it — all of
+  // it but the lane the press came from, which is what keeps Home's tree beside the thread (ADR 0236).
   const navigate = useNavigate()
-  const handed = (useLocation().state as { handover?: Handover } | null)?.handover
+  const location = useLocation()
+  const handed = (location.state as { handover?: Handover } | null)?.handover
   const takenBy = useRef<string | undefined>(undefined)
   useEffect(() => {
     if (!handed || takenBy.current === handed.id) return
@@ -1932,7 +1935,7 @@ export function ChatNextThread({
     if (handed.queue && queueTurn)
       void queueMessage(text, attachments).catch(() => sendTurn(text, attachments))
     else void sendTurn(text, attachments)
-    navigate(".", { replace: true, state: { quiet: true } })
+    navigate(".", { replace: true, state: { quiet: true, ...laneState(location.state) } })
   })
 
   function retryUnsent(id: string) {

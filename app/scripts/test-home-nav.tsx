@@ -11,6 +11,7 @@ import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"
 
 import { AppShell } from "@/components/app-shell"
+import { NewStartScreen } from "@/components/new-start-screen"
 import { db } from "@/lib/db"
 import { ChatPage } from "@/routes/chat"
 import { ChatsPage } from "@/routes/chats"
@@ -20,8 +21,11 @@ import {
   atWidth,
   botProfile,
   click,
+  composerField,
   find,
   findAll,
+  findText,
+  json,
   laptop,
   missing,
   mount,
@@ -30,6 +34,7 @@ import {
   Path,
   path,
   seedChats,
+  type,
   until,
   wordsOf,
 } from "./component-kit.tsx"
@@ -75,8 +80,77 @@ async function seed() {
   globalThis.fetch = (async () => new Response("{}")) as typeof fetch
 }
 
+const LANE = '[data-slot="list-lane"]'
+/** The bar the lane wears, which names the list standing in it. */
+const laneTitle = () => wordsOf(find(`${LANE} [data-slot="header-title"]`))
+
+/**
+ * The app at the one start screen, opened with the state Home's own press carries (ADR 0237): the
+ * tree stands in the lane, the start screen is its item.
+ */
+const start = (state: unknown) => (
+  <MemoryRouter initialEntries={[{ pathname: "/new", state }]}>
+    <Path />
+    <Nav />
+    <Routes>
+      <Route element={<AppShell />}>
+        <Route path="/" element={<HomePage />} />
+        <Route path="chat" element={<ChatsPage />} />
+        <Route path="c/:id" element={<ChatPage slot="route" />} />
+        <Route path="new" element={<NewStartScreen slot="route" />} />
+      </Route>
+    </Routes>
+  </MemoryRouter>
+)
+
+/** One project of the bot's host, in the plugin's own wire shape, for the session a start makes. */
+const MAZE = {
+  id: "p_maze",
+  name: "Maze",
+  description: null,
+  created_at: 1_780_000_000,
+  last_active: 1_790_000_000,
+  status: "ready",
+  error: null,
+  archived: false,
+  folders: [
+    {
+      path: "/hermes/projects/app",
+      label: null,
+      is_primary: true,
+      git: true,
+      repo: "mock-user/app",
+      branch: "main",
+    },
+  ],
+}
+
+/** The bot's host answering its projects where the sheet reads them, and nothing else. */
+function serveProjects() {
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/plugins/gots/projects"))
+      return json({ object: "gots.projects", projects: [MAZE] })
+    return json({})
+  }) as typeof fetch
+}
+
+/** The project pill on the start screen: `Chat` until a project turns the screen into a session. */
+const pill = () =>
+  find(
+    '[data-slot="composer-slot"] button[aria-label^="Start with"], [data-slot="composer-slot"] button[aria-label^="Project:"]',
+  )
+
+/** The first send, from the composer's own control. */
+async function startSending(text: string) {
+  await until(async () => Boolean(composerField()), "the composer")
+  await type(composerField(), text)
+  await click(find('button[aria-label="Send"]'))
+  await until(async () => path().startsWith("/c/"), "the started thread's own address")
+}
+
 const threadRows = () => findAll('[data-slot="list-lane"] [data-slot="home-threads"] > li')
-const fold = () => findAll("[data-slot=\"home-agents\"] button[aria-expanded]")[0]
+const fold = () => findAll('[data-slot="home-agents"] button[aria-expanded]')[0]
 
 test(
   "a chat pressed in Home opens beside the tree, and a second replaces the first",
@@ -104,14 +178,16 @@ test(
       await until(async () => path() === "/c/a-old", "the chat's screen")
       assert.equal(nav(), "PUSH:/c/a-old", "the first press is a step off the tree")
       assert.equal(
-        find('[data-slot="list-lane"] [data-slot="home-threads"] a[aria-current="page"]')?.getAttribute(
-          "href",
-        ),
+        find(
+          '[data-slot="list-lane"] [data-slot="home-threads"] a[aria-current="page"]',
+        )?.getAttribute("href"),
         "/c/a-old",
         "the row the lane holds is marked",
       )
       assert.equal(
-        missing('[data-slot="item-lane"] [data-slot="header-leading"] a[aria-label="Back to Chat"]'),
+        missing(
+          '[data-slot="item-lane"] [data-slot="header-leading"] a[aria-label="Back to Chat"]',
+        ),
         true,
         "and the tree beside it draws no way back to a list that is already on screen",
       )
@@ -124,9 +200,9 @@ test(
         "a second press takes the first one's place, so back is still the tree",
       )
       assert.equal(
-        find('[data-slot="list-lane"] [data-slot="home-threads"] a[aria-current="page"]')?.getAttribute(
-          "href",
-        ),
+        find(
+          '[data-slot="list-lane"] [data-slot="home-threads"] a[aria-current="page"]',
+        )?.getAttribute("href"),
         "/c/a-new",
         "the row the lane holds has moved",
       )
@@ -142,12 +218,63 @@ test(
     localStorage.clear()
     await seed()
     await mount(app({ pathname: "/c/a-old", state: { home: true } }), async () => {
-      const back = () =>
-        find('[data-slot="header-leading"] button[aria-label="Back to Home"]')
+      const back = () => find('[data-slot="header-leading"] button[aria-label="Back to Home"]')
       await until(async () => Boolean(back()), "the way back to the tree")
       assert.equal(missing('[data-slot="list-lane"]'), true, "no lane stands at one pane")
       await click(back())
       await until(async () => path() === "/", "the tree the press came from")
+    })
+  }),
+)
+
+test(
+  "a chat started from Home keeps the tree in the lane, not the Chat list",
+  laptop(async () => {
+    localStorage.clear()
+    await seed()
+    await mount(start({ home: true }), async () => {
+      await until(async () => Boolean(composerField()), "the start screen")
+      assert.equal(laneTitle(), "Home", "the tree stands beside the screen it started")
+      await startSending("Where do I start?")
+      await until(async () => laneTitle() !== "", "the lane's own bar again")
+      assert.equal(laneTitle(), "Home", "the tree the press came from is still the lane")
+      assert.ok(
+        find(`${LANE} [data-slot="home-agents"]`),
+        "the tree is drawn in it, not the Chat list",
+      )
+    })
+  }),
+)
+
+test(
+  "a session started from Home keeps the tree in the lane, not the Code list",
+  laptop(async () => {
+    localStorage.clear()
+    await seed()
+    serveProjects()
+    await mount(start({ home: true }), async () => {
+      await until(async () => Boolean(pill()), "the project pill")
+      await click(pill())
+      await until(
+        async () => Boolean(findText('[role="dialog"] button', "Maze")),
+        "the project's row",
+      )
+      await click(findText('[role="dialog"] button', "Maze"))
+      await until(async () => pill()?.getAttribute("aria-label") === "Project: Maze", "the pick")
+      await startSending("Fix the flaky test")
+      const session = () =>
+        db.conversations.toArray().then((rows) => rows.find((row) => row.projectId === "p_maze"))
+      await until(async () => Boolean(await session()), "the session")
+      assert.deepEqual(
+        (await session())?.startRepos,
+        ["/hermes/projects/app"],
+        "started in the project's own folder",
+      )
+      assert.equal(laneTitle(), "Home", "the tree it was started from is still the lane")
+      assert.ok(
+        find(`${LANE} [data-slot="home-agents"]`),
+        "with the tree drawn in it, not Code's list",
+      )
     })
   }),
 )
