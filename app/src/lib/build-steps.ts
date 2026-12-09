@@ -56,14 +56,15 @@ export function visitWords(visit: CanvasBuildStep) {
 
 /**
  * What a build's one row says: what it is doing while it works — the host's own activity line — and
- * once it has ended, the version it published, or that it answered when it published none. A build
- * that failed or was stopped says so rather than claiming a version.
+ * once it has ended, that it published, or that it answered when it published nothing. A build that
+ * failed or was stopped says so rather than claiming a page. The number a build published is the
+ * host's own record and is never named.
  */
 export function rowWords(build: { phase: string; activity?: string; version?: number }) {
   if (atWork(build)) return build.activity ?? phaseWord(build.phase)
   if (build.phase === "failed") return "Failed"
   if (build.phase === "stopped") return "Stopped"
-  return build.version ? `Version ${build.version} published` : "Answered"
+  return build.version ? "Published" : "Answered"
 }
 
 /**
@@ -80,14 +81,11 @@ export function stepsWords(count: number) {
   return count === 1 ? "1 step" : `${count} steps`
 }
 
-/** What a version the lane keeps a line for says: the version it made, and what it was (ADR 0177,
- * 0181). A restore and a Gallery update are the same sentence with one clause swapped. */
-export function versionWords(
-  row:
-    | { version: number; kind: "restore"; restoredFrom: number }
-    | { version: number; kind: "update"; updatedTo: string },
-) {
-  return row.kind === "restore"
-    ? `Version ${row.version} · restored from version ${row.restoredFrom}`
-    : `Version ${row.version} · updated from the Gallery to ${row.updatedTo}`
+/**
+ * What a line the lane keeps for a page it did not build says (ADR 0177, 0181): a restore, or an
+ * update from the Gallery. Neither names a version, since the host's versions are its own record
+ * and the app shows none (ADR 0232).
+ */
+export function versionWords(row: { kind: "restore" | "update" }) {
+  return row.kind === "restore" ? "Restored" : "Updated from the Gallery"
 }

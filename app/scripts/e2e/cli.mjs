@@ -571,7 +571,7 @@ export const FLOWS = {
   canvas: {
     script: "e2e/canvas.mjs",
     about:
-      "A canvas on a phone: made from a prompt, its page building under a non-modal half sheet, a box ticked above that sheet and kept through an edit sent from it and through Undo, a point tagged on the page while the sheet is up, a page that sets location to an outside URL staying put, the face picker opened from the box in the options' Name block as a sheet, lucide's icons eight to a row with an icon and the clear button picked from it, and its two ways measured as just an icon and a thumbnail, and the sheet swiped down to leave the page whole",
+      "A canvas on a phone: made from a prompt and landing on its chat, the first page drawn through that chat's leading control, its head's asks for Chart.js and d3 answered inside the frame, a box ticked on the page and kept by the host, an edit landing as the next page with the lane's card saying Published and opening its run from Details, no version text in the list, the head or the lane, a page that sets location to an outside URL staying put, the face picker opened from the box in the options' Name block as a sheet, lucide's icons eight to a row with an icon and the clear button picked from it, and its two ways measured as just an icon and a thumbnail",
   },
   submission: {
     script: "regression-submission.mjs",

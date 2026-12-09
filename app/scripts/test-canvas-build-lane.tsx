@@ -115,7 +115,6 @@ const canvasAt = (build?: unknown) => ({
   archived: false,
   at: 5,
   created_at: 1,
-  can_undo: true,
   html: PAGE,
   tools: [],
   ...(build ? { builds: true, build } : {}),
@@ -147,40 +146,17 @@ interface Host {
   acted: string[]
   /** What the builds read answers; none for a canvas whose host holds no builds. */
   builds?: unknown[]
-  /** The features the host advertises beyond a lane's own, as `info` lists them. */
-  features?: string[]
-  /** The pages of the versions the host keeps, and the versions a restore was posted for. */
-  kept?: Record<number, string>
-  restored?: number[]
 }
 
 function serve(host: Host) {
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input))
     if (url.pathname.endsWith("/info")) {
-      return json({
-        version: "0.113.0",
-        features: ["canvas", "canvas_builds", "queue", ...(host.features ?? [])],
-      })
+      return json({ version: "0.113.0", features: ["canvas", "canvas_builds", "queue"] })
     }
     if (url.pathname.endsWith("/canvases")) {
       const { html: _page, ...record } = host.canvas
       return json({ object: "gots.canvases", canvases: [record] })
-    }
-    const kept = /\/canvases\/c1\/versions\/(\d+)(\/restore)?$/.exec(url.pathname)
-    if (kept) {
-      const number = Number(kept[1])
-      const page = host.kept?.[number]
-      if (!page) return json({ error: { message: `Version ${number} is no longer kept.` } }, 404)
-      if (kept[2]) {
-        host.restored?.push(number)
-        host.canvas = { ...host.canvas, version: Number(host.canvas.version) + 1, html: page }
-        return json({ object: "gots.canvas", canvas: host.canvas })
-      }
-      return json({
-        object: "gots.canvas.version",
-        version: { version: number, html: page },
-      })
     }
     if (url.pathname.endsWith("/canvases/c1/builds")) {
       return json({ object: "gots.canvas.builds", builds: host.builds ?? [] })
@@ -366,8 +342,8 @@ test(
       )
       assert.equal(
         wordsOf(line.querySelector("[data-build-state]")),
-        "Version 3 published",
-        "the row says the version the build published",
+        "Published",
+        "the row says the build published, and names no version",
       )
       assert.equal(
         wordsOf(line.querySelector("[data-build-flag]")),
@@ -375,8 +351,8 @@ test(
         "and what its checks found",
       )
       assert.ok(
-        line.closest("[data-version-card]")?.querySelector("[data-version-details]"),
-        "on the version's card, with its Details",
+        line.closest("[data-build-card]")?.querySelector("[data-build-card-details]"),
+        "on the build's card, with its Details",
       )
       assert.ok(document.querySelector("[data-canvas-builds]"), "the lane draws its builds")
       assert.ok(
@@ -548,22 +524,18 @@ test(
   }),
 )
 
-/** A kept page, told from the current one by its heading. */
-const OLD_PAGE = PAGE.replace("<h1>Tip</h1>", "<h1>Old tip</h1>")
-
 test(
-  "a version's card previews it read-only and restores it, and a restore is the lane's own line",
+  "a restore and a Gallery update are the lane's own lines, and a published card says Published",
   threePanes(async () => {
+    // Neither line names a version: the host's versions are its own record and the app shows none
+    // (ADR 0232). A restore and an update are the same kind of line with the words swapped.
     const host: Host = {
-      canvas: { ...canvasAt(), builds: true },
+      canvas: { ...canvasAt(), builds: true, version: 4 },
       items: [],
       queued: [],
       read: [],
       posted: [],
       acted: [],
-      features: ["canvas_versions"],
-      kept: { 1: OLD_PAGE },
-      restored: [],
       builds: [
         {
           id: "r1",
@@ -589,7 +561,6 @@ test(
         { ...BUILDS[1], id: "b0", version: 1, at: 1, created_at: 1 },
       ],
     }
-    host.canvas = { ...host.canvas, version: 4 }
     serve(host)
     await seed()
     const bot = (await db.profiles.get("bot-1"))!
@@ -599,74 +570,34 @@ test(
         await noteChange(connectionKey(bot), "canvas")
       })
       await until(() => Boolean(find('[data-canvas-build="b0"]')), "the lane's builds to draw")
-      assert.equal(
-        wordsOf(find("[data-canvas-restore]")!),
-        "Version 4 · restored from version 2",
-        "a restore is said as the version it made and the one it brought back",
-      )
+      assert.equal(wordsOf(find("[data-canvas-restore]")!), "Restored", "a restore says it restored")
       assert.equal(
         wordsOf(find("[data-canvas-update-line]")!),
-        "Version 2 · updated from the Gallery to 1.2.0",
-        "a Gallery update is said as the version it made and the store's it took",
+        "Updated from the Gallery",
+        "and a Gallery update names the store it took the page from, and no version",
       )
-      // The card of a kept version offers its Preview, and the preview's bar is where it is restored.
-      await until(() => Boolean(find("[data-version-preview]")), "the card's Preview to draw")
-      assert.ok(missing("[data-version-restore]"), "the card itself restores nothing")
-      await click(find("[data-version-preview]")!)
-      await until(() => Boolean(find("[data-preview-bar]")), "the preview's bar to draw")
-      assert.ok(wordsOf(find("[data-preview-bar]")!).includes("Previewing version 1"))
+      // A published build is a card: it says Published, carries its check's flag, and its Details
+      // opens that build's run.
+      const card = find('[data-canvas-build="b3"] [data-build-card]')!
+      assert.ok(card, "a published build draws its card")
+      assert.equal(wordsOf(card.querySelector("[data-build-state]")), "Published")
+      assert.equal(wordsOf(card.querySelector("[data-build-flag]")), "Checks passed")
+      assert.ok(missing('button[aria-label="Undo"]'), "and no Undo stands anywhere")
+      const lane = find("[data-canvas-builds]")!
+      assert.doesNotMatch(
+        lane.textContent ?? "",
+        /\bv\d+\b|version/i,
+        "no version number, and no version, is named in the lane",
+      )
+      await click(find('[data-canvas-build="b3"] [data-build-card-details]'))
       await until(
-        () =>
-          (find("[data-canvas-frame]") as HTMLIFrameElement | null)?.srcdoc.includes("Old tip") ??
-          false,
-        "the kept page to be drawn in the frame",
+        () => Boolean(find('[data-popup-form] [data-slot="build-transcript"]')),
+        "the card's Details to open the build's run",
       )
-      assert.ok(missing('button[aria-label="Undo"]'), "a preview offers no Undo")
-      await click(find("[data-preview-restore]")!)
-      await until(() => missing("[data-preview-bar]"), "the bar to go once the version is restored")
-      assert.deepEqual(host.restored, [1], "the restore was posted for the version previewed")
-    })
-  }),
-)
-
-test(
-  "a version the host no longer keeps says so, and the one drawn offers nothing",
-  threePanes(async () => {
-    const host: Host = {
-      canvas: { ...canvasAt(), builds: true, version: 30, kept_from: 11 },
-      items: [],
-      queued: [],
-      read: [],
-      posted: [],
-      acted: [],
-      features: ["canvas_versions"],
-      builds: [
-        { ...BUILDS[1], id: "b30", version: 30, at: 3, created_at: 3 },
-        { ...BUILDS[1], id: "b5", version: 5, at: 1, created_at: 1 },
-      ],
-    }
-    serve(host)
-    await seed()
-    const bot = (await db.profiles.get("bot-1"))!
-    await drawLane(host, async () => {
-      await act(async () => {
-        await refreshCanvas("c1")
-        await noteChange(connectionKey(bot), "canvas")
-      })
-      await until(() => Boolean(find('[data-canvas-build="b5"]')), "the lane's builds to draw")
-      await until(() => Boolean(find("[data-version-gone]")), "the gone line to draw")
-      assert.equal(wordsOf(find('[data-canvas-build="b5"] [data-version-gone]')!), "No longer kept")
-      assert.ok(
-        missing('[data-canvas-build="b5"] [data-version-preview]'),
-        "and no Preview for a version not kept",
-      )
-      assert.ok(
-        find('[data-canvas-build="b30"] [data-version-current]'),
-        "the version drawn now is marked current",
-      )
-      assert.ok(
-        missing('[data-canvas-build="b30"] [data-version-preview]'),
-        "and has nothing to preview",
+      assert.equal(
+        wordsOf(find('[data-popup-form] [data-slot="sheet-description"]')),
+        "make the heading say Split the bill",
+        "described by the build it belongs to",
       )
     })
   }),

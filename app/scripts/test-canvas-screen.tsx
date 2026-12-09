@@ -1,8 +1,9 @@
 /**
  * Canvas on the screen: one page drawn in a frame that can run its own script and reach nothing else,
  * a canvas's chat that is in no list and opens its canvas at its own address (ADR 0113, 0114), and the
- * page redrawn at the version its bot last wrote, with Undo walking back one. The edit screen is the
- * chat alone: it draws no page, so it reads the canvas's record and never its document.
+ * page redrawn at the document its bot last wrote. The app shows no version anywhere — the host keeps
+ * them and the page is always the latest (ADR 0232). The edit screen is the chat alone: it draws no
+ * page, so it reads the canvas's record and never its document.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -44,7 +45,6 @@ import {
   shutSheet,
   text,
   until,
-  withToasts,
   wordsOf,
 } from "./component-kit.tsx"
 
@@ -72,20 +72,11 @@ const CANVAS = {
   tools: [],
 }
 
-/** A version's page, saying which version it is, so a frame's text names what was drawn. */
+/** A page of the canvas's own, saying which one it is, so a frame's text names what was drawn. */
 const versionPage = (text: string) => PAGE.replace("<h1>Tip</h1>", `<h1>${text}</h1>`)
 
-/** The versions a canvas's screen can be drawn at; the third is the page the first test reads. */
-const VERSIONS = new Map<number, string>([
-  [1, versionPage("Tip, first")],
-  [2, versionPage("Tip, second")],
-  [3, PAGE],
-  [4, versionPage("Tip, newest")],
-])
-
-/** The canvas as its host answers it at one version: that version's document, and whether a version
- * sits under it to undo to. A second canvas is its own record, its own session, its own chat and its
- * own page, so a frame's text names which canvas was drawn. */
+/** The canvas as its host answers it: its record and its page. A second canvas is its own record, its
+ * own session, its own chat and its own page, so a frame's text names which canvas was drawn. */
 const canvasAt = (version: number, id = CANVAS.id, data?: CanvasDoc[], at = CANVAS.at) => ({
   ...CANVAS,
   id,
@@ -95,19 +86,12 @@ const canvasAt = (version: number, id = CANVAS.id, data?: CanvasDoc[], at = CANV
   version,
   at,
   // A canvas with no version has nothing to preview: its host answers no document at all.
-  html:
-    version === 0
-      ? ""
-      : id === CANVAS.id
-        ? (VERSIONS.get(version) ?? PAGE)
-        : versionPage(`Canvas ${id}`),
-  can_undo: version > 1,
+  html: version === 0 ? "" : id === CANVAS.id ? PAGE : versionPage(`Canvas ${id}`),
   ...(data ? { data } : {}),
 })
 
 interface Host {
   version: number
-  undos: number
   /** The documents the host keeps, which its one-canvas read answers. */
   docs?: CanvasDoc[]
   /** Every call a page made, in the order they landed. */
@@ -129,20 +113,12 @@ interface Host {
   created?: string
   /** The page the one-canvas read answers with, where a case needs one this file's own is not. */
   page?: string
-  /** What a refused undo says, in the host's own words. */
-  failUndo?: string
   /** Answers nothing at all, the way a host this device can't reach does: no features, no list. */
   failAll?: boolean
   /** Ids the bot holds no canvas by: its own read answers 404, as a canvas deleted since does. */
   absent?: string[]
   /** Every start's request body, in the order they landed, so a start's model can be read. */
   starts?: { prompt?: string; body?: { model?: string; provider?: string } }[]
-  /** The versions the host lists as published builds, so the lane draws a card per version. */
-  builds?: number[]
-  /** Every restore the host was asked for, in the order they landed, by the version it copied. */
-  restored?: number[]
-  /** What a refused restore says, in the host's own words. */
-  failRestore?: string
   /** The marks a write puts on the record, which the next read answers with. */
   marks?: { pinned?: boolean; archived?: boolean; title?: string }
   /** The build the host is running, which the head's line says in place of the name and version. */
@@ -168,51 +144,7 @@ function serveCanvases(host: Host) {
     if (host.failAll) throw new TypeError("Failed to fetch")
     const url = new URL(String(input))
     if (url.pathname.endsWith("/info"))
-      return json({
-        version: "0.113.0",
-        features: [
-          "canvas",
-          ...(host.builds ? ["canvas_builds", "canvas_versions"] : []),
-        ],
-      })
-    if (/\/canvases\/[^/]+\/builds$/.test(url.pathname)) {
-      return json({
-        object: "gots.canvases.builds",
-        builds: (host.builds ?? []).map((version) => ({
-          id: `b${version}`,
-          phase: "published",
-          session: `s-build-${version}`,
-          requests: [],
-          summary: "",
-          version,
-          at: version,
-          created_at: version,
-        })),
-      })
-    }
-    const kept = /\/canvases\/([^/]+)\/versions\/(\d+)$/.exec(url.pathname)
-    if (kept && init?.method !== "POST") {
-      const version = Number(kept[2])
-      return json({
-        object: "gots.canvas.version",
-        version: { version, html: canvasAt(version, kept[1]).html },
-      })
-    }
-    const restore = /\/canvases\/([^/]+)\/versions\/(\d+)\/restore$/.exec(url.pathname)
-    if (restore) {
-      assert.equal(init?.method, "POST", "a restore is asked for with a POST")
-      if (host.failRestore) return json({ error: { message: host.failRestore } }, 409)
-      const version = Number(restore[2])
-      host.restored = [...(host.restored ?? []), version]
-      host.version += 1
-      return json({
-        object: "gots.canvas",
-        canvas: {
-          ...canvasAt(host.version, restore[1], host.docs),
-          html: canvasAt(version, restore[1]).html,
-        },
-      })
-    }
+      return json({ version: "0.113.0", features: ["canvas"] })
     const call = /\/canvases\/([^/]+)\/call$/.exec(url.pathname)
     if (call) {
       assert.equal(init?.method, "POST", "a page's call is asked for with a POST")
@@ -242,20 +174,11 @@ function serveCanvases(host: Host) {
       }
       return json({ error: { message: `This host cannot call ${body.shape}.` } }, 501)
     }
-    const undo = /\/canvases\/([^/]+)\/undo$/.exec(url.pathname)
-    if (undo) {
-      assert.equal(init?.method, "POST", "an undo is asked for with a POST")
-      if (host.failUndo) return json({ error: { message: host.failUndo } }, 409)
-      host.undos += 1
-      host.version -= 1
-      return json({ object: "gots.canvas", canvas: canvasAt(host.version, undo[1], host.docs) })
-    }
     const one = /\/canvases\/([^/]+)$/.exec(url.pathname)
     if (one) {
       const answer = (docs: CanvasDoc[] | undefined, name = one[1]) => {
         const canvas = {
           ...canvasAt(host.version, name, docs),
-          ...(host.builds ? { builds: true } : {}),
           ...(host.marks ?? {}),
           ...(host.build ? { build: host.build } : {}),
         }
@@ -336,7 +259,6 @@ function serveCanvases(host: Host) {
         canvases: (host.listed ?? ["c1", "c2"]).map((id) =>
           recordOf({
             ...canvasAt(host.version, id, undefined, host.at),
-            ...(host.builds ? { builds: true } : {}),
             ...(host.marks ?? {}),
           }),
         ),
@@ -424,7 +346,7 @@ test(
     // Nothing of the record has landed yet: the screen draws the preview's own loading line and the
     // way back to the list, rather than a bare header over nothing (ADR 0130). It is the file's
     // first test because that is the only moment the store has read nothing at all.
-    const host: Host = { version: 3, undos: 0 }
+    const host: Host = { version: 3 }
     serveCanvases(host)
     await seedCanvasChat(CANVAS.id)
     let release: () => void = () => {}
@@ -467,7 +389,7 @@ test(
       // The held sweep is let go whichever way the assertions went: a read joined to it would
       // otherwise never land, and the test would hang rather than fail.
       await act(async () => release())
-      serveCanvases({ version: 3, undos: 0 })
+      serveCanvases({ version: 3 })
       await refreshCanvas(CANVAS.id)
     }
   }),
@@ -478,7 +400,7 @@ test(
   // A phone's screen: from 1024px the canvas draws its chat beside the frame, which neither of these
   // two tests is about — they read the frame and the redirect, so they keep the surface a phone gets.
   atWidth(390, async () => {
-    serveCanvases({ version: 3, undos: 0 })
+    serveCanvases({ version: 3 })
     await seedCanvasChat("c1")
     await mount(
       <MemoryRouter initialEntries={["/canvas/c1"]}>
@@ -514,7 +436,7 @@ test(
 test(
   "the canvas's top bar is Project's top bar",
   atWidth(390, async () => {
-    serveCanvases({ version: 3, undos: 0 })
+    serveCanvases({ version: 3 })
     await seedCanvasChat("c1")
     await mount(
       <MemoryRouter initialEntries={["/canvas/c1"]}>
@@ -608,7 +530,7 @@ const saysTitleAlone = (control: Element | null, title: string) => {
 test(
   "a tap on the canvas's header opens its options, and both heads trail the marks",
   atWidth(390, async () => {
-    serveCanvases({ version: 3, undos: 0 })
+    serveCanvases({ version: 3 })
     await seedCanvasChat(CANVAS.id)
     /** The header's one control, shaped, named and then pressed where `part` names. */
     const press = async (where: string, part: "the title" | "the subtitle" | "the block") => {
@@ -683,7 +605,7 @@ test(
     await drawCanvas([`/canvas/${CANVAS.id}/edit`], async () => {
       await until(() => Boolean(find("[data-canvas-options-open]")), "the record to land")
     })
-    serveCanvases({ version: 3, undos: 0, failAll: true })
+    serveCanvases({ version: 3, failAll: true })
     await drawCanvas([`/canvas/${CANVAS.id}/edit`], async () => {
       await until(
         () => Boolean(find("[data-away]")),
@@ -708,20 +630,20 @@ test(
       await shutSheet(() => find("[data-canvas-options]"))
     })
     // Leave the host answering for the rest of the file.
-    serveCanvases({ version: 3, undos: 0 })
+    serveCanvases({ version: 3 })
     await refreshCanvas(CANVAS.id)
   }),
 )
 
 test(
-  "the head says one state at a time: a waiting plan, a build, then the name and version",
+  "the head says one state at a time: a waiting plan, a build, then the bot",
   atWidth(390, async () => {
     // A build is what the reader is waiting for, so it takes the line: a plan waiting on their OK
     // says so in the warning ink, a build that is working says so with a spinner, and neither leaves
-    // the bot's name or the version beside it. The host being away still outranks both (ADR 0130).
+    // the bot's name beside it. The host being away still outranks both (ADR 0130). No version is
+    // named anywhere (ADR 0232).
     const host: Host = {
       version: 3,
-      undos: 0,
       build: { session: "s-build", wait: true, plan: "# Plan" },
     }
     serveCanvases(host)
@@ -732,7 +654,7 @@ test(
       await drawCanvas([`/canvas/${CANVAS.id}`], async () => {
         await until(() => said().includes("Waiting for your OK"), "the waiting line")
         assert.doesNotMatch(said(), /A bot/, "and the bot's name is not beside it")
-        assert.doesNotMatch(said(), /v3/, "nor the version")
+        assert.doesNotMatch(said(), /\bv\d+\b/, "nor a version number")
         const waiting = find("[data-canvas-waiting]")
         assert.ok(waiting, "the words are drawn")
         assert.match(waiting!.className, /\btext-warning-ink\b/, "in the warning ink")
@@ -749,12 +671,12 @@ test(
         await until(() => said() === "Building…", "the build's line")
         assert.ok(find('[data-slot="header-line"] [data-slot="spinner"]'), "with its spinner")
       })
-      // Nothing building: the name and the version are the line again.
+      // Nothing building: the bot's name is the line again, and no version rides it.
       host.build = undefined
       await refreshCanvas(CANVAS.id)
       await drawCanvas([`/canvas/${CANVAS.id}`], async () => {
-        await until(() => said().includes("A bot"), "the name and version again")
-        assert.match(said(), /A bot.*v3/, "the line the screen keeps for now")
+        await until(() => said().includes("A bot"), "the bot's name again")
+        assert.doesNotMatch(said(), /\bv\d+\b|version/i, "and no version beside it")
       })
     } finally {
       host.build = undefined
@@ -772,7 +694,7 @@ test(
     // since this case deletes the one it manages.
     const id = "cv3"
     const title = "Canvas cv3"
-    const host: Host = { version: 3, undos: 0, listed: [id], changes: [] }
+    const host: Host = { version: 3, listed: [id], changes: [] }
     serveCanvases(host)
     await seedCanvasChat(id)
     /** The menu's children in the order they are drawn, a rule between groups drawn as its own mark. */
@@ -852,7 +774,7 @@ test(
 test(
   "a canvas's chat is in no list and its address opens the canvas",
   atWidth(390, async () => {
-    serveCanvases({ version: 3, undos: 0 })
+    serveCanvases({ version: 3 })
     await seedCanvasChat("c1")
     // The rule every list asks: a chat carrying a canvas is no chat.
     assert.equal(listsAsChat({ canvasId: "c1" }), false)
@@ -877,96 +799,12 @@ test(
   }),
 )
 
-test(
-  "a canvas event redraws the new version, and a version card's Preview restores the one before",
-  atWidth(390, async () => {
-    // The host's answer moves: a version the bot writes, which the plugin notes on the canvas's own
-    // session. The head carries no Undo any more (G9); the way back is the lane's version card —
-    // Preview the kept one, then Restore, which copies it forward as the new version (ADR 0177). A
-    // canvas of its own, so the version this case moves leaves the file's c1 where it was.
-    const id = "cv1"
-    const host: Host = { version: 3, undos: 0, builds: [1, 2, 3], listed: [id] }
-    serveCanvases(host)
-    await seedCanvasChat(id)
-    // A server of its own: what a connection's plugin answered is remembered for the page, and the
-    // cases before this one were answered by a host that advertises no `canvas_versions`.
-    await db.profiles.put(botProfile("canvas-versions"))
-    const bot = (await db.profiles.get("bot-1"))!
-    const drawn = () => find("iframe[data-canvas-frame]")?.getAttribute("srcdoc") ?? ""
-    const line = () => wordsOf(find('[data-slot="header-line"]'))
-    await drawCanvas([`/canvas/${id}/edit`], async () => {
-      await until(() => Boolean(find('[data-version-card="1"]')), "the lane's version cards")
-      assert.ok(missing('button[aria-label="Undo"]'), "the head offers no Undo")
-      host.version = 4
-      host.builds = [1, 2, 3, 4]
-      await act(async () => noteChange(connectionKey(bot), "canvas"))
-      await until(() => /v4/.test(line()), "the new version in the line")
-      // Version 3 is the one the reader saw before the bot wrote 4, and its card still keeps it.
-      await click(find('[data-version-card="3"] [data-version-preview]'))
-      await until(() => nav() === `REPLACE:/canvas/${id}`, "the page the card previews")
-      await until(() => Boolean(find("[data-preview-bar]")), "the preview's bar")
-      assert.match(wordsOf(find("[data-preview-bar]")!), /Previewing version 3/)
-      await until(
-        () => drawn().includes("<h1>Canvas cv1</h1>"),
-        "the kept page in the frame",
-      )
-      await click(find("[data-preview-restore]")!)
-      await until(() => (host.restored ?? []).length === 1, "the host to be asked to restore it")
-      assert.deepEqual(host.restored, [3], "the version the reader previewed")
-      await until(() => /v5/.test(line()), "the restored version in the line")
-      await until(() => missing("[data-preview-bar]"), "and the preview's bar to go")
-      assert.match(drawn(), /<h1>Canvas cv1<\/h1>/, "the page drawn now is the one restored")
-    })
-  }),
-)
-
-test(
-  "a restore the host refuses says so over the page, and no toast",
-  atWidth(390, async () => {
-    // A restore is the one way back, so its refusal is drawn where the version was asked for rather
-    // than said in passing — the page's own notice, in the host's words.
-    const id = "cv2"
-    const host: Host = {
-      version: 3,
-      undos: 0,
-      builds: [1, 2, 3],
-      listed: [id],
-      failRestore: "That version is no longer kept.",
-    }
-    serveCanvases(host)
-    await seedCanvasChat(id)
-    await db.profiles.put(botProfile("canvas-version-refusal"))
-    await withToasts(async (said) => {
-      await drawCanvas([`/canvas/${id}/edit`], async () => {
-        await until(() => Boolean(find('[data-version-card="1"]')), "the lane's version cards")
-        await click(find('[data-version-card="1"] [data-version-preview]'))
-        await until(() => Boolean(find("[data-preview-bar]")), "the preview's bar")
-        await click(find("[data-preview-restore]")!)
-        await until(() => Boolean(find('[role="alert"]')), "the host's refusal")
-        assert.equal(
-          find('[role="alert"]')?.textContent,
-          "That version is no longer kept.",
-          "the host's sentence, over the page it refused",
-        )
-        assert.deepEqual(
-          said.filter((one) => one.includes("no longer kept")),
-          [],
-          "the refusal is not said in passing as well",
-        )
-        await click(labelled("button", "Dismiss"))
-        assert.ok(missing('[role="alert"]'), "Dismiss takes it away")
-        assert.ok(find("[data-preview-bar]"), "and the preview stays where it was")
-      })
-    })
-  }),
-)
-
 test("a phone's canvas opens on the page, and its chat is an address the options open", async () => {
   // The phone holds one screen at a time: the page, with the chat one row down in its options, or the
   // chat at its own address with the page leading back. A wide screen has room for both, so the edit
   // address folds into the canvas's own and no row offers it (ADR 0130).
   const phone = async () => {
-    serveCanvases({ version: 3, undos: 0 })
+    serveCanvases({ version: 3 })
     await seedCanvasChat(CANVAS.id)
     const drawn = () => find("iframe[data-canvas-frame]")?.getAttribute("srcdoc") ?? ""
     await drawCanvas([`/canvas/${CANVAS.id}`], async () => {
@@ -1025,7 +863,7 @@ test("a phone's canvas opens on the page, and its chat is an address the options
     })
   }
   const wide = async () => {
-    serveCanvases({ version: 3, undos: 0 })
+    serveCanvases({ version: 3 })
     await seedCanvasChat(CANVAS.id)
     await drawCanvas([`/canvas/${CANVAS.id}/edit`], async () => {
       await until(
@@ -1047,7 +885,7 @@ test(
     // The structure a DOM without layout can see; the pixels are `pnpm e2e canvas`'s wide pass. One
     // head, above both: neither column carries a bar of its own, because the page and the chat are
     // one item pane, and a reader looking for "this canvas" looks at one row (ADR 0130).
-    serveCanvases({ version: 3, undos: 0 })
+    serveCanvases({ version: 3 })
     await seedCanvasChat(CANVAS.id)
     await drawCanvas([`/canvas/${CANVAS.id}`], async () => {
       await until(() => Boolean(find("iframe[data-canvas-frame]")), "the page to draw")
@@ -1087,7 +925,7 @@ test(
     // A canvas the list made opens on its chat with the list behind it, and the page was never
     // pushed: there is nothing to step back to, so the head's control replaces this entry with the
     // page rather than stepping, and back from that page is the list (ADR 0130, amended).
-    serveCanvases({ version: 2, undos: 0 })
+    serveCanvases({ version: 2 })
     await seedCanvasChat(CANVAS.id)
     await drawCanvas(["/canvas", `/canvas/${CANVAS.id}/edit`], async () => {
       await until(() => Boolean(composerField()), "the edit screen to draw")
@@ -1109,7 +947,7 @@ test(
   atWidth(390, async () => {
     // There is no chat to flip to: the canvas the address names is one no bot has (ADR 0130), so the
     // header says so and offers nothing that would open a screen of it.
-    serveCanvases({ version: 3, undos: 0 })
+    serveCanvases({ version: 3 })
     await seedCanvasChat(CANVAS.id)
     await drawCanvas(["/canvas/c8"], async () => {
       await until(() => /This canvas is gone/.test(text()), "the gone sentence")
@@ -1123,7 +961,7 @@ test(
   atWidth(390, async () => {
     const GONE_ID = "c3"
     // The bot holds no canvas by that id — its own read answers 404 — and its list names none.
-    const host: Host = { version: 3, undos: 0, listed: [], absent: [GONE_ID] }
+    const host: Host = { version: 3, listed: [], absent: [GONE_ID] }
     serveCanvases(host)
     await seedCanvasChat(GONE_ID)
     // No record anywhere: the address is called gone, and there is nothing to manage.
@@ -1152,7 +990,7 @@ test(
     // own sentence for a canvas whose record isn't here and whose bot can't be asked for it, which is
     // the one true thing it knows (ADR 0130). The edit screen reads the record, so a bot that is away
     // is a list that didn't answer — and a canvas this device never read has no chat to draw either.
-    serveCanvases({ version: 0, undos: 0, failList: true, listed: ["c1", "c6"] })
+    serveCanvases({ version: 0, failList: true, listed: ["c1", "c6"] })
     await seedCanvasChat("c1", "c6")
     await drawCanvas(["/canvas/c6/edit"], async () => {
       await until(
@@ -1162,7 +1000,7 @@ test(
       assert.doesNotMatch(text(), BUILDING_LINE, "and not the building one")
     })
     // Leave the store with a host that answers again, for the rest of the file.
-    serveCanvases({ version: 3, undos: 0 })
+    serveCanvases({ version: 3 })
     await refreshCanvas("c1")
   }),
 )
@@ -1173,12 +1011,12 @@ test(
     // The away sentence above the chat belongs to a canvas with no version: one that has a page says
     // it in the header, where the same words are, and the body stays the chat alone. The gate is
     // `loaded && !versioned && awayNow`, so the version is what keeps the body quiet (ADR 0130).
-    const host: Host = { version: 3, undos: 0, listed: [CANVAS.id] }
+    const host: Host = { version: 3, listed: [CANVAS.id] }
     serveCanvases(host)
     await seedCanvasChat(CANVAS.id)
     await refreshCanvases()
     // The host stops answering at all, with the record already known from the read above.
-    serveCanvases({ version: 3, undos: 0, failAll: true, listed: [CANVAS.id] })
+    serveCanvases({ version: 3, failAll: true, listed: [CANVAS.id] })
     try {
       await drawCanvas([`/canvas/${CANVAS.id}/edit`], async () => {
         await until(
@@ -1193,7 +1031,7 @@ test(
         assert.ok(composerField(), "which is the chat alone")
       })
     } finally {
-      serveCanvases({ version: 3, undos: 0 })
+      serveCanvases({ version: 3 })
       await refreshCanvas(CANVAS.id)
     }
   }),
@@ -1206,7 +1044,7 @@ test("a canvas with no version opens on Edit and leads to its page once one land
   // the frame is drawn from, with nothing reloaded (ADR 0130, amended).
   const BUILT = "c41"
   const phone = async () => {
-    const host: Host = { version: 0, undos: 0, listed: [BUILT] }
+    const host: Host = { version: 0, listed: [BUILT] }
     serveCanvases(host)
     await seedCanvasChat(BUILT)
     const bot = (await db.profiles.get("bot-1"))!
@@ -1245,7 +1083,7 @@ test("a canvas with no version opens on Edit and leads to its page once one land
     // A display with three panes has the chat beside the page, so nothing is replaced and there is
     // nothing to lead with: the page that isn't there yet is the pane's own empty state — the Canvas
     // entry's icon over its line — and the chat beside it says nothing about the build.
-    serveCanvases({ version: 0, undos: 0, listed: [BUILT] })
+    serveCanvases({ version: 0, listed: [BUILT] })
     await seedCanvasChat(BUILT)
     await drawCanvas([`/canvas/${BUILT}`], async () => {
       await until(() => Boolean(composerField()), "the lane's chat")
@@ -1280,7 +1118,7 @@ test("a canvas with no version opens on Edit and leads to its page once one land
     // A bot that isn't answering says its own line in that same block, so the pane keeps one shape
     // whether the build is still out or the host stopped answering. A host that answers nothing at
     // all is what leaves the canvas's own read unanswered: the preview reads the page, not the list.
-    serveCanvases({ version: 0, undos: 0, failAll: true, listed: [BUILT] })
+    serveCanvases({ version: 0, failAll: true, listed: [BUILT] })
     await refreshCanvas(BUILT).catch(() => undefined)
     await drawCanvas([`/canvas/${BUILT}`], async () => {
       await until(
@@ -1295,7 +1133,7 @@ test("a canvas with no version opens on Edit and leads to its page once one land
     // so while its document is still out the pane says it is reading, and once the page lands the pane
     // draws it and no empty state at all (ADR 0130, amended 2026-11-16).
     const VERSIONED = "c42"
-    const host: Host = { version: 3, undos: 0, listed: [VERSIONED] }
+    const host: Host = { version: 3, listed: [VERSIONED] }
     serveCanvases(host)
     await seedCanvasChat(VERSIONED)
     await refreshCanvases()
@@ -1322,14 +1160,14 @@ test("a canvas with no version opens on Edit and leads to its page once one land
   } finally {
     // The canvas store outlives a test, and the rest of this file opens c1 on a versioned page:
     // leave the version the host really holds behind.
-    serveCanvases({ version: 3, undos: 0 })
+    serveCanvases({ version: 3 })
     await refreshCanvas(CANVAS.id)
   }
 })
 test(
   "a page that leaves twice is told so, not drawn again for ever",
   atWidth(390, async () => {
-    serveCanvases({ version: 3, undos: 0 })
+    serveCanvases({ version: 3 })
     await seedCanvasChat("c1")
     const load = async () => {
       const frame = find("iframe[data-canvas-frame]") as HTMLIFrameElement | null
@@ -1372,7 +1210,7 @@ test(
   atWidth(390, async () => {
     // One screen draws every canvas's address — it is not keyed on the id — so where the first page
     // was scrolled to must not be where the second one is built.
-    serveCanvases({ version: 3, undos: 0 })
+    serveCanvases({ version: 3 })
     await seedCanvasChat("c1", "c2")
     const frame = () => find("iframe[data-canvas-frame]") as HTMLIFrameElement | null
     const drawn = () => frame()?.getAttribute("srcdoc") ?? ""
@@ -1416,7 +1254,6 @@ test(
     // reaches no route at all.
     const host: Host = {
       version: 3,
-      undos: 0,
       docs: [
         { collection: "items", id: "one", doc: { n: 1 }, at: 3 },
         { collection: "notes", id: "a", doc: "hi", at: 4 },
@@ -1503,7 +1340,7 @@ test(
   atWidth(390, async () => {
     // A canvas's page has no way out of its frame but the app: the one call it makes without being
     // asked is a link the reader tapped, and the app opens it in a tab of its own.
-    serveCanvases({ version: 3, undos: 0 })
+    serveCanvases({ version: 3 })
     await seedCanvasChat("c1")
     // jsdom has no tabs, so the tab a screen asks for is what this test reads.
     const opened: { url: string; target?: string; features?: string }[] = []
@@ -1568,7 +1405,6 @@ test(
     // it is older than the one the write left and must not reinstate it.
     const host: Host = {
       version: 3,
-      undos: 0,
       docs: [{ collection: "items", id: "one", doc: { n: 1 }, at: 3 }],
     }
     serveCanvases(host)
@@ -1634,7 +1470,7 @@ test(
 test(
   "the list beside a canvas is what leads it, and a phone's page leads back to the list",
   async () => {
-    serveCanvases({ version: 3, undos: 0 })
+    serveCanvases({ version: 3 })
     await seedCanvasChat("c1")
     /** The page at its own address, with nothing else on screen. */
     const page = () => (
@@ -1702,7 +1538,7 @@ test(
 test(
   "a canvas the list opened is led back to the list, and the back press steps there",
   atWidth(390, async () => {
-    serveCanvases({ version: 3, undos: 0 })
+    serveCanvases({ version: 3 })
     await seedCanvasChat("c1")
     const history = atDepth(1)
     try {
@@ -1759,7 +1595,7 @@ test(
   atWidth(390, async () => {
     // A canvas with no version opens on the edit screen on a phone, and that is the only screen it
     // has: without the chat head's menu a reader could never archive it or delete it (ADR 0130).
-    serveCanvases({ version: 0, undos: 0, listed: ["c1", "c9"] })
+    serveCanvases({ version: 0, listed: ["c1", "c9"] })
     await seedCanvasChat(CANVAS.id, "c9")
     const history = atDepth(0)
     try {
@@ -1781,7 +1617,7 @@ test(
       history.restore()
     }
     // The rest of the file draws a versioned canvas again, from a host that answers one.
-    serveCanvases({ version: 3, undos: 0 })
+    serveCanvases({ version: 3 })
   }),
 )
 
@@ -1790,7 +1626,7 @@ test(
   atWidth(390, async () => {
     // The canvas the reader is on is the one that just went, so the screen behind it is no screen:
     // deleting draws the list in this entry's place (ADR 0130).
-    serveCanvases({ version: 2, undos: 0, listed: ["c1", "c7"] })
+    serveCanvases({ version: 2, listed: ["c1", "c7"] })
     await seedCanvasChat("c1", "c7")
     const history = atDepth(1)
     try {
@@ -1812,20 +1648,20 @@ test(
   atWidth(390, async () => {
     // The edit screen is the only screen a phone can draw of these two states, so it says them in
     // the preview's own words rather than drawing an empty chat (ADR 0130).
-    serveCanvases({ version: 3, undos: 0 })
+    serveCanvases({ version: 3 })
     await seedCanvasChat(CANVAS.id)
     await drawCanvas(["/canvas/c9/edit"], async () => {
       await until(() => /This canvas is gone/.test(text()), "the gone sentence")
     })
     // A host that doesn't answer: the preview's header says so, and the edit screen's is that row.
     // A record-only screen never asks for the page, so the away bot is a list that didn't answer.
-    serveCanvases({ version: 3, undos: 0, failList: true })
+    serveCanvases({ version: 3, failList: true })
     await drawCanvas(["/canvas/c2/edit"], async () => {
       await until(() => Boolean(find("[data-away]")), "the header to say its bot is away")
       assert.equal(find("[data-away]")!.textContent, awayLine(true, true))
     })
     // Leave the host answering for the rest of the file, which opens c2 on its own page.
-    serveCanvases({ version: 3, undos: 0 })
+    serveCanvases({ version: 3 })
     await refreshCanvas("c2")
   }),
 )
@@ -1836,7 +1672,7 @@ test(
     // An address a browser took, or a phone sent here by the canvas's own: nothing stands behind the
     // chat, so the page is drawn in this entry's place rather than stepped to, and back from it is
     // the list (ADR 0130, amended).
-    serveCanvases({ version: 3, undos: 0 })
+    serveCanvases({ version: 3 })
     await seedCanvasChat(CANVAS.id)
     const history = atDepth(0)
     try {
@@ -1860,7 +1696,7 @@ test(
   atWidth(390, async () => {
     // A canvas the bot is still building has no corner control, so its head is the only way back —
     // and it leads to the list the reader came from (ADR 0130).
-    serveCanvases({ version: 0, undos: 0, listed: ["c12"] })
+    serveCanvases({ version: 0, listed: ["c12"] })
     await seedCanvasChat("c12")
     const history = atDepth(1)
     try {
@@ -1878,49 +1714,20 @@ test(
     } finally {
       history.restore()
     }
-    serveCanvases({ version: 3, undos: 0 })
+    serveCanvases({ version: 3 })
   }),
 )
-
-/** A version's line in the header, which is the one thing a screen drawing no page still says. */
-const headerLine = () => wordsOf(find('[data-slot="header-line"]'))
 
 /** Every one-canvas read the host was asked for: the page, which no record-only screen may ask for. */
 const pageReads = (host: Host) =>
   (host.reads ?? []).filter((path) => /\/canvases\/[^/]+$/.test(path))
 
 test(
-  "the edit screen shows a version the bot writes, with nothing reloaded",
-  atWidth(390, async () => {
-    // The edit screen draws no page, so the record is what it reads: a version the bot writes is a
-    // `canvas` change, and the sweep the change starts is what moves the header's line.
-    const host: Host = { version: 3, undos: 0 }
-    serveCanvases(host)
-    await seedCanvasChat(CANVAS.id)
-    const bot = (await db.profiles.get("bot-1"))!
-    try {
-      await drawCanvas([`/canvas/${CANVAS.id}/edit`], async () => {
-        await until(() => Boolean(composerField()), "the edit screen to draw")
-        await until(() => /v3/.test(headerLine()), "the version the record points at")
-        host.version = 4
-        await act(async () => noteChange(connectionKey(bot), "canvas"))
-        await until(() => /v4/.test(headerLine()), "the new version, with no reload")
-        assert.doesNotMatch(headerLine(), /v3/, "and not the one it drew first")
-      })
-    } finally {
-      // The store outlives a test: leave the version the host really holds behind.
-      serveCanvases({ version: 3, undos: 0 })
-      await refreshCanvas(CANVAS.id)
-    }
-  }),
-)
-
-test(
   "the edit screen says a canvas no bot holds is gone",
   atWidth(390, async () => {
     // A canvas the bot's list doesn't name is one no bot holds, and the edit screen is the only
     // screen a phone can draw of that state — so it says so rather than drawing an empty chat.
-    const host: Host = { version: 3, undos: 0, listed: [CANVAS.id] }
+    const host: Host = { version: 3, listed: [CANVAS.id] }
     serveCanvases(host)
     await seedCanvasChat(CANVAS.id)
     await drawCanvas(["/canvas/c5/edit"], async () => {
@@ -1949,9 +1756,9 @@ test(
   "the edit screen reads the record and never the page",
   atWidth(390, async () => {
     // The edit screen draws no page: a read of it is the list's sweep, never the document, which can
-    // be 256 KB and is no fact the header or the chat reads. The version only this host's list names
-    // is what proves the sweep answered, on the screen's own first read.
-    const host: Host = { version: 6, undos: 0 }
+    // be 256 KB and is no fact the header or the chat reads. The record's title becoming the options'
+    // door is what proves the sweep answered, on the screen's own first read.
+    const host: Host = { version: 6 }
     // Whatever the screen before this one left in flight lands first, so the read counted here is
     // this screen's.
     await settle()
@@ -1960,7 +1767,15 @@ test(
     try {
       await drawCanvas([`/canvas/${CANVAS.id}/edit`], async () => {
         await until(() => Boolean(composerField()), "the edit screen to draw")
-        await until(() => /v6/.test(headerLine()), "the list's record to be drawn")
+        await until(
+          () => Boolean(find("[data-canvas-options-open]")),
+          "the list's record to be drawn",
+        )
+        assert.equal(
+          wordsOf(find('[data-slot="header-title"]')),
+          CANVAS.title,
+          "with the record's own title",
+        )
         assert.ok(
           (host.reads ?? []).some((path) => /\/canvases$/.test(path)),
           "the list is what the screen reads",
@@ -1968,7 +1783,7 @@ test(
         assert.deepEqual(pageReads(host), [], "and the page is never asked for")
       })
     } finally {
-      serveCanvases({ version: 3, undos: 0 })
+      serveCanvases({ version: 3 })
       await refreshCanvas(CANVAS.id)
     }
   }),
@@ -1977,13 +1792,13 @@ test(
 test(
   "a created canvas's page draws once the list reports its first version",
   atWidth(390, async () => {
-    // A start answers the record alone: the bot has written no version, so the answer carries no
-    // page, and the phone lands on that canvas's chat. The bot writes version 1 next, and the list
-    // is what reports it — a copy of the start's answer held as this canvas's page would shadow that
-    // record, so the preview would read version 0, replace its own address with the edit one, and
-    // the page would never be drawn. A record with no document is no page to hold, and a copy older
-    // than the list's record is no copy to serve.
-    const host: Host = { version: 0, undos: 0, listed: ["c9"], created: "c9" }
+    // A start answers the record alone: the bot has written no page, so the answer carries none, and
+    // the phone lands on that canvas's chat. The bot writes the first page next, and the list is what
+    // reports it — a copy of the start's answer held as this canvas's page would shadow that record,
+    // so the page's screen would see no page, replace its own address with the edit one, and the page
+    // would never be drawn. A record with no document is no page to hold, and a copy older than the
+    // list's record is no copy to serve.
+    const host: Host = { version: 0, listed: ["c9"], created: "c9" }
     serveCanvases(host)
     await seedCanvasChat("c9")
     const bot = (await db.profiles.get("bot-1"))!
@@ -2014,7 +1829,7 @@ test(
       })
     } finally {
       // The store outlives a test: the rest of the file reads c1 at the version the host holds.
-      serveCanvases({ version: 3, undos: 0 })
+      serveCanvases({ version: 3 })
       await refreshCanvas(CANVAS.id)
     }
   }),
@@ -2027,7 +1842,7 @@ test("a canvas start names the bot's Default model only while the picker offers 
   // A start is a run no reader asked for by picking, so the switch is the one thing that decides
   // whether it names the bot's Default model: off, Hermes runs its configured model; on, the
   // start is what it always was (ADR 0193). Read from the posted body, the way a start is asked.
-  const host: Host = { version: 0, undos: 0, created: "c9" }
+  const host: Host = { version: 0, created: "c9" }
   serveCanvases(host)
   await seedCanvasChat(CANVAS.id)
   const bot = botProfile("canvas", { modelChoice: DEFAULT_MODEL })
@@ -2055,7 +1870,7 @@ test("a canvas start names the bot's Default model only while the picker offers 
 test(
   "the edit screen's + sheet sends the reader to the page to point",
   atWidth(390, async () => {
-    serveCanvases({ version: 3, undos: 0 })
+    serveCanvases({ version: 3 })
     await seedCanvasChat(CANVAS.id)
     await drawCanvas([`/canvas/${CANVAS.id}/edit`], async () => {
       await until(() => Boolean(composerField()), "the edit screen to draw")
@@ -2086,7 +1901,7 @@ test(
 test(
   "the page opened to point says so, and answers with the chat's address",
   atWidth(390, async () => {
-    serveCanvases({ version: 3, undos: 0 })
+    serveCanvases({ version: 3 })
     await seedCanvasChat(CANVAS.id)
     // Cancel is the reader changing their mind: the chat they came from, and nothing kept.
     await drawCanvas([`/canvas/${CANVAS.id}?point=1`], async () => {
@@ -2140,7 +1955,7 @@ test(
 test(
   "an element picked on the page is the edit screen's chip, which can be taken off",
   atWidth(390, async () => {
-    serveCanvases({ version: 3, undos: 0 })
+    serveCanvases({ version: 3 })
     await seedCanvasChat(CANVAS.id)
     await drawCanvas([`/canvas/${CANVAS.id}/edit`], async () => {
       await until(() => Boolean(composerField()), "the edit screen to draw")
@@ -2184,7 +1999,7 @@ test(
   atWidth(390, async () => {
     // There is nothing to point at until a version is drawn, so the edit screen — the only screen a
     // phone draws of a canvas with no version — offers no row that could only lead to an empty page.
-    serveCanvases({ version: 0, undos: 0, listed: [CANVAS.id] })
+    serveCanvases({ version: 0, listed: [CANVAS.id] })
     await seedCanvasChat(CANVAS.id)
     try {
       await drawCanvas([`/canvas/${CANVAS.id}/edit`], async () => {
@@ -2198,7 +2013,7 @@ test(
       })
     } finally {
       // The store outlives a test: the rest of the file draws c1 at the version the host holds.
-      serveCanvases({ version: 3, undos: 0 })
+      serveCanvases({ version: 3 })
       await refreshCanvas(CANVAS.id)
     }
   }),
@@ -2212,7 +2027,7 @@ test(
     // thrown away. A composer that drew its field from the second call would arrive empty in
     // development and full in a build, which is exactly the kind of difference no test in this tier
     // would otherwise see.
-    serveCanvases({ version: 3, undos: 0 })
+    serveCanvases({ version: 3 })
     await seedCanvasChat(CANVAS.id)
     keepPoint(CANVAS.id, { label: "The total", selector: "#total" })
     await mount(
@@ -2248,7 +2063,7 @@ test(
       "<title>Tip</title>",
       '<title>Tip</title>\n    <script data-canvas-lib="leaflet"></script>',
     ).replace("<h1>Tip</h1>", '<h1>Tip</h1>\n    <div id="map" style="height: 240px"></div>')
-    serveCanvases({ version: 3, undos: 0, page })
+    serveCanvases({ version: 3, page })
     await seedCanvasChat(CANVAS.id)
     try {
       await mount(
@@ -2258,9 +2073,13 @@ test(
           </Routes>
         </MemoryRouter>,
         async () => {
+          // The screen draws the page it holds first, and this host's page lands after: the ask is
+          // answered in the document the read answered with, so that is the one read here.
           await until(
-            () => Boolean(document.querySelector("iframe[data-canvas-frame]")),
-            "the frame to draw",
+            () =>
+              (document.querySelector("iframe[data-canvas-frame]")?.getAttribute("srcdoc") ?? "")
+                .includes("window.L="),
+            "the page whose ask is answered to draw",
           )
           const srcdoc =
             document.querySelector("iframe[data-canvas-frame]")!.getAttribute("srcdoc") ?? ""
@@ -2306,7 +2125,7 @@ test(
       )
     } finally {
       // The store outlives a test: the rest of the file draws c1 at the version the host holds.
-      serveCanvases({ version: 3, undos: 0 })
+      serveCanvases({ version: 3 })
       await refreshCanvas(CANVAS.id)
     }
   }),
@@ -2318,7 +2137,7 @@ test(
     // The phone opens a canvas it has never drawn, from a notification: the device holds the chat
     // that names the canvas and no record of the canvas itself, and the bot's list — read by the
     // open's own sweep — comes back without it for this answer.
-    const host: Host = { version: 3, undos: 0, listed: ["c2"] }
+    const host: Host = { version: 3, listed: ["c2"] }
     serveCanvases(host)
     await seedCanvasChat("c1")
     await drawCanvas(["/canvas/c1"], async () => {
@@ -2343,7 +2162,7 @@ test(
     // A phone opens a canvas from a notification with nothing answering: no list, no chat that names
     // a bot, and no copy. Nothing has been asked about this canvas, so nothing may say its bot isn't
     // answering — the one true thing the screen knows is that it is reading.
-    serveCanvases({ version: 3, undos: 0, failAll: true })
+    serveCanvases({ version: 3, failAll: true })
     await seedCanvasChat()
     await drawCanvas(["/canvas/c11"], async () => {
       await until(() => /Loading…/.test(text()), "the loading sentence")

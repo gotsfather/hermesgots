@@ -85,8 +85,6 @@ import {
   refreshCanvases,
   startCanvas,
   stopBuild,
-  readCanvasVersion,
-  restoreCanvas,
   updateCanvas,
   useCanvas,
   useCanvasBuilds,
@@ -124,15 +122,7 @@ import { useChatFilter } from "@/lib/use-chat-filter"
 import {
   CanvasBuildsLane,
   CanvasBuildsView,
-  type VersionControls,
 } from "@/components/canvas-builds"
-import {
-  endPreview,
-  PREVIEW_REFUSAL,
-  showPreview,
-  useHoldPreview,
-  usePreview,
-} from "@/lib/canvas-preview"
 import { PAGE_BODY, COLUMN } from "@/lib/layout"
 import { cn } from "@/lib/utils"
 import type { CanvasPoint } from "@/lib/point-marker"
@@ -215,7 +205,7 @@ function CanvasTile({
   const line = building
     ? "Building…"
     : canvas.version > 0
-      ? [bot?.name, `v${canvas.version}`, age].filter(Boolean).join(" · ")
+      ? [bot?.name, age].filter(Boolean).join(" · ")
       : BUILDING_ACTIVITY
   return (
     <Link
@@ -372,9 +362,9 @@ function CanvasCreate({ fieldRef }: { fieldRef?: RefObject<HTMLTextAreaElement |
         attachments,
         uploads: filesFeature === "yes",
       })
-      // The canvas's own address, not its chat's: the preview decides which screen a canvas opens on
-      // (a phone sends a canvas with no version to its chat from there), so only one screen owns that
-      // rule (ADR 0130). A start is the flow's open too (ADR 0151).
+      // The canvas's own address, not its chat's: the page's screen decides which screen a canvas
+      // opens on (a phone sends a canvas with no page to its chat from there), so only one screen
+      // owns that rule (ADR 0130). A start is the flow's open too (ADR 0151).
       openCanvas(started.id)
       navigate(`/canvas/${started.id}`)
     } finally {
@@ -658,8 +648,8 @@ function CanvasList({ pane }: { pane?: FeaturePane }) {
 }
 
 /**
- * Where the page was last left: the preview is unmounted while the reader is on the edit screen, so
- * the position has to outlive the screen that heard it (ADR 0130). One canvas is on screen at a
+ * Where the page was last left: the page is unmounted while the reader is on the edit screen, so the
+ * position has to outlive the screen that heard it (ADR 0130). One canvas is on screen at a
  * time, so one slot is the whole of it — the id it belongs to and the position it was left at.
  * Module-level for that reason alone.
  */
@@ -739,9 +729,9 @@ function useLeftElsewhere(id: string, canvas: Canvas | undefined, elsewhere: boo
 
 /**
  * What both of a canvas's screens answer through its options: the reader's answers about the tools a
- * version declared, the canvas's own record, and its removal. One home for the three, so the preview
- * and the chat that is a phone's only screen of a canvas with no version cannot answer them
- * differently — and one place that says what a refusal looks like and where deleting leaves.
+ * page declared, the canvas's own record, and its removal. One home for the three, so the page and
+ * the chat that is a phone's only screen of a canvas with no page cannot answer them differently —
+ * and one place that says what a refusal looks like and where deleting leaves.
  */
 function useCanvasManagement(id: string, hold: RefusalHold) {
   const navigate = useNavigate()
@@ -837,10 +827,11 @@ function CanvasHead({
   // A mark for a read that is genuinely slow: a canvas that is gone has nothing to read, and a bot
   // that is away already says so in its own words.
   const marked = reading && !missing && !away
-  const said = profile || hasVersion(canvas) || marked
+  const said = profile || marked
   // A build is the one thing a reader of a canvas may be waiting on, and it says itself alone: a plan
   // waiting on their OK in the warning ink, a build that is working with its spinner. The bot's name
-  // and the version stand only when nothing of the build is live (ADR 0130).
+  // stands only when nothing of the build is live (ADR 0130). No version is named anywhere: the page
+  // is always the latest, and the host's versions are its own record (ADR 0232).
   const waiting = Boolean(canvas?.build?.wait)
   const building = Boolean(canvas?.build)
   const line = barLine({
@@ -859,13 +850,6 @@ function CanvasHead({
     ) : said ? (
       <>
         {profile && <span className="truncate">{profile.name}</span>}
-        {/* The first version is what makes there be a page, so it is also what the line can name. */}
-        {hasVersion(canvas) ? (
-          <>
-            <span aria-hidden>·</span>
-            <span className="shrink-0">v{canvas?.version}</span>
-          </>
-        ) : null}
         {/* A read over a page this device's copy already drew is no reason to say the canvas is
             loading: it is a quiet mark in the line, shown only once the read has been out long
             enough to mean it. */}
@@ -903,9 +887,9 @@ function CanvasHead({
           "Canvas"
         )
       }
-      // The canvas's line is asked of the bar's one rule (ADR 0196): away first, then the name,
-      // version and quiet read mark this screen says when nothing is live. A node, because words
-      // alone cannot carry the three parts; the rule's away arm is still the bar's, not a copy.
+      // The canvas's line is asked of the bar's one rule (ADR 0196): away first, then the name and
+      // quiet read mark this screen says when nothing is live. A node, because words alone cannot
+      // carry the parts; the rule's away arm is still the bar's, not a copy.
       line={line}
       heading
       actions={actions}
@@ -945,19 +929,10 @@ function CanvasPagePane({
   frame,
   onFrameLoad,
   onCancelPick,
-  previewing,
   onTrust,
   trustHold,
   gallery,
 }: {
-  /** A kept version drawn in the current one's place, and the bar that leads back from it. */
-  previewing?: {
-    version: number
-    restoring: boolean
-    canRestore: boolean
-    onBack: () => void
-    onRestore: () => void
-  }
   canvas: Canvas | undefined
   drawn: DrawnPage
   escaped: boolean
@@ -999,31 +974,13 @@ function CanvasPagePane({
           </Button>
         </PageBar>
       ) : null}
-      {previewing ? (
-        <PageBar data-preview-bar={previewing.version}>
-          <span className="flex-1">Previewing version {previewing.version}</span>
-          <Button variant="ghost" size="sm" className={BAR_BUTTON} onClick={previewing.onBack}>
-            Back to current
-          </Button>
-          <Button
-            data-preview-restore
-            variant="outline"
-            size="sm"
-            className={BAR_BUTTON}
-            disabled={previewing.restoring || !previewing.canRestore}
-            onClick={previewing.onRestore}
-          >
-            Restore
-          </Button>
-        </PageBar>
-      ) : null}
       {canvas?.foreign && !missing ? (
         <ForeignBanner canvas={canvas} hold={trustHold} onTrust={onTrust} />
       ) : null}
       {canvas?.source && !missing ? (
         <GalleryUpdateBanner
           canvas={canvas}
-          enabled={gallery.updates && !previewing && !awayNow}
+          enabled={gallery.updates && !awayNow}
           plugin={gallery.plugin}
           refusal={trustHold}
         />
@@ -1057,8 +1014,8 @@ function CanvasPagePane({
 }
 
 /**
- * One canvas, drawn from the version its record points at, with its chat beside it on a wide screen
- * and the header's Edit for the chat's own page on a phone.
+ * One canvas, drawn from its record's page — always the latest the host holds (ADR 0232) — with its
+ * chat beside it on a wide screen and the header's Edit for the chat's own page on a phone.
  */
 export function CanvasView() {
   const { id = "" } = useParams()
@@ -1088,13 +1045,9 @@ export function CanvasView() {
   const hostPlugin = usePluginVersion(profile)?.version ?? null
   const dark = useDark()
   const mode: CanvasMode = dark ? "dark" : "light"
-  // A kept version picked from the lane is drawn in the current one's place, read-only (ADR 0177),
-  // until the reader goes back to the current one or leaves the canvas.
-  const preview = usePreview(id)
-  const previewRef = useRef(preview)
-  previewRef.current = preview
-  useHoldPreview(id)
-  const html = preview?.html ?? canvas?.html
+  // The page drawn is always the canvas's latest. The host keeps its versions, and the app shows
+  // none of them (ADR 0232).
+  const html = canvas?.html
   // A page from outside this bot is drawn under the tighter policy and opens links from a tap alone.
   const foreign = canvas?.foreign === true
   const wide = useSplitWide()
@@ -1114,7 +1067,7 @@ export function CanvasView() {
   // the frame off the page until there is one.
   const [compiled, setCompiled] = useState<{ key: string; css: string } | null>(null)
   const canvasId = canvas?.id
-  const version = preview?.version ?? canvas?.version
+  const version = canvas?.version
   const cssKey = canvasId && version !== undefined ? canvasCssKey(canvasId, version) : null
   const css = compiled && compiled.key === cssKey ? compiled.css : null
   useEffect(() => {
@@ -1291,13 +1244,13 @@ export function CanvasView() {
   // this keeps them on their page inside it. A load of the document already shown is the page's own
   // doing, since React gives each document one load; one redraw per version and then words, so a
   // page that leaves on every load is not redrawn at the frame's pace for ever.
-  const frameKey = `${canvas?.id}:${preview ? `preview-${preview.version}` : canvas?.version}:${mode}:${foreign}`
+  const frameKey = `${canvas?.id}:${canvas?.version}:${mode}:${foreign}`
   const [redrawn, setRedrawn] = useState<{ key: string; document: string } | null>(null)
   const loads = useRef({ document: "", count: 0 })
   const drawnDocument = drawn?.document ?? ""
   const shownDocument = redrawn?.key === frameKey ? redrawn.document : drawnDocument
-  // A version number is reused after an undo, so a new document — not a new number — is what starts
-  // the redraw and the give-up words afresh.
+  // The document, not the key, is what starts the redraw and the give-up words afresh: a host may
+  // reuse a version number, and the same document drawn again is not a page that left.
   useEffect(() => {
     setRedrawn(null)
     setEscapedFor("")
@@ -1325,17 +1278,8 @@ export function CanvasView() {
     const hear = bridgeHandler({
       frame: () => frame.current?.contentWindow ?? null,
       read: canvasReader(id),
-      // A preview reads the canvas's data as the current page does — a query and a host read
-      // included — and keeps nothing: its writes and its tools are refused, since the page that
-      // would keep them is not the one drawn.
-      write: async (call) => {
-        if (previewRef.current) throw new Error(PREVIEW_REFUSAL)
-        return writeCanvasData(id, call)
-      },
-      call: async (call) => {
-        if (previewRef.current && call.method === "tool") throw new Error(PREVIEW_REFUSAL)
-        return callCanvasCall(id, call)
-      },
+      write: (call) => writeCanvasData(id, call),
+      call: (call) => callCanvasCall(id, call),
       consent: (tool) => askRef.current(tool),
       // A link the reader tapped opens in the platform's browser, never in this frame.
       open: (url) => openExternal(url),
@@ -1348,23 +1292,7 @@ export function CanvasView() {
     return () => window.removeEventListener("message", hear)
   }, [id, points, foreign])
 
-  // The preview's own Restore: the version on screen copied forward as the next one, and the screen
-  // back on the current version, which is now that page (ADR 0177).
-  const [restoring, setRestoring] = useState(false)
-  const restorePreview = async () => {
-    if (!canvas || !preview || restoring) return
-    setRestoring(true)
-    try {
-      const restored = await refusal.write("restore this version", () =>
-        restoreCanvas(canvas.id, preview.version),
-      )
-      if (restored) endPreview(id)
-    } finally {
-      setRestoring(false)
-    }
-  }
-
-  // A canvas with no version has nothing to preview: on a phone its own address is replaced by the
+  // A canvas with no page has nothing to draw: on a phone its own address is replaced by the
   // edit one — a replacement, never a push, so back cannot land here and be sent there again
   // (ADR 0130). A wide screen keeps the lane, which is already where a canvas is built, and a
   // redirect there would chase its own address for ever.
@@ -1416,17 +1344,6 @@ export function CanvasView() {
         frame={frame}
         onFrameLoad={frameLoaded}
         onCancelPick={cancelPick}
-        {...(preview
-          ? {
-              previewing: {
-                version: preview.version,
-                restoring,
-                canRestore: !awayNow && !canvas?.build,
-                onBack: () => endPreview(id),
-                onRestore: () => void restorePreview(),
-              },
-            }
-          : {})}
         onTrust={() => updateCanvas(id, { foreign: false })}
         trustHold={refusal}
         gallery={{ updates: updatable, plugin: hostPlugin }}
@@ -1466,35 +1383,33 @@ export function CanvasView() {
  * A canvas's edit screen, at `/canvas/:id/edit`: its chat, full screen on a phone and in the item pane
  * at the split width, with one leading control and no corner (ADR 0130, amended 2026-12).
  *
- * What the head leads with is the version. With a page to return to it is the page — a step where this
- * screen was pushed from it, and a replacement where it was not, which is a phone sent here by the
- * canvas's own address. Without one there is nothing to return to above the list, so the control is
- * the list's arrow. The back press runs the same function, so the two cannot disagree. A record that
- * hasn't landed yet is reading: the same muted line the preview draws, and the same leading control,
- * never a control that a record landing a moment later would move under the reader's thumb.
+ * What the head leads with is whether the canvas has a page. With one to return to it is the page — a
+ * step where this screen was pushed from it, and a replacement where it was not, which is a phone sent
+ * here by the canvas's own address. Without one there is nothing to return to above the list, so the
+ * control is the list's arrow. The back press runs the same function, so the two cannot disagree. A
+ * record that hasn't landed yet is reading: the same muted line the page draws, and the same leading
+ * control, never a control that a record landing a moment later would move under the reader's thumb.
  *
  * A display wide enough for three panes has the chat beside the page already, so this address folds
  * into the canvas's own there and is never drawn.
  *
- * A canvas with no version opens on this screen on a phone — it is the only screen it has — so this
+ * A canvas with no page opens on this screen on a phone — it is the only screen it has — so this
  * one carries the canvas's marks too, as the page's head does: Pin, Archive and Delete from one
  * `CanvasMenu`, since a canvas is put away or deleted from wherever the reader is (ADR 0130, G9).
  *
  * What this screen says in its body are the sentences about a canvas it cannot draw a chat for: a
- * canvas no bot holds is gone, a record that hasn't landed is being read, and a canvas with no version
+ * canvas no bot holds is gone, a record that hasn't landed is being read, and a canvas with no page
  * whose bot isn't answering says so rather than leaving the chat bare. The build is not one of them:
- * the empty page and the line about it are the preview's, and a phone is sent to this screen before it
- * draws a page (ADR 0130, amended 2026-11-16).
+ * the empty page and the line about it are the page screen's, and a phone is sent to this screen
+ * before it draws a page (ADR 0130, amended 2026-11-16).
  *
  * A point is a tap on a page, and the page is this screen's other half — so pointing here means going
  * to it: the chat's Point row replaces this address with the page's pointing one, and the element the
- * reader taps there comes back as a chip through `takePoint`. A canvas with no version has no page,
- * so its chat is given no provider and offers no Point at all.
+ * reader taps there comes back as a chip through `takePoint`. A canvas with no page has nothing to
+ * point at, so its chat is given no provider and offers no Point at all.
  */
 export function CanvasEdit() {
   const { id = "" } = useParams()
-  // A version picked here is drawn on the page's screen, so the pick is held across the swap.
-  useHoldPreview(id)
   const { up } = useNav()
   const navigate = useNavigate()
   const behind = Boolean((useLocation().state as { pageBehind?: boolean } | null)?.pageBehind)
@@ -1508,17 +1423,16 @@ export function CanvasEdit() {
     if (id && seenAt) acknowledgeRead(id, seenAt)
   }, [id, seenAt])
   const { awayNow, online } = useAway(away)
-  // The same read the preview makes: a canvas's options are the same sheet on both screens.
+  // The same read the page makes: a canvas's options are the same sheet on both screens.
   const vaultable = usePluginFeatureOn(profile, "canvas_vault")
   const exportable = usePluginFeatureOn(profile, "canvas_transfer")
   const markable = usePluginFeatureOn(profile, "canvas_mark")
   const wide = useSplitWide()
   const [optionsOpen, setOptionsOpen] = useState(false)
-  // This screen draws no notice of its own, so the answers its options give are said in passing: the
-  // preview beside it holds them over the page they are about.
+  // This screen draws no notice of its own, so the answers its options give are said in passing.
   const refusal = useSaidRefusal()
   const { grant, update, remove } = useCanvasManagement(id, refusal)
-  // The first version is what makes there be a page at all, so it is also what the corners follow.
+  // The first version is what makes there be a page at all, so it is also what the head leads by.
   const versioned = hasVersion(canvas)
   /**
    * Pointing from a screen that draws no page. `listen` and `answer` are the bridge's, which only runs
@@ -1541,9 +1455,9 @@ export function CanvasEdit() {
   const waiting = !canvas && !missing && !awayNow
   /**
    * The one line this screen says above its chat, if any: a canvas no bot holds is gone, a record that
-   * hasn't landed says Loading…, and a canvas with no version whose bot isn't answering says so rather
+   * hasn't landed says Loading…, and a canvas with no page whose bot isn't answering says so rather
    * than leaving the chat bare. The build itself is not said here — this screen is the chat, and on a
-   * phone it is the only screen a canvas with no version has, so the line about the build sat over the
+   * phone it is the only screen a canvas with no page has, so the line about the build sat over the
    * only thing it draws (ADR 0130, amended 2026-11-16).
    */
   const line = missing
@@ -1662,28 +1576,6 @@ function CanvasChat({
   const builds = Boolean(canvas?.builds)
   const records = useCanvasBuilds(canvas?.id ?? "", bot, builds)
   const buildsShown = useMemo(() => [...records].reverse(), [records])
-  // A published version's card offers its Preview where the host keeps versions to read, and the
-  // preview's bar is where it is restored (ADR 0177). A phone's lane is the edit screen, with no page
-  // beside it, so a preview goes to the page's screen, replacing this one as the Preview corner does.
-  const versionsKept = usePluginFeatureOn(bot, "canvas_versions")
-  const navigate = useNavigate()
-  const wide = useSplitWide()
-  const canvasId = canvas?.id
-  const versions = useMemo<VersionControls | undefined>(
-    () =>
-      canvasId && versionsKept
-        ? {
-            preview: async (version) => {
-              const found = await readCanvasVersion(canvasId, version)
-              showPreview({ canvasId, version: found.version, html: found.html })
-              // Beside the page the version is drawn where it is; on a screen of its own — a phone's,
-              // or the split width's — the page is the canvas's other address (ADR 0130).
-              if (!wide) void navigate(`/canvas/${canvasId}`, { replace: true })
-            },
-          }
-        : undefined,
-    [canvasId, versionsKept, wide, navigate],
-  )
   const [usageOpen, setUsageOpen] = useState(false)
   const view = useCallback(() => setUsageOpen(true), [])
   const { summaries, usage, providerUsage, limit } = useChatSurface(chat, bot, view)
@@ -1694,14 +1586,7 @@ function CanvasChat({
   const waiting = canvas.build?.wait ? canvas.build : undefined
   const body = (
     <PreviewerProvider>
-      <CanvasBuildsLane
-        rows={buildsShown}
-        bot={bot}
-        chatId={canvas.chatId}
-        drawn={canvas.version}
-        {...(canvas.keptFrom !== undefined ? { keptFrom: canvas.keptFrom } : {})}
-        {...(versions ? { versions } : {})}
-      >
+      <CanvasBuildsLane rows={buildsShown} bot={bot} chatId={canvas.chatId}>
         <ChatBody
           chat={chat}
           bot={bot}

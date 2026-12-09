@@ -147,12 +147,13 @@ test("a canvas is a tile, with its picture or its own mark", async () => {
       assert.match(icon!.getAttribute("class") ?? "", /\blucide-heart\b/, "the heart it was given")
       assert.match(icon!.getAttribute("class") ?? "", /\bsize-7\b/, "in the tile's own size")
 
-      // The line under the name says whose it is, where it stands and how long since it moved.
-      assert.match(tile("x1")!.textContent ?? "", /A bot · v3/)
-      assert.match(tile("x1")!.textContent ?? "", /A bot · v3 · /, "the bot, the version, the age")
+      // The line under the name says whose it is and how long since it moved, and names no version:
+      // the host keeps them and the app shows none (ADR 0232).
+      assert.match(tile("x1")!.textContent ?? "", /A bot · \d/, "the bot and the age")
+      assert.doesNotMatch(tile("x1")!.textContent ?? "", /\bv\d+\b|version/i)
 
-      // A canvas with no page yet says so in the same words the preview's empty page uses; its mark
-      // still stands in for the picture it hasn't got.
+      // A canvas with no page yet says so in the same words the page screen's empty page uses; its
+      // mark still stands in for the picture it hasn't got.
       assert.match(
         tile("x4")!.textContent ?? "",
         /Canvas is building…/,

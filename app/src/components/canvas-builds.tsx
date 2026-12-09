@@ -1,6 +1,5 @@
 import { createContext, lazy, Suspense, useContext, useMemo, useState, type ReactNode } from "react"
 
-import { Refusal } from "@/components/banner"
 import { Markdown } from "@/components/chat/markdown"
 import { Button } from "@/components/ui/button"
 import { SystemLine } from "@/components/chat/system-line"
@@ -31,7 +30,6 @@ import type {
   CanvasUpdateRow,
 } from "@/lib/canvases"
 import { COLUMN, COMPOSER_SLOT, REPLY_EDGE, REPLY_TEXT, THREAD_GUTTER } from "@/lib/layout"
-import { useRefusal } from "@/lib/use-refusal"
 import { cn } from "@/lib/utils"
 
 const AppChatNextThread = lazy(() =>
@@ -43,25 +41,11 @@ const AppThreadView = lazy(() =>
 
 const NOTHING_YET = "This build hasn't said anything yet."
 
-/**
- * What a published version's card can do with it (ADR 0177): look at it read-only, which is where it
- * is restored from. Absent where the host keeps no versions to read, so no card offers a Preview the
- * host would refuse.
- */
-export interface VersionControls {
-  preview: (version: number) => Promise<void>
-}
-
 /** What the lane draws, kept in a context so the view is one component. */
 interface Lane {
   rows: CanvasLaneRow[]
   /** Opens a build's run, scrolled to the visit that began at `at` where one is named. */
   open: (build: CanvasBuildRow, at?: number) => void
-  /** The version the canvas draws now, which the record says whatever the host advertises. */
-  drawn: number
-  /** The oldest version the host still keeps, where it says (ADR 0177). */
-  keptFrom?: number
-  versions?: VersionControls
 }
 
 const LaneOf = createContext<Lane | null>(null)
@@ -98,8 +82,8 @@ function StepLine({
 }
 
 /**
- * A build's own row: for a build the record names no visits of, what it is doing and then the
- * version it published, opening its run; for a finished build that has visits, its card — the version,
+ * A build's own row: for a build the record names no visits of, what it is doing and then that it
+ * published, opening its run; for a finished build that has visits, its row — what it published,
  * what its checks found and how many steps it took — which unfolds those steps.
  */
 function BuildLine({
@@ -150,120 +134,54 @@ function BuildReply({ row }: { row: CanvasBuildRow }) {
 }
 
 /**
- * A published version's card. The version on screen is ringed and offers no Preview, since it is what
- * Preview would show.
+ * A published build's card: that it published and what its checks found, over Details. The card's
+ * press is Details — it opens the build's run — and it names no version, since the host's versions
+ * are its own record and the app shows none (ADR 0232).
  */
-function VersionCard({
-  row,
-  version,
-  current,
-  kept,
-  onDetails,
-  controls,
-}: {
-  row: CanvasBuildRow
-  version: number
-  current: boolean
-  kept: boolean
-  onDetails: () => void
-  controls?: VersionControls
-}) {
-  const [pending, setPending] = useState(false)
-  const refusal = useRefusal()
-  const previewable = Boolean(controls && !current && kept)
+function BuildCard({ row, onDetails }: { row: CanvasBuildRow; onDetails: () => void }) {
   const flag = row.flag ? flagWords(row.flag) : undefined
-  const preview = () => {
-    if (!controls) return
-    setPending(true)
-    void refusal
-      .write("preview that version", () => controls.preview(version))
-      .finally(() => setPending(false))
-  }
   return (
-    <div className={cn(REPLY_EDGE, "flex flex-col gap-2")}>
-      <div
-        data-version-card={version}
-        {...(current ? { "data-version-current": "" } : {})}
-        className="flex flex-col gap-1.5 rounded-[28px] border bg-muted/40 p-1.5"
+    <div
+      data-build-card=""
+      className={cn(REPLY_EDGE, "flex flex-col gap-1.5 rounded-[28px] border bg-muted/40 p-1.5")}
+    >
+      <button
+        type="button"
+        data-build-details
+        onClick={onDetails}
+        className="flex min-h-14 w-full items-center gap-3 rounded-[22px] border bg-background px-4 py-2.5 text-left transition-colors hover:bg-accent/40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
       >
-        <button
-          type="button"
-          data-build-details
-          onClick={onDetails}
-          className={cn(
-            "flex min-h-14 w-full items-center gap-3 rounded-[22px] border bg-background px-4 py-2.5 text-left transition-colors hover:bg-accent/40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
-            current && "border-primary",
-          )}
-        >
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span data-build-state={row.phase} className="truncate font-medium">
-              {rowWords(row)}
-            </span>
-            {flag || !kept ? (
-              <span className="truncate text-xs text-muted-foreground">
-                {flag ? <span data-build-flag={row.flag}>{flag}</span> : null}
-                {flag && !kept ? " · " : null}
-                {kept ? null : <span data-version-gone>No longer kept</span>}
-              </span>
-            ) : null}
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span data-build-state={row.phase} className="truncate font-medium">
+            {rowWords(row)}
           </span>
-          {current ? <CurrentTag /> : null}
-        </button>
-        <div className={cn("grid gap-1.5", previewable ? "grid-cols-2" : "grid-cols-1")}>
-          <Button
-            data-version-details
-            variant="outline"
-            className="h-11 rounded-full bg-transparent"
-            onClick={onDetails}
-          >
-            Details
-          </Button>
-          {previewable ? (
-            <Button
-              data-version-preview
-              variant="secondary"
-              className="h-11 rounded-full"
-              disabled={pending}
-              onClick={preview}
-            >
-              Preview
-            </Button>
+          {flag ? (
+            <span className="truncate text-xs text-muted-foreground">
+              <span data-build-flag={row.flag}>{flag}</span>
+            </span>
           ) : null}
-        </div>
-      </div>
-      <Refusal hold={refusal} />
+        </span>
+      </button>
+      <Button
+        data-build-card-details
+        variant="outline"
+        className="h-11 rounded-full bg-transparent"
+        onClick={onDetails}
+      >
+        Details
+      </Button>
     </div>
   )
 }
 
-function CurrentTag() {
-  return (
-    <span data-version-current-tag className="shrink-0 text-xs font-medium text-primary">
-      Current
-    </span>
-  )
-}
-
-function VersionLine({
-  row,
-  current,
-}: {
-  row: CanvasRestoreRow | CanvasUpdateRow
-  current: boolean
-}) {
+function VersionLine({ row }: { row: CanvasRestoreRow | CanvasUpdateRow }) {
   return (
     <SystemLine className={cn(REPLY_EDGE, "py-1")}>
       {row.kind === "restore" ? (
-        <span data-canvas-restore={row.restoredFrom}>{versionWords(row)}</span>
+        <span data-canvas-restore>{versionWords(row)}</span>
       ) : (
-        <span data-canvas-update-line={row.updatedTo}>{versionWords(row)}</span>
+        <span data-canvas-update-line>{versionWords(row)}</span>
       )}
-      {current ? (
-        <>
-          {" · "}
-          <CurrentTag />
-        </>
-      ) : null}
     </SystemLine>
   )
 }
@@ -272,16 +190,10 @@ function BuildBlock({
   row,
   onOpen,
   retry,
-  drawn,
-  keptFrom,
-  versions,
 }: {
   row: CanvasBuildRow
   onOpen: (at?: number) => void
   retry?: () => Promise<void>
-  drawn: number
-  keptFrom?: number
-  versions?: VersionControls
 }) {
   const [unfolded, setUnfolded] = useState(false)
   const [retrying, setRetrying] = useState(false)
@@ -327,14 +239,7 @@ function BuildBlock({
             />
           ) : null}
           {stepLines}
-          <VersionCard
-            row={row}
-            version={row.version}
-            current={row.version === drawn}
-            kept={keptFrom === undefined || row.version >= keptFrom}
-            onDetails={() => onOpen()}
-            {...(versions ? { controls: versions } : {})}
-          />
+          <BuildCard row={row} onDetails={() => onOpen()} />
         </>
       ) : steps === undefined ? (
         <BuildLine row={row} onPress={() => onOpen()} />
@@ -401,15 +306,12 @@ export function CanvasBuildsView({ waiting, composer, streaming, queue, send }: 
           ) : null}
           {lane.rows.map((row) =>
             row.kind === "restore" || row.kind === "update" ? (
-              <VersionLine key={row.id} row={row} current={row.version === lane.drawn} />
+              <VersionLine key={row.id} row={row} />
             ) : (
               <BuildBlock
                 key={row.id}
                 row={row}
                 onOpen={(at) => lane.open(row, at)}
-                drawn={lane.drawn}
-                {...(lane.keptFrom !== undefined ? { keptFrom: lane.keptFrom } : {})}
-                {...(lane.versions ? { versions: lane.versions } : {})}
                 {...(retryable && row === newest
                   ? {
                       // One send a request, as they were asked: the canvas's queue hands the first
@@ -479,18 +381,9 @@ export function CanvasBuildsLane({
   rows,
   bot,
   chatId,
-  drawn,
-  keptFrom,
-  versions,
   children,
 }: {
   rows: CanvasLaneRow[]
-  /** The version the canvas draws now. */
-  drawn: number
-  /** The oldest version the host still keeps, where it says. */
-  keptFrom?: number
-  /** What a published version's card offers, where the host keeps versions to read (ADR 0177). */
-  versions?: VersionControls
   /** The bot the canvas's builds run on, whose host the transcript is read from. */
   bot: { baseUrl: string; apiKey?: string }
   /** The canvas's chat, which chat-next files the transcript's media against. */
@@ -519,11 +412,8 @@ export function CanvasBuildsLane({
     () => ({
       rows,
       open: (build, at) => setOpened(at === undefined ? { id: build.id } : { id: build.id, at }),
-      drawn,
-      ...(keptFrom !== undefined ? { keptFrom } : {}),
-      ...(versions ? { versions } : {}),
     }),
-    [rows, drawn, keptFrom, versions],
+    [rows],
   )
   return (
     <LaneOf.Provider value={lane}>

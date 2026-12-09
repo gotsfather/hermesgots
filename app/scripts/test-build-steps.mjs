@@ -69,11 +69,11 @@ test("a build's row says what it is doing while it works", () => {
   )
 })
 
-test("a build's row becomes the version it published, or the answer it gave", () => {
+test("a build's row becomes the page it published, or the answer it gave", () => {
   assert.equal(
     rowWords({ phase: "published", version: 3 }),
-    "Version 3 published",
-    "a build that published a version names it",
+    "Published",
+    "a build that published a page says so, and names no version",
   )
   assert.equal(
     rowWords({ phase: "published" }),
@@ -128,18 +128,12 @@ test("a build's lane draws every visit but a wait, and counts them in words", ()
   assert.equal(stepsWords(6), "6 steps")
 })
 
-test("a restore says the version it made and the one it brought back", () => {
-  assert.equal(
-    versionWords({ kind: "restore", version: 8, restoredFrom: 3 }),
-    "Version 8 · restored from version 3",
-  )
+test("a restore says it restored, and names no version", () => {
+  assert.equal(versionWords({ kind: "restore" }), "Restored")
 })
 
-test("a Gallery update says the version it made and the store's it took", () => {
-  assert.equal(
-    versionWords({ kind: "update", version: 9, updatedTo: "1.2.0" }),
-    "Version 9 · updated from the Gallery to 1.2.0",
-  )
+test("a Gallery update names the Gallery, and no version", () => {
+  assert.equal(versionWords({ kind: "update" }), "Updated from the Gallery")
 })
 
 test("a build pulses while it works, but not while it waits on the reader", () => {

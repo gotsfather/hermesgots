@@ -3,8 +3,9 @@
 // its chat while the bot builds, the page appears with the first version and draws it, its head's asks
 // for Chart.js and d3 answered so both libraries run inside the frame (the drawn page a refactor
 // has to leave as it was), a box ticked on the page is kept by the host, an edit sent from the chat
-// lands as a new version, a version card's Preview → Restore copies the one before forward as a new
-// one), a page that asks to leave is refused and drawn again, and the chat's Point row sends the
+// lands as a new page, the lane's card says Published and its Details opens the build's run — with no
+// version number in the list, the head or the lane (ADR 0232)), a page that asks to leave is refused
+// and drawn again, and the chat's Point row sends the
 // reader to the page and takes the element they tap back as the field's chip — and a visit costs
 // only what its page asked: a page that asks for no library fetches none of one, and one that asks
 // for three fetches each of those chunks once.
@@ -124,24 +125,22 @@ await flow(
     )
     await shot("edit-no-build")
     pass(
-      "the edit screen: a canvas made from a prompt lands on its chat, with no page and no Preview",
+      "the edit screen: a canvas made from a prompt lands on its chat, with no page and no corner",
     )
     // The lane while the build works: the block it is in — its request, the visits behind it and the
     // line saying what it is doing — over the composer. The mock holds its check a beat, so this is
     // the window it is drawn in.
     await shot("building")
 
-    // The first version lands through the live record, so Preview is drawn without a reload, and
-    // the flip replaces the chat's entry: the page stands where the chat stood, so the next back
-    // press leaves the canvas for the list rather than landing on the screen it just left (ADR 0130).
-    // The first version makes a page, so the chat's head leads with it from the live record, with
-    // nothing reloaded — and pressing the lead steps onto the page.
-    // The lead appears the moment the record says v1, and the head re-renders under it — a press
-    // that meets the re-render is pressed again rather than lost.
-    const preview = pageLead()
-    await preview.waitFor({ timeout: 30_000 })
+    // The first page lands through the live record, so the chat's leading control is drawn without a
+    // reload — and pressing it steps onto the page, which stands where the chat stood, so the next
+    // back press leaves the canvas for the list rather than landing on the screen it just left
+    // (ADR 0130). The lead appears the moment the record carries a page, and the head re-renders
+    // under it — a press that meets the re-render is pressed again rather than lost.
+    const lead = pageLead()
+    await lead.waitFor({ timeout: 30_000 })
     for (let press = 0; press < 6 && !page.url().endsWith(`/canvas/${id}`); press += 1) {
-      await preview.click({ force: true, timeout: 5_000 }).catch(() => {})
+      await lead.click({ force: true, timeout: 5_000 }).catch(() => {})
       await page.waitForTimeout(400)
     }
     await page.waitForURL(new RegExp(`/canvas/${id}$`), { timeout: 20_000 })
@@ -172,10 +171,10 @@ await flow(
       "d3",
       "the page's ask for d3 drew with d3.select inside the frame",
     )
-    await shot("preview-first")
-    pass("the preview screen: Preview appears with the first version and draws the page")
-    pass("the preview screen: a page that asks for chart draws with Chart.js in the frame")
-    pass("the preview screen: a page that asks for d3 draws with d3.select in the frame")
+    await shot("page-first")
+    pass("the page screen: its leading control appears with the first page and draws it")
+    pass("the page screen: a page that asks for chart draws with Chart.js in the frame")
+    pass("the page screen: a page that asks for d3 draws with d3.select in the frame")
 
     // The page's box is the canvas's own data, so the host is what keeps the tick.
     const [kept] = await Promise.all([
@@ -191,7 +190,7 @@ await flow(
       true,
       "the host kept the tick the page wrote",
     )
-    pass("the preview screen: a box ticked on the page is kept by the host")
+    pass("the page screen: a box ticked on the page is kept by the host")
 
     // A page that asks to leave: the app's own `frame-src 'self'` refuses it, and the screen draws
     // the version again rather than leaving the browser's error page in the frame.
@@ -220,7 +219,7 @@ await flow(
     assert.equal(drawnFrame?.url(), "about:srcdoc", "the frame is the canvas's own document again")
     await shot("held")
     pass(
-      "the preview screen: a page that sets location to an outside URL stays put, and the app with it",
+      "the page screen: a page that sets location to an outside URL stays put, and the app with it",
     )
 
     // Edit is the other screen, on its own address: a canvas's chat fills it, and the page it edits
@@ -251,9 +250,9 @@ await flow(
     )
     await shot("edit-building")
     pass("the edit screen: the working build is a row a step, the one at work saying what it does")
-    await page.getByText("v2", { exact: true }).waitFor({ timeout: 40_000 })
     // The lane is builds, not the transcript (G9, G10): the request it took is the row's line, and
-    // the version it wrote is the row's version, drawn on the edit screen itself.
+    // once it publishes the card says Published — no version number stands in the head or the lane
+    // (ADR 0232).
     const builds = page.locator("[data-canvas-builds]")
     await builds.waitFor({ timeout: 20_000 })
     await builds.getByText(EDIT, { exact: true }).waitFor({ timeout: 20_000 })
@@ -262,7 +261,7 @@ await flow(
       true,
       "each build offers ready",
     )
-    // Once it publishes, the build folds its steps into one card saying the version it published.
+    // Once it publishes, the build folds its steps into one card saying it published.
     const readyLine = builds
       .locator("[data-canvas-build]")
       .filter({ hasText: EDIT })
@@ -270,11 +269,9 @@ await flow(
       .first()
     await readyLine.waitFor({ timeout: 40_000 })
     await until(
-      async () =>
-        (await readyLine.locator("[data-build-state]").innerText()).trim() ===
-        "Version 2 published",
+      async () => (await readyLine.locator("[data-build-state]").innerText()).trim() === "Published",
       40_000,
-      "the build's card to say the version it published",
+      "the build's card to say it published",
     )
     assert.equal(
       await page
@@ -290,14 +287,31 @@ await flow(
       0,
       "the build's checking turn is not drawn in the lane",
     )
-    pass("the edit screen: the lane draws the build's request and the version it published")
+    pass("the edit screen: the lane draws the build's request and says it published")
+
+    // No version is named anywhere a reader reads the canvas: not in the lane, and not in the head
+    // (ADR 0232).
+    const wording = await page.evaluate(() => ({
+      lane: document.querySelector("[data-canvas-builds]")?.textContent ?? "",
+      head: document.querySelector('[data-slot="header-line"]')?.textContent ?? "",
+    }))
+    assert.equal(
+      /\bv\d+\b|version/i.test(wording.lane + " " + wording.head),
+      false,
+      `no version text in the lane or the head (${JSON.stringify(wording)})`,
+    )
+    assert.equal(
+      await page.getByRole("button", { name: "Undo", exact: true }).count(),
+      0,
+      "and no Undo stands on either of the canvas's screens",
+    )
 
     assert.equal(
       await build
-        .locator("[data-version-card] [data-build-step], [data-version-card] [data-build-count]")
+        .locator("[data-build-card] [data-build-step], [data-build-card] [data-build-count]")
         .count(),
       0,
-      "the version's card holds the finished build alone",
+      "the build's card holds the finished build alone",
     )
     await build.locator("[data-build-steps-toggle]").click()
     await build.locator("[data-build-step]").first().waitFor({ timeout: 20_000 })
@@ -381,7 +395,7 @@ await flow(
     await page.keyboard.press("Escape")
     await stepSheet.waitFor({ state: "detached", timeout: 10_000 })
     await shot("edited")
-    pass("the edit screen: an edit sent from its chat lands as version 2")
+    pass("the edit screen: an edit sent from its chat lands as the next page")
 
     await pageLead().click()
     await page.waitForURL(new RegExp(`/canvas/${id}$`), { timeout: 20_000 })
@@ -391,7 +405,7 @@ await flow(
     assert.equal(
       await frame().getByText(EDIT, { exact: true }).isVisible(),
       true,
-      "the version drawn holds the words the edit was asked with",
+      "the page drawn holds the words the edit was asked with",
     )
     await until(
       () => frame().locator("#done").isChecked(),
@@ -399,40 +413,7 @@ await flow(
       "the edit to keep the box ticked",
     )
     await shot("edited-page")
-    pass("the preview screen: version 2 draws with the box still ticked")
-
-    // A version's way back is the lane's card now (G9): Preview the kept first version, then Restore,
-    // which copies it forward as a new one (ADR 0177). No head carries Undo any more.
-    await toEdit(page)
-    await page.waitForURL(new RegExp(`/canvas/${id}/edit$`), { timeout: 20_000 })
-    const keptCard = page.locator('[data-version-card="1"] [data-version-preview]')
-    await keptCard.waitFor({ timeout: 20_000 })
-    await keptCard.click()
-    await page.waitForURL(new RegExp(`/canvas/${id}$`), { timeout: 20_000 })
-    await page.locator("[data-preview-bar]").waitFor({ timeout: 20_000 })
-    assert.equal(
-      await page.getByRole("button", { name: "Undo", exact: true }).count(),
-      0,
-      "the page's head carries no Undo",
-    )
-    await frame()
-      .getByText("Version 1 of this canvas", { exact: false })
-      .waitFor({ timeout: 20_000 })
-    await page.locator("[data-preview-restore]").click()
-    await page.getByText("v3", { exact: true }).waitFor({ timeout: 20_000 })
-    await page.locator("[data-preview-bar]").waitFor({ state: "detached", timeout: 20_000 })
-    await frame()
-      .getByText("Version 1 of this canvas", { exact: false })
-      .waitFor({ timeout: 20_000 })
-    await until(
-      () => frame().locator("#done").isChecked(),
-      10_000,
-      "Restore to keep the box ticked",
-    )
-    await shot("restored")
-    pass(
-      "the preview screen: a version card's Preview → Restore copies the first version forward with the box still ticked",
-    )
+    pass("the page screen: the new page draws with the box still ticked")
 
     // A gap only a browser can measure: the sheet's heading starts 16px below its drag handle.
     await page.locator("[data-canvas-options-open]").click()
@@ -543,18 +524,15 @@ await flow(
     // Shut again, so the legs after this one read the page and not a sheet laid over it.
     await page.keyboard.press("Escape")
     await optionsTitle.waitFor({ state: "detached", timeout: 10_000 })
-    pass("the preview screen: the options sheet's heading starts 16px below its drag handle")
+    pass("the page screen: the options sheet's heading starts 16px below its drag handle")
 
     // A press on the words of the line rather than on a box a component test painted: hit-testing
     // lands on the block that answers it, which only a browser can prove.
-    await page
-      .locator('[data-slot="header-line"]')
-      .getByText(/^v\d+$/)
-      .click()
+    await page.locator('[data-slot="header-line"] span').first().click()
     await optionsTitle.waitFor({ timeout: 10_000 })
     await page.keyboard.press("Escape")
     await optionsTitle.waitFor({ state: "detached", timeout: 10_000 })
-    pass("the preview screen: a press on the line under the title opens the options")
+    pass("the page screen: a press on the line under the title opens the options")
 
     // Pointing is the phone's round trip: the edit screen draws no page, so its Point row sends the
     // reader to the page with pointing armed, and the tap that answers happens inside the sandboxed
@@ -587,7 +565,7 @@ await flow(
       "the chip is the tapped element's own words",
     )
     await shot("point-chip")
-    pass("the preview screen: a tap on the page's h1 comes back as the chat's chip")
+    pass("the page screen: a tap on the page's h1 comes back as the chat's chip")
 
     await page.getByRole("button", { name: "Remove the point on Deck checklist" }).click()
     await chip.waitFor({ state: "detached", timeout: 10_000 })
@@ -624,7 +602,7 @@ await flow(
     )
     assert.equal(quiet.drew, "nothing", "and the page drew, from the platform alone")
     await shot("no-libraries")
-    pass("the preview screen: a canvas that asks for no library fetches none of one")
+    pass("the page screen: a canvas that asks for no library fetches none of one")
 
     const many = await visit("many")
     assert.deepEqual(
@@ -635,7 +613,7 @@ await flow(
     )
     assert.equal(many.drew, "chart d3 date", "and the page drew with all three inside the frame")
     await shot("three-libraries")
-    pass("the preview screen: a canvas that asks for three libraries fetches each chunk once")
+    pass("the page screen: a canvas that asks for three libraries fetches each chunk once")
 
     // How tight the head is under its title, which only a browser can measure: the line's own top
     // against the words' bottom, in this head and in the code session's — the same row, read from the
@@ -720,7 +698,7 @@ await flow(
         `(${canvasHead.step}px against ${sessionHead.step}px)`,
     )
     await shot("head-gap")
-    pass("the preview screen: the title and its line sit as tight as a code session's head")
+    pass("the page screen: the title and its line sit as tight as a code session's head")
 
     // Which control leads the head, and no DOM without layout can say which one a screen drew. A phone
     // draws the page a rung below the list, so its head leads back there even where the address was
@@ -751,7 +729,7 @@ await flow(
       "a back press at the entry arms the app's exit, and the one after it leaves",
     )
     await shot("head-entry")
-    pass("the preview screen: a phone's page leads to the list, and back arms the exit")
+    pass("the page screen: a phone's page leads to the list, and back arms the exit")
 
     // The list opens a canvas as its child, so the head leads back to it, named for the screen it
     // goes to, with no drawer drawn beside it — and the press steps there.
@@ -782,7 +760,7 @@ await flow(
       lead:
         document.querySelector('header [aria-label="Back to the page"]')?.getAttribute("aria-label") ??
         null,
-      corner: Boolean(document.querySelector('[data-canvas-flip="preview"]')),
+      corner: Boolean(document.querySelector("[data-canvas-flip]")),
       drawer: Boolean(document.querySelector('header [aria-label="Open conversations"]')),
     }))
     assert.deepEqual(
@@ -869,7 +847,7 @@ await flow(
     )
     await shot("wide-building")
     pass(
-      "a wide screen: a canvas with no page says so over its Canvas icon, until the first version lands",
+      "a wide screen: a canvas with no page says so over its Canvas icon, until the first page lands",
     )
 
     await page.locator(FRAME).waitFor({ timeout: 40_000 })
@@ -993,6 +971,21 @@ await flow(
       right: measured.page.right - measured.frame.right,
     }
     assert.deepEqual(inset, { left: 8, right: 8 }, "the frame keeps its 8px inset on both sides")
+
+    // No version is named anywhere a reader picks or reads the canvas — not on a tile, not in the
+    // head, not in the lane: the host keeps its versions and the app shows none (ADR 0232).
+    const wording = await page.evaluate(() => ({
+      tiles: [...document.querySelectorAll("[data-canvas-tile]")]
+        .map((one) => one.textContent ?? "")
+        .join("\n"),
+      head: document.querySelector('[data-slot="header-line"]')?.textContent ?? "",
+      lane: document.querySelector("[data-canvas-builds]")?.textContent ?? "",
+    }))
+    assert.equal(
+      /\bv\d+\b|version/i.test(Object.values(wording).join(" ")),
+      false,
+      `no version text in the list, the head or the lane (${JSON.stringify(wording)})`,
+    )
     await shot("wide-three-panes")
     pass(
       "a wide screen: list, page and chat, with one head over the page and the chat it spans",
