@@ -54,6 +54,15 @@ const shownRows = (rows) => {
   return shown
 }
 
+/**
+ * The bots' section is Bot Chat v1's (ADR 0182), so a flow that reads a bot's rail row draws that
+ * layout. Written before the flow's own `goto`, so the first frame is already the layout's.
+ */
+const botChatV1 = (page) =>
+  page.evaluate(async () =>
+    (await import("/src/lib/db.ts")).db.settings.update("settings", { botChatV1: true }),
+  )
+
 for (const dark of [false, true]) {
   const look = dark ? "dark" : "light"
   await flow(
@@ -61,6 +70,7 @@ for (const dark of [false, true]) {
     async ({ page, shot }) => {
       // The app's sidebar, which is the same at either setting of the developer switch: the bots, its
       // own screens and the sessions waiting on the reader (ADR 0162).
+      await botChatV1(page)
       await page.goto(`${app}/code`)
       await page.getByRole("link", { name: "Code" }).first().waitFor({ timeout: 15_000 })
       // A tablet at lg: the docked sidebar is 320px before the button is pressed.
@@ -185,7 +195,11 @@ for (const dark of [false, true]) {
         railBot,
         `the rail draws the bot's row: ${JSON.stringify(rail.map((row) => row.name))}`,
       )
-      assert.equal(railBot.height, 44, `the rail's bot row keeps its 44px square (${railBot.height})`)
+      assert.equal(
+        railBot.height,
+        44,
+        `the rail's bot row keeps its 44px square (${railBot.height})`,
+      )
       // Strict, like `markOffsetIn`: a row that draws no picture has no offset to compare.
       assert.notEqual(
         railBot.faceOffset,
@@ -231,3 +245,129 @@ for (const dark of [false, true]) {
     { viewport: { width: 390, height: 844 }, dark },
   )
 }
+
+/** The peek the rail draws beside a row, once one is open. */
+const peekOf = (page) => page.locator('[data-slot="rail-peek"]')
+
+/** The peek's box against its row's: it stands to the row's right, level with it. */
+const peekBeside = (page, name) =>
+  page.evaluate((label) => {
+    const row = document.querySelector(`aside [aria-label="${label}"]`).getBoundingClientRect()
+    const peek = document.querySelector('[data-slot="rail-peek"]').getBoundingClientRect()
+    return {
+      gap: Math.round(peek.left - row.right),
+      offCentre: Math.round(peek.top + peek.height / 2 - (row.top + row.height / 2)),
+    }
+  }, name)
+
+/** A finger held on a point for `ms`, through the browser's own touch input. */
+async function hold(page, x, y, ms) {
+  const cdp = await page.context().newCDPSession(page)
+  const touch = { touchPoints: [{ x, y }] }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", ...touch })
+  await page.waitForTimeout(ms)
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+  await cdp.detach()
+}
+
+for (const width of [1024, 1440]) {
+  for (const dark of [false, true]) {
+    const look = dark ? "dark" : "light"
+    await flow(
+      `sidebar-peek-${width}-${look}`,
+      async ({ page, shot }) => {
+        // The rail names each icon in a peek beside it: a pointer resting on a row, a finger holding
+        // one, or a keyboard's focus on one shows the row the open sidebar draws for it.
+        await botChatV1(page)
+        await page.goto(`${app}/code`)
+        await page.getByRole("link", { name: "Test bot" }).first().waitFor({ timeout: 15_000 })
+        await page.getByRole("button", { name: "Collapse sidebar" }).click()
+        await waitForWidth(page, 80)
+        // The rail's rows settle onto its centre line a beat after its width does.
+        await page.waitForTimeout(400)
+        const aside = page.locator("aside")
+
+        // A pointer resting on the bot's icon: the bot's open row, its name over its state line.
+        await aside.getByRole("link", { name: "Test bot" }).first().hover()
+        await peekOf(page).waitFor({ timeout: 2_000 })
+        assert.equal(
+          await peekOf(page).getByText("Test bot", { exact: true }).isVisible(),
+          true,
+          "the peek names the bot",
+        )
+        assert.equal(
+          await peekOf(page).locator('[data-slot="bot-state"]').count(),
+          1,
+          "and carries the line under its name",
+        )
+        // The peek grows in from a little smaller, so its box is read once it has landed.
+        await peekOf(page).evaluate((peek) =>
+          Promise.all(peek.getAnimations().map((motion) => motion.finished)),
+        )
+        const beside = await peekBeside(page, "Test bot")
+        assert.ok(beside.gap >= 4 && beside.gap <= 12, `the peek stands off its row: ${beside.gap}`)
+        assert.ok(Math.abs(beside.offCentre) <= 1, `level with its row: ${beside.offCentre}`)
+        await shot("hover-bot")
+
+        // Running down the rail moves the peek with the pointer, with no second wait.
+        await aside.getByRole("link", { name: "Code", exact: true }).hover()
+        await peekOf(page).getByText("Code", { exact: true }).waitFor({ timeout: 1_000 })
+        await shot("hover-code")
+
+        // The pointer leaving the rail for the page takes the peek with it.
+        await page.mouse.move(width - 100, 400)
+        await peekOf(page).waitFor({ state: "detached", timeout: 2_000 })
+
+        // A pointer that crosses into the peek keeps it, and its row is a way onto the item.
+        await aside.getByRole("link", { name: "Research", exact: true }).hover()
+        await peekOf(page).waitFor({ timeout: 2_000 })
+        await peekOf(page).getByRole("link").hover()
+        await page.waitForTimeout(300)
+        assert.equal(await peekOf(page).count(), 1, "a pointer inside the peek keeps it open")
+        await peekOf(page).getByRole("link").click()
+        await page.waitForURL(/\/research/, { timeout: 5_000 })
+        await peekOf(page).waitFor({ state: "detached", timeout: 2_000 })
+
+        pass(`A rail row shows its open row in a peek on hover at ${width}px, ${look}`)
+      },
+      { viewport: { width, height: 800 }, dark },
+    )
+  }
+}
+
+await flow(
+  "sidebar-peek-touch",
+  async ({ page, shot }) => {
+    await botChatV1(page)
+    await page.goto(`${app}/code`)
+    await page.getByRole("link", { name: "Test bot" }).first().waitFor({ timeout: 15_000 })
+    await page.getByRole("button", { name: "Collapse sidebar" }).click()
+    await waitForWidth(page, 80)
+    const row = page.locator("aside").getByRole("link", { name: "Research", exact: true })
+    const box = await row.boundingBox()
+
+    // A held finger opens the peek, and lifting it opens nothing: the hold was no tap.
+    await hold(page, box.x + box.width / 2, box.y + box.height / 2, 700)
+    await peekOf(page).waitFor({ timeout: 2_000 })
+    await page.waitForTimeout(300)
+    assert.match(page.url(), /\/code$/, `the hold navigates nowhere: ${page.url()}`)
+    await shot("held")
+
+    // A tap on the peek's row opens the item.
+    await peekOf(page).getByRole("link").tap()
+    await page.waitForURL(/\/research/, { timeout: 5_000 })
+    await peekOf(page).waitFor({ state: "detached", timeout: 2_000 })
+
+    // A quick tap on a rail row is a press like any other, with no peek.
+    const code = await page
+      .locator("aside")
+      .getByRole("link", { name: "Code", exact: true })
+      .boundingBox()
+    await page.touchscreen.tap(code.x + code.width / 2, code.y + code.height / 2)
+    await page.waitForURL(/\/code$/, { timeout: 5_000 })
+    assert.equal(await peekOf(page).count(), 0, "a tap opens no peek")
+
+    pass("A held rail row shows its peek, and the hold opens nothing")
+  },
+  { viewport: { width: 1180, height: 820 }, touch: true },
+)

@@ -1,5 +1,5 @@
 import { useLiveQuery } from "dexie-react-hooks"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Link, matchPath, NavLink, useLocation, type NavLinkProps } from "react-router"
 import {
   BellOffIcon,
@@ -16,6 +16,7 @@ import {
 
 import { Bot } from "@/components/bot"
 import { RowMark } from "@/components/item-list"
+import { RailPeek } from "@/components/rail-peek"
 import { SidebarEdit } from "@/components/sidebar-edit"
 import { SidebarRowBody } from "@/components/sidebar-row-body"
 import { SortMenu } from "@/components/sort-menu"
@@ -51,9 +52,21 @@ import {
 } from "@/lib/sidebar-layout"
 import { useSidebarLayout } from "@/lib/sidebar"
 import { useSyncState } from "@/lib/sync"
-import { BOT_SORTS, sortBots, useBotSort, useBotSummaries, useNow } from "@/lib/threads"
+import {
+  BOT_SORTS,
+  sortBots,
+  useBotSort,
+  useBotSummaries,
+  useNow,
+  type BotSummary,
+} from "@/lib/threads"
 import { cn } from "@/lib/utils"
-import { reasonText, useWaitingSessions, type WaitingReason } from "@/lib/waiting"
+import {
+  reasonText,
+  useWaitingSessions,
+  type WaitingReason,
+  type WaitingSession,
+} from "@/lib/waiting"
 
 /** The rule a section draws above itself, shared so two sections cannot draw two hairlines. */
 const SECTION_RULE = "mx-1 my-3 data-horizontal:w-auto"
@@ -176,6 +189,88 @@ function CanvasRow({
 }
 
 /**
+ * A row as the sidebar draws it, and on the icon rail the same row as the open sidebar draws it in a
+ * peek beside its icon (`RailPeek`), so a collapsed sidebar still says what each icon is and where it
+ * stands without being opened.
+ */
+function Peeked({ collapsed, row }: { collapsed: boolean; row: (rail: boolean) => ReactNode }) {
+  if (!collapsed) return row(false)
+  return <RailPeek peek={row(false)}>{row(true)}</RailPeek>
+}
+
+/** A bot's row: its picture, its name and age, and the line saying its state. */
+function BotRow({
+  summary: { bot, label, latest, unread },
+  collapsed,
+  owned,
+  now,
+  answer,
+  onNavigate,
+}: {
+  summary: BotSummary
+  collapsed: boolean
+  /** The address is one of the bot's own chats. */
+  owned: boolean
+  now: number
+  answer: Parameters<typeof stateLine>[0]["answer"]
+  onNavigate?: () => void
+}) {
+  const age = latest?.updatedAt
+  // A bot's row is the design's row for a title with a line under it, not the menu's 44px one: a
+  // 36px picture and two lines leave a 44px row no air, and draw the picture against its top edge
+  // (ADR 0153, amended 2026-11-14). A rail shows no line, so the news the dot carries rides the
+  // row's own name, as the feature rows' does (`newsName`): a label overrides the words in a link.
+  return (
+    <RootLink
+      to={botMainPath(bot.id)}
+      onClick={onNavigate}
+      aria-label={collapsed ? (unread > 0 ? newsName(label) : label) : undefined}
+      className={({ isActive }) =>
+        collapsed
+          ? railClass({ isActive: isActive || owned })
+          : cn(rowClass({ isActive: isActive || owned }), "min-h-14 py-2")
+      }
+    >
+      <span className="relative flex shrink-0">
+        <Bot id={bot.botId} className="size-9" />
+        {/* News since this device last looked at one of the bot's conversations, as the
+            dot an unread chat's row wears (ADR 0110, ADR 0151). A rail draws no line
+            under the name, so there the row's own label is what says it (`newsName`). */}
+        {unread > 0 && (
+          <span
+            data-unread
+            aria-hidden
+            className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-info ring-2 ring-sidebar"
+          />
+        )}
+      </span>
+      {!collapsed && (
+        <span className="min-w-0 flex-1">
+          <span className="flex items-baseline gap-2">
+            <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
+            {bot.muted && (
+              <BellOffIcon className="size-3.5 shrink-0 text-muted-foreground" aria-label="Muted" />
+            )}
+            {age && <RowAge at={age} now={now} />}
+          </span>
+          <span
+            data-slot="bot-state"
+            className="block truncate text-xs font-normal text-muted-foreground"
+          >
+            {stateLine({
+              unread,
+              bot,
+              now,
+              answer,
+            })}
+          </span>
+        </span>
+      )}
+    </RootLink>
+  )
+}
+
+/**
  * Every bot that's turned on, each with the line saying its state — something unread, or whether its
  * host is checking in (ADR 0151) — and a press that opens the bot on its **Main**.
  *
@@ -223,69 +318,63 @@ function Bots({ onNavigate, collapsed = false }: { onNavigate?: () => void; coll
         </div>
       )}
       <ul className={cn("flex flex-col gap-0.5", collapsed && "items-center")}>
-        {bots?.map(({ bot, label, latest, unread }) => {
-          const age = latest?.updatedAt
-          return (
-            <li key={bot.id}>
-              {/* A bot's row is the design's row for a title with a line under it, not the menu's
-                  44px one: a 36px picture and two lines leave a 44px row no air, and draw the
-                  picture against its top edge (ADR 0153, amended 2026-11-14). */}
-              {/* A rail shows no line, so the news the dot carries rides the row's own name, as the
-                  feature rows' does (`newsName`): a label overrides the words inside a link. */}
-              <RootLink
-                to={botMainPath(bot.id)}
-                onClick={onNavigate}
-                aria-label={collapsed ? (unread > 0 ? newsName(label) : label) : undefined}
-                className={({ isActive }) =>
-                  collapsed
-                    ? railClass({ isActive: isActive || owner === bot.id })
-                    : cn(rowClass({ isActive: isActive || owner === bot.id }), "min-h-14 py-2")
-                }
-              >
-                <span className="relative flex shrink-0">
-                  <Bot id={bot.botId} className="size-9" />
-                  {/* News since this device last looked at one of the bot's conversations, as the
-                      dot an unread chat's row wears (ADR 0110, ADR 0151). A rail draws no line
-                      under the name, so there the row's own label is what says it (`newsName`). */}
-                  {unread > 0 && (
-                    <span
-                      data-unread
-                      aria-hidden
-                      className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-info ring-2 ring-sidebar"
-                    />
-                  )}
-                </span>
-                {!collapsed && (
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-baseline gap-2">
-                      <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
-                      {bot.muted && (
-                        <BellOffIcon
-                          className="size-3.5 shrink-0 text-muted-foreground"
-                          aria-label="Muted"
-                        />
-                      )}
-                      {age && <RowAge at={age} now={now} />}
-                    </span>
-                    <span
-                      data-slot="bot-state"
-                      className="block truncate text-xs font-normal text-muted-foreground"
-                    >
-                      {stateLine({
-                        unread,
-                        bot,
-                        now,
-                        answer: chatStores[bot.id],
-                      })}
-                    </span>
-                  </span>
-                )}
-              </RootLink>
-            </li>
-          )
-        })}
+        {bots?.map((summary) => (
+          <li key={summary.bot.id}>
+            <Peeked
+              collapsed={collapsed}
+              row={(rail) => (
+                <BotRow
+                  summary={summary}
+                  collapsed={rail}
+                  owned={owner === summary.bot.id}
+                  now={now}
+                  answer={chatStores[summary.bot.id]}
+                  onNavigate={onNavigate}
+                />
+              )}
+            />
+          </li>
+        ))}
       </ul>
     </nav>
+  )
+}
+
+/** A session waiting on the reader: the reason's mark, its title, and why and where it waits. */
+function WaitingRow({
+  session: { sessionId, title, reason, project },
+  collapsed,
+  onNavigate,
+}: {
+  session: WaitingSession
+  collapsed: boolean
+  onNavigate?: () => void
+}) {
+  const Icon = REASON_ICONS[reason.kind]
+  return (
+    <RootLink
+      to={`/c/${sessionId}`}
+      onClick={onNavigate}
+      aria-label={collapsed ? title : undefined}
+      className={(state) => (collapsed ? railClass(state) : cn(rowClass(state), "min-h-14 py-2"))}
+    >
+      {/* The row wears the app's row mark, as Code's rows do, so the same session reads
+          the same on both screens. */}
+      {collapsed ? (
+        <Icon className="size-5 shrink-0 text-warning" />
+      ) : (
+        <RowMark icon={<Icon />} tone="warning" />
+      )}
+      {!collapsed && (
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-medium">{title}</span>
+          <span className="flex gap-1 text-xs text-muted-foreground">
+            <span className="max-w-full shrink-0 truncate">{reasonText(reason)}</span>
+            {project && <span className="min-w-0 truncate">· {project}</span>}
+          </span>
+        </span>
+      )}
+    </RootLink>
   )
 }
 
@@ -322,38 +411,16 @@ function Waiting({
           </h2>
         )}
         <ul className={cn("flex flex-col gap-0.5", collapsed && "items-center")}>
-          {waiting.map(({ sessionId, title, reason, project }) => {
-            const Icon = REASON_ICONS[reason.kind]
-            return (
-              <li key={sessionId}>
-                <RootLink
-                  to={`/c/${sessionId}`}
-                  onClick={onNavigate}
-                  aria-label={collapsed ? title : undefined}
-                  className={(state) =>
-                    collapsed ? railClass(state) : cn(rowClass(state), "min-h-14 py-2")
-                  }
-                >
-                  {/* The row wears the app's row mark, as Code's rows do, so the same session reads
-                      the same on both screens. */}
-                  {collapsed ? (
-                    <Icon className="size-5 shrink-0 text-warning" />
-                  ) : (
-                    <RowMark icon={<Icon />} tone="warning" />
-                  )}
-                  {!collapsed && (
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">{title}</span>
-                      <span className="flex gap-1 text-xs text-muted-foreground">
-                        <span className="max-w-full shrink-0 truncate">{reasonText(reason)}</span>
-                        {project && <span className="min-w-0 truncate">· {project}</span>}
-                      </span>
-                    </span>
-                  )}
-                </RootLink>
-              </li>
-            )
-          })}
+          {waiting.map((session) => (
+            <li key={session.sessionId}>
+              <Peeked
+                collapsed={collapsed}
+                row={(rail) => (
+                  <WaitingRow session={session} collapsed={rail} onNavigate={onNavigate} />
+                )}
+              />
+            </li>
+          ))}
         </ul>
       </nav>
     </>
@@ -571,12 +638,17 @@ export function ConversationList({
             />
           ) : (
             rows.map((row) => (
-              <SidebarRow
+              <Peeked
                 key={row.id}
-                row={row}
                 collapsed={collapsed}
-                onNavigate={onNavigate}
-                news={news[row.id]}
+                row={(rail) => (
+                  <SidebarRow
+                    row={row}
+                    collapsed={rail}
+                    onNavigate={onNavigate}
+                    news={news[row.id]}
+                  />
+                )}
               />
             ))
           )}
