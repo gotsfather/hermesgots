@@ -145,7 +145,7 @@ export function SkillsTab({
     <ConfirmDestructive
       open={removing !== null}
       title={`Remove ${removing ?? ""}?`}
-      description="The bot stops having it, and its files go with it. A Hub skill is uninstalled, and one written on the profile is deleted."
+      description="Its files go with it."
       confirmLabel="Remove"
       busy={pending}
       onOpenChange={(open) => !open && setRemoving(null)}

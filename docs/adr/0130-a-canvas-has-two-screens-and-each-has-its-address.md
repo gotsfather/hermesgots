@@ -136,8 +136,20 @@ chat's. A page fills its pane, and the bar over it does too.
 
 The line under the title now says one state at a time, in one order: the host being away, a plan
 waiting on the reader's OK in the warning ink, a build at work with its spinner, and only then the
-bot's name, the version and a slow read's Syncing. It is a statement, never a control: the title
+bot's name and a slow read's Syncing. No version is named anywhere: the page is always the latest,
+and the host's versions are its own record (ADR 0232). It is a statement, never a control: the title
 block's press is the options, and the answer to a waiting plan is the card in the chat below.
+
+**Amended 2026-12-09, on what the tiers supersede**: the paragraphs above that the tiers replace are
+kept as history and no longer hold. The 2026-12-02 amendment on the two heads' actions is superseded
+by the head's marks: both heads carry Pin, Archive and Delete, and a display's width draws them in
+the one head over the page and the chat. "The edit screen is a phone's" is superseded by the split
+tier: the split width keeps the edit screen in its item pane, and a large display draws list | page |
+chat. "Back is what the addresses are for" and "The head leads by how the reader arrived" are
+superseded by the hierarchy: there is no flip and no `Preview` corner, a phone's page leads to the
+list at any history — the browser's own entry included — and the chat leads to the page when it has
+one and to the list when it has none. At the split width and a large display the list stands beside
+the page, so the page's head leads with nothing; the drawer is not a canvas screen's way out.
 
 ## Considered and rejected
 
@@ -154,12 +166,20 @@ block's press is the options, and the answer to a waiting plan is the card in th
   reader is on, and the left of the row is where a reader looks for that move — so the arrow is
   drawn there, following the arrival as it does on the preview. Counting the two as one control for
   one move made the corner the way out as well as the way across, and had the chat's back press
-  answer with the preview rather than with the step the leading control takes.
+  answer with the preview rather than with the step the leading control takes. (The hierarchy of
+  2026-12-08 reverses this again: the chat is a rung under the page, so its arrow is the way back,
+  and there is no corner.)
 - **Arming the page under the chat.** Keeping the frame behind the edit screen, outlined and tappable,
   would save the trip — and it is the sheet again: a page half-covered by the screen that exists to
   replace it.
 
 ## Consequences
+
+**Amended 2026-12-09**: the flip, version and undo consequences below are superseded by the hierarchy
+and ADR 0232. Pushing the chat unmounts the page, so anything the page kept only inside itself — a
+half-typed field, not its data on the host — is gone when the reader returns; the reader's scroll
+position returns, and no version is drawn. The app has no version card, no Preview and no Undo: a
+canvas shows its page, and the page is always the latest.
 
 - Flipping unmounts the frame, so anything a canvas kept only inside its own page — a half-typed
   field, not its data on the host — is gone when the reader returns. The version and the reader's
@@ -176,3 +196,9 @@ block's press is the options, and the answer to a waiting plan is the card in th
 - A reader holding the address of a canvas that never got a version now lands on its session rather
   than its page. A plugin older than this change still answers that address, so an old link opens
   the page it always did.
+
+**Amended 2026-12-09, on the list and the sheet**: the Canvas list draws rows rather than picture
+tiles, flat and in name order, and the screen that makes a canvas is its own address, `/canvas/new`
+(ADR 0234). The sentence above that puts the way to the chat in the sheet no longer holds: the page's
+head carries Edit to the left of its `…`, and Export is a row of that menu, so the sheet is the
+canvas's record and nothing else.

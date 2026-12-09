@@ -463,7 +463,7 @@ export const FLOWS = {
   "sidebar-collapse": {
     script: "e2e/sidebar-collapse.mjs",
     about:
-      "The sidebar shrinks to an icon rail at 1024px and stays collapsed; phones have no button",
+      "The sidebar shrinks to an icon rail at 1024px and stays collapsed, each rail row peeks its open row on hover or a hold; phones have no button",
   },
   "sidebar-edit": {
     script: "e2e/sidebar-edit.mjs",
@@ -473,6 +473,11 @@ export const FLOWS = {
   research: {
     script: "e2e/research.mjs",
     about: "A research mission from question to guide, another format, and a citation's source",
+  },
+  visit: {
+    script: "e2e/visit.mjs",
+    about:
+      "A Visit a place guide from question to delivered: an overview with a door to each part, then See, Eat and Stay as rows that open their detail, each part's map and the areas side by side",
   },
   "research-literature": {
     script: "e2e/research-literature.mjs",

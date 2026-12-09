@@ -313,7 +313,7 @@ function RemoveDialog({
     <ConfirmDestructive
       open={Boolean(name)}
       title={`Remove ${name ?? ""}?`}
-      description="The bot stops having it, and its stored access goes with it. The values you gave it stay on the host, so adding it again doesn't mean finding them twice."
+      description="The bot loses it, and its saved access with it."
       confirmLabel="Remove"
       busy={busy}
       onOpenChange={onCancel}

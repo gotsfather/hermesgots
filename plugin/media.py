@@ -23,7 +23,7 @@ import threading
 import time
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 # The raster the route serves as an image: what a browser shows in place.
 MEDIA_TYPES: Dict[str, str] = {
@@ -285,6 +285,43 @@ def mint(
     return f"{expires}.{_signature(key, path, profile, expires)}", expires
 
 
+def _forwarded(request: Any, name: str) -> Optional[str]:
+    """One request header's first value, or ``None``.
+
+    A proxy appends what it forwarded to a list, and the first is the client's own.
+    """
+    headers = getattr(request, "headers", None) or {}
+    value = headers.get(name)
+    if isinstance(value, str) and value.strip():
+        return value.split(",")[0].strip()
+    return None
+
+
+def dialled_at(request: Any) -> Optional[str]:
+    """``scheme://host`` this request was dialled at, where the request says, else ``None``.
+
+    A bot reached over ``https://`` is a proxy's name and scheme, forwarded over plain http to a
+    server with no TLS of its own, so the hop names ``http`` for every bot the app dialled over
+    ``https``. An address minted from the hop is one a page cannot read: a browser blocks an
+    ``http://`` ``fetch`` from an ``https://`` page, and the reads the app makes with one — a page's
+    markup, a note's markdown — fail where an image, which the browser upgrades for itself, still
+    draws (ADR 0071's amendment). So the proxy's answer is read first and the hop's after, which is
+    the rule the push button's address reads too.
+    """
+    proto = _forwarded(request, "X-Forwarded-Proto") or getattr(request, "scheme", None)
+    host = _forwarded(request, "X-Forwarded-Host") or _forwarded(request, "Host")
+    named = isinstance(host, str) and host and not re.search(r"[\s/?#]", host)
+    if proto in ("http", "https") and named:
+        return f"{proto}://{host}"
+    return None
+
+
+def _hop(request: Any) -> str:
+    """The address this request arrived at, where nothing names the one it was dialled at."""
+    url = request.url
+    return f"{url.scheme}://{url.netloc}"
+
+
 def signed_url(
     request: Any,
     key: bytes,
@@ -298,10 +335,10 @@ def signed_url(
 
     Both mint routes hand the app an address for the route next to them — ``/media/url`` for
     ``/media``, a room's ``/attachment/url`` for its ``/attachment/{id}`` — so the tail is written
-    once here: the signature over this path and profile, then the request's own URL with ``/url``
-    taken off and the route's query put on. Rewriting the URL the request arrived at, rather than
-    building one from the plugin's prefix, is what keeps a bot served at ``/p/<profile>`` handing out
-    an address its own gateway serves.
+    once here: the signature over this path and profile, then the address the request was dialled at
+    with ``/url`` taken off and the route's query put on. Rewriting the address the request was
+    dialled at, rather than building one from the plugin's prefix, is what keeps a bot served at
+    ``/p/<profile>`` handing out an address its own gateway serves.
 
     ``query`` is the route's own keys — the path, or a room's event — and the token is put beside
     them under :data:`URL_PARAM`, the one name a signature travels in. ``segment`` is the one part a
@@ -313,8 +350,9 @@ def signed_url(
     base = request.path.removesuffix("/url")
     if segment:
         base = f"{base}/{segment}"
-    url = str(request.url.with_path(base).with_query({**query, URL_PARAM: token}))
-    return url, expires
+    address = dialled_at(request) or _hop(request)
+    # The path a request gives is decoded; it goes back as the URL the app will ask for.
+    return f"{address}{quote(base)}?{urlencode({**query, URL_PARAM: token})}", expires
 
 
 def covers(key: bytes, token: str, path: str, profile: str, now: Optional[float] = None) -> bool:
@@ -403,12 +441,14 @@ def folder_covered(key: bytes, token: str, profile: str, now: Optional[float] = 
 def page_url(request: Any, key: bytes, folder: Path, profile: str) -> Tuple[str, int]:
     """The address of a page's folder, beside the mint that asked: ``…/media/page/<token>/``.
 
-    Like :func:`signed_url` it rewrites the request's own URL, so a bot at ``/p/<profile>`` hands out
-    an address its own gateway serves; it ends in a slash so it is a ``<base href>`` as it stands.
+    Like :func:`signed_url` it rewrites the address the request was dialled at, so a bot at
+    ``/p/<profile>`` hands out an address its own gateway serves; it ends in a slash so it is a
+    ``<base href>`` as it stands.
     """
     token, expires = mint_folder(key, folder, profile)
     base = request.path.removesuffix("/url") + f"/{PAGE_SEGMENT}/{token}/"
-    return str(request.url.with_path(base).with_query({})), expires
+    address = dialled_at(request) or _hop(request)
+    return f"{address}{quote(base)}", expires
 
 
 def folder_file(folder: Path, rest: str) -> Path:

@@ -132,6 +132,12 @@ export interface Settings {
   botSortDir?: SortDir
   /** Whether the sidebar is shrunk to icons on tablet and wider; unset is expanded. Local. */
   sidebarCollapsed?: boolean
+  /**
+   * Whether a canvas's chat lane is folded away at a display's width, where the page and the chat stand
+   * side by side. Local, like the sidebar's collapse beside it: which panes this reader keeps open is
+   * how this device is being read, not a fact about the account.
+   */
+  canvasChatHidden?: boolean
   /** How the Library tab orders folders and files; unset is newest first. Local. */
   librarySort?: LibrarySort
   librarySortDir?: SortDir

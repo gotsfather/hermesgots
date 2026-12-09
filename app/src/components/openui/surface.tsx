@@ -24,3 +24,9 @@ export function lazySurface<P extends object>(
     )
   }
 }
+
+/** The map, for the library's Map block and for any screen that draws points on one. */
+export const MapSurface = lazySurface(
+  () => import("./map-surface.tsx"),
+  <div className={SURFACE_FRAME} aria-hidden />,
+)

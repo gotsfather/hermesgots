@@ -1,6 +1,7 @@
-// A canvas on a phone, end to end: the page its bot writes and the chat it is edited in, each on a
-// screen of its own, the chat reached from the page's options — a canvas made from a prompt opens on
-// its chat while the bot builds, the page appears with the first version and draws it, its head's asks
+// A canvas, end to end: the page its bot writes and the chat it is edited in — on a phone a screen
+// each, at the split width the item's two swapped, and on a large display side by side — the chat
+// reached from the page's options; a canvas made from a prompt opens on its chat while the bot
+// builds, the page appears with the first build and draws it, its head's asks
 // for Chart.js and d3 answered so both libraries run inside the frame (the drawn page a refactor
 // has to leave as it was), a box ticked on the page is kept by the host, an edit sent from the chat
 // lands as a new page, the lane's card says Published and its Details opens the build's run — with no
@@ -14,14 +15,13 @@
 // row and narrowed by the field, an icon then an emoji picked as the mark its row draws, and the one
 // Remove Icon button under the grid clearing it back to the app's frame — and a pinned canvas's row
 // in the docked sidebar wearing the mark it chose.
-// A wide screen is the same canvas in two panes, and only boxes say where they are: no DOM without
-// layout can measure which pane a header spans.
+// The split width is the same canvas in two panes, and a large display in three; only boxes say where
+// they are: no DOM without layout can measure which pane a header spans.
 // The head is the last thing it reads, and only a browser can: how tight its line sits under its
 // title's words, against a code session's head drawn in the same browser, and that the title stands
-// at that head's floating step rather than a list's; whether the drawer or the
-// way back to the list leads it, for a canvas the browser opened as the app's own entry and one the
-// list opened; and the app's back press arming its exit at that entry, with the press after it
-// leaving.
+// at that head's floating step rather than a list's; the way back to the list leading a phone's page
+// at any history, the browser's own entry included; and the app's back press at that entry arming
+// its exit, with the press after it leaving.
 
 // A browser is the tier that holds it: the page is a sandboxed `srcdoc` document with an opaque
 // origin of its own, the refusal of an outside navigation is the browser's own policy, the outline
@@ -43,14 +43,13 @@ const checkReport = (version) => `version ${version} drew its heading and its bo
 const FRAME = "iframe[data-canvas-frame]"
 
 /**
- * A canvas's chat, from either of its screens: its title is the options door, and the sheet's one row
- * to the chat pushes the edit address with the page behind it (ADR 0130, amended 2026-12-08).
+ * A canvas's chat, from either of its screens: the head's Edit control, left of the `…`, pushes the
+ * edit address with the page behind it (ADR 0130, ADR 0234).
  */
 async function toEdit(page) {
   // One item pane draws one head, and a switch keeps a still copy of the one it left for a beat: the
   // press goes to the head that is drawn, never the fading one.
-  await page.locator("[data-canvas-options-open]:visible").first().click()
-  await page.getByRole("button", { name: "Edit canvas" }).click()
+  await page.locator("[data-canvas-edit]:visible").first().click()
 }
 
 /**
@@ -96,10 +95,27 @@ await flow(
     const pageLead = () => page.getByRole("button", { name: "Back to the page" })
 
     await page.goto(`${app}/canvas`)
-    // Beside the list the hero is the item lane's, so the foot's New is what asks that lane for it.
+    // The foot's New opens the screen that makes one, wherever the list stands (ADR 0234): a phone
+    // steps onto it, and its bar names it at the list's step.
     await page.locator("[data-new-menu]").click()
-    await page.getByRole("textbox", { name: "What the canvas should be" }).fill(PROMPT)
-    await page.getByRole("button", { name: "Make it", exact: true }).click()
+    await page.waitForURL(/\/canvas\/new$/, { timeout: 20_000 })
+    await page.getByRole("heading", { name: "New canvas" }).waitFor({ timeout: 20_000 })
+    assert.equal(
+      await page.locator("[data-new-canvas] textarea").count(),
+      1,
+      "the screen makes one, and is the only form on it",
+    )
+    await shot("new-screen")
+    await page.emulateMedia({ colorScheme: "dark" })
+    await settled(page)
+    await shot("new-screen-dark")
+    await page.emulateMedia({ colorScheme: "light" })
+    await settled(page)
+    // The start wears the canvas chat's own composer, so the field is the chat's and the send its
+    // chord (ADR 0234).
+    const startField = page.getByLabel("Message", { exact: true })
+    await startField.fill(PROMPT)
+    await startField.press(SEND_CHORD)
     // A canvas with no version has no page to preview, so its own address is the chat's: a phone
     // lands on the edit screen, and there is nothing in the header to flip to yet.
     await page.waitForURL(/\/canvas\/c_[^/]+\/edit$/, { timeout: 20_000 })
@@ -731,10 +747,85 @@ await flow(
     await shot("head-entry")
     pass("the page screen: a phone's page leads to the list, and back arms the exit")
 
+    // A canvas opened from its home-screen shortcut stands as an app of its own (ADR 0233, amended
+    // 2026-12-09): no head over the page, nothing of the app's drawn round it, the page to the
+    // screen's own edges — a box only a browser can measure — and its first press arming the exit
+    // with no menu opened, the press after it leaving.
+    await page.goto(`${app}/canvas/${many.id}?standalone=1`)
+    await page.locator(FRAME).waitFor({ timeout: 20_000 })
+    await settled(page)
+    const alone = await page.evaluate(() => {
+      const box = document.querySelector("iframe[data-canvas-frame]")?.getBoundingClientRect()
+      return {
+        head: Boolean(document.querySelector("header")),
+        drawer: Boolean(document.querySelector('button[aria-label="Open conversations"]')),
+        box: box ? [box.x, box.y, box.width, box.height].map((n) => Math.round(n)) : null,
+        screen: [window.innerWidth, window.innerHeight],
+      }
+    })
+    assert.equal(alone.head, false, "no head stands over the page")
+    assert.equal(alone.drawer, false, "and no drawer's door")
+    assert.deepEqual(
+      alone.box,
+      [0, 0, alone.screen[0], alone.screen[1]],
+      "the page is the whole screen, with no border, corner or inset of the app's",
+    )
+    await shot("standalone")
+    const alonePresses = await page.evaluate(async () => {
+      const { answerBackPress } = await import("/src/lib/native.ts")
+      return [answerBackPress(), answerBackPress()]
+    })
+    assert.deepEqual(
+      alonePresses,
+      ["screen", "leave"],
+      "the first press is the page's own, and the one after it leaves",
+    )
+    pass("a canvas's own app is the page alone, edge to edge, and its press arms then leaves")
+
+    // The same page at a display's width: the list's lane, the chat's lane and the app's own docked
+    // sidebar are all absent, and the page is still the whole screen — the boxes are the browser's,
+    // which no class name can say (ADR 0233, amended 2026-12-09).
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await settled(page)
+    const wide = await page.evaluate(() => {
+      const box = document.querySelector("iframe[data-canvas-frame]")?.getBoundingClientRect()
+      return {
+        asides: document.querySelectorAll("aside").length,
+        lane: Boolean(document.querySelector('[data-slot="list-lane"]')),
+        chat: Boolean(document.querySelector("[data-canvas-chat]")),
+        box: box ? [box.x, box.y, box.width, box.height].map((n) => Math.round(n)) : null,
+        screen: [window.innerWidth, window.innerHeight],
+      }
+    })
+    assert.deepEqual(
+      wide,
+      { asides: 0, lane: false, chat: false, box: [0, 0, 1440, 900], screen: [1440, 900] },
+      "at a display's width no list, chat or app sidebar stands beside it, and the page is still whole",
+    )
+    await shot("standalone-wide")
+    await page.setViewportSize({ width: 390, height: 844 })
+    await settled(page)
+
     // The list opens a canvas as its child, so the head leads back to it, named for the screen it
     // goes to, with no drawer drawn beside it — and the press steps there.
     await page.goto(`${app}/canvas`)
-    await page.locator("[data-canvas-tile]").first().click()
+    // The list opens a canvas as its child, so the head leads back to it, named for the screen it
+    // goes to, with no drawer drawn beside it — and the press steps there. The rows are the app's
+    // own list anatomy, flat and in name order (ADR 0234).
+    await page.locator("[data-canvas-rows] a").first().waitFor({ timeout: 20_000 })
+    assert.ok(
+      (await page.locator("[data-canvas-rows] a").count()) > 0,
+      "the list draws its canvases as rows",
+    )
+    await shot("list-rows")
+    // The same screen in the dark: the list draws the app's tokens, and a row that forgets one shows
+    // here rather than on a reader's phone at night.
+    await page.emulateMedia({ colorScheme: "dark" })
+    await settled(page)
+    await shot("list-rows-dark")
+    await page.emulateMedia({ colorScheme: "light" })
+    await settled(page)
+    await page.locator("[data-canvas-rows] a").first().click()
     await page.waitForURL(new RegExp(`/canvas/c_[^/]+$`), { timeout: 20_000 })
     await page.locator(FRAME).waitFor({ timeout: 20_000 })
     await settled(page)
@@ -785,12 +876,13 @@ await flow(
   "canvas-wide",
   async ({ page, shot }) => {
     await page.goto(`${app}/canvas`)
-    // Beside the list the hero is the item lane's, so the foot's New is what asks that lane for it.
+    // The foot's New opens the screen that makes one, wherever the list stands (ADR 0234).
     await page.locator("[data-new-menu]").click()
-    await page.getByRole("textbox", { name: "What the canvas should be" }).fill(PROMPT)
+    await page.getByLabel("Message", { exact: true }).fill(PROMPT)
     // The page that isn't there yet is the pane's own empty state, and it is on screen for one gap
-    // between the start and the first version. A watch takes it at first sight — its words and where
-    // its two parts sit — rather than reading the screen again after the page has landed.
+    // between the start and the first version. The watch is in place before the send, so it takes
+    // that state at first sight — its words and where its two parts sit — rather than reading the
+    // screen again after the page has landed.
     await page.evaluate(() => {
       window.__emptySeen = null
       const box = (node) => {
@@ -822,7 +914,7 @@ await flow(
       watch.observe(document.body, { childList: true, subtree: true })
       look()
     })
-    await page.getByRole("button", { name: "Make it", exact: true }).click()
+    await page.getByLabel("Message", { exact: true }).press(SEND_CHORD)
     // A wide screen has room for both panes, so a start lands on the canvas's own address and nothing
     // forwards it to the chat's: the lane is already drawn there.
     await page.waitForURL(/\/canvas\/c_[^/]+$/, { timeout: 20_000 })
@@ -972,10 +1064,10 @@ await flow(
     }
     assert.deepEqual(inset, { left: 8, right: 8 }, "the frame keeps its 8px inset on both sides")
 
-    // No version is named anywhere a reader picks or reads the canvas — not on a tile, not in the
+    // No version is named anywhere a reader picks or reads the canvas — not on a row, not in the
     // head, not in the lane: the host keeps its versions and the app shows none (ADR 0232).
     const wording = await page.evaluate(() => ({
-      tiles: [...document.querySelectorAll("[data-canvas-tile]")]
+      rows: [...document.querySelectorAll("[data-canvas-rows] a")]
         .map((one) => one.textContent ?? "")
         .join("\n"),
       head: document.querySelector('[data-slot="header-line"]')?.textContent ?? "",
@@ -990,6 +1082,29 @@ await flow(
     pass(
       "a wide screen: list, page and chat, with one head over the page and the chat it spans",
     )
+
+    // The chat is the third pane and the head is the one control that folds it away: the page keeps the
+    // room the lane gives up, the fold is kept on this device, and the same control brings it back.
+    await page.getByRole("button", { name: "Hide chat", exact: true }).click()
+    await page.locator("[data-canvas-chat]").waitFor({ state: "detached", timeout: 10_000 })
+    await settled(page)
+    const folded = await page.evaluate((selector) => {
+      const { width } = document.querySelector(selector).getBoundingClientRect()
+      return Math.round(width)
+    }, FRAME)
+    assert.ok(
+      folded > measured.frame.width,
+      `the frame grows into the lane the chat gave up (${folded} > ${measured.frame.width})`,
+    )
+    assert.ok(
+      await page.getByRole("button", { name: "Show chat", exact: true }).isVisible(),
+      "and the head offers it back",
+    )
+    await shot("wide-chat-folded")
+    await page.getByRole("button", { name: "Show chat", exact: true }).click()
+    await page.locator("[data-canvas-chat]").waitFor({ timeout: 10_000 })
+    await settled(page)
+    pass("a wide screen: the chat folds away from the head and the page takes its room")
 
     // The mark the sidebar's row draws (#1065), where a wide screen keeps that row docked: the picker
     // is a floating menu beside the Mark row, and the pin is what puts the marked row in the band.
@@ -1017,6 +1132,10 @@ await flow(
     await page.locator('[aria-label="Canvas options"]').click()
     const pin = page.locator('[data-bar-menu-item="pin"]')
     await pin.waitFor({ timeout: 10_000 })
+    // Export is the menu's first row, above the marks, where the host saves one (ADR 0234).
+    const exportRow = page.locator('[data-bar-menu-item="export"]')
+    await exportRow.waitFor({ timeout: 10_000 })
+    await shot("menu-export")
     const pinned = page.waitForResponse(
       (answer) =>
         /\/canvases\/[^/]+$/.test(answer.url()) &&
@@ -1034,11 +1153,11 @@ await flow(
       "a wide screen: the picker is a menu beside the mark's box, and the pinned row draws its mark",
     )
 
-    // The scrollbar is the platform's own, and it is pinned here rather than styled: the page's
-    // document is grown past its own viewport, and what is read is what the app does NOT force —
-    // no `overflow` rule, no `scrollbar-gutter`, no reserved gutter. Nothing in the canvas path sets
-    // one (the screen, `canvas-document.ts` and the shell alike), so this is green on the code as it
-    // stands; its value is that whoever next tries to "fix" the scrollbar by hand meets a failure.
+    // The page's bar is the app's own (`index.css`, ADR 0166), written into the document's head by
+    // `canvas-document.ts`: thin, and a grey mixed down from the ink, so the frame's bar is the one the
+    // screen around it draws. What the app must not force is the page's own geometry — no `overflow`
+    // rule, no `scrollbar-gutter`, no reserved gutter — since that would reflow a page its bot laid out
+    // for the width it was given. The bar is drawn; the box the page lays out in is still the browser's.
     const scrolled = await page
       .frameLocator(FRAME)
       .locator("body")
@@ -1051,16 +1170,28 @@ await flow(
           overflowY: root.overflowY,
           gutter: root.scrollbarGutter,
           reserved: window.innerWidth - document.documentElement.clientWidth,
+          bar: root.scrollbarWidth,
+          colour: root.scrollbarColor,
         }
       })
     console.log(
       `wide 1600 — frame document ${scrolled.grown}px in a ${scrolled.viewport}px viewport: ` +
         `overflow-y ${scrolled.overflowY}, scrollbar-gutter ${scrolled.gutter}, ` +
-        `gutter reserved ${scrolled.reserved}px`,
+        `gutter reserved ${scrolled.reserved}px, bar ${scrolled.bar} in ${scrolled.colour}`,
     )
     assert.ok(
       scrolled.grown > scrolled.viewport,
       `the frame's document is grown past its viewport (${scrolled.grown} > ${scrolled.viewport})`,
+    )
+    assert.equal(
+      scrolled.bar,
+      "thin",
+      `the page's bar is the app's thin one (scrollbar-width ${scrolled.bar})`,
+    )
+    assert.notEqual(
+      scrolled.colour,
+      "auto",
+      `and wears the app's mixed ink (scrollbar-color ${scrolled.colour})`,
     )
     assert.equal(
       scrolled.overflowY,
@@ -1078,9 +1209,7 @@ await flow(
       `the platform reserves no gutter of its own (${scrolled.reserved}px of ` +
         `${scrolled.viewport}px viewport width)`,
     )
-    pass(
-      "a wide screen: the page's document keeps the platform's own scrollbar, unstyled and unpinned",
-    )
+    pass("a wide screen: the page's document draws the app's thin bar and lays out in its own box")
   },
   { viewport: { width: 1600, height: 900 } },
 )
@@ -1091,10 +1220,10 @@ await flow(
     // The split width: the list keeps its lane and the item lane holds the page alone — the chat is
     // its own screen there, one press away on the head, and back from it pops to the page.
     await page.goto(`${app}/canvas`)
-    // Beside the list the hero is the item lane's, so the foot's New is what asks that lane for it.
+    // The foot's New opens the screen that makes one, wherever the list stands (ADR 0234).
     await page.locator("[data-new-menu]").click()
-    await page.getByRole("textbox", { name: "What the canvas should be" }).fill(PROMPT)
-    await page.getByRole("button", { name: "Make it", exact: true }).click()
+    await page.getByLabel("Message", { exact: true }).fill(PROMPT)
+    await page.getByLabel("Message", { exact: true }).press(SEND_CHORD)
     // A canvas with no page has none to draw, so the item lane holds its chat until the first version
     // lands — then the chat's lead is the page, and pressing it steps onto the page.
     await page.waitForURL(/\/canvas\/c_[^/]+(\/edit)?$/, { timeout: 20_000 })
@@ -1153,9 +1282,9 @@ await flow(
     // than a walk back through every canvas opened before (ADR 0130, amended 2026-12-08).
     const other = await mockJson("/__mock/canvas", { fixture: "plain" })
     const before = await page.evaluate(() => window.history.state?.idx ?? 0)
-    const tile = page.locator(`a[data-canvas-tile][href="/canvas/${other.id}"]`)
-    await until(async () => (await tile.count()) === 1, 20_000, "the other canvas's tile")
-    await tile.click()
+    const otherRow = page.locator(`[data-canvas-rows] a[href="/canvas/${other.id}"]`)
+    await until(async () => (await otherRow.count()) === 1, 20_000, "the other canvas's row")
+    await otherRow.click()
     await page.waitForURL(new RegExp(`/canvas/${other.id}$`), { timeout: 20_000 })
     await page.locator(FRAME).waitFor({ timeout: 20_000 })
     await settled(page)
@@ -1180,7 +1309,7 @@ await flow(
     await shot("split-switched")
     pass("the split width: switching canvases replaces the one before it, and nothing leads the head")
     // Back to the canvas this leg opened, so the screens below read the one they mean.
-    await page.locator(`a[data-canvas-tile][href="/canvas/${id}"]`).click()
+    await page.locator(`[data-canvas-rows] a[href="/canvas/${id}"]`).click()
     await page.waitForURL(new RegExp(`/canvas/${id}$`), { timeout: 20_000 })
     await page.locator(FRAME).waitFor({ timeout: 20_000 })
     await settled(page)

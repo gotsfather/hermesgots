@@ -2,7 +2,7 @@ import { defineComponent, type ComponentRenderProps } from "@openuidev/react-lan
 import { z } from "zod/v4"
 
 import { signatureRule } from "./prose.ts"
-import { lazySurface, SURFACE_FRAME } from "./surface.tsx"
+import { MapSurface } from "./surface.tsx"
 
 const pointSchema = z.object({
   lat: z.number(),
@@ -19,11 +19,6 @@ const mapProps = z.object({
 })
 
 export type MapProps = z.infer<typeof mapProps>
-
-const MapSurface = lazySurface(
-  () => import("./map-surface.tsx"),
-  <div className={SURFACE_FRAME} aria-hidden />,
-)
 
 export const Map = defineComponent({
   name: "Map",

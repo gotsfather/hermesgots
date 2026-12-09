@@ -13,17 +13,16 @@ import { MemoryRouter, Route, Routes, useParams } from "react-router"
 
 import { db } from "@/lib/db"
 import { MAX_ATTACHMENTS } from "@/lib/attachment-caps"
-import { CanvasPage } from "@/routes/canvas"
+import { CanvasNew } from "@/routes/canvas"
 
 import {
   botProfile,
-  click,
   find,
   json,
   mount,
   seedSettings,
+  sendFromComposer,
   settle,
-  type,
   until,
 } from "./component-kit.tsx"
 
@@ -78,7 +77,9 @@ function host() {
 async function seed() {
   await seedSettings({ activeProfileId: "bot-1" })
   await db.profiles.clear()
-  await db.profiles.put(botProfile("canvas-create"))
+  // A bot that takes files without reading pictures: a DOM has no image to measure, so a photo
+  // picked here would wait on a load that never comes — which is no part of what a start does.
+  await db.profiles.put(botProfile("canvas-create", { imageInput: false }))
 }
 
 /** The new canvas's own address, drawn as a marker naming what it was opened for. */
@@ -119,26 +120,29 @@ test("a canvas start saves its files under its own session and hands them to the
   await seed()
 
   await mount(
-    <MemoryRouter initialEntries={["/canvas"]}>
+    <MemoryRouter initialEntries={["/canvas/new"]}>
       <Routes>
-        <Route path="/canvas" element={<CanvasPage />} />
+        <Route path="/canvas/new" element={<CanvasNew />} />
         <Route path="/canvas/:id" element={<ScreenMarker />} />
         <Route path="/canvas/:id/edit" element={<ScreenMarker />} />
       </Routes>
     </MemoryRouter>,
     async () => {
-      await until(() => Promise.resolve(Boolean(find('input[name="photos"]'))), "the + menu")
+      await until(() => Promise.resolve(Boolean(find('input[name="files"]'))), "the + menu")
       await until(() => Promise.resolve(Boolean(find('[aria-label^="Bot: "]'))), "the canvas's bot")
 
-      await pick("photos", [new File(["png"], "cat.png", { type: "image/png" })])
-      await pick("files", [new File(["notes"], "brief.txt", { type: "text/plain" })])
+      await pick("files", [
+        new File(["png"], "cat.png", { type: "image/png" }),
+        new File(["notes"], "brief.txt", { type: "text/plain" }),
+      ])
       assert.deepEqual(tileNames(), ["cat.png", "brief.txt"], "two tiles are staged")
 
       await remove("brief.txt")
       assert.deepEqual(tileNames(), ["cat.png"], "the one taken off is gone")
 
-      await type(find('textarea[aria-label="What the canvas should be"]'), PROMPT)
-      await click(find('button[aria-label="Make it"]'))
+      // The start's field is the canvas chat's own — the same words in the same place — so a send
+      // here is a send there (ADR 0234).
+      await sendFromComposer(PROMPT)
       await until(() => Promise.resolve(creates.length > 0), "the start to reach the host")
 
       assert.equal(uploads.length, 1, "only the file still staged goes up")
@@ -203,9 +207,9 @@ test("two picks at once stage no more than the composer's ten", async () => {
   await seed()
 
   await mount(
-    <MemoryRouter initialEntries={["/canvas"]}>
+    <MemoryRouter initialEntries={["/canvas/new"]}>
       <Routes>
-        <Route path="/canvas" element={<CanvasPage />} />
+        <Route path="/canvas/new" element={<CanvasNew />} />
         <Route path="/canvas/:id" element={<ScreenMarker />} />
         <Route path="/canvas/:id/edit" element={<ScreenMarker />} />
       </Routes>
@@ -236,9 +240,9 @@ test("the create screen stages the composer's ten, and its own Remove takes one 
   await seed()
 
   await mount(
-    <MemoryRouter initialEntries={["/canvas"]}>
+    <MemoryRouter initialEntries={["/canvas/new"]}>
       <Routes>
-        <Route path="/canvas" element={<CanvasPage />} />
+        <Route path="/canvas/new" element={<CanvasNew />} />
         <Route path="/canvas/:id" element={<ScreenMarker />} />
         <Route path="/canvas/:id/edit" element={<ScreenMarker />} />
       </Routes>

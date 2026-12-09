@@ -462,7 +462,7 @@ export function useLeaveGuard(leave: () => void) {
       <ConfirmDestructive
         open={asking}
         title="Discard changes?"
-        description="What you typed in this edit isn't saved. Going back leaves it as it was."
+        description="Your edits are lost."
         confirmLabel="Discard"
         cancelLabel="Keep editing"
         onOpenChange={setAsking}

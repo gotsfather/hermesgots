@@ -219,15 +219,7 @@ export function BreakReminderProvider({ children }: { children: React.ReactNode 
           <AlertDialogHeader>
             <AlertDialogTitle>{reminder}</AlertDialogTitle>
             <AlertDialogDescription>
-              <div className="space-y-2">
-                <p>Your task keeps running in the background. Come back if it needs you.</p>
-                {!android && (
-                  <p>
-                    Background this app now. Your task will keep running; come back later to dismiss
-                    this reminder.
-                  </p>
-                )}
-              </div>
+              Your task keeps running in the background. Come back if it needs you.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -442,9 +442,7 @@ function SessionMenu({
         open={deleting}
         onOpenChange={setDeleting}
         title="Delete this session?"
-        description={
-          CLOSE_WORDS + " It's removed from the app; Hermes keeps its own copy of the session."
-        }
+        description={CLOSE_WORDS + " Hermes keeps its copy."}
         confirmLabel="Delete"
         onConfirm={async () => {
           // The row goes now, not when the host has finished: it is already closed, and the close
@@ -458,7 +456,7 @@ function SessionMenu({
         open={discarding}
         onOpenChange={setDiscarding}
         title="Discard this session?"
-        description={CLOSE_WORDS + " The session moves to Discarded meanwhile."}
+        description={CLOSE_WORDS + " It moves to Discarded."}
         confirmLabel="Discard"
         onConfirm={async () => {
           closeSession(chat, profile)

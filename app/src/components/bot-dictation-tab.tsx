@@ -803,7 +803,7 @@ function KeyForm({
       <ConfirmDestructive
         open={asking}
         title={`Remove ${label}'s key?`}
-        description="Its key is deleted from this bot's Hermes, and this provider stops working until a new one is set."
+        description="Anything using it stops working until a new key is set."
         confirmLabel="Remove"
         onOpenChange={setAsking}
         onConfirm={async () => {

@@ -19,6 +19,7 @@ import { DrawerContext } from "@/components/drawer-context"
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
 import { useBubbleMirror, useBubbleTakeaways } from "@/lib/bubble"
 import { useForgetOpenCanvas } from "@/lib/canvas-open"
+import { standsAlone } from "@/lib/canvas-shortcut"
 import { CHATS_PATH } from "@/lib/chat-layout"
 import { prefersReducedMotion, useLarge, useWide } from "@/lib/media"
 import { depth } from "@/lib/nav"
@@ -212,7 +213,10 @@ export function AppShell({ children }: { children?: ReactNode }) {
   // press at the app's edge offers nothing rather than a sheet over a list that is already there.
   useEffect(() => (wide ? undefined : setMenuOpener(openDrawer)), [openDrawer, wide])
   const [collapsed, toggleCollapsed] = useSidebarCollapsed()
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
+  // A canvas opened from its own home-screen shortcut stands as an app of its own: the docked sidebar
+  // is the app's own chrome, and it draws none of it (ADR 0233, amended 2026-12-09).
+  const alone = standsAlone(new URLSearchParams(search))
   useForgetOpenCanvas(pathname)
   const main = useRef<HTMLElement>(null)
   // Code is asked first: a session's address is a chat's too, and the pane it belongs to is Code's
@@ -285,8 +289,10 @@ export function AppShell({ children }: { children?: ReactNode }) {
       <KeyboardShortcuts />
       <DrawerContext.Provider value={openDrawer}>
         <div className="flex h-dvh overflow-hidden bg-background">
-          {/* Not mounted on phones, where the drawer holds the list, so its queries don't run twice. */}
-          {wide && (
+          {/* Not mounted on phones, where the drawer holds the list, so its queries don't run twice —
+              and not for a canvas that stands as an app of its own, which draws no chrome of the
+              app's at all (ADR 0233, amended 2026-12-09). */}
+          {wide && !alone && (
             <aside
               className={cn(
                 `shrink-0 border-r bg-sidebar text-sidebar-foreground transition-[width] ${MODE_REVEAL}`,

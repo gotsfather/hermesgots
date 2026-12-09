@@ -215,6 +215,7 @@ const OUTPUT: VisitOutput = {
     },
   ],
   checkedAt: CHECKED,
+  located: [],
 }
 
 const delivered = (patch: Partial<Mission> = {}) =>
@@ -338,38 +339,83 @@ test("a visit is refused where the plugin lacks research_visit", async () => {
   assert.deepEqual(posts, [], "nothing is posted")
 })
 
+/** The guide's part named on its chip: Overview, See, Eat or Stay. */
+const part = (name: string) =>
+  click(
+    findAll('[aria-label="Parts of the guide"] button').find((b) => b.textContent === name) ?? null,
+  )
+/** A row's detail, opened from the row. */
+const open = (row: string) => click(find(`${row} > button`))
+
 test("the visit guide draws places by reach, each venue's diet levels and the venues left out", async () => {
   const cited: string[] = []
   await mount(<VisitCanvas mission={delivered()} onCite={(id) => cited.push(id)} />, async () => {
+    // The overview names what each part holds, and the parts wait behind their chips.
+    absent('[data-section="places"]')
+    assert.match(find('[data-door="places"]')?.textContent ?? "", /El Mina Mosque/)
+    await part("See")
     const places = find('[data-section="places"]')?.textContent ?? ""
     assert.ok(places.indexOf("In the city") < places.indexOf("El Mina Mosque"))
     assert.ok(places.indexOf("Within reach") < places.indexOf("Mons Porphyrites"))
     assert.match(find('[data-place="v4"]')?.textContent ?? "", /About 2 hours by road/)
-    assert.match(find('[data-place="v1"]')?.textContent ?? "", /The history behind it/)
     assert.match(find('[data-place="v4"]')?.textContent ?? "", /Unconfirmed/)
     assert.doesNotMatch(find('[data-place="v1"]')?.textContent ?? "", /Unconfirmed/)
+    // A row is scanned; its history waits in the detail it opens.
+    assert.doesNotMatch(find('[data-place="v1"]')?.textContent ?? "", /The history behind it/)
+    await open('[data-place="v1"]')
+    assert.match(find('[data-detail="v1"]')?.textContent ?? "", /The history behind it/)
+    await click(find('[data-slot="sheet-close"]') ?? find('[aria-label="Close"]'))
 
-    const certified = find('[data-venue="w1"] [data-diet="halal"]')
-    assert.equal(certified?.getAttribute("data-level"), "certified")
-    assert.match(certified?.textContent ?? "", /Halal · Certified/)
-    const reported = find('[data-venue="w3"] [data-diet="halal"]')
-    assert.equal(reported?.getAttribute("data-level"), "reported")
-    assert.match(
-      reported?.querySelector('[data-slot="badge"]')?.className ?? "",
-      /text-warning-ink/,
-      "a reported strict diet wears the warning tone",
-    )
+    await part("Eat")
     assert.equal(
-      find(`[data-venue="w1"] a[aria-label$="on a map"]`)?.getAttribute("href"),
-      "https://www.google.com/maps/search/?api=1&query=Bayt%20Sayadeen%2C%20El%20Dahar%2C%20Hurghada%2C%20Egypt",
+      find('[data-venue="w1"] [data-diet="halal"]')?.getAttribute("data-level"),
+      "certified",
+    )
+    assert.match(
+      find('[data-venue="w3"] [data-diet="halal"]')?.className ?? "",
+      /text-warning-ink/,
+      "a reported strict diet wears the warning tone on its row",
     )
     assert.equal(
       find("[data-hidden]")?.textContent,
       "6 more places came up, but nothing confirmed they're halal.",
     )
+    await open('[data-venue="w1"]')
+    const certified = find('[data-detail="w1"] [data-diet="halal"]')
+    assert.match(certified?.textContent ?? "", /Halal · Certified/)
+    assert.equal(
+      find(`[data-detail="w1"] a[aria-label$="on a map"]`)?.getAttribute("href"),
+      "https://www.google.com/maps/search/?api=1&query=Bayt%20Sayadeen%2C%20El%20Dahar%2C%20Hurghada%2C%20Egypt",
+    )
     await click(certified?.querySelector("button") ?? null)
   })
   assert.deepEqual(cited, ["c4"])
+})
+
+test("a part's map points are asked for once, when the reader opens it, and never on the overview", async () => {
+  const asked: string[] = []
+  const located = delivered()
+  located.outputs.visit = { ...located.outputs.visit!, located: ["food"] }
+  await mount(
+    <VisitCanvas mission={located} onCite={() => undefined} onLocate={(p) => asked.push(p)} />,
+    async () => {
+      assert.deepEqual(asked, [], "the overview asks for nothing")
+      await part("See")
+      await part("Overview")
+      await part("See")
+      await part("Eat")
+      assert.deepEqual(asked, ["places"], "once a part, and a part already looked up not at all")
+    },
+  )
+  // A guide still being written asks for nothing; its cards aren't all there yet.
+  const reading = delivered({ stage: "drafting" })
+  await mount(
+    <VisitCanvas mission={reading} onCite={() => undefined} onLocate={(p) => asked.push(p)} />,
+    async () => {
+      await part("See")
+      assert.deepEqual(asked, ["places"])
+    },
+  )
 })
 
 test("a visit still reading waits under each covered heading and leaves out what it doesn't cover", async () => {
@@ -379,8 +425,19 @@ test("a visit still reading waits under each covered heading and leaves out what
   })
   await mount(<VisitCanvas mission={reading} onCite={() => undefined} />, async () => {
     absent("[data-section]")
-    const headings = findAll("h3").map((h) => h.textContent)
-    assert.deepEqual(headings, ["At a glance", "City centre", "Food"])
+    assert.deepEqual(
+      findAll('[aria-label="Parts of the guide"] button').map((b) => b.textContent),
+      ["Overview", "Eat"],
+    )
+    assert.deepEqual(
+      findAll("h3").map((h) => h.textContent),
+      ["At a glance", "City centre"],
+    )
+    await part("Eat")
+    assert.deepEqual(
+      findAll("h3").map((h) => h.textContent),
+      ["Food"],
+    )
   })
   assert.equal(typeOf("visit").read(delivered()), "3 sources · 4 places")
 })
@@ -401,19 +458,23 @@ test("a visit's Markdown carries the place, its sections, each venue's diets and
 
 test("a visit's pictures carry their credit, and a card the plugin found none for draws none", async () => {
   await mount(<VisitCanvas mission={delivered()} onCite={() => undefined} />, async () => {
-    const pictures = findAll("[data-photo] img").map((img) => img.getAttribute("src"))
-    assert.deepEqual(pictures, [
-      "https://host.test/p/coast.jpg",
-      "https://host.test/p/mosque.jpg",
-      "https://host.test/p/fish.jpg",
-    ])
     const cover = find("[data-photo] figcaption a")
     assert.equal(cover?.textContent, "Ada Lens · CC BY-SA 4.0")
     assert.equal(cover?.getAttribute("href"), "https://commons.test/coast")
+    await part("See")
+    assert.equal(
+      find('[data-place="v1"] [data-photo] img')?.getAttribute("src"),
+      "https://host.test/p/mosque.jpg",
+    )
     absent('[data-place="v4"] [data-photo]')
-    // A venue's thumbnail is too small to carry its credit, so its card's foot does.
-    assert.match(find('[data-venue="w1"]')?.textContent ?? "", /Photo: Ada Lens · CC BY-SA 4\.0/)
+    // A row's thumbnail is too small to carry its credit, so the detail's picture does.
+    await part("Eat")
     absent('[data-venue="w1"] figcaption')
+    await open('[data-venue="w1"]')
+    assert.match(
+      find('[data-detail="w1"] figcaption')?.textContent ?? "",
+      /Ada Lens · CC BY-SA 4\.0/,
+    )
   })
 })
 
@@ -463,31 +524,38 @@ test("where to stay draws areas, each searchable for homes where rentals were as
   await mount(
     <VisitCanvas mission={staying(["hotel", "rental"])} onCite={(id) => cited.push(id)} />,
     async () => {
+      await part("Stay")
       const stay = find('[data-section="stay"]')?.textContent ?? ""
       assert.ok(stay.indexOf("Areas") < stay.indexOf("Sakkala"))
       assert.ok(stay.indexOf("Hotels") < stay.indexOf("Coral Bay Resort"))
       assert.match(find('[data-area="a1"]')?.textContent ?? "", /Good for first visits, divers/)
-      assert.equal(
-        find('[data-area="a1"] a[aria-label="Search homes in Sakkala"]')?.getAttribute("href"),
-        "https://www.airbnb.com/s/Sakkala%2C%20Hurghada%2C%20Egypt/homes",
-      )
       assert.match(
         find('[data-stay="h1"]')?.textContent ?? "",
         /Beach resort · Resort strip · \$\$\$/,
       )
-      assert.match(find('[data-stay="h1"]')?.textContent ?? "", /Booking/)
       assert.match(find('[data-stay="h3"]')?.textContent ?? "", /Unconfirmed/)
-      assert.ok(find('[data-stay="h1"] a[aria-label="Coral Bay Resort on a map"]'))
+      await open('[data-area="a1"]')
+      assert.equal(
+        find('[data-detail="a1"] a[aria-label="Search homes in Sakkala"]')?.getAttribute("href"),
+        "https://www.airbnb.com/s/Sakkala%2C%20Hurghada%2C%20Egypt/homes",
+      )
+      await click(find('[data-slot="sheet-close"]') ?? find('[aria-label="Close"]'))
+      await open('[data-stay="h1"]')
+      assert.match(find('[data-detail="h1"]')?.textContent ?? "", /Booking/)
+      assert.ok(find('[data-detail="h1"] a[aria-label="Coral Bay Resort on a map"]'))
     },
   )
   await mount(<VisitCanvas mission={staying(["hotel"])} onCite={() => undefined} />, async () => {
-    absent('[data-area="a1"] a[aria-label^="Search homes"]')
+    await part("Stay")
+    await open('[data-area="a1"]')
+    assert.ok(find('[data-detail="a1"]'))
+    absent('[data-detail="a1"] a[aria-label^="Search homes"]')
   })
 })
 
 test("a visit's Markdown carries where to stay", () => {
   const md = toMarkdown(staying(["rental"]), "visit")
-  assert.match(md, /## Where to stay\n\n### Areas\n\n\*\*Sakkala\*\* \(First visits, divers\)/)
+  assert.match(md, /## Where to stay\n\n### Areas\n\n\*\*Sakkala\*\* \(Good for first visits, divers\)/)
   assert.match(md, /\[Search homes in Sakkala\]\(https:\/\/www\.airbnb\.com\/s\//)
   assert.match(md, /\*\*Dar El Dahar\*\* \(Guesthouse · El Dahar · \$\) · Unconfirmed/)
 })

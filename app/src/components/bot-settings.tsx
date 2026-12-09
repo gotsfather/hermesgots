@@ -18,7 +18,7 @@ import {
 import { Link, useNavigate } from "react-router"
 
 import { Banner, Retry } from "@/components/banner"
-import { botsByLabel, labelOf } from "@/lib/bot-name"
+import { labelOf } from "@/lib/bot-name"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import { CodingTab } from "@/components/bot-coding-tab"
 import { LlmProvidersTab } from "@/components/bot-llm-providers-tab"
@@ -203,20 +203,7 @@ function DeleteBotDialog({
   onDeleted?: () => void
 }) {
   const linked = Boolean(profile.hostId)
-  // The confirmation's own sentence: who else the unlink takes with it. Nothing is scanned while the
-  // dialog is shut — a write to any profile re-emits this query, and the page writes the plugin
-  // version on its own open, so an always-live query would scan the table on every such write.
-  const siblings = useLiveQuery(
-    async (): Promise<Profile[]> =>
-      open && profile.hostId
-        ? db.profiles.filter((p) => p.hostId === profile.hostId && p.id !== profile.id).toArray()
-        : [],
-    [open, profile.hostId, profile.id],
-  )
   const labels = useBotLabels()
-  const others = botsByLabel(siblings ?? [], labels)
-    .map((p) => labelOf(labels, p))
-    .join(", ")
 
   return (
     <ConfirmDestructive
@@ -224,8 +211,8 @@ function DeleteBotDialog({
       title={`Delete ${labelOf(labels, profile)}?`}
       description={
         linked
-          ? `Its host is unlinked${others ? `, and so is every bot it linked: ${others}` : ""}. Its chats stay on your Hermes server, and linking it again brings them back.`
-          : "Its chats are removed too. The profile and its sessions on your Hermes server are untouched."
+          ? "Its host unlinks, and the bots it linked. Chats stay on your server."
+          : "Its chats go too. Its sessions on your server stay."
       }
       confirmLabel="Delete"
       onOpenChange={onOpenChange}

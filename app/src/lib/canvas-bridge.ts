@@ -147,6 +147,16 @@ const READ_WORDS: Record<CanvasReadShape, string> = {
 export const hostReadWords = (shape: CanvasReadShape) => READ_WORDS[shape]
 
 /**
+ * The sentence a foreign canvas's trust is asked in: the fence the page stands under, named, since
+ * what the reader agrees to is the page reading without asking. It is written out rather than read
+ * off `READ_WORDS` — a dialog's body is one sentence of three lines (`lib/dialog-copy.ts`), and a
+ * sentence built at runtime cannot be held to that — so `scripts/test-dialog-copy.mjs` fails when a
+ * read the bridge answers is missing from it.
+ */
+export const TRUST_WORDS =
+  "Its page loads web images and reads your chats, your projects, your routines and your usage without asking."
+
+/**
  * The words a grant is drawn in: a tool keeps its name, and a read of the bot's own says what it
  * reads.
  */

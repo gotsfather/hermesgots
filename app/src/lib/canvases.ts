@@ -1782,9 +1782,9 @@ export async function startCanvas(
 ) {
   const chatId = randomId()
   const session = `gots-${chatId}`
-  // A start's choice is the bot's Default model, never a pick its reader made, so the switch that
-  // silences a chat's pick silences this one at the seam no caller can pass a model through: off,
-  // the run names nothing and Hermes runs the model it is configured with (ADR 0193).
+  // A start runs whatever its caller asked for, but only while the composer's picker is offered:
+  // off, the run names nothing and Hermes runs the model it is configured with, so a screen cannot
+  // smuggle a pick past a switch the reader turned off (ADR 0193).
   const pick = choice && composerModelPickerShown(await getSettings()) ? choice : undefined
   const saved = await uploadAttachments(
     serverConfig(profile),

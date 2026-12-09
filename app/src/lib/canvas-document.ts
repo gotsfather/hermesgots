@@ -3,10 +3,10 @@
  * being trusted (ADR 0114).
  *
  * The page is drawn in a `<iframe sandbox="allow-scripts" srcdoc>` — no `allow-same-origin`, so it
- * has an opaque origin and reaches nothing of the app's — and six things are put in its head
- * before anything the bot wrote: the policy, the app's theme tokens, the script that takes WebRTC
- * away, the script that keeps a form's submit on the page, and the scroll and data bridges the page
- * talks to the app through. The app's own CSP
+ * has an opaque origin and reaches nothing of the app's — and the app's own head goes in before
+ * anything the bot wrote: the policy, the theme (with the app's scrollbar), the script that takes
+ * WebRTC away, the script that keeps a form's submit on the page, and the scroll and data bridges the
+ * page talks to the app through. The app's own CSP
  * carries `frame-src 'self'`, so the frame can't navigate itself anywhere either. The scan on the
  * host is hygiene; this is the defence (ADR 0114).
  *
@@ -104,6 +104,17 @@ export function themeVariables(tokens: Record<string, string>, mode: CanvasMode)
     .join("")
   return `:root{${declared}color-scheme: ${mode};}`
 }
+
+/**
+ * The page's scrollbar, as the app draws its own on the web (`index.css`, ADR 0166): thin, and a grey
+ * mixed down from the ink, so a canvas's page is not an engine's 15px rail sitting inside the screen.
+ * The mix is of `--foreground`, which the theme ahead of it declares, so it follows the reader's mode;
+ * a page that styles its own bar still wins, since its own `<style>` comes after this one.
+ *
+ * Gated on `data-native` as the app's own rule is (ADR 0184): the Android shell leaves the bar to its
+ * WebView, and a page inside it steps aside the same way, by the same mark.
+ */
+export const SCROLLBARS = `:root:not([data-native]){--scrollbar-thumb:color-mix(in oklch,var(--foreground) 18%,transparent);--scrollbar-thumb-hover:color-mix(in oklch,var(--foreground) 35%,transparent)}:root:not([data-native]),:root:not([data-native]) *{scrollbar-width:thin;scrollbar-color:var(--scrollbar-thumb) transparent}:root:not([data-native]):hover,:root:not([data-native]) :hover{scrollbar-color:var(--scrollbar-thumb-hover) transparent}:root:not([data-native])::-webkit-scrollbar,:root:not([data-native]) ::-webkit-scrollbar{width:8px;height:8px}:root:not([data-native])::-webkit-scrollbar-track,:root:not([data-native]) ::-webkit-scrollbar-track{background:transparent}:root:not([data-native])::-webkit-scrollbar-thumb,:root:not([data-native]) ::-webkit-scrollbar-thumb{background:var(--scrollbar-thumb);border-radius:999px}:root:not([data-native]):hover::-webkit-scrollbar-thumb,:root:not([data-native]) :hover::-webkit-scrollbar-thumb{background:var(--scrollbar-thumb-hover)}`
 
 /** One ask a page makes: the name it names, and the offsets its `<script>` fills. */
 interface LibraryAsk {
@@ -318,27 +329,48 @@ function libraryStyles(
 }
 
 /**
+ * The page's own `<html>`, with its attribute list changed: the one place an attribute the app decides
+ * is set, so the mode's class and the native mark cannot write the tag twice.
+ */
+function rewriteHtml(html: string, change: (attributes: string) => string): string {
+  const open = /<html\b([^>]*)>/i.exec(html)
+  if (!open) return html
+  return (
+    html.slice(0, open.index) +
+    `<html${change(open[1])}>` +
+    html.slice(open.index + open[0].length)
+  )
+}
+
+/**
  * The reader's mode, as a class on the page's `html`: `dark:` in a compiled class follows the app
  * rather than the phone's own setting, which is the only way a variant and the tokens agree.
  */
 function withMode(html: string, mode: CanvasMode): string {
   if (mode !== "dark") return html
-  const open = /<html\b([^>]*)>/i.exec(html)
-  if (!open) return html
-  const attributes = open[1]
-  const declared = /\bclass\s*=\s*("([^"]*)"|'([^']*)')/i.exec(attributes)
-  const tag = (rest: string) => `<html${rest}>`
-  const after = html.slice(open.index + open[0].length)
-  if (!declared) return html.slice(0, open.index) + tag(`${attributes} class="dark"`) + after
-  const held = declared[2] ?? declared[3] ?? ""
-  if (/\bdark\b/.test(held)) return html
-  const quote = declared[0].includes('"') ? '"' : "'"
-  const value = `class=${quote}${held}${held ? " " : ""}dark${quote}`
-  const rest =
-    attributes.slice(0, declared.index) +
-    value +
-    attributes.slice(declared.index + declared[0].length)
-  return html.slice(0, open.index) + tag(rest) + after
+  return rewriteHtml(html, (attributes) => {
+    const declared = /\bclass\s*=\s*("([^"]*)"|'([^']*)')/i.exec(attributes)
+    if (!declared) return `${attributes} class="dark"`
+    const held = declared[2] ?? declared[3] ?? ""
+    if (/\bdark\b/.test(held)) return attributes
+    const quote = declared[0].includes('"') ? '"' : "'"
+    const value = `class=${quote}${held}${held ? " " : ""}dark${quote}`
+    return (
+      attributes.slice(0, declared.index) +
+      value +
+      attributes.slice(declared.index + declared[0].length)
+    )
+  })
+}
+
+/**
+ * `data-native`, where the app is the Android shell: the mark the scrollbar rule above steps aside for.
+ */
+function withNative(html: string, native: boolean): string {
+  if (!native) return html
+  return rewriteHtml(html, (attributes) =>
+    /\bdata-native\b/i.test(attributes) ? attributes : `${attributes} data-native`,
+  )
 }
 
 /**
@@ -372,6 +404,7 @@ export function canvasDocument(
     libraries = {},
     css = "",
     foreign = false,
+    native = false,
   }: {
     mode: CanvasMode
     tokens: Record<string, string>
@@ -380,18 +413,21 @@ export function canvasDocument(
     css?: string
     /** A page from outside this bot: drawn under `FOREIGN_CANVAS_CSP`. */
     foreign?: boolean
+    /** Whether the app is the Android shell, which leaves the bar to its WebView. */
+    native?: boolean
   },
 ): string {
   const asks = liveAsks(html)
-  const page = withMode(inlineLibraries(html, libraries, asks), mode)
+  const page = withNative(withMode(inlineLibraries(html, libraries, asks), mode), native)
   const head = findHead(page)
   if (!head) throw new Error("a canvas document needs a <head> to be drawn")
   return sandboxedDocument(page, {
     policy: foreign ? FOREIGN_CANVAS_CSP : CANVAS_CSP,
-    // The theme, then each library's own stylesheet, then the page's compiled classes: a floor under
-    // the page's look, so a page that styles a library's element itself still wins.
+    // The theme and the app's scrollbar, then each library's own stylesheet, then the page's compiled
+    // classes: a floor under the page's look, so a page that styles a library's element itself still
+    // wins.
     afterPolicy:
-      `<style>${themeVariables(tokens, mode)}</style>` +
+      `<style>${themeVariables(tokens, mode)}${SCROLLBARS}</style>` +
       libraryStyles(asks, libraries) +
       (css ? `<style>${escapeStyle(css)}</style>` : ""),
     afterSafety: `<script>${scrollBridge(scroll)}</script>` + `<script>${BRIDGE_SCRIPT}</script>`,
