@@ -123,20 +123,23 @@ test("an agent's chats stand by recent activity, and archived ones are no row of
   )
 })
 
-test("a pin leads the list, not the tree: an agent's chats go by activity", () => {
-  // The sidebar's `latest` puts pinned rows first; Home's rows are the tree's own reading, and a chat
-  // pinned weeks ago is still older than the one spoken in a minute ago.
+test("a pin leads an agent's chats, then a wait, then a run, then the rest", () => {
+  // One ladder for every list of chats: what the reader pinned, what wants them, what runs, and what
+  // rests — each band by its own clock. A pinned chat weeks old still leads a chat spoken in a minute
+  // ago, because a pin is the reader's own word about where it belongs.
   const tree = build({
     rows: [
       row("pinned", alpha, { latest: 5, pinned: true }),
       row("newest", alpha, { latest: 100 }),
-      row("between", alpha, { latest: 50 }),
+      row("waiting", alpha, { latest: 50, needs: "Approve a command" }),
+      row("running", alpha, { latest: 40, streaming: true }),
+      row("between", alpha, { latest: 60 }),
     ],
   })
   const first = tree.agents.find((agent) => agent.bot.id === "alpha")
   assert.deepEqual(
     first.threads.map((one) => one.id),
-    ["newest", "between", "pinned"],
+    ["pinned", "waiting", "running", "newest", "between"],
   )
   assert.equal(first.latest.updatedAt, 100, "and the agent reads as recent as its newest chat")
 })
@@ -167,6 +170,28 @@ test("every project stands, alphabetical, with only its open sessions under it",
   assert.deepEqual(
     agent.projects[1].sessions.map((one) => one.c.id),
     ["h-one"],
+  )
+})
+
+test("a folder's sessions stand pinned, waiting, ready, running, idle", () => {
+  // The same ladder, with Ready where a session can be one and a chat cannot: a pull request green.
+  const maze = project("https://alpha.example\nmaze", alpha, "Maze")
+  const tree = build({
+    projects: [maze],
+    sessions: [
+      session("idle-new", alpha, maze.key, "Idle new", { updatedAt: 900 }),
+      session("idle-old", alpha, maze.key, "Idle old", { updatedAt: 100 }),
+      session("running", alpha, maze.key, "Running", { updatedAt: 50, row: { state: "working" } }),
+      session("ready", alpha, maze.key, "Ready", { updatedAt: 40, row: { state: "ready" } }),
+      session("waiting", alpha, maze.key, "Waiting", { updatedAt: 30, row: { state: "waiting" } }),
+      session("pinned", alpha, maze.key, "Pinned", { updatedAt: 10, pinned: true }),
+    ],
+  })
+  const agent = tree.agents.find((one) => one.bot.id === "alpha")
+  assert.deepEqual(
+    agent.projects[0].sessions.map((one) => one.c.id),
+    ["pinned", "waiting", "ready", "running", "idle-new", "idle-old"],
+    "each band by its own clock",
   )
 })
 
