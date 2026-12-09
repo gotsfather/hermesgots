@@ -89,3 +89,10 @@ from that one rows read rather than a second subscription to the same tables.
   so it opens beside the list that holds it, as it does today (ADR 0182).
 - The "Agents" heading is not the glossary's word for a bot. The scoped entry says so, and the code
   keeps the two apart.
+
+**Amended: the chats and a folder's sessions stand in one ladder, and a row's head is no longer empty
+at rest.** [ADR 0239](0239-a-list-stands-pinned-waiting-ready-running-idle.md) takes back "then its
+chats by recent activity" and "The head is reserved but empty at rest": a chat and a session stand
+pinned, then waiting, then ready, then running, then idle, and a row at rest leads with a dotted
+circle — with the pin where the reader pinned it and a green pull request's arrow where a session is
+Ready. Everything else here stands.

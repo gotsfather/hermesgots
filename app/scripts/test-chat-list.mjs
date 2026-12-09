@@ -8,6 +8,7 @@ import test from "node:test"
 
 import {
   chatAge,
+  chatBand,
   chatList,
   chatRowOf,
   CHAT_FILTERS,
@@ -282,6 +283,42 @@ test("pinned rows come first, and the rest by their last message", () => {
     orderChatRows(rows).map((row) => row.id),
     ["pinned", "newest", "middle", "older"],
     "a pin lifts a quiet chat over a busy one, and the band under it reads newest first",
+  )
+})
+
+test("a list's rows stand pinned, then what waits, then what runs, then the rest", () => {
+  // The one ladder every list of chats and sessions reads: a pin, what wants the reader, a green pull
+  // request (a session's, never a chat's), what runs, and what rests — each band by its own clock.
+  const waiting = chatRowOf(
+    chat("waiting", 50),
+    said("Approve this?", 50, { approval: { resolved: false, command: "rm -rf build" } }),
+  )
+  const waitingNewer = chatRowOf(
+    chat("waiting-newer", 60),
+    said("Pick one", 60, { clarify: { resolved: false, questions: [{}] } }),
+  )
+  const running = chatRowOf(chat("running", 400), said("Writ", 400, { status: "streaming" }))
+  const rows = [
+    chatRowOf(chat("idle-old", 100)),
+    chatRowOf(chat("idle-new", 500)),
+    running,
+    waiting,
+    waitingNewer,
+    chatRowOf(chat("pinned", 10, { pinned: true, pinnedAt: 1 })),
+  ]
+  assert.equal(chatBand(waiting), "waiting", "a question or an approval is what waits")
+  assert.equal(chatBand(running), "running", "a reply still arriving is a run in flight")
+  assert.equal(chatBand(rows[0]), "idle")
+  assert.equal(
+    chatBand(chatRowOf(chat("a", 1, { hermesSessionId: "s" })), "running"),
+    "running",
+    "and the host's run is one too, wherever it started",
+  )
+  const bandOf = (row) => (row.pinned ? "pinned" : chatBand(row))
+  assert.deepEqual(
+    orderChatRows(rows, "at", bandOf).map((row) => row.id),
+    ["pinned", "waiting-newer", "waiting", "running", "idle-new", "idle-old"],
+    "the ladder, and each band newest first",
   )
 })
 
