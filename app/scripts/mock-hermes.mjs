@@ -129,7 +129,10 @@
 // /__mock/clarify ends every pending question with no answer, like a window that closed on the user.
 // POST /v1/runs/{id}/steer hands a running turn more from the user: like Hermes, it lands as a
 // `display_kind: "steer"` user row after the next tool result, and one still unread when the turn
-// ends comes back as the run's `pending_steer`. Say "long" for a turn with a tool call every few steps.
+// ends comes back as the run's `pending_steer`. Say "long" for a turn with a tool call every few steps,
+// or "long tool call" for one call that runs MOCK_LONG_TOOL_MS (15s), the steer read after it.
+// MOCK_FIFO_RUNS=1 admits a run posted while another of its session runs as Hermes does: `queued`,
+// with no row, until the one ahead ends.
 // Say "delegate and ask" for a background delegation that outlives the turn: the `delegate_task`
 // handle, the subagent it dispatched listed on GET /api/plugins/gots/sessions/{id}/agents as
 // still running, and a question raised in its place in the composer while it works. One the user
@@ -3277,6 +3280,31 @@ async function playTurn(req, body, last, out) {
         ? "\nOkay, I left everything as it is."
         : "\nDone — freed **4.2 GB**. The live logs are untouched.",
     )
+  } else if (/\blong tool call\b/i.test(last)) {
+    // One tool call that runs for a while, as a build or a test suite does: a steer sent meanwhile is
+    // read only once it returns, which is when Hermes writes the steer's row.
+    await say("Starting the build.\n\n")
+    const id = `call_${randomUUID().slice(0, 8)}`
+    const command = "make build"
+    out.tool({ tool: "terminal", emoji: "💻", label: command, toolCallId: id, status: "running" })
+    for (let waited = 0; waited < LONG_TOOL_MS && !out.closed(); waited += 250) await sleep(250)
+    const result = JSON.stringify({ output: "built", exit_code: 0, error: null })
+    out.tool({ tool: "terminal", toolCallId: id, status: "completed", result })
+    record(req, {
+      role: "assistant",
+      content: null,
+      tool_calls: [
+        {
+          id,
+          type: "function",
+          function: { name: "terminal", arguments: JSON.stringify({ command }) },
+        },
+      ],
+    })
+    record(req, { role: "tool", tool_call_id: id, tool_name: "terminal", content: result })
+    const heard = out.steered?.() ?? []
+    if (heard.length) await say(`Noted: ${heard.at(-1)}.\n\n`)
+    await say("The build is done.")
   } else if (/long|slow/i.test(last)) {
     // Long enough to turn the screen off (or cut the network) halfway through.
     for (let i = 1; i <= 20 && !out.closed(); i++) {
@@ -3925,6 +3953,13 @@ const RUNS = process.env.MOCK_NO_RUNS !== "1"
 const RUN_BACKLOG = Number(process.env.MOCK_RUN_BACKLOG ?? 1000)
 const DROP_EVENTS_MS = Number(process.env.MOCK_DROP_EVENTS_MS ?? 0)
 const BLOCK_RUN_EVENTS = process.env.MOCK_BLOCK_RUN_EVENTS === "1"
+// Hermes admits every prompt to its session's own FIFO (`session_admissions`) rather than running two
+// turns of one session at once: a run posted while another runs answers 202 `queued`, writes no row,
+// and starts when the one ahead ends (`api_server_runs.py`, upstream main, read 2026-12-09).
+const FIFO_RUNS = process.env.MOCK_FIFO_RUNS === "1"
+const ADMITTED = new Set(["queued", "running", "waiting_for_approval"])
+// How long "long tool call"'s one call runs.
+const LONG_TOOL_MS = Number(process.env.MOCK_LONG_TOOL_MS ?? 15_000)
 const STALL_EVENTS_MS = Number(process.env.MOCK_STALL_EVENTS_MS ?? 0)
 // A request that is only ever sent to the listeners there when it was made, never replayed.
 const WITHHOLD_PROMPT = process.env.MOCK_WITHHOLD_PROMPT === "1"
@@ -4315,6 +4350,16 @@ const pendingView = (held) => ({
   running: Boolean(held.running),
 })
 
+/** Plays a run's turn once the run ahead of it in its session's line has ended. */
+async function startAfter(ahead, run, play) {
+  if (!ahead) return play()
+  await ahead.ended
+  if (run.stopped) return { spoken: "", output: "", prompt_tokens: 0, completion_tokens: 0 }
+  run.status = "running"
+  noteEvent("runs", run.sessionId)
+  return play()
+}
+
 function startRun(req, body, options = {}) {
   const key = req.headers["idempotency-key"]
   const replay = key && [...runs.values()].find((run) => run.key === key)
@@ -4372,7 +4417,16 @@ function startRun(req, body, options = {}) {
         content: `${STEER_OPEN}\n${text}\n${STEER_CLOSE}`,
       })
     })
-  void playTurn(sessionReq, body, last, {
+  // The run this one waits behind, where the session's line holds one.
+  const ahead = FIFO_RUNS
+    ? [...runs.values()].findLast(
+        (other) => other !== run && other.sessionId === sessionId && ADMITTED.has(other.status),
+      )
+    : undefined
+  let ended
+  run.ended = new Promise((done) => (ended = done))
+  if (ahead) run.status = "queued"
+  const play = () => playTurn(sessionReq, body, last, {
     wake: options.wake,
     closed: () => run.stopped,
     steered: () => {
@@ -4492,7 +4546,10 @@ function startRun(req, body, options = {}) {
       push("clarify.responded", { clarify_id, outcome, answers })
       return { answers, outcome }
     },
-  }).then(({ spoken, output, prompt_tokens, completion_tokens, failed, wake }) => {
+  })
+  const played = startAfter(ahead, run, play)
+  void played.then(({ spoken, output, prompt_tokens, completion_tokens, failed, wake }) => {
+    ended()
     if (steerPoints.get(run.sessionId)) steerPoints.delete(run.sessionId)
     run.status = run.stopped ? "cancelled" : failed ? "failed" : "completed"
     if (failed) run.error = typeof failed === "string" ? failed : "The model provider didn't respond."
@@ -7714,7 +7771,8 @@ http
         await new Promise((done) => setTimeout(done, 8_000))
         if (res.destroyed || res.writableEnded) return
       }
-      return json(res, 202, { run_id: run.id, status: "started", replayed: false })
+      const status = run.status === "queued" ? "queued" : "started"
+      return json(res, 202, { run_id: run.id, status, replayed: false })
     }
     const runPath = /^\/v1\/runs\/([^/]+)(\/events|\/stop|\/steer)?$/.exec(url.pathname)
     if (RUNS && runPath) {

@@ -43,6 +43,8 @@ export const MOCKS = {
       MOCK_CLARIFY_LEAD_MS: "3000",
     },
   },
+  // Hermes's own admission: a turn posted while one of its session runs waits behind it, `queued`.
+  fifo: { port: MOCK_BASE + 9, env: { MOCK_FIFO_RUNS: "1" } },
 }
 // How many ports a lane's mocks take, and so how far apart two lanes' sets start.
 const LANE_PORTS = Object.keys(MOCKS).length
@@ -192,6 +194,12 @@ export const FLOWS = {
     script: "e2e/foreign-run.mjs",
     about: "A run started elsewhere shows as running in Code and on the open session screen",
     alsoPolling: true,
+  },
+  "sent-at-once": {
+    script: "e2e/sent-at-once.mjs",
+    mock: "fifo",
+    about:
+      "What the reader sends stands in the thread from the press and stays there on a host that queues a mid-run turn as Hermes does: a steer across a long tool call and a rejoin, a steer into a run the page had not joined, and a share into a running chat",
   },
   "steer-offer": {
     script: "e2e/steer-offer.mjs",
