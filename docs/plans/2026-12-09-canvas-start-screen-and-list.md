@@ -76,10 +76,10 @@ sequenceDiagram
 ```
 
 ## Steps
-1. **A start screen at `/canvas/new`, and the foot's New opens it.** Goals: G1. After: none. Layers: Canvas start screen, Routes, Canvas pane rule, Canvas list rule, Canvas list screen. Check: `pnpm test:component` on `scripts/test-canvas-new.tsx` — red before, green after; `scripts/test-canvas-create.tsx` mounts the create form at its own address.
-2. **The list draws rows, flat and in name order, instead of tiles.** Goals: G2. After: 1 (the list no longer draws the hero above its rows, which step 1 removes first). Layers: Canvas list screen, Canvas list rule. Check: `scripts/test-canvas-rows.tsx` and `scripts/test-canvas-list.mjs` — red before, green after.
-3. **Edit is a button in the head.** Goals: G3. After: 2. Layers: Canvas list screen, Canvas options sheet. Check: `scripts/test-canvas-screen.tsx` — red before, green after.
-4. **Export is a row of the `…` menu.** Goals: G4. After: 3. Layers: Canvas marks menu, Canvas options sheet. Check: `scripts/test-canvas-menu.tsx` and `scripts/test-canvas-consent.tsx` — red before, green after.
+1. **A start screen at `/canvas/new`, and the foot's New opens it.** Goals: G1. After: none. Layers: Canvas start screen, Routes, Canvas pane rule, Canvas list rule, Canvas list screen. Check: `pnpm test:component` on `scripts/test-canvas-new.tsx` — red before, green after; `scripts/test-canvas-create.tsx` mounts the create form at its own address. Done.
+2. **The list draws rows, flat and in name order, instead of tiles.** Goals: G2. After: 1 (the list no longer draws the hero above its rows, which step 1 removes first). Layers: Canvas list screen, Canvas list rule. Check: `scripts/test-canvas-rows.tsx` and `scripts/test-canvas-list.mjs` — red before, green after. Done.
+3. **Edit is a button in the head.** Goals: G3. After: 2. Layers: Canvas list screen, Canvas options sheet. Check: `scripts/test-canvas-screen.tsx` — red before, green after. Done.
+4. **Export is a row of the `…` menu.** Goals: G4. After: 3. Layers: Canvas marks menu, Canvas options sheet. Check: `scripts/test-canvas-menu.tsx` and `scripts/test-canvas-consent.tsx` — red before, green after. Done.
 5. **The docs say what the screens now do.** Goals: none (records steps 1–4). After: 4. Layers: Docs. Check: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, and `pnpm e2e canvas` after updating its step.
 
 ## Decisions

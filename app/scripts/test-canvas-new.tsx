@@ -19,6 +19,7 @@ import {
   click,
   find,
   json,
+  missing,
   mount,
   nav,
   seedSettings,
@@ -95,7 +96,7 @@ test("beside the list it stands in the item lane with nothing leading back", asy
   await atWidth(1280, async () => {
     await mount(routes("/canvas/new"), async () => {
       await until(async () => Boolean(prompt()), "the prompt beside the list")
-      assert.equal(find('a[aria-label="Back to Canvas"]'), null, "the list is already on screen")
+      assert.ok(missing('a[aria-label="Back to Canvas"]'), "the list is already on screen")
     })
   })
 })
