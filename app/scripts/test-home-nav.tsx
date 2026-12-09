@@ -8,7 +8,7 @@
  */
 import assert from "node:assert/strict"
 import test from "node:test"
-import { MemoryRouter, Route, Routes } from "react-router"
+import { BrowserRouter, MemoryRouter, Route, Routes } from "react-router"
 
 import { AppShell } from "@/components/app-shell"
 import { NewStartScreen } from "@/components/new-start-screen"
@@ -276,5 +276,33 @@ test(
         "with the tree drawn in it, not Code's list",
       )
     })
+  }),
+)
+
+test(
+  "a started chat reloaded from its entry's state keeps Home's lane",
+  laptop(async () => {
+    localStorage.clear()
+    await seed()
+    // What the browser restores on a reload: the history entry the start left, state and all.
+    window.history.replaceState(
+      { usr: { home: true, quiet: true }, key: "reload", idx: 0 },
+      "",
+      "/c/a-old",
+    )
+    await mount(
+      <BrowserRouter>
+        <Routes>
+          <Route element={<AppShell />}>
+            <Route path="/" element={<HomePage />} />
+            <Route path="chat" element={<ChatsPage />} />
+            <Route path="c/:id" element={<ChatPage slot="route" />} />
+          </Route>
+        </Routes>
+      </BrowserRouter>,
+      async () => {
+        assert.equal(laneTitle(), "Home", "the tree the entry names is still the lane")
+      },
+    )
   }),
 )

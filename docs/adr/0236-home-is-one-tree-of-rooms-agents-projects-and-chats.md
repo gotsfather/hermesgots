@@ -84,7 +84,8 @@ from that one rows read rather than a second subscription to the same tables.
 - **A start made from Home stays in Home's item lane (amended 2026-12-09).** A chat, a session or a
   room begun in Home's start screens lands beside the tree it was begun from, not beside the Chat or
   Code list whose record happens to hold the new thread. The lane travels with the state a start
-  hands over, and the thread keeps it when it clears what it took; a reload still lands beside the
-  list that holds it.
+  hands over, and the thread keeps it when it clears what it took. A reload keeps it too, since the
+  browser carries an address's state through one; an address opened cold — a notification, a copied
+  link — carries none and lands beside the list that holds it, as before.
 - The "Agents" heading is not the glossary's word for a bot. The scoped entry says so, and the code
   keeps the two apart.
