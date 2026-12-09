@@ -18,7 +18,7 @@ import { AfkPopup, AFK_FEATURE } from "@/components/afk"
 import { BarMenu, archiveItem, pinItem } from "@/components/chat/bar-menu"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { ChatTitlePress } from "@/components/chat/chat-settings"
-import { PR_GROUPS } from "@/components/chat/pr-look"
+import { PR_GROUPS, OLDER_MERGES_NOTE } from "@/components/chat/pr-look"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { HeadMark } from "@/components/head-mark"
 import { ItemGroup, SectionHeading } from "@/components/item-list"
@@ -48,6 +48,7 @@ import {
 } from "@/lib/db"
 import { usePluginFeatureOn } from "@/lib/features"
 import { PAGE } from "@/lib/layout"
+import { prInWindow } from "@/lib/pull-state"
 import { cn } from "@/lib/utils"
 import { useChanges, useLive } from "@/lib/live"
 import { setBackGuard } from "@/lib/native"
@@ -188,17 +189,16 @@ function ProjectView({
     (row) => closedSession(row.c) || Boolean(row.c.archived),
   )
   // The Pull requests tab corrects what the list cannot see: a merge that lands after its session
-  // closed is never read by the batch, so while the tab is the one on screen the closed sessions
-  // still holding a live pull request are asked on their own route, on the app's pull-request
-  // freshness — once as the tab opens, and again on each tick while it stays open. Only those rows
-  // are named: every other one this project holds is a row the read refuses anyway, and a project
-  // with a year of sessions should not have its whole list read to find the handful.
+  // closed is never read by the batch, so the closed sessions still holding a live pull request are
+  // asked on their own route as the project opens, on the app's pull-request freshness — once then,
+  // and again on each tick while the screen stands — so the tab is right before it is opened. Only
+  // those rows are named: every other one this project holds is a row the read refuses anyway, and a
+  // project with a year of sessions should not have its whole list read to find the handful.
   const heldIds = (sessions ?? []).filter(closedWithLivePrs).map((c) => c.id)
   usePoll(
     () => void refreshHeldPrs(heldIds).catch(quietly("Reading sessions' pull requests")),
     PR_MS,
     [heldIds.join()],
-    { active: tab === "prs" },
   )
   // Each session's title by its worktree's name, so a library file can say which filed it.
   const titles = useMemo(
@@ -211,6 +211,11 @@ function ProjectView({
     [sessions],
   )
   const prs = projectPrs(sessions ?? [])
+  // Done is the one section a project grows without bound, so the tab keeps the week's merges: what
+  // a reader still works from. The line under the list says where the rest went.
+  const now = sessionRows.now || Date.now()
+  const drawn = prs.filter((pr) => prInWindow(pr, now))
+  const olderMerges = prs.length - drawn.length
   const repos = project ? projectRepos(project) : []
   const subtitle = [
     profile?.name,
@@ -417,12 +422,12 @@ function ProjectView({
           </TabsContent>
           <TabsContent value="prs" className="overflow-y-auto px-4">
             <div className="py-6">
-              {sessions && prs.length === 0 ? (
+              {sessions && drawn.length === 0 && olderMerges === 0 ? (
                 <p className="px-1 text-sm text-muted-foreground">No pull requests yet.</p>
               ) : (
                 <div className="flex flex-col gap-6">
                   {PR_GROUPS.map((group) => {
-                    const list = prs.filter((pr) => group.states.includes(pr.state))
+                    const list = drawn.filter((pr) => group.states.includes(pr.state))
                     if (!list.length) return null
                     return (
                       <Group
@@ -437,6 +442,10 @@ function ProjectView({
                       </Group>
                     )
                   })}
+                  {/* Under the last group, or alone where the week hid everything this project has. */}
+                  {olderMerges > 0 && (
+                    <p className="px-1 text-sm text-muted-foreground">{OLDER_MERGES_NOTE}</p>
+                  )}
                 </div>
               )}
             </div>
