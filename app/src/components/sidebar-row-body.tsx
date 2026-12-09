@@ -13,6 +13,7 @@ import {
   CodeXmlIcon,
   FolderKanbanIcon,
   FrameIcon,
+  HouseIcon,
   MessagesSquareIcon,
   RotateCcwClockIcon,
   TelescopeIcon,
@@ -37,6 +38,7 @@ import { cn } from "@/lib/utils"
  * the table without an icon here fails `pnpm typecheck` rather than drawing a row with no mark.
  */
 const FEATURE_ICONS: Record<SidebarFeatureId, typeof FolderKanbanIcon> = {
+  home: HouseIcon,
   projects: FolderKanbanIcon,
   chat: MessagesSquareIcon,
   code: CodeXmlIcon,

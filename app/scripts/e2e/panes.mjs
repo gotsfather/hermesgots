@@ -146,8 +146,8 @@ for (const [width, collapsed, panes] of CASES) {
         // screen that starts one stands in the item lane beside it, with no way back to a list on
         // screen.
         await page.getByRole("button", { name: "New session" }).click()
-        await page.waitForURL("**/code/new", { timeout: 5_000 })
-        await until(async () => (await itemTitle(page)) === "New session", 5_000, "New session")
+        await page.waitForURL("**/new", { timeout: 5_000 })
+        await until(async () => (await itemTitle(page)) === "New chat", 5_000, "New chat, opened on a chat")
         const startLane = await page
           .locator('[data-slot="list-lane"]')
           .evaluate((element) => Math.round(element.getBoundingClientRect().width))
@@ -172,7 +172,7 @@ for (const [width, collapsed, panes] of CASES) {
         )
         assert.equal(await page.getByText("Rotate the logs").count(), 0, "the chip filters")
         await page.getByRole("button", { name: "New session" }).click()
-        await page.waitForURL("**/code/new", { timeout: 5_000 })
+        await page.waitForURL("**/new", { timeout: 5_000 })
         await page.getByRole("textbox", { name: "Message" }).waitFor({ timeout: 5_000 })
         assert.equal(
           await page.locator('[data-slot="composer-slot"] button[aria-label^="Bot: "]').count(),
@@ -202,7 +202,12 @@ for (const [width, collapsed, panes] of CASES) {
         { id: "pane-lisbon", title: "Trip to Lisbon" },
         { id: "pane-garden", title: "Garden plan" },
       ])
-      await page.goto(`${app}/b/${profileId}`)
+      // Seeding writes settings again, so the frozen layout the bot's list lives under is set after it.
+      await page.evaluate(
+        async () =>
+          (await import("/src/lib/db.ts")).db.settings.update("settings", { botChatV1: true }),
+      )
+      await page.goto(`${app}/b/${profileId}/sidechats`)
       await page.getByText("Garden plan").first().waitFor({ timeout: 15_000 })
       const botChat = `/c/pane-garden`
       const chatTitle = () =>
@@ -261,7 +266,7 @@ for (const [width, collapsed, panes] of CASES) {
         const chatRung = await rung(page)
         assert.equal(chatRung, 1, "standing one rung above the list it was picked from")
         await page.getByRole("button", { name: "Back to Test bot" }).click()
-        await page.waitForURL(`**/b/${profileId}`, { timeout: 15_000 })
+        await page.waitForURL(`**/b/${profileId}/sidechats`, { timeout: 15_000 })
         assert.equal(
           await rung(page),
           0,

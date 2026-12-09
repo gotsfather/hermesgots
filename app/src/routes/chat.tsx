@@ -127,7 +127,7 @@ import { tell } from "@/lib/tell"
 import { useLiveRun, useLiveSubagents } from "@/lib/waiting"
 import { archivedSession, runFinished } from "@/lib/session-work"
 import { usePoll } from "@/lib/poll"
-import { useCodePane, useRememberOpened } from "@/lib/pane"
+import { useCodePane, useHomePane, useRememberOpened } from "@/lib/pane"
 import { useAcknowledgeActivity } from "@/lib/read-state"
 import { useDismissChatPushes } from "@/lib/push"
 import { isBackgroundSafeRunActive } from "@/lib/break-reminders"
@@ -500,7 +500,8 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
   // A session is a place in a project: it sits under Code, unless it is drawn beside Code's list,
   // and a session nothing was sent in isn't kept.
   const session = chat?.projectId ? chat : undefined
-  const beside = Boolean(useCodePane()) && Boolean(session)
+  const homePane = useHomePane()
+  const beside = Boolean(useCodePane() ?? homePane) && Boolean(session)
   useRememberOpened("code", session?.id)
   const {
     leave,
@@ -1176,7 +1177,8 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
 
   // A session opens beside Code's list where there's room, and is then a top-level screen with
   // nothing to go back to.
-  const beside = Boolean(useCodePane()) && Boolean(session)
+  const homePane = useHomePane()
+  const beside = Boolean(useCodePane() ?? homePane) && Boolean(session)
   useRememberOpened("code", session?.id)
   const {
     leave,

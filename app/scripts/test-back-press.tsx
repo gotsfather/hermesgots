@@ -11,8 +11,7 @@ import { AppShell } from "@/components/app-shell"
 import { db } from "@/lib/db"
 import { useNav } from "@/lib/nav"
 import { answerBackPress, pressBack, setBackGuard, setMenuOpener } from "@/lib/native"
-import { NewChatScreen } from "@/components/chat/new-chat-screen"
-import { NewSessionScreen } from "@/components/new-session-screen"
+import { NewStartScreen } from "@/components/new-start-screen"
 import { SideChatsPage } from "@/routes/side-chats"
 import { ChatPage } from "@/routes/chat"
 import { SettingsPage } from "@/routes/settings"
@@ -469,7 +468,7 @@ test("Main is the app's edge: the press there arms the exit and then leaves", as
 })
 
 test(
-  "a new session answers the press with Code's list, never the app's leave",
+  "a start opened from Code answers the press with Code's list, never the app's leave",
   async () => {
     await seedSettings()
     await db.profiles.clear()
@@ -477,15 +476,15 @@ test(
     const history = atDepth(0)
     try {
       await mount(
-        <MemoryRouter initialEntries={["/code/new"]}>
+        <MemoryRouter initialEntries={[{ pathname: "/new", state: { from: "/code" } }]}>
           <Where />
           <Routes>
-            <Route path="/code/new" element={<NewSessionScreen slot="route" />} />
+            <Route path="/new" element={<NewStartScreen slot="route" />} />
             <Route path="/code" element={<Where />} />
           </Routes>
         </MemoryRouter>,
         async () => {
-          await until(() => Boolean(find("[data-new-session]")), "the screen")
+          await until(() => Boolean(find("[data-new-start]")), "the screen")
           assert.equal(pressBack(), "screen", "the screen takes the press, so the app does not leave")
           await until(
             () => Boolean(findText("[data-where]", "/code")),
@@ -500,7 +499,7 @@ test(
 )
 
 test(
-  "a new chat answers the press with the Chat list, never the app's leave",
+  "a start opened from Chat answers the press with the Chat list, never the app's leave",
   async () => {
     await seedSettings()
     await db.profiles.clear()
@@ -508,14 +507,15 @@ test(
     const history = atDepth(0)
     try {
       await mount(
-        <MemoryRouter initialEntries={["/new-chat"]}>
+        <MemoryRouter initialEntries={[{ pathname: "/new", state: { from: "/chat" } }]}>
           <Where />
           <Routes>
-            <Route path="/new-chat" element={<NewChatScreen slot="route" />} />
+            <Route path="/new" element={<NewStartScreen slot="route" />} />
             <Route path="/chat" element={<Where />} />
           </Routes>
         </MemoryRouter>,
         async () => {
+          await until(() => Boolean(find("[data-new-start]")), "the screen")
           assert.equal(pressBack(), "screen", "the screen takes the press, so the app does not leave")
           await until(() => Boolean(findText("[data-where]", "/chat")), "the Chat list")
         },

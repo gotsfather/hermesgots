@@ -62,7 +62,7 @@ export const FLOWS = {
   "chat-message": {
     script: "e2e/chat-message.mjs",
     about:
-      "From Chat, New chat opens the New chat screen at /new-chat — the Chat list behind it and no chat written — where the bot is picked above the composer, a bare Enter inserts a line and starts no run, the chord sends, the reply lands, and the chat becomes a row of Chat",
+      "From Chat, New chat opens the one start screen at /new — the Chat list behind it and no chat written — where the bot is picked above the composer, a bare Enter inserts a line and starts no run, the chord sends, the reply lands, and the chat becomes a row of Chat",
   },
   rooms: {
     script: "e2e/rooms.mjs",
@@ -129,6 +129,11 @@ export const FLOWS = {
     script: "e2e/code-list.mjs",
     about:
       "The Code list drawn in sections: Pinned, Waiting for input, Ready, Running and Idle in that order, the empty ones left out, the project chips in the bar's pill slot, one search from the foot or the bar, the foot's round +, a red pull request's row yellow, a green one's green and one whose checks still run grey, and the unread dot at the row's end in the time's place — absent until this device has read the row, then cleared by reading it again",
+  },
+  home: {
+    script: "e2e/home.mjs",
+    about:
+      "Home's tree at /: the Agents heading with no empty Rooms heading over it, every agent collapsed on a first visit, an agent unfolding into its projects alphabetically and then its chats by recent activity, an unread chat leading with the dot while its short age stays at the end, each agent's project and thread counts under its name with its unread count before the fold, a project's row opening the project while its arrow unfolds its open sessions, and a search opening the branch it matched in — at 390, 768 and 1024px, light and dark",
   },
   "approval-missed": {
     script: "e2e/approval-missed.mjs",

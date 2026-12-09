@@ -123,7 +123,7 @@ const screen = (entry: string) => (
       <Route element={<AppShell />}>
         <Route path="chat" element={<ChatsPage />} />
         <Route path="c/:id" element={<ChatPage slot="route" />} />
-        <Route path="new-chat" element={<p data-new-chat />} />
+        <Route path="new" element={<p data-new-start />} />
       </Route>
     </Routes>
   </MemoryRouter>
@@ -211,13 +211,13 @@ test(
 
       await click(find("[data-new-menu]"))
       await click(find('[data-picks] [aria-label="New chat"]'))
-      await until(async () => path() === "/new-chat", "New chat's own screen")
-      assert.equal(nav(), "PUSH:/new-chat", "a push: back returns to the rung it was pressed from")
+      await until(async () => path() === "/new", "New chat's own screen")
+      assert.equal(nav(), "PUSH:/new", "a push: back returns to the rung it was pressed from")
       // The screen it starts a chat on is the list's item: the list keeps its lane and the new chat
       // screen stands in the item lane, as Code's New session stands beside Code's list.
       assert.match(laneClass(), /\bw-103\b/, "the list keeps its lane beside the screen it started")
       assert.equal(
-        Boolean(find(`${ITEM} [data-new-chat]`)),
+        Boolean(find(`${ITEM} [data-new-start]`)),
         true,
         "which stands in the item lane rather than over the list",
       )
@@ -422,7 +422,7 @@ test(
   laptop(async () => {
     localStorage.clear()
     await seed()
-    await mount(app("/new-chat"), async () => {
+    await mount(app({ pathname: "/new", state: { from: "/chat" } }), async () => {
       await until(async () => laneTitle() === "Chat", "the Chat list standing beside New chat")
       assert.match(laneClass(), /\bw-103\b/, "in the 412px lane every list of the app's keeps")
       await until(
@@ -447,11 +447,11 @@ test(
         "and no way back to a list that is already on screen",
       )
     })
-    await mount(app("/code/new"), async () => {
+    await mount(app({ pathname: "/new", state: { from: "/code" } }), async () => {
       await until(async () => laneTitle() === "Code", "Code's list standing beside New session")
       await until(
-        async () => wordsOf(find(`${ITEM} [data-slot="header-title"]`)) === "New session",
-        "the new session screen in the item lane",
+        async () => wordsOf(find(`${ITEM} [data-slot="header-title"]`)) === "New chat",
+        "the one start screen in the item lane, opened on a chat",
       )
       assert.equal(
         missing(`${ITEM} [data-slot="header-leading"] a[aria-label="Back to Code"]`),
@@ -474,9 +474,8 @@ test(
     localStorage.clear()
     await seed()
     const started = [
-      { entry: "/new-chat", words: "New chat" },
+      { entry: { pathname: "/new", state: { from: "/chat" } }, words: "New chat" },
       { entry: { pathname: "/new-room", state: { bot: alpha.id } }, words: "New room" },
-      { entry: "/code/new", words: "New session" },
     ]
     for (const { entry, words } of started) {
       await mount(app(entry), async () => {

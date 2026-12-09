@@ -3,7 +3,7 @@ import { BellOffIcon, ChevronUpIcon, PinIcon } from "lucide-react"
 import { Link } from "react-router"
 
 import { Bot } from "@/components/bot"
-import { UnreadNews } from "@/components/unread-dot"
+import { UnreadNews, type MarkerTone } from "@/components/unread-dot"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import type { ListGroup } from "@/lib/item-groups"
 import type { RowTone } from "@/lib/session-work"
@@ -226,7 +226,8 @@ const TONES: Record<RowTone, string> = {
  * top and nudges the disc onto the title's line, while a row that centres its body passes nothing.
  */
 export type RowMarkProps = {
-  icon: ReactNode
+  /** The glyph the disc carries, where the row's mark is one; a row with a `lead` or an `avatar` needs none. */
+  icon?: ReactNode
   /** A mark of its own in the icon's place, for a row that is more than one thing (a room's members). */
   avatar?: ReactNode
   /**
@@ -307,6 +308,11 @@ export function ItemRow({
   warn,
   children,
   selected,
+  unreadTone,
+  lead,
+  center,
+  tight,
+  endColumn,
   disabled,
   onOpen,
   link,
@@ -332,6 +338,25 @@ export function ItemRow({
   children?: ReactNode
   selected?: boolean
   /**
+   * The ink of the row's news dot: the unread blue by default, the warning ink where the row's news
+   * is a wait for the reader (a session holding a question) rather than something to catch up on.
+   */
+  unreadTone?: MarkerTone
+  /**
+   * A leading mark of the row's own, in place of the icon disc: a tree that draws bare glyphs, or a
+   * row whose state is the mark (a loader while it works, the dot while it holds news).
+   */
+  lead?: ReactNode
+  /** Centre the row's body on one line, rather than aligning it from the top (a one-line tree row). */
+  center?: boolean
+  /** Draw the mark and the words a little closer: half the usual 12px, for a tree whose marks are bare. */
+  tight?: boolean
+  /**
+   * Hold the row's end in the 44px column a fold's chevron wears, centred on it, so a tree's ages and
+   * its chevrons stand on one line down the right edge.
+   */
+  endColumn?: boolean
+  /**
    * A row a list draws but cannot pick — a project a start screen may not choose. The button takes
    * no press and the row dims; nothing dims a row a list only reads.
    */
@@ -349,19 +374,23 @@ export function ItemRow({
   const className = cn(
     ROW_BOX,
     "rounded-2xl text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring",
+    center && "items-center",
+    tight && "gap-1.5",
     selected && "bg-muted hover:bg-muted",
     disabled && "opacity-60 disabled:hover:bg-transparent",
   )
   const body = (
     <>
-      <RowMark
-        className="mt-0.5"
-        icon={icon}
-        avatar={avatar}
-        tone={tone}
-        botId={botId}
-        botName={botName}
-      />
+      {lead ?? (
+        <RowMark
+          className="mt-0.5"
+          icon={icon}
+          avatar={avatar}
+          tone={tone}
+          botId={botId}
+          botName={botName}
+        />
+      )}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex items-baseline gap-2">
           <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
@@ -385,7 +414,10 @@ export function ItemRow({
           the pin, which gives way to it. Each part takes the height of the line it stands beside, so
           the mark is centred on the row's subtext however the two are worded. */}
       {(when || unread || muted || pinned) && (
-        <span data-slot="row-end" className="grid shrink-0 justify-items-end">
+        <span
+          data-slot="row-end"
+          className={cn("grid shrink-0 justify-items-end", endColumn && "w-11 justify-items-center")}
+        >
           {when && (
             <span
               data-slot="row-when"
@@ -404,7 +436,7 @@ export function ItemRow({
             >
               {unread && (
                 <span data-slot="row-unread" className="flex items-center">
-                  <UnreadNews />
+                  <UnreadNews tone={unreadTone} />
                 </span>
               )}
               {muted && (

@@ -16,12 +16,13 @@
  * which screen a reader is on.
  */
 import { useCallback, useEffect, useRef } from "react"
+import { useLocation } from "react-router"
 
 import { BackButton } from "@/components/back-button"
 import { backPathOf, drawsMain, listPathOf, useChatLayout } from "@/lib/chat-layout"
 import { useNav } from "@/lib/nav"
 import { setBackGuard } from "@/lib/native"
-import { useBotChatsPane, useChatsPane } from "@/lib/pane"
+import { useBotChatsPane, useChatsPane, useHomePane } from "@/lib/pane"
 import { useBotLabel } from "@/lib/use-bot-labels"
 
 /** What the control says where this device cannot name the bot whose list it lands. */
@@ -64,7 +65,11 @@ export function useChatLead({
   // has answered, there is no list to name and no control onto one, since a control drawn on a guess
   // would land a reader on a list this device may not draw.
   const listPath = bot ? listPathOf(layout, bot) : undefined
-  const list = backPathOf(layout, bot, main)
+  // A row pressed in Home carries Home in the address: its list is the tree, not the Chat list the
+  // row's record belongs to, so the way back lands where the press came from.
+  const fromHome = Boolean((useLocation().state as { home?: boolean } | null)?.home)
+  const homePane = useHomePane()
+  const list = fromHome ? "/" : backPathOf(layout, bot, main)
   // Which list stands beside this screen is the pane's to say: under Bot Chat v1 the bot's list names
   // its own address, so a chat asks whether its list is the one held rather than whether the lane
   // belongs to the same bot; under the new UX the Chat list's lane is the one, and it holds every
@@ -72,7 +77,7 @@ export function useChatLead({
   const besideHeld =
     layout === "v1"
       ? Boolean(pane?.open && listPath && pane.screen === listPath)
-      : Boolean(chats?.open)
+      : Boolean(chats?.open) || Boolean(homePane?.open)
   const besideList = (beside ?? besideHeld) && (Boolean(list) || onMain)
   const ontoList = useCallback(() => {
     if (list) up(list)
@@ -107,7 +112,7 @@ export function useChatLead({
   // stands in; every other screen of a bot leads back to the list its row stands in. The words name
   // that list: under `v1` it is the bot's own, so it names the bot the way this device does; under
   // `chats` it is the app's one Chat list, which is no bot's and cannot be named as one.
-  const words = layout === "chats" ? "Back to Chat" : named ? `Back to ${named}` : UNNAMED
+  const words = fromHome ? "Back to Home" : layout === "chats" ? "Back to Chat" : named ? `Back to ${named}` : UNNAMED
   const leading = underCode ? (
     <BackButton label="Back to Code" onClick={() => void leave?.()} floating />
   ) : list && !besideList ? (

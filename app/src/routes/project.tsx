@@ -52,7 +52,7 @@ import { cn } from "@/lib/utils"
 import { useChanges, useLive } from "@/lib/live"
 import { setBackGuard } from "@/lib/native"
 import { useNav } from "@/lib/nav"
-import { useProjectsPane, useRememberOpened } from "@/lib/pane"
+import { useHomePane, useProjectsPane, useRememberOpened } from "@/lib/pane"
 import { usePoll } from "@/lib/poll"
 import { deleteProject, retryProject, updateProject, type HermesProject } from "@/lib/hermes"
 import { OPEN_TAB, PROJECT_TABS, openedTab, type ProjectTabId } from "@/lib/project-tab"
@@ -75,9 +75,11 @@ const CLOSED_PAGE = 50
  */
 export function ProjectPage() {
   const { profileId = "", projectId = "" } = useParams()
-  const beside = Boolean(useProjectsPane())
+  const homePane = useHomePane()
+  const beside = Boolean(useProjectsPane() ?? homePane)
   const { up, back } = useNav()
-  const leave = useCallback(() => up("/projects"), [up])
+  const fromHome = Boolean((useLocation().state as { home?: boolean } | null)?.home)
+  const leave = useCallback(() => up(fromHome ? "/" : "/projects"), [fromHome, up])
   // Beside the list a project is the top-level screen, so the press is the app's where nothing
   // stands behind it. The control above still steps to the list, wherever this screen was opened.
   useEffect(() => (beside ? undefined : setBackGuard(back())), [back, beside])
@@ -105,6 +107,7 @@ export function ProjectPage() {
       project={project}
       beside={beside}
       onLeave={leave}
+      backLabel={fromHome ? "Back to Home" : "Back to Projects"}
     />
   )
 }
@@ -120,6 +123,7 @@ function ProjectView({
   project,
   beside,
   onLeave,
+  backLabel,
 }: {
   projectId: string
   profile: Profile | undefined
@@ -127,6 +131,7 @@ function ProjectView({
   project: HermesProject | undefined
   beside: boolean
   onLeave: () => void
+  backLabel: string
 }) {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [afkOpen, setAfkOpen] = useState(false)
@@ -301,7 +306,11 @@ function ProjectView({
             </HeadMark>
           )
         }
-        leading={beside ? null : <BackButton label="Back to Projects" onClick={onLeave} />}
+        leading={
+          beside ? null : (
+            <BackButton label={backLabel} onClick={onLeave} />
+          )
+        }
         actions={menu}
       />
       {project && (project.description || project.archived) && (

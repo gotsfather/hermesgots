@@ -32,6 +32,8 @@ const OpenSessionPage = lazy(() =>
   import("@/routes/open-session").then((m) => ({ default: m.OpenSessionPage })),
 )
 const CodePage = lazy(() => import("@/routes/code").then((m) => ({ default: m.CodePage })))
+/** The app's tree of rooms, agents, projects and chats (ADR 0236). */
+const HomePage = lazy(() => import("@/routes/home").then((m) => ({ default: m.HomePage })))
 const BrowserPage = lazy(() =>
   import("@/routes/browser").then((m) => ({ default: m.BrowserPage })),
 )
@@ -77,11 +79,8 @@ const CommunityNamePage = lazy(() =>
 const ChatNextPage = lazy(() =>
   import("@/chat-next/page").then((m) => ({ default: m.ChatNextPage })),
 )
-const NewChatScreen = lazy(() =>
-  import("@/components/chat/new-chat-screen").then((m) => ({ default: m.NewChatScreen })),
-)
-const NewSessionScreen = lazy(() =>
-  import("@/components/new-session-screen").then((m) => ({ default: m.NewSessionScreen })),
+const NewStartScreen = lazy(() =>
+  import("@/components/new-start-screen").then((m) => ({ default: m.NewStartScreen })),
 )
 const MarkdownDemoPage = lazy(() =>
   import("@/routes/demos/markdown").then((m) => ({ default: m.MarkdownDemoPage })),
@@ -110,7 +109,14 @@ function ThemeColor() {
 export function Home() {
   const layout = useChatLayout()
   if (!layout) return null
-  if (layout === "chats") return <Navigate to={CHATS_PATH} replace />
+  // Under the new UX the app lands on its tree of rooms, agents, projects and chats (ADR 0236);
+  // under Bot Chat v1, whose sidebar carries the bots, it keeps the door to the active bot's Main.
+  if (layout === "chats")
+    return (
+      <Suspense fallback={null}>
+        <HomePage />
+      </Suspense>
+    )
   return <BotHome />
 }
 
@@ -296,25 +302,22 @@ export function AppRoutes() {
         <Route path="b/:profileId/routines/:jobId" element={<RoutinePage />} />
         <Route path="c/:id" element={<ChatPage slot="route" />} />
         <Route
-          path="new-chat"
+          path="new"
           element={
             <Suspense fallback={null}>
-              <NewChatScreen slot="route" />
+              <NewStartScreen slot="route" />
             </Suspense>
           }
         />
+        {/* The two starts this screen replaced: a kept link lands the one screen that makes either
+            (ADR 0237). */}
+        <Route path="new-chat" element={<Navigate to="/new" replace />} />
         {/* A room that does not exist yet: its first send makes it (ADR 0125). */}
         <Route path="new-room" element={<NewRoomScreen slot="route" />} />
         <Route path="s/:sessionId" element={<OpenSessionPage />} />
         {/* A session that does not exist yet: its first send makes it (ADR 0110). */}
-        <Route
-          path="code/new"
-          element={
-            <Suspense fallback={null}>
-              <NewSessionScreen slot="route" />
-            </Suspense>
-          }
-        />
+        {/* An old New session link lands the one screen that makes a chat or a session (ADR 0237). */}
+        <Route path="code/new" element={<Navigate to="/new" replace />} />
         <Route path="code" element={<CodePage />} />
         <Route path="browser" element={<BrowserRoute />} />
         <Route path="code/:profileId/:projectId" element={<MovedProject />} />
@@ -330,7 +333,7 @@ export function AppRoutes() {
         <Route path="routines" element={<RoutinesScreen />} />
         <Route path="routines/run/:runId" element={<RoutineRunPage />} />
         <Route path="canvas" element={<CanvasPage />} />
-        {/* The screen that makes one: its list's item, and the third of New chat's family (ADR 0234). */}
+        {/* The screen that makes one: its list's item, and the third of New chat's family (ADR 0236). */}
         <Route path="canvas/new" element={<CanvasNew />} />
         <Route path="canvas/:id" element={<CanvasView />} />
         <Route path="canvas/:id/edit" element={<CanvasEdit />} />

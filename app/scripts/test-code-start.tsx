@@ -1,15 +1,16 @@
 /**
- * New session, from the repositories under the bot's face to the first message that starts it: the
- * project's repositories, every one chosen on a first visit, a tap switching one off and on again,
- * Send disabled with its line while none is chosen — and the first send making one session in the
- * folders still chosen, handed to that session's own screen as a new chat hands its first message
- * over.
+ * The one start screen, from the chat it opens on to the session a project makes of it: picking a
+ * project through the sheet brings the project's repositories under the bot's face, every one chosen
+ * on a first visit, a tap switching one off and on again, Send disabled with its line while none is
+ * chosen — and the first send making one session in the folders still chosen, handed to that session's
+ * own screen as a new chat hands its first message over. Opening, picking a bot and typing write
+ * nothing until the press.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 
-import { NewSessionScreen } from "@/components/new-session-screen"
+import { NewStartScreen } from "@/components/new-start-screen"
 import { projectKey } from "@/lib/project-list"
 import { projectRecordKey, reposRecordKey } from "@/lib/code-choice"
 import { db, type Conversation } from "@/lib/db"
@@ -84,16 +85,20 @@ const Handed = () => {
 }
 
 const screen = (state?: { project?: string }) => (
-  <MemoryRouter initialEntries={[{ pathname: "/code/new", state }]}>
+  <MemoryRouter initialEntries={[{ pathname: "/new", state }]}>
     <Path />
     <Routes>
-      <Route path="/code/new" element={<NewSessionScreen slot="route" />} />
+      <Route path="/new" element={<NewStartScreen slot="route" />} />
       <Route path="/c/:id" element={<Handed />} />
     </Routes>
   </MemoryRouter>
 )
 
-const pill = () => find('[data-slot="composer-slot"] button[aria-label^="Project"]')
+const pill = () =>
+  find(
+    '[data-slot="composer-slot"] button[aria-label^="Start with"], [data-slot="composer-slot"] button[aria-label^="Project:"]',
+  )
+const header = () => wordsOf(find('[data-slot="header-title"]'))
 const sheet = () => find('[role="dialog"]')
 const rows = () => findAll('[aria-label="Repositories"] li')
 const toggles = () => findAll('[aria-label="Repositories"] button')
@@ -121,15 +126,8 @@ async function pickMaze() {
   await until(async () => rows().length === 3, "the project's repositories")
 }
 
-test("New session draws a bot pill and a composer, and typing into it writes nothing", async () => {
-  await seedSettings({ developer: true, activeProfileId: bot.id })
-  await db.profiles.clear()
-  await db.profiles.put(bot)
-  await db.messages.clear()
-  await db.conversations.clear()
-  await db.drafts.clear()
-  // A bot that answers: its face and line are drawn and its composer is the one to type in.
-  globalThis.fetch = async () => json({})
+test("the start screen draws a bot pill and a composer, opens on a chat, and typing writes nothing", async () => {
+  await seeded()
   await mount(screen(), async () => {
     await until(async () => Boolean(composerField()), "the composer")
     const pill = find('[data-slot="composer-slot"] button[aria-label^="Bot:"]')
@@ -138,15 +136,19 @@ test("New session draws a bot pill and a composer, and typing into it writes not
       "Bot: Starter",
       "the composer's own bot pill, naming the bot the session would go to",
     )
-    assert.ok(
-      find('[data-slot="header-title"]') &&
-        wordsOf(find('[data-slot="header-title"]')) === "New session",
-      "the bar names the screen an address can be reloaded at",
+    assert.equal(
+      header(),
+      "New chat",
+      "the bar names the screen an address can be reloaded at, opened on a chat",
+    )
+    assert.equal(
+      find('[data-slot="composer-slot"] button[aria-label^="Start with"]')?.getAttribute("aria-label"),
+      "Start with: Chat",
+      "and the pill says what the first send would start",
     )
 
     await type(composerField(), "Fix the flaky test")
-    await sendPress()
-    assert.equal(await db.conversations.count(), 0, "typing and a send write no session")
+    assert.equal(await db.conversations.count(), 0, "typing writes no chat and no session")
   })
 })
 
@@ -154,13 +156,15 @@ test("a project's repositories stand under the face, every one chosen on a first
   await seeded()
   await mount(screen(), async () => {
     await until(() => Boolean(composerField()), "the composer")
-    assert.ok(
-      (document.body.textContent ?? "").includes("Pick a project to start."),
-      "without a project, the list's place says a project is what it needs",
+    assert.equal(
+      find('[data-slot="composer-slot"] button[aria-label^="Start with"]')?.getAttribute("aria-label"),
+      "Start with: Chat",
+      "without a project the screen is a chat",
     )
-    assert.equal(rows().length, 0, "and there is no list before one is picked")
+    assert.equal(rows().length, 0, "and there is no repository list before one is picked")
 
     await pickMaze()
+    assert.equal(header(), "New session", "the pick turns the screen into a session")
     assert.deepEqual(
       rows().map(wordsOf),
       ["mock-user/app", "mock-user/site", "mock-user/docs"],
@@ -250,7 +254,7 @@ test("the first send makes the session in the chosen repositories", async () => 
   })
 })
 
-test("the screen opens on the remembered project, with its remembered repositories", async () => {
+test("the project the account remembers keeps its remembered repositories", async () => {
   await seeded()
   // A start made on another device, pulled with the account's `code` document: two of Maze's three
   // repositories, the third left out.
@@ -261,11 +265,7 @@ test("the screen opens on the remembered project, with its remembered repositori
     paths: ["/hermes/projects/app", "/hermes/projects/site"],
   })
   await mount(screen(), async () => {
-    await until(
-      async () => pill()?.getAttribute("aria-label") === "Project: Maze",
-      "the remembered project",
-    )
-    await until(async () => rows().length === 3, "the project's repositories")
+    await pickMaze()
     assert.deepEqual(
       toggles().map((button) => button.getAttribute("aria-pressed")),
       ["true", "true", "false"],
@@ -292,33 +292,37 @@ test("a project carried on the route wins over the remembered one", async () => 
   })
 })
 
-test("a carried project that cannot take a session opens on nothing", async () => {
+test("a carried project that cannot take a session opens on a chat instead", async () => {
   await seeded()
   // An archived project is still a chip while a session of it is open, and the chip carries it here
   // as if the reader had filtered to it. It must not open as one to start in: the send would write a
   // session the host refuses on every turn, with every repository chosen and no line saying why.
   await mount(screen({ project: projectKey(bot, "p_old") }), async () => {
-    await until(() => Boolean(pill()), "the project pill")
-    assert.equal(pill()?.getAttribute("aria-label"), "Project", "the pill names no project")
+    await until(() => Boolean(pill()), "the start pill")
+    assert.equal(
+      pill()?.getAttribute("aria-label"),
+      "Start with: Chat",
+      "the pill names the chat, not the archived project",
+    )
     assert.equal(rows().length, 0, "and no repository stands under the face")
     const field = composerField()
     assert.ok(field, "the composer")
     await type(field, "Fix the flaky test")
-    assert.ok(sendButton()?.hasAttribute("disabled"), "and there is nothing to send")
+    assert.ok(
+      sendButton() && !sendButton()?.hasAttribute("disabled"),
+      "and the words start a chat rather than a session in the archived project",
+    )
   })
 })
 
-test("a remembered project the bot no longer has opens on nothing", async () => {
+test("a remembered project the bot no longer has leaves the screen on a chat", async () => {
   await seeded()
   await db.codeChoices.put({ id: projectRecordKey(bot.id), at: 1, projectId: "p_gone" })
   await mount(screen(), async () => {
     await until(() => Boolean(composerField()), "the composer")
-    await until(() => Boolean(pill()), "the project pill")
-    assert.equal(pill()?.getAttribute("aria-label"), "Project", "the pill names no project")
-    assert.ok(
-      (document.body.textContent ?? "").includes("Pick a project to start."),
-      "and the list's place says a project is what it needs",
-    )
+    await until(() => Boolean(pill()), "the start pill")
+    assert.equal(pill()?.getAttribute("aria-label"), "Start with: Chat", "the pill names the chat")
+    assert.equal(header(), "New chat", "the screen says it would start a chat")
     assert.equal(rows().length, 0, "with no repositories under the face")
   })
 })
@@ -372,10 +376,10 @@ test("a second send while the session is being made makes no second one", async 
   }
 })
 
-test("a bot switch keeps the project the screen opened on, and follows the new bot's memory", async () => {
-  // Two bots on one host share their projects, so a switch between them keeps the pick — whether the
-  // reader pressed it or the screen opened on it. A bot on another host is another list: the screen
-  // falls back to that bot's own remembered project, and to nothing when it has none.
+test("a bot switch keeps the project picked, and another host falls back to a chat", async () => {
+  // Two bots on one host share their projects, so a switch between them keeps the pick. A bot on
+  // another host is another list: the screen falls back to a chat, and going back to the first bot
+  // does not restore the emptied pick.
   const alpha = botProfile("same-host", { id: "bot-a", botId: "bot-1", name: "Alpha", createdAt: 1 })
   const beta = botProfile("same-host", { id: "bot-b", botId: "bot-2", name: "Beta", createdAt: 2 })
   const gamma = botProfile("other-host", { id: "bot-c", botId: "bot-3", name: "Gamma", createdAt: 3 })
@@ -400,7 +404,7 @@ test("a bot switch keeps the project the screen opened on, and follows the new b
     await until(async () => botPill()?.getAttribute("aria-label") === `Bot: ${name}`, `${name}`)
   }
   await mount(screen(), async () => {
-    await until(async () => pill()?.getAttribute("aria-label") === "Project: Maze", "the memory")
+    await pickMaze()
     await switchTo("Beta")
     assert.equal(
       pill()?.getAttribute("aria-label"),
@@ -410,14 +414,14 @@ test("a bot switch keeps the project the screen opened on, and follows the new b
     await switchTo("Gamma")
     assert.equal(
       pill()?.getAttribute("aria-label"),
-      "Project",
-      "another host with no memory of its own opens on nothing",
+      "Start with: Chat",
+      "another host is another project list, so the pick clears",
     )
     await switchTo("Alpha")
     assert.equal(
       pill()?.getAttribute("aria-label"),
-      "Project: Maze",
-      "back on the bot whose memory it is",
+      "Start with: Chat",
+      "back on the first bot, the emptied pick is not restored",
     )
   })
 })
