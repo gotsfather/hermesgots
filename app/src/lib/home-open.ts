@@ -89,6 +89,6 @@ export function toggleOpen(open: HomeOpen, bucket: Bucket, id: string): HomeOpen
  * the tree stands beside it (ADR 0239) — reads this rather than a toggle.
  */
 export function openBranch(open: HomeOpen, bucket: Bucket, id: string): HomeOpen {
-  if (open[bucket].includes(id)) return open
+  if (isOpen(open, bucket, id)) return open
   return { ...open, [bucket]: [...open[bucket], id] }
 }

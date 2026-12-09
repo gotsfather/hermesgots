@@ -34,6 +34,7 @@ import {
   nav,
   Path,
   path,
+  projectWire,
   seedChats,
   until,
   wordsOf,
@@ -42,26 +43,7 @@ import {
 const alpha = botProfile("alpha", { id: "bot-alpha", botId: "crumb", name: "Alpha", createdAt: 1 })
 
 /** One project of Alpha's, as the host lists it: the folder a press can unfold. */
-const MAZE = {
-  id: "p_maze",
-  name: "Maze",
-  description: null,
-  created_at: 1_780_000_000,
-  last_active: 1_790_000_000,
-  status: "ready",
-  error: null,
-  archived: false,
-  folders: [
-    {
-      path: "/hermes/projects/p_maze",
-      label: null,
-      is_primary: false,
-      git: true,
-      repo: "mock-user/p_maze",
-      branch: "main",
-    },
-  ],
-}
+const MAZE = projectWire("p_maze", "Maze")
 
 const app = (entry: string | { pathname: string; state?: unknown }) => (
   <MemoryRouter initialEntries={[entry]}>
