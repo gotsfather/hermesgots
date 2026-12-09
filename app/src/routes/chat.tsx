@@ -30,6 +30,7 @@ import {
 import { attempt } from "@/lib/attempt"
 import { equal } from "@/lib/equal"
 import { listsAsChat } from "@/lib/lists-as-chat"
+import { writeLastOpen } from "@/lib/last-open"
 import { routineRunPath } from "@/lib/routine-run"
 import { pausedQueue, type PendingQueue } from "@/lib/pending"
 import { COLUMN, COMPOSER_SLOT, THREAD_GUTTER } from "@/lib/layout"
@@ -293,6 +294,12 @@ export function ChatPage(props: ChatPageProps) {
   const id = props.id ?? params.id
   // The push that named this chat leaves the tray now that its screen is open (ADR 0132).
   useDismissChatPushes(id)
+  // Where the reader is: the conversation this screen draws is the one the app last had open, for
+  // Home to open beside its tree at a two-pane width (ADR 0239). Written on the address rather than
+  // on the record, so a conversation whose row is still out is remembered too.
+  useEffect(() => {
+    if (id) writeLastOpen(id)
+  }, [id])
   const verdict = useLiveQuery(async () => {
     const chat = id ? await db.conversations.get(id) : undefined
     // A canvas's chat is no chat: its address opens the canvas it belongs to (ADR 0113).

@@ -28,6 +28,7 @@ import { SideChatsButton } from "@/components/chat/side-chats-button"
 import { ConversationList } from "@/components/conversation-list"
 import { backPathOf } from "@/lib/chat-layout"
 import { db, type Settings } from "@/lib/db"
+import { LAST_OPEN_KEY } from "@/lib/last-open"
 import { acknowledgeRead } from "@/lib/read-state"
 import { DeveloperSettings } from "@/routes/settings"
 
@@ -311,17 +312,18 @@ test("with nothing stored the app lands the Chat list, and draws no bot row", as
   )
 })
 
-test("a chat open writes no memory", async () => {
+test("a chat open remembers where the reader is", async () => {
   await seed([mainRow()])
-  localStorage.removeItem("gots:last-chat")
+  localStorage.removeItem(LAST_OPEN_KEY)
   globalThis.fetch = async () => json({})
+  const before = Date.now()
   await mount(app(`/c/${MAIN}`), async () => {
     await until(async () => Boolean(composerField()) || Boolean(find("header")), "the chat")
-    assert.equal(
-      localStorage.getItem("gots:last-chat"),
-      null,
-      "a chat open remembers nothing as the conversation the app was last left in",
-    )
+    const raw = localStorage.getItem(LAST_OPEN_KEY)
+    assert.ok(raw, "a chat open remembers the conversation the app last drew")
+    const { id, at } = JSON.parse(raw!)
+    assert.equal(id, MAIN, "the chat the reader is in")
+    assert.ok(at >= before && at <= Date.now(), "with the clock it was drawn at")
   })
 })
 
