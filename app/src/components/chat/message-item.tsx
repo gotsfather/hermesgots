@@ -2,6 +2,7 @@ import { Fragment, Suspense, lazy, memo, useMemo, type ReactNode } from "react"
 import { RotateCcwIcon, SendHorizontalIcon } from "lucide-react"
 
 import { ApprovalCard } from "@/components/chat/approval-card"
+import { BlockActions } from "@/components/chat/block-actions"
 import { attachmentUrl } from "@/lib/attachment-url"
 import { MediaItems, type MediaItem } from "@/components/chat/media-gallery"
 import { Markdown } from "@/components/chat/markdown"
@@ -794,7 +795,13 @@ export const MessageItem = memo(function MessageItem({
           <Fragment key={shownBreaks[i - 1]?.key ?? "start"}>
             {i > 0 && shownBreaks[i - 1].node}
             {(parts.length > 0 || (last && footerShown)) && (
-              <AssistantRow conversationId={message.conversationId} busy={busy} parts={parts}>
+              <AssistantRow
+                conversationId={message.conversationId}
+                reply={message.id}
+                streaming={streaming}
+                busy={busy}
+                parts={parts}
+              >
                 {last && footer}
               </AssistantRow>
             )}
@@ -835,12 +842,18 @@ const PARTS = "gap-0 space-y-3"
 
 function AssistantRow({
   conversationId,
+  reply,
+  streaming,
   busy,
   parts,
   header,
   children,
 }: {
   conversationId: string
+  /** The reply these parts belong to: a block's copy and play symbols are named by it. */
+  reply: string
+  /** The reply is still being written, so no block of it is a block to take or speak yet. */
+  streaming?: boolean
   /** A reply is streaming in this chat, so a card that sends (a missed question) waits. */
   busy?: boolean
   parts: Part[]
@@ -913,9 +926,12 @@ function AssistantRow({
                 </div>
               )
             return (
-              <Markdown key={part.at} className={cn(edge, REPLY_TEXT)}>
-                {part.text}
-              </Markdown>
+              <div key={part.at} className={cn(edge, "flex flex-col gap-1")}>
+                <Markdown className={REPLY_TEXT}>{part.text}</Markdown>
+                {streaming ? null : (
+                  <BlockActions id={`${reply}-${part.at}`} text={part.text} />
+                )}
+              </div>
             )
           })}
           {children}

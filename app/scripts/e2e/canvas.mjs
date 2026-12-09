@@ -1,6 +1,6 @@
 // A canvas on a phone, end to end: the page its bot writes and the chat it is edited in, each on a
-// screen of its own with one flip between them — a canvas made from a prompt opens on its chat
-// while the bot builds, Preview appears with the first version and draws the page, its head's asks
+// screen of its own, the chat reached from the page's options — a canvas made from a prompt opens on
+// its chat while the bot builds, the page appears with the first version and draws it, its head's asks
 // for Chart.js and d3 answered so both libraries run inside the frame (the drawn page a refactor
 // has to leave as it was), a box ticked on the page is kept by the host, an edit sent from the chat
 // lands as a new version, a version card's Preview → Restore copies the one before forward as a new
@@ -16,7 +16,8 @@
 // A wide screen is the same canvas in two panes, and only boxes say where they are: no DOM without
 // layout can measure which pane a header spans.
 // The head is the last thing it reads, and only a browser can: how tight its line sits under its
-// title's words, against a code session's head drawn in the same browser; whether the drawer or the
+// title's words, against a code session's head drawn in the same browser, and that the title stands
+// at that head's floating step rather than a list's; whether the drawer or the
 // way back to the list leads it, for a canvas the browser opened as the app's own entry and one the
 // list opened; and the app's back press arming its exit at that entry, with the press after it
 // leaving.
@@ -39,6 +40,17 @@ const EDIT = "Make it say the deck is done."
 const checkReport = (version) => `version ${version} drew its heading and its box`
 
 const FRAME = "iframe[data-canvas-frame]"
+
+/**
+ * A canvas's chat, from either of its screens: its title is the options door, and the sheet's one row
+ * to the chat pushes the edit address with the page behind it (ADR 0130, amended 2026-12-08).
+ */
+async function toEdit(page) {
+  // One item pane draws one head, and a switch keeps a still copy of the one it left for a beat: the
+  // press goes to the head that is drawn, never the fading one.
+  await page.locator("[data-canvas-options-open]:visible").first().click()
+  await page.getByRole("button", { name: "Edit canvas" }).click()
+}
 
 /**
  * Waits until a pop-up's panel has stopped moving: it slides up from the foot of the screen, and a box
@@ -79,10 +91,8 @@ await flow(
   "canvas",
   async ({ page, seed, until, shot }) => {
     const frame = () => page.frameLocator(FRAME)
-    /** The page's one control, which names the screen it steps onto: the chat. */
-    const flip = (to) => page.locator(`[data-canvas-flip="${to}"]`)
     /** The chat's leading control, which names the page it goes back to (ADR 0130, amended). */
-    const pageLead = () => page.getByRole("button", { name: "The page" })
+    const pageLead = () => page.getByRole("button", { name: "Back to the page" })
 
     await page.goto(`${app}/canvas`)
     // Beside the list the hero is the item lane's, so the foot's New is what asks that lane for it.
@@ -103,14 +113,14 @@ await flow(
         said: document.body.innerText.includes("Canvas is building…"),
         empty: Boolean(document.querySelector("[data-slot=canvas-empty]")),
         frame: Boolean(document.querySelector(frame)),
-        flip: Boolean(document.querySelector('[data-canvas-flip="preview"]')),
+        flip: Boolean(document.querySelector("[data-canvas-flip]")),
       }),
       FRAME,
     )
     assert.deepEqual(
       building,
       { said: false, empty: false, frame: false, flip: false },
-      "the edit screen is the chat alone: nothing about the build, no page and no Preview",
+      "the edit screen is the chat alone: nothing about the build, no page and no corner",
     )
     await shot("edit-no-build")
     pass(
@@ -215,14 +225,14 @@ await flow(
 
     // Edit is the other screen, on its own address: a canvas's chat fills it, and the page it edits
     // is not drawn there at all.
-    await flip("edit").click()
+    await toEdit(page)
     await page.waitForURL(new RegExp(`/canvas/${id}/edit$`), { timeout: 20_000 })
-    // The chat is a rung above the page rather than the same rung twice: the pencil pushes its own
+    // The chat is a rung above the page rather than the same rung twice: Edit canvas pushes its own
     // entry, so back from the chat is the page and the press after it is the list (ADR 0130, amended).
     assert.equal(
       await page.evaluate(() => window.history.state?.idx ?? 0),
       2,
-      "the pencil steps onto the chat, leaving the page behind it",
+      "Edit canvas steps onto the chat, leaving the page behind it",
     )
     const field = page.getByLabel("Message", { exact: true })
     await field.waitFor({ timeout: 20_000 })
@@ -393,7 +403,7 @@ await flow(
 
     // A version's way back is the lane's card now (G9): Preview the kept first version, then Restore,
     // which copies it forward as a new one (ADR 0177). No head carries Undo any more.
-    await flip("edit").click()
+    await toEdit(page)
     await page.waitForURL(new RegExp(`/canvas/${id}/edit$`), { timeout: 20_000 })
     const keptCard = page.locator('[data-version-card="1"] [data-version-preview]')
     await keptCard.waitFor({ timeout: 20_000 })
@@ -550,7 +560,7 @@ await flow(
     // reader to the page with pointing armed, and the tap that answers happens inside the sandboxed
     // document — the outline under the finger and the element's words are the page's own script
     // talking to the app through the bridge, which no DOM without a frame can produce.
-    await flip("edit").click()
+    await toEdit(page)
     await page.waitForURL(new RegExp(`/canvas/${id}/edit$`), { timeout: 20_000 })
     await page.getByRole("button", { name: "Add context" }).click()
     await page.getByRole("button", { name: "Point at the page", exact: true }).click()
@@ -644,6 +654,9 @@ await flow(
           under: round(line.getBoundingClientRect().top - words.getBoundingClientRect().bottom),
           words: round(words.getBoundingClientRect().height),
           box: round(title.getBoundingClientRect().height),
+          // The step the title is drawn at, which a canvas's page takes from the bar's floating form
+          // and not from the list the reader came in by (ADR 0230).
+          step: round(parseFloat(getComputedStyle(title).fontSize)),
         }
       })
     await settled(page)
@@ -700,25 +713,33 @@ await flow(
       Math.abs(canvasHead.words - sessionHead.words) <= 0.5,
       "the title's box is its words' height in both heads",
     )
+    assert.equal(
+      canvasHead.step,
+      sessionHead.step,
+      `a canvas's page stands its title at the floating step, as a session's bar does ` +
+        `(${canvasHead.step}px against ${sessionHead.step}px)`,
+    )
     await shot("head-gap")
     pass("the preview screen: the title and its line sit as tight as a code session's head")
 
-    // The address a reader came from decides the head's first control, and no DOM without layout can
-    // say which one a screen drew. An address the browser opened is the app's own entry, so nothing
-    // stands behind it: the head leads with the drawer, and the app's back press arms its exit — the
-    // press after it leaves rather than stepping onto a screen that isn't there.
+    // Which control leads the head, and no DOM without layout can say which one a screen drew. A phone
+    // draws the page a rung below the list, so its head leads back there even where the address was
+    // the app's own entry — and because nothing stands behind it, the back press arms the app's exit,
+    // the press after it leaving rather than stepping onto a screen that isn't there.
     await page.goto(`${app}/canvas/${many.id}`)
     await page.locator(FRAME).waitFor({ timeout: 20_000 })
     await settled(page)
     const entryHead = await page.evaluate(() => ({
       drawer: Boolean(document.querySelector('header [aria-label="Open conversations"]')),
-      back: Boolean(document.querySelector('header [aria-label="All canvases"]')),
+      back:
+        document.querySelector('header [aria-label="Back to Canvas"]')?.getAttribute("aria-label") ??
+        null,
       idx: window.history.state?.idx ?? 0,
     }))
     assert.deepEqual(
       entryHead,
-      { drawer: true, back: false, idx: 0 },
-      "a canvas the app opened leads with the drawer, with nothing behind it",
+      { drawer: false, back: "Back to Canvas", idx: 0 },
+      "a phone's page leads back to the list, with nothing behind it",
     )
     const presses = await page.evaluate(async () => {
       const { answerBackPress } = await import("/src/lib/native.ts")
@@ -730,9 +751,7 @@ await flow(
       "a back press at the entry arms the app's exit, and the one after it leaves",
     )
     await shot("head-entry")
-    pass(
-      "the preview screen: a canvas the app opened leads with the drawer, and back arms the exit",
-    )
+    pass("the preview screen: a phone's page leads to the list, and back arms the exit")
 
     // The list opens a canvas as its child, so the head leads back to it, named for the screen it
     // goes to, with no drawer drawn beside it — and the press steps there.
@@ -743,37 +762,36 @@ await flow(
     await settled(page)
     const pushedHead = await page.evaluate(() => ({
       back:
-        document.querySelector('header [aria-label="All canvases"]')?.getAttribute("aria-label") ??
+        document.querySelector('header [aria-label="Back to Canvas"]')?.getAttribute("aria-label") ??
         null,
       drawer: Boolean(document.querySelector('header [aria-label="Open conversations"]')),
     }))
     assert.deepEqual(
       pushedHead,
-      { back: "All canvases", drawer: false },
+      { back: "Back to Canvas", drawer: false },
       "a canvas the list opened leads back to the list, and draws no drawer beside it",
     )
     await shot("head-pushed")
 
     // The chat wears the same head, and its one control leads onto the page (ADR 0130, amended): the
-    // Preview corner is gone, and the press steps onto the page the reader came from — back from that
-    // page is the list.
-    await page.locator('[data-canvas-flip="edit"]').click()
+    // press steps onto the page the reader came from, and back from that page is the list.
+    await toEdit(page)
     await page.waitForURL(new RegExp(`/canvas/c_[^/]+/edit$`), { timeout: 20_000 })
     await settled(page)
     const chatHead = await page.evaluate(() => ({
       lead:
-        document.querySelector('header [aria-label="The page"]')?.getAttribute("aria-label") ??
+        document.querySelector('header [aria-label="Back to the page"]')?.getAttribute("aria-label") ??
         null,
       corner: Boolean(document.querySelector('[data-canvas-flip="preview"]')),
       drawer: Boolean(document.querySelector('header [aria-label="Open conversations"]')),
     }))
     assert.deepEqual(
       chatHead,
-      { lead: "The page", corner: false, drawer: false },
-      "the chat leads with the page, and wears no Preview corner",
+      { lead: "Back to the page", corner: false, drawer: false },
+      "the chat leads with the page, and wears no corner of its own",
     )
     await shot("head-chat")
-    await page.getByRole("button", { name: "The page" }).click()
+    await page.getByRole("button", { name: "Back to the page" }).click()
     await page.waitForURL(new RegExp(`/canvas/c_[^/]+$`), { timeout: 20_000 })
     await page.locator(FRAME).waitFor({ timeout: 20_000 })
     await page.goBack()
@@ -888,6 +906,8 @@ await flow(
         heads: heads.length,
         control: box(control),
         middle: box(middle),
+        // The item lane's own: the list beside it trails actions of its own.
+        actions: box(document.querySelector('[data-slot="item-lane"] [data-slot="header-actions"]')),
         frame: box(frame),
         pageHoldsHead: Boolean(page && head && page.contains(head)),
         chatHoldsHead: Boolean(chat && head && chat.contains(head)),
@@ -937,6 +957,25 @@ await flow(
     assert.ok(
       measured.head.bottom <= measured.page.y + 1,
       "and it stands above both, in one row of its own",
+    )
+    // The bar's content stands on the pane's edges, not in a thread's centred column: the title
+    // begins on the page's own gutter and the marks end on the chat's, so the head reads as the
+    // item's bar rather than a 672px column floating in the middle of two panes (ADR 0166, 0130).
+    const edges = {
+      title: measured.control.x - measured.page.x,
+      marks: measured.head.right - measured.actions.right,
+    }
+    console.log(
+      `wide 1600 — head content: title ${edges.title}px in from the page's edge, ` +
+        `marks ${edges.marks}px in from the chat's`,
+    )
+    assert.ok(
+      edges.title <= 24,
+      `the title begins on the pane's gutter, not a centred column (${edges.title}px in)`,
+    )
+    assert.ok(
+      edges.marks <= 24,
+      `and the marks end on the chat's edge (${edges.marks}px in)`,
     )
     assert.ok(measured.pageHoldsFrame, "the frame is the page's")
     // The title's control fills the header's middle slot, so a press anywhere on the title line lands.
@@ -1055,7 +1094,7 @@ await flow(
 
 await flow(
   "canvas-narrow",
-  async ({ page, shot }) => {
+  async ({ page, shot, until }) => {
     // The split width: the list keeps its lane and the item lane holds the page alone — the chat is
     // its own screen there, one press away on the head, and back from it pops to the page.
     await page.goto(`${app}/canvas`)
@@ -1067,7 +1106,7 @@ await flow(
     // lands — then the chat's lead is the page, and pressing it steps onto the page.
     await page.waitForURL(/\/canvas\/c_[^/]+(\/edit)?$/, { timeout: 20_000 })
     const id = new URL(page.url()).pathname.split("/")[2]
-    const lead = page.getByRole("button", { name: "The page" })
+    const lead = page.getByRole("button", { name: "Back to the page" })
     await lead.waitFor({ timeout: 40_000 })
     for (let press = 0; press < 6 && !page.url().endsWith(`/canvas/${id}`); press += 1) {
       await lead.click({ force: true, timeout: 5_000 }).catch(() => {})
@@ -1116,9 +1155,46 @@ await flow(
     await shot("split-two-panes")
     pass("the split width: the list beside the page, and the chat on its own address")
 
+    // Switching canvases in the lane takes the canvas's place: nothing is added to the history, no
+    // control back to the list is drawn beside the list, and the back press is the list's own rather
+    // than a walk back through every canvas opened before (ADR 0130, amended 2026-12-08).
+    const other = await mockJson("/__mock/canvas", { fixture: "plain" })
+    const before = await page.evaluate(() => window.history.state?.idx ?? 0)
+    const tile = page.locator(`a[data-canvas-tile][href="/canvas/${other.id}"]`)
+    await until(async () => (await tile.count()) === 1, 20_000, "the other canvas's tile")
+    await tile.click()
+    await page.waitForURL(new RegExp(`/canvas/${other.id}$`), { timeout: 20_000 })
+    await page.locator(FRAME).waitFor({ timeout: 20_000 })
+    await settled(page)
+    const lane = await page.evaluate(() => ({
+      idx: window.history.state?.idx ?? 0,
+      back: Boolean(document.querySelector('header [aria-label="Back to Canvas"]')),
+      // The drawer's button is drawn for the phone alone and laid down here: the bar carries it and
+      // the width hides it.
+      drawer: Boolean(
+        document
+          .querySelector('header [aria-label="Open conversations"]')
+          ?.getClientRects().length,
+      ),
+    }))
+    console.log(
+      `split 1280 — after switching canvases: history idx ${before} → ${lane.idx}, ` +
+        `back ${lane.back}, drawer ${lane.drawer}`,
+    )
+    assert.equal(lane.idx, before, "the lane's press replaces the canvas, adding no rung")
+    assert.equal(lane.back, false, "and no control back to the list stands beside the list")
+    assert.equal(lane.drawer, false, "nor a drawer drawn, the sidebar standing")
+    await shot("split-switched")
+    pass("the split width: switching canvases replaces the one before it, and nothing leads the head")
+    // Back to the canvas this leg opened, so the screens below read the one they mean.
+    await page.locator(`a[data-canvas-tile][href="/canvas/${id}"]`).click()
+    await page.waitForURL(new RegExp(`/canvas/${id}$`), { timeout: 20_000 })
+    await page.locator(FRAME).waitFor({ timeout: 20_000 })
+    await settled(page)
+
     // The back path: the head's control steps onto the chat in the item pane, and back pops to the
     // page the reader came from — the list never leaves.
-    await page.locator('[data-canvas-flip="edit"]').click()
+    await toEdit(page)
     await page.waitForURL(new RegExp(`/canvas/${id}/edit$`), { timeout: 20_000 })
     await page.getByLabel("Message", { exact: true }).waitFor({ timeout: 20_000 })
     // The two screens swap inside one item pane, and the one left out fades before it goes: measured
@@ -1148,7 +1224,7 @@ await flow(
     pass("the split width: back from the chat pops to the page, and the list stands throughout")
 
     // The step's transcript is the chat's, so the reader steps onto the chat again to open one.
-    await page.locator('[data-canvas-flip="edit"]').click()
+    await toEdit(page)
     await page.waitForURL(new RegExp(`/canvas/${id}/edit$`), { timeout: 20_000 })
 
     // From 1024px a pop-up is the side drawer, and a step's transcript takes that same standard form:

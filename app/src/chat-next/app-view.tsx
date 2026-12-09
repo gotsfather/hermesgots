@@ -11,6 +11,7 @@ import {
 } from "react"
 
 import { Banner } from "@/components/banner"
+import { VoiceProvider } from "@/components/chat/block-actions"
 import { useBreakReminderEligibility } from "@/components/break-reminder-context"
 import { AgentPopup } from "@/components/chat/agent-card"
 import { ApprovalCard } from "@/components/chat/approval-card"
@@ -345,7 +346,8 @@ export function AppThreadView({
                     </div>
                   )}
                   {saysNothing ? noTurns : null}
-                  <AgentsContext.Provider value={source}>
+                  <VoiceProvider host={config}>
+                    <AgentsContext.Provider value={source}>
                     {drawn.map((entry) => {
                       if (entry.kind === "compaction")
                         return (
@@ -402,6 +404,7 @@ export function AppThreadView({
                       </div>
                     )}
                   </AgentsContext.Provider>
+                  </VoiceProvider>
                   {held.map((message) => (
                     <MessageScrollerItem key={message.id} messageId={message.id}>
                       <div data-unsent>

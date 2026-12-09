@@ -121,6 +121,24 @@ under the finger, one tap answers it, and the app returns them to the chat with 
 above the field — removable with its own cross, or carried by the next message. The element rides a
 small hand-over keyed by the canvas and taken once, so a point the reader removed cannot come back.
 
+**Amended 2026-12-08, on the head's marks**: both of the canvas's heads now carry the canvas's own
+actions — Pin, Archive and Delete — drawn by one `CanvasMenu`, with the delete's question and the
+sentence it leaves travelling with the row that opens it. The page's title is still the options door,
+so a head holds one door to the sheet and one to the actions rather than two of either; at a display's
+width, where one head spans the page and the chat, that head is where they stand. The way to the chat
+moved with them: the page's pencil is gone, and *Edit canvas* is a row of the options sheet — absent
+at a display's width, where the chat already stands beside the page. The consequence the 2026-12-02
+amendment named is reversed with them: a wide reader no longer manages the canvas by narrowing.
+
+The head takes the bar's wide form (ADR 0228's `wide`), so its ends stand on the item pane's corners
+rather than a chat's 672px column: the title begins on the page's own edge and the marks end on the
+chat's. A page fills its pane, and the bar over it does too.
+
+The line under the title now says one state at a time, in one order: the host being away, a plan
+waiting on the reader's OK in the warning ink, a build at work with its spinner, and only then the
+bot's name, the version and a slow read's Syncing. It is a statement, never a control: the title
+block's press is the options, and the answer to a waiting plan is the card in the chat below.
+
 ## Considered and rejected
 
 - **A mode on one screen, held in state or a query parameter.** Cheaper, and it fails the thing the
@@ -148,13 +166,13 @@ small hand-over keyed by the canvas and taken once, so a point the reader remove
   scroll position are what return.
 - Pointing from the edit screen costs that trip, and the page is drawn again on the way back: the
   frame's own unsaved state does not survive it, as it does not survive a flip.
-- The phone's header now carries back, the title and the flip in one row — and, on the chat, the
-  canvas's `…` after the flip, which crowds a 320px screen. The page's head carries no Undo, so the
-  one thing the row gave up is a version's button; the version cards take it back.
-- Undo costs two steps where it cost one — the chat, then a version card's Preview, then Restore —
-  on the screen where a mistaken edit is the reason to reach for it.
-- The canvas's actions are the chat's alone: at 1440px, where the edit address folds into the page's,
-  the one head is the page's, so Pin, Archive and Delete are a narrow screen's and a phone's.
+- The phone's header now carries back, the title and the marks in one row, and the way to the chat is
+  a row of its options rather than a corner of the head. The page's head carries no Undo, so the one
+  thing the row gave up is a version's button; the version cards take it back.
+- Undo costs two steps where it cost one — the chat, then a version card's Preview, then Restore — on
+  the screen where a mistaken edit is the reason to reach for it.
+- The canvas's actions stand on both of the canvas's heads, so they are reachable from either screen and
+  from the one head a large display draws over both (amended 2026-12-08).
 - A reader holding the address of a canvas that never got a version now lands on its session rather
   than its page. A plugin older than this change still answers that address, so an old link opens
   the page it always did.

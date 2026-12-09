@@ -10,19 +10,40 @@ import { MemoryRouter } from "react-router"
 import { BrowserTab } from "@/components/bot-profile/browser"
 import type { Profile } from "@/lib/db"
 
-import { botProfile, find, findAll, json, missing, mount, until, wordsOf } from "./component-kit.tsx"
+import {
+  botProfile,
+  click,
+  find,
+  findAll,
+  json,
+  missing,
+  mount,
+  until,
+  withToasts,
+  wordsOf,
+} from "./component-kit.tsx"
 
 const bot = (name: string): Profile => botProfile(name, { id: `bot-${name}` })
 
 /** A host answering its `info` and the sessions it has opened a browser for. */
-function host(features: string[], sessions: Record<string, unknown>[] = []) {
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
+function host(features: string[], sessions: Record<string, unknown>[] = [], closed = true) {
+  const sent: { path: string; body: unknown }[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input))
     if (url.pathname.endsWith("/plugins/gots/info")) return json({ name: "gots", features })
+    if (url.pathname.endsWith("/plugins/gots/browser/sessions/close")) {
+      const body = JSON.parse(String(init?.body ?? "{}")) as { id?: string }
+      sent.push({ path: url.pathname, body })
+      // The host forgets the row it closed, as the plugin's own record does.
+      const where = sessions.findIndex((one) => one.id === body.id)
+      if (where >= 0) sessions.splice(where, 1)
+      return json({ object: "gots.browser.session.close", id: body.id, closed })
+    }
     if (url.pathname.endsWith("/plugins/gots/browser/sessions"))
-      return json({ object: "gots.browser.sessions", sessions })
+      return json({ object: "gots.browser.sessions", sessions: [...sessions] })
     return json({})
   }) as typeof fetch
+  return sent
 }
 
 const rows = () => findAll("[data-browser-session]")
@@ -158,6 +179,59 @@ test("a session the bot starts while the tab is open appears when the reader com
     document.dispatchEvent(new Event("visibilitychange"))
     await until(async () => rows().length === 1, "the session the bot started")
     assert.match(wordsOf(rows()[0]), /A page it opened/, "and the page it was on")
+  })
+})
+
+test("a row closes its tab, and the row goes with it", async () => {
+  const one = bot("tabs")
+  const sent = host(["browser", "browser_sessions", "browser_close"], [
+    { id: "task-2", at: "2026-12-08T09:30:00+00:00", url: "https://example.com/two", title: "Second" },
+    { id: "task-1", at: "2026-12-08T08:00:00+00:00", url: "https://example.com/one", title: "First" },
+  ])
+  await withToasts(async (said) => {
+    await mount(view(one), async () => {
+      await until(async () => rows().length === 2, "both sessions")
+      await click(find('[data-browser-close="task-2"]'))
+      await until(async () => rows().length === 1, "the closed row gone")
+      assert.deepEqual(sent[0].body, { id: "task-2" }, "the row asks for its own tab")
+      assert.deepEqual(
+        rows().map((row) => row.getAttribute("data-browser-session")),
+        ["task-1"],
+        "and the other tab stands",
+      )
+      await until(async () => said.includes("Tab closed"), "the toast saying it closed")
+    })
+  })
+})
+
+test("a tab the browser had already let go still takes its row with it", async () => {
+  const one = bot("gone")
+  host(
+    ["browser", "browser_sessions", "browser_close"],
+    [{ id: "task-1", at: "2026-12-08T08:00:00+00:00", url: "https://example.com/one", title: "First" }],
+    false,
+  )
+  await withToasts(async (said) => {
+    await mount(view(one), async () => {
+      await until(async () => rows().length === 1, "the session")
+      await click(find('[data-browser-close="task-1"]'))
+      await until(async () => rows().length === 0, "the row gone all the same")
+      await until(
+        async () => said.includes("That tab had already gone"),
+        "the toast saying the page was gone",
+      )
+    })
+  })
+})
+
+test("a host that can't close a tab draws no close on its rows", async () => {
+  const one = bot("no-close")
+  host(["browser", "browser_sessions"], [
+    { id: "task-1", at: "2026-12-08T08:00:00+00:00", url: "https://example.com/one", title: "First" },
+  ])
+  await mount(view(one), async () => {
+    await until(async () => rows().length === 1, "the session")
+    missing("[data-browser-close]", "a plugin from before the close draws no control that fails")
   })
 })
 

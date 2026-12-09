@@ -450,7 +450,7 @@ export const FLOWS = {
   screens: {
     script: "e2e/screens.mjs",
     about:
-      "Projects, the New project sheet (a card per bot — a strip that scrolls to a phone's edge at 390 and a grid from 768px, with its repository list 16rem on a phone and the drawer's room from its search down to Create at 1024), a project's page (its header drawing no repository pills, its strip meeting the reading column's edges with each panel's rows standing its own gutter inside and Sessions first, alone at 1024 and beside its list with the sidebar a rail), the Edit sheet's repository picker scrolled to its end with its bar inside the frame's corners, Code, a bot's routines opened from its list's control, a chat and a started session, at 390 and 1024px, light and dark, the session's bar reading from the left with its bot's picture where it stands alone and none beside Code's list, its repositories under the title and its actions on the row's right edge",
+      "Projects, the New project sheet (a card per bot — a strip that scrolls to a phone's edge at 390 and a grid from 768px, with its repository list 16rem on a phone and the drawer's room from its search down to Create at 1024), a project's page (its header drawing no repository pills, its strip meeting the reading column's edges with each panel's rows standing its own gutter inside and Sessions first, alone at 1024 and beside its list with the sidebar a rail), the Edit sheet's repository picker scrolled to its end with its bar inside the frame's corners, Code, a bot's routines opened from its list's control, a chat and a started session, at 390 and 1024px, light and dark, the session's bar reading from the left with its bot's picture at every width, its repositories under the title and its actions on the row's right edge, and its usage ring standing on the bar's own background rather than on its bottom edge, under a phone's notch too",
   },
   "sidebar-collapse": {
     script: "e2e/sidebar-collapse.mjs",
@@ -765,7 +765,7 @@ async function shot(path, press) {
   const app = await serveApp()
   const mock = await serveMock(polling ? "polling" : "live")
   process.env.MOCK_URL = mock
-  const { launch, settled, setUpBot, TEST_HOST } = await import("./lib.mjs")
+  const { hideDevtools, launch, settled, setUpBot, TEST_HOST } = await import("./lib.mjs")
   const browser = await launch(chromium, !headed)
   try {
     const page = await browser.newPage({
@@ -779,6 +779,9 @@ async function shot(path, press) {
       const url = new URL(route.request().url())
       await route.continue({ url: `${mock}${url.pathname}${url.search}` })
     })
+    // A shot of a screen is the screen a reader gets: the image's own devtools stand where a
+    // screen keeps its bottom-right control, and the flows that prove them hide the same two.
+    await hideDevtools(page)
     await page.goto(app)
     const profileId = await setUpBot(page)
     await page.goto(`${app}${path.replaceAll("<bot>", profileId)}`)

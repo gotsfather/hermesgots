@@ -89,10 +89,19 @@ class RoutesTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("/browser/frame?token=", found["frame_url"])
         self.assertEqual(found["control"], "bot")
 
-    async def test_a_frame_is_a_jpeg_and_needs_its_token(self) -> None:
-        found = await self.open_browser()
+    async def open_page(self):
+        """Send the browser to the test page and answer it once the page has loaded, not painted."""
         session = browsers.existing(Path(self.home.name))
         session.act({"type": "go", "url": PAGE})
+        self.assertTrue(wait_for(lambda: session.state()["url"].startswith("data:text/html")))
+        self.assertTrue(
+            wait_for(lambda: session.state()["title"].startswith("ready-")), "the page never loaded"
+        )
+        return session
+
+    async def test_a_frame_is_a_jpeg_and_needs_its_token(self) -> None:
+        found = await self.open_browser()
+        session = await self.open_page()
         self.assertTrue(wait_for(lambda: session.frame()))
         where = urlsplit(found["frame_url"])
         drawn = await self.client.get(f"{where.path}?{where.query}")
@@ -104,10 +113,7 @@ class RoutesTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_tap_from_the_screen_lands_in_the_page(self) -> None:
         await self.open_browser()
-        session = browsers.existing(Path(self.home.name))
-        session.act({"type": "go", "url": PAGE})
-        self.assertTrue(wait_for(lambda: session.state()["url"].startswith("data:text/html")))
-        self.assertTrue(wait_for(lambda: session.frame() and session.state()["frame"]))
+        session = await self.open_page()
         answer = await self.client.post(
             "/api/plugins/gots/browser/input",
             headers={"X-Key": KEY},
@@ -115,6 +121,79 @@ class RoutesTest(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(answer.status, 200, await answer.text())
         self.assertTrue(wait_for(lambda: session.state()["title"] == "hit"), "the tap never landed")
+
+    async def test_a_tap_answers_the_field_it_landed_in(self) -> None:
+        """The dialog the phone opens on a tap is this answer: the field, or nothing to type into."""
+        await self.open_browser()
+        await self.open_page()
+        answer = await self.client.post(
+            "/api/plugins/gots/browser/input",
+            headers={"X-Key": KEY},
+            json={"action": {"type": "click", "x": 0.5, "y": 0.02}},
+        )
+        self.assertEqual(answer.status, 200, await answer.text())
+        found = await answer.json()
+        self.assertEqual(found["object"], "gots.browser.input")
+        self.assertEqual(found["focus"], {"label": "Email", "multiline": False})
+        nothing = await self.client.post(
+            "/api/plugins/gots/browser/input",
+            headers={"X-Key": KEY},
+            json={"action": {"type": "click", "x": 0.5, "y": 0.5}},
+        )
+        self.assertIsNone((await nothing.json())["focus"])
+
+    async def test_a_tab_closes_from_its_session_row(self) -> None:
+        """The row a reader closes in the profile's Browser tab closes that page in the browser."""
+        await self.open_browser()
+        session = browsers.existing(Path(self.home.name))
+        session.asked("task-close", "", "")
+        # A page the turn opened: the pump sees the target and ties it to that turn's row.
+        session._send("Target.createTarget", {"url": PAGE})
+        row = wait_for(
+            lambda: (browser_sessions.find(Path(self.home.name), "task-close") or {}).get("target")
+        )
+        self.assertTrue(row, "the row never took the tab the turn opened")
+        answer = await self.client.post(
+            "/api/plugins/gots/browser/sessions/close",
+            headers={"X-Key": KEY},
+            json={"id": "task-close"},
+        )
+        self.assertEqual(answer.status, 200, await answer.text())
+        found = await answer.json()
+        self.assertEqual(found["object"], "gots.browser.session.close")
+        self.assertTrue(found["closed"], "the page was there to close")
+        self.assertIsNone(browser_sessions.find(Path(self.home.name), "task-close"))
+
+    async def test_a_turn_that_reuses_the_live_tab_can_still_close_it(self) -> None:
+        """A turn that finds a page open reuses it; its row still names the tab it works in."""
+        await self.open_browser()
+        session = browsers.existing(Path(self.home.name))
+        session.asked("turn-reuse", "about:blank", "")
+        # The pump learns of the page as it starts: the row takes it as soon as either path knows it.
+        self.assertTrue(
+            wait_for(
+                lambda: (browser_sessions.find(Path(self.home.name), "turn-reuse") or {}).get("target")
+            ),
+            "the row took the page the turn found",
+        )
+        answer = await self.client.post(
+            "/api/plugins/gots/browser/sessions/close",
+            headers={"X-Key": KEY},
+            json={"id": "turn-reuse"},
+        )
+        self.assertEqual(answer.status, 200, await answer.text())
+        self.assertTrue((await answer.json())["closed"], "the page was there to close")
+        self.assertIsNone(browser_sessions.find(Path(self.home.name), "turn-reuse"))
+        self.assertTrue(wait_for(lambda: session.state()["alive"]), "the browser is still up")
+
+    async def test_closing_a_session_nothing_knows_is_a_miss(self) -> None:
+        await self.open_browser()
+        answer = await self.client.post(
+            "/api/plugins/gots/browser/sessions/close",
+            headers={"X-Key": KEY},
+            json={"id": "task-none"},
+        )
+        self.assertEqual(answer.status, 404, await answer.text())
 
     async def test_an_action_nothing_knows_is_refused(self) -> None:
         await self.open_browser()
