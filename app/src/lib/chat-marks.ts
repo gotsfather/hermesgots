@@ -81,11 +81,12 @@ export async function setPinned(id: string, on: boolean): Promise<boolean> {
  * list, and the cap counts pins — while unarchiving leaves the row as unpinned as archiving made it.
  * A room takes both the same way.
  *
- * A chat's and a run's archive is Hermes's own (`sessions.archived`), not a mark this app owns
- * (ADR 0159): where the bot can be asked and its plugin advertises `session_archive`, the flag is
- * written on the Host too, so the session leaves `hermes sessions list`, `/resume` and the Desktop's
- * list as well. The row here is written first and either way — the press is drawn at once, and a
- * chat whose session has gone still reads as one the reader put away. A host that can't hold the
+ * A chat's, a run's and a code session's archive is Hermes's own (`sessions.archived`), not a mark
+ * this app owns (ADR 0159, ADR 0235): where the bot can be asked and its plugin advertises
+ * `session_archive`, the flag is written on the Host too, so the session leaves `hermes sessions
+ * list`, `/resume` and the Desktop's list as well. The row here is written first and either way —
+ * the press is drawn at once, and a chat whose session has gone still reads as one the reader put
+ * away. A host that can't hold the
  * flag answers `host: false`, and this device's mark is all the archive there is, exactly as before.
  * A host that **refuses** the write — a 409, the one answer that says this chat may not be marked
  * so — takes the mark back off the row: the refusal is the truth, and a mark left behind it is a row
@@ -97,9 +98,11 @@ export async function setPinned(id: string, on: boolean): Promise<boolean> {
  */
 export async function setArchived(id: string, on: boolean): Promise<boolean> {
   const now = Date.now()
+  // An unarchive drops the `discardedAt` a device wrote before a session's archive had its own name
+  // (ADR 0235): the old mark reads as archived, so leaving it would put the row straight back.
   const marks = on
     ? { archived: true, pinned: undefined, pinnedAt: undefined }
-    : { archived: undefined }
+    : { archived: undefined, discardedAt: undefined }
   const row = await db.conversations.get(id)
   // Main is never put away, on any Host (ADR 0182): nothing is written on the row and nothing is asked of
   // the Host, so no press can leave a bot without the conversation its screen opens on. An
