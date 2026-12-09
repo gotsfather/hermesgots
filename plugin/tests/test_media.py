@@ -14,7 +14,7 @@ import types
 import unittest
 from pathlib import Path
 from unittest import mock
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from plugin import attachments, media
 
@@ -267,32 +267,15 @@ class HeadersTest(unittest.TestCase):
 
 
 class _Asked:
-    """A request as the mint reads it: the path it arrived at, the URL it came with, and what a
-    proxy in front of the host said it forwarded."""
+    """A request as the mint reads it: the path it arrived at, the URL that arrived with it, and what
+    a proxy in front of the host said it forwarded."""
 
-    def __init__(
-        self,
-        path: str,
-        query: dict | None = None,
-        *,
-        scheme: str = "http",
-        headers: dict | None = None,
-    ) -> None:
+    def __init__(self, path: str, *, scheme: str = "http", headers: dict | None = None) -> None:
         self.path = path
-        self.query = dict(query or {})
         self.scheme = scheme
         self.netloc = "host"
         self.headers = dict(headers if headers is not None else {"Host": "host"})
         self.url = self
-
-    def with_path(self, path: str) -> "_Asked":
-        return _Asked(path, self.query, scheme=self.scheme, headers=self.headers)
-
-    def with_query(self, query: dict) -> "_Asked":
-        return _Asked(self.path, query, scheme=self.scheme, headers=self.headers)
-
-    def __str__(self) -> str:
-        return "http://host" + self.path + ("?" + urlencode(self.query) if self.query else "")
 
 
 class SignedUrlTest(unittest.TestCase):
