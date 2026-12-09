@@ -41,7 +41,8 @@ own those marks keep them.
 
 **What Home is not.** It is not a replacement for Chat, Projects or Code. Those screens keep their
 pills, their sections and their own orders, and the session that a start screen makes still opens on
-Code's screen. Home answers a different question — how the work stands together — and a reader who
+Code's screen — unless the start was begun from Home, whose tree stays beside it (amended 2026-12-09,
+below). Home answers a different question — how the work stands together — and a reader who
 wants one list with one filter has the list that does that.
 
 **Home is `/` and leads the sidebar.** The app's index was a doorway to the active bot's Main. It now
@@ -87,6 +88,12 @@ from that one rows read rather than a second subscription to the same tables.
   folder's sessions are the bot's own, so the two rows do not say the same thing.
 - A chat opened from Home is drawn beside Home's lane. A cold reload of `/c/<id>` carries no state,
   so it opens beside the list that holds it, as it does today (ADR 0182).
+- **A start made from Home stays in Home's item lane (amended 2026-12-09).** A chat, a session or a
+  room begun in Home's start screens lands beside the tree it was begun from, not beside the Chat or
+  Code list whose record happens to hold the new thread. The lane travels with the state a start
+  hands over, and the thread keeps it when it clears what it took. A reload keeps it too, since the
+  browser carries an address's state through one; an address opened cold — a notification, a copied
+  link — carries none and lands beside the list that holds it, as before.
 - The "Agents" heading is not the glossary's word for a bot. The scoped entry says so, and the code
   keeps the two apart.
 

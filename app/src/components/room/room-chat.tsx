@@ -29,6 +29,7 @@ import { chatOwner } from "@/lib/chat-owner"
 import { serverConfig } from "@/lib/connection"
 import { usePluginFeatureOn } from "@/lib/features"
 import { useChatLead } from "@/lib/chat-lead"
+import { laneState } from "@/lib/home-open"
 import { useNav } from "@/lib/nav"
 import { useBotChatsPane, useChatsPane } from "@/lib/pane"
 import { AttachmentError } from "@/lib/send-turn"
@@ -117,7 +118,8 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
 
   // A room made a moment ago hands its first message over through the address (ADR 0125): the room
   // did not exist when the user typed it, so the screen that made it could not send it. The state is
-  // cleared first, so a reload of this address never sends it twice.
+  // cleared first, so a reload of this address never sends it twice — all but the lane a start from
+  // Home named, which is what keeps the tree beside the room (ADR 0236).
   const handed = (
     location.state as {
       first?: { text: string; attachments?: Attachment[]; seated?: string[] }
@@ -130,7 +132,7 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
   useEffect(() => {
     if (!handed || sentFirst.current || !answerer || live.canSend === false) return
     sentFirst.current = true
-    navigate(location.pathname, { replace: true, state: null })
+    navigate(location.pathname, { replace: true, state: laneState(location.state) })
     void write(handed.text, handed.attachments ?? []).catch(() => undefined)
   }, [handed, answerer, live.canSend])
   // A message's files are the Host's room store's, and the row that carries them is drawn only where
