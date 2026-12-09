@@ -87,6 +87,13 @@ export const BOT_PAGES = [
     title: "Notifications",
     subtitle: "The ntfy server, topic and token this bot publishes to",
   },
+  {
+    // The settings the host's `stt` tab cannot hold, because they are not `config.yaml` keys. The
+    // segment is not `dictation`: that name is the app-wide section, and a page's old segment.
+    segment: "dictation-settings",
+    title: "AI Dictation",
+    subtitle: "Vocabulary, cleanup model and the level a take is tidied at",
+  },
 ] as const
 
 /** The segment naming a page: the list names each one once. */

@@ -107,8 +107,9 @@ test("Advanced is two sections: what the app owns, and what Hermes serves", asyn
         "speech-to-text",
         "vault",
         "llm-providers",
+        "dictation-settings",
       ],
-      "the pages in their sections' order: Gots's, then Hermes's host tabs, then its providers",
+      "the pages in their sections' order: Gots's, then Hermes's host tabs, its providers, then the bot's dictation",
     )
     assert.deepEqual(
       cards(),
@@ -123,6 +124,7 @@ test("Advanced is two sections: what the app owns, and what Hermes serves", asyn
           "speech-to-text",
           "vault",
           "llm-providers",
+          "dictation-settings",
         ],
       ],
       "a card per group: Gots's own pages, then Hermes's",
@@ -146,6 +148,7 @@ test("Advanced is two sections: what the app owns, and what Hermes serves", asyn
         "Speech-to-textEvery setting the host's stt section declares",
         "VaultThe password managers this bot can read",
         "LLM ProvidersThe API keys this bot's providers use",
+        "AI DictationVocabulary, cleanup model and the level a take is tidied at",
       ],
       "every row is its name over the line saying what it holds",
     )
@@ -165,6 +168,7 @@ const GATED = [
   { feature: "browser_page", segment: "browser-settings", name: "Browser" },
   { feature: "tts_page", segment: "text-to-speech", name: "Text-to-speech" },
   { feature: "vault_page", segment: "vault", name: "Vault" },
+  { feature: "dictation", segment: "dictation-settings", name: "AI Dictation" },
 ] as const
 
 for (const { feature, segment, name } of GATED) {
@@ -254,7 +258,7 @@ test("an out-of-date plugin's banner is the profile's, and never the list's", as
       /Update this bot's plugin/,
       "a reader listing pages is not told to update",
     )
-    assert.equal(rows().length, 9, "and every page row stands")
+    assert.equal(rows().length, 10, "and every page row stands")
   })
 })
 

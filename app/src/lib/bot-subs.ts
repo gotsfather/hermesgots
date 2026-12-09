@@ -74,6 +74,8 @@ const FIXED: Partial<Record<BotTab, SubEntry[]>> = {
   // General reads its rows from the host, so its edits are keyed below; the chain after the main
   // model is the one it holds a page of its own for.
   general: [{ id: "fallback_providers", kind: "detail", title: "Fallback providers" }],
+  // The bot's own words: a list that is only read and edited, so it drills in as a screen.
+  "dictation-settings": [{ id: "vocabulary", kind: "detail", title: "Vocabulary" }],
   // The LLM Providers page's rows are the host's catalog, which this table can't read: any slug is
   // an address, and the page says in its own words where the host lists no such provider. Every
   // slot's screen carries a verb — the screen names the provider itself once the block it reads has

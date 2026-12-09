@@ -8,6 +8,7 @@ import {
   GlobeIcon,
   KeyRoundIcon,
   LockIcon,
+  MicIcon,
   MonitorIcon,
   NetworkIcon,
   PlusIcon,
@@ -25,6 +26,7 @@ import { Banner, Retry } from "@/components/banner"
 import { labelOf } from "@/lib/bot-name"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import { CodingTab } from "@/components/bot-coding-tab"
+import { DictationSettingsTab } from "@/components/bot-dictation-settings"
 import { LlmProvidersTab } from "@/components/bot-llm-providers-tab"
 import { McpsTab } from "@/components/mcps-tab"
 import { SkillsTab } from "@/components/skills-tab"
@@ -72,6 +74,7 @@ import {
   type Profile,
 } from "@/lib/db"
 import { useDelegationModel } from "@/lib/delegation"
+import { DICTATION } from "@/lib/dictation"
 import { MAX_FALLBACKS } from "@/lib/fallback-list"
 import { useFallbackModels } from "@/lib/fallbacks"
 import { usePluginFeatureAnswers, usePluginVersion } from "@/lib/features"
@@ -153,6 +156,9 @@ const PAGE_META: Record<BotTab, PageMeta> = {
   delegation: { icon: NetworkIcon, feature: DELEGATION_PAGE },
   // A bot's ntfy target is its host's: a plugin without the route draws no row.
   notifications: { icon: BellIcon, feature: NTFY_FEATURE },
+  // The settings the host's `stt` tab cannot hold, because they are not `config.yaml` keys: a bot
+  // whose host can't hear a take has nothing to tidy, so the page is gated on the take itself.
+  "dictation-settings": { icon: MicIcon, feature: DICTATION },
 }
 
 /** The pages a plugin can withhold, by the segment naming them: the rest are always there. */
@@ -342,6 +348,7 @@ export function BotSettingsList({
           "speech-to-text",
           "vault",
           "llm-providers",
+          "dictation-settings",
         ])}
       </Group>
     </div>
@@ -551,6 +558,9 @@ const PAGE_BODIES: Record<BotTab, (page: PageBody) => ReactNode> = {
   ),
   notifications: ({ profile, sub, close, large }) => (
     <NtfyTab key={`${profile.id}:ntfy`} profile={profile} sub={sub} close={close} large={large} />
+  ),
+  "dictation-settings": ({ profile, sub }) => (
+    <DictationSettingsTab key={`${profile.id}:dictation`} profile={profile} sub={sub} />
   ),
 }
 
