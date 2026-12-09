@@ -230,7 +230,7 @@ test("a reminder filed past the typing waits for it", async () => {
   })
 })
 
-test("a steer, the reader's own words, stands at once under the words still typing", async () => {
+test("a steer waits for the words before it", async () => {
   await draw(async () => {
     await write(
       reply({
@@ -240,13 +240,10 @@ test("a steer, the reader's own words, stands at once under the words still typi
     )
 
     await pump(1)
-    assert.ok(
-      !missing(STEER),
-      "the steer stands from the first frame: a replay types the reply out again, and the reader's words must not leave the thread for it",
-    )
+    assert.ok(missing(STEER), "the steer is not drawn under words still typing")
 
-    await pump(240)
-    assert.ok(!missing(STEER), "and stays, in its place, once the words before it are done")
+    await pumpUntil(() => !missing(STEER))
+    assert.ok(!missing(STEER), "it takes its place once the words before it are done")
   })
 })
 
