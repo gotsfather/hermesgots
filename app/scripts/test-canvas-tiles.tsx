@@ -148,7 +148,7 @@ test("a canvas is a tile, with its picture or its own mark", async () => {
       assert.match(icon!.getAttribute("class") ?? "", /\bsize-7\b/, "in the tile's own size")
 
       // The line under the name says whose it is and how long since it moved, and names no version:
-      // the host keeps them and the app shows none (ADR 0231).
+      // the host keeps them and the app shows none (ADR 0232).
       assert.match(tile("x1")!.textContent ?? "", /A bot · \d/, "the bot and the age")
       assert.doesNotMatch(tile("x1")!.textContent ?? "", /\bv\d+\b|version/i)
 

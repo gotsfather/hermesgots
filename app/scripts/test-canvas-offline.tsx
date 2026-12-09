@@ -1050,7 +1050,7 @@ test(
     })
     // The list a screen draws is the store's, and a stale record must not move that either: /canvas
     // would draw the record the canvas has left until the next sweep. The host is away, so the list
-    // is what this device holds — and it names no version, since the app shows none (ADR 0231).
+    // is what this device holds — and it names no version, since the app shows none (ADR 0232).
     serveNothing([])
     await mount(
       <MemoryRouter initialEntries={["/canvas"]}>

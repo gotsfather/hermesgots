@@ -4,7 +4,7 @@
 // for Chart.js and d3 answered so both libraries run inside the frame (the drawn page a refactor
 // has to leave as it was), a box ticked on the page is kept by the host, an edit sent from the chat
 // lands as a new page, the lane's card says Published and its Details opens the build's run — with no
-// version number in the list, the head or the lane (ADR 0231)), a page that asks to leave is refused
+// version number in the list, the head or the lane (ADR 0232)), a page that asks to leave is refused
 // and drawn again, and the chat's Point row sends the
 // reader to the page and takes the element they tap back as the field's chip — and a visit costs
 // only what its page asked: a page that asks for no library fetches none of one, and one that asks
@@ -252,7 +252,7 @@ await flow(
     pass("the edit screen: the working build is a row a step, the one at work saying what it does")
     // The lane is builds, not the transcript (G9, G10): the request it took is the row's line, and
     // once it publishes the card says Published — no version number stands in the head or the lane
-    // (ADR 0231).
+    // (ADR 0232).
     const builds = page.locator("[data-canvas-builds]")
     await builds.waitFor({ timeout: 20_000 })
     await builds.getByText(EDIT, { exact: true }).waitFor({ timeout: 20_000 })
@@ -290,7 +290,7 @@ await flow(
     pass("the edit screen: the lane draws the build's request and says it published")
 
     // No version is named anywhere a reader reads the canvas: not in the lane, and not in the head
-    // (ADR 0231).
+    // (ADR 0232).
     const wording = await page.evaluate(() => ({
       lane: document.querySelector("[data-canvas-builds]")?.textContent ?? "",
       head: document.querySelector('[data-slot="header-line"]')?.textContent ?? "",
@@ -973,7 +973,7 @@ await flow(
     assert.deepEqual(inset, { left: 8, right: 8 }, "the frame keeps its 8px inset on both sides")
 
     // No version is named anywhere a reader picks or reads the canvas — not on a tile, not in the
-    // head, not in the lane: the host keeps its versions and the app shows none (ADR 0231).
+    // head, not in the lane: the host keeps its versions and the app shows none (ADR 0232).
     const wording = await page.evaluate(() => ({
       tiles: [...document.querySelectorAll("[data-canvas-tile]")]
         .map((one) => one.textContent ?? "")

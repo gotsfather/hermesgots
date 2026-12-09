@@ -2,7 +2,7 @@
  * Canvas on the screen: one page drawn in a frame that can run its own script and reach nothing else,
  * a canvas's chat that is in no list and opens its canvas at its own address (ADR 0113, 0114), and the
  * page redrawn at the document its bot last wrote. The app shows no version anywhere — the host keeps
- * them and the page is always the latest (ADR 0231). The edit screen is the chat alone: it draws no
+ * them and the page is always the latest (ADR 0232). The edit screen is the chat alone: it draws no
  * page, so it reads the canvas's record and never its document.
  */
 import assert from "node:assert/strict"
@@ -641,7 +641,7 @@ test(
     // A build is what the reader is waiting for, so it takes the line: a plan waiting on their OK
     // says so in the warning ink, a build that is working says so with a spinner, and neither leaves
     // the bot's name beside it. The host being away still outranks both (ADR 0130). No version is
-    // named anywhere (ADR 0231).
+    // named anywhere (ADR 0232).
     const host: Host = {
       version: 3,
       build: { session: "s-build", wait: true, plan: "# Plan" },

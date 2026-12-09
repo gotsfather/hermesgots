@@ -976,7 +976,7 @@ A build's final reply: what changed, kept on the version it published, drawn in 
 _Avoid_: changelog, recap, description
 
 **Canvas page**:
-The screen a canvas opens on: its page drawn in its frame, and on a wide screen its canvas session beside it. There is one page and it is the latest the host holds; the host's versions are its own record and the app draws no other (ADR 0231). A canvas with no page yet has nothing to draw, so a phone opens its edit screen instead.
+The screen a canvas opens on: its page drawn in its frame, and on a wide screen its canvas session beside it. There is one page and it is the latest the host holds; the host's versions are its own record and the app draws no other (ADR 0232). A canvas with no page yet has nothing to draw, so a phone opens its edit screen instead.
 _Avoid_: preview, viewer, canvas view, page mode
 
 **Canvas edit screen**:
@@ -984,7 +984,7 @@ A page of its own that holds a canvas's session and nothing else, opened from *E
 _Avoid_: edit mode, drawer, sheet, full-screen chat
 
 **Canvas version** (internal):
-One saved state of a canvas's HTML, kept by its host as its own record. Where builds are on, each build publishes one, carrying its requests, its build summary and its check flag; otherwise every write its bot does makes one. The newest twenty are kept, and none is deleted otherwise; a canvas's data is not part of a version. The app never names one — a canvas shows its page, and the page is always the latest (ADR 0231).
+One saved state of a canvas's HTML, kept by its host as its own record. Where builds are on, each build publishes one, carrying its requests, its build summary and its check flag; otherwise every write its bot does makes one. The newest twenty are kept, and none is deleted otherwise; a canvas's data is not part of a version. The app never names one — a canvas shows its page, and the page is always the latest (ADR 0232).
 _Avoid_: revision, snapshot, draft, v3, version number
 
 **Restore**:

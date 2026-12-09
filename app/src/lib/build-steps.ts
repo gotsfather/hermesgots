@@ -84,7 +84,7 @@ export function stepsWords(count: number) {
 /**
  * What a line the lane keeps for a page it did not build says (ADR 0177, 0181): a restore, or an
  * update from the Gallery. Neither names a version, since the host's versions are its own record
- * and the app shows none (ADR 0231).
+ * and the app shows none (ADR 0232).
  */
 export function versionWords(row: { kind: "restore" | "update" }) {
   return row.kind === "restore" ? "Restored" : "Updated from the Gallery"

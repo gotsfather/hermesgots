@@ -831,7 +831,7 @@ function CanvasHead({
   // A build is the one thing a reader of a canvas may be waiting on, and it says itself alone: a plan
   // waiting on their OK in the warning ink, a build that is working with its spinner. The bot's name
   // stands only when nothing of the build is live (ADR 0130). No version is named anywhere: the page
-  // is always the latest, and the host's versions are its own record (ADR 0231).
+  // is always the latest, and the host's versions are its own record (ADR 0232).
   const waiting = Boolean(canvas?.build?.wait)
   const building = Boolean(canvas?.build)
   const line = barLine({
@@ -1014,7 +1014,7 @@ function CanvasPagePane({
 }
 
 /**
- * One canvas, drawn from its record's page — always the latest the host holds (ADR 0231) — with its
+ * One canvas, drawn from its record's page — always the latest the host holds (ADR 0232) — with its
  * chat beside it on a wide screen and the header's Edit for the chat's own page on a phone.
  */
 export function CanvasView() {
@@ -1046,7 +1046,7 @@ export function CanvasView() {
   const dark = useDark()
   const mode: CanvasMode = dark ? "dark" : "light"
   // The page drawn is always the canvas's latest. The host keeps its versions, and the app shows
-  // none of them (ADR 0231).
+  // none of them (ADR 0232).
   const html = canvas?.html
   // A page from outside this bot is drawn under the tighter policy and opens links from a tap alone.
   const foreign = canvas?.foreign === true

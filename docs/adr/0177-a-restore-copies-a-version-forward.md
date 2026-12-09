@@ -1,6 +1,6 @@
 # A restore copies a version forward, and Undo is a restore
 
-**Superseded in its UI by [ADR 0231](0231-a-canvas-shows-its-page-and-the-host-keeps-its-versions.md)**
+**Superseded in its UI by [ADR 0232](0232-a-canvas-shows-its-page-and-the-host-keeps-its-versions.md)**
 (2026-12-09): a canvas shows its page, always the latest, and the host's versions are its own record —
 so no card previews a version, nothing restores one from the app, and no version is named. The host's
 rule stands: a restore copies a version forward, Undo is a restore of the one before, and the

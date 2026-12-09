@@ -136,7 +136,7 @@ function BuildReply({ row }: { row: CanvasBuildRow }) {
 /**
  * A published build's card: that it published and what its checks found, over Details. The card's
  * press is Details — it opens the build's run — and it names no version, since the host's versions
- * are its own record and the app shows none (ADR 0231).
+ * are its own record and the app shows none (ADR 0232).
  */
 function BuildCard({ row, onDetails }: { row: CanvasBuildRow; onDetails: () => void }) {
   const flag = row.flag ? flagWords(row.flag) : undefined

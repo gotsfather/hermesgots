@@ -528,7 +528,7 @@ test(
   "a restore and a Gallery update are the lane's own lines, and a published card says Published",
   threePanes(async () => {
     // Neither line names a version: the host's versions are its own record and the app shows none
-    // (ADR 0231). A restore and an update are the same kind of line with the words swapped.
+    // (ADR 0232). A restore and an update are the same kind of line with the words swapped.
     const host: Host = {
       canvas: { ...canvasAt(), builds: true, version: 4 },
       items: [],
