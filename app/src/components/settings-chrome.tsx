@@ -856,7 +856,7 @@ export function ModelPick({
   // The pick closes as it writes, so the words land on the page the pick was opened from.
   const refusal = useScreenRefusal()
   return (
-    <PickSurface open={open} onOpenChange={(next) => !next && onClose()} title={title}>
+    <PickSurface open={open} onOpenChange={(next) => !next && onClose()} title={title} bare>
       {providers.length ? (
         <ModelPicker
           header={false}
