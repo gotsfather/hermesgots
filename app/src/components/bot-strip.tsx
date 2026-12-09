@@ -46,7 +46,6 @@ import { hasNews } from "@/lib/session-work"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import { cn } from "@/lib/utils"
 
-/** The rows a page stands: two, so a page is a grid rather than a line of faces. */
 const ROWS = 2
 
 export function BotStrip({

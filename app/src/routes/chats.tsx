@@ -92,9 +92,7 @@ function NoChatOpen() {
 function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }) {
   const filter = useChatFilter(FILTER_KEY, PILLS)
   const navigate = useNavigate()
-  // What stands over the threads: the grid of bot tiles, or the Agents section once the reader asks for
-  // it from the `…` beside the title. The choice is this device's, so the next visit opens on the same
-  // drawing (ADR 0233).
+  // The choice is this device's, so the next visit opens on the same drawing (ADR 0233).
   const view = useAgentsView()
   const [asking, setAsking] = useState(false)
   // Linking a bot is the list's own `…` now that the Settings menu lists none: the sheet is where a
