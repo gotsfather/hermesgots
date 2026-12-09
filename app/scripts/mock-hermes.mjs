@@ -5134,6 +5134,7 @@ http
           "model_timeout",
           "webbridge",
           "webbridge_control",
+          "webbridge_view",
           // A password manager unlocked from the app, as the Desktop's Settings unlock one (vault.py).
           "vault_unlock",
           // The Dashboard's General tab, as a plugin that carries it advertises it (general.py).
@@ -5955,6 +5956,66 @@ http
       if (was?.control !== body.control)
         webbridgeHolds.set(key, { control: body.control, since: Date.now() / 1000 })
       return json(res, 200, { object: "gots.webbridge.control", ...webbridgeHolds.get(key) })
+    }
+    // The user's Chrome through WebBridge (`webbridge_view.py`): the same still as the bot's browser,
+    // at a laptop's size, answering and refusing as the plugin does.
+    if (PLUGIN && !profile && url.pathname.startsWith("/api/plugins/gots/webbridge/")) {
+      const key = pluginProfile ?? ""
+      const route = url.pathname.slice("/api/plugins/gots/webbridge".length)
+      const held = webbridgeOf(key)
+      const holder = webbridgeHolds.get(key)?.control ?? "bot"
+      const refused = (status, code, message) =>
+        json(res, status, { error: { message, code } })
+      if (route === "/view" && req.method === "GET") {
+        const session = url.searchParams.get("session")
+        const nothing = (reason) =>
+          json(res, 200, {
+            object: "gots.webbridge.view",
+            alive: false,
+            reason,
+            url: "",
+            title: "",
+            viewport: { w: 0, h: 0 },
+            control: holder,
+            frame: 0,
+            group: "",
+            frame_url: "",
+          })
+        if (held.mode === "builtin") return nothing("webbridge_off")
+        if (session && session !== "webbridge:task-3") return nothing("no_task")
+        return json(res, 200, {
+          object: "gots.webbridge.view",
+          alive: true,
+          url: "https://shop.example.com/login",
+          title: "Sign in",
+          viewport: { w: 1440, h: 810 },
+          control: holder,
+          frame: 0,
+          group: "gots-task-3",
+          fields: held.scripts,
+          frame_url: `${url.origin}/api/plugins/gots/webbridge/frame?token=mock`,
+        })
+      }
+      if (route === "/frame" && req.method === "GET") {
+        res.writeHead(200, { "content-type": "image/png", "cache-control": "no-store" })
+        return res.end(BROWSER_FRAME)
+      }
+      if (route === "/input" && req.method === "POST") {
+        const body = await readBody(req)
+        const kind = body?.action?.type
+        if (!["click", "scroll", "text", "key", "go", "back", "reload"].includes(kind))
+          return refused(400, "bad_request", "An action names a type.")
+        if (held.mode === "builtin") return refused(409, "webbridge_off", "This bot doesn't use your Chrome.")
+        if (["click", "scroll", "text", "key"].includes(kind) && holder !== "human")
+          return refused(409, "not_held", "Take your Chrome over to use the page.")
+        if (body?.group !== "gots-task-3") return refused(409, "no_page", "Nothing is drawn yet.")
+        return json(res, 200, {
+          object: "gots.webbridge.input",
+          type: kind,
+          control: holder,
+          focus: null,
+        })
+      }
     }
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/webbridge") {
       const key = pluginProfile ?? ""

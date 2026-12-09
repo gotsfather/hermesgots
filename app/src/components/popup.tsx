@@ -34,10 +34,13 @@ import { cn } from "@/lib/utils"
  * since a drawer on the far right would move the eye across the screen for one tap.
  *
  * Confirmations aren't pop-ups: they stay `AlertDialog`s, a centred dialog on every screen. A
- * recording or a photo takes the whole screen (`FullscreenPopup`).
+ * recording or a photo takes the whole screen (`FullscreenPopup`). A short form typed over a page the
+ * reader must keep in view (the browser's typing box) passes `dialog`: a centred card at every
+ * width, which on a phone stands in the upper third, clear of the keyboard it opens.
  */
 export function Popup({
   anchor,
+  dialog,
   open,
   onOpenChange,
   onOpenChangeComplete,
@@ -48,15 +51,25 @@ export function Popup({
   onOpenChangeComplete?: (open: boolean) => void
   /** The button the pop-up opens from: from 1024px it's a menu beside it rather than a drawer. */
   anchor?: RefObject<HTMLElement | null>
+  /** A centred card at every width, in place of a sheet or a drawer. */
+  dialog?: boolean
   children?: ReactNode
 }) {
   const large = usePopupDrawer()
-  const form: PopupForm = !large ? "sheet" : anchor ? "menu" : "drawer"
+  const form: PopupForm = dialog ? "dialog" : !large ? "sheet" : anchor ? "menu" : "drawer"
   return (
     <PopupFormContext.Provider value={form}>
       <PopupSurfaceContext.Provider value>
         <Anchor.Provider value={anchor}>
-          {form === "menu" ? (
+          {form === "dialog" ? (
+            <Dialog.Root
+              open={open}
+              onOpenChange={(next) => onOpenChange?.(next)}
+              onOpenChangeComplete={onOpenChangeComplete}
+            >
+              {children}
+            </Dialog.Root>
+          ) : form === "menu" ? (
             <Popover.Root
               open={open}
               onOpenChange={(next) => onOpenChange?.(next)}
@@ -161,6 +174,7 @@ export function PopupHeader({
         // sheet has no close button (nor does a menu, dismissed by a press outside it).
         form === "drawer" && "pr-14",
         form === "menu" && "px-5 pt-4 pb-3",
+        form === "dialog" && "items-center px-5 pt-5 text-center",
         // A sheet centres its whole header, as a Material bottom sheet does, and keeps 16px above
         // the heading: at zero the heading's box begins at the drag handle's bottom edge, so it
         // would sit against the handle it is dragged by. The heading centres itself in every form
@@ -323,6 +337,30 @@ export function PopupContent({
     })
     return () => cancelAnimationFrame(frame)
   })
+  if (form === "dialog")
+    return (
+      <HeaderSeen.Provider value={markHeaderSeen}>
+        <Dialog.Portal>
+          <Dialog.Backdrop className={SCRIM} />
+          <Dialog.Popup
+            ref={popup}
+            data-popup-form={form}
+            data-toast-above={toastAbove || undefined}
+            initialFocus={focus}
+            className={cn(
+              "fixed top-1/2 left-1/2 z-50 flex max-h-[85dvh] w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-3xl bg-popover pb-5 text-sm text-popover-foreground shadow-lg transition-[opacity,scale] duration-150 outline-none data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-none",
+              // A phone's keyboard takes the lower half, so the card stands in the upper third.
+              "max-sm:top-[30%]",
+              className,
+            )}
+          >
+            <Scroll dataSlot={dataSlot} scrollRef={scrollRef} bothWays={bothWays}>
+              {children}
+            </Scroll>
+          </Dialog.Popup>
+        </Dialog.Portal>
+      </HeaderSeen.Provider>
+    )
   if (form === "menu")
     return (
       <HeaderSeen.Provider value={markHeaderSeen}>

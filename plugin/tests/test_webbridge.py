@@ -226,6 +226,24 @@ class RouteTest(unittest.TestCase):
         self.assertEqual(self.call("POST", {"control": "bot"}, "/webbridge/control")["payload"]["control"], "bot")
         self.assertFalse(webbridge.human_holds(db_path(self.home)))
 
+    def test_the_view_routes_answer_a_frame_url_admit_its_token_and_refuse_input_until_held(self) -> None:
+        self.addCleanup(webbridge._holds.clear)
+        self.call("POST", {"mode": "alongside", "url": self.daemon.url})
+        # No WebBridge task yet: nothing to draw, and no frame address to fetch.
+        seen = self.call("GET", None, "/webbridge/view")["payload"]
+        self.assertEqual((seen["object"], seen["alive"], seen["frame_url"]), ("gots.webbridge.view", False, ""))
+        self.assertEqual((seen["reason"], seen["control"]), ("no_task", "bot"))
+        refused = self.call("POST", {"group": "gots-t", "action": {"type": "click", "x": 0, "y": 0}}, "/webbridge/input")
+        self.assertEqual((refused["status"], refused["payload"]["error"]["code"]), (409, "not_held"))
+        refused = self.call("POST", {"group": "gots-t", "action": {"type": "reload"}}, "/webbridge/input")
+        self.assertEqual((refused["status"], refused["payload"]["error"]["code"]), (409, "no_page"))
+        refused = self.call("POST", {"action": {"type": "nope"}}, "/webbridge/input")
+        self.assertEqual((refused["status"], refused["payload"]["error"]["code"]), (400, "bad_request"))
+        request = FakeWeb.Request()
+        request.match_info, request.headers, request.query = {}, {}, {"token": "wrong"}
+        frame = asyncio.run(route(self.app, plugin.PREFIX + "/webbridge/frame", "GET")(request))
+        self.assertEqual(frame["status"], 403)
+
     def test_a_control_that_is_neither_holder_is_a_400_with_its_code(self) -> None:
         for body in ({"control": "someone"}, {}, None):
             answered = self.call("POST", body, "/webbridge/control")
@@ -263,6 +281,7 @@ class RouteTest(unittest.TestCase):
         info = asyncio.run(route(self.app, plugin.PREFIX + "/info", "GET")(request))
         self.assertIn("webbridge", info["payload"]["features"])
         self.assertIn("webbridge_control", info["payload"]["features"])
+        self.assertIn("webbridge_view", info["payload"]["features"])
 
 
 if __name__ == "__main__":

@@ -428,6 +428,12 @@ export type BrowserState = {
   control: "bot" | "human"
   /** Where the screen draws the newest frame; signed, so an `<img>` can carry it. */
   frame_url: string
+  /** The user's Chrome only: the tab group this view is of, which its input is sent to. */
+  group: string
+  /** The user's Chrome only: why nothing is drawn, as the host's code (`no_task`, `daemon_down`…). */
+  reason: string
+  /** Whether a tap answers the field it focused. The built-in browser always does. */
+  fields: boolean
 }
 
 /** One thing the reader does to the page. */
@@ -450,6 +456,9 @@ function browserOf(body: unknown): BrowserState {
     viewport: { w: Number(data.viewport?.w) || 390, h: Number(data.viewport?.h) || 844 },
     control: data.control === "human" ? "human" : "bot",
     frame_url: typeof data.frame_url === "string" ? data.frame_url : "",
+    group: typeof data.group === "string" ? data.group : "",
+    reason: typeof data.reason === "string" ? data.reason : "",
+    fields: data.fields !== false,
   }
 }
 
@@ -463,13 +472,17 @@ export async function openBrowser(config: HermesConfig, signal?: AbortSignal): P
   return browserOf(await response.json())
 }
 
-/** What the browser is on now, without starting one. */
-export async function readBrowser(config: HermesConfig, signal?: AbortSignal): Promise<BrowserState> {
-  const response = await request(`${pluginRoot(config.baseUrl)}/browser`, {
+async function readPage(config: HermesConfig, route: string, signal?: AbortSignal) {
+  const response = await request(`${pluginRoot(config.baseUrl)}/${route}`, {
     headers: headers(config),
     signal,
   })
   return browserOf(await response.json())
+}
+
+/** What the browser is on now, without starting one. */
+export function readBrowser(config: HermesConfig, signal?: AbortSignal): Promise<BrowserState> {
+  return readPage(config, "browser", signal)
 }
 
 /** The field a tap landed in, where it landed in something text goes into (ADR 0228). */
@@ -499,22 +512,55 @@ function inputOf(body: unknown): BrowserInput {
   }
 }
 
+async function sendInput(
+  config: HermesConfig,
+  route: string,
+  body: object,
+  signal?: AbortSignal,
+): Promise<BrowserInput> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/${route}`, {
+    method: "POST",
+    headers: headers(config),
+    body: JSON.stringify(body),
+    signal,
+  })
+  return inputOf(await response.json())
+}
+
 /**
  * One input from the reader: a tap, a scroll, text, a key, or a step back or reload. A tap answers
  * the field it landed in, so the screen can open the one thing a phone's keyboard needs — a dialog.
  */
-export async function sendBrowserInput(
+export function sendBrowserInput(
   config: HermesConfig,
   action: BrowserAction,
   signal?: AbortSignal,
 ): Promise<BrowserInput> {
-  const response = await request(`${pluginRoot(config.baseUrl)}/browser/input`, {
-    method: "POST",
-    headers: headers(config),
-    body: JSON.stringify({ action }),
-    signal,
-  })
-  return inputOf(await response.json())
+  return sendInput(config, "browser/input", { action }, signal)
+}
+
+/**
+ * What the user's own Chrome shows in a WebBridge task's tab, in the built-in browser's shape: the
+ * host asks the daemon each time (`webbridge/view`). `session` is the Browser tab's row
+ * (`webbridge:<task>`); without one the host draws the newest WebBridge task.
+ */
+export function readChrome(
+  config: HermesConfig,
+  session: string,
+  signal?: AbortSignal,
+): Promise<BrowserState> {
+  const query = session ? `?session=${encodeURIComponent(session)}` : ""
+  return readPage(config, `webbridge/view${query}`, signal)
+}
+
+/** One input into the tab group a read named; the host refuses a page input (`not_held`) until held. */
+export function sendChromeInput(
+  config: HermesConfig,
+  group: string,
+  action: BrowserAction,
+  signal?: AbortSignal,
+): Promise<BrowserInput> {
+  return sendInput(config, "webbridge/input", { group, action }, signal)
 }
 
 /** Takes the browser over, or gives it back, answering who holds it now. */

@@ -102,6 +102,7 @@ from . import (
     vault,
     webbridge,
     webbridge_tools,
+    webbridge_view,
 )
 from .store import current_path, db_path, home_of
 
@@ -784,6 +785,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # Taking the user's Chrome over from the bot and handing it back
                     # (`POST webbridge/control`): the hold keeps the webbridge_* tools out.
                     webbridge.CONTROL_FEATURE,
+                    # Drawing that Chrome on the phone and driving it while the user holds it
+                    # (`webbridge/view`, `frame`, `input`; webbridge_view.py).
+                    webbridge_view.FEATURE,
                     # A project's ready tasks, read from its repositories' GitHub issues; see tasks.py.
                     "afk",
                     # Whether that project is left to work them: AFK's switch, the project's own
@@ -3478,6 +3482,15 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         home=profile_home,
         profile=_request_profile,
         refuse=lambda message, status: _error(web, message, status),
+    )
+    webbridge_view.register(
+        app,
+        prefix=PREFIX,
+        web=web,
+        unauthorized=unauthorized,
+        home=profile_home,
+        store=store_path,
+        refuse=lambda message, status, code=None: _error(web, message, status, code),
     )
     app.router.add_get(f"{PREFIX}/info", info)
     app.router.add_get(f"{PREFIX}/chats", list_chats)
