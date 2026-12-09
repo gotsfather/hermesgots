@@ -35,6 +35,7 @@ import {
   type HomeOpen,
 } from "@/lib/home-open"
 import { readLastOpen } from "@/lib/last-open"
+import { useAllLiveRuns } from "@/lib/waiting"
 import { PAGE_BODY } from "@/lib/layout"
 import { useXLarge } from "@/lib/media"
 import { setBackGuard } from "@/lib/native"
@@ -124,6 +125,9 @@ function HomeList() {
   // Code's read: every project session this device holds, and the projects it names them with.
   const sessions = useSessionRows()
   const labels = useBotLabels()
+  // The host's answer for every chat's run, read once for the tree: a run started on another device
+  // is in flight here too, and the row says so.
+  const runs = useAllLiveRuns()
   const readPoint = useReadPoint()
   const [sort] = useBotSort()
   // The lane's open item: Home marks the row it holds, and a second press takes its place rather
@@ -165,8 +169,9 @@ function HomeList() {
         labels,
         readPoint,
         sort,
+        runs,
       }),
-    [bots, answer, projects, sessions, labels, readPoint, sort],
+    [bots, answer, projects, sessions, labels, readPoint, sort, runs],
   )
   const searching = query.trim() !== ""
   const { tree: shown, reveal } = useMemo(() => narrowHome(tree, query), [tree, query])
@@ -262,6 +267,7 @@ function HomeList() {
                   selected={Boolean(mains.get(agent.bot.id) && mains.get(agent.bot.id) === selectedId)}
                   selectedId={selectedId}
                   replace={replace}
+                  runs={runs}
                 />
               ))}
             </ItemGroup>

@@ -10,13 +10,14 @@
  */
 import { hasNews, lastActivityAt, type ReadPoint } from "./session-work.ts"
 import { closedAs } from "./code-filter.ts"
-import { compareChatOrder, type BotListRow } from "./chat-list.ts"
+import { bandRank, sessionBand } from "./item-groups.ts"
+import { chatBand, compareChatOrder, pinnedBand, type BotListRow } from "./chat-list.ts"
 import { labelOf } from "./bot-name.ts"
 import { connectionKey } from "./connection.ts"
 import { byName } from "./compare.ts"
 import { matchRank } from "./fuzzy.ts"
 import type { BotSort, Profile } from "./db.ts"
-import type { HermesProject } from "./hermes.ts"
+import type { HermesProject, LiveRunStatus } from "./hermes.ts"
 import type { ProjectRow } from "./project-list.ts"
 import type { SessionRow } from "./code.ts"
 import { BOT_SORTS, sortBots, type BotRank } from "./bot-sort.ts"
@@ -65,6 +66,7 @@ export function homeTree({
   labels,
   readPoint,
   sort = BOT_SORTS[0] as Sort<BotSort>,
+  runs = {},
 }: {
   bots: readonly Profile[]
   rows: readonly BotListRow[]
@@ -74,6 +76,8 @@ export function homeTree({
   labels: Map<string, string>
   readPoint: ReadPoint
   sort?: Sort<BotSort>
+  /** What the host says of each run, by the session a chat answers at: one read for the tree. */
+  runs?: Record<string, LiveRunStatus>
 }): HomeTree {
   const live = rows.filter((row) => !row.archived)
   // A room is nobody's chat and lists in every bot its roster seats it, so it is one row of Home
@@ -86,7 +90,13 @@ export function homeTree({
       const mine = live.filter((row) => row.bot.id === bot.id && !row.main)
       const threads = mine
         .filter((row) => !row.room)
-        .sort((a, b) => clockOf(b) - clockOf(a))
+        // The ladder every list of chats reads: a pin, a wait, a run, then the rest, each band by
+        // the newest word it holds.
+        .sort((a, b) =>
+          compareChatOrder(a, b, "latest", (row) =>
+            pinnedBand(row.pinned, chatBand(row, row.session ? runs[row.session] : undefined)),
+          ),
+        )
       const folders = foldersOf(bot, projects, sessions)
       const unread = mine.filter((row) => threadUnread(row, readPoint)).length
       return {
@@ -97,7 +107,9 @@ export function homeTree({
         waiting: mine.filter((row) => Boolean(row.needs)).length,
         // Every unread thing under the agent: its chats and the sessions its folders hold.
         unread: unread + folders.reduce((sum, folder) => sum + folder.sessions.filter((row) => sessionUnread(row, readPoint)).length, 0),
-        ...(threads[0] ? { latest: { updatedAt: clockOf(threads[0]) } } : {}),
+        // The sidebar's bot sort ranks a bot by its newest chat, whatever the tree's bands do to the
+        // order it is read in.
+        ...(threads.length ? { latest: { updatedAt: Math.max(...threads.map(clockOf)) } } : {}),
       }
     }),
     sort,
@@ -140,13 +152,13 @@ function foldersOf(
     .sort((a, b) => byName(a.project.name, b.project.name) || (a.key < b.key ? -1 : 1))
 }
 
-/** Code's own order inside a folder: what the reader pinned, then the last activity, newest first. */
+/** A folder's order: the ladder every list of chats and sessions reads, then Code's last activity. */
 function orderSessions(rows: HomeSession[]): HomeSession[] {
+  const band = (row: HomeSession) =>
+    bandRank(pinnedBand(Boolean(row.c.pinned), sessionBand(row.state)))
   return [...rows].sort(
     (a, b) =>
-      Number(Boolean(b.c.pinned)) - Number(Boolean(a.c.pinned)) ||
-      lastActivityAt(b.c) - lastActivityAt(a.c) ||
-      (a.c.id < b.c.id ? -1 : 1),
+      band(a) - band(b) || lastActivityAt(b.c) - lastActivityAt(a.c) || (a.c.id < b.c.id ? -1 : 1),
   )
 }
 
@@ -194,6 +206,40 @@ export function sessionUnread(row: HomeSession, readPoint: ReadPoint): boolean {
 /** Whether a session is the one asking for the reader, which wear the dot in its warning tone. */
 export function sessionNeeds(row: HomeSession): boolean {
   return row.state === "waiting"
+}
+
+/** What leads a Home row, as one of six marks. */
+export type HomeMark = "working" | "waiting" | "unread" | "ready" | "pinned" | "idle"
+
+/**
+ * The mark a Home row leads with, top rule winning: a run in flight, a wait on the reader, news this
+ * device has not read, a pull request that is green, the reader's own pin, and the dotted circle a
+ * row at rest wears.
+ *
+ * One answer for a chat's row and a session's row, so the two cannot order the same facts
+ * differently, and the pin stands under every mark a row earns — the order `ItemRow` already gives
+ * the pin at a row's end — so pinning a chat never hides a question, a run or news. News comes
+ * before the pull request's arrow because a folder's unread count promises a dot on the row beneath
+ * it, and a session that has just been read wears the arrow from then on.
+ */
+export function homeMark(facts: {
+  /** A run of the row is in flight: the loader. */
+  working?: boolean
+  /** A question, an approval or a plan waits on the reader: the alert. */
+  waiting?: boolean
+  /** News past this device's read point: the dot. */
+  unread?: boolean
+  /** An open pull request with nothing wrong: its own arrow. */
+  ready?: boolean
+  /** Pinned by the reader: the pin. */
+  pinned?: boolean
+}): HomeMark {
+  if (facts.working) return "working"
+  if (facts.waiting) return "waiting"
+  if (facts.unread) return "unread"
+  if (facts.ready) return "ready"
+  if (facts.pinned) return "pinned"
+  return "idle"
 }
 
 /** What a search opens on its way to a match, whichever of the two branches it had to walk into. */
