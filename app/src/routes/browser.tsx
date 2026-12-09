@@ -17,8 +17,8 @@ import { ChatHeader } from "@/components/chat/chat-header"
 import { ControlFab } from "@/components/control-fab"
 import { EmptyPane } from "@/components/empty-pane"
 import { HeaderMenu } from "@/components/header-menu"
-import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -174,9 +174,12 @@ export function BrowserPage({ botId, chrome = null }: { botId: string; chrome?: 
   /** The card the page is drawn in: the box that pans and scrolls once the reader has zoomed in. */
   const scroller = useRef<HTMLDivElement>(null)
   /** Where the gesture began, and how far it has gone: a press that moves neither way is a tap. */
-  const press = useRef<{ pointers: Map<number, Point>; start: Point; dx: number; dy: number } | null>(
-    null,
-  )
+  const press = useRef<{
+    pointers: Map<number, Point>
+    start: Point
+    dx: number
+    dy: number
+  } | null>(null)
   const pinch = useRef<{ gap: number; zoom: number } | null>(null)
   const pan = useRef<{ left: number; top: number } | null>(null)
   /**
@@ -662,7 +665,7 @@ export function BrowserPage({ botId, chrome = null }: { botId: string; chrome?: 
                   onError={() => setTick((count) => count + 1)}
                   // `m-auto` is what centres a page with room to spare and still lets a drawn-in one
                   // reach its own left edge, which a centred flex row cannot do.
-                  className="m-auto block max-w-none select-none"
+                  className="m-auto block max-w-none shrink-0 select-none"
                   style={{
                     width: `${zoom * 100}%`,
                     aspectRatio: `${page?.viewport.w} / ${page?.viewport.h}`,
@@ -735,21 +738,25 @@ export function BrowserPage({ botId, chrome = null }: { botId: string; chrome?: 
         screen cannot see (a canvas, a frame inside the page). Typing goes to whatever the page has
         focused, which is the field the reader tapped.
       */}
-      <Popup
+      <Dialog
         open={typing}
         onOpenChange={(open) => {
           if (!open) closeTyping()
         }}
       >
-        <PopupContent>
-          <PopupHeader>
-            <PopupTitle>
+        {/*
+          A dialog at every width, not a sheet: the page it types into stays in view around it, and
+          on a phone it stands in the upper third, clear of the keyboard it opens.
+        */}
+        <DialogContent className="max-sm:top-[30%]">
+          <DialogHeader>
+            <DialogTitle>
               {field?.label ? `Type into ${field.label}` : "Type into the page"}
-            </PopupTitle>
-          </PopupHeader>
+            </DialogTitle>
+          </DialogHeader>
           <form
             data-browser-typing
-            className="flex flex-col gap-3 px-4 pb-4 sm:px-6"
+            className="flex flex-col gap-3"
             onSubmit={(event) => {
               event.preventDefault()
               if (!text.trim()) return
@@ -799,8 +806,8 @@ export function BrowserPage({ botId, chrome = null }: { botId: string; chrome?: 
               </Button>
             </div>
           </form>
-        </PopupContent>
-      </Popup>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

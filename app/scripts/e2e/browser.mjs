@@ -125,6 +125,23 @@ await flow(
     )
     pass("the point under the wheel stays under it while the page is drawn in")
 
+    // All the way in, the page is as many times the card's width as the level says: a page that
+    // stopped at its own pixels while the level kept climbing was the flex row shrinking the picture.
+    await page.keyboard.down("Control")
+    await page.mouse.wheel(0, -2000)
+    await page.keyboard.up("Control")
+    await page.waitForFunction(
+      () => Number(document.querySelector("[data-browser-frame]").dataset.browserZoom) === 4,
+      null,
+      { timeout: 20_000 },
+    )
+    const most = await frame.evaluate((el) => Math.round(el.querySelector("img").getBoundingClientRect().width))
+    assert.ok(
+      Math.abs(most - fit.across * 4) <= 4,
+      `at 400% the page is four times the card (${most}px for a ${fit.across}px card)`,
+    )
+    pass("the page is drawn as far in as the level says, past its own pixels")
+
     // The level rides beside the FAB for a moment — one pill, the same height — and then goes.
     const chip = page.locator("[data-browser-zoom-chip]")
     assert.equal(await chip.count(), 1, "the level is beside the FAB")
