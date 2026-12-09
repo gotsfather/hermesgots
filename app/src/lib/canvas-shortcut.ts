@@ -37,11 +37,6 @@ export type ShortcutMark =
   | { kind: "emoji"; glyph: string }
   | { kind: "icon"; name: string }
 
-/** The link a canvas's pinned shortcut opens. */
-export function canvasShortcutLink(id: string): string {
-  return `gots://canvas?id=${encodeURIComponent(id)}`
-}
-
 /**
  * The path a link opens, or nothing when the address is no canvas's: the page at the canvas's own
  * address, carrying the one flag that says it stands as its own app. Exactly `gots://canvas?id=` —

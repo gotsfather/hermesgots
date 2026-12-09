@@ -36,6 +36,9 @@ const CANVAS: Canvas = {
 /** The PNG the stubbed page draws, so the call can be read whole. */
 const PAINTED = "data:image/png;base64,iVBORw0KGgo="
 
+/** What the stub was asked to draw: an emoji is words, a lucide mark is an image. */
+const painted = { text: 0, image: 0 }
+
 // jsdom has no canvas: the plate is a stub, and what it returns is what the phone is handed.
 const context = {
   createLinearGradient: () => ({ addColorStop() {} }),
@@ -49,8 +52,12 @@ const context = {
   quadraticCurveTo() {},
   closePath() {},
   fill() {},
-  fillText() {},
-  drawImage() {},
+  fillText() {
+    painted.text += 1
+  },
+  drawImage() {
+    painted.image += 1
+  },
 }
 const plate = document.createElement("canvas").constructor.prototype
 Object.defineProperty(plate, "getContext", { configurable: true, value: () => context })
@@ -80,6 +87,8 @@ async function open() {
 test("the menu pins the open canvas with its own mark", async () => {
   homePins.length = 0
   bridgeCalls.length = 0
+  painted.text = 0
+  painted.image = 0
   await mount(
     <CanvasMenu canvas={CANVAS} onUpdate={async () => {}} onRemove={async () => {}} />,
     async () => {
@@ -99,10 +108,17 @@ test("the menu pins the open canvas with its own mark", async () => {
     "the canvas's id, its name and the icon the page drew",
   )
   assert.deepEqual(bridgeCalls, ["HomeShortcut.pin"], "one call, through the app's own plugin")
+  assert.deepEqual(
+    painted,
+    { text: 1, image: 0 },
+    "the emoji was drawn as its own glyph, not the frame every unmarked canvas draws",
+  )
 })
 
 test("a canvas with no mark still pins, wearing the app's frame", async () => {
   homePins.length = 0
+  painted.text = 0
+  painted.image = 0
   const plain: Canvas = { ...CANVAS, mark: undefined }
   await mount(
     <CanvasMenu
@@ -118,4 +134,9 @@ test("a canvas with no mark still pins, wearing the app's frame", async () => {
   )
   assert.equal(homePins[0].label, "A tip calculator")
   assert.equal(homePins[0].icon, PAINTED, "an unmarked canvas still carries an icon of its own")
+  assert.deepEqual(
+    painted,
+    { text: 0, image: 1 },
+    "the frame was drawn as lucide's geometry, not an emoji that happened to be there",
+  )
 })

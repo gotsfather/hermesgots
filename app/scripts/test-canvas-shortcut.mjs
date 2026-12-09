@@ -9,21 +9,23 @@ import test from "node:test"
 import {
   DEFAULT_MARK,
   canPinCanvas,
-  canvasShortcutLink,
   canvasShortcutPath,
   shortcutMark,
   shortcutSvg,
 } from "../src/lib/canvas-shortcut.ts"
 
 test("a canvas's shortcut opens the canvas's own address, as its own app", () => {
-  assert.equal(canvasShortcutLink("c1"), "gots://canvas?id=c1")
-  assert.equal(canvasShortcutLink("c 1"), "gots://canvas?id=c%201", "the id goes in whole")
   assert.equal(
     canvasShortcutPath("gots://canvas?id=c1"),
     "/canvas/c1?standalone=1",
     "the page, carrying the flag that says it is its own app",
   )
   assert.equal(canvasShortcutPath("gots://canvas?id=c%201"), "/canvas/c%201?standalone=1")
+  assert.equal(
+    canvasShortcutPath("gots://canvas?id=a%2Fb"),
+    "/canvas/a%2Fb?standalone=1",
+    "an id that is not a plain word goes in whole",
+  )
 })
 
 test("a link that is no canvas's is left to another handler", () => {
