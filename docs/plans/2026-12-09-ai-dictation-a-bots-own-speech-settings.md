@@ -47,10 +47,13 @@ the _Heard by_ line. Those are still unplaced (see _Not now_).
 2. **Recover the rows, not the page.** `git show bc1834d5:app/src/components/bot-dictation-tab.tsx`
    holds `VocabularyRow`, `VocabularyPage`, `AddWordSheet`, `CleanupRow`, `LevelPick` and
    `CleanupSection`. Take those six and leave `SpeechModelRow`, `ProbeNote`, `ProviderPage`,
-   `KeyForm`, `HostRow`/`SettingRows` and `SpeechGroups` behind. `stt-settings.ts` at the same commit
-   has the block read the cleanup rows use. `readStt` is still in `stt-settings.ts` with the block's
-   own shape; `rowValue` and `effective` are in `settings-values.ts`, which is where any recovered row
-   should import them from.
+   `KeyForm`, `HostRow`/`SettingRows` and `SpeechGroups` behind. The cleanup rows read the `speech`
+   record's own `cleanup` block through `useSpeech` (`app/src/lib/speech.ts`,
+   `app/src/lib/host-speech.ts`), which is untouched; the vocabulary row reads and writes the bot's
+   record through `updateProfile(profile.id, { vocabulary })` and `vocabulary.ts`'s own rules
+   (`readVocabulary`, `cleanWord`, `addWord`, `removeWord`, `MAX_WORD` — still in the tree, still
+   pinned by `scripts/test-vocabulary.mjs`). `settings-values.ts` holds `rowValue` and `effective`,
+   if a recovered row wants the "the host's default" wording for anything.
    *Check:* the component tests recovered from `git show bc1834d5:app/scripts/test-bot-dictation-tab.tsx`
    pass, cut down to the three cards.
 
