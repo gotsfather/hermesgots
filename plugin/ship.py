@@ -1,7 +1,7 @@
 """Shipping a project session's work: the agent's ``pull_request`` tool commits what's left in
 each worktree, pushes the branch and opens a pull request (or updates the open one), on the Hermes
 host with its GitHub account (``github.py``), so the agent never needs the token or ``gh``. Closing a
-session (discarded or deleted in the app) closes its pull requests and deletes its pushed branches.
+session (archived or deleted in the app) closes its pull requests and deletes its pushed branches.
 """
 
 from __future__ import annotations

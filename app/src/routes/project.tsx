@@ -170,7 +170,7 @@ function ProjectView({
   useSessionFollowUps(sessions)
   // The tab draws its rows in sections — what the reader pinned, then the section each session's
   // state names, then Closed for everything put away — so a project's own list reads as Code's does,
-  // with the fifth section this tab alone holds (ADR 0202). A resolved, discarded or archived session
+  // with the fifth section this tab alone holds (ADR 0202). A resolved or archived session
   // is Closed whatever its claim says: this tab is the only place those rows are drawn.
   const sections = sessionSections(
     sessionRows.rows,

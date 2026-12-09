@@ -4929,7 +4929,7 @@ export interface ClosedRepo {
 }
 
 /**
- * Ends a deleted or discarded session on the server: removes its worktrees (keeping those with
+ * Ends a deleted or archived session on the server: removes its worktrees (keeping those with
  * uncommitted or unpushed work), closes its open pull requests and deletes its branches on GitHub.
  * Needs plugin 0.20, and holds the request until all of it is done — `startSessionClose` is the path
  * a host that advertises `closes` takes instead (ADR 0080).

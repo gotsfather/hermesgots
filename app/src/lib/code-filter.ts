@@ -1,7 +1,8 @@
 /**
  * What each pill of the Code list keeps. A resolved session is put away: it shows only under the
- * Resolved pill, and no other pill, All included, draws it. A discarded or archived session is kept
- * by no pill at all — its project's Sessions tab is the only way back to it (ADR 0202).
+ * Resolved pill, and no other pill, All included, draws it. An archived session — and a legacy
+ * discarded one, which reads as archived (ADR 0235) — is kept by no pill at all: its project's
+ * Sessions tab is the only way back to it (ADR 0202).
  */
 
 /** The pills Code wears, which are the filters that are not a project's chip. */
@@ -12,21 +13,23 @@ export type CodeFilter = CodePill | { project: string }
 interface Closable {
   afk?: boolean
   resolvedAt?: number
-  discardedAt?: number
+  /** The reader's archive: one mark for a chat and a session alike (ADR 0235). */
   archived?: boolean
+  /** The mark a session was put away with before the archive had that name; read as archived. */
+  discardedAt?: number
 }
 
-/** How a session was put away, the discard winning as it does in `sessionState`. */
-export function closedAs(c: Closable): "resolved" | "discarded" | undefined {
-  if (c.discardedAt) return "discarded"
+/** How a session was put away, the archive winning as it does in `sessionState`. */
+export function closedAs(c: Closable): "resolved" | "archived" | undefined {
+  if (c.archived || c.discardedAt) return "archived"
   if (c.resolvedAt) return "resolved"
   return undefined
 }
 
 /** Whether `filter` keeps the session, which belongs to the project `key`. */
 export function keeps(filter: CodeFilter, row: { c: Closable; key: string }): boolean {
-  if (row.c.archived) return false
   const closed = closedAs(row.c)
+  if (closed === "archived") return false
   if (filter === "resolved") return closed === "resolved"
   if (closed) return false
   if (filter === "all") return true

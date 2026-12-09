@@ -117,6 +117,8 @@ const CHAT_FIELDS = [
   // and one the app still opens at its own address (`Conversation.hidden`).
   "hidden",
   "resolvedAt",
+  // Read-only legacy: the mark a session was archived with before `archived` was its name
+  // (ADR 0235). Still carried so a device from before this build merges as it did.
   "discardedAt",
   "draftAt",
   "draftText",

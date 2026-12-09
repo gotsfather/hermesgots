@@ -100,7 +100,7 @@ export function BarMenu({
   above?: readonly BarMenuItem[]
   /** The marks and states the screen may offer: Pin, Archive, Resolve. */
   marks?: readonly BarMenuItem[]
-  /** The actions that end or put away what the screen is showing: Discard, Delete. */
+  /** The actions that end what the screen is showing: Delete, and the ending the caller names. */
   danger?: readonly BarMenuItem[]
   /** The trigger's fill: the bar's frosted `outline`, or `ghost` over a page already bare. */
   variant?: "outline" | "ghost"

@@ -8,7 +8,7 @@
  * screen's list still opens its chat.
  */
 import {
-  ArchiveXIcon,
+  ArchiveIcon,
   CheckIcon,
   CircleAlertIcon,
   CodeXmlIcon,
@@ -34,7 +34,7 @@ function StateIcon({ state }: { state: SessionState }) {
   if (state === "working") return <Spinner />
   if (state === "waiting") return <CircleAlertIcon />
   if (state === "resolved") return <CheckIcon />
-  if (state === "discarded") return <ArchiveXIcon />
+  if (state === "archived") return <ArchiveIcon />
   return <CodeXmlIcon />
 }
 

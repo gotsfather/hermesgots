@@ -9,7 +9,13 @@ import {
   useState,
 } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
-import { ArchiveXIcon, CheckIcon, RotateCcwIcon, Trash2Icon } from "lucide-react"
+import {
+  ArchiveIcon,
+  ArchiveRestoreIcon,
+  CheckIcon,
+  RotateCcwIcon,
+  Trash2Icon,
+} from "lucide-react"
 import { Navigate, useLocation, useNavigate, useParams } from "react-router"
 
 import {
@@ -65,7 +71,7 @@ import { OutputsDrawer } from "@/components/chat/outputs-drawer"
 import { QuestionCard } from "@/components/chat/question-card"
 import {
   BlockedCard,
-  DiscardedCard,
+  ArchivedCard,
   PlanReadyCard,
   QueuePausedCard,
   ResolvedCard,
@@ -119,7 +125,7 @@ import { useLive, watchChat } from "@/lib/live"
 import { useRefusal } from "@/lib/use-refusal"
 import { tell } from "@/lib/tell"
 import { useLiveRun, useLiveSubagents } from "@/lib/waiting"
-import { runFinished } from "@/lib/session-work"
+import { archivedSession, runFinished } from "@/lib/session-work"
 import { usePoll } from "@/lib/poll"
 import { useCodePane, useHomePane, useRememberOpened } from "@/lib/pane"
 import { useAcknowledgeActivity } from "@/lib/read-state"
@@ -153,6 +159,7 @@ import { isUnsent } from "@/chat-next/unsent"
 import { useSessionLeave } from "@/components/chat/session-leave"
 import { chatFlow } from "@/lib/chat-flow"
 import { hasStarted } from "@/lib/chat-list"
+import { setArchived } from "@/lib/chat-marks"
 import { drawsMain, useChatLayout } from "@/lib/chat-layout"
 import { useChatLead } from "@/lib/chat-lead"
 import { useBotLabel } from "@/lib/use-bot-labels"
@@ -382,14 +389,13 @@ function closeSession(chat: Conversation, profile: Profile) {
  * the mark it can wear and the states a reader sets on it, then the one way it is taken away.
  *
  * `Pin` is `pinItem`'s, read exactly as a chat's. `Resolve` flips this device's `resolvedAt` on the row
- * — and `Reopen` clears it — which is the write the Edit sheet made. `Resolve` and `Discard` are
- * offered only while the session is not discarded: a discarded session is already put away, so there
- * is nothing left to resolve and nothing left to discard. `Discard` stands among those marks rather
- * than under the rule, since putting a session away is not the same act as taking it away: it reads
- * as it did in the sheet, and only `Delete` wears the danger tone. `Discard` and `Delete` each ask
- * first, in the words the sheet asked them in, and the question travels with the item that opened it:
- * the work is closed on the host and the row is marked discarded or taken away, then the screen
- * leaves the way it left for the sheet.
+ * — and `Reopen` clears it — which is the write the Edit sheet made. `Archive` is the one mark a
+ * session and a chat are put away with (ADR 0235): it asks first, in the words the close asks in,
+ * closes the session's work on the host (ADR 0080) and puts the row away here and on the host's own
+ * archive (ADR 0159). An archived session offers `Unarchive` in its place, which clears the mark —
+ * and the `discardedAt` a device wrote before the archive had that name — and no `Resolve`, since a
+ * put-away session has nothing left to resolve. Only `Delete` wears the danger tone; `Archive` asks
+ * as Discard did, and its question travels with the item that opened it.
  */
 function SessionMenu({
   chat,
@@ -403,11 +409,14 @@ function SessionMenu({
   onDeleted: () => void
 }) {
   const [deleting, setDeleting] = useState(false)
-  const [discarding, setDiscarding] = useState(false)
+  const [archiving, setArchiving] = useState(false)
+  const archived = archivedSession(chat)
   const marks: BarMenuItem[] = []
-  const pin = pinAction(chat)
+  // The pin is a row no list would draw on an archived session, so it is read off the archive the
+  // same way every list reads it — a legacy discard included.
+  const pin = pinAction({ ...chat, archived })
   if (pin) marks.push(pin)
-  if (!chat.discardedAt) {
+  if (!archived) {
     marks.push({
       id: "resolve",
       label: chat.resolvedAt ? "Reopen" : "Resolve",
@@ -419,14 +428,23 @@ function SessionMenu({
       },
     })
   }
-  if (!chat.discardedAt) {
-    marks.push({
-      id: "discard",
-      label: "Discard",
-      icon: ArchiveXIcon,
-      onSelect: () => setDiscarding(true),
-    })
-  }
+  marks.push(
+    archived
+      ? {
+          id: "unarchive",
+          label: "Unarchive",
+          icon: ArchiveRestoreIcon,
+          onSelect: () => {
+            void setArchived(chat.id, false).catch(quietly("Unarchiving a session"))
+          },
+        }
+      : {
+          id: "archive",
+          label: "Archive",
+          icon: ArchiveIcon,
+          onSelect: () => setArchiving(true),
+        },
+  )
   const danger: BarMenuItem[] = [
     {
       id: "delete",
@@ -453,14 +471,16 @@ function SessionMenu({
         }}
       />
       <ConfirmDestructive
-        open={discarding}
-        onOpenChange={setDiscarding}
-        title="Discard this session?"
-        description={CLOSE_WORDS + " It moves to Discarded."}
-        confirmLabel="Discard"
+        open={archiving}
+        onOpenChange={setArchiving}
+        title="Archive this session?"
+        description={CLOSE_WORDS + " It moves to Closed."}
+        confirmLabel="Archive"
         onConfirm={async () => {
+          // The row moves at once, as the delete's does; the host's close runs on beside it, and the
+          // archive is written here and on the host so the session leaves every Hermes surface too.
           closeSession(chat, profile)
-          await updateConversation(chat.id, { discardedAt: Date.now() })
+          await setArchived(chat.id, true)
         }}
       />
     </>
@@ -563,7 +583,7 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
   // A chat is edited from its bar, and so is a session; a chat not yet started is not.
   const editable = Boolean(chat) && !(session && unstarted)
   // A chat's and a session's bar trails its context ring and then its `…` (ADR 0196, G7): a chat's
-  // Pin, Archive and Delete, a session's Pin, Resolve and Discard over Delete. Main keeps its way to
+  // Pin, Archive and Delete, a session's Pin, Resolve and Archive over Delete. Main keeps its way to
   // the bot's side chats and no menu at all. Held, so a streamed token does not rebuild the menu.
   const menu = useMemo(
     () =>
@@ -1085,7 +1105,7 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
       awaitingApproval: Boolean(awaitingApproval),
       awaitingClarify: Boolean(awaitingClarify),
       resolved: Boolean(conversation?.resolvedAt),
-      discarded: Boolean(conversation?.discardedAt),
+      archived: Boolean(conversation?.archived || conversation?.discardedAt),
       blocked: Boolean(conversation?.blocked),
     }),
   )
@@ -1392,8 +1412,8 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
             </div>
           </div>
         )}
-        {session?.discardedAt ? (
-          <DiscardedCard />
+        {session && archivedSession(session) ? (
+          <ArchivedCard />
         ) : session?.resolvedAt ? (
           <ResolvedCard
             onReopen={() => updateConversation(session.id, { resolvedAt: undefined })}

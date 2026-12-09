@@ -9,8 +9,8 @@
  * all. Delete asks before it writes, and the question travels with the item (G8).
  *
  * A code session's bar trails the same `…` after the same ring, holding its own set in the one order:
- * Pin, Resolve and Discard over the rule, then Delete alone — a discarded session offering neither
- * Resolve nor Discard.
+ * Pin, Resolve and Archive over the rule, then Delete alone — an archived session offering Unarchive
+ * in their place, and no Resolve.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -118,14 +118,14 @@ test("the one order is the component's: above, then the marks, then the group th
       label="Some options"
       above={[item("edit", "Edit"), item("afk", "AFK")]}
       marks={[item("pin", "Pin")]}
-      danger={[item("discard", "Discard"), item("delete", "Delete", Trash2Icon)]}
+      danger={[item("archive", "Archive"), item("delete", "Delete", Trash2Icon)]}
     />,
     async () => {
       await click(find('button[aria-label="Some options"]'))
       await until(async () => findAll('[role="menuitem"]').length === 5, "the menu open")
       assert.deepEqual(
         drawn(),
-        ["Edit", "AFK", "—", "Pin", "—", "Discard", "Delete"],
+        ["Edit", "AFK", "—", "Pin", "—", "Archive", "Delete"],
         "the groups in their one order, a rule where each meets the next",
       )
     },
@@ -162,16 +162,16 @@ test("every row is the app's 44px, and the group that ends things wears the dest
     <BarMenu
       label="Some options"
       marks={[item("pin", "Pin")]}
-      danger={[item("discard", "Discard", ArchiveIcon), item("delete", "Delete", Trash2Icon)]}
+      danger={[item("archive", "Archive", ArchiveIcon), item("delete", "Delete", Trash2Icon)]}
     />,
     async () => {
       await click(find('button[aria-label="Some options"]'))
       await until(async () => findAll('[role="menuitem"]').length === 3, "the menu open")
-      for (const id of ["pin", "discard", "delete"])
+      for (const id of ["pin", "archive", "delete"])
         assert.ok(row(id)?.classList.contains("min-h-11"), `${id} stands at the app's 44px floor`)
       assert.equal(row("pin")?.getAttribute("data-variant"), "default", "a mark is no ending")
       assert.equal(
-        row("discard")?.getAttribute("data-variant"),
+        row("archive")?.getAttribute("data-variant"),
         "destructive",
         "the group's lightest row is still an ending",
       )
@@ -243,7 +243,7 @@ test("Main draws no menu, only the way to its bot's side chats", async () => {
   })
 })
 
-test("a session's bar offers Pin, Resolve and Discard, then Delete alone", async () => {
+test("a session's bar offers Pin, Resolve and Archive, then Delete alone", async () => {
   await seedSession()
   globalThis.fetch = async () => json({})
   await mount(screen(), async () => {
@@ -258,25 +258,25 @@ test("a session's bar offers Pin, Resolve and Discard, then Delete alone", async
     await openMenu("Session options")
     assert.deepEqual(
       drawn(),
-      ["Pin", "Resolve", "Discard", "—", "Delete"],
+      ["Pin", "Resolve", "Archive", "—", "Delete"],
       "the session's set in the one order there is",
     )
-    for (const id of ["pin", "resolve", "discard", "delete"])
+    for (const id of ["pin", "resolve", "archive", "delete"])
       assert.ok(row(id)?.classList.contains("min-h-11"), `${id} stands at the app's 44px floor`)
   })
-  // A session already put away has nothing left to resolve and nothing left to discard, so its menu
-  // is the pin over the delete — the marks group still holding one row, and still standing apart.
-  await seedSession({ discardedAt: 20 })
+  // A session already put away has nothing left to resolve and nothing left to archive, so its menu
+  // is Unarchive over the delete — the marks group still holding one row, and still standing apart.
+  await seedSession({ archived: true })
   await mount(screen(), async () => {
     await until(
       async () => Boolean(find("[data-chat-settings-open]")),
-      "the discarded session's bar",
+      "the archived session's bar",
     )
     await openMenu("Session options")
     assert.deepEqual(
       drawn(),
-      ["Pin", "—", "Delete"],
-      "neither Resolve nor Discard on a session that is already discarded",
+      ["Unarchive", "—", "Delete"],
+      "no Resolve, no Archive and no Pin on a session that is already archived",
     )
   })
 })

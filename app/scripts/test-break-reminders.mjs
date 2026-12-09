@@ -113,7 +113,7 @@ test("only a live backend run that does not need the user can trigger reminders"
     awaitingApproval: false,
     awaitingClarify: false,
     resolved: false,
-    discarded: false,
+    archived: false,
     blocked: false,
   }
   assert.equal(isBackgroundSafeRunActive(active), true)
@@ -122,7 +122,7 @@ test("only a live backend run that does not need the user can trigger reminders"
   assert.equal(isBackgroundSafeRunActive({ ...active, awaitingApproval: true }), false)
   assert.equal(isBackgroundSafeRunActive({ ...active, awaitingClarify: true }), false)
   assert.equal(isBackgroundSafeRunActive({ ...active, resolved: true }), false)
-  assert.equal(isBackgroundSafeRunActive({ ...active, discarded: true }), false)
+  assert.equal(isBackgroundSafeRunActive({ ...active, archived: true }), false)
   assert.equal(isBackgroundSafeRunActive({ ...active, blocked: true }), false)
 })
 
