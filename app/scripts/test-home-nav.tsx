@@ -61,10 +61,17 @@ const app = (entry: string | { pathname: string; state?: unknown }) => (
   </MemoryRouter>
 )
 
-/** One bot and two chats, the older read: the tree opens collapsed, its agent folding them out. */
+/** One bot, its Main, and two chats, the older read: the tree opens collapsed, its agent folding them out. */
 async function seed() {
   await seedChats(
     [
+      {
+        id: "a-main",
+        profileId: alpha.id,
+        title: "Main",
+        main: true,
+        at: 50,
+      },
       {
         id: "a-old",
         profileId: alpha.id,
@@ -117,14 +124,24 @@ test(
     localStorage.clear()
     await seed()
     await mount(app("/"), async () => {
-      await until(async () => Boolean(fold()), "the agent's fold")
-      await click(fold())
-      await until(async () => threadRows().length === 2, "the agent's chats")
+      // Home opens the bot's Main beside the tree rather than an empty pane (ADR 0240), so the tree's
+      // own item is already open and its agent's row is marked.
+      await until(async () => path() === "/c/a-main", "the bot's Main")
       assert.equal(
         wordsOf(find('[data-slot="list-lane"] [data-slot="header-title"]')),
         "Home",
         "the tree stands in the list lane",
       )
+      assert.equal(
+        find('[data-slot="list-lane"] [data-slot="home-agents"] a[aria-current="page"]')?.getAttribute(
+          "href",
+        ),
+        "/c/a-main",
+        "and the agent's row is the item it holds",
+      )
+      await until(async () => Boolean(fold()), "the agent's fold")
+      await click(fold())
+      await until(async () => threadRows().length === 2, "the agent's chats")
 
       const press = async (title: string) => {
         const row = threadRows()
@@ -135,7 +152,11 @@ test(
 
       await press("Older chat")
       await until(async () => path() === "/c/a-old", "the chat's screen")
-      assert.equal(nav(), "PUSH:/c/a-old", "the first press is a step off the tree")
+      assert.equal(
+        nav(),
+        "REPLACE:/c/a-old",
+        "a press beside an open item takes its place, so back is still the tree",
+      )
       assert.equal(
         find('[data-slot="list-lane"] [data-slot="home-threads"] a[aria-current="page"]')?.getAttribute(
           "href",
@@ -164,7 +185,7 @@ test(
         "the row the lane holds has moved",
       )
       assert.equal(findAll('[data-slot="item-lane"]').length, 1, "and one chat stands beside it")
-      assert.equal(await db.conversations.count(), 2, "no chat was written by the presses")
+      assert.equal(await db.conversations.count(), 3, "no chat was written by the presses")
     })
   }),
 )
