@@ -62,6 +62,7 @@ import { barLine } from "@/lib/bar-line"
 import { hostAnswered } from "@/lib/hermes"
 import { bridgeHandler, foreignOpen, pointWatch } from "@/lib/canvas-bridge"
 import { openCanvas, useCanvasOpened } from "@/lib/canvas-open"
+import { STANDALONE } from "@/lib/canvas-shortcut"
 import { canvasCss, canvasCssKey } from "@/lib/canvas-css"
 import {
   canvasDocument,
@@ -798,6 +799,7 @@ function CanvasHead({
   onOpenOptions,
   leaveLabel,
   onLeave,
+  standalone = false,
   actions,
 }: {
   canvas: Canvas | undefined
@@ -821,6 +823,12 @@ function CanvasHead({
    */
   leaveLabel?: string
   onLeave?: () => void
+  /**
+   * Whether this screen was opened from the canvas's own home-screen shortcut (ADR 0233): it stands
+   * as an app of its own, so the bar leads with nothing — not a back control, and not the drawer's
+   * door either.
+   */
+  standalone?: boolean
   actions: ReactNode
 }) {
   const leadsBack = onLeave !== undefined
@@ -866,6 +874,7 @@ function CanvasHead({
           <BackButton label={leaveLabel ?? "Back to Canvas"} onClick={onLeave} />
         ) : undefined
       }
+      leadingDoor={!standalone}
       // The subtitle's away sentence stays outside the control: a live region inside a button
       // becomes part of its name.
       onTitlePress={canvas ? onOpenOptions : undefined}
@@ -1055,6 +1064,9 @@ export function CanvasView() {
   // so it sends the reader here with `?point=1` and takes the chip back when they return.
   const [params] = useSearchParams()
   const picking = params.get("point") === "1"
+  // This page was opened from the canvas's own home-screen shortcut (ADR 0233): it is an app of its
+  // own, so nothing on it leads back into the app.
+  const standalone = params.get(STANDALONE) === "1"
   // The first version is what makes there be a page at all, so it is also what there is to point at.
   const versioned = hasVersion(canvas)
   // How many times the frame has been drawn for this version (a document that left is drawn again),
@@ -1296,7 +1308,13 @@ export function CanvasView() {
   // edit one — a replacement, never a push, so back cannot land here and be sent there again
   // (ADR 0130). A wide screen keeps the lane, which is already where a canvas is built, and a
   // redirect there would chase its own address for ever.
-  if (canvas && !versioned && !wide) return <Navigate to={`/canvas/${id}/edit`} replace />
+  if (canvas && !versioned && !wide)
+    return (
+      <Navigate
+        to={`/canvas/${id}/edit${standalone ? `?${STANDALONE}=1` : ""}`}
+        replace
+      />
+    )
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -1316,9 +1334,13 @@ export function CanvasView() {
           missing={missing}
         optionsOpen={optionsOpen}
         onOpenOptions={() => setOptionsOpen(true)}
+        standalone={standalone}
         // A phone's page is a rung below the list, and its head leads back to it; beside the lane the
         // list already stands there, so the head leads with nothing (ADR 0130, amended 2026-12-08).
-        {...(pane ? {} : { leaveLabel: "Back to Canvas", onLeave: () => up("/canvas") })}
+        // A canvas opened from its own shortcut is an app of its own, and leads nowhere (ADR 0233).
+        {...(pane || standalone
+          ? {}
+          : { leaveLabel: "Back to Canvas", onLeave: () => up("/canvas") })}
         actions={
           // The canvas's marks (G7, G9): the page's head carries them too, since at a display's
           // width this head is the one over both of the canvas's screens (ADR 0130, amended).
@@ -1370,7 +1392,12 @@ export function CanvasView() {
         markable={markable}
         exportable={exportable}
         {...(!wide && canvas && !missing
-          ? { onEdit: () => navigate(`/canvas/${id}/edit`, { state: { pageBehind: true } }) }
+          ? {
+              onEdit: () =>
+                navigate(`/canvas/${id}/edit${standalone ? `?${STANDALONE}=1` : ""}`, {
+                  state: { pageBehind: true },
+                }),
+            }
           : {})}
         onGrant={grant}
         onUpdate={update}
@@ -1413,6 +1440,10 @@ export function CanvasEdit() {
   const { up } = useNav()
   const navigate = useNavigate()
   const behind = Boolean((useLocation().state as { pageBehind?: boolean } | null)?.pageBehind)
+  // A canvas opened from its own home-screen shortcut (ADR 0233): this screen stands as its own app
+  // too, with no way back into the app.
+  const [params] = useSearchParams()
+  const standalone = params.get(STANDALONE) === "1"
   // The record alone: this screen draws no page, so what keeps it right is the list's sweep.
   const { canvas, profile, missing, elsewhere, away, loaded, reading } = useCanvasRecord(id)
   useLeftElsewhere(id, canvas, elsewhere)
@@ -1478,17 +1509,18 @@ export function CanvasEdit() {
     if (behind && depth() > 0) return void window.history.back()
     void navigate(`/canvas/${id}`, { replace: true })
   }, [versioned, behind, up, navigate, id])
-  useEffect(
-    () =>
-      setBackGuard(() => {
-        leave()
-        return true
-      }),
-    [leave],
-  )
+  useEffect(() => {
+    // An app of its own takes no guard: Android's press is the app's, which leaves it.
+    if (standalone) return
+    return setBackGuard(() => {
+      leave()
+      return true
+    })
+  }, [leave, standalone])
   // A wide screen's item pane is the page with the chat beside it, so this address has nowhere of its
   // own to be: it is the canvas's address in its place, never a step, and back cannot return here.
-  if (wide) return <Navigate to={`/canvas/${id}`} replace />
+  if (wide)
+    return <Navigate to={`/canvas/${id}${standalone ? `?${STANDALONE}=1` : ""}`} replace />
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <CanvasHead
@@ -1500,10 +1532,16 @@ export function CanvasEdit() {
         missing={missing}
         optionsOpen={optionsOpen}
         onOpenOptions={() => setOptionsOpen(true)}
-        leaveLabel={versioned ? "Back to the page" : "Back to Canvas"}
+        standalone={standalone}
         // This screen always leads somewhere: the page when it has one, and the list where it does
-        // not — the two rungs of the canvas above it (ADR 0130, amended).
-        onLeave={leave}
+        // not — the two rungs of the canvas above it (ADR 0130, amended) — unless the canvas was
+        // opened as its own app, where nothing leads out (ADR 0233).
+        {...(standalone
+          ? {}
+          : {
+              leaveLabel: versioned ? "Back to the page" : "Back to Canvas",
+              onLeave: leave,
+            })}
         actions={
           // The canvas's marks (G7, G9), from one component: the page's head draws the same menu,
           // and the question and its sentence travel with it (ADR 0130, amended).

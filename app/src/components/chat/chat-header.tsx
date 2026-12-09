@@ -84,6 +84,7 @@ export function ChatHeader({
   lab = false,
   pinned = false,
   leading,
+  leadingDoor = true,
   actions,
   below,
   onTitlePress,
@@ -124,6 +125,12 @@ export function ChatHeader({
   line?: BarLine & { seed?: string }
   /** The row's first part: a caller's way back, else the drawer's button where nothing leads back. */
   leading?: ReactNode
+  /**
+   * Whether the bar falls back to the drawer's door where the caller passes no `leading`. A screen
+   * that stands as its own app — a canvas opened from its home-screen shortcut — passes false, so
+   * nothing leads out of it but Android's own press.
+   */
+  leadingDoor?: boolean
   actions?: ReactNode
   /** What a pinned bar holds under its row, inside the same sticky box. */
   below?: ReactNode
@@ -185,9 +192,9 @@ export function ChatHeader({
           <div data-slot="header-leading" className="pointer-events-auto shrink-0">
             {leading}
           </div>
-        ) : (
+        ) : leadingDoor ? (
           <SidebarButton className="md:hidden" />
-        )}
+        ) : null}
         {head ? (
           onHeadPress ? (
             <button

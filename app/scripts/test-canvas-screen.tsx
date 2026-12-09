@@ -1536,6 +1536,64 @@ test(
 )
 
 test(
+  "a canvas opened as its own app draws no way back, and the press is the app's",
+  atWidth(390, async () => {
+    serveCanvases({ version: 3 })
+    await seedCanvasChat("c1")
+    const history = atDepth(0)
+    try {
+      await mount(
+        <MemoryRouter initialEntries={["/canvas/c1?standalone=1"]}>
+          <Routes>
+            <Route path="/canvas/:id" element={<CanvasView />} />
+          </Routes>
+        </MemoryRouter>,
+        async () => {
+          await until(
+            () => Boolean(document.querySelector("iframe[data-canvas-frame]")),
+            "the canvas to draw",
+          )
+          // A canvas's own icon opens its page as an app of its own: no control back to the list,
+          // and no drawer's door either, so nothing on the bar leads into the app (ADR 0233).
+          assert.ok(missing('[aria-label="Back to Canvas"]'), "no way back to the list")
+          assert.ok(missing('[aria-label="Open conversations"]'), "and no drawer door")
+          assert.equal(pressBack(), "app", "the press is the app's own exit")
+        },
+      )
+    } finally {
+      history.restore()
+    }
+  }),
+)
+
+test(
+  "a canvas's own app opens its chat without a way back either",
+  atWidth(390, async () => {
+    serveCanvases({ version: 3 })
+    await seedCanvasChat("c1")
+    const history = atDepth(0)
+    try {
+      await mount(
+        <MemoryRouter initialEntries={["/canvas/c1/edit?standalone=1"]}>
+          <Routes>
+            <Route path="/canvas/:id/edit" element={<CanvasEdit />} />
+          </Routes>
+        </MemoryRouter>,
+        async () => {
+          await until(() => /A tip calculator/.test(text()), "the canvas's title")
+          assert.ok(missing('[aria-label="Back to the page"]'), "no way back to the page")
+          assert.ok(missing('[aria-label="Back to Canvas"]'), "no way back to the list")
+          assert.ok(missing('[aria-label="Open conversations"]'), "and no drawer door")
+          assert.equal(pressBack(), "app", "the press leaves the app, never the canvas")
+        },
+      )
+    } finally {
+      history.restore()
+    }
+  }),
+)
+
+test(
   "a canvas the list opened is led back to the list, and the back press steps there",
   atWidth(390, async () => {
     serveCanvases({ version: 3 })
