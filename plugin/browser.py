@@ -699,65 +699,57 @@ class Browser:
         if not session or session == "attaching":
             raise BrowserError("The browser has no page yet.")
         kind = action["type"]
-        width, height = self._viewport
-        if kind == "click":
-            x, y = float(action["x"]) * width, float(action["y"]) * height
-            # A move before the press, as a thumb does: a page that has just replaced its document
-            # has no hovered element yet, and a press with nothing hovered is dropped rather than
-            # hit-tested, so the first tap after a navigation would land nowhere.
-            self._send(
-                "Input.dispatchMouseEvent",
-                {"type": "mouseMoved", "x": x, "y": y, "button": "none", "buttons": 0,
-                 "pointerType": "mouse"},
-                session=session,
-            )
-            for event, held in (("mousePressed", 1), ("mouseReleased", 0)):
-                self._send(
-                    "Input.dispatchMouseEvent",
-                    {"type": event, "x": x, "y": y, "button": "left", "buttons": held,
-                     "clickCount": 1, "pointerType": "mouse"},
-                    session=session,
-                )
-            # The tap's own number, so its answer can never be read as another tap's (ADR 0228).
-            action["focus_of"] = self._watch_focus(session)
-            return
-        if kind == "scroll":
-            self._send(
-                "Input.dispatchMouseEvent",
-                {"type": "mouseWheel", "x": width / 2, "y": height / 2, "deltaX": 0,
-                 "deltaY": float(action.get("dy") or 0)},
-                session=session,
-            )
-            return
-        if kind == "text":
-            self._send("Input.insertText", {"text": str(action.get("text") or "")}, session=session)
-            return
-        if kind == "key":
-            key = str(action.get("key") or "")
-            code = _KEYS.get(key)
-            if code is None:
-                raise BrowserError(f"No such key: {key!r}.")
-            for event in ("keyDown", "keyUp"):
-                self._send(
-                    "Input.dispatchKeyEvent",
-                    {"type": event, "key": key, "code": key, "windowsVirtualKeyCode": code,
-                     "nativeVirtualKeyCode": code},
-                    session=session,
-                )
-            return
-        if kind == "go":
-            url = str(action.get("url") or "")
-            if not _addressable(url):
-                raise BrowserError(f"That is not an address a browser opens: {url[:40]!r}.")
-            self._send("Page.navigate", {"url": url}, session=session)
-            return
         if kind == "back":
             self._send("Runtime.evaluate", {"expression": "history.back()"}, session=session)
             return
-        if kind == "reload":
-            self._send("Page.reload", {}, session=session)
-            return
-        raise BrowserError(f"No such action: {kind!r}.")
+        events = input_events(action, *self._viewport)
+        for method, params in events:
+            self._send(method, params, session=session)
+        if kind == "click":
+            # The tap's own number, so its answer can never be read as another tap's (ADR 0228).
+            action["focus_of"] = self._watch_focus(session)
+
+
+def input_events(action: Dict[str, Any], width: float, height: float) -> List[Tuple[str, Dict[str, Any]]]:
+    """The CDP calls one phone action is, as both drivers send them (the built-in pump, and the
+    WebBridge view). ``back`` is each driver's own, since a history entry is read differently."""
+    kind = action["type"]
+    if kind == "click":
+        try:
+            x, y = float(action["x"]) * width, float(action["y"]) * height
+        except (KeyError, TypeError, ValueError):
+            raise BrowserError("A tap names where it landed.") from None
+        # A move before the press, as a thumb does: a page that has just replaced its document has
+        # no hovered element yet, and a press with nothing hovered is dropped rather than
+        # hit-tested, so the first tap after a navigation would land nowhere.
+        press = {"x": x, "y": y, "button": "left", "clickCount": 1, "pointerType": "mouse"}
+        return [
+            ("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x, "y": y, "button": "none",
+                                          "buttons": 0, "pointerType": "mouse"}),
+            ("Input.dispatchMouseEvent", {**press, "type": "mousePressed", "buttons": 1}),
+            ("Input.dispatchMouseEvent", {**press, "type": "mouseReleased", "buttons": 0}),
+        ]
+    if kind == "scroll":
+        return [("Input.dispatchMouseEvent", {"type": "mouseWheel", "x": width / 2, "y": height / 2,
+                                              "deltaX": 0, "deltaY": float(action.get("dy") or 0)})]
+    if kind == "text":
+        return [("Input.insertText", {"text": str(action.get("text") or "")})]
+    if kind == "key":
+        key = str(action.get("key") or "")
+        code = _KEYS.get(key)
+        if code is None:
+            raise BrowserError(f"No such key: {key[:20]!r}.")
+        return [("Input.dispatchKeyEvent", {"type": event, "key": key, "code": key,
+                                            "windowsVirtualKeyCode": code, "nativeVirtualKeyCode": code})
+                for event in ("keyDown", "keyUp")]
+    if kind == "go":
+        url = str(action.get("url") or "")
+        if not _addressable(url):
+            raise BrowserError(f"That is not an address a browser opens: {url[:40]!r}.")
+        return [("Page.navigate", {"url": url})]
+    if kind == "reload":
+        return [("Page.reload", {})]
+    raise BrowserError(f"No such action: {kind!r}.")
 
 
 _ACTIONS = frozenset({"click", "scroll", "text", "key", "go", "back", "reload"})

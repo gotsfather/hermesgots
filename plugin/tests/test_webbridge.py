@@ -232,8 +232,13 @@ class RouteTest(unittest.TestCase):
         # No WebBridge task yet: nothing to draw, and no frame address to fetch.
         seen = self.call("GET", None, "/webbridge/view")["payload"]
         self.assertEqual((seen["object"], seen["alive"], seen["frame_url"]), ("gots.webbridge.view", False, ""))
-        refused = self.call("POST", {"action": {"type": "reload"}}, "/webbridge/input")
+        self.assertEqual((seen["reason"], seen["control"]), ("no_task", "bot"))
+        refused = self.call("POST", {"group": "gots-t", "action": {"type": "click", "x": 0, "y": 0}}, "/webbridge/input")
         self.assertEqual((refused["status"], refused["payload"]["error"]["code"]), (409, "not_held"))
+        refused = self.call("POST", {"group": "gots-t", "action": {"type": "reload"}}, "/webbridge/input")
+        self.assertEqual((refused["status"], refused["payload"]["error"]["code"]), (409, "no_page"))
+        refused = self.call("POST", {"action": {"type": "nope"}}, "/webbridge/input")
+        self.assertEqual((refused["status"], refused["payload"]["error"]["code"]), (400, "bad_request"))
         request = FakeWeb.Request()
         request.match_info, request.headers, request.query = {}, {}, {"token": "wrong"}
         frame = asyncio.run(route(self.app, plugin.PREFIX + "/webbridge/frame", "GET")(request))

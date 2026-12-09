@@ -21,6 +21,14 @@ from . import browser_sessions
 logger = logging.getLogger(__name__)
 
 
+def frame_url(request: Any, mount: str, token: str) -> str:
+    """The signed address of a screen's next frame, beside the route that answered ``request``:
+    ``<prefix>/<mount>/frame?token=``, for the built-in screen (``browser``) and the user's Chrome
+    (``webbridge``) alike."""
+    base = str(request.url.with_path(request.path).with_query(None))
+    return f"{base.rsplit('/' + mount, 1)[0]}/{mount}/frame?token={quote(token)}"
+
+
 def register(
     app: Any,
     *,
@@ -37,8 +45,7 @@ def register(
         """The screen's answer: the page's state with the signed address of its next frame."""
         state = session.state()
         token = state.pop("token", "")
-        base = str(request.url.with_path(request.path).with_query(None))
-        state["frame_url"] = f"{base.rsplit('/browser', 1)[0]}/browser/frame?token={quote(token)}"
+        state["frame_url"] = frame_url(request, "browser", token)
         return state
 
     def running() -> Optional[Any]:

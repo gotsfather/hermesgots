@@ -1464,57 +1464,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return _error(web, str(refused), 400, refused.code)
         return web.json_response({"object": "gots.webbridge.control", **answer})
 
-    def webbridge_view_answer(request: "web.Request", seen: Dict[str, Any]) -> Dict[str, Any]:
-        """The view's state with the signed address of its next frame, as ``browser_routes`` answers."""
-        from urllib.parse import quote
-
-        token = seen.pop("token", "")
-        seen["frame_url"] = ""
-        if token:
-            base = str(request.url.with_path(request.path).with_query(None)).rsplit("/webbridge", 1)[0]
-            seen["frame_url"] = f"{base}/webbridge/frame?token={quote(token)}"
-        return {"object": "gots.webbridge.view", **seen}
-
-    async def get_webbridge_view(request: "web.Request") -> "web.Response":
-        """What the user's Chrome shows in a task's tab (`webbridge_view.py`, ADR 0244)."""
-        denied = unauthorized(request)
-        if denied is not None:
-            return denied
-        path, home = store_path(), profile_home()
-        session = request.query.get("session") or None
-        try:
-            seen = await asyncio.to_thread(webbridge_view.state, path, home, session)
-        except webbridge_view.ViewRefused as refused:
-            return _error(web, str(refused), 409, refused.code)
-        return web.json_response(webbridge_view_answer(request, seen))
-
-    async def get_webbridge_frame(request: "web.Request") -> "web.Response":
-        """The newest frame: the view's own token admits it, since an `<img>` carries no key."""
-        path = store_path()
-        if not webbridge_view.admits(path, request.query.get("token") or ""):
-            return _error(web, "That view has run out.", 403)
-        try:
-            drawn = await asyncio.to_thread(webbridge_view.frame, path)
-        except webbridge_view.ViewRefused as refused:
-            return _error(web, str(refused), 404 if refused.code == "no_page" else 409, refused.code)
-        return web.Response(body=drawn, content_type="image/jpeg", headers={"Cache-Control": "no-store"})
-
-    async def webbridge_input(request: "web.Request") -> "web.Response":
-        """One input from the phone into the user's Chrome, refused unless the user holds it."""
-        denied = unauthorized(request)
-        if denied is not None:
-            return denied
-        body = await json_body(request)
-        action = body.get("action") if isinstance(body, dict) else None
-        path = store_path()
-        try:
-            answer = await asyncio.to_thread(webbridge_view.act, path, action)
-        except webbridge_view.ViewRefused as refused:
-            return _error(web, str(refused), 409 if refused.code == "not_held" else 400, refused.code)
-        return web.json_response(
-            {"object": "gots.webbridge.input", **answer, "control": webbridge.holder(path)["control"]}
-        )
-
     async def get_model_timeout(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
         if denied is not None:
@@ -3534,6 +3483,15 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         profile=_request_profile,
         refuse=lambda message, status: _error(web, message, status),
     )
+    webbridge_view.register(
+        app,
+        prefix=PREFIX,
+        web=web,
+        unauthorized=unauthorized,
+        home=profile_home,
+        store=store_path,
+        refuse=lambda message, status, code=None: _error(web, message, status, code),
+    )
     app.router.add_get(f"{PREFIX}/info", info)
     app.router.add_get(f"{PREFIX}/chats", list_chats)
     app.router.add_post(f"{PREFIX}/chats", merge_chats)
@@ -3612,9 +3570,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/model-timeout", set_model_timeout)
     app.router.add_post(f"{PREFIX}/webbridge", set_webbridge)
     app.router.add_post(f"{PREFIX}/webbridge/control", control_webbridge)
-    app.router.add_get(f"{PREFIX}/webbridge/view", get_webbridge_view)
-    app.router.add_get(f"{PREFIX}/webbridge/frame", get_webbridge_frame)
-    app.router.add_post(f"{PREFIX}/webbridge/input", webbridge_input)
     app.router.add_get(f"{PREFIX}/github", github_status)
     app.router.add_get(f"{PREFIX}/github/repos", github_repos)
     app.router.add_get(f"{PREFIX}/charm/firmware", charm_firmware)

@@ -193,11 +193,16 @@ def _status(state: str, version: Optional[str] = None, update: bool = False) -> 
     return {"state": state, "version": version, "update": update}
 
 
+def uses_chrome(mode: Any) -> bool:
+    """Whether a mode puts the user's Chrome in the bot's hands: beside the built-in browser, or alone."""
+    return mode in (ALONGSIDE, ONLY)
+
+
 def asks(held: Dict[str, Any], before: Optional[Dict[str, Any]] = None) -> bool:
     """Whether an answer about ``held`` asks the daemon: only while WebBridge is in use, and after a
     write (``before`` the setting it replaced) only where the address or the mode moved, the two
     things a status is about."""
-    if held.get("mode") not in (ALONGSIDE, ONLY):
+    if not uses_chrome(held.get("mode")):
         return False
     return before is None or any(before.get(key) != held.get(key) for key in ("url", "mode"))
 
@@ -228,6 +233,11 @@ def hold(path: Path, who: Any) -> Dict[str, Any]:
 
 def human_holds(path: Path) -> bool:
     return _hold(path).human
+
+
+def control_of(path: Path) -> str:
+    """Who holds this bot's Chrome now: ``bot`` or ``human``."""
+    return _hold(path).get()["control"]
 
 
 COMMAND_TIMEOUT_S = 120.0
