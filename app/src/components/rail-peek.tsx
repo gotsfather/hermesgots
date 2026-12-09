@@ -11,17 +11,30 @@ import {
 } from "react"
 
 import { PopoverContent } from "@/components/ui/popover"
-import { HOLD_MS, IDLE, holdsMenu, opensAtOnce, stepHold, type HoldEvent } from "@/lib/press-hold"
+import { HOLD_MS, IDLE, holdsMenu, stepHold, type HoldEvent } from "@/lib/press-hold"
+import { cn } from "@/lib/utils"
 
 const PEEK_HOVER_MS = 350
 const PEEK_CROSSING_MS = 150
 const PEEK_GAP_PX = 12
+/**
+ * How long the card takes to arrive or to leave. `PEEK_MOTION_MS` repeats the class's own number
+ * because Tailwind reads candidates as text from this file and cannot see a number interpolated
+ * into a class name (`lib/motion.ts` writes its classes out for the same reason).
+ */
+const PEEK_MOTION_MS = 75
+const PEEK_MOTION = "duration-75"
 
 interface Group {
   edge: () => number
-  opened: () => void
+  /** This peek is the group's open card: the one another row's pointer takes the rail from. */
+  opened: (close: () => void) => void
   closed: () => void
-  runningDown: () => boolean
+  /**
+   * The pointer has arrived on a row from another of the group. The open card leaves now, so this
+   * row's can arrive once it has gone; false when the group had no card open.
+   */
+  leaving: () => boolean
 }
 
 const RailPeekContext = createContext<Group | null>(null)
@@ -38,7 +51,7 @@ export function RailPeekGroup({
   children: ReactNode
 }) {
   const edge = useRef(0)
-  const state = useRef({ open: 0, lastClosedAt: 0 })
+  const state = useRef<{ open: number; close?: () => void }>({ open: 0 })
   useEffect(() => {
     const element = rail.current
     if (!element) return
@@ -51,12 +64,20 @@ export function RailPeekGroup({
   const group = useMemo<Group>(
     () => ({
       edge: () => edge.current,
-      opened: () => (state.current.open += 1),
+      opened: (close) => {
+        state.current.open += 1
+        state.current.close = close
+      },
       closed: () => {
         state.current.open = Math.max(0, state.current.open - 1)
-        state.current.lastClosedAt = Date.now()
+        if (state.current.open === 0) state.current.close = undefined
       },
-      runningDown: () => opensAtOnce(state.current, Date.now(), PEEK_HOVER_MS),
+      leaving: () => {
+        const close = state.current.close
+        if (!close) return false
+        close()
+        return true
+      },
     }),
     [],
   )
@@ -75,6 +96,9 @@ type OpenedBy = "hover" | "hold" | "focus"
  * tablet's rail has to answer a held finger with the same card, so the one surface takes all three
  * and the hover's dwell and grace are timed here. The popover is mounted on the item's first sign of
  * intent, so a rail of many rows holds one or two rather than one each.
+ *
+ * Only one card of the group is ever drawn: the pointer arriving on another row closes the open one
+ * and waits out its leave animation before showing its own.
  */
 export function RailPeek({ peek, children }: { peek: () => ReactNode; children: ReactNode }) {
   const group = useContext(RailPeekContext)
@@ -114,19 +138,21 @@ export function RailPeek({ peek, children }: { peek: () => ReactNode; children: 
     [group],
   )
 
-  const show = (by: OpenedBy) => {
-    clear()
-    if (shown.current === null) group.opened()
-    shown.current = by
-    setArmed(true)
-    setOpenedBy(by)
-  }
   const hide = () => {
     clear()
     if (shown.current === null) return
     shown.current = null
     group.closed()
     setOpenedBy(null)
+  }
+  const show = (by: OpenedBy) => {
+    clear()
+    // The group holds the one card it is showing, so the row the pointer leaves for this one can
+    // close it rather than wait out its own crossing grace.
+    if (shown.current === null) group.opened(hide)
+    shown.current = by
+    setArmed(true)
+    setOpenedBy(by)
   }
 
   const feed = (event: HoldEvent) => {
@@ -147,8 +173,11 @@ export function RailPeek({ peek, children }: { peek: () => ReactNode; children: 
         onPointerEnter={(event) => {
           if (event.pointerType !== "mouse") return
           setArmed(true)
-          if (group.runningDown()) show("hover")
-          else later(() => show("hover"), PEEK_HOVER_MS)
+          // A card another row opened has to go first: it leaves now, and this row's arrives once
+          // it has, so two cards are never drawn at once. Only a rail the pointer arrives on from
+          // outside waits the dwell.
+          const leaving = group.leaving()
+          later(() => show("hover"), leaving ? PEEK_MOTION_MS : PEEK_HOVER_MS)
         }}
         onPointerLeave={(event) => {
           if (event.pointerType === "mouse") later(hide, PEEK_CROSSING_MS)
@@ -204,7 +233,10 @@ export function RailPeek({ peek, children }: { peek: () => ReactNode; children: 
               if (event.pointerType === "mouse") later(hide, PEEK_CROSSING_MS)
             }}
             onClick={hide}
-            className="w-64 p-1"
+            // Its row's width, not one width for every row: a bot's name and state line make a wider
+            // card than a feature's one word, and the popover's own `max-w-(--available-width)` is the
+            // only ceiling. The row's own `truncate` cuts a name longer than the room it has.
+            className={cn("w-max p-1", PEEK_MOTION)}
           >
             {peek()}
           </PopoverContent>
