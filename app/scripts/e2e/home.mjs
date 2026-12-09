@@ -1,10 +1,12 @@
 // Home (ADR 0234): the tree of rooms, agents and their work at `/`. A seeded bot stands as one agent
 // under the Agents heading, collapsed on a first visit; its arrow unfolds its projects alphabetically
 // and then its chats by recent activity, an unread chat wearing the dot where its age would stand; a
-// project's row is the way to the project, and its arrow unfolds the open sessions under it. Then a
-// search opens the branch it matched in. Everything here is order, placement and a press — the
-// geometry a DOM without layout cannot measure — so the phone, the tablet and the laptop are walked,
-// light and dark.
+// project's row is the way to the project, and its arrow unfolds the open sessions under it. Every
+// row's mark leads it at one measure — the dot for news, the pin where the reader pinned it, the
+// pull request's arrow where one is green, and the dotted circle where nothing is doing anything.
+// Then a search opens the branch it matched in. Everything here is order, placement and a press —
+// the geometry a DOM without layout cannot measure — so the phone, the tablet and the laptop are
+// walked, light and dark.
 import { app, assert, flow, pass } from "./lib.mjs"
 
 const agents = '[data-slot="home-agents"] > li'
@@ -23,12 +25,31 @@ async function drive({ page, seed, until, shot }) {
   await seed([
     { id: "home-new", title: "Newer chat", createdAt: now - 9_000, updatedAt: now },
     { id: "home-old", title: "Older chat", createdAt: now - 10_000, updatedAt: now - 5_000 },
+    { id: "home-pin", title: "Pinned chat", pinned: true, createdAt: now - 15_000, updatedAt: now - 12_000 },
     {
       id: "home-session",
       title: "Fix the walls",
       projectId: "p_1a2b3c4d",
       createdAt: now - 20_000,
       updatedAt: now - 1_000,
+    },
+    {
+      id: "home-ready",
+      title: "Green pull request",
+      projectId: "p_1a2b3c4d",
+      createdAt: now - 30_000,
+      updatedAt: now - 25_000,
+      prs: [
+        {
+          repo: "mock-user/gots",
+          number: 12,
+          title: "Raise the walls",
+          state: "open",
+          checks: "success",
+          url: null,
+          at: now - 20_000,
+        },
+      ],
     },
   ])
   // Read before its newest word, so the chat is news and its row wears the dot.
@@ -77,6 +98,22 @@ async function drive({ page, seed, until, shot }) {
     1,
     "the unread chat leads with the dot",
   )
+  // Every mark is the loader's own measure: the dotted circle where the row is at rest, the pin
+  // where the reader pinned it, and the pull request's arrow where one is green.
+  const markOf = (index, slot) =>
+    page.locator(threads).nth(index).locator(`[data-slot="home-lead"] [data-slot="${slot}"]`)
+  const sizeOf = async (mark) => {
+    const box = await mark.boundingBox()
+    return box ? [Math.round(box.width), Math.round(box.height)] : null
+  }
+  const idle = markOf(1, "home-idle")
+  const pin = markOf(2, "home-pinned")
+  assert.equal(await idle.count(), 1, "a chat at rest leads with the dotted circle")
+  assert.equal(await pin.count(), 1, "a pinned chat leads with the pin, in its place")
+  assert.equal(await markOf(2, "home-idle").count(), 0, "and the dotted circle gives way to it")
+  assert.deepEqual(await sizeOf(idle), [16, 16], "the dotted circle is the loader's 16px")
+  assert.deepEqual(await sizeOf(pin), [16, 16], "and the pin is drawn at the same measure")
+
   assert.equal(
     await page.locator(`${threads}`).nth(0).locator('[data-slot="row-when"]').count(),
     1,
@@ -103,12 +140,29 @@ async function drive({ page, seed, until, shot }) {
 
   // The folder's arrow unfolds the open sessions it holds; its own row is the way to the project.
   await page.locator('button[aria-label="Expand Gots"]').click()
-  await until(async () => (await page.locator(sessions).count()) === 1, 10_000, "the session")
+  await until(async () => (await page.locator(sessions).count()) === 2, 10_000, "the sessions")
   assert.ok((await page.locator(sessions).first().textContent())?.includes("Fix the walls"), "the session")
   assert.equal(
     await page.locator(`${sessions} a`).first().getAttribute("href"),
     "/c/home-session",
     "and a press opens it at its chat's address",
+  )
+  // A session a green pull request left leads with its arrow, in place of the dotted circle, and at
+  // the same measure as every other mark.
+  const arrow = page
+    .locator(sessions)
+    .filter({ hasText: "Green pull request" })
+    .locator('[data-slot="home-lead"] [data-slot="home-ready"]')
+  assert.equal(await arrow.count(), 1, "a ready session leads with its pull request's arrow")
+  assert.deepEqual(await sizeOf(arrow), [16, 16], "at the loader's own measure")
+  assert.equal(
+    await page
+      .locator(sessions)
+      .filter({ hasText: "Green pull request" })
+      .locator('[data-slot="home-lead"] [data-slot="home-idle"]')
+      .count(),
+    0,
+    "in place of the dotted circle",
   )
   assert.equal(
     ((await page
@@ -159,5 +213,5 @@ for (const { width, dark } of [
 }
 
 pass(
-  "Home draws Agents and Rooms headings only where they hold something, unfolds an agent into its projects alphabetically and its chats by activity, leads an unread chat with the dot and keeps its short age at the end, says each agent's project and thread counts with the unread count before its fold, opens a project and its open sessions, and reveals a search's match",
+  "Home draws Agents and Rooms headings only where they hold something, unfolds an agent into its projects alphabetically and its chats by activity, leads an unread chat with the dot, a pinned one with its pin and a ready session with its pull request's arrow at the loader's 16px, keeps each row's short age at the end, says each agent's project and thread counts with the unread count before its fold, opens a project and its open sessions, and reveals a search's match",
 )
