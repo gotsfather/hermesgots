@@ -363,6 +363,14 @@ export interface QueuedFile {
   path?: string
 }
 
+/** The statuses of a run the plugin started that is still going (`plugin/outbox.py` `ACTIVE`). */
+const STILL_GOING = ["queued", "running", "waiting_for_approval", "stopping"]
+
+/** A queued message the plugin has started as a run that is still going: the run is the message's. */
+export interface Started extends Queued {
+  run: string
+}
+
 /** A message the plugin holds for the session, to start once the run before it is over. */
 export interface Queued {
   id: string
@@ -409,7 +417,7 @@ export async function readQueue(
   connection: Connection,
   session: string,
   signal?: AbortSignal,
-): Promise<{ items: Queued[]; paused: boolean } | undefined> {
+): Promise<{ items: Queued[]; paused: boolean; started: Started[] } | undefined> {
   try {
     const response = await ask(
       `${plugin(connection)}/sessions/${encodeURIComponent(session)}/queue`,
@@ -426,12 +434,18 @@ export async function readQueue(
         attachments?: { name?: unknown; type?: unknown; size?: unknown; path?: unknown }[]
         error?: unknown
       }[]
+      sent?: (Parameters<typeof queuedItem>[0] & { run_id?: unknown; run_status?: unknown })[]
       paused?: unknown
     }
     if (!Array.isArray(body.items)) return undefined
     return {
       paused: Boolean(body.paused),
       items: body.items.map((item) => queuedItem(item)),
+      started: (Array.isArray(body.sent) ? body.sent : []).flatMap((item) =>
+        typeof item.run_id === "string" && STILL_GOING.includes(String(item.run_status))
+          ? [{ ...queuedItem(item), run: item.run_id }]
+          : [],
+      ),
     }
   } catch {
     return undefined

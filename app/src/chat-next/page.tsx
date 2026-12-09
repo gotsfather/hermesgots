@@ -121,6 +121,7 @@ import {
   type ThreadEvent,
   type Waiting,
 } from "./state"
+import { startSend, sendOf } from "./sends"
 import { readRows, storeFor } from "./store"
 import type { PreparedTurn, SteerAnswer } from "./turn"
 
@@ -752,11 +753,20 @@ export interface ComposerControls {
 }
 
 /** A message the new chat's surface hands the thread that opens: its words and the files it carried. */
+/** How long a queued message's echo waits for the plugin's item to be drawn in its place. */
+const ECHO_HOLD_MS = 5000
+
 export interface Handover {
   /** Its own id, so a thread that mounts twice takes it once. */
   id: string
   text: string
   attachments: Attachment[]
+  /**
+   * The host was running a turn of this chat when the message was handed over (a share sent into a
+   * busy chat): it waits in the queue, drawn at once, as a message sent mid-reply from the composer
+   * does — a turn posted instead waits in Hermes's own line and shows nowhere until it starts.
+   */
+  queue?: boolean
 }
 
 interface ThreadOptions {
@@ -925,10 +935,26 @@ export function ChatNextThread({
   const { turns, origin } = useMemo(() => {
     const next = shared(
       drawn.current.turns,
-      turnsOf(folded, held?.live, doing.waiting, held?.answers, held?.failures),
+      turnsOf(
+        folded,
+        held?.live,
+        doing.waiting,
+        held?.answers,
+        held?.failures,
+        held?.steering,
+        held?.started,
+      ),
     )
     return (drawn.current = { turns: next, origin: originOf(drawn.current, next) })
-  }, [folded, held?.live, doing.waiting, held?.answers, held?.failures])
+  }, [
+    folded,
+    held?.live,
+    doing.waiting,
+    held?.answers,
+    held?.failures,
+    held?.steering,
+    held?.started,
+  ])
   const offersEarlier = compacted || seamIn(turns)
   const [draft, setDraft] = useState("")
   const [earlier, setEarlier] = useState<"idle" | "reading" | "failed" | "spent">("idle")
@@ -1269,7 +1295,23 @@ export function ChatNextThread({
    * end of the thread where they will wait. They live here rather than in the thread's state because
    * they are this press's alone: a reload makes no post, so there is nothing to draw again (ADR 0173).
    */
-  const [echoed, setEchoed] = useState<Queued[]>([])
+  const [echoed, setEchoed] = useState<(Queued & { item?: string })[]>([])
+  // An echo the plugin answered stands until the item it answered with is in the queue the thread
+  // draws: the thread's state reaches the device a beat after the answer, and the row must not blink
+  // out in between. One whose item never shows (started at once, or taken by another device) goes
+  // after `ECHO_HOLD_MS`.
+  const heldItems = held?.queue?.items
+  useEffect(() => {
+    if (!echoed.some((row) => row.item)) return
+    const landed = new Set(heldItems?.map((item) => item.id))
+    if (echoed.some((row) => row.item && landed.has(row.item)))
+      setEchoed((rows) => rows.filter((row) => !row.item || !landed.has(row.item)))
+    const timer = setTimeout(
+      () => setEchoed((rows) => rows.filter((row) => !row.item)),
+      ECHO_HOLD_MS,
+    )
+    return () => clearTimeout(timer)
+  }, [echoed, heldItems])
 
   const busy =
     live || following || working || owed || starting || inQueue > 0 || handedOff || hostBusy
@@ -1317,6 +1359,16 @@ export function ChatNextThread({
   const joinLive = useCallback(async () => {
     if (!server || !key || !session) return
     const { signal } = alive.current
+    // A send this device made from a page the reader left is still on its way: its answer, not a host
+    // that has yet to hear of the turn, says whether it went. A send that failed has said so itself.
+    const sending = sendOf(session)
+    if (sending) {
+      const run = await sending
+      if (signal.aborted) return
+      store.takeResumed()
+      if (run) void joining.current?.(run)
+      return
+    }
     // The host answered, whatever it said: a run to join, or that it has none.
     const answer = await readLiveRunOf({ baseUrl: server, apiKey: key }, session)
     if (answer !== undefined) landed()
@@ -1403,16 +1455,28 @@ export function ChatNextThread({
         streaming.current = false
         if (followingRun.current === run) followingRun.current = undefined
         setLive(false)
-        dispatch({ type: "ended" })
+        if (!letGo) dispatch({ type: "ended" })
       }
-      // Whatever the stream said, the host's transcript is what the turn was.
-      await catchUp(true)
-      // The run may well be going still: the host is asked afresh, and this run may be joined again.
+      // A stream let go of says nothing about the run, which may well be going still: the host is asked
+      // afresh, and a run still going is joined again on the turn as it stands — its transcript holds
+      // nothing yet of a round whose call is still running, so a read here would take the words of it
+      // off the screen and the replay would type them out again (ADR 0233).
       if (letGo) {
         if (alive.current.signal.aborted) return
         if (lastRun.current === run) lastRun.current = undefined
+        const going = await readLiveRunOf({ baseUrl: server, apiKey: key }, session, {
+          join: false,
+        }).catch(() => undefined)
+        if (alive.current.signal.aborted) return
+        if (going) return void joining.current?.(going)
+        // Only the host's plain "nothing runs" ends the turn; a read that couldn't say leaves it be.
+        if (going === undefined) return void joinLive()
+        dispatch({ type: "ended" })
+        await catchUp(true)
         return void joinLive()
       }
+      // Whatever the stream said, the host's transcript is what the turn was.
+      await catchUp(true)
       // A turn that finished settles the chat as it lands; one stopped or failed short never does.
       if (!threadTurns(store.get()).at(-1)?.done) settled.current?.("turn", asked())
       // A run that took over while this one was followed (a wake turn as the last one ends) is the
@@ -1647,6 +1711,23 @@ export function ChatNextThread({
   // The run this chat is on, as Stop and the composer's acknowledgement both name it: the one this
   // page follows, else the one the host lists — the press reaches it either way (ADR 0085).
   const currentRun = followingRun.current ?? hostRunId
+  // A steer stands in the thread until its row lands or its run ends (`ThreadState.steering`); a run
+  // that ended out of this page's sight is the host's to say, and only its plain "nothing runs" — never
+  // a poll that has yet to answer — lets the steers go.
+  const steersHeld = Boolean(held?.steering?.length)
+  useEffect(() => {
+    if (!steersHeld || hostRunId || doing.running || !server || !key || !session) return
+    let here = true
+    void readLiveRunOf({ baseUrl: server, apiKey: key }, session, { join: false })
+      .then((run) => {
+        if (here && run === null && !followingRun.current && !streaming.current)
+          dispatch({ type: "steers-lapsed" })
+      })
+      .catch(quietly("Reading a session's run"))
+    return () => {
+      here = false
+    }
+  }, [steersHeld, hostRunId, doing.running, server, key, session, dispatch])
   useEffect(() => {
     if (!ready || !hostRunId || !server || !key || !session) return
     join(hostRunId)
@@ -1741,6 +1822,11 @@ export function ChatNextThread({
     // message sent again from its row keeps the row until the host takes it, so a retry that fails
     // again leaves it exactly where it was (ADR 0071).
     if (!resend) dispatch(drawn)
+    // The send outlives the page: a reader who leaves while it is on its way still sends it, and what
+    // the host answers lands in the chat's store, the one a page that opens it again reads (ADR 0233).
+    const here = alive.current.signal
+    const thread = (event: ThreadEvent) => void storeFor(database, session).apply(event)
+    const settle = startSend(session)
     let prepared: PreparedTurn | undefined
     let saved: SentFile[] = []
     let run: string
@@ -1749,25 +1835,22 @@ export function ChatNextThread({
       prepared = prepareTurn ? await prepareTurn(words, attachments, at) : undefined
       model = prepared?.model
       saved = prepared?.sent.map(sentFileOf) ?? []
-      if (!resend && saved.length) dispatch({ type: "saved", send: id, files: saved })
+      if (!resend && saved.length) thread({ type: "saved", send: id, files: saved })
       // Where the turn above this one is one nothing on this device names, the host's record for it is
       // asked for as the turn opens, so a switch shows while it runs (ADR 0010).
       void askForModel(opening).catch(quietly("Reading a chat's context"))
-      const posting = {
-        signal: alive.current.signal,
-        timeoutMs: sendTimeoutMs(away, READ_TIMEOUT_MS),
-      }
+      const posting = { timeoutMs: sendTimeoutMs(away, READ_TIMEOUT_MS) }
       run = prepared
         ? await postRun({ server, key }, prepared.body, id, posting)
         : await startRun({ server, key }, session, words, id, posting)
     } catch (error) {
       streaming.current = false
       prepared?.settled(false)
-      if (alive.current.signal.aborted) return
+      settle()
       // A run held on a prompt takes no new turn, and the form is what answers it: asking also puts
       // the form up, for a page that had not read the wait when the send went out.
-      if (error instanceof HostRefused && (await askWait())) {
-        dispatch({
+      if (error instanceof HostRefused && !here.aborted && (await askWait())) {
+        thread({
           type: "unsent",
           row: { id, text: words, at, attachments },
           error: WAITING_ON_ANSWER,
@@ -1786,17 +1869,18 @@ export function ChatNextThread({
           : error instanceof Error
             ? error.message
             : String(error)
-      dispatch({
+      thread({
         type: "unsent",
         row: { id, text: words, at, attachments: prepared?.sent ?? attachments },
         error: said,
       })
       return
     }
+    settle(run)
     // The host has taken it: only now does the row leave, and the turn the thread follows draws the
     // message in its place.
     if (resend)
-      dispatch({
+      thread({
         ...drawn,
         ...(saved.length ? { files: saved } : {}),
         replaces: resend.id,
@@ -1804,8 +1888,9 @@ export function ChatNextThread({
     prepared?.settled(true)
     // The model this device sent the turn with, once its turn is the one the thread draws: a send that
     // was made again keeps its row until the host takes it, so its turn is only drawn here (ADR 0010).
-    if (model) dispatch({ type: "model", send: id, model })
-    void follow(run)
+    if (model) thread({ type: "model", send: id, model })
+    // A page the reader left follows nothing: the one that opens the chat again joins the run.
+    if (!here.aborted) void follow(run)
   }
 
   /**
@@ -1842,7 +1927,11 @@ export function ChatNextThread({
   useEffect(() => {
     if (!handed || takenBy.current === handed.id) return
     takenBy.current = handed.id
-    void sendTurn(handed.text, handed.attachments)
+    const { text, attachments } = handed
+    // A queue that refuses it still leaves a send, which Hermes holds behind the running turn.
+    if (handed.queue && queueTurn)
+      void queueMessage(text, attachments).catch(() => sendTurn(text, attachments))
+    else void sendTurn(text, attachments)
     navigate(".", { replace: true, state: { quiet: true } })
   })
 
@@ -1885,12 +1974,19 @@ export function ChatNextThread({
       // The session the item is filed under is the one this thread is drawn from: the canvas chat's
       // own, or the build's where one is running, which is where the queue has to hold it.
       const item = await queueTurn(text, attachments, session ?? undefined)
-      if (item) dispatch({ type: "queue-item", item })
+      if (item) {
+        // A read of the queue already on its way was asked before the plugin held the item, and
+        // would take the row back out as it lands.
+        reads.current++
+        dispatch({ type: "queue-item", item })
+        // The row is the plugin's own from here: the echo stands until that item is drawn.
+        setEchoed((rows) => rows.map((row) => (row.id === send ? { ...row, item: item.id } : row)))
+      } else setEchoed((rows) => rows.filter((row) => row.id !== send))
       void catchUp()
-    } finally {
-      // Whatever the answer was, the row is the plugin's own from here or it is gone: a refusal hands
-      // the words back to the field, where the composer draws its own notice.
+    } catch (error) {
+      // A refusal hands the words back to the field, where the composer draws its own notice.
       setEchoed((rows) => rows.filter((row) => row.id !== send))
+      throw error
     }
   }
 
@@ -2217,7 +2313,12 @@ export function ChatNextThread({
         queue={
           held?.queue?.items.length || echoed.length
             ? {
-                items: [...(held?.queue?.items ?? []), ...echoed],
+                items: [
+                  ...(held?.queue?.items ?? []),
+                  ...echoed.filter(
+                    (row) => !row.item || !held?.queue?.items.some((one) => one.id === row.item),
+                  ),
+                ],
                 paused: held?.queue?.paused ?? false,
                 act: onQueued,
               }
