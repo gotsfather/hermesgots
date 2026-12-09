@@ -80,7 +80,7 @@ async function botsOn(database: Dexie, key: string): Promise<Set<string> | undef
 
 /**
  * These chats hold news as of their moments: their clocks move, unless a thread is on screen (the
- * open screen marks it read as the clock moves) or the chat is closed — a resolved or discarded
+ * open screen marks it read as the clock moves) or the chat is closed — a resolved or archived
  * session has nothing more to say, and its row is not one a dot should lift. One transaction for the
  * batch, so an answer carrying a restart's worth of ends is one write rather than one each.
  *

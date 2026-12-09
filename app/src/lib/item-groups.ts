@@ -90,7 +90,7 @@ export type SessionSectionKey = keyof typeof SECTION_LABELS
 
 /**
  * Code's list: the five sections an open session can be drawn under. A resolved session is the
- * Resolved pill's and a discarded one is its project's, so neither draws a section here — the pill
+ * Resolved pill's and an archived one is its project's, so neither draws a section here — the pill
  * that names it is the whole list, unheaded (ADR 0202).
  */
 export const CODE_SECTIONS: readonly SessionSectionKey[] = [
@@ -101,7 +101,7 @@ export const CODE_SECTIONS: readonly SessionSectionKey[] = [
   "idle",
 ]
 
-/** A project's Sessions tab: Code's five, then Closed holding resolved, archived and discarded. */
+/** A project's Sessions tab: Code's five, then Closed holding resolved and archived. */
 export const PROJECT_SECTIONS: readonly SessionSectionKey[] = [...CODE_SECTIONS, "closed"]
 
 /**
@@ -111,7 +111,7 @@ export const PROJECT_SECTIONS: readonly SessionSectionKey[] = [...CODE_SECTIONS,
  */
 export function sessionSectionOf(state: SessionState): Exclude<SessionSectionKey, "pinned"> {
   if (state === "working") return "running"
-  if (state === "resolved" || state === "discarded") return "closed"
+  if (state === "resolved" || state === "archived") return "closed"
   return state
 }
 

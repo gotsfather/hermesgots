@@ -27,6 +27,7 @@ import { PAGE_BODY } from "@/lib/layout"
 import { useXLarge } from "@/lib/media"
 import { itemToOpen, useCodePane, type FeaturePane } from "@/lib/pane"
 import { quietly } from "@/lib/report"
+import { closedSession } from "@/lib/session-work"
 import { loadOlderChats, useSyncState } from "@/lib/sync"
 import { tell } from "@/lib/tell"
 import { useChatFilter } from "@/lib/use-chat-filter"
@@ -57,8 +58,7 @@ function OpenLastSession() {
     [...listed.sessions]
       .sort(
         (a, b) =>
-          Number(Boolean(a.resolvedAt || a.discardedAt)) -
-            Number(Boolean(b.resolvedAt || b.discardedAt)) || b.updatedAt - a.updatedAt,
+          Number(closedSession(a)) - Number(closedSession(b)) || b.updatedAt - a.updatedAt,
       )
       .map((c) => c.id),
   )

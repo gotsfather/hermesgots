@@ -30,7 +30,7 @@ test("a session's state names its section: a run runs, a wait waits, and put-awa
   assert.equal(sessionSectionOf("ready"), "ready")
   assert.equal(sessionSectionOf("idle"), "idle")
   assert.equal(sessionSectionOf("resolved"), "closed")
-  assert.equal(sessionSectionOf("discarded"), "closed")
+  assert.equal(sessionSectionOf("archived"), "closed")
 })
 
 test("the sections run Pinned, Waiting for input, Ready, Running, Idle, and the project tab's Closed last", () => {
@@ -41,7 +41,7 @@ test("the sections run Pinned, Waiting for input, Ready, Running, Idle, and the 
     row("ready", "ready"),
     row("held", "idle", true),
     row("done", "resolved"),
-    row("gone", "discarded"),
+    row("gone", "archived"),
   ]
   assert.deepEqual(shape(fold(rows)), [
     ["pinned", "Pinned", ["held"]],

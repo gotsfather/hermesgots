@@ -70,7 +70,7 @@ export interface ShareRoom {
  */
 export type ShareCandidate = Pick<
   Conversation,
-  "id" | "title" | "updatedAt" | "projectId" | "canvasId" | "room" | "discardedAt"
+  "id" | "title" | "updatedAt" | "projectId" | "canvasId" | "room" | "archived" | "discardedAt"
 >
 
 /**
@@ -79,7 +79,7 @@ export type ShareCandidate = Pick<
  * from there (ADR 0115), and a session the reader has thrown away is not a place a note is sent from.
  */
 function kindOf(row: ShareCandidate): "chat" | "session" | undefined {
-  if (row.canvasId || row.room || row.discardedAt) return undefined
+  if (row.canvasId || row.room || row.archived || row.discardedAt) return undefined
   return row.projectId ? "session" : "chat"
 }
 

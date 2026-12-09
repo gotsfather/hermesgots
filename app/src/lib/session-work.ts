@@ -19,7 +19,7 @@
  * session look stalled exactly when the bot was about to resume.
  *
  * One facts object and one ladder: a thread's pill is this answer with no session of its own to be
- * resolved or discarded, so the two can't drift.
+ * resolved or archived, so the two can't drift.
  *
  * Pure: no clock, and the one value it imports (`pull-state.ts`) is a rule's own — so
  * `scripts/test-session-work.mjs` drives it as a rule.
@@ -34,7 +34,13 @@ import type { Conversation } from "@/lib/db"
  * session has finished and left an open pull request with nothing wrong — so the ladder below never
  * answers it and `sessionGroup` does, where a pull request is put beside the session's facts.
  */
-export type SessionState = "working" | "waiting" | "ready" | "idle" | "resolved" | "discarded"
+export type SessionState =
+  | "working"
+  | "waiting"
+  | "ready"
+  | "idle"
+  | "resolved"
+  | "archived"
 
 /** A thread's pill: a session's states, plus a reply that failed. */
 export type ThreadState = "working" | "waiting" | "failed" | "idle"
@@ -51,6 +57,9 @@ export interface LocalTurn {
 /** The facts a session's state is read from, beyond the host's and this device's. */
 export interface SessionFacts {
   resolvedAt?: number
+  /** Archived by the reader: the one mark a chat and a session are put away with (ADR 0235). */
+  archived?: boolean
+  /** A row the app discarded before the archive had that name; read as archived, never written. */
   discardedAt?: number
   planPending?: boolean
   /** The session's own run, as the plugin reports it. */
@@ -83,7 +92,7 @@ const working = (...counts: (number | undefined)[]) => counts.some((count) => (c
 
 /**
  * Where a session stands. The session's own run is the first rung: while it runs the session is
- * working, and nothing settled or waiting behind it is read. Then a discarded or resolved one says
+ * working, and nothing settled or waiting behind it is read. Then an archived or resolved one says
  * so, then what wants the user, then the subagents its turn left running and the wake turn its
  * finished subagents are still owed (a reply streaming here has already been read at the top),
  * then nothing at all.
@@ -95,7 +104,7 @@ const working = (...counts: (number | undefined)[]) => counts.some((count) => (c
  */
 export function sessionState(facts: SessionFacts): Exclude<SessionState, "ready"> {
   if (runInFlight(facts.live, facts.local)) return "working"
-  if (facts.discardedAt) return "discarded"
+  if (archivedSession(facts)) return "archived"
   if (facts.resolvedAt) return "resolved"
   if (facts.local?.waiting || facts.live === "waiting_for_approval" || facts.planPending)
     return "waiting"
@@ -104,13 +113,26 @@ export function sessionState(facts: SessionFacts): Exclude<SessionState, "ready"
 }
 
 /**
- * A session the Code list draws under Closed — resolved or discarded. Nothing more happens in it, so
+ * Whether the reader put the session away with an archive: the flag, or the `discardedAt` a device
+ * wrote before a session's archive was the same archive a chat has (ADR 0235). One rule, so a row
+ * written by an older build reads exactly as one written now.
+ */
+export function archivedSession(
+  facts: Pick<SessionFacts, "archived" | "discardedAt">,
+): boolean {
+  return Boolean(facts.archived || facts.discardedAt)
+}
+
+/**
+ * A session the Code list draws under Closed — resolved or archived. Nothing more happens in it, so
  * the list stops asking after its branch: only the session's own screen reads it again, when the
- * user opens it. Read from the two stamps rather than from `sessionState`, because a session closed
+ * user opens it. Read from the marks rather than from `sessionState`, because a session closed
  * while its run is somehow still in flight is closed all the same.
  */
-export function closedSession(facts: Pick<SessionFacts, "resolvedAt" | "discardedAt">) {
-  return Boolean(facts.resolvedAt || facts.discardedAt)
+export function closedSession(
+  facts: Pick<SessionFacts, "resolvedAt" | "archived" | "discardedAt">,
+) {
+  return Boolean(facts.resolvedAt || archivedSession(facts))
 }
 
 /**
@@ -191,10 +213,16 @@ export function newWaits(before: LiveRuns, next: LiveRuns): string[] {
 }
 
 /** The slice of a session `sessionGroup` reads: its closure and wait marks, and its pull requests. */
-type SessionPrs = Pick<Conversation, "resolvedAt" | "discardedAt" | "planPending" | "prs">
+type SessionPrs = Pick<
+  Conversation,
+  "resolvedAt" | "archived" | "discardedAt" | "planPending" | "prs"
+>
 
 /** A session's own moments and its pull requests: what last activity and the unread dot read. */
-export type SessionActivity = Pick<Conversation, "updatedAt" | "resolvedAt" | "discardedAt" | "prs">
+export type SessionActivity = Pick<
+  Conversation,
+  "updatedAt" | "resolvedAt" | "archived" | "discardedAt" | "prs"
+>
 
 /** Where a Code row's session stands: the group's state, and whether its glyph is a PR's arrow. */
 export interface SessionClaim {
@@ -225,7 +253,7 @@ export function sessionGroup(
 ): SessionClaim {
   const state = sessionState({ ...conversation, live, local, subagents, waking })
   if (state === "working") return { state, prTick: false }
-  if (state === "resolved" || state === "discarded") return { state, prTick: false }
+  if (state === "resolved" || state === "archived") return { state, prTick: false }
   // An answer to ask outranks every pull request: the alert glyph is the question, not the arrow.
   if (state === "waiting") return { state, prTick: false }
   const livePrs = (conversation.prs ?? []).filter(prIsLive)
@@ -242,7 +270,7 @@ export function sessionGroup(
 export type RowTone = "warning" | "success" | "muted" | "merged" | "destructive"
 
 /**
- * The colour behind a Code row's glyph, top rule winning (ADR 0046): Discarded grey, Resolved
+ * The colour behind a Code row's glyph, top rule winning (ADR 0046): Archived grey, Resolved
  * green, then any wait on the reader — a question or an approval (the claim waiting without the
  * pull request's arrow), or an open pull request whose checks failed — then an open pull request
  * with nothing wrong green, which is the state Ready and a run beside one both wear, then
@@ -250,7 +278,7 @@ export type RowTone = "warning" | "success" | "muted" | "merged" | "destructive"
  * checks wait on nothing.
  */
 export function rowTone(conversation: Pick<Conversation, "prs">, claim: SessionClaim): RowTone {
-  if (claim.state === "discarded") return "muted"
+  if (claim.state === "archived") return "muted"
   if (claim.state === "resolved") return "success"
   if (claim.state === "waiting" && !claim.prTick) return "warning"
   const live = (conversation.prs ?? []).filter(prIsLive)
@@ -260,10 +288,14 @@ export function rowTone(conversation: Pick<Conversation, "prs">, claim: SessionC
 }
 
 /**
- * A session's last activity: the newest of its turn's clock, its resolve or discard and — while it
- * is open — its pull requests' updates, derived from moments that already exist (ADR 0046), never
- * stored, so no field joins sync to carry it. The Code row's trailing time is this, and the unread
- * dot measures against it.
+ * A session's last activity: the newest of its turn's clock, its resolve and — while it is open —
+ * its pull requests' updates, derived from moments that already exist (ADR 0046), never stored, so
+ * no field joins sync to carry it. The Code row's trailing time is this, and the unread dot
+ * measures against it.
+ *
+ * An archive carries no clock — it is a flag, as a chat's is (ADR 0235) — so a put-away session is
+ * read to its last turn or resolve, and a legacy `discardedAt` still counts as the moment it was
+ * written.
  *
  * A closed session's pull requests do not count. A merge found after its session closed is read
  * after the fact, on the project's own route (ADR 0198), so its stamp is a read's moment rather than
@@ -308,7 +340,7 @@ export function readPointOf(
 
 /**
  * A thread's state as its card draws it: the session's own ladder, with no session of its own to be
- * resolved or discarded, and a reply that failed saying so only once nothing of the thread's is at
+ * resolved or archived, and a reply that failed saying so only once nothing of the thread's is at
  * work. A subagent still writing is the thread still working, and its failure is the turn that is
  * already over.
  */

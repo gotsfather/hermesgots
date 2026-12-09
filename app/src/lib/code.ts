@@ -450,7 +450,7 @@ export function useCloseReports() {
  * started (`draftAt`, or a turn past their creation — the list's own rule), less the closed ones,
  * which draw no dot of their own either. `newsOf` is the one rule over those items, the session's
  * last activity as its row reads it — the newest of its turn's end, a pull request's move and its
- * resolve or discard — against the item's read point, the later of this device's mark and the
+ * resolve or archive — against the item's read point, the later of this device's mark and the
  * account's status. No tail is read and no poller runs: a badge is a comparison over the
  * records this device already holds, which is what makes it cheap enough to stand on every screen.
  */
