@@ -16,6 +16,8 @@ import {
   FrameIcon,
   ImportIcon,
   LayoutGridIcon,
+  PanelRightCloseIcon,
+  PanelRightOpenIcon,
   PinIcon,
 } from "lucide-react"
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router"
@@ -64,6 +66,7 @@ import { bridgeHandler, foreignOpen, pointWatch } from "@/lib/canvas-bridge"
 import { openCanvas, useCanvasOpened } from "@/lib/canvas-open"
 import { STANDALONE } from "@/lib/canvas-shortcut"
 import { canvasCss, canvasCssKey } from "@/lib/canvas-css"
+import { useCanvasChatHidden } from "@/lib/canvas-chat"
 import {
   canvasDocument,
   canvasLibraryPlan,
@@ -124,7 +127,7 @@ import {
   CanvasBuildsLane,
   CanvasBuildsView,
 } from "@/components/canvas-builds"
-import { PAGE_BODY, COLUMN } from "@/lib/layout"
+import { PAGE_BODY, COLUMN, HEADER_BUTTON } from "@/lib/layout"
 import { cn } from "@/lib/utils"
 import type { CanvasPoint } from "@/lib/point-marker"
 import { openExternal } from "@/lib/native"
@@ -1081,6 +1084,10 @@ export function CanvasView() {
   // A page from outside this bot is drawn under the tighter policy and opens links from a tap alone.
   const foreign = canvas?.foreign === true
   const wide = useSplitWide()
+  // The chat beside the page is the third pane, and the reader may fold it away from the head. The
+  // choice is this device's (`lib/canvas-chat.ts`), and the control stays either way, since it is the
+  // only door back to a lane that is gone.
+  const [chatHidden, toggleChat] = useCanvasChatHidden()
   // The first version is what makes there be a page at all, so it is also what there is to point at.
   const versioned = hasVersion(canvas)
   // How many times the frame has been drawn for this version (a document that left is drawn again),
@@ -1354,10 +1361,27 @@ export function CanvasView() {
           : { leaveLabel: "Back to Canvas", onLeave: () => up("/canvas") })}
         actions={
           // The canvas's marks (G7, G9): the page's head carries them too, since at a display's
-          // width this head is the one over both of the canvas's screens (ADR 0130, amended).
-          canvas && !missing ? (
-            <CanvasMenu canvas={canvas} onUpdate={update} onRemove={remove} />
-          ) : undefined
+          // width this head is the one over both of the canvas's screens (ADR 0130, amended). The
+          // fold of the chat lane stands before them, where a display's width is what gives it
+          // anything to fold — the icon pair the sidebar's own collapse wears, turned inward.
+          <>
+            {wide ? (
+              <Button
+                variant="outline"
+                size="icon-lg"
+                className={HEADER_BUTTON}
+                aria-label={chatHidden ? "Show chat" : "Hide chat"}
+                aria-expanded={!chatHidden}
+                data-canvas-chat-toggle
+                onClick={toggleChat}
+              >
+                {chatHidden ? <PanelRightOpenIcon /> : <PanelRightCloseIcon />}
+              </Button>
+            ) : null}
+            {canvas && !missing ? (
+              <CanvasMenu canvas={canvas} onUpdate={update} onRemove={remove} />
+            ) : null}
+          </>
         }
       />
 
@@ -1382,7 +1406,7 @@ export function CanvasView() {
         gallery={{ updates: updatable, plugin: hostPlugin }}
       />
 
-        {wide && (
+        {wide && !chatHidden && (
           <aside data-canvas-chat className={CHAT_SIDE}>
             <CanvasChat canvas={canvas} bot={profile} points={points} className={CHAT_LANE} />
           </aside>

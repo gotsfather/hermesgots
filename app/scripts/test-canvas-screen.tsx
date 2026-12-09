@@ -1158,6 +1158,35 @@ test("a canvas with no version opens on Edit and leads to its page once one land
       await until(() => Boolean(find("iframe[data-canvas-frame]")), "the page to draw")
       assert.ok(missing("[data-slot=canvas-empty]"), "and the empty page goes with it")
     })
+
+    // The chat is the third pane, and the head folds it away: the page keeps the room, the device
+    // keeps the choice, and the one control is the door back to a lane that is gone.
+    await drawCanvas([`/canvas/${VERSIONED}`], async () => {
+      await until(() => Boolean(composerField()), "the chat beside the page")
+      assert.ok(find("[data-canvas-chat]"), "the chat stands beside the page")
+      const fold = labelled("button", "Hide chat")
+      assert.ok(fold, "the head draws the control that folds it away")
+      assert.equal(fold!.getAttribute("aria-expanded"), "true", "and says the lane stands")
+      await click(fold)
+      await until(() => missing("[data-canvas-chat]"), "the chat to fold away")
+      assert.ok(
+        find("iframe[data-canvas-frame]"),
+        "and the page keeps the room the chat gave up",
+      )
+      assert.ok(labelled("button", "Show chat"), "the same control now offers it back")
+      assert.equal(
+        (await db.settings.get("settings"))?.canvasChatHidden,
+        true,
+        "the fold is kept on this device",
+      )
+      await click(labelled("button", "Show chat")!)
+      await until(() => Boolean(find("[data-canvas-chat]")), "the chat to come back")
+      assert.equal(
+        (await db.settings.get("settings"))?.canvasChatHidden,
+        false,
+        "and so is the way back",
+      )
+    })
   }
   try {
     await atWidth(390, phone)()
