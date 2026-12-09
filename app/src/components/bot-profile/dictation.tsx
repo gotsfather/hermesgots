@@ -252,6 +252,9 @@ function LevelPick({
  * The bot's words on a screen of their own: the list, each word removable where it sits, and the bar's
  * + to add one — a document of the bot's rather than a setting among settings, so it takes the
  * profile's place the way one of its files does. A bot holding none reads as a line of text.
+ *
+ * The bar's way out is a back rather than a close: the screen was pushed from the profile, and a
+ * reader steps back onto the row that counts the words rather than dismissing a pop-up.
  */
 export function VocabularyScreen({
   profile,
@@ -270,7 +273,7 @@ export function VocabularyScreen({
       <ChatHeader
         pinned
         title="Vocabulary"
-        leading={<BackButton label="Close" icon={<XIcon />} onClick={onClose} />}
+        leading={<BackButton label="Back" onClick={onClose} />}
         actions={
           <Button
             variant="ghost"

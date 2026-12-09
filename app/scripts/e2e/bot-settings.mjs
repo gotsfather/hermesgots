@@ -587,6 +587,21 @@ const wide = async ({ page, profileId, shot }) => {
   // cannot hold (ADR 0234), with the bot's words a screen further in.
   await assertDictation(page)
   await shot("profile-dictation")
+
+  // What the two picks look like: the level's four cards, and the bot's own models. Neither is a
+  // write — the sheet is opened, read and shut again.
+  await page.locator('[data-setting="cleanup-level"]').click()
+  await page.locator("[data-cleanup-level]").first().waitFor({ timeout: 15_000 })
+  await page.mouse.move(0, 0)
+  await shot("profile-dictation-level")
+  await page.keyboard.press("Escape")
+  await page.locator("[data-cleanup-level]").first().waitFor({ state: "detached", timeout: 15_000 })
+  await page.locator('[data-setting="cleanup-model"]').click()
+  await page.getByRole("dialog").waitFor({ timeout: 15_000 })
+  await page.mouse.move(0, 0)
+  await shot("profile-dictation-model")
+  await page.keyboard.press("Escape")
+  await page.getByRole("dialog").waitFor({ state: "detached", timeout: 15_000 })
   await page.locator('[data-setting="vocabulary"]').click()
   await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}/bot/vocabulary`, {
     timeout: 15_000,
@@ -596,7 +611,11 @@ const wide = async ({ page, profileId, shot }) => {
     .getByRole("heading", { level: 1, name: "Vocabulary", exact: true })
     .waitFor({ timeout: 15_000 })
   await shot("profile-vocabulary")
-  await page.getByRole("button", { name: "Close", exact: true }).click()
+  await page
+    .locator("header")
+    .filter({ hasText: "Vocabulary" })
+    .getByRole("button", { name: "Back", exact: true })
+    .click()
   await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}/profile`, {
     timeout: 15_000,
   })
@@ -755,6 +774,21 @@ const phone = async ({ page, profileId, shot }) => {
   // The AI Dictation group on a phone, and the words it opens a step further in.
   await assertDictation(page)
   await shot("profile-dictation")
+
+  // What the two picks look like: the level's four cards, and the bot's own models. Neither is a
+  // write — the sheet is opened, read and shut again.
+  await page.locator('[data-setting="cleanup-level"]').click()
+  await page.locator("[data-cleanup-level]").first().waitFor({ timeout: 15_000 })
+  await page.mouse.move(0, 0)
+  await shot("profile-dictation-level")
+  await page.keyboard.press("Escape")
+  await page.locator("[data-cleanup-level]").first().waitFor({ state: "detached", timeout: 15_000 })
+  await page.locator('[data-setting="cleanup-model"]').click()
+  await page.getByRole("dialog").waitFor({ timeout: 15_000 })
+  await page.mouse.move(0, 0)
+  await shot("profile-dictation-model")
+  await page.keyboard.press("Escape")
+  await page.getByRole("dialog").waitFor({ state: "detached", timeout: 15_000 })
   await page.locator('[data-setting="vocabulary"]').click()
   await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}/bot/vocabulary`, {
     timeout: 15_000,
@@ -764,7 +798,11 @@ const phone = async ({ page, profileId, shot }) => {
     .getByRole("heading", { level: 1, name: "Vocabulary", exact: true })
     .waitFor({ timeout: 15_000 })
   await shot("profile-vocabulary")
-  await page.getByRole("button", { name: "Close", exact: true }).click()
+  await page
+    .locator("header")
+    .filter({ hasText: "Vocabulary" })
+    .getByRole("button", { name: "Back", exact: true })
+    .click()
   await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}/profile`, {
     timeout: 15_000,
   })

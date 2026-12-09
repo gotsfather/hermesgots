@@ -191,11 +191,11 @@ test("a word removed from the screen leaves the record", async () => {
   })
 })
 
-test("the Vocabulary screen's close returns to the profile the row stands on", async () => {
+test("the Vocabulary screen's back returns to the profile the row stands on", async () => {
   await seed("vocabulary-back", ["dictation", "speech_model"], { vocabulary: ["Gots"] }, { speech: speech() })
   await mount(routedEditor("/settings/bots/bot-1/bot/vocabulary"), async () => {
     await until(async () => Boolean(vocabulary()), "the words")
-    await click(find('button[aria-label="Close"]'))
+    await click(find('button[aria-label="Back"]'))
     await until(async () => Boolean(find('[data-setting="vocabulary"]')), "the profile's group")
     assert.equal(here(), "/settings/bots/bot-1/profile", "its own address")
     assert.ok(!vocabulary(), "with the list gone")
