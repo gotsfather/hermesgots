@@ -8,7 +8,6 @@ import { ScrollFrame } from "@/components/scroll-frame"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import type { Profile } from "@/lib/db"
-import { joinWords } from "@/lib/format"
 import {
   addProjectRepo,
   getGitHubStatus,
@@ -284,13 +283,7 @@ function SettingsForm({
         open={confirming}
         onOpenChange={setConfirming}
         title={`Remove ${dropping.length === 1 ? dropping[0] : `${dropping.length} repos`}?`}
-        description={
-          <>
-            The server deletes its copy of {joinWords(dropping)}, with any work in it that isn't
-            pushed. Sessions that used it can still be read, but not continued. A session nothing
-            was sent in is deleted.
-          </>
-        }
+        description="Its copy and any unpushed work go; so does a session with nothing sent in it."
         confirmLabel="Remove"
         busy={busy}
         onConfirm={write}

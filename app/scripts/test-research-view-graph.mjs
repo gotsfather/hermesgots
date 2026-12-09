@@ -16,6 +16,7 @@ const SRC = join(APP, "src")
 /** What a delivered mission may reach: none of it reads the device or calls a host. */
 const ALLOWED_MODULES = new Set([
   "components/banner.tsx",
+  "components/chip.tsx",
   "components/popup.tsx",
   "components/research-view/common.tsx",
   "components/research-view/memo.tsx",

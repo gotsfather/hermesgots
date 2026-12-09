@@ -701,7 +701,7 @@ export function SidebarEdit<Pin extends SidebarPin>({
       <ConfirmDestructive
         open={asking}
         title="Reset the sidebar?"
-        description="Every feature goes back to its usual order, and every row you hid shows again. A pinned canvas stays pinned."
+        description="Features go back to their usual order, hidden rows show again, and pins stay."
         confirmLabel="Reset"
         onOpenChange={setAsking}
         // The write is the record's own, so the question closes on its answer and never on the press.

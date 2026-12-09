@@ -456,8 +456,8 @@ function ProjectView({
         title="Delete this project?"
         description={
           ready
-            ? "The project and its sessions are removed from this device. Its folders on the server stay where they are, and Hermes keeps its own copy of the sessions."
-            : "The project and the folders its clone made are removed from the server."
+            ? "It leaves this device. Its sessions stay with Hermes."
+            : "The server deletes the project and its cloned folders."
         }
         confirmLabel="Delete"
         busy={busy}

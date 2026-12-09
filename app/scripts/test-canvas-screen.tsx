@@ -759,7 +759,7 @@ test(
       )
       assert.equal(
         find('[role="alertdialog"]')?.textContent?.includes(
-          "Its page, its data and its chat go with it. This can't be undone.",
+          "Its page, data and chat go with it. This can't be undone.",
         ),
         true,
         "and says what goes with it, in the sheet's words",

@@ -4822,6 +4822,7 @@ http
                 "research_verify",
                 "research_literature",
                 "research_visit",
+                "research_visit_points",
               ]
             : []),
           // The vault's switch rides with canvases: a mock whose record carries `vault` and whose

@@ -88,9 +88,7 @@ export function useSessionLeave({
       <AlertDialogContent size="sm">
         <AlertDialogHeader>
           <AlertDialogTitle>Save your draft?</AlertDialogTitle>
-          <AlertDialogDescription>
-            This session hasn't started. Save the draft to pick it up later, or delete the session.
-          </AlertDialogDescription>
+          <AlertDialogDescription>Nothing has been sent in it yet.</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogAction

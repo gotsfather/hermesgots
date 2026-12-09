@@ -36,6 +36,7 @@ import { MemoCanvas } from "@/components/research-view/memo"
 import { ReviewCanvas } from "@/components/research-view/review"
 import { VerdictCanvas } from "@/components/research-view/verdict"
 import { VisitCanvas } from "@/components/research-view/visit"
+import { AppVisitMap } from "@/components/visit-map"
 import { CompareBriefForm, CompareScopeForm, SourceKinds } from "@/components/compare"
 import { VerifyBriefForm, VerifyScopeForm } from "@/components/verify"
 import { LiteratureBriefForm, LiteratureScopeForm } from "@/components/literature"
@@ -98,6 +99,7 @@ import {
   makeFormat,
   needsYou,
   retryMission,
+  locatePart,
   revisionReason,
   rewriteMission,
   sourcesOf,
@@ -187,7 +189,14 @@ const VIEWS: Partial<Record<MissionType, MissionView>> = {
   visit: {
     Brief: VisitBriefForm,
     Scope: VisitScopeForm,
-    Canvas: VisitCanvas,
+    // The app's map goes to this canvas alone; the share page draws it with none.
+    Canvas: (props) => (
+      <VisitCanvas
+        {...props}
+        map={AppVisitMap}
+        onLocate={(part) => void locatePart(props.mission, part).catch(() => undefined)}
+      />
+    ),
     summary: (mission) => ({
       line: mission.goal,
       facts: [formatName("visit"), ...(mission.visit ? visitFacts(mission.visit) : [])],

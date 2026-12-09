@@ -221,7 +221,7 @@ export function AccountSettings() {
       <ConfirmDestructive
         open={forgetting}
         title="Forget those documents?"
-        description="They are sealed with a key this account doesn't have, so nothing it can read is lost. The server's copy is deleted for good."
+        description="They're sealed with a key this account doesn't have, so nothing it can read is lost."
         confirmLabel="Forget"
         onOpenChange={setForgetting}
         onConfirm={async () => {
@@ -404,7 +404,7 @@ function RecoveryCodeStep({
       <AlertDialogHeader>
         <AlertDialogTitle>{title}</AlertDialogTitle>
         <AlertDialogDescription>
-          Save it. It's the only way back into your chats on a new device.
+          It's the only way back into your chats on a new device.
         </AlertDialogDescription>
       </AlertDialogHeader>
       <RecoveryCode code={code} copied={copied} onCopied={noteCopied} />

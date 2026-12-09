@@ -35,6 +35,7 @@ import {
   botProfile,
   click,
   find,
+  findAll,
   json,
   laptop,
   missing,
@@ -313,10 +314,12 @@ test(
     globalThis.fetch = host(() => ({}))
     await mount(doorway(bot), async () => {
       await until(doorUp, "the door")
-      const press =
-        find("[data-slot='header-title']")?.querySelector("button, a") ??
-        find("[data-slot='header-title']")
-      await click(press)
+      // From 1024px the Chat list's own bar stands beside the door's, so the title pressed is the
+      // one naming the bot, never whichever bar happened to mount first.
+      const title = () =>
+        findAll("[data-slot='header-title']").find((node) => node.textContent?.trim() === "Eta")
+      await until(async () => Boolean(title()), "the door's bar, named for the bot")
+      await click(title()?.querySelector("button, a") ?? title() ?? null)
       await until(
         async () => Boolean(find("[data-bot-profile]")),
         "the bot's profile over the chat it could not open",
