@@ -62,7 +62,7 @@ import { barLine } from "@/lib/bar-line"
 import { hostAnswered } from "@/lib/hermes"
 import { bridgeHandler, foreignOpen, pointWatch } from "@/lib/canvas-bridge"
 import { openCanvas, useCanvasOpened } from "@/lib/canvas-open"
-import { STANDALONE } from "@/lib/canvas-shortcut"
+import { STANDALONE, standsAlone } from "@/lib/canvas-shortcut"
 import { canvasCss, canvasCssKey } from "@/lib/canvas-css"
 import {
   canvasDocument,
@@ -941,6 +941,7 @@ function CanvasPagePane({
   onTrust,
   trustHold,
   gallery,
+  standalone,
 }: {
   canvas: Canvas | undefined
   drawn: DrawnPage
@@ -963,6 +964,11 @@ function CanvasPagePane({
   /** Whether this bot advertises Gallery updates, and the plugin version it runs — which a
    * version's need of a newer one is judged by. */
   gallery: { updates: boolean; plugin: string | null }
+  /**
+   * Whether the screen stands as an app of its own — a canvas opened from its home-screen shortcut.
+   * The page is then the whole screen: no inset of the app's, no border and no corner (ADR 0233).
+   */
+  standalone: boolean
 }) {
   // The page that isn't there yet says which of the three it is: the bot has not written the first
   // version — the only state in which a canvas has no page at all — this screen is still reading the
@@ -972,7 +978,12 @@ function CanvasPagePane({
   return (
     <div
       data-canvas-page
-      className="relative flex min-h-0 flex-1 flex-col px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:pt-2"
+      className={cn(
+        "relative flex min-h-0 flex-1 flex-col",
+        // An app of its own takes the whole screen, edge to edge; any other canvas is a page within
+        // the app's own gutters.
+        !standalone && "px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:pt-2",
+      )}
     >
       {banner ? (
         <PageBar data-point-banner>
@@ -1010,7 +1021,12 @@ function CanvasPagePane({
           sandbox="allow-scripts"
           srcDoc={shownDocument}
           onLoad={onFrameLoad}
-          className="min-h-0 w-full flex-1 rounded-2xl border bg-background"
+          className={cn(
+            "min-h-0 w-full flex-1 bg-background",
+            // An app of its own draws the page to the screen's edges, with no border or corner of
+            // the app's round it (ADR 0233).
+            !standalone && "rounded-2xl border",
+          )}
           data-canvas-frame
         />
       ) : (
@@ -1045,7 +1061,7 @@ export function CanvasView() {
   // than stepping into the one behind it (ADR 0233).
   const [params] = useSearchParams()
   const picking = params.get("point") === "1"
-  const standalone = params.get(STANDALONE) === "1"
+  const standalone = standsAlone(params)
   useEffect(() => {
     if (standalone) return
     return setBackGuard(back())
@@ -1078,7 +1094,9 @@ export function CanvasView() {
   const html = canvas?.html
   // A page from outside this bot is drawn under the tighter policy and opens links from a tap alone.
   const foreign = canvas?.foreign === true
-  const wide = useSplitWide()
+  // A canvas opened from its own shortcut stands as an app of its own, so no chat lane stands beside
+  // its page whatever the display's width (ADR 0233).
+  const wide = useSplitWide() && !standalone
   // The first version is what makes there be a page at all, so it is also what there is to point at.
   const versioned = hasVersion(canvas)
   // How many times the frame has been drawn for this version (a document that left is drawn again),
@@ -1329,33 +1347,35 @@ export function CanvasView() {
           a head inside it would be a second bar over the tiles. A display wide enough for three draws
           the chat beside the page, whose words are this canvas's own, so there is nothing to flip to
           there (ADR 0130); a canvas no bot holds has no chat to open, and no Edit either. */}
-      <div className={cn(COLUMN, "pt-2")}>
+      <div className={standalone ? undefined : cn(COLUMN, "pt-2")}>
         <Refusal hold={refusal} className="mb-2" />
       </div>
-      <CanvasHead
+      {/* A canvas opened from its own home-screen shortcut is the page alone: no head stands over it,
+          and nothing of the app's is drawn round it (ADR 0233). */}
+      {standalone ? null : (
+        <CanvasHead
           canvas={canvas}
           profile={profile}
           away={awayNow}
           online={online}
           reading={reading}
           missing={missing}
-        optionsOpen={optionsOpen}
-        onOpenOptions={() => setOptionsOpen(true)}
-        standalone={standalone}
-        // A phone's page is a rung below the list, and its head leads back to it; beside the lane the
-        // list already stands there, so the head leads with nothing (ADR 0130, amended 2026-12-08).
-        // A canvas opened from its own shortcut is an app of its own, and leads nowhere (ADR 0233).
-        {...(pane || standalone
-          ? {}
-          : { leaveLabel: "Back to Canvas", onLeave: () => up("/canvas") })}
-        actions={
-          // The canvas's marks (G7, G9): the page's head carries them too, since at a display's
-          // width this head is the one over both of the canvas's screens (ADR 0130, amended).
-          canvas && !missing ? (
-            <CanvasMenu canvas={canvas} onUpdate={update} onRemove={remove} />
-          ) : undefined
-        }
-      />
+          optionsOpen={optionsOpen}
+          onOpenOptions={() => setOptionsOpen(true)}
+          // A phone's page is a rung below the list, and its head leads back to it; beside the lane the
+          // list already stands there, so the head leads with nothing (ADR 0130, amended 2026-12-08).
+          {...(pane
+            ? {}
+            : { leaveLabel: "Back to Canvas", onLeave: () => up("/canvas") })}
+          actions={
+            // The canvas's marks (G7, G9): the page's head carries them too, since at a display's
+            // width this head is the one over both of the canvas's screens (ADR 0130, amended).
+            canvas && !missing ? (
+              <CanvasMenu canvas={canvas} onUpdate={update} onRemove={remove} />
+            ) : undefined
+          }
+        />
+      )}
 
       <div className="flex min-h-0 flex-1">
         <CanvasPagePane
@@ -1376,6 +1396,7 @@ export function CanvasView() {
         onTrust={() => updateCanvas(id, { foreign: false })}
         trustHold={refusal}
         gallery={{ updates: updatable, plugin: hostPlugin }}
+        standalone={standalone}
       />
 
         {wide && (
@@ -1450,7 +1471,7 @@ export function CanvasEdit() {
   // A canvas opened from its own home-screen shortcut (ADR 0233): this screen stands as its own app
   // too, with no way back into the app.
   const [params] = useSearchParams()
-  const standalone = params.get(STANDALONE) === "1"
+  const standalone = standsAlone(params)
   // The record alone: this screen draws no page, so what keeps it right is the list's sweep.
   const { canvas, profile, missing, elsewhere, away, loaded, reading } = useCanvasRecord(id)
   useLeftElsewhere(id, canvas, elsewhere)
@@ -1465,7 +1486,9 @@ export function CanvasEdit() {
   const vaultable = usePluginFeatureOn(profile, "canvas_vault")
   const exportable = usePluginFeatureOn(profile, "canvas_transfer")
   const markable = usePluginFeatureOn(profile, "canvas_mark")
-  const wide = useSplitWide()
+  // This screen's chat is the item pane at the split width; a canvas opened from its own shortcut is
+  // its chat alone, at any width (ADR 0233).
+  const wide = useSplitWide() && !standalone
   const [optionsOpen, setOptionsOpen] = useState(false)
   // This screen draws no notice of its own, so the answers its options give are said in passing.
   const refusal = useSaidRefusal()

@@ -18,6 +18,7 @@ import { refreshCanvas, refreshCanvases, startCanvas } from "@/lib/canvases"
 import { recordOf } from "@/lib/canvas-cache"
 import { BUILDING_ACTIVITY } from "@/lib/format"
 import { db } from "@/lib/db"
+import { AppShell } from "@/components/app-shell"
 import { pressBack } from "@/lib/native"
 import { listsAsChat } from "@/lib/lists-as-chat"
 import { connectionKey, noteChange } from "@/lib/live"
@@ -1536,7 +1537,7 @@ test(
 )
 
 test(
-  "a canvas opened as its own app draws no way back, and the press is the app's",
+  "a canvas opened as its own app is the page alone, edge to edge",
   atWidth(390, async () => {
     serveCanvases({ version: 3 })
     await seedCanvasChat("c1")
@@ -1555,11 +1556,50 @@ test(
             () => Boolean(document.querySelector("iframe[data-canvas-frame]")),
             "the canvas to draw",
           )
-          // A canvas's own icon opens its page as an app of its own: no control back to the list,
-          // and no drawer's door either, so nothing on the bar leads into the app (ADR 0233).
+          // A canvas's own icon opens its page as an app of its own: the page is the whole screen —
+          // no head over it, no border or corner of the app's, and nothing inset (ADR 0233).
+          assert.ok(missing("header"), "no head stands over the page")
           assert.ok(missing('[aria-label="Back to Canvas"]'), "no way back to the list")
           assert.ok(missing('[aria-label="Open conversations"]'), "and no drawer door")
+          const frame = document.querySelector("iframe[data-canvas-frame]")
+          assert.equal(frame?.className.includes("border"), false, "no border round the page")
+          assert.equal(frame?.className.includes("rounded"), false, "nor a corner of the app's")
+          const pane = document.querySelector("[data-canvas-page]")
+          assert.equal(
+            /\b(px-|pt-|pb-|p-)/.test(pane?.className ?? ""),
+            false,
+            "and nothing inset from the screen's edge",
+          )
           assert.equal(pressBack(), "app", "the press is the app's own exit")
+        },
+      )
+    } finally {
+      history.restore()
+    }
+  }),
+)
+
+test(
+  "a canvas's own app keeps no list beside the page where the app would draw one",
+  atWidth(1440, async () => {
+    serveCanvases({ version: 3 })
+    await seedCanvasChat("c1")
+    const history = atDepth(1)
+    try {
+      await mount(
+        <MemoryRouter initialEntries={["/canvas/c1?standalone=1"]}>
+          <Routes>
+            <Route element={<AppShell />}>
+              <Route path="/canvas/:id" element={<CanvasView />} />
+            </Route>
+          </Routes>
+        </MemoryRouter>,
+        async () => {
+          await until(
+            () => Boolean(document.querySelector("iframe[data-canvas-frame]")),
+            "the canvas to draw",
+          )
+          assert.ok(missing('[data-slot="list-lane"]'), "the Canvas list keeps no lane beside it")
         },
       )
     } finally {

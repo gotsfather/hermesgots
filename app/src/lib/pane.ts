@@ -4,6 +4,7 @@ import { matchPath, useLocation } from "react-router"
 
 import { botChatsPath, botMainPath } from "@/lib/bot-tabs"
 import { CANVAS_PATH } from "@/lib/canvas-list"
+import { standsAlone } from "@/lib/canvas-shortcut"
 import {
   CHATS_PATH,
   CODE_PATH,
@@ -87,7 +88,11 @@ export interface CanvasFeaturePane extends FeaturePane {
 
 export function useCanvasPane(): CanvasFeaturePane | undefined {
   const split = useSplit()
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
+  // A canvas opened from its own home-screen shortcut stands as an app of its own: no list stands
+  // beside its page, whatever the display's width, and nothing of the app's is drawn round it
+  // (ADR 0233).
+  if (standsAlone(new URLSearchParams(search))) return undefined
   if (!split) return undefined
   if (matchPath(CANVAS_PATH, pathname)) return { open: true }
   const edit = matchPath(`${CANVAS_PATH}/:id/edit`, pathname)?.params.id
