@@ -9,6 +9,7 @@ Run: python3 -m unittest plugin.tests.test_profile_files -v
 
 from __future__ import annotations
 
+import os
 import threading
 import unittest
 from pathlib import Path
@@ -112,6 +113,7 @@ class ProfileFiles(unittest.TestCase):
         self.assertEqual(read(self.home)[0]["text"], "")
         self.assertTrue(profile_files.path_of(self.home, "soul").exists(), "the file stays")
 
+    @unittest.skipIf(os.geteuid() == 0, "a root process reads through a file's permissions")
     def test_a_file_that_cannot_be_read_is_refused_rather_than_answered_empty(self) -> None:
         # A soul nobody may read is not an empty soul: answering it as empty would offer a blank card
         # over words nobody saw, and the next save would write over them.
@@ -122,6 +124,13 @@ class ProfileFiles(unittest.TestCase):
                 read(self.home)
         finally:
             (self.home / "SOUL.md").chmod(0o600)
+
+    def test_a_folder_where_the_soul_belongs_is_refused_rather_than_answered_empty(self) -> None:
+        # Root reads through a file's permissions, so the development image cannot build the case
+        # above; a folder at the file's place fails to read for every user, and answers the same way.
+        (self.home / "SOUL.md").mkdir()
+        with self.assertRaises(Refused):
+            read(self.home)
 
     def test_a_file_that_is_not_text_says_so_rather_than_failing_the_route(self) -> None:
         (self.home / "SOUL.md").write_bytes(b"\xff\xfe not text")

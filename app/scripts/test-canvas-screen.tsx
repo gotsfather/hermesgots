@@ -1536,6 +1536,66 @@ test(
 )
 
 test(
+  "a canvas opened as its own app draws no way back, and the press is the app's",
+  atWidth(390, async () => {
+    serveCanvases({ version: 3 })
+    await seedCanvasChat("c1")
+    // A shortcut's launch pushes the canvas onto the app's first address, so the screen has a step
+    // behind it: an app of its own must still hand the press to the app, not step into the app.
+    const history = atDepth(1)
+    try {
+      await mount(
+        <MemoryRouter initialEntries={["/canvas/c1?standalone=1"]}>
+          <Routes>
+            <Route path="/canvas/:id" element={<CanvasView />} />
+          </Routes>
+        </MemoryRouter>,
+        async () => {
+          await until(
+            () => Boolean(document.querySelector("iframe[data-canvas-frame]")),
+            "the canvas to draw",
+          )
+          // A canvas's own icon opens its page as an app of its own: no control back to the list,
+          // and no drawer's door either, so nothing on the bar leads into the app (ADR 0233).
+          assert.ok(missing('[aria-label="Back to Canvas"]'), "no way back to the list")
+          assert.ok(missing('[aria-label="Open conversations"]'), "and no drawer door")
+          assert.equal(pressBack(), "app", "the press is the app's own exit")
+        },
+      )
+    } finally {
+      history.restore()
+    }
+  }),
+)
+
+test(
+  "a canvas's own app opens its chat without a way back either",
+  atWidth(390, async () => {
+    serveCanvases({ version: 3 })
+    await seedCanvasChat("c1")
+    const history = atDepth(1)
+    try {
+      await mount(
+        <MemoryRouter initialEntries={["/canvas/c1/edit?standalone=1"]}>
+          <Routes>
+            <Route path="/canvas/:id/edit" element={<CanvasEdit />} />
+          </Routes>
+        </MemoryRouter>,
+        async () => {
+          await until(() => /A tip calculator/.test(text()), "the canvas's title")
+          assert.ok(missing('[aria-label="Back to the page"]'), "no way back to the page")
+          assert.ok(missing('[aria-label="Back to Canvas"]'), "no way back to the list")
+          assert.ok(missing('[aria-label="Open conversations"]'), "and no drawer door")
+          assert.equal(pressBack(), "app", "the press leaves the app, never the canvas")
+        },
+      )
+    } finally {
+      history.restore()
+    }
+  }),
+)
+
+test(
   "a canvas the list opened is led back to the list, and the back press steps there",
   atWidth(390, async () => {
     serveCanvases({ version: 3 })
@@ -1894,6 +1954,36 @@ test(
         missing('button[aria-label="Back to the page"]'),
         "and the edit screen's leading control went with the screen it belonged to",
       )
+    })
+  }),
+)
+
+/**
+ * Pointing from a canvas that stands as its own app: the chat arms the page's pointing address, and
+ * that address must keep the flag — otherwise the page comes back with the app's way out on it.
+ */
+test(
+  "a canvas's own app points at its page and keeps standing",
+  atWidth(390, async () => {
+    serveCanvases({ version: 3 })
+    await seedCanvasChat(CANVAS.id)
+    await drawCanvas([`/canvas/${CANVAS.id}/edit?standalone=1`], async () => {
+      await until(() => Boolean(composerField()), "the edit screen to draw")
+      assert.ok(missing('button[aria-label="Back to the page"]'), "with no way back")
+      await click(find('button[aria-label="Add context"]'))
+      await until(
+        () => Boolean(find('button[aria-label="Point at the page"]')),
+        "the + sheet to offer Point",
+      )
+      await click(find('button[aria-label="Point at the page"]'))
+      assert.equal(
+        nav(),
+        `REPLACE:/canvas/${CANVAS.id}?point=1&standalone=1`,
+        "the page's pointing address keeps the flag that says it stands alone",
+      )
+      await until(() => Boolean(find("[data-point-banner]")), "the page, waiting for a tap")
+      assert.ok(missing('[aria-label="Back to Canvas"]'), "and still no way back to the list")
+      assert.ok(missing('[aria-label="Open conversations"]'), "and no drawer door either")
     })
   }),
 )

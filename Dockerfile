@@ -29,11 +29,13 @@ RUN install -d -m 755 /etc/apt/keyrings \
  && rm -rf /var/lib/apt/lists/*
 
 # `psmisc` is fuser, which `pnpm e2e down` shells out to. Debian 13's python3 is 3.13, the version
-# the plugin's tests run on in CI, and they import cryptography the same way — into the
-# interpreter itself, not a venv: Debian's /etc/profile rewrites PATH for login shells, so a
-# venv's python3 would not be the one `python3 -m unittest` finds. Debian marks the interpreter
-# externally managed, hence --break-system-packages.
-RUN python3 -m pip install --no-cache-dir --break-system-packages cryptography
+# the plugin's tests run on in CI, and they import these the same way — into the interpreter itself,
+# not a venv: Debian's /etc/profile rewrites PATH for login shells, so a venv's python3 would not be
+# the one `python3 -m unittest` finds. Debian marks the interpreter externally managed, hence
+# --break-system-packages. The three are what `.github/workflows/tests.yml` installs for the plugin's
+# tests: cryptography for the plugin itself, aiohttp for the routes, and websockets for the Chromium
+# `plugin/browser.py` drives — this image has the browser, so those cases run here and need it.
+RUN python3 -m pip install --no-cache-dir --break-system-packages cryptography aiohttp websockets
 
 # PlatformIO Core, for the Gots Charm firmware (hermesgots-charm, ESP32-S3 / M5Stack StopWatch).
 # Installed into the system interpreter for the same login-shell reason as above. The ESP32
@@ -50,7 +52,7 @@ RUN npm install -g --cache /tmp/npm-cache pnpm@10 \
 # The e2e flows drive the app in headless Chromium. `app/scripts/e2e/cli.mjs` resolves Playwright
 # from `app/node_modules` or the global node_modules, so it is installed globally here.
 #
-# Playwright is one version, 1.65.1, because two tools in the image drive a browser and a browser
+# Playwright is one version, 1.65.2, because two tools in the image drive a browser and a browser
 # build belongs to the Playwright revision that asks for it: Reticle bundles its own Playwright
 # (`@reticlehq/server` depends on `^1.63.0`, which resolves to this version), and a second one would
 # mean a second Chromium — fetched at first launch, mid-session, into the root-owned browsers root.
@@ -59,7 +61,7 @@ RUN npm install -g --cache /tmp/npm-cache pnpm@10 \
 # `chromium.executablePath()` — the full build — before it will drive anything, and Playwright's
 # headless launches then use the headless shell that ships beside it. Shell-only left Reticle
 # believing no browser existed and reaching for a download at runtime.
-RUN npm install -g --cache /tmp/npm-cache playwright@1.65.1 \
+RUN npm install -g --cache /tmp/npm-cache playwright@1.65.2 \
  && playwright install --with-deps chromium \
  && rm -rf /tmp/npm-cache /var/lib/apt/lists/*
 
@@ -69,7 +71,7 @@ RUN npm install -g --cache /tmp/npm-cache playwright@1.65.1 \
 # check fails the build rather than letting a rebuild quietly fetch a second browser that Reticle
 # would then want and not find.
 RUN npm install -g --cache /tmp/npm-cache @reticlehq/server@3.9.0 \
- && node -e "const v = require('/usr/local/lib/node_modules/@reticlehq/server/node_modules/playwright/package.json').version; if (v !== '1.65.1') { console.error('reticle bundles playwright ' + v + ' but this image pins 1.65.1; bump the pin above so one chromium build serves both'); process.exit(1) }" \
+ && node -e "const v = require('/usr/local/lib/node_modules/@reticlehq/server/node_modules/playwright/package.json').version; if (v !== '1.65.2') { console.error('reticle bundles playwright ' + v + ' but this image pins 1.65.2; bump the pin above so one chromium build serves both'); process.exit(1) }" \
  && rm -rf /tmp/npm-cache
 
 # Warm the store from the lockfiles, so an install inside the container is quick and works

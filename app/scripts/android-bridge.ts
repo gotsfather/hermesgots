@@ -25,6 +25,9 @@ export const bubbleCleared = { times: 0 }
 /** The takes the phone is holding for the log: read until the page says it has written them. */
 export const bubbleKept: unknown[] = []
 
+/** Every shortcut the page asked the phone to pin, in the order it asked. */
+export const homePins: { id: string; label: string; icon?: string }[] = []
+
 const headers = [
   {
     name: "App",
@@ -34,6 +37,8 @@ const headers = [
     ],
   },
   { name: "NotificationSettings", methods: [{ name: "open", rtype: "promise" }] },
+  // A canvas's home-screen shortcut: the page draws the icon, the phone pins it.
+  { name: "HomeShortcut", methods: [{ name: "pin", rtype: "promise" }] },
   // What another app shares into the APK, and the handle the receiver takes back. The phone has it,
   // so the fake one does too: the app's own route table listens for a share as it mounts.
   {
@@ -70,6 +75,11 @@ Object.defineProperty(globalThis, "Capacitor", {
     PluginHeaders: headers,
     nativePromise: (plugin: string, method: string, options?: unknown) => {
       if (plugin === "NotificationSettings") bridgeCalls.push(`${plugin}.${method}`)
+      if (plugin === "HomeShortcut") {
+        bridgeCalls.push(`${plugin}.${method}`)
+        homePins.push(options as { id: string; label: string; icon?: string })
+        return Promise.resolve()
+      }
       if (plugin === "ShareTarget") return Promise.resolve({ remove: () => Promise.resolve() })
       if (plugin !== "Bubble") return Promise.resolve()
       bridgeCalls.push(`${plugin}.${method}`)

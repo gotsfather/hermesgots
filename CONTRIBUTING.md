@@ -21,6 +21,10 @@ pnpm mock      # Fake Hermes API on http://localhost:8642 (say "clean up" to wat
 pnpm dev       # Start Vite dev server on http://localhost:5173
 ```
 
+`pnpm install` also points this repository's `core.hooksPath` at `.githooks`, whose pre-commit runs
+`.github/scripts/check-no-plans.sh` and so refuses a commit while `docs/plans/` exists. A plan is
+scratch: keep it in `.scratch/`, never in the tree (`docs/agents/hermes-api.md`).
+
 ### Verification & Testing
 
 Before creating a pull request, run the following checks. All four must pass:
