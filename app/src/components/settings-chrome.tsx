@@ -846,8 +846,11 @@ export function ModelPick({
   profile: Profile
   /** The model the pick marks as in force. */
   choice?: ModelChoice
-  /** The row that clears the choice: its label and the model it runs. */
-  fallback: { label: string; model?: string }
+  /**
+   * The row that clears the choice: its label, the model it runs, and the provider that model belongs
+   * to, which the row wears the mark of.
+   */
+  fallback: { label: string; model?: string; provider?: string }
   onPick: (choice: ModelChoice | undefined) => void | Promise<void>
   onClose: () => void
 }) {
@@ -856,7 +859,7 @@ export function ModelPick({
   // The pick closes as it writes, so the words land on the page the pick was opened from.
   const refusal = useScreenRefusal()
   return (
-    <PickSurface open={open} onOpenChange={(next) => !next && onClose()} title={title}>
+    <PickSurface open={open} onOpenChange={(next) => !next && onClose()} title={title} bare>
       {providers.length ? (
         <ModelPicker
           header={false}
@@ -871,7 +874,7 @@ export function ModelPick({
           profile={profile}
         />
       ) : (
-        <p className="px-1 py-2 text-sm text-muted-foreground">Couldn't read this bot's models.</p>
+        <p className="px-6 py-2 text-sm text-muted-foreground">Couldn't read this bot's models.</p>
       )}
     </PickSurface>
   )

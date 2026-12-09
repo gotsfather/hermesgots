@@ -110,6 +110,11 @@ export const FLOWS = {
     script: "e2e/model-switch.mjs",
     about: "Changing the model mid-chat shows where it changed in the thread, on a reload too",
   },
+  "model-picker": {
+    script: "e2e/model-picker.mjs",
+    about:
+      "The model picker's first view keeps the sheet's 24px gutter a provider's own sheet stacked over it keeps, and every provider row wears a mark — its own artwork for a known provider, a neutral one where the app has none — at 390 and 1024px, light and dark",
+  },
   "usage-limit": {
     script: "e2e/usage-limit.mjs",
     about:

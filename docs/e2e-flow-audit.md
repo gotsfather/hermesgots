@@ -17,20 +17,20 @@ ticket that lands a family edits its own rows.
 
 ## The arithmetic, and how to check it
 
-The registry in `app/scripts/e2e/cli.mjs` holds **108 keys**, and every one of them has a row
-below. `pnpm e2e list` prints the same 108 keys, and the rows here are grouped by the ticket that
+The registry in `app/scripts/e2e/cli.mjs` holds **109 keys**, and every one of them has a row
+below. `pnpm e2e list` prints the same 109 keys, and the rows here are grouped by the ticket that
 takes them rather than by the registry's order, so the count is the thing to check:
 
 | Verdict | Keys |
 | --------- | ------ |
-| stay | 53 |
+| stay | 54 |
 | component | 51 |
 | plugin | 2 |
 | delete | 2 |
-| **total** | **108** |
+| **total** | **109** |
 
-Of those 108, 102 keys point at a script under `app/scripts/e2e/` (one of them, `todos-legacy`,
-reuses `todos.mjs`, so 101 distinct files) and 6 point at the older
+Of those 109, 103 keys point at a script under `app/scripts/e2e/` (one of them, `todos-legacy`,
+reuses `todos.mjs`, so 102 distinct files) and 6 point at the older
 `app/scripts/regression-*.mjs`.
 
 #297's plan counted **60** keys and split them **48 component / 7 stay / 3 delete / 2 plugin**.
@@ -277,20 +277,25 @@ the stays are 50 + 1: **51**.
 
 The `sent-at-once` flow, in its row above, is the next stay: 51 + 1 = **52**.
 
+`model-picker` arrived with the model picker's first sheet, and is a stay: the gutter a list
+keeps is geometry a DOM without layout has not got — the first sheet's 24px measured against
+the 24px a provider's sheet stacked over it keeps — and the flow reads each provider row's mark
+off the page as well. So the stays are **54**, as the table above counts them.
+
 `app/scripts/test-e2e-registry.mjs`, a unit test, holds the registry and this page to each other:
 a key with no row here, a row with no key, a verdict outside the four, a count in the table above
-that its rows don't add up to, or a stay beyond the forty-six fails the app's gates. A new flow is
+that its rows don't add up to, or a stay beyond the fifty-four fails the app's gates. A new flow is
 then an argument this page has to carry, never a default (ADR 0019).
 
 Check any of it in one line:
 
 ```bash
-grep -c '^| `' docs/e2e-flow-audit.md                           # 108 rows, one per registry key
-grep -c '^| `[a-z0-9-]*` | stay |' docs/e2e-flow-audit.md      # 53
+grep -c '^| `' docs/e2e-flow-audit.md                           # 109 rows, one per registry key
+grep -c '^| `[a-z0-9-]*` | stay |' docs/e2e-flow-audit.md      # 54
 grep -c '^| `[a-z0-9-]*` | component |' docs/e2e-flow-audit.md # 51
 grep -c '^| `[a-z0-9-]*` | delete |' docs/e2e-flow-audit.md    # 2
 grep -c '^| `[a-z0-9-]*` | plugin |' docs/e2e-flow-audit.md    # 2
-cd app && pnpm -s e2e list | wc -l                             # 108 keys in the registry
+cd app && pnpm -s e2e list | wc -l                             # 109 keys in the registry
 git show 8a4e842^:app/scripts/e2e/cli.mjs |
   sed -n '/^const FLOWS = {/,/^}$/p' | grep -c '^  [a-z"-]*: {'  # 61, before goal mode left
 ```
@@ -532,6 +537,7 @@ branch's question card landed after this page counted them — they are what the
 
 | Key | Verdict | What it asserts today | Why only a browser can assert it |
 | ---------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model-picker` | stay | The model picker's first view — the providers list a bot's settings opens — stands at the sheet's own 24px gutter, the one a provider's sheet stacked over it keeps: its search field and its rows share that edge with the sheet's own rows, where a surface's 16px extra once set them wider than the sheet they opened over. Every provider row wears a mark in its leading column: the vendor's own artwork for a provider the app knows, and a neutral mark for a host's own endpoint, at 390 and 1024px, light and dark. | The gutter is geometry — a box's distance from the edge of the sheet holding it — and jsdom lays nothing out, so no component test can fail for the 16px the first view carried. Which mark a provider wears is `scripts/test-provider-marks.mjs`'s rule; that the page draws it, in the row's own column, is this flow's. |
 | `network-log` | stay | The Developer **Network log** switch records this device's own requests to a bot's host: a chat's send and the stream its answer arrived on are in the table by their routes with their waits and statuses, the strip reads the average, the slowest 5%, the failures, a stream's open time and the send's wait marked as not network time, one bot's pill picks and All takes it back, no address or key is drawn, and Clear empties the log to its empty state — at 390 and 1024px, light and dark. | The join no lower tier reaches: a real request through the app's own transport, the buffered write behind it, and the screen's live query drawing it — the component test seeds the rows instead, so it would pass with the recorder wired to nothing. The phone-width table's sideways scroll is layout a DOM without layout cannot measure. |
 | `hidden-screens` | stay | Developer's **Hide Chat, Projects and Code**, turned on from its own switch, takes the app's three list screens away: a visit to `/chat`, `/projects` or `/code` lands Home, the sidebar draws no row of the three, and a chat's way back is the tree — at 390 and 1024px, light and dark. | The join no lower tier reaches: a switch's own save through Dexie waking the sidebar's gate, the router's replace landing another screen, and the pane the shell keeps — and the Developer row's long title at 390px is layout a DOM without layout cannot measure. | Nothing: a stay is replaced by itself. The rule is `test-list-screens.mjs`; the sidebar's rows, the three addresses and a chat's way back are `test-main-navigation.tsx`, the Chat list's lane is `test-chats-pane.tsx`, and a project's way out is `test-project-page.tsx`. |
 | `thinking-line` | stay | A turn whose thinking arrives in three stretches around two calls, one call breaking a stretch each time: the status line carrying the turn's first working moment — muted with its loader, no row of work drawn until a word of thinking lands — then one row of work saying "Thinking", pulsing its own words and reading muted, with none of the working-out anywhere in the thread; a tap opening that row's list, where the first stretch reads alone and whole under a brain mark; the first call landing with the stretch it broke reading under it, so the list reads thought, call, thought in the order they came; the second call landing in that same row with the reader's sheet still open, so the list reads thought, call, thought, call, and the third stretch joining it after — one row holding every call and every stretch of the turn, in the order they came (ADR 0205); the turn ending on the host's transcript, which keeps its reasoning as one string: the reply read back drawing one row holding every stretch in the order they came, with the calls that ran after them in its list and its line naming the calls alone (ADR 0206); the answer leaving the thread with none of the working-out in it and the list shut; a reload drawing the same row, still wearing the brain mark in its list and naming the same calls; **Show thoughts** turned off on the device, which the thread reads live, so a tap opens a sheet listing its calls alone while the row is still one row (ADR 0206); each row standing 29px on the reply's one left edge, at 390px and 1024px in both themes; a working-out longer than `THOUGHT_CAP` reading a stretch of it at the cap, closed on a shadow with no control, count or sentence about the words behind it, and the thought itself the tap that opens all of it and the tap that puts it back at the cap — while a stretch that fits is no target and wears no shadow (ADR 0217); and the count of subagents at work staying the status line's own at both of its moments — riding the line's words in the info blue with no loader of its own, then alone on the muted line turning its loader in that same blue — with nothing of the reply drawn under its line. | The stream is what no lower tier reaches: the app's rows following a host's own reasoning events as they arrive in wall-clock time, a piece at a time, with two real calls breaking them back to back and no reply text between them — a faked HTTP boundary answers the shape the code expects, and would pass whether or not a host streams reasoning around a call, or whether a thought reads between the calls it fell between. The reload leg is the runs' own proof: the stretches the live path wrote onto the reply's own runs are what the row's list reads back after a real reload, and a component test would have to seed those runs itself, asserting the shape rather than that the live path wrote them. The switch's leg is the preference's: a write to the device's settings row reaches the drawn thread with no reload, which no component test can say — it seeds the row before it mounts. The rows, their order, their names and the list's order are `test-thinking-line.tsx`'s and `test-thinking.mjs`'s, and the span landing on a run is `test-live-span.tsx`'s; this flow proves the live path feeds them and that all of it survives a reload. The rows' height and the reply's one left edge are layout as well — a DOM without layout has no line boxes to measure — and the cluster's colours are the page's own tokens resolved by a real cascade. What this flow no longer proves: the sheet's follow on a live run and the wheel that stopped it, since the list now holds the calls a reader may be reading and the app no longer scrolls it (ADR 0202). A thought reads to a cap now, with the rest of it behind a tap that a DOM without layout cannot measure: `offsetHeight`, a clip and a shadow are geometry, so `test-thinking-line.tsx` reads only that a thought is drawn and the flow reads where it stops and how it opens (ADR 0217). |
