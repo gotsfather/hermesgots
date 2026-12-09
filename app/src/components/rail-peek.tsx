@@ -147,9 +147,17 @@ export function RailPeek({ peek, children }: { peek: () => ReactNode; children: 
   }
   const show = (by: OpenedBy) => {
     clear()
-    // The group holds the one card it is showing, so the row the pointer leaves for this one can
-    // close it rather than wait out its own crossing grace.
-    if (shown.current === null) group.opened(hide)
+    if (shown.current === null) {
+      // One card at a time, whichever way the card was opened: a card another row is showing leaves
+      // first, and this row's arrives when it has — the pointer's own swap is timed by the caller.
+      if (group.leaving()) {
+        later(() => show(by), PEEK_MOTION_MS)
+        return
+      }
+      // The group holds the one card it is showing, so the row the pointer leaves for this one can
+      // close it rather than wait out its own crossing grace.
+      group.opened(hide)
+    }
     shown.current = by
     setArmed(true)
     setOpenedBy(by)
