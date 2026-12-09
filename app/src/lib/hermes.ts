@@ -1811,6 +1811,41 @@ export async function setWebBridge(
   return webBridgeRecord(await response.json(), last)
 }
 
+/** Who drives the user's Chrome, and the bot's mode, which says whether it uses that Chrome at all. */
+export type WebBridgeHold = { control: "bot" | "human"; mode: WebBridgeMode }
+
+export function webBridgeHold(body: unknown): WebBridgeHold {
+  const held = (body ?? {}) as Record<string, unknown>
+  return {
+    control: held.control === "human" ? "human" : "bot",
+    mode: WEBBRIDGE_MODES.find((one) => one === held.mode) ?? "builtin",
+  }
+}
+
+/** Reads who holds the user's Chrome; the host asks no daemon for it (`GET webbridge/control`). */
+export async function getWebBridgeHold(config: HermesConfig, signal?: AbortSignal) {
+  const response = await request(`${pluginRoot(config.baseUrl)}/webbridge/control`, {
+    headers: headers(config),
+    signal,
+  })
+  return webBridgeHold(await response.json())
+}
+
+/** Takes the user's Chrome from the bot, or gives it back: `human` keeps its webbridge tools out. */
+export async function holdWebBridge(
+  config: HermesConfig,
+  control: "bot" | "human",
+  signal?: AbortSignal,
+) {
+  const response = await request(`${pluginRoot(config.baseUrl)}/webbridge/control`, {
+    method: "POST",
+    headers: headers(config),
+    body: JSON.stringify({ control }),
+    signal,
+  })
+  return webBridgeHold(await response.json())
+}
+
 /** The bot's password managers, as the Desktop's Settings list them (`plugin/vault.py`). */
 export async function getVaultSources(config: HermesConfig, signal?: AbortSignal) {
   const response = await request(`${pluginRoot(config.baseUrl)}/vault`, {

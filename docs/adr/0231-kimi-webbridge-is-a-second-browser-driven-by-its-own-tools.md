@@ -41,7 +41,9 @@ task (`gots-<task>`).
 - Every refusal carries a code — a tool's `{ error, code }` and `before_tool`'s block alike — the
   daemon's own or one of the plugin's (`webbridge.py` and `webbridge_tools.py` are the list), so
   nothing reads a message to decide. The app acts on `webbridge_off`, `browser_off` and `scripts_off`.
-- The phone's live view and Take over stay the built-in browser's: the user is at their own Chrome. A
+- The phone's live view and Take over stay the built-in browser's: the user is at their own Chrome.
+  (Superseded in part by ADR 0240: the user can now take their Chrome over, which holds the bot's
+  webbridge tools out until they give it back.) A
   WebBridge session's row in the Browser tab carries `browser: "webbridge"`, is keyed apart from the
   built-in browser's row for the same task, and is settled by each navigate in that task.
 - Canvas checks stay on the built-in browser whatever the mode.

@@ -57,20 +57,23 @@ const view = (profile: Profile) => (
 
 test("the sessions stand newest first, and each one opens this bot's browser", async () => {
   const one = bot("sessions")
-  host(["browser", "browser_sessions"], [
-    {
-      id: "task-2",
-      at: "2026-12-08T09:30:00+00:00",
-      url: "https://example.com/two",
-      title: "Second page",
-    },
-    {
-      id: "task-1",
-      at: "2026-12-08T08:00:00+00:00",
-      url: "https://example.com/one",
-      title: "First page",
-    },
-  ])
+  host(
+    ["browser", "browser_sessions"],
+    [
+      {
+        id: "task-2",
+        at: "2026-12-08T09:30:00+00:00",
+        url: "https://example.com/two",
+        title: "Second page",
+      },
+      {
+        id: "task-1",
+        at: "2026-12-08T08:00:00+00:00",
+        url: "https://example.com/one",
+        title: "First page",
+      },
+    ],
+  )
   await mount(view(one), async () => {
     await until(async () => rows().length === 2, "both sessions")
     assert.deepEqual(
@@ -184,10 +187,23 @@ test("a session the bot starts while the tab is open appears when the reader com
 
 test("a row closes its tab, and the row goes with it", async () => {
   const one = bot("tabs")
-  const sent = host(["browser", "browser_sessions", "browser_close"], [
-    { id: "task-2", at: "2026-12-08T09:30:00+00:00", url: "https://example.com/two", title: "Second" },
-    { id: "task-1", at: "2026-12-08T08:00:00+00:00", url: "https://example.com/one", title: "First" },
-  ])
+  const sent = host(
+    ["browser", "browser_sessions", "browser_close"],
+    [
+      {
+        id: "task-2",
+        at: "2026-12-08T09:30:00+00:00",
+        url: "https://example.com/two",
+        title: "Second",
+      },
+      {
+        id: "task-1",
+        at: "2026-12-08T08:00:00+00:00",
+        url: "https://example.com/one",
+        title: "First",
+      },
+    ],
+  )
   await withToasts(async (said) => {
     await mount(view(one), async () => {
       await until(async () => rows().length === 2, "both sessions")
@@ -208,7 +224,14 @@ test("a tab the browser had already let go still takes its row with it", async (
   const one = bot("gone")
   host(
     ["browser", "browser_sessions", "browser_close"],
-    [{ id: "task-1", at: "2026-12-08T08:00:00+00:00", url: "https://example.com/one", title: "First" }],
+    [
+      {
+        id: "task-1",
+        at: "2026-12-08T08:00:00+00:00",
+        url: "https://example.com/one",
+        title: "First",
+      },
+    ],
     false,
   )
   await withToasts(async (said) => {
@@ -226,9 +249,17 @@ test("a tab the browser had already let go still takes its row with it", async (
 
 test("a host that can't close a tab draws no close on its rows", async () => {
   const one = bot("no-close")
-  host(["browser", "browser_sessions"], [
-    { id: "task-1", at: "2026-12-08T08:00:00+00:00", url: "https://example.com/one", title: "First" },
-  ])
+  host(
+    ["browser", "browser_sessions"],
+    [
+      {
+        id: "task-1",
+        at: "2026-12-08T08:00:00+00:00",
+        url: "https://example.com/one",
+        title: "First",
+      },
+    ],
+  )
   await mount(view(one), async () => {
     await until(async () => rows().length === 1, "the session")
     missing("[data-browser-close]", "a plugin from before the close draws no control that fails")
@@ -248,5 +279,72 @@ test("a host that can't show a browser is told so in the tab", async () => {
       "and no address stands under it",
     )
     missing("[data-profile-browser-open]", "and no door to a browser there is none of")
+  })
+})
+
+/** A host answering who holds the user's Chrome, and taking the hold a press sends. */
+function holdingHost(features: string[], mode: string) {
+  const sent: unknown[] = []
+  let control = "bot"
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/plugins/gots/info")) return json({ name: "gots", features })
+    if (url.pathname.endsWith("/plugins/gots/webbridge/control")) {
+      if (init?.method === "POST") {
+        const body = JSON.parse(String(init.body ?? "{}")) as { control?: string }
+        sent.push(body)
+        control = body.control === "human" ? "human" : "bot"
+      }
+      return json({ object: "gots.webbridge.control", control, mode, since: 0 })
+    }
+    if (url.pathname.endsWith("/plugins/gots/browser/sessions"))
+      return json({ object: "gots.browser.sessions", sessions: [] })
+    return json({})
+  }) as typeof fetch
+  return sent
+}
+
+test("a WebBridge bot's Chrome is taken over and given back from the tab's head", async () => {
+  const sent = holdingHost(
+    ["browser", "browser_sessions", "webbridge", "webbridge_control"],
+    "alongside",
+  )
+  await withToasts(async (toasts) => {
+    await mount(view(bot("hold")), async () => {
+      await until(async () => find("[data-webbridge-hold]") !== null, "the hold row")
+      assert.equal(find("[data-webbridge-hold]")?.getAttribute("data-webbridge-hold"), "bot")
+      await click(find("[data-webbridge-hold-press]"))
+      await until(
+        async () => find("[data-webbridge-hold]")?.getAttribute("data-webbridge-hold") === "human",
+        "the user holds it",
+      )
+      assert.match(wordsOf(find("[data-webbridge-hold]")), /Give back/)
+      await click(find("[data-webbridge-hold-press]"))
+      await until(
+        async () => find("[data-webbridge-hold]")?.getAttribute("data-webbridge-hold") === "bot",
+        "the bot holds it again",
+      )
+      assert.deepEqual(sent, [{ control: "human" }, { control: "bot" }])
+      assert.deepEqual(toasts, [], "the row says who holds it; nothing is said in passing")
+    })
+  })
+})
+
+test("a bot that browses only built-in, or a host that can't hand Chrome over, draws no hold", async () => {
+  holdingHost(["browser", "browser_sessions", "webbridge", "webbridge_control"], "builtin")
+  await mount(view(bot("builtin-hold")), async () => {
+    await until(
+      async () => find("[data-browser-sessions], [data-profile-empty]") !== null,
+      "the list",
+    )
+    assert.ok(missing("[data-webbridge-hold]"), "built-in only: nothing to hand over")
+  })
+  holdingHost(["browser", "browser_sessions", "webbridge"], "alongside")
+  await mount(view(bot("old-hold")), async () => {
+    await until(
+      async () => find("[data-browser-sessions], [data-profile-empty]") !== null,
+      "the list",
+    )
+    assert.ok(missing("[data-webbridge-hold]"), "an older plugin: no control that would 404")
   })
 })

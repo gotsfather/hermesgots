@@ -88,6 +88,28 @@ class ToolsTest(unittest.TestCase):
         self.assertIsNone(webbridge_tools.before_tool("webbridge_navigate"))
         self.assertIsNone(webbridge_tools.before_tool("terminal"))
 
+    def test_a_user_holding_their_chrome_keeps_every_webbridge_tool_out_and_sends_nothing(self) -> None:
+        self.addCleanup(webbridge._holds.clear)
+        self.mode("alongside", scripts=True)
+        webbridge.hold(self.path, "human")
+        for name in webbridge_tools.TOOLS:
+            self.assertEqual(webbridge_tools.before_tool(name)["code"], "webbridge_held", name)
+            self.assertEqual(self.call(name, {"url": "https://example.com", "text": "x"})["code"], "webbridge_held", name)
+        self.assertEqual(self.daemon.calls, [])
+        # The built-in browser is a different browser: the user's hold on Chrome leaves it alone.
+        self.assertIsNone(webbridge_tools.before_tool("browser_exec"))
+        webbridge.hold(self.path, "bot")
+        self.assertIsNone(webbridge_tools.before_tool("webbridge_navigate"))
+        self.call("webbridge_snapshot")
+        self.assertEqual([call["action"] for call in self.daemon.calls], ["snapshot"])
+
+    def test_a_switched_off_tool_is_refused_as_off_even_while_the_user_holds_chrome(self) -> None:
+        self.addCleanup(webbridge._holds.clear)
+        self.mode("builtin")
+        webbridge.hold(self.path, "human")
+        self.assertEqual(webbridge_tools.before_tool("webbridge_navigate")["code"], "webbridge_off")
+        self.assertEqual(self.call("webbridge_navigate")["code"], "webbridge_off")
+
     def test_an_agent_is_built_with_only_the_tools_its_mode_allows(self) -> None:
         def agent() -> Any:
             names = ["browser_exec", "browser_cdp", "webbridge_navigate", "terminal"]

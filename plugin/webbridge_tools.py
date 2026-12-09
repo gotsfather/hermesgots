@@ -193,6 +193,12 @@ def _setting() -> Dict[str, Any]:
     return webbridge.settings(current_path())
 
 
+def _human_holds() -> bool:
+    from .store import current_path
+
+    return webbridge.human_holds(current_path())
+
+
 def _home() -> Path:
     from hermes_constants import get_hermes_home
 
@@ -363,6 +369,8 @@ def handler(name: str) -> Callable[..., str]:
             return _refused(OFF, "webbridge_off")
         if name in SCRIPT_TOOLS and not held["scripts"]:
             return _refused(SCRIPTS_OFF, "scripts_off")
+        if _human_holds():
+            return _refused(HELD, "webbridge_held")
         try:
             answer = _act(name, held, _group(task_id, session_id), args)
         except webbridge.CommandFailed as failed:
@@ -386,6 +394,10 @@ SCRIPTS_OFF_CLIP = (
     "Capturing one element runs a script in the page, and page scripts are switched off for this "
     "bot's WebBridge. Take the whole page with webbridge_screenshot and no selector."
 )
+HELD = (
+    "The user has taken over their Chrome in Gots and is using it. Stop, say what you were about to "
+    "do, and wait for them to hand it back before calling a webbridge tool again."
+)
 BUILTIN_OFF = (
     "This bot browses only in the user's Chrome through WebBridge: the built-in browser tools are "
     "switched off. Use the webbridge_* tools instead."
@@ -405,6 +417,12 @@ def before_tool(tool_name: str, **_kwargs: Any) -> Optional[Dict[str, Any]]:
         return {"action": "block", "message": BUILTIN_OFF, "code": "browser_off"}
     if tool_name in off.webbridge:
         return {"action": "block", "message": OFF, "code": "webbridge_off"}
+    if tool_name in TOOLS:
+        try:
+            if _human_holds():
+                return {"action": "block", "message": HELD, "code": "webbridge_held"}
+        except Exception:
+            logger.debug("gots: couldn't read who holds the WebBridge browser", exc_info=True)
     return None
 
 

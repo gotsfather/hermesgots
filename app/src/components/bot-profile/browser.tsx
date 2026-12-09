@@ -12,6 +12,7 @@ import { Globe, MonitorIcon, XIcon } from "lucide-react"
 import { Link } from "react-router"
 
 import { BrowserModeIcon } from "@/components/bot-browser-page"
+import { WebBridgeHoldRow } from "@/components/bot-profile/webbridge-hold"
 import { EmptyPane } from "@/components/empty-pane"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
@@ -111,7 +112,8 @@ export function BrowserTab({ profile }: { profile: Profile }) {
 
   if (!supported)
     return (
-      <div data-profile-browser className="flex min-h-56 flex-col">
+      <div data-profile-browser className="flex min-h-56 flex-col gap-2">
+        <WebBridgeHoldRow config={config} botId={profile.id} />
         <EmptyPane icon={Globe} slot="browser-empty">
           {answer === "no" ? NO_BROWSER : NO_ANSWER}
           {answer === "no" && why ? (
@@ -125,6 +127,7 @@ export function BrowserTab({ profile }: { profile: Profile }) {
 
   return (
     <div data-profile-browser className="flex flex-col gap-2">
+      <WebBridgeHoldRow config={config} botId={profile.id} />
       {lists === "yes" && sessions === null && !failure ? (
         <div className="flex min-h-40 items-center justify-center">
           <Spinner />

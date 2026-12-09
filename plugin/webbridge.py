@@ -25,6 +25,8 @@ from __future__ import annotations
 import ipaddress
 import json
 import logging
+import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -199,10 +201,48 @@ def asks(held: Dict[str, Any], before: Optional[Dict[str, Any]] = None) -> bool:
     return before is None or any(before.get(key) != held.get(key) for key in ("url", "mode"))
 
 
-def record(held: Dict[str, Any], answer: Optional[Dict[str, Any]]) -> Dict[str, Any]:
-    """The route pair's answer: the setting, the default address, and how the daemon is — or
-    ``null`` where nothing asked, which the app reads as "keep what you last heard"."""
-    return {"object": OBJECT, **held, "default_url": DEFAULT_URL, "status": answer}
+def record(
+    held: Dict[str, Any], answer: Optional[Dict[str, Any]], path: Optional[Path] = None
+) -> Dict[str, Any]:
+    """The route pair's answer: the setting, the default address, how the daemon is — or ``null``
+    where nothing asked, which the app reads as "keep what you last heard" — and who holds the
+    user's Chrome, where ``path`` names the bot."""
+    said = {"object": OBJECT, **held, "default_url": DEFAULT_URL, "status": answer}
+    if path is not None:
+        said["control"] = holder(path)["control"]
+    return said
+
+
+# Who is driving the user's Chrome, per bot. ``human`` keeps the bot's webbridge_* tools out until it
+# is given back, as the built-in browser's own hold does (browser.py). It is kept in memory like that
+# one: a restarted host hands the browser back to the bot, which is the state every turn starts from.
+BOT, HUMAN = "bot", "human"
+CONTROL_FEATURE = "webbridge_control"
+_holds: Dict[str, Dict[str, Any]] = {}
+_holds_lock = threading.Lock()
+
+
+def holder(path: Path) -> Dict[str, Any]:
+    """Who holds this bot's WebBridge browser, and since when (0 for never moved)."""
+    with _holds_lock:
+        held = _holds.get(str(path))
+    return dict(held) if held else {"control": BOT, "since": 0.0}
+
+
+def hold(path: Path, who: Any) -> Dict[str, Any]:
+    """Hand this bot's WebBridge browser to ``bot`` or ``human``; a hold already in place keeps its time."""
+    if who not in (BOT, HUMAN):
+        raise Refused(f"A control is {BOT} or {HUMAN}.", "bad_control")
+    with _holds_lock:
+        held = _holds.get(str(path))
+        if held is None or held["control"] != who:
+            held = {"control": who, "since": time.time()}
+            _holds[str(path)] = held
+        return dict(held)
+
+
+def human_holds(path: Path) -> bool:
+    return holder(path)["control"] == HUMAN
 
 
 COMMAND_TIMEOUT_S = 120.0
