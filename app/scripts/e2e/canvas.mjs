@@ -991,6 +991,29 @@ await flow(
       "a wide screen: list, page and chat, with one head over the page and the chat it spans",
     )
 
+    // The chat is the third pane and the head is the one control that folds it away: the page keeps the
+    // room the lane gives up, the fold is kept on this device, and the same control brings it back.
+    await page.getByRole("button", { name: "Hide chat", exact: true }).click()
+    await page.locator("[data-canvas-chat]").waitFor({ state: "detached", timeout: 10_000 })
+    await settled(page)
+    const folded = await page.evaluate((selector) => {
+      const { width } = document.querySelector(selector).getBoundingClientRect()
+      return Math.round(width)
+    }, FRAME)
+    assert.ok(
+      folded > measured.frame.width,
+      `the frame grows into the lane the chat gave up (${folded} > ${measured.frame.width})`,
+    )
+    assert.ok(
+      await page.getByRole("button", { name: "Show chat", exact: true }).isVisible(),
+      "and the head offers it back",
+    )
+    await shot("wide-chat-folded")
+    await page.getByRole("button", { name: "Show chat", exact: true }).click()
+    await page.locator("[data-canvas-chat]").waitFor({ timeout: 10_000 })
+    await settled(page)
+    pass("a wide screen: the chat folds away from the head and the page takes its room")
+
     // The mark the sidebar's row draws (#1065), where a wide screen keeps that row docked: the picker
     // is a floating menu beside the Mark row, and the pin is what puts the marked row in the band.
     await page.locator("[data-canvas-options-open]").click()
@@ -1034,11 +1057,11 @@ await flow(
       "a wide screen: the picker is a menu beside the mark's box, and the pinned row draws its mark",
     )
 
-    // The scrollbar is the platform's own, and it is pinned here rather than styled: the page's
-    // document is grown past its own viewport, and what is read is what the app does NOT force —
-    // no `overflow` rule, no `scrollbar-gutter`, no reserved gutter. Nothing in the canvas path sets
-    // one (the screen, `canvas-document.ts` and the shell alike), so this is green on the code as it
-    // stands; its value is that whoever next tries to "fix" the scrollbar by hand meets a failure.
+    // The page's bar is the app's own (`index.css`, ADR 0166), written into the document's head by
+    // `canvas-document.ts`: thin, and a grey mixed down from the ink, so the frame's bar is the one the
+    // screen around it draws. What the app must not force is the page's own geometry — no `overflow`
+    // rule, no `scrollbar-gutter`, no reserved gutter — since that would reflow a page its bot laid out
+    // for the width it was given. The bar is drawn; the box the page lays out in is still the browser's.
     const scrolled = await page
       .frameLocator(FRAME)
       .locator("body")
@@ -1051,16 +1074,28 @@ await flow(
           overflowY: root.overflowY,
           gutter: root.scrollbarGutter,
           reserved: window.innerWidth - document.documentElement.clientWidth,
+          bar: root.scrollbarWidth,
+          colour: root.scrollbarColor,
         }
       })
     console.log(
       `wide 1600 — frame document ${scrolled.grown}px in a ${scrolled.viewport}px viewport: ` +
         `overflow-y ${scrolled.overflowY}, scrollbar-gutter ${scrolled.gutter}, ` +
-        `gutter reserved ${scrolled.reserved}px`,
+        `gutter reserved ${scrolled.reserved}px, bar ${scrolled.bar} in ${scrolled.colour}`,
     )
     assert.ok(
       scrolled.grown > scrolled.viewport,
       `the frame's document is grown past its viewport (${scrolled.grown} > ${scrolled.viewport})`,
+    )
+    assert.equal(
+      scrolled.bar,
+      "thin",
+      `the page's bar is the app's thin one (scrollbar-width ${scrolled.bar})`,
+    )
+    assert.notEqual(
+      scrolled.colour,
+      "auto",
+      `and wears the app's mixed ink (scrollbar-color ${scrolled.colour})`,
     )
     assert.equal(
       scrolled.overflowY,
@@ -1078,9 +1113,7 @@ await flow(
       `the platform reserves no gutter of its own (${scrolled.reserved}px of ` +
         `${scrolled.viewport}px viewport width)`,
     )
-    pass(
-      "a wide screen: the page's document keeps the platform's own scrollbar, unstyled and unpinned",
-    )
+    pass("a wide screen: the page's document draws the app's thin bar and lays out in its own box")
   },
   { viewport: { width: 1600, height: 900 } },
 )
