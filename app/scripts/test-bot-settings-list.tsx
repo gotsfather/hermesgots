@@ -33,12 +33,16 @@ import {
 /** Every feature the gated pages need, so a test starts from a host that has them all. */
 const ALL = [
   "general_page",
+  "terminal_page",
+  "delegation_page",
+  "browser_page",
+  "tts_page",
+  "vault_page",
   "llm_providers",
   "dictation",
   "mcps",
   "afk_picks",
   "skills",
-  "delegation_page",
 ]
 
 const settings = (entry: string) => (
@@ -92,12 +96,34 @@ test("Advanced is two sections: what the app owns, and what Hermes serves", asyn
     )
     assert.deepEqual(
       rows(),
-      ["coding", "general", "llm-providers", "speech-to-text", "delegation"],
-      "the pages in their sections' order: Gots's, then Hermes's",
+      [
+        "coding",
+        "general",
+        "terminal",
+        "delegation",
+        "browser-settings",
+        "text-to-speech",
+        "speech-to-text",
+        "vault",
+        "llm-providers",
+      ],
+      "the pages in their sections' order: Gots's, then Hermes's host tabs, then its providers",
     )
     assert.deepEqual(
       cards(),
-      [["coding"], ["general", "llm-providers", "speech-to-text", "delegation"]],
+      [
+        ["coding"],
+        [
+          "general",
+          "terminal",
+          "delegation",
+          "browser-settings",
+          "text-to-speech",
+          "speech-to-text",
+          "vault",
+          "llm-providers",
+        ],
+      ],
       "a card per group: Gots's own pages, then Hermes's",
     )
     assert.deepEqual(
@@ -112,9 +138,13 @@ test("Advanced is two sections: what the app owns, and what Hermes serves", asyn
       [
         "CodingAway From Keyboard and this bot's pick budget",
         "GeneralModel, limits, session timeouts and update settings",
-        "LLM ProvidersThe API keys this bot's providers use",
-        "Speech-to-textVocabulary, cleanup model and speech model",
+        "TerminalThe backend and the shell this bot's commands run in",
         "DelegationSubagent model, limits and approvals",
+        "BrowserTimeouts, headed mode, the engine and the profiles",
+        "Text-to-speechThe provider and the voice this bot speaks with",
+        "Speech-to-textVocabulary, cleanup model and speech model",
+        "VaultThe password managers this bot can read",
+        "LLM ProvidersThe API keys this bot's providers use",
       ],
       "every row is its name over the line saying what it holds",
     )
@@ -130,6 +160,10 @@ const GATED = [
   { feature: "afk_picks", segment: "coding", name: "Coding" },
   { feature: "dictation", segment: "speech-to-text", name: "Speech-to-text" },
   { feature: "delegation_page", segment: "delegation", name: "Delegation" },
+  { feature: "terminal_page", segment: "terminal", name: "Terminal" },
+  { feature: "browser_page", segment: "browser-settings", name: "Browser" },
+  { feature: "tts_page", segment: "text-to-speech", name: "Text-to-speech" },
+  { feature: "vault_page", segment: "vault", name: "Vault" },
 ] as const
 
 for (const { feature, segment, name } of GATED) {
@@ -219,7 +253,7 @@ test("an out-of-date plugin's banner is the profile's, and never the list's", as
       /Update this bot's plugin/,
       "a reader listing pages is not told to update",
     )
-    assert.equal(rows().length, 5, "and every page row stands")
+    assert.equal(rows().length, 9, "and every page row stands")
   })
 })
 

@@ -16,10 +16,18 @@ import {
   type SettingValue,
 } from "./settings-values.ts"
 
-/** The feature a host advertises when it carries the Dashboard's General tab. */
+/** The features a host advertises when it carries one of its config tabs (general.py's table). */
 export const GENERAL_PAGE = "general_page"
 
 export const DELEGATION_PAGE = "delegation_page"
+
+export const TERMINAL_PAGE = "terminal_page"
+
+export const BROWSER_PAGE = "browser_page"
+
+export const TTS_PAGE = "tts_page"
+
+export const VAULT_PAGE = "vault_page"
 
 /** One of the host's keys, as the read offers it. */
 export interface GeneralField {

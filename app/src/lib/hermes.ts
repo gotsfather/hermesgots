@@ -1611,22 +1611,28 @@ export async function removeLlmEndpoint(
   return readLlmProviders(((await response.json())?.llm ?? null) as unknown)
 }
 
-// `/delegation` is the subagent model's own route, so the tab's path is separate.
-export const GENERAL_ROUTES = {
-  general: { path: "general", field: "general", label: "General" },
-  delegation: { path: "delegation-settings", field: "delegation", label: "Delegation" },
+// A bot's Hermes settings are the host's config tabs (general.py's table): one path per tab, every
+// one answering the same block under `config`. General and Delegation keep the addresses they had
+// before the list, so a device on an older build still reads them where it expects.
+export const CONFIG_ROUTES = {
+  general: { path: "config/general", field: "config", label: "General" },
+  terminal: { path: "config/terminal", field: "config", label: "Terminal" },
+  delegation: { path: "config/delegation", field: "config", label: "Delegation" },
+  browser: { path: "config/browser", field: "config", label: "Browser" },
+  tts: { path: "config/tts", field: "config", label: "Text-to-speech" },
+  vault: { path: "config/vault", field: "config", label: "Vault" },
 } as const satisfies Record<string, { path: string; field: string; label: string }>
 
-export type GeneralTab = keyof typeof GENERAL_ROUTES
+export type ConfigTab = keyof typeof CONFIG_ROUTES
 
-export const isGeneralTab = (tab: string): tab is GeneralTab => tab in GENERAL_ROUTES
+export const isConfigTab = (tab: string): tab is ConfigTab => tab in CONFIG_ROUTES
 
-async function generalBlock(
+async function configBlock(
   config: HermesConfig,
-  tab: GeneralTab,
+  tab: ConfigTab,
   init: Omit<RequestInit, "headers">,
 ) {
-  const { path, field } = GENERAL_ROUTES[tab]
+  const { path, field } = CONFIG_ROUTES[tab]
   const response = await request(`${pluginRoot(config.baseUrl)}/${path}`, {
     ...init,
     headers: headers(config),
@@ -1634,8 +1640,8 @@ async function generalBlock(
   return readGeneral(((await response.json())?.[field] ?? null) as unknown)
 }
 
-export function getGeneralSettings(config: HermesConfig, tab: GeneralTab, signal?: AbortSignal) {
-  return generalBlock(config, tab, { signal })
+export function getConfigSettings(config: HermesConfig, tab: ConfigTab, signal?: AbortSignal) {
+  return configBlock(config, tab, { signal })
 }
 
 /**
@@ -1643,14 +1649,14 @@ export function getGeneralSettings(config: HermesConfig, tab: GeneralTab, signal
  * takes, or `null` to clear it back to the host's default — and answers the host's fresh block. The
  * host refuses a key the page may not write, and its own sentence is what the page shows.
  */
-export function setGeneralSetting(
+export function setConfigSetting(
   config: HermesConfig,
-  tab: GeneralTab,
+  tab: ConfigTab,
   key: string,
   value: unknown,
   signal?: AbortSignal,
 ) {
-  return generalBlock(config, tab, { method: "POST", body: JSON.stringify({ key, value }), signal })
+  return configBlock(config, tab, { method: "POST", body: JSON.stringify({ key, value }), signal })
 }
 
 /**

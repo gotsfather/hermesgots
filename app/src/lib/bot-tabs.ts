@@ -26,6 +26,38 @@ export const BOT_PAGES = [
     subtitle: "Model, limits, session timeouts and update settings",
   },
   {
+    segment: "terminal",
+    title: "Terminal",
+    subtitle: "The backend and the shell this bot's commands run in",
+  },
+  {
+    segment: "delegation",
+    title: "Delegation",
+    subtitle: "Subagent model, limits and approvals",
+  },
+  {
+    // The host's browser tab. `browser` is the profile's own sessions tab, so the page's segment
+    // carries the word the dashboard does not.
+    segment: "browser-settings",
+    title: "Browser",
+    subtitle: "Timeouts, headed mode, the engine and the profiles",
+  },
+  {
+    segment: "text-to-speech",
+    title: "Text-to-speech",
+    subtitle: "The provider and the voice this bot speaks with",
+  },
+  {
+    segment: "speech-to-text",
+    title: "Speech-to-text",
+    subtitle: "Vocabulary, cleanup model and speech model",
+  },
+  {
+    segment: "vault",
+    title: "Vault",
+    subtitle: "The password managers this bot can read",
+  },
+  {
     segment: "llm-providers",
     title: "LLM Providers",
     subtitle: "The API keys this bot's providers use",
@@ -34,11 +66,6 @@ export const BOT_PAGES = [
     segment: "coding",
     title: "Coding",
     subtitle: "Away From Keyboard and this bot's pick budget",
-  },
-  {
-    segment: "speech-to-text",
-    title: "Speech-to-text",
-    subtitle: "Vocabulary, cleanup model and speech model",
   },
   {
     segment: "mcps",
@@ -54,11 +81,6 @@ export const BOT_PAGES = [
     segment: "web-browser",
     title: "Browser",
     subtitle: "The built-in browser, or your own Chrome through Kimi WebBridge",
-  },
-  {
-    segment: "delegation",
-    title: "Delegation",
-    subtitle: "Subagent model, limits and approvals",
   },
   {
     segment: "notifications",

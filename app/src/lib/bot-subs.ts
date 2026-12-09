@@ -112,10 +112,18 @@ const FIXED: Partial<Record<BotTab, SubEntry[]>> = {
 const ITEM_PAGES: BotTab[] = ["mcps", "skills"]
 
 /**
- * The pages whose edits are named by the host's own keys: General's rows come from the bot's Hermes,
- * so its edit ids are whatever that host spells, and the page titles the one it was asked for.
+ * The pages whose edits are named by the host's own keys: a host tab's rows are the bot's Hermes
+ * settings, so its edit ids are whatever that host spells, and the page titles the one it was asked
+ * for.
  */
-const KEYED_PAGES: BotTab[] = ["general", "delegation"]
+const KEYED_PAGES: BotTab[] = [
+  "general",
+  "terminal",
+  "delegation",
+  "browser-settings",
+  "text-to-speech",
+  "vault",
+]
 
 /**
  * The sub-screen a URL's fourth and fifth segments name, or nothing where the page has none by that

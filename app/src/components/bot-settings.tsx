@@ -5,12 +5,16 @@ import {
   BellIcon,
   BotIcon,
   CodeXmlIcon,
+  GlobeIcon,
   KeyRoundIcon,
+  LockIcon,
   MonitorIcon,
   NetworkIcon,
   PlusIcon,
   PlugZapIcon,
   SlidersHorizontalIcon,
+  TerminalIcon,
+  Volume2Icon,
   WrenchIcon,
   XIcon,
   type LucideIcon,
@@ -75,8 +79,12 @@ import { useFallbackModels } from "@/lib/fallbacks"
 import { usePluginFeatureAnswers, usePluginVersion } from "@/lib/features"
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from "@/lib/freshness"
 import {
+  BROWSER_PAGE,
   DELEGATION_PAGE,
   GENERAL_PAGE,
+  TERMINAL_PAGE,
+  TTS_PAGE,
+  VAULT_PAGE,
   draftOf,
   draftValue,
   fieldLabel,
@@ -87,10 +95,10 @@ import {
   type GeneralSettings,
 } from "@/lib/general-settings"
 import {
-  GENERAL_ROUTES,
-  getGeneralSettings,
-  setGeneralSetting,
-  type GeneralTab,
+  CONFIG_ROUTES,
+  getConfigSettings,
+  setConfigSetting,
+  type ConfigTab,
 } from "@/lib/hermes"
 import { cachedHost, keepHost } from "@/lib/host-cache"
 import { useLarge } from "@/lib/media"
@@ -126,6 +134,12 @@ const PAGE_META: Record<BotTab, PageMeta> = {
   // General mirrors the bot's own Hermes, so it needs a plugin that can read the host's schema. A
   // host without it draws no General row, and a general address lands on the bot's own page.
   general: { icon: SlidersHorizontalIcon, feature: GENERAL_PAGE },
+  // The host's other config tabs: each is the same page with a different category, and a host whose
+  // schema carries none of them draws no row for it.
+  terminal: { icon: TerminalIcon, feature: TERMINAL_PAGE },
+  "browser-settings": { icon: GlobeIcon, feature: BROWSER_PAGE },
+  "text-to-speech": { icon: Volume2Icon, feature: TTS_PAGE },
+  vault: { icon: LockIcon, feature: VAULT_PAGE },
   // The host's API-key providers: a Hermes whose catalog can't be read withholds the page, so an
   // older plugin draws no row and the address lands on the bot's own page.
   "llm-providers": { icon: KeyRoundIcon, feature: LLM_PROVIDERS },
@@ -330,7 +344,18 @@ export function BotSettingsList({
       <Group>{pages(["coding", "notifications"])}</Group>
 
       <Caption>Hermes</Caption>
-      <Group>{pages(["general", "llm-providers", "speech-to-text", "delegation"])}</Group>
+      <Group>
+        {pages([
+          "general",
+          "terminal",
+          "delegation",
+          "browser-settings",
+          "text-to-speech",
+          "speech-to-text",
+          "vault",
+          "llm-providers",
+        ])}
+      </Group>
     </div>
   )
 }
@@ -476,28 +501,47 @@ function botPage({ profile, sub, close, large }: PageBody) {
 }
 
 /**
+ * The host tabs' pages: the segment each one stands at, and the config tab whose route it reads. The
+ * two differ for two of them — `browser` is the profile's own sessions tab and `tts` is the
+ * Dashboard's category — so a page carries both rather than guessing at one from the other.
+ */
+const HOST_TABS = {
+  general: "general",
+  terminal: "terminal",
+  delegation: "delegation",
+  "browser-settings": "browser",
+  "text-to-speech": "tts",
+  vault: "vault",
+} as const satisfies Partial<Record<BotTab, ConfigTab>>
+
+type HostPage = keyof typeof HOST_TABS
+
+/**
+ * A host tab's body: one page for every category, keyed by the bot and the page so a switched-to bot
+ * starts its own read, and no page can be drawn by another page's screen.
+ */
+const hostTab = (page: HostPage) => {
+  return ({ profile, sub, close }: PageBody) => (
+    <GeneralPage key={`${profile.id}:${page}`} profile={profile} page={page} sub={sub} close={close} />
+  )
+}
+
+/**
  * The screen each page draws, keyed on the page itself. `BotTab` is the pages `BOT_PAGES` names, so
  * a page added to that list fails the typecheck here until its body is written — there is no chain
- * to fall through, and no page can be drawn by another page's screen. General and Delegation are the
- * host's own page twice (`GeneralPage`), each keyed by the bot and the tab so a switched-to bot
- * starts its own read.
+ * to fall through. Every host tab is `hostTab`'s page; the pages the app draws itself are below it.
  */
 const PAGE_BODIES: Record<BotTab, (page: PageBody) => ReactNode> = {
   bot: botPage,
-  general: ({ profile, sub, close }) =>
+  general: (page) =>
     // General's one detail — the chain it falls back on — is a screen of its own; every other sub it
-    // holds is one of the host's keys, which its own page draws.
-    sub?.kind === "detail" ? (
-      <FallbacksPage profile={profile} />
-    ) : (
-      <GeneralPage
-        key={`${profile.id}:general`}
-        profile={profile}
-        tab="general"
-        sub={sub}
-        close={close}
-      />
-    ),
+    // holds is one of the host's keys, which the one body draws.
+    page.sub?.kind === "detail" ? <FallbacksPage profile={page.profile} /> : hostTab("general")(page),
+  terminal: hostTab("terminal"),
+  delegation: hostTab("delegation"),
+  "browser-settings": hostTab("browser-settings"),
+  "text-to-speech": hostTab("text-to-speech"),
+  vault: hostTab("vault"),
   "llm-providers": ({ profile, sub }) => <LlmProvidersTab profile={profile} sub={sub} />,
   coding: ({ profile }) => <CodingTab profile={profile} />,
   "speech-to-text": ({ profile, sub }) => <DictationTab profile={profile} sub={sub} />,
@@ -506,15 +550,6 @@ const PAGE_BODIES: Record<BotTab, (page: PageBody) => ReactNode> = {
   ),
   skills: ({ profile, sub, onSub }) => (
     <SkillsTab key={`${profile.id}:skills`} profile={profile} sub={sub} onSub={onSub} />
-  ),
-  delegation: ({ profile, sub, close }) => (
-    <GeneralPage
-      key={`${profile.id}:delegation`}
-      profile={profile}
-      tab="delegation"
-      sub={sub}
-      close={close}
-    />
   ),
   "web-browser": ({ profile, sub, close, large }) => (
     <BrowserSettingsPage
@@ -655,9 +690,9 @@ const RESTART_NOTE = "Applies when this bot's Hermes restarts."
  * block keeps its sentence and gets no control, since an answer is an answer. `keep` takes the block
  * a write answers, because a write's answer is fresher than any read could be.
  */
-function useGeneralSettings(profile: Profile, tab: GeneralTab) {
+function useGeneralSettings(profile: Profile, tab: ConfigTab) {
   const connection = connectionKey(profile)
-  const route = GENERAL_ROUTES[tab].path
+  const route = CONFIG_ROUTES[tab].path
   const page = `${connection}/${tab}`
   const [block, setBlock] = useState<GeneralSettings>()
   const [problem, setProblem] = useState<string>()
@@ -677,13 +712,13 @@ function useGeneralSettings(profile: Profile, tab: GeneralTab) {
       void cachedHost<GeneralSettings>(profile, route).then((held) => {
         if (!cancelled && !answered && held) setBlock(held)
       })
-    void getGeneralSettings(profile, tab, AbortSignal.timeout(READ_TIMEOUT_MS))
+    void getConfigSettings(profile, tab, AbortSignal.timeout(READ_TIMEOUT_MS))
       .then((next) => {
         if (cancelled) return
         answered = true
         setRead(connection)
         setProblem(
-          next ? undefined : `This host doesn't carry its ${GENERAL_ROUTES[tab].label} settings.`,
+          next ? undefined : `This host doesn't carry its ${CONFIG_ROUTES[tab].label} settings.`,
         )
         if (next) {
           setBlock(next)
@@ -699,7 +734,7 @@ function useGeneralSettings(profile: Profile, tab: GeneralTab) {
         setProblem(
           error instanceof Error
             ? error.message
-            : `Couldn't read this bot's ${GENERAL_ROUTES[tab].label} settings.`,
+            : `Couldn't read this bot's ${CONFIG_ROUTES[tab].label} settings.`,
         )
         landedThrew()
       })
@@ -739,33 +774,37 @@ function useGeneralSettings(profile: Profile, tab: GeneralTab) {
 }
 
 /**
- * General: the settings on this bot's own Hermes, as its Dashboard's Config > General tab holds
- * them. The rows are the host's own — keys, kinds and choices all arrive with the read, so a key
- * Hermes adds later is a row without an app release — and each is drawn as this app draws a setting:
- * a switch acts in place, a value opens its edit, a pick opens its sheet (ADR 0055). Nothing is
- * written until Save, and a reset hands the key back to the host's default.
+ * A host tab's page: the settings on this bot's own Hermes, as its Dashboard's Config tab of the same
+ * name holds them. The rows are the host's own — keys, kinds and choices all arrive with the read, so
+ * a key Hermes adds later is a row without an app release — and each is drawn as this app draws a
+ * setting: a switch acts in place, a value opens its edit, a pick opens its sheet (ADR 0055). Nothing
+ * is written until Save, and a reset hands the key back to the host's default. Two tabs lead with a
+ * row this app owns — General with its model and the chain after it, Delegation with the subagent's
+ * model — and no other tab draws a row of another's.
  *
  * The page is its own sub-screen surface: below 1024px an edit is the screen the route pushed, and
  * from 1024px it rides over the page as a centred card. A pick is neither — it opens where it is.
  */
 function GeneralPage({
   profile,
-  tab = "general",
+  page: pageName = "general",
   sub,
   close,
 }: {
   profile: Profile
-  tab?: GeneralTab
+  page?: HostPage
   sub?: BotSub
   close: () => void
 }) {
   const large = useLarge()
   const navigate = useNavigate()
   const answers = usePluginFeatureAnswers(profile, GENERAL_ANSWERS)
-  const delegation = tab === "delegation"
+  const tab = HOST_TABS[pageName]
+  const general = pageName === "general"
+  const delegation = pageName === "delegation"
   const info = useModelInfo(profile)
   const own = botModel(profile, info)
-  const chain = useFallbackModels(delegation ? null : profile)
+  const chain = useFallbackModels(general ? profile : null)
   const subagent = useDelegationModel(delegation ? profile : null)
   const settings = useGeneralSettings(profile, tab)
   const { block, problem, stale, seeded, keep, retry } = settings
@@ -783,7 +822,7 @@ function GeneralPage({
     async (key: string, value: unknown) => {
       setSaving(key)
       try {
-        const next = await setGeneralSetting(
+        const next = await setConfigSetting(
           profile,
           tab,
           key,
@@ -823,7 +862,7 @@ function GeneralPage({
           field={field}
           saving={saving === field.key}
           commit={send}
-          subject={botSubject(profile.id, tab, field.key)}
+          subject={botSubject(profile.id, pageName, field.key)}
           onClose={close}
         />
       ) : problem ? (
@@ -876,7 +915,7 @@ function GeneralPage({
           {delegation && subagent.supported && block && (
             <SubagentModelRow profile={profile} record={subagent} own={own} />
           )}
-          {!delegation && (
+          {general && (
             <ValueRow
               title="Model"
               purpose="The host's main model, on every surface"
@@ -885,7 +924,7 @@ function GeneralPage({
               data-setting="model"
             />
           )}
-          {!delegation && answers.fallbacks === "yes" && chain.supported && (
+          {general && answers.fallbacks === "yes" && chain.supported && (
             <ValueRow
               title="Fallback providers"
               purpose="The chain Hermes tries after the main model"
@@ -905,15 +944,17 @@ function GeneralPage({
           </Fragment>
         ))}
         {picked()}
-        <ModelPick
-          open={pick === "model"}
-          title="Model"
-          profile={profile}
-          choice={own}
-          fallback={{ label: "Default", model: info?.model }}
-          onPick={(next) => void setDefaultModel(profile, next)}
-          onClose={() => setPick(undefined)}
-        />
+        {general && (
+          <ModelPick
+            open={pick === "model"}
+            title="Model"
+            profile={profile}
+            choice={own}
+            fallback={{ label: "Default", model: info?.model }}
+            onPick={(next) => void setDefaultModel(profile, next)}
+            onClose={() => setPick(undefined)}
+          />
+        )}
       </div>
     )
   }
@@ -930,7 +971,7 @@ function GeneralPage({
         saving={saving === field.key}
         onWrite={write}
         onPick={() => setPick(field.key)}
-        onOpen={() => navigate(botSubPath(profile.id, tab, field.key))}
+        onOpen={() => navigate(botSubPath(profile.id, pageName, field.key))}
       />
     )
   }

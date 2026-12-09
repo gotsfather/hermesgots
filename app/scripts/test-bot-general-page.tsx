@@ -67,17 +67,20 @@ const page = (entry = "/settings/bots/bot-1/general") => (
 )
 
 /**
- * A host answering its plugin's `info` and its General route: a read of `block`, and a write that
- * applies one key to it the way the host's own writer does — a value set, or the key removed — and
- * answers the fresh block. Every request is recorded.
+ * A host answering its plugin's `info` and its config tabs: a read of the block the tab names, and a
+ * write that applies one key to it the way the host's own writer does — a value set, or the key
+ * removed — and answers the fresh block. Every request is recorded.
  */
 function host({
   block = GENERAL,
+  blocks = {},
   features = ["general_page"],
   away = false,
   refuse,
 }: {
   block?: Block | null
+  /** The other tabs this host carries, by the name its route uses (`browser`). */
+  blocks?: Record<string, Block>
   features?: string[]
   /** A host that didn't answer at all. */
   away?: boolean
@@ -85,7 +88,10 @@ function host({
   refuse?: { key: string; message: string }
 } = {}) {
   const calls: Sent[] = []
-  let held = structuredClone(block)
+  const held: Record<string, Block | null> = {
+    general: structuredClone(block),
+    ...structuredClone(blocks),
+  }
   const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input))
     const method = (init?.method ?? "GET").toUpperCase()
@@ -95,23 +101,29 @@ function host({
       return away
         ? json({ error: { message: "Not home." } }, 503)
         : json({ name: "gots", features })
-    if (url.pathname.endsWith("/plugins/gots/general")) {
-      if (method === "POST" && body) {
+    const read = url.pathname.match(/\/plugins\/gots\/config\/([^/]+)$/)
+    if (read) {
+      const tab = read[1]
+      const current = held[tab]
+      if (method === "POST" && body && current) {
         if (refuse && body.key === refuse.key)
           return json({ error: { message: refuse.message } }, 400)
         const key = String(body.key)
-        held = {
-          ...held,
-          values: { ...held.values },
-        } as Block
-        if (body.value === null) delete (held.values as Record<string, unknown>)[key]
-        else (held.values as Record<string, unknown>)[key] = body.value
+        const values = { ...current.values }
+        if (body.value === null) delete values[key]
+        else values[key] = body.value
+        held[tab] = { ...current, values } as Block
       }
-      return json({ object: "gots.general", general: held })
+      return json({ object: "gots.config", config: held[tab] ?? null })
     }
     return json({}, 404)
   }
-  return { calls, fetch: fetch as unknown as typeof globalThis.fetch, block: () => held }
+  return {
+    calls,
+    fetch: fetch as unknown as typeof globalThis.fetch,
+    block: () => held.general as Block,
+    blocks: () => held,
+  }
 }
 
 async function seed(name: string, options: Parameters<typeof host>[0] = {}) {
@@ -125,6 +137,9 @@ async function seed(name: string, options: Parameters<typeof host>[0] = {}) {
 
 const row = (key: string) => find(`[data-setting="${key}"]`)
 const rowText = (key: string) => wordsOf(row(key))
+/** Every row the page draws, in the order it draws them. */
+const pageRows = () =>
+  findAll("[data-general-page] [data-setting]").map((one) => one.getAttribute("data-setting"))
 /** A caption: the muted line standing over a card of its own. */
 const caption = (title: string) =>
   findAll("[data-general-page] p").find((one) => wordsOf(one) === title) ?? null
@@ -213,6 +228,50 @@ test("a row reads the value the file holds, or the host's default muted", async 
     )
     assert.match(rowText("toolsets"), /hermes-cli/, "a list reads as its entries")
     assert.match(rowText("updates.pre_update_backup"), /Quick/, "and a pick reads in its own words")
+  })
+})
+
+/** The host's browser tab as the page reads it: one card, and no section of its own. */
+const BROWSER: Block = {
+  fields: [
+    { key: "browser.inactivity_timeout", kind: "number" },
+    { key: "browser.headed", kind: "boolean" },
+    { key: "browser.engine", kind: "string" },
+  ],
+  values: { "browser.engine": "auto" },
+  defaults: {
+    "browser.inactivity_timeout": 120,
+    "browser.headed": false,
+    "browser.engine": "auto",
+  },
+}
+
+test("Browser is the host's own keys, and a switch writes as it flips", async () => {
+  const server = await seed("browser-rows", {
+    blocks: { browser: BROWSER },
+    features: ["general_page", "browser_page"],
+  })
+  await mount(page("/settings/bots/bot-1/browser-settings"), async () => {
+    await until(async () => Boolean(find("[data-bot-browser]")), "the page")
+    assert.equal(caption("Browser"), null, "the tab's own name is not a caption over its card")
+    assert.deepEqual(
+      pageRows(),
+      ["browser.inactivity_timeout", "browser.headed", "browser.engine"],
+      "the tab's keys, in the host's own order",
+    )
+    assert.ok(missing('[data-setting="model"]'), "the app's model row is General's, not this tab's")
+    const control = find('[data-setting="browser.headed"]')
+    assert.ok(control, "the switch is its own row")
+    await click(control)
+    await until(async () => server.calls.some((one) => one.method === "POST"), "the write")
+    const write = server.calls.find((one) => one.method === "POST")
+    assert.equal(write?.path, "/api/plugins/gots/config/browser", "the tab's own route")
+    assert.deepEqual(write?.body, { key: "browser.headed", value: true }, "one key, one value")
+    await until(
+      async () =>
+        (server.blocks().browser?.values as Record<string, unknown>)["browser.headed"] === true,
+      "the host's fresh answer",
+    )
   })
 })
 
