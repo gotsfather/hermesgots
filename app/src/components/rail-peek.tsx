@@ -7,6 +7,8 @@ export const PEEK_HOVER_MS = 350
 export const PEEK_HOLD_MS = 450
 /** The grace a pointer has to cross the gap from the item to its peek. */
 const PEEK_LEAVE_MS = 150
+/** The room between the rail's edge and its peek. */
+const PEEK_GAP_PX = 12
 /** How far a held finger may drift before the hold is a scroll instead. */
 const HOLD_SLOP_PX = 8
 
@@ -32,6 +34,18 @@ export function RailPeek({ peek, children }: { peek: ReactNode; children: ReactN
   // A keyboard's focus opened it, so focus leaving the item is what closes it.
   const focused = useRef(false)
   const popup = useRef<HTMLDivElement>(null)
+  // The peek stands off the rail's own edge, level with its item, so it sits beside the sidebar
+  // rather than over it.
+  const [railEdge] = useState(() => ({
+    getBoundingClientRect: () => {
+      const item = anchor.current?.getBoundingClientRect() ?? new DOMRect()
+      const rail = anchor.current?.closest("aside")?.getBoundingClientRect()
+      return new DOMRect(rail?.right ?? item.right, item.top, 0, item.height)
+    },
+    get contextElement() {
+      return anchor.current ?? undefined
+    },
+  }))
 
   const clear = () => window.clearTimeout(timer.current)
   useEffect(() => clear, [])
@@ -123,10 +137,10 @@ export function RailPeek({ peek, children }: { peek: ReactNode; children: ReactN
       <PopoverPrimitive.Portal>
         <PopoverPrimitive.Positioner
           className="isolate z-50"
-          anchor={anchor}
+          anchor={railEdge}
           side="right"
           align="center"
-          sideOffset={8}
+          sideOffset={PEEK_GAP_PX}
         >
           <PopoverPrimitive.Popup
             ref={popup}

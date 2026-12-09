@@ -249,13 +249,14 @@ for (const dark of [false, true]) {
 /** The peek the rail draws beside a row, once one is open. */
 const peekOf = (page) => page.locator('[data-slot="rail-peek"]')
 
-/** The peek's box against its row's: it stands to the row's right, level with it. */
+/** The peek's box against the rail and its row: it stands off the rail's edge, level with the row. */
 const peekBeside = (page, name) =>
   page.evaluate((label) => {
+    const rail = document.querySelector("aside").getBoundingClientRect()
     const row = document.querySelector(`aside [aria-label="${label}"]`).getBoundingClientRect()
     const peek = document.querySelector('[data-slot="rail-peek"]').getBoundingClientRect()
     return {
-      gap: Math.round(peek.left - row.right),
+      gap: Math.round(peek.left - rail.right),
       offCentre: Math.round(peek.top + peek.height / 2 - (row.top + row.height / 2)),
     }
   }, name)
@@ -305,7 +306,7 @@ for (const width of [1024, 1440]) {
           Promise.all(peek.getAnimations().map((motion) => motion.finished)),
         )
         const beside = await peekBeside(page, "Test bot")
-        assert.ok(beside.gap >= 4 && beside.gap <= 12, `the peek stands off its row: ${beside.gap}`)
+        assert.equal(beside.gap, 12, `the peek stands 12px off the rail's edge: ${beside.gap}`)
         assert.ok(Math.abs(beside.offCentre) <= 1, `level with its row: ${beside.offCentre}`)
         await shot("hover-bot")
 
