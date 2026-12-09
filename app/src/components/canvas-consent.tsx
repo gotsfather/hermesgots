@@ -11,11 +11,9 @@ import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup
 import { Banner } from "@/components/banner"
 import { Button } from "@/components/ui/button"
 import { CanvasMark } from "@/components/canvas-mark"
-import { CanvasExport } from "@/components/canvas-export"
 import { CanvasMarkPicker } from "@/components/canvas-mark-picker"
-import { DownloadIcon } from "lucide-react"
 
-import { ActionRow, Caption, Group, SwitchRow } from "@/components/settings-chrome"
+import { Caption, Group, SwitchRow } from "@/components/settings-chrome"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -165,9 +163,10 @@ const READ_LIST = (() => {
  * beside it. Under it, where the host keeps a vault, Back up to a wiki, which writes the moment it is
  * flipped. Under that, one row per tool of the union: every tool this version declares, and every
  * tool the host holds an answer for that this version no longer declares, which is still the
- * reader's to revoke. Last, where the host saves one, Export. Pin, Archive and Delete are the canvas
- * chat head's (G7, G9), and the delete's question travelled with the row that opens it; the way to
- * the canvas's chat is the head's Edit control beside them (ADR 0233), so no row here leads there.
+ * reader's to revoke. Pin, Archive and Delete are the canvas chat head's (G7, G9), and the delete's
+ * question travelled with the row that opens it; the way to the canvas's chat is the head's Edit
+ * control beside them, and Export is a row of the same menu (ADR 0233), so no row here leads to
+ * either.
  *
  * The backup row is drawn only where the host advertises `canvas_vault` (`vaultable`): a plugin from
  * before it has no writer, and a switch that writes nothing is a promise the host can't keep. The
@@ -184,7 +183,6 @@ export function CanvasOptions({
   canvas,
   vaultable,
   markable,
-  exportable = false,
   onGrant,
   onUpdate,
 }: {
@@ -195,15 +193,12 @@ export function CanvasOptions({
   vaultable: boolean
   /** Whether this bot's host keeps a mark on the record, which is what offers the mark row. */
   markable: boolean
-  /** Whether this bot's host saves a canvas as a file (`canvas_transfer`), which offers Export. */
-  exportable?: boolean
   onGrant: (tool: string, allow: boolean) => Promise<boolean>
   /** Writes the canvas's own record; the host's answer is what the screens redraw from. */
   onUpdate: (changes: CanvasChanges) => Promise<void>
 }) {
   const [saving, setSaving] = useState<string | null>(null)
   const [marking, setMarking] = useState(false)
-  const [exporting, setExporting] = useState(false)
   // The mark's own box in the name block: the picker opens anchored to it, so a laptop draws the
   // card beside it (the model selector's rule) and a phone draws a sheet.
   const markButton = useRef<HTMLButtonElement>(null)
@@ -385,18 +380,6 @@ export function CanvasOptions({
                 </Group>
               </div>
             )}
-
-            {exportable && canvas && canvas.version > 0 && (
-              <Group>
-                <ActionRow
-                  icon={DownloadIcon}
-                  title="Export"
-                  subtitle="Save its page as a file another bot can import."
-                  disabled={busy}
-                  onClick={() => setExporting(true)}
-                />
-              </Group>
-            )}
           </div>
         </PopupContent>
       </Popup>
@@ -410,14 +393,6 @@ export function CanvasOptions({
           canvas={canvas}
           markable={markable}
           onUpdate={onUpdate}
-        />
-      )}
-
-      {canvas && exportable && exporting && (
-        <CanvasExport
-          onClose={() => setExporting(false)}
-          canvasId={canvas.id}
-          title={canvas.title}
         />
       )}
     </>

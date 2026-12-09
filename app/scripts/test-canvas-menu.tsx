@@ -1,6 +1,7 @@
 /**
- * A canvas's `…`, drawn by every head that carries it (ADR 0130): Pin and Archive over a rule, Delete
- * under it, the question the delete opens, and the sentence its answer leaves.
+ * A canvas's `…`, drawn by every head that carries it (ADR 0130): Export where the host saves one,
+ * Pin and Archive over a rule, Delete under it, the question the delete opens, and the sentence its
+ * answer leaves (ADR 0233).
  *
  * The menu is mounted alone here — what it asks and what it says are its own, and both of the canvas's
  * screens draw the same component — so a case can answer the question without a canvas's host, and the
@@ -50,12 +51,13 @@ const drawn = () =>
 const row = (id: string) => find(`[data-bar-menu-item="${id}"]`)
 
 /** What a case's menu was asked to do, so one press can be read twice: the mark and the delete. */
-function serves(canvas: Canvas, { failMark = false } = {}) {
+function serves(canvas: Canvas, { failMark = false, exportable = false } = {}) {
   const writes: CanvasChanges[] = []
   const removes: number[] = []
   const menu = (
     <CanvasMenu
       canvas={canvas}
+      exportable={exportable}
       onUpdate={async (changes) => {
         writes.push(changes)
         if (failMark) throw new Error("The host said no.")
@@ -81,6 +83,34 @@ test("a canvas's `…` reads Pin and Archive, then Delete under a rule", async (
       assert.ok(row(id)?.classList.contains("min-h-11"), `${id} stands at the app's 44px floor`)
     assert.equal(row("pin")?.getAttribute("data-variant"), "default", "a mark is no ending")
     assert.equal(row("delete")?.getAttribute("data-variant"), "destructive", "and the ending is")
+  })
+})
+
+test("Export is the menu's first row where the host saves one, and opens its own sheet", async () => {
+  const { menu } = serves(CANVAS, { exportable: true })
+  await mount(menu, async () => {
+    await open()
+    assert.deepEqual(
+      drawn(),
+      ["Export", "—", "Pin", "Archive", "—", "Delete"],
+      "the action above the marks, as a project's Edit stands above them",
+    )
+    assert.equal(row("export")?.getAttribute("data-variant"), "default", "saving is no ending")
+    assert.ok(row("export")?.classList.contains("min-h-11"), "and it stands at the app's 44px floor")
+    await click(row("export"))
+    await until(() => Boolean(find("[data-canvas-export]")), "the export sheet")
+  })
+})
+
+test("a canvas with no page has nothing to save, and a host without the route offers neither", async () => {
+  // The first version is what makes a page at all, so a canvas still being built has no file to write.
+  await mount(serves(marked({ version: 0 }), { exportable: true }).menu, async () => {
+    await open()
+    assert.deepEqual(drawn(), ["Pin", "Archive", "—", "Delete"], "no row to save nothing with")
+  })
+  await mount(serves(CANVAS, { exportable: false }).menu, async () => {
+    await open()
+    assert.deepEqual(drawn(), ["Pin", "Archive", "—", "Delete"], "and no row where the host has none")
   })
 })
 

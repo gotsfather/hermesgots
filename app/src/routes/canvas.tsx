@@ -1301,7 +1301,12 @@ export function CanvasView() {
                   <PencilIcon />
                 </Button>
               )}
-              <CanvasMenu canvas={canvas} onUpdate={update} onRemove={remove} />
+              <CanvasMenu
+                canvas={canvas}
+                exportable={exportable}
+                onUpdate={update}
+                onRemove={remove}
+              />
             </>
           ) : undefined
         }
@@ -1347,7 +1352,6 @@ export function CanvasView() {
         canvas={canvas}
         vaultable={vaultable}
         markable={markable}
-        exportable={exportable}
         onGrant={grant}
         onUpdate={update}
       />
@@ -1483,7 +1487,14 @@ export function CanvasEdit() {
         actions={
           // The canvas's marks (G7, G9), from one component: the page's head draws the same menu,
           // and the question and its sentence travel with it (ADR 0130, amended).
-          canvas ? <CanvasMenu canvas={canvas} onUpdate={update} onRemove={remove} /> : undefined
+          canvas ? (
+            <CanvasMenu
+              canvas={canvas}
+              exportable={exportable}
+              onUpdate={update}
+              onRemove={remove}
+            />
+          ) : undefined
         }
       />
       {line ? <p className="p-4 text-center text-sm text-muted-foreground">{line}</p> : null}
@@ -1504,7 +1515,6 @@ export function CanvasEdit() {
         canvas={canvas}
         vaultable={vaultable}
         markable={markable}
-        exportable={exportable}
         onGrant={grant}
         onUpdate={update}
       />

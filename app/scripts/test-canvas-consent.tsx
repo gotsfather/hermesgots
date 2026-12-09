@@ -824,9 +824,9 @@ test(
 test(
   "the options hold the name and the tools, and no Pin, Archive or Delete",
   atWidth(390, async () => {
-    // G9: Canvas Options keeps the mark and name block, the tool grants and — where the host saves
-    // one — Export; a canvas's Pin, Archive and Delete live in its chat head's `…` now, and the
-    // delete's question travelled with the row that opens it.
+    // G9: Canvas Options keeps the mark and name block and the tool grants; a canvas's Export, Pin,
+    // Archive and Delete live in its chat head's `…` now, and the delete's question travelled with
+    // the row that opens it (ADR 0233).
     const host: Host = {
       tools: ["files.search"],
       grants: {},
@@ -848,7 +848,7 @@ test(
       const words = wordsOf(sheet)
       assert.ok(find("[data-canvas-name-block]"), "the mark and the name are still here")
       assert.match(words, /files\.search/, "and the tool grant is still here")
-      assert.match(words, /Export/, "with Export, where the host saves one")
+      assert.doesNotMatch(words, /Export/, "Export is a row of the head's `…`, not this sheet")
       assert.equal(missing('[id="canvas-pinned"]'), true, "Pin has left the sheet")
       assert.equal(missing('[id="canvas-archived"]'), true, "Archive has left the sheet")
       assert.ok(
@@ -862,7 +862,7 @@ test(
 )
 
 test(
-  "a version with no tools, vault or export holds only the canvas's name",
+  "a version with no tools or vault holds only the canvas's name",
   atWidth(390, async () => {
     // A version that declares no tools holds no answer about one, and a host that advertises no
     // vault or export offers neither: with Pin and Archive on the head, the sheet is the name's
