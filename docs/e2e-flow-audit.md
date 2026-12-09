@@ -17,19 +17,19 @@ ticket that lands a family edits its own rows.
 
 ## The arithmetic, and how to check it
 
-The registry in `app/scripts/e2e/cli.mjs` holds **106 keys**, and every one of them has a row
-below. `pnpm e2e list` prints the same 106 keys, and the rows here are grouped by the ticket that
+The registry in `app/scripts/e2e/cli.mjs` holds **107 keys**, and every one of them has a row
+below. `pnpm e2e list` prints the same 107 keys, and the rows here are grouped by the ticket that
 takes them rather than by the registry's order, so the count is the thing to check:
 
 | Verdict | Keys |
 | --------- | ------ |
-| stay | 51 |
+| stay | 52 |
 | component | 51 |
 | plugin | 2 |
 | delete | 2 |
-| **total** | **106** |
+| **total** | **107** |
 
-Of those 106, 100 keys point at a script under `app/scripts/e2e/` (one of them, `todos-legacy`,
+Of those 107, 101 keys point at a script under `app/scripts/e2e/` (one of them, `todos-legacy`,
 reuses `todos.mjs`, so 99 distinct files) and 6 point at the older
 `app/scripts/regression-*.mjs`.
 
@@ -274,6 +274,8 @@ tiles share one top, and that on a phone the strip scrolls sideways. The rows' p
 words are long; how they read at each width is the captures', for a reader to check. The parts, the
 rows' words and what a detail opens are the component tier's (`scripts/test-research-visit.tsx`). So
 the stays are 50 + 1: **51**.
+
+The `sent-at-once` flow, in its row above, is the next stay: 51 + 1 = **52**.
 
 `app/scripts/test-e2e-registry.mjs`, a unit test, holds the registry and this page to each other:
 a key with no row here, a row with no key, a verdict outside the four, a count in the table above
