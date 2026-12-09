@@ -27,6 +27,7 @@ import {
   type SourceKind,
   type Strictness,
   type VisitBrief,
+  type VisitSection,
 } from "@/lib/research-model"
 
 // The missions every bot's plugin holds, read and written through the Host.
@@ -305,6 +306,17 @@ export const rewriteMission = (mission: Mission, choice?: ModelChoice) =>
   act(mission, "rewrite", choice ? { ...choice } : {})
 
 export const retryMission = (mission: Mission) => act(mission, "retry")
+
+/**
+ * The reader opened a part of a visit guide whose map points were never looked up: the plugin looks
+ * them up now, as the geocoder's policy asks, and the guide's next write brings them. A plugin too
+ * old for it is asked nothing; its guide draws without a map.
+ */
+export async function locatePart(mission: Mission, part: VisitSection) {
+  const profile = await configOf(mission.profileId)
+  if (await hasPluginFeature(profile, "research_visit_points"))
+    await act(mission, "points", { part })
+}
 
 export async function deleteMission(mission: Mission) {
   await researchAction(await configOf(mission.profileId), mission.id, "remove")
