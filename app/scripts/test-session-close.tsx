@@ -86,6 +86,7 @@ function host() {
   let release!: (response: Response) => void
   const held = new Promise<Response>((resolve) => (release = resolve))
   const archived: unknown[] = []
+  const closes: string[] = []
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
     if (url.endsWith("/info"))
@@ -99,10 +100,13 @@ function host() {
       archived.push(body)
       return json({ object: "gots.chat.archived", archived: body.archived === true, host: true })
     }
-    if (url.endsWith(`/sessions/${SESSION}/closes`) && init?.method === "POST") return held
+    if (url.endsWith(`/sessions/${SESSION}/closes`) && init?.method === "POST") {
+      closes.push(SESSION)
+      return held
+    }
     return json({})
   }) as typeof fetch
-  return { release, archived }
+  return { release, archived, closes }
 }
 
 /** The bar's `…`, opened, with the items it offers read by their words. */
@@ -134,9 +138,11 @@ test("a slow host leaves the archived row where it was, and the archive reached 
       "the session archived",
     )
     await until(async () => host1.archived.length > 0, "the host asked to archive it")
+    await until(async () => host1.closes.length > 0, "the close asked beside it")
     await settle()
     assert.equal(path(), `/c/${CHAT}`, "a slow host does not take the row away")
     assert.deepEqual(host1.archived, [{ archived: true }], "Hermes archives the session too")
+    assert.deepEqual(host1.closes, [SESSION], "and the session's work is still closed behind it")
   })
 })
 
