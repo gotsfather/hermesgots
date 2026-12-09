@@ -39,6 +39,9 @@ while IFS= read -r file; do
     # The files the development image is built from: its own recipe, not the packages baked into it
     # (a lockfile change rebuilds the image but does not change what runs inside it).
     Dockerfile | .dockerignore) image=true ;;
+    # The hook a commit runs first: the CI's own area, so a change to it runs the CI's checks rather
+    # than no job at all.
+    .githooks/*) ci=true ;;
     # The CI itself — a workflow or one of the scripts they share: run everything, so the change is
     # exercised by the pull request that makes it.
     .github/*) app=true plugin=true website=true native=true image=true ci=true ;;

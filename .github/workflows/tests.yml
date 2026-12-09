@@ -55,6 +55,12 @@ jobs:
           # The whole history, so the base commit is there to diff against.
           fetch-depth: 0
 
+      # A plan is scratch (docs/agents/hermes-api.md), so the repository refuses one. It runs here,
+      # in the job every pull request, push and deploy's call runs with no condition to skip it;
+      # `.githooks/pre-commit` runs the same script before a commit.
+      - name: No docs/plans
+        run: bash .github/scripts/check-no-plans.sh
+
       - name: Diff against the base
         id: filter
         env:

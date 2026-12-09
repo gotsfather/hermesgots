@@ -57,6 +57,12 @@ describe("what a diff touched", () => {
     assert.deepEqual(areasFor(["docs/adr/0182-a-builds-version-code-is-when-it-was-built.md"]), [])
   })
 
+  // A new top-level directory with no case is a diff that silently runs no job at all — the hook the
+  // checks put in `.githooks/` is the one such path the checks themselves own.
+  it("runs the CI's checks for the pre-commit hook", () => {
+    assert.deepEqual(areasFor([".githooks/pre-commit"]), ["ci"])
+  })
+
   // Every file the release gate reads has to run the CI too, or a change to it can change a release
   // verdict with nothing to catch it. The list is read out of the gate's own source, so a read added
   // there fails here until the classifier covers it.
