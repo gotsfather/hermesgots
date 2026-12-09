@@ -30,9 +30,9 @@ Five rules decide what a page may touch:
 - Two keys are read once by the host's process rather than per call (``RESTART``), and the page says
   so instead of letting a write look ignored.
 
-The section a row is filed under is the key's own first segment, as the Dashboard's own renderer
-reads it: ``session.terminal_continue`` is *Session*, and a top-level key has no section. Nothing
-here invents a grouping the host doesn't have.
+The section a row is filed under is the path segment after the tab's own name (``_section``): Browser
+and Terminal are one uncaptioned card, Text-to-speech is one card per provider, and General keeps the
+sections Hermes files its own keys under.
 
 A write is one dotted path through Hermes's round-trip writer, so comments, order and every key this
 page doesn't model survive; ``None`` clears the key, which hands the setting back to the host's
@@ -182,10 +182,18 @@ def _kind(key: str, entry: Dict[str, Any]) -> str:
 
 
 def _section(key: str, tab: str = TAB) -> str:
-    # The Delegation tab is one card under its own page.
-    if tab == DELEGATION:
-        return ""
-    return key.split(".")[0] if "." in key else ""
+    """The card a key is filed under: the path segment after the tab's own name.
+
+    A page's keys are named under its own category — ``browser.headed``, ``tts.edge.voice`` — so the
+    tab's name says nothing its title doesn't, and the next segment is what a reader reads as the
+    section: Browser is one card, and Text-to-speech is one per provider. A key Hermes files outside
+    its category keeps its own first segment (``session.terminal_continue`` on General), and a bare
+    key has none.
+    """
+    path = key.split(".")
+    if path[0] == tab:
+        path = path[1:]
+    return path[0] if len(path) > 1 else ""
 
 
 def _fields(

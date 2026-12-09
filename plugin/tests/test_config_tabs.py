@@ -34,6 +34,7 @@ SCHEMA = {
     "tts.edge.voice": {"type": "string", "category": "tts"},
     "vault.onepassword.enabled": {"type": "boolean", "category": "vault"},
     "vault.bitwarden.binary_path": {"type": "string", "category": "vault"},
+    "delegation.max_iterations": {"type": "number", "category": "delegation"},
     # General's own keys, and the two the app writes on its own rows.
     "session.terminal_continue": {"type": "boolean", "category": "general"},
     "timezone": {"type": "select", "category": "general", "options": ["", "UTC"]},
@@ -53,6 +54,7 @@ DEFAULTS = {
     "terminal": {"backend": "local", "timeout": 300},
     "tts": {"provider": "edge"},
     "vault": {"onepassword": {"enabled": True}, "bitwarden": {"binary_path": ""}},
+    "delegation": {"max_iterations": 250},
     "stt": {"enabled": True},
 }
 
@@ -116,6 +118,29 @@ class TabReadTest(unittest.TestCase):
                 )
 
 
+class SectionTest(unittest.TestCase):
+    """The card a row is filed under: the path segment after the tab's own name."""
+
+    def sections(self, tab):
+        return {row["key"]: row["section"] for row in read(tab)["fields"]}
+
+    def test_a_tabs_own_name_is_not_a_caption(self) -> None:
+        for tab in ("browser", "terminal", "delegation"):
+            for key, section in self.sections(tab).items():
+                self.assertEqual(section, "", f"{key} sits in {tab}'s one card")
+
+    def test_a_nested_key_is_filed_under_the_segment_after_the_tab(self) -> None:
+        self.assertEqual(self.sections("tts")["tts.edge.voice"], "edge")
+        self.assertEqual(self.sections("tts")["tts.provider"], "", "a bare key has no section")
+        self.assertEqual(self.sections("vault")["vault.onepassword.enabled"], "onepassword")
+        self.assertEqual(self.sections("vault")["vault.bitwarden.binary_path"], "bitwarden")
+
+    def test_general_keeps_the_first_segment_of_a_key_it_does_not_own(self) -> None:
+        sections = self.sections("general")
+        self.assertEqual(sections["session.terminal_continue"], "session")
+        self.assertEqual(sections["timezone"], "")
+
+
 class TabWriteTest(unittest.TestCase):
 
     def write(self, tab, key, value, config=None):
@@ -159,13 +184,13 @@ class TabGateTest(unittest.TestCase):
 
     def test_a_tab_the_host_has_no_category_for_is_not_advertised(self) -> None:
         gates = dict(general.FEATURES)
-        with GeneralHost(schema=SCHEMA, defaults=DEFAULTS):
+        without_vault = {
+            key: entry for key, entry in SCHEMA.items() if entry.get("category") != "vault"
+        }
+        with GeneralHost(schema=without_vault, defaults=DEFAULTS):
             self.assertIsNone(gates["general_page"]())
-            self.assertIsNone(gates["terminal_page"]())
             self.assertIsNone(gates["browser_page"]())
-            self.assertIsNone(gates["tts_page"]())
-            self.assertIsNone(gates["vault_page"]())
-            self.assertIsNotNone(gates["delegation_page"](), "no delegation category on this host")
+            self.assertIsNotNone(gates["vault_page"](), "no vault category on this host")
 
     def test_a_host_without_a_schema_offers_nothing(self) -> None:
         gates = dict(general.FEATURES)
