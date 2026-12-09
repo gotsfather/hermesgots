@@ -12,11 +12,12 @@
  * The tile over a list is plain at rest, taking the muted background on hover and on focus: a face and
  * a name are the whole of what it is.
  *
- * **Two rows a page**, paging sideways: four tiles to a row on a phone, six from the tablet step, and
- * four again from 1024px, where the docked sidebar takes the width the extra two would have used. A page
- * is a whole number of rows, so a swipe moves whole tiles and never rests with one cut by the edge (ADR
- * 0205), and it fills the list's column exactly — no further page peeks in. A device holding fewer bots
- * than a page fills its one page with as many as it has.
+ * **Two rows a page**, paging sideways: four tiles to a row on a phone, six from the tablet step, and four
+ * again once the list stands in a lane beside a chat (`useSplit`) — the split view's 412px lane holds
+ * four, where the full column holds six. A page is a whole number of rows, so a swipe moves whole tiles
+ * and never rests with one cut by the edge (ADR 0205), and it fills the list's column exactly — no
+ * further page peeks in. A device holding fewer bots than a page fills its one page with as many as it
+ * has.
  *
  * The bots stand A–Z by the name this device says for each (ADR 0149), as New project's strip does, so
  * two bots a host sealed "Hermes" are told apart here as they are everywhere else. The order is not
@@ -40,7 +41,8 @@ import { ChipRow } from "@/components/chip"
 import { botMainPath } from "@/lib/bot-tabs"
 import { botsByLabel, labelOf } from "@/lib/bot-name"
 import type { Conversation, Profile } from "@/lib/db"
-import { useLarge, useWide } from "@/lib/media"
+import { useWide } from "@/lib/media"
+import { useSplit } from "@/lib/pane"
 import { useReadPoint } from "@/lib/read-point"
 import { hasNews } from "@/lib/session-work"
 import { useBotLabels } from "@/lib/use-bot-labels"
@@ -59,14 +61,14 @@ export function BotStrip({
 }) {
   const labels = useBotLabels()
   const readPoint = useReadPoint()
-  // How many tiles stand a row, asked of the app's own media queries: four on a phone, six from the
-  // tablet step, and four again from 1024px. Neither the order nor the lookup is memoised: the screen
-  // hands a fresh array of bots on every render (it is the pill's own answer), so a memo would be
-  // rebuilt anyway, and a handful of bots is cheaper to sort than it is to keep apart from what it was
-  // sorted from.
+  // How many tiles stand a row: four on a phone, six from the tablet step, and four again once the list
+  // stands in a lane beside a chat — the split view, which takes the lane's width and is the one thing
+  // the extra two columns need. Neither the order nor the lookup is memoised: the screen hands a fresh
+  // array of bots on every render (it is the pill's own answer), so a memo would be rebuilt anyway, and
+  // a handful of bots is cheaper to sort than it is to keep apart from what it was sorted from.
   const wide = useWide()
-  const large = useLarge()
-  const columns = wide && !large ? 6 : 4
+  const split = useSplit()
+  const columns = wide && !split ? 6 : 4
   const sorted = botsByLabel(bots, labels)
   const byBot = new Map<string, Conversation>()
   for (const main of mains) byBot.set(main.profileId, main)

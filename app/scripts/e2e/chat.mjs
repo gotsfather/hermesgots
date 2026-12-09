@@ -648,8 +648,8 @@ await flow("chat", async ({ page, until, shot }) => {
   )
   await shot("tablet-many")
 
-  // And from 1024px the row is four again — a page of two rows of eight — measured at the breakpoint
-  // itself, where the docked sidebar has taken the width the extra two columns would have used.
+  // At 1024px the list is still the whole width — the split view waits for a wider screen — so the row
+  // is six there too, a page of twelve.
   await page.setViewportSize({ width: 1024, height: 1000 })
   await page.goto(`${app}/chat`)
   await until(
@@ -658,18 +658,18 @@ await flow("chat", async ({ page, until, shot }) => {
     "fourteen bots at 1024px",
   )
   const displayPage = await pageOf()
-  assert.equal(displayPage.whole, 8, "eight bots to a page from 1024px: four a row")
+  assert.equal(displayPage.whole, 12, "twelve bots to a page at 1024px: six a row")
   assert.equal(displayPage.rows, 2, "in two rows")
   assert.equal(displayPage.cut, 0, "and none cut by the edge")
-  const displayFit = await pageOfBots(4)
+  const displayFit = await pageOfBots(6)
   assert.ok(
     Math.abs(displayFit.across - displayFit.page) <= 2,
-    `four fill a 1024px row (${displayFit.page.toFixed(1)} of ${displayFit.across.toFixed(1)}px)`,
+    `six fill a 1024px row (${displayFit.page.toFixed(1)} of ${displayFit.across.toFixed(1)}px)`,
   )
   await shot("display-many")
 
-  // And a laptop's width, where the list keeps its 412px lane beside the item pane: a page is still
-  // eight — four a row, two rows — of the narrower column.
+  // And a laptop's width, where the split view keeps the list in its 412px lane beside the item pane:
+  // the lane holds four a row, so a page is eight again.
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto(`${app}/chat`)
   await until(

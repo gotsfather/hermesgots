@@ -9,8 +9,8 @@
   has been said in, and a bot this device holds no Main for, stand where an agent with no message stands
   and say *No messages yet*.
 - **G3** The grid of bot tiles stands **two rows** deep, four tiles to a row on a phone, six from the
-  tablet step, and four again from 1024px; more bots than two rows hold page sideways, a page being the
-  next two rows.
+  tablet step, and four again once the split view takes the list's lane (1280px, or 1024px with the
+  sidebar collapsed); more bots than two rows hold page sideways, a page being the next two rows.
 
 ## Non-goals
 
@@ -75,8 +75,10 @@ The grid's two rows cross no layer: a layout change in one component.
 - **The section lists bots, not subagents.** Made by the user (Q1), because they asked for "all the
   agents listed by the order of recent bot chat response".
 - **The section stands in place of the tile grid, not beside it.** Made by the user (Q2).
-- **Two wrapping rows a page, 4 / 6 / 4 tiles a row, paging sideways.** Made by the user (Q3's follow-up
-  message), because a grid taller than the list's front page would push the threads down.
+- **Two wrapping rows a page, paging sideways.** Made by the user (Q3's follow-up message), because a
+  grid taller than the list's front page would push the threads down. The row is four tiles on a phone,
+  six from the tablet step, and four once the split view takes the lane — the user's later correction,
+  after 4 / 6 / 4 drew fewer faces on a 1024px screen than on an 820px one.
 - **The rule reads each bot's Main, not its threads.** Made by the user after the first build, because
   "agents are to be sorted by main's tail and not threads tail" — so the list now reads the Mains' tails
   too (`mainRows`), one tail a bot, in the walk it already makes.

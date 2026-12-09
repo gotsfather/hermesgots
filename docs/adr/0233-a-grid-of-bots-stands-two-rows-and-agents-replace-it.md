@@ -14,8 +14,8 @@ width:
   that answered them.
 
 **The decision: the grid stands two rows a page — four tiles a row on a phone, six from the tablet step,
-and four again from 1024px — and the list's `…` offers *Agents List*, which draws one row a bot placed by the
-tail of its Main, in that grid's place.**
+and four again once the split view takes the lane — and the list's `…` offers *Agents List*, which draws one
+row a bot placed by the tail of its Main, in that grid's place.**
 
 **A page is two rows, and a swipe moves one whole page.** The strip's rule that a page never rests with a
 tile cut by the edge (ADR 0205) is kept by making the page a grid of exactly two rows rather than a line
@@ -24,9 +24,11 @@ down is twelve from the tablet step. The page is the list's column exactly, so n
 peeks in at an edge, and a device holding fewer bots than a page fills its one page with as many as it
 has. The rows are still sorted A–Z, and read left to right within a row.
 
-**Six a row at the tablet step and four from 1024px.** The tablet's 768px column holds six faces of the
-size the phone's four take; from 1024px the docked sidebar takes back the width two more columns would
-have needed, so the row is four again rather than six squeezed.
+**Six a row at the tablet step, and four once the list stands in a lane.** The tablet's 768px column
+holds six faces of the size the phone's four take, and so does a 1024px one: that screen is still the
+whole width, and the docked sidebar alone does not narrow the list enough to cost a column. It is the
+split view that takes the lane — 1280px with the sidebar open, 1024px with it collapsed (`useSplit`) —
+and a 412px lane holds four, so the row is four there rather than six squeezed.
 
 **An agent is a bot, placed by the tail of its own Main.** The **Main** is the chat a bot's own address
 opens — its one permanent conversation with its host, and the one it answers as itself — so the section
