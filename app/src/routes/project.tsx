@@ -53,6 +53,8 @@ import { useChanges, useLive } from "@/lib/live"
 import { setBackGuard } from "@/lib/native"
 import { useNav } from "@/lib/nav"
 import { useHomePane, useProjectsPane, useRememberOpened } from "@/lib/pane"
+import { useListScreensHidden } from "@/lib/chat-layout"
+import { landingOf } from "@/lib/list-screens"
 import { usePoll } from "@/lib/poll"
 import { deleteProject, retryProject, updateProject, type HermesProject } from "@/lib/hermes"
 import { OPEN_TAB, PROJECT_TABS, openedTab, type ProjectTabId } from "@/lib/project-tab"
@@ -79,7 +81,13 @@ export function ProjectPage() {
   const beside = Boolean(useProjectsPane() ?? homePane)
   const { up, back } = useNav()
   const fromHome = Boolean((useLocation().state as { home?: boolean } | null)?.home)
-  const leave = useCallback(() => up(fromHome ? "/" : "/projects"), [fromHome, up])
+  // Developer's **Hide Chat, Projects and Code**: with Projects' list hidden, a project's way out is
+  // the tree, and its control names that (ADR 0239).
+  const screensHidden = useListScreensHidden()
+  const leave = useCallback(
+    () => up(landingOf(fromHome ? "/" : "/projects", screensHidden)),
+    [fromHome, screensHidden, up],
+  )
   // Beside the list a project is the top-level screen, so the press is the app's where nothing
   // stands behind it. The control above still steps to the list, wherever this screen was opened.
   useEffect(() => (beside ? undefined : setBackGuard(back())), [back, beside])
@@ -107,7 +115,7 @@ export function ProjectPage() {
       project={project}
       beside={beside}
       onLeave={leave}
-      backLabel={fromHome ? "Back to Home" : "Back to Projects"}
+      backLabel={fromHome || screensHidden ? "Back to Home" : "Back to Projects"}
     />
   )
 }

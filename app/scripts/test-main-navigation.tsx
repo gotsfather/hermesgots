@@ -558,6 +558,32 @@ test("a hidden list screen's address lands Home", async () => {
   }
 })
 
+test("a chat's way back reads Back to Home and lands there while the list screens are hidden", async () => {
+  // The Chat list is a hidden screen, so the control a chat draws names the tree it lands on rather
+  // than a list this device does not draw.
+  await seed([mainRow(), sideRow()], { hideListScreens: true, layout: "chats" })
+  globalThis.fetch = async () => json({})
+  await mount(app(`/c/${SIDE}`), async () => {
+    const back = () => find('button[aria-label="Back to Home"]')
+    await until(async () => Boolean(back()), "the chat's way back")
+    assert.equal(missing('button[aria-label="Back to Chat"]'), true, "the hidden list is not named")
+    await click(back() as Element)
+    await until(async () => path() === "/", "Home")
+    assert.equal(nav(), "REPLACE:/", "and the press lands the tree, not a bounced address")
+  })
+})
+
+test("a bot's side chat list lands Home while the list screens are hidden", async () => {
+  // `/b/<bot>/sidechats` is the old address that lands the app's Chat list under the new UX: hidden,
+  // it lands the tree rather than the screen this device refuses.
+  await seed([mainRow(), sideRow()], { hideListScreens: true, layout: "chats" })
+  globalThis.fetch = async () => json({})
+  await mount(app(`/b/${bot.id}/sidechats`), async () => {
+    await until(async () => path() === "/", "Home")
+    assert.equal(nav(), "REPLACE:/", "one replace, straight to the tree")
+  })
+})
+
 /**
  * A word the bot said in a chat at `at`: the message itself, and the record clock an arrival moves —
  * what the reply flush writes as a turn lands (`chat.ts`), and the clock the unread rule and the

@@ -7,6 +7,7 @@ import { AppShell } from "@/components/app-shell"
 import { Gated } from "@/components/gated"
 import { botMainPath, botProfileTabPath, routinesVisit } from "@/lib/bot-tabs"
 import { CHATS_PATH, useChatLayout, useListScreensHidden } from "@/lib/chat-layout"
+import { landingOf } from "@/lib/list-screens"
 import { useBotMain } from "@/lib/chat-rows"
 import { db, getActiveProfile } from "@/lib/db"
 import { ShowThoughtsProvider } from "@/lib/show-thoughts-provider"
@@ -228,9 +229,12 @@ function BotMainOrList({ profileId }: { profileId: string }) {
 function SideChatsRoute() {
   const { profileId } = useParams()
   const layout = useChatLayout()
+  // Developer's **Hide Chat, Projects and Code**: this address lands the Chat list under the new UX,
+  // or the tree where that list is hidden (ADR 0239).
+  const screensHidden = useListScreensHidden()
   if (!profileId) return <Navigate to="/" replace />
   if (!layout) return null
-  if (layout !== "v1") return <Navigate to={CHATS_PATH} replace />
+  if (layout !== "v1") return <Navigate to={landingOf(CHATS_PATH, screensHidden)} replace />
   return <SideChatsPage />
 }
 
@@ -265,9 +269,16 @@ function BrowserRoute() {
 /** Where an old `/browser` link lands: the bot whose browser it would have opened. */
 function MovedBrowser() {
   const profile = useLiveQuery(() => getActiveProfile(), [])
+  // The fallback is the Chat list, which a device may hide: it lands the tree there (ADR 0239).
+  const screensHidden = useListScreensHidden()
   // The answer is still out on the first read, so nothing is drawn until it lands.
   if (profile === undefined) return null
-  return <Navigate to={profile ? botProfileTabPath(profile.id, "browser") : "/chat"} replace />
+  return (
+    <Navigate
+      to={profile ? botProfileTabPath(profile.id, "browser") : landingOf(CHATS_PATH, screensHidden)}
+      replace
+    />
+  )
 }
 
 /**

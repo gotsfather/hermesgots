@@ -17,7 +17,8 @@ import { hold, type HoldSlot } from "@/lib/chat-hold"
 import type { Attachment } from "@/lib/db"
 import { dictationHint } from "@/lib/dictation-hint"
 import { draftKey } from "@/lib/drafts"
-import { CHATS_PATH, CODE_PATH } from "@/lib/chat-layout"
+import { CHATS_PATH, CODE_PATH, useListScreensHidden } from "@/lib/chat-layout"
+import { landingOf } from "@/lib/list-screens"
 import { COLUMN, COMPOSER_SLOT } from "@/lib/layout"
 import { setBackGuard } from "@/lib/native"
 import { useNav } from "@/lib/nav"
@@ -40,7 +41,10 @@ import { cn } from "@/lib/utils"
 export function NewStartScreen({ slot }: { slot: HoldSlot }) {
   const location = useLocation()
   const state = (location.state as { project?: string; from?: string; home?: boolean } | null) ?? null
-  const from = state?.from ?? "/"
+  // Developer's **Hide Chat, Projects and Code**: the list that opened this screen may be one the
+  // device hides, so the way back names the tree instead (ADR 0239).
+  const screensHidden = useListScreensHidden()
+  const from = landingOf(state?.from ?? "/", screensHidden)
   const {
     bots,
     bot,
@@ -162,7 +166,7 @@ export function NewStartScreen({ slot }: { slot: HoldSlot }) {
         }}
         onNewProject={() => {
           setSheet(false)
-          navigate("/projects")
+          navigate(landingOf("/projects", screensHidden))
         }}
       />
     </div>

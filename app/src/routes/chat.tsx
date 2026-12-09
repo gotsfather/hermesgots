@@ -160,7 +160,8 @@ import { useSessionLeave } from "@/components/chat/session-leave"
 import { chatFlow } from "@/lib/chat-flow"
 import { hasStarted } from "@/lib/chat-list"
 import { setArchived } from "@/lib/chat-marks"
-import { drawsMain, useChatLayout } from "@/lib/chat-layout"
+import { CODE_PATH, drawsMain, useChatLayout, useListScreensHidden } from "@/lib/chat-layout"
+import { landingOf } from "@/lib/list-screens"
 import { useChatLead } from "@/lib/chat-lead"
 import { useBotLabel } from "@/lib/use-bot-labels"
 
@@ -516,6 +517,9 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
   // One reading of the record's flag, which the lead and the bar both take, so the two cannot
   // disagree — and one reading of the layout, which decides whether that flag is a Main at all.
   const layout = useChatLayout()
+  // Developer's **Hide Chat, Projects and Code**: a deleted session steps onto the tree where Code's
+  // list is hidden (ADR 0239).
+  const screensHidden = useListScreensHidden()
   const botChat = Boolean(chat?.main)
   const main = drawsMain(layout, botChat)
   // Main's title is the bot's own name, since the bar presses onto the bot rather than a chat.
@@ -589,7 +593,11 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
     () =>
       chat && bot && bot.baseUrl.trim() && editable && !chat.main ? (
         session ? (
-          <SessionMenu chat={session} profile={bot} onDeleted={() => up("/code")} />
+          <SessionMenu
+            chat={session}
+            profile={bot}
+            onDeleted={() => up(landingOf(CODE_PATH, screensHidden))}
+          />
         ) : (
           <ChatMenu
             chat={chat}
@@ -598,7 +606,7 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
           />
         )
       ) : undefined,
-    [chat, bot, editable, session, up, root, lead.stepBack],
+    [chat, bot, editable, session, up, root, lead.stepBack, screensHidden],
   )
   // The bar's one line (ADR 0196, G3, G4): away; else the words the thread's own row is showing;
   // else what the screen says when nothing is live — the bot's presence, or a session's repositories,
@@ -1192,6 +1200,9 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
   })
   // One reading of the flag, which the lead shares, and of the layout that makes it a Main.
   const layout = useChatLayout()
+  // Developer's **Hide Chat, Projects and Code**: a deleted session steps onto the tree where Code's
+  // list is hidden (ADR 0239).
+  const screensHidden = useListScreensHidden()
   const botChat = Boolean(conversation?.main)
   const main = drawsMain(layout, botChat)
   // Main's title is the bot's own name, since the bar presses onto the bot rather than a chat.
@@ -1231,7 +1242,13 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
     () =>
       conversation && editable && !conversation.main ? (
         session ? (
-          profile && <SessionMenu chat={session} profile={profile} onDeleted={() => up("/code")} />
+          profile && (
+            <SessionMenu
+              chat={session}
+              profile={profile}
+              onDeleted={() => up(landingOf(CODE_PATH, screensHidden))}
+            />
+          )
         ) : (
           <ChatMenu
             chat={conversation}
@@ -1240,7 +1257,7 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
           />
         )
       ) : undefined,
-    [conversation, editable, session, profile, up, root, lead.stepBack],
+    [conversation, editable, session, profile, up, root, lead.stepBack, screensHidden],
   )
 
   // The bar's one line (ADR 0196, G3, G4): the thread's own word while a reply is live, else what the
