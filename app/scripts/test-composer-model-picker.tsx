@@ -190,9 +190,9 @@ test("a host with one provider still draws the Default row in the pill", async (
     await until(async () => Boolean(modelPill()), "the composer's model pill")
     await click(modelPill())
     const fallback = findAll("button").find((one) =>
-      (one.textContent ?? "").trim().startsWith("Default"),
+      (one.textContent ?? "").trim().startsWith("Current Model"),
     )
-    assert.ok(fallback, "the Default row is drawn above a one-provider list")
+    assert.ok(fallback, "the Current Model row is drawn above a one-provider list")
     await click(fallback)
     await until(
       async () => (await db.conversations.get("c-one-provider"))?.modelChoice?.model === "",

@@ -613,6 +613,8 @@ export interface PullRequestRef {
   /** The head commit's check runs and statuses; null when it has none. */
   checks: PrChecks | null
   url: string | null
+  /** Epoch ms when GitHub merged it; undefined until a host that reports it answers. */
+  mergedAt?: number
   at: number
 }
 

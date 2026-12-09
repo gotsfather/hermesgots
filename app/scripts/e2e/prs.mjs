@@ -141,4 +141,53 @@ await flow("prs", async ({ page, profileId, seed, send, stored, until, shot }) =
   )
   await shot("closed-session-merge")
   pass("a merge that landed after its session closed leaves Open")
+
+  // A project's history is every merge it ever shipped. The tab keeps the week's — the one a reader
+  // still works from — says where the rest are, and cuts nothing that hasn't finished.
+  const thisWeek = `prs-week-${runId()}`
+  const lastMonth = `prs-month-${runId()}`
+  await seed([
+    { id: thisWeek, title: "Merged this week", projectId: "p_1a2b3c4d" },
+    { id: lastMonth, title: "Merged last month", projectId: "p_1a2b3c4d" },
+  ])
+  await page.evaluate(
+    async ({ thisWeek, lastMonth }) => {
+      const { db } = await import("/src/lib/db.ts")
+      const day = 24 * 60 * 60_000
+      for (const [id, daysAgo, number] of [
+        [thisWeek, 2, 41],
+        [lastMonth, 30, 42],
+      ]) {
+        await db.conversations.update(id, {
+          resolvedAt: Date.now(),
+          prs: [
+            {
+              repo: "mock-user/gots",
+              number,
+              title: `Merged ${number === 41 ? "this week" : "last month"}`,
+              state: "merged",
+              checks: null,
+              url: `https://github.com/mock-user/gots/pull/${number}`,
+              at: Date.now() - 120_000,
+              mergedAt: Date.now() - daysAgo * day,
+            },
+          ],
+        })
+      }
+    },
+    { thisWeek, lastMonth },
+  )
+  await page.goto(project)
+  await page.getByRole("tab", { name: "Pull requests" }).click()
+  await page.locator('section[aria-label="Done"]').getByText("#41").waitFor({ timeout: 15_000 })
+  assert.equal(
+    await page.locator("main").getByText("#42").count(),
+    0,
+    "a merge older than the week must not be drawn",
+  )
+  await page
+    .getByText("Merged over a week ago? They're on GitHub.")
+    .waitFor({ timeout: 5_000 })
+  await shot("week-of-merges")
+  pass("the tab keeps the week's merges and says where the older ones are")
 })

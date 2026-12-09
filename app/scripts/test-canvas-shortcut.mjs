@@ -12,6 +12,7 @@ import {
   canvasShortcutPath,
   shortcutMark,
   shortcutSvg,
+  standinglessAddress,
   standsAlone,
 } from "../src/lib/canvas-shortcut.ts"
 
@@ -34,6 +35,27 @@ test("the flag marks the addresses that stand as their own app", () => {
   assert.equal(standsAlone(new URLSearchParams("point=1&standalone=1")), true, "beside another")
   assert.equal(standsAlone(new URLSearchParams("point=1")), false, "no flag, the app's own address")
   assert.equal(standsAlone(new URLSearchParams("")), false, "and an address with no query")
+})
+
+test("a standing that ends keeps the canvas and drops only the flag", () => {
+  assert.equal(standinglessAddress("/canvas/c1", "?standalone=1"), "/canvas/c1", "the page alone")
+  assert.equal(
+    standinglessAddress("/canvas/c1/edit", "?standalone=1"),
+    "/canvas/c1/edit",
+    "and the chat beside it",
+  )
+  assert.equal(
+    standinglessAddress("/canvas/c1", "?point=1&standalone=1"),
+    "/canvas/c1?point=1",
+    "another parameter stays, and the ones beside it keep their order",
+  )
+  assert.equal(standinglessAddress("/canvas/c1", "?standalone=1&point=1"), "/canvas/c1?point=1")
+  assert.equal(
+    standinglessAddress("/canvas/c1", "?point=1"),
+    undefined,
+    "an address that does not stand alone has no standing to end",
+  )
+  assert.equal(standinglessAddress("/canvas/c1", ""), undefined)
 })
 
 test("a link that is no canvas's is left to another handler", () => {

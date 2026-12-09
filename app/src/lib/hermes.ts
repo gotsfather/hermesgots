@@ -5103,6 +5103,8 @@ export interface PullRequest {
   state: PrState
   checks: PrChecks | null
   url: string | null
+  /** Epoch ms when GitHub merged it, where the host reports it. */
+  mergedAt?: number
 }
 
 const PR_STATES = new Set<string>(["open", "draft", "merged", "closed"])
@@ -5160,7 +5162,15 @@ function parsePrs(value: unknown): PullRequest[] {
       state: pr.state,
       checks: PR_CHECKS.has(pr.checks) ? pr.checks : null,
       url: typeof pr.url === "string" ? pr.url : null,
+      mergedAt: prMergedAt(pr.mergedAt),
     }))
+}
+
+/** A pull request's merge date as the host gives it — an ISO string — in the app's epoch ms. */
+function prMergedAt(value: unknown): number | undefined {
+  if (typeof value !== "string") return undefined
+  const at = Date.parse(value)
+  return Number.isFinite(at) ? at : undefined
 }
 
 export interface LibraryFile {
