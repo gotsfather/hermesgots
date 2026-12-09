@@ -21,7 +21,8 @@ import { useLeaveGuard } from "@/components/settings-chrome"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Spinner } from "@/components/ui/spinner"
-import { botRoutinePath, botRoutinesPath } from "@/lib/bot-tabs"
+import { botRoutinesPath } from "@/lib/bot-tabs"
+import { ROUTINES_PATH, routinePath } from "@/lib/routine-run"
 import { getRoutine, refusalWords, type CronRun } from "@/lib/cron"
 import { db } from "@/lib/db"
 import { HermesError, type CronJob } from "@/lib/hermes"
@@ -71,7 +72,11 @@ export function RoutinePage() {
   const [read, setRead] = useState<RoutineRead>()
   const { up } = useNav()
   const navigate = useNavigate()
-  const leave = useCallback(() => up(botRoutinesPath(profileId)), [up, profileId])
+  // Back steps onto the routine's page, or onto the list for a routine still being made (ADR 0242).
+  const leave = useCallback(
+    () => up(creating ? ROUTINES_PATH : routinePath(profileId, jobId)),
+    [up, creating, profileId, jobId],
+  )
   // A back that would throw an unsaved draft away asks first — the bar's own back and Android's
   // gesture alike, since both leave this screen.
   const guard = useLeaveGuard(leave)
@@ -141,7 +146,7 @@ export function RoutinePage() {
             onLeave={leave}
             // A create lands on the routine it made, which takes this address's place in history so a
             // back from it goes to the list rather than to a form that has already been used.
-            onCreated={(made) => navigate(botRoutinePath(bot.id, made.id), { replace: true })}
+            onCreated={(made) => navigate(routinePath(bot.id, made.id), { replace: true })}
           />
         ) : !drawn ? (
           <p className="flex items-center gap-2 px-1 py-2 text-sm text-muted-foreground">
@@ -153,7 +158,11 @@ export function RoutinePage() {
             <p className="text-xs text-muted-foreground">
               It was deleted on the bot's server, or this address no longer names one.
             </p>
-            <Button variant="outline" className="h-11 self-start rounded-full" onClick={leave}>
+            <Button
+              variant="outline"
+              className="h-11 self-start rounded-full"
+              onClick={() => up(ROUTINES_PATH)}
+            >
               Back to routines
             </Button>
           </Card>
