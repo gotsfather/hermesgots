@@ -512,8 +512,8 @@ export function ConversationList({
   const charmEnabled = useCharmEnabled() === true
   const gates: Record<SidebarSwitch, boolean> = {
     meetings: meetings === true,
-    // Drawn until settings answer otherwise: a row this switch can take away waits for the row to be
-    // read, as a row gated to a layout waits for its layout.
+    // Drawn only once the settings row has answered that the three are not hidden: a row this switch
+    // can take away waits for its answer, as a row gated to a layout waits for its layout.
     listScreens: screensHidden === false,
   }
   // Canvas has no switch left anywhere (ADR 0199), so a row naming no switch is always drawn.

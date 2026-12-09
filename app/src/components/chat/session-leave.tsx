@@ -104,7 +104,7 @@ export function useSessionLeave({
             onClick={async () => {
               if (!session) return
               await deleteConversation(session.id)
-              up(CODE)
+              up(backTo)
             }}
           >
             Delete
@@ -113,7 +113,7 @@ export function useSessionLeave({
             onClick={async () => {
               if (!session) return
               await saveDraftToChat(session.id)
-              up(CODE)
+              up(backTo)
             }}
           >
             Save draft

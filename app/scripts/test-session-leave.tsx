@@ -137,3 +137,42 @@ for (const [which, next] of screens) {
     })
   })
 }
+
+/**
+ * Developer's **Hide Chat, Projects and Code**: a session's way out is the tree, and the draft
+ * dialog's own answers take it — not the `/code` address the route would only bounce Home.
+ */
+const withHome = (id: string) => (
+  <MemoryRouter initialEntries={[`/c/${id}`]}>
+    <Path />
+    <Routes>
+      <Route path="/c/:id" element={<ChatPage slot="route" />} />
+      <Route path="/code" element={<p data-code>Code</p>} />
+      <Route path="/" element={<p data-home>Home</p>} />
+    </Routes>
+  </MemoryRouter>
+)
+
+test("a session's draft dialog lands Home while Code is hidden", async () => {
+  const hidden = async () => {
+    const stored = await db.settings.get("settings")
+    await db.settings.put({ ...stored!, hideListScreens: true })
+  }
+  const answer = (label: string) =>
+    [...document.querySelectorAll("button")].find((b) => b.textContent === label)
+
+  // Delete, then Save draft: each answer leaves the screen, and each leaves it for the tree.
+  for (const label of ["Delete", "Save draft"]) {
+    const id = await seedSession(`session-hidden-${label.replace(" ", "-")}`, { next: true })
+    await hidden()
+    await mount(withHome(id), async () => {
+      await until(() => Boolean(find('[aria-label="Back to Home"]')), "the way back is the tree")
+      saveDraft(draftKey(id), "Fix the build")
+      await click(find('[aria-label="Back to Home"]'))
+      await until(() => /Save your draft\?/.test(document.body.textContent ?? ""), "it asks")
+      await click(answer(label))
+      await until(() => Boolean(find("[data-home]")), "Home")
+      assert.equal(path(), "/", `${label} lands the tree, never the hidden Code list`)
+    })
+  }
+})
