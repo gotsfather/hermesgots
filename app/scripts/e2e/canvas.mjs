@@ -106,6 +106,11 @@ await flow(
       "the screen makes one, and is the only form on it",
     )
     await shot("new-screen")
+    await page.emulateMedia({ colorScheme: "dark" })
+    await settled(page)
+    await shot("new-screen-dark")
+    await page.emulateMedia({ colorScheme: "light" })
+    await settled(page)
     await page.getByRole("textbox", { name: "What the canvas should be" }).fill(PROMPT)
     await page.getByRole("button", { name: "Make it", exact: true }).click()
     // A canvas with no version has no page to preview, so its own address is the chat's: a phone
@@ -749,6 +754,13 @@ await flow(
       "the list draws its canvases as rows",
     )
     await shot("list-rows")
+    // The same screen in the dark: the list draws the app's tokens, and a row that forgets one shows
+    // here rather than on a reader's phone at night.
+    await page.emulateMedia({ colorScheme: "dark" })
+    await settled(page)
+    await shot("list-rows-dark")
+    await page.emulateMedia({ colorScheme: "light" })
+    await settled(page)
     await page.locator("[data-canvas-rows] a").first().click()
     await page.waitForURL(new RegExp(`/canvas/c_[^/]+$`), { timeout: 20_000 })
     await page.locator(FRAME).waitFor({ timeout: 20_000 })
