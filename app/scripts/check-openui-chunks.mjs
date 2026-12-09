@@ -1,7 +1,8 @@
 /**
  * The library's heavy drawing code arrives only when a block draws it: Recharts in the chart's own
- * lazy chunk, Leaflet in the map's, never in the entry chunk the chat route loads, and the library
- * (and for the map, the Research route's visit guide) must reach each of them with a dynamic import. Reads the build, so run it after `pnpm build`:
+ * lazy chunk, Leaflet in the map's, never in the entry chunk the chat route loads, and every chunk
+ * that reaches one (the library, or a screen that draws a map) does so with a dynamic import. Reads
+ * the build, so run it after `pnpm build`:
  *
  *   node scripts/check-openui-chunks.mjs
  */
@@ -21,8 +22,6 @@ const LIBRARIES = [
     marker: "leaflet-container",
     chunk: /^map-surface-/,
     entryPattern: /leaflet/i,
-    // A Visit a place guide draws its parts on the same map, from the Research route's chunk.
-    also: [/^research-/],
   },
 ]
 
@@ -37,10 +36,14 @@ assert.ok(entry, "dist/index.html names the chunk the chat route loads")
 const canvas = canvasRoute()
 assert.ok(canvas, "dist names the canvas route's chunk")
 
-function carried({ name, marker, chunk: named, entryPattern, also = [] }) {
+function carried({ name, marker, chunk: named, entryPattern }) {
   const carriers = carriersOf(marker)
   const own = carriers.filter((file) => named.test(file))
-  assert.equal(own.length, 1, `${name} draws in exactly one chunk, found ${own.join(", ") || "none"}`)
+  assert.equal(
+    own.length,
+    1,
+    `${name} draws in exactly one chunk, found ${own.join(", ") || "none"}`,
+  )
   const [lazy] = own
   assert.match(lazy, named, `and that chunk is ${name}'s own`)
   for (const file of carriers.filter((carrier) => carrier !== lazy)) {
@@ -60,23 +63,18 @@ function carried({ name, marker, chunk: named, entryPattern, also = [] }) {
   )
 
   const importers = importersOf(lazy)
-  const library = importers.filter((file) => /^openui-block-/.test(file))
-  assert.equal(library.length, 1, `the component library names ${name}'s: ${importers.join(", ")}`)
-  assert.deepEqual(
-    importers.filter((file) => !/^openui-block-/.test(file) && !also.some((re) => re.test(file))),
-    [],
-    `no other chunk names ${name}'s: ${importers.join(", ")}`,
-  )
+  assert.ok(importers.length > 0, `some chunk names ${name}'s`)
+  assert.ok(!importers.includes(entry), `the entry chunk does not name ${name}'s`)
   for (const file of importers)
     assert.ok(
       read(file).includes(`import(\`./${lazy}\`)`),
       `${file} reaches ${name} with a dynamic import`,
     )
-  return { name, lazy, importer: library[0] }
+  return { name, lazy, importers }
 }
 
 const found = LIBRARIES.map(carried)
-const files = new Set([entry, ...found.flatMap(({ lazy, importer }) => [lazy, importer])])
+const files = new Set([entry, ...found.flatMap(({ lazy, importers }) => [lazy, ...importers])])
 
 for (const file of files) console.log(`${file} ${(size(file) / 1000).toFixed(1)} kB`)
 for (const { name, lazy } of found)

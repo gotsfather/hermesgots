@@ -8,6 +8,43 @@ import { app, assert, environmentNoise, flow, pass } from "./lib.mjs"
 const TILE = (dark) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="${dark ? "#2b2d31" : "#eef0ea"}"/><path d="M0 128H256M128 0V256" stroke="${dark ? "#3a3d42" : "#dde1d6"}" stroke-width="2"/></svg>`
 
+/**
+ * The page at rest: every picture in, every finite animation (a sheet's slide, a pane's fade) done and
+ * nothing still scrolling, read as the same scroll offsets over three frames running.
+ */
+const settle = (page) =>
+  page.waitForFunction(
+    () =>
+      new Promise((done) => {
+        let last = ""
+        let same = 0
+        const tick = () => {
+          const now = [...document.querySelectorAll("*")].map((el) => el.scrollTop).join()
+          same = now === last ? same + 1 : 0
+          last = now
+          const still =
+            same >= 3 &&
+            [...document.images].every((image) => image.complete) &&
+            document
+              .getAnimations()
+              .every(
+                (animation) =>
+                  animation.playState !== "running" ||
+                  animation.effect?.getComputedTiming().endTime === Infinity,
+              )
+          if (still) done(true)
+          else requestAnimationFrame(tick)
+        }
+        tick()
+      }),
+    null,
+    { timeout: 10_000 },
+  )
+
+/** A part's map, its tiles drawn. */
+const mapPainted = (page) =>
+  page.locator("[data-visit-map] .leaflet-tile-loaded").first().waitFor({ timeout: 10_000 })
+
 const errors = []
 for (const { width, height, look } of [
   { width: 390, height: 844, look: "phone" },
@@ -53,44 +90,46 @@ for (const { width, height, look } of [
         await page.waitForFunction(() => !/\b\d of 3\b/.test(document.body.innerText), null, {
           timeout: 120_000,
         })
-        await page.waitForTimeout(800)
+        await settle(page)
         await shot("1-overview")
         await page.locator("[data-door]").first().scrollIntoViewIfNeeded()
-        await page.waitForTimeout(300)
+        await settle(page)
         await shot("2-overview-doors")
 
         await parts.getByRole("button", { name: "See" }).click()
-        await page.locator("[data-visit-map]").first().waitFor({ timeout: 10_000 })
-        await page.waitForTimeout(1200)
+        await mapPainted(page)
+        await settle(page)
         await shot("3-see")
         await page.locator('[data-place="v1"]').scrollIntoViewIfNeeded()
-        await page.waitForTimeout(300)
+        await settle(page)
         await shot("4-see-rows")
         await page.locator('[data-place="v4"] button').click()
         await page.locator('[data-detail="v4"]').waitFor({ timeout: 5_000 })
-        await page.waitForTimeout(700)
+        await settle(page)
         await shot("5-place-detail")
         await page.keyboard.press("Escape")
-        await page.waitForTimeout(500)
+        await page.locator("[data-detail]").waitFor({ state: "detached", timeout: 5_000 })
 
         await parts.getByRole("button", { name: "Eat" }).click()
         await page.locator('[data-venue="w1"]').waitFor({ timeout: 10_000 })
-        await page.waitForTimeout(1200)
+        await mapPainted(page)
+        await settle(page)
         await shot("6-eat")
         await page.locator('[data-venue="w1"]').scrollIntoViewIfNeeded()
-        await page.waitForTimeout(300)
+        await settle(page)
         await shot("7-eat-rows")
 
         await parts.getByRole("button", { name: "Stay" }).click()
         await page.locator('[data-area="a1"]').waitFor({ timeout: 10_000 })
-        await page.waitForTimeout(1200)
+        await mapPainted(page)
+        await settle(page)
         await shot("8-stay")
         await page.locator('[data-stay="h1"]').scrollIntoViewIfNeeded()
-        await page.waitForTimeout(300)
+        await settle(page)
         await shot("9-stay-hotels")
         await page.locator('[data-stay="h1"] button').click()
         await page.locator('[data-detail="h1"]').waitFor({ timeout: 5_000 })
-        await page.waitForTimeout(700)
+        await settle(page)
         await shot("10-hotel-detail")
         assert.match(await page.locator('[data-detail="h1"]').innerText(), /From about \$140/)
       },

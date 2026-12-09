@@ -285,6 +285,8 @@ class VisitTest(unittest.TestCase):
         stay = next(call for call in self.llm.calls if call["purpose"].endswith("visit_stay"))
         self.assertIn("Areas to stay in: a1 Sakkala", stay["instructions"])
         self.assertIn(research.VISIT_STRUCTURE_ASK, food["instructions"])
+        # The outline cap a Learn mission is held to is still its own.
+        self.assertEqual(research.MAX_POINTS, 6)
         self.assertNotIn(research.VISIT_STRUCTURE_ASK, glance["instructions"])
 
     def test_a_kind_the_visit_does_not_have_is_refused_not_refiled(self) -> None:
@@ -456,9 +458,9 @@ class PointTest(unittest.TestCase):
     def setUp(self) -> None:
         research._geocoded.clear()
         self.addCleanup(research._geocoded.clear)
-        patch = mock.patch.object(research, "_geocoder", lambda: "https://geo.example")
-        patch.start()
-        self.addCleanup(patch.stop)
+        self.geocoder = mock.patch.object(research, "_geocoder", lambda: "https://geo.example")
+        self.geocoder.start()
+        self.addCleanup(mock.patch.stopall)
         self.found = {"visit": {"place": {"name": "Hurghada", "region": "Red Sea", "country": "Egypt"}}}
 
     def test_a_point_is_kept_only_near_the_town_and_a_day_trip_within_reach(self) -> None:
@@ -480,11 +482,13 @@ class PointTest(unittest.TestCase):
             "stays": [{"name": "Marina Lodge", "area": "Sakkala"}],
             "areas": [{"name": "Sakkala"}],
         }
-        self.assertEqual(research.add_points(self.found, content, fetch), 3)
+        self.assertEqual(research.add_points(self.found, content, fetch), 2)
         self.assertEqual(content["places"][0]["point"], {"lat": 27.2295, "lng": 33.8436})
         self.assertEqual(content["places"][1]["point"], {"lat": 27.25, "lng": 33.3})
         self.assertNotIn("point", content["stays"][0])
-        self.assertEqual(content["areas"][0]["point"], {"lat": 27.219, "lng": 33.843})
+        # Areas are drawn as a strip, never on a map, so none is looked up.
+        self.assertNotIn("point", content["areas"][0])
+        self.assertFalse(any(query.startswith("Sakkala") for query in asked))
         # A day trip is looked up by its name and the town, never the area words it was written with.
         self.assertNotIn("Mons Porphyrites, Eastern Desert, Hurghada, Egypt", asked)
         # A search already answered is not asked again.
@@ -494,7 +498,7 @@ class PointTest(unittest.TestCase):
     def test_no_town_no_points_and_a_card_with_one_is_not_asked_again(self) -> None:
         fetch, asked = nominatim({})
         content = {"places": [{"name": "El Mina Mosque", "group": "city"}]}
-        self.assertIsNone(research.add_points(self.found, content, fetch))
+        self.assertEqual(research.add_points(self.found, content, fetch), 0)
         self.assertEqual(asked, ["Hurghada, Red Sea, Egypt"])
         research._geocoded.clear()
         fetch, asked = nominatim({"Hurghada, Red Sea, Egypt": (27.2579, 33.8116)})
@@ -503,20 +507,56 @@ class PointTest(unittest.TestCase):
         self.assertEqual(asked, ["Hurghada, Red Sea, Egypt"])
 
     def test_the_host_can_switch_the_lookup_off_or_point_it_elsewhere(self) -> None:
-        mock.patch.stopall()
+        self.geocoder.stop()
         module = SimpleNamespace(get_env_prefer_dotenv=lambda key: "off")
         with mock.patch.dict("sys.modules", {"agent": SimpleNamespace(), "agent.credential_pool": module}):
             self.assertIsNone(research._geocoder())
-            self.assertIsNone(research.add_points(self.found, {"places": []}, lambda url: self.fail(url)))
+            self.assertEqual(research.add_points(self.found, {"places": []}, lambda url: self.fail(url)), 0)
             module.get_env_prefer_dotenv = lambda key: "https://geo.mine.example/"
             self.assertEqual(research._geocoder(), "https://geo.mine.example")
             module.get_env_prefer_dotenv = lambda key: ""
             self.assertEqual(research._geocoder(), research.NOMINATIM_URL)
+            # A value it can't use is off, never the public service the host meant to avoid.
+            module.get_env_prefer_dotenv = lambda key: "http://geo.internal"
+            with self.assertLogs(research.logger, "WARNING"):
+                self.assertIsNone(research._geocoder())
+        self.geocoder.start()
 
-    def test_an_answer_in_another_shape_is_no_point_and_no_error(self) -> None:
-        for answer in (b"not json", b"{}", b'[{"lat": "x"}]', b'[{"lat": "95", "lon": "0"}]'):
+    def test_only_the_public_service_is_paced(self) -> None:
+        downloads: list = []
+        with mock.patch.object(research, "_download", lambda url, **kw: downloads.append(url) or (b"[]", "")), \
+                mock.patch.object(research.time, "sleep") as sleep:
+            research._next_slot = 0.0
+            for _ in range(3):
+                research._nominatim_get("https://geo.mine.example/search?q=x")
+            sleep.assert_not_called()
+            research._nominatim_get(research.NOMINATIM_URL + "/search?q=x")
+            research._nominatim_get(research.NOMINATIM_URL + "/search?q=y")
+            self.assertEqual(sleep.call_count, 1)
+            self.assertLessEqual(sleep.call_args[0][0], research.GEOCODE_GAP_S)
+        self.assertEqual(len(downloads), 5)
+
+    def test_the_cap_is_shared_out_across_places_venues_and_hotels(self) -> None:
+        fetch, asked = nominatim({"Hurghada, Red Sea, Egypt": (27.2579, 33.8116)})
+        content = {
+            "places": [{"name": f"Place {n}", "group": "city"} for n in range(30)],
+            "venues": [{"name": "Bayt", "area": ""}],
+            "stays": [{"name": "Lodge", "area": ""}],
+        }
+        research.add_points(self.found, content, fetch)
+        self.assertEqual(len(asked), 1 + research.MAX_MAP_POINTS)
+        self.assertIn("Bayt, Hurghada, Egypt", asked)
+        self.assertIn("Lodge, Hurghada, Egypt", asked)
+
+    def test_an_answer_in_another_shape_is_no_point_no_error_and_not_kept(self) -> None:
+        for answer in (b"not json", b"{}", b'[{"lat": "x"}]', None):
             research._geocoded.clear()
             self.assertIsNone(research.geocode("x", "https://geo.example", lambda url, a=answer: a))
+            self.assertEqual(dict(research._geocoded), {})
+        # The service's own "nothing found" is an answer, kept for that service alone.
+        self.assertIsNone(research.geocode("x", "https://geo.example", lambda url: b"[]"))
+        self.assertIn(("https://geo.example", "x"), research._geocoded)
+        self.assertEqual(research.geocode("x", "https://other.example", lambda url: b'[{"lat": "1", "lon": "2"}]'), (1.0, 2.0))
 
 
 if __name__ == "__main__":

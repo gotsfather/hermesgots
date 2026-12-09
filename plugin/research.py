@@ -3931,12 +3931,12 @@ _VISIT_ASKS = {
 VISIT_STRUCTURE_ASK = (
     "On every card also give tags: up to three words or short phrases a traveller scans by (what "
     "draws people; for a hotel, what it offers, such as a private beach or breakfast included), only "
-    "as the claims say. Give facts: only facts a claim about that card states, each with its kind "
-    "(hours, entry for a ticket or the rules to enter, duration for the time it takes, best_time, "
-    "rate for a night's price, meals for what is served when, booking), a value of a few words, and "
-    "the id of the one claim that states it; leave facts empty rather than guess. Where cards have an "
-    "area_id, give the id of the area to stay in that the card lies in, from the areas listed, or an "
-    "empty string."
+    "as the claims say. On every card but an area's, give facts: only facts a claim about that card "
+    "states, each with its kind (hours, entry for a ticket or the rules to enter, duration for the "
+    "time it takes, best_time, rate for a night's price, meals for what is served when, booking), a "
+    "value of a few words, and the id of the one claim that states it; leave facts empty rather than "
+    "guess. On every card but an area's, give area_id: the id of the area to stay in that the card "
+    "lies in, from the areas listed, or an empty string."
 )
 
 
@@ -4196,63 +4196,90 @@ def add_pictures(found: Dict[str, Any], content: Dict[str, Any],
 
 # Map points come from OpenStreetMap's Nominatim, whose policy allows a user-triggered lookup at one
 # request a second from an app that names itself, with the results kept: a guide's points are looked
-# up once, after it is written, and stored on its cards. A host can point the lookup at a Nominatim of
-# its own, or switch it off, with GOTS_GEOCODER ("off", or the service's base address).
+# up once, after it is delivered, and stored on its cards. A host can point the lookup at a Nominatim
+# of its own, or switch it off, with GOTS_GEOCODER ("off", or the service's https base address).
 NOMINATIM_URL = "https://nominatim.openstreetmap.org"
 GEOCODE_TIMEOUT_S = 8
+# The public service's own rule; a host's own Nominatim answers as fast as it likes.
 GEOCODE_GAP_S = 1.1
-MAX_POINTS = 30
+MAX_MAP_POINTS = 30
 # How far from the town a point may stand before it is taken for another place of the same name: a
 # town's own things within 60 km, a day trip within the three hours' travel a visit allows.
 NEAR_KM = 60
 REACH_KM = 300
-_geocoded: "OrderedDict[str, Optional[Tuple[float, float]]]" = OrderedDict()
-_geocode_lock = threading.Lock()
-_geocode_last = [0.0]
+MAX_GEOCODED = 2000
+_geocoded: "OrderedDict[Tuple[str, str], Optional[Tuple[float, float]]]" = OrderedDict()
+_geocoded_lock = threading.Lock()
+# The public service's next free send slot, claimed under the lock and slept for outside it, so one
+# slow lookup never holds another profile's guide.
+_slot_lock = threading.Lock()
+_next_slot = 0.0
 
 
 def _geocoder() -> Optional[str]:
-    """The lookup's base address, or None where the host switched it off."""
+    """The lookup's base address, or None where the host switched it off or named one it can't use."""
     try:
         from agent.credential_pool import get_env_prefer_dotenv
 
         value = (get_env_prefer_dotenv("GOTS_GEOCODER") or "").strip()
-    except Exception:  # noqa: BLE001 - an older Hermes or no profile: the default service
+    except Exception:  # noqa: BLE001 - an older Hermes with no profile helper: nothing was set
+        logger.info("gots: GOTS_GEOCODER can't be read on this Hermes, so the public geocoder is used")
         value = ""
+    if not value:
+        return NOMINATIM_URL
     if value.lower() in ("off", "none", "0", "false"):
         return None
-    return value.rstrip("/") if value.startswith("https://") else NOMINATIM_URL
+    if value.startswith("https://"):
+        return value.rstrip("/")
+    # A host that named its own service never meant its lookups to go to someone else's.
+    logger.warning("gots: GOTS_GEOCODER must be off or an https:// address, so map points are off")
+    return None
 
 
 def _nominatim_get(url: str) -> Optional[bytes]:
-    # One request a second across every mission this process writes, as the policy asks.
-    with _geocode_lock:
-        wait = _geocode_last[0] + GEOCODE_GAP_S - time.monotonic()
-        if wait > 0:
-            time.sleep(wait)
-        got = _download(url, accept="application/json", timeout=GEOCODE_TIMEOUT_S)
-        _geocode_last[0] = time.monotonic()
+    global _next_slot
+    if url.startswith(NOMINATIM_URL + "/"):
+        with _slot_lock:
+            now = time.monotonic()
+            slot = max(now, _next_slot)
+            _next_slot = slot + GEOCODE_GAP_S
+        if slot > now:
+            time.sleep(slot - now)
+    got = _download(url, accept="application/json", timeout=GEOCODE_TIMEOUT_S)
     return got[0] if got else None
 
 
 def geocode(query: str, base: str, fetch: Optional[Callable[[str], Optional[bytes]]] = None) -> Optional[Tuple[float, float]]:
-    """The first point the service finds for a search, or None; answers repeat from the cache."""
-    if query in _geocoded:
-        return _geocoded[query]
+    """The first point the service finds for a search, or None. An answer the service gave, a point
+    or none, is kept per service; a failed request or a reply this plugin can't read is not, so a
+    later guide asks again."""
+    key = (base, query)
+    with _geocoded_lock:
+        if key in _geocoded:
+            _geocoded.move_to_end(key)
+            return _geocoded[key]
     params = {"q": query, "format": "jsonv2", "limit": "1"}
     raw = (fetch or _nominatim_get)(f"{base}/search?{urllib.parse.urlencode(params)}")
-    point: Optional[Tuple[float, float]] = None
     try:
         hits = json.loads(raw) if raw else None
-        if isinstance(hits, list) and hits and isinstance(hits[0], dict):
+    except ValueError:
+        hits = None
+    if not isinstance(hits, list):
+        if raw:
+            logger.info("gots: the geocoder answered something this plugin doesn't read")
+        return None
+    point: Optional[Tuple[float, float]] = None
+    try:
+        if hits and isinstance(hits[0], dict):
             lat, lng = float(hits[0]["lat"]), float(hits[0]["lon"])
             if -90 <= lat <= 90 and -180 <= lng <= 180:
                 point = (round(lat, 5), round(lng, 5))
     except (ValueError, KeyError, TypeError):
-        logger.info("gots: the geocoder answered something this plugin doesn't read")
-    if raw is not None:
-        _geocoded[query] = point
-        while len(_geocoded) > 2000:
+        logger.info("gots: the geocoder answered a hit this plugin doesn't read")
+        return None
+    with _geocoded_lock:
+        _geocoded[key] = point
+        while len(_geocoded) > MAX_GEOCODED:
             _geocoded.popitem(last=False)
     return point
 
@@ -4263,25 +4290,31 @@ def _km(a: Tuple[float, float], b: Tuple[float, float]) -> float:
     return 6371 * 2 * math.asin(math.sqrt(h))
 
 
+# The cards a map draws, taken a place, a venue and a hotel in turn so the cap leaves no kind
+# without points. Areas are drawn as a strip of their own, never on a map, so they aren't looked up.
+MAPPED = ("places", "venues", "stays")
+
+
 def add_points(found: Dict[str, Any], content: Dict[str, Any],
-               fetch: Optional[Callable[[str], Optional[bytes]]] = None) -> Optional[int]:
-    """A map point on each place, venue, area and hotel the service finds near the town, set on the
-    cards in place; answers how many were kept, or None where the lookup is off or the town itself
-    can't be found. Best effort, like the pictures: a card with no point is drawn off the map."""
+               fetch: Optional[Callable[[str], Optional[bytes]]] = None) -> int:
+    """A map point on each place, venue and hotel the service finds near the town, set on the cards
+    in place; answers how many were kept, 0 where the lookup is off or the town can't be found. Best
+    effort, like the pictures: a card with no point is drawn off the map."""
     base = _geocoder()
     if not base:
-        return None
+        return 0
     place = (found["visit"] or {}).get("place") or {}
     town_words = ", ".join(part for part in (place.get("name"), place.get("region"), place.get("country")) if part)
     town = geocode(town_words, base, fetch) if town_words else None
     if not town:
-        return None
+        return 0
     where = ", ".join(part for part in (place.get("name"), place.get("country")) if part)
+    kinds = [[card for card in content.get(key) or [] if not card.get("point")] for key in MAPPED]
     cards: List[Dict[str, Any]] = []
-    for key in ("places", "venues", "stays", "areas"):
-        cards += [card for card in content.get(key) or [] if not card.get("point")]
+    for index in range(max((len(kind) for kind in kinds), default=0)):
+        cards += [kind[index] for kind in kinds if index < len(kind)]
     kept = 0
-    for card in cards[:MAX_POINTS]:
+    for card in cards[:MAX_MAP_POINTS]:
         area = card.get("area") if card.get("area") and card.get("group") != "reach" else ""
         query = ", ".join(part for part in (card.get("name"), area, where) if part)
         point = geocode(query, base, fetch)
@@ -4311,24 +4344,21 @@ def _draft_visit(path: Path, found: Dict[str, Any]) -> None:
         _update(path, mission_id, stage="reviewing")
     # Whether the pictures were looked up is the mission's own state, never the guide's: a lookup that
     # kept nothing leaves it unset, so a later run looks again.
-    pending = dict(found.get("pending") or {})
-    if not pending.get("pictured"):
+    if not (found.get("pending") or {}).get("pictured"):
         if add_pictures(found, content):
             _save_output(path, mission_id, VISIT_FORMAT, content)
-            pending["pictured"] = True
-            _update(path, mission_id, pending=pending)
-    # The same for the map: points found are kept, and a lookup that found none is tried again.
-    if not pending.get("located"):
-        if add_points(found, content):
-            _save_output(path, mission_id, VISIT_FORMAT, content)
-            pending["located"] = True
-            _update(path, mission_id, pending=pending)
+            _update(path, mission_id, pending={"pictured": True})
     found["outputs"] = {**found["outputs"], VISIT_FORMAT: content}
     found["formats"] = [VISIT_FORMAT]
     if not found["revisions"]:
         _revision(path, found, "first")
     _update(path, mission_id, stage="delivered", formats=[VISIT_FORMAT], pending=None)
     _tell(path, "research_done", mission_id, found["title"])
+    # The map comes after delivery: the rows draw without points, and the reader isn't kept waiting
+    # on up to thirty lookups at the public service's one a second.
+    if add_points(found, content):
+        _save_output(path, mission_id, VISIT_FORMAT, content)
+        events.note("research", mission_id, path, True)
 
 
 @dataclass(frozen=True)

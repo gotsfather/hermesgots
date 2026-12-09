@@ -1,11 +1,4 @@
-import {
-  createContext,
-  useContext,
-  useRef,
-  useState,
-  type ComponentType,
-  type ReactNode,
-} from "react"
+import { useRef, useState, type ComponentProps, type ComponentType, type ReactNode } from "react"
 import {
   BanknoteIcon,
   BedDoubleIcon,
@@ -36,31 +29,33 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { MONTHS } from "@/lib/format"
 import {
   DIET_LEVEL_NAMES,
+  MAX_TAGS,
   STRICT_DIETS,
+  VISIT_FACT_NAMES,
   VISIT_GROUPS,
   VISIT_SECTIONS,
   checkedOn,
+  counted,
   dietName,
   factsLine,
   hasFood,
   hiddenLine,
+  leadFact,
   mapsUrl,
   placeLine,
   rentalsUrl,
+  thingFacts,
   type Diet,
   type DietLevel,
   type Mission,
   type Span,
-  type VisitArea,
   type VisitBrief,
-  type VisitImage,
-  type VisitPlace,
-  type VisitSection,
   type VisitFact,
   type VisitFactKind,
-  type VisitStay,
-  type VisitVenue,
-  VISIT_FACT_NAMES,
+  type VisitImage,
+  type VisitSection,
+  type VisitStructure,
+  type VisitThing as Thing,
 } from "@/lib/research-model"
 import { useImageReady } from "@/lib/image"
 import { cn } from "@/lib/utils"
@@ -73,7 +68,6 @@ export type VisitMapView = ComponentType<{
   points: { lat: number; lng: number; label: string }[]
   label: string
 }>
-export const VisitMap = createContext<VisitMapView | null>(null)
 
 function ProsePart({
   label,
@@ -99,17 +93,13 @@ type FootAction = { href: string; label: string; icon: LucideIcon; aria: string 
 function CardFoot({
   item,
   where,
-  photo,
   action,
 }: {
   item: { name: string; area?: string; checkedAt: number; unconfirmed?: boolean }
   where?: VisitBrief["place"]
-  /** A picture drawn too small to carry its own credit, credited here. */
-  photo?: VisitImage
   /** Where the foot leads; the place on a map unless a card says otherwise. */
   action?: FootAction
 }) {
-  const credit = photo && factsLine([photo.credit, photo.license])
   const link = action ?? {
     href: mapsUrl(item.name, item.area ?? "", where),
     label: "Open in Maps",
@@ -126,19 +116,6 @@ function CardFoot({
           </Badge>
         )}
         {item.checkedAt > 0 && <span>Checked {checkedOn(item.checkedAt)}</span>}
-        {credit &&
-          (photo?.page ? (
-            <a
-              href={photo.page}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex min-h-11 items-center rounded outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              Photo: {credit}
-            </a>
-          ) : (
-            <span>Photo: {credit}</span>
-          ))}
       </span>
       <Button
         variant="ghost"
@@ -211,6 +188,15 @@ const LEVEL_ICONS: Record<DietLevel, typeof ShieldCheckIcon> = {
   reported: MessageSquareIcon,
 }
 
+/** A diet's tone, on its badge and its row's pill: a certificate in green, hearsay on a strict diet in amber. */
+const dietClass = (diet: Diet, level: DietLevel) =>
+  cn(
+    level === "certified" && "border-transparent bg-success/15 text-success",
+    level === "reported" &&
+      STRICT_DIETS.includes(diet) &&
+      "border-warning/40 bg-warning/10 text-warning-ink",
+  )
+
 function DietBadge({
   diet,
   level,
@@ -223,17 +209,9 @@ function DietBadge({
   onCite: (id: string) => void
 }) {
   const Icon = LEVEL_ICONS[level]
-  const warn = level === "reported" && STRICT_DIETS.includes(diet)
   return (
     <span data-diet={diet} data-level={level} className="inline-flex items-center">
-      <Badge
-        variant={level === "certified" ? "default" : "outline"}
-        className={cn(
-          "h-6 px-2.5",
-          level === "certified" && "bg-success/15 text-success",
-          warn && "border-warning/40 bg-warning/10 text-warning-ink",
-        )}
-      >
+      <Badge variant="outline" className={cn("h-6 px-2.5", dietClass(diet, level))}>
         <Icon data-icon="inline-start" />
         {dietName(diet)} · {DIET_LEVEL_NAMES[level]}
       </Badge>
@@ -260,12 +238,10 @@ const FACT_ICONS: Record<VisitFactKind, LucideIcon> = {
   booking: CalendarCheckIcon,
 }
 
-/** Any named card of the guide: a place to see, a venue, an area or a hotel, with what it is. */
-type Thing =
-  | { kind: "place"; item: VisitPlace }
-  | { kind: "venue"; item: VisitVenue }
-  | { kind: "area"; item: VisitArea }
-  | { kind: "stay"; item: VisitStay }
+function FactIcon({ kind, ...props }: { kind: VisitFactKind } & ComponentProps<LucideIcon>) {
+  const Icon = FACT_ICONS[kind]
+  return <Icon {...props} />
+}
 
 const THING_ICONS: Record<Thing["kind"], LucideIcon> = {
   place: LandmarkIcon,
@@ -274,24 +250,60 @@ const THING_ICONS: Record<Thing["kind"], LucideIcon> = {
   stay: BedDoubleIcon,
 }
 
-/** The facts line under a card's name: what it is, where, and its price or how far. */
-function factsOf(thing: Thing) {
-  switch (thing.kind) {
-    case "place":
-      return factsLine([thing.item.kind, thing.item.area, thing.item.travel])
-    case "venue":
-      return factsLine([thing.item.cuisine, thing.item.area, thing.item.price])
-    case "area":
-      return thing.item.suits ? `Good for ${thing.item.suits.toLowerCase()}` : ""
-    case "stay":
-      return factsLine([thing.item.kind, thing.item.area, thing.item.price])
-  }
+/** What a card carries besides its prose; an area holds its words alone. */
+const structureOf = ({ item }: Thing): VisitStructure => item
+
+/** A card that is one press: the rows, the area tiles and the doors all open from one of these. */
+function CardButton({
+  data,
+  card,
+  className,
+  onOpen,
+  children,
+}: {
+  /** The card's `data-*` mark, by which a test or a flow finds it. */
+  data: Record<`data-${string}`, string>
+  card?: string
+  className?: string
+  onOpen: () => void
+  children: ReactNode
+}) {
+  return (
+    <Card size="sm" className={cn("p-0", card)} {...data}>
+      <button
+        type="button"
+        onClick={onOpen}
+        className={cn(
+          "flex min-h-11 w-full rounded-[inherit] text-left outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring",
+          className,
+        )}
+      >
+        {children}
+      </button>
+    </Card>
+  )
 }
 
-/** The one fact a row has room for beside its facts line: a night's rate, the hours, the time. */
-const LEAD_FACT: VisitFactKind[] = ["rate", "hours", "duration", "entry", "meals"]
-const leadFact = (facts: VisitFact[]) =>
-  LEAD_FACT.map((kind) => facts.find((fact) => fact.kind === kind)).find(Boolean)
+/** A card's picture too small to carry its credit, or its kind's icon on a muted ground. */
+function Thumb({
+  image,
+  icon: Icon,
+  className,
+}: {
+  image?: VisitImage
+  icon: LucideIcon
+  className: string
+}) {
+  if (image) return <Photo image={image} caption={false} className={className} />
+  return (
+    <span className={cn("flex items-center justify-center bg-muted", className)}>
+      <Icon className="size-5 text-muted-foreground" />
+    </span>
+  )
+}
+
+/** The most pills a row carries: its lead fact and diets first, then its words in what room is left. */
+const PILLS = MAX_TAGS
 
 /**
  * A named thing as one row of its list: a thumbnail, its name over what it is, one line of why, and
@@ -300,70 +312,59 @@ const leadFact = (facts: VisitFact[]) =>
  */
 function ThingRow({ thing, onOpen }: { thing: Thing; onOpen: () => void }) {
   const { item } = thing
-  const facts = factsOf(thing)
-  const lead = leadFact(item.facts ?? [])
-  const tags = item.tags ?? []
-  const LeadIcon = lead && FACT_ICONS[lead.kind]
+  const { facts, tags = [] } = structureOf(thing)
+  const line = thingFacts(thing)
+  const lead = leadFact(facts)
   const diets = thing.kind === "venue" ? thing.item.diets : []
-  const Icon = THING_ICONS[thing.kind]
+  const room = Math.max(0, PILLS - (lead ? 1 : 0) - diets.length)
   return (
-    <Card size="sm" className="p-0" {...{ [`data-${thing.kind}`]: item.id }}>
-      <button
-        type="button"
-        onClick={onOpen}
-        className="flex min-h-11 w-full items-start gap-3 rounded-[inherit] p-3 text-left outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        {item.image ? (
-          <Photo image={item.image} caption={false} className="size-18 shrink-0 rounded-xl" />
-        ) : (
-          <span className="flex size-18 shrink-0 items-center justify-center rounded-xl bg-muted">
-            <Icon className="size-5 text-muted-foreground" />
+    <CardButton
+      data={{ [`data-${thing.kind}`]: item.id }}
+      className="items-start gap-3 p-3"
+      onOpen={onOpen}
+    >
+      <Thumb
+        image={item.image}
+        icon={THING_ICONS[thing.kind]}
+        className="size-18 shrink-0 rounded-xl"
+      />
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="truncate font-semibold">{item.name}</span>
+        {line && <span className="truncate text-sm text-muted-foreground">{line}</span>}
+        <span className="line-clamp-2 text-sm leading-5">{plain(item.why)}</span>
+        {(lead || diets.length > 0 || tags.length > 0 || item.unconfirmed) && (
+          <span className="mt-1 flex flex-wrap gap-1.5">
+            {lead && (
+              <Badge variant="secondary" className="h-6 px-2">
+                <FactIcon kind={lead.kind} data-icon="inline-start" />
+                {lead.value}
+              </Badge>
+            )}
+            {diets.map((d) => (
+              <Badge
+                key={d.diet}
+                variant="outline"
+                data-diet={d.diet}
+                data-level={d.level}
+                className={cn("h-6 px-2", dietClass(d.diet, d.level))}
+              >
+                {dietName(d.diet)}
+              </Badge>
+            ))}
+            {tags.slice(0, room).map((tag) => (
+              <Badge key={tag} variant="outline" className="h-6 px-2 text-muted-foreground">
+                {tag}
+              </Badge>
+            ))}
+            {item.unconfirmed && (
+              <Badge variant="outline" className="h-6 px-2 text-muted-foreground">
+                Unconfirmed
+              </Badge>
+            )}
           </span>
         )}
-        <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="truncate font-semibold">{item.name}</span>
-          {facts && <span className="truncate text-sm text-muted-foreground">{facts}</span>}
-          <span className="line-clamp-2 text-sm leading-5">{plain(item.why)}</span>
-          {(lead || diets.length > 0 || tags.length > 0 || item.unconfirmed) && (
-            <span className="mt-1 flex flex-wrap gap-1.5">
-              {lead && LeadIcon && (
-                <Badge variant="secondary" className="h-6 px-2">
-                  <LeadIcon data-icon="inline-start" />
-                  {lead.value}
-                </Badge>
-              )}
-              {diets.map((d) => (
-                <Badge
-                  key={d.diet}
-                  variant="outline"
-                  data-diet={d.diet}
-                  data-level={d.level}
-                  className={cn(
-                    "h-6 px-2",
-                    d.level === "certified" && "border-transparent bg-success/15 text-success",
-                    d.level === "reported" &&
-                      STRICT_DIETS.includes(d.diet) &&
-                      "border-warning/40 bg-warning/10 text-warning-ink",
-                  )}
-                >
-                  {dietName(d.diet)}
-                </Badge>
-              ))}
-              {tags.slice(0, Math.max(0, 2 - (lead ? 1 : 0) - diets.length)).map((tag) => (
-                <Badge key={tag} variant="outline" className="h-6 px-2 text-muted-foreground">
-                  {tag}
-                </Badge>
-              ))}
-              {item.unconfirmed && (
-                <Badge variant="outline" className="h-6 px-2 text-muted-foreground">
-                  Unconfirmed
-                </Badge>
-              )}
-            </span>
-          )}
-        </span>
-      </button>
-    </Card>
+      </span>
+    </CardButton>
   )
 }
 
@@ -408,14 +409,15 @@ function ThingDetail({
   onCite: (id: string) => void
 }) {
   const { item } = thing
-  const facts = factsOf(thing)
+  const { facts = [], tags = [] } = structureOf(thing)
+  const line = thingFacts(thing)
   return (
     <div
       className="flex flex-col gap-4 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
       data-detail={item.id}
     >
       {item.image && <Photo image={item.image} className="aspect-video rounded-2xl" />}
-      {facts && <p className="-mt-1 text-sm text-muted-foreground">{facts}</p>}
+      {line && <p className="-mt-1 text-sm text-muted-foreground">{line}</p>}
       {thing.kind === "venue" && thing.item.diets.length > 0 && (
         <div className="flex flex-wrap gap-x-1 gap-y-2">
           {thing.item.diets.map((d) => (
@@ -423,16 +425,16 @@ function ThingDetail({
           ))}
         </div>
       )}
-      {!!item.tags?.length && (
+      {tags.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
-          {item.tags.map((tag) => (
+          {tags.map((tag) => (
             <Badge key={tag} variant="outline" className="h-6 px-2.5 text-muted-foreground">
               {tag}
             </Badge>
           ))}
         </div>
       )}
-      <FactGrid facts={item.facts ?? []} onCite={onCite} />
+      <FactGrid facts={facts} onCite={onCite} />
       <Prose paragraphs={item.why} onCite={onCite} className="leading-6" />
       {thing.kind === "place" && (
         <>
@@ -450,7 +452,6 @@ function ThingDetail({
       <CardFoot
         item={item}
         where={where}
-        photo={undefined}
         action={
           thing.kind === "area" && rentals
             ? {
@@ -466,12 +467,20 @@ function ThingDetail({
   )
 }
 
-/** The map a tab's things stand on, drawn only where at least two of them have a point. */
-function ThingMap({ things, label }: { things: Thing[]; label: string }) {
-  const Map = useContext(VisitMap)
-  const points = things.flatMap(({ item }) =>
-    item.point ? [{ lat: item.point.lat, lng: item.point.lng, label: item.name }] : [],
-  )
+/** The map a part's things stand on, drawn only where the app hands one in and two have a point. */
+function ThingMap({
+  map: Map,
+  things,
+  label,
+}: {
+  map?: VisitMapView
+  things: Thing[]
+  label: string
+}) {
+  const points = things.flatMap((thing) => {
+    const { point } = structureOf(thing)
+    return point ? [{ lat: point.lat, lng: point.lng, label: thing.item.name }] : []
+  })
   if (!Map || points.length < 2) return null
   return (
     <div data-visit-map className="isolate overflow-hidden rounded-2xl border">
@@ -485,50 +494,38 @@ function ThingMap({ things, label }: { things: Thing[]; label: string }) {
  * much of the guide stands in it, so the areas compare side by side before a hotel is picked.
  */
 function AreaTile({
-  area,
+  thing,
   counts,
   onOpen,
 }: {
-  area: VisitArea
+  thing: Extract<Thing, { kind: "area" }>
   counts: string
   onOpen: () => void
 }) {
+  const { item: area } = thing
+  const line = thingFacts(thing)
   return (
-    <Card size="sm" data-area={area.id} className="w-60 shrink-0 gap-0 overflow-hidden p-0">
-      <button
-        type="button"
-        onClick={onOpen}
-        className="flex h-full flex-col text-left outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        {area.image ? (
-          <Photo image={area.image} caption={false} className="aspect-[16/9] w-full" />
-        ) : (
-          <span className="flex aspect-[16/9] w-full items-center justify-center bg-muted">
-            <MapPinIcon className="size-5 text-muted-foreground" />
-          </span>
-        )}
-        <span className="flex flex-col gap-1 p-3">
-          <span className="truncate font-semibold">{area.name}</span>
-          {area.suits && (
-            <span className="truncate text-sm text-muted-foreground">
-              Good for {area.suits.toLowerCase()}
-            </span>
-          )}
-          {counts && <span className="text-xs text-muted-foreground">{counts}</span>}
-        </span>
-      </button>
-    </Card>
+    <CardButton
+      data={{ "data-area": area.id }}
+      card="w-60 shrink-0 gap-0 overflow-hidden"
+      className="h-full flex-col"
+      onOpen={onOpen}
+    >
+      <Thumb image={area.image} icon={THING_ICONS.area} className="aspect-[16/9] w-full" />
+      <span className="flex flex-col gap-1 p-3">
+        <span className="truncate font-semibold">{area.name}</span>
+        {line && <span className="truncate text-sm text-muted-foreground">{line}</span>}
+        {counts && <span className="text-xs text-muted-foreground">{counts}</span>}
+      </span>
+    </CardButton>
   )
 }
 
-/** One part of the guide, a tab of its own, or the parts of it nothing has been written for yet. */
-type VisitTab = "overview" | "places" | "food" | "stay"
-const TAB_NAMES: Record<VisitTab, string> = {
-  overview: "Overview",
-  places: "See",
-  food: "Eat",
-  stay: "Stay",
-}
+/** The parts of the guide a chip opens, beside the overview: each a covered section of its own. */
+type VisitPart = Exclude<VisitSection, "centre">
+type VisitTab = "overview" | VisitPart
+const PARTS: VisitPart[] = ["places", "food", "stay"]
+const section = (id: VisitSection) => VISIT_SECTIONS.find((s) => s.id === id)
 
 /**
  * One covered section of the guide: its heading over what the plugin wrote, or that heading alone
@@ -546,60 +543,56 @@ function Guide({ id, ready, children }: { id: VisitSection; ready: boolean; chil
   )
 }
 
-/** A tab's door on the overview: how many things it holds, over the first few of their pictures. */
+/** A part's door on the overview: how many things it holds, their names and their first pictures. */
 function Door({
-  tab,
+  part,
+  things,
   count,
-  names,
-  images,
   onOpen,
 }: {
-  tab: VisitTab
+  part: VisitPart
+  /** What the part holds, so the overview reads as a contents and not a tally. */
+  things: Thing[]
   count: string
-  /** What the part holds, by name, so the overview reads as a contents and not a tally. */
-  names: string[]
-  images: VisitImage[]
   onOpen: () => void
 }) {
-  const Icon = tab === "places" ? LandmarkIcon : tab === "food" ? UtensilsIcon : BedDoubleIcon
+  const Icon = THING_ICONS[things.at(-1)?.kind ?? "place"]
+  const images = things.flatMap(({ item }) => (item.image ? [item.image] : []))
   return (
-    <Card size="sm" className="p-0" data-door={tab}>
-      <button
-        type="button"
-        onClick={onOpen}
-        className="flex min-h-11 w-full items-center gap-3 rounded-[inherit] p-3 text-left outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted">
-          <Icon className="size-5 text-muted-foreground" />
+    <CardButton data={{ "data-door": part }} className="items-center gap-3 p-3" onOpen={onOpen}>
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted">
+        <Icon className="size-5 text-muted-foreground" />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="font-semibold">{section(part)?.name}</span>
+        <span className="truncate text-sm text-muted-foreground">{count}</span>
+        <span className="line-clamp-1 text-sm">
+          {things.map(({ item }) => item.name).join(", ")}
         </span>
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="font-semibold">{VISIT_SECTIONS.find((s) => s.id === tab)?.name}</span>
-          <span className="truncate text-sm text-muted-foreground">{count}</span>
-          <span className="line-clamp-1 text-sm">{names.join(", ")}</span>
-        </span>
-        <span className="flex -space-x-3">
-          {images.slice(0, 3).map((image) => (
-            <Photo
-              key={image.url + image.alt}
-              image={image}
-              caption={false}
-              className="size-10 rounded-full ring-2 ring-card"
-            />
-          ))}
-        </span>
-      </button>
-    </Card>
+      </span>
+      <span className="flex -space-x-3">
+        {images.slice(0, 3).map((image) => (
+          <Photo
+            key={image.url + image.alt}
+            image={image}
+            caption={false}
+            className="size-10 rounded-full ring-2 ring-card"
+          />
+        ))}
+      </span>
+    </CardButton>
   )
 }
-
-const counted = (n: number, one: string, many: string) => (n ? `${n} ${n === 1 ? one : many}` : "")
 
 export function VisitCanvas({
   mission,
   onCite,
+  map,
 }: {
   mission: Mission
   onCite: (id: string) => void
+  /** The app's map; the share page passes none, so no part of a shared guide asks a tile server. */
+  map?: VisitMapView
 }) {
   const visit = mission.outputs?.visit
   const brief = mission.visit
@@ -607,43 +600,79 @@ export function VisitCanvas({
   const where = brief?.place
   const rentals = brief?.stay.kinds.includes("rental") ?? false
   const hidden = visit && brief ? hiddenLine(visit.hidden, brief.diets) : ""
-  const [tab, setTab] = useState<VisitTab>("overview")
+  const [chosen, setChosen] = useState<VisitTab>("overview")
   const [open, setOpen] = useState<Thing>()
-  const [shown, setShown] = useState<Thing>()
+  const [showing, setShowing] = useState(false)
   const top = useRef<HTMLDivElement>(null)
 
   const places: Thing[] = (visit?.places ?? []).map((item) => ({ kind: "place", item }))
   const venues: Thing[] = (visit?.venues ?? []).map((item) => ({ kind: "venue", item }))
+  const areas = (visit?.areas ?? []).map((item) => ({ kind: "area", item }) as const)
   const stays: Thing[] = (visit?.stays ?? []).map((item) => ({ kind: "stay", item }))
-  const tabs: VisitTab[] = [
-    "overview",
-    ...(["places", "food", "stay"] as const).filter((id) => covers.includes(id)),
-  ]
+  const tabs: VisitTab[] = ["overview", ...PARTS.filter((id) => covers.includes(id))]
+  // The brief decides what is drawn: a part chosen under another mission falls back to the overview.
+  const tab = tabs.includes(chosen) ? chosen : "overview"
+  /** What each part holds, how it is counted on its door, and whether anything is written for it. */
+  const parts: Record<VisitPart, { things: Thing[]; count: string; ready: boolean }> = {
+    places: {
+      things: places,
+      count: factsLine([
+        counted(
+          places.filter((t) => t.kind === "place" && t.item.group === "city").length,
+          "in the city",
+          "in the city",
+        ),
+        counted(
+          places.filter((t) => t.kind === "place" && t.item.group === "reach").length,
+          "day trip",
+          "day trips",
+        ),
+      ]),
+      ready: places.length > 0,
+    },
+    food: {
+      things: venues,
+      count: factsLine([
+        counted(visit?.dishes.length ?? 0, "dish", "dishes"),
+        counted(venues.length, "place to eat", "places to eat"),
+      ]),
+      ready: !!visit && hasFood(visit),
+    },
+    stay: {
+      things: [...areas, ...stays],
+      count: factsLine([
+        counted(areas.length, "area", "areas"),
+        counted(stays.length, "hotel", "hotels"),
+      ]),
+      ready: areas.length + stays.length > 0,
+    },
+  }
   const show = (next: VisitTab) => {
-    setTab(next)
+    setChosen(next)
     top.current?.scrollIntoView({ block: "nearest", behavior: "smooth" })
   }
   const openThing = (thing: Thing) => {
-    setShown(thing)
     setOpen(thing)
+    setShowing(true)
   }
   // A citation in the detail opens the Sources drawer, which takes the detail's place.
   const citeFromDetail = (id: string) => {
-    setOpen(undefined)
+    setShowing(false)
     onCite(id)
   }
   /** What of the guide stands in an area: its hotels, places to eat and places to see. */
   const inArea = (id: string) =>
-    factsLine([
-      counted(visit?.stays.filter((s) => s.areaId === id).length ?? 0, "hotel", "hotels"),
-      counted(
-        visit?.venues.filter((v) => v.areaId === id).length ?? 0,
-        "place to eat",
-        "places to eat",
+    factsLine(
+      (
+        [
+          [stays, "hotel", "hotels"],
+          [venues, "place to eat", "places to eat"],
+          [places, "sight", "sights"],
+        ] as const
+      ).map(([things, one, many]) =>
+        counted(things.filter((thing) => structureOf(thing).areaId === id).length, one, many),
       ),
-      counted(visit?.places.filter((p) => p.areaId === id).length ?? 0, "sight", "sights"),
-    ])
-  const images = (things: Thing[]) => things.flatMap(({ item }) => (item.image ? [item.image] : []))
+    )
 
   return (
     <div className="flex flex-col gap-6">
@@ -680,7 +709,7 @@ export function VisitCanvas({
           <ChipRow label="Parts of the guide">
             {tabs.map((id) => (
               <Chip key={id} active={tab === id} onClick={() => show(id)}>
-                {TAB_NAMES[id]}
+                {id === "overview" ? "Overview" : section(id)?.chip}
               </Chip>
             ))}
           </ChipRow>
@@ -698,50 +727,9 @@ export function VisitCanvas({
           )}
           {visit && (
             <div className="flex flex-col gap-2">
-              {covers.includes("places") && visit.places.length > 0 && (
-                <Door
-                  tab="places"
-                  count={factsLine([
-                    counted(
-                      visit.places.filter((p) => p.group === "city").length,
-                      "in the city",
-                      "in the city",
-                    ),
-                    counted(
-                      visit.places.filter((p) => p.group === "reach").length,
-                      "day trip",
-                      "day trips",
-                    ),
-                  ])}
-                  names={visit.places.map((p) => p.name)}
-                  images={images(places)}
-                  onOpen={() => show("places")}
-                />
-              )}
-              {covers.includes("food") && hasFood(visit) && (
-                <Door
-                  tab="food"
-                  count={factsLine([
-                    counted(visit.dishes.length, "dish", "dishes"),
-                    counted(visit.venues.length, "place to eat", "places to eat"),
-                  ])}
-                  names={visit.venues.map((v) => v.name)}
-                  images={images(venues)}
-                  onOpen={() => show("food")}
-                />
-              )}
-              {covers.includes("stay") && (visit.areas.length > 0 || visit.stays.length > 0) && (
-                <Door
-                  tab="stay"
-                  count={factsLine([
-                    counted(visit.areas.length, "area", "areas"),
-                    counted(visit.stays.length, "hotel", "hotels"),
-                  ])}
-                  names={[...visit.areas, ...visit.stays].map((t) => t.name)}
-                  images={images(stays)}
-                  onOpen={() => show("stay")}
-                />
-              )}
+              {PARTS.filter((id) => covers.includes(id) && parts[id].ready).map((id) => (
+                <Door key={id} part={id} {...parts[id]} onOpen={() => show(id)} />
+              ))}
             </div>
           )}
           {covers.includes("centre") && (
@@ -758,8 +746,12 @@ export function VisitCanvas({
       )}
 
       {tab === "places" && (
-        <Guide id="places" ready={!!visit?.places.length}>
-          <ThingMap things={places} label={`Places to visit in ${where?.name ?? "the guide"}`} />
+        <Guide id="places" ready={parts.places.ready}>
+          <ThingMap
+            map={map}
+            things={places}
+            label={`Places to visit in ${where?.name ?? "the guide"}`}
+          />
           <Prose paragraphs={visit?.history ?? []} onCite={onCite} className="leading-6" />
           {VISIT_GROUPS.map((group) => {
             const rows = places.filter((t) => t.kind === "place" && t.item.group === group.id)
@@ -777,7 +769,7 @@ export function VisitCanvas({
       )}
 
       {tab === "food" && (
-        <Guide id="food" ready={!!visit && hasFood(visit)}>
+        <Guide id="food" ready={parts.food.ready}>
           {!!visit?.dishes.length && (
             <div className="flex flex-col gap-2">
               <h4 className="font-semibold">Dishes to try</h4>
@@ -803,7 +795,11 @@ export function VisitCanvas({
           {!!venues.length && (
             <div className="flex flex-col gap-2">
               <h4 className="font-semibold">Places to eat</h4>
-              <ThingMap things={venues} label={`Places to eat in ${where?.name ?? "the guide"}`} />
+              <ThingMap
+                map={map}
+                things={venues}
+                label={`Places to eat in ${where?.name ?? "the guide"}`}
+              />
               {venues.map((thing) => (
                 <ThingRow key={thing.item.id} thing={thing} onOpen={() => openThing(thing)} />
               ))}
@@ -819,17 +815,17 @@ export function VisitCanvas({
       )}
 
       {tab === "stay" && (
-        <Guide id="stay" ready={!!visit && (visit.areas.length > 0 || visit.stays.length > 0)}>
-          {!!visit?.areas.length && (
+        <Guide id="stay" ready={parts.stay.ready}>
+          {areas.length > 0 && (
             <div className="flex flex-col gap-2">
               <h4 className="font-semibold">Areas</h4>
               <ChipRow label="Areas to stay in" className="items-stretch pb-1">
-                {visit.areas.map((area) => (
+                {areas.map((thing) => (
                   <AreaTile
-                    key={area.id}
-                    area={area}
-                    counts={inArea(area.id)}
-                    onOpen={() => openThing({ kind: "area", item: area })}
+                    key={thing.item.id}
+                    thing={thing}
+                    counts={inArea(thing.item.id)}
+                    onOpen={() => openThing(thing)}
                   />
                 ))}
               </ChipRow>
@@ -838,7 +834,11 @@ export function VisitCanvas({
           {!!stays.length && (
             <div className="flex flex-col gap-2">
               <h4 className="font-semibold">Hotels</h4>
-              <ThingMap things={stays} label={`Hotels in ${where?.name ?? "the guide"}`} />
+              <ThingMap
+                map={map}
+                things={stays}
+                label={`Hotels in ${where?.name ?? "the guide"}`}
+              />
               {stays.map((thing) => (
                 <ThingRow key={thing.item.id} thing={thing} onOpen={() => openThing(thing)} />
               ))}
@@ -847,13 +847,17 @@ export function VisitCanvas({
         </Guide>
       )}
 
-      <Popup open={!!open} onOpenChange={(next) => !next && setOpen(undefined)}>
+      <Popup
+        open={showing && !!open}
+        onOpenChange={setShowing}
+        onOpenChangeComplete={(next) => !next && setOpen(undefined)}
+      >
         <PopupContent initialFocus={false}>
           <PopupHeader>
-            <PopupTitle>{shown?.item.name}</PopupTitle>
+            <PopupTitle>{open?.item.name}</PopupTitle>
           </PopupHeader>
-          {shown && (
-            <ThingDetail thing={shown} where={where} rentals={rentals} onCite={citeFromDetail} />
+          {open && (
+            <ThingDetail thing={open} where={where} rentals={rentals} onCite={citeFromDetail} />
           )}
         </PopupContent>
       </Popup>

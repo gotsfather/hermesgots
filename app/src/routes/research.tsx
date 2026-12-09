@@ -35,7 +35,7 @@ import { Bot } from "@/components/bot"
 import { MemoCanvas } from "@/components/research-view/memo"
 import { ReviewCanvas } from "@/components/research-view/review"
 import { VerdictCanvas } from "@/components/research-view/verdict"
-import { VisitCanvas, VisitMap } from "@/components/research-view/visit"
+import { VisitCanvas } from "@/components/research-view/visit"
 import { AppVisitMap } from "@/components/visit-map"
 import { CompareBriefForm, CompareScopeForm, SourceKinds } from "@/components/compare"
 import { VerifyBriefForm, VerifyScopeForm } from "@/components/verify"
@@ -188,7 +188,8 @@ const VIEWS: Partial<Record<MissionType, MissionView>> = {
   visit: {
     Brief: VisitBriefForm,
     Scope: VisitScopeForm,
-    Canvas: VisitCanvas,
+    // The app's map goes to this canvas alone; the share page draws it with none.
+    Canvas: (props) => <VisitCanvas {...props} map={AppVisitMap} />,
     summary: (mission) => ({
       line: mission.goal,
       facts: [formatName("visit"), ...(mission.visit ? visitFacts(mission.visit) : [])],
@@ -1245,9 +1246,7 @@ function WorkView({ mission, onBack }: { mission: Mission; onBack?: () => void }
               </p>
             </div>
             {Canvas ? (
-              <VisitMap.Provider value={AppVisitMap}>
-                <Canvas mission={shown} onCite={cite} />
-              </VisitMap.Provider>
+              <Canvas mission={shown} onCite={cite} />
             ) : canvas === "making" ? (
               <MakingCanvas found={mission.found} />
             ) : canvas === "quiz" ? (

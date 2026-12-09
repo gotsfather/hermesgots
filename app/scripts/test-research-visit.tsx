@@ -528,7 +528,7 @@ test("where to stay draws areas, each searchable for homes where rentals were as
 
 test("a visit's Markdown carries where to stay", () => {
   const md = toMarkdown(staying(["rental"]), "visit")
-  assert.match(md, /## Where to stay\n\n### Areas\n\n\*\*Sakkala\*\* \(First visits, divers\)/)
+  assert.match(md, /## Where to stay\n\n### Areas\n\n\*\*Sakkala\*\* \(Good for first visits, divers\)/)
   assert.match(md, /\[Search homes in Sakkala\]\(https:\/\/www\.airbnb\.com\/s\//)
   assert.match(md, /\*\*Dar El Dahar\*\* \(Guesthouse · El Dahar · \$\) · Unconfirmed/)
 })
