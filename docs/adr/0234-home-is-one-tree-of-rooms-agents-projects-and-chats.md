@@ -19,14 +19,18 @@ An agent is a **bot**: its row opens the bot's **Main** on a press, and a traili
 An expanded agent draws its projects first, alphabetically, then its chats by recent activity. Every
 project of the bot is a folder, even one with no open session — a folder is the project, not a filter
 over sessions. A project's row press opens the project's own page; a trailing chevron expands the
-**open** sessions it holds, drawn in the shape a chat's row is: a bare mark at its head, a title, and
-the last activity at its end. The head says what the row is doing — the loader while a run works, the
-alert while it waits on the reader, the unread dot when a run has finished since this device read it,
-and otherwise the chat's or the code session's own glyph. The dot leads the row rather than standing
-in its age's place, and the agent's own row names how much work stands under it, its projects and its
-threads counted. An agent's mark is its bot image, a folder's its project glyph, and none of them
-wears a disc. A resolved, discarded or archived session, and an archived chat or project, are no row
-of Home: the screens that own those marks keep them.
+**open** sessions it holds, drawn in the shape a chat's row is: a mark's column at its head, a title,
+and the last activity at its end, written in the tree's short hand — `<1m`, then minutes, hours, days
+and years. The head is reserved but empty at rest; while a run works it is the loader, while it waits
+on the reader the alert, and when a run has finished since this device read it the unread dot. The
+dot leads the row rather than standing in its age's place, which the row keeps. An agent's mark is its
+bot image and a folder's its project glyph; none of them wears a disc, the mark and the words sit
+half as far apart as a list's, and the child rows line up on the bot image rather than indenting under
+it — only a project's sessions step in under their folder. An agent's row names how much work stands
+under it (`X Projects, Y Threads`), and an unread count stands before each agent's and each folder's
+fold; an agent whose fold is open, or whose Main is the item beside the tree, is shaded. A resolved,
+discarded or archived session, and an archived chat or project, are no row of Home: the screens that
+own those marks keep them.
 
 **What Home is not.** It is not a replacement for Chat, Projects or Code. Those screens keep their
 pills, their sections and their own orders, and the session that a start screen makes still opens on

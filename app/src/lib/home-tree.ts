@@ -88,13 +88,15 @@ export function homeTree({
         .filter((row) => !row.room)
         .sort((a, b) => clockOf(b) - clockOf(a))
       const folders = foldersOf(bot, projects, sessions)
+      const unread = mine.filter((row) => threadUnread(row, readPoint)).length
       return {
         bot,
         label: labelOf(labels, bot),
         threads,
         projects: folders,
         waiting: mine.filter((row) => Boolean(row.needs)).length,
-        unread: mine.filter((row) => threadUnread(row, readPoint)).length,
+        // Every unread thing under the agent: its chats and the sessions its folders hold.
+        unread: unread + folders.reduce((sum, folder) => sum + folder.sessions.filter((row) => sessionUnread(row, readPoint)).length, 0),
         ...(threads[0] ? { latest: { updatedAt: clockOf(threads[0]) } } : {}),
       }
     }),
@@ -156,6 +158,23 @@ function dedupe(rows: readonly BotListRow[]): BotListRow[] {
 /** The clock a chat row is ranked by where the list reads the one every message moves. */
 function clockOf(row: BotListRow): number {
   return row.latest ?? row.at
+}
+
+/**
+ * How old a row is, in the tree's own short hand: under a minute is `<1m`, then minutes, hours, days
+ * and years — months in days, since a month is only a word for thirty of them. A clock ahead of now
+ * (this device's own, a host a minute fast) is a minute old rather than a negative one.
+ */
+export function homeAge(at: number, now: number): string {
+  const seconds = Math.max(0, Math.floor((now - at) / 1000))
+  if (seconds < 60) return "<1m"
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return `${minutes}m`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours}h`
+  const days = Math.floor(hours / 24)
+  if (days < 365) return `${days}d`
+  return `${Math.floor(days / 365)}y`
 }
 
 /** Whether a chat's row wears the unread dot: the one rule every list's dot asks (`chat-news.ts`). */

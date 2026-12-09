@@ -85,6 +85,16 @@ async function drive({ page, seed, until, shot }) {
     1,
     "and a read chat keeps its age",
   )
+  assert.equal(
+    ((await page.locator(`${threads}`).nth(1).locator('[data-slot="row-when"]').textContent()) ?? "").trim(),
+    "<1m",
+    "the age in the tree's short hand",
+  )
+  assert.equal(
+    ((await page.locator('[data-slot="home-unread-count"]').first().textContent()) ?? "").trim(),
+    "1 unread",
+    "the agent's unread count, before its fold",
+  )
   const counts = await page.locator('[data-slot="home-agent-counts"]').first().textContent()
   assert.match(counts ?? "", /\d+ Projects?, \d+ Threads?/, `the agent says its work (${counts})`)
   await shot("expanded")
@@ -138,5 +148,5 @@ for (const { width, dark } of [
 }
 
 pass(
-  "Home draws Agents and Rooms headings only where they hold something, unfolds an agent into its projects alphabetically and its chats by activity, leads an unread chat with the dot and keeps its age at the end, says each agent's project and thread counts, opens a project and its open sessions, and reveals a search's match",
+  "Home draws Agents and Rooms headings only where they hold something, unfolds an agent into its projects alphabetically and its chats by activity, leads an unread chat with the dot and keeps its short age at the end, says each agent's project and thread counts with the unread count before its fold, opens a project and its open sessions, and reveals a search's match",
 )

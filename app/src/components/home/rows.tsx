@@ -8,7 +8,7 @@
  * last activity or, where there is news, the dot in its place.
  */
 import type { ReactNode } from "react"
-import { ChevronDownIcon, CircleAlertIcon, CodeXmlIcon, FolderKanbanIcon, MessageCircleIcon } from "lucide-react"
+import { ChevronDownIcon, CircleAlertIcon, FolderKanbanIcon } from "lucide-react"
 import { Link } from "react-router"
 
 import { Bot } from "@/components/bot"
@@ -16,14 +16,21 @@ import { ItemRow } from "@/components/item-list"
 import { Spinner } from "@/components/ui/spinner"
 import { UnreadNews } from "@/components/unread-dot"
 import { botMainPath } from "@/lib/bot-tabs"
-import { chatAge, type BotListRow } from "@/lib/chat-list"
-import { sessionNeeds, sessionUnread, threadUnread, type HomeAgent, type HomeFolder } from "@/lib/home-tree"
+import { type BotListRow } from "@/lib/chat-list"
+import {
+  homeAge,
+  sessionNeeds,
+  sessionUnread,
+  threadUnread,
+  type HomeAgent,
+  type HomeFolder,
+} from "@/lib/home-tree"
 import { HOME_STATE } from "@/lib/home-open"
 import { lastActivityAt, type ReadPoint } from "@/lib/session-work"
 import { cn } from "@/lib/utils"
 
 const ROW =
-  "-mx-2 flex min-h-14 w-[calc(100%+1rem)] items-center gap-3 rounded-2xl px-2 py-2 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
+  "-mx-2 flex min-h-14 w-[calc(100%+1rem)] items-center gap-1.5 rounded-2xl px-2 py-2 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
 
 /** Home's leading slot, drawn bare: no disc behind the mark, so the tree is a list of things itself. */
 function Lead({ children }: { children: ReactNode }) {
@@ -39,6 +46,20 @@ const ICON = "size-5 text-muted-foreground"
 
 /** One count with its word, singular where there is one. */
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
+
+/** The unread count a fold wears before its chevron: how much under it this device has not read. */
+function UnreadCount({ n }: { n: number }) {
+  if (!n) return null
+  return (
+    <span
+      data-slot="home-unread-count"
+      className="shrink-0 text-xs font-medium tabular-nums text-info"
+    >
+      {n}
+      <span className="sr-only"> unread</span>
+    </span>
+  )
+}
 
 const FOLD =
   "flex size-11 shrink-0 items-center justify-center rounded-2xl text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
@@ -81,22 +102,20 @@ export function AgentRow({
   const panel = `home-agent-${agent.bot.id}`
   return (
     <li>
-      <div className="flex items-center gap-1">
+      {/* The row is the wrapper, so an opened agent's shade covers its count and its fold too. */}
+      <div className={cn(ROW, "gap-1", (open || selected) && "bg-muted hover:bg-muted")}>
         <Link
           to={mainId ? `/c/${mainId}` : botMainPath(agent.bot.id)}
           state={HOME_STATE}
           replace={replace}
           aria-current={selected ? "page" : undefined}
-          className={ROW}
+          className="flex min-w-0 flex-1 items-center gap-3 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Lead>
             <Bot id={agent.bot.botId} label={agent.label} className="size-9" />
           </Lead>
           <span className="min-w-0 flex-1">
-            <span className="flex min-w-0 items-center gap-1.5">
-              <span className="truncate font-medium">{agent.label}</span>
-              {agent.unread > 0 && <UnreadNews />}
-            </span>
+            <span className="block truncate font-medium">{agent.label}</span>
             <span
               data-slot="home-agent-counts"
               className="block truncate text-xs text-muted-foreground"
@@ -105,6 +124,7 @@ export function AgentRow({
             </span>
           </span>
         </Link>
+        <UnreadCount n={agent.unread} />
         <button
           type="button"
           className={FOLD}
@@ -120,7 +140,7 @@ export function AgentRow({
         </button>
       </div>
       {open && (
-        <div id={panel} data-slot="home-agent-body" className="flex flex-col gap-1 pb-2 pl-3">
+        <div id={panel} data-slot="home-agent-body" className="flex flex-col gap-1 pb-2">
           <AgentBody
             agent={agent}
             clocks={clocks}
@@ -231,6 +251,9 @@ function FolderRow({
           </Lead>
           <span className="min-w-0 flex-1 truncate">{folder.project.name}</span>
         </Link>
+        <UnreadCount
+          n={folder.sessions.filter((row) => sessionUnread(row, clocks.readPoint)).length}
+        />
         <button
           type="button"
           className={FOLD}
@@ -284,11 +307,11 @@ function ChatRow({
   const unread = threadUnread(row, clocks.readPoint)
   return (
     <ItemRow
-      lead={
-        <Lead>{unread ? <UnreadNews /> : <MessageCircleIcon className={ICON} />}</Lead>
-      }
+      lead={<Lead>{unread ? <UnreadNews /> : null}</Lead>}
+      center
+      tight
       title={row.title}
-      when={chatAge(row.latest ?? row.at, clocks.now)}
+      when={homeAge(row.latest ?? row.at, clocks.now)}
       selected={selected}
       link={{ to: `/c/${row.id}`, state: HOME_STATE, replace }}
     />
@@ -317,14 +340,14 @@ function SessionRow({
       <CircleAlertIcon className="size-5 text-warning" />
     ) : unread ? (
       <UnreadNews />
-    ) : (
-      <CodeXmlIcon className={ICON} />
-    )
+    ) : null
   return (
     <ItemRow
       lead={<Lead>{mark}</Lead>}
+      center
+      tight
       title={row.c.title}
-      when={chatAge(lastActivityAt(row.c), clocks.now)}
+      when={homeAge(lastActivityAt(row.c), clocks.now)}
       selected={selected}
       link={{ to: `/c/${row.c.id}`, state: HOME_STATE, replace }}
     />

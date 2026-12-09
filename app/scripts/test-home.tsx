@@ -147,8 +147,17 @@ test("an agent unfolds into its projects alphabetically, then its chats by recen
   await seed()
   await mount(screen(), async () => {
     await until(async () => agents().length === 2, "the agents")
+    assert.equal(
+      agents()[0].firstElementChild?.className.includes("bg-muted hover:bg-muted"),
+      false,
+      "a closed agent's row is unshaded",
+    )
     await click(find('button[aria-label="Expand Alpha"]'))
     await until(async () => folders().length > 0, "the folders")
+    assert.ok(
+      agents()[0].firstElementChild?.className.includes("bg-muted hover:bg-muted"),
+      "and an opened one is shaded",
+    )
     assert.deepEqual(
       folders().map((one) => wordsOf(one.querySelector("a"))),
       ["Maze", "Smart Home"],
@@ -178,6 +187,20 @@ test("the unread dot leads an unread chat, and its age still stands at the end",
       "a read row leads with its chat mark",
     )
     assert.ok(older?.querySelector('[data-slot="row-when"]'), "and keeps its age")
+    assert.match(
+      wordsOf(older?.querySelector('[data-slot="row-when"]')),
+      /^<1m$|^\d+[mhd y]$|^\d+y$/,
+      "in the tree's short hand",
+    )
+    assert.equal(
+      older?.querySelector('[data-slot="home-lead"] svg'),
+      null,
+      "a chat at rest draws no mark, and keeps the space for one",
+    )
+    assert.ok(
+      older?.querySelector("a")?.className.includes("items-center"),
+      "its body centres on the mark's line",
+    )
   })
 })
 
@@ -195,6 +218,38 @@ test("an agent's row reads how much work stands under it", async () => {
       "2 Projects, 1 Thread",
       "and Zeta's, each word with its own number",
     )
+    assert.equal(
+      wordsOf(agents()[0].querySelector('[data-slot="home-unread-count"]')),
+      "1 unread",
+      "Alpha's one unread chat, counted before its fold",
+    )
+    assert.equal(
+      agents()[1].querySelector('[data-slot="home-unread-count"]'),
+      null,
+      "and no count on an agent with nothing unread",
+    )
+  })
+})
+
+test("a folder and its agent count the sessions this device has not read", async () => {
+  await seed()
+  // Maze work has moved since this device read it, so the folder and its agent both know.
+  acknowledgeRead("s-maze", 100)
+  await mount(screen(), async () => {
+    await until(async () => agents().length === 2, "the agents")
+    await click(find('button[aria-label="Expand Alpha"]'))
+    await until(async () => folders().length > 0, "the folders")
+    const maze = folders().find((one) => wordsOf(one).includes("Maze"))
+    assert.equal(
+      wordsOf(maze?.querySelector('[data-slot="home-unread-count"]')),
+      "1 unread",
+      "the folder counts its unread session",
+    )
+    assert.equal(
+      wordsOf(agents()[0].querySelector('[data-slot="home-unread-count"]')),
+      "2 unread",
+      "and the agent counts its chat and its session",
+    )
   })
 })
 
@@ -208,7 +263,7 @@ test("a folder opens its project and unfolds only its open sessions", async () =
     assert.equal(maze?.querySelector("a")?.getAttribute("href"), "/projects/bot-alpha/p_maze")
     await click(find('button[aria-label="Expand Maze"]'))
     await until(async () => sessions().length === 1, "the sessions")
-    assert.ok(wordsOf(sessions()[0]).startsWith("Maze work"), wordsOf(sessions()[0]))
+    assert.ok(wordsOf(sessions()[0]).includes("Maze work"), wordsOf(sessions()[0]))
     assert.equal(sessions()[0].querySelector("a")?.getAttribute("href"), "/c/s-maze")
   })
 })

@@ -6,7 +6,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { homeTree, narrowHome, sessionUnread, threadUnread } from "../src/lib/home-tree.ts"
+import { homeAge, homeTree, narrowHome, sessionUnread, threadUnread } from "../src/lib/home-tree.ts"
 
 const bot = (id, name, extra = {}) => ({
   id,
@@ -196,6 +196,20 @@ test("a session's dot is a run that finished, not a pull request's move", () => 
   assert.equal(sessionUnread(moved, () => 10), false)
 })
 
+test("an age is minutes, hours, days and years, months counted in days", () => {
+  const now = 1_000_000_000_000
+  const ago = (ms) => homeAge(now - ms, now)
+  assert.equal(ago(0), "<1m")
+  assert.equal(ago(59_000), "<1m")
+  assert.equal(ago(60_000), "1m")
+  assert.equal(ago(59 * 60_000), "59m")
+  assert.equal(ago(60 * 60_000), "1h")
+  assert.equal(ago(23 * 3_600_000), "23h")
+  assert.equal(ago(24 * 3_600_000), "1d")
+  assert.equal(ago(59 * 86_400_000), "59d")
+  assert.equal(ago(365 * 86_400_000), "1y")
+  assert.equal(homeAge(now + 5_000, now), "<1m", "a clock ahead of this one is a minute old")
+})
 test("archived, resolved and discarded work stands nowhere in the tree", () => {
   const maze = project("https://alpha.example\nmaze", alpha, "Maze")
   const tree = build({

@@ -310,6 +310,8 @@ export function ItemRow({
   selected,
   unreadTone,
   lead,
+  center,
+  tight,
   disabled,
   onOpen,
   link,
@@ -344,6 +346,10 @@ export function ItemRow({
    * row whose state is the mark (a loader while it works, the dot while it holds news).
    */
   lead?: ReactNode
+  /** Centre the row's body on one line, rather than aligning it from the top (a one-line tree row). */
+  center?: boolean
+  /** Draw the mark and the words a little closer: half the usual 12px, for a tree whose marks are bare. */
+  tight?: boolean
   /**
    * A row a list draws but cannot pick — a project a start screen may not choose. The button takes
    * no press and the row dims; nothing dims a row a list only reads.
@@ -362,6 +368,8 @@ export function ItemRow({
   const className = cn(
     ROW_BOX,
     "rounded-2xl text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring",
+    center && "items-center",
+    tight && "gap-1.5",
     selected && "bg-muted hover:bg-muted",
     disabled && "opacity-60 disabled:hover:bg-transparent",
   )
