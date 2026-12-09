@@ -455,7 +455,7 @@ export const FLOWS = {
   "sidebar-collapse": {
     script: "e2e/sidebar-collapse.mjs",
     about:
-      "The sidebar shrinks to an icon rail at 1024px and stays collapsed; phones have no button",
+      "The sidebar shrinks to an icon rail at 1024px and stays collapsed, each rail row peeks its open row on hover or a hold; phones have no button",
   },
   "sidebar-edit": {
     script: "e2e/sidebar-edit.mjs",

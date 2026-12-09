@@ -41,6 +41,7 @@ component with its importers; `references/deviations.md` is what is currently of
 | Anything opened over the page | `Popup` | A pick, a detail, a form, a list. Bottom sheet below 1024px, side drawer from it, menu when `anchor` is a button. ADR 0141's foot is the one exception |
 | A yes-or-no question | `ConfirmDestructive` | A delete, a remove, a discard. Centred `AlertDialog` at every width, two actions, never a sheet; it owns the write, so a refusal stays on screen |
 | A full-screen takeover | `FullscreenPopup` | The Previewer and the meeting recorder. Nothing else |
+| What a rail icon is | `RailPeek` (`components/rail-peek.tsx`) | The collapsed sidebar's rows: the row the open sidebar draws, in a card beside the icon, on hover, a held finger or keyboard focus. Not a tooltip: it carries the row's state line and is pressable |
 | A quiet choice from a button | `Popup anchor` (menu) | The composer's `+`, a model field, a project pick. Never a sheet for a two-row pick |
 | A notice inside a screen or sheet | `Banner` | Above what it is about. Tone plus words; no icon where the room is tight |
 | The app talking about the thread | `SystemLine` | A room's system row, a progress reminder. Not for a reply's state |
