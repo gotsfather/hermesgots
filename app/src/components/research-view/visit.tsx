@@ -1,4 +1,11 @@
-import { useRef, useState, type ComponentProps, type ComponentType, type ReactNode } from "react"
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ComponentType,
+  type ReactNode,
+} from "react"
 import {
   BanknoteIcon,
   BedDoubleIcon,
@@ -146,8 +153,10 @@ function Photo({
   const [failed, setFailed] = useState<string>()
   if (failed === image.url) return null
   const credit = caption && factsLine([image.credit, image.license])
+  // A frame with no caption is only a picture, and may sit inside a button, which a figure may not.
+  const Frame = caption ? "figure" : "span"
   return (
-    <figure data-photo className={cn("relative overflow-hidden bg-muted", className)}>
+    <Frame data-photo className={cn("relative block overflow-hidden bg-muted", className)}>
       {!ready && <Skeleton className="absolute inset-0 rounded-none" />}
       <img
         src={image.url}
@@ -178,7 +187,7 @@ function Photo({
           )}
         </figcaption>
       )}
-    </figure>
+    </Frame>
   )
 }
 
@@ -588,11 +597,14 @@ export function VisitCanvas({
   mission,
   onCite,
   map,
+  onLocate,
 }: {
   mission: Mission
   onCite: (id: string) => void
   /** The app's map; the share page passes none, so no part of a shared guide asks a tile server. */
   map?: VisitMapView
+  /** Asks the plugin for a part's map points; the share page passes none, so it asks no host. */
+  onLocate?: (part: VisitPart) => void
 }) {
   const visit = mission.outputs?.visit
   const brief = mission.visit
@@ -647,9 +659,27 @@ export function VisitCanvas({
       ready: areas.length + stays.length > 0,
     },
   }
+  // A part's points are looked up the first time a reader opens it, never before (the geocoder's
+  // policy grants lookups a person asks for), once a guide is delivered and while some card lacks one.
+  const asked = useRef(new Set<string>())
+  const unlocated =
+    tab !== "overview" &&
+    mission.stage === "delivered" &&
+    !!visit &&
+    !visit.located.includes(tab) &&
+    parts[tab].things.some((thing) => thing.kind !== "area" && !structureOf(thing).point)
+  useEffect(() => {
+    if (!unlocated || !onLocate) return
+    const key = `${mission.id}:${tab}`
+    if (asked.current.has(key)) return
+    asked.current.add(key)
+    onLocate(tab)
+  }, [unlocated, onLocate, tab, mission.id])
+
   const show = (next: VisitTab) => {
     setChosen(next)
-    top.current?.scrollIntoView({ block: "nearest", behavior: "smooth" })
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches
+    top.current?.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" })
   }
   const openThing = (thing: Thing) => {
     setOpen(thing)

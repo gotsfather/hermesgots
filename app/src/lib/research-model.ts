@@ -687,6 +687,8 @@ export interface VisitOutput {
   areas: VisitArea[]
   stays: VisitStay[]
   checkedAt: number
+  /** The parts whose map points the plugin has looked up, each once, when a reader opened it. */
+  located: VisitSection[]
 }
 
 export const MAX_PLAN_POINTS = 8
@@ -1053,7 +1055,12 @@ function toStructure(raw: Record<string, unknown>): VisitStructure {
       }))
       .filter((f) => VISIT_FACT_KINDS.includes(f.kind) && f.value && f.claim),
     point:
-      point && Number.isFinite(lat) && Number.isFinite(lng) && (lat || lng)
+      point &&
+      Number.isFinite(lat) &&
+      Number.isFinite(lng) &&
+      Math.abs(lat) <= 90 &&
+      Math.abs(lng) <= 180 &&
+      (lat || lng)
         ? { lat, lng }
         : undefined,
     areaId: text(raw.area_id) || undefined,
@@ -1131,6 +1138,9 @@ function toVisitOutput(raw: Record<string, unknown>): VisitOutput {
       checkedAt: at(h.checked_at),
     })),
     checkedAt: at(raw.checked_at),
+    located: list(raw.located).filter((id): id is VisitSection =>
+      VISIT_SECTIONS.some((section) => section.id === id),
+    ),
   }
 }
 

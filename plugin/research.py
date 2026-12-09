@@ -4194,15 +4194,16 @@ def add_pictures(found: Dict[str, Any], content: Dict[str, Any],
     return kept
 
 
-# Map points come from OpenStreetMap's Nominatim (https://operations.osmfoundation.org/policies/nominatim/).
-# Its policy grants lookups an end user triggers; these are not that: a guide's points are looked up
-# in one automatic pass after it is delivered. What this leans on instead is the policy's allowance
-# for apps with very few users that cache their results and stay well under the limits, at one
-# request a second, from a User-Agent that names the app, each answer kept on the cards and cached,
-# so a guide is looked up once. The limits count every Gots host together, so this stops fitting as
-# Gots grows. A host can point the lookup at a Nominatim of its own, or switch it off, with
-# GOTS_GEOCODER ("off", or the service's https base address).
+# Map points come from OpenStreetMap's Nominatim (https://operations.osmfoundation.org/policies/nominatim/),
+# whose policy grants lookups an end user triggers: a part's points are looked up only when the
+# reader opens that part (`locate`), at one request a second, from a User-Agent that names the app,
+# each answer kept on the cards and cached, so a part is looked up once. The policy also asks that
+# the service can be switched off at its request without a software update: hermesgots.dev serves
+# that switch (GEOCODER_SWITCH_URL). A host can point the lookup at a Nominatim of its own, or switch
+# it off, with GOTS_GEOCODER ("off", or the service's https base address).
 NOMINATIM_URL = "https://nominatim.openstreetmap.org"
+GEOCODER_SWITCH_URL = "https://hermesgots.dev/geocoder.json"
+SWITCH_TTL_S = 3600
 GEOCODE_TIMEOUT_S = 8
 # The public service's own rule; a host's own Nominatim answers as fast as it likes.
 GEOCODE_GAP_S = 1.1
@@ -4221,16 +4222,17 @@ _next_slot = 0.0
 
 
 def _geocoder() -> Optional[str]:
-    """The lookup's base address, or None where the host switched it off or named one it can't use."""
+    """The lookup's base address, or None where the host or the project switched it off, or the host
+    named one it can't use."""
     try:
         from agent.credential_pool import get_env_prefer_dotenv
-
-        value = (get_env_prefer_dotenv("GOTS_GEOCODER") or "").strip()
-    except Exception:  # noqa: BLE001 - an older Hermes with no profile helper: nothing was set
-        logger.info("gots: GOTS_GEOCODER can't be read on this Hermes, so the public geocoder is used")
+    except ImportError:
+        # An older Hermes with no profile helper: the host can't have set the switch.
         value = ""
+    else:
+        value = (get_env_prefer_dotenv("GOTS_GEOCODER") or "").strip()
     if not value:
-        return NOMINATIM_URL
+        return NOMINATIM_URL if _public_allowed() else None
     if value.lower() in ("off", "none", "0", "false"):
         return None
     if value.startswith("https://"):
@@ -4238,6 +4240,33 @@ def _geocoder() -> Optional[str]:
     # A host that named its own service never meant its lookups to go to someone else's.
     logger.warning("gots: GOTS_GEOCODER must be off or an https:// address, so map points are off")
     return None
+
+
+_switch_lock = threading.Lock()
+_switch: Dict[str, Any] = {"at": None, "on": True}
+
+
+def _public_allowed(fetch: Optional[Callable[[str], Optional[bytes]]] = None) -> bool:
+    """Whether the project's switch lets hosts use the public service, read at most once an hour. An
+    answer that can't be read keeps the last one (on before any), so a site outage isn't an off."""
+    now = time.monotonic()
+    with _switch_lock:
+        if _switch["at"] is not None and now - _switch["at"] < SWITCH_TTL_S:
+            return bool(_switch["on"])
+        _switch["at"] = now
+    if fetch:
+        raw = fetch(GEOCODER_SWITCH_URL)
+    else:
+        got = _download(GEOCODER_SWITCH_URL, accept="application/json", timeout=GEOCODE_TIMEOUT_S)
+        raw = got[0] if got else None
+    try:
+        answer = json.loads(raw) if raw else None
+    except ValueError:
+        answer = None
+    with _switch_lock:
+        if isinstance(answer, dict) and isinstance(answer.get("nominatim"), bool):
+            _switch["on"] = answer["nominatim"]
+        return bool(_switch["on"])
 
 
 def _nominatim_get(url: str) -> Optional[bytes]:
@@ -4294,26 +4323,27 @@ def _km(a: Tuple[float, float], b: Tuple[float, float]) -> float:
     return 6371 * 2 * math.asin(math.sqrt(h))
 
 
-# The cards a map draws, taken a place, a venue and a hotel in turn so the cap leaves no kind
-# without points. Areas are drawn as a strip of their own, never on a map, so they aren't looked up.
-MAPPED = ("places", "venues", "stays")
+# Each part of the guide a reader can open, and the cards its map draws. Areas are drawn as a strip
+# of their own, never on a map, so they aren't looked up.
+LOCATED_PARTS = {"places": ("places",), "food": ("venues",), "stay": ("stays",)}
 
 
-def add_points(found: Dict[str, Any], content: Dict[str, Any],
-               fetch: Optional[Callable[[str], Optional[bytes]]] = None) -> int:
-    """A map point on each place, venue and hotel the service finds near the town, set on the cards
-    in place; answers how many were kept, 0 where the lookup is off or the town can't be found. Best
-    effort, like the pictures: a card with no point is drawn off the map."""
+def add_points(found: Dict[str, Any], content: Dict[str, Any], keys: Tuple[str, ...],
+               fetch: Optional[Callable[[str], Optional[bytes]]] = None) -> Optional[int]:
+    """A map point on each card under `keys` the service finds near the town, set on the cards in
+    place; answers how many were kept, or None where it didn't look: the lookup is off, or the town
+    can't be found. Best effort, like the pictures: a card with no point is drawn off the map."""
     base = _geocoder()
     if not base:
-        return 0
+        return None
     place = (found["visit"] or {}).get("place") or {}
     town_words = ", ".join(part for part in (place.get("name"), place.get("region"), place.get("country")) if part)
     town = geocode(town_words, base, fetch) if town_words else None
     if not town:
-        return 0
+        return None
     where = ", ".join(part for part in (place.get("name"), place.get("country")) if part)
-    kinds = [[card for card in content.get(key) or [] if not card.get("point")] for key in MAPPED]
+    # A kind at a time in turn, so the cap leaves none of them without points.
+    kinds = [[card for card in content.get(key) or [] if not card.get("point")] for key in keys]
     cards: List[Dict[str, Any]] = []
     for index in range(max((len(kind) for kind in kinds), default=0)):
         cards += [kind[index] for kind in kinds if index < len(kind)]
@@ -4324,13 +4354,65 @@ def add_points(found: Dict[str, Any], content: Dict[str, Any],
         point = geocode(query, base, fetch)
         if point is None and area:
             point = geocode(", ".join(part for part in (card.get("name"), where) if part), base, fetch)
-        if point is None:
-            continue
-        if _km(town, point) > (REACH_KM if card.get("group") == "reach" else NEAR_KM):
+        if point is None or _namesake(town, point, card):
             continue
         card["point"] = {"lat": point[0], "lng": point[1]}
         kept += 1
     return kept
+
+
+def _namesake(town: Tuple[float, float], point: Tuple[float, float], card: Dict[str, Any]) -> bool:
+    """Whether a point is too far from the town to be this card: another place of the same name."""
+    return _km(town, point) > (REACH_KM if card.get("group") == "reach" else NEAR_KM)
+
+
+_locating_guard = threading.Lock()
+_locating: Dict[Tuple[str, str], threading.Lock] = {}
+
+
+def locate(path: Path, mission_id: str, part: Any, profile: Optional[str] = None) -> Dict[str, Any]:
+    """The reader opened a part of a delivered guide: its points are looked up on a thread of their
+    own, once. The mission comes back at once; the points land as a later write of the guide."""
+    found = _need(path, mission_id, ("delivered",))
+    if found["type"] != "visit":
+        raise ResearchError("Only a visit guide has a map.")
+    if part not in LOCATED_PARTS:
+        raise ResearchError("Pick a part of the guide.")
+    content = found["outputs"].get(VISIT_FORMAT) or {}
+    if part not in (content.get("located") or []):
+        threading.Thread(
+            target=_locate_quietly, args=(path, mission_id, part, profile),
+            name=f"gots-locate-{mission_id}", daemon=True,
+        ).start()
+    return found
+
+
+def _locate_quietly(path: Path, mission_id: str, part: str, profile: Optional[str]) -> None:
+    try:
+        with _scope(profile):
+            _locate(path, mission_id, part)
+    except Exception:  # noqa: BLE001 - best effort: a guide with no points draws without a map
+        logger.warning("gots: looking up the map of %s failed", mission_id, exc_info=True)
+
+
+def _locate(path: Path, mission_id: str, part: str) -> None:
+    """One part's points, read and written under the mission's own lock so two parts opened together
+    don't write over each other's guide; another mission's lookup never waits on it."""
+    with _locating_guard:
+        lock = _locating.setdefault((str(path), mission_id), threading.Lock())
+    with lock:
+        found = mission(path, mission_id)
+        if found is None:
+            return
+        content = dict(found["outputs"].get(VISIT_FORMAT) or {})
+        located = list(content.get("located") or [])
+        if part in located:
+            return
+        if add_points(found, content, LOCATED_PARTS[part]) is None:
+            return
+        content["located"] = [*located, part]
+        _save_output(path, mission_id, VISIT_FORMAT, content)
+    events.note("research", mission_id, path, True)
 
 
 def _draft_visit(path: Path, found: Dict[str, Any]) -> None:
@@ -4358,11 +4440,6 @@ def _draft_visit(path: Path, found: Dict[str, Any]) -> None:
         _revision(path, found, "first")
     _update(path, mission_id, stage="delivered", formats=[VISIT_FORMAT], pending=None)
     _tell(path, "research_done", mission_id, found["title"])
-    # The map comes after delivery: the rows draw without points, and the reader isn't kept waiting
-    # on up to thirty lookups at the public service's one a second.
-    if add_points(found, content):
-        _save_output(path, mission_id, VISIT_FORMAT, content)
-        events.note("research", mission_id, path, True)
 
 
 @dataclass(frozen=True)

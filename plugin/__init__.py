@@ -876,6 +876,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     "research_verify",
                     "research_literature",
                     "research_visit",
+                    "research_visit_points",
                     "meetings",
                     "meetings_ask",
                     # A take spoken into the charm is filed on this host (takes.py), which must
@@ -5044,6 +5045,13 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             research.spawn(store_path(), request.match_info["mission_id"], _request_profile())
         return answer
 
+    async def research_points(request: "web.Request") -> "web.Response":
+        # The reader opened a part of a visit guide: its map points are looked up now, on request.
+        body = await json_body(request)
+        if body is None:
+            return _error(web, "Body must be a JSON object", 400)
+        return await research_step(request, research.locate, body.get("part"), _request_profile())
+
     async def research_retry(request: "web.Request") -> "web.Response":
         answer = await research_step(request, research.retry)
         if answer.status != 200:
@@ -5407,6 +5415,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/research/{{mission_id}}/followup", research_followup)
     app.router.add_post(f"{PREFIX}/research/{{mission_id}}/rewrite", research_rewrite)
     app.router.add_post(f"{PREFIX}/research/{{mission_id}}/retry", research_retry)
+    app.router.add_post(f"{PREFIX}/research/{{mission_id}}/points", research_points)
     app.router.add_post(f"{PREFIX}/research/{{mission_id}}/remove", remove_research)
     mirror_for_profiles(app, web)
     logger.info("gots: serving %s on the API server", PREFIX)

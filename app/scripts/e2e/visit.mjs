@@ -82,6 +82,11 @@ for (const { width, height, look } of [
           )
             errors.push(`${look}: ${message.text()}`)
         })
+        const located = []
+        page.on("request", (request) => {
+          if (request.method() === "POST" && /\/research\/[^/]+\/points$/.test(request.url()))
+            located.push(JSON.parse(request.postData() ?? "{}").part)
+        })
         await page.route(/server\.arcgisonline\.com/, (route) =>
           route.fulfill({ contentType: "image/svg+xml", body: TILE(dark) }),
         )
@@ -107,6 +112,7 @@ for (const { width, height, look } of [
           timeout: 120_000,
         })
         await settle(page)
+        assert.deepEqual(located, [], `${look}: delivery and the overview look up no points`)
         await shot("1-overview")
         await page.locator("[data-door]").first().scrollIntoViewIfNeeded()
         await settle(page)
@@ -160,6 +166,11 @@ for (const { width, height, look } of [
               }),
             "on a phone the strip scrolls sideways rather than wrapping",
           )
+        assert.deepEqual(
+          located,
+          ["places", "food", "stay"],
+          `${look}: each part asks once, on opening`,
+        )
         await shot("8-stay")
         await page.locator('[data-stay="h1"]').scrollIntoViewIfNeeded()
         await settle(page)

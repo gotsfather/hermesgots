@@ -1188,9 +1188,20 @@ export function listedVenues(venues, diets) {
   return venues.filter(meets).map(asked)
 }
 
+/** research.py's LOCATED_PARTS: the cards each part's map draws. */
+const LOCATED_PARTS = { places: "places", food: "venues", stay: "stays" }
+
+/** A guide's cards as the writer leaves them: no point until the reader opens the part. */
+const unlocated = (rows) => rows.map(({ point: _point, ...row }) => row)
+
 function writeVisit(m, note) {
   const covers = m.visit.covers
-  const full = VISIT_OUTPUT
+  const full = {
+    ...VISIT_OUTPUT,
+    places: unlocated(VISIT_OUTPUT.places),
+    venues: unlocated(VISIT_OUTPUT.venues),
+    stays: unlocated(VISIT_OUTPUT.stays),
+  }
   const day = (rows) => (m.visit.day_trips ? rows : rows.filter((p) => p.group === "city"))
   const venues = listedVenues(full.venues, m.visit.diets)
   const parts = [
@@ -1665,6 +1676,23 @@ export async function handleResearch(req, res, path, { json, readBody, noteEvent
       if (!m.revisions.length) revise(m, "first")
       change(m, { writer: model, pending: { reason: "rewrite", model }, suggestions: [], stage: "drafting", error: null }, note)
       write(m, note)
+      break
+    }
+    case "points": {
+      // research.py's locate: the part's points land as a later write of the guide, once.
+      if (m.type !== "visit") return fail(400, "Only a visit guide has a map."), true
+      if (moved(["delivered"])) return fail(409, "The mission has moved on; reload it."), true
+      const key = LOCATED_PARTS[body.part]
+      if (!key) return fail(400, "Pick a part of the guide."), true
+      if (!(m.outputs.visit?.located ?? []).includes(body.part))
+        later(400, () => {
+          const visit = m.outputs.visit
+          if (!missions.has(m.id) || !visit || (visit.located ?? []).includes(body.part)) return
+          const points = new Map(VISIT_OUTPUT[key].map((row) => [row.id, row.point]))
+          visit[key] = visit[key].map((row) => (points.get(row.id) ? { ...row, point: points.get(row.id) } : row))
+          visit.located = [...(visit.located ?? []), body.part]
+          change(m, {}, note)
+        })
       break
     }
     case "retry":

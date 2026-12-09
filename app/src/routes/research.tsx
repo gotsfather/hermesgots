@@ -99,6 +99,7 @@ import {
   makeFormat,
   needsYou,
   retryMission,
+  locatePart,
   revisionReason,
   rewriteMission,
   sourcesOf,
@@ -189,7 +190,13 @@ const VIEWS: Partial<Record<MissionType, MissionView>> = {
     Brief: VisitBriefForm,
     Scope: VisitScopeForm,
     // The app's map goes to this canvas alone; the share page draws it with none.
-    Canvas: (props) => <VisitCanvas {...props} map={AppVisitMap} />,
+    Canvas: (props) => (
+      <VisitCanvas
+        {...props}
+        map={AppVisitMap}
+        onLocate={(part) => void locatePart(props.mission, part).catch(() => undefined)}
+      />
+    ),
     summary: (mission) => ({
       line: mission.goal,
       facts: [formatName("visit"), ...(mission.visit ? visitFacts(mission.visit) : [])],

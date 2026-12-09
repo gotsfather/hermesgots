@@ -215,6 +215,7 @@ const OUTPUT: VisitOutput = {
     },
   ],
   checkedAt: CHECKED,
+  located: [],
 }
 
 const delivered = (patch: Partial<Mission> = {}) =>
@@ -389,6 +390,32 @@ test("the visit guide draws places by reach, each venue's diet levels and the ve
     await click(certified?.querySelector("button") ?? null)
   })
   assert.deepEqual(cited, ["c4"])
+})
+
+test("a part's map points are asked for once, when the reader opens it, and never on the overview", async () => {
+  const asked: string[] = []
+  const located = delivered()
+  located.outputs.visit = { ...located.outputs.visit!, located: ["food"] }
+  await mount(
+    <VisitCanvas mission={located} onCite={() => undefined} onLocate={(p) => asked.push(p)} />,
+    async () => {
+      assert.deepEqual(asked, [], "the overview asks for nothing")
+      await part("See")
+      await part("Overview")
+      await part("See")
+      await part("Eat")
+      assert.deepEqual(asked, ["places"], "once a part, and a part already looked up not at all")
+    },
+  )
+  // A guide still being written asks for nothing; its cards aren't all there yet.
+  const reading = delivered({ stage: "drafting" })
+  await mount(
+    <VisitCanvas mission={reading} onCite={() => undefined} onLocate={(p) => asked.push(p)} />,
+    async () => {
+      await part("See")
+      assert.deepEqual(asked, ["places"])
+    },
+  )
 })
 
 test("a visit still reading waits under each covered heading and leaves out what it doesn't cover", async () => {
