@@ -87,7 +87,7 @@ export function HostsGroup({
         <SwitchRow
           id="connect-all-hosts"
           title="Connect all"
-          subtitle={`${meshHosts.length} hosts as Hermes peers`}
+          subtitle="Bots on every host can talk to each other"
           checked={Boolean(settings?.syncHostPeers)}
           disabled={busy}
           onCheckedChange={(checked) => void connectAll(checked)}
