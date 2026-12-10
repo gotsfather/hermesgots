@@ -1,7 +1,7 @@
 // The model picker's first view: its rows keep the sheet's own gutter — the one a provider's sheet
 // stacked over it keeps — and each provider row wears its own mark, with a neutral one where the app
 // has no artwork. The gutter is geometry, which a DOM without layout cannot measure, so it is here.
-import { app, assert, environmentNoise, flow, pass, settled } from "./lib.mjs"
+import { app, assert, environmentNoise, flow, pass, rowsStandApart, settled } from "./lib.mjs"
 
 const run = async ({ page, profileId, shot }) => {
   const errors = []
@@ -55,6 +55,12 @@ const run = async ({ page, profileId, shot }) => {
   )
   assert.ok(titles.length > 1, "the first view draws its rows")
   assert.equal(new Set(titles).size, 1, "every row's words start in one column")
+  // The pick rows stand 2px apart like every list's (ADR 0247), so a checked row and a hovered one
+  // never read as one shade.
+  assert.ok(
+    (await rowsStandApart(page, "model picker", "[data-popup-form]")) > 1,
+    "the picker's rows, measured",
+  )
   await shot("providers")
 
   // Every provider row wears a mark, and a known one wears its own: the mark is the row's, from the
