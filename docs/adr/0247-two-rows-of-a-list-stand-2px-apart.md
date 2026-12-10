@@ -32,6 +32,9 @@ rows; `ROW_LIST` is the one column all their lists take.
 
 ## Consequences
 
-A new list of rows that writes `flex flex-col` by hand draws its rows edge to edge again, and a flow
-that measures it fails; a list no flow measures is caught only by review, which is why a list of
-rows takes `ROW_LIST` (or `ItemGroup`) rather than its own classes. A new kind of row gets `data-list-row` so the check can see it.
+The check guards the primitives, not hand-written rows. A list of marked rows that writes its own
+`flex flex-col` instead of `ROW_LIST` draws them edge to edge again, and a flow that measures that
+list fails. A row without `data-list-row` is invisible to the check: a hand-written list of them
+(the repository pickers' `ScrollFrame`, AFK's task links, a verdict's claims) can touch and still
+pass every flow, so it is caught only by review until it moves onto a primitive. That is why a list
+of rows takes `ROW_LIST` (or `ItemGroup`) and a new kind of row carries `data-list-row`.
