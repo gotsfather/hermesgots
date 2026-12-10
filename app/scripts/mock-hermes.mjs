@@ -5402,7 +5402,7 @@ http
       }
       return json(res, 200, { object: "gots.external_agent.deleted", id })
     }
-    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/mcp-bridge/peers") {
+    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/peers/mcp/tokens") {
       if (req.method === "GET") {
         return json(res, 200, {
           object: "gots.mcp_bridge.peers",
@@ -5422,15 +5422,15 @@ http
       }
       return json(res, 405, { error: { message: "That method isn't routed." } })
     }
-    const mcpPeerDel = url.pathname.match(/^\/api\/plugins\/gots\/mcp-bridge\/peers\/([^/]+)$/)
+    const mcpPeerDel = url.pathname.match(/^\/api\/plugins\/gots\/peers\/mcp\/tokens\/([^/]+)$/)
     if (PLUGIN && !profile && mcpPeerDel && req.method === "DELETE") {
       const id = decodeURIComponent(mcpPeerDel[1])
       if (!mockMcpBridgePeers.delete(id)) {
-        return json(res, 404, { error: { message: `No MCP bridge peer named '${id}'.` } })
+        return json(res, 404, { error: { message: `No inbound MCP peer named '${id}'.` } })
       }
       return json(res, 200, { object: "gots.mcp_bridge.peer.revoked", id })
     }
-    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/mcp-bridge" && req.method === "POST") {
+    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/peers/mcp" && req.method === "POST") {
       const body = await readBody(req)
       if (body.method === "notifications/initialized") {
         res.writeHead(202)

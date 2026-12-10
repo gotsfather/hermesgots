@@ -745,9 +745,9 @@ export interface MintedMcpPeer extends McpBridgePeer {
   token: string
 }
 
-/** The Streamable HTTP MCP endpoint URL external apps (Claude, ChatGPT, Antigravity) connect to. */
+/** The Inbound MCP endpoint URL external peers (Claude, ChatGPT, Antigravity) connect to. */
 export function mcpBridgeUrl(baseUrl: string): string {
-  return `${pluginRoot(baseUrl)}/mcp-bridge`
+  return `${pluginRoot(baseUrl)}/peers/mcp`
 }
 
 export async function listExternalAgents(
@@ -774,7 +774,7 @@ export async function upsertExternalAgent(
     signal: signal ?? AbortSignal.timeout(WRITE_TIMEOUT_MS),
   })
   const data = (await response.json()) as { agent?: ExternalAgentRecord }
-  if (!data?.agent) throw new HermesError("The host answered without the external agent.")
+  if (!data?.agent) throw new HermesError("The host answered without the external peer.")
   return data.agent
 }
 
@@ -794,7 +794,7 @@ export async function listMcpBridgePeers(
   config: HermesConfig,
   signal?: AbortSignal,
 ): Promise<McpBridgePeer[]> {
-  const response = await request(`${pluginRoot(config.baseUrl)}/mcp-bridge/peers`, {
+  const response = await request(`${pluginRoot(config.baseUrl)}/peers/mcp/tokens`, {
     headers: headers(config),
     signal,
   })
@@ -807,7 +807,7 @@ export async function mintMcpBridgePeer(
   payload: { id: string; name?: string },
   signal?: AbortSignal,
 ): Promise<MintedMcpPeer> {
-  const response = await request(`${pluginRoot(config.baseUrl)}/mcp-bridge/peers`, {
+  const response = await request(`${pluginRoot(config.baseUrl)}/peers/mcp/tokens`, {
     method: "POST",
     headers: headers(config),
     body: JSON.stringify(payload),
@@ -823,7 +823,7 @@ export async function revokeMcpBridgePeer(
   peerId: string,
   signal?: AbortSignal,
 ): Promise<void> {
-  await request(`${pluginRoot(config.baseUrl)}/mcp-bridge/peers/${encodeURIComponent(peerId)}`, {
+  await request(`${pluginRoot(config.baseUrl)}/peers/mcp/tokens/${encodeURIComponent(peerId)}`, {
     method: "DELETE",
     headers: headers(config),
     signal: signal ?? AbortSignal.timeout(WRITE_TIMEOUT_MS),
