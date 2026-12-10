@@ -7,19 +7,6 @@
  * reading position, not a fact about the bots. The rule is pure but for the storage it is handed, so
  * a unit test drives it with a map.
  */
-/** The tag Home's presses carry, so the shell keeps Home's lane beside what it opened. */
-export const HOME_STATE = { home: true } as const
-
-/**
- * Home's tag, as a thread's address keeps it: the lane the reader came from travels with the state a
- * start hands over, and a screen that forgets what it took — a first message, a room's `first` turn —
- * forgets only that, so the tree stays beside the thread rather than the Chat or Code list whose
- * record happens to hold it (ADR 0236).
- */
-export function laneState(state: unknown): { home?: true } {
-  return (state as { home?: boolean } | null)?.home ? { home: true } : {}
-}
-
 export const HOME_OPEN_KEY = "gots:home-open"
 
 export interface HomeOpen {

@@ -51,7 +51,7 @@ import { PAGE } from "@/lib/layout"
 import { prInWindow } from "@/lib/pull-state"
 import { cn } from "@/lib/utils"
 import { useChanges, useLive } from "@/lib/live"
-import { HOME_STATE } from "@/lib/home-open"
+import { HOME_STATE, PROJECTS_STATE, type Lane } from "@/lib/lane"
 import { setBackGuard } from "@/lib/native"
 import { useNav } from "@/lib/nav"
 import { useHomePane, useProjectsPane, useRememberOpened, type FeaturePane } from "@/lib/pane"
@@ -80,10 +80,15 @@ const CLOSED_PAGE = 50
 export function ProjectPage() {
   const { profileId = "", projectId = "" } = useParams()
   const homePane = useHomePane()
-  const pane = useProjectsPane() ?? homePane
+  const projectsPane = useProjectsPane()
+  const pane = projectsPane ?? homePane
   const beside = Boolean(pane)
   const { up, back } = useNav()
   const fromHome = Boolean((useLocation().state as { home?: boolean } | null)?.home)
+  // The lane this project stands in, as the state its sessions' presses carry: Home's tree's where the
+  // tree opened it, the Projects list's where that list stands beside it, and Code's own by default
+  // where it stands alone (ADR 0236).
+  const lane = fromHome ? HOME_STATE : projectsPane ? PROJECTS_STATE : undefined
   // Developer's **Hide Chat, Projects and Code**: with Projects' list hidden, a project's way out is
   // the tree, and its control names that (ADR 0240).
   const screensHidden = useListScreensHidden()
@@ -118,7 +123,7 @@ export function ProjectPage() {
       project={project}
       beside={beside}
       pane={pane}
-      lane={fromHome ? HOME_STATE : undefined}
+      lane={lane}
       onLeave={leave}
       backLabel={fromHome || screensHidden ? "Back to Home" : "Back to Projects"}
     />
@@ -152,7 +157,7 @@ function ProjectView({
    * Home opened the project, so a session lands beside the tree, with its row marked there, rather
    * than beside the Code list whose record holds it (ADR 0236).
    */
-  lane?: Record<string, unknown>
+  lane?: Lane
   onLeave: () => void
   backLabel: string
 }) {

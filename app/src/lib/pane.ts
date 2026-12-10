@@ -136,7 +136,11 @@ export function useProjectsPane(): FeaturePane | undefined {
   if ((state as { home?: boolean } | null)?.home) return undefined
   if (matchPath(PROJECTS_PATH, pathname)) return { open: true }
   const project = matchPath(`${PROJECTS_PATH}/:profileId/:projectId`, pathname)?.params
-  return project ? { open: true, selected: `${project.profileId}/${project.projectId}` } : undefined
+  if (project) return { open: true, selected: `${project.profileId}/${project.projectId}` }
+  // A session a project's page opened keeps this list beside it: the project's page is this list's
+  // item, so the session that takes its place in the pane is this list's too. No row is marked, since
+  // the list holds projects and the pane holds a session (ADR 0236).
+  return (state as { projects?: boolean } | null)?.projects ? { open: true } : undefined
 }
 
 /**
@@ -161,6 +165,9 @@ export function useCodePane(): FeaturePane | undefined {
   if (screensHidden !== false) return undefined
   // A chat Home opened is Home's item, not Code's: the press carried `home` (ADR 0236).
   if ((state as { home?: boolean } | null)?.home) return undefined
+  // Nor is a session the page of a project the Projects list opened: that press carried `projects`,
+  // and the list that stood beside the project is the one that stays beside the session.
+  if ((state as { projects?: boolean } | null)?.projects) return undefined
   // The one start screen, opened from Code's foot, is Code's item: it stands beside this list and
   // starts either a session or a chat (ADR 0237).
   if (matchPath(NEW_CHAT_PATH, pathname) && (state as { from?: string } | null)?.from === CODE_PATH)

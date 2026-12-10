@@ -26,6 +26,7 @@ import type { Conversation } from "@/lib/db"
 import { useDraft } from "@/lib/drafts"
 import { formatWhen, joinWords } from "@/lib/format"
 import type { HermesProject } from "@/lib/hermes"
+import type { Lane } from "@/lib/lane"
 import type { FeaturePane } from "@/lib/pane"
 import { folderName } from "@/lib/project-list"
 import { hasNews, lastActivityAt, rowTone, workLine, type SessionState } from "@/lib/session-work"
@@ -68,7 +69,7 @@ export function SessionItem({
    * tree's tag, so the session opens beside the tree rather than the Code list whose record holds it
    * (ADR 0236).
    */
-  lane?: Record<string, unknown>
+  lane?: Lane
   now: number
   /** The row's wait's reason, as its claim carries it: set only while that claim waits. */
   waiting?: WaitingReason

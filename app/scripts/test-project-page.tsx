@@ -32,6 +32,7 @@ import {
   findAll,
   findText,
   labelled,
+  laptop,
   missing,
   mount,
   Path,
@@ -143,8 +144,14 @@ const openedByHome = (bot: Profile) => (
  */
 const LandedChat = () => {
   const { pathname, state } = useLocation()
-  const lane = state as { code?: boolean; home?: boolean } | null
-  const landed = lane?.home ? "home" : lane?.code ? "code" : "plain"
+  const lane = state as { code?: boolean; home?: boolean; projects?: boolean } | null
+  const landed = lane?.home
+    ? "home"
+    : lane?.projects
+      ? "projects"
+      : lane?.code
+        ? "code"
+        : "plain"
   return <p data-landed={landed}>{pathname}</p>
 }
 
@@ -624,6 +631,27 @@ test("a project Home opened hands its sessions back to the tree's lane", async (
     )
   })
 })
+
+test(
+  "a project the Projects list opened hands its sessions that list's lane",
+  // At the split width the project stands in the pane beside the Projects list, so a session its panel
+  // opens replaces it there and the list stays — never Code's (ADR 0236).
+  laptop(async () => {
+    const bot = await standUp("from-projects")
+
+    await mount(at(bot), async () => {
+      const link = () => find(`[data-slot="session-rows"] a[href="/c/s-from-projects"]`)
+      await until(() => Boolean(link()), "the row that opens the session")
+      await click(link())
+      await until(() => path() === "/c/s-from-projects", "the session's chat")
+      assert.equal(
+        find("[data-landed]")?.getAttribute("data-landed"),
+        "projects",
+        "the chat opened with the Projects list's state, not Code's",
+      )
+    })
+  }),
+)
 
 test("a project opened after another opens on Sessions, with the last one's sheet shut", async () => {
   const bot = await standUp("identity")
