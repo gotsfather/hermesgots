@@ -76,6 +76,7 @@ from . import (
     openui,
     outbox,
     page_calls,
+    peers,
     pending,
     profile_files,
     platform_gots,
@@ -832,6 +833,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     external_agents.FEATURE,
                     # Inbound Streamable HTTP MCP bridge with scoped peer tokens (mcp_bridge.py).
                     mcp_bridge.FEATURE,
+                    # Host-level Hermes peer management (bot_peers in config.yaml, peers.py).
+                    peers.FEATURE,
                     "subagent_stop",
                     # Every subagent of a session stopped in one call — the app's Stop while a
                     # session's turn is over and its subagents still work. Advertised apart from
@@ -5746,10 +5749,53 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return web.Response(status=status_code)
         return web.json_response(rpc_reply, status=status_code)
 
+    async def list_host_peers(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        home = home_of(store_path())
+        rows = await asyncio.to_thread(peers.list_peers, home)
+        return web.json_response({"object": "gots.hermes_peers", "peers": rows})
+
+    async def upsert_host_peer(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        payload = await json_body(request)
+        if payload is None:
+            return _error(web, "Expected a JSON object.", 400)
+        home = home_of(store_path())
+        try:
+            saved = await asyncio.to_thread(peers.upsert_peer, home, payload)
+        except peers.PeerError as err:
+            return _error(web, str(err), err.status)
+        return web.json_response({"object": "gots.hermes_peer", "peer": saved})
+
+    async def delete_host_peer(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        peer_name = request.match_info.get("peer_name", "")
+        home = home_of(store_path())
+        try:
+            removed = await asyncio.to_thread(peers.remove_peer, home, peer_name)
+        except peers.PeerError as err:
+            return _error(web, str(err), err.status)
+        if not removed:
+            return _error(web, f"No Hermes peer named {peer_name!r}.", 404)
+        return web.json_response({"object": "gots.hermes_peer.deleted", "name": peer_name})
+
     app.router.add_get(f"{PREFIX}/agents", list_agent_roster)
+    app.router.add_get(f"{PREFIX}/peers", list_host_peers)
+    app.router.add_post(f"{PREFIX}/peers", upsert_host_peer)
+    app.router.add_delete(f"{PREFIX}/peers/{{peer_name}}", delete_host_peer)
     app.router.add_get(f"{PREFIX}/external-agents", list_external_agents)
     app.router.add_post(f"{PREFIX}/external-agents", upsert_external_agent)
     app.router.add_delete(f"{PREFIX}/external-agents/{{agent_id}}", delete_external_agent)
+    app.router.add_get(f"{PREFIX}/peers/mcp/tokens", list_mcp_bridge_peers)
+    app.router.add_post(f"{PREFIX}/peers/mcp/tokens", mint_mcp_bridge_peer)
+    app.router.add_delete(f"{PREFIX}/peers/mcp/tokens/{{peer_id}}", revoke_mcp_bridge_peer)
+    app.router.add_post(f"{PREFIX}/peers/mcp", post_mcp_bridge)
     app.router.add_get(f"{PREFIX}/mcp-bridge/peers", list_mcp_bridge_peers)
     app.router.add_post(f"{PREFIX}/mcp-bridge/peers", mint_mcp_bridge_peer)
     app.router.add_delete(f"{PREFIX}/mcp-bridge/peers/{{peer_id}}", revoke_mcp_bridge_peer)

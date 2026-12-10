@@ -33,6 +33,7 @@ import {
   LayoutListIcon,
   MessagesSquareIcon,
   MessageSquareTextIcon,
+  NetworkIcon,
   PaletteIcon,
   RotateCcwClockIcon,
   SmartphoneIcon,
@@ -78,6 +79,7 @@ import { BotProfile } from "@/components/bot-profile"
 import { AppearanceSettings } from "@/components/settings/appearance"
 import { CharmSettings } from "@/components/settings/charm"
 import { DictationSettings } from "@/components/settings/dictation"
+import { HostPeersSettings } from "@/components/settings/host-peers"
 import { GenUISwitch, MeetingsSwitch } from "@/components/settings/lab-rows"
 import { ModelTimeoutRow } from "@/components/settings/model-timeout"
 import {
@@ -152,6 +154,7 @@ const SECTIONS: Record<string, { title: string; render: () => ReactNode }> = {
   account: { title: "Account", render: () => <AccountSettings /> },
   appearance: { title: "Appearance", render: () => <AppearanceSettings /> },
   dictation: { title: "AI Dictation", render: () => <DictationSettings /> },
+  peers: { title: "Hermes peers", render: () => <HostPeersSettings /> },
   charm: { title: CHARM, render: () => charmOnly(<CharmSettings />) },
   "charm-firmware": { title: "Firmware update", render: () => charmOnly(<CharmUpdateScreen />) },
   community: { title: "Community", render: () => <CommunitySettings /> },
@@ -482,6 +485,12 @@ function MenuScreen({ className }: { className?: string }) {
         <Row to="appearance" icon={PaletteIcon} title="Appearance" subtitle={themeLabel(theme)} />
         <DictationRow />
         <NotificationsRow />
+        <Row
+          to="peers"
+          icon={NetworkIcon}
+          title="Hermes peers"
+          subtitle={settings?.syncHostPeers ? "Connected" : "Off"}
+        />
         <CharmRow />
       </Group>
       <Group>

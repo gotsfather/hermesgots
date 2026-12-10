@@ -300,6 +300,46 @@ const pluginChats = new Map()
 const pluginChatLists = new Map()
 /** What the plugin's hook saw last per session: one call's prompt, not the turn's sum. */
 const lastCalls = new Map()
+const mockExternalAgents = new Map([
+  [
+    "claude",
+    {
+      id: "claude",
+      name: "Claude",
+      kind: "anthropic",
+      url: "https://api.anthropic.com/v1/messages",
+      mcp_tool: "",
+      model: "claude-sonnet-4-5",
+      api_key_env: "ANTHROPIC_API_KEY",
+      description: "Deep code review",
+      timeout: 60,
+      enabled: true,
+      updated_at: 1,
+    },
+  ],
+  [
+    "chatgpt",
+    {
+      id: "chatgpt",
+      name: "ChatGPT",
+      kind: "openai",
+      url: "https://api.openai.com/v1/chat/completions",
+      mcp_tool: "",
+      model: "gpt-4o",
+      api_key_env: "OPENAI_API_KEY",
+      description: "General second opinion",
+      timeout: 60,
+      enabled: true,
+      updated_at: 2,
+    },
+  ],
+])
+const mockMcpBridgePeers = new Map([
+  ["claude-desktop", { id: "claude-desktop", name: "Claude Desktop", created_at: 1 }],
+])
+const mockHermesPeers = new Map([
+  ["mac-mini", { name: "mac-mini", url: "https://mini.ts.net:8642", key_set: true }],
+])
 // What model each keyed session's calls ran on, oldest first: what the app draws its dividers from.
 const modelChanges = new Map()
 // When each chat was compacted (the plugin's `compactions`), keyed by every id of its lineage.
@@ -5104,6 +5144,7 @@ http
           "agent_roster",
           "external_agents",
           "mcp_bridge",
+          "hermes_peers",
           "subagent_stop",
           "subagents_stop_all",
           "prs",
@@ -5285,61 +5326,116 @@ http
     if (PLUGIN && TAKE && !profile && handleTake(req, res, url.pathname, { json })) return
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/agents") {
       if (req.method === "GET") {
+        const extRows = [...mockExternalAgents.values()]
+          .filter((a) => a.enabled)
+          .map((a) => ({ id: a.id, name: a.name, kind: "external", transport: a.kind }))
         return json(res, 200, {
           object: "gots.agent_roster",
           agents: [
             { id: "mac-mini/reviewer", name: "Reviewer", kind: "peer", host: "mini.ts.net" },
             { id: "researcher", name: "Researcher", kind: "a2a", host: "research.local" },
-            { id: "claude", name: "Claude", kind: "external", transport: "anthropic" },
-            { id: "chatgpt", name: "ChatGPT", kind: "external", transport: "openai" },
+            ...extRows,
           ],
         })
       }
       return json(res, 405, { error: { message: "That method isn't routed." } })
+    }
+    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/peers") {
+      if (req.method === "GET") {
+        return json(res, 200, {
+          object: "gots.hermes_peers",
+          peers: [...mockHermesPeers.values()].sort((a, b) => a.name.localeCompare(b.name)),
+        })
+      }
+      if (req.method === "POST") {
+        const body = await readBody(req)
+        const name = String(body.name || "").trim().toLowerCase()
+        if (!name) return json(res, 400, { error: { message: "Peer name is required." } })
+        const saved = {
+          name,
+          url: String(body.url || ""),
+          key_set: Boolean(body.key) || Boolean(mockHermesPeers.get(name)?.key_set),
+        }
+        mockHermesPeers.set(name, saved)
+        return json(res, 200, { object: "gots.hermes_peer", peer: saved })
+      }
+      return json(res, 405, { error: { message: "That method isn't routed." } })
+    }
+    const hermesPeerDel = url.pathname.match(/^\/api\/plugins\/gots\/peers\/([^/]+)$/)
+    if (PLUGIN && !profile && hermesPeerDel && req.method === "DELETE") {
+      const name = decodeURIComponent(hermesPeerDel[1])
+      if (!mockHermesPeers.delete(name)) {
+        return json(res, 404, { error: { message: `No Hermes peer named '${name}'.` } })
+      }
+      return json(res, 200, { object: "gots.hermes_peer.deleted", name })
     }
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/external-agents") {
       if (req.method === "GET") {
         return json(res, 200, {
           object: "gots.external_agents",
-          agents: [
-            { id: "claude", name: "Claude", kind: "anthropic", url: "https://api.anthropic.com/v1/messages", enabled: true },
-            { id: "chatgpt", name: "ChatGPT", kind: "openai", url: "https://api.openai.com/v1/chat/completions", enabled: true },
-          ],
+          agents: [...mockExternalAgents.values()].sort((a, b) => a.name.localeCompare(b.name)),
         })
       }
       if (req.method === "POST") {
-        const body = JSON.parse((await readBody(req)) || "{}")
-        return json(res, 200, { object: "gots.external_agent", agent: { enabled: true, ...body } })
+        const body = await readBody(req)
+        const id = String(body.id || "").trim().toLowerCase()
+        if (!id) return json(res, 400, { error: { message: "Agent id is required." } })
+        const saved = {
+          id,
+          name: String(body.name || id),
+          kind: String(body.kind || "anthropic"),
+          url: String(body.url || ""),
+          mcp_tool: String(body.mcp_tool || ""),
+          model: String(body.model || ""),
+          api_key_env: String(body.api_key_env || ""),
+          description: String(body.description || ""),
+          timeout: Number(body.timeout || 60),
+          enabled: body.enabled !== false,
+          updated_at: Date.now(),
+        }
+        mockExternalAgents.set(id, saved)
+        return json(res, 200, { object: "gots.external_agent", agent: saved })
       }
       return json(res, 405, { error: { message: "That method isn't routed." } })
     }
     const extAgentDel = url.pathname.match(/^\/api\/plugins\/gots\/external-agents\/([^/]+)$/)
     if (PLUGIN && !profile && extAgentDel && req.method === "DELETE") {
-      return json(res, 200, { object: "gots.external_agent.deleted", id: decodeURIComponent(extAgentDel[1]) })
+      const id = decodeURIComponent(extAgentDel[1])
+      if (!mockExternalAgents.delete(id)) {
+        return json(res, 404, { error: { message: `No external agent named '${id}'.` } })
+      }
+      return json(res, 200, { object: "gots.external_agent.deleted", id })
     }
-    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/mcp-bridge/peers") {
+    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/peers/mcp/tokens") {
       if (req.method === "GET") {
-        return json(res, 200, { object: "gots.mcp_bridge.peers", peers: [] })
+        return json(res, 200, {
+          object: "gots.mcp_bridge.peers",
+          peers: [...mockMcpBridgePeers.values()].sort((a, b) => a.name.localeCompare(b.name)),
+        })
       }
       if (req.method === "POST") {
-        const body = JSON.parse((await readBody(req)) || "{}")
-        const id = String(body.id || "peer")
+        const body = await readBody(req)
+        const id = String(body.id || "peer").trim().toLowerCase()
+        const peer = { id, name: String(body.name || id), created_at: Date.now() }
+        mockMcpBridgePeers.set(id, peer)
         return json(res, 200, {
           object: "gots.mcp_bridge.peer",
-          id,
-          name: String(body.name || id),
-          created_at: Date.now(),
+          ...peer,
           token: `${id}:${"a".repeat(64)}`,
         })
       }
       return json(res, 405, { error: { message: "That method isn't routed." } })
     }
-    const mcpPeerDel = url.pathname.match(/^\/api\/plugins\/gots\/mcp-bridge\/peers\/([^/]+)$/)
+    const mcpPeerDel = url.pathname.match(/^\/api\/plugins\/gots\/peers\/mcp\/tokens\/([^/]+)$/)
     if (PLUGIN && !profile && mcpPeerDel && req.method === "DELETE") {
-      return json(res, 200, { object: "gots.mcp_bridge.peer.revoked", id: decodeURIComponent(mcpPeerDel[1]) })
+      const id = decodeURIComponent(mcpPeerDel[1])
+      if (!mockMcpBridgePeers.delete(id)) {
+        return json(res, 404, { error: { message: `No inbound MCP peer named '${id}'.` } })
+      }
+      return json(res, 200, { object: "gots.mcp_bridge.peer.revoked", id })
     }
-    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/mcp-bridge" && req.method === "POST") {
-      const body = JSON.parse((await readBody(req)) || "{}")
+    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/peers/mcp" && req.method === "POST") {
+      const body = await readBody(req)
       if (body.method === "notifications/initialized") {
         res.writeHead(202)
         return res.end()

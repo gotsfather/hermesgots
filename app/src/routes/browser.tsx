@@ -50,7 +50,7 @@ import {
   type BrowserField,
   type BrowserState,
 } from "@/lib/hermes"
-import { PAGE_BODY } from "@/lib/layout"
+import { HEADER_BUTTON, PAGE_BODY } from "@/lib/layout"
 import { useNav } from "@/lib/nav"
 import { tell } from "@/lib/tell"
 import { cn } from "@/lib/utils"
@@ -602,7 +602,7 @@ export function BrowserPage({ botId, chrome = null }: { botId: string; chrome?: 
         }
         actions={
           supported ? (
-            <HeaderMenu label="Browser options">
+            <HeaderMenu label="Browser options" variant="outline" className={HEADER_BUTTON}>
               <DropdownMenuItem
                 className="min-h-11"
                 data-browser-menu="back"
