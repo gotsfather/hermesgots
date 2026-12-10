@@ -45,9 +45,40 @@ export function useHold(
   // A timer outlives the render that armed it, so a surface that unmounts mid-hold — a row a write
   // takes away, a rail that closes — must take it: left armed, it fires into a screen with no row to
   // draw the pick on.
-  useEffect(() => () => window.clearTimeout(timer.current), [])
+  // The page-wide guard a touch press stands up, so a surface that unmounts mid-press takes it too.
+  const unguard = useRef<(() => void) | undefined>(undefined)
+  useEffect(
+    () => () => {
+      window.clearTimeout(timer.current)
+      unguard.current?.()
+    },
+    [],
+  )
 
   const clear = () => window.clearTimeout(timer.current)
+  /**
+   * A held finger is the platform's own gesture for selecting text, and the class alone cannot stop
+   * it: a hold that opens a selection redraws the row it was held on — a link becomes a pick — so the
+   * phone's long press lands on an element the finger never went down on. So while a touch press is
+   * under way no text on the page may start a selection, and whatever the platform managed to select
+   * before the hold fired is dropped.
+   */
+  const guard = () => {
+    unguard.current?.()
+    const refuse = (event: Event) => event.preventDefault()
+    // The finger's lift is heard by the page as well as the row: a row redrawn mid-press may never
+    // see the lift that ends it, and a guard left standing would keep the page from selecting at all.
+    const lifted = () => unguard.current?.()
+    document.addEventListener("selectstart", refuse, true)
+    document.addEventListener("pointerup", lifted, true)
+    document.addEventListener("pointercancel", lifted, true)
+    unguard.current = () => {
+      document.removeEventListener("selectstart", refuse, true)
+      document.removeEventListener("pointerup", lifted, true)
+      document.removeEventListener("pointercancel", lifted, true)
+      unguard.current = undefined
+    }
+  }
   const feed = (event: HoldEvent) => {
     const step = stepHold(hold.current, event)
     hold.current = step.hold
@@ -56,7 +87,10 @@ export function useHold(
       timer.current = window.setTimeout(() => feed({ type: "elapsed" }), HOLD_MS)
     }
     if (step.disarm) clear()
-    if (step.fire) onHold.current()
+    if (step.fire) {
+      window.getSelection()?.removeAllRanges()
+      onHold.current()
+    }
     return step
   }
 
@@ -65,6 +99,7 @@ export function useHold(
       if (!enabled) return
       const touch = event.pointerType !== "mouse"
       onPress?.(touch)
+      if (touch) guard()
       feed({ type: "down", touch, x: event.clientX, y: event.clientY })
     },
     onPointerMove: (event) => {

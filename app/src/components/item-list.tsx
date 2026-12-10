@@ -456,7 +456,10 @@ export function ItemRow({
     picked && "bg-primary/10 hover:bg-primary/10",
     disabled && "opacity-60 disabled:hover:bg-transparent",
     selecting && "cursor-default",
-    onHold && !selecting && HOLD_CALLOUT,
+    // Held off for as long as the row can be held, selecting or not: the hold that opens a selection
+    // redraws this row as a pick under a finger that is still down, and a pick without the class is
+    // text the phone's own long press goes on to select.
+    onHold && HOLD_CALLOUT,
   )
   // A held finger starts a selection with this row picked. The rule stays armed while the list is
   // selecting too: the click a hold ends in arrives *after* the row has become a pick, and it is the
