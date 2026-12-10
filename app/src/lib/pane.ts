@@ -357,6 +357,9 @@ export function useBotChatsPane(): BotPane | undefined {
       id,
       listed: Boolean(found && listsAsChat(found)),
       room: Boolean(found?.room),
+      // A project session: no chat of the bot's, and the one kind of row that reaches this list from
+      // a screen of the bot's own — its Threads tab (ADR 0229).
+      session: Boolean(found?.projectId),
       profileId: found?.profileId,
     }
   }, [id])
@@ -384,13 +387,17 @@ export function useBotChatsPane(): BotPane | undefined {
   if (!id) return undefined
   const answered = read?.id === id ? read : undefined
   // The record is the authority for a chat; a room's record names its Host, so only a room takes
-  // the bot it was picked from. A session or a canvas answers nothing, whatever the link claims.
+  // the bot it was picked from. A project session takes the bot its own Threads tab named — and only
+  // that bot, so a link naming another one seats no list the record does not belong to. A canvas
+  // answers nothing.
   const profileIdOf = answered
     ? answered.listed
       ? answered.profileId
       : answered.room
         ? (from ?? answered.profileId)
-        : undefined
+        : answered.session && from === answered.profileId
+          ? from
+          : undefined
     : from
   return profileIdOf ? held(profileIdOf, true, id) : undefined
 }

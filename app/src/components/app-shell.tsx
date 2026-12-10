@@ -245,28 +245,29 @@ export function AppShell({ children }: { children?: ReactNode }) {
         itemKey: home.selected,
         node: <HomePane pane={home} />,
       }
-    : code
+    : bot
       ? {
-          screen: "/code",
-          open: code.open,
-          itemKey: code.selected,
-          node: <CodePane pane={code} />,
+          // The pane names the list it holds and where that list stands, so the shell draws it without
+          // asking anything of its own (ADR 0161). A press that names a bot is that list's item before
+          // Code's: a session opened from the bot's Threads tab stays beside its own chats (ADR 0229).
+          screen: bot.screen,
+          open: bot.open,
+          itemKey: bot.selected,
+          node: <SideChatsPane pane={bot} />,
         }
-      : chats
+      : code
         ? {
-            screen: CHATS_PATH,
-            open: chats.open,
-            itemKey: chats.selected,
-            node: <ChatsPane pane={chats} />,
+            screen: "/code",
+            open: code.open,
+            itemKey: code.selected,
+            node: <CodePane pane={code} />,
           }
-        : bot
+        : chats
           ? {
-              // The pane names the list it holds and where that list stands, so the shell draws it without
-              // asking anything of its own (ADR 0161).
-              screen: bot.screen,
-              open: bot.open,
-              itemKey: bot.selected,
-              node: <SideChatsPane pane={bot} />,
+              screen: CHATS_PATH,
+              open: chats.open,
+              itemKey: chats.selected,
+              node: <ChatsPane pane={chats} />,
             }
           : projects
             ? {
