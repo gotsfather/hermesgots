@@ -119,13 +119,33 @@ const handedOver = (bot: Profile) => (
 )
 
 /**
- * The chat a row opens, as the address says it: the session it names, and whether the state Code
- * hands a session's link came with the press.
+ * The page as Home's tree opened it: the press carried the tree's own lane (`HOME_STATE`), which is
+ * what keeps the tree in the lane beside the session a row of its panel opens (ADR 0236).
+ */
+const openedByHome = (bot: Profile) => (
+  <MemoryRouter
+    initialEntries={[
+      { pathname: `/projects/${bot.id}/${PROJECT_ID}`, state: { home: true } },
+    ]}
+  >
+    <Path />
+    <Routes>
+      <Route path="/projects/:profileId/:projectId" element={<ProjectPage />} />
+      <Route path="/" element={<p>the tree</p>} />
+      <Route path="/c/:id" element={<LandedChat />} />
+    </Routes>
+  </MemoryRouter>
+)
+
+/**
+ * The chat a row opens, as the address says it: the session it names, and which lane the press kept —
+ * Code's tag, Home's, or none at all.
  */
 const LandedChat = () => {
   const { pathname, state } = useLocation()
-  const code = (state as { code?: boolean } | null)?.code === true
-  return <p data-landed={code ? "code" : "plain"}>{pathname}</p>
+  const lane = state as { code?: boolean; home?: boolean } | null
+  const landed = lane?.home ? "home" : lane?.code ? "code" : "plain"
+  return <p data-landed={landed}>{pathname}</p>
 }
 
 /** A session on a project, seeded with its own clock: a started one is what the list draws. */
@@ -584,6 +604,25 @@ test("a project opens on Sessions and lists its own sessions as Code does", asyn
       )
     })
   }
+})
+
+test("a project Home opened hands its sessions back to the tree's lane", async () => {
+  // The project stands in the lane beside Home's tree (ADR 0236), so a row of its panel is the tree's
+  // item rather than Code's: the press carries the tree's tag, and the session opens beside the tree
+  // with the row the reader pressed marked in it — never the Code list whose record holds the session.
+  const bot = await standUp("from-home")
+
+  await mount(openedByHome(bot), async () => {
+    const link = () => find(`[data-slot="session-rows"] a[href="/c/s-from-home"]`)
+    await until(() => Boolean(link()), "the row that opens the session")
+    await click(link())
+    await until(() => path() === "/c/s-from-home", "the session's chat")
+    assert.equal(
+      find("[data-landed]")?.getAttribute("data-landed"),
+      "home",
+      "the chat opened with Home's state, not Code's",
+    )
+  })
 })
 
 test("a project opened after another opens on Sessions, with the last one's sheet shut", async () => {
