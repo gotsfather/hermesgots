@@ -117,7 +117,8 @@ export function RoutineRunPage() {
   const draws = useDraws(messages, server)
 
   // A bot that has not answered yet is still being read, so nothing is claimed about the run either.
-  if (!bots || !answers.length || answers.some((one) => one.read === undefined)) return <PendingRun />
+  if (!bots || !answers.length || answers.some((one) => one.read === undefined))
+    return <PendingRun />
   if (recorded === undefined) return <PendingRun />
 
   // No bot's answer holds the run. A host that refused to answer could be holding it, so its refusal
@@ -127,7 +128,8 @@ export function RoutineRunPage() {
   // and an empty read there is nothing to say rather than a run the host has swept.
   const inFlight = owner?.run.status === "running"
   const gone = !inFlight && transcript.loaded && messages.length === 0
-  const outcome = owner && owner.run.status !== "ok" ? RUN_STATUS[owner.run.status].words : undefined
+  const outcome =
+    owner && owner.run.status !== "ok" ? RUN_STATUS[owner.run.status].words : undefined
   const took =
     owner?.run.finishedAt && owner.run.finishedAt > owner.run.startedAt
       ? formatDuration(owner.run.finishedAt - owner.run.startedAt)

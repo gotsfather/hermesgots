@@ -301,7 +301,7 @@ test("the bot picker lists the bots by name and starts on the first, whatever wa
         "listed by name",
       )
       assert.equal(
-        findAll('[role="menuitem"]').filter((one) => wordsOf(one).includes("Link a bot")).length,
+        findAll('[role="menuitem"]').filter((one) => wordsOf(one).includes("Link a host")).length,
         0,
         "the menu is the bots and nothing else: linking one is the Chat list's own",
       )

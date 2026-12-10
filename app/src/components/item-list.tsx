@@ -1,5 +1,5 @@
 import type { MouseEventHandler, ReactNode } from "react"
-import { BellOffIcon, ChevronUpIcon, PinIcon } from "lucide-react"
+import { BellOffIcon, CheckIcon, ChevronUpIcon, PinIcon } from "lucide-react"
 import { Link } from "react-router"
 
 import { Bot } from "@/components/bot"
@@ -7,6 +7,7 @@ import { UnreadNews, type MarkerTone } from "@/components/unread-dot"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import type { ListGroup } from "@/lib/item-groups"
 import type { RowTone } from "@/lib/session-work"
+import { HOLD_CALLOUT, useHold } from "@/lib/use-hold"
 import { cn } from "@/lib/utils"
 
 /**
@@ -246,10 +247,17 @@ export type RowMarkProps = {
    * name rather than its character's.
    */
   botName?: string
+  /**
+   * Whether the row's corner carries the pick, while its list is selecting and the row is one of the
+   * picks: the corner where a bot's face stands fills with the app's ink and a tick instead. A row
+   * that is not picked wears nothing there — a list in selection mode marks what is picked, not what
+   * could be.
+   */
+  pick?: boolean
   className?: string
 }
 
-export function RowMark({ icon, avatar, tone, botId, botName, className }: RowMarkProps) {
+export function RowMark({ icon, avatar, tone, botId, botName, pick, className }: RowMarkProps) {
   return (
     /*
       The mark's column is the icon disc's own height, and whatever stands in it is centred on that
@@ -268,12 +276,45 @@ export function RowMark({ icon, avatar, tone, botId, botName, className }: RowMa
             {icon}
           </span>
         )}
-        {botId && (
-          <span className="absolute -right-1 -bottom-1 flex size-5 items-center justify-center overflow-hidden rounded-full bg-background ring-2 ring-background">
-            <Bot id={botId} label={botName} className="size-[85%]" />
+        {pick ? (
+          <span
+            data-slot="pick-mark"
+            data-picked=""
+            aria-hidden
+            className="absolute -right-1 -bottom-1 flex size-4.5 items-center justify-center rounded-full bg-primary text-primary-foreground ring-2 ring-background"
+          >
+            <CheckIcon className="size-2.5" strokeWidth={3} />
           </span>
+        ) : (
+          botId && (
+            <span className="absolute -right-1 -bottom-1 flex size-5 items-center justify-center overflow-hidden rounded-full bg-background ring-2 ring-background">
+              <Bot id={botId} label={botName} className="size-[85%]" />
+            </span>
+          )
         )}
       </span>
+    </span>
+  )
+}
+
+/**
+ * A tree row's pick, standing in place of the row's own glyph: the circle that row fills with a tick
+ * once it is picked, at the measure that row's marks are drawn at. A row that is not picked keeps its
+ * glyph — a list in selection mode marks what is picked, not what could be.
+ */
+function PickMark({ mark }: { mark: "glyph" | "disc" }) {
+  const glyph = mark === "glyph"
+  return (
+    <span
+      data-slot="pick-mark"
+      data-picked=""
+      aria-hidden
+      className={cn(
+        "flex items-center justify-center rounded-full bg-primary text-primary-foreground",
+        glyph ? "size-4" : "size-10",
+      )}
+    >
+      <CheckIcon className={glyph ? "size-2.5" : "size-5"} strokeWidth={3} />
     </span>
   )
 }
@@ -317,6 +358,11 @@ export function ItemRow({
   disabled,
   onOpen,
   link,
+  selecting,
+  picked,
+  onPick,
+  onHold,
+  pickSize = "disc",
 }: Omit<RowMarkProps, "className"> & {
   /** New activity since this device last rendered the item: the app's dot at the row's end. */
   unread?: boolean
@@ -377,6 +423,25 @@ export function ItemRow({
     /** What the press does besides navigate: a flow's own open, noted by the screen that owns it. */
     onClick?: MouseEventHandler<HTMLAnchorElement>
   }
+  /**
+   * The list is in selection mode: the row draws the selection mark in place of its own and its press
+   * toggles the pick rather than opening it — a row that is selecting never navigates.
+   */
+  selecting?: boolean
+  /** Whether the row is one of the picks, while the list is selecting. */
+  picked?: boolean
+  /** What the press does while selecting: the list toggles this row. */
+  onPick?: () => void
+  /**
+   * A finger held on the row starts a selection with this row picked. A hold never navigates: the
+   * press it ends in is swallowed, so a held row is opened by the tap that follows it.
+   */
+  onHold?: () => void
+  /**
+   * The measure the pick takes while the list is selecting: a tree whose marks are bare glyphs keeps a
+   * glyph's 16px, and a list whose rows wear a disc or a bot's picture takes a disc their own 40px.
+   */
+  pickSize?: "glyph" | "disc"
 }) {
   const className = cn(
     ROW_BOX,
@@ -385,19 +450,48 @@ export function ItemRow({
     tight && "gap-1.5",
     short && "min-h-15.5 py-2.75",
     selected && "bg-muted hover:bg-muted",
+    // A picked row wears the app's own ink at a tenth, so a pick reads down a list without shouting
+    // over the row it is on — and it outranks the current row's shade, since a selection is what the
+    // screen is about while one stands.
+    picked && "bg-primary/10 hover:bg-primary/10",
     disabled && "opacity-60 disabled:hover:bg-transparent",
+    selecting && "cursor-default",
+    // Held off for as long as the row can be held, selecting or not: the hold that opens a selection
+    // redraws this row as a pick under a finger that is still down, and a pick without the class is
+    // text the phone's own long press goes on to select.
+    onHold && HOLD_CALLOUT,
   )
+  // A held finger starts a selection with this row picked. The rule stays armed while the list is
+  // selecting too: the click a hold ends in arrives *after* the row has become a pick, and it is the
+  // hold that has to swallow it — a press disarmed by the very selection it started would hand that
+  // click to the pick and toggle the row straight back off.
+  const hold = useHold(() => onHold?.(), { enabled: Boolean(onHold), guardText: true })
+  // Where the pick is drawn, while the list is selecting: a tree's bare glyph is too small to carry a
+  // corner, so the pick stands in its place at its own measure; a row with a disc big enough for a
+  // bot's face carries the pick in that corner instead, and the icon the row is stays where it is.
+  const cornerPick = pickSize === "disc" && !lead
   const body = (
     <>
-      {lead ?? (
-        <RowMark
-          className="mt-0.5"
-          icon={icon}
-          avatar={avatar}
-          tone={tone}
-          botId={botId}
-          botName={botName}
-        />
+      {selecting && picked && !cornerPick ? (
+        // The mark's column is the same 40px the row's own mark stands in, so the title does not move
+        // out from under the finger that picked the row.
+        <span
+          className={cn("flex h-10 w-10 shrink-0 items-center justify-center", !center && "mt-0.5")}
+        >
+          <PickMark mark={pickSize} />
+        </span>
+      ) : (
+        (lead ?? (
+          <RowMark
+            className="mt-0.5"
+            icon={icon}
+            avatar={avatar}
+            tone={tone}
+            botId={botId}
+            botName={botName}
+            pick={Boolean(selecting && picked && cornerPick)}
+          />
+        ))
       )}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex items-baseline gap-2">
@@ -466,6 +560,22 @@ export function ItemRow({
       )}
     </>
   )
+  // A row that is selecting is a pick and nothing else: it never walks the link it was handed, so
+  // the list's press cannot open a row out from under the selection being assembled.
+  if (selecting)
+    return (
+      <button
+        type="button"
+        data-slot="row-pick"
+        onClick={onPick}
+        aria-pressed={Boolean(picked)}
+        aria-label={label}
+        className={className}
+        {...hold}
+      >
+        {body}
+      </button>
+    )
   if (link)
     return (
       <Link
@@ -475,6 +585,7 @@ export function ItemRow({
         onClick={link.onClick}
         aria-current={selected ? "page" : undefined}
         className={className}
+        {...hold}
       >
         {body}
       </Link>
@@ -487,6 +598,7 @@ export function ItemRow({
       aria-label={label}
       aria-current={selected || undefined}
       className={className}
+      {...hold}
     >
       {body}
     </button>

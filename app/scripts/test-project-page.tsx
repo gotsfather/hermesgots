@@ -37,6 +37,7 @@ import {
   mount,
   Path,
   path,
+  pressDown,
   projectHost,
   seedSettings,
   text,
@@ -949,7 +950,7 @@ test("the menu holds Usage, Edit, AFK, Pin, Archive and Delete", async () => {
     const rows = menuRows()
     assert.deepEqual(
       rows,
-      ["Usage", "Edit", "AFK", "Pin", "Archive", "Delete"],
+      ["Usage", "Edit", "AFK", "Select", "Pin", "Archive", "Delete"],
       "what the menu holds, in its order",
     )
   })
@@ -1004,5 +1005,32 @@ test("the menu's Usage opens a sheet of the project's totals, and closes back", 
     await click(findText('[role="menuitem"]', "Usage"))
     await until(() => Boolean(sheet()), "the Usage sheet again")
     assert.equal(usageReads(), 2, "each open asks the host afresh")
+  })
+})
+
+test("a held finger starts a selection in the Sessions panel, and the bar stands at the foot", async () => {
+  const bot = await standUp("pick")
+  const rows = () => findAll("[data-slot=session-rows] li")
+  const count = () => wordsOf(find('[data-slot="selection-count"]'))
+  await mount(at(bot), async () => {
+    await until(async () => rows().length === 1, "the session row")
+    await pressDown(rows()[0].querySelector("a"))
+    await until(async () => Boolean(find('[data-slot="selection-bar"]')), "the selection bar")
+    assert.equal(count(), "1 selected", "the held row is picked")
+    assert.equal(
+      find('[data-slot="row-pick"]')?.getAttribute("aria-pressed"),
+      "true",
+      "and the row says so",
+    )
+    // The bar's menu is the way in, so it is put away while the mode stands.
+    await until(() => missing('button[aria-label="Project options"]'), "the menu put away")
+    // Every row here is a code session of this project, so Resolve is the pick's own.
+    await until(() => !find('[data-slot="select-resolve"]')?.hasAttribute("disabled"), "the verbs")
+    await click(find('[data-slot="select-resolve"]'))
+    await until(
+      async () => Boolean((await db.conversations.get("s-pick"))?.resolvedAt),
+      "the session resolved",
+    )
+    await until(() => missing('[data-slot="selection-bar"]'), "and the mode put away")
   })
 })

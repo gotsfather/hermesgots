@@ -57,6 +57,10 @@ export function SessionItem({
   now,
   waiting,
   readPoint,
+  selecting,
+  picked,
+  onPick,
+  onHold,
 }: {
   row: SessionRow
   botId?: string
@@ -78,6 +82,14 @@ export function SessionItem({
    * shows no dot.
    */
   readPoint?: number
+  /** The list is selecting: the row is a pick (`ItemRow`). */
+  selecting?: boolean
+  /** Whether this session is one of the picks. */
+  picked?: boolean
+  /** The press while selecting. */
+  onPick?: () => void
+  /** A finger held on the row starts a selection with it picked. */
+  onHold?: () => void
 }) {
   const { c: session, state, prTick, project } = row
   const activity = lastActivityAt(session)
@@ -115,6 +127,10 @@ export function SessionItem({
       pinned={Boolean(session.pinned)}
       muted={Boolean(session.muted)}
       selected={session.id === pane?.selected}
+      selecting={selecting}
+      picked={picked}
+      onPick={onPick}
+      onHold={onHold}
       link={{
         to: `/c/${session.id}`,
         replace: Boolean(pane?.open),

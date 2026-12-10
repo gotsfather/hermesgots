@@ -145,8 +145,9 @@ def link_profile(body: LinkBody) -> Dict[str, Any]:
         if not link.is_linked(state):
             state = link.claim(home, state, body.code, site)
         url = link.set_url(home, state, body.url)
-        link.publish(home, state, process_env=False, force=True)
-        link.check_in(home, process_env=False)
+        if link.publish(home, state, process_env=False, force=True):
+            link.check_in(home, process_env=False)
+            link.link_host(home, state, url=url)
     except link.LinkError as error:
         raise HTTPException(status_code=400, detail=str(error)) from None
     return {**_link_state(), "warning": link.http_warning(url), **_platform_state(link, home)}

@@ -123,10 +123,7 @@ import {
   keepsCanvas,
 } from "@/lib/canvas-list"
 import { useChatFilter } from "@/lib/use-chat-filter"
-import {
-  CanvasBuildsLane,
-  CanvasBuildsView,
-} from "@/components/canvas-builds"
+import { CanvasBuildsLane, CanvasBuildsView } from "@/components/canvas-builds"
 import { PAGE_BODY, COLUMN, COMPOSER_SLOT, HEADER_BUTTON } from "@/lib/layout"
 import { draftKey } from "@/lib/drafts"
 import { chosenOf, storedPick } from "@/lib/model-pick"
@@ -310,7 +307,9 @@ export function CanvasNew() {
         // heading, at the list's step (ADR 0230).
         heading
         listStep
-        leading={beside ? undefined : <BackButton label="Back to Canvas" to={CANVAS_PATH} floating />}
+        leading={
+          beside ? undefined : <BackButton label="Back to Canvas" to={CANVAS_PATH} floating />
+        }
       />
       <CanvasStart beside={beside} />
     </div>
@@ -435,8 +434,7 @@ function CanvasList({ pane }: { pane?: FeaturePane }) {
   ])
   // The pill narrows first and the words narrow what it kept, so a pill that holds nothing says its
   // own sentence and a pill whose rows the words miss says the search's.
-  const empty =
-    kept.length === 0 ? emptyOf(pill) : shown.length === 0 ? "No canvases match." : null
+  const empty = kept.length === 0 ? emptyOf(pill) : shown.length === 0 ? "No canvases match." : null
   const importable = usePluginFeatureOn(profile, "canvas_transfer")
   const browsable = usePluginFeatureOn(profile, "canvas_gallery")
   const [gallery, setGallery] = useState(false)
@@ -579,7 +577,8 @@ function CanvasList({ pane }: { pane?: FeaturePane }) {
           )}
           {/* A pill that keeps nothing says its own sentence, so a reader can tell a list that is
               empty from one their filter emptied. A record still on its way says so instead. */}
-          {shown.length === 0 && !blocked &&
+          {shown.length === 0 &&
+            !blocked &&
             (loaded ? (
               <p className="py-8 text-center text-sm text-muted-foreground">{empty}</p>
             ) : (
@@ -1237,7 +1236,8 @@ export function CanvasView() {
   }
 
   /** The reader changing their mind: back to the chat they came from, with nothing kept for it. */
-  const cancelPick = () => void navigate(standaloneAddress(`/canvas/${id}/edit`, standalone), { replace: true })
+  const cancelPick = () =>
+    void navigate(standaloneAddress(`/canvas/${id}/edit`, standalone), { replace: true })
   /**
    * A point asked for by the address, picked on the page and carried back to the chat that asked for
    * it. The arm goes through this screen's own `listen` — the same arm the chat beside the page uses —
@@ -1348,9 +1348,7 @@ export function CanvasView() {
           onOpenOptions={() => setOptionsOpen(true)}
           // A phone's page is a rung below the list, and its head leads back to it; beside the lane the
           // list already stands there, so the head leads with nothing (ADR 0130, amended 2026-12-08).
-          {...(pane
-            ? {}
-            : { leaveLabel: "Back to Canvas", onLeave: () => up("/canvas") })}
+          {...(pane ? {} : { leaveLabel: "Back to Canvas", onLeave: () => up("/canvas") })}
           actions={
             // The canvas's chat, where this screen draws none beside it, and then the canvas's marks
             // (G7, G9): the page's head carries Edit to the left of its `…`, because the chat head *is*
@@ -1401,25 +1399,25 @@ export function CanvasView() {
 
       <div className="flex min-h-0 flex-1">
         <CanvasPagePane
-        canvas={canvas}
-        drawn={drawn}
-        escaped={escaped}
-        banner={banner}
-        missing={missing}
-        awayNow={awayNow}
-        loaded={loaded}
-        html={html}
-        frameKey={frameKey}
-        frameAgain={redrawn?.key === frameKey}
-        shownDocument={shownDocument}
-        frame={frame}
-        onFrameLoad={frameLoaded}
-        onCancelPick={cancelPick}
-        onTrust={() => updateCanvas(id, { foreign: false })}
-        trustHold={refusal}
-        gallery={{ updates: updatable, plugin: hostPlugin }}
-        standalone={standalone}
-      />
+          canvas={canvas}
+          drawn={drawn}
+          escaped={escaped}
+          banner={banner}
+          missing={missing}
+          awayNow={awayNow}
+          loaded={loaded}
+          html={html}
+          frameKey={frameKey}
+          frameAgain={redrawn?.key === frameKey}
+          shownDocument={shownDocument}
+          frame={frame}
+          onFrameLoad={frameLoaded}
+          onCancelPick={cancelPick}
+          onTrust={() => updateCanvas(id, { foreign: false })}
+          trustHold={refusal}
+          gallery={{ updates: updatable, plugin: hostPlugin }}
+          standalone={standalone}
+        />
 
         {wide && !chatHidden && (
           <aside data-canvas-chat className={CHAT_SIDE}>

@@ -56,6 +56,11 @@ export function BotChatRow({
   face = true,
   short,
   link,
+  selecting,
+  picked,
+  onPick,
+  onHold,
+  pickSize,
 }: {
   row: BotListRow
   now: number
@@ -82,6 +87,16 @@ export function BotChatRow({
   short?: boolean
   /** Where the press goes, made by the list that draws the row. */
   link: ChatRowPress
+  /** The list is selecting: the row is a pick (`ItemRow`). */
+  selecting?: boolean
+  /** Whether this row is one of the picks. */
+  picked?: boolean
+  /** The press while selecting. */
+  onPick?: () => void
+  /** A finger held on the row starts a selection with it picked. */
+  onHold?: () => void
+  /** The measure the pick takes (`ItemRow`'s `pickSize`): a bare-glyph list keeps a glyph's 16px. */
+  pickSize?: "glyph" | "disc"
 }) {
   const working = runInFlight(live, { streaming: row.streaming, waiting: Boolean(row.needs) })
   /**
@@ -117,6 +132,11 @@ export function BotChatRow({
       muted={row.muted}
       warn={Boolean(row.needs)}
       short={short}
+      selecting={selecting}
+      picked={picked}
+      onPick={onPick}
+      onHold={onHold}
+      pickSize={pickSize}
       link={link}
     />
   )

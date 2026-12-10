@@ -679,6 +679,24 @@ export async function click(element: Element | null) {
 }
 
 /**
+ * A finger going down on a row, as a touch device sends it: what a held press starts from, and the one
+ * gesture a phone has that a pointer cannot make. What the hold becomes is the screen's own timer.
+ */
+export async function pressDown(element: Element | null | undefined) {
+  assert.ok(element, "the row is on screen")
+  await act(async () => {
+    element.dispatchEvent(
+      new window.PointerEvent("pointerdown", {
+        bubbles: true,
+        pointerType: "touch",
+        clientX: 1,
+        clientY: 1,
+      }),
+    )
+  })
+}
+
+/**
  * How long a wait is given by default. The screens poll on a four-second beat (`AGENT_WORK_MS`), so a
  * condition that only a poll can satisfy is entitled to more than one of them; the tier runs two
  * files at once and a shared runner can be slow, so a shorter budget failed on scheduling rather than

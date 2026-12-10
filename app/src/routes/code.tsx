@@ -1,13 +1,15 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { CodeXmlIcon, PlusIcon } from "lucide-react"
 import { Navigate, useNavigate } from "react-router"
 
+import { BarMenu, selectItem } from "@/components/chat/bar-menu"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { Chip, ChipRow } from "@/components/chip"
 import { ItemGroup } from "@/components/item-list"
 import { CHATS_SEARCH_FIELD_ID, ListFoot } from "@/components/list-foot"
 import { ListMore } from "@/components/list-more"
 import { SearchField } from "@/components/search-field"
+import { SelectionBar } from "@/components/selection-bar"
 import { SessionItem } from "@/components/session-row"
 import { Button } from "@/components/ui/button"
 import { CODE_PATH, NEW_CHAT_PATH } from "@/lib/chat-layout"
@@ -31,6 +33,8 @@ import { closedSession } from "@/lib/session-work"
 import { loadOlderChats, useSyncState } from "@/lib/sync"
 import { tell } from "@/lib/tell"
 import { useChatFilter } from "@/lib/use-chat-filter"
+import { setBackGuard } from "@/lib/native"
+import { useSelection } from "@/lib/use-selection"
 import { cn } from "@/lib/utils"
 
 /**
@@ -57,8 +61,7 @@ function OpenLastSession() {
     "code",
     [...listed.sessions]
       .sort(
-        (a, b) =>
-          Number(closedSession(a)) - Number(closedSession(b)) || b.updatedAt - a.updatedAt,
+        (a, b) => Number(closedSession(a)) - Number(closedSession(b)) || b.updatedAt - a.updatedAt,
       )
       .map((c) => c.id),
   )
@@ -69,7 +72,11 @@ function OpenLastSession() {
         <CodeXmlIcon className="size-8" aria-hidden />
       </span>
       <h2 className="text-lg font-semibold tracking-tight">No sessions yet</h2>
-      <Button size="lg" className="h-12 rounded-full px-5" onClick={() => navigate(NEW_CHAT_PATH, { state: { from: CODE_PATH } })}>
+      <Button
+        size="lg"
+        className="h-12 rounded-full px-5"
+        onClick={() => navigate(NEW_CHAT_PATH, { state: { from: CODE_PATH } })}
+      >
         <PlusIcon /> New session
       </Button>
     </div>
@@ -103,6 +110,15 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
 
   useSessionFollowUps(sessions, pane?.selected)
   const synced = useSyncState()
+  // The list's selection: a held finger or the bar's Select enters it, and the sessions it holds are
+  // the picks. Code is a top-level screen, so the app's back press leaves the selection before it
+  // leaves the app — the same guard Home gives its own.
+  const selection = useSelection()
+  const { picking, clear } = selection
+  useEffect(() => {
+    if (!picking) return
+    return setBackGuard(() => (clear(), true))
+  }, [picking, clear])
   const holding = [...(profiles?.values() ?? [])].filter(
     (profile) => (synced.heldChats[profile.id] ?? 0) > 0,
   )
@@ -183,61 +199,70 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
         now={now}
         waiting={row.waiting}
         readPoint={readPoint(row.c.id)}
+        selecting={selection.picking}
+        picked={selection.has(row.c.id)}
+        onPick={() => selection.toggle(row.c.id)}
+        onHold={() => selection.start(row.c.id)}
       />
     </li>
   )
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <ChatHeader
-        pinned
-        heading
-        title="Code"
-        // The project chips are pinned with the bar in the pill slot, and the search stands with them
-        // from the laptop width up, as a bot's chat list has it (ADR 0145).
-        below={
-          wide || showChips ? (
-            <div className="flex flex-col gap-2">
-              {wide && (
-                <SearchField
-                  id={CHATS_SEARCH_FIELD_ID}
-                  value={query}
-                  onChange={setQuery}
-                  label="Search sessions"
-                />
-              )}
-              {showChips && (
-                <ChipRow label="Filter sessions">
-                  {FILTERS.map(({ key: one, label }) => (
-                    <Chip
-                      key={one}
-                      active={filter === one}
-                      onClick={() => {
-                        setChip(undefined)
-                        void saveChatFilter(CODE_PATH, one).catch(quietly("Saving the filter"))
-                      }}
-                    >
-                      {label}
-                    </Chip>
-                  ))}
-                  {chips.map(([key, { project }]) => {
-                    const active = inProject && filter.project === key
-                    return (
+      {selection.picking ? (
+        <SelectionBar ids={selection.ids} onClear={selection.clear} />
+      ) : (
+        <ChatHeader
+          pinned
+          heading
+          title="Code"
+          actions={<BarMenu label="Code options" marks={[selectItem(() => selection.start())]} />}
+          // The project chips are pinned with the bar in the pill slot, and the search stands with them
+          // from the laptop width up, as a bot's chat list has it (ADR 0145).
+          below={
+            wide || showChips ? (
+              <div className="flex flex-col gap-2">
+                {wide && (
+                  <SearchField
+                    id={CHATS_SEARCH_FIELD_ID}
+                    value={query}
+                    onChange={setQuery}
+                    label="Search sessions"
+                  />
+                )}
+                {showChips && (
+                  <ChipRow label="Filter sessions">
+                    {FILTERS.map(({ key: one, label }) => (
                       <Chip
-                        key={key}
-                        active={active}
-                        onClick={() => setChip(active ? undefined : key)}
+                        key={one}
+                        active={filter === one}
+                        onClick={() => {
+                          setChip(undefined)
+                          void saveChatFilter(CODE_PATH, one).catch(quietly("Saving the filter"))
+                        }}
                       >
-                        {project.name}
+                        {label}
                       </Chip>
-                    )
-                  })}
-                </ChipRow>
-              )}
-            </div>
-          ) : undefined
-        }
-      />
+                    ))}
+                    {chips.map(([key, { project }]) => {
+                      const active = inProject && filter.project === key
+                      return (
+                        <Chip
+                          key={key}
+                          active={active}
+                          onClick={() => setChip(active ? undefined : key)}
+                        >
+                          {project.name}
+                        </Chip>
+                      )
+                    })}
+                  </ChipRow>
+                )}
+              </div>
+            ) : undefined
+          }
+        />
+      )}
 
       <div
         className={cn(
