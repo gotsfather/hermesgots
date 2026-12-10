@@ -5796,6 +5796,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/peers/mcp/tokens", mint_mcp_bridge_peer)
     app.router.add_delete(f"{PREFIX}/peers/mcp/tokens/{{peer_id}}", revoke_mcp_bridge_peer)
     app.router.add_post(f"{PREFIX}/peers/mcp", post_mcp_bridge)
+    app.router.add_get(f"{PREFIX}/mcp-bridge/peers", list_mcp_bridge_peers)
+    app.router.add_post(f"{PREFIX}/mcp-bridge/peers", mint_mcp_bridge_peer)
+    app.router.add_delete(f"{PREFIX}/mcp-bridge/peers/{{peer_id}}", revoke_mcp_bridge_peer)
+    app.router.add_post(f"{PREFIX}/mcp-bridge", post_mcp_bridge)
     mirror_for_profiles(app, web)
     logger.info("gots: serving %s on the API server", PREFIX)
 

@@ -1,28 +1,13 @@
 /**
  * A bot's External agents page and full-screen Link / Edit External Agent sub-screen.
- *
- * The list screen shows every linked external agent (merging outbound + inbound by id) and
- * cross-host Hermes peers & A2A. Tapping "Link external agent" or an existing agent pushes a
- * full-fledged sub-screen (`/settings/bots/:botId/agents/new` or `.../edit/:id`) with:
- * - Top header bar: Back (built-in) and Delete (when editing, via `useHeaderAction`).
- * - Top `Tabs`: Outbound | Inbound (no extra Back/Next buttons between tabs).
- * - Bottom pinned `FormFoot` + `FormActions` (`Cancel` | `Save`) visible on both tabs.
- * - Single token button on Inbound (`Generate Token` when none exists, hidden once generated in
- *   this visit, and `Regenerate Token` with a reset-key confirmation dialog on return visits).
  */
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useNavigate } from "react-router"
-import {
-  CopyIcon,
-  KeyRoundIcon,
-  NetworkIcon,
-  PlusIcon,
-  RefreshCwIcon,
-  Trash2Icon,
-} from "lucide-react"
+import { KeyRoundIcon, NetworkIcon, PlusIcon, RefreshCwIcon, Trash2Icon } from "lucide-react"
 
 import { Banner, Retry } from "@/components/banner"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
+import { CopyBlock } from "@/components/copy-block"
 import {
   ActionRow,
   Caption,
@@ -48,8 +33,11 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { botSubPath, type BotSub } from "@/lib/bot-subs"
+import { botTabPath } from "@/lib/bot-tabs"
+import { byName } from "@/lib/compare"
 import type { Profile } from "@/lib/db"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import {
@@ -65,10 +53,13 @@ import {
   type ExternalAgentInput,
   type ExternalAgentKind,
   type ExternalAgentRecord,
+  type HermesConfig,
   type McpBridgePeer,
   type MintedMcpPeer,
 } from "@/lib/hermes"
+import { slugifyPeer } from "@/lib/host-peers-pure"
 import { tell } from "@/lib/tell"
+import { useUnsavedChanges } from "@/lib/unsaved"
 
 export const AGENTS_FEATURE = "agent_roster"
 
@@ -150,14 +141,6 @@ interface LinkedExternalAgent {
   inbound?: McpBridgePeer
 }
 
-function slugify(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9._-]+/g, "-")
-    .replace(/^[^a-z0-9]+|-+$/g, "")
-    .slice(0, 64)
-}
-
 function presetForAgent(agent: LinkedExternalAgent | null): AgentPresetId {
   if (!agent) return "claude"
   if (agent.outbound?.kind === "anthropic") return "claude"
@@ -192,15 +175,6 @@ function agentSummary(agent: LinkedExternalAgent): string {
   return "Disabled"
 }
 
-async function copyText(text: string, label: string) {
-  try {
-    await navigator.clipboard.writeText(text)
-    tell.success(`${label} copied`)
-  } catch {
-    tell.error("Couldn't copy to clipboard")
-  }
-}
-
 async function tryCopySilent(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text)
@@ -232,19 +206,27 @@ export function BotAgentsTab({
   const reload = useCallback(async () => {
     setLoading(true)
     setError(null)
-    const config = { baseUrl, apiKey }
+    const config: HermesConfig = { baseUrl, apiKey }
     const signal = AbortSignal.timeout(READ_TIMEOUT_MS)
     try {
-      const [ext, mcpPeers, allAgents] = await Promise.all([
+      const [extRes, mcpRes, allRes] = await Promise.allSettled([
         listExternalAgents(config, signal),
         listMcpBridgePeers(config, signal),
         listAgents(config, signal),
       ])
-      setExternalAgents(ext)
-      setInboundPeers(mcpPeers)
-      setRoster(allAgents.filter((a) => a.kind === "peer" || a.kind === "a2a"))
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't read agents from this bot's host.")
+      if (extRes.status === "fulfilled") setExternalAgents(extRes.value)
+      if (mcpRes.status === "fulfilled") setInboundPeers(mcpRes.value)
+      if (allRes.status === "fulfilled") {
+        setRoster(allRes.value.filter((a) => a.kind === "peer" || a.kind === "a2a"))
+      }
+      if (
+        extRes.status === "rejected" &&
+        mcpRes.status === "rejected" &&
+        allRes.status === "rejected"
+      ) {
+        const err = allRes.reason
+        setError(err instanceof Error ? err.message : "Couldn't read agents from this bot's host.")
+      }
     } finally {
       setLoading(false)
     }
@@ -267,12 +249,12 @@ export function BotAgentsTab({
         byId.set(inbound.id, { id: inbound.id, name: inbound.name, inbound })
       }
     }
-    return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name))
+    return [...byId.values()].sort((a, b) => byName(a.name, b.name))
   }, [externalAgents, inboundPeers])
 
   const goBack = useCallback(() => {
     if (close) close()
-    else void navigate(`/settings/bots/${profile.id}/agents`)
+    else void navigate(botTabPath(profile.id, "agents"))
   }, [close, navigate, profile.id])
 
   const endpoint = mcpBridgeUrl(baseUrl)
@@ -284,9 +266,16 @@ export function BotAgentsTab({
       return (
         <div className="space-y-3 px-4 py-4">
           <Skeleton className="h-6 w-40" />
-          <Skeleton className="h-11 w-full rounded-4xl" />
-          <Skeleton className="h-11 w-full rounded-4xl" />
+          <Skeleton className="h-12 w-full rounded-full" />
+          <Skeleton className="h-12 w-full rounded-full" />
         </div>
+      )
+    }
+    if (sub.id === "edit" && !loading && !editingAgent) {
+      return (
+        <Banner tone="info" action={<Retry onRetry={reload} />}>
+          This external agent is no longer on this bot&apos;s host.
+        </Banner>
       )
     }
     return (
@@ -297,21 +286,11 @@ export function BotAgentsTab({
         config={{ baseUrl, apiKey }}
         onClose={goBack}
         onOutboundSaved={(saved) => {
-          setExternalAgents((prev) => {
-            const rest = prev.filter((a) => a.id !== saved.id)
-            return [...rest, saved].sort((a, b) => a.name.localeCompare(b.name))
-          })
+          setExternalAgents((prev) => prev.filter((a) => a.id !== saved.id).concat(saved))
         }}
         onInboundMinted={(minted) => {
-          const rec: McpBridgePeer = {
-            id: minted.id,
-            name: minted.name,
-            created_at: minted.created_at,
-          }
-          setInboundPeers((prev) => {
-            const rest = prev.filter((p) => p.id !== rec.id)
-            return [...rest, rec].sort((a, b) => a.name.localeCompare(b.name))
-          })
+          const { token: _, ...rec } = minted
+          setInboundPeers((prev) => prev.filter((p) => p.id !== rec.id).concat(rec))
         }}
         onDeleted={(deletedId) => {
           setExternalAgents((prev) => prev.filter((a) => a.id !== deletedId))
@@ -365,10 +344,6 @@ export function BotAgentsTab({
             <Skeleton className="h-5 w-36" />
             <Skeleton className="h-4 w-44" />
           </div>
-        ) : roster.length === 0 ? (
-          <p className="px-4 py-4 text-sm text-muted-foreground">
-            No cross-host Hermes peers or A2A agents configured on this host.
-          </p>
         ) : (
           roster.map((agent) => (
             <ValueRow
@@ -409,7 +384,7 @@ function ExternalAgentScreen({
 }: {
   agent: LinkedExternalAgent | null
   endpoint: string
-  config: { baseUrl: string; apiKey: string }
+  config: HermesConfig
   onClose: () => void
   onOutboundSaved: (saved: ExternalAgentRecord) => void
   onInboundMinted: (minted: MintedMcpPeer) => void
@@ -419,22 +394,26 @@ function ExternalAgentScreen({
   const initialPresetId = presetForAgent(agent)
   const initialPreset = PRESETS.find((p) => p.id === initialPresetId) ?? PRESETS[0]
 
+  const initialName = agent ? agent.name : initialPreset.defaultName
+  const initialId = agent ? agent.id : initialPreset.defaultHandle
+  const initialOutbound = agent ? Boolean(agent.outbound?.enabled) : true
+  const initialUrl = agent?.outbound?.url ?? ""
+  const initialModel = agent?.outbound?.model ?? initialPreset.defaultModel
+  const initialApiKeyEnv = agent?.outbound?.api_key_env ?? initialPreset.defaultEnv
+  const initialMcpTool = agent?.outbound?.mcp_tool ?? ""
+
   const [tab, setTab] = useState<"outbound" | "inbound">(
     agent && !agent.outbound ? "inbound" : "outbound",
   )
   const [presetId, setPresetId] = useState<AgentPresetId>(initialPresetId)
-  const [name, setName] = useState(agent ? agent.name : initialPreset.defaultName)
-  const [id, setId] = useState(agent ? agent.id : initialPreset.defaultHandle)
+  const [name, setName] = useState(initialName)
+  const [id, setId] = useState(initialId)
   const [idTouched, setIdTouched] = useState(isEditing)
-  const [outboundEnabled, setOutboundEnabled] = useState(
-    agent ? Boolean(agent.outbound?.enabled) : true,
-  )
-  const [url, setUrl] = useState(agent?.outbound?.url ?? "")
-  const [model, setModel] = useState(agent?.outbound?.model ?? initialPreset.defaultModel)
-  const [apiKeyEnv, setApiKeyEnv] = useState(
-    agent?.outbound?.api_key_env ?? initialPreset.defaultEnv,
-  )
-  const [mcpTool, setMcpTool] = useState(agent?.outbound?.mcp_tool ?? "")
+  const [outboundEnabled, setOutboundEnabled] = useState(initialOutbound)
+  const [url, setUrl] = useState(initialUrl)
+  const [model, setModel] = useState(initialModel)
+  const [apiKeyEnv, setApiKeyEnv] = useState(initialApiKeyEnv)
+  const [mcpTool, setMcpTool] = useState(initialMcpTool)
 
   const [saving, setSaving] = useState(false)
   const [minting, setMinting] = useState(false)
@@ -447,6 +426,17 @@ function ExternalAgentScreen({
   const preset = PRESETS.find((p) => p.id === presetId) ?? PRESETS[0]
   const kind = preset.kind
 
+  const dirty =
+    presetId !== initialPresetId ||
+    name !== initialName ||
+    id !== initialId ||
+    outboundEnabled !== initialOutbound ||
+    url !== initialUrl ||
+    model !== initialModel ||
+    apiKeyEnv !== initialApiKeyEnv ||
+    mcpTool !== initialMcpTool
+  useUnsavedChanges(dirty && !saving)
+
   useHeaderTitle(isEditing ? agent.name : "Link external agent")
   useHeaderAction(
     "external-agent-delete",
@@ -456,7 +446,7 @@ function ExternalAgentScreen({
         variant="ghost"
         size="icon-lg"
         aria-label="Delete external agent"
-        className="text-destructive hover:text-destructive"
+        className="size-11 text-destructive hover:text-destructive"
         onClick={() => setConfirmDelete(true)}
       >
         <Trash2Icon />
@@ -480,11 +470,11 @@ function ExternalAgentScreen({
   const handleNameChange = (value: string) => {
     setName(value)
     if (!isEditing && !idTouched) {
-      setId(slugify(value))
+      setId(slugifyPeer(value, 64))
     }
   }
 
-  const resolvedId = (id || slugify(name)).trim().toLowerCase()
+  const resolvedId = (id || slugifyPeer(name, 64)).trim().toLowerCase()
   const resolvedName = name.trim() || preset.label
   const needsUrl = kind === "a2a" || kind === "mcp"
   const needsModel = kind === "anthropic" || kind === "openai"
@@ -499,34 +489,12 @@ function ExternalAgentScreen({
       return
     }
 
-    if (!outboundEnabled) {
-      if (agent?.outbound) {
-        setSaving(true)
-        try {
-          const saved = await upsertExternalAgent(config, {
-            id: resolvedId,
-            name: resolvedName,
-            kind,
-            enabled: false,
-            url: needsUrl ? url.trim() || undefined : undefined,
-            model: needsModel ? model.trim() || undefined : undefined,
-            api_key_env: apiKeyEnv.trim() || undefined,
-            mcp_tool: kind === "mcp" ? mcpTool.trim() || undefined : undefined,
-          })
-          onOutboundSaved(saved)
-          tell.success(`Saved ${saved.name}`)
-        } catch (err) {
-          setFormError(err instanceof Error ? err.message : "Couldn't save external agent.")
-          return
-        } finally {
-          setSaving(false)
-        }
-      }
+    if (!outboundEnabled && !agent?.outbound) {
       onClose()
       return
     }
 
-    if (needsUrl && !url.trim() && !(kind === "mcp" && mcpTool.trim())) {
+    if (outboundEnabled && needsUrl && !url.trim() && !(kind === "mcp" && mcpTool.trim())) {
       setFormError(
         kind === "mcp"
           ? "Enter an MCP endpoint URL or an MCP tool name."
@@ -540,7 +508,7 @@ function ExternalAgentScreen({
       id: resolvedId,
       name: resolvedName,
       kind,
-      enabled: true,
+      enabled: outboundEnabled,
       url: needsUrl ? url.trim() || undefined : undefined,
       model: needsModel ? model.trim() || undefined : undefined,
       api_key_env: apiKeyEnv.trim() || undefined,
@@ -724,41 +692,17 @@ function ExternalAgentScreen({
           <TabsContent value="inbound" className="flex flex-col gap-4 pt-5">
             <Banner tone="info">{preset.inboundGuide}</Banner>
 
-            <div className="space-y-1.5">
+            <div className="space-y-1.5" data-inbound-mcp-url>
               <span className={fieldLabelClass}>Inbound URL</span>
-              <div className="flex items-center gap-2 rounded-2xl bg-muted px-4 py-3 font-mono text-xs break-all">
-                <span className="flex-1" data-inbound-mcp-url>
-                  {endpoint}
-                </span>
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  aria-label="Copy Inbound URL"
-                  onClick={() => void copyText(endpoint, "Inbound URL")}
-                >
-                  <CopyIcon className="size-4" />
-                </Button>
-              </div>
+              <CopyBlock text={endpoint} label="Copy Inbound URL" />
             </div>
 
             <div className="flex flex-col gap-2">
               <span className={fieldLabelClass}>Bearer token</span>
               {mintedToken ? (
                 <>
-                  <div className="flex items-center gap-2 rounded-2xl bg-muted px-4 py-3 font-mono text-xs break-all">
-                    <span className="flex-1" data-minted-token>
-                      {mintedToken}
-                    </span>
-                    <Button
-                      type="button"
-                      size="icon"
-                      variant="ghost"
-                      aria-label="Copy Bearer token"
-                      onClick={() => void copyText(mintedToken, "Bearer token")}
-                    >
-                      <CopyIcon className="size-4" />
-                    </Button>
+                  <div data-minted-token>
+                    <CopyBlock text={mintedToken} label="Copy Bearer token" />
                   </div>
                   <Banner tone="warning">
                     {autoCopied
@@ -774,9 +718,11 @@ function ExternalAgentScreen({
                   onClick={() => setConfirmRegenerate(true)}
                   className="h-12 w-full"
                 >
-                  <RefreshCwIcon
-                    className={minting ? "mr-1.5 size-4 animate-spin" : "mr-1.5 size-4"}
-                  />
+                  {minting ? (
+                    <Spinner className="mr-1.5 size-4" />
+                  ) : (
+                    <RefreshCwIcon className="mr-1.5 size-4" />
+                  )}
                   {minting ? "Regenerating…" : "Regenerate Token"}
                 </Button>
               ) : (
@@ -786,7 +732,11 @@ function ExternalAgentScreen({
                   onClick={() => void handleMintToken()}
                   className="h-12 w-full"
                 >
-                  <KeyRoundIcon className="mr-1.5 size-4" />
+                  {minting ? (
+                    <Spinner className="mr-1.5 size-4" />
+                  ) : (
+                    <KeyRoundIcon className="mr-1.5 size-4" />
+                  )}
                   {minting ? "Generating…" : "Generate Token"}
                 </Button>
               )}
@@ -819,8 +769,10 @@ function ExternalAgentScreen({
         confirmLabel="Delete"
         onConfirm={async () => {
           if (!agent) return
-          if (agent.outbound) await deleteExternalAgent(config, agent.id)
-          if (agent.inbound) await revokeMcpBridgePeer(config, agent.id)
+          const deletes: Promise<void>[] = []
+          if (agent.outbound) deletes.push(deleteExternalAgent(config, agent.id))
+          if (agent.inbound) deletes.push(revokeMcpBridgePeer(config, agent.id))
+          await Promise.all(deletes)
           onDeleted(agent.id)
           setConfirmDelete(false)
           tell.success(`Deleted ${agent.name}`)

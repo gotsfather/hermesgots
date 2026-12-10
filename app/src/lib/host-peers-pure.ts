@@ -1,9 +1,13 @@
 /**
  * Pure host-deduplication and URL-normalization helpers for the Hermes peer mesh.
- * Kept free of browser/alias runtime imports so `node --test` can unit-test them directly.
+ * Import-free (except pure siblings) so `node --test` can unit-test them directly.
  */
+import { byName } from "./compare.ts"
 import type { Profile } from "./db.ts"
 import type { HermesConfig } from "./hermes.ts"
+import { multiplexedProfile, serverRoot } from "./host-url.ts"
+
+export type HostProfileInput = Pick<Profile, "baseUrl" | "apiKey" | "name" | "disabled" | "hostId">
 
 export interface LinkedHost {
   /** Stable key identifying this physical Hermes host (`hostId` or normalized root URL). */
@@ -12,30 +16,27 @@ export interface LinkedHost {
   slug: string
   /** Human-friendly host label (hostname or primary bot name). */
   label: string
-  /** Root gateway URL (`https://host:port`, without `/p/<profile>` or `/v1`). */
+  /** Root gateway URL (`https://host:port`, without `/p/<profile>`, `/v1`, query or fragment). */
   url: string
   /** Representative API server connection used to configure this host's `bot_peers`. */
   config: HermesConfig
-  /** Number of enabled bots living on this host. */
-  botCount: number
 }
 
-/** Root gateway URL for a bot's host (strips `/p/<profile>` and `/v1`). */
+/** Root gateway URL for a bot's host (strips `/p/<profile>`, `/v1`, query and fragment). */
 export function hostOriginUrl(baseUrl: string): string {
-  const cleaned = baseUrl.trim().replace(/\/+$/, "")
-  return cleaned
-    .replace(/\/v1$/i, "")
-    .replace(/\/p\/[^/]+$/i, "")
-    .replace(/\/+$/, "")
+  const root = serverRoot(baseUrl)
+  const profile = multiplexedProfile(baseUrl)
+  if (!profile) return root
+  return root.slice(0, -`/p/${profile}`.length).replace(/\/+$/, "")
 }
 
-function slugifyHost(raw: string): string {
+export function slugifyPeer(raw: string, maxLen = 48): string {
   return (
     raw
       .toLowerCase()
       .replace(/[^a-z0-9._-]+/g, "-")
       .replace(/^[^a-z0-9]+|-+$/g, "")
-      .slice(0, 48) || "host"
+      .slice(0, maxLen) || "host"
   )
 }
 
@@ -52,13 +53,8 @@ function hostLabelOf(url: string, fallback: string): string {
  * Distinct enabled Hermes hosts added to this app. Prefers a host's launch/default profile (no
  * `/p/<profile>` suffix) as the representative connection for host-level peer writes.
  */
-export function distinctHosts(
-  profiles: Pick<Profile, "baseUrl" | "apiKey" | "name" | "disabled" | "hostId">[],
-): LinkedHost[] {
-  const byHost = new Map<
-    string,
-    Pick<Profile, "baseUrl" | "apiKey" | "name" | "disabled" | "hostId">[]
-  >()
+export function distinctHosts(profiles: HostProfileInput[]): LinkedHost[] {
+  const byHost = new Map<string, HostProfileInput[]>()
   for (const profile of profiles) {
     if (profile.disabled || !profile.baseUrl.trim()) continue
     const root = hostOriginUrl(profile.baseUrl)
@@ -73,10 +69,10 @@ export function distinctHosts(
   const hosts: LinkedHost[] = []
 
   for (const [key, group] of byHost.entries()) {
-    const primary = group.find((p) => !/\/p\/[^/]+/i.test(p.baseUrl)) ?? group[0]
+    const primary = group.find((p) => !multiplexedProfile(p.baseUrl)) ?? group[0]
     const url = hostOriginUrl(primary.baseUrl)
     const label = hostLabelOf(url, primary.name || key)
-    let slug = slugifyHost(label)
+    let slug = slugifyPeer(label)
     if (usedSlugs.has(slug)) {
       let n = 2
       while (usedSlugs.has(`${slug}-${n}`)) n += 1
@@ -89,9 +85,8 @@ export function distinctHosts(
       label,
       url,
       config: { baseUrl: primary.baseUrl, apiKey: primary.apiKey },
-      botCount: group.length,
     })
   }
 
-  return hosts.sort((a, b) => a.label.localeCompare(b.label))
+  return hosts.sort((a, b) => byName(a.label, b.label))
 }

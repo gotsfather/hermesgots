@@ -7,10 +7,10 @@ import test from "node:test"
 
 import { distinctHosts, hostOriginUrl } from "../src/lib/host-peers-pure.ts"
 
-test("hostOriginUrl strips /v1, /p/<profile>, and trailing slashes", () => {
+test("hostOriginUrl strips /v1, /p/<profile>, query, fragment, and trailing slashes", () => {
   assert.equal(hostOriginUrl("https://mac.tail.ts.net:8642/v1"), "https://mac.tail.ts.net:8642")
   assert.equal(
-    hostOriginUrl("https://mac.tail.ts.net:8642/p/reviewer/v1/"),
+    hostOriginUrl("https://mac.tail.ts.net:8642/p/reviewer/v1/?x=1#top"),
     "https://mac.tail.ts.net:8642",
   )
   assert.equal(hostOriginUrl("http://127.0.0.1:8642/p/work"), "http://127.0.0.1:8642")
@@ -48,11 +48,9 @@ test("distinctHosts deduplicates bots on the same host and prefers the launch pr
   assert.equal(hosts.length, 2)
   assert.equal(hosts[0].label, "linux.tail.ts.net")
   assert.equal(hosts[0].slug, "linux.tail.ts.net")
-  assert.equal(hosts[0].botCount, 1)
 
   assert.equal(hosts[1].label, "mac.tail.ts.net")
   assert.equal(hosts[1].slug, "mac.tail.ts.net")
-  assert.equal(hosts[1].botCount, 2)
   assert.equal(hosts[1].config.apiKey, "main-key")
   assert.equal(hosts[1].url, "https://mac.tail.ts.net:8642")
 })

@@ -1,11 +1,6 @@
 """Host-level Hermes peer management (`bot_peers` in `config.yaml` + `HERMES_PEER_<NAME>_KEY` in `.env`).
 
-``hermes peer add/remove/list`` manages cross-host Hermes gateways in ``config.yaml`` under
-``bot_peers`` with each peer's API key stored in ``.env`` as ``HERMES_PEER_<NAME>_KEY``. This
-module exposes those same operations over plugin routes so the Gots app can automatically mesh
-every linked Hermes host with every other linked host without SSH or manual CLI commands.
-
-Writes go through Hermes's own ``hermes_cli.config.load_config`` / ``save_config`` and
+Writes go through Hermes's ``hermes_cli.config.load_config`` / ``save_config`` and
 ``link.set_env`` inside ``profile_scope(home)`` — never mutating ``os.environ`` and never
 returning plaintext keys over HTTP.
 """
@@ -26,6 +21,8 @@ logger = logging.getLogger(__name__)
 
 FEATURE = "hermes_peers"
 MAX_PEERS = 50
+RESERVED_NAMES = frozenset({"mcp"})
+ConfigIO = Tuple[Callable[[], Dict[str, Any]], Callable[[Dict[str, Any]], Any]]
 
 
 def env_key(name: str) -> str:
@@ -41,22 +38,12 @@ def _validate_name(raw: Any) -> str:
             "Peer name must be 1–64 lowercase letters, digits, '.', '_' or '-', starting with a letter or digit.",
             400,
         )
+    if name in RESERVED_NAMES:
+        raise PeerError(f"Peer name '{name}' is reserved.", 400)
     return name
 
 
-def _key_present(home: Path, key_name: str) -> bool:
-    try:
-        lookup = credentials.env_lookup()
-    except ImportError:
-        return False
-    try:
-        with profile_scope(home):
-            return bool(lookup(key_name))
-    except Exception:
-        return False
-
-
-def _config_io() -> Tuple[Callable[[], Dict[str, Any]], Callable[[Dict[str, Any]], Any]]:
+def _config_io() -> ConfigIO:
     try:
         from hermes_cli.config import load_config, save_config  # type: ignore[import-not-found]
     except ImportError as err:
@@ -72,19 +59,20 @@ def list_peers(home: Path) -> List[Dict[str, Any]]:
     if not isinstance(raw, dict):
         return []
     rows: List[Dict[str, Any]] = []
-    for name, meta in sorted(raw.items()):
-        if not isinstance(name, str) or not isinstance(meta, dict):
-            continue
-        url = str(meta.get("url") or "").strip()
-        if not url:
-            continue
-        rows.append(
-            {
-                "name": name,
-                "url": url,
-                "key_set": _key_present(home, env_key(name)),
-            }
-        )
+    with profile_scope(home):
+        for name, meta in sorted(raw.items()):
+            if not isinstance(name, str) or not isinstance(meta, dict):
+                continue
+            url = str(meta.get("url") or "").strip()
+            if not url:
+                continue
+            rows.append(
+                {
+                    "name": name,
+                    "url": url,
+                    "key_set": credentials.present(env_key(name)),
+                }
+            )
     return rows
 
 
@@ -92,13 +80,14 @@ def upsert_peer(
     home: Path,
     payload: Dict[str, Any],
     *,
-    config_io: Optional[Tuple[Callable[[], Dict[str, Any]], Callable[[Dict[str, Any]], Any]]] = None,
+    config_io: Optional[ConfigIO] = None,
     env_writer: Optional[Callable[[Path, str, str], None]] = None,
 ) -> Dict[str, Any]:
     """Add or update one Hermes peer in ``bot_peers`` and (if provided) write its key to ``.env``."""
     name = _validate_name(payload.get("name"))
     url = external_agents.validate_url(str(payload.get("url") or ""))
     key = str(payload.get("key") or "").strip()
+    target_env = env_key(name)
 
     load_cfg, save_cfg = config_io if config_io is not None else _config_io()
     write_env = env_writer or link.set_env
@@ -111,21 +100,29 @@ def upsert_peer(
         if not isinstance(peers, dict):
             peers = {}
             cfg["bot_peers"] = peers
+        for other_name in peers:
+            if other_name != name and env_key(str(other_name)) == target_env:
+                raise PeerError(
+                    f"Peer '{name}' collides with '{other_name}' on env var {target_env}.",
+                    409,
+                )
         if name not in peers and len(peers) >= MAX_PEERS:
             raise PeerError(f"At most {MAX_PEERS} Hermes peers can be configured on one host.", 400)
         existing = peers.get(name) if isinstance(peers.get(name), dict) else {}
-        entry = dict(existing)
-        entry["url"] = url
-        peers[name] = entry
-        save_cfg(cfg)
+        if existing.get("url") != url or name not in peers:
+            entry = dict(existing)
+            entry["url"] = url
+            peers[name] = entry
+            save_cfg(cfg)
+        key_already_set = credentials.present(target_env)
 
     if key:
-        write_env(home, env_key(name), key)
+        write_env(home, target_env, key)
 
     return {
         "name": name,
         "url": url,
-        "key_set": bool(key) or _key_present(home, env_key(name)),
+        "key_set": bool(key) or key_already_set,
     }
 
 
@@ -133,7 +130,7 @@ def remove_peer(
     home: Path,
     peer_name: str,
     *,
-    config_io: Optional[Tuple[Callable[[], Dict[str, Any]], Callable[[Dict[str, Any]], Any]]] = None,
+    config_io: Optional[ConfigIO] = None,
     env_writer: Optional[Callable[[Path, str, str], None]] = None,
 ) -> bool:
     """Remove one Hermes peer from ``bot_peers`` and clear its `.env` key."""
