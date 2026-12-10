@@ -14,13 +14,13 @@ import { Navigate, useLocation, useNavigate } from "react-router"
 
 import { BotChooser } from "@/components/chat/bot-picker"
 import { BotChatRow } from "@/components/chat/bot-chat-row"
-import { BarMenu, linkHostItem, selectItem } from "@/components/chat/bar-menu"
+import { BarMenu, selectItem } from "@/components/chat/bar-menu"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { AgentRow } from "@/components/home/rows"
 import { ItemGroup } from "@/components/item-list"
 import { SelectionBar } from "@/components/selection-bar"
 import { EmptyPane } from "@/components/empty-pane"
-import { LinkSheet } from "@/components/link-bots"
+import { useLinkHost } from "@/components/link-bots"
 import { CHATS_SEARCH_FIELD_ID, ListFoot } from "@/components/list-foot"
 import { SearchField } from "@/components/search-field"
 import { botMainPath } from "@/lib/bot-tabs"
@@ -146,8 +146,7 @@ function HomeList() {
   const wide = useXLarge()
   const canMakeRoom = useCanMakeRoom()
   const [asking, setAsking] = useState(false)
-  const [linking, setLinking] = useState(false)
-  const linkItem = linkHostItem(() => setLinking(true))
+  const { item: linkItem, sheet: linkSheet } = useLinkHost()
   const [query, setQuery] = useState("")
   const [open, setOpen] = useState<HomeOpen>(readHomeOpen)
   // The tree's selection: a held finger or the bar's Select enters it, and it holds the ids of the
@@ -332,7 +331,7 @@ function HomeList() {
           navigate("/new-room", { state: { bot: bot.id, home: true } })
         }}
       />
-      <LinkSheet open={linking} onOpenChange={setLinking} />
+      {linkSheet}
     </>
   )
 }

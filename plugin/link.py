@@ -310,18 +310,20 @@ def check_in(home: Path, *, process_env: bool) -> Optional[str]:
         return str(error)
 
 
-def served_homes(adapter: Any = None) -> List[Path]:
+def served_homes(adapter: Any = None, *, multiplex: Optional[bool] = None) -> List[Path]:
     """The profile homes this host serves: the process's own, and the multiplexer's answer.
 
-    A gateway passes its own adapter, whose config says whether the process multiplexes. Called with
-    no adapter — the link, which runs in a profile's own process — Hermes's own answer is taken as it
-    stands, since there is no live config to ask.
+    A gateway passes its own adapter and no ``multiplex``, so its live config decides. A caller with
+    no gateway to ask — the link, which runs in one profile's own process — says ``multiplex=True``
+    for itself, rather than leaving the intent to a missing argument.
     """
     from hermes_constants import get_hermes_home
 
     homes = [Path(get_hermes_home())]
     config = getattr(getattr(adapter, "gateway_runner", None), "config", None)
-    if adapter is None or getattr(config, "multiplex_profiles", False):
+    if multiplex is None:
+        multiplex = bool(getattr(config, "multiplex_profiles", False))
+    if multiplex:
         try:
             from hermes_cli.profiles import profiles_to_serve
 
@@ -365,6 +367,15 @@ def host_base(home: Path, url: str) -> str:
     return url
 
 
+def live(state: Dict[str, Any]) -> bool:
+    """Whether a state holds a token this host has not been told is dead.
+
+    The local half of ``is_linked`` and nothing more: that one asks the registry, which is a round
+    trip per profile and not something a check-in pass or an adoption may spend.
+    """
+    return bool(state.get("token")) and not state.get("revoked")
+
+
 def adopt(home: Path, state: Dict[str, Any], base: str, *, process_env: bool) -> bool:
     """Links one more profile home to the host's own account. True when it was linked.
 
@@ -373,8 +384,7 @@ def adopt(home: Path, state: Dict[str, Any], base: str, *, process_env: bool) ->
     and this profile has to take the new one — so only a live link is skipped. The token is the
     host's, so the record it seals is a bot of the same account, at the profile's own address.
     """
-    held = load_state(home)
-    if held.get("token") and not held.get("revoked"):
+    if live(load_state(home)):
         return False
     fresh = {key: state[key] for key in HOST_KEYS if key in state}
     fresh["url"] = address_for(home, base)
@@ -394,8 +404,7 @@ def adopt(home: Path, state: Dict[str, Any], base: str, *, process_env: bool) ->
 def holder(homes: List[Path]) -> Optional[Path]:
     """The home holding this host's link: a token the account still honours."""
     for home in homes:
-        held = load_state(home)
-        if held.get("token") and not held.get("revoked"):
+        if live(load_state(home)):
             return home
     return None
 
@@ -408,12 +417,15 @@ def link_host(
     process_env: bool,
     homes: Optional[List[Path]] = None,
 ) -> List[Path]:
-    """Links this profile and every other profile home the host serves. Returns the homes linked."""
-    linked = [home]
+    """Links every other profile home the host serves, from the one that claimed the code.
+
+    Answers the homes it linked, and only those: the caller already holds the one it ran in.
+    """
+    adopted: List[Path] = []
     base = host_base(home, url)
     if homes is None:
         try:
-            homes = served_homes()
+            homes = served_homes(multiplex=True)
         except Exception:
             logger.debug("gots: couldn't list this host's profiles", exc_info=True)
             homes = []
@@ -422,12 +434,12 @@ def link_host(
             continue
         try:
             if adopt(other, state, base, process_env=process_env):
-                linked.append(other)
+                adopted.append(other)
         except Exception:
             # One profile the registry refused leaves the rest of the host linked, and is tried again
             # by the check-in loop.
             logger.debug("gots: couldn't link %s", other, exc_info=True)
-    return linked
+    return adopted
 
 
 async def run(adapter: Any) -> None:
@@ -441,15 +453,23 @@ async def run(adapter: Any) -> None:
         homes = served_homes(adapter)
         first = homes[0] if homes else None
         linked = holder(homes)
-        linked_state: Dict[str, Any] = load_state(linked) if linked else {}
-        base = host_base(linked, linked_state["url"]) if linked_state.get("url") else ""
+        adopted: List[Path] = []
+        if linked:
+            linked_state = load_state(linked)
+            if linked_state.get("url"):
+                adopted = await asyncio.to_thread(
+                    link_host,
+                    linked,
+                    linked_state,
+                    url=linked_state["url"],
+                    process_env=linked == first,
+                    homes=homes,
+                )
+        taken = {path.resolve() for path in adopted}
         for home in homes:
             try:
-                if linked and base and home.resolve() != linked.resolve():
-                    if await asyncio.to_thread(
-                        adopt, home, linked_state, base, process_env=home == first
-                    ):
-                        continue
+                if home.resolve() in taken:
+                    continue
                 # Only the process's own profile may fall back to the process environment.
                 await asyncio.to_thread(check_in, home, process_env=home == first)
             except Exception:
@@ -489,7 +509,7 @@ def default_url(home: Path, state: Dict[str, Any]) -> str:
     if profile != "default":
         main = load_state(root).get("url") or ""
         if main:
-            return f"{main.rstrip('/')}/p/{profile}"
+            return address_for(home, main)
     public = ""
     try:
         from hermes_cli.dashboard_auth.prefix import resolve_public_url
@@ -724,10 +744,10 @@ def cmd_link(args: Any) -> int:
             # Checks in at once, so the app shows it online without waiting for the gateway.
             check_in(home, process_env=True)
             # The host is linked once, so every profile it serves arrives with it (ADR 0246).
-            linked = link_host(home, state, url=state.get("url") or url, process_env=True)
+            adopted = link_host(home, state, url=state.get("url") or url, process_env=True)
             print(f"Linked {record(home, state, process_env=True)['name']}. It shows up in Gots now.")
-            if len(linked) > 1:
-                others = ", ".join(profile_name(path) for path in linked[1:])
+            if adopted:
+                others = ", ".join(profile_name(path) for path in adopted)
                 print(f"This host serves {others} too, so they arrive as bots of their own.")
                 # The keys written into their .env are read when a gateway starts.
                 restart = True

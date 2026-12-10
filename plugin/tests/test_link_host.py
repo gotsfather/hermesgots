@@ -92,7 +92,9 @@ class LinkHostTest(unittest.TestCase):
             self.home, self.state, url="https://gots.example", process_env=False, homes=self.homes()
         )
         self.assertEqual(
-            sorted(path.name for path in linked), ["alpha", "beta", self.root.name], "every home"
+            sorted(path.name for path in linked),
+            ["alpha", "beta"],
+            "the profiles this one linked, and not itself",
         )
         # Each profile home holds the host's own token and its own address under /p/<name>.
         self.assertEqual(state_of(self.alpha)["token"], "mh_host")

@@ -3,6 +3,7 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { RotateCwIcon } from "lucide-react"
 
 import { Bot } from "@/components/bot"
+import { linkHostItem } from "@/components/chat/bar-menu"
 import { CopyBlock } from "@/components/copy-block"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import { Button } from "@/components/ui/button"
@@ -206,4 +207,17 @@ export function LinkSheet({
       </PopupContent>
     </Popup>
   )
+}
+
+/**
+ * The app's one link action, as a screen that offers it needs the whole of it: the `…` row and the
+ * sheet it opens. The Chat list and Home both spread `item` into their bar's menu and draw `sheet`
+ * beside their rows, so neither the row nor the sheet can be wired differently on one than the other.
+ */
+export function useLinkHost() {
+  const [open, setOpen] = useState(false)
+  return {
+    item: linkHostItem(() => setOpen(true)),
+    sheet: <LinkSheet open={open} onOpenChange={setOpen} />,
+  }
 }

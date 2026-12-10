@@ -467,7 +467,7 @@ await flow("chat", async ({ page, until, shot }) => {
   await shot("split-bot-tile")
   pass("a bot's tile opens its Main's own address, the chat beside the list swapped like a row")
 
-  // The one host action left outside Settings stands here, in the list's own `…` (ADR 0213).
+  // One of the two bars that link a host — Home's is the other (ADR 0246).
   await page.locator(`${LANE} button[aria-label="Chat options"]`).click()
   await until(
     async () => (await page.getByRole("menuitem", { name: "Link a host" }).count()) === 1,

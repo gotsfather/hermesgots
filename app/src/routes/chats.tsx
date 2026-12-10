@@ -22,11 +22,11 @@ import { MessageCircleIcon } from "lucide-react"
 import { useNavigate } from "react-router"
 
 import { BotStrip } from "@/components/bot-strip"
-import { BarMenu, linkHostItem } from "@/components/chat/bar-menu"
+import { BarMenu } from "@/components/chat/bar-menu"
 import type { ChatRowPress } from "@/components/chat/bot-chat-row"
 import { BotChooser } from "@/components/chat/bot-picker"
 import { ChatList } from "@/components/chat/chat-list"
-import { LinkSheet } from "@/components/link-bots"
+import { useLinkHost } from "@/components/link-bots"
 import { EmptyPane } from "@/components/empty-pane"
 import { useBotRows } from "@/lib/chat-rows"
 import { CHATS_PATH, NEW_CHAT_PATH, NEW_ROOM_PATH } from "@/lib/chat-layout"
@@ -89,10 +89,7 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
   const filter = useChatFilter(FILTER_KEY, PILLS)
   const navigate = useNavigate()
   const [asking, setAsking] = useState(false)
-  // Linking a host is the list's own `…` now that the Settings menu lists none: the sheet is where a
-  // host is given the code it claims, and every bot that links appears over the rows as a door.
-  const [linking, setLinking] = useState(false)
-  const linkItem = linkHostItem(() => setLinking(true))
+  const { item: linkItem, sheet: linkSheet } = useLinkHost()
   // The bots this device holds and shows. A bot turned off here draws no rows — it is hidden from
   // the app, not deleted — and the set is read live, so turning one on or off redraws the list and
   // the strip over it.
@@ -145,7 +142,7 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
           navigate(NEW_ROOM_PATH, { state: { bot: bot.id } })
         }}
       />
-      <LinkSheet open={linking} onOpenChange={setLinking} />
+      {linkSheet}
     </>
   )
 }
