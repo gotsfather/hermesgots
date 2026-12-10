@@ -15,7 +15,7 @@ import {
 } from "lucide-react"
 
 import { Bot } from "@/components/bot"
-import { RowMark } from "@/components/item-list"
+import { ROW_LIST, RowMark } from "@/components/item-list"
 import { RailPeek, RailPeekGroup } from "@/components/rail-peek"
 import { SidebarEdit } from "@/components/sidebar-edit"
 import { SidebarRowBody, type RowForm } from "@/components/sidebar-row-body"
@@ -329,7 +329,7 @@ function Bots({ onNavigate, collapsed = false }: { onNavigate?: () => void; coll
 
   return (
     <nav
-      className="flex flex-col gap-0.5"
+      className={ROW_LIST}
       aria-labelledby={collapsed ? undefined : "bots-heading"}
       aria-label={collapsed ? "Bots" : undefined}
     >
@@ -347,7 +347,7 @@ function Bots({ onNavigate, collapsed = false }: { onNavigate?: () => void; coll
           />
         </div>
       )}
-      <ul className={cn("flex flex-col gap-0.5", collapsed && "items-center")}>
+      <ul className={cn(ROW_LIST, collapsed && "items-center")}>
         {bots?.map((summary) => (
           <li key={summary.bot.id}>
             <Peeked
@@ -428,7 +428,7 @@ function Waiting({
           whatever follows without a line to cross (a Decision). */}
       <Separator className={SECTION_RULE} />
       <nav
-        className="flex flex-col gap-0.5"
+        className={ROW_LIST}
         aria-labelledby={collapsed ? undefined : "waiting-heading"}
         aria-label={collapsed ? "Waiting for input" : undefined}
       >
@@ -443,7 +443,7 @@ function Waiting({
             </span>
           </h2>
         )}
-        <ul className={cn("flex flex-col gap-0.5", collapsed && "items-center")}>
+        <ul className={cn(ROW_LIST, collapsed && "items-center")}>
           {waiting.map((session) => (
             <li key={session.sessionId}>
               <Peeked
@@ -645,10 +645,7 @@ export function ConversationList({
         </div>
 
         <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-          <nav
-            className={cn("flex flex-col gap-0.5", collapsed && "items-center")}
-            aria-label="Main"
-          >
+          <nav className={cn(ROW_LIST, collapsed && "items-center")} aria-label="Main">
             {editing || leaving ? (
               <SidebarEdit
                 rows={editRows}

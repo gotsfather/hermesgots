@@ -106,7 +106,10 @@ async function drive({ page, seed, until, shot, touch }) {
       "",
       "the hold selected no text",
     )
-  await rowsStandApart(page, "picked")
+  assert.ok(
+    (await rowsStandApart(page, "picked", '[data-slot="home-threads"]')) > 0,
+    "the picked rows, measured",
+  )
   await shot("picked")
 
   // A code session picked beside it: the pick is now the mix the rule exists for.

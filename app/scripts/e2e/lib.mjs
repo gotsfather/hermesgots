@@ -1264,43 +1264,45 @@ export async function assertBreakAtHyphen(locator, what) {
 }
 
 /**
- * Two rows of one list never share an edge: every row the page draws (`data-list-row`) stands at
+ * Two rows of one list never share an edge: every row (`data-list-row`) inside `scope` stands at
  * least 2px clear of the row above it in the same list, so two shades — the open row and a hovered
- * one, or two picks — never run into one (ADR 0247), and each is still a finger's 44px. Returns how
- * many rows it measured, so a flow can say the screen drew some; a list no row of which is drawn
- * (a fold put away, a phone's hidden pane) measures nothing.
+ * one, or two picks — never run into one (ADR 0247), and each is a finger's 44px. `scope` is the
+ * list or pane under test, so the sidebar's rows never stand in for a screen that drew none; the
+ * count it returns is that scope's, for the caller to say the list drew some. A row the page does
+ * not draw at all (`display: none`) is no row; one collapsed to nothing is measured, and fails.
  */
-export async function rowsStandApart(page, where) {
-  const lists = await page.evaluate(() => {
+export async function rowsStandApart(page, where, scope) {
+  const lists = await page.evaluate((sel) => {
+    const roots = [...document.querySelectorAll(sel)]
     const byList = new Map()
-    for (const row of document.querySelectorAll("[data-list-row]")) {
-      const box = row.getBoundingClientRect()
-      if (box.width === 0 || box.height === 0) continue
-      const list = row.closest("ul, nav")
-      if (!list) continue
-      if (!byList.has(list)) byList.set(list, [])
-      byList.get(list).push({
-        top: box.top,
-        bottom: box.bottom,
-        left: Math.round(box.left),
-        name: (row.getAttribute("aria-label") || row.textContent || "").trim().slice(0, 40),
-      })
-    }
+    for (const root of roots)
+      for (const row of root.querySelectorAll("[data-list-row]")) {
+        if (!row.getClientRects().length) continue
+        const box = row.getBoundingClientRect()
+        const list = row.closest("ul, nav") ?? row.parentElement
+        if (!byList.has(list)) byList.set(list, [])
+        byList.get(list).push({
+          top: box.top,
+          bottom: box.bottom,
+          left: box.left,
+          name: row.getAttribute("aria-label") || row.textContent.trim().slice(0, 40),
+        })
+      }
     return [...byList.values()]
-  })
+  }, scope)
   let measured = 0
   for (const rows of lists) {
     // A rail stands its rows in one column; a row beside another (a grid) is no neighbour above.
     const column = rows.toSorted((a, b) => a.top - b.top)
     for (const [index, row] of column.entries()) {
       measured += 1
-      assert.ok(row.bottom - row.top >= 44 - 0.5, `${where}: "${row.name}" is a finger's target`)
+      assert.ok(row.bottom - row.top >= 44 - 0.01, `${where}: "${row.name}" is a finger's target`)
       const above = column[index - 1]
-      if (!above || above.left !== row.left) continue
-      const clear = Math.round((row.top - above.bottom) * 2) / 2
+      if (!above || Math.abs(above.left - row.left) > 1) continue
+      const clear = row.top - above.bottom
       assert.ok(
-        clear >= 2,
-        `${where}: "${above.name}" and "${row.name}" stand ${clear}px apart, not 2px`,
+        clear >= 2 - 0.01,
+        `${where}: "${above.name}" and "${row.name}" stand ${clear.toFixed(2)}px apart, not 2px`,
       )
     }
   }

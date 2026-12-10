@@ -23,6 +23,7 @@ import {
 } from "react"
 import { CheckIcon, ChevronRightIcon, InfoIcon } from "lucide-react"
 
+import { ROW_LIST } from "@/components/item-list"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
@@ -53,7 +54,7 @@ export function PickGroup({
   label?: string
   /** The list's own id, for the field that points at its options. */
   id?: string
-  /** Layout only: a scroll, a max height, a gap. */
+  /** Layout only: a scroll, a max height. The 2px between rows is the group's own (`ROW_LIST`). */
   className?: string
   /** The one thing a class cannot say: a room measured in pixels. */
   style?: CSSProperties
@@ -67,11 +68,7 @@ export function PickGroup({
       role={role}
       aria-label={label ?? heading}
       style={style}
-      className={cn(
-        "flex flex-col gap-0.5",
-        plate && "overflow-hidden rounded-2xl bg-muted/60 p-1",
-        className,
-      )}
+      className={cn(ROW_LIST, plate && "overflow-hidden rounded-2xl bg-muted/60 p-1", className)}
     >
       <Surface.Provider value={{ mode, plate }}>{children}</Surface.Provider>
     </ul>

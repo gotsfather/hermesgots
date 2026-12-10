@@ -146,15 +146,12 @@ export function GroupHeading({
 export function ItemGroup({
   group,
   sticky,
-  listClassName,
   listSlot,
   footer,
   children,
 }: {
   group: ListGroup
   sticky?: boolean
-  /** The list's own arrangement, where its rows are drawn as something else than a column. */
-  listClassName?: string
   /** The `data-slot` the `<ul>` wears, where a screen's rows are read apart from its heading. */
   listSlot?: string
   /**
@@ -175,7 +172,7 @@ export function ItemGroup({
     />
   )
   const list = (
-    <ul data-slot={listSlot} className={cn(ROW_LIST, listClassName)}>
+    <ul data-slot={listSlot} className={ROW_LIST}>
       {children}
     </ul>
   )
@@ -332,7 +329,7 @@ function PickMark({ mark }: { mark: "glyph" | "disc" }) {
  *
  * The row keeps 2px of its 64px outside its press rather than inside it, and every list of rows
  * (`ROW_LIST`) gives the 2px back as a gap: a row stands as far from the next as it always did, while
- * two shaded rows — the open one and a hovered one, or two picks — never run into one shade (ADR 0236).
+ * two shaded rows — the open one and a hovered one, or two picks — never run into one shade (ADR 0247).
  */
 export const ROW_BOX = "-mx-2 flex min-h-15.5 w-[calc(100%+1rem)] items-start gap-3 px-2 py-2.75"
 

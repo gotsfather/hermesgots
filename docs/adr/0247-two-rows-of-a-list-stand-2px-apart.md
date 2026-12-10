@@ -8,21 +8,30 @@ the same with the checked row and the one under the pointer.
 
 ## Decision
 
-**Every list of rows stands its rows 2px apart, and a row is drawn 2px shorter to pay for it.**
+**Every list drawn by the app's row primitives stands its rows 2px apart, and a row is drawn 2px
+shorter to pay for it.** The primitives are `ItemRow`, `PickRow`, Home's tree rows and the sidebar's
+rows; `ROW_LIST` is the one column all their lists take.
 
 - `ItemRow`'s box (`ROW_BOX`) is 62px rather than 64px, and every list of them takes `ROW_LIST`, a
   column with a 2px gap: `ItemGroup`'s list does, and so does every screen's own `<ul>` of rows. A
   row stands as far from the next as it always did; only its press and its shade are 2px shorter.
   The `short` form Home's tree wore is gone, since every row is now that row.
-- `PickGroup` stands its rows 2px apart too. A pick row is the 44px a finger needs and cannot give
-  the 2px back, so a pop-up's list grows 2px a row.
-- The sidebar's rows and Home's agent and folder rows already stood 2px apart and keep it.
+- `PickGroup` takes `ROW_LIST` too. A pick row is the 44px a finger needs and cannot give the 2px
+  back, so a pop-up's list grows 2px a row.
+- The sidebar's lists and Home's tree already stood their rows 2px apart; they now take `ROW_LIST`
+  rather than typing the gap out.
 - A settings card is not such a list: its rows are divided by its hairlines (`Group`).
-- Every row a list draws carries `data-list-row`, and the e2e helper `rowsStandApart` measures
-  every list on a screen for the gap and the 44px. The screens, home, home-select, code-list and
-  bot-list flows run it.
+- **Out of scope:** rows written by hand rather than drawn by a primitive — AFK's task links
+  (`afk.tsx`), a verdict's claim rows (`research-view/verdict.tsx`) and the Library's file rows
+  (`library.tsx`). Moving each onto a primitive is its own task, and until then this rule and its
+  check do not reach them.
+- Every primitive's row carries `data-list-row`, and the e2e helper `rowsStandApart(page, where,
+  scope)` measures the rows inside one list or pane for the gap and the 44px. The screens
+  (Projects, a project's Sessions, Routines), home, home-select, code-list and bot-list flows run
+  it, each scoped to the list under test so the sidebar's rows never stand in for it.
 
 ## Consequences
 
-A new list of rows that writes `flex flex-col` by hand draws its rows edge to edge again, and the
-flows that pass through it fail. A new kind of row gets `data-list-row` so the check can see it.
+A new list of rows that writes `flex flex-col` by hand draws its rows edge to edge again, and a flow
+that measures it fails; a list no flow measures is caught only by review, which is why a list of
+rows takes `ROW_LIST` (or `ItemGroup`) rather than its own classes. A new kind of row gets `data-list-row` so the check can see it.

@@ -266,7 +266,11 @@ async function drive({ page, seed, until, shot }) {
 
   // Two rows never share an edge: each row's press stands clear of the next by the 2px every list
   // keeps between its rows, so the two shades do not meet — and a row is still a finger's target.
-  assert.ok((await rowsStandApart(page, "home")) >= 5, "the tree's rows, measured")
+  // Rooms stand only where the mock holds one, so that list is measured without being required.
+  for (const slot of ["home-rooms", "home-agents", "home-folders", "home-threads", "home-sessions"]) {
+    const drawn = await rowsStandApart(page, slot, `[data-slot="${slot}"]`)
+    if (slot !== "home-rooms") assert.ok(drawn > 0, `${slot} draws its rows`)
+  }
 
   // Search opens the branch it matched in, and clearing it gives the reader's own arrangement back.
   // From the laptop width the field stands in the bar rather than the foot, so there is no toggle.

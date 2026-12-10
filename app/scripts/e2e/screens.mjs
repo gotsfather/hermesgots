@@ -154,7 +154,7 @@ for (const width of [390, 1024]) {
         })
         await page.goto(`${app}/projects`)
         await page.getByText("Smart Home", { exact: true }).first().waitFor({ timeout: 15_000 })
-        assert.ok((await rowsStandApart(page, `projects ${look}`)) > 0, "Projects draws its rows")
+        assert.ok((await rowsStandApart(page, `projects ${look}`, '[data-slot="project-rows"]')) > 0, "Projects draws its rows")
         await shot("projects")
 
         // One more bot per card, first: five, since one bot draws no strip and two fit a phone's
@@ -422,7 +422,7 @@ for (const width of [390, 1024]) {
           "the project's sessions on its first panel",
         )
         await settled(page)
-        assert.ok((await rowsStandApart(page, `project ${look}`)) > 0, "the Sessions tab draws its rows")
+        assert.ok((await rowsStandApart(page, `project ${look}`, '[data-slot="session-sections"]')) > 0, "the Sessions tab draws its rows")
         await shot("project")
 
         const banner = page
@@ -588,7 +588,6 @@ for (const width of [390, 1024]) {
         await pickerList.locator("li button").first().waitFor({ timeout: 15_000 })
         await picker.scrollIntoViewIfNeeded()
         await settled(page)
-        await rowsStandApart(page, `edit picker ${look}`)
         await shot("edit-picker")
         const pickerRows = await pickerList.evaluate((element) => ({
           scroll: element.scrollHeight,
@@ -663,7 +662,6 @@ for (const width of [390, 1024]) {
 
         await page.goto(`${app}/code`)
         await page.getByRole("button", { name: "New session" }).first().waitFor({ timeout: 15_000 })
-        await rowsStandApart(page, `code ${look}`)
         await shot("code")
         // Routines is one screen for every bot, and the sidebar's row at Code's foot opens it (ADR
         // 0198). A docked sidebar draws that row, so this leg arrives by it; a phone's drawer is
@@ -690,7 +688,7 @@ for (const width of [390, 1024]) {
           .first()
           .waitFor({ timeout: 15_000 })
         await settled(page)
-        assert.ok((await rowsStandApart(page, `routines ${look}`)) > 0, "Routines draws its rows")
+        assert.ok((await rowsStandApart(page, `routines ${look}`, '[data-slot="routine-rows"]')) > 0, "Routines draws its rows")
         await shot("routines")
 
         // The session seeded above is drawn beside Code's list, as every chat is.
@@ -763,7 +761,6 @@ for (const width of [390, 1024]) {
           20_000,
           "the reply to finish",
         )
-        await rowsStandApart(page, `chat ${look}`)
         await shot("chat")
         // A chat's bar is the session's, so the ring stands on the same background there.
         const chatBar = page

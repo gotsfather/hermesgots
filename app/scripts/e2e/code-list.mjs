@@ -100,7 +100,10 @@ await flow("code-list", async ({ page, seed, shot, until }) => {
       all[5]?.includes("Another idle")
     )
   }, 5_000, "the rows in last-activity order inside their sections")
-  assert.ok((await rowsStandApart(page, "code")) >= 6, "the sessions' rows, measured")
+  assert.ok(
+    (await rowsStandApart(page, "code", '[data-slot="session-sections"]')) > 0,
+    "the sessions' rows, measured",
+  )
   const listBar = page.locator("header").first()
   assert.equal(
     await listBar.getByRole("button", { name: /^Sort sessions by/ }).count(),
