@@ -39,6 +39,7 @@ from typing import Any, Callable, Dict, Iterable, NamedTuple, Optional
 
 from . import webbridge
 from .browser_gots import BROWSER_TOOLS as BUILTIN_TOOLS
+from .tools_common import tool_schema as _schema
 
 logger = logging.getLogger(__name__)
 
@@ -55,14 +56,6 @@ _REAL = (
     "This is the user's own Chrome, signed in as them: act only on what the task asks, and never "
     "buy, send, post, delete or change an account setting unless the user asked for that action."
 )
-
-
-def _schema(name: str, description: str, properties: Dict[str, Any], required: Iterable[str] = ()) -> Dict[str, Any]:
-    return {
-        "name": name,
-        "description": description,
-        "parameters": {"type": "object", "properties": properties, "required": list(required)},
-    }
 
 
 _SELECTOR = {"type": "string", "description": "An @e ref from webbridge_snapshot (like @e12), or a CSS selector."}

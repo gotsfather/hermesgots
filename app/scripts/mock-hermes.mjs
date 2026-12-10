@@ -5101,6 +5101,9 @@ http
           "github",
           "sessions",
           "runs",
+          "agent_roster",
+          "external_agents",
+          "mcp_bridge",
           "subagent_stop",
           "subagents_stop_all",
           "prs",
@@ -5280,6 +5283,76 @@ http
     )
       return
     if (PLUGIN && TAKE && !profile && handleTake(req, res, url.pathname, { json })) return
+    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/agents") {
+      if (req.method === "GET") {
+        return json(res, 200, {
+          object: "gots.agent_roster",
+          agents: [
+            { id: "mac-mini/reviewer", name: "Reviewer", kind: "peer", host: "mini.ts.net" },
+            { id: "researcher", name: "Researcher", kind: "a2a", host: "research.local" },
+            { id: "claude", name: "Claude", kind: "external", transport: "anthropic" },
+            { id: "chatgpt", name: "ChatGPT", kind: "external", transport: "openai" },
+          ],
+        })
+      }
+      return json(res, 405, { error: { message: "That method isn't routed." } })
+    }
+    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/external-agents") {
+      if (req.method === "GET") {
+        return json(res, 200, {
+          object: "gots.external_agents",
+          agents: [
+            { id: "claude", name: "Claude", kind: "anthropic", url: "https://api.anthropic.com/v1/messages", enabled: true },
+            { id: "chatgpt", name: "ChatGPT", kind: "openai", url: "https://api.openai.com/v1/chat/completions", enabled: true },
+          ],
+        })
+      }
+      if (req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}")
+        return json(res, 200, { object: "gots.external_agent", agent: { enabled: true, ...body } })
+      }
+      return json(res, 405, { error: { message: "That method isn't routed." } })
+    }
+    const extAgentDel = url.pathname.match(/^\/api\/plugins\/gots\/external-agents\/([^/]+)$/)
+    if (PLUGIN && !profile && extAgentDel && req.method === "DELETE") {
+      return json(res, 200, { object: "gots.external_agent.deleted", id: decodeURIComponent(extAgentDel[1]) })
+    }
+    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/mcp-bridge/peers") {
+      if (req.method === "GET") {
+        return json(res, 200, { object: "gots.mcp_bridge.peers", peers: [] })
+      }
+      if (req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}")
+        const id = String(body.id || "peer")
+        return json(res, 200, {
+          object: "gots.mcp_bridge.peer",
+          id,
+          name: String(body.name || id),
+          created_at: Date.now(),
+          token: `${id}:${"a".repeat(64)}`,
+        })
+      }
+      return json(res, 405, { error: { message: "That method isn't routed." } })
+    }
+    const mcpPeerDel = url.pathname.match(/^\/api\/plugins\/gots\/mcp-bridge\/peers\/([^/]+)$/)
+    if (PLUGIN && !profile && mcpPeerDel && req.method === "DELETE") {
+      return json(res, 200, { object: "gots.mcp_bridge.peer.revoked", id: decodeURIComponent(mcpPeerDel[1]) })
+    }
+    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/mcp-bridge" && req.method === "POST") {
+      const body = JSON.parse((await readBody(req)) || "{}")
+      if (body.method === "notifications/initialized") {
+        res.writeHead(202)
+        return res.end()
+      }
+      if (body.method === "initialize") {
+        return json(res, 200, {
+          jsonrpc: "2.0",
+          id: body.id ?? 1,
+          result: { protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "gots", version: PLUGIN_VERSION } },
+        })
+      }
+      return json(res, 200, { jsonrpc: "2.0", id: body.id ?? 1, result: { tools: [] } })
+    }
     if (PLUGIN && SKILLS && !profile && url.pathname === "/api/plugins/gots/skills") {
       if (req.method === "GET") return json(res, 200, { object: "list", data: skillRows() })
       return json(res, 405, { error: { message: "That method isn't routed." } })

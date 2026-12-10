@@ -463,7 +463,10 @@ function browserOf(body: unknown): BrowserState {
 }
 
 /** Opens the bot's browser — the one its own browser calls use — and answers what it is on. */
-export async function openBrowser(config: HermesConfig, signal?: AbortSignal): Promise<BrowserState> {
+export async function openBrowser(
+  config: HermesConfig,
+  signal?: AbortSignal,
+): Promise<BrowserState> {
   const response = await request(`${pluginRoot(config.baseUrl)}/browser/open`, {
     method: "POST",
     headers: headers(config),
@@ -651,6 +654,56 @@ export async function listSkills(config: HermesConfig, signal?: AbortSignal): Pr
     signal,
   })
   return skillsIn(await response.json())
+}
+
+export type AgentRosterKind = "peer" | "a2a" | "external"
+
+export interface AgentRosterItem {
+  id: string
+  name: string
+  kind: AgentRosterKind
+  host: string
+  transport: string
+}
+
+const AGENT_ROSTER_KINDS = new Set<string>(["peer", "a2a", "external"])
+
+function agentRosterIn(body: unknown): AgentRosterItem[] {
+  const rows = (body as { agents?: unknown } | null)?.agents
+  if (!Array.isArray(rows)) return []
+  const items: AgentRosterItem[] = []
+  for (const row of rows) {
+    if (!row || typeof row !== "object") continue
+    const rec = row as Record<string, unknown>
+    const id = typeof rec.id === "string" ? rec.id.trim() : ""
+    const name = typeof rec.name === "string" ? rec.name.trim() : ""
+    const kind = typeof rec.kind === "string" ? rec.kind : ""
+    if (!id || !name || !AGENT_ROSTER_KINDS.has(kind)) continue
+    items.push({
+      id,
+      name,
+      kind: kind as AgentRosterKind,
+      host: typeof rec.host === "string" ? rec.host.trim() : "",
+      transport: typeof rec.transport === "string" ? rec.transport.trim() : "",
+    })
+  }
+  return items
+}
+
+/**
+ * Remote agents this bot can hand off to — cross-host `hermes peer` entries, configured A2A
+ * agents, and external agents (Claude, ChatGPT, Antigravity) — read from the Gots plugin's
+ * `GET /api/plugins/gots/agents` route (`agent_roster` feature).
+ */
+export async function listAgents(
+  config: HermesConfig,
+  signal?: AbortSignal,
+): Promise<AgentRosterItem[]> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/agents`, {
+    headers: headers(config),
+    signal,
+  })
+  return agentRosterIn(await response.json())
 }
 
 /**
@@ -2065,10 +2118,7 @@ function toCronJob(raw: any): CronJob | null {
  * Every cron job on the profile, paused ones included. `signal` is the deadline the caller holds the
  * read to — a pass that must settle even when a host never answers hands its own in.
  */
-export async function listCronJobs(
-  config: HermesConfig,
-  signal?: AbortSignal,
-): Promise<CronJob[]> {
+export async function listCronJobs(config: HermesConfig, signal?: AbortSignal): Promise<CronJob[]> {
   const response = await request(`${serverRoot(config.baseUrl)}/api/jobs?include_disabled=true`, {
     headers: headers(config),
     signal: signal ?? AbortSignal.timeout(READ_TIMEOUT_MS),
@@ -2236,9 +2286,7 @@ async function pluginInfoBody(config: HermesConfig, signal?: AbortSignal): Promi
     features: namedList(body?.features),
     rooms: { seatable: namedList(body?.rooms?.seatable) },
     browserReason:
-      typeof body?.browser_reason === "string" && body.browser_reason
-        ? body.browser_reason
-        : null,
+      typeof body?.browser_reason === "string" && body.browser_reason ? body.browser_reason : null,
   }
 }
 
@@ -2939,15 +2987,7 @@ export async function researchAction(
   config: HermesConfig,
   id: string,
   action:
-    | "brief"
-    | "edit"
-    | "start"
-    | "formats"
-    | "followup"
-    | "rewrite"
-    | "retry"
-    | "remove"
-    | "points",
+    "brief" | "edit" | "start" | "formats" | "followup" | "rewrite" | "retry" | "remove" | "points",
   body: Record<string, unknown> = {},
 ) {
   const response = await request(`${researchRoot(config, id)}/${action}`, {
@@ -6307,10 +6347,7 @@ export async function writeProfileFile(
  * Removes one of the bot's files, answering with all three as they now stand: the editor is done
  * with it, and the card that led there reads it as never written.
  */
-export async function deleteProfileFile(
-  config: HermesConfig,
-  id: string,
-): Promise<ProfileFile[]> {
+export async function deleteProfileFile(config: HermesConfig, id: string): Promise<ProfileFile[]> {
   const response = await request(`${pluginRoot(config.baseUrl)}/profile-files/remove`, {
     method: "POST",
     headers: { ...headers(config), "Content-Type": "application/json" },

@@ -8,7 +8,14 @@
  * group and one `optionId` run, so a row's id means the same thing whichever kind it holds.
  */
 import { useEffect } from "react"
-import { BotIcon, MessageCircleIcon, type LucideIcon } from "lucide-react"
+import {
+  BotIcon,
+  GlobeIcon,
+  MessageCircleIcon,
+  NetworkIcon,
+  SparklesIcon,
+  type LucideIcon,
+} from "lucide-react"
 
 import { MenuBox } from "@/components/chat/menu-box"
 import { PickGroup, PickRow } from "@/components/pick-row"
@@ -20,6 +27,9 @@ const KIND_ICONS: Record<MentionKind, LucideIcon> = {
   // A circle, not a rounded square: at 16px the square reads as a checkbox the row isn't.
   session: MessageCircleIcon,
   bot: BotIcon,
+  peer: NetworkIcon,
+  a2a: GlobeIcon,
+  external: SparklesIcon,
 }
 
 export function MentionMenu({
