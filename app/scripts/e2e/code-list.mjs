@@ -7,7 +7,7 @@
 // the dot's colour while it stands, absent until this device has read the row, written by the thread
 // rendering when it is opened, and back when activity lands while the list sits open. The whole of it
 // then runs again at a phone's width in the dark and at a tablet's in the light.
-import { app, assert, flow, pass } from "./lib.mjs"
+import { app, assert, flow, pass, rowsStandApart } from "./lib.mjs"
 
 const PROJECT = "p_1a2b3c4d"
 
@@ -100,6 +100,10 @@ await flow("code-list", async ({ page, seed, shot, until }) => {
       all[5]?.includes("Another idle")
     )
   }, 5_000, "the rows in last-activity order inside their sections")
+  assert.ok(
+    (await rowsStandApart(page, "code", '[data-slot="session-sections"]')) === 6,
+    "the sessions' rows, measured",
+  )
   const listBar = page.locator("header").first()
   assert.equal(
     await listBar.getByRole("button", { name: /^Sort sessions by/ }).count(),

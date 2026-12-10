@@ -19,6 +19,7 @@ import { EyeIcon, EyeOffIcon, GripVerticalIcon, PinOffIcon, RotateCcwIcon } from
 
 import { Refusal } from "@/components/banner"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
+import { ROW_LIST } from "@/components/item-list"
 import { RowGutter, SidebarRowBody } from "@/components/sidebar-row-body"
 import { Button } from "@/components/ui/button"
 import type {
@@ -624,7 +625,7 @@ export function SidebarEdit<Pin extends SidebarPin>({
       tabIndex={-1}
       // Nothing in the mode takes a press while it is folding away: the motion is the mode leaving,
       // and a row pressed mid-motion is a press the reader meant for the list underneath.
-      className={cn("flex flex-col gap-0.5", !open && "pointer-events-none")}
+      className={cn(ROW_LIST, !open && "pointer-events-none")}
     >
       {rows.map(({ row, hidden }, index) => {
         // What every row takes from the list it stands in: its place, the gesture, and the two ways

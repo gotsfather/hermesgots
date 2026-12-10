@@ -23,6 +23,7 @@ import {
 } from "react"
 import { CheckIcon, ChevronRightIcon, InfoIcon } from "lucide-react"
 
+import { RowList } from "@/components/item-list"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
@@ -53,7 +54,7 @@ export function PickGroup({
   label?: string
   /** The list's own id, for the field that points at its options. */
   id?: string
-  /** Layout only: a scroll, a max height, a gap. */
+  /** Layout only: a scroll, a max height. The 2px between rows is the group's own (`ROW_LIST`). */
   className?: string
   /** The one thing a class cannot say: a room measured in pixels. */
   style?: CSSProperties
@@ -62,18 +63,15 @@ export function PickGroup({
   const plate = surface === "plate"
   const role = mode === "option" ? "listbox" : mode === "choose" ? "radiogroup" : undefined
   const list = (
-    <ul
+    <RowList
       id={id}
       role={role}
       aria-label={label ?? heading}
       style={style}
-      className={cn(
-        plate && "flex flex-col overflow-hidden rounded-2xl bg-muted/60 p-1",
-        className,
-      )}
+      className={cn(plate && "overflow-hidden rounded-2xl bg-muted/60 p-1", className)}
     >
       <Surface.Provider value={{ mode, plate }}>{children}</Surface.Provider>
-    </ul>
+    </RowList>
   )
   if (!heading) return list
   return (
@@ -154,6 +152,7 @@ export function PickRow({
         // Keep the keyboard where the list was summoned from while the pointer passes over it.
         onMouseDown={mode === "option" ? (event) => event.preventDefault() : undefined}
         onClick={onPick}
+        data-list-row
         className={cn(
           "flex min-h-11 w-full min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-1.5 text-left transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50",
           mode === "option"

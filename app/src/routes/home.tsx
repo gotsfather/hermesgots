@@ -254,11 +254,7 @@ function HomeList() {
           )}
         >
           {shown.rooms.length > 0 && (
-            <ItemGroup
-              group={{ label: "Rooms", items: shown.rooms }}
-              listSlot="home-rooms"
-              listClassName="gap-0.5"
-            >
+            <ItemGroup group={{ label: "Rooms", items: shown.rooms }} listSlot="home-rooms">
               {shown.rooms.map((row) => (
                 <li key={row.id}>
                   <BotChatRow
@@ -266,7 +262,6 @@ function HomeList() {
                     now={now}
                     readPoint={readPoint(row.id)}
                     selected={row.id === selectedId}
-                    short
                     pickSize="glyph"
                     selecting={selection.picking}
                     picked={selection.has(row.id)}
@@ -279,11 +274,7 @@ function HomeList() {
             </ItemGroup>
           )}
           {shown.agents.length > 0 && (
-            <ItemGroup
-              group={{ label: "Agents", items: shown.agents }}
-              listSlot="home-agents"
-              listClassName="gap-0.5"
-            >
+            <ItemGroup group={{ label: "Agents", items: shown.agents }} listSlot="home-agents">
               {shown.agents.map((agent) => (
                 <AgentRow
                   key={agent.bot.id}

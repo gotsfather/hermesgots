@@ -108,7 +108,7 @@ import {
 import { usePluginFeature, usePluginFeatureOn, usePluginVersion } from "@/lib/features"
 import { BuildPlanCard } from "@/components/chat/session-cards"
 import { Chip, ChipRow } from "@/components/chip"
-import { ItemRow, ItemSearch, ROW_BOX, rowLine } from "@/components/item-list"
+import { ItemRow, ItemSearch, ROW_BOX, RowList, rowLine } from "@/components/item-list"
 import { CHATS_SEARCH_FIELD_ID, ListFoot } from "@/components/list-foot"
 import { SearchField } from "@/components/search-field"
 import { filterByFuzzy } from "@/lib/fuzzy"
@@ -586,15 +586,15 @@ function CanvasList({ pane }: { pane?: FeaturePane }) {
               // screen is the same shape a moment later, so nothing jumps when they land.
               <>
                 <p className="sr-only">{LOADING}</p>
-                <ul aria-hidden className="flex flex-col">
+                <RowList aria-hidden>
                   {Array.from({ length: SKELETONS }, (_, index) => (
                     <CanvasRowSkeleton key={index} />
                   ))}
-                </ul>
+                </RowList>
               </>
             ))}
           {shown.length > 0 && (
-            <ul data-canvas-rows aria-label="Canvases" className="flex flex-col">
+            <RowList data-canvas-rows aria-label="Canvases">
               {inNameOrder(shown).map((canvas) => (
                 <li key={canvas.id}>
                   <CanvasRow
@@ -606,7 +606,7 @@ function CanvasList({ pane }: { pane?: FeaturePane }) {
                   />
                 </li>
               ))}
-            </ul>
+            </RowList>
           )}
         </section>
       </div>
