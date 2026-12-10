@@ -268,8 +268,7 @@ test("a quiet bot's row says Not seen yet until its host has answered once", asy
 })
 
 test("a bot no host registered says it is not linked", async () => {
-  // A bot added by hand: no host to check in, so the row says what is missing rather than nothing,
-  // in the vocabulary the Chat list's own `Link a bot` row uses.
+  // A bot added by hand: no host to check in, so the row says what is missing rather than nothing.
   await seed({ id: "quiet-unlinked", at: 2 })
   await mount(screen("/"), async () => {
     await until(async () => stateOf(botRow()) === "Not linked", "the row to say what is missing")

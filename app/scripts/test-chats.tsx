@@ -299,7 +299,7 @@ test("every bot's chats and rooms, once, newest first", async () => {
       )
 
       // The bar names the list, and nothing on it leads to a bot: no face, no title link, and the one
-      // control trailing it is the `…` that links a bot — the runs switch it used to hold is gone
+      // control trailing it is the `…` that links a host — the runs switch it used to hold is gone
       // with the runs.
       assert.equal(wordsOf(bar("title")), "Chat", "the bar's own word")
       assert.ok(missing('[data-slot="header-title"] a'), "and not a link to a bot")
@@ -308,7 +308,7 @@ test("every bot's chats and rooms, once, newest first", async () => {
       assert.deepEqual(
         findAll('[data-slot="header-actions"] button').map((one) => one.getAttribute("aria-label")),
         ["Chat options"],
-        "one `…` of its own, which links a bot",
+        "one `…` of its own, which links a host",
       )
 
       // The five pills this list holds, and no Routines among them.
@@ -1078,18 +1078,18 @@ test("the merged read is one walk of the index, and keeps the order it holds", a
 })
 
 /**
- * The bar's `…` is the app's one place to link another bot now that Settings lists none: one row,
- * *Link a bot*, opening the sheet the setup wizard's last step draws.
+ * The bar's `…` is the app's one place to link another host now that Settings lists none: one row,
+ * *Link a host*, opening the sheet the setup wizard's last step draws.
  */
-test("the Chat list's `…` links a bot", async () => {
+test("the Chat list's `…` links a host", async () => {
   await seed(device())
   await mount(startScreen(), async () => {
     await until(async () => rowIds().length === 4, "the chats")
     assert.ok(missing('[role="dialog"]'), "no sheet before it is asked for")
     await click(find('button[aria-label="Chat options"]'))
     await until(async () => Boolean(find('[data-bar-menu-item="link"]')), "the menu's one row")
-    assert.equal(wordsOf(find('[data-bar-menu-item="link"]')), "Link a bot", "which links a bot")
+    assert.equal(wordsOf(find('[data-bar-menu-item="link"]')), "Link a host", "which links a host")
     await click(find('[data-bar-menu-item="link"]'))
-    await until(async () => Boolean(findText('[role="dialog"]', "Link a bot")), "the link sheet")
+    await until(async () => Boolean(findText('[role="dialog"]', "Link a host")), "the link sheet")
   })
 })

@@ -65,7 +65,7 @@ hermes gateway restart
 
 ### 3. Connect a bot
 
-In Gots, open **Chat** and choose **Link a bot** from the list's `…` menu. It shows a code and the commands that use it; the code lasts half an hour. Run the link command on your host: it claims the code and checks in with the bot's name, address and key, so the bot reaches every device you sign in on.
+In Gots, open **Chat** or **Home** and choose **Link a host** from the list's `…` menu. It shows a code and the commands that use it; the code lasts half an hour. Run the link command on your host: it claims the code and checks in with every profile the host serves, each with its name, address and key, so the host reaches every device you sign in on.
 
 ```bash
 hermes gots link <code> --site https://app.hermesgots.dev
@@ -135,7 +135,7 @@ pnpm dev       # Vite dev server on :5173
 
 https://github.com/user-attachments/assets/3afac989-dc10-421e-9e1b-0092dd8d5d91
 
-Your device makes the encryption key, and only your passkey or recovery code can unlock it. Your bot list, settings, saved prompts and read statuses are sealed with that key before they leave the device, so the sync server stores data it cannot read. When you link a bot, its host seals the bot's address and API key to a public key from your account, so only your devices can open them.
+Your device makes the encryption key, and only your passkey or recovery code can unlock it. Your bot list, settings, saved prompts and read statuses are sealed with that key before they leave the device, so the sync server stores data it cannot read. When you link a host, it seals each profile's address and API key to a public key from your account, so only your devices can open them.
 
 Your chats never pass through the sync server. The chat list lives on your own Hermes host, and the messages come straight from Hermes.
 

@@ -36,6 +36,10 @@ CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 CODE = re.compile(r"^MK_([0-9A-Z]{8})-([0-9A-Z]{16})-([0-9A-Z]{13})$")
 INFO = b"gots-inbox-v1"
 DEFAULT_PORT = 8642
+# What a second profile home needs to be the same host's bot: the account's own record, and the
+# token it publishes and checks in with. A link that is copied must not carry `published`, `botId`
+# or `url`, which are the profile's own.
+HOST_KEYS = ("token", "site", "userId", "hostId", "inbox", "origins")
 
 
 class LinkError(Exception):
@@ -306,12 +310,20 @@ def check_in(home: Path, *, process_env: bool) -> Optional[str]:
         return str(error)
 
 
-def served_homes(adapter: Any) -> List[Path]:
+def served_homes(adapter: Any = None, *, multiplex: Optional[bool] = None) -> List[Path]:
+    """The profile homes this host serves: the process's own, and the multiplexer's answer.
+
+    A gateway passes its own adapter and no ``multiplex``, so its live config decides. A caller with
+    no gateway to ask — the link, which runs in one profile's own process — says ``multiplex=True``
+    for itself, rather than leaving the intent to a missing argument.
+    """
     from hermes_constants import get_hermes_home
 
     homes = [Path(get_hermes_home())]
     config = getattr(getattr(adapter, "gateway_runner", None), "config", None)
-    if getattr(config, "multiplex_profiles", False):
+    if multiplex is None:
+        multiplex = bool(getattr(config, "multiplex_profiles", False))
+    if multiplex:
         try:
             from hermes_cli.profiles import profiles_to_serve
 
@@ -322,13 +334,192 @@ def served_homes(adapter: Any) -> List[Path]:
     return [home for home in homes if not (home.resolve() in seen or seen.add(home.resolve()))]
 
 
+def profile_homes(home: Path) -> List[Path]:
+    """Every profile home this host keeps on disk: this one, and the profiles beside it.
+
+    Read where forgetting a link is harmless for a profile the gateway does not serve — an unlink.
+    What a host *serves* is Hermes's answer (``served_homes``), never this listing.
+    """
+    root = root_home(home)
+    homes = [home]
+    try:
+        for path in sorted((root / "profiles").iterdir()):
+            if path.is_dir() and (path / "config.yaml").exists():
+                if path.resolve() != home.resolve():
+                    homes.append(path)
+    except OSError:
+        pass
+    return homes
+
+
+def linked_homes(home: Path) -> List[Path]:
+    """Every profile home a link could be held in: what the host serves, and what it keeps on disk.
+
+    The link walks the multiplexer's list, which a home outside ``root/profiles`` may not appear in.
+    Forgetting a link is harmless for a profile that is not served, so the two lists are taken
+    together rather than leaving a dead token behind.
+    """
+    homes = profile_homes(home)
+    try:
+        homes += served_homes(multiplex=multiplexes(home))
+    except Exception:
+        logger.debug("gots: couldn't list this host's profiles", exc_info=True)
+    seen: set[Path] = set()
+    return [path for path in homes if not (path.resolve() in seen or seen.add(path.resolve()))]
+
+
+def address_for(home: Path, base: str) -> str:
+    """Where one profile home is reached, from the host's own address."""
+    profile = profile_name(home)
+    return base if profile == "default" else f"{base.rstrip('/')}/p/{profile}"
+
+
+def host_base(home: Path, url: str) -> str:
+    """The host's own address, from the address one of its profiles was given.
+
+    Empty when there is none to spread from: a named profile whose address is not the main gateway's
+    ``/p/<name>`` stands on a server of its own, and no sibling is reached through it.
+    """
+    profile = profile_name(home)
+    suffix = f"/p/{profile}"
+    if profile == "default":
+        return url
+    return url[: -len(suffix)] if url.endswith(suffix) else ""
+
+
+def live(state: Dict[str, Any]) -> bool:
+    """Whether a state holds a token this host has not been told is dead.
+
+    The local half of ``is_linked`` and nothing more: that one asks the registry, which is a round
+    trip per profile and not something a check-in pass or an adoption may spend.
+    """
+    return bool(state.get("token")) and not state.get("revoked")
+
+
+def adopt(home: Path, state: Dict[str, Any], base: str, *, process_env: bool) -> bool:
+    """Links one more profile home to the host's own account. True when it was linked.
+
+    A profile holding a live token is left alone: it is linked to this host, or to another account,
+    and which one is the user's to change. A profile the user unlinked stays unlinked, whatever its
+    siblings did — a link the user took away is not another profile's to give back. A revoked token
+    is no link, but it is linked again only into the account it was revoked from, never carried into
+    a different one. The token is the host's, so the record it seals is a bot of the same account,
+    at the profile's own address.
+    """
+    held = load_state(home)
+    if live(held) or held.get("unlinked"):
+        return False
+    if held.get("revoked") and str(held.get("site") or "") != str(state.get("site") or ""):
+        return False
+    fresh = {key: state[key] for key in HOST_KEYS if key in state}
+    fresh["url"] = address_for(home, base)
+    apply_env(
+        home,
+        env_changes(home, fresh["url"], state.get("origins") or [], process_env=process_env),
+    )
+    # `publish` is what saves the state, so a profile with no key or no address to publish keeps no
+    # token: it is not linked, and the next pass tries it again rather than leaving a bot the app
+    # never saw standing as if it had.
+    if not publish(home, fresh, process_env=process_env, force=True):
+        return False
+    enable_platform(home)
+    return True
+
+
+def holder(homes: List[Path]) -> Optional[Path]:
+    """The home holding this host's link: a token the account still honours."""
+    for home in homes:
+        if live(load_state(home)):
+            return home
+    return None
+
+
+def multiplexes(home: Path) -> bool:
+    """Whether this host's gateway serves more than one profile, as its own config says.
+
+    Absent means yes: a Hermes new enough to multiplex does so unless a profile is standalone. A
+    config this cannot read answers yes too, so a host that keeps its config somewhere unusual still
+    brings its profiles across rather than silently linking one.
+    """
+    try:
+        from gateway.run import _load_gateway_config
+
+        config = _load_gateway_config(config_path=root_home(home) / "config.yaml") or {}
+        gateway = config.get("gateway") or {}
+        return gateway.get("multiplex_profiles") is not False
+    except Exception:
+        logger.debug("gots: couldn't read whether %s multiplexes", home, exc_info=True)
+        return True
+
+
+def link_host(
+    home: Path,
+    state: Dict[str, Any],
+    *,
+    url: str,
+    homes: Optional[List[Path]] = None,
+    launch: Optional[Path] = None,
+) -> List[Path]:
+    """Links every other profile home the host serves, from the one that claimed the code.
+
+    Answers the homes it linked, and only those: the caller already holds the one it ran in. A
+    sibling is never read through the process environment — that is the launch profile's key, and
+    handing it to another home is the cross-profile leak the plugin exists to avoid. The one
+    exception is the profile the process runs as (``launch``), whose environment does hold its key.
+    """
+    adopted: List[Path] = []
+    base = host_base(home, url)
+    if not base:
+        # A profile reached at an address of its own: nothing of this host stands behind it.
+        return adopted
+    if homes is None:
+        try:
+            homes = served_homes(multiplex=multiplexes(home))
+        except Exception:
+            logger.debug("gots: couldn't list this host's profiles", exc_info=True)
+            homes = []
+    for other in homes:
+        if other.resolve() == home.resolve():
+            continue
+        try:
+            own = launch is not None and other.resolve() == launch.resolve()
+            if adopt(other, state, base, process_env=own):
+                adopted.append(other)
+        except Exception:
+            # One profile the registry refused leaves the rest of the host linked, and is tried again
+            # by the check-in loop.
+            logger.debug("gots: couldn't link %s", other, exc_info=True)
+    return adopted
+
+
 async def run(adapter: Any) -> None:
-    """The gateway's check-in loop: at start, then every 10 minutes."""
+    """The gateway's check-in loop: at start, then every 10 minutes.
+
+    The host is linked once, by whichever profile claimed the code, so the profile holding its token
+    is the one the others follow: a profile with no token of its own is adopted here, which is how a
+    profile added to the host later arrives in the app with no second ``hermes gots link``.
+    """
     while True:
         homes = served_homes(adapter)
         first = homes[0] if homes else None
+        linked = holder(homes)
+        adopted: List[Path] = []
+        if linked:
+            linked_state = load_state(linked)
+            if linked_state.get("url"):
+                adopted = await asyncio.to_thread(
+                    link_host,
+                    linked,
+                    linked_state,
+                    url=linked_state["url"],
+                    homes=homes,
+                    launch=first,
+                )
+        taken = {path.resolve() for path in adopted}
         for home in homes:
             try:
+                if home.resolve() in taken:
+                    continue
                 # Only the process's own profile may fall back to the process environment.
                 await asyncio.to_thread(check_in, home, process_env=home == first)
             except Exception:
@@ -368,7 +559,7 @@ def default_url(home: Path, state: Dict[str, Any]) -> str:
     if profile != "default":
         main = load_state(root).get("url") or ""
         if main:
-            return f"{main.rstrip('/')}/p/{profile}"
+            return address_for(home, main)
     public = ""
     try:
         from hermes_cli.dashboard_auth.prefix import resolve_public_url
@@ -403,11 +594,19 @@ def set_env(home: Path, key: str, value: str) -> None:
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def env_changes(home: Path, url: str, origins: List[str]) -> Dict[str, str]:
-    """Lines the profile's ``.env`` still needs for Gots to reach it at ``url``."""
+def env_changes(
+    home: Path, url: str, origins: List[str], *, process_env: bool = True
+) -> Dict[str, str]:
+    """Lines the profile's ``.env`` still needs for Gots to reach it at ``url``.
+
+    ``process_env`` is the caller's word that this home is the process's own profile, whose key may
+    stand in the environment rather than in its ``.env``. A profile the host merely serves is never
+    that one: its key is minted here, since the launch profile's key would reach nothing there.
+    """
     env = read_env(home)
     changes: Dict[str, str] = {}
-    if not env.get("API_SERVER_KEY") and not os.environ.get("API_SERVER_KEY"):
+    held = env.get("API_SERVER_KEY") or (os.environ.get("API_SERVER_KEY") if process_env else "")
+    if not held:
         changes["API_SERVER_KEY"] = os.urandom(32).hex()
     # A profile behind the main gateway's /p/<name> rides that gateway's server and CORS.
     if f"/p/{profile_name(home)}" in url:
@@ -594,7 +793,14 @@ def cmd_link(args: Any) -> int:
         if publish(home, state, process_env=True, force=True):
             # Checks in at once, so the app shows it online without waiting for the gateway.
             check_in(home, process_env=True)
+            # The host is linked once, so every profile it serves arrives with it (ADR 0246).
+            adopted = link_host(home, state, url=state.get("url") or url)
             print(f"Linked {record(home, state, process_env=True)['name']}. It shows up in Gots now.")
+            if adopted:
+                others = ", ".join(profile_name(path) for path in adopted)
+                print(f"This host serves {others} too, so they arrive as bots of their own.")
+                # The keys written into their .env are read when a gateway starts.
+                restart = True
         else:
             print("Linked, but this profile has no API_SERVER_KEY yet, so the app can't use it.")
         # Gots is a delivery platform now, so a routine made in a chat can answer there (ADR 0081).
@@ -616,8 +822,13 @@ def shown_env(key: str, value: str) -> str:
     return value if key != "API_SERVER_KEY" else value[:6] + "…"
 
 
-def unlink(home: Path) -> Optional[str]:
-    """Drops the link, here and at the registry. Returns a problem worth showing, if any."""
+def unlink(home: Path, homes: Optional[List[Path]] = None) -> Optional[str]:
+    """Drops the link, here and at the registry. Returns a problem worth showing, if any.
+
+    Every profile home this host linked forgets it, and keeps a mark saying so: a sibling is still
+    linked to this account, so the check-in loop would otherwise hand the link back and seal this
+    profile's key into it again.
+    """
     state = load_state(home)
     problem = None
     try:
@@ -625,8 +836,15 @@ def unlink(home: Path) -> Optional[str]:
     except LinkError as error:
         if error.status != 401:
             problem = f"{error} The link is forgotten here anyway; remove the bot in Gots too."
-    # The next link to another account reuses them as its defaults.
-    save_state(home, {key: state[key] for key in ("site", "url") if state.get(key)})
+    # The next link to another account reuses the site and the address as its defaults.
+    for other in homes if homes is not None else linked_homes(home):
+        held = load_state(other)
+        same = held.get("token") == state.get("token") or (
+            held.get("hostId") and held.get("hostId") == state.get("hostId")
+        )
+        if held.get("token") and same:
+            kept = {key: held[key] for key in ("site", "url") if held.get(key)}
+            save_state(other, {**kept, "unlinked": True})
     return problem
 
 
