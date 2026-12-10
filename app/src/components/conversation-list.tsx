@@ -52,6 +52,7 @@ import {
   type SidebarPinRow,
 } from "@/lib/sidebar-layout"
 import { useSidebarLayout } from "@/lib/sidebar"
+import { SIDEBAR_TYPE, type SidebarScale, type SidebarType } from "@/lib/sidebar-type"
 import { useSyncState } from "@/lib/sync"
 import {
   BOT_SORTS,
@@ -72,9 +73,11 @@ import {
 /** The rule a section draws above itself, shared so two sections cannot draw two hairlines. */
 const SECTION_RULE = "mx-1 my-3 data-horizontal:w-auto"
 
-const rowClass = ({ isActive }: { isActive: boolean }) =>
+const rowClass = (type: SidebarType, { isActive }: { isActive: boolean }) =>
   cn(
-    "flex min-h-11 items-center gap-2 rounded-2xl px-3 text-sm transition-colors hover:bg-muted",
+    "flex items-center gap-2 rounded-2xl px-3 transition-colors hover:bg-muted",
+    type.row,
+    type.label,
     isActive && "bg-muted font-medium",
   )
 
@@ -88,10 +91,15 @@ const railClass = ({ isActive }: { isActive: boolean }) =>
  * A row's own box in the form it is drawn in: the rail's 44px square, the open list's row, or the
  * peek's row — which is never drawn as the current page, since the item it stands beside already is.
  */
-const formClass = (form: RowForm, state: { isActive: boolean }, extra?: string) =>
+const formClass = (
+  type: SidebarType,
+  form: RowForm,
+  state: { isActive: boolean },
+  extra?: string,
+) =>
   form === "icon"
     ? railClass(state)
-    : cn(rowClass({ isActive: form === "row" && state.isActive }), extra)
+    : cn(rowClass(type, { isActive: form === "row" && state.isActive }), extra)
 
 type PinRow = SidebarPinRow<Canvas>
 
@@ -130,11 +138,14 @@ function RowAge({ at, now }: { at: number; now: number }) {
 function SidebarRow({
   row,
   form,
+  scale,
   onNavigate,
   news,
 }: {
   row: Exclude<SidebarLayoutRow<Canvas>, PinRow>
   form: RowForm
+  /** The size the app draws this list at: the docked sidebar's, or a phone drawer's. */
+  scale: SidebarScale
   onNavigate?: () => void
   /**
    * What this row reports, worn on its mark. Chat, Code, Research and Meetings carry news; Routines
@@ -154,7 +165,7 @@ function SidebarRow({
         collapsed ? (wearsDot(news) ? newsName(row.label, spokenNews(news)) : row.label) : undefined
       }
       data-sidebar-row={form === "peek" ? undefined : row.id}
-      className={(state) => formClass(form, state)}
+      className={(state) => formClass(SIDEBAR_TYPE[scale], form, state)}
     >
       <SidebarRowBody row={row} form={form} news={news} />
     </RootLink>
@@ -168,11 +179,14 @@ function SidebarRow({
 function CanvasRow({
   row,
   form,
+  scale,
   opened,
   onNavigate,
 }: {
   row: PinRow
   form: RowForm
+  /** The size the app draws this list at: the docked sidebar's, or a phone drawer's. */
+  scale: SidebarScale
   /** This tab opened the canvas (`useCanvasOpened`), read once for both of the pin's forms. */
   opened: boolean
   onNavigate?: () => void
@@ -194,7 +208,7 @@ function CanvasRow({
       aria-current={opened && !peek ? "page" : undefined}
       data-canvas-pinned={peek ? undefined : ""}
       data-sidebar-row={peek ? undefined : row.id}
-      className={formClass(form, { isActive: opened })}
+      className={formClass(SIDEBAR_TYPE[scale], form, { isActive: opened })}
     >
       <SidebarRowBody row={row} form={form} />
     </Link>
@@ -211,17 +225,22 @@ function Peeked({ collapsed, row }: { collapsed: boolean; row: (form: RowForm) =
 function CanvasPin({
   row,
   collapsed,
+  scale,
   onNavigate,
 }: {
   row: PinRow
   collapsed: boolean
+  /** The size the app draws this list at: the docked sidebar's, or a phone drawer's. */
+  scale: SidebarScale
   onNavigate?: () => void
 }) {
   const opened = useCanvasOpened(row.pin.id)
   return (
     <Peeked
       collapsed={collapsed}
-      row={(form) => <CanvasRow row={row} form={form} opened={opened} onNavigate={onNavigate} />}
+      row={(form) => (
+        <CanvasRow row={row} form={form} scale={scale} opened={opened} onNavigate={onNavigate} />
+      )}
     />
   )
 }
@@ -229,6 +248,7 @@ function CanvasPin({
 function BotRow({
   summary: { bot, label, latest, unread },
   form,
+  scale,
   addressIsBotChat,
   now,
   answer,
@@ -236,12 +256,15 @@ function BotRow({
 }: {
   summary: BotSummary
   form: RowForm
+  /** The size the app draws this list at: the docked sidebar's, or a phone drawer's. */
+  scale: SidebarScale
   addressIsBotChat: boolean
   now: number
   answer: PresenceAnswer | undefined
   onNavigate?: () => void
 }) {
   const collapsed = form === "icon"
+  const type = SIDEBAR_TYPE[scale]
   const age = latest?.updatedAt
   // A bot's row is the design's row for a title with a line under it, not the menu's 44px one: a
   // 36px picture and two lines leave a 44px row no air, and draw the picture against its top edge
@@ -253,7 +276,7 @@ function BotRow({
       aria-current={form === "peek" ? false : undefined}
       aria-label={collapsed ? (unread > 0 ? newsName(label) : label) : undefined}
       className={(state) =>
-        formClass(form, { isActive: state.isActive || addressIsBotChat }, "min-h-14 py-2")
+        formClass(type, form, { isActive: state.isActive || addressIsBotChat }, "min-h-14 py-2")
       }
     >
       {form !== "peek" && (
@@ -282,7 +305,7 @@ function BotRow({
           </span>
           <span
             data-slot="bot-state"
-            className="block truncate text-xs font-normal text-muted-foreground"
+            className={cn("block truncate font-normal text-muted-foreground", type.line)}
           >
             {stateLine({
               unread,
@@ -305,9 +328,19 @@ function BotRow({
  * in (ADR 0161), so the Host's rooms are rows of the bot's own lists rather than a section here. A room
  * its roster seats still counts toward that bot's unread (ADR 0151).
  */
-function Bots({ onNavigate, collapsed = false }: { onNavigate?: () => void; collapsed?: boolean }) {
+function Bots({
+  onNavigate,
+  collapsed = false,
+  scale,
+}: {
+  onNavigate?: () => void
+  collapsed?: boolean
+  /** The size the app draws this list at: the docked sidebar's, or a phone drawer's. */
+  scale: SidebarScale
+}) {
   const summaries = useBotSummaries()
   const [sort, setSort] = useBotSort()
+  const type = SIDEBAR_TYPE[scale]
   const bots = summaries && sortBots(summaries, sort)
   const { pathname } = useLocation()
   const chat = matchPath("/c/:id", pathname)?.params.id
@@ -332,7 +365,10 @@ function Bots({ onNavigate, collapsed = false }: { onNavigate?: () => void; coll
     >
       {!collapsed && (
         <div className="-mt-2 flex items-center justify-between gap-2 pl-3">
-          <h2 id="bots-heading" className="text-sm font-medium text-muted-foreground">
+          <h2
+            id="bots-heading"
+            className={cn("font-medium text-muted-foreground", type.label)}
+          >
             Bots
           </h2>
           <SortMenu
@@ -353,6 +389,7 @@ function Bots({ onNavigate, collapsed = false }: { onNavigate?: () => void; coll
                 <BotRow
                   summary={summary}
                   form={form}
+                  scale={scale}
                   addressIsBotChat={owner === summary.bot.id}
                   now={now}
                   answer={chatStores[summary.bot.id]}
@@ -370,13 +407,17 @@ function Bots({ onNavigate, collapsed = false }: { onNavigate?: () => void; coll
 function WaitingRow({
   session: { sessionId, title, reason, project },
   form,
+  scale,
   onNavigate,
 }: {
   session: WaitingSession
   form: RowForm
+  /** The size the app draws this list at: the docked sidebar's, or a phone drawer's. */
+  scale: SidebarScale
   onNavigate?: () => void
 }) {
   const collapsed = form === "icon"
+  const type = SIDEBAR_TYPE[scale]
   const Icon = REASON_ICONS[reason.kind]
   return (
     <RootLink
@@ -384,7 +425,7 @@ function WaitingRow({
       onClick={onNavigate}
       aria-current={form === "peek" ? false : undefined}
       aria-label={collapsed ? title : undefined}
-      className={(state) => formClass(form, state, "min-h-14 py-2")}
+      className={(state) => formClass(type, form, state, "min-h-14 py-2")}
     >
       {/* The row wears the app's row mark, as Code's rows do, so the same session reads
           the same on both screens. The peek stands beside the rail's own mark. */}
@@ -397,7 +438,7 @@ function WaitingRow({
       {!collapsed && (
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium">{title}</span>
-          <span className="flex gap-1 text-xs text-muted-foreground">
+          <span className={cn("flex gap-1 text-muted-foreground", type.line)}>
             <span className="max-w-full shrink-0 truncate">{reasonText(reason)}</span>
             {project && <span className="min-w-0 truncate">· {project}</span>}
           </span>
@@ -411,12 +452,16 @@ function WaitingRow({
 function Waiting({
   onNavigate,
   collapsed = false,
+  scale,
 }: {
   onNavigate?: () => void
   collapsed?: boolean
+  /** The size the app draws this list at: the docked sidebar's, or a phone drawer's. */
+  scale: SidebarScale
 }) {
   const waiting = useWaitingSessions()
   if (!waiting.length) return null
+  const type = SIDEBAR_TYPE[scale]
 
   return (
     <>
@@ -431,10 +476,18 @@ function Waiting({
         {!collapsed && (
           <h2
             id="waiting-heading"
-            className="flex items-center gap-2 px-3 pt-1 pb-2 text-sm font-medium text-muted-foreground"
+            className={cn(
+              "flex items-center gap-2 px-3 pt-1 pb-2 font-medium text-muted-foreground",
+              type.label,
+            )}
           >
             Waiting for input
-            <span className="rounded-full bg-warning/15 px-1.5 text-xs leading-5 font-semibold text-warning tabular-nums">
+            <span
+              className={cn(
+                "rounded-full bg-warning/15 px-1.5 font-semibold text-warning tabular-nums",
+                type.count,
+              )}
+            >
               {waiting.length}
             </span>
           </h2>
@@ -444,7 +497,14 @@ function Waiting({
             <li key={session.sessionId}>
               <Peeked
                 collapsed={collapsed}
-                row={(form) => <WaitingRow session={session} form={form} onNavigate={onNavigate} />}
+                row={(form) => (
+                  <WaitingRow
+                    session={session}
+                    form={form}
+                    scale={scale}
+                    onNavigate={onNavigate}
+                  />
+                )}
               />
             </li>
           ))}
@@ -489,13 +549,20 @@ export function ConversationList({
   onNavigate,
   collapsed = false,
   onToggleCollapsed,
+  scale = "dock",
 }: {
   onNavigate?: () => void
   /** Shrunk to icons. Only the docked sidebar passes it; the phone drawer always shows labels. */
   collapsed?: boolean
   /** Given only by the docked sidebar, so the drawer grows no collapse control of its own. */
   onToggleCollapsed?: () => void
+  /**
+   * The size the list is drawn at (`sidebar-type.ts`). The docked sidebar is the default; the phone
+   * draws the same list in a drawer, where every word is twice the size.
+   */
+  scale?: SidebarScale
 }) {
+  const type = SIDEBAR_TYPE[scale]
   const meetings = useMeetingsEnabled()
   // The layout this device draws (`chat-layout.ts`, ADR 0182): `chats` is the app's own front door and
   // `v1` is today's UX frozen. The rows the layout gates (`open`) are drawn only once it answers, so a
@@ -602,7 +669,9 @@ export function ConversationList({
           )}
         >
           {!collapsed && (
-            <span className="flex-1 pl-1 text-xl font-semibold tracking-tight">Gots</span>
+            <span className={cn("flex-1 pl-1 font-semibold tracking-tight", type.heading)}>
+              Gots
+            </span>
           )}
           {onToggleCollapsed && !editing && (
             <Button
@@ -649,6 +718,7 @@ export function ConversationList({
               <SidebarEdit
                 rows={editRows}
                 open={!leaving}
+                scale={scale}
                 atDefault={atDefault}
                 onLeave={leaveEdit}
                 onSetHidden={(id, hidden) => saveLayout(withHidden(known, layout, id, hidden))}
@@ -678,7 +748,13 @@ export function ConversationList({
             ) : (
               rows.map((row) =>
                 row.kind === "pin" ? (
-                  <CanvasPin key={row.id} row={row} collapsed={collapsed} onNavigate={onNavigate} />
+                  <CanvasPin
+                    key={row.id}
+                    row={row}
+                    collapsed={collapsed}
+                    scale={scale}
+                    onNavigate={onNavigate}
+                  />
                 ) : (
                   <Peeked
                     key={row.id}
@@ -687,6 +763,7 @@ export function ConversationList({
                       <SidebarRow
                         row={row}
                         form={form}
+                        scale={scale}
                         onNavigate={onNavigate}
                         news={news[row.id]}
                       />
@@ -696,7 +773,7 @@ export function ConversationList({
               )
             )}
           </nav>
-          <Waiting onNavigate={onNavigate} collapsed={collapsed} />
+          <Waiting onNavigate={onNavigate} collapsed={collapsed} scale={scale} />
           {/* Bots are Bot Chat v1's: the new UX's rows are the app's screens, and a bot is reached
             through Settings alone (ADR 0182), so the section is drawn under the frozen layout only.
             Bots' rule is drawn here, by the list that composes it: the frozen layout keeps the
@@ -704,7 +781,7 @@ export function ConversationList({
           {appLayout === "v1" && (
             <>
               <Separator className={SECTION_RULE} />
-              <Bots onNavigate={onNavigate} collapsed={collapsed} />
+              <Bots onNavigate={onNavigate} collapsed={collapsed} scale={scale} />
             </>
           )}
         </div>
