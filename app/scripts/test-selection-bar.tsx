@@ -2,7 +2,8 @@
  * The selection bar (`components/selection-bar.tsx`): the verbs a pick offers follow the rows it
  * really holds — a mix of a chat and a code session greys Resolve out and keeps Archive and Delete —
  * and each verb writes the mark its own row's `…` already makes, the whole pick at once. Delete asks
- * once, for the lot, in the words the kinds it holds earn.
+ * once, for the lot, in the words the kinds it holds earn. A press lets the batch go: the selection is
+ * put away at once and the rows are written behind it, side by side, so no host holds the screen.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -63,7 +64,7 @@ async function bar(ids: string[], body: (cleared: number[]) => Promise<void>) {
 }
 
 const left = (cleared: number[]) =>
-  assert.deepEqual(cleared, [1], "the way out was taken once, when the write landed")
+  assert.deepEqual(cleared, [1], "the way out was taken once, at the press")
 
 test("a pick mixing a chat with a code session greys Resolve out and keeps the rest", async () => {
   await seed([row("a-chat"), row("a-session", { projectId: "p_1" })])
@@ -179,3 +180,214 @@ test("Archive closes a code session's work on its host, as its own `…` does", 
     )
   })
 })
+
+test("a press puts the selection away at once, while a host that has not answered is still asked", async () => {
+  // The bar used to hold its buttons and the selection until every host had answered, one row
+  // after another, so a slow host froze the screen for as long as the whole pick took.
+  const held: Array<() => void> = []
+  const asked: string[] = []
+  await seed(
+    [row("a-session", { projectId: "p_1" }), row("b-session", { projectId: "p_1" })],
+    (url) => {
+      asked.push(url)
+      return url.endsWith("/closes")
+        ? json({ session_id: "gots", state: "done", results: [] })
+        : json({ version: "1.0.0", features: ["closes", "session_archive"] })
+    },
+    botProfile("alpha-slow", { id: "bot-1", botId: "crumb" }),
+  )
+  const slow = globalThis.fetch
+  // Every archive ask hangs until the case lets it go; everything else answers at once.
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input)
+    if (url.includes("/archive")) {
+      asked.push(url)
+      await new Promise<void>((done) => held.push(done))
+      return json({ ok: true })
+    }
+    return slow(input, init)
+  }) as unknown as typeof fetch
+  await bar(["a-session", "b-session"], async (cleared) => {
+    await click(find(slot("archive")))
+    left(cleared)
+    await until(
+      async () =>
+        Boolean((await db.conversations.get("a-session"))?.archived) &&
+        Boolean((await db.conversations.get("b-session"))?.archived),
+      "both rows put away while their host has not answered",
+    )
+    await until(async () => held.length === 2, "both rows asked of the host side by side")
+    for (const done of held) done()
+  })
+})
+
+test("a refused row is told once, as a count, after the selection has gone", async () => {
+  const told: string[] = []
+  const { tell } = await import("@/lib/tell")
+  const error = tell.error
+  tell.error = (text: string) => void told.push(text)
+  try {
+    await seed([row("a-chat"), row("a-room", { room: { members: [] } as never })], () =>
+      json({}, 500),
+    )
+    await bar(["a-chat", "a-room"], async (cleared) => {
+      await click(find(slot("delete")))
+      await until(async () => Boolean(findText("[role=alertdialog] button", "Delete")), "the ask")
+      await click(findText("[role=alertdialog] button", "Delete"))
+      left(cleared)
+      await until(async () => told.length > 0, "the refusal told")
+      assert.deepEqual(told, ["Couldn't finish 1 of the 2."])
+      assert.equal(await db.conversations.get("a-chat"), undefined, "the chat still went")
+    })
+  } finally {
+    tell.error = error
+  }
+})
+
+/** A host whose plugin takes a batch, reading it back as `running` until the case finishes it. */
+function batchHost(
+  log: { url: string; body?: unknown }[],
+  finished: () => boolean,
+  { takes = true, lost = false }: { takes?: boolean; lost?: boolean } = {},
+) {
+  const total: Record<string, number> = {}
+  return async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input)
+    const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined
+    log.push({ url, body })
+    if (url.endsWith("/batch") && init?.method === "POST") {
+      if (!takes) return json({ error: { message: "away" } }, 503)
+      total[body.id] = body.rows.length
+      return json(
+        { id: body.id, state: "running", total: body.rows.length, done: 0, refused: [] },
+        202,
+      )
+    }
+    const read = /\/batch\/([^/]+)$/.exec(url)
+    if (read) {
+      const id = decodeURIComponent(read[1])
+      if (lost) return json({ id, state: "none" })
+      const n = total[id] ?? 0
+      return json(
+        finished()
+          ? { id, state: "done", total: n, done: n, refused: [] }
+          : { id, state: "running", total: n, done: 0, refused: [] },
+      )
+    }
+    if (url.endsWith("/archived")) return json({ archived: true, host: true })
+    return json({ version: "1.0.0", features: ["batch", "closes", "session_archive", "rooms"] })
+  }
+}
+
+test("a host that takes a batch is handed the whole pick in one request", async () => {
+  // Asked one row at a time from the app, closing the app mid-batch left the rest undone on the host.
+  const log: { url: string; body?: unknown }[] = []
+  await seed(
+    [row("a-chat"), row("a-session", { projectId: "p_1" })],
+    () => json({}),
+    botProfile("alpha-batch", { id: "bot-1", botId: "crumb" }),
+  )
+  globalThis.fetch = batchHost(log, () => true) as unknown as typeof fetch
+  await bar(["a-chat", "a-session"], async (cleared) => {
+    await click(find(slot("archive")))
+    left(cleared)
+    await until(
+      async () =>
+        Boolean((await db.conversations.get("a-chat"))?.archived) &&
+        Boolean((await db.conversations.get("a-session"))?.archived),
+      "both rows put away on this device at once",
+    )
+    await until(async () => log.some((ask) => ask.url.endsWith("/batch")), "the batch handed over")
+    const handed = log.filter((ask) => ask.url.endsWith("/batch"))
+    assert.equal(handed.length, 1, "one request for the whole pick")
+    assert.deepEqual((handed[0].body as { verb: string; rows: unknown }).verb, "archive")
+    assert.deepEqual((handed[0].body as { rows: unknown }).rows, [
+      { id: "a-chat", kind: "chat" },
+      { id: "a-session", kind: "session", session: "gots-a-session" },
+    ])
+    assert.equal(
+      log.filter((ask) => ask.url.includes("/archived") || ask.url.endsWith("/closes")).length,
+      0,
+      "and no row is asked of the host one by one",
+    )
+  })
+})
+
+test("a room handed over for Delete leaves this device once its host has disbanded it", async () => {
+  const log: { url: string; body?: unknown }[] = []
+  let disbanded = false
+  await seed(
+    [
+      row("a-chat"),
+      row("a-room", {
+        room: { id: "a-room", members: [{ memberId: "m1", profile: "default", handle: "hermes" }] },
+      } as Partial<Conversation>),
+    ],
+    () => json({}),
+    botProfile("alpha-batch", { id: "bot-1", botId: "crumb", hermesProfile: "default" }),
+  )
+  globalThis.fetch = batchHost(log, () => disbanded) as unknown as typeof fetch
+  await bar(["a-chat", "a-room"], async (cleared) => {
+    await click(find(slot("delete")))
+    await until(async () => Boolean(findText("[role=alertdialog] button", "Delete")), "the ask")
+    await click(findText("[role=alertdialog] button", "Delete"))
+    left(cleared)
+    await until(async () => !(await db.conversations.get("a-chat")), "the chat gone at once")
+    await until(async () => log.some((ask) => ask.url.endsWith("/batch")), "the batch handed over")
+    assert.ok(await db.conversations.get("a-room"), "the room stands while its host disbands it")
+    disbanded = true
+    await until(async () => !(await db.conversations.get("a-room")), "the room gone once disbanded")
+  })
+})
+
+/** Counts the device writes a row took, so a write made twice is seen. */
+async function countWrites(id: string, body: () => Promise<void>) {
+  let writes = 0
+  const hook = (changes: unknown, key: unknown) => {
+    if (key === id && changes) writes += 1
+  }
+  db.conversations.hook("updating", hook)
+  try {
+    await body()
+  } finally {
+    db.conversations.hook("updating").unsubscribe(hook)
+  }
+  return writes
+}
+
+for (const { name, options } of [
+  { name: "a host that will not take the batch", options: { takes: false } },
+  { name: "a host that lost the batch it took", options: { lost: true } },
+]) {
+  test(`${name} is asked the host half row by row, and the device half is written once`, async () => {
+    // The fallback once re-ran every row's whole write: the device's mark a second time, and for a
+    // room a second disband the host answered 404, counted as a refusal of a row that went.
+    const log: { url: string; body?: unknown }[] = []
+    await seed(
+      [row("a-chat")],
+      () => json({}),
+      botProfile("alpha-batch", { id: "bot-1", botId: "crumb" }),
+    )
+    globalThis.fetch = batchHost(log, () => true, options) as unknown as typeof fetch
+    const writes = await countWrites("a-chat", async () => {
+      await bar(["a-chat"], async () => {
+        await click(find(slot("archive")))
+        await until(
+          async () => log.some((ask) => ask.url.endsWith("/chats/a-chat/archived")),
+          "Hermes's flag asked for the row",
+        )
+      })
+    })
+    assert.equal(writes, 1, "the device's mark written once")
+    assert.ok((await db.conversations.get("a-chat"))?.archived, "and it stands")
+    if (options.takes === false) {
+      const posts = log.filter((ask) => ask.url.endsWith("/batch"))
+      assert.equal(posts.length, 2, "asked twice before giving up")
+      assert.equal(
+        (posts[0].body as { id: string }).id,
+        (posts[1].body as { id: string }).id,
+        "under one id, so a lost answer reads back the batch it started",
+      )
+    }
+  })
+}

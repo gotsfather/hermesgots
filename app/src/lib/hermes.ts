@@ -4191,6 +4191,71 @@ export async function setSessionArchived(
   return { archived: body?.archived === true, host: body?.host === true }
 }
 
+/** One row a selection's batch hands its host: the chat, what kind it is, and its Hermes session. */
+export interface HostBatchRow {
+  id: string
+  kind: "chat" | "session" | "room"
+  session?: string
+}
+
+/** A batch as the host holds it: how far it has got and the rows it refused, in the host's words. */
+export interface HostBatch {
+  id: string
+  state: "running" | "done" | "none"
+  total: number
+  done: number
+  refused: { id: string; error: string }[]
+}
+
+function batchOf(body: unknown, id: string): HostBatch {
+  const value = (body ?? {}) as Record<string, unknown>
+  const state = value.state === "running" || value.state === "done" ? value.state : "none"
+  const refused = Array.isArray(value.refused)
+    ? value.refused.flatMap((row) => {
+        const one = (row ?? {}) as Record<string, unknown>
+        return typeof one.id === "string"
+          ? [{ id: one.id, error: typeof one.error === "string" ? one.error : "" }]
+          : []
+      })
+    : []
+  return {
+    id: typeof value.id === "string" ? value.id : id,
+    state,
+    total: typeof value.total === "number" ? value.total : 0,
+    done: typeof value.done === "number" ? value.done : 0,
+    refused,
+  }
+}
+
+/**
+ * Hands a selection's Archive or Delete to the host whole (`POST batch`, ADR 0245), answering as
+ * soon as the host has taken it: the rows are worked there whether this app stays open or not. `id`
+ * is minted once per press, so a request sent again reads back the batch already running.
+ */
+export async function startHostBatch(
+  config: HermesConfig,
+  id: string,
+  verb: "archive" | "delete",
+  rows: readonly HostBatchRow[],
+): Promise<HostBatch> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/batch`, {
+    method: "POST",
+    headers: headers(config),
+    body: JSON.stringify({ id, verb, rows }),
+    signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
+  })
+  return batchOf(await response.json(), id)
+}
+
+/** How far the host has got with a batch it was handed; `none` for one it no longer keeps. */
+export async function readHostBatch(config: HermesConfig, id: string): Promise<HostBatch> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/batch/${encodeURIComponent(id)}`, {
+    headers: headers(config),
+    signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+  })
+  return batchOf(await response.json(), id)
+}
+
 /**
  * A chat's pin on Hermes's own session flag, and whether the host's store took it.
  *

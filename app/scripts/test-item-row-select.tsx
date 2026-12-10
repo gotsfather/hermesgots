@@ -11,6 +11,7 @@ import { MemoryRouter, Route, Routes } from "react-router"
 
 import { ItemRow } from "@/components/item-list"
 import { HOLD_MS } from "@/lib/press-hold"
+import { HOLD_CALLOUT, useHold } from "@/lib/use-hold"
 
 import { click, find, findText, missing, mount, Path, path, until } from "./component-kit.tsx"
 
@@ -177,4 +178,78 @@ test("the click a hold ends in does not toggle the row the hold just picked", as
       )
     },
   )
+})
+
+/** A `selectstart` sent to the page as the platform sends one, answering whether it was refused. */
+function selectStarts() {
+  const event = new window.Event("selectstart", { bubbles: true, cancelable: true })
+  document.body.dispatchEvent(event)
+  return !event.defaultPrevented
+}
+
+test("the row a hold turns into a pick still keeps its text unselectable", async () => {
+  // The bug this pins: the class that keeps a held row's text from being selected came off the moment
+  // the list was selecting, and the hold that opens a selection redraws the row as a pick under a
+  // finger still down — so the phone's own long press went on to select the pick's text.
+  let held = 0
+  await mount(screen(<Picking onPick={() => {}} onHold={() => (held += 1)} />), async () => {
+    const link = find("a")
+    const wears = (element: Element | null | undefined) =>
+      HOLD_CALLOUT.split(" ").every((name) => element?.classList.contains(name))
+    assert.ok(wears(link), "the row that can be held selects no text")
+    await pressDown(link)
+    await until(async () => Boolean(find('[data-slot="row-pick"]')), "the row to become a pick")
+    const pick = find('[data-slot="row-pick"]')
+    assert.ok(wears(pick), "and nor does the pick the hold made it, with the callout kept off")
+    assert.equal(held, 1)
+  })
+})
+
+test("a touch press refuses any text selection on the page until the finger lifts", async () => {
+  // The class guards the row; a redraw mid-press can leave the long press landing on an element the
+  // finger never went down on, so the page itself refuses to start a selection while the press holds.
+  await mount(listRow({ onHold: () => {} }), async () => {
+    const link = find("a")
+    assert.ok(link)
+    assert.equal(selectStarts(), true, "the page selects text when no finger is down")
+    await pressDown(link)
+    assert.equal(selectStarts(), false, "a finger on a row that can be held selects nothing")
+    await act(async () => {
+      document.body.dispatchEvent(new window.PointerEvent("pointerup", { bubbles: true }))
+    })
+    assert.equal(selectStarts(), true, "and the page selects again once it has lifted")
+  })
+})
+
+test("a mouse press leaves the page's text selection alone", async () => {
+  // A drag with a mouse is how text is selected on a desktop, and a mouse has no long press to fear.
+  await mount(listRow({ onHold: () => {} }), async () => {
+    const link = find("a")
+    assert.ok(link)
+    await act(async () => {
+      link.dispatchEvent(
+        new window.PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" }),
+      )
+    })
+    assert.equal(selectStarts(), true, "a mouse press selects as it always did")
+  })
+})
+
+/** A held surface that the hold does not redraw — the icon rail's peek — wired as it wires itself. */
+function Peek() {
+  const hold = useHold(() => {})
+  return (
+    <button type="button" {...hold}>
+      peek
+    </button>
+  )
+}
+
+test("a hold that redraws nothing leaves the page's text selection alone", async () => {
+  // The page-wide guard is for a row the hold turns into a pick; the rail's peek stays where it is,
+  // so holding it must not stop the reader selecting text anywhere else on the page.
+  await mount(<Peek />, async () => {
+    await pressDown(findText("button", "peek"))
+    assert.equal(selectStarts(), true, "the page still selects while the peek is held")
+  })
 })

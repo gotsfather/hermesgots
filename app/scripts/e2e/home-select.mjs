@@ -1,7 +1,8 @@
 // Home's selection (ADR 0245): the tree's chats, code sessions and rooms picked together, and acted
 // on with the verbs the whole pick shares — a held finger or the bar's Select entering the mode, a
 // mixed chat and session pick greying Resolve out while Archive and Delete stand, Archive taking the
-// picked rows off the tree, and a bulk Delete asking once, for the lot, in the kinds it holds.
+// picked rows off the tree, and a bulk Delete asking once, for the lot, in the kinds it holds. The hold
+// selects no text.
 //
 // What is here and not in the component tier is the browser's own: a real finger held on a real row
 // (the app's own 450ms timer deciding it is a hold rather than a press), the row's press not landing
@@ -99,6 +100,12 @@ async function drive({ page, seed, until, shot, touch }) {
     true,
     "the row is drawn as a pick",
   )
+  if (touch)
+    assert.equal(
+      await page.evaluate(() => String(window.getSelection() ?? "")),
+      "",
+      "the hold selected no text",
+    )
   await shot("picked")
 
   // A code session picked beside it: the pick is now the mix the rule exists for.
