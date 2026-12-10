@@ -534,7 +534,9 @@ const PAGE_BODIES: Record<BotTab, (page: PageBody) => ReactNode> = {
   coding: ({ profile }) => <CodingTab profile={profile} />,
   "speech-to-text": hostTab("speech-to-text"),
   mcps: ({ profile, sub, onSub }) => <McpsTab profile={profile} sub={sub} onSub={onSub} />,
-  agents: ({ profile }) => <BotAgentsTab key={`${profile.id}:agents`} profile={profile} />,
+  agents: ({ profile, sub, close }) => (
+    <BotAgentsTab key={`${profile.id}:agents`} profile={profile} sub={sub} close={close} />
+  ),
   skills: ({ profile, sub, onSub }) => (
     <SkillsTab key={`${profile.id}:skills`} profile={profile} sub={sub} onSub={onSub} />
   ),
