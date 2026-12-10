@@ -13,6 +13,7 @@ import {
   PlusIcon,
   PlugZapIcon,
   SlidersHorizontalIcon,
+  SparklesIcon,
   TerminalIcon,
   Volume2Icon,
   WrenchIcon,
@@ -24,6 +25,7 @@ import { Link, useNavigate } from "react-router"
 import { Banner, Retry } from "@/components/banner"
 import { labelOf } from "@/lib/bot-name"
 import { useBotLabels } from "@/lib/use-bot-labels"
+import { AGENTS_FEATURE, BotAgentsTab } from "@/components/bot-agents-tab"
 import { CodingTab } from "@/components/bot-coding-tab"
 import { LlmProvidersTab } from "@/components/bot-llm-providers-tab"
 import { McpsTab } from "@/components/mcps-tab"
@@ -93,12 +95,7 @@ import {
   type GeneralField,
   type GeneralSettings,
 } from "@/lib/general-settings"
-import {
-  CONFIG_ROUTES,
-  getConfigSettings,
-  setConfigSetting,
-  type ConfigTab,
-} from "@/lib/hermes"
+import { CONFIG_ROUTES, getConfigSettings, setConfigSetting, type ConfigTab } from "@/lib/hermes"
 import { cachedHost, keepHost } from "@/lib/host-cache"
 import { noteHeardSetting } from "@/lib/host-speech"
 import { useLarge } from "@/lib/media"
@@ -147,6 +144,7 @@ const PAGE_META: Record<BotTab, PageMeta> = {
   // The host's speech tab: the page is the same one, so a host whose schema carries `stt` draws it.
   "speech-to-text": { icon: AudioLinesIcon, feature: STT_PAGE },
   mcps: { icon: PlugZapIcon, feature: MCP_FEATURES.list },
+  agents: { icon: SparklesIcon, feature: AGENTS_FEATURE },
   skills: { icon: WrenchIcon, feature: SKILL_FEATURES.list },
   // The bot's browser: a plugin from before Kimi WebBridge draws no row (webbridge.py).
   "web-browser": { icon: MonitorIcon, feature: WEBBRIDGE_FEATURE },
@@ -408,13 +406,7 @@ function BrowserRow({
  * server*, in this page's words, and the confirmation it opens in the words its kind settled. An
  * unlinked bot is left alone where this device holds no other bot to fall back on.
  */
-export function DeleteBot({
-  profile,
-  onDeleted,
-}: {
-  profile: Profile
-  onDeleted?: () => void
-}) {
+export function DeleteBot({ profile, onDeleted }: { profile: Profile; onDeleted?: () => void }) {
   const [confirming, setConfirming] = useState(false)
   const linked = Boolean(profile.hostId)
   // The rule is the device's own: an unlinked bot cannot be the last one, since removing it would
@@ -465,10 +457,7 @@ type PageBody = {
 export function BotOwnPage({ profile }: { profile: Profile }) {
   const navigate = useNavigate()
   return (
-    <BotCard
-      profile={profile}
-      onOpen={(id) => void navigate(botSubPath(profile.id, "bot", id))}
-    />
+    <BotCard profile={profile} onOpen={(id) => void navigate(botSubPath(profile.id, "bot", id))} />
   )
 }
 
@@ -511,7 +500,13 @@ type HostPage = keyof typeof HOST_TABS
  */
 const hostTab = (page: HostPage) => {
   return ({ profile, sub, close }: PageBody) => (
-    <GeneralPage key={`${profile.id}:${page}`} profile={profile} page={page} sub={sub} close={close} />
+    <GeneralPage
+      key={`${profile.id}:${page}`}
+      profile={profile}
+      page={page}
+      sub={sub}
+      close={close}
+    />
   )
 }
 
@@ -525,7 +520,11 @@ const PAGE_BODIES: Record<BotTab, (page: PageBody) => ReactNode> = {
   general: (page) =>
     // General's one detail — the chain it falls back on — is a screen of its own; every other sub it
     // holds is one of the host's keys, which the one body draws.
-    page.sub?.kind === "detail" ? <FallbacksPage profile={page.profile} /> : hostTab("general")(page),
+    page.sub?.kind === "detail" ? (
+      <FallbacksPage profile={page.profile} />
+    ) : (
+      hostTab("general")(page)
+    ),
   terminal: hostTab("terminal"),
   delegation: hostTab("delegation"),
   "browser-settings": hostTab("browser-settings"),
@@ -534,9 +533,8 @@ const PAGE_BODIES: Record<BotTab, (page: PageBody) => ReactNode> = {
   "llm-providers": ({ profile, sub }) => <LlmProvidersTab profile={profile} sub={sub} />,
   coding: ({ profile }) => <CodingTab profile={profile} />,
   "speech-to-text": hostTab("speech-to-text"),
-  mcps: ({ profile, sub, onSub }) => (
-    <McpsTab profile={profile} sub={sub} onSub={onSub} />
-  ),
+  mcps: ({ profile, sub, onSub }) => <McpsTab profile={profile} sub={sub} onSub={onSub} />,
+  agents: ({ profile }) => <BotAgentsTab key={`${profile.id}:agents`} profile={profile} />,
   skills: ({ profile, sub, onSub }) => (
     <SkillsTab key={`${profile.id}:skills`} profile={profile} sub={sub} onSub={onSub} />
   ),
@@ -595,8 +593,7 @@ export function BotSettingsPage({
 
   // A sub of the bot's own page closes back onto that page's address, not onto a segment of its own.
   const close = useCallback(
-    () =>
-      navigate(botTabPath(profile.id, shown), { replace: true }),
+    () => navigate(botTabPath(profile.id, shown), { replace: true }),
     [navigate, profile.id, shown],
   )
 
@@ -1138,13 +1135,7 @@ function FieldForm({
  * its pick — no card holds a field (ADR 0055) — but the plugin is a fact the page reports, so its
  * row opens nothing (ADR 0143).
  */
-export function BotRows({
-  profile,
-  onOpen,
-}: {
-  profile: Profile
-  onOpen: (id: string) => void
-}) {
+export function BotRows({ profile, onOpen }: { profile: Profile; onOpen: (id: string) => void }) {
   const linked = Boolean(profile.hostId)
   // The version the bot's host runs, off the `info` read the page already makes for its gates.
   const plugin = usePluginVersion(profile)
@@ -1182,19 +1173,18 @@ export function BotRows({
           data-setting="server-key"
         />
       )}
-      <ValueRow title="Plugin version" value={reported} muted={!plugin?.version} data-setting="plugin" />
+      <ValueRow
+        title="Plugin version"
+        value={reported}
+        muted={!plugin?.version}
+        data-setting="plugin"
+      />
     </>
   )
 }
 
 /** The bot's own page, the rows of it drawn as a card of their own. */
-export function BotCard({
-  profile,
-  onOpen,
-}: {
-  profile: Profile
-  onOpen: (id: string) => void
-}) {
+export function BotCard({ profile, onOpen }: { profile: Profile; onOpen: (id: string) => void }) {
   return (
     <div data-bot-card>
       <Group>
