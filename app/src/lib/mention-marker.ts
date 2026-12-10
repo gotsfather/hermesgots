@@ -13,8 +13,11 @@
  * Import-free on purpose: the unit tier loads this file under `node --experimental-strip-types`.
  */
 
+/** Every kind a mention marker can name: a session, a same-host bot, a Hermes peer, an A2A agent, or an external agent. */
+export const MENTION_KINDS = ["session", "bot", "peer", "a2a", "external"] as const
+
 /** What was picked: a session, a same-host bot, a Hermes peer, an A2A agent, or an external agent. */
-export type MentionKind = "session" | "bot" | "peer" | "a2a" | "external"
+export type MentionKind = (typeof MENTION_KINDS)[number]
 
 /** One pick: the name the user saw, and the id the host knows it by. */
 export interface Mention {
@@ -30,17 +33,11 @@ export const MENTION_OPEN = "[MENTION — "
 export const MENTION_SEPARATOR = " | "
 export const MENTION_SESSION = "session"
 export const MENTION_BOT = "bot"
-export const MENTION_PEER = "peer"
-export const MENTION_A2A = "a2a"
-export const MENTION_EXTERNAL = "external"
 export const MENTION_CLOSE = "]"
 
-const isMentionKind = (word: string): word is MentionKind =>
-  word === MENTION_SESSION ||
-  word === MENTION_BOT ||
-  word === MENTION_PEER ||
-  word === MENTION_A2A ||
-  word === MENTION_EXTERNAL
+const MENTION_KIND_SET = new Set<string>(MENTION_KINDS)
+
+const isMentionKind = (word: string): word is MentionKind => MENTION_KIND_SET.has(word)
 
 /** One mention as the model reads it. */
 export function mentionLine(mention: Mention): string {

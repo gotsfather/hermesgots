@@ -261,15 +261,12 @@ test("a retry re-asks the session the request that failed named", async () => {
 
 test("typing @ also offers cross-host peers, A2A agents, and external agents from the bot's roster", async () => {
   const host = await seeded()
-  const { connectionKey } = await import("@/lib/connection")
-  await db.agents.put({
-    id: connectionKey(MENTIONER),
-    agents: [
-      { id: "mac-mini/reviewer", name: "Reviewer", kind: "peer", host: "mini.ts.net" },
-      { id: "researcher", name: "Researcher", kind: "a2a", host: "research.local" },
-      { id: "claude", name: "Claude", kind: "external", transport: "anthropic" },
-    ],
-  })
+  const { keepHost } = await import("@/lib/host-cache")
+  await keepHost(MENTIONER, "agents", [
+    { id: "mac-mini/reviewer", name: "Reviewer", kind: "peer", host: "mini.ts.net", transport: "" },
+    { id: "researcher", name: "Researcher", kind: "a2a", host: "research.local", transport: "" },
+    { id: "claude", name: "Claude", kind: "external", host: "", transport: "anthropic" },
+  ])
   await mount(chatScreen("c1"), async () => {
     await until(async () => Boolean(field()), "the composer")
     await type(field(), "@cla")

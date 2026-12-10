@@ -1,20 +1,21 @@
-"""Unit tests for the unified agent roster, external agents, and inbound MCP bridge.
+"""Unit tests for the unified remote-agent roster, external agents, and inbound MCP bridge.
 
 Run: python3 -m unittest plugin.tests.test_agents -v
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
-import sys
 import tempfile
 import unittest
 from pathlib import Path
-from types import ModuleType, SimpleNamespace
+from types import SimpleNamespace
 from typing import Any, Dict, List, Tuple
+from unittest.mock import patch
 
 from plugin import agents, external_agents, mcp_bridge
-from plugin.store import db_path
+from plugin.store import db_path, get_setting
 
 
 class ExternalAgentsTest(unittest.TestCase):
@@ -85,6 +86,21 @@ class ExternalAgentsTest(unittest.TestCase):
         self.assertEqual(seen[0][1]["X-Gots-Hop-Count"], "1")
         self.assertEqual(seen[0][2]["system"], "We added a peer bridge.")
 
+    def test_missing_credential_pool_returns_501_not_missing_key(self) -> None:
+        external_agents.upsert_agent(
+            self.db,
+            {
+                "id": "claude",
+                "name": "Claude",
+                "kind": "anthropic",
+                "api_key_env": "ANTHROPIC_API_KEY",
+            },
+        )
+        with patch("plugin.credentials.env_lookup", side_effect=ImportError("no pool")):
+            with self.assertRaises(external_agents.ExternalAgentError) as ctx:
+                external_agents.ask(self.home, "claude", "Hi")
+        self.assertEqual(ctx.exception.status, 501)
+
     def test_ask_dispatches_a2a_and_enforces_hop_limit(self) -> None:
         external_agents.upsert_agent(
             self.db,
@@ -111,7 +127,7 @@ class ExternalAgentsTest(unittest.TestCase):
                 self.home,
                 "antigravity",
                 "Loop",
-                hop_count=external_agents.MAX_HOPS,
+                hop_count=external_agents.MAX_HANDOFF_HOPS,
                 http_post=fake_post,
             )
         self.assertEqual(ctx.exception.status, 429)
@@ -121,33 +137,22 @@ class AgentRosterTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
-        (self.root / "config.yaml").write_text(
-            "a2a_agents:\n"
-            "  researcher:\n"
-            "    url: https://research.example.com:9900\n"
-            "    capabilities: [web_search, synthesis]\n",
-            encoding="utf-8",
-        )
-        (self.root / "peers.json").write_text(
-            json.dumps(
-                {
-                    "peers": {
-                        "mac-mini": {
-                            "url": "https://mini.ts.net:8642",
-                            "name": "Mac Mini",
-                            "profiles": ["reviewer"],
-                        }
-                    }
+        (self.root / "config.yaml").write_text("# loaded via config_keys.load\n", encoding="utf-8")
+        self.cfg = {
+            "bot_peers": {
+                "mac-mini": {
+                    "url": "https://mini.ts.net:8642",
+                    "name": "Mac Mini",
+                    "profiles": ["reviewer"],
                 }
-            ),
-            encoding="utf-8",
-        )
-        sibling = self.root / "profiles" / "coder"
-        sibling.mkdir(parents=True)
-        (sibling / "ui_meta.json").write_text(
-            json.dumps({"title": "Coder", "description": "Writes and reviews PRs"}),
-            encoding="utf-8",
-        )
+            },
+            "a2a_agents": {
+                "researcher": {
+                    "url": "https://research.example.com:9900",
+                    "capabilities": ["web_search", "synthesis"],
+                }
+            },
+        }
         external_agents.upsert_agent(
             db_path(self.root),
             {
@@ -161,27 +166,43 @@ class AgentRosterTest(unittest.TestCase):
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
-    def test_roster_merges_local_bots_peers_a2a_and_external_agents(self) -> None:
-        result = agents.roster(self.root, current_profile="default")
+    def test_roster_reads_bot_peers_a2a_agents_and_external_agents(self) -> None:
+        with patch("plugin.config_keys.load", return_value=self.cfg):
+            result = agents.roster(self.root)
         self.assertEqual(result["object"], "gots.agent_roster")
         by_key = {(row["kind"], row["id"]): row for row in result["agents"]}
 
-        self.assertIn(("bot", "coder"), by_key)
-        self.assertEqual(by_key[("bot", "coder")]["name"], "Coder")
         self.assertIn(("peer", "mac-mini"), by_key)
         self.assertEqual(by_key[("peer", "mac-mini")]["host"], "mini.ts.net")
         self.assertIn(("peer", "mac-mini/reviewer"), by_key)
         self.assertIn(("a2a", "researcher"), by_key)
-        self.assertEqual(by_key[("a2a", "researcher")]["description"], "web_search, synthesis")
+        self.assertEqual(by_key[("a2a", "researcher")]["host"], "research.example.com")
         self.assertIn(("external", "claude"), by_key)
         self.assertEqual(by_key[("external", "claude")]["transport"], "anthropic")
+        # Same-host bots belong to the device's botsOf, never duplicated here.
+        self.assertFalse(any(row["kind"] == "bot" for row in result["agents"]))
 
-    def test_register_wires_tools_and_handoff_section(self) -> None:
+    def test_with_a2a_matches_hermes_config_platform_signature(self) -> None:
+        base = lambda _cfg, _platform: {"web", "terminal"}
+        wrapped = agents._with_a2a(base)
+
+        with_peers = {"a2a_agents": {"researcher": {"url": "https://r.example.com"}}}
+        self.assertEqual(wrapped(with_peers, "api_server"), {"web", "terminal", "a2a"})
+        self.assertEqual(wrapped(with_peers, "cli"), {"web", "terminal"})
+        self.assertEqual(wrapped({}, "api_server"), {"web", "terminal"})
+
+        # Respects disabled_toolsets as both list and comma-separated string.
+        disabled_list = {**with_peers, "agent": {"disabled_toolsets": ["a2a"]}}
+        disabled_str = {**with_peers, "agent": {"disabled_toolsets": "web, a2a"}}
+        self.assertEqual(wrapped(disabled_list, "api_server"), {"web", "terminal"})
+        self.assertEqual(wrapped(disabled_str, "api_server"), {"web", "terminal"})
+
+    def test_register_wires_tools_and_bounded_handoff_section(self) -> None:
         tools_registered: Dict[str, Any] = {}
         sections_registered: Dict[str, Any] = {}
 
         ctx = SimpleNamespace(
-            register_tool=lambda **kw: tools_registered.__setitem__(kw["name"], kw),
+            register_tool=lambda **kw: tools_registered.__setitem__(kw["name"], kw) or True,
             register_system_prompt_section=lambda name, fn, **_kw: sections_registered.__setitem__(name, fn),
         )
         self.assertTrue(agents.register(ctx))
@@ -190,9 +211,11 @@ class AgentRosterTest(unittest.TestCase):
         self.assertIn("agent_ask", tools_registered)
         self.assertEqual(tools_registered["agent_list"]["toolset"], "gots")
         self.assertIn(agents.SECTION, sections_registered)
-        self.assertIn("message_agent", sections_registered[agents.SECTION]())
-        self.assertIn("a2a_call", sections_registered[agents.SECTION]())
-        self.assertIn("agent_ask", sections_registered[agents.SECTION]())
+        prompt = sections_registered[agents.SECTION]()
+        # Host drops system-prompt sections over 4,000 chars whole.
+        self.assertLessEqual(len(prompt), 4_000)
+        self.assertIn("a2a_call", prompt)
+        self.assertIn("agent_ask", prompt)
 
 
 class McpBridgeTest(unittest.TestCase):
@@ -204,15 +227,14 @@ class McpBridgeTest(unittest.TestCase):
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
-    def test_mint_authenticate_and_revoke(self) -> None:
+    def test_mint_authenticate_and_revoke_deletes_token_row(self) -> None:
         minted = mcp_bridge.mint_peer(self.db, "claude-desktop", name="Claude Desktop")
         token = minted["token"]
         self.assertTrue(token.startswith("claude-desktop:"))
 
-        # list_peers never exposes the token
         listed = mcp_bridge.list_peers(self.db)
         self.assertEqual(len(listed), 1)
-        self.assertNotIn("token", listed[0])
+        self.assertEqual(set(listed[0].keys()), {"id", "name", "created_at"})
 
         authed = mcp_bridge.authenticate(self.db, f"Bearer {token}")
         self.assertEqual(authed, {"id": "claude-desktop", "name": "Claude Desktop"})
@@ -221,62 +243,87 @@ class McpBridgeTest(unittest.TestCase):
 
         self.assertTrue(mcp_bridge.revoke_peer(self.db, "claude-desktop"))
         self.assertIsNone(mcp_bridge.authenticate(self.db, f"Bearer {token}"))
+        self.assertIsNone(get_setting(self.db, f"{mcp_bridge.TOKEN_PREFIX}:claude-desktop"))
 
-    def test_rpc_lifecycle_and_hop_guard(self) -> None:
+    def test_async_rpc_lifecycle_and_session_hop_tracking(self) -> None:
         peer = {"id": "chatgpt", "name": "ChatGPT"}
-
-        status, init = mcp_bridge.handle_rpc(
-            self.home, peer, {"jsonrpc": "2.0", "id": 1, "method": "initialize"}, version="0.146.0"
-        )
-        self.assertEqual(status, 200)
-        self.assertEqual(init["result"]["serverInfo"]["version"], "0.146.0")
-
-        status, notif = mcp_bridge.handle_rpc(
-            self.home, peer, {"jsonrpc": "2.0", "method": "notifications/initialized"}
-        )
-        self.assertEqual(status, 202)
-        self.assertIsNone(notif)
-
-        status, tools = mcp_bridge.handle_rpc(self.home, peer, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
-        tool_names = [t["name"] for t in tools["result"]["tools"]]
-        self.assertEqual(tool_names, ["bot_ask", "bot_status", "bot_roster"])
-
         captured: List[Tuple[str, str, int]] = []
 
-        def fake_submit(sid: str, framed: str, wait_s: int) -> Dict[str, Any]:
+        async def fake_submit(sid: str, framed: str, wait_s: int) -> Dict[str, Any]:
             captured.append((sid, framed, wait_s))
             return {"status": "completed", "session_id": sid, "run_id": "r1", "reply": "Hi ChatGPT!"}
 
-        status, call = mcp_bridge.handle_rpc(
-            self.home,
-            peer,
-            {
-                "jsonrpc": "2.0",
-                "id": 3,
-                "method": "tools/call",
-                "params": {"name": "bot_ask", "arguments": {"message": "Check status", "thread_id": "t9"}},
-            },
-            submit_turn=fake_submit,
-        )
-        self.assertEqual(status, 200)
-        self.assertFalse(call["result"]["isError"])
-        self.assertEqual(captured[0][0], "gots-mcp-chatgpt-t9")
-        self.assertIn("EXTERNAL AGENT MESSAGE", captured[0][1])
+        def fake_read(run_id: str, sid: str | None) -> Dict[str, Any]:
+            return {"status": "completed", "run_id": run_id, "session_id": sid or ""}
 
-        # Hop guard refuses loops
-        status, blocked = mcp_bridge.handle_rpc(
-            self.home,
-            peer,
-            {
-                "jsonrpc": "2.0",
-                "id": 4,
-                "method": "tools/call",
-                "params": {"name": "bot_ask", "arguments": {"message": "Loop"}},
-            },
-            hop_count=external_agents.MAX_HOPS,
-            submit_turn=fake_submit,
-        )
-        self.assertTrue(blocked["result"]["isError"])
+        async def run_all() -> None:
+            status, init = await mcp_bridge.handle_rpc(
+                self.home,
+                peer,
+                {"jsonrpc": "2.0", "id": 1, "method": "initialize"},
+                submit_turn=fake_submit,
+                read_turn=fake_read,
+                version="0.146.0",
+            )
+            self.assertEqual(status, 200)
+            self.assertEqual(init["result"]["serverInfo"]["version"], "0.146.0")
+
+            status, notif = await mcp_bridge.handle_rpc(
+                self.home,
+                peer,
+                {"jsonrpc": "2.0", "method": "notifications/initialized"},
+                submit_turn=fake_submit,
+                read_turn=fake_read,
+            )
+            self.assertEqual(status, 202)
+            self.assertIsNone(notif)
+
+            status, tools = await mcp_bridge.handle_rpc(
+                self.home,
+                peer,
+                {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+                submit_turn=fake_submit,
+                read_turn=fake_read,
+            )
+            self.assertEqual([t["name"] for t in tools["result"]["tools"]], ["bot_ask", "bot_status", "bot_roster"])
+
+            status, call = await mcp_bridge.handle_rpc(
+                self.home,
+                peer,
+                {
+                    "jsonrpc": "2.0",
+                    "id": 3,
+                    "method": "tools/call",
+                    "params": {"name": "bot_ask", "arguments": {"message": "Check status", "thread_id": "t9"}},
+                },
+                hop_count=1,
+                submit_turn=fake_submit,
+                read_turn=fake_read,
+            )
+            self.assertEqual(status, 200)
+            self.assertFalse(call["result"]["isError"])
+            self.assertEqual(captured[0][0], "gots-mcp-chatgpt-t9")
+            self.assertIn("EXTERNAL AGENT MESSAGE", captured[0][1])
+            # Session hop depth is recorded so downstream agent_ask carries hop_count=2.
+            self.assertEqual(external_agents.session_hop_count("gots-mcp-chatgpt-t9"), 2)
+
+            # Inbound hop ceiling branch refuses when caller already reached MAX_HANDOFF_HOPS.
+            status, blocked = await mcp_bridge.handle_rpc(
+                self.home,
+                peer,
+                {
+                    "jsonrpc": "2.0",
+                    "id": 4,
+                    "method": "tools/call",
+                    "params": {"name": "bot_ask", "arguments": {"message": "Loop"}},
+                },
+                hop_count=external_agents.MAX_HANDOFF_HOPS,
+                submit_turn=fake_submit,
+                read_turn=fake_read,
+            )
+            self.assertTrue(blocked["result"]["isError"])
+
+        asyncio.run(run_all())
 
 
 if __name__ == "__main__":

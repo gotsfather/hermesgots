@@ -5,26 +5,29 @@ directly to ``POST /api/plugins/gots/mcp-bridge`` (or ``/api/plugins/gots/p/<pro
 using a scoped, revocable peer token — never the bot's master ``API_SERVER_KEY``.
 
 Each peer gets its own token minted through ``token_mint`` (stored only as a SHA-256 hash in
-``gots.db``) and presented as ``Authorization: Bearer <peer_id>:<token>``. Inbound messages are
-framed with explicit peer provenance and checked against ``MAX_HOPS`` to stop agent-to-agent loops.
+``gots.db``) and presented as ``Authorization: Bearer <peer_id>:<token>``. Re-posting an existing
+peer id rotates its token. Inbound messages are framed with explicit peer provenance and record
+their hop depth on the target session so downstream ``agent_ask`` calls enforce ``MAX_HANDOFF_HOPS``.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
 from . import agents, external_agents, token_mint
-from .store import db_path, get_setting, now_ms, put_setting
+from .external_agents import ExternalAgentError as BridgeError
+from .external_agents import SLUG_RE, _dict_map
+from .store import get_setting, now_ms, put_setting, update_setting
 
 FEATURE = "mcp_bridge"
 PEERS_SETTING = "mcp_bridge_peers"
 TOKEN_PREFIX = "mcp_bridge_token"
 PROTOCOL_VERSION = "2025-03-26"
 
-PEER_ID = re.compile(r"\A[a-z0-9][a-z0-9._-]{0,63}\Z")
 THREAD_ID = re.compile(r"\A[A-Za-z0-9._:-]{1,64}\Z")
 MAX_PEERS = 50
 MAX_WAIT_S = 60
@@ -32,31 +35,12 @@ DEFAULT_WAIT_S = 20
 MAX_MESSAGE_CHARS = 32_000
 
 
-class BridgeError(Exception):
-    """A refused peer management request, with an HTTP status for routes."""
-
-    def __init__(self, message: str, status: int = 400) -> None:
-        super().__init__(message)
-        self.status = status
-
-
 def valid_peer_id(peer_id: Any) -> bool:
-    return isinstance(peer_id, str) and PEER_ID.match(peer_id) is not None
+    return isinstance(peer_id, str) and SLUG_RE.match(peer_id) is not None
 
 
 def _token_key(peer_id: str) -> str:
     return f"{TOKEN_PREFIX}:{peer_id}"
-
-
-def _load_peers(path: Path) -> Dict[str, Dict[str, Any]]:
-    raw = get_setting(path, PEERS_SETTING)
-    if not isinstance(raw, dict):
-        return {}
-    return {k: dict(v) for k, v in raw.items() if isinstance(k, str) and isinstance(v, dict)}
-
-
-def _save_peers(path: Path, peers: Dict[str, Dict[str, Any]]) -> None:
-    put_setting(path, PEERS_SETTING, peers)
 
 
 def list_peers(path: Path) -> List[Dict[str, Any]]:
@@ -67,29 +51,32 @@ def list_peers(path: Path) -> List[Dict[str, Any]]:
             "name": str(meta.get("name") or pid),
             "created_at": int(meta.get("created_at") or 0),
         }
-        for pid, meta in _load_peers(path).items()
+        for pid, meta in _dict_map(get_setting(path, PEERS_SETTING)).items()
     ]
     rows.sort(key=lambda r: (r["name"].lower(), r["id"]))
     return rows
 
 
 def mint_peer(path: Path, peer_id: Any, *, name: Optional[str] = None) -> Dict[str, Any]:
-    """Create or rotate a scoped peer token. Returns the bearer credential once."""
+    """Create or rotate a scoped peer token atomically. Returns the bearer credential once."""
     pid = str(peer_id or "").strip().lower()
     if not valid_peer_id(pid):
         raise BridgeError(
             "Peer id must be 1–64 lowercase letters, digits, '.', '_' or '-', starting with a letter or digit.",
             400,
         )
-    peers = _load_peers(path)
-    if pid not in peers and len(peers) >= MAX_PEERS:
-        raise BridgeError(f"At most {MAX_PEERS} inbound MCP peers can be registered per profile.", 400)
-
     display = str(name or pid).strip()[:80] or pid
-    secret = token_mint.mint(path, _token_key(pid))
     created_at = now_ms()
-    peers[pid] = {"name": display, "created_at": created_at}
-    _save_peers(path, peers)
+
+    def _mutate(raw: Any) -> Tuple[Dict[str, Dict[str, Any]], None]:
+        peers = _dict_map(raw)
+        if pid not in peers and len(peers) >= MAX_PEERS:
+            raise BridgeError(f"At most {MAX_PEERS} inbound MCP peers can be registered per profile.", 400)
+        peers[pid] = {"name": display, "created_at": created_at}
+        return peers, None
+
+    update_setting(path, PEERS_SETTING, _mutate)
+    secret = token_mint.mint(path, _token_key(pid))
     return {
         "id": pid,
         "name": display,
@@ -99,15 +86,20 @@ def mint_peer(path: Path, peer_id: Any, *, name: Optional[str] = None) -> Dict[s
 
 
 def revoke_peer(path: Path, peer_id: str) -> bool:
-    """Revoke a peer and invalidate its stored token hash."""
+    """Atomically revoke a peer and delete its stored token hash."""
     pid = peer_id.strip().lower()
-    peers = _load_peers(path)
-    if pid not in peers:
-        return False
-    del peers[pid]
-    _save_peers(path, peers)
-    put_setting(path, _token_key(pid), {})
-    return True
+
+    def _mutate(raw: Any) -> Tuple[Optional[Dict[str, Dict[str, Any]]], bool]:
+        peers = _dict_map(raw)
+        if pid not in peers:
+            return peers or None, False
+        del peers[pid]
+        return peers or None, True
+
+    removed = bool(update_setting(path, PEERS_SETTING, _mutate))
+    if removed:
+        put_setting(path, _token_key(pid), None)
+    return removed
 
 
 def authenticate(path: Path, auth_header: Optional[str]) -> Optional[Dict[str, Any]]:
@@ -120,8 +112,7 @@ def authenticate(path: Path, auth_header: Optional[str]) -> Optional[Dict[str, A
     peer_id, _, secret = credential.strip().partition(":")
     if not valid_peer_id(peer_id):
         return None
-    peers = _load_peers(path)
-    meta = peers.get(peer_id)
+    meta = _dict_map(get_setting(path, PEERS_SETTING)).get(peer_id)
     if meta is None:
         return None
     if not token_mint.verify(path, _token_key(peer_id), secret, lifetime=None):
@@ -140,6 +131,10 @@ def _jsonrpc_error(req_id: Any, code: int, message: str) -> Dict[str, Any]:
 def _tool_result(payload: Any, *, is_error: bool = False) -> Dict[str, Any]:
     text = payload if isinstance(payload, str) else json.dumps(payload, ensure_ascii=False)
     return {"content": [{"type": "text", "text": text}], "isError": is_error}
+
+
+def _tool_error(req_id: Any, message: str) -> Tuple[int, Dict[str, Any]]:
+    return 200, _jsonrpc_result(req_id, _tool_result({"error": message}, is_error=True))
 
 
 TOOLS: List[Dict[str, Any]] = [
@@ -179,7 +174,7 @@ TOOLS: List[Dict[str, Any]] = [
     },
     {
         "name": "bot_roster",
-        "description": "List the teammates, Hermes peers, A2A agents and external agents this bot can reach.",
+        "description": "List the Hermes peers, A2A agents and external agents this bot can reach.",
         "inputSchema": {"type": "object", "properties": {}},
     },
 ]
@@ -199,21 +194,21 @@ def session_id_for(peer_id: str, thread_id: Optional[str]) -> str:
     return f"gots-mcp-{peer_id}-{suffix}"
 
 
-SubmitTurn = Callable[[str, str, int], Dict[str, Any]]
+SubmitTurn = Callable[[str, str, int], Awaitable[Dict[str, Any]]]
 ReadTurn = Callable[[str, Optional[str]], Dict[str, Any]]
 
 
-def handle_rpc(
+async def handle_rpc(
     home: Path,
     peer: Dict[str, Any],
     body: Any,
     *,
+    submit_turn: SubmitTurn,
+    read_turn: ReadTurn,
     version: str = "0.0.0",
     hop_count: int = 0,
-    submit_turn: Optional[SubmitTurn] = None,
-    read_turn: Optional[ReadTurn] = None,
 ) -> Tuple[int, Optional[Dict[str, Any]]]:
-    """Handle one Streamable HTTP MCP JSON-RPC 2.0 request. Returns ``(http_status, json_body | None)``."""
+    """Handle one Streamable HTTP MCP JSON-RPC 2.0 request on the event loop."""
     if not isinstance(body, dict) or body.get("jsonrpc") != "2.0":
         return 400, _jsonrpc_error(None, -32600, "Invalid JSON-RPC 2.0 request.")
 
@@ -223,10 +218,8 @@ def handle_rpc(
 
     if not isinstance(method, str):
         return 400, _jsonrpc_error(req_id, -32600, "Missing method.")
-
     if method == "notifications/initialized":
         return 202, None
-
     if method == "initialize":
         return 200, _jsonrpc_result(
             req_id,
@@ -236,71 +229,58 @@ def handle_rpc(
                 "serverInfo": {"name": "gots", "version": version},
             },
         )
-
     if method == "ping":
         return 200, _jsonrpc_result(req_id, {})
-
     if method == "tools/list":
         return 200, _jsonrpc_result(req_id, {"tools": TOOLS})
+    if method != "tools/call":
+        return 200, _jsonrpc_error(req_id, -32601, f"Method not found: {method!r}")
 
-    if method == "tools/call":
-        name = params.get("name")
-        args = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
+    name = params.get("name")
+    args = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
 
-        if name == "bot_roster":
-            return 200, _jsonrpc_result(req_id, _tool_result(agents.roster(home)))
+    async def _call_roster() -> Tuple[int, Dict[str, Any]]:
+        data = await asyncio.to_thread(agents.roster, home)
+        return 200, _jsonrpc_result(req_id, _tool_result(data))
 
-        if name == "bot_ask":
-            if hop_count >= external_agents.MAX_HOPS:
-                return 200, _jsonrpc_result(
-                    req_id,
-                    _tool_result(
-                        {"error": f"Hop limit ({external_agents.MAX_HOPS}) reached."},
-                        is_error=True,
-                    ),
-                )
-            message = str(args.get("message") or "").strip()
-            if not message:
-                return 200, _jsonrpc_result(req_id, _tool_result({"error": "message is required."}, is_error=True))
-            if len(message) > MAX_MESSAGE_CHARS:
-                return 200, _jsonrpc_result(
-                    req_id,
-                    _tool_result({"error": f"message exceeds {MAX_MESSAGE_CHARS} characters."}, is_error=True),
-                )
-            try:
-                wait_s = int(args.get("wait_seconds", DEFAULT_WAIT_S))
-            except (TypeError, ValueError):
-                wait_s = DEFAULT_WAIT_S
-            wait_s = max(0, min(MAX_WAIT_S, wait_s))
-            sid = session_id_for(peer["id"], args.get("thread_id"))
-            framed = frame_peer_message(peer, message)
-            if submit_turn is None:
-                return 200, _jsonrpc_result(
-                    req_id,
-                    _tool_result({"error": "Turn submission is unavailable on this host."}, is_error=True),
-                )
-            try:
-                outcome = submit_turn(sid, framed, wait_s)
-            except Exception as err:
-                return 200, _jsonrpc_result(req_id, _tool_result({"error": str(err)}, is_error=True))
-            return 200, _jsonrpc_result(req_id, _tool_result(outcome))
+    async def _call_ask() -> Tuple[int, Dict[str, Any]]:
+        if hop_count >= external_agents.MAX_HANDOFF_HOPS:
+            return _tool_error(req_id, f"Hop limit ({external_agents.MAX_HANDOFF_HOPS}) reached.")
+        message = str(args.get("message") or "").strip()
+        if not message:
+            return _tool_error(req_id, "message is required.")
+        if len(message) > MAX_MESSAGE_CHARS:
+            return _tool_error(req_id, f"message exceeds {MAX_MESSAGE_CHARS} characters.")
+        try:
+            wait_s = int(args.get("wait_seconds", DEFAULT_WAIT_S))
+        except (TypeError, ValueError):
+            wait_s = DEFAULT_WAIT_S
+        wait_s = max(0, min(MAX_WAIT_S, wait_s))
+        sid = session_id_for(peer["id"], args.get("thread_id"))
+        external_agents.record_session_hop(sid, hop_count + 1)
+        try:
+            outcome = await submit_turn(sid, frame_peer_message(peer, message), wait_s)
+        except Exception as err:
+            return _tool_error(req_id, str(err))
+        return 200, _jsonrpc_result(req_id, _tool_result(outcome))
 
-        if name == "bot_status":
-            run_id = str(args.get("run_id") or "").strip()
-            session_id = str(args.get("session_id") or "").strip() or None
-            if not run_id:
-                return 200, _jsonrpc_result(req_id, _tool_result({"error": "run_id is required."}, is_error=True))
-            if read_turn is None:
-                return 200, _jsonrpc_result(
-                    req_id,
-                    _tool_result({"error": "Status lookup is unavailable on this host."}, is_error=True),
-                )
-            try:
-                outcome = read_turn(run_id, session_id)
-            except Exception as err:
-                return 200, _jsonrpc_result(req_id, _tool_result({"error": str(err)}, is_error=True))
-            return 200, _jsonrpc_result(req_id, _tool_result(outcome))
+    async def _call_status() -> Tuple[int, Dict[str, Any]]:
+        run_id = str(args.get("run_id") or "").strip()
+        session_id = str(args.get("session_id") or "").strip() or None
+        if not run_id:
+            return _tool_error(req_id, "run_id is required.")
+        try:
+            outcome = read_turn(run_id, session_id)
+        except Exception as err:
+            return _tool_error(req_id, str(err))
+        return 200, _jsonrpc_result(req_id, _tool_result(outcome))
 
+    handlers = {
+        "bot_roster": _call_roster,
+        "bot_ask": _call_ask,
+        "bot_status": _call_status,
+    }
+    handler = handlers.get(str(name))
+    if handler is None:
         return 200, _jsonrpc_error(req_id, -32602, f"Unknown tool: {name!r}")
-
-    return 200, _jsonrpc_error(req_id, -32601, f"Method not found: {method!r}")
+    return await handler()

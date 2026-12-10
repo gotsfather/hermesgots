@@ -1,16 +1,17 @@
-"""Unified agent roster, Hermes native A2A/peer wiring, and ``@agent`` handoff instructions.
+"""Unified remote-agent roster, Hermes native A2A wiring, and ``@agent`` handoff instructions.
 
-Hermes already ships native Hermes-to-Hermes communication:
-- Same-host profiles via Bot Mode's ``message_agent`` tool.
-- Cross-host Hermes gateways via ``hermes peer`` (stored in the profile's ``peers.json`` or
-  ``config.yaml``).
-- Open Agent2Agent v1.0 peers via Hermes's ``a2a`` toolset and ``a2a_agents`` in ``config.yaml``.
+Same-host bots live on the device (``app/src/lib/mentions.ts``'s ``botsOf``), which already knows
+their display names, ``disabled`` state and ``hermesProfile``. This module answers only what the
+device cannot know on its own:
 
-This module reads those native sources alongside Gots's own ``external_agents`` into one roster
-(``GET /api/plugins/gots/agents``) for the app's ``@`` mention menu, ensures the ``a2a`` toolset is
-available on API server turns when ``a2a_agents`` are configured (unless the user disabled it),
-registers the ``agent_list`` and ``agent_ask`` tools in the ``gots`` toolset, and registers a
-system-prompt section explaining how to execute a user's ``@agent`` handoff.
+- Cross-host Hermes peers from ``config.yaml``'s ``bot_peers`` (written by ``hermes peer add``).
+- Open Agent2Agent v1.0 peers from ``config.yaml``'s ``a2a_agents``.
+- External agents registered on the Gots plugin (``external_agents.py``).
+
+It also wires Hermes's built-in ``a2a`` toolset onto ``api_server`` turns when ``a2a_agents`` are
+configured (matching ``clarify._with_clarify``'s signature and ``disabled_toolsets`` check),
+wires ``agent_list`` and ``agent_ask`` into API-server agents via ``tools_common.wire_tool``, and
+registers the ``gots_agent_handoffs`` system-prompt section.
 """
 
 from __future__ import annotations
@@ -20,9 +21,9 @@ import json
 import logging
 import urllib.parse
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from . import external_agents, prompt_section
+from . import config_keys, external_agents, link, prompt_section, tools_common
 from .store import current_path, db_path, home_of
 
 logger = logging.getLogger(__name__)
@@ -36,155 +37,76 @@ HANDOFF_PROMPT = """## Agent handoffs
 When a user's message includes a `[MENTION — <Name> | <kind>: <id>]` marker for another agent (`bot`, `peer`, `a2a`, or `external`), treat it as a bot-mediated handoff request:
 
 - Summarize the relevant context from this conversation instead of forwarding raw history verbatim.
-- Call the matching tool for that agent kind:
-  - `bot` or `peer`: use `message_agent` targeting `<id>`.
-  - `a2a`: use `a2a_call` targeting `<id>`.
-  - `external`: use `agent_ask` with `agent: "<id>"`.
-- If you are unsure which agents are available, call `agent_list` first.
+- Call `agent_list` first if you need to check which remote agents are available.
+- Dispatch using the matching tool:
+  - `a2a`: call `a2a_call` targeting `<id>`.
+  - `external`: call `agent_ask` with `agent: "<id>"`.
+  - `bot` or `peer`: use `message_agent` targeting `<id>` if that tool is available in this session; otherwise tell the user plainly that direct bot-to-bot messaging is only available from a canonical Bot Chat (or configure an A2A / external route).
 - Report the agent's reply back clearly attributed to that agent, or explain plainly if the agent could not be reached."""
-
-
-def _parse_simple_yaml(text: str) -> Dict[str, Any]:
-    """Minimal fallback parser for flat/nested ``config.yaml`` sections when PyYAML isn't installed."""
-    root: Dict[str, Any] = {}
-    stack: List[Tuple[int, Dict[str, Any]]] = [(-1, root)]
-    for raw in text.splitlines():
-        line = raw.split("#", 1)[0].rstrip()
-        if not line.strip() or ":" not in line:
-            continue
-        indent = len(line) - len(line.lstrip(" "))
-        key, _, rest = line.strip().partition(":")
-        key = key.strip().strip("\"'")
-        val_str = rest.strip()
-        while len(stack) > 1 and indent <= stack[-1][0]:
-            stack.pop()
-        parent = stack[-1][1]
-        if not val_str:
-            child: Dict[str, Any] = {}
-            parent[key] = child
-            stack.append((indent, child))
-        elif val_str.startswith("[") and val_str.endswith("]"):
-            inner = val_str[1:-1].strip()
-            parent[key] = [p.strip().strip("\"'") for p in inner.split(",") if p.strip()] if inner else []
-        else:
-            parent[key] = val_str.strip("\"'")
-    return root
-
-
-def _load_yaml(path: Path) -> Dict[str, Any]:
-    if not path.is_file():
-        return {}
-    text = path.read_text(encoding="utf-8")
-    try:
-        import yaml  # type: ignore[import-untyped]
-    except Exception:
-        return _parse_simple_yaml(text)
-    try:
-        data = yaml.safe_load(text)
-    except Exception:
-        return {}
-    return data if isinstance(data, dict) else {}
-
-
-def _load_json(path: Path) -> Any:
-    if not path.is_file():
-        return None
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except Exception:
-        return None
 
 
 def _host_label(url: str) -> str:
     if not url:
         return ""
-    parsed = urllib.parse.urlparse(url)
-    return parsed.hostname or ""
+    return urllib.parse.urlparse(url).hostname or ""
 
 
-def _local_profiles(home: Path, current_profile: Optional[str]) -> List[Dict[str, Any]]:
-    """Read sibling Hermes profiles on this host without importing Hermes internals."""
-    # A named profile lives at <hermes_root>/profiles/<name>; the default profile lives at <hermes_root>.
-    if home.parent.name == "profiles":
-        root = home.parent.parent
-        own_name = current_profile or home.name
-    else:
-        root = home
-        own_name = current_profile or "default"
+def _read_config(home: Path) -> Dict[str, Any]:
+    """Read this profile's ``config.yaml`` once through Hermes's loader, logging a warning on failure."""
+    cfg_path = home / "config.yaml"
+    if not cfg_path.is_file():
+        return {}
+    try:
+        return config_keys.load(cfg_path, strict=True)
+    except ImportError:
+        # Outside a full Hermes process (e.g. unit tests), fall back to PyYAML if installed.
+        try:
+            import yaml  # type: ignore[import-untyped]
 
-    profiles_dir = root / "profiles"
-    candidates: List[Tuple[str, Path]] = []
-    if own_name != "default" and (root / "config.yaml").is_file():
-        candidates.append(("default", root))
-    if profiles_dir.is_dir():
-        for child in sorted(profiles_dir.iterdir()):
-            if child.is_dir() and child.name != own_name and not child.name.startswith("."):
-                candidates.append((child.name, child))
-
-    rows: List[Dict[str, Any]] = []
-    for prof_id, prof_home in candidates:
-        meta = _load_json(prof_home / "ui_meta.json")
-        if not isinstance(meta, dict):
-            meta = {}
-        cfg = _load_yaml(prof_home / "config.yaml")
-        name = str(meta.get("title") or meta.get("name") or cfg.get("bot_name") or prof_id).strip()
-        desc = str(meta.get("description") or cfg.get("bot_description") or "").strip()[:160]
-        row: Dict[str, Any] = {"id": prof_id, "name": name or prof_id, "kind": "bot"}
-        if desc:
-            row["description"] = desc
-        rows.append(row)
-    return rows
+            data = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else {}
+        except Exception:
+            logger.warning("gots: couldn't read %s", cfg_path, exc_info=True)
+            return {}
+    except Exception:
+        logger.warning("gots: couldn't read %s", cfg_path, exc_info=True)
+        return {}
 
 
-def _hermes_peers(home: Path) -> List[Dict[str, Any]]:
-    """Read cross-host peers registered via ``hermes peer add``."""
-    raw = _load_json(home / "peers.json")
-    entries: Dict[str, Any] = {}
-    if isinstance(raw, dict):
-        peers_node = raw.get("peers")
-        if isinstance(peers_node, dict):
-            entries.update(peers_node)
-        else:
-            entries.update({k: v for k, v in raw.items() if isinstance(v, dict)})
-    cfg = _load_yaml(home / "config.yaml")
-    if isinstance(cfg.get("peers"), dict):
-        for k, v in cfg["peers"].items():
-            if isinstance(k, str) and isinstance(v, dict) and k not in entries:
-                entries[k] = v
-
+def _hermes_peers(cfg: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Read cross-host peers from ``config.yaml``'s ``bot_peers`` (``hermes peer add``)."""
+    entries = cfg.get("bot_peers")
+    if not isinstance(entries, dict):
+        return []
     rows: List[Dict[str, Any]] = []
     for peer_id, meta in sorted(entries.items()):
-        if not isinstance(meta, dict):
+        if not isinstance(peer_id, str) or not isinstance(meta, dict):
             continue
         url = str(meta.get("url") or "").strip()
         name = str(meta.get("name") or peer_id).strip()
-        desc = str(meta.get("description") or "").strip()[:160]
         host = _host_label(url)
         row: Dict[str, Any] = {"id": peer_id, "name": name or peer_id, "kind": "peer"}
         if host:
             row["host"] = host
-        if desc:
-            row["description"] = desc
         rows.append(row)
-        # Support named profiles advertised under a peer (peer/profile)
         sub_profiles = meta.get("profiles")
         if isinstance(sub_profiles, list):
             for sub in sub_profiles:
                 if isinstance(sub, str) and sub.strip():
-                    sub_id = f"{peer_id}/{sub.strip()}"
-                    sub_row: Dict[str, Any] = {
-                        "id": sub_id,
-                        "name": sub.strip(),
-                        "kind": "peer",
-                        "host": host or peer_id,
-                    }
-                    rows.append(sub_row)
+                    # Fall back to peer_id when the peer URL has no parseable hostname.
+                    rows.append(
+                        {
+                            "id": f"{peer_id}/{sub.strip()}",
+                            "name": sub.strip(),
+                            "kind": "peer",
+                            "host": host or peer_id,
+                        }
+                    )
     return rows
 
 
-def _a2a_agents(home: Path) -> List[Dict[str, Any]]:
+def _a2a_agents(cfg: Dict[str, Any]) -> List[Dict[str, Any]]:
     """Read A2A v1.0 agents configured in ``config.yaml`` under ``a2a_agents``."""
-    cfg = _load_yaml(home / "config.yaml")
     raw = cfg.get("a2a_agents")
     if not isinstance(raw, dict):
         return []
@@ -194,16 +116,10 @@ def _a2a_agents(home: Path) -> List[Dict[str, Any]]:
             continue
         url = str(meta.get("url") or "").strip()
         name = str(meta.get("name") or agent_id).strip()
-        caps = meta.get("capabilities")
-        desc = str(meta.get("description") or "").strip()
-        if not desc and isinstance(caps, list) and caps:
-            desc = ", ".join(str(c) for c in caps[:4])
         host = _host_label(url)
         row: Dict[str, Any] = {"id": agent_id, "name": name or agent_id, "kind": "a2a"}
         if host:
             row["host"] = host
-        if desc:
-            row["description"] = desc[:160]
         rows.append(row)
     return rows
 
@@ -222,22 +138,16 @@ def _external_rows(home: Path) -> List[Dict[str, Any]]:
         host = _host_label(rec.get("url") or "")
         if host:
             row["host"] = host
-        if rec.get("description"):
-            row["description"] = rec["description"][:160]
         rows.append(row)
     return rows
 
 
-def roster(home: Path, *, current_profile: Optional[str] = None) -> Dict[str, Any]:
-    """Unified roster of every agent this bot can hand off to."""
+def roster(home: Path) -> Dict[str, Any]:
+    """Remote agents this bot can hand off to: Hermes ``bot_peers``, ``a2a_agents``, and external agents."""
+    cfg = _read_config(home)
     seen: set[Tuple[str, str]] = set()
     items: List[Dict[str, Any]] = []
-    for group in (
-        _local_profiles(home, current_profile),
-        _hermes_peers(home),
-        _a2a_agents(home),
-        _external_rows(home),
-    ):
+    for group in (_hermes_peers(cfg), _a2a_agents(cfg), _external_rows(home)):
         for row in group:
             key = (row["kind"], row["id"])
             if key in seen:
@@ -247,30 +157,30 @@ def roster(home: Path, *, current_profile: Optional[str] = None) -> Dict[str, An
     return {"object": "gots.agent_roster", "agents": items}
 
 
+def _a2a_disabled(config: Any) -> bool:
+    """Whether the profile switched ``a2a`` off (``agent.disabled_toolsets`` as list or string)."""
+    try:
+        names = (config.get("agent") or {}).get("disabled_toolsets") or []
+    except Exception:
+        return False
+    if isinstance(names, str):
+        return "a2a" in [part.strip() for part in names.split(",")]
+    return "a2a" in [str(name).strip() for name in names]
+
+
 def _with_a2a(original: Callable[..., Any]) -> Callable[..., Any]:
-    """Ensure ``a2a`` is included on ``api_server`` turns when this profile has ``a2a_agents``."""
+    """Ensure ``a2a`` is included on ``api_server`` turns when ``config`` declares ``a2a_agents``."""
 
-    def wrapped(platform: Any, *args: Any, **kwargs: Any) -> Any:
-        toolsets = original(platform, *args, **kwargs)
-        if str(platform or "").lower() != "api_server":
-            return toolsets
-        try:
-            home = home_of(current_path())
-            cfg = _load_yaml(home / "config.yaml")
-            disabled = cfg.get("agent", {}).get("disabled_toolsets") if isinstance(cfg.get("agent"), dict) else None
-            if isinstance(disabled, list) and "a2a" in disabled:
-                return toolsets
-            if isinstance(cfg.get("a2a_agents"), dict) and cfg["a2a_agents"]:
-                if isinstance(toolsets, list) and "a2a" not in toolsets:
-                    return [*toolsets, "a2a"]
-                if isinstance(toolsets, tuple) and "a2a" not in toolsets:
-                    return (*toolsets, "a2a")
-        except Exception:
-            logger.debug("gots: could not inspect a2a_agents for api_server toolsets", exc_info=True)
-        return toolsets
+    def get_platform_tools(config: Any, platform: Any, *args: Any, **kwargs: Any) -> Any:
+        enabled = original(config, platform, *args, **kwargs)
+        if platform == "api_server" and "a2a" not in enabled and not _a2a_disabled(config):
+            a2a_cfg = config.get("a2a_agents") if isinstance(config, dict) else None
+            if isinstance(a2a_cfg, dict) and a2a_cfg:
+                return set(enabled) | {"a2a"}
+        return enabled
 
-    wrapped.gots_agents = True  # type: ignore[attr-defined]
-    return wrapped
+    get_platform_tools.gots_agents = True  # type: ignore[attr-defined]
+    return get_platform_tools
 
 
 def include_toolsets() -> bool:
@@ -300,26 +210,17 @@ def register_section(ctx: Any) -> bool:
     return prompt_section.register(ctx, SECTION, content, "how to hand off to mentioned agents")
 
 
-def _schema(name: str, description: str, properties: Dict[str, Any], required: Iterable[str] = ()) -> Dict[str, Any]:
-    return {
-        "name": name,
-        "description": description,
-        "parameters": {"type": "object", "properties": properties, "required": list(required)},
-    }
-
-
 SCHEMAS: Dict[str, Dict[str, Any]] = {
-    "agent_list": _schema(
+    "agent_list": tools_common.tool_schema(
         "agent_list",
-        "List every agent this bot can hand off to: same-host Hermes bots, cross-host Hermes peers, "
-        "A2A agents, and configured external agents (such as Claude, ChatGPT or Antigravity).",
+        "List every remote agent this bot can hand off to: cross-host Hermes peers, A2A agents, "
+        "and configured external agents (such as Claude, ChatGPT or Antigravity).",
         {},
     ),
-    "agent_ask": _schema(
+    "agent_ask": tools_common.tool_schema(
         "agent_ask",
         "Send a message and optional context summary to a configured external agent (kind 'external' "
-        "in agent_list) and return its attributed reply. For same-host bots or Hermes peers use "
-        "message_agent; for A2A agents use a2a_call.",
+        "in agent_list) and return its attributed reply. For A2A agents use a2a_call.",
         {
             "agent": {"type": "string", "description": "The external agent id from agent_list."},
             "message": {"type": "string", "description": "The task or question for the external agent."},
@@ -337,6 +238,14 @@ SCHEMAS: Dict[str, Dict[str, Any]] = {
 }
 
 
+def wire(adapter: Any) -> bool:
+    """Ensure API-server agents carry ``agent_list`` and ``agent_ask`` and include ``a2a`` when configured."""
+    include_toolsets()
+    a = tools_common.wire_tool(adapter, "agent_list", SCHEMAS["agent_list"], "agent_list")
+    b = tools_common.wire_tool(adapter, "agent_ask", SCHEMAS["agent_ask"], "agent_ask")
+    return a and b
+
+
 def register(ctx: Any) -> bool:
     """Register ``agent_list`` and ``agent_ask`` in the ``gots`` toolset."""
     add = getattr(ctx, "register_tool", None)
@@ -347,12 +256,15 @@ def register(ctx: Any) -> bool:
         home = home_of(current_path())
         return json.dumps(roster(home), ensure_ascii=False)
 
-    def handle_ask(args: Dict[str, Any], **_kwargs: Any) -> str:
+    def handle_ask(args: Dict[str, Any], **kwargs: Any) -> str:
         home = home_of(current_path())
         agent_id = str(args.get("agent") or "").strip()
         message = str(args.get("message") or "").strip()
         context = str(args.get("context") or "")
         thread_id = str(args.get("thread_id") or "")
+        session_id = kwargs.get("session_id") or kwargs.get("task_id")
+        profile = link.profile_name(home)
+        hop_count = external_agents.session_hop_count(str(session_id) if session_id else None)
         try:
             result = external_agents.ask(
                 home,
@@ -360,25 +272,29 @@ def register(ctx: Any) -> bool:
                 message,
                 context=context,
                 thread_id=thread_id,
+                hop_count=hop_count,
+                profile=profile,
             )
             return json.dumps({"ok": True, **result}, ensure_ascii=False)
         except external_agents.ExternalAgentError as err:
             return json.dumps({"ok": False, "error": str(err)}, ensure_ascii=False)
 
     try:
-        add(
+        r1 = add(
             name="agent_list",
             toolset="gots",
             schema=SCHEMAS["agent_list"],
             handler=handle_list,
+            emoji="🤝",
         )
-        add(
+        r2 = add(
             name="agent_ask",
             toolset="gots",
             schema=SCHEMAS["agent_ask"],
             handler=handle_ask,
+            emoji="🤝",
         )
     except Exception:
         logger.warning("gots: couldn't register agent handoff tools", exc_info=True)
         return False
-    return True
+    return r1 is not False and r2 is not False

@@ -1,17 +1,13 @@
 /**
- * What an `@` menu may offer, read off this device: the sessions of the bot the message is going to,
- * and the other bots its host registered.
+ * What an `@` menu may offer, combining two halves:
  *
- * Nothing here asks a host. A bot can only follow up on its own sessions, so no other bot's chat is
- * offered, and a bot on another host cannot be resolved by the host receiving the message, so only
- * the bots sharing this one's `hostId` are. A session with no title has no name to put in the
- * sentence, a canvas's session belongs to its canvas, and naming the chat you are already in says
- * nothing — all three are left out. The newest eight sessions are enough to fill the room above a
- * phone's keyboard, with the bots under them.
- *
- * The read is a live query gated on a token standing, not a poll: it is this device's own rows, so a
- * session renamed in another tab or a bot just linked is there the moment it is written, and nothing
- * has to stay true while the app is closed.
+ * 1. Device-local rows (live query, no network): the titled sessions of the bot the message is
+ *    going to, and the other enabled bots sharing its `hostId`. A session with no title has no
+ *    name to put in the sentence, a canvas's session belongs to its canvas, and naming the chat
+ *    you are already in says nothing — all three are left out. The newest eight rows fill the room
+ *    above a phone's keyboard.
+ * 2. Host-reported remote agents (`useBotAgents`, cached in `hostCache` and refreshed at most once
+ *    per `FOLLOW_UP_MS`): cross-host Hermes peers, A2A agents, and configured external agents.
  */
 import { useMemo } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
@@ -26,23 +22,21 @@ import { quietly } from "./report"
 /** How many rows an unfiltered menu draws: what fits the room above a phone's keyboard. */
 export const MENU_ROWS = 8
 
-/** One row the menu draws: what a pick writes, and the one word under it saying what it is. */
+/** One row the menu draws: what a pick writes, and the one line under it saying what it is. */
 export interface MentionRow extends Mention {
   /** `Session`, `Bot`, `Peer`, `A2A`, or `External` (with optional host/transport). */
   line: string
 }
 
-function agentLine(agent: AgentRosterItem): string {
+function rosterLine(agent: AgentRosterItem): string {
   if (agent.kind === "peer") return agent.host ? `Peer · ${agent.host}` : "Peer"
   if (agent.kind === "a2a") return agent.host ? `A2A · ${agent.host}` : "A2A"
-  if (agent.kind === "external")
-    return agent.transport ? `External · ${agent.transport}` : "External"
-  return "Bot"
+  return agent.transport ? `External · ${agent.transport}` : "External"
 }
 
 /**
- * The rows an `@` menu offers: this bot's titled sessions, same-host bots from the device DB, and
- * cross-host Hermes peers, A2A agents, and external agents reported by the bot's host plugin.
+ * The rows an `@` menu offers: this bot's titled sessions and same-host bots from the device DB,
+ * plus cross-host Hermes peers, A2A agents, and external agents reported by the bot's host plugin.
  */
 export function useMentionRows(
   bot: Profile | undefined,
@@ -59,13 +53,12 @@ export function useMentionRows(
   const remote = useBotAgents(bot, open)
 
   return useMemo(() => {
-    if (!open || !bot) return []
+    if (!open || !id) return []
     const base = local ?? []
     if (!remote.length) return base
     const seen = new Set(base.map((row) => `${row.kind}:${row.id}`))
     const extra: MentionRow[] = []
     for (const agent of remote) {
-      if (agent.kind === "bot" && agent.id === bot.hermesProfile) continue
       const key = `${agent.kind}:${agent.id}`
       if (seen.has(key)) continue
       seen.add(key)
@@ -73,11 +66,11 @@ export function useMentionRows(
         name: mentionName(agent.name),
         kind: agent.kind,
         id: agent.id,
-        line: agentLine(agent),
+        line: rosterLine(agent),
       })
     }
     return extra.length ? [...base, ...extra] : base
-  }, [open, bot, local, remote])
+  }, [open, id, local, remote])
 }
 
 /**

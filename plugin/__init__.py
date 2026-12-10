@@ -516,8 +516,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     clarify_answers.adapter = adapter
     # The API server's agents can't ask questions on their own; see clarify.py.
     asks = clarify.wire(adapter)
-    # Include Hermes's built-in a2a toolset on API server runs when a2a_agents are configured.
-    agents.include_toolsets()
+    # Wire agent_list, agent_ask, and (when configured) Hermes's a2a toolset on API-server runs.
+    agents.wire(adapter)
     # Hermes defers todo_list behind tool_search, where the agent can't always find it; see todos.py.
     todo_tool = todos.wire(adapter)
     # The agent ships its own work; see ship.py.
@@ -5475,8 +5475,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         if denied is not None:
             return denied
         home = home_of(store_path())
-        profile = _request_profile()
-        data = await asyncio.to_thread(agents.roster, home, current_profile=profile)
+        data = await asyncio.to_thread(agents.roster, home)
         return web.json_response(data)
 
     async def list_external_agents(request: "web.Request") -> "web.Response":
@@ -5491,10 +5490,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         denied = unauthorized(request)
         if denied is not None:
             return denied
-        try:
-            payload = await request.json()
-        except Exception:
-            return _error(web, "Expected a JSON body.", 400)
+        payload = await json_body(request)
+        if payload is None:
+            return _error(web, "Expected a JSON object.", 400)
         path = store_path()
         try:
             saved = await asyncio.to_thread(external_agents.upsert_agent, path, payload)
@@ -5525,11 +5523,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         denied = unauthorized(request)
         if denied is not None:
             return denied
-        try:
-            payload = await request.json()
-        except Exception:
-            return _error(web, "Expected a JSON body.", 400)
-        if not isinstance(payload, dict):
+        payload = await json_body(request)
+        if payload is None:
             return _error(web, "Expected a JSON object.", 400)
         path = store_path()
         try:
@@ -5572,7 +5567,23 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         except ValueError:
             hop_count = 0
 
-        loop = asyncio.get_running_loop()
+        def _read_run_state(run_id: str, session_id: Optional[str]) -> Dict[str, Any]:
+            statuses = getattr(adapter, "_run_statuses", None)
+            run = statuses.get(run_id) if isinstance(statuses, dict) else None
+            if not isinstance(run, dict):
+                return {"status": "unknown", "run_id": run_id, "session_id": session_id or ""}
+            out: Dict[str, Any] = {
+                "status": str(run.get("status") or "running"),
+                "run_id": run_id,
+                "session_id": str(run.get("session_id") or session_id or ""),
+            }
+            output_val = run.get("output")
+            if isinstance(output_val, str) and output_val:
+                out["reply"] = output_val
+            err_val = run.get("error")
+            if err_val:
+                out["error"] = str(err_val)
+            return out
 
         async def _submit_async(session_id: str, text: str, wait_s: int) -> Dict[str, Any]:
             started = await outbox.post(
@@ -5587,42 +5598,18 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             deadline = time.monotonic() + float(wait_s)
             while time.monotonic() < deadline:
                 state = _read_run_state(run_id, session_id)
-                if state["status"] in ("completed", "failed", "cancelled", "interrupted"):
+                if state["status"] not in outbox.ACTIVE and state["status"] != "unknown":
                     return state
                 await asyncio.sleep(0.25)
             return _read_run_state(run_id, session_id)
 
-        def _read_run_state(run_id: str, session_id: Optional[str]) -> Dict[str, Any]:
-            runs = getattr(adapter, "_runs", None)
-            run = runs.get(run_id) if isinstance(runs, dict) else None
-            if run is None:
-                return {"status": "unknown", "run_id": run_id, "session_id": session_id or ""}
-            status_val = str(getattr(run, "status", None) or (run.get("status") if isinstance(run, dict) else "running"))
-            output_val = getattr(run, "output", None) if not isinstance(run, dict) else run.get("output")
-            err_val = getattr(run, "error", None) if not isinstance(run, dict) else run.get("error")
-            out: Dict[str, Any] = {
-                "status": status_val,
-                "run_id": run_id,
-                "session_id": session_id or "",
-            }
-            if isinstance(output_val, str) and output_val:
-                out["reply"] = output_val
-            if err_val:
-                out["error"] = str(err_val)
-            return out
-
-        def _submit_sync(session_id: str, text: str, wait_s: int) -> Dict[str, Any]:
-            fut = asyncio.run_coroutine_threadsafe(_submit_async(session_id, text, wait_s), loop)
-            return fut.result(timeout=float(wait_s) + 15.0)
-
-        status_code, rpc_reply = await asyncio.to_thread(
-            mcp_bridge.handle_rpc,
+        status_code, rpc_reply = await mcp_bridge.handle_rpc(
             home,
             peer,
             body,
             version=VERSION,
             hop_count=hop_count,
-            submit_turn=_submit_sync,
+            submit_turn=_submit_async,
             read_turn=_read_run_state,
         )
         if rpc_reply is None:

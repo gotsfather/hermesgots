@@ -1,33 +1,34 @@
 """Outbound external agents: Claude, ChatGPT, Antigravity, MCP or A2A endpoints reached from a bot.
 
 Hermes already handles same-host bots (``message_agent``), cross-host Hermes gateways
-(``hermes peer``) and A2A v1.0 peers (``a2a_call``). This module covers external agents that are
-registered directly on the Gots plugin — remote A2A agents, MCP servers, or direct OpenAI /
-Anthropic HTTP endpoints — so a bot can call them through ``agent_ask`` and list everything it can
-reach through ``agent_list``.
+(``hermes peer`` / ``bot_peers``) and A2A v1.0 peers (``a2a_call``). This module covers external
+agents registered directly on the Gots plugin — remote A2A agents, MCP endpoints, or direct
+OpenAI / Anthropic HTTP endpoints — so a bot can call them through ``agent_ask``.
 
-Secrets never live in ``gots.db``: each agent names an environment variable (``api_key_env``) that
-is resolved at call time through Hermes's ``agent.credential_pool.get_env_prefer_dotenv`` (never
-``os.environ`` directly, so multi-profile gateways never leak credentials across profiles).
+Secrets never live in ``gots.db``: each agent names an environment variable (``api_key_env``)
+resolved at call time via ``credentials.env_lookup()`` inside ``profile_scope(home)`` — never
+``os.environ`` directly, and preserving ``credentials.py``'s ``ImportError`` → 501 contract.
 
-Every outbound call is bounded by a timeout, a reply byte cap, URL validation (HTTPS anywhere,
-HTTP on loopback only) and a hop-count ceiling (``MAX_HOPS``) to prevent agent-to-agent loops.
+Every outbound call is bounded by a timeout, a reply byte cap, URL validation (sharing
+``link.base_address`` and ``webbridge._loopback``), atomic ``update_setting`` writes, and a
+session-tracked hop ceiling (``MAX_HANDOFF_HOPS``) to prevent agent-to-agent loops.
 """
 
 from __future__ import annotations
 
-import ipaddress
 import json
 import logging
 import re
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
-from . import mcp_call
-from .store import db_path, get_setting, now_ms, put_setting
+from . import credentials, link, mcp_call, webbridge
+from .profile_scope import profile_scope
+from .store import db_path, get_setting, now_ms, update_setting
 
 logger = logging.getLogger(__name__)
 
@@ -35,15 +36,16 @@ FEATURE = "external_agents"
 SETTING = "external_agents"
 
 KINDS = frozenset({"a2a", "mcp", "openai", "anthropic"})
-AGENT_ID = re.compile(r"\A[a-z0-9][a-z0-9._-]{0,63}\Z")
+SLUG_RE = re.compile(r"\A[a-z0-9][a-z0-9._-]{0,63}\Z")
 ENV_VAR = re.compile(r"\A[A-Z_][A-Z0-9_]{0,127}\Z")
 
 DEFAULT_TIMEOUT_S = 60
 MIN_TIMEOUT_S = 5
 MAX_TIMEOUT_S = 300
-MAX_HOPS = 3
+MAX_HANDOFF_HOPS = 3
 MAX_REPLY_BYTES = 1024 * 1024  # 1 MiB
 MAX_AGENTS = 50
+_SESSION_HOPS_CAP = 512
 
 DEFAULT_URLS: Dict[str, str] = {
     "openai": "https://api.openai.com/v1/chat/completions",
@@ -54,6 +56,9 @@ DEFAULT_MODELS: Dict[str, str] = {
     "anthropic": "claude-sonnet-4-5",
 }
 
+_hops_lock = threading.Lock()
+_session_hops: Dict[str, int] = {}
+
 
 class ExternalAgentError(Exception):
     """A refused configuration or failed external agent call, with an HTTP status for routes."""
@@ -63,59 +68,62 @@ class ExternalAgentError(Exception):
         self.status = status
 
 
-def _read_secret(key: str) -> Optional[str]:
-    """Read a profile-scoped secret via Hermes's credential pool — never ``os.environ`` directly."""
+def record_session_hop(session_id: str, hop_count: int) -> None:
+    """Remember the inbound hop depth for ``session_id`` so downstream ``agent_ask`` calls carry it."""
+    if not session_id:
+        return
+    with _hops_lock:
+        if len(_session_hops) >= _SESSION_HOPS_CAP:
+            _session_hops.pop(next(iter(_session_hops)))
+        _session_hops[session_id] = max(0, int(hop_count))
+
+
+def session_hop_count(session_id: Optional[str]) -> int:
+    """Current handoff hop depth for ``session_id`` (0 for ordinary human chats)."""
+    if not session_id:
+        return 0
+    with _hops_lock:
+        depth = _session_hops.get(session_id)
+    if depth is not None:
+        return depth
+    # An inbound MCP bridge session whose depth wasn't recorded in this process starts at 1.
+    return 1 if session_id.startswith("gots-mcp-") else 0
+
+
+def _read_secret(home: Path, key: str) -> Optional[str]:
+    """Read a profile-scoped secret via ``credentials.env_lookup()``.
+
+    Propagates ``ImportError`` as a 501 ``ExternalAgentError`` so a host without the credential
+    pool is never misreported as an unset variable.
+    """
     if not key:
         return None
     try:
-        from agent.credential_pool import get_env_prefer_dotenv  # type: ignore[import-not-found]
-    except Exception:
-        return None
-    try:
-        value = get_env_prefer_dotenv(key)
-    except Exception:
-        return None
+        lookup = credentials.env_lookup()
+    except ImportError as err:
+        raise ExternalAgentError("This host has no credential pool to read external agent keys.", 501) from err
+    with profile_scope(home):
+        value = lookup(key)
     return value.strip() if isinstance(value, str) and value.strip() else None
 
 
-def _is_loopback_host(host: str) -> bool:
-    cleaned = host.strip().lower().strip("[]")
-    if cleaned == "localhost":
-        return True
-    try:
-        return ipaddress.ip_address(cleaned).is_loopback
-    except ValueError:
-        return False
-
-
 def validate_url(url: str) -> str:
-    """HTTPS anywhere, HTTP on loopback only. Refuses credentials embedded in the URL."""
+    """HTTPS anywhere, HTTP on loopback only, no embedded credentials (reusing ``link`` and ``webbridge``)."""
     cleaned = url.strip()
-    parsed = urllib.parse.urlparse(cleaned)
-    if parsed.scheme not in ("https", "http"):
+    if link.base_address(cleaned) is None:
         raise ExternalAgentError("Agent URL must start with https:// (or http:// on localhost).", 400)
-    if not parsed.hostname:
-        raise ExternalAgentError("Agent URL must include a hostname.", 400)
+    parsed = urllib.parse.urlsplit(cleaned)
     if parsed.username or parsed.password:
         raise ExternalAgentError("Agent URL must not embed credentials; use api_key_env instead.", 400)
-    if parsed.scheme == "http" and not _is_loopback_host(parsed.hostname):
+    if parsed.scheme == "http" and not webbridge._loopback(parsed.hostname or ""):
         raise ExternalAgentError("Plain http:// is only allowed for loopback hosts; use https://.", 400)
     return cleaned
 
 
-def _load_map(path: Path) -> Dict[str, Dict[str, Any]]:
-    raw = get_setting(path, SETTING)
+def _dict_map(raw: Any) -> Dict[str, Dict[str, Any]]:
     if not isinstance(raw, dict):
         return {}
-    out: Dict[str, Dict[str, Any]] = {}
-    for key, value in raw.items():
-        if isinstance(key, str) and isinstance(value, dict):
-            out[key] = dict(value)
-    return out
-
-
-def _save_map(path: Path, data: Dict[str, Dict[str, Any]]) -> None:
-    put_setting(path, SETTING, data)
+    return {k: dict(v) for k, v in raw.items() if isinstance(k, str) and isinstance(v, dict)}
 
 
 def _public_record(record: Dict[str, Any]) -> Dict[str, Any]:
@@ -136,22 +144,20 @@ def _public_record(record: Dict[str, Any]) -> Dict[str, Any]:
 
 def list_agents(path: Path) -> List[Dict[str, Any]]:
     """Every configured external agent on this profile, sorted by name."""
-    items = [_public_record(rec) for rec in _load_map(path).values()]
+    items = [_public_record(rec) for rec in _dict_map(get_setting(path, SETTING)).values()]
     items.sort(key=lambda r: (r["name"].lower(), r["id"]))
     return items
 
 
 def get_agent(path: Path, agent_id: str) -> Optional[Dict[str, Any]]:
-    rec = _load_map(path).get(agent_id)
+    rec = _dict_map(get_setting(path, SETTING)).get(agent_id)
     return _public_record(rec) if rec is not None else None
 
 
 def upsert_agent(path: Path, payload: Dict[str, Any]) -> Dict[str, Any]:
-    """Validate and save one external agent record."""
-    if not isinstance(payload, dict):
-        raise ExternalAgentError("Expected a JSON object.", 400)
+    """Validate and atomically save one external agent record."""
     agent_id = str(payload.get("id") or "").strip().lower()
-    if not AGENT_ID.match(agent_id):
+    if not SLUG_RE.match(agent_id):
         raise ExternalAgentError(
             "Agent id must be 1–64 lowercase letters, digits, '.', '_' or '-', starting with a letter or digit.",
             400,
@@ -183,7 +189,10 @@ def upsert_agent(path: Path, payload: Dict[str, Any]) -> Dict[str, Any]:
 
     api_key_env = str(payload.get("api_key_env") or "").strip()
     if api_key_env and not ENV_VAR.match(api_key_env):
-        raise ExternalAgentError("api_key_env must be an uppercase environment variable name (e.g. ANTHROPIC_API_KEY).", 400)
+        raise ExternalAgentError(
+            "api_key_env must be an uppercase environment variable name (e.g. ANTHROPIC_API_KEY).",
+            400,
+        )
 
     model = str(payload.get("model") or "").strip()[:120]
     if not model and kind in DEFAULT_MODELS:
@@ -199,10 +208,6 @@ def upsert_agent(path: Path, payload: Dict[str, Any]) -> Dict[str, Any]:
         raise ExternalAgentError(f"timeout must be between {MIN_TIMEOUT_S} and {MAX_TIMEOUT_S} seconds.", 400)
 
     enabled = bool(payload.get("enabled", True))
-    current = _load_map(path)
-    if agent_id not in current and len(current) >= MAX_AGENTS:
-        raise ExternalAgentError(f"At most {MAX_AGENTS} external agents can be configured per profile.", 400)
-
     record = {
         "id": agent_id,
         "name": name,
@@ -216,19 +221,28 @@ def upsert_agent(path: Path, payload: Dict[str, Any]) -> Dict[str, Any]:
         "enabled": enabled,
         "updated_at": now_ms(),
     }
-    current[agent_id] = record
-    _save_map(path, current)
-    return _public_record(record)
+
+    def _mutate(raw: Any) -> Tuple[Dict[str, Dict[str, Any]], Dict[str, Any]]:
+        current = _dict_map(raw)
+        if agent_id not in current and len(current) >= MAX_AGENTS:
+            raise ExternalAgentError(f"At most {MAX_AGENTS} external agents can be configured per profile.", 400)
+        current[agent_id] = record
+        return current, _public_record(record)
+
+    return update_setting(path, SETTING, _mutate)
 
 
 def remove_agent(path: Path, agent_id: str) -> bool:
-    """Remove an external agent by id. Returns True if it existed."""
-    current = _load_map(path)
-    if agent_id not in current:
-        return False
-    del current[agent_id]
-    _save_map(path, current)
-    return True
+    """Atomically remove an external agent by id. Returns True if it existed."""
+
+    def _mutate(raw: Any) -> Tuple[Optional[Dict[str, Dict[str, Any]]], bool]:
+        current = _dict_map(raw)
+        if agent_id not in current:
+            return current or None, False
+        del current[agent_id]
+        return current or None, True
+
+    return bool(update_setting(path, SETTING, _mutate))
 
 
 HttpPost = Callable[[str, Dict[str, str], bytes, float], Tuple[int, bytes]]
@@ -248,49 +262,130 @@ def _default_http_post(url: str, headers: Dict[str, str], body: bytes, timeout: 
         raise ExternalAgentError(f"External agent timed out after {timeout:.0f}s.", 504) from err
 
 
-def _extract_a2a_text(data: Dict[str, Any]) -> str:
+def _texts(items: Any, *, require_type: Optional[str] = None) -> str:
+    if not isinstance(items, list):
+        return ""
+    parts = [
+        item["text"]
+        for item in items
+        if isinstance(item, dict)
+        and isinstance(item.get("text"), str)
+        and (require_type is None or item.get("type") == require_type)
+    ]
+    return "\n".join(parts).strip()
+
+
+def _build_a2a(
+    agent: Dict[str, Any], text: str, ctx: str, thread_id: str, key: Optional[str], headers: Dict[str, str]
+) -> Dict[str, Any]:
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
+    prompt = f"{ctx}\n\n{text}" if ctx else text
+    params: Dict[str, Any] = {"message": {"role": "ROLE_USER", "parts": [{"text": prompt}]}}
+    if thread_id:
+        params["message"]["contextId"] = thread_id
+    return {"jsonrpc": "2.0", "id": 1, "method": "SendMessage", "params": params}
+
+
+def _extract_a2a(data: Dict[str, Any]) -> str:
+    if isinstance(data.get("error"), dict):
+        raise ExternalAgentError(f"A2A agent returned an error: {data['error'].get('message') or 'A2A error'}", 502)
     result = data.get("result")
     if isinstance(result, dict):
-        # A2A v1.0 SendMessage returns a Task or Message with parts[].text
-        for container in (result, result.get("status", {}).get("message"), result.get("message")):
-            if isinstance(container, dict) and isinstance(container.get("parts"), list):
-                texts = [
-                    str(part.get("text"))
-                    for part in container["parts"]
-                    if isinstance(part, dict) and isinstance(part.get("text"), str)
-                ]
-                if texts:
-                    return "\n".join(texts).strip()
+        for container in (result, (result.get("status") or {}).get("message"), result.get("message")):
+            if isinstance(container, dict):
+                found = _texts(container.get("parts"))
+                if found:
+                    return found
         artifacts = result.get("artifacts")
         if isinstance(artifacts, list):
-            texts: List[str] = []
-            for art in artifacts:
-                if isinstance(art, dict) and isinstance(art.get("parts"), list):
-                    for part in art["parts"]:
-                        if isinstance(part, dict) and isinstance(part.get("text"), str):
-                            texts.append(part["text"])
-            if texts:
-                return "\n".join(texts).strip()
-    if isinstance(data.get("error"), dict):
-        msg = data["error"].get("message") or "A2A error"
-        raise ExternalAgentError(f"A2A agent returned an error: {msg}", 502)
+            chunks = [_texts(art.get("parts")) for art in artifacts if isinstance(art, dict)]
+            joined = "\n".join(c for c in chunks if c).strip()
+            if joined:
+                return joined
     return json.dumps(result if result is not None else data, ensure_ascii=False)
 
 
-def _extract_mcp_text(data: Dict[str, Any]) -> str:
+def _build_mcp(
+    agent: Dict[str, Any], text: str, ctx: str, thread_id: str, key: Optional[str], headers: Dict[str, str]
+) -> Dict[str, Any]:
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
+    prompt = f"{ctx}\n\n{text}" if ctx else text
+    tool_name = agent["mcp_tool"].split(".", 1)[-1] if agent["mcp_tool"] else "bot_ask"
+    tool_args: Dict[str, Any] = {"message": prompt}
+    if thread_id:
+        tool_args["thread_id"] = thread_id
+    return {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {"name": tool_name, "arguments": tool_args},
+    }
+
+
+def _extract_mcp(data: Dict[str, Any]) -> str:
     if isinstance(data.get("error"), dict):
-        msg = data["error"].get("message") or "MCP error"
-        raise ExternalAgentError(f"MCP agent returned an error: {msg}", 502)
+        raise ExternalAgentError(f"MCP agent returned an error: {data['error'].get('message') or 'MCP error'}", 502)
     result = data.get("result")
-    if isinstance(result, dict) and isinstance(result.get("content"), list):
-        texts = [
-            str(item.get("text"))
-            for item in result["content"]
-            if isinstance(item, dict) and isinstance(item.get("text"), str)
-        ]
-        if texts:
-            return "\n".join(texts).strip()
+    if isinstance(result, dict):
+        found = _texts(result.get("content"))
+        if found:
+            return found
     return json.dumps(result if result is not None else data, ensure_ascii=False)
+
+
+def _build_openai(
+    agent: Dict[str, Any], text: str, ctx: str, _thread_id: str, key: Optional[str], headers: Dict[str, str]
+) -> Dict[str, Any]:
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
+    messages: List[Dict[str, str]] = []
+    if ctx:
+        messages.append({"role": "system", "content": ctx})
+    messages.append({"role": "user", "content": text})
+    return {"model": agent["model"] or DEFAULT_MODELS["openai"], "messages": messages}
+
+
+def _extract_openai(data: Dict[str, Any]) -> str:
+    choices = data.get("choices")
+    if isinstance(choices, list) and choices and isinstance(choices[0], dict):
+        return str((choices[0].get("message") or {}).get("content") or "").strip()
+    if isinstance(data.get("output_text"), str):
+        return data["output_text"].strip()
+    return json.dumps(data, ensure_ascii=False)
+
+
+def _build_anthropic(
+    agent: Dict[str, Any], text: str, ctx: str, _thread_id: str, key: Optional[str], headers: Dict[str, str]
+) -> Dict[str, Any]:
+    if key:
+        headers["x-api-key"] = key
+    headers["anthropic-version"] = "2023-06-01"
+    payload: Dict[str, Any] = {
+        "model": agent["model"] or DEFAULT_MODELS["anthropic"],
+        "max_tokens": 4096,
+        "messages": [{"role": "user", "content": text}],
+    }
+    if ctx:
+        payload["system"] = ctx
+    return payload
+
+
+def _extract_anthropic(data: Dict[str, Any]) -> str:
+    found = _texts(data.get("content"), require_type="text")
+    return found if found else json.dumps(data, ensure_ascii=False)
+
+
+TransportBuilder = Callable[[Dict[str, Any], str, str, str, Optional[str], Dict[str, str]], Dict[str, Any]]
+TransportExtractor = Callable[[Dict[str, Any]], str]
+
+TRANSPORTS: Dict[str, Tuple[TransportBuilder, TransportExtractor]] = {
+    "a2a": (_build_a2a, _extract_a2a),
+    "mcp": (_build_mcp, _extract_mcp),
+    "openai": (_build_openai, _extract_openai),
+    "anthropic": (_build_anthropic, _extract_anthropic),
+}
 
 
 def ask(
@@ -306,9 +401,9 @@ def ask(
     secret_reader: Optional[Callable[[str], Optional[str]]] = None,
 ) -> Dict[str, Any]:
     """Send a handoff message to a configured external agent and return its attributed reply."""
-    if hop_count >= MAX_HOPS:
+    if hop_count >= MAX_HANDOFF_HOPS:
         raise ExternalAgentError(
-            f"Handoff stopped: hop limit ({MAX_HOPS}) reached to prevent agent-to-agent loops.",
+            f"Handoff stopped: hop limit ({MAX_HANDOFF_HOPS}) reached to prevent agent-to-agent loops.",
             429,
         )
     text = (message or "").strip()
@@ -321,20 +416,26 @@ def ask(
     if not agent["enabled"]:
         raise ExternalAgentError(f"External agent {agent['name']!r} is disabled.", 409)
 
-    read_secret = secret_reader or _read_secret
+    kind = agent["kind"]
+    transport = TRANSPORTS.get(kind)
+    if transport is None:
+        raise ExternalAgentError(f"Unsupported external agent kind: {kind!r}.", 400)
+
     post = http_post or _default_http_post
     timeout = float(agent["timeout"])
-    kind = agent["kind"]
-    prompt = f"{context.strip()}\n\n{text}" if context.strip() else text
+    ctx = context.strip()
 
-    key = read_secret(agent["api_key_env"]) if agent["api_key_env"] else None
-    if agent["api_key_env"] and not key:
-        raise ExternalAgentError(
-            f"External agent {agent['name']!r} needs {agent['api_key_env']} set in this profile's environment.",
-            400,
-        )
+    key: Optional[str] = None
+    if agent["api_key_env"]:
+        key = secret_reader(agent["api_key_env"]) if secret_reader is not None else _read_secret(home, agent["api_key_env"])
+        if not key:
+            raise ExternalAgentError(
+                f"External agent {agent['name']!r} needs {agent['api_key_env']} set in this profile's environment.",
+                400,
+            )
 
     if kind == "mcp" and agent["mcp_tool"] and not agent["url"]:
+        prompt = f"{ctx}\n\n{text}" if ctx else text
         args: Dict[str, Any] = {"message": prompt}
         if thread_id:
             args["thread_id"] = thread_id
@@ -350,51 +451,8 @@ def ask(
         "Accept": "application/json",
         "X-Gots-Hop-Count": str(hop_count + 1),
     }
-
-    if kind == "a2a":
-        if key:
-            headers["Authorization"] = f"Bearer {key}"
-        params: Dict[str, Any] = {
-            "message": {
-                "role": "ROLE_USER",
-                "parts": [{"text": prompt}],
-            }
-        }
-        if thread_id:
-            params["message"]["contextId"] = thread_id
-        payload = {"jsonrpc": "2.0", "id": 1, "method": "SendMessage", "params": params}
-    elif kind == "mcp":
-        if key:
-            headers["Authorization"] = f"Bearer {key}"
-        tool_name = agent["mcp_tool"].split(".", 1)[-1] if agent["mcp_tool"] else "bot_ask"
-        tool_args: Dict[str, Any] = {"message": prompt}
-        if thread_id:
-            tool_args["thread_id"] = thread_id
-        payload = {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "tools/call",
-            "params": {"name": tool_name, "arguments": tool_args},
-        }
-    elif kind == "openai":
-        if key:
-            headers["Authorization"] = f"Bearer {key}"
-        messages: List[Dict[str, str]] = []
-        if context.strip():
-            messages.append({"role": "system", "content": context.strip()})
-        messages.append({"role": "user", "content": text})
-        payload = {"model": agent["model"] or DEFAULT_MODELS["openai"], "messages": messages}
-    else:  # anthropic
-        if key:
-            headers["x-api-key"] = key
-        headers["anthropic-version"] = "2023-06-01"
-        payload = {
-            "model": agent["model"] or DEFAULT_MODELS["anthropic"],
-            "max_tokens": 4096,
-            "messages": [{"role": "user", "content": text}],
-        }
-        if context.strip():
-            payload["system"] = context.strip()
+    build, extract = transport
+    payload = build(agent, text, ctx, thread_id, key, headers)
 
     status, raw_bytes = post(agent["url"], headers, json.dumps(payload).encode("utf-8"), timeout)
     if status >= 400:
@@ -406,29 +464,4 @@ def ask(
     except Exception as err:
         raise ExternalAgentError(f"{agent['name']} returned invalid JSON.", 502) from err
 
-    if kind == "a2a":
-        reply = _extract_a2a_text(data)
-    elif kind == "mcp":
-        reply = _extract_mcp_text(data)
-    elif kind == "openai":
-        choices = data.get("choices")
-        if isinstance(choices, list) and choices and isinstance(choices[0], dict):
-            msg = choices[0].get("message") or {}
-            reply = str(msg.get("content") or "").strip()
-        elif isinstance(data.get("output_text"), str):
-            reply = data["output_text"].strip()
-        else:
-            reply = json.dumps(data, ensure_ascii=False)
-    else:  # anthropic
-        content = data.get("content")
-        if isinstance(content, list):
-            parts = [
-                str(block.get("text"))
-                for block in content
-                if isinstance(block, dict) and block.get("type") == "text" and isinstance(block.get("text"), str)
-            ]
-            reply = "\n".join(parts).strip()
-        else:
-            reply = json.dumps(data, ensure_ascii=False)
-
-    return {"agent": agent["id"], "name": agent["name"], "kind": kind, "reply": reply}
+    return {"agent": agent["id"], "name": agent["name"], "kind": kind, "reply": extract(data)}

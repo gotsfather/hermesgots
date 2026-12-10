@@ -9,9 +9,20 @@ definition to every agent — the same wrapper for every tool.
 from __future__ import annotations
 
 import logging
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, Iterable, Optional
 
 logger = logging.getLogger(__name__)
+
+
+def tool_schema(
+    name: str, description: str, properties: Dict[str, Any], required: Iterable[str] = ()
+) -> Dict[str, Any]:
+    """Build one OpenAI-style function tool schema shared by plugin tools."""
+    return {
+        "name": name,
+        "description": description,
+        "parameters": {"type": "object", "properties": properties, "required": list(required)},
+    }
 
 
 def wire_tool(
