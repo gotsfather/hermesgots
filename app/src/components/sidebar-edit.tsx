@@ -29,6 +29,7 @@ import type {
   SidebarPinRow,
   SidebarPlacedRow,
 } from "@/lib/sidebar-layout"
+import { SIDEBAR_TYPE, type SidebarType } from "@/lib/sidebar-type"
 import { MODE_REVEAL } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { useRefusal } from "@/lib/use-refusal"
@@ -99,6 +100,7 @@ interface Handle {
 interface RowWiring {
   hidden: boolean
   index: number
+  type: SidebarType
   /**
    * Whether the column has finished growing: the row's column and its eye ride the same 300ms the
    * mode takes to arrive, so the list is one motion rather than a jump followed by a settle.
@@ -123,6 +125,7 @@ function RowShell<Pin extends SidebarPin>({
   row,
   hidden,
   index,
+  type,
   drag,
   press,
   foot,
@@ -131,6 +134,7 @@ function RowShell<Pin extends SidebarPin>({
   row: SidebarLayoutRow<Pin>
   hidden: boolean
   index: number
+  type: SidebarType
   drag: Drag | null
   press: RowPress
   foot?: ReactNode
@@ -148,7 +152,9 @@ function RowShell<Pin extends SidebarPin>({
       data-dragging={carrying ? "" : undefined}
       data-drop-at={landsHere ? "" : undefined}
       className={cn(
-        "flex min-h-11 flex-col rounded-2xl px-3 text-sm",
+        "flex flex-col rounded-2xl px-3",
+        type.row,
+        type.label,
         hidden && "text-muted-foreground",
         // The lifted row takes the muted surface rather than a shadow: depth is the order of
         // surfaces and one hairline, and a card never floats (DESIGN.md).
@@ -158,7 +164,7 @@ function RowShell<Pin extends SidebarPin>({
     >
       <div
         {...press}
-        className="flex min-h-11 cursor-grab items-center gap-2 active:cursor-grabbing"
+        className={cn("flex cursor-grab items-center gap-2 active:cursor-grabbing", type.row)}
       >
         {children}
       </div>
@@ -222,6 +228,7 @@ function FeatureModeRow<Pin extends SidebarPin>({
       row={row}
       hidden={hidden}
       index={wiring.index}
+      type={wiring.type}
       drag={wiring.drag}
       press={wiring.press}
       foot={wiring.foot}
@@ -301,6 +308,7 @@ function PinModeRow<Pin extends SidebarPin>({
       row={row}
       hidden={hidden}
       index={wiring.index}
+      type={wiring.type}
       drag={wiring.drag}
       press={wiring.press}
       // Two writes meet in this row and each says its own: the pin's, under the control that asked
@@ -364,6 +372,7 @@ function PinModeRow<Pin extends SidebarPin>({
 export function SidebarEdit<Pin extends SidebarPin>({
   rows,
   open = true,
+  type = SIDEBAR_TYPE.dock,
   atDefault,
   onLeave,
   onSetHidden,
@@ -378,6 +387,8 @@ export function SidebarEdit<Pin extends SidebarPin>({
    * and the sidebar's own list replaces these rows once the motion is over.
    */
   open?: boolean
+  /** The same type the resting list draws its rows at, so a row cannot change size as it is arranged. */
+  type?: SidebarType
   /** The record already reads as today's list: there is nothing for the foot's Reset to clear. */
   atDefault: boolean
   /** Leaves the mode, and is the one way out a reader can take from inside it. */
@@ -634,6 +645,7 @@ export function SidebarEdit<Pin extends SidebarPin>({
         const wiring: RowWiring = {
           hidden,
           index,
+          type,
           open: grown,
           drag,
           press: {

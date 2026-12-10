@@ -1607,7 +1607,7 @@ function Drawer() {
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side="left" className="w-[85vw] max-w-80 p-0" showCloseButton={false}>
           <SheetTitle className="sr-only">Conversations</SheetTitle>
-          <ConversationList onNavigate={() => setOpen(false)} />
+          <ConversationList scale="drawer" onNavigate={() => setOpen(false)} />
         </SheetContent>
       </Sheet>
     </>
@@ -1655,10 +1655,11 @@ test(
         await click(editButton())
         await until(async () => Boolean(group()), "the mode in the drawer")
 
-        // At an 85vw sheet the row is the row it rests at, and every control keeps the 44px box a
-        // thumb gets and the name that says what it does — the label is what gives way.
+        // At an 85vw sheet the row is the row it rests at — the drawer's own 66px, one and a half
+        // times the docked sidebar's — and every control keeps the 44px box a thumb gets and the name
+        // that says what it does: the label is what gives way.
         const row = find('[data-sidebar-row="projects"]')
-        assert.equal(row?.classList.contains("min-h-11"), true, "the row keeps its resting height")
+        assert.equal(row?.classList.contains("min-h-16.5"), true, "the row keeps its resting height")
         assert.equal(
           find("[data-sidebar-grip]")?.classList.contains("w-3"),
           true,
