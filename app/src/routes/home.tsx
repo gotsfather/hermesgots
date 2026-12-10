@@ -332,9 +332,14 @@ function HomeList() {
         open={startingProject}
         onOpenChange={setStartingProject}
         profiles={makers}
-        onCreated={(profile, name) => {
+        onCreated={(profile, name, project) => {
           tell.success(`Creating ${name} on ${profile.name}`)
           void syncProjects(servers, true)
+          // The reader's next act is to work in it, so the tree hands them the project — with Home's
+          // lane, since the press that made it was the tree's (ADR 0236).
+          if (project) {
+            navigate(`/projects/${profile.id}/${project.id}`, { state: { project, home: true } })
+          }
         }}
       />
       {linkSheet}

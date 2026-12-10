@@ -29,6 +29,7 @@ import {
   type GitHubRepo,
   type GitHubStatus,
   type HermesConfig,
+  type HermesProject,
 } from "@/lib/hermes"
 import { cn } from "@/lib/utils"
 
@@ -52,7 +53,9 @@ export function NewProjectPopup({
   onOpenChange: (open: boolean) => void
   /** Bots whose server has the Gots plugin. */
   profiles: Profile[]
-  onCreated: (profile: Profile, name: string) => void
+  /** The bot it was made on, the name it was given, and the project the host answered with (null
+   * where the answer could not be read) — what a screen opens, or says about the row. */
+  onCreated: (profile: Profile, name: string, project: HermesProject | null) => void
 }) {
   const [profileId, setProfileId] = useState<string>()
   const profile = profiles.find((p) => p.id === profileId) ?? profiles[0]
@@ -68,8 +71,8 @@ export function NewProjectPopup({
             profile={profile}
             profiles={profiles}
             onPickBot={setProfileId}
-            onCreated={(name) => {
-              onCreated(profile, name)
+            onCreated={(name, project) => {
+              onCreated(profile, name, project)
               onOpenChange(false)
             }}
           />
@@ -99,7 +102,7 @@ function ProjectForm({
   profile: Profile
   profiles: Profile[]
   onPickBot: (profileId: string) => void
-  onCreated: (name: string) => void
+  onCreated: (name: string, project: HermesProject | null) => void
 }) {
   const [draft, setDraft] = useState<Draft>({ name: "", description: "" })
   // The bot's connection alone, so a sync rewriting the bots table with a new object for the same
@@ -148,7 +151,7 @@ function BotFields({
   onPickBot: (profileId: string) => void
   draft: Draft
   onDraft: Dispatch<SetStateAction<Draft>>
-  onCreated: (name: string) => void
+  onCreated: (name: string, project: HermesProject | null) => void
 }) {
   const [github, setGitHub] = useState<GitHubStatus>()
   const [repos, setRepos] = useState<GitHubRepo[]>()
@@ -207,12 +210,12 @@ function BotFields({
     setCreating(true)
     setError(null)
     try {
-      await createProject(server, {
+      const created = await createProject(server, {
         name: draft.name.trim(),
         description: draft.description.trim() || undefined,
         repos: picked,
       })
-      onCreated(draft.name.trim())
+      onCreated(draft.name.trim(), created)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Couldn't create the project.")
       setCreating(false)
