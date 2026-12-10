@@ -8,16 +8,18 @@
  * writing over the set the reader arranged.
  */
 import { useLiveQuery } from "dexie-react-hooks"
-import { MessageCircleIcon } from "lucide-react"
+import { MessageCircleIcon, PlusIcon } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 import { Navigate, useLocation, useNavigate } from "react-router"
 
 import { BotChooser } from "@/components/chat/bot-picker"
 import { BotChatRow } from "@/components/chat/bot-chat-row"
+import { BarMenu, type BarMenuItem } from "@/components/chat/bar-menu"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { AgentRow } from "@/components/home/rows"
 import { ItemGroup } from "@/components/item-list"
 import { EmptyPane } from "@/components/empty-pane"
+import { LinkSheet } from "@/components/link-bots"
 import { CHATS_SEARCH_FIELD_ID, ListFoot } from "@/components/list-foot"
 import { SearchField } from "@/components/search-field"
 import { botMainPath } from "@/lib/bot-tabs"
@@ -142,6 +144,15 @@ function HomeList() {
   const wide = useXLarge()
   const canMakeRoom = useCanMakeRoom()
   const [asking, setAsking] = useState(false)
+  // Home links a host as the Chat list does: one row in the bar's `…`, opening the app's one link
+  // sheet, where the code a host claims is minted.
+  const [linking, setLinking] = useState(false)
+  const linkItem: BarMenuItem = {
+    id: "link",
+    label: "Link a host",
+    icon: PlusIcon,
+    onSelect: () => setLinking(true),
+  }
   const [query, setQuery] = useState("")
   const [open, setOpen] = useState<HomeOpen>(readHomeOpen)
   // The connections' project lists, kept on this device and filled by Code's own read: Home draws
@@ -213,6 +224,7 @@ function HomeList() {
           pinned
           heading
           title="Home"
+          actions={<BarMenu label="Home options" above={[linkItem]} />}
           below={
             wide ? (
               <SearchField
@@ -302,6 +314,7 @@ function HomeList() {
           navigate("/new-room", { state: { bot: bot.id, home: true } })
         }}
       />
+      <LinkSheet open={linking} onOpenChange={setLinking} />
     </>
   )
 }

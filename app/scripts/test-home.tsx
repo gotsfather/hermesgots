@@ -23,7 +23,9 @@ import {
   click,
   find,
   findAll,
+  findText,
   json,
+  missing,
   mount,
   projectWire,
   seedChats,
@@ -405,5 +407,22 @@ test("a search opens the branch it matched in and gives the arrangement back", a
       assert.ok(agentBody().length === 1, "Alpha is open again")
       assert.ok(find('[data-slot="home-sessions"]'), "Maze is open again")
     })
+  })
+})
+
+/**
+ * Home's bar trails the same `…` the Chat list's does: one row, *Link a host*, opening the app's one
+ * link sheet — since a host now arrives with every profile it serves, the row is Home's way in too.
+ */
+test("Home's `…` links a host", async () => {
+  await seed()
+  await mount(screen(), async () => {
+    await until(async () => agents().length === 2, "the agents")
+    assert.ok(missing('[role="dialog"]'), "no sheet before it is asked for")
+    await click(find('button[aria-label="Home options"]'))
+    await until(async () => Boolean(find('[data-bar-menu-item="link"]')), "the menu's one row")
+    assert.equal(wordsOf(find('[data-bar-menu-item="link"]')), "Link a host", "which links a host")
+    await click(find('[data-bar-menu-item="link"]'))
+    await until(async () => Boolean(findText('[role="dialog"]', "Link a host")), "the link sheet")
   })
 })
