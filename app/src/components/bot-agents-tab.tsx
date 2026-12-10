@@ -619,12 +619,6 @@ function MintPeerSheet({
                 </Button>
               </div>
             </div>
-
-            <div className="flex justify-end pt-2">
-              <Button type="button" onClick={() => onOpenChange(false)}>
-                Done
-              </Button>
-            </div>
           </div>
         ) : (
           <form onSubmit={handleMint} className="flex flex-col gap-4 px-5 pb-6">
