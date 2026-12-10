@@ -28,7 +28,7 @@ export interface SidebarType {
 }
 
 export const SIDEBAR_TYPE: Record<SidebarScale, SidebarType> = {
-  // Today's sizes: 24px at the head, 14px a name, 12px the line under it, and a row 44px tall.
+  // Today's sizes, which every width above a phone keeps.
   dock: {
     heading: "text-xl",
     label: "text-sm",
@@ -36,8 +36,8 @@ export const SIDEBAR_TYPE: Record<SidebarScale, SidebarType> = {
     count: "text-xs leading-5",
     row: "min-h-11",
   },
-  // Twice each of them. A single-line row takes 72px — the line's own 40px and 16px of air over and
-  // under it — while a row of two lines grows by what it holds.
+  // Twice each of the dock's. A single-line row is 72px rather than the 44px doubled to 88, so its
+  // 40px line has 16px of air over and under instead of 1; a row of two lines grows by what it holds.
   drawer: {
     heading: "text-[2.5rem] leading-[3.5rem]",
     label: "text-[1.75rem] leading-[2.5rem]",

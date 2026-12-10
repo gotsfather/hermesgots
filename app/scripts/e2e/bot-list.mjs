@@ -291,9 +291,8 @@ await flow(
     await page.locator(DRAWER_BOT_ROW(profileId)).first().waitFor({ timeout: 10_000 })
     await settled(page)
     await shot("phone-menu")
-    // The drawer is the phone's menu, and it draws the sidebar's list at twice its size
-    // (`sidebar-type.ts`): a bot's row stands 88px — 40px of name over 32px of state — where the
-    // same row stands 56px beside a laptop, and the state line is 24px rather than 12px.
+    // The drawer draws the sidebar's list at the phone's size (`sidebar-type.ts`), so a bot's row is
+    // taller here than the 56px it stands at beside a laptop.
     const drawerRow = await heightOf(DRAWER_BOT_ROW(profileId))
     assert.equal(drawerRow, 88, `the drawer's bot row holds the phone's two lines (${drawerRow})`)
     const drawerState = await page.evaluate(

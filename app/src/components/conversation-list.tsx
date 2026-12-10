@@ -138,14 +138,13 @@ function RowAge({ at, now, className }: { at: number; now: number; className?: s
 function SidebarRow({
   row,
   form,
-  scale,
+  type,
   onNavigate,
   news,
 }: {
   row: Exclude<SidebarLayoutRow<Canvas>, PinRow>
   form: RowForm
-  /** The size the app draws this list at: the docked sidebar's, or a phone drawer's. */
-  scale: SidebarScale
+  type: SidebarType
   onNavigate?: () => void
   /**
    * What this row reports, worn on its mark. Chat, Code, Research and Meetings carry news; Routines
@@ -165,7 +164,7 @@ function SidebarRow({
         collapsed ? (wearsDot(news) ? newsName(row.label, spokenNews(news)) : row.label) : undefined
       }
       data-sidebar-row={form === "peek" ? undefined : row.id}
-      className={(state) => formClass(SIDEBAR_TYPE[scale], form, state)}
+      className={(state) => formClass(type, form, state)}
     >
       <SidebarRowBody row={row} form={form} news={news} />
     </RootLink>
@@ -179,14 +178,13 @@ function SidebarRow({
 function CanvasRow({
   row,
   form,
-  scale,
+  type,
   opened,
   onNavigate,
 }: {
   row: PinRow
   form: RowForm
-  /** The size the app draws this list at: the docked sidebar's, or a phone drawer's. */
-  scale: SidebarScale
+  type: SidebarType
   /** This tab opened the canvas (`useCanvasOpened`), read once for both of the pin's forms. */
   opened: boolean
   onNavigate?: () => void
@@ -208,7 +206,7 @@ function CanvasRow({
       aria-current={opened && !peek ? "page" : undefined}
       data-canvas-pinned={peek ? undefined : ""}
       data-sidebar-row={peek ? undefined : row.id}
-      className={formClass(SIDEBAR_TYPE[scale], form, { isActive: opened })}
+      className={formClass(type, form, { isActive: opened })}
     >
       <SidebarRowBody row={row} form={form} />
     </Link>
@@ -225,13 +223,12 @@ function Peeked({ collapsed, row }: { collapsed: boolean; row: (form: RowForm) =
 function CanvasPin({
   row,
   collapsed,
-  scale,
+  type,
   onNavigate,
 }: {
   row: PinRow
   collapsed: boolean
-  /** The size the app draws this list at: the docked sidebar's, or a phone drawer's. */
-  scale: SidebarScale
+  type: SidebarType
   onNavigate?: () => void
 }) {
   const opened = useCanvasOpened(row.pin.id)
@@ -239,7 +236,7 @@ function CanvasPin({
     <Peeked
       collapsed={collapsed}
       row={(form) => (
-        <CanvasRow row={row} form={form} scale={scale} opened={opened} onNavigate={onNavigate} />
+        <CanvasRow row={row} form={form} type={type} opened={opened} onNavigate={onNavigate} />
       )}
     />
   )
@@ -248,7 +245,7 @@ function CanvasPin({
 function BotRow({
   summary: { bot, label, latest, unread },
   form,
-  scale,
+  type,
   addressIsBotChat,
   now,
   answer,
@@ -256,15 +253,13 @@ function BotRow({
 }: {
   summary: BotSummary
   form: RowForm
-  /** The size the app draws this list at: the docked sidebar's, or a phone drawer's. */
-  scale: SidebarScale
+  type: SidebarType
   addressIsBotChat: boolean
   now: number
   answer: PresenceAnswer | undefined
   onNavigate?: () => void
 }) {
   const collapsed = form === "icon"
-  const type = SIDEBAR_TYPE[scale]
   const age = latest?.updatedAt
   // A bot's row is the design's row for a title with a line under it, not the menu's 44px one: a
   // 36px picture and two lines leave a 44px row no air, and draw the picture against its top edge
@@ -331,16 +326,14 @@ function BotRow({
 function Bots({
   onNavigate,
   collapsed = false,
-  scale,
+  type,
 }: {
   onNavigate?: () => void
   collapsed?: boolean
-  /** The size the app draws this list at: the docked sidebar's, or a phone drawer's. */
-  scale: SidebarScale
+  type: SidebarType
 }) {
   const summaries = useBotSummaries()
   const [sort, setSort] = useBotSort()
-  const type = SIDEBAR_TYPE[scale]
   const bots = summaries && sortBots(summaries, sort)
   const { pathname } = useLocation()
   const chat = matchPath("/c/:id", pathname)?.params.id
@@ -389,7 +382,7 @@ function Bots({
                 <BotRow
                   summary={summary}
                   form={form}
-                  scale={scale}
+                  type={type}
                   addressIsBotChat={owner === summary.bot.id}
                   now={now}
                   answer={chatStores[summary.bot.id]}
@@ -407,17 +400,15 @@ function Bots({
 function WaitingRow({
   session: { sessionId, title, reason, project },
   form,
-  scale,
+  type,
   onNavigate,
 }: {
   session: WaitingSession
   form: RowForm
-  /** The size the app draws this list at: the docked sidebar's, or a phone drawer's. */
-  scale: SidebarScale
+  type: SidebarType
   onNavigate?: () => void
 }) {
   const collapsed = form === "icon"
-  const type = SIDEBAR_TYPE[scale]
   const Icon = REASON_ICONS[reason.kind]
   return (
     <RootLink
@@ -452,16 +443,14 @@ function WaitingRow({
 function Waiting({
   onNavigate,
   collapsed = false,
-  scale,
+  type,
 }: {
   onNavigate?: () => void
   collapsed?: boolean
-  /** The size the app draws this list at: the docked sidebar's, or a phone drawer's. */
-  scale: SidebarScale
+  type: SidebarType
 }) {
   const waiting = useWaitingSessions()
   if (!waiting.length) return null
-  const type = SIDEBAR_TYPE[scale]
 
   return (
     <>
@@ -498,12 +487,7 @@ function Waiting({
               <Peeked
                 collapsed={collapsed}
                 row={(form) => (
-                  <WaitingRow
-                    session={session}
-                    form={form}
-                    scale={scale}
-                    onNavigate={onNavigate}
-                  />
+                  <WaitingRow session={session} form={form} type={type} onNavigate={onNavigate} />
                 )}
               />
             </li>
@@ -718,7 +702,7 @@ export function ConversationList({
               <SidebarEdit
                 rows={editRows}
                 open={!leaving}
-                scale={scale}
+                type={type}
                 atDefault={atDefault}
                 onLeave={leaveEdit}
                 onSetHidden={(id, hidden) => saveLayout(withHidden(known, layout, id, hidden))}
@@ -752,7 +736,7 @@ export function ConversationList({
                     key={row.id}
                     row={row}
                     collapsed={collapsed}
-                    scale={scale}
+                    type={type}
                     onNavigate={onNavigate}
                   />
                 ) : (
@@ -763,7 +747,7 @@ export function ConversationList({
                       <SidebarRow
                         row={row}
                         form={form}
-                        scale={scale}
+                        type={type}
                         onNavigate={onNavigate}
                         news={news[row.id]}
                       />
@@ -773,7 +757,7 @@ export function ConversationList({
               )
             )}
           </nav>
-          <Waiting onNavigate={onNavigate} collapsed={collapsed} scale={scale} />
+          <Waiting onNavigate={onNavigate} collapsed={collapsed} type={type} />
           {/* Bots are Bot Chat v1's: the new UX's rows are the app's screens, and a bot is reached
             through Settings alone (ADR 0182), so the section is drawn under the frozen layout only.
             Bots' rule is drawn here, by the list that composes it: the frozen layout keeps the
@@ -781,7 +765,7 @@ export function ConversationList({
           {appLayout === "v1" && (
             <>
               <Separator className={SECTION_RULE} />
-              <Bots onNavigate={onNavigate} collapsed={collapsed} scale={scale} />
+              <Bots onNavigate={onNavigate} collapsed={collapsed} type={type} />
             </>
           )}
         </div>
