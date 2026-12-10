@@ -26,14 +26,34 @@ export interface HoldHandlers {
 }
 
 /**
- * The class a held surface keeps the platform's own menus off with: Android draws its menu over a
- * held link, and iOS keeps its callout off. Every caller of this hook wears it.
+ * The class a held surface wears: it keeps the platform's own menus off — Android draws its menu over
+ * a held link, and iOS keeps its callout off — and keeps the surface's own text from being selected
+ * by the hold. Every caller of this hook wears it.
  */
 export const HOLD_CALLOUT = "select-none [-webkit-touch-callout:none]"
 
+/**
+ * The longest a page-wide text guard may stand: a lift the page never hears — a touch the platform
+ * swallowed — must not leave the page unable to select for the rest of the visit.
+ */
+const GUARD_MS = 5_000
+
 export function useHold(
   fired: () => void,
-  { onPress, enabled = true }: { onPress?: (touch: boolean) => void; enabled?: boolean } = {},
+  {
+    onPress,
+    enabled = true,
+    guardText = false,
+  }: {
+    onPress?: (touch: boolean) => void
+    enabled?: boolean
+    /**
+     * Refuse text selection on the whole page while a touch press is under way, for a surface the
+     * hold redraws under the finger (a list row that becomes a pick): the class guards the element
+     * the finger went down on, and only the page can guard the one drawn in its place.
+     */
+    guardText?: boolean
+  } = {},
 ): HoldHandlers {
   const timer = useRef<number | undefined>(undefined)
   const hold = useRef<Hold>(IDLE)
@@ -42,11 +62,11 @@ export function useHold(
   useEffect(() => {
     onHold.current = fired
   }, [fired])
+  // The page-wide guard a touch press stands up (`guardText`).
+  const unguard = useRef<(() => void) | undefined>(undefined)
   // A timer outlives the render that armed it, so a surface that unmounts mid-hold — a row a write
   // takes away, a rail that closes — must take it: left armed, it fires into a screen with no row to
-  // draw the pick on.
-  // The page-wide guard a touch press stands up, so a surface that unmounts mid-press takes it too.
-  const unguard = useRef<(() => void) | undefined>(undefined)
+  // draw the pick on. The guard goes with it for the same reason.
   useEffect(
     () => () => {
       window.clearTimeout(timer.current)
@@ -57,11 +77,12 @@ export function useHold(
 
   const clear = () => window.clearTimeout(timer.current)
   /**
-   * A held finger is the platform's own gesture for selecting text, and the class alone cannot stop
-   * it: a hold that opens a selection redraws the row it was held on — a link becomes a pick — so the
-   * phone's long press lands on an element the finger never went down on. So while a touch press is
-   * under way no text on the page may start a selection, and whatever the platform managed to select
-   * before the hold fired is dropped.
+   * A held finger is the platform's own gesture for selecting text. The class keeps the element the
+   * finger went down on from it, but a hold that opens a selection redraws that row — a link becomes
+   * a pick — so the phone's long press can land on an element that was not there when the finger
+   * went down. So while such a touch press is under way no text on the page may start a selection,
+   * and what the platform managed to select before the hold fired is dropped. The guard is lifted by
+   * the finger, by the surface going, or after `GUARD_MS`, whichever comes first.
    */
   const guard = () => {
     unguard.current?.()
@@ -72,7 +93,9 @@ export function useHold(
     document.addEventListener("selectstart", refuse, true)
     document.addEventListener("pointerup", lifted, true)
     document.addEventListener("pointercancel", lifted, true)
+    const expiry = window.setTimeout(lifted, GUARD_MS)
     unguard.current = () => {
+      window.clearTimeout(expiry)
       document.removeEventListener("selectstart", refuse, true)
       document.removeEventListener("pointerup", lifted, true)
       document.removeEventListener("pointercancel", lifted, true)
@@ -88,7 +111,9 @@ export function useHold(
     }
     if (step.disarm) clear()
     if (step.fire) {
-      window.getSelection()?.removeAllRanges()
+      // Only a guarded touch press drops the page's selection: it is the hold's own, never a
+      // selection the reader made elsewhere.
+      if (unguard.current) window.getSelection()?.removeAllRanges()
       onHold.current()
     }
     return step
@@ -99,7 +124,7 @@ export function useHold(
       if (!enabled) return
       const touch = event.pointerType !== "mouse"
       onPress?.(touch)
-      if (touch) guard()
+      if (touch && guardText) guard()
       feed({ type: "down", touch, x: event.clientX, y: event.clientY })
     },
     onPointerMove: (event) => {

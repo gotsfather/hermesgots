@@ -11,6 +11,7 @@ import { MemoryRouter, Route, Routes } from "react-router"
 
 import { ItemRow } from "@/components/item-list"
 import { HOLD_MS } from "@/lib/press-hold"
+import { HOLD_CALLOUT, useHold } from "@/lib/use-hold"
 
 import { click, find, findText, missing, mount, Path, path, until } from "./component-kit.tsx"
 
@@ -193,15 +194,13 @@ test("the row a hold turns into a pick still keeps its text unselectable", async
   let held = 0
   await mount(screen(<Picking onPick={() => {}} onHold={() => (held += 1)} />), async () => {
     const link = find("a")
-    assert.ok(link?.classList.contains("select-none"), "the row that can be held selects no text")
+    const wears = (element: Element | null | undefined) =>
+      HOLD_CALLOUT.split(" ").every((name) => element?.classList.contains(name))
+    assert.ok(wears(link), "the row that can be held selects no text")
     await pressDown(link)
     await until(async () => Boolean(find('[data-slot="row-pick"]')), "the row to become a pick")
     const pick = find('[data-slot="row-pick"]')
-    assert.ok(pick?.classList.contains("select-none"), "and nor does the pick the hold made it")
-    assert.ok(
-      pick.classList.contains("[-webkit-touch-callout:none]"),
-      "and the phone's callout stays off it",
-    )
+    assert.ok(wears(pick), "and nor does the pick the hold made it, with the callout kept off")
     assert.equal(held, 1)
   })
 })
@@ -233,5 +232,24 @@ test("a mouse press leaves the page's text selection alone", async () => {
       )
     })
     assert.equal(selectStarts(), true, "a mouse press selects as it always did")
+  })
+})
+
+/** A held surface that the hold does not redraw — the icon rail's peek — wired as it wires itself. */
+function Peek() {
+  const hold = useHold(() => {})
+  return (
+    <button type="button" {...hold}>
+      peek
+    </button>
+  )
+}
+
+test("a hold that redraws nothing leaves the page's text selection alone", async () => {
+  // The page-wide guard is for a row the hold turns into a pick; the rail's peek stays where it is,
+  // so holding it must not stop the reader selecting text anywhere else on the page.
+  await mount(<Peek />, async () => {
+    await pressDown(findText("button", "peek"))
+    assert.equal(selectStarts(), true, "the page still selects while the peek is held")
   })
 })

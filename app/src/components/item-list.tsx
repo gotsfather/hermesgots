@@ -465,7 +465,7 @@ export function ItemRow({
   // selecting too: the click a hold ends in arrives *after* the row has become a pick, and it is the
   // hold that has to swallow it — a press disarmed by the very selection it started would hand that
   // click to the pick and toggle the row straight back off.
-  const hold = useHold(() => onHold?.(), { enabled: Boolean(onHold) })
+  const hold = useHold(() => onHold?.(), { enabled: Boolean(onHold), guardText: true })
   // Where the pick is drawn, while the list is selecting: a tree's bare glyph is too small to carry a
   // corner, so the pick stands in its place at its own measure; a row with a disc big enough for a
   // bot's face carries the pick in that corner instead, and the icon the row is stays where it is.
