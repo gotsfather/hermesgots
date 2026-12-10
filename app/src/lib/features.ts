@@ -6,6 +6,7 @@
  * the next time a screen needs it.
  */
 import { connectionKey, serverConfig } from "@/lib/connection"
+import { db, updateProfile } from "@/lib/db"
 import { cachedHost, keepHost } from "@/lib/host-cache"
 import {
   forgetPluginAnswer,
@@ -66,6 +67,22 @@ const generationOf = (key: string) => generations.get(key) ?? 0
  */
 const worthKeeping = (info: PluginInfo) => info.features !== null || info.rooms.seatable !== null
 
+/** Syncs a host-side profile rename (`display_name` or named profile slug) into Dexie. */
+async function syncHostProfileName(key: string, info: PluginInfo) {
+  const hostName =
+    info.displayName || (info.profile && info.profile !== "default" ? info.profile : null)
+  if (!hostName && !info.profile) return
+  const profiles = await db.profiles.toArray()
+  for (const profile of profiles) {
+    if (!profile.baseUrl || !profile.apiKey) continue
+    if (connectionKey(profile) !== key) continue
+    const patch: { name?: string; hermesProfile?: string } = {}
+    if (hostName && profile.name !== hostName) patch.name = hostName
+    if (info.profile && profile.hermesProfile !== info.profile) patch.hermesProfile = info.profile
+    if (Object.keys(patch).length > 0) await updateProfile(profile.id, patch)
+  }
+}
+
 async function readAnswer(config: HermesConfig, reread = false) {
   const key = connectionKey(config)
   if (!reread && answered.get().get(key)?.live) return
@@ -85,6 +102,7 @@ async function readAnswer(config: HermesConfig, reread = false) {
   if (!info || !worthKeeping(info)) return
   answered.set(new Map(answered.get()).set(key, { info, live: true }))
   void keepHost(config, "info", info)
+  void syncHostProfileName(key, info)
 }
 
 /**

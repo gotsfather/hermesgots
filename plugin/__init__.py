@@ -79,6 +79,7 @@ from . import (
     peers,
     pending,
     profile_files,
+    profiles,
     platform_gots,
     projects,
     progress,
@@ -716,19 +717,26 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         # The bot's own browser, drawn on the phone (browser.py, browser_gots.py): advertised only
         # where this host has a Chromium and the terminal runs on the host the gateway does.
         browser_features = await asyncio.to_thread(_advertised, browser_gots.FEATURES)
+        profiles_features = await asyncio.to_thread(_advertised, profiles.FEATURES)
         # Why this host can't show one, in its own words, so the app's pane says what to fix rather
         # than "can't" alone (`browser_reason`; browser_gots.gate names the reason).
         browser_reason = (
             None if browser_features else await asyncio.to_thread(browser_gots.gate)
         )
+        info_home = home_of(store_path())
+        info_profile = link.profile_name(info_home)
+        info_display_name = await asyncio.to_thread(link.display_name_of, info_home)
         return web.json_response(
             {
                 "name": "gots",
                 "version": VERSION,
+                "profile": info_profile,
+                "display_name": info_display_name,
                 "browser_reason": browser_reason,
                 "features": [
                     "cron_runs",
                     *browser_features,
+                    *profiles_features,
                     # The browser sessions this bot has opened, newest first (`browser/sessions`,
                     # browser_sessions.py): advertised apart from the browser, so a host from before
                     # the list draws no tab of rows it would answer empty.
@@ -5785,6 +5793,69 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return _error(web, f"No Hermes peer named {peer_name!r}.", 404)
         return web.json_response({"object": "gots.hermes_peer.deleted", "name": peer_name})
 
+    async def create_host_profile(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        payload = await json_body(request)
+        if payload is None:
+            return _error(web, "Expected a JSON object.", 400)
+        try:
+            created = await asyncio.to_thread(
+                profiles.create_profile,
+                payload.get("name"),
+                description=payload.get("description"),
+                adapter=adapter,
+            )
+        except profiles.ProfileError as err:
+            return _error(web, str(err), err.status, err.code)
+        return web.json_response(created, status=201)
+
+    async def rename_host_profile(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        payload = await json_body(request)
+        if payload is None:
+            return _error(web, "Expected a JSON object.", 400)
+        scoped_profile = request.match_info.get("profile")
+        target = payload.get("name")
+        if not target:
+            target = scoped_profile or link.profile_name(home_of(store_path()))
+        if scoped_profile and str(target).strip().lower() != scoped_profile.lower():
+            return _error(web, "This route can only rename its own profile.", 403, "forbidden")
+        try:
+            renamed = await asyncio.to_thread(
+                profiles.rename_profile,
+                target,
+                payload.get("new_name"),
+                adapter=adapter,
+            )
+        except profiles.ProfileError as err:
+            return _error(web, str(err), err.status, err.code)
+        return web.json_response(renamed)
+
+    async def delete_host_profile(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        target = request.match_info.get("name", "")
+        scoped_profile = request.match_info.get("profile")
+        if scoped_profile and target.strip().lower() != scoped_profile.lower():
+            return _error(web, "This route can only delete its own profile.", 403, "forbidden")
+        try:
+            deleted = await asyncio.to_thread(
+                profiles.delete_profile,
+                target,
+                adapter=adapter,
+            )
+        except profiles.ProfileError as err:
+            return _error(web, str(err), err.status, err.code)
+        return web.json_response(deleted)
+
+    app.router.add_post(f"{PREFIX}/profiles", create_host_profile)
+    app.router.add_post(f"{PREFIX}/profiles/rename", rename_host_profile)
+    app.router.add_delete(f"{PREFIX}/profiles/{{name}}", delete_host_profile)
     app.router.add_get(f"{PREFIX}/agents", list_agent_roster)
     app.router.add_get(f"{PREFIX}/peers", list_host_peers)
     app.router.add_post(f"{PREFIX}/peers", upsert_host_peer)

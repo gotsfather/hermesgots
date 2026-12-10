@@ -26,6 +26,7 @@ import { BarMenu } from "@/components/chat/bar-menu"
 import type { ChatRowPress } from "@/components/chat/bot-chat-row"
 import { BotChooser } from "@/components/chat/bot-picker"
 import { ChatList } from "@/components/chat/chat-list"
+import { useCreateBot } from "@/components/create-bot"
 import { useLinkHost } from "@/components/link-bots"
 import { EmptyPane } from "@/components/empty-pane"
 import { useBotRows } from "@/lib/chat-rows"
@@ -90,6 +91,7 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
   const navigate = useNavigate()
   const [asking, setAsking] = useState(false)
   const { item: linkItem, sheet: linkSheet } = useLinkHost()
+  const { item: createBotItem, sheet: createBotSheet } = useCreateBot()
   // The bots this device holds and shows. A bot turned off here draws no rows — it is hidden from
   // the app, not deleted — and the set is read live, so turning one on or off redraws the list and
   // the strip over it.
@@ -113,7 +115,12 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
     <>
       <ChatList
         title="Chat"
-        actions={<BarMenu label="Chat options" above={[linkItem]} />}
+        actions={
+          <BarMenu
+            label="Chat options"
+            above={createBotItem ? [createBotItem, linkItem] : [linkItem]}
+          />
+        }
         pills={PILLS}
         filter={filter}
         onFilter={(next) =>
@@ -143,6 +150,7 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
         }}
       />
       {linkSheet}
+      {createBotSheet}
     </>
   )
 }

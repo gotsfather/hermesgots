@@ -109,6 +109,15 @@ export async function removeHost(hostId: string) {
   }
 }
 
+/**
+ * Points a newly published registry bot record (e.g. after renaming a named Hermes profile) at an
+ * existing local bot id so chats, avatar and settings stay with it across devices.
+ */
+export async function adoptRegistryBot(botId: string, existingId: string) {
+  await send("PATCH", "bots", botId, { adopts: existingId })
+  registryIds.set(existingId, botId)
+}
+
 /** The registry id behind a bot: its own id, unless it adopted a bot added by hand. */
 const registryIds = new Map<string, string>()
 
@@ -190,12 +199,19 @@ async function pull() {
     const existing = profiles.find((p) => p.id === id)
     const baseUrl = apiUrl(value.baseUrl)
     if (existing) {
+      const nextName = value.name.trim() || existing.name
       if (
+        existing.name !== nextName ||
         existing.baseUrl !== baseUrl ||
         existing.apiKey !== value.apiKey ||
         existing.hostId !== record.hostId
       ) {
-        await updateProfile(id, { baseUrl, apiKey: value.apiKey, hostId: record.hostId })
+        await updateProfile(id, {
+          name: nextName,
+          baseUrl,
+          apiKey: value.apiKey,
+          hostId: record.hostId,
+        })
       }
       await db.profiles.update(id, local)
       continue

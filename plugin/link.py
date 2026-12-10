@@ -217,6 +217,19 @@ def bot_id(state: Dict[str, Any], profile: str) -> str:
     return hashlib.sha256(f"{state['hostId']}:{profile}".encode()).hexdigest()[:16]
 
 
+def display_name_of(home: Path) -> str:
+    """Presentation name from Hermes's profile metadata, or empty when unset or unreadable."""
+    try:
+        from hermes_cli.profiles import read_profile_meta  # type: ignore[import-not-found]
+
+        meta = read_profile_meta(home)
+        if isinstance(meta, dict):
+            return str(meta.get("display_name") or "").strip()
+    except Exception:
+        pass
+    return ""
+
+
 def record(home: Path, state: Dict[str, Any], *, process_env: bool) -> Dict[str, Any] | None:
     """What the app needs to talk to this profile, or None when it has no URL or key yet."""
     from . import VERSION
@@ -226,8 +239,9 @@ def record(home: Path, state: Dict[str, Any], *, process_env: bool) -> Dict[str,
     url = state.get("url")
     if not api_key or not url:
         return None
+    display = display_name_of(home)
     return {
-        "name": "Hermes" if profile == "default" else profile,
+        "name": display or ("Hermes" if profile == "default" else profile),
         "profile": profile,
         "baseUrl": url,
         "apiKey": api_key,
@@ -264,6 +278,25 @@ def publish(home: Path, state: Dict[str, Any], *, process_env: bool, force: bool
     return True
 
 
+def unpublish_bot(state: Dict[str, Any]) -> bool:
+    """Deletes one bot record from the registry without revoking its host. Best effort."""
+    if not live(state):
+        return False
+    bot = str(state.get("botId") or "").strip()
+    site = str(state.get("site") or "").strip()
+    if not bot or not site:
+        return False
+    try:
+        call(site, "DELETE", "bots", token=state["token"], bot_id=bot)
+        return True
+    except LinkError as error:
+        if error.status == 404:
+            return True
+        logger.debug("gots: couldn't unpublish bot %s: %s", bot, error)
+        return False
+
+
+
 def check_in(home: Path, *, process_env: bool) -> Optional[str]:
     """One heartbeat for a linked profile: re-seal after an inbox change, re-publish what changed or
     went missing. Returns a short status, or None when the profile isn't linked."""
@@ -271,10 +304,21 @@ def check_in(home: Path, *, process_env: bool) -> Optional[str]:
     if not state.get("token") or state.get("revoked"):
         return None
     try:
+        profile = profile_name(home)
+        previous_bot_id = state.get("botId")
+        previous_state = dict(state)
+        url = str(state.get("url") or "")
+        if profile != "default" and url:
+            match = re.match(r"^(.*)/p/([^/?#]+)$", url.rstrip("/"))
+            if match and match.group(2) != profile:
+                state["url"] = address_for(home, match.group(1))
+                state.pop("published", None)
         publish(home, state, process_env=process_env)
         bot = state.get("botId")
         if not bot:
             return "no URL or API key yet"
+        if previous_bot_id and previous_bot_id != bot:
+            unpublish_bot(previous_state)
         from . import VERSION
 
         answer = call(

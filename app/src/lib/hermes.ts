@@ -2435,6 +2435,10 @@ export interface PluginInfo {
    * can show one, or one from before it said.
    */
   browserReason: string | null
+  /** Canonical Hermes profile name reported by the host (`default` or named slug). */
+  profile?: string | null
+  /** Presentation display name set on the Hermes host (`profile.yaml` `display_name`). */
+  displayName?: string | null
 }
 
 /**
@@ -2457,6 +2461,11 @@ async function pluginInfoBody(config: HermesConfig, signal?: AbortSignal): Promi
     rooms: { seatable: namedList(body?.rooms?.seatable) },
     browserReason:
       typeof body?.browser_reason === "string" && body.browser_reason ? body.browser_reason : null,
+    profile: typeof body?.profile === "string" && body.profile.trim() ? body.profile.trim() : null,
+    displayName:
+      typeof body?.display_name === "string" && body.display_name.trim()
+        ? body.display_name.trim()
+        : null,
   }
 }
 
@@ -6528,3 +6537,84 @@ export async function deleteProfileFile(config: HermesConfig, id: string): Promi
   const files: unknown = body?.files
   return Array.isArray(files) ? (files as ProfileFile[]) : []
 }
+
+/** Timeout for profile lifecycle writes (Hermes may wait up to 10s for a gateway to settle). */
+const PROFILE_WRITE_TIMEOUT_MS = 30_000
+
+export interface HostProfileCreated {
+  name: string
+  display_name?: string
+  path?: string
+  linked?: boolean
+  bot_id?: string | null
+  base_url?: string | null
+  api_key?: string | null
+  warnings?: string[]
+}
+
+export interface HostProfileRenamed {
+  name: string
+  display_name?: string
+  renamed_from?: string
+  path?: string
+  bot_id?: string | null
+  base_url?: string | null
+}
+
+export interface HostProfileDeleted {
+  name: string
+  deleted: boolean
+  settlement_pending?: boolean
+  retry_command?: string
+}
+
+/** Creates a new Hermes profile on the host via `plugin/profiles.py` (`provision_profile`). */
+export async function createHostProfile(
+  config: HermesConfig,
+  input: { name: string; description?: string },
+): Promise<HostProfileCreated> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/profiles`, {
+    method: "POST",
+    headers: { ...headers(config), "Content-Type": "application/json" },
+    body: JSON.stringify({
+      name: input.name,
+      ...(input.description?.trim() ? { description: input.description.trim() } : {}),
+    }),
+    signal: AbortSignal.timeout(PROFILE_WRITE_TIMEOUT_MS),
+  })
+  return (await response.json()) as HostProfileCreated
+}
+
+/** Renames a Hermes profile (or sets `default`'s display name) via `plugin/profiles.py` (`rename_profile`). */
+export async function renameHostProfile(
+  config: HermesConfig,
+  input: { name?: string; newName: string },
+): Promise<HostProfileRenamed> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/profiles/rename`, {
+    method: "POST",
+    headers: { ...headers(config), "Content-Type": "application/json" },
+    body: JSON.stringify({
+      ...(input.name ? { name: input.name } : {}),
+      new_name: input.newName,
+    }),
+    signal: AbortSignal.timeout(PROFILE_WRITE_TIMEOUT_MS),
+  })
+  return (await response.json()) as HostProfileRenamed
+}
+
+/** Deletes a named Hermes profile on the host via `plugin/profiles.py` (`delete_profile`). */
+export async function deleteHostProfile(
+  config: HermesConfig,
+  name: string,
+): Promise<HostProfileDeleted> {
+  const response = await request(
+    `${pluginRoot(config.baseUrl)}/profiles/${encodeURIComponent(name)}`,
+    {
+      method: "DELETE",
+      headers: headers(config),
+      signal: AbortSignal.timeout(PROFILE_WRITE_TIMEOUT_MS),
+    },
+  )
+  return (await response.json()) as HostProfileDeleted
+}
+
