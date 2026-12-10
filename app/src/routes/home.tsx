@@ -219,26 +219,26 @@ function HomeList() {
   return (
     <>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        <ChatHeader
-          pinned
-          heading
-          title="Home"
-          actions={
-            selection.picking ? undefined : (
-              <BarMenu label="Home options" marks={[selectItem(() => selection.start())]} />
-            )
-          }
-          below={
-            wide ? (
-              <SearchField
-                id={CHATS_SEARCH_FIELD_ID}
-                value={query}
-                onChange={setQuery}
-                label="Search home"
-              />
-            ) : undefined
-          }
-        />
+        {selection.picking ? (
+          <SelectionBar ids={selection.ids} onClear={selection.clear} />
+        ) : (
+          <ChatHeader
+            pinned
+            heading
+            title="Home"
+            actions={<BarMenu label="Home options" marks={[selectItem(() => selection.start())]} />}
+            below={
+              wide ? (
+                <SearchField
+                  id={CHATS_SEARCH_FIELD_ID}
+                  value={query}
+                  onChange={setQuery}
+                  label="Search home"
+                />
+              ) : undefined
+            }
+          />
+        )}
         <div
           className={cn(
             PAGE_BODY,
@@ -304,19 +304,15 @@ function HomeList() {
             <p className="py-8 text-center text-sm text-muted-foreground">No agents yet.</p>
           )}
         </div>
-        {selection.picking ? (
-          <SelectionBar ids={selection.ids} onClear={selection.clear} />
-        ) : (
-          <ListFoot
-            canMakeRoom={canMakeRoom}
-            searchable={!wide}
-            query={query}
-            onQueryChange={setQuery}
-            onNewChat={() => navigate("/new", { state: HOME_STATE })}
-            onNewRoom={() => setAsking(true)}
-            searchLabel="Search home"
-          />
-        )}
+        <ListFoot
+          canMakeRoom={canMakeRoom}
+          searchable={!wide}
+          query={query}
+          onQueryChange={setQuery}
+          onNewChat={() => navigate("/new", { state: HOME_STATE })}
+          onNewRoom={() => setAsking(true)}
+          searchLabel="Search home"
+        />
       </div>
       <BotChooser
         open={asking}

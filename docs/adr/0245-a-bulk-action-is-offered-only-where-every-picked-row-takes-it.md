@@ -18,9 +18,10 @@ hidden, so the bar stands the same shape whatever is picked.**
   thumb that is using them, and a reader could not learn it. The three stand always, and what is
   refused is refused visibly.
 - **Each row goes through the write its own `…` already makes.** Archive is Hermes's own flag written
-  row by row (ADR 0235), Resolve is the row's `resolvedAt`, and Delete closes a session's work on its
-  host, disbands a room through the bot that answers for it, and drops the row. No bulk route is
-  added to the plugin: a batch is a reader asking for each row, not for a new act.
+  row by row, after the close a code session's own Archive makes on its host (ADR 0235); Resolve is
+  the row's `resolvedAt`; and Delete closes a session's work on its host, disbands a room through the
+  bot that answers for it, and drops the row. No bulk route is added to the plugin: a batch is a
+  reader asking for each row, not for a new act.
 - **Delete asks once, for the whole pick**, through the app's one destructive confirmation, and the
   batch is best-effort: a row a host refuses does not stop the rest, and the count that failed is told
   once at the end.
@@ -31,6 +32,10 @@ hidden, so the bar stands the same shape whatever is picked.**
 - **One bar draws it** (`components/selection-bar.tsx`) for the three lists that select — Home's tree,
   the Code list and a project's Sessions tab — so a reader who learns it on one reads the next without
   looking, and no list invents its own actions.
+- **It stands where the screen's own bar stands.** A selection takes the bar: the way out where the
+  back control or the drawer's door was, the count in the title's place, and the verbs where the `…`
+  was (ADR 0196). The list's foot stays exactly where it was, since the count and the verbs are what
+  the reader is now looking for, and they are at the top of the screen they always look at.
 
 ## Considered options
 

@@ -29,7 +29,7 @@ One titled band of a list, drawn in a fixed order with its count and left out wh
 _Avoid_: group, band, bucket, heading
 
 **Selection**:
-A list in the mode where its rows are picked to be acted on together rather than opened. It is entered by a finger held on a row or by **Select** in the screen's `…`, and left by Cancel, by a write that landed, or by the app's back press, which puts the selection away before it leaves the screen. What it offers is the verbs the whole pick shares — **Archive**, **Resolve** and **Delete**, a verb the pick does not share greyed out rather than hidden — each row written through the act its own `…` already makes, Delete asking once for the lot (ADR 0245). It stands in Home's tree, the Code list and a project's Sessions tab.
+A list in the mode where its rows are picked to be acted on together rather than opened. It is entered by a finger held on a row or by **Select** in the screen's `…`, and left by Cancel, by a write that landed, or by the app's back press, which puts the selection away before it leaves the screen. What it offers is the verbs the whole pick shares — **Archive**, **Resolve** and **Delete**, a verb the pick does not share greyed out rather than hidden — each row written through the act its own `…` already makes, Delete asking once for the lot (ADR 0245). It takes the screen's own bar while it stands: the way out, the count and the verbs where the title and its `…` were. It stands in Home's tree, the Code list and a project's Sessions tab.
 _Avoid_: bulk mode, multi-select, checkboxes, marquee
 
 **Identity**:

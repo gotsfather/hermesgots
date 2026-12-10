@@ -209,60 +209,60 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <ChatHeader
-        pinned
-        heading
-        title="Code"
-        actions={
-          selection.picking ? undefined : (
-            <BarMenu label="Code options" marks={[selectItem(() => selection.start())]} />
-          )
-        }
-        // The project chips are pinned with the bar in the pill slot, and the search stands with them
-        // from the laptop width up, as a bot's chat list has it (ADR 0145).
-        below={
-          wide || showChips ? (
-            <div className="flex flex-col gap-2">
-              {wide && (
-                <SearchField
-                  id={CHATS_SEARCH_FIELD_ID}
-                  value={query}
-                  onChange={setQuery}
-                  label="Search sessions"
-                />
-              )}
-              {showChips && (
-                <ChipRow label="Filter sessions">
-                  {FILTERS.map(({ key: one, label }) => (
-                    <Chip
-                      key={one}
-                      active={filter === one}
-                      onClick={() => {
-                        setChip(undefined)
-                        void saveChatFilter(CODE_PATH, one).catch(quietly("Saving the filter"))
-                      }}
-                    >
-                      {label}
-                    </Chip>
-                  ))}
-                  {chips.map(([key, { project }]) => {
-                    const active = inProject && filter.project === key
-                    return (
+      {selection.picking ? (
+        <SelectionBar ids={selection.ids} onClear={selection.clear} />
+      ) : (
+        <ChatHeader
+          pinned
+          heading
+          title="Code"
+          actions={<BarMenu label="Code options" marks={[selectItem(() => selection.start())]} />}
+          // The project chips are pinned with the bar in the pill slot, and the search stands with them
+          // from the laptop width up, as a bot's chat list has it (ADR 0145).
+          below={
+            wide || showChips ? (
+              <div className="flex flex-col gap-2">
+                {wide && (
+                  <SearchField
+                    id={CHATS_SEARCH_FIELD_ID}
+                    value={query}
+                    onChange={setQuery}
+                    label="Search sessions"
+                  />
+                )}
+                {showChips && (
+                  <ChipRow label="Filter sessions">
+                    {FILTERS.map(({ key: one, label }) => (
                       <Chip
-                        key={key}
-                        active={active}
-                        onClick={() => setChip(active ? undefined : key)}
+                        key={one}
+                        active={filter === one}
+                        onClick={() => {
+                          setChip(undefined)
+                          void saveChatFilter(CODE_PATH, one).catch(quietly("Saving the filter"))
+                        }}
                       >
-                        {project.name}
+                        {label}
                       </Chip>
-                    )
-                  })}
-                </ChipRow>
-              )}
-            </div>
-          ) : undefined
-        }
-      />
+                    ))}
+                    {chips.map(([key, { project }]) => {
+                      const active = inProject && filter.project === key
+                      return (
+                        <Chip
+                          key={key}
+                          active={active}
+                          onClick={() => setChip(active ? undefined : key)}
+                        >
+                          {project.name}
+                        </Chip>
+                      )
+                    })}
+                  </ChipRow>
+                )}
+              </div>
+            ) : undefined
+          }
+        />
+      )}
 
       <div
         className={cn(
@@ -323,23 +323,19 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
         )}
       </div>
 
-      {selection.picking ? (
-        <SelectionBar ids={selection.ids} onClear={selection.clear} />
-      ) : (
-        <ListFoot
-          searchable={!wide}
-          query={query}
-          onQueryChange={setQuery}
-          // A chip's project rides along, so the start screen opens on the one the reader filtered to.
-          onNew={() =>
-            navigate(NEW_CHAT_PATH, {
-              state: { from: CODE_PATH, ...(chipped ? { project: chipped } : {}) },
-            })
-          }
-          newLabel="New session"
-          searchLabel="Search sessions"
-        />
-      )}
+      <ListFoot
+        searchable={!wide}
+        query={query}
+        onQueryChange={setQuery}
+        // A chip's project rides along, so the start screen opens on the one the reader filtered to.
+        onNew={() =>
+          navigate(NEW_CHAT_PATH, {
+            state: { from: CODE_PATH, ...(chipped ? { project: chipped } : {}) },
+          })
+        }
+        newLabel="New session"
+        searchLabel="Search sessions"
+      />
     </div>
   )
 }

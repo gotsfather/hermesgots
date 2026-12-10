@@ -359,14 +359,19 @@ test("the list asks the host how many files each session filed, and the line cou
     })
   }) as unknown as typeof fetch
   const lines = () =>
-    findAll('[data-slot=session-rows] li [data-slot="row-line"]').map((one) => one.textContent ?? "")
+    findAll('[data-slot=session-rows] li [data-slot="row-line"]').map(
+      (one) => one.textContent ?? "",
+    )
   await mount(
     <MemoryRouter>
       <CodePage />
     </MemoryRouter>,
     async () => {
       await until(async () => asked.includes("filed-hermes"), "the filed session's library read")
-      await until(async () => lines().includes("PR #7 · 3 outputs"), "the line counting what it left")
+      await until(
+        async () => lines().includes("PR #7 · 3 outputs"),
+        "the line counting what it left",
+      )
       assert.ok(asked.includes("bare-hermes"), "a session that filed nothing is asked too")
       assert.ok(lines().includes("hermes/bare"), "and its row still names its branch")
     },
@@ -398,7 +403,12 @@ test("a held finger starts a selection over Code's sessions, and Resolve is the 
       await pressDown(newer?.querySelector("a"))
       await until(async () => Boolean(find('[data-slot="selection-bar"]')), "the selection bar")
       assert.equal(count(), "1 selected", "the held row is picked")
-      assert.ok(missing('[data-slot="list-foot"]'), "and the foot gave way to the bar")
+      assert.ok(
+        find('[data-slot="selection-count"]')?.closest('[data-slot="header-row"]'),
+        "the count stands in the bar's own row",
+      )
+      assert.ok(missing('button[aria-label="Code options"]'), "and the screen's menu gave way to it")
+      assert.ok(find('[data-slot="list-foot"]'), "and the foot stands where it always did")
       // Every row here is a code session, so the whole pick takes Resolve.
       await until(async () => !off("resolve"), "the bar's verbs")
       await click(find('[data-slot="select-resolve"]'))

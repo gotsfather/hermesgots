@@ -277,9 +277,8 @@ function ProjectView({
 
   // The bar's `…`, in the one order there is: Edit and AFK above, then Select and the marks, then the
   // ending under its own rule (G7). AFK is offered only where the plugin can read a project's tasks.
-  // The menu is put away while a selection stands: its one job there is done, and the bar's own
-  // controls are the actions of the moment.
-  const menu = ready && !selection.picking && (
+  // A selection takes the whole bar in place of this menu, so nothing here has to put itself away.
+  const menu = ready && (
     <BarMenu
       label="Project options"
       above={[
@@ -319,27 +318,31 @@ function ProjectView({
       {/* The whole block — the title and the line under it — is the way into Edit, the press a
           chat's bar already answers; the back control and the "…" are its siblings, so neither
           lands on it. A project still being made has no sheet to open, so it is given the name. */}
-      <ChatHeader
-        className="relative pb-2"
-        title={
-          ready ? (
-            <ChatTitlePress title={project.name} open={settingsOpen} />
-          ) : (
-            (project?.name ?? "")
-          )
-        }
-        onTitlePress={ready ? () => setSettingsOpen(true) : undefined}
-        line={subtitle ? { words: subtitle } : undefined}
-        head={
-          beside ? undefined : (
-            <HeadMark name="project">
-              <FolderKanbanIcon className="size-5" />
-            </HeadMark>
-          )
-        }
-        leading={beside ? null : <BackButton label={backLabel} onClick={onLeave} />}
-        actions={menu}
-      />
+      {selection.picking ? (
+        <SelectionBar ids={selection.ids} onClear={selection.clear} />
+      ) : (
+        <ChatHeader
+          className="relative pb-2"
+          title={
+            ready ? (
+              <ChatTitlePress title={project.name} open={settingsOpen} />
+            ) : (
+              (project?.name ?? "")
+            )
+          }
+          onTitlePress={ready ? () => setSettingsOpen(true) : undefined}
+          line={subtitle ? { words: subtitle } : undefined}
+          head={
+            beside ? undefined : (
+              <HeadMark name="project">
+                <FolderKanbanIcon className="size-5" />
+              </HeadMark>
+            )
+          }
+          leading={beside ? null : <BackButton label={backLabel} onClick={onLeave} />}
+          actions={menu}
+        />
+      )}
       {project && (project.description || project.archived) && (
         <div className="flex flex-col gap-3 px-4 pb-4">
           {project.archived && (
@@ -494,8 +497,6 @@ function ProjectView({
           project={project}
         />
       )}
-
-      {selection.picking && <SelectionBar ids={selection.ids} onClear={selection.clear} />}
 
       <ConfirmDestructive
         open={deleting}

@@ -9,13 +9,7 @@ import {
   useState,
 } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
-import {
-  ArchiveIcon,
-  ArchiveRestoreIcon,
-  CheckIcon,
-  RotateCcwIcon,
-  Trash2Icon,
-} from "lucide-react"
+import { ArchiveIcon, ArchiveRestoreIcon, CheckIcon, RotateCcwIcon, Trash2Icon } from "lucide-react"
 import { Navigate, useLocation, useNavigate, useParams } from "react-router"
 
 import {

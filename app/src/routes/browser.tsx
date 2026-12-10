@@ -188,9 +188,12 @@ export function BrowserPage({ botId, chrome = null }: { botId: string; chrome?: 
   /** The card the page is drawn in: the box that pans and scrolls once the reader has zoomed in. */
   const scroller = useRef<HTMLDivElement>(null)
   /** Where the gesture began, and how far it has gone: a press that moves neither way is a tap. */
-  const press = useRef<{ pointers: Map<number, Point>; start: Point; dx: number; dy: number } | null>(
-    null,
-  )
+  const press = useRef<{
+    pointers: Map<number, Point>
+    start: Point
+    dx: number
+    dy: number
+  } | null>(null)
   const pinch = useRef<{ gap: number; zoom: number } | null>(null)
   const pan = useRef<{ left: number; top: number } | null>(null)
   /**
@@ -369,7 +372,8 @@ export function BrowserPage({ botId, chrome = null }: { botId: string; chrome?: 
     if (to === from) return
     const box = scroller.current
     const rect = box?.getBoundingClientRect()
-    const at = focus ?? (rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : null)
+    const at =
+      focus ?? (rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : null)
     const held =
       box && rect && at
         ? {
@@ -410,9 +414,12 @@ export function BrowserPage({ botId, chrome = null }: { botId: string; chrome?: 
 
   /** The card is drawn only once the host has a page, so its listener goes on when it mounts. */
   // A timer left behind by a screen the reader left is a render on an unmounted screen.
-  useEffect(() => () => {
-    if (sayTimer.current) clearTimeout(sayTimer.current)
-  }, [])
+  useEffect(
+    () => () => {
+      if (sayTimer.current) clearTimeout(sayTimer.current)
+    },
+    [],
+  )
 
   const attachScroller = useCallback(
     (node: HTMLDivElement | null) => {
@@ -505,7 +512,11 @@ export function BrowserPage({ botId, chrome = null }: { botId: string; chrome?: 
     const x = (event.clientX - area.left) / area.w
     const y = (event.clientY - area.top) / area.h
     if (x < 0 || x > 1 || y < 0 || y > 1) return
-    void pageInput({ type: "click", x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 })
+    void pageInput({
+      type: "click",
+      x: Math.round(x * 1000) / 1000,
+      y: Math.round(y * 1000) / 1000,
+    })
   }
 
   /** The holder switch, which stands on the page's foot and in the empty pane alike. */
@@ -539,7 +550,7 @@ export function BrowserPage({ botId, chrome = null }: { botId: string; chrome?: 
             */
             <form
               data-browser-address
-              className="mx-auto w-full min-w-0 max-w-[672px] flex-1"
+              className="mx-auto w-full max-w-[672px] min-w-0 flex-1"
               onSubmit={(event) => {
                 event.preventDefault()
                 const address = pageAddress(where)

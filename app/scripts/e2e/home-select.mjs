@@ -5,8 +5,8 @@
 //
 // What is here and not in the component tier is the browser's own: a real finger held on a real row
 // (the app's own 450ms timer deciding it is a hold rather than a press), the row's press not landing
-// under the hold that started it, the bar standing at the foot of a laid-out list in place of the
-// foot it replaced, and the tree redrawing without the rows a write took away.
+// under the hold that started it, the selection taking the screen's own bar with the count where the
+// title stood, and the tree redrawing without the rows a write took away.
 import { app, assert, flow, holdAt, pass } from "./lib.mjs"
 
 const agents = '[data-slot="home-agents"] > li'
@@ -71,15 +71,29 @@ async function drive({ page, seed, until, shot, touch }) {
   await page.locator('button[aria-label^="Expand "]').first().click()
   await until(async () => (await page.locator(threads).count()) === 2, 10_000, "the chats")
 
-  // The way in, and what it costs: the foot gives way to the bar, and a held row is opened by
-  // nothing — the tree is still the screen under the selection.
+  // The way in, and what it costs: the screen's own bar gives way to the selection's, and a held row
+  // is opened by nothing — the tree is still the screen under the selection.
   await pick(page, until, { touch, rowSelector: threads, text: "A chat to pick" })
   assert.equal(
     new URL(page.url()).pathname,
     "/",
     "a held row is not opened by the hold that picked it",
   )
-  assert.equal(await page.locator('[data-slot="list-foot"]').count(), 0, "the foot gave way to it")
+  assert.equal(
+    await page.locator('[data-slot="header-row"] [data-slot="selection-count"]').count(),
+    1,
+    "the count stands in the bar's own row",
+  )
+  assert.equal(
+    await page.locator('button[aria-label="Home options"]').count(),
+    0,
+    "and the screen's menu gave way to it",
+  )
+  assert.equal(
+    await page.locator('[data-slot="list-foot"]').count(),
+    1,
+    "and the foot stands where it always did",
+  )
   assert.equal(
     (await row(page, threads, "A chat to pick").locator("[data-slot=row-pick]").count()) === 1,
     true,
@@ -158,5 +172,5 @@ for (const { width, dark, touch } of [
 }
 
 pass(
-  "Home's selection: a finger held on a chat starts one and never opens it, the bar takes the foot's place, a code session picked beside it greys Resolve out while Archive and Delete stand, Archive takes the whole pick off the tree and leaves the mode, Select in the bar's menu is the way in where there is no finger, and a bulk Delete asks once in the kinds it holds — at 390px with a touchscreen and at 768 and 1024px by the menu, light and dark",
+  "Home's selection: a finger held on a chat starts one and never opens it, the selection takes the screen's own bar with the count where the title stood, a code session picked beside it greys Resolve out while Archive and Delete stand, Archive takes the whole pick off the tree and leaves the mode, Select in the bar's menu is the way in where there is no finger, and a bulk Delete asks once in the kinds it holds — at 390px with a touchscreen and at 768 and 1024px by the menu, light and dark",
 )

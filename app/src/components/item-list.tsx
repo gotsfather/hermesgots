@@ -292,11 +292,12 @@ function PickMark({ picked }: { picked: boolean }) {
       data-picked={picked ? "" : undefined}
       aria-hidden
       className={cn(
-        "flex size-5 items-center justify-center rounded-full border-2",
+        "flex size-10 items-center justify-center rounded-full border-2",
         picked ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/60",
       )}
     >
-      {picked && <CheckIcon className="size-3.5" strokeWidth={3} />}
+      {/* The same glyph the row's disc carries, so a picked row weighs what an unpicked one does. */}
+      {picked && <CheckIcon className="size-5" strokeWidth={3} />}
     </span>
   )
 }
@@ -426,6 +427,10 @@ export function ItemRow({
     tight && "gap-1.5",
     short && "min-h-15.5 py-2.75",
     selected && "bg-muted hover:bg-muted",
+    // A picked row wears the app's own ink at a tenth, so a pick reads down a list without shouting
+    // over the row it is on — and it outranks the current row's shade, since a selection is what the
+    // screen is about while one stands.
+    picked && "bg-primary/10 hover:bg-primary/10",
     disabled && "opacity-60 disabled:hover:bg-transparent",
     selecting && "cursor-default",
     onHold && !selecting && HOLD_CALLOUT,

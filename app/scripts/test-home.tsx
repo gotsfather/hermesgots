@@ -71,9 +71,27 @@ const screen = () => (
 async function seed() {
   await seedChats(
     [
-      { id: "a-old", profileId: alpha.id, title: "Older chat", at: 100, messages: [{ content: "Old word", at: 100, role: "assistant" }] },
-      { id: "a-new", profileId: alpha.id, title: "Newer chat", at: 300, messages: [{ content: "New word", at: 300, role: "assistant" }] },
-      { id: "z-chat", profileId: zeta.id, title: "Zeta chat", at: 200, messages: [{ content: "Zeta word", at: 200, role: "assistant" }] },
+      {
+        id: "a-old",
+        profileId: alpha.id,
+        title: "Older chat",
+        at: 100,
+        messages: [{ content: "Old word", at: 100, role: "assistant" }],
+      },
+      {
+        id: "a-new",
+        profileId: alpha.id,
+        title: "Newer chat",
+        at: 300,
+        messages: [{ content: "New word", at: 300, role: "assistant" }],
+      },
+      {
+        id: "z-chat",
+        profileId: zeta.id,
+        title: "Zeta chat",
+        at: 200,
+        messages: [{ content: "Zeta word", at: 200, role: "assistant" }],
+      },
       { id: "a-main", profileId: alpha.id, title: "Bot Chat", main: true, at: 50 },
     ],
     { bots: [alpha, zeta], active: alpha.id },
@@ -109,7 +127,7 @@ test("a first visit draws Rooms and Agents, with every agent collapsed", async (
     await until(async () => agents().length === 2, "the agents")
     assert.deepEqual(
       agents().map((one) => {
-        const name = one.querySelector("a [data-slot=\"home-agent-counts\"]")?.previousSibling
+        const name = one.querySelector('a [data-slot="home-agent-counts"]')?.previousSibling
         return wordsOf(name).replace(/New activity$/, "")
       }),
       ["Alpha", "Zeta"],
@@ -438,7 +456,12 @@ test("a held finger on a row starts a selection, and the bar takes the foot's pl
       "true",
       "and the row itself says so",
     )
-    assert.ok(missing('[data-slot="list-foot"]'), "the foot gave way to the bar")
+    assert.ok(
+      find('[data-slot="selection-count"]')?.closest('[data-slot="header-row"]'),
+      "the count stands in the bar's own row",
+    )
+    assert.ok(missing('button[aria-label="Home options"]'), "and the screen's menu gave way to it")
+    assert.ok(find('[data-slot="list-foot"]'), "and the foot stands where it always did")
   })
 })
 
