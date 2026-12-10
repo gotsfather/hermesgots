@@ -11,7 +11,7 @@ import {
 } from "react"
 
 import { PopoverContent } from "@/components/ui/popover"
-import { HOLD_MS, IDLE, holdsMenu, stepHold, type HoldEvent } from "@/lib/press-hold"
+import { HOLD_CALLOUT, useHold } from "@/lib/use-hold"
 import { cn } from "@/lib/utils"
 
 const PEEK_HOVER_MS = 350
@@ -108,7 +108,6 @@ export function RailPeek({ peek, children }: { peek: () => ReactNode; children: 
   const anchor = useRef<HTMLSpanElement>(null)
   const popup = useRef<HTMLDivElement>(null)
   const timer = useRef<number | undefined>(undefined)
-  const hold = useRef(IDLE)
   // The state's twin for the timers, which run the closures of the render that armed them.
   const shown = useRef<OpenedBy | null>(null)
 
@@ -163,21 +162,19 @@ export function RailPeek({ peek, children }: { peek: () => ReactNode; children: 
     setOpenedBy(by)
   }
 
-  const feed = (event: HoldEvent) => {
-    const step = stepHold(hold.current, event)
-    hold.current = step.hold
-    if (step.arm) later(() => feed({ type: "elapsed" }), HOLD_MS)
-    if (step.disarm) clear()
-    if (step.fire) show("hold")
-    return step
-  }
+  // A finger held on the row shows its card, and the press the hold ends in is swallowed by the
+  // hook, so a held item is opened by tapping its peek and never by the hold that opened it.
+  const hold = useHold(() => show("hold"), {
+    onPress: (touch) => (touch ? setArmed(true) : hide()),
+  })
 
   return (
     <>
       <span
         ref={anchor}
-        className="flex w-fit select-none [-webkit-touch-callout:none]"
+        className={cn("flex w-fit", HOLD_CALLOUT)}
         data-rail-peek=""
+        {...hold}
         onPointerEnter={(event) => {
           if (event.pointerType !== "mouse") return
           setArmed(true)
@@ -189,24 +186,6 @@ export function RailPeek({ peek, children }: { peek: () => ReactNode; children: 
         }}
         onPointerLeave={(event) => {
           if (event.pointerType === "mouse") later(hide, PEEK_CROSSING_MS)
-        }}
-        onPointerDown={(event) => {
-          const touch = event.pointerType !== "mouse"
-          feed({ type: "down", touch, x: event.clientX, y: event.clientY })
-          if (touch) setArmed(true)
-          else hide()
-        }}
-        onPointerMove={(event) => feed({ type: "move", x: event.clientX, y: event.clientY })}
-        onPointerUp={() => feed({ type: "up" })}
-        onPointerCancel={() => feed({ type: "up" })}
-        // Android draws its own menu over a held link; iOS's callout is kept off by the class above.
-        onContextMenu={(event) => {
-          if (holdsMenu(hold.current)) event.preventDefault()
-        }}
-        onClickCapture={(event) => {
-          if (!feed({ type: "click" }).swallow) return
-          event.preventDefault()
-          event.stopPropagation()
         }}
         onFocus={(event) => {
           if (event.target.matches(":focus-visible")) show("focus")
