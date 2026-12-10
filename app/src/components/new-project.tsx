@@ -47,12 +47,18 @@ export function NewProjectPopup({
   open,
   onOpenChange,
   profiles,
+  checking = false,
   onCreated,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   /** Bots whose server has the Gots plugin. */
   profiles: Profile[]
+  /**
+   * Whether a Host may still answer for projects: a screen that offers this pick before its Hosts
+   * have answered says it is looking, rather than telling the reader they need a plugin they may have.
+   */
+  checking?: boolean
   /** The bot it was made on, the name it was given, and the project the host answered with (null
    * where the answer could not be read) — what a screen opens, or says about the row. */
   onCreated: (profile: Profile, name: string, project: HermesProject | null) => void
@@ -76,6 +82,12 @@ export function NewProjectPopup({
               onOpenChange(false)
             }}
           />
+        ) : checking ? (
+          // A Host that hasn't answered may yet name projects, so nothing is claimed about it: a host
+          // that is away has said nothing rather than "no" (`features.ts`).
+          <p className="flex items-center gap-2 px-6 pt-1 pb-6 text-sm text-muted-foreground">
+            <Spinner className="size-4" /> Checking your bots…
+          </p>
         ) : (
           // Nothing to name a project on: a foot's pick is offered whether or not a Host can make one
           // (ADR 0247), so the sheet says what stands in the way rather than opening empty.

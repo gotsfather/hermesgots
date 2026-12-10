@@ -4,7 +4,7 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { connectionKey } from "@/lib/connection"
 import { listEnabledProfiles, listReachableProfiles, type Profile } from "@/lib/db"
 import { equal } from "@/lib/equal"
-import { usePluginFeatureByServer } from "@/lib/features"
+import { usePluginAnswersByServer } from "@/lib/features"
 import { cachedHost, keepHost } from "@/lib/host-cache"
 import { listProjects, type HermesConfig, type HermesProject } from "@/lib/hermes"
 import { quietly } from "@/lib/report"
@@ -169,13 +169,21 @@ export function cloneLine(project: HermesProject) {
 export const CLONE_FAILED = "Couldn't clone the project's repositories."
 
 /**
- * The bots that can make a project: every enabled one whose Host's plugin advertises `projects`, which
- * is what a screen offers to start a project with. The one place this is asked, since Home's foot and
- * the Projects list both ask it — and a second copy of the rule would let the two disagree about a
- * bot the sheet then cannot use.
+ * The bots that can make a project, and whether the Hosts have answered yet: every enabled bot whose
+ * Host's plugin advertises `projects` is what a screen offers to start a project with. The one place
+ * this is asked, since Home's foot and the Projects list both ask it — and a second copy of the rule
+ * would let the two disagree about a bot the sheet then cannot use.
+ *
+ * `answered` is the other half of the answer: a Host whose read is still out may yet name the feature,
+ * so a screen waits on it rather than saying the Host cannot, and a Host that is away has said nothing
+ * rather than "no" (`features.ts`).
  */
-export function useProjectMakers(): Profile[] {
-  const bots = useLiveQuery(listReachableProfiles, []) ?? []
-  const answers = usePluginFeatureByServer(bots, "projects")
-  return bots.filter((bot) => answers[connectionKey(bot)] === "yes")
+export function useProjectMakers(): { bots: Profile[]; answered: boolean } {
+  const candidates = useLiveQuery(listReachableProfiles, []) ?? []
+  const { features, answered } = usePluginAnswersByServer(candidates)
+  const named = features("projects")
+  return {
+    bots: candidates.filter((bot) => named[connectionKey(bot)] === "yes"),
+    answered: candidates.every((bot) => answered(connectionKey(bot))),
+  }
 }

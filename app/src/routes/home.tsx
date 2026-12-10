@@ -147,7 +147,7 @@ function HomeList() {
   const now = useNow()
   const wide = useXLarge()
   const canMakeRoom = useCanMakeRoom()
-  // The bots whose Host can make a project: the sheet's own list, and what its pick is offered on.
+  // The bots whose Host can make a project, and whether they have answered: the sheet's own list.
   const makers = useProjectMakers()
   const [asking, setAsking] = useState(false)
   const [startingProject, setStartingProject] = useState(false)
@@ -331,7 +331,8 @@ function HomeList() {
       <NewProjectPopup
         open={startingProject}
         onOpenChange={setStartingProject}
-        profiles={makers}
+        profiles={makers.bots}
+        checking={!makers.answered}
         onCreated={(profile, name, project) => {
           tell.success(`Creating ${name} on ${profile.name}`)
           void syncProjects(servers, true)

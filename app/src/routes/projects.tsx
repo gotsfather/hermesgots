@@ -171,7 +171,7 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
 
   // A bot can make a project where its connection answered that its plugin has them — there are no
   // per-bot results left to read that from — which is what the foot's circle is offered on.
-  const withPlugin = useProjectMakers()
+  const makers = useProjectMakers()
   const [creating, setCreating] = useState(false)
 
   // The detail pane opens the one opened last, else the top one — of what the band draws, so a press
@@ -274,14 +274,14 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
         query={query}
         onQueryChange={setQuery}
         searchLabel="Search projects"
-        onNew={withPlugin.length > 0 ? () => setCreating(true) : undefined}
+        onNew={makers.bots.length > 0 ? () => setCreating(true) : undefined}
         newLabel="New project"
       />
 
       <NewProjectPopup
         open={creating}
         onOpenChange={setCreating}
-        profiles={withPlugin}
+        profiles={makers.bots}
         onCreated={(profile, name) => {
           tell.success(`Creating ${name} on ${profile.name}`)
           refreshNow()

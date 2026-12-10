@@ -606,6 +606,37 @@ test("where no Host can make a project, New project still says what one needs", 
 })
 
 /**
+ * A Host that hasn't answered yet may still name `projects`, so the sheet says it is looking rather
+ * than telling the reader they need a plugin they may already have (`features.ts`: a host that is
+ * away has said nothing, which is not the same as answering "no").
+ */
+test("while a Host may still answer for projects, the sheet says it is looking", async () => {
+  const slow = botProfile("foot-slow", { id: "bot-slow", botId: "slow", name: "Slow" })
+  await footDevice(slow, ["projects"])
+  // The plugin's own answer never lands: every other read still does.
+  const answers = globalThis.fetch
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/plugins/gots/info")) return new Promise<Response>(() => {})
+    return answers(input, init)
+  }) as typeof fetch
+
+  await mount(screen(), async () => {
+    await until(async () => agents().length === 1, "the tree")
+    await click(find('[data-slot="list-foot"] [data-new-menu]'))
+    await until(async () => Boolean(find("[data-picks]:not([inert])")), "the picks")
+    await click(find('[data-picks] button[aria-label="New project"]'))
+    await until(async () => Boolean(findText('[role="dialog"]', "New project")), "the sheet")
+    assert.match(
+      wordsOf(find("[data-popup-form]")),
+      /Checking your bots/,
+      "it says it is looking, not that the reader has no plugin",
+    )
+    assert.doesNotMatch(wordsOf(find("[data-popup-form]")), /Gots plugin/, "and claims nothing yet")
+  })
+})
+
+/**
  * A project made on Home is opened, not left on the tree: the sheet hands the host's own row back, so
  * the press lands on the project's page with the tree beside it (ADR 0236).
  */
