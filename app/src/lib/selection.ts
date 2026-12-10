@@ -84,7 +84,7 @@ export function selectionWords(count: number): string {
  * What each kind of row is called, one and many, in the order a selection names them: the tree's own
  * order — rooms, chats, sessions — so a question about a mixed pick reads in the order Home draws it.
  */
-export const KIND_NOUN: Record<SelectKind, readonly [string, string]> = {
+const KIND_NOUN: Record<SelectKind, readonly [string, string]> = {
   room: ["room", "rooms"],
   chat: ["chat", "chats"],
   session: ["session", "sessions"],

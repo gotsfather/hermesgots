@@ -3,9 +3,9 @@
  *
  * Each row goes through the write its own `…` already makes — a chat's, a code session's and a room's
  * are three different acts, and a batch must not invent a fourth. So an Archive is a chat's flag or a
- * session's close-then-flag, row by row (ADR 0235), a Resolve is the row's own `resolvedAt`, and a
- * Delete closes a session's work on its host, disbands a room through the bot that answers for it, and
- * takes the row off this device.
+ * session's stop-and-close-then-flag, row by row (ADR 0235), a Resolve is the row's own `resolvedAt`,
+ * and a Delete asks a session's host to close its work, disbands a room through the bot that answers
+ * for it, and takes the row off this device.
  *
  * **A batch is best-effort.** One row the host refuses does not stop the rest, and the count that
  * failed is told once at the end rather than one write at a time: a reader who asked for five has
@@ -13,10 +13,11 @@
  */
 import { deleteChat } from "@/components/chat/delete-chat"
 
+import { stopMessage } from "./chat"
 import { setArchived } from "./chat-marks"
 import { chatOwner } from "./chat-owner"
-import { db, updateConversation, type Conversation } from "./db"
-import { noteFailure } from "./report"
+import { db, updateConversation, type Conversation, type Profile } from "./db"
+import { noteFailure, quietly } from "./report"
 import { disbandRoomNow } from "./room-writes"
 import { randomId } from "./utils"
 import { closeSessionWork } from "./workspace"
@@ -28,9 +29,19 @@ export interface BatchRefusal {
 }
 
 /**
+ * The close a session's own Archive and Delete ask for on their way out: the host puts its work down
+ * behind the row, and nothing here waits on it — `closeSession` in `routes/chat.tsx` is the same for
+ * one row, and a batch must not stall where the row does not. The close reports its own refusal, so
+ * there is nothing for the batch's count to add.
+ */
+function closeBehind(chat: Conversation, bot: Profile) {
+  void closeSessionWork(chat, bot).catch(quietly("Closing a session"))
+}
+
+/**
  * Archives every row, one write each, as each row's own `…` archives it (ADR 0235). A code session's
- * Archive stops its run and closes what it left on its host before the row moves, so a batch does the
- * same; a chat or a room only takes the flag, and a pick of those never reads the bots at all.
+ * Archive stops its run here and asks its host to close what it left, then takes the flag; a chat or a
+ * room only takes the flag, and a pick of those never reads the bots at all.
  */
 export async function archiveSelection(rows: readonly Conversation[]): Promise<BatchRefusal[]> {
   const bots = rows.some((chat) => chat.projectId)
@@ -38,7 +49,10 @@ export async function archiveSelection(rows: readonly Conversation[]): Promise<B
     : null
   return await each(rows, async (chat) => {
     const bot = chat.projectId && bots ? chatOwner(chat, bots).bot : undefined
-    if (bot) await closeSessionWork(chat, bot)
+    if (bot) {
+      stopMessage(chat.id)
+      closeBehind(chat, bot)
+    }
     await setArchived(chat.id, true)
   })
 }
@@ -65,9 +79,9 @@ export async function deleteSelection(rows: readonly Conversation[]): Promise<Ba
       return
     }
     const bot = chatOwner(chat, bots).bot
-    if (chat.projectId && bot) await closeSessionWork(chat, bot)
-    // A chat's own delete, shared with the row's `…` rather than written twice: a step added there is
-    // a step the batch takes too.
+    if (chat.projectId && bot) closeBehind(chat, bot)
+    // A chat's own delete, shared with the row's `…` rather than written twice: a step added there is a
+    // step the batch takes too, and it stops this device's turn as the session's own Delete does.
     await deleteChat(chat)
   })
 }

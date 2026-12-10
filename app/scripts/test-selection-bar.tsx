@@ -167,13 +167,15 @@ test("Archive closes a code session's work on its host, as its own `…` does", 
   )
   await bar(["a-session"], async () => {
     await click(find(slot("archive")))
+    // The row's own Archive does not wait on its host, so neither does the batch: the ask goes out and
+    // the row moves behind it. Waiting on the ask is what this case can prove, not the order.
     await until(
-      async () => Boolean((await db.conversations.get("a-session"))?.archived),
-      "the row put away",
+      async () => asked.some((url) => url.endsWith("/closes")),
+      "the host asked to close the session's work",
     )
     assert.ok(
-      asked.some((url) => url.endsWith("/closes")),
-      `the host was asked to close the session's work: ${asked.join(", ")}`,
+      Boolean((await db.conversations.get("a-session"))?.archived),
+      "and the row is put away",
     )
   })
 })
