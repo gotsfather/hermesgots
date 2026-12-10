@@ -18,6 +18,7 @@ import { BarMenu, selectItem } from "@/components/chat/bar-menu"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { AgentRow } from "@/components/home/rows"
 import { ItemGroup } from "@/components/item-list"
+import { NewProjectPopup } from "@/components/new-project"
 import { SelectionBar } from "@/components/selection-bar"
 import { EmptyPane } from "@/components/empty-pane"
 import { useLinkHost } from "@/components/link-bots"
@@ -44,8 +45,9 @@ import { useXLarge } from "@/lib/media"
 import { setBackGuard } from "@/lib/native"
 import { useNav } from "@/lib/nav"
 import { rowsOf } from "@/lib/project-list"
-import { useProjectsCopy } from "@/lib/projects"
+import { syncProjects, useProjectMakers, useProjectsCopy } from "@/lib/projects"
 import { useCanMakeRoom } from "@/lib/room"
+import { tell } from "@/lib/tell"
 import { useBotSort, useNow } from "@/lib/threads"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import { useReadPoint } from "@/lib/read-point"
@@ -145,7 +147,10 @@ function HomeList() {
   const now = useNow()
   const wide = useXLarge()
   const canMakeRoom = useCanMakeRoom()
+  // The bots whose Host can make a project: the sheet's own list, and what its pick is offered on.
+  const makers = useProjectMakers()
   const [asking, setAsking] = useState(false)
+  const [startingProject, setStartingProject] = useState(false)
   const { item: linkItem, sheet: linkSheet } = useLinkHost()
   const [query, setQuery] = useState("")
   const [open, setOpen] = useState<HomeOpen>(readHomeOpen)
@@ -311,6 +316,7 @@ function HomeList() {
           onQueryChange={setQuery}
           onNewChat={() => navigate("/new", { state: HOME_STATE })}
           onNewRoom={() => setAsking(true)}
+          onNewProject={() => setStartingProject(true)}
           searchLabel="Search home"
         />
       </div>
@@ -320,6 +326,15 @@ function HomeList() {
         onPick={(bot) => {
           setAsking(false)
           navigate("/new-room", { state: { bot: bot.id, home: true } })
+        }}
+      />
+      <NewProjectPopup
+        open={startingProject}
+        onOpenChange={setStartingProject}
+        profiles={makers}
+        onCreated={(profile, name) => {
+          tell.success(`Creating ${name} on ${profile.name}`)
+          void syncProjects(servers, true)
         }}
       />
       {linkSheet}

@@ -522,6 +522,68 @@ test("Cancel leaves the mode and hands the foot back", async () => {
 })
 
 /**
+ * One device holding this bot alone, and the Host that answers its plugin's `info` with these features
+ * and its projects with one the tree can draw.
+ */
+async function footDevice(bot: ReturnType<typeof botProfile>, features: string[]) {
+  await seedChats([], { bots: [bot], active: bot.id })
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/plugins/gots/info")) return json({ name: "gots", features })
+    if (url.pathname.endsWith("/plugins/gots/projects")) return json({ projects: [MAZE] })
+    if (url.pathname.endsWith("/plugins/gots/github")) return json({ connected: false })
+    return json({})
+  }) as typeof fetch
+  localStorage.removeItem(HOME_OPEN_KEY)
+}
+
+/** The picks' labels, top of the cluster first: New chat stands nearest the thumb. */
+const picks = () =>
+  findAll("[data-picks] button[aria-label]").map((one) => one.getAttribute("aria-label"))
+
+/**
+ * Home's foot is the tree's pick (ADR 0141): New project stands above New room above New chat, and the
+ * sheet its press opens is the screen's, as New room's chooser is.
+ */
+test("Home's foot offers New project above New room, and opens the project sheet", async () => {
+  const shop = botProfile("foot-shop", {
+    id: "bot-shop",
+    botId: "shop",
+    name: "Shop",
+    hermesProfile: true,
+  })
+  await footDevice(shop, ["rooms_write", "projects"])
+  await mount(screen(), async () => {
+    await until(async () => agents().length === 1, "the tree")
+    await click(find('[data-slot="list-foot"] [data-new-menu]'))
+    await until(async () => Boolean(find("[data-picks]:not([inert])")), "the picks")
+    assert.deepEqual(picks(), ["New project", "New room", "New chat"], "the project's pick at the top")
+    await click(find('[data-picks] button[aria-label="New project"]'))
+    await until(async () => Boolean(find("#project-name")), "the New project sheet")
+    assert.ok(missing("[data-picks]:not([inert])"), "and the picks put away behind it")
+  })
+})
+
+test("where no Host can make a project, New project still says what one needs", async () => {
+  const plain = botProfile("foot-plain", { id: "bot-plain", botId: "plain", name: "Plain" })
+  await footDevice(plain, [])
+  await mount(screen(), async () => {
+    await until(async () => agents().length === 1, "the tree")
+    await click(find('[data-slot="list-foot"] [data-new-menu]'))
+    await until(async () => Boolean(find("[data-picks]:not([inert])")), "the picks")
+    assert.deepEqual(
+      picks(),
+      ["New project", "New chat"],
+      "the project's pick stands where no room is offered",
+    )
+    await click(find('[data-picks] button[aria-label="New project"]'))
+    await until(async () => Boolean(findText('[role="dialog"]', "New project")), "the sheet")
+    assert.match(wordsOf(find("[data-popup-form]")), /Gots plugin/, "it says what a project needs")
+    assert.equal(find("#project-name"), null, "and offers no form to fill in")
+  })
+})
+
+/**
  * Home's bar trails the same `…` the Chat list's does: a *Link a host* row opening the app's one link
  * sheet — a host arrives with every profile it serves, so the row is Home's way in too.
  */

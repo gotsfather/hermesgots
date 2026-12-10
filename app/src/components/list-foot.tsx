@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { MessageCircleIcon, PlusIcon, UsersIcon, XIcon } from "lucide-react"
+import { FolderKanbanIcon, MessageCircleIcon, PlusIcon, UsersIcon, XIcon } from "lucide-react"
 
 import { FootSearch, FootSearchClose } from "@/components/foot-search"
 import { Button } from "@/components/ui/button"
@@ -31,8 +31,9 @@ const PICKS_ID = "new-picks"
  * the words narrow, both the screen's.
  *
  * **The button at the right is the pick itself** (ADR 0141): a `+` while it is closed, an X while its
- * two actions stand above it as pills — one line each, New chat nearest the thumb and New room above it
- * where the Host advertises one — and the muted X while the search holds the foot. The pills stay
+ * actions stand above it as pills — one line each, New chat nearest the thumb, New room above it where
+ * the Host advertises one, and New project at the top where the list's screen offers one — and the
+ * muted X while the search holds the foot. The pills stay
  * mounted and inert while closed, so the rise and its quiet fade both play (transitions-dev's texts
  * reveal); they hang above the button rather than in the foot's box, so an open cluster never resizes
  * the bar under the reader's thumb. Pressing the button, pressing anywhere else, or Escape closes the
@@ -48,6 +49,7 @@ export function ListFoot({
   onQueryChange,
   onNewChat,
   onNewRoom,
+  onNewProject,
   onNew,
   newLabel = "New",
   searchLabel = "Search chats",
@@ -63,6 +65,12 @@ export function ListFoot({
   onQueryChange: (query: string) => void
   onNewChat?: () => void
   onNewRoom?: () => void
+  /**
+   * The foot's third pick, above New room where a screen offers one: Home starts a project from its
+   * tree, which is the one list that stands for everything the app makes. The screen opens the sheet,
+   * since a bar knows no sheet — it only says which pick was pressed.
+   */
+  onNewProject?: () => void
   /**
    * A list with one thing to start (Code's sessions) gives the button that one action: it opens no
    * picks, and `newLabel` names it.
@@ -90,7 +98,7 @@ export function ListFoot({
   // What the button can start. A list that starts nothing has no picks to offer, and draws no button
   // over a search that already has its own circle; where the bar holds the field there is nothing
   // left for the button to be at all.
-  const starts = Boolean(onNew || onNewChat || (onNewRoom && canMakeRoom))
+  const starts = Boolean(onNew || onNewChat || (onNewRoom && canMakeRoom) || onNewProject)
   const open = surface === "picks" && !onNew && starts
   const searching = searchable && (surface === "search" || query.trim() !== "")
   // The exit is one quiet fade, played while the pills are already inert: the class is what starts it,
@@ -188,6 +196,20 @@ export function ListFoot({
                 hiding && "is-hiding",
               )}
             >
+              {onNewProject && (
+                <button
+                  type="button"
+                  aria-label="New project"
+                  onClick={() => {
+                    closePicks()
+                    onNewProject()
+                  }}
+                  className="t-stagger-line t-stagger-line--3 inline-flex h-11 items-center gap-2 rounded-full border border-border bg-background px-4 text-sm font-medium whitespace-nowrap shadow-lg outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <FolderKanbanIcon aria-hidden className="size-5 text-muted-foreground" />
+                  New project
+                </button>
+              )}
               {canMakeRoom && (
                 <button
                   type="button"

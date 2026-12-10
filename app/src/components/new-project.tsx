@@ -63,7 +63,7 @@ export function NewProjectPopup({
         <PopupHeader className="pb-2">
           <PopupTitle>New project</PopupTitle>
         </PopupHeader>
-        {profile && (
+        {profile ? (
           <ProjectForm
             profile={profile}
             profiles={profiles}
@@ -73,6 +73,12 @@ export function NewProjectPopup({
               onOpenChange(false)
             }}
           />
+        ) : (
+          // Nothing to name a project on: a foot's pick is offered whether or not a Host can make one
+          // (ADR 0247), so the sheet says what stands in the way rather than opening empty.
+          <p className="px-6 pt-1 pb-6 text-sm text-muted-foreground">
+            Making a project needs the Gots plugin on one of your bots' servers.
+          </p>
         )}
       </PopupContent>
     </Popup>
