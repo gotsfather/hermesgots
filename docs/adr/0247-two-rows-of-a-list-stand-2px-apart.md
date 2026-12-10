@@ -10,13 +10,14 @@ the same with the checked row and the one under the pointer.
 
 **Every list drawn by the app's row primitives stands its rows 2px apart, and a row is drawn 2px
 shorter to pay for it.** The primitives are `ItemRow`, `PickRow`, Home's tree rows and the sidebar's
-rows; `ROW_LIST` is the one column all their lists take.
+rows. `RowList` is the one `<ul>` all their lists take (`ROW_LIST` where the column is a `<nav>` or a
+`<div>`), so a list of rows cannot be drawn without the gap.
 
 - `ItemRow`'s box (`ROW_BOX`) is 62px rather than 64px, and every list of them takes `ROW_LIST`, a
-  column with a 2px gap: `ItemGroup`'s list does, and so does every screen's own `<ul>` of rows. A
+  column with a 2px gap: `ItemGroup` composes it, and so does every screen's own list of rows. A
   row stands as far from the next as it always did; only its press and its shade are 2px shorter.
   The `short` form Home's tree wore is gone, since every row is now that row.
-- `PickGroup` takes `ROW_LIST` too. A pick row is the 44px a finger needs and cannot give the 2px
+- `PickGroup` renders a `RowList` too. A pick row is the 44px a finger needs and cannot give the 2px
   back, so a pop-up's list grows 2px a row.
 - The sidebar's lists and Home's tree already stood their rows 2px apart; they now take `ROW_LIST`
   rather than typing the gap out.
@@ -37,4 +38,4 @@ The check guards the primitives, not hand-written rows. A list of marked rows th
 list fails. A row without `data-list-row` is invisible to the check: a hand-written list of them
 (the repository pickers' `ScrollFrame`, AFK's task links, a verdict's claims) can touch and still
 pass every flow, so it is caught only by review until it moves onto a primitive. That is why a list
-of rows takes `ROW_LIST` (or `ItemGroup`) and a new kind of row carries `data-list-row`.
+of rows is a `RowList` (or `ItemGroup`) and a new kind of row carries `data-list-row`.

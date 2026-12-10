@@ -23,7 +23,7 @@ import {
 } from "react"
 import { CheckIcon, ChevronRightIcon, InfoIcon } from "lucide-react"
 
-import { ROW_LIST } from "@/components/item-list"
+import { RowList } from "@/components/item-list"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
@@ -63,15 +63,15 @@ export function PickGroup({
   const plate = surface === "plate"
   const role = mode === "option" ? "listbox" : mode === "choose" ? "radiogroup" : undefined
   const list = (
-    <ul
+    <RowList
       id={id}
       role={role}
       aria-label={label ?? heading}
       style={style}
-      className={cn(ROW_LIST, plate && "overflow-hidden rounded-2xl bg-muted/60 p-1", className)}
+      className={cn(plate && "overflow-hidden rounded-2xl bg-muted/60 p-1", className)}
     >
       <Surface.Provider value={{ mode, plate }}>{children}</Surface.Provider>
-    </ul>
+    </RowList>
   )
   if (!heading) return list
   return (

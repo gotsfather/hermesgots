@@ -6,7 +6,7 @@ import { Navigate } from "react-router"
 import { HOST_WORK_MS, LIST_MS, SAFETY_MS } from "@/lib/freshness"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { Chip, ChipRow } from "@/components/chip"
-import { ROW_LIST } from "@/components/item-list"
+import { RowList } from "@/components/item-list"
 import { CHATS_SEARCH_FIELD_ID, ListFoot } from "@/components/list-foot"
 import { NewProjectPopup } from "@/components/new-project"
 import { ProjectItem } from "@/components/project-row"
@@ -250,13 +250,13 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
             <Spinner className="size-4" /> Loading projects…
           </p>
         ) : shown.length > 0 ? (
-          <ul data-slot="project-rows" className={ROW_LIST}>
+          <RowList data-slot="project-rows">
             {shown.map((row) => (
               <li key={row.key}>
                 <ProjectItem row={row} pane={pane} onChanged={refreshNow} />
               </li>
             ))}
-          </ul>
+          </RowList>
         ) : (
           answered && (
             <div className="flex flex-col items-center gap-3 py-8 text-center">

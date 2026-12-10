@@ -19,7 +19,7 @@ import {
 import { Link } from "react-router"
 
 import { Bot } from "@/components/bot"
-import { ItemRow, ROW_LIST } from "@/components/item-list"
+import { ItemRow, RowList } from "@/components/item-list"
 import { Spinner } from "@/components/ui/spinner"
 import { UnreadNews } from "@/components/unread-dot"
 import { botMainPath } from "@/lib/bot-tabs"
@@ -45,6 +45,18 @@ const ROW =
   // fold, and the list it stands in gives back the 2px as a gap, so a row stands as far from the next
   // as it did while two hover shades never meet.
   "-mx-2 flex min-h-13.5 w-[calc(100%+1rem)] items-center gap-1.5 rounded-2xl px-2 py-1.75 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
+
+/**
+ * An agent's or a folder's row. The row is the wrapper rather than the link, so an open agent's shade
+ * covers its unread count and its fold too, which a link that took the whole width could not reach.
+ */
+function TreeRow({ shaded, children }: { shaded?: boolean; children: ReactNode }) {
+  return (
+    <div data-list-row className={cn(ROW, "gap-1", shaded && "bg-muted hover:bg-muted")}>
+      {children}
+    </div>
+  )
+}
 
 /** Home's leading slot, drawn bare: no disc behind the mark, so the tree is a list of things itself. */
 function Lead({ children }: { children: ReactNode }) {
@@ -175,11 +187,7 @@ export function AgentRow({
   const panel = `home-agent-${agent.bot.id}`
   return (
     <li>
-      {/* The row is the wrapper, so an opened agent's shade covers its count and its fold too. */}
-      <div
-        data-list-row
-        className={cn(ROW, "gap-1", (open || selected) && "bg-muted hover:bg-muted")}
-      >
+      <TreeRow shaded={open || selected}>
         <Link
           to={mainId ? `/c/${mainId}` : botMainPath(agent.bot.id)}
           state={HOME_STATE}
@@ -214,7 +222,7 @@ export function AgentRow({
             aria-hidden
           />
         </button>
-      </div>
+      </TreeRow>
       {open && (
         <div id={panel} data-slot="home-agent-body" className="flex flex-col gap-0.5 pt-0.5 pb-1.5">
           <AgentBody
@@ -261,7 +269,7 @@ function AgentBody({
   return (
     <>
       {agent.projects.length > 0 && (
-        <ul data-slot="home-folders" className={ROW_LIST}>
+        <RowList data-slot="home-folders">
           {agent.projects.map((folder) => (
             <FolderRow
               key={folder.key}
@@ -277,10 +285,10 @@ function AgentBody({
               selection={selection}
             />
           ))}
-        </ul>
+        </RowList>
       )}
       {agent.threads.length > 0 && (
-        <ul data-slot="home-threads" className={ROW_LIST}>
+        <RowList data-slot="home-threads">
           {agent.threads.map((row) => (
             <li key={row.id}>
               <ChatRow
@@ -293,7 +301,7 @@ function AgentBody({
               />
             </li>
           ))}
-        </ul>
+        </RowList>
       )}
     </>
   )
@@ -335,9 +343,7 @@ function FolderRow({
   const panel = `home-folder-${agent.bot.id}-${folder.project.id}`
   return (
     <li>
-      {/* The row is the wrapper, so the unread count and the fold stand inside it rather than past a
-          link that took the whole width. */}
-      <div data-list-row className={cn(ROW, "gap-1")}>
+      <TreeRow>
         <Link
           to={`/projects/${agent.bot.id}/${folder.project.id}`}
           state={HOME_STATE}
@@ -367,11 +373,11 @@ function FolderRow({
             aria-hidden
           />
         </button>
-      </div>
+      </TreeRow>
       {open && (
         <div id={panel} className="pt-0.5 pl-4">
           {folder.sessions.length ? (
-            <ul data-slot="home-sessions" className={ROW_LIST}>
+            <RowList data-slot="home-sessions">
               {folder.sessions.map((row) => (
                 <li key={row.c.id}>
                   <SessionRow
@@ -383,7 +389,7 @@ function FolderRow({
                   />
                 </li>
               ))}
-            </ul>
+            </RowList>
           ) : (
             <p className="px-1 py-2 text-sm text-muted-foreground">No open sessions.</p>
           )}

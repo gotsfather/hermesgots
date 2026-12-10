@@ -52,7 +52,7 @@ import { BotChatRow } from "@/components/chat/bot-chat-row"
 import { botListActions } from "@/components/chat/bot-list-actions"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { HEADER_MENU_BARE, HeaderMenu } from "@/components/header-menu"
-import { GroupHeading, ItemRow, ROW_LIST } from "@/components/item-list"
+import { GroupHeading, ItemRow, RowList } from "@/components/item-list"
 import { useBotLabel, useBotLabels } from "@/lib/use-bot-labels"
 import { labelOf } from "@/lib/bot-name"
 import { botSubOf, botSubPath, botSubject } from "@/lib/bot-subs"
@@ -216,12 +216,7 @@ export function BotProfile({
   // document, and the profile's face and tabs are not part of it.
   if (sub && sub.id in FILE_TITLES)
     return (
-      <ProfileFileScreen
-        profile={profile}
-        file={sub.id}
-        onClose={closeSub}
-        onDeleted={closeSub}
-      />
+      <ProfileFileScreen profile={profile} file={sub.id} onClose={closeSub} onDeleted={closeSub} />
     )
 
   // The words its speech leans towards are a screen of their own too, opened from the profile's AI
@@ -268,9 +263,7 @@ export function BotProfile({
         pinned
         title=""
         leading={
-          onClose ? (
-            <BackButton label="Close" icon={<XIcon />} onClick={onClose} />
-          ) : undefined
+          onClose ? <BackButton label="Close" icon={<XIcon />} onClick={onClose} /> : undefined
         }
         actions={
           <HeaderMenu label="Bot settings" className={HEADER_MENU_BARE}>
@@ -329,54 +322,54 @@ export function BotProfile({
       </div>
 
       <div className={PAGE_BODY}>
-      <nav
-        aria-label={`${label}'s profile`}
-        // The screen is a phone's whatever the window (ADR 0219): the bar is never wider than the 412px
-        // a phone is drawn at — Material 3's, which the app's list lanes keep — and never wider than the
-        // lane's own column, whose 16px gutters it keeps like the cards under it. Within that it
-        // centres, so the five icons sit at one distance instead of spreading across the pane.
-        className="mx-auto flex w-full max-w-103 items-center justify-between rounded-full bg-muted p-1.5"
-      >
-        {PROFILE_TAB_BAR.map((one) => {
-          const Icon = one.icon
-          const active = one.segment === tab
-          const look = cn(
-            "flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors",
-            active && "bg-background text-foreground shadow-sm",
-          )
-          // In a drawer the tab is a press on the profile itself; on a screen it is an address, so a
-          // reader can keep one, open it in a new tab, and land back on it.
-          return onTab ? (
-            <button
-              key={one.segment}
-              type="button"
-              aria-current={active ? "page" : undefined}
-              aria-label={one.title}
-              data-profile-tab={one.segment}
-              className={look}
-              onClick={() => press({ tab: one.segment })}
-            >
-              <Icon className="size-5" />
-            </button>
-          ) : (
-            <Link
-              key={one.segment}
-              to={botProfileTabPath(profile.id, one.segment)}
-              replace
-              state={{ quiet: true }}
-              aria-current={active ? "page" : undefined}
-              aria-label={one.title}
-              data-profile-tab={one.segment}
-              className={look}
-              onClick={(event) => {
-                if (askFirst({ tab: one.segment })) event.preventDefault()
-              }}
-            >
-              <Icon className="size-5" />
-            </Link>
-          )
-        })}
-      </nav>
+        <nav
+          aria-label={`${label}'s profile`}
+          // The screen is a phone's whatever the window (ADR 0219): the bar is never wider than the 412px
+          // a phone is drawn at — Material 3's, which the app's list lanes keep — and never wider than the
+          // lane's own column, whose 16px gutters it keeps like the cards under it. Within that it
+          // centres, so the five icons sit at one distance instead of spreading across the pane.
+          className="mx-auto flex w-full max-w-103 items-center justify-between rounded-full bg-muted p-1.5"
+        >
+          {PROFILE_TAB_BAR.map((one) => {
+            const Icon = one.icon
+            const active = one.segment === tab
+            const look = cn(
+              "flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors",
+              active && "bg-background text-foreground shadow-sm",
+            )
+            // In a drawer the tab is a press on the profile itself; on a screen it is an address, so a
+            // reader can keep one, open it in a new tab, and land back on it.
+            return onTab ? (
+              <button
+                key={one.segment}
+                type="button"
+                aria-current={active ? "page" : undefined}
+                aria-label={one.title}
+                data-profile-tab={one.segment}
+                className={look}
+                onClick={() => press({ tab: one.segment })}
+              >
+                <Icon className="size-5" />
+              </button>
+            ) : (
+              <Link
+                key={one.segment}
+                to={botProfileTabPath(profile.id, one.segment)}
+                replace
+                state={{ quiet: true }}
+                aria-current={active ? "page" : undefined}
+                aria-label={one.title}
+                data-profile-tab={one.segment}
+                className={look}
+                onClick={(event) => {
+                  if (askFirst({ tab: one.segment })) event.preventDefault()
+                }}
+              >
+                <Icon className="size-5" />
+              </Link>
+            )
+          })}
+        </nav>
       </div>
 
       <div className="flex flex-1 flex-col pb-[max(2rem,env(safe-area-inset-bottom))]">
@@ -607,7 +600,7 @@ function UpcomingTab({ profile }: { profile: Profile }) {
       {groups.map((group) => (
         <section key={group.key} className="flex flex-col gap-2" aria-label={group.label}>
           <GroupHeading label={group.label} count={group.items.length} />
-          <ul className={ROW_LIST}>
+          <RowList>
             {group.items.map((job) => (
               <li key={job.id}>
                 <RoutineRow
@@ -619,7 +612,7 @@ function UpcomingTab({ profile }: { profile: Profile }) {
                 />
               </li>
             ))}
-          </ul>
+          </RowList>
         </section>
       ))}
     </div>
@@ -708,7 +701,7 @@ function ApprovalsTab({ profile }: { profile: Profile }) {
       </p>
     )
   return (
-    <ul data-profile-approvals className={ROW_LIST}>
+    <RowList data-profile-approvals>
       {waits.map((one) => (
         <li key={one.sessionId}>
           <ItemRow
@@ -723,7 +716,7 @@ function ApprovalsTab({ profile }: { profile: Profile }) {
           />
         </li>
       ))}
-    </ul>
+    </RowList>
   )
 }
 
@@ -739,10 +732,7 @@ type ThreadRow = {
   pinned: boolean
   pinnedAt?: number
   archived?: boolean
-} & (
-  | { kind: "chat"; row: BotListRow }
-  | { kind: "session"; row: SessionRow }
-)
+} & ({ kind: "chat"; row: BotListRow } | { kind: "session"; row: SessionRow })
 
 /**
  * What the bot is saying and doing: its chats and rooms, and the coding sessions it is running,
@@ -817,7 +807,7 @@ function ThreadsTab({ profile }: { profile: Profile }) {
       {groups.map((group) => (
         <section key={group.label} className="flex flex-col gap-1" aria-label={group.label}>
           <GroupHeading label={group.label} count={group.items.length} />
-          <ul className={ROW_LIST}>
+          <RowList>
             {group.items.map((item) => (
               <li key={item.id}>
                 {item.kind === "chat" ? (
@@ -841,7 +831,7 @@ function ThreadsTab({ profile }: { profile: Profile }) {
                 )}
               </li>
             ))}
-          </ul>
+          </RowList>
         </section>
       ))}
     </div>

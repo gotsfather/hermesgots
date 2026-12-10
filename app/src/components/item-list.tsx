@@ -1,4 +1,4 @@
-import type { MouseEventHandler, ReactNode } from "react"
+import type { ComponentProps, MouseEventHandler, ReactNode } from "react"
 import { BellOffIcon, CheckIcon, ChevronUpIcon, PinIcon } from "lucide-react"
 import { Link } from "react-router"
 
@@ -171,11 +171,7 @@ export function ItemGroup({
       fold={group.folded}
     />
   )
-  const list = (
-    <ul data-slot={listSlot} className={ROW_LIST}>
-      {children}
-    </ul>
-  )
+  const list = <RowList data-slot={listSlot}>{children}</RowList>
   const body = footer ? (
     <>
       {list}
@@ -337,6 +333,14 @@ export const ROW_BOX = "-mx-2 flex min-h-15.5 w-[calc(100%+1rem)] items-start ga
  * never meet.
  */
 export const ROW_LIST = "flex flex-col gap-0.5"
+
+/** A list of rows: the `<ul>` that stands them `ROW_LIST` apart, so no list is drawn without the gap. */
+export function RowList({
+  className,
+  ...rest
+}: Omit<ComponentProps<"ul">, "className"> & { className?: string }) {
+  return <ul className={cn(ROW_LIST, className)} {...rest} />
+}
 
 export function ItemRow({
   icon,

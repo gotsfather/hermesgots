@@ -15,7 +15,7 @@ import {
 } from "lucide-react"
 
 import { Bot } from "@/components/bot"
-import { ROW_LIST, RowMark } from "@/components/item-list"
+import { ROW_LIST, RowList, RowMark } from "@/components/item-list"
 import { RailPeek, RailPeekGroup } from "@/components/rail-peek"
 import { SidebarEdit } from "@/components/sidebar-edit"
 import { SidebarRowBody, type RowForm } from "@/components/sidebar-row-body"
@@ -347,7 +347,7 @@ function Bots({ onNavigate, collapsed = false }: { onNavigate?: () => void; coll
           />
         </div>
       )}
-      <ul className={cn(ROW_LIST, collapsed && "items-center")}>
+      <RowList className={collapsed ? "items-center" : undefined}>
         {bots?.map((summary) => (
           <li key={summary.bot.id}>
             <Peeked
@@ -365,7 +365,7 @@ function Bots({ onNavigate, collapsed = false }: { onNavigate?: () => void; coll
             />
           </li>
         ))}
-      </ul>
+      </RowList>
     </nav>
   )
 }
@@ -443,7 +443,7 @@ function Waiting({
             </span>
           </h2>
         )}
-        <ul className={cn(ROW_LIST, collapsed && "items-center")}>
+        <RowList className={collapsed ? "items-center" : undefined}>
           {waiting.map((session) => (
             <li key={session.sessionId}>
               <Peeked
@@ -452,7 +452,7 @@ function Waiting({
               />
             </li>
           ))}
-        </ul>
+        </RowList>
       </nav>
     </>
   )
