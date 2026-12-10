@@ -49,7 +49,7 @@ import { useReadPoint } from "@/lib/read-point"
 import { cn } from "@/lib/utils"
 import type { FeaturePane } from "@/lib/pane"
 import { useHomePane } from "@/lib/pane"
-import { HOME_STATE } from "@/lib/home-open"
+import { HOME_STATE } from "@/lib/lane"
 
 /** Home's own screen: the tree. At the split width it is the item lane beside `HomePane`. */
 export function HomePage() {

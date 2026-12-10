@@ -70,6 +70,7 @@ import { useSessionRows, type SessionRow } from "@/lib/code"
 import { keeps } from "@/lib/code-filter"
 import { compareChatOrder, type BotListRow } from "@/lib/chat-list"
 import { lastActivityAt } from "@/lib/session-work"
+import { botLane } from "@/lib/lane"
 import { SessionItem } from "@/components/session-row"
 import {
   botAdvancedPath,
@@ -832,6 +833,7 @@ function ThreadsTab({ profile }: { profile: Profile }) {
                   <SessionItem
                     row={item.row}
                     showProject
+                    lane={botLane(profile.id)}
                     now={now}
                     waiting={item.row.waiting}
                     readPoint={readPoint(item.id)}

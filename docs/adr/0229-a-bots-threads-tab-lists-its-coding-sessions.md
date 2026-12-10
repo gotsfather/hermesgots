@@ -36,3 +36,13 @@ leave them out again. The profile is the only screen that wants both, so the mer
 the rules that already exist (`compareChatOrder`, `threadGroups`, `lastActivityAt`); the sessions read
 takes the bot it is for (`useSessionRows(undefined, { bot })`), so opening a profile asks that bot's
 host for its projects and no other's.
+
+**Amended 2026-12-10: the tab's press keeps the tab's lane.** This ADR said a press opens the session
+at `/c/<id>`, "Code's own screen wherever it was opened from". The reader who opened it from a bot's
+**Threads** tab had to leave the bot for the Code list, while the same press from Home's tree, from a
+project the tree opened and from the Projects list now keeps the list it came from (ADR 0236). A
+session's press from this tab carries the bot (`lane.ts`'s `botLane`), and `useBotChatsPane` seats that
+bot's **Side Chat List** beside the session under Bot Chat v1 — the tab is a screen of the bot's own,
+so the bot's list is the lane it stood in. The record stays the authority: the list is seated only when
+the press names the bot the session's record belongs to, so a link naming another one seats nothing, and
+under the new UX — where no bot's list stands on screen — Code's list takes the session as before.

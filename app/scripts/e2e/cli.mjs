@@ -134,7 +134,7 @@ export const FLOWS = {
   home: {
     script: "e2e/home.mjs",
     about:
-      "Home's tree at /: the Agents heading with no empty Rooms heading over it, every agent collapsed on a first visit, an agent unfolding into its projects alphabetically and then its chats by recent activity, an unread chat leading with the dot while its short age stays at the end, each agent's project and thread counts under its name with its unread count before the fold, a project's row opening the project while its arrow unfolds its open sessions, a search opening the branch it matched in, and a chat started from its foot keeping the tree in the lane beside it — at 390, 768 and 1024px, light and dark",
+      "Home's tree at /: the Agents heading with no empty Rooms heading over it, every agent collapsed on a first visit, an agent unfolding into its projects alphabetically and then its chats by recent activity, an unread chat leading with the dot while its short age stays at the end, each agent's project and thread counts under its name with its unread count before the fold, a project's row opening the project while its arrow unfolds its open sessions, a search opening the branch it matched in, a chat started from its foot keeping the tree in the lane beside it, and a session opened from a project the tree unfolded keeping that lane with its row marked — at 390, 768 and 1024px, light and dark",
   },
   "approval-missed": {
     script: "e2e/approval-missed.mjs",
@@ -498,7 +498,7 @@ export const FLOWS = {
   panes: {
     script: "e2e/panes.mjs",
     about:
-      "Projects, Code, Meetings and Research: the list beside the item with room for it, one pane without — and at the split width New session and New room standing in the item lane beside their list, with no way back to it",
+      "Projects, Code, Meetings and Research: the list beside the item with room for it, one pane without — a session pressed in a project's own panel keeping the Projects list in its lane, and at the split width New session and New room standing in the item lane beside their list, with no way back to it",
   },
   meetings: {
     script: "e2e/meetings.mjs",

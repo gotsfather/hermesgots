@@ -434,8 +434,14 @@ test(
   }),
 )
 
+/**
+ * A project session takes the lane of the bot whose **Threads** tab opened it (ADR 0229): the tab
+ * lists the bot's own sessions, so the press names the bot and the list it stood in stays beside the
+ * session — the reader never leaves for Code. The record is still the authority: a link naming another
+ * bot seats no list the record does not belong to, and Code's list takes the session as it always did.
+ */
 test(
-  "a session's link naming a bot seats no bot's list beside it",
+  "a session from its bot's Threads tab keeps that bot's list, and a link naming another bot does not",
   atWidth(1280, async () => {
     localStorage.clear()
     await seed()
@@ -449,12 +455,24 @@ test(
       updatedAt: 15,
       changedAt: 15,
     })
+    const other = botProfile("bot-chats-pane-elsewhere", { id: "bot-2", name: "Elsewhere" })
+    await db.profiles.put(other)
+    const botRow = () => missing(`[data-slot="list-lane"] a[href="/c/${CHATS[1].id}"]`)
+
     await mount(screen({ pathname: "/c/c-project", state: { bot: bot.id } }), async () => {
       await until(() => titles().includes("A session"), "the session's own screen")
+      assert.equal(botRow(), false, "the bot's own list stands beside the session its tab opened")
+    })
+
+    await mount(screen({ pathname: "/c/c-project", state: { bot: other.id } }), async () => {
+      await until(() => titles().includes("A session"), "the session's own screen")
+      // The press names a bot, so that list answers first and gives the session up when the record
+      // says otherwise — the wait is for the record, not for the list.
+      await until(async () => botRow(), "the bot's list to give the session up")
       assert.equal(
-        missing(`[data-slot="list-lane"] a[href="/c/${CHATS[1].id}"]`),
+        botRow(),
         true,
-        "the bot's list is not seated beside a project's session, whatever its link says",
+        "and a link naming another bot seats no list the record does not belong to",
       )
     })
   }),

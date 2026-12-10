@@ -5,7 +5,8 @@
  * read mark — so one row reads the same wherever it is drawn.
  *
  * The row's link is Code's own (`/c/<id>`), whichever screen drew it: a session opened from another
- * screen's list still opens its chat.
+ * screen's list still opens its chat — beside the lane that screen stands in, which the screen hands
+ * over as `lane` (Code's own by default).
  */
 import {
   ArchiveIcon,
@@ -25,6 +26,7 @@ import type { Conversation } from "@/lib/db"
 import { useDraft } from "@/lib/drafts"
 import { formatWhen, joinWords } from "@/lib/format"
 import type { HermesProject } from "@/lib/hermes"
+import type { Lane } from "@/lib/lane"
 import type { FeaturePane } from "@/lib/pane"
 import { folderName } from "@/lib/project-list"
 import { hasNews, lastActivityAt, rowTone, workLine, type SessionState } from "@/lib/session-work"
@@ -51,6 +53,7 @@ export function SessionItem({
   botId,
   showProject,
   pane,
+  lane,
   now,
   waiting,
   readPoint,
@@ -60,6 +63,13 @@ export function SessionItem({
   /** Every project's sessions are listed, so each says which it belongs to. */
   showProject: boolean
   pane?: FeaturePane
+  /**
+   * The lane the press keeps, as the state its link carries: Code's own by default, and the screen's
+   * where a session stands beside another list — a row of a project Home's tree opened carries the
+   * tree's tag, so the session opens beside the tree rather than the Code list whose record holds it
+   * (ADR 0236).
+   */
+  lane?: Lane
   now: number
   /** The row's wait's reason, as its claim carries it: set only while that claim waits. */
   waiting?: WaitingReason
@@ -105,7 +115,11 @@ export function SessionItem({
       pinned={Boolean(session.pinned)}
       muted={Boolean(session.muted)}
       selected={session.id === pane?.selected}
-      link={{ to: `/c/${session.id}`, replace: Boolean(pane?.open), state: { code: true } }}
+      link={{
+        to: `/c/${session.id}`,
+        replace: Boolean(pane?.open),
+        state: lane ?? { code: true },
+      }}
     />
   )
 }
