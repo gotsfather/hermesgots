@@ -234,7 +234,7 @@ function HomeList() {
             <ItemGroup
               group={{ label: "Rooms", items: shown.rooms }}
               listSlot="home-rooms"
-              listClassName="gap-1"
+              listClassName="gap-0.5"
             >
               {shown.rooms.map((row) => (
                 <li key={row.id}>
@@ -254,7 +254,7 @@ function HomeList() {
             <ItemGroup
               group={{ label: "Agents", items: shown.agents }}
               listSlot="home-agents"
-              listClassName="gap-1"
+              listClassName="gap-0.5"
             >
               {shown.agents.map((agent) => (
                 <AgentRow

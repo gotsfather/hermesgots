@@ -263,7 +263,7 @@ async function drive({ page, seed, until, shot }) {
   assert.ok(projectHref?.startsWith("/projects/"), `the folder opens the project (${projectHref})`)
   await shot("sessions")
 
-  // Two rows never share an edge: each row's press stands clear of the next by the 4px the tree keeps
+  // Two rows never share an edge: each row's press stands clear of the next by the 2px the tree keeps
   // between its rows, so the two hover shades do not meet — and a row is still a finger's target.
   const lists = [
     ["home-rooms", "li > a"],
@@ -284,7 +284,7 @@ async function drive({ page, seed, until, shot }) {
     }
     for (let index = 1; index < boxes.length; index += 1) {
       const clear = boxes[index].top - boxes[index - 1].bottom
-      assert.ok(clear >= 4, `two ${slot} rows stand clear of each other (${clear}px)`)
+      assert.ok(clear >= 2, `two ${slot} rows stand clear of each other (${clear}px)`)
     }
   }
 

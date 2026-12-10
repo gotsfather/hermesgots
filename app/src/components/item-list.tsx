@@ -353,8 +353,8 @@ export function ItemRow({
   /** Draw the mark and the words a little closer: half the usual 12px, for a tree whose marks are bare. */
   tight?: boolean
   /**
-   * Drawn 4px shorter than a list's row, for a list that stands a 4px gap between its rows. Home's
-   * tree keeps that 4px outside each row's press rather than inside it, so two rows' shades never
+   * Drawn 2px shorter than a list's row, for a list that stands a 2px gap between its rows. Home's
+   * tree keeps that 2px outside each row's press rather than inside it, so two rows' shades never
    * meet while a row stands the same distance from the next as it did.
    */
   short?: boolean
@@ -383,7 +383,7 @@ export function ItemRow({
     "rounded-2xl text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring",
     center && "items-center",
     tight && "gap-1.5",
-    short && "min-h-15 py-2.5",
+    short && "min-h-15.5 py-2.75",
     selected && "bg-muted hover:bg-muted",
     disabled && "opacity-60 disabled:hover:bg-transparent",
   )
