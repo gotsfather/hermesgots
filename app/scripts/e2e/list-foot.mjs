@@ -31,7 +31,7 @@ async function drive({ page, profileId, until, shot }) {
   assert.ok(fab && foot, "the button stands on the foot's bar")
   // The foot's controls are the bar's controls: the same 44px circles the bar's routines link wears,
   // so one size serves a thumb at the top of the screen and at the bottom (ADR 0145).
-  const options = await page.locator('header button[aria-label="List options"]').boundingBox()
+  const options = await page.locator('header button[aria-label="Chat options"]').boundingBox()
   assert.ok(options, "the bar's own circle, for the foot's to be measured against")
   assert.equal(Math.round(fab.width), 44, `the foot's button is 44 wide (${fab.width})`)
   assert.equal(Math.round(fab.height), 44, `and 44 tall (${fab.height})`)

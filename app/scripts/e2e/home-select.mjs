@@ -72,6 +72,27 @@ async function drive({ page, seed, until, shot, touch }) {
   await page.locator('button[aria-label^="Expand "]').first().click()
   await until(async () => (await page.locator(threads).count()) === 2, 10_000, "the chats")
 
+  // The tree's foot starts what the app makes (ADR 0247): New chat nearest the thumb, New room above
+  // it, and a project above that. A third pill is the cluster's own geometry — three lines, one
+  // cluster — so it is measured here, at every width and in both modes, before the selection begins.
+  await page.locator("[data-new-menu]").click()
+  await until(
+    async () => (await page.locator("[data-picks]").getAttribute("aria-hidden")) === "false",
+    5_000,
+    "the foot's picks",
+  )
+  const picks = await page
+    .locator("[data-picks] button[aria-label]")
+    .evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")))
+  assert.deepEqual(picks, ["New project", "New room", "New chat"], "the three picks, a project at the top")
+  await shot("foot-picks")
+  await page.keyboard.press("Escape")
+  await until(
+    async () => (await page.locator("[data-picks]").getAttribute("aria-hidden")) === "true",
+    5_000,
+    "the picks put away",
+  )
+
   // The way in, and what it costs: the screen's own bar gives way to the selection's, and a held row
   // is opened by nothing — the tree is still the screen under the selection.
   await pick(page, until, { touch, rowSelector: threads, text: "A chat to pick" })
@@ -183,5 +204,5 @@ for (const { width, dark, touch } of [
 }
 
 pass(
-  "Home's selection: a finger held on a chat starts one and never opens it, the selection takes the screen's own bar with the count where the title stood, a code session picked beside it greys Resolve out while Archive and Delete stand, Archive takes the whole pick off the tree and leaves the mode, Select in the bar's menu is the way in where there is no finger, and a bulk Delete asks once in the kinds it holds — at 390px with a touchscreen and at 768 and 1024px by the menu, light and dark",
+  "Home's foot opening the three picks it starts — New project above New room above New chat — and Home's selection: a finger held on a chat starts one and never opens it, the selection takes the screen's own bar with the count where the title stood, a code session picked beside it greys Resolve out while Archive and Delete stand, Archive takes the whole pick off the tree and leaves the mode, Select in the bar's menu is the way in where there is no finger, and a bulk Delete asks once in the kinds it holds — at 390px with a touchscreen and at 768 and 1024px by the menu, light and dark",
 )
