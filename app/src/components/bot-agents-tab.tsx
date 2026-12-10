@@ -614,7 +614,7 @@ function ExternalAgentScreen({
               >
                 <SelectTrigger
                   aria-label="Kind"
-                  className="h-11 w-full rounded-4xl border-0 bg-muted px-4 text-base shadow-none"
+                  className="w-full rounded-full border-0 bg-muted px-4 text-base shadow-none data-[size=default]:h-12"
                 >
                   <SelectValue>{preset.label}</SelectValue>
                 </SelectTrigger>
@@ -742,15 +742,10 @@ function ExternalAgentScreen({
               </div>
             </div>
 
-            {mintedToken ? (
-              <>
-                <Banner tone="warning">
-                  {autoCopied
-                    ? "Token copied to clipboard. Closing this screen will hide it — it cannot be shown again."
-                    : "Closing this screen will hide this token — copy it now, as it cannot be shown again."}
-                </Banner>
-                <div className="space-y-1.5">
-                  <span className={fieldLabelClass}>Bearer token</span>
+            <div className="flex flex-col gap-2">
+              <span className={fieldLabelClass}>Bearer token</span>
+              {mintedToken ? (
+                <>
                   <div className="flex items-center gap-2 rounded-2xl bg-muted px-4 py-3 font-mono text-xs break-all">
                     <span className="flex-1" data-minted-token>
                       {mintedToken}
@@ -765,32 +760,37 @@ function ExternalAgentScreen({
                       <CopyIcon className="size-4" />
                     </Button>
                   </div>
-                </div>
-              </>
-            ) : agent?.inbound ? (
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={minting}
-                onClick={() => setConfirmRegenerate(true)}
-                className="w-full"
-              >
-                <RefreshCwIcon
-                  className={minting ? "mr-1.5 size-4 animate-spin" : "mr-1.5 size-4"}
-                />
-                {minting ? "Regenerating…" : "Regenerate Token"}
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                disabled={minting}
-                onClick={() => void handleMintToken()}
-                className="w-full"
-              >
-                <KeyRoundIcon className="mr-1.5 size-4" />
-                {minting ? "Generating…" : "Generate Token"}
-              </Button>
-            )}
+                  <Banner tone="warning">
+                    {autoCopied
+                      ? "Token copied to clipboard. Closing this screen will hide it — it cannot be shown again."
+                      : "Closing this screen will hide this token — copy it now, as it cannot be shown again."}
+                  </Banner>
+                </>
+              ) : agent?.inbound ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={minting}
+                  onClick={() => setConfirmRegenerate(true)}
+                  className="h-12 w-full"
+                >
+                  <RefreshCwIcon
+                    className={minting ? "mr-1.5 size-4 animate-spin" : "mr-1.5 size-4"}
+                  />
+                  {minting ? "Regenerating…" : "Regenerate Token"}
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  disabled={minting}
+                  onClick={() => void handleMintToken()}
+                  className="h-12 w-full"
+                >
+                  <KeyRoundIcon className="mr-1.5 size-4" />
+                  {minting ? "Generating…" : "Generate Token"}
+                </Button>
+              )}
+            </div>
           </TabsContent>
         </Tabs>
 
