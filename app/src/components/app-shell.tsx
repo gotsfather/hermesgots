@@ -225,14 +225,15 @@ export function AppShell({ children }: { children?: ReactNode }) {
   const main = useRef<HTMLElement>(null)
   // Home is asked first: its presses carry `home`, and the tree the reader left is the lane that
   // stays beside what it opened rather than the list whose record happens to hold it (ADR 0236).
-  // Code is asked next: a session's address is a chat's too, and the pane it belongs to is Code's
-  // list, never the list of the bot that happens to hold its record (ADR 0115). The Chat list is
-  // asked after that, and before any bot's own: a chat of its rows opens beside the app's one list
-  // rather than the list of the bot that holds it.
+  // A bot's own list is asked next, before Code's: a press from a bot's Threads tab names the bot, and
+  // only that list can say whether it stands, so it answers before Code's takes the session (ADR 0229).
+  // Code is asked after it: a session's address is a chat's too, and where no bot's list stands the
+  // pane it belongs to is Code's (ADR 0115). The Chat list is asked after that: a chat of its rows
+  // opens beside the app's one list rather than the list of the bot that holds it.
   const home = useHomePane()
+  const bot = useBotChatsPane()
   const code = useCodePane()
   const chats = useChatsPane()
-  const bot = useBotChatsPane()
   const projects = useProjectsPane()
   const meetings = useMeetingsPane()
   const research = useResearchPane()

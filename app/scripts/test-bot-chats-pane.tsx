@@ -466,6 +466,9 @@ test(
 
     await mount(screen({ pathname: "/c/c-project", state: { bot: other.id } }), async () => {
       await until(() => titles().includes("A session"), "the session's own screen")
+      // The press names a bot, so that list answers first and gives the session up when the record
+      // says otherwise — the wait is for the record, not for the list.
+      await until(async () => botRow(), "the bot's list to give the session up")
       assert.equal(
         botRow(),
         true,
