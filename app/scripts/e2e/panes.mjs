@@ -132,6 +132,11 @@ for (const [width, collapsed, panes] of CASES) {
           10_000,
           "the Projects list to keep its lane beside the session its project opened",
         )
+        assert.equal(
+          await page.getByRole("button", { name: "Back to Code" }).count(),
+          0,
+          "and the session offers no way back to Code: the list is on screen beside it",
+        )
         pass(`${look}: projects list beside the project, reopening the last one, and beside a session`)
       } else {
         assert.equal(new URL(page.url()).pathname, "/projects", "stays on the list")
