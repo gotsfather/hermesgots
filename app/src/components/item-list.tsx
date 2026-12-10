@@ -248,12 +248,12 @@ export type RowMarkProps = {
    */
   botName?: string
   /**
-   * Whether the row is a pick, while its list is selecting, at the corner where a bot's face stands:
-   * `on` fills that 20px with the app's ink and a tick, `off` leaves its ring empty. A row whose mark
-   * is big enough to carry the bot's face carries the pick there instead, so the face gives way to it
-   * rather than standing beside it — two marks on one corner would be one too many.
+   * Whether the row's corner carries the pick, while its list is selecting and the row is one of the
+   * picks: the corner where a bot's face stands fills with the app's ink and a tick instead. A row
+   * that is not picked wears nothing there — a list in selection mode marks what is picked, not what
+   * could be.
    */
-  pick?: "on" | "off"
+  pick?: boolean
   className?: string
 }
 
@@ -279,18 +279,11 @@ export function RowMark({ icon, avatar, tone, botId, botName, pick, className }:
         {pick ? (
           <span
             data-slot="pick-mark"
-            data-picked={pick === "on" ? "" : undefined}
+            data-picked=""
             aria-hidden
-            className={cn(
-              "absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-full ring-2 ring-background",
-              // The empty ring is one step firmer than the bare mark's: it stands on the row's own disc
-              // rather than on the page, and the softer ring would sink into it.
-              pick === "on"
-                ? "bg-primary text-primary-foreground"
-                : "border-2 border-muted-foreground bg-background",
-            )}
+            className="absolute -right-1 -bottom-1 flex size-4.5 items-center justify-center rounded-full bg-primary text-primary-foreground ring-2 ring-background"
           >
-            {pick === "on" && <CheckIcon className="size-3" strokeWidth={3} />}
+            <CheckIcon className="size-2.5" strokeWidth={3} />
           </span>
         ) : (
           botId && (
@@ -305,26 +298,23 @@ export function RowMark({ icon, avatar, tone, botId, botName, pick, className }:
 }
 
 /**
- * A row's selection mark, standing in place of the row's own: the circle a picked row fills with a
- * tick. It takes the measure its list gives it — a tree whose marks are bare glyphs keeps a glyph's
- * 16px, and a list of discs or bot pictures takes a disc their own 40px — so a list does not shift
- * when it enters selection mode, and no pick shouts over the row it is on.
+ * A tree row's pick, standing in place of the row's own glyph: the circle that row fills with a tick
+ * once it is picked, at the measure that row's marks are drawn at. A row that is not picked keeps its
+ * glyph — a list in selection mode marks what is picked, not what could be.
  */
-function PickMark({ picked, mark }: { picked: boolean; mark: "glyph" | "disc" }) {
+function PickMark({ mark }: { mark: "glyph" | "disc" }) {
   const glyph = mark === "glyph"
   return (
     <span
       data-slot="pick-mark"
-      data-picked={picked ? "" : undefined}
+      data-picked=""
       aria-hidden
       className={cn(
-        "flex items-center justify-center rounded-full border-2",
+        "flex items-center justify-center rounded-full bg-primary text-primary-foreground",
         glyph ? "size-4" : "size-10",
-        picked ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/60",
       )}
     >
-      {/* The same measure as the glyph it replaces: 16px of column for a tree's mark, 20px of disc. */}
-      {picked && <CheckIcon className={glyph ? "size-2.5" : "size-5"} strokeWidth={3} />}
+      <CheckIcon className={glyph ? "size-2.5" : "size-5"} strokeWidth={3} />
     </span>
   )
 }
@@ -479,13 +469,13 @@ export function ItemRow({
   const cornerPick = pickSize === "disc" && !lead
   const body = (
     <>
-      {selecting && !cornerPick ? (
+      {selecting && picked && !cornerPick ? (
         // The mark's column is the same 40px the row's own mark stands in, so the title does not move
-        // out from under the finger that started the selection.
+        // out from under the finger that picked the row.
         <span
           className={cn("flex h-10 w-10 shrink-0 items-center justify-center", !center && "mt-0.5")}
         >
-          <PickMark picked={Boolean(picked)} mark={pickSize} />
+          <PickMark mark={pickSize} />
         </span>
       ) : (
         (lead ?? (
@@ -496,7 +486,7 @@ export function ItemRow({
             tone={tone}
             botId={botId}
             botName={botName}
-            pick={selecting && cornerPick ? (picked ? "on" : "off") : undefined}
+            pick={Boolean(selecting && picked && cornerPick)}
           />
         ))
       )}

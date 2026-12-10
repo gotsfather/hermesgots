@@ -69,7 +69,9 @@ test("a held finger starts a selection and never opens the row", async () => {
   })
 })
 
-test("a selecting row is a pick: a button with the mark, whose press toggles", async () => {
+test("a selecting row is a pick whose press toggles, and wears no mark until it is one", async () => {
+  // A list in selection mode marks what is picked, not what could be: an unpicked row keeps the mark
+  // it always wore, and only the row a reader picks gains the tick.
   const picks: string[] = []
   await mount(
     listRow({ selecting: true, picked: false, onPick: () => picks.push("pick") }),
@@ -77,11 +79,7 @@ test("a selecting row is a pick: a button with the mark, whose press toggles", a
       assert.ok(missing("a"), "a selecting row is no longer a link")
       const pick = find('[data-slot="row-pick"]')
       assert.equal(pick?.getAttribute("aria-pressed"), "false", "and it says it is unpicked")
-      assert.equal(
-        find('[data-slot="pick-mark"]')?.getAttribute("data-picked"),
-        null,
-        "the circle stands unmarked",
-      )
+      assert.ok(missing('[data-slot="pick-mark"]'), "with no empty mark standing where a tick goes")
       await click(pick)
       assert.deepEqual(picks, ["pick"], "the press toggles the pick")
       assert.equal(path(), "/list", "and never navigates")
@@ -89,14 +87,12 @@ test("a selecting row is a pick: a button with the mark, whose press toggles", a
   )
 })
 
-test("a picked row wears the marked circle", async () => {
-  await mount(listRow({ selecting: true, picked: true }), async () => {
+test("a picked row wears the tick, in the corner the bot's face would stand in", async () => {
+  await mount(listRow({ selecting: true, picked: true, botId: "crumb" }), async () => {
     assert.equal(find('[data-slot="row-pick"]')?.getAttribute("aria-pressed"), "true")
-    assert.equal(
-      find('[data-slot="pick-mark"]')?.getAttribute("data-picked"),
-      "",
-      "the circle is marked",
-    )
+    const mark = find('[data-slot="row-mark"] [data-slot="pick-mark"]')
+    assert.ok(mark, "the tick stands on the row's own mark, in place of the bot's face")
+    assert.equal(mark.getAttribute("data-picked"), "", "and it says the row is picked")
   })
 })
 
@@ -166,6 +162,9 @@ test("the click a hold ends in does not toggle the row the hold just picked", as
       assert.ok(link, "the row starts as the link it is")
       await pressDown(link)
       await until(async () => held === 1, "the hold to fire")
+      // The row is drawn as the pick from the render the hold's state lands in, so wait for it rather
+      // than for the state: a loaded machine may commit a tick after the timer fired.
+      await until(async () => Boolean(find('[data-slot="row-pick"]')), "the row to become a pick")
       const pick = find('[data-slot="row-pick"]')
       assert.ok(pick, "and the row is a pick by then")
       await lift(pick)
