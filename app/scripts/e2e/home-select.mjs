@@ -86,7 +86,34 @@ async function drive({ page, seed, until, shot, touch }) {
     .evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")))
   assert.deepEqual(picks, ["New project", "New room", "New chat"], "the three picks, a project at the top")
   await shot("foot-picks")
+
+  // Pressing New project opens the sheet Projects already uses, with the bots that can make one: on a
+  // phone it is the bottom sheet, and from the laptop's width up the side drawer (ADR 0141's pop-up
+  // rule). The tree stays behind it and the picks put themselves away.
+  await page.locator('[data-picks] button[aria-label="New project"]').click()
+  const sheet = page.locator("[data-popup-form]")
+  await until(async () => (await sheet.count()) === 1, 10_000, "the New project sheet")
+  assert.equal(
+    (await sheet.locator('[data-slot="sheet-title"]').innerText()).trim(),
+    "New project",
+    "the sheet the pick opens",
+  )
+  await until(async () => (await page.locator("#project-name").count()) === 1, 10_000, "its form")
+  // The commits land once the sheet has settled: a form still measuring its repositories is a form
+  // drawn over the tree, not a sheet at rest.
+  await page.waitForTimeout(600)
+  await shot("new-project")
+  // A short viewport — a tablet held square — gives the sheet less height than the form asks for, so
+  // the sheet scrolls to its foot: Create is reachable rather than cut off.
+  const create = page.getByRole("button", { name: "Create project" })
+  await create.scrollIntoViewIfNeeded()
+  await page.waitForTimeout(300)
+  await shot("new-project-end")
   await page.keyboard.press("Escape")
+  await until(async () => (await sheet.count()) === 0, 10_000, "the sheet put away")
+  // The drawer's own exit is 300ms of transform, and its scrim catches a press until it has gone —
+  // which is what the tree's next press would land on.
+  await page.waitForTimeout(400)
   await until(
     async () => (await page.locator("[data-picks]").getAttribute("aria-hidden")) === "true",
     5_000,
@@ -204,5 +231,5 @@ for (const { width, dark, touch } of [
 }
 
 pass(
-  "Home's foot opening the three picks it starts — New project above New room above New chat — and Home's selection: a finger held on a chat starts one and never opens it, the selection takes the screen's own bar with the count where the title stood, a code session picked beside it greys Resolve out while Archive and Delete stand, Archive takes the whole pick off the tree and leaves the mode, Select in the bar's menu is the way in where there is no finger, and a bulk Delete asks once in the kinds it holds — at 390px with a touchscreen and at 768 and 1024px by the menu, light and dark",
+  "Home's foot opening the three picks it starts — New project above New room above New chat — New project opening the sheet that makes one, and Home's selection: a finger held on a chat starts one and never opens it, the selection takes the screen's own bar with the count where the title stood, a code session picked beside it greys Resolve out while Archive and Delete stand, Archive takes the whole pick off the tree and leaves the mode, Select in the bar's menu is the way in where there is no finger, and a bulk Delete asks once in the kinds it holds — at 390px with a touchscreen and at 768 and 1024px by the menu, light and dark",
 )
