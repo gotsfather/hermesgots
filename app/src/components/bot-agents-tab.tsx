@@ -363,10 +363,9 @@ export function BotAgentsTab({
           ))
         )}
         <LinkRow
-          to="/settings/peers"
+          to="/settings"
           leading={<NetworkIcon className="size-5 shrink-0 text-muted-foreground" />}
-          title="Manage host peers"
-          subtitle="Connect all Hermes hosts added to Gots"
+          title="Connect all hosts"
         />
       </Group>
     </>

@@ -72,8 +72,8 @@ export function selectItem(onSelect: () => void): BarMenuItem {
   return { id: "select", label: "Select", icon: ListChecksIcon, onSelect }
 }
 
-/** The `Link a host` row a `…` offers, on the Chat list's bar and on Home's (ADR 0246). One builder,
- * so the two screens that offer it cannot say or draw it differently. */
+/** The `Link a host` row the Chat list's `…` offers (ADR 0246); Settings' hosts group is the other
+ * way in, and Home's `…` offers it no longer (ADR 0248). */
 export function linkHostItem(onSelect: () => void): BarMenuItem {
   return { id: "link", label: "Link a host", icon: PlusIcon, onSelect }
 }

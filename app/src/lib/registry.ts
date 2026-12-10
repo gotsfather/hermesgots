@@ -8,6 +8,9 @@ import {
   deleteProfile,
   pickBotId,
   DEFAULT_PROFILE,
+  getActiveProfile,
+  getSettings,
+  setActiveProfile,
   updateProfile,
   type Profile,
 } from "@/lib/db"
@@ -47,8 +50,14 @@ function registryUrl(route: string, id?: string) {
   return functionUrl("registry", id ? { route, id } : { route })
 }
 
-async function send(method: string, route: string, id?: string, body?: unknown) {
-  const response = await callFunction(method, registryUrl(route, id), body)
+async function send(
+  method: string,
+  route: string,
+  id?: string,
+  body?: unknown,
+  options?: { keepalive?: boolean },
+) {
+  const response = await callFunction(method, registryUrl(route, id), body, options)
   if (!response.ok) throw await failure(response)
   return response
 }
@@ -90,14 +99,22 @@ export function linkProfileCommand(code: string) {
   return linkProfileAt(code, siteUrl())
 }
 
-/** Turns a bot on or off on every device. */
+/**
+ * Turns a bot on or off on every device. A bot turned off while it is the active one hands the
+ * composer to the next bot still on, so nothing opens on a bot the app is hiding.
+ */
 export async function setBotEnabled(profile: Profile, enabled: boolean) {
   await db.profiles.update(profile.id, { disabled: !enabled })
   try {
-    await send("PATCH", "bots", await registryId(profile), { enabled })
+    // Kept alive, so a switch flipped as the app closes still reaches every device.
+    await send("PATCH", "bots", await registryId(profile), { enabled }, { keepalive: true })
   } catch (error) {
     await db.profiles.update(profile.id, { disabled: profile.disabled })
     throw error
+  }
+  if (!enabled && (await getSettings()).activeProfileId === profile.id) {
+    const next = await getActiveProfile()
+    if (next) await setActiveProfile(next.id)
   }
 }
 

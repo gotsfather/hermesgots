@@ -33,9 +33,9 @@ import {
   LayoutListIcon,
   MessagesSquareIcon,
   MessageSquareTextIcon,
-  NetworkIcon,
   PaletteIcon,
   RotateCcwClockIcon,
+  ServerIcon,
   SmartphoneIcon,
   TrophyIcon,
   TelescopeIcon,
@@ -51,6 +51,7 @@ import { BackButton } from "@/components/back-button"
 import { CommunitySettings } from "@/components/community-settings"
 import { BotSettingsList, BotSettingsPage } from "@/components/bot-settings"
 import { botLabels, botsByLabel, byBotLabel, labelOf } from "@/lib/bot-name"
+import { hostGroups } from "@/lib/hosts"
 import { chatLayout } from "@/lib/chat-layout"
 import { hidesListScreens } from "@/lib/list-screens"
 import { useBotLabels } from "@/lib/use-bot-labels"
@@ -79,7 +80,7 @@ import { BotProfile } from "@/components/bot-profile"
 import { AppearanceSettings } from "@/components/settings/appearance"
 import { CharmSettings } from "@/components/settings/charm"
 import { DictationSettings } from "@/components/settings/dictation"
-import { HostPeersSettings } from "@/components/settings/host-peers"
+import { HostSettings, HostsGroup, hostSegment, SyncNowButton } from "@/components/settings/hosts"
 import { GenUISwitch, MeetingsSwitch } from "@/components/settings/lab-rows"
 import { ModelTimeoutRow } from "@/components/settings/model-timeout"
 import {
@@ -154,7 +155,6 @@ const SECTIONS: Record<string, { title: string; render: () => ReactNode }> = {
   account: { title: "Account", render: () => <AccountSettings /> },
   appearance: { title: "Appearance", render: () => <AppearanceSettings /> },
   dictation: { title: "AI Dictation", render: () => <DictationSettings /> },
-  peers: { title: "Hermes peers", render: () => <HostPeersSettings /> },
   charm: { title: CHARM, render: () => charmOnly(<CharmSettings />) },
   "charm-firmware": { title: "Firmware update", render: () => charmOnly(<CharmUpdateScreen />) },
   community: { title: "Community", render: () => <CommunitySettings /> },
@@ -202,8 +202,8 @@ export function SettingsPage() {
   const large = useLarge()
   const { up, back } = useNav()
   const { account } = useSyncState()
-  // A bot's page is the only screen here that needs the device's bots, so the read runs only where an
-  // address names one: the menu itself costs no profile query (ADR 0213).
+  // A bot's page and a host's need the device's bots here, so the read runs only where an address names
+  // one; the menu's hosts group reads them for itself (ADR 0213, ADR 0248).
   const profiles = useLiveQuery(() => (botId ? listProfiles() : undefined), [botId])
   const labels = useMemo(
     () => (profiles === undefined ? undefined : botLabels(profiles)),
@@ -270,6 +270,36 @@ export function SettingsPage() {
     })
   }, [separate, botScreen, up, back, section, botId, botTab, botSub, profileTab])
 
+  // A host's page: the hosts group's rows open it, by the host's key (ADR 0248).
+  if (section === "hosts") {
+    if (!botId || tab) return <Navigate to="/settings" replace />
+    if (profiles === undefined) return null
+    const group = hostGroups(profiles).find((g) => g.key === botId)
+    if (!group) return <Navigate to="/settings" replace />
+    return large ? (
+      <div className="flex min-h-0 flex-1">
+        <MenuContext.Provider value={{ active: hostSegment(group.key), replace: true }}>
+          <MenuScreen className="w-90 flex-none border-r min-[1200px]:w-103" />
+        </MenuContext.Provider>
+        <Screen
+          key={group.key}
+          title={group.label}
+          action={<SyncNowButton group={group} />}
+          className="duration-200 ease-out motion-safe:animate-in motion-safe:fade-in-0"
+        >
+          <HostSettings group={group} />
+        </Screen>
+      </div>
+    ) : (
+      <Screen
+        title={group.label}
+        leading={<BackButton label="Back" onClick={() => up("/settings")} />}
+        action={<SyncNowButton group={group} />}
+      >
+        <HostSettings group={group} />
+      </Screen>
+    )
+  }
   if (section && section !== "bots" && !SECTIONS[section])
     return <Navigate to="/settings" replace />
   // The bot pages: a hand-typed segment naming one this screen doesn't have lands on the bot's own
@@ -304,7 +334,7 @@ export function SettingsPage() {
     if (!bot) return null
     return (
       <div className="flex min-h-0 flex-1 justify-center">
-        <BotProfile
+        <BotProfileScreen
           profile={bot}
           tab={profileTab}
           sub={botSub}
@@ -398,10 +428,12 @@ function BotProfileScreen({
   profile,
   tab,
   sub,
+  className,
 }: {
   profile: Profile
   tab: ProfileTab
   sub?: BotSub
+  className?: string
 }) {
   const { up } = useNav()
   const leave = () => up(botMainPath(profile.id))
@@ -418,7 +450,13 @@ function BotProfileScreen({
   )
   return (
     <>
-      <BotProfile profile={profile} tab={tab} sub={sub} onClose={guard.back} />
+      <BotProfile
+        profile={profile}
+        tab={tab}
+        sub={sub}
+        onClose={guard.back}
+        className={className}
+      />
       {guard.dialog}
     </>
   )
@@ -481,16 +519,21 @@ function MenuScreen({ className }: { className?: string }) {
       leading={<SidebarButton className="md:hidden" />}
     >
       <AccountRow />
+      <HostsGroup
+        row={(group, subtitle) => (
+          <Row
+            key={group.key}
+            to={hostSegment(group.key)}
+            icon={ServerIcon}
+            title={group.label}
+            subtitle={subtitle}
+          />
+        )}
+      />
       <Group>
         <Row to="appearance" icon={PaletteIcon} title="Appearance" subtitle={themeLabel(theme)} />
         <DictationRow />
         <NotificationsRow />
-        <Row
-          to="peers"
-          icon={NetworkIcon}
-          title="Hermes peers"
-          subtitle={settings?.syncHostPeers ? "Connected" : "Off"}
-        />
         <CharmRow />
       </Group>
       <Group>

@@ -215,11 +215,21 @@ export async function signOut() {
 }
 
 /** A signed-in call to one of the site's functions. */
-export async function callFunction(method: string, url: string, body?: unknown) {
+/**
+ * `keepalive` is for a write the reader may close the app on: the browser sends it to the end even
+ * as the page goes away (a switch flipped and the app swiped off at once).
+ */
+export async function callFunction(
+  method: string,
+  url: string,
+  body?: unknown,
+  { keepalive = false }: { keepalive?: boolean } = {},
+) {
   if (isNative()) return nativeSyncCall(method, url, body)
   const send = () =>
     fetch(url, {
       method,
+      keepalive,
       credentials: "same-origin",
       headers: body === undefined ? undefined : { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),

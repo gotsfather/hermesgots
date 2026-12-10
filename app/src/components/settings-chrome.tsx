@@ -357,9 +357,7 @@ export function SwitchRow({
       {Icon && <Icon className="size-5 shrink-0 text-muted-foreground" />}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-center gap-2">
-          <span
-            className={cn("line-clamp-2 text-base", variant === "header" && "font-semibold")}
-          >
+          <span className={cn("line-clamp-2 text-base", variant === "header" && "font-semibold")}>
             {title}
           </span>
           {lab && <LabBadge />}
@@ -767,9 +765,7 @@ export function EditForm({
   useUnsavedChanges(surface === "screen" && next !== value)
   // The reset is the form's write too, so its refusal is drawn in the form's own notice rather than
   // said from wherever the caller's handler ran.
-  const reset = onReset
-    ? () => void refusal.write("reset that", async () => onReset())
-    : undefined
+  const reset = onReset ? () => void refusal.write("reset that", async () => onReset()) : undefined
   const actions = (
     <FormActions
       className={surface === "screen" ? undefined : "mt-auto"}
@@ -885,6 +881,7 @@ export function ModelPick({
  */
 export function SplitSwitchRow({
   icon: Icon,
+  leading,
   title,
   subtitle,
   extra,
@@ -895,6 +892,8 @@ export function SplitSwitchRow({
   onCheckedChange,
 }: {
   icon?: LucideIcon
+  /** What stands in the icon's place where the row is a thing with a face of its own (a bot). */
+  leading?: ReactNode
   title: string
   subtitle?: ReactNode
   /** Extra lines under the subtitle, still inside the clickable left column (a skill's health line). */
@@ -913,7 +912,7 @@ export function SplitSwitchRow({
         onClick={onOpen}
         className="flex min-h-14 min-w-0 flex-1 items-center gap-4 px-5 py-3 text-left transition-colors hover:bg-muted"
       >
-        {Icon && <Icon className="size-5 shrink-0 text-muted-foreground" />}
+        {leading ?? (Icon && <Icon className="size-5 shrink-0 text-muted-foreground" />)}
         <span className="flex min-w-0 flex-1 flex-col">
           <RowText title={title} subtitle={subtitle} />
           {extra}

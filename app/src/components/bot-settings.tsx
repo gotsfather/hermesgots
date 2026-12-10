@@ -67,7 +67,6 @@ import {
   db,
   deleteProfile,
   getActiveProfile,
-  getSettings,
   setActiveProfile,
   updateProfile,
   type ModelChoice,
@@ -188,10 +187,6 @@ export function EnabledSetting({ profile }: { profile: Profile }) {
         setSaving(true)
         await refusal.write("save that", async () => {
           await setBotEnabled(profile, checked)
-          if (!checked && (await getSettings()).activeProfileId === profile.id) {
-            const next = await getActiveProfile()
-            if (next) await setActiveProfile(next.id)
-          }
         })
         setSaving(false)
       }}

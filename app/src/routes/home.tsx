@@ -20,7 +20,6 @@ import { AgentRow } from "@/components/home/rows"
 import { ItemGroup } from "@/components/item-list"
 import { SelectionBar } from "@/components/selection-bar"
 import { EmptyPane } from "@/components/empty-pane"
-import { useLinkHost } from "@/components/link-bots"
 import { CHATS_SEARCH_FIELD_ID, ListFoot } from "@/components/list-foot"
 import { SearchField } from "@/components/search-field"
 import { botMainPath } from "@/lib/bot-tabs"
@@ -146,7 +145,6 @@ function HomeList() {
   const wide = useXLarge()
   const canMakeRoom = useCanMakeRoom()
   const [asking, setAsking] = useState(false)
-  const { item: linkItem, sheet: linkSheet } = useLinkHost()
   const [query, setQuery] = useState("")
   const [open, setOpen] = useState<HomeOpen>(readHomeOpen)
   // The tree's selection: a held finger or the bar's Select enters it, and it holds the ids of the
@@ -231,7 +229,6 @@ function HomeList() {
             actions={
               <BarMenu
                 label="Home options"
-                above={[linkItem]}
                 marks={[selectItem(() => selection.start())]}
               />
             }
@@ -322,7 +319,6 @@ function HomeList() {
           navigate("/new-room", { state: { bot: bot.id, home: true } })
         }}
       />
-      {linkSheet}
     </>
   )
 }

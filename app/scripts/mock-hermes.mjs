@@ -5145,6 +5145,8 @@ http
           "external_agents",
           "mcp_bridge",
           "hermes_peers",
+          "peers_mesh",
+          "link_sync",
           "subagent_stop",
           "subagents_stop_all",
           "prs",
@@ -5339,6 +5341,27 @@ http
         })
       }
       return json(res, 405, { error: { message: "That method isn't routed." } })
+    }
+    // Connect all's whole share for this host, written at once here (the plugin answers first and
+    // writes after); Sync now's check-in pass, which the mock has no registry to publish to.
+    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/peers/mesh" && req.method === "POST") {
+      const body = await readBody(req)
+      const peers = Array.isArray(body.peers) ? body.peers : []
+      for (const peer of peers) {
+        const name = String(peer.name || "").trim().toLowerCase()
+        if (!name) continue
+        if (body.connect) {
+          mockHermesPeers.set(name, { name, url: String(peer.url || ""), key_set: Boolean(peer.key) })
+        } else mockHermesPeers.delete(name)
+      }
+      return json(res, 202, {
+        object: "gots.hermes_peers.mesh",
+        connect: Boolean(body.connect),
+        peers: peers.length,
+      })
+    }
+    if (PLUGIN && url.pathname.endsWith("/api/plugins/gots/link/sync") && req.method === "POST") {
+      return json(res, 202, { object: "gots.link.sync", queued: true })
     }
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/peers") {
       if (req.method === "GET") {

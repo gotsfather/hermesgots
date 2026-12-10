@@ -522,18 +522,14 @@ test("Cancel leaves the mode and hands the foot back", async () => {
 })
 
 /**
- * Home's bar trails the same `…` the Chat list's does: a *Link a host* row opening the app's one link
- * sheet — a host arrives with every profile it serves, so the row is Home's way in too.
+ * Home's `…` links no host: Settings' hosts group does (ADR 0248), so the menu holds Select alone.
  */
-test("Home's `…` links a host", async () => {
+test("Home's `…` offers no Link a host", async () => {
   await seed()
   await mount(screen(), async () => {
     await until(async () => agents().length === 2, "the agents")
-    assert.ok(missing('[role="dialog"]'), "no sheet before it is asked for")
     await click(find('button[aria-label="Home options"]'))
-    await until(async () => Boolean(find('[data-bar-menu-item="link"]')), "the menu's link row")
-    assert.equal(wordsOf(find('[data-bar-menu-item="link"]')), "Link a host", "which links a host")
-    await click(find('[data-bar-menu-item="link"]'))
-    await until(async () => Boolean(findText('[role="dialog"]', "Link a host")), "the link sheet")
+    await until(async () => Boolean(find('[data-bar-menu-item="select"]')), "the menu's Select")
+    assert.ok(missing('[data-bar-menu-item="link"]'), "and no link row beside it")
   })
 })
