@@ -5,7 +5,8 @@
 // row's icon leads it at one measure — the alert for a wait, the pin where the reader pinned it, the
 // pull request's arrow where one is green, and the dotted circle where nothing is doing anything —
 // while the news dot keeps the app's one marker's own size. Then a search opens the branch it matched
-// in. Everything here is order, placement and a press — the geometry a DOM without layout cannot
+// in, and a session opened from a project the tree unfolded keeps the tree in the lane, its row marked
+// there. Everything here is order, placement and a press — the geometry a DOM without layout cannot
 // measure — so the phone, the tablet and the laptop are walked, light and dark.
 import { app, assert, flow, pass } from "./lib.mjs"
 
@@ -370,6 +371,59 @@ async function drive({ page, seed, until, shot }) {
       "the started chat put away",
     )
   }
+
+  // A session opened from a project the tree opened stays in the tree's lane (ADR 0236): the project
+  // is the tree's item, so its own panel's rows carry the tree's tag — the session lands beside the
+  // tree, with the row the reader pressed marked in it, never beside the Code list whose record holds
+  // the session. Only a width with a lane has one to keep.
+  if ((page.viewportSize()?.width ?? 0) >= 1024) {
+    await page.goto(`${app}/`)
+    await until(
+      async () => (await page.locator(agents).count()) === 1,
+      20_000,
+      "the tree once more",
+    )
+    const collapse = page.getByRole("button", { name: "Collapse sidebar" })
+    if (await collapse.count()) await collapse.click()
+    await until(
+      async () => (await page.locator('[data-slot="list-lane"]').count()) === 1,
+      10_000,
+      "Home's lane again",
+    )
+    const open = page.getByRole("button", { name: "Expand Test bot" })
+    if (await open.count()) await open.click()
+    await until(async () => (await page.locator(folders).count()) > 0, 10_000, "the folders again")
+    const folder = page.locator(`${folders}`).filter({ hasText: "Gots" })
+    if (!(await folder.count())) {
+      await page.locator('button[aria-label="Expand Gots"]').click()
+      await until(async () => (await page.locator(sessions).count()) > 0, 10_000, "the sessions")
+    }
+    await page.locator(`${folders}`).filter({ hasText: "Gots" }).locator("a").first().click()
+    await page.waitForURL("**/projects/**", { timeout: 15_000 })
+    const row = page.locator('[data-slot="item-lane"] a[href="/c/home-session"]')
+    await row.waitFor({ timeout: 15_000 })
+    await row.click()
+    await until(
+      async () => new URL(page.url()).pathname === "/c/home-session",
+      15_000,
+      "the session the project's panel opened",
+    )
+    // The tree's own marking lands with its next render, so it is waited for rather than caught (as
+    // the rows' order is above) — and the row it marks is the tree's, since only the tree draws a
+    // session under `home-sessions`.
+    const marked = page.locator(`${sessions} a[href="/c/home-session"][aria-current="page"]`)
+    await until(
+      async () => (await marked.count()) === 1,
+      10_000,
+      "the tree to keep its lane and mark the session's row",
+    )
+    assert.equal(
+      await page.locator('[data-slot="list-lane"] [data-slot="home-agents"]').count(),
+      1,
+      "the lane draws the tree, not the Code list",
+    )
+    await shot("session-from-project")
+  }
 }
 
 for (const { width, dark } of [
@@ -389,5 +443,5 @@ for (const { width, dark } of [
 }
 
 pass(
-  "Home draws Agents and Rooms headings only where they hold something, unfolds an agent into its projects alphabetically, orders its chats and a folder's sessions pinned first, then what waits, what a green pull request left, what runs and what rests, leads an unread chat with the dot, a pinned one with its pin, a waiting session with the alert and a ready one with its pull request's arrow — every icon at the loader's 16px — keeps each row's short age at the end, says each agent's project and thread counts with the unread count before its fold, opens a project and its open sessions, reveals a search's match, keeps the tree in the lane beside a chat started from its own foot — and at a two-pane width opens the bot's Main beside the tree while a single pane opens nothing",
+  "Home draws Agents and Rooms headings only where they hold something, unfolds an agent into its projects alphabetically, orders its chats and a folder's sessions pinned first, then what waits, what a green pull request left, what runs and what rests, leads an unread chat with the dot, a pinned one with its pin, a waiting session with the alert and a ready one with its pull request's arrow — every icon at the loader's 16px — keeps each row's short age at the end, says each agent's project and thread counts with the unread count before its fold, opens a project and its open sessions, reveals a search's match, keeps the tree in the lane beside a chat started from its own foot and beside a session a project it unfolded opened (marking that session's row) — and at a two-pane width opens the bot's Main beside the tree while a single pane opens nothing",
 )

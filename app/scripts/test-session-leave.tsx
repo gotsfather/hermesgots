@@ -12,7 +12,18 @@ import { db } from "@/lib/db"
 import { draftKey, saveDraft } from "@/lib/drafts"
 import { ChatPage } from "@/routes/chat"
 import { fakeHost } from "./chat-next-host.ts"
-import { botProfile, click, find, mount, Path, path, seedChats, settle } from "./component-kit.tsx"
+import {
+  botProfile,
+  click,
+  find,
+  laptop,
+  missing,
+  mount,
+  Path,
+  path,
+  seedChats,
+  settle,
+} from "./component-kit.tsx"
 
 async function until(check: () => boolean, what: string) {
   const by = Date.now() + 6_000
@@ -151,6 +162,36 @@ const withHome = (id: string) => (
       <Route path="/" element={<p data-home>Home</p>} />
     </Routes>
   </MemoryRouter>
+)
+
+/**
+ * A session the Projects list's project opened stands in the pane beside that list, so its bar offers
+ * no way back to Code: the control would leave the list the reader came from, and in a session nothing
+ * was sent in it would drop the session with it. Code's own list and Home's tree are the same shape
+ * (ADR 0236).
+ */
+test(
+  "a session the Projects list opened has no way back to Code, the list standing beside it",
+  laptop(async () => {
+    const id = await seedSession("session-projects-lane")
+    await mount(
+      <MemoryRouter initialEntries={[{ pathname: `/c/${id}`, state: { projects: true } }]}>
+        <Path />
+        <Routes>
+          <Route path="/c/:id" element={<ChatPage slot="route" />} />
+          <Route path="/code" element={<p data-code>Code</p>} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await until(() => Boolean(find('[data-slot="chat-pane"]')), "the session's own pane")
+        assert.equal(
+          missing('[aria-label="Back to Code"]'),
+          true,
+          "no way back to Code is drawn",
+        )
+      },
+    )
+  }),
 )
 
 test("a session's draft dialog lands Home while Code is hidden", async () => {

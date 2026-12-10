@@ -17,7 +17,7 @@ import { useRef } from "react"
 import { useLocation, useNavigate } from "react-router"
 
 import type { Attachment } from "@/lib/db"
-import { laneState } from "@/lib/home-open"
+import { laneState } from "@/lib/lane"
 import { randomId } from "@/lib/utils"
 
 export function useStartSend(make: () => Promise<{ id: string }>) {

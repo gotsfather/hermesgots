@@ -122,7 +122,7 @@ import { tell } from "@/lib/tell"
 import { useLiveRun, useLiveSubagents } from "@/lib/waiting"
 import { archivedSession, runFinished } from "@/lib/session-work"
 import { usePoll } from "@/lib/poll"
-import { useCodePane, useHomePane, useRememberOpened } from "@/lib/pane"
+import { useCodePane, useHomePane, useProjectsPane, useRememberOpened } from "@/lib/pane"
 import { useAcknowledgeActivity } from "@/lib/read-state"
 import { useDismissChatPushes } from "@/lib/push"
 import { isBackgroundSafeRunActive } from "@/lib/break-reminders"
@@ -506,8 +506,11 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
   // A session is a place in a project: it sits under Code, unless it is drawn beside Code's list,
   // and a session nothing was sent in isn't kept.
   const session = chat?.projectId ? chat : undefined
+  // A session stands beside the list that opened it: Code's, Home's tree, or the Projects list a
+  // project of which handed it over — and only beside one, so a session on its own still leads back.
   const homePane = useHomePane()
-  const beside = Boolean(useCodePane() ?? homePane) && Boolean(session)
+  const projectsPane = useProjectsPane()
+  const beside = Boolean(useCodePane() ?? homePane ?? projectsPane) && Boolean(session)
   useRememberOpened("code", session?.id)
   const {
     leave,
@@ -1190,8 +1193,11 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
 
   // A session opens beside Code's list where there's room, and is then a top-level screen with
   // nothing to go back to.
+  // A session stands beside the list that opened it: Code's, Home's tree, or the Projects list a
+  // project of which handed it over — and only beside one, so a session on its own still leads back.
   const homePane = useHomePane()
-  const beside = Boolean(useCodePane() ?? homePane) && Boolean(session)
+  const projectsPane = useProjectsPane()
+  const beside = Boolean(useCodePane() ?? homePane ?? projectsPane) && Boolean(session)
   useRememberOpened("code", session?.id)
   const {
     leave,

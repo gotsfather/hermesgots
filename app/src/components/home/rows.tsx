@@ -34,7 +34,7 @@ import {
   type HomeFolder,
   type HomeMark,
 } from "@/lib/home-tree"
-import { HOME_STATE } from "@/lib/home-open"
+import { HOME_STATE } from "@/lib/lane"
 import type { LiveRunStatus } from "@/lib/hermes"
 import { lastActivityAt, runInFlight, type ReadPoint } from "@/lib/session-work"
 import type { Selection } from "@/lib/use-selection"

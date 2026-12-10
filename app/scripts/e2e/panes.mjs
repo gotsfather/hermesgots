@@ -111,7 +111,33 @@ for (const [width, collapsed, panes] of CASES) {
         )
         await page.goto(`${app}/projects`)
         await page.waitForURL(last, { timeout: 5_000 })
-        pass(`${look}: projects list beside the project, reopening the last one`)
+        // A session pressed in the project's own panel stays in this list's lane: the project is the
+        // list's item, so the session that takes its place in the pane is the list's too (ADR 0236).
+        await seed([
+          { id: "pane-project-session", title: "The project's own", projectId: "p_5e6f7a8b" },
+        ])
+        await page.goto(`${app}/projects`)
+        await page.waitForURL(last, { timeout: 5_000 })
+        const sessionRow = page.locator('[data-slot="item-lane"] a[href="/c/pane-project-session"]')
+        await sessionRow.waitFor({ timeout: 15_000 })
+        await sessionRow.click()
+        await page.waitForURL("**/c/pane-project-session", { timeout: 10_000 })
+        await until(
+          async () =>
+            (
+              (await page
+                .locator('[data-slot="list-lane"] [data-slot="header-title"]')
+                .textContent()) ?? ""
+            ).trim() === "Projects",
+          10_000,
+          "the Projects list to keep its lane beside the session its project opened",
+        )
+        assert.equal(
+          await page.getByRole("button", { name: "Back to Code" }).count(),
+          0,
+          "and the session offers no way back to Code: the list is on screen beside it",
+        )
+        pass(`${look}: projects list beside the project, reopening the last one, and beside a session`)
       } else {
         assert.equal(new URL(page.url()).pathname, "/projects", "stays on the list")
         await shot("projects")

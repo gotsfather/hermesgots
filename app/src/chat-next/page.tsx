@@ -58,7 +58,7 @@ import {
   type Unsent,
 } from "@/lib/db"
 import { randomId } from "@/lib/utils"
-import { laneState } from "@/lib/home-open"
+import { laneState } from "@/lib/lane"
 
 import { equal } from "@/lib/equal"
 import { progressRemindersShown } from "@/lib/progress-reminder"

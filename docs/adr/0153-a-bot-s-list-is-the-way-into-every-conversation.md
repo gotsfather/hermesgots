@@ -113,3 +113,8 @@ so the rows that carry two lines agree with each other. Menu rows stay 44px.
   a chat's alone.
 - `app/scripts/e2e/bot-chats.mjs` walks a stack the change leaves: a bot's row onto the list at rung
   0, a pick onto the chat at rung 0, and back onto the app's edge from it.
+
+**Amended 2026-12-10:** "a project session and a canvas still answer to Code's and their own panes"
+stands for a session opened cold or from Code. A session pressed from a list that stands beside what it
+opens — Home's tree, the Projects list, a bot's own list — opens beside that list, and the press carries
+it (`lib/lane.ts`, ADR 0236, and ADR 0229's amendment).
