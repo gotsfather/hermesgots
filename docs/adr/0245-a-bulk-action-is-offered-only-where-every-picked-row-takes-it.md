@@ -25,9 +25,14 @@ hidden, so the bar stands the same shape whatever is picked.**
 - **Delete asks once, for the whole pick**, through the app's one destructive confirmation, and the
   batch is best-effort: a row a host refuses does not stop the rest, and the count that failed is told
   once at the end.
+- **A batch runs in the background.** The press puts the selection away at once and the rows are
+  written behind it, a few side by side (`startBatch`, `lib/bulk-marks.ts`), so no host's answer holds
+  the bar, the confirmation or the rows that do not wait on it, and the reader can keep working or
+  leave the screen while the slow rows land. Each row moves as its own write lands; the refused count
+  is the batch's only sentence.
 - **A selection is a mode, not a mark.** It opens on a held finger or on Select in the screen's `…`,
   stays open while rows are toggled — including when the last pick is dropped — and closes on Cancel,
-  on a write that landed, or on the app's back press, which leaves the selection before it leaves the
+  on a verb's press, or on the app's back press, which leaves the selection before it leaves the
   screen. Each list keeps its own; walking to another screen puts it away.
 - **One bar draws it** (`components/selection-bar.tsx`) for the three lists that select — Home's tree,
   the Code list and a project's Sessions tab — so a reader who learns it on one reads the next without
@@ -56,3 +61,7 @@ hidden, so the bar stands the same shape whatever is picked.**
   reported and left standing, exactly as its single-row Disband is.
 - The row a finger is held on is never opened by that hold: the press is swallowed by
   `lib/press-hold.ts`, which the icon rail's peek already reads.
+- Nor does the hold select the row's text, which is the phone's own meaning for a held finger: a row
+  that can be held stays unselectable while the list is selecting too, since the hold redraws it as a
+  pick under a finger still down, and `lib/use-hold.ts` refuses any text selection on the page while a
+  touch press is under way.
