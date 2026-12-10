@@ -190,7 +190,7 @@ import { handleMeetings } from "./mock-meetings.mjs"
 import { handleTake } from "./mock-takes.mjs"
 
 import { createCanvasStore, editCanvasSession, handleCanvas, seedCanvas } from "./mock-canvas.mjs"
-import { createRoomStore, handleRooms, roomRecords } from "./mock-rooms.mjs"
+import { createRoomStore, disbandRoom, handleRooms, roomRecords } from "./mock-rooms.mjs"
 import { handleResearch } from "./mock-research.mjs"
 import { durableUserRow } from "./host-row.mjs"
 
@@ -731,6 +731,8 @@ const CANVASES = createCanvasStore({
 // `rooms` is missing from the features, and no device lists a room.
 const ROOMS = process.env.MOCK_ROOMS !== "0"
 const ROOM_STORE = createRoomStore()
+/** The selection batches this host was handed, by the id the app minted (`POST batch`). */
+const mockBatches = new Map()
 // The meetings feature (mock-meetings.mjs); MOCK_MEETINGS=0 serves a plugin from before it.
 const MEETINGS = process.env.MOCK_MEETINGS !== "0"
 // The day note's takes (mock-takes.mjs): MOCK_TAKE=0 serves a plugin whose host can't hold one,
@@ -5087,6 +5089,8 @@ http
           // A chat's pin on Hermes's own session flag, written by `POST chats/{id}/pinned` (ADR
           // 0204): the app asks for it only where this row is advertised.
           "session_pin",
+          // A selection's Archive or Delete taken whole and finished here (`POST batch`, ADR 0245).
+          "batch",
           "draft_text",
           "context",
           "todos",
@@ -6917,6 +6921,42 @@ http
         object: "gots.projects",
         projects: pluginProfile ? [] : mockProjects(),
       })
+    }
+    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/batch" && req.method === "POST") {
+      // A selection's batch, answered 202 before any row is written as the plugin's is (batch.py),
+      // and worked a beat later: an archive is the record's mark, a delete its tombstone, a room's
+      // delete its disband.
+      const { id, verb, rows } = await readBody(req)
+      // The same press sent twice reads back the batch it already started.
+      if (mockBatches.has(id)) return json(res, 202, mockBatches.get(id))
+      const key = pluginProfile ?? ""
+      const total = (rows ?? []).length
+      const batch = { object: "gots.batch", id, verb, state: "running", total, done: 0, refused: [] }
+      mockBatches.set(id, batch)
+      setTimeout(() => {
+        const chatList = chatStore(key)
+        for (const row of rows ?? []) {
+          batch.done += 1
+          if (row.kind === "room") {
+            if (verb === "delete" && disbandRoom(ROOM_STORE, row.id, noteEvent) === null)
+              batch.refused.push({ id: row.id, error: "This host has no such room." })
+            continue
+          }
+          const held = chatList.get(row.id)
+          const at = Math.max(Date.now(), (held?.at ?? 0) + 1)
+          if (verb === "delete") chatList.set(row.id, { at, deleted: true })
+          else if (held?.value)
+            chatList.set(row.id, { at, value: { ...held.value, archived: true } })
+        }
+        batch.state = "done"
+        noteEvent("chats", undefined, key)
+      }, 100)
+      return json(res, 202, { ...batch })
+    }
+    const batchRead = /^\/api\/plugins\/gots\/batch\/([^/]+)$/.exec(url.pathname)
+    if (PLUGIN && !profile && batchRead && req.method === "GET") {
+      const id = decodeURIComponent(batchRead[1])
+      return json(res, 200, mockBatches.get(id) ?? { object: "gots.batch", id, state: "none" })
     }
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/closes") {
       // Every close this host keeps, newest first: how a device hears about a session it deleted.

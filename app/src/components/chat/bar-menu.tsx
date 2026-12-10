@@ -19,8 +19,10 @@
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
+  ListChecksIcon,
   PinIcon,
   PinOffIcon,
+  PlusIcon,
   type LucideIcon,
 } from "lucide-react"
 import { Fragment } from "react"
@@ -59,6 +61,21 @@ export function archiveItem(archived: boolean | undefined, onSelect: () => void)
     icon: archived ? ArchiveRestoreIcon : ArchiveIcon,
     onSelect,
   }
+}
+
+/**
+ * The Select row a list's `…` offers: the way into a selection for a reader with no finger to hold a
+ * row with (a laptop's pointer). One builder, so the three lists that select word it and mark it the
+ * same — a held finger is the other way in, and both land on the same mode.
+ */
+export function selectItem(onSelect: () => void): BarMenuItem {
+  return { id: "select", label: "Select", icon: ListChecksIcon, onSelect }
+}
+
+/** The `Link a host` row a `…` offers, on the Chat list's bar and on Home's (ADR 0246). One builder,
+ * so the two screens that offer it cannot say or draw it differently. */
+export function linkHostItem(onSelect: () => void): BarMenuItem {
+  return { id: "link", label: "Link a host", icon: PlusIcon, onSelect }
 }
 
 function Rows({
@@ -109,11 +126,9 @@ export function BarMenu({
 }) {
   // A group holding nothing is absent, and the rule is drawn wherever two groups are left meeting
   // — so a menu with no marks still separates what stands above it from what ends it.
-  const groups = [
-    { items: above },
-    { items: marks },
-    { items: danger, danger: true },
-  ].filter((group) => group.items.length > 0)
+  const groups = [{ items: above }, { items: marks }, { items: danger, danger: true }].filter(
+    (group) => group.items.length > 0,
+  )
 
   return (
     <HeaderMenu label={label} variant={variant} className={className}>

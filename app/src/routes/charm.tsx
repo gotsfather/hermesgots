@@ -19,13 +19,7 @@
  * a take for what it holds; the wire, the routes, the tables and `takes.ts` say takes.
  */
 import { useEffect, useState } from "react"
-import {
-  CheckIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  SparklesIcon,
-  XIcon,
-} from "lucide-react"
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, SparklesIcon, XIcon } from "lucide-react"
 import { Link, useSearchParams } from "react-router"
 
 import { Banner } from "@/components/banner"

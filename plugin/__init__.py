@@ -26,6 +26,7 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 from urllib.parse import quote
 
 from . import (
+    batch,
     clarify_answers,
     agents,
     afk,
@@ -257,6 +258,15 @@ def _routine_summaries() -> List[Dict[str, Any]]:
         for job in list_jobs(include_disabled=True)[:CANVAS_READS_MAX]
     ]
 
+
+
+class ArchiveRefused(Exception):
+    """An archive refused for an answer about the row: the status and the words a route answers with."""
+
+    def __init__(self, status: int, words: str) -> None:
+        super().__init__(words)
+        self.status = status
+        self.words = words
 
 def _error(web: Any, message: str, status: int, code: str | None = None):
     # The API server's own error shape, so clients read every error the same way. `code` is there
@@ -754,6 +764,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # from `session_archive`: a plugin from before this row leaves the app its
                     # device-only pin, and the sweep knows nothing of it.
                     "session_pin",
+                    # A selection's Archive or Delete taken whole and finished on the host
+                    # (`POST batch`, batch.py, ADR 0245), so a pick survives the app closing.
+                    batch.FEATURE,
                     "context",
                     "todos",
                     "projects",
@@ -1730,16 +1743,20 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return _error(web, str(error), 400)
         return web.json_response({"object": "gots.chats", "chats": await merged_chats(records)})
 
-    async def is_main_session(session_id: str) -> bool:
+    async def is_main_session(session_id: str, main: Any = ...) -> bool:
         """Whether this chat's session is the bot's Main — the resolvers the projection asks.
 
         The record's own copy of a flag is projection-only until a device merges it back, so it is no
         answer here: the host's Bot Chat, through the chat's lineage so a compaction of Main is Main,
         else the Gots chat this bot's Main of its own is (G2). Read off the record, a flag's absence
         let the archive route put the bot's canonical chat away with a 200 and retire Main.
+
+        ``main`` is the host's Bot Chat where a caller asking for many rows of one profile has read it
+        once already; left out, it is read here.
         """
         home = profile_home()
-        main = await asyncio.to_thread(sessions.bot_chat, home)
+        if main is ...:
+            main = await asyncio.to_thread(sessions.bot_chat, home)
         if isinstance(main, dict) and main.get("id"):
             resolved = await asyncio.to_thread(sessions.chat_session, home, session_id)
             return resolved == main["id"]
@@ -1772,6 +1789,19 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         if not isinstance(archived, bool):
             return _error(web, "archived must be true or false", 400)
         chat_id = request.match_info["chat_id"].strip()
+        try:
+            host = await archive_one(chat_id, archived)
+        except ArchiveRefused as refused:
+            return _error(web, refused.words, refused.status)
+        return web.json_response(
+            {"object": "gots.chat.archived", "archived": archived, "host": host}
+        )
+
+    async def archive_one(chat_id: str, archived: bool, main: Any = ...) -> bool:
+        """One chat's archive, as the route and a batch both write it: whether Hermes's own session
+        took the flag (``False`` on a store without one, where the record's mark is the archive), or an
+        ``ArchiveRefused`` with the status and the words the refusal answers with. ``main`` is passed
+        through to ``is_main_session``."""
         record = await asyncio.to_thread(chats.one, store_path(), chat_id)
         value = (record or {}).get("value")
         session_id = value.get("hermesSessionId") if isinstance(value, dict) else None
@@ -1779,12 +1809,12 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         # Main is the bot's permanent conversation: not archivable, not deletable, and offered no mark
         # by any surface (G2), so the route asks the resolvers the projection asks (``is_main_session``).
         if isinstance(session_id, str) and session_id and archived:
-            if await is_main_session(session_id):
-                return _error(web, "Main can't be archived.", 409)
+            if await is_main_session(session_id, main):
+                raise ArchiveRefused(409, "Main can't be archived.")
         if not isinstance(session_id, str) or not session_id:
             # A room and a chat nothing has been said in have no session of their own: a room keeps
             # its own mark (ADR 0157), and there is nothing here for Hermes to archive.
-            return _error(web, "No such chat.", 404)
+            raise ArchiveRefused(404, "No such chat.")
         reason = await asyncio.to_thread(
             sessions.set_archived, home, session_id, archived
         )
@@ -1792,9 +1822,107 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         # chat whose session has gone still reads as one the reader put away.
         await asyncio.to_thread(chats.set_archived, store_path(), chat_id, archived, int(time.time() * 1000))
         logger.debug("gots: archive of %s: %s", chat_id, reason or "host")
-        return web.json_response(
-            {"object": "gots.chat.archived", "archived": archived, "host": reason is None}
-        )
+        return reason is None
+
+    # The batches this process is working, held so the loop never drops a task it was handed.
+    batch_tasks: Set["asyncio.Task[None]"] = set()
+
+    async def batch_archive(row: Dict[str, str], ctx: Dict[str, Any]) -> Optional[str]:
+        """A row's archive: a session's recorded close, then the flag `chats/{id}/archived` writes."""
+        # A room's archive is its own mark, carried by the chat merge (ADR 0157): nothing here.
+        if row["kind"] == "room":
+            return None
+        # A session's work is closed before its flag, as its own Archive orders them (ADR 0235).
+        if row["kind"] == "session" and row.get("session"):
+            await asyncio.to_thread(closes.start, ctx["path"], ctx["home"], row["session"])
+        try:
+            await archive_one(row["id"], True, ctx["main"])
+        except ArchiveRefused as refused:
+            # No session on this host for the chat — one nothing was said in — is not a refusal: the
+            # device's mark, carried by the merge, is the whole of its archive.
+            if refused.status != 404:
+                return refused.words
+        return None
+
+    async def batch_delete(row: Dict[str, str], ctx: Dict[str, Any]) -> Optional[str]:
+        """A row's delete: a room's disband, or a session's recorded close and a chat's tombstone —
+        the one the device's own delete writes, here sooner and whether or not the app stays open."""
+        if row["kind"] == "room":
+            try:
+                await asyncio.to_thread(
+                    rooms.disband_room, row["id"], f"batch-{ctx['batch']}", home=ctx["profile"]
+                )
+            except rooms.RoomError as error:
+                return str(error)
+            return None
+        if row["kind"] == "session" and row.get("session"):
+            await asyncio.to_thread(closes.start, ctx["path"], ctx["home"], row["session"])
+        await asyncio.to_thread(chats.tombstone, ctx["path"], row["id"])
+        return None
+
+    # One act per verb: a verb `batch.VERBS` gains without a row here is a missing key, not a delete.
+    batch_acts = {"archive": batch_archive, "delete": batch_delete}
+
+    async def work_batch(ctx: Dict[str, Any], verb: str, rows: List[Dict[str, str]]) -> None:
+        act = batch_acts[verb]
+        try:
+            # Main is one answer for the whole profile, so it is read once for every row.
+            if verb == "archive":
+                ctx["main"] = await asyncio.to_thread(sessions.bot_chat, ctx["profile"])
+            for row in rows:
+                try:
+                    refusal = await asyncio.wait_for(act(row, ctx), batch.ROW_TIMEOUT_S)
+                except Exception as error:  # noqa: BLE001 — one row never stops the rest
+                    logger.warning("gots: batch %s row %s failed: %s", ctx["batch"], row["id"], error)
+                    refusal = "That row couldn't be written on the host."
+                batch.settle(ctx["store"], ctx["batch"], row["id"], refusal)
+        finally:
+            # A batch that dies — the loop shutting down — still ends, so no reader sees it run for ever.
+            batch.finish(ctx["store"], ctx["batch"])
+
+    async def start_batch(request: "web.Request") -> "web.Response":
+        """A selection's Archive or Delete, taken whole and finished here (batch.py, ADR 0245).
+
+        Answers 202 before any row is written: the rows are worked on this host whether the app that
+        asked stays open or not, each through the write its own route makes. The id is the app's, so
+        the same press sent twice reads back the batch it already started.
+        """
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        body = await json_body(request)
+        try:
+            batch_id, verb, rows = batch.parse(body)
+        except batch.BatchError as error:
+            return _error(web, str(error), 400)
+        path = store_path()
+        store = str(path)
+        record, started = batch.begin(store, batch_id, verb, len(rows))
+        if started:
+            # Everything the request scoped is settled here, so the task outliving it reads no scope.
+            ctx = {
+                "batch": batch_id,
+                "store": store,
+                "path": path,
+                "home": hermes_home(),
+                "profile": profile_home(),
+                "main": None,
+            }
+            task = asyncio.get_running_loop().create_task(work_batch(ctx, verb, rows))
+            batch_tasks.add(task)
+            task.add_done_callback(batch_tasks.discard)
+        return web.json_response(record, status=202)
+
+    async def read_batch(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        batch_id = request.match_info["batch_id"].strip()
+        record = await asyncio.to_thread(batch.read, str(store_path()), batch_id)
+        if record is None:
+            # Never a 404: the app reads one as a plugin without the route.
+            return web.json_response({"object": "gots.batch", "id": batch_id, "state": "none"})
+        return web.json_response(record)
 
     async def pin_chat(request: "web.Request") -> "web.Response":
         """A chat pinned, or unpinned: Hermes's own pin flag, which is what spares it from the sweep.
@@ -3510,6 +3638,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/chats", merge_chats)
     app.router.add_post(f"{PREFIX}/chats/{{chat_id}}/archived", archive_chat)
     app.router.add_post(f"{PREFIX}/chats/{{chat_id}}/pinned", pin_chat)
+    app.router.add_post(f"{PREFIX}/batch", start_batch)
+    app.router.add_get(f"{PREFIX}/batch/{{batch_id}}", read_batch)
     app.router.add_post(f"{PREFIX}/rooms", create_room)
     app.router.add_get(f"{PREFIX}/rooms/{{room_id}}", read_room)
     app.router.add_post(f"{PREFIX}/rooms/{{room_id}}", rename_room)

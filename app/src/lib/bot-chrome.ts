@@ -6,10 +6,9 @@
  * conversations rather than their messages — one row of its list, one. With nothing unread the line
  * says whether its host is checking in, and where this device cannot answer for it, what is missing:
  * `Not linked` for a bot no host registered, and `Not seen yet` for a linked host nothing has been
- * heard from. Those are the words the rest of the app already uses for the same two bots — a bot's
- * page says `Not seen yet`, and the Chat list's `…` is `Link a bot` — so a reader meets one
- * vocabulary rather than one per screen. Neither is `Offline`: a bot this device cannot place is not
- * a bot it has watched go quiet.
+ * heard from. `Not seen yet` is the app's own word for the other screens' reading of the same bot —
+ * a bot's page says it too — so a reader meets one vocabulary rather than one per screen. Neither is
+ * `Offline`: a bot this device cannot place is not a bot it has watched go quiet.
  */
 import { presence, type PresenceAnswer, type PresenceBot } from "./presence.ts"
 
