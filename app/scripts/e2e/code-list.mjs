@@ -101,7 +101,7 @@ await flow("code-list", async ({ page, seed, shot, until }) => {
     )
   }, 5_000, "the rows in last-activity order inside their sections")
   assert.ok(
-    (await rowsStandApart(page, "code", '[data-slot="session-sections"]')) > 0,
+    (await rowsStandApart(page, "code", '[data-slot="session-sections"]')) === 6,
     "the sessions' rows, measured",
   )
   const listBar = page.locator("header").first()

@@ -39,9 +39,10 @@ half as far apart as a list's, and the child rows line up on the bot image rathe
 it — only a project's sessions step in under their folder. An agent's row names how much work stands
 under it (`X Projects, Y Threads`), and an unread count stands before each agent's and each folder's
 fold; an agent whose fold is open, or whose Main is the item beside the tree, is shaded. A row's
-press is the row's own box, and the tree's rows keep the 2px every list keeps between its rows
-(ADR 0247), so two rows' shades never meet while a row stands as far from the next as it did. A resolved, discarded or archived session, and an archived chat or project, are no row of
-Home: the screens that own those marks keep them.
+press is the row's own box, and the tree's rows keep the 2px every list keeps between its rows (ADR
+0247), so two rows' shades never meet while a row stands as far from the next as it did. A resolved,
+discarded or archived session, and an archived chat or project, are no row of Home: the screens that
+own those marks keep them.
 
 **What Home is not.** It is not a replacement for Chat, Projects or Code. Those screens keep their
 pills, their sections and their own orders, and the session that a start screen makes still opens on

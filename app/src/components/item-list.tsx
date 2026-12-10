@@ -326,6 +326,7 @@ function PickMark({ mark }: { mark: "glyph" | "disc" }) {
  * The box a row stands in: the bleed that makes its press reach the list's gutters, the height its
  * mark and two lines make, and its padding. A row that is still being read draws the same box, so
  * nothing shifts when the rows land.
+ *
  * The row keeps 2px of the 64px pitch outside its press, and `ROW_LIST` stands it back between rows
  * (ADR 0247).
  */

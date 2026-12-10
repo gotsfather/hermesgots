@@ -264,11 +264,13 @@ async function drive({ page, seed, until, shot }) {
   assert.ok(projectHref?.startsWith("/projects/"), `the folder opens the project (${projectHref})`)
   await shot("sessions")
 
-  // Rooms stand only where the mock holds one, so that list is measured without being required.
+  // Each list's own rows, not the rows of a list folded open inside it: one measured per item.
   for (const slot of ["home-rooms", "home-agents", "home-folders", "home-threads", "home-sessions"]) {
-    const drawn = await rowsStandApart(page, slot, `[data-slot="${slot}"]`)
-    if (slot !== "home-rooms") assert.ok(drawn > 0, `${slot} draws its rows`)
+    const items = await page.locator(`[data-slot="${slot}"] > li`).count()
+    const drawn = await rowsStandApart(page, slot, `[data-slot="${slot}"] > li > [data-list-row]`)
+    assert.equal(drawn, items, `every ${slot} item is a measured row`)
   }
+  assert.ok((await page.locator('[data-slot="home-threads"] > li').count()) > 0, "the tree drew rows")
 
   // Search opens the branch it matched in, and clearing it gives the reader's own arrangement back.
   // From the laptop width the field stands in the bar rather than the foot, so there is no toggle.
