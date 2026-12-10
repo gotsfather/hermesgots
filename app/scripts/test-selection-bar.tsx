@@ -243,3 +243,89 @@ test("a refused row is told once, as a count, after the selection has gone", asy
     tell.error = error
   }
 })
+
+/**
+ * A host whose plugin takes a batch: it answers the features it was asked for, takes `POST batch`
+ * and reads the batch back as `running` until the case says the host has finished it.
+ */
+function batchHost(log: { url: string; body?: unknown }[], finished: () => boolean) {
+  return async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input)
+    const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined
+    log.push({ url, body })
+    if (url.endsWith("/batch") && init?.method === "POST")
+      return json(
+        { id: body.id, state: "running", total: body.rows.length, done: 0, refused: [] },
+        202,
+      )
+    if (url.includes("/batch/"))
+      return json(
+        finished()
+          ? { id: "b", state: "done", total: 1, done: 1, refused: [] }
+          : { id: "b", state: "running", total: 1, done: 0, refused: [] },
+      )
+    return json({ version: "1.0.0", features: ["batch", "closes", "session_archive", "rooms"] })
+  }
+}
+
+test("a host that takes a batch is handed the whole pick in one request", async () => {
+  // The bug this pins: the host's half of each row — Hermes's flag, a session's close — was asked by
+  // the app one row at a time, so closing the app mid-batch left the rows it hadn't reached undone.
+  const log: { url: string; body?: unknown }[] = []
+  await seed(
+    [row("a-chat"), row("a-session", { projectId: "p_1" })],
+    () => json({}),
+    botProfile("alpha-batch", { id: "bot-1", botId: "crumb" }),
+  )
+  globalThis.fetch = batchHost(log, () => true) as unknown as typeof fetch
+  await bar(["a-chat", "a-session"], async (cleared) => {
+    await click(find(slot("archive")))
+    left(cleared)
+    await until(
+      async () =>
+        Boolean((await db.conversations.get("a-chat"))?.archived) &&
+        Boolean((await db.conversations.get("a-session"))?.archived),
+      "both rows put away on this device at once",
+    )
+    await until(async () => log.some((ask) => ask.url.endsWith("/batch")), "the batch handed over")
+    const handed = log.filter((ask) => ask.url.endsWith("/batch"))
+    assert.equal(handed.length, 1, "one request for the whole pick")
+    assert.deepEqual((handed[0].body as { verb: string; rows: unknown }).verb, "archive")
+    assert.deepEqual((handed[0].body as { rows: unknown }).rows, [
+      { id: "a-chat", kind: "chat" },
+      { id: "a-session", kind: "session", session: "gots-a-session" },
+    ])
+    assert.equal(
+      log.filter((ask) => ask.url.includes("/archived") || ask.url.endsWith("/closes")).length,
+      0,
+      "and no row is asked of the host one by one",
+    )
+  })
+})
+
+test("a room handed over for Delete leaves this device once its host has disbanded it", async () => {
+  const log: { url: string; body?: unknown }[] = []
+  let disbanded = false
+  await seed(
+    [
+      row("a-chat"),
+      row("a-room", {
+        room: { id: "a-room", members: [{ memberId: "m1", profile: "default", handle: "hermes" }] },
+      } as Partial<Conversation>),
+    ],
+    () => json({}),
+    botProfile("alpha-batch", { id: "bot-1", botId: "crumb", hermesProfile: "default" }),
+  )
+  globalThis.fetch = batchHost(log, () => disbanded) as unknown as typeof fetch
+  await bar(["a-chat", "a-room"], async (cleared) => {
+    await click(find(slot("delete")))
+    await until(async () => Boolean(findText("[role=alertdialog] button", "Delete")), "the ask")
+    await click(findText("[role=alertdialog] button", "Delete"))
+    left(cleared)
+    await until(async () => !(await db.conversations.get("a-chat")), "the chat gone at once")
+    await until(async () => log.some((ask) => ask.url.endsWith("/batch")), "the batch handed over")
+    assert.ok(await db.conversations.get("a-room"), "the room stands while its host disbands it")
+    disbanded = true
+    await until(async () => !(await db.conversations.get("a-room")), "the room gone once disbanded")
+  })
+})

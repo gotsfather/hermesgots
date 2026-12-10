@@ -2,7 +2,7 @@
 // on with the verbs the whole pick shares — a held finger or the bar's Select entering the mode, a
 // mixed chat and session pick greying Resolve out while Archive and Delete stand, Archive taking the
 // picked rows off the tree, and a bulk Delete asking once, for the lot, in the kinds it holds. The hold
-// selects no text, and a verb puts the selection away at once while its batch runs behind it.
+// selects no text, and a verb puts the selection away at once and hands the pick to its host whole.
 //
 // What is here and not in the component tier is the browser's own: a real finger held on a real row
 // (the app's own 450ms timer deciding it is a hold rather than a press), the row's press not landing
@@ -133,7 +133,13 @@ async function drive({ page, seed, until, shot, touch }) {
   assert.equal(await verb(page, "delete").isDisabled(), false, "and so does Delete")
   await shot("mixed")
 
-  // Archive writes the whole pick and the tree redraws without it.
+  // Archive writes the whole pick and the tree redraws without it — handed to the host in one
+  // request, so the host finishes it whether the app stays open or not.
+  const handed = []
+  page.on("request", (asked) => {
+    if (asked.method() === "POST" && /\/api\/plugins\/gots\/batch$/.test(asked.url()))
+      handed.push(asked.postDataJSON())
+  })
   await verb(page, "archive").click()
   await until(
     async () => (await page.locator(threads).count()) === 1,
@@ -141,6 +147,12 @@ async function drive({ page, seed, until, shot, touch }) {
     "the chat off the tree",
   )
   await until(async () => (await page.locator(bar).count()) === 0, 5_000, "the mode put away")
+  await until(async () => handed.length === 1, 5_000, "the pick handed to the host")
+  assert.deepEqual(
+    handed[0].rows.map((one) => one.id).sort(),
+    ["pick-chat", "pick-session"],
+    "in one request naming the whole pick",
+  )
   assert.equal(
     await row(page, threads, "A chat to leave").count(),
     1,

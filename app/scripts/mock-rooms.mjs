@@ -405,6 +405,20 @@ function rounds(store, room, noteEvent, text = "", pictures = 0) {
   })
 }
 
+/**
+ * The Host stops the room's work and leaves a tombstone: every device's next merge reads the room as
+ * the row's deletion, which is what the plugin projects for a disbanded room. Answers when it went,
+ * or null for a room this host has no record of. A selection's batch disbands through it too.
+ */
+export function disbandRoom(store, id, noteEvent) {
+  const room = store.rooms.get(id)
+  if (!room) return null
+  for (const timer of room.timers) clearTimeout(timer)
+  room.disbanded_at = Date.now()
+  noteEvent("room", id)
+  return room.disbanded_at
+}
+
 export async function handleRooms(req, res, path, { json, readBody, readRaw, noteEvent }, store) {
   if (!path.startsWith("/api/plugins/gots/rooms")) return false
   const fail = (status, message) => json(res, status, { error: { message } })
@@ -454,17 +468,9 @@ export async function handleRooms(req, res, path, { json, readBody, readRaw, not
   const disband = /^\/api\/plugins\/gots\/rooms\/([^/]+)\/disband$/.exec(path)
   if (disband && req.method === "POST") {
     const id = decodeURIComponent(disband[1])
-    const room = store.rooms.get(id)
-    if (!room) return (fail(404, "This host has no such room."), true)
-    // The Host stops the room's work and leaves a tombstone: every device's next merge reads the room
-    // as the row's deletion, which is what the plugin projects for a disbanded room.
-    for (const timer of room.timers) clearTimeout(timer)
-    room.disbanded_at = Date.now()
-    noteEvent("room", id)
-    return (
-      json(res, 200, { object: "gots.room.record", at: room.disbanded_at, deleted: true }),
-      true
-    )
+    const at = disbandRoom(store, id, noteEvent)
+    if (at === null) return (fail(404, "This host has no such room."), true)
+    return (json(res, 200, { object: "gots.room.record", at, deleted: true }), true)
   }
   const rename = /^\/api\/plugins\/gots\/rooms\/([^/]+)$/.exec(path)
   if (rename && req.method === "POST") {
