@@ -1815,10 +1815,13 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     batch_tasks: Set["asyncio.Task[None]"] = set()
 
     async def batch_archive(row: Dict[str, str], ctx: Dict[str, Any]) -> Optional[str]:
-        """A row's archive, as `chats/{id}/archived` writes it, and a session's recorded close."""
+        """A row's archive: a session's recorded close, then the flag `chats/{id}/archived` writes."""
         # A room's archive is its own mark, carried by the chat merge (ADR 0157): nothing here.
         if row["kind"] == "room":
             return None
+        # A session's work is closed before its flag, as its own Archive orders them (ADR 0235).
+        if row["kind"] == "session" and row.get("session"):
+            await asyncio.to_thread(closes.start, ctx["path"], ctx["home"], row["session"])
         try:
             await archive_one(row["id"], True, ctx["main"])
         except ArchiveRefused as refused:
@@ -1826,8 +1829,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             # device's mark, carried by the merge, is the whole of its archive.
             if refused.status != 404:
                 return refused.words
-        if row["kind"] == "session" and row.get("session"):
-            await asyncio.to_thread(closes.start, ctx["path"], ctx["home"], row["session"])
         return None
 
     async def batch_delete(row: Dict[str, str], ctx: Dict[str, Any]) -> Optional[str]:

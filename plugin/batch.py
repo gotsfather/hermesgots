@@ -1,17 +1,10 @@
-"""A selection's batch, finished on the host (ADR 0245).
-
-The app's selection used to write each row's host side one request at a time from the app: Hermes's
-archive flag, a code session's close, a room's disband. A reader who pressed Archive on ten rows and
-closed the app had only the rows asked before the close done on the host — and an archived chat whose
-flag was never written came back on the next list answer, since Hermes's flag is the truth there
-(ADR 0159). So the app hands the whole pick over in one request, the plugin answers 202 at once, and
-the rows are worked here whether the app stays open or not.
+"""A selection's batch, finished on the host whether the app stays open or not (ADR 0245).
 
 This module is the batch's shape: what a request may name, and the record a device reads back while
 it is still open. The work itself is the route's (`__init__.py`), since every row goes through the
-write its single-row route already makes. The record lives in memory: a batch is seconds of local
-writes, and a code session's close — the one part that takes minutes — is its own recorded close
-(closes.py), which a restart resumes.
+write its single-row route already makes. The record lives in memory: each row's acts are local
+writes bounded by ``ROW_TIMEOUT_S``, and a code session's close — the one part that takes minutes —
+is its own recorded close (closes.py), which a restart resumes.
 """
 
 from __future__ import annotations
@@ -28,7 +21,6 @@ KINDS = ("chat", "session", "room")
 
 # One request's most rows: a pick is what a reader can see and tap, and a body past this is not one.
 MAX_ROWS = 500
-# How long a finished batch is kept for a device to read back, and how many are kept at most.
 KEEP_MS = 15 * 60 * 1000
 KEEP_MAX = 50
 # A record still `running` this long after it started belongs to a task that died without ending it.

@@ -21,10 +21,19 @@ import plugin
 from plugin import batch, chats, closes, rooms
 from plugin.store import db_path
 from plugin.tests._helpers import FakeWeb, RouteAdapter, route, temp_hermes_home, wire
-from plugin.tests.test_chat_archive import _Url, chain, held, store
+from plugin.tests.test_chat_archive import chain, held, store
 
 START = plugin.PREFIX + "/batch"
 READ = plugin.PREFIX + "/batch/{batch_id}"
+
+
+class _Url:
+    def __init__(self, path: str) -> None:
+        self.path = path
+        self.query: Dict[str, Any] = {}
+
+    def __str__(self) -> str:
+        return f"http://host{self.path}"
 
 
 def request(path: str, *, match: Optional[Dict[str, str]] = None, body: Any = None) -> Any:
@@ -208,6 +217,29 @@ class TheRoute(unittest.TestCase):
         self.assertTrue(chats.one(db_path(self.home), "c2")["deleted"])
         self.assertEqual(self.closed, ["gots-2"])
         self.assertEqual(self.disbanded, ["r1"])
+
+    def test_a_row_whose_act_throws_is_refused_and_the_rest_still_run(self) -> None:
+        self.seed("c1", "gots-1")
+        self.seed("c2", "gots-2")
+
+        def tombstone(path: Any, chat_id: str, now: Any = None) -> None:
+            if chat_id == "c1":
+                raise OSError("disk full")
+            original(path, chat_id, now)
+
+        original = chats.tombstone
+        with mock.patch.object(chats, "tombstone", tombstone):
+            done = self.run_batch(
+                {
+                    "id": "b-throws",
+                    "verb": "delete",
+                    "rows": [{"id": "c1", "kind": "chat"}, {"id": "c2", "kind": "chat"}],
+                }
+            )
+        self.assertEqual(
+            done["refused"], [{"id": "c1", "error": "That row couldn't be written on the host."}]
+        )
+        self.assertTrue(chats.one(db_path(self.home), "c2")["deleted"], "the next row still ran")
 
     def test_the_same_press_sent_twice_is_one_batch(self) -> None:
         self.seed("c1", "gots-1")
