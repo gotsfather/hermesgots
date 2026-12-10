@@ -51,7 +51,7 @@ test("the Settings menu lists no bots, and no way to link one", async () => {
     await mount(screen("/settings"), async () => {
       await until(async () => Boolean(find('a[href="/settings/appearance"]')), "the menu's rows")
       absent('a[href^="/settings/bots/"]', "no bot's row stands on the menu")
-      absentText("a, button", "Link a bot")
+      absentText("a, button", "Link a host")
       assert.ok(
         wordsOf(find('a[href="/settings/appearance"]')).includes("Appearance"),
         "and the app's own sections stand where they did",

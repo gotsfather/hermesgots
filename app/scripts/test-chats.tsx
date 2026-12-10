@@ -1078,18 +1078,18 @@ test("the merged read is one walk of the index, and keeps the order it holds", a
 })
 
 /**
- * The bar's `…` is the app's one place to link another bot now that Settings lists none: one row,
- * *Link a bot*, opening the sheet the setup wizard's last step draws.
+ * The bar's `…` is the app's one place to link another host now that Settings lists none: one row,
+ * *Link a host*, opening the sheet the setup wizard's last step draws.
  */
-test("the Chat list's `…` links a bot", async () => {
+test("the Chat list's `…` links a host", async () => {
   await seed(device())
   await mount(startScreen(), async () => {
     await until(async () => rowIds().length === 4, "the chats")
     assert.ok(missing('[role="dialog"]'), "no sheet before it is asked for")
     await click(find('button[aria-label="Chat options"]'))
     await until(async () => Boolean(find('[data-bar-menu-item="link"]')), "the menu's one row")
-    assert.equal(wordsOf(find('[data-bar-menu-item="link"]')), "Link a bot", "which links a bot")
+    assert.equal(wordsOf(find('[data-bar-menu-item="link"]')), "Link a host", "which links a host")
     await click(find('[data-bar-menu-item="link"]'))
-    await until(async () => Boolean(findText('[role="dialog"]', "Link a bot")), "the link sheet")
+    await until(async () => Boolean(findText('[role="dialog"]', "Link a host")), "the link sheet")
   })
 })

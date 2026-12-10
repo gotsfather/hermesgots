@@ -94,7 +94,7 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
   const [linking, setLinking] = useState(false)
   const linkItem: BarMenuItem = {
     id: "link",
-    label: "Link a bot",
+    label: "Link a host",
     icon: PlusIcon,
     onSelect: () => setLinking(true),
   }

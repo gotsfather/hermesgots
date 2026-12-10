@@ -200,7 +200,7 @@ export function LinkSheet({
     <Popup open={open} onOpenChange={onOpenChange}>
       <PopupContent className="max-h-[90dvh]">
         <PopupHeader className="pb-2">
-          <PopupTitle>Link a bot</PopupTitle>
+          <PopupTitle>Link a host</PopupTitle>
         </PopupHeader>
         <div className="px-6">{open && <LinkBots />}</div>
       </PopupContent>
