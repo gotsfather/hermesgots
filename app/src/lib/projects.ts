@@ -1,8 +1,10 @@
 import { useEffect, useSyncExternalStore } from "react"
+import { useLiveQuery } from "dexie-react-hooks"
 
 import { connectionKey } from "@/lib/connection"
-import { listEnabledProfiles } from "@/lib/db"
+import { listEnabledProfiles, listReachableProfiles, type Profile } from "@/lib/db"
 import { equal } from "@/lib/equal"
+import { usePluginFeatureByServer } from "@/lib/features"
 import { cachedHost, keepHost } from "@/lib/host-cache"
 import { listProjects, type HermesConfig, type HermesProject } from "@/lib/hermes"
 import { quietly } from "@/lib/report"
@@ -165,3 +167,15 @@ export function cloneLine(project: HermesProject) {
 
 /** What a failed clone says where the host gave no reason of its own. */
 export const CLONE_FAILED = "Couldn't clone the project's repositories."
+
+/**
+ * The bots that can make a project: every enabled one whose Host's plugin advertises `projects`, which
+ * is what a screen offers to start a project with. The one place this is asked, since Home's foot and
+ * the Projects list both ask it — and a second copy of the rule would let the two disagree about a
+ * bot the sheet then cannot use.
+ */
+export function useProjectMakers(): Profile[] {
+  const bots = useLiveQuery(listReachableProfiles, []) ?? []
+  const answers = usePluginFeatureByServer(bots, "projects")
+  return bots.filter((bot) => answers[connectionKey(bot)] === "yes")
+}

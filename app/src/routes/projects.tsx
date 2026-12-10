@@ -17,7 +17,6 @@ import { botLabels } from "@/lib/bot-name"
 import { PROJECTS_PATH } from "@/lib/chat-layout"
 import { connectionKey, hostTargets } from "@/lib/connection"
 import { listEnabledProfiles, saveChatFilter } from "@/lib/db"
-import { usePluginFeatureByServer } from "@/lib/features"
 import { PAGE_BODY } from "@/lib/layout"
 import { useAllLive, useAnyChange } from "@/lib/live"
 import { useXLarge } from "@/lib/media"
@@ -31,7 +30,7 @@ import {
   projectList,
   rowsOf,
 } from "@/lib/project-list"
-import { makingProject, syncProjects, useProjectsCopy } from "@/lib/projects"
+import { makingProject, syncProjects, useProjectMakers, useProjectsCopy } from "@/lib/projects"
 import { quietly } from "@/lib/report"
 import { createSignal, createStore } from "@/lib/store"
 import { tell } from "@/lib/tell"
@@ -108,7 +107,6 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
   // A list this device holds for one of this screen's own connections is an answer already; one
   // another bot left behind, under a key none of these servers has, answers nothing here.
   const answered = servers.some((server) => lists.has(connectionKey(server)))
-  const features = usePluginFeatureByServer(servers, "projects")
   const streaming = useAllLive(profiles)
   const changes = useAnyChange("projects")
   const [query, setQuery] = useState("")
@@ -173,9 +171,7 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
 
   // A bot can make a project where its connection answered that its plugin has them — there are no
   // per-bot results left to read that from — which is what the foot's circle is offered on.
-  const withPlugin = (profiles ?? []).filter(
-    (profile) => Boolean(profile.apiKey) && features[connectionKey(profile)] === "yes",
-  )
+  const withPlugin = useProjectMakers()
   const [creating, setCreating] = useState(false)
 
   // The detail pane opens the one opened last, else the top one — of what the band draws, so a press
