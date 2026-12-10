@@ -96,7 +96,7 @@ async function copyText(text: string, label: string) {
     await navigator.clipboard.writeText(text)
     tell.success(`${label} copied`)
   } catch {
-    tell.error(`Couldn't copy ${label.toLowerCase()}`)
+    tell.error("Couldn't copy to clipboard")
   }
 }
 
