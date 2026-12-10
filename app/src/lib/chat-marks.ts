@@ -97,6 +97,27 @@ export async function setPinned(id: string, on: boolean): Promise<boolean> {
  * steps the reader off the conversation hold the step for a row that was never put away.
  */
 export async function setArchived(id: string, on: boolean): Promise<boolean> {
+  const marked = await markArchivedHere(id, on)
+  if (!marked.host) return marked.stood
+  if (await writeSessionArchive(marked.row, on)) {
+    await undoArchiveHere(marked.row)
+    return false
+  }
+  return true
+}
+
+/** What the device half of an archive wrote, and whether the row's host has a flag of its own to ask. */
+export type ArchivedHere =
+  | { stood: boolean; host: false; row?: Conversation }
+  | { stood: true; host: true; row: Conversation }
+
+/**
+ * The device half of an archive, as every surface writes it: the mark on the row, or a room's own
+ * mark and the pass that carries it. `row` is the record as it stood before the write, which is what
+ * an archive the host refuses is put back to (`undoArchiveHere`); `host` says the row is a chat or a
+ * run whose Hermes flag is still to be asked for (`writeSessionArchive`, or a selection's batch).
+ */
+export async function markArchivedHere(id: string, on: boolean): Promise<ArchivedHere> {
   const now = Date.now()
   // An unarchive drops the `discardedAt` a device wrote before a session's archive had its own name
   // (ADR 0235): the old mark reads as archived, so leaving it would put the row straight back.
@@ -109,28 +130,30 @@ export async function setArchived(id: string, on: boolean): Promise<boolean> {
   // **unarchive** is always allowed, though: a device that put a Main away before the plugin's flag
   // reached it would otherwise be stranded under the Archived pill, with no list that could bring
   // the row back.
-  if (row?.main && on) return false
+  if (row?.main && on) return { stood: false, host: false, row }
   const room = row?.room
   // A room's mark is this device's own and is never refused: the row is written, and the pass that
   // carries it is fired behind the press.
   if (row && room) {
     await markRoom(row, room, marks, now)
-    return true
+    return { stood: true, host: false, row }
   }
   await updateConversation(id, marks)
   // A row this device no longer holds: nothing was written, so no mark stands.
-  if (!row) return false
-  if (await writeSessionArchive(row, on)) {
-    // Refused: the row goes back to the marks it carried, in one write, so the switch the press
-    // turned reads what every surface reads.
-    await updateConversation(id, {
-      archived: row.archived,
-      pinned: row.pinned,
-      pinnedAt: row.pinnedAt,
-    })
-    return false
-  }
-  return true
+  if (!row) return { stood: false, host: false }
+  return { stood: true, host: true, row }
+}
+
+/**
+ * An archive the host refused, taken back: the row goes back to the marks it carried, in one write,
+ * so the switch the press turned reads what every surface reads.
+ */
+export async function undoArchiveHere(row: Conversation) {
+  await updateConversation(row.id, {
+    archived: row.archived,
+    pinned: row.pinned,
+    pinnedAt: row.pinnedAt,
+  })
 }
 
 /**
@@ -183,7 +206,7 @@ export function useArchivePress(onArchived?: () => void, resetWhen = false) {
  * A refusal is the one failure that is an answer about the row rather than about the wire — Main is
  * the chat a Host refuses (409) — so it is the one a caller must undo.
  */
-async function writeSessionArchive(row: Conversation, on: boolean): Promise<boolean> {
+export async function writeSessionArchive(row: Conversation, on: boolean): Promise<boolean> {
   const bot = await db.profiles.get(row.profileId)
   if (!hasServer(bot)) return false
   const config = serverConfig(bot)

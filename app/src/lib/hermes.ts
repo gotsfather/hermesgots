@@ -463,10 +463,7 @@ function browserOf(body: unknown): BrowserState {
 }
 
 /** Opens the bot's browser — the one its own browser calls use — and answers what it is on. */
-export async function openBrowser(
-  config: HermesConfig,
-  signal?: AbortSignal,
-): Promise<BrowserState> {
+export async function openBrowser(config: HermesConfig, signal?: AbortSignal): Promise<BrowserState> {
   const response = await request(`${pluginRoot(config.baseUrl)}/browser/open`, {
     method: "POST",
     headers: headers(config),
@@ -2068,7 +2065,10 @@ function toCronJob(raw: any): CronJob | null {
  * Every cron job on the profile, paused ones included. `signal` is the deadline the caller holds the
  * read to — a pass that must settle even when a host never answers hands its own in.
  */
-export async function listCronJobs(config: HermesConfig, signal?: AbortSignal): Promise<CronJob[]> {
+export async function listCronJobs(
+  config: HermesConfig,
+  signal?: AbortSignal,
+): Promise<CronJob[]> {
   const response = await request(`${serverRoot(config.baseUrl)}/api/jobs?include_disabled=true`, {
     headers: headers(config),
     signal: signal ?? AbortSignal.timeout(READ_TIMEOUT_MS),
@@ -2236,7 +2236,9 @@ async function pluginInfoBody(config: HermesConfig, signal?: AbortSignal): Promi
     features: namedList(body?.features),
     rooms: { seatable: namedList(body?.rooms?.seatable) },
     browserReason:
-      typeof body?.browser_reason === "string" && body.browser_reason ? body.browser_reason : null,
+      typeof body?.browser_reason === "string" && body.browser_reason
+        ? body.browser_reason
+        : null,
   }
 }
 
@@ -2937,7 +2939,15 @@ export async function researchAction(
   config: HermesConfig,
   id: string,
   action:
-    "brief" | "edit" | "start" | "formats" | "followup" | "rewrite" | "retry" | "remove" | "points",
+    | "brief"
+    | "edit"
+    | "start"
+    | "formats"
+    | "followup"
+    | "rewrite"
+    | "retry"
+    | "remove"
+    | "points",
   body: Record<string, unknown> = {},
 ) {
   const response = await request(`${researchRoot(config, id)}/${action}`, {
@@ -6297,7 +6307,10 @@ export async function writeProfileFile(
  * Removes one of the bot's files, answering with all three as they now stand: the editor is done
  * with it, and the card that led there reads it as never written.
  */
-export async function deleteProfileFile(config: HermesConfig, id: string): Promise<ProfileFile[]> {
+export async function deleteProfileFile(
+  config: HermesConfig,
+  id: string,
+): Promise<ProfileFile[]> {
   const response = await request(`${pluginRoot(config.baseUrl)}/profile-files/remove`, {
     method: "POST",
     headers: { ...headers(config), "Content-Type": "application/json" },

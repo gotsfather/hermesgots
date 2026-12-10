@@ -23,7 +23,7 @@
 import { deleteChat } from "@/components/chat/delete-chat"
 
 import { stopMessage } from "./chat"
-import { setArchived } from "./chat-marks"
+import { markArchivedHere, setArchived, undoArchiveHere, writeSessionArchive } from "./chat-marks"
 import { chatOwner } from "./chat-owner"
 import { hasServer, serverConfig } from "./connection"
 import { db, deleteConversation, updateConversation, type Conversation, type Profile } from "./db"
@@ -36,7 +36,7 @@ import {
 } from "./hermes"
 import { noteFailure, quietly } from "./report"
 import { disbandRoomNow } from "./room-writes"
-import type { BulkVerb } from "./selection"
+import { kindOf, type BulkVerb } from "./selection"
 import { tell } from "./tell"
 import { randomId } from "./utils"
 import { closeSessionWork } from "./workspace"
@@ -111,7 +111,7 @@ export async function deleteSelection(rows: readonly Conversation[]): Promise<Ba
  * whole pick; a small pool rather than every row at once, so a pick of fifty is not fifty asks landing
  * on one host in the same instant.
  */
-export const BATCH_LANES = 4
+const BATCH_LANES = 4
 
 /** One write per row, side by side, the refusals gathered rather than thrown: what a batch is and how it fails. */
 async function each(
@@ -135,110 +135,164 @@ async function each(
   return refused
 }
 
-const WRITES: Record<BulkVerb, (rows: readonly Conversation[]) => Promise<BatchRefusal[]>> = {
-  archive: archiveSelection,
-  resolve: resolveSelection,
-  delete: deleteSelection,
-}
-
-/** How often a batch the host took is read back while this app is open, and for how long at most. */
-export const HOST_BATCH_POLL_MS = 1_000
-export const HOST_BATCH_FOLLOW_MS = 2 * 60_000
-
-/** The row as the host's batch names it. */
-function hostRow(chat: Conversation): HostBatchRow {
-  if (chat.room) return { id: chat.id, kind: "room" }
-  if (chat.projectId && chat.hermesSessionId)
-    return { id: chat.id, kind: "session", session: chat.hermesSessionId }
-  return { id: chat.id, kind: "chat" }
-}
+/** How soon a batch the host took is first read back, how often after that, and for how long. */
+const HOST_BATCH_FIRST_MS = 250
+const HOST_BATCH_POLL_MS = 1_000
+const HOST_BATCH_FOLLOW_MS = 2 * 60_000
+/** Reads in a row that may fail before the follow stops: one lost read is not a lost batch. */
+const HOST_BATCH_MISSES = 3
 
 /**
- * Reads a batch the host took back until it is done, while this app is open: what it refused is the
- * one sentence the batch owes. A read that fails, or a batch that outlives the follow, ends it here
- * — the host finishes it all the same, and its rows reach this device through the ordinary lists.
+ * The row as the host's batch names it. A session with no Hermes session of its own has nothing on a
+ * host to close, so it travels as a chat: the host's batch needs a session's id to close its work.
  */
-async function followHostBatch(bot: Profile, taken: HostBatch): Promise<HostBatch | null> {
+function hostRow(chat: Conversation): HostBatchRow {
+  const kind = kindOf(chat)
+  if (kind === "session" && chat.hermesSessionId)
+    return { id: chat.id, kind, session: chat.hermesSessionId }
+  return { id: chat.id, kind: kind === "room" ? "room" : "chat" }
+}
+
+/** How a batch the host took ended, as far as this device saw it while it was open. */
+type Followed =
+  | { end: "done"; refused: { id: string; error: string }[] }
+  /** The host no longer holds the batch — it restarted after taking it — so none of it was written. */
+  | { end: "lost" }
+  /** Still running when the follow stopped, or the host stopped answering: it finishes there. */
+  | { end: "unknown" }
+
+/**
+ * Reads a batch the host took back until it is done, while this app is open. A read that fails is
+ * tried again a few times; a batch that outlives the follow, or a host that stays away, ends it as
+ * `unknown` — the host finishes it all the same, and its rows reach this device through the lists.
+ */
+async function followHostBatch(bot: Profile, taken: HostBatch): Promise<Followed> {
   const config = serverConfig(bot)
   const until = Date.now() + HOST_BATCH_FOLLOW_MS
   let batch = taken
+  let misses = 0
+  let wait = HOST_BATCH_FIRST_MS
   while (batch.state === "running" && Date.now() < until) {
-    await new Promise((resolve) => setTimeout(resolve, HOST_BATCH_POLL_MS))
+    await new Promise((resolve) => setTimeout(resolve, wait))
+    wait = HOST_BATCH_POLL_MS
     try {
       batch = await readHostBatch(config, batch.id)
+      misses = 0
     } catch (error) {
       noteFailure("Reading a selection's batch", error)
-      return null
+      if (++misses >= HOST_BATCH_MISSES) return { end: "unknown" }
     }
   }
-  return batch.state === "done" ? batch : null
+  if (batch.state === "done") return { end: "done", refused: batch.refused }
+  return batch.state === "none" ? { end: "lost" } : { end: "unknown" }
 }
 
 /**
- * One bot's rows handed to its host whole. This device writes what it can at once — an archive's
- * mark, a chat's or a session's delete — and the host writes everything that is its own. A room's delete is the one row this device waits for: it is
- * the host's disband, and a row taken away before the host said so would be a room still standing.
+ * Hands one bot's rows to its host, once more on a failed ask under the same id: an ask whose answer
+ * was lost reads back the batch it already started rather than starting a second. `null` where the
+ * host never took it.
+ */
+async function handTo(
+  bot: Profile,
+  id: string,
+  verb: "archive" | "delete",
+  rows: readonly HostBatchRow[],
+): Promise<HostBatch | null> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      return await startHostBatch(serverConfig(bot), id, verb, rows)
+    } catch (error) {
+      noteFailure("Handing a selection to its host", error)
+    }
+  }
+  return null
+}
+
+/**
+ * The host half of each row, asked row by row from here: what a host that will not take a batch —
+ * or that lost one it took — is asked instead. The device half is already written, so only the host
+ * is asked again: Hermes's flag (an archive it refuses is taken back), a session's close and a room's
+ * disband.
+ */
+async function hostHalfByRow(
+  verb: "archive" | "delete",
+  bot: Profile,
+  rows: readonly Conversation[],
+  before: Map<string, Conversation>,
+): Promise<BatchRefusal[]> {
+  return await each(rows, async (chat) => {
+    if (verb === "archive") {
+      const row = before.get(chat.id)
+      if (row && (await writeSessionArchive(row, true))) {
+        await undoArchiveHere(row)
+        throw new Error("The host refused to archive it.")
+      }
+      if (chat.projectId) closeBehind(chat, bot)
+      return
+    }
+    if (chat.room) return await disbandRoomNow(bot, chat.id, randomId())
+    if (chat.projectId) closeBehind(chat, bot)
+  })
+}
+
+/**
+ * One bot's rows handed to its host whole. This device writes its own half first — an archive's mark,
+ * a chat's or a session's delete — so the rows move under the reader's thumb, and the host writes
+ * everything that is its own. A room's delete is the one row this device waits for: it is the host's
+ * disband, and a row taken away before the host said so would be a room still standing.
  *
- * Answers the rows refused, or `null` where the host never took the batch, so the caller writes
- * those rows the old way.
+ * Where the host will not take the batch, or has lost it, only the host half is asked again, row by
+ * row: the device half is never written twice.
  */
 async function handOver(
   verb: "archive" | "delete",
   bot: Profile,
   rows: readonly Conversation[],
-): Promise<BatchRefusal[] | null> {
-  // What is this device's own is written first, so the rows move under the reader's thumb whatever
-  // the host takes: the writes are the rows' own, and writing one again on the way back is harmless.
+): Promise<BatchRefusal[]> {
+  // The records as they stood before the press wrote anything: what a refused archive goes back to.
+  const before = new Map<string, Conversation>()
+  const asked: Conversation[] = []
   const here = await each(rows, async (chat) => {
     if (verb === "archive") {
-      if (chat.room) return await setArchived(chat.id, true)
-      if (chat.main) return
       if (chat.projectId) stopMessage(chat.id)
-      return await updateConversation(chat.id, {
-        archived: true,
-        pinned: undefined,
-        pinnedAt: undefined,
-      })
+      const marked = await markArchivedHere(chat.id, true)
+      // Main, a room and a row gone from under the press have no flag of Hermes's to ask for.
+      if (!marked.host) return
+      before.set(chat.id, marked.row)
+      asked.push(chat)
+      return
     }
-    if (!chat.room) return await deleteChat(chat)
+    asked.push(chat)
+    if (!chat.room) await deleteChat(chat)
   })
-  // A room's archive is its own mark, carried by the chat merge: there is nothing of it to hand over.
-  const sent = verb === "archive" ? rows.filter((chat) => !chat.room) : rows
-  if (!sent.length) return here
-  let taken: HostBatch
-  try {
-    taken = await startHostBatch(serverConfig(bot), randomId(), verb, sent.map(hostRow))
-  } catch (error) {
-    noteFailure("Handing a selection to its host", error)
-    return null
-  }
-  const finished = await followHostBatch(bot, taken)
-  if (!finished) return here
-  const refused = new Set(finished.refused.map((row) => row.id))
-  if (verb === "delete") {
-    // The rooms the host disbanded leave this device as another device's delete does: without a
-    // tombstone of this device's own, since the host's is already the record.
-    for (const chat of rows)
+  if (!asked.length) return here
+  const taken = await handTo(bot, randomId(), verb, asked.map(hostRow))
+  const followed = taken ? await followHostBatch(bot, taken) : ({ end: "lost" } as const)
+  if (followed.end === "lost") return [...here, ...(await hostHalfByRow(verb, bot, asked, before))]
+  if (followed.end === "unknown") return here
+  const refused = new Map(followed.refused.map((row) => [row.id, row.error]))
+  for (const chat of asked) {
+    if (verb === "delete") {
+      // The rooms the host disbanded leave this device as another device's delete does: without a
+      // tombstone of this device's own, since the host's is already the record.
       if (chat.room && !refused.has(chat.id))
         await deleteConversation(chat.id, { remote: true }).catch(quietly("Dropping a room"))
-  } else {
-    // An archive the host refused — Main, which is never put away — takes back the mark written here.
-    for (const chat of rows)
-      if (refused.has(chat.id))
-        await updateConversation(chat.id, {
-          archived: chat.archived,
-          pinned: chat.pinned,
-          pinnedAt: chat.pinnedAt,
-        })
+      continue
+    }
+    // An archive the host refused takes back the mark written here.
+    const row = before.get(chat.id)
+    if (row && refused.has(chat.id)) await undoArchiveHere(row)
   }
-  return [...here, ...finished.refused.map((row) => ({ id: row.id, error: new Error(row.error) }))]
+  return [
+    ...here,
+    ...[...refused].map(([id, words]) => ({ id, error: new Error(words) }) as BatchRefusal),
+  ]
 }
 
 /**
  * A batch's writes, each bot's rows side by side: handed to the host whole where its plugin takes a
- * batch, and written row by row from here where it does not — or where the host could not be reached
- * to take it, which is no worse than the rows' own `…`. A Resolve is this device's own mark, carried
- * by the chat merge, and asks no host at all.
+ * batch, and written row by row from here where it does not — which is no worse than the rows' own
+ * `…`. A Resolve is this device's own mark, carried by the chat merge, and asks no host at all.
  */
 async function writeBatch(verb: BulkVerb, rows: readonly Conversation[]): Promise<BatchRefusal[]> {
   if (verb === "resolve") return await resolveSelection(rows)
@@ -253,17 +307,13 @@ async function writeBatch(verb: BulkVerb, rows: readonly Conversation[]): Promis
   }
   const answers = await Promise.all(
     [...groups.values()].map(async ({ bot, rows: owned }) => {
-      if (bot && hasServer(bot) && !bot.disabled) {
-        const takes = await hasPluginFeature(serverConfig(bot), "batch").catch(() => false)
-        if (takes) {
-          const handed = await handOver(verb, bot, owned)
-          if (handed) return handed
-        }
-      }
-      return await WRITES[verb](owned)
+      if (bot && hasServer(bot) && (await hasPluginFeature(serverConfig(bot), "batch")))
+        return await handOver(verb, bot, owned)
+      return verb === "archive" ? await archiveSelection(owned) : await deleteSelection(owned)
     }),
   )
-  return answers.flat()
+  // One row is one refusal, whichever half of it was refused: a count never runs past the pick.
+  return [...new Map(answers.flat().map((refusal) => [refusal.id, refusal])).values()]
 }
 
 /**

@@ -6854,6 +6854,8 @@ http
       // tombstone, and a room's delete its disband. The plugin's own (batch.py) works it behind its
       // 202 the same way; this host is simply never slow about it.
       const { id, verb, rows } = await readBody(req)
+      // The same press sent twice reads back the batch it already started, as the plugin's does.
+      if (mockBatches.has(id)) return json(res, 202, mockBatches.get(id))
       const chatList = chatStore(pluginProfile ?? "")
       const refused = []
       for (const row of rows ?? []) {
@@ -6874,7 +6876,7 @@ http
       return json(res, 202, body)
     }
     const batchRead = /^\/api\/plugins\/gots\/batch\/([^/]+)$/.exec(url.pathname)
-    if (PLUGIN && !profile && batchRead) {
+    if (PLUGIN && !profile && batchRead && req.method === "GET") {
       const id = decodeURIComponent(batchRead[1])
       return json(res, 200, mockBatches.get(id) ?? { object: "gots.batch", id, state: "none" })
     }

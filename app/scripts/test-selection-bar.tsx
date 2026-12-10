@@ -248,22 +248,36 @@ test("a refused row is told once, as a count, after the selection has gone", asy
  * A host whose plugin takes a batch: it answers the features it was asked for, takes `POST batch`
  * and reads the batch back as `running` until the case says the host has finished it.
  */
-function batchHost(log: { url: string; body?: unknown }[], finished: () => boolean) {
+function batchHost(
+  log: { url: string; body?: unknown }[],
+  finished: () => boolean,
+  { takes = true, lost = false }: { takes?: boolean; lost?: boolean } = {},
+) {
+  const total: Record<string, number> = {}
   return async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input)
     const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined
     log.push({ url, body })
-    if (url.endsWith("/batch") && init?.method === "POST")
+    if (url.endsWith("/batch") && init?.method === "POST") {
+      if (!takes) return json({ error: { message: "away" } }, 503)
+      total[body.id] = body.rows.length
       return json(
         { id: body.id, state: "running", total: body.rows.length, done: 0, refused: [] },
         202,
       )
-    if (url.includes("/batch/"))
+    }
+    const read = /\/batch\/([^/]+)$/.exec(url)
+    if (read) {
+      const id = decodeURIComponent(read[1])
+      if (lost) return json({ id, state: "none" })
+      const n = total[id] ?? 0
       return json(
         finished()
-          ? { id: "b", state: "done", total: 1, done: 1, refused: [] }
-          : { id: "b", state: "running", total: 1, done: 0, refused: [] },
+          ? { id, state: "done", total: n, done: n, refused: [] }
+          : { id, state: "running", total: n, done: 0, refused: [] },
       )
+    }
+    if (url.endsWith("/archived")) return json({ archived: true, host: true })
     return json({ version: "1.0.0", features: ["batch", "closes", "session_archive", "rooms"] })
   }
 }
@@ -329,3 +343,55 @@ test("a room handed over for Delete leaves this device once its host has disband
     await until(async () => !(await db.conversations.get("a-room")), "the room gone once disbanded")
   })
 })
+
+/** Counts the device writes a row took, so a write made twice is seen. */
+async function countWrites(id: string, body: () => Promise<void>) {
+  let writes = 0
+  const hook = (changes: unknown, key: unknown) => {
+    if (key === id && changes) writes += 1
+  }
+  db.conversations.hook("updating", hook)
+  try {
+    await body()
+  } finally {
+    db.conversations.hook("updating").unsubscribe(hook)
+  }
+  return writes
+}
+
+for (const { name, options } of [
+  { name: "a host that will not take the batch", options: { takes: false } },
+  { name: "a host that lost the batch it took", options: { lost: true } },
+]) {
+  test(`${name} is asked the host half row by row, and the device half is written once`, async () => {
+    // The fallback once re-ran every row's whole write: the device's mark a second time, and for a
+    // room a second disband the host answered 404, counted as a refusal of a row that went.
+    const log: { url: string; body?: unknown }[] = []
+    await seed(
+      [row("a-chat")],
+      () => json({}),
+      botProfile("alpha-batch", { id: "bot-1", botId: "crumb" }),
+    )
+    globalThis.fetch = batchHost(log, () => true, options) as unknown as typeof fetch
+    const writes = await countWrites("a-chat", async () => {
+      await bar(["a-chat"], async () => {
+        await click(find(slot("archive")))
+        await until(
+          async () => log.some((ask) => ask.url.endsWith("/chats/a-chat/archived")),
+          "Hermes's flag asked for the row",
+        )
+      })
+    })
+    assert.equal(writes, 1, "the device's mark written once")
+    assert.ok((await db.conversations.get("a-chat"))?.archived, "and it stands")
+    if (options.takes === false) {
+      const posts = log.filter((ask) => ask.url.endsWith("/batch"))
+      assert.equal(posts.length, 2, "asked twice before giving up")
+      assert.equal(
+        (posts[0].body as { id: string }).id,
+        (posts[1].body as { id: string }).id,
+        "under one id, so a lost answer reads back the batch it started",
+      )
+    }
+  })
+}
