@@ -299,7 +299,7 @@ test("every bot's chats and rooms, once, newest first", async () => {
       )
 
       // The bar names the list, and nothing on it leads to a bot: no face, no title link, and the one
-      // control trailing it is the `…` that links a bot — the runs switch it used to hold is gone
+      // control trailing it is the `…` that links a host — the runs switch it used to hold is gone
       // with the runs.
       assert.equal(wordsOf(bar("title")), "Chat", "the bar's own word")
       assert.ok(missing('[data-slot="header-title"] a'), "and not a link to a bot")
@@ -308,7 +308,7 @@ test("every bot's chats and rooms, once, newest first", async () => {
       assert.deepEqual(
         findAll('[data-slot="header-actions"] button').map((one) => one.getAttribute("aria-label")),
         ["Chat options"],
-        "one `…` of its own, which links a bot",
+        "one `…` of its own, which links a host",
       )
 
       // The five pills this list holds, and no Routines among them.

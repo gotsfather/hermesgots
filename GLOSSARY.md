@@ -769,8 +769,8 @@ _Avoid_: app setting, local setting, device setting
 The app's one list of every bot's chats and rooms, at `/chat` and the screen the sidebar's **Chat** row
 opens: one flat band, the pins on top and the rest by when each chat last moved at all, each row
 wearing its bot's face, the routine runs among the rows behind a switch on its bar, and five pills —
-All, Unread, Archived, Chats and Rooms. Its bar trails a `…` whose one row, `Link a bot`, links a host
-(ADR 0213). Over the rows stands a strip of every enabled bot, each tile a
+All, Unread, Archived, Chats and Rooms. Its bar trails a `…` whose one row, `Link a host`, links a host
+(ADR 0213, ADR 0245). Over the rows stands a strip of every enabled bot, each tile a
 door into that bot's **Main** (ADR 0205), and the chats under it wear the heading **Threads**. It is the
 app's front door while it draws, so the sidebar has no Bots section then, and a bot's **Main** is no row
 of it: a Main is reached at the bot's own address, which the strip's tile opens.

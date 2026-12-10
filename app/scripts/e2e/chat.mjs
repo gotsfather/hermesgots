@@ -467,17 +467,17 @@ await flow("chat", async ({ page, until, shot }) => {
   await shot("split-bot-tile")
   pass("a bot's tile opens its Main's own address, the chat beside the list swapped like a row")
 
-  // The one bot action left outside Settings stands here, in the list's own `…` (ADR 0213).
+  // The one host action left outside Settings stands here, in the list's own `…` (ADR 0213).
   await page.locator(`${LANE} button[aria-label="Chat options"]`).click()
   await until(
-    async () => (await page.getByRole("menuitem", { name: "Link a bot" }).count()) === 1,
+    async () => (await page.getByRole("menuitem", { name: "Link a host" }).count()) === 1,
     20_000,
     "the list's menu",
   )
   await shot("list-menu")
   await page.keyboard.press("Escape")
   await until(
-    async () => (await page.getByRole("menuitem", { name: "Link a bot" }).count()) === 0,
+    async () => (await page.getByRole("menuitem", { name: "Link a host" }).count()) === 0,
     20_000,
     "the menu closed",
   )

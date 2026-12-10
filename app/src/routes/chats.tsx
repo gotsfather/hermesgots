@@ -2,7 +2,7 @@
  * The Chat list: every enabled bot's chats and rooms, as one list, at `/chat` (ADR 0182).
  *
  * It is the shared list body (`components/chat/chat-list.tsx`) with the app's own words: a bar that
- * names the list and leads to no bot, trails a `…` whose one row links a bot, and the app's five
+ * names the list and leads to no bot, trails a `…` whose one row links a host, and the app's five
  * pills — All, Unread, Archived, Chats, Rooms.
  * Over the rows stands a strip of the bots the pill keeps, as doors (`components/bot-strip.tsx`), each
  * tile a link into that bot's address — its doorway opens the bot's Main, and nothing else (ADR 0211).
