@@ -1,12 +1,12 @@
 /**
  * A bot's External agents page: one unified flow per external agent (Claude, ChatGPT, Antigravity,
- * MCP, A2A) guiding both Outbound (how this bot calls `@agent`) and Inbound MCP (how the external
+ * MCP, A2A) guiding both Outbound (how this bot calls `@agent`) and Inbound (how the external
  * agent calls this bot at `/api/plugins/gots/peers/mcp`), plus cross-host Hermes peers & A2A.
  *
  * Follows Settings UX (ADR 0055): cards hold value, action and link rows — never inputs or selects.
  * Linking or managing an external agent opens a `Popup` (bottom sheet below 1024px, side drawer
- * from 1024px) using platform `Tabs` (Outbound / Inbound MCP) and `Select` (Kind); revoking
- * inbound access or removing an agent uses `ConfirmDestructive`.
+ * from 1024px) using platform `Tabs` (Outbound / Inbound) and `Select` (Kind); regenerating or
+ * revoking a token and removing an agent use `ConfirmDestructive`.
  */
 import { useCallback, useEffect, useMemo, useState } from "react"
 import {
@@ -90,7 +90,7 @@ const PRESETS: AgentPreset[] = [
     defaultEnv: "ANTHROPIC_API_KEY",
     defaultModel: "claude-sonnet-4-5",
     inboundGuide:
-      "In Claude Desktop or Claude.ai → Connectors → Add custom connector, paste the Inbound MCP URL and Bearer token below.",
+      "In Claude Desktop or Claude.ai → Connectors → Add custom connector, paste the Inbound URL and Bearer token below.",
   },
   {
     id: "chatgpt",
@@ -101,7 +101,7 @@ const PRESETS: AgentPreset[] = [
     defaultEnv: "OPENAI_API_KEY",
     defaultModel: "gpt-4o",
     inboundGuide:
-      "In ChatGPT → Settings → Apps & Connectors → Create MCP connector, paste the Inbound MCP URL and Bearer token below.",
+      "In ChatGPT → Settings → Apps & Connectors → Create MCP connector, paste the Inbound URL and Bearer token below.",
   },
   {
     id: "antigravity",
@@ -112,7 +112,7 @@ const PRESETS: AgentPreset[] = [
     defaultEnv: "",
     defaultModel: "",
     inboundGuide:
-      "In Antigravity → MCP Servers → Add remote HTTP server, paste the Inbound MCP URL and Bearer token below.",
+      "In Antigravity → MCP Servers → Add remote HTTP server, paste the Inbound URL and Bearer token below.",
   },
   {
     id: "mcp",
@@ -123,7 +123,7 @@ const PRESETS: AgentPreset[] = [
     defaultEnv: "",
     defaultModel: "",
     inboundGuide:
-      "Configure your MCP client with the Inbound MCP URL and Authorization: Bearer <token> header below.",
+      "Configure your MCP client with the Inbound URL and Authorization: Bearer <token> header below.",
   },
   {
     id: "a2a",
@@ -134,7 +134,7 @@ const PRESETS: AgentPreset[] = [
     defaultEnv: "",
     defaultModel: "",
     inboundGuide:
-      "Configure your A2A or MCP client with the Inbound MCP URL and Authorization: Bearer <token> header below.",
+      "Configure your A2A or MCP client with the Inbound URL and Authorization: Bearer <token> header below.",
   },
 ]
 
@@ -170,7 +170,7 @@ function presetForAgent(agent: LinkedExternalAgent | null): AgentPresetId {
 function agentSummary(agent: LinkedExternalAgent): string {
   const hasOut = Boolean(agent.outbound?.enabled)
   const hasIn = Boolean(agent.inbound)
-  if (hasOut && hasIn) return "Outbound · Inbound MCP"
+  if (hasOut && hasIn) return "Outbound · Inbound"
   if (hasOut && agent.outbound) {
     const out = agent.outbound
     if (out.kind === "anthropic" || out.kind === "openai") {
@@ -183,7 +183,7 @@ function agentSummary(agent: LinkedExternalAgent): string {
       return "Outbound"
     }
   }
-  if (hasIn) return agent.outbound ? "Inbound MCP · Outbound off" : "Inbound MCP"
+  if (hasIn) return agent.outbound ? "Inbound · Outbound off" : "Inbound"
   return "Disabled"
 }
 
@@ -193,6 +193,15 @@ async function copyText(text: string, label: string) {
     tell.success(`${label} copied`)
   } catch {
     tell.error("Couldn't copy to clipboard")
+  }
+}
+
+async function tryCopySilent(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    return false
   }
 }
 
@@ -379,7 +388,7 @@ export function BotAgentsTab({ profile }: { profile: Profile }) {
           if (!open) setRemovingAgent(null)
         }}
         title={removingAgent ? `Remove ${removingAgent.name}?` : "Remove agent?"}
-        description="Removes outbound access and revokes any inbound MCP token for this agent on this bot."
+        description="Removes outbound access and revokes any inbound token for this agent on this bot."
         confirmLabel="Remove"
         onConfirm={async () => {
           if (!removingAgent) return
@@ -404,7 +413,7 @@ export function BotAgentsTab({ profile }: { profile: Profile }) {
           if (!open) setRevokingInbound(null)
         }}
         title={
-          revokingInbound ? `Revoke inbound MCP for ${revokingInbound.name}?` : "Revoke access?"
+          revokingInbound ? `Revoke inbound access for ${revokingInbound.name}?` : "Revoke access?"
         }
         description="The Bearer token stops working immediately. Outbound settings stay intact."
         confirmLabel="Revoke"
@@ -456,8 +465,10 @@ function ExternalAgentFlowSheet({
 
   const [saving, setSaving] = useState(false)
   const [minting, setMinting] = useState(false)
+  const [confirmRegenerate, setConfirmRegenerate] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [mintedToken, setMintedToken] = useState<string | null>(null)
+  const [autoCopied, setAutoCopied] = useState(false)
 
   const preset = PRESETS.find((p) => p.id === presetId) ?? PRESETS[0]
   const kind = preset.kind
@@ -466,6 +477,8 @@ function ExternalAgentFlowSheet({
     if (!open) return
     setFormError(null)
     setMintedToken(null)
+    setAutoCopied(false)
+    setConfirmRegenerate(false)
     if (agent) {
       const pId = presetForAgent(agent)
       const p = PRESETS.find((x) => x.id === pId) ?? PRESETS[0]
@@ -518,6 +531,7 @@ function ExternalAgentFlowSheet({
   const resolvedName = name.trim() || preset.label
   const needsUrl = kind === "a2a" || kind === "mcp"
   const needsModel = kind === "anthropic" || kind === "openai"
+  const hasExistingToken = Boolean(mintedToken || agent?.inbound)
 
   const saveOutbound = async (advanceToInbound: boolean) => {
     setFormError(null)
@@ -595,259 +609,278 @@ function ExternalAgentFlowSheet({
       const minted = await mintMcpBridgePeer(config, { id: resolvedId, name: resolvedName })
       setMintedToken(minted.token)
       onInboundMinted(minted)
-      tell.success(`Token created for ${resolvedName}`)
+      const copied = await tryCopySilent(minted.token)
+      setAutoCopied(copied)
+      tell.success(copied ? "Token generated and copied" : "Token generated")
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : "Couldn't create Bearer token.")
+      setFormError(err instanceof Error ? err.message : "Couldn't generate token.")
     } finally {
       setMinting(false)
     }
   }
 
   return (
-    <Popup open={open} onOpenChange={onOpenChange}>
-      <PopupContent size="lg">
-        <PopupHeader>
-          <PopupTitle>{isEditing ? agent.name : "Link external agent"}</PopupTitle>
-        </PopupHeader>
+    <>
+      <Popup open={open} onOpenChange={onOpenChange}>
+        <PopupContent size="lg">
+          <PopupHeader>
+            <PopupTitle>{isEditing ? agent.name : "Link external agent"}</PopupTitle>
+          </PopupHeader>
 
-        <Tabs
-          value={step}
-          onValueChange={(next) => {
-            if (next === "inbound" && !resolvedId) {
-              setFormError("Enter a name for this agent first.")
-              return
-            }
-            setFormError(null)
-            setStep(next as "outbound" | "inbound")
-          }}
-        >
-          <TabsList className="px-5">
-            <TabsTrigger value="outbound">Outbound</TabsTrigger>
-            <TabsTrigger value="inbound">Inbound MCP</TabsTrigger>
-          </TabsList>
+          <Tabs
+            value={step}
+            onValueChange={(next) => {
+              if (next === "inbound" && !resolvedId) {
+                setFormError("Enter a name for this agent first.")
+                return
+              }
+              setFormError(null)
+              setStep(next as "outbound" | "inbound")
+            }}
+          >
+            <TabsList className="px-5">
+              <TabsTrigger value="outbound">Outbound</TabsTrigger>
+              <TabsTrigger value="inbound">Inbound</TabsTrigger>
+            </TabsList>
 
-          {formError && (
-            <div className="px-5 pt-4">
-              <Banner tone="error">{formError}</Banner>
-            </div>
-          )}
+            {formError && (
+              <div className="px-5 pt-4">
+                <Banner tone="error">{formError}</Banner>
+              </div>
+            )}
 
-          <TabsContent value="outbound" className="px-5 pt-4 pb-6">
-            <form
-              onSubmit={(e) => {
-                e.preventDefault()
-                void saveOutbound(true)
-              }}
-              className="flex flex-col gap-4"
-            >
-              <div className="flex flex-col gap-1.5">
-                <span className={fieldLabelClass}>Kind</span>
-                <Select
-                  value={presetId}
-                  onValueChange={(val) => {
-                    if (val) handlePresetChange(val as AgentPresetId)
-                  }}
-                >
-                  <SelectTrigger
-                    aria-label="Kind"
-                    className="h-11 w-full rounded-4xl border-0 bg-muted px-4 text-base shadow-none"
+            <TabsContent value="outbound" className="px-5 pt-4 pb-6">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  void saveOutbound(true)
+                }}
+                className="flex flex-col gap-4"
+              >
+                <div className="flex flex-col gap-1.5">
+                  <span className={fieldLabelClass}>Kind</span>
+                  <Select
+                    value={presetId}
+                    onValueChange={(val) => {
+                      if (val) handlePresetChange(val as AgentPresetId)
+                    }}
                   >
-                    <SelectValue>{preset.label}</SelectValue>
-                  </SelectTrigger>
-                  <SelectContent alignItemWithTrigger={false}>
-                    {PRESETS.map((p) => (
-                      <SelectItem key={p.id} value={p.id}>
-                        {p.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <label className="flex flex-col gap-1.5">
-                <span className={fieldLabelClass}>Name</span>
-                <Input
-                  className={fieldInputClass}
-                  value={name}
-                  onChange={(e) => handleNameChange(e.target.value)}
-                  placeholder="Claude"
-                  required
-                />
-              </label>
-
-              <label className="flex flex-col gap-1.5">
-                <span className={fieldLabelClass}>Handle (@id)</span>
-                <Input
-                  className={fieldInputClass}
-                  value={id}
-                  onChange={(e) => {
-                    setIdTouched(true)
-                    setId(e.target.value)
-                  }}
-                  placeholder="claude"
-                  disabled={isEditing}
-                  required
-                />
-              </label>
-
-              <Group>
-                <SwitchRow
-                  id="external-agent-outbound"
-                  title="Outbound handoffs"
-                  subtitle={`Let this bot call ${resolvedName} when you mention @${resolvedId || "agent"}`}
-                  checked={outboundEnabled}
-                  onCheckedChange={setOutboundEnabled}
-                />
-              </Group>
-
-              {outboundEnabled && (
-                <>
-                  {needsModel && (
-                    <label className="flex flex-col gap-1.5">
-                      <span className={fieldLabelClass}>Model</span>
-                      <Input
-                        className={fieldInputClass}
-                        value={model}
-                        onChange={(e) => setModel(e.target.value)}
-                        placeholder={preset.defaultModel}
-                      />
-                    </label>
-                  )}
-
-                  {needsUrl && (
-                    <label className="flex flex-col gap-1.5">
-                      <span className={fieldLabelClass}>Endpoint URL</span>
-                      <Input
-                        className={fieldInputClass}
-                        value={url}
-                        onChange={(e) => setUrl(e.target.value)}
-                        placeholder={
-                          kind === "mcp"
-                            ? "https://agent.example.com/mcp"
-                            : "https://agent.example.com/a2a"
-                        }
-                      />
-                    </label>
-                  )}
-
-                  {kind === "mcp" && (
-                    <label className="flex flex-col gap-1.5">
-                      <span className={fieldLabelClass}>MCP tool (optional)</span>
-                      <Input
-                        className={fieldInputClass}
-                        value={mcpTool}
-                        onChange={(e) => setMcpTool(e.target.value)}
-                        placeholder="ask_agent"
-                      />
-                    </label>
-                  )}
-
-                  <label className="flex flex-col gap-1.5">
-                    <span className={fieldLabelClass}>
-                      {needsModel ? "API key env var (in host .env)" : "API key env var (optional)"}
-                    </span>
-                    <Input
-                      className={fieldInputClass}
-                      value={apiKeyEnv}
-                      onChange={(e) => setApiKeyEnv(e.target.value)}
-                      placeholder={preset.defaultEnv || "AGENT_API_KEY"}
-                    />
-                  </label>
-                </>
-              )}
-
-              <div className="flex items-center justify-between gap-2 pt-2">
-                {isEditing ? (
-                  <DestructiveButton onClick={() => onRequestRemoveAgent(agent)} disabled={saving}>
-                    <Trash2Icon className="mr-1.5 size-4" />
-                    Remove
-                  </DestructiveButton>
-                ) : (
-                  <span />
-                )}
-                <Button type="submit" disabled={saving}>
-                  {saving
-                    ? "Saving…"
-                    : outboundEnabled
-                      ? "Save & set up Inbound MCP"
-                      : "Next: Inbound MCP"}
-                  <ArrowRightIcon className="ml-1.5 size-4" />
-                </Button>
-              </div>
-            </form>
-          </TabsContent>
-
-          <TabsContent value="inbound" className="flex flex-col gap-4 px-5 pt-4 pb-6">
-            <Banner tone="info">{preset.inboundGuide}</Banner>
-
-            <div className="space-y-1.5">
-              <span className={fieldLabelClass}>Inbound MCP URL</span>
-              <div className="flex items-center gap-2 rounded-2xl bg-muted px-4 py-3 font-mono text-xs break-all">
-                <span className="flex-1" data-inbound-mcp-url>
-                  {endpoint}
-                </span>
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  aria-label="Copy Inbound MCP URL"
-                  onClick={() => void copyText(endpoint, "Inbound MCP URL")}
-                >
-                  <CopyIcon className="size-4" />
-                </Button>
-              </div>
-            </div>
-
-            {mintedToken ? (
-              <>
-                <Banner tone="warning">
-                  Copy this token now — it is stored hashed on the host and will not be shown again.
-                </Banner>
-                <div className="space-y-1.5">
-                  <span className={fieldLabelClass}>Bearer token</span>
-                  <div className="flex items-center gap-2 rounded-2xl bg-muted px-4 py-3 font-mono text-xs break-all">
-                    <span className="flex-1" data-minted-token>
-                      {mintedToken}
-                    </span>
-                    <Button
-                      type="button"
-                      size="icon"
-                      variant="ghost"
-                      aria-label="Copy Bearer token"
-                      onClick={() => void copyText(mintedToken, "Bearer token")}
+                    <SelectTrigger
+                      aria-label="Kind"
+                      className="h-11 w-full rounded-4xl border-0 bg-muted px-4 text-base shadow-none"
                     >
-                      <CopyIcon className="size-4" />
-                    </Button>
-                  </div>
+                      <SelectValue>{preset.label}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent alignItemWithTrigger={false}>
+                      {PRESETS.map((p) => (
+                        <SelectItem key={p.id} value={p.id}>
+                          {p.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
-              </>
-            ) : agent?.inbound ? (
-              <Group>
-                <ValueRow
-                  title="Inbound MCP access"
-                  purpose="Scoped Bearer token active on this host"
-                  value={`Connected · ${agent.inbound.id}`}
-                />
-                <ActionRow
-                  icon={RefreshCwIcon}
-                  iconClassName={minting ? "animate-spin" : undefined}
-                  title="Rotate Bearer token"
-                  subtitle="Generate a new token and invalidate the old one"
-                  chevron={false}
-                  disabled={minting}
-                  onClick={() => void handleMintToken()}
-                />
-                <ActionRow
-                  icon={Trash2Icon}
-                  title="Revoke inbound access"
-                  subtitle="Stop this agent from calling this bot"
-                  chevron={false}
-                  disabled={minting}
-                  onClick={() => onRequestRevokeInbound(agent.inbound!)}
-                />
-              </Group>
-            ) : (
-              <div className="flex flex-col gap-2">
+
+                <label className="flex flex-col gap-1.5">
+                  <span className={fieldLabelClass}>Name</span>
+                  <Input
+                    className={fieldInputClass}
+                    value={name}
+                    onChange={(e) => handleNameChange(e.target.value)}
+                    placeholder="Claude"
+                    required
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1.5">
+                  <span className={fieldLabelClass}>Handle (@id)</span>
+                  <Input
+                    className={fieldInputClass}
+                    value={id}
+                    onChange={(e) => {
+                      setIdTouched(true)
+                      setId(e.target.value)
+                    }}
+                    placeholder="claude"
+                    disabled={isEditing}
+                    required
+                  />
+                </label>
+
+                <Group>
+                  <SwitchRow
+                    id="external-agent-outbound"
+                    title="Outbound handoffs"
+                    subtitle={`Let this bot call ${resolvedName} when you mention @${resolvedId || "agent"}`}
+                    checked={outboundEnabled}
+                    onCheckedChange={setOutboundEnabled}
+                  />
+                </Group>
+
+                {outboundEnabled && (
+                  <>
+                    {needsModel && (
+                      <label className="flex flex-col gap-1.5">
+                        <span className={fieldLabelClass}>Model</span>
+                        <Input
+                          className={fieldInputClass}
+                          value={model}
+                          onChange={(e) => setModel(e.target.value)}
+                          placeholder={preset.defaultModel}
+                        />
+                      </label>
+                    )}
+
+                    {needsUrl && (
+                      <label className="flex flex-col gap-1.5">
+                        <span className={fieldLabelClass}>Endpoint URL</span>
+                        <Input
+                          className={fieldInputClass}
+                          value={url}
+                          onChange={(e) => setUrl(e.target.value)}
+                          placeholder={
+                            kind === "mcp"
+                              ? "https://agent.example.com/mcp"
+                              : "https://agent.example.com/a2a"
+                          }
+                        />
+                      </label>
+                    )}
+
+                    {kind === "mcp" && (
+                      <label className="flex flex-col gap-1.5">
+                        <span className={fieldLabelClass}>MCP tool (optional)</span>
+                        <Input
+                          className={fieldInputClass}
+                          value={mcpTool}
+                          onChange={(e) => setMcpTool(e.target.value)}
+                          placeholder="ask_agent"
+                        />
+                      </label>
+                    )}
+
+                    <label className="flex flex-col gap-1.5">
+                      <span className={fieldLabelClass}>
+                        {needsModel
+                          ? "API key env var (in host .env)"
+                          : "API key env var (optional)"}
+                      </span>
+                      <Input
+                        className={fieldInputClass}
+                        value={apiKeyEnv}
+                        onChange={(e) => setApiKeyEnv(e.target.value)}
+                        placeholder={preset.defaultEnv || "AGENT_API_KEY"}
+                      />
+                    </label>
+                  </>
+                )}
+
+                <div className="flex items-center justify-between gap-2 pt-2">
+                  {isEditing ? (
+                    <DestructiveButton
+                      onClick={() => onRequestRemoveAgent(agent)}
+                      disabled={saving}
+                    >
+                      Remove
+                    </DestructiveButton>
+                  ) : (
+                    <span />
+                  )}
+                  <Button type="submit" disabled={saving}>
+                    {saving
+                      ? "Saving…"
+                      : outboundEnabled
+                        ? "Save & set up Inbound"
+                        : "Next: Inbound"}
+                    <ArrowRightIcon className="ml-1.5 size-4" />
+                  </Button>
+                </div>
+              </form>
+            </TabsContent>
+
+            <TabsContent value="inbound" className="flex flex-col gap-4 px-5 pt-4 pb-6">
+              <Banner tone="info">{preset.inboundGuide}</Banner>
+
+              <div className="space-y-1.5">
+                <span className={fieldLabelClass}>Inbound URL</span>
+                <div className="flex items-center gap-2 rounded-2xl bg-muted px-4 py-3 font-mono text-xs break-all">
+                  <span className="flex-1" data-inbound-mcp-url>
+                    {endpoint}
+                  </span>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    aria-label="Copy Inbound URL"
+                    onClick={() => void copyText(endpoint, "Inbound URL")}
+                  >
+                    <CopyIcon className="size-4" />
+                  </Button>
+                </div>
+              </div>
+
+              {mintedToken ? (
+                <>
+                  <Banner tone="warning">
+                    {autoCopied
+                      ? "Token copied to clipboard. Closing this sheet will hide it — it cannot be shown again."
+                      : "Closing this sheet will hide this token — copy it now, as it cannot be shown again."}
+                  </Banner>
+                  <div className="space-y-1.5">
+                    <span className={fieldLabelClass}>Bearer token</span>
+                    <div className="flex items-center gap-2 rounded-2xl bg-muted px-4 py-3 font-mono text-xs break-all">
+                      <span className="flex-1" data-minted-token>
+                        {mintedToken}
+                      </span>
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        aria-label="Copy Bearer token"
+                        onClick={() => void copyText(mintedToken, "Bearer token")}
+                      >
+                        <CopyIcon className="size-4" />
+                      </Button>
+                    </div>
+                  </div>
+                  <Group>
+                    <ActionRow
+                      icon={RefreshCwIcon}
+                      iconClassName={minting ? "animate-spin" : undefined}
+                      title="Regenerate Token"
+                      subtitle="Deletes the existing token and creates a new one"
+                      chevron={false}
+                      disabled={minting}
+                      onClick={() => setConfirmRegenerate(true)}
+                    />
+                  </Group>
+                </>
+              ) : agent?.inbound ? (
+                <Group>
+                  <ValueRow
+                    title="Inbound access"
+                    purpose="Scoped Bearer token active on this host"
+                    value={`Connected · ${agent.inbound.id}`}
+                  />
+                  <ActionRow
+                    icon={RefreshCwIcon}
+                    iconClassName={minting ? "animate-spin" : undefined}
+                    title="Regenerate Token"
+                    subtitle="Deletes the existing token and creates a new one"
+                    chevron={false}
+                    disabled={minting}
+                    onClick={() => setConfirmRegenerate(true)}
+                  />
+                  <ActionRow
+                    icon={Trash2Icon}
+                    title="Revoke inbound access"
+                    subtitle="Stop this agent from calling this bot"
+                    chevron={false}
+                    disabled={minting}
+                    onClick={() => onRequestRevokeInbound(agent.inbound!)}
+                  />
+                </Group>
+              ) : (
                 <Button
                   type="button"
                   disabled={minting}
@@ -855,26 +888,38 @@ function ExternalAgentFlowSheet({
                   className="w-full"
                 >
                   <KeyRoundIcon className="mr-1.5 size-4" />
-                  {minting ? "Generating token…" : `Generate Bearer token for ${resolvedName}`}
+                  {minting ? "Generating…" : "Generate Token"}
                 </Button>
-              </div>
-            )}
-
-            <div className="flex items-center justify-between pt-1">
-              <Button type="button" variant="ghost" onClick={() => setStep("outbound")}>
-                <ArrowLeftIcon className="mr-1.5 size-4" />
-                Back to Outbound
-              </Button>
-              {isEditing && (
-                <DestructiveButton onClick={() => onRequestRemoveAgent(agent)}>
-                  <Trash2Icon className="mr-1.5 size-4" />
-                  Remove
-                </DestructiveButton>
               )}
-            </div>
-          </TabsContent>
-        </Tabs>
-      </PopupContent>
-    </Popup>
+
+              <div className="flex items-center justify-between pt-1">
+                <Button type="button" variant="ghost" onClick={() => setStep("outbound")}>
+                  <ArrowLeftIcon className="mr-1.5 size-4" />
+                  Back to Outbound
+                </Button>
+                {isEditing && (
+                  <DestructiveButton onClick={() => onRequestRemoveAgent(agent)}>
+                    Remove
+                  </DestructiveButton>
+                )}
+              </div>
+            </TabsContent>
+          </Tabs>
+        </PopupContent>
+      </Popup>
+
+      <ConfirmDestructive
+        open={confirmRegenerate}
+        onOpenChange={setConfirmRegenerate}
+        title="Regenerate Token?"
+        description="This deletes the existing token immediately. Any app using the old token will need to be updated with the new one."
+        confirmLabel="Regenerate"
+        onConfirm={async () => {
+          setConfirmRegenerate(false)
+          if (!hasExistingToken) return
+          await handleMintToken()
+        }}
+      />
+    </>
   )
 }

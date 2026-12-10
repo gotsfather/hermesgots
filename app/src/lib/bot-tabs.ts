@@ -75,7 +75,7 @@ export const BOT_PAGES = [
   {
     segment: "agents",
     title: "External agents",
-    subtitle: "Claude, ChatGPT, Antigravity, inbound MCP and Hermes peers",
+    subtitle: "Claude, ChatGPT, Antigravity, inbound and Hermes peers",
   },
   {
     segment: "skills",
