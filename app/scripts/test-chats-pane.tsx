@@ -25,6 +25,7 @@ import {
   atWidth,
   botProfile,
   click,
+  composerField,
   find,
   findAll,
   json,
@@ -492,10 +493,23 @@ test(
 )
 
 /**
- * Bot Chat v1's foot opens the same `/new-room` address, so its **Side Chat List** is the list that
- * keeps its lane there — the room was started from it, and a screen whose list is on screen offers no
- * way back to it.
+ * Developer's **Hide Chat, Projects and Code**: a chat opened at the split width draws no Chat lane
+ * beside it, since the list that lane would hold is a hidden screen — the chat keeps the pane.
  */
+test(
+  "a hidden Chat list keeps no lane beside a chat",
+  laptop(async () => {
+    localStorage.clear()
+    await seed()
+    await seedSettings({ activeProfileId: alpha.id, hideListScreens: true })
+    await mount(screen("/c/c-a"), async () => {
+      await until(async () => Boolean(composerField()), "the chat's composer")
+      assert.equal(path(), "/c/c-a", "the chat keeps the address it was opened at")
+      assert.equal(missing(LANE), true, "and no list lane is drawn beside it")
+    })
+  }),
+)
+
 test(
   "Bot Chat v1's list keeps its lane beside New room",
   laptop(async () => {

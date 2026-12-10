@@ -250,3 +250,27 @@ test("a host that can't show a browser is told so in the tab", async () => {
     missing("[data-profile-browser-open]", "and no door to a browser there is none of")
   })
 })
+
+test("a WebBridge row opens the user's Chrome where the host can draw it, and nothing where it can't", async () => {
+  const row = {
+    id: "webbridge:task-3",
+    at: "2026-12-08T09:30:00+00:00",
+    url: "https://shop.example.com/",
+    title: "",
+    browser: "webbridge",
+  }
+  host(["browser", "browser_sessions", "webbridge_view"], [{ ...row }])
+  const one = bot("chrome-view")
+  await mount(view(one), async () => {
+    await until(async () => rows().length === 1, "the row")
+    assert.equal(
+      rows()[0].getAttribute("href"),
+      `/browser?bot=${one.id}&chrome=${encodeURIComponent("webbridge:task-3")}`,
+    )
+  })
+  host(["browser", "browser_sessions"], [{ ...row }])
+  await mount(view(bot("chrome-old")), async () => {
+    await until(async () => rows().length === 1, "the row")
+    assert.equal(rows()[0].getAttribute("href"), null, "an older host: the row opens nothing")
+  })
+})

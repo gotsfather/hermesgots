@@ -34,15 +34,19 @@ def path(home: Path) -> Path:
     return Path(home) / "plugin-data" / "gots" / "browser-sessions.json"
 
 
-def recent(home: Path, limit: int = 20) -> List[Dict[str, Any]]:
-    """The sessions this bot opened, newest first: ``{id, at, url, title, browser?}`` a row."""
+def recent(home: Path, limit: int = 20, browser: Optional[str] = None) -> List[Dict[str, Any]]:
+    """The sessions this bot opened, newest first: ``{id, at, url, title, browser?}`` a row, only
+    those of ``browser`` where it is named (taken before the limit, so it counts that browser's rows)."""
     try:
         rows = json.loads(path(home).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
     if not isinstance(rows, list):
         return []
-    return [row for row in rows if isinstance(row, dict)][: max(0, int(limit))]
+    rows = [row for row in rows if isinstance(row, dict)]
+    if browser is not None:
+        rows = [row for row in rows if row.get("browser") == browser]
+    return rows[: max(0, int(limit))]
 
 
 def record(

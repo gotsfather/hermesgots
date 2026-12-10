@@ -40,6 +40,20 @@ export function standsAlone(params: URLSearchParams): boolean {
   return params.get(STANDALONE) === "1"
 }
 
+/**
+ * The same address with the standing taken out — every other parameter kept where it was — or
+ * nothing at all where the address does not stand alone. A standing is the shortcut's own visit, so
+ * this is what the app draws itself again on once that visit is over: the canvas stays on screen and
+ * the chrome that leads back into the app comes back with it (ADR 0233).
+ */
+export function standinglessAddress(path: string, search: string): string | undefined {
+  const params = new URLSearchParams(search)
+  if (!standsAlone(params)) return undefined
+  params.delete(STANDALONE)
+  const rest = params.toString()
+  return rest ? `${path}?${rest}` : path
+}
+
 /** What a canvas's shortcut draws in its one slot: the record's emoji, or one lucide icon's name. */
 export type ShortcutMark =
   | { kind: "emoji"; glyph: string }

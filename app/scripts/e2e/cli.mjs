@@ -110,6 +110,11 @@ export const FLOWS = {
     script: "e2e/model-switch.mjs",
     about: "Changing the model mid-chat shows where it changed in the thread, on a reload too",
   },
+  "model-picker": {
+    script: "e2e/model-picker.mjs",
+    about:
+      "The model picker's first view keeps the sheet's 24px gutter a provider's own sheet stacked over it keeps, and every provider row wears a mark — its own artwork for a known provider, a neutral one where the app has none — at 390 and 1024px, light and dark",
+  },
   "usage-limit": {
     script: "e2e/usage-limit.mjs",
     about:
@@ -336,6 +341,11 @@ export const FLOWS = {
     about:
       "Developer's network log records this device's own requests to a bot's host, draws them per bot and all together, and empties on Clear",
   },
+  "hidden-screens": {
+    script: "e2e/hidden-screens.mjs",
+    about:
+      "Developer's Hide Chat, Projects and Code, turned on from its own switch: a visit to /chat, /projects or /code lands Home, the sidebar draws no row of the three, and a chat's way back names the tree — at 390 and 1024px, light and dark",
+  },
   "afk-switch-reasons": {
     script: "e2e/afk-switch-reasons.mjs",
     about:
@@ -530,7 +540,7 @@ export const FLOWS = {
   prs: {
     script: "e2e/prs.mjs",
     about:
-      "A shipped pull request lists in its project's Pull requests tab; a host that can't reach GitHub keeps the ones it knows",
+      "A shipped pull request lists in its project's Pull requests tab; a host that can't reach GitHub keeps the ones it knows; and the tab keeps the week's merges, naming GitHub for the older ones",
   },
   outputs: {
     script: "e2e/outputs.mjs",

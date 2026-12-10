@@ -104,6 +104,14 @@ class PrCacheTests(unittest.TestCase):
         )
         self.assertEqual(found[1]["state"], "merged", "a finished one keeps its state")
 
+    def test_a_merged_pull_request_carries_the_date_github_merged_it(self):
+        """The app draws only the week's merges, so it has to know when GitHub made each one."""
+        rows = [pr_row(28), pr_row(27, state="closed", merged=True)]
+        with self._serve(rows):
+            found = github.pull_requests(Path("/fake/home"), "/repo", "branch")
+        self.assertEqual(found[1]["mergedAt"], "2026-01-01T00:00:00Z")
+        self.assertIsNone(found[0]["mergedAt"], "an open one has no merge date")
+
     def test_only_a_live_pull_request_has_its_checks_read(self):
         rows = [pr_row(28), pr_row(27, state="closed", merged=True)]
         with self._serve(rows):

@@ -3,7 +3,8 @@
  *
  * A pick is one control wherever a sheet, a drawer or a popover offers a list: one mark, a name with
  * at most one muted line under it, a tick on the row that is chosen, a chevron on the row that goes
- * somewhere, and a grey cursor on the row the keyboard is walking. Seven of those lists were drawn by
+ * somewhere, a grey cursor on the row the keyboard is walking, and — on a row that takes no press —
+ * a muted info mark at the end holding the reason why. Seven of those lists were drawn by
  * hand before this — with two heights, two selection tones and four different ideas of what a row's
  * state means — so the anatomy and the state live here and a caller passes only what its rows say
  * and what a pick means.
@@ -12,10 +13,18 @@
  * what its rows are, and a row that carried its own mode could put `role="option"` inside one.
  * A row with no group is an `open` row: the only promise a list can make without neighbours.
  */
-import { createContext, useContext, type CSSProperties, type ReactNode } from "react"
-import { CheckIcon, ChevronRightIcon } from "lucide-react"
+import {
+  createContext,
+  useContext,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react"
+import { CheckIcon, ChevronRightIcon, InfoIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 
 /** What this list's rows are: one of several, each on its own, a way out, or a cursor to run. */
@@ -91,6 +100,7 @@ export function PickRow({
   onPick,
   onActive,
   action,
+  reason,
   data,
 }: {
   /** The mark: a disc, a picture or an icon, drawn in the one 32px column every title starts after. */
@@ -110,15 +120,25 @@ export function PickRow({
   onActive?: () => void
   /** A second button beside the pick: a pencil, a stop, a way in. */
   action?: { label: string; icon?: ReactNode; onPress: () => void; disabled?: boolean }
+  /**
+   * Why this row takes no press, for a row a list draws and cannot pick: a muted info mark at the
+   * row's end, and the reason on a press or a hover. A row that says it is disabled has to say why,
+   * and the rows of a pick list are one line — the reason lives here rather than under the name.
+   */
+  reason?: string
   /** The `data-` attribute a flow reads, on the item rather than the button. */
   data?: Record<string, string>
 }) {
   const { mode, plate } = useContext(Surface)
   const stateful = mode === "choose" || mode === "toggle"
+  // The reason is read on a hover, on the keyboard's focus and on a press: a tooltip a fingertip
+  // cannot keep open says nothing to a phone, so a press holds it.
+  const [shown, setShown] = useState(false)
+  const pressed = useRef(false)
   return (
     <li
       role={mode === "choose" || mode === "option" ? "none" : undefined}
-      className={cn(action && "flex items-center gap-1")}
+      className={cn((action || reason) && "flex items-center gap-1")}
       {...data}
       onMouseMove={onActive}
     >
@@ -135,7 +155,7 @@ export function PickRow({
         onMouseDown={mode === "option" ? (event) => event.preventDefault() : undefined}
         onClick={onPick}
         className={cn(
-          "flex w-full min-h-11 min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-1.5 text-left outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50",
+          "flex min-h-11 w-full min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-1.5 text-left transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50",
           mode === "option"
             ? active && "bg-accent"
             : cn(
@@ -147,17 +167,11 @@ export function PickRow({
         {leading && (
           <span className="flex size-8 shrink-0 items-center justify-center">{leading}</span>
         )}
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span data-slot="pick-title" className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-2">{title}</span>
-          {line && (
-            <span className="min-w-0 truncate text-sm text-muted-foreground">
-              {line}
-            </span>
-          )}
+          {line && <span className="min-w-0 truncate text-sm text-muted-foreground">{line}</span>}
         </span>
-        {stateful && selected && (
-          <CheckIcon className="size-4 shrink-0 text-primary" aria-hidden />
-        )}
+        {stateful && selected && <CheckIcon className="size-4 shrink-0 text-primary" aria-hidden />}
         {mode === "open" && (
           <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         )}
@@ -174,6 +188,42 @@ export function PickRow({
         >
           {action.icon}
         </Button>
+      )}
+      {reason && (
+        <Tooltip
+          open={shown}
+          onOpenChange={(open, details) => {
+            // A tap ends with the browser's own mouse-out, so a hover's close would shut a hint the
+            // press just opened: while a press holds it, only a press outside, Escape or another
+            // press on the mark puts it away.
+            if (!open && details.reason === "trigger-hover") {
+              if (!pressed.current) setShown(false)
+              return
+            }
+            if (!open) pressed.current = false
+            setShown(open)
+          }}
+        >
+          <TooltipTrigger
+            closeOnClick={false}
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={`Why: ${reason}`}
+                className="size-11 shrink-0 text-muted-foreground"
+                onClick={() => {
+                  pressed.current = !shown
+                  setShown(!shown)
+                }}
+              />
+            }
+          >
+            <InfoIcon className="size-4" aria-hidden />
+          </TooltipTrigger>
+          <TooltipContent side="left">{reason}</TooltipContent>
+        </Tooltip>
       )}
     </li>
   )

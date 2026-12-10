@@ -3,7 +3,7 @@ import { createContext, useContext } from "react"
 import { useLarge } from "@/lib/media"
 
 /** What a pop-up is on this screen: see `Popup` in `components/popup.tsx`. */
-export type PopupForm = "sheet" | "drawer" | "menu"
+export type PopupForm = "sheet" | "drawer" | "menu" | "dialog"
 
 export const PopupFormContext = createContext<PopupForm>("sheet")
 

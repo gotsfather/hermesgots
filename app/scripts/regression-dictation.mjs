@@ -203,7 +203,12 @@ async function open(server, viewport, colorScheme = "light", on = browser, touch
       baseUrl: `${server}/v1`,
       apiKey: "mock-key",
     })
-    await db.settings.put({ id: "settings", activeProfileId: profile.id, onboarded: true })
+    await db.settings.put({
+      id: "settings",
+      activeProfileId: profile.id,
+      onboarded: true,
+      hideListScreens: false,
+    })
   }, server)
   await page.goto(app)
   return page

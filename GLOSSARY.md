@@ -377,8 +377,8 @@ _Avoid_: authorization, OAuth, sign in, connect
 The model a chat's turns name: its own pick where the reader made one, and nothing at all otherwise, so Hermes runs the model it is configured with and the fallback chain behind it. The composer's pill is behind the Developer switch **Composer Model Picker**, off by default: off, no chat or code session offers a pick, and a pick already made waits on the chat's row — dormant, naming nothing — until the switch is on again; on, a pick belongs to that chat or code session from then on. Gots' own setting, sent with the turn and still the host's to run (ADR 0193).
 _Avoid_: model choice, selected model, current model
 
-**Default model**:
-The model a bot's next turns run on, set on the bot's General page: the host's own main model where the plugin can write it, else a default the bot holds itself, synced with the bot. As the host's main model, it reaches a chat by that chat naming no model, so a change made here reaches every chat whose reader has not picked one, and a chat whose reader has picked one keeps it. Tapping Default on a chat writes that choice down as a marker with no model in it: the one way a cleared pick travels between devices, and the state that names no model, so the host's configured model and its fallback chain run.
+**Current Model** (the bot's default model):
+The model a bot's next turns run on, set on the bot's General page: the host's own main model where the plugin can write it, else a default the bot holds itself, synced with the bot. As the host's main model, it reaches a chat by that chat naming no model, so a change made here reaches every chat whose reader has not picked one, and a chat whose reader has picked one keeps it. Tapping Current Model on a chat writes that choice down as a marker with no model in it: the one way a cleared pick travels between devices, and the state that names no model, so the host's configured model and its fallback chain run.
 _Avoid_: bot model, base model, default pick
 **Pinned**:
 A session held above the Code list's status groups, in a band of its own: positional and personal, it changes nothing about the session — not its state, not the model it runs — and it leaves the group its claim would put it in rather than being drawn twice. It outlives the session changing state, it is ordered by the list's own sort, and a search or a project chip drops the band with the other headers. A project carries the same word in the project list, where it means the same thing — a place above the list rather than a claim about the item — though that list orders its pins by when they were pinned and the Code list orders them by last activity. A chat carries the word on its own record, so a pin travels to every device and lifts that chat above the newer ones in its bot's list — and in the app's one list — where the pinned group reads the order the pins were made, and the five it holds is one book for the app rather than five per list; a room and a routine's run carry it too, a room's through a record of its own in the bot's chat store (ADR 0157). A chat's and a run's pin is **Hermes's own** — the `sessions.pinned` flag the plugin writes through the chat's session and lays back over every list answer — so the session also stands at the top of `hermes sessions list` and Hermes's idle auto-archive (`sessions.auto_archive_days`) leaves it alone; a pin made on the Dashboard stands the row here, while one taken off there stays until the reader unpins it (ADR 0204).
@@ -786,6 +786,14 @@ list** one press away. It is the layout a device draws, local like every other D
 `chat-layout.ts` names the two — `v1` and `chats` — so a third is a compile error rather than a silent
 inversion. Off, `/b/<bot>/sidechats` lands `/chat`.
 _Avoid_: old UX, legacy layout, classic mode, sides layout, flat chat list
+
+**List screen**:
+One of the three screens the app draws as a list of what a bot works in: **Chat** (`/chat`),
+**Projects** (`/projects`) and **Code** (`/code`). Developer Settings' **Hide Chat, Projects and Code**
+(on by default) takes the three away together: their sidebar rows and their addresses go, a visit lands **Home**, and
+every way back or out that would land one lands Home too — while a project's own screen and a
+session's chat stay screens of their own (`list-screens.ts`, ADR 0240).
+_Avoid_: list page, feature screen, hidden screens
 
 **Hermes setting**:
 A setting of the bot's Hermes itself: the same knob the Hermes Dashboard shows, named as Hermes names it. The General page is the Dashboard's own Config > General tab mirrored, so its rows are whatever that host's schema holds and its cards are the sections the host files them under — a key Hermes adds later is a row without an app release.

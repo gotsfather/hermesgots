@@ -9,7 +9,8 @@ await flow("delegation-model", async ({ page, profileId, until, shot, held }) =>
   // on show, so every pick inside it is scoped to it.
   const picker = page.getByRole("dialog")
   const pick = async (query, label) => {
-    await picker.getByRole("textbox", { name: "Search models" }).fill(query)
+    // The sheet's field is an `input type=search`: a searchbox to the accessibility tree.
+    await picker.getByRole("searchbox", { name: "Search models" }).fill(query)
     await picker.getByRole("radio", { name: label }).first().click()
   }
   // The row is the control: no chevron, no button inside it (ADR 0055).
@@ -32,7 +33,7 @@ await flow("delegation-model", async ({ page, profileId, until, shot, held }) =>
 
   await page.goto(`${app}/settings/bots/${profileId}/delegation`)
   await field.waitFor({ timeout: 15_000 })
-  await field.getByText("Default model").waitFor()
+  await field.getByText("Current Model").waitFor()
   await shot("inherited")
 
   // A pick is written whole, so while it is on its way the field is greyed out and says so.
@@ -61,14 +62,17 @@ await flow("delegation-model", async ({ page, profileId, until, shot, held }) =>
   await field.getByText("openrouter/openai/gpt-5-mini").waitFor({ timeout: 15_000 })
 
   await field.click()
-  await picker.getByRole("radio", { name: "Default model" }).first().click()
+  await picker.getByRole("radio", { name: "Current Model" }).first().click()
   await until(async () => (await hosted()) === null, 10_000, "the host to clear the pick")
-  await field.getByText("Default model").waitFor()
+  await field.getByText("Current Model").waitFor()
   assert.equal(writes.length, 2, "the clear is a write of its own")
   await shot("cleared")
 
   await page.route("**/api/plugins/gots/info", async (route) => {
-    const info = await (await route.fetch()).json()
+    // `route.fetch` asks the network itself, so it is given the mock's address: the flow's own
+    // route only rewrites what the page asks for, and this request never leaves it.
+    const answer = await route.fetch({ url: `${mock}/api/plugins/gots/info` })
+    const info = await answer.json()
     await route.fulfill({
       json: { ...info, features: info.features.filter((name) => name !== "delegation_model") },
     })

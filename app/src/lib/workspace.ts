@@ -550,7 +550,8 @@ async function storePrs(conversationId: string, prs: PullRequest[]) {
       old.state === pr.state &&
       old.checks === pr.checks &&
       old.title === pr.title &&
-      old.url === pr.url
+      old.url === pr.url &&
+      old.mergedAt === pr.mergedAt
     return same ? old : { ...pr, at: Date.now() }
   })
   const previous = conversation.prs ?? []

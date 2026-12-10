@@ -942,7 +942,7 @@ function GeneralPage({
             title="Model"
             profile={profile}
             choice={own}
-            fallback={{ label: "Default", model: info?.model }}
+            fallback={{ label: "Current Model", model: info?.model, provider: info?.provider }}
             onPick={(next) => void setDefaultModel(profile, next)}
             onClose={() => setPick(undefined)}
           />
@@ -1017,7 +1017,7 @@ function SubagentModelRow({
       <ValueRow
         title="Subagent model"
         purpose="The model every subagent runs on"
-        value={record.pick ? fullModel(record.pick) : record.custom ? "Custom" : "Default model"}
+        value={record.pick ? fullModel(record.pick) : record.custom ? "Custom" : "Current Model"}
         disabled={record.saving}
         busy={record.saving}
         onClick={() => setOpen(true)}
@@ -1028,7 +1028,7 @@ function SubagentModelRow({
         title="Subagent model"
         profile={profile}
         choice={record.pick}
-        fallback={{ label: "Default model", model: own?.model }}
+        fallback={{ label: "Current Model", model: own?.model, provider: own?.provider }}
         onPick={(next) => record.save(next)}
         onClose={() => setOpen(false)}
       />
