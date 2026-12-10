@@ -17,8 +17,9 @@ writes, and a code session's close — the one part that takes minutes — is it
 from __future__ import annotations
 
 import threading
-import time
 from typing import Any, Dict, List, Optional, Tuple
+
+from .store import now_ms
 
 FEATURE = "batch"
 
@@ -30,6 +31,10 @@ MAX_ROWS = 500
 # How long a finished batch is kept for a device to read back, and how many are kept at most.
 KEEP_MS = 15 * 60 * 1000
 KEEP_MAX = 50
+# A record still `running` this long after it started belongs to a task that died without ending it.
+STALE_MS = 60 * 60 * 1000
+# The longest one row may take: a row's acts are local writes and a close that runs on its own thread.
+ROW_TIMEOUT_S = 120
 
 _lock = threading.Lock()
 _batches: Dict[Tuple[str, str], Dict[str, Any]] = {}
@@ -85,25 +90,25 @@ def parse(body: Any) -> Tuple[str, str, List[Dict[str, str]]]:
     return batch_id.strip(), verb, rows
 
 
-def _now() -> int:
-    return int(time.time() * 1000)
-
-
 def _prune(now: int) -> None:
+    """Drops what no device needs to read back: a finished batch past ``KEEP_MS``, a record a dead
+    task left running past ``STALE_MS``, and then the oldest finished ones past ``KEEP_MAX``."""
+    for key, record in list(_batches.items()):
+        if record["state"] == "done" and now - (record["ended_at"] or now) > KEEP_MS:
+            del _batches[key]
+        elif record["state"] == "running" and now - record["started_at"] > STALE_MS:
+            del _batches[key]
     done = sorted(
-        (record["ended_at"], key)
-        for key, record in _batches.items()
-        if record["state"] == "done" and record["ended_at"] is not None
+        (record["ended_at"] or 0, key) for key, record in _batches.items() if record["state"] == "done"
     )
-    for ended, key in done:
-        if now - ended > KEEP_MS or len(_batches) > KEEP_MAX:
-            _batches.pop(key, None)
+    while len(_batches) > KEEP_MAX and done:
+        _batches.pop(done.pop(0)[1], None)
 
 
 def begin(store: str, batch_id: str, verb: str, total: int) -> Tuple[Dict[str, Any], bool]:
     """The batch's record, and whether this request is the one that started it."""
     with _lock:
-        now = _now()
+        now = now_ms()
         _prune(now)
         held = _batches.get((store, batch_id))
         if held is not None:
@@ -138,7 +143,7 @@ def finish(store: str, batch_id: str) -> None:
         record = _batches.get((store, batch_id))
         if record is not None:
             record["state"] = "done"
-            record["ended_at"] = _now()
+            record["ended_at"] = now_ms()
 
 
 def read(store: str, batch_id: str) -> Optional[Dict[str, Any]]:

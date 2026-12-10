@@ -86,6 +86,31 @@ class Parse(unittest.TestCase):
                 self.assertIn(words, str(raised.exception))
 
 
+class Keeping(unittest.TestCase):
+    """What the record keeps for a device to read back, and what it lets go of."""
+
+    def setUp(self) -> None:
+        batch._reset()
+        self.addCleanup(batch._reset)
+
+    def test_a_record_a_dead_task_left_running_is_let_go(self) -> None:
+        with mock.patch.object(batch, "now_ms", lambda: 1_000):
+            batch.begin("s", "stuck", "archive", 1)
+        with mock.patch.object(batch, "now_ms", lambda: 1_000 + batch.STALE_MS + 1):
+            batch.begin("s", "next", "archive", 1)
+        self.assertIsNone(batch.read("s", "stuck"), "never read as running for ever")
+        self.assertEqual(batch.read("s", "next")["state"], "running")
+
+    def test_the_cap_lets_the_oldest_finished_go_and_never_a_running_one(self) -> None:
+        for n in range(batch.KEEP_MAX):
+            batch.begin("s", f"done-{n}", "delete", 1)
+            batch.finish("s", f"done-{n}")
+        batch.begin("s", "running", "delete", 1)
+        batch.begin("s", "one-more", "delete", 1)
+        self.assertIsNone(batch.read("s", "done-0"), "the oldest finished batch goes first")
+        self.assertEqual(batch.read("s", "running")["state"], "running")
+
+
 class TheRoute(unittest.TestCase):
     """`POST batch` answers 202 at once and the rows are worked behind it; `GET batch/{id}` reads it."""
 
