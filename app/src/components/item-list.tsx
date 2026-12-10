@@ -281,23 +281,25 @@ export function RowMark({ icon, avatar, tone, botId, botName, className }: RowMa
 
 /**
  * A row's selection mark, standing in place of the row's own: the circle a picked row fills with a
- * tick. It keeps the leading column's own measure, so a list does not shift when it enters selection
- * mode — and it takes the row's mark, since what the row *is* gives way to whether it is picked
- * while a selection is on.
+ * tick. It takes the measure its list gives it — a tree whose marks are bare glyphs keeps a glyph's
+ * 16px, and a list of discs or bot pictures takes a disc their own 40px — so a list does not shift
+ * when it enters selection mode, and no pick shouts over the row it is on.
  */
-function PickMark({ picked }: { picked: boolean }) {
+function PickMark({ picked, mark }: { picked: boolean; mark: "glyph" | "disc" }) {
+  const glyph = mark === "glyph"
   return (
     <span
       data-slot="pick-mark"
       data-picked={picked ? "" : undefined}
       aria-hidden
       className={cn(
-        "flex size-10 items-center justify-center rounded-full border-2",
+        "flex items-center justify-center rounded-full border-2",
+        glyph ? "size-4" : "size-10",
         picked ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/60",
       )}
     >
-      {/* The same glyph the row's disc carries, so a picked row weighs what an unpicked one does. */}
-      {picked && <CheckIcon className="size-5" strokeWidth={3} />}
+      {/* The same measure as the glyph it replaces: 16px of column for a tree's mark, 20px of disc. */}
+      {picked && <CheckIcon className={glyph ? "size-2.5" : "size-5"} strokeWidth={3} />}
     </span>
   )
 }
@@ -345,6 +347,7 @@ export function ItemRow({
   picked,
   onPick,
   onHold,
+  pickSize = "disc",
 }: Omit<RowMarkProps, "className"> & {
   /** New activity since this device last rendered the item: the app's dot at the row's end. */
   unread?: boolean
@@ -419,6 +422,11 @@ export function ItemRow({
    * press it ends in is swallowed, so a held row is opened by the tap that follows it.
    */
   onHold?: () => void
+  /**
+   * The measure the pick takes while the list is selecting: a tree whose marks are bare glyphs keeps a
+   * glyph's 16px, and a list whose rows wear a disc or a bot's picture takes a disc their own 40px.
+   */
+  pickSize?: "glyph" | "disc"
 }) {
   const className = cn(
     ROW_BOX,
@@ -444,7 +452,7 @@ export function ItemRow({
     <>
       {selecting ? (
         <span className={cn("flex h-10 shrink-0 items-center justify-center", !center && "mt-0.5")}>
-          <PickMark picked={Boolean(picked)} />
+          <PickMark picked={Boolean(picked)} mark={pickSize} />
         </span>
       ) : (
         (lead ?? (

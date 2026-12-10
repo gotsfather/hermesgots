@@ -139,7 +139,7 @@ export const FLOWS = {
   "home-select": {
     script: "e2e/home-select.mjs",
     about:
-      "Home's selection: a finger held on a chat starting one and never opening it, the bar taking the foot's place, a code session picked beside it greying Resolve out while Archive and Delete stand, Archive taking the whole pick off the tree and putting the mode away, Select in the bar's menu as the way in where there is no finger, and a bulk Delete asking once in the kinds it holds — at 390px with a touchscreen in both modes and at 768 and 1024px by the menu",
+      "Home's selection: a finger held on a chat starting one and never opening it, the selection taking the screen's own bar with the count where the title stood, a code session picked beside it greying Resolve out while Archive and Delete stand, Archive taking the whole pick off the tree and putting the mode away, Select in the bar's menu as the way in where there is no finger, and a bulk Delete asking once in the kinds it holds — at 390px with a touchscreen in both modes and at 768 and 1024px by the menu",
   },
   "approval-missed": {
     script: "e2e/approval-missed.mjs",

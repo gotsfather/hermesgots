@@ -433,8 +433,11 @@ function ChatRow({
 }
 
 /**
- * The four props a tree row takes from the screen's selection, or none at all where the screen offers
+ * The props a tree row takes from the screen's selection, or none at all where the screen offers
  * none: one rule for a chat's row and a session's, so the two cannot enter the mode differently.
+ *
+ * The pick keeps a bare glyph's measure here: Home's tree draws 16px marks, not discs, so a check the
+ * size of a bot's picture would shout over every row it stands on.
  */
 function picksOf(selection: Selection | undefined, id: string) {
   if (!selection) return {}
@@ -443,6 +446,7 @@ function picksOf(selection: Selection | undefined, id: string) {
     picked: selection.has(id),
     onPick: () => selection.toggle(id),
     onHold: () => selection.start(id),
+    pickSize: "glyph" as const,
   }
 }
 

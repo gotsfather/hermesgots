@@ -259,6 +259,7 @@ function HomeList() {
                     readPoint={readPoint(row.id)}
                     selected={row.id === selectedId}
                     short
+                    pickSize="glyph"
                     selecting={selection.picking}
                     picked={selection.has(row.id)}
                     onPick={() => selection.toggle(row.id)}
