@@ -541,13 +541,13 @@ test("the sidebar draws today's rows, in today's order, with today's labels", as
 })
 
 /**
- * The phone's menu at twice the docked sidebar's size (`sidebar-type.ts`): under 768px the menu is a
- * drawer, and the shell asks the list for the scale that reads on a phone. The drawer's rows are the
- * same rows, doubled — a name at 28px in a 72px row, which is what holds it — and the mode that
- * arranges them reads the same table, so no row changes size under the reader's hands.
+ * The phone's menu at one and a half times the docked sidebar's size (`sidebar-type.ts`): under 768px
+ * the menu is a drawer, and the shell asks the list for the scale that reads on a phone. The drawer's
+ * rows are the same rows, larger — a name at 21px in a 66px row, which is what holds it — and the mode
+ * that arranges them reads the same table, so no row changes size under the reader's hands.
  */
 test(
-  "the phone's menu draws the sidebar's type twice as large",
+  "the phone's menu draws the sidebar's type one and a half times as large",
   atWidth(390, async () => {
     await seed([], { meetings: true, layout: "chats" })
     servePinnedCanvases()
@@ -564,13 +564,13 @@ test(
         (span) => span.textContent === "Gots",
       )
       assert.equal(
-        head?.classList.contains("text-[2.5rem]"),
+        head?.classList.contains("text-[1.875rem]"),
         true,
-        "the app's name at twice the docked sidebar's 20px",
+        "the app's name at one and a half times the docked sidebar's 20px",
       )
       const row = drawer()?.querySelector('[data-sidebar-row="chat"]')
-      assert.equal(row?.classList.contains("text-[1.75rem]"), true, "a row's name at 28px")
-      assert.equal(row?.classList.contains("min-h-18"), true, "in a 72px row, which holds it")
+      assert.equal(row?.classList.contains("text-[1.3125rem]"), true, "a row's name at 21px")
+      assert.equal(row?.classList.contains("min-h-16.5"), true, "in a 66px row, which holds it")
     })
   }),
 )

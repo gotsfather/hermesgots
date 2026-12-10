@@ -542,7 +542,7 @@ export function ConversationList({
   onToggleCollapsed?: () => void
   /**
    * The size the list is drawn at (`sidebar-type.ts`). The docked sidebar is the default; the phone
-   * draws the same list in a drawer, where every word is twice the size.
+   * draws the same list in a drawer, where every word is one and a half times the size.
    */
   scale?: SidebarScale
 }) {
