@@ -31,6 +31,11 @@ from . import migrate, store
 logger = logging.getLogger(__name__)
 
 HEARTBEAT_SECONDS = 600
+
+# The running loop's wake: `wake()` sets it from a route, so a Sync now pressed in the app runs the
+# next pass at once rather than at the next heartbeat (ADR 0248).
+_wake_loop: Optional[asyncio.AbstractEventLoop] = None
+_wake_event: Optional[asyncio.Event] = None
 TIMEOUT_SECONDS = 15
 CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 CODE = re.compile(r"^MK_([0-9A-Z]{8})-([0-9A-Z]{16})-([0-9A-Z]{13})$")
@@ -499,7 +504,11 @@ async def run(adapter: Any) -> None:
     is the one the others follow: a profile with no token of its own is adopted here, which is how a
     profile added to the host later arrives in the app with no second ``hermes gots link``.
     """
+    global _wake_loop, _wake_event
+    _wake_loop = asyncio.get_running_loop()
+    _wake_event = asyncio.Event()
     while True:
+        _wake_event.clear()
         homes = served_homes(adapter)
         first = homes[0] if homes else None
         linked = holder(homes)
@@ -524,7 +533,23 @@ async def run(adapter: Any) -> None:
                 await asyncio.to_thread(check_in, home, process_env=home == first)
             except Exception:
                 logger.debug("gots: check-in crashed for %s", home, exc_info=True)
-        await asyncio.sleep(HEARTBEAT_SECONDS)
+        try:
+            await asyncio.wait_for(_wake_event.wait(), HEARTBEAT_SECONDS)
+        except asyncio.TimeoutError:
+            pass
+
+
+def wake() -> bool:
+    """Runs the check-in loop's next pass now: adopt, publish and check in every served profile.
+
+    Answers whether a loop was there to wake. The pass runs on the gateway's own loop, so it finishes
+    whether the app that asked stays open or not.
+    """
+    loop, event = _wake_loop, _wake_event
+    if loop is None or event is None or loop.is_closed():
+        return False
+    loop.call_soon_threadsafe(event.set)
+    return True
 
 
 # The CLI

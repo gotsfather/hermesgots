@@ -111,5 +111,67 @@ class HostPeersTest(unittest.TestCase):
         self.assertEqual(ctx.exception.status, 409)
 
 
+    def _io(self) -> Any:
+        store: Dict[str, Any] = {}
+        env: Dict[str, str] = {}
+
+        def load_cfg() -> Dict[str, Any]:
+            return {k: (dict(v) if isinstance(v, dict) else v) for k, v in store.items()}
+
+        def save_cfg(cfg: Dict[str, Any]) -> None:
+            store.clear()
+            store.update(cfg)
+
+        def write_env(_home: Path, k: str, v: str) -> None:
+            env[k] = v
+
+        return store, env, (load_cfg, save_cfg), write_env
+
+    def test_parse_mesh_refuses_a_bad_body_before_any_write(self) -> None:
+        with self.assertRaises(peers.PeerError):
+            peers.parse_mesh({"connect": "yes", "peers": []})
+        with self.assertRaises(peers.PeerError):
+            peers.parse_mesh({"connect": True, "peers": [{"name": "Bad Name!", "url": "https://a"}]})
+        connect, rows = peers.parse_mesh({"connect": False, "peers": [{"name": "mini"}]})
+        self.assertFalse(connect)
+        self.assertEqual(rows, [{"name": "mini"}])
+
+    def test_apply_mesh_connects_then_disconnects_every_peer(self) -> None:
+        store, env, io, write_env = self._io()
+        connect, rows = peers.parse_mesh(
+            {
+                "connect": True,
+                "peers": [
+                    {"name": "mini", "url": "https://mini.ts.net:8642", "key": "k1"},
+                    {"name": "vps", "url": "https://vps.example.com", "key": "k2"},
+                ],
+            }
+        )
+        with patch("plugin.credentials.present", return_value=False):
+            failed = peers.apply_mesh(self.home, connect, rows, config_io=io, env_writer=write_env)
+        self.assertEqual(failed, {})
+        self.assertEqual(sorted(store["bot_peers"]), ["mini", "vps"])
+        self.assertEqual(env["HERMES_PEER_VPS_KEY"], "k2")
+
+        connect, rows = peers.parse_mesh({"connect": False, "peers": [{"name": "mini"}, {"name": "vps"}]})
+        failed = peers.apply_mesh(self.home, connect, rows, config_io=io, env_writer=write_env)
+        self.assertEqual(failed, {})
+        self.assertEqual(store["bot_peers"], {})
+        self.assertEqual(env["HERMES_PEER_MINI_KEY"], "")
+
+    def test_apply_mesh_carries_on_past_one_refused_peer(self) -> None:
+        store, _env, io, write_env = self._io()
+        # A peer already named apart that maps to the same env var is refused; the next still lands.
+        store["bot_peers"] = {"mini.a": {"url": "https://x.example.com"}}
+        rows = [
+            {"name": "mini_a", "url": "https://y.example.com", "key": ""},
+            {"name": "vps", "url": "https://vps.example.com", "key": ""},
+        ]
+        with patch("plugin.credentials.present", return_value=False):
+            failed = peers.apply_mesh(self.home, True, rows, config_io=io, env_writer=write_env)
+        self.assertEqual(list(failed), ["mini_a"])
+        self.assertIn("vps", store["bot_peers"])
+
+
 if __name__ == "__main__":
     unittest.main()

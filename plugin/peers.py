@@ -153,3 +153,63 @@ def remove_peer(
     except Exception:
         logger.debug("gots: couldn't clear %s after removing peer %s", env_key(name), name, exc_info=True)
     return True
+
+
+MESH_FEATURE = "peers_mesh"
+
+
+def parse_mesh(body: Any) -> Tuple[bool, List[Dict[str, Any]]]:
+    """Whether a Connect all press connects or disconnects, and the peers it names.
+
+    Each peer is ``{name, url, key?}``; a disconnect needs only the names. Names are checked here, so
+    a body the background work would refuse is refused before the route answers.
+    """
+    if not isinstance(body, dict):
+        raise PeerError("Expected a JSON object.", 400)
+    connect = body.get("connect")
+    if not isinstance(connect, bool):
+        raise PeerError("connect must be true or false.", 400)
+    raw = body.get("peers")
+    if not isinstance(raw, list):
+        raise PeerError("peers must be a list.", 400)
+    if len(raw) > MAX_PEERS:
+        raise PeerError(f"At most {MAX_PEERS} Hermes peers can be configured on one host.", 400)
+    rows: List[Dict[str, Any]] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            raise PeerError("Each peer must be an object.", 400)
+        name = _validate_name(item.get("name"))
+        if connect:
+            url = external_agents.validate_url(str(item.get("url") or ""))
+            rows.append({"name": name, "url": url, "key": str(item.get("key") or "")})
+        else:
+            rows.append({"name": name})
+    return connect, rows
+
+
+def apply_mesh(
+    home: Path,
+    connect: bool,
+    rows: List[Dict[str, Any]],
+    *,
+    config_io: Optional[ConfigIO] = None,
+    env_writer: Optional[Callable[[Path, str, str], None]] = None,
+) -> Dict[str, str]:
+    """Adds every peer in ``rows`` (connect) or removes each one (disconnect), one at a time.
+
+    Answers the peers that failed, by name, with why. One peer's refusal never stops the rest, and a
+    peer already gone counts as removed.
+    """
+    failed: Dict[str, str] = {}
+    for row in rows:
+        try:
+            if connect:
+                upsert_peer(home, row, config_io=config_io, env_writer=env_writer)
+            else:
+                remove_peer(home, row["name"], config_io=config_io, env_writer=env_writer)
+        except PeerError as err:
+            failed[row["name"]] = str(err)
+        except Exception as err:  # noqa: BLE001 - one peer's crash is that peer's failure
+            logger.warning("gots: mesh %s failed for %s", "add" if connect else "remove", row["name"], exc_info=True)
+            failed[row["name"]] = str(err) or "failed"
+    return failed
