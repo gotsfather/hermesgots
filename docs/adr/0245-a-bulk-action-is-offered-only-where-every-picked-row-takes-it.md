@@ -20,8 +20,8 @@ hidden, so the bar stands the same shape whatever is picked.**
 - **Each row goes through the write its own `…` already makes.** Archive is Hermes's own flag written
   row by row, after the close a code session's own Archive makes on its host (ADR 0235); Resolve is
   the row's `resolvedAt`; and Delete closes a session's work on its host, disbands a room through the
-  bot that answers for it, and drops the row. No bulk route is added to the plugin: a batch is a
-  reader asking for each row, not for a new act.
+  bot that answers for it, and drops the row. The batch route below writes each row through the same
+  writes on the host, so a batch is still a reader asking for each row, not for a new act.
 - **Delete asks once, for the whole pick**, through the app's one destructive confirmation, and the
   batch is best-effort: a row a host refuses does not stop the rest, and the count that failed is told
   once at the end.
@@ -30,6 +30,16 @@ hidden, so the bar stands the same shape whatever is picked.**
   the bar, the confirmation or the rows that do not wait on it, and the reader can keep working or
   leave the screen while the slow rows land. Each row moves as its own write lands; the refused count
   is the batch's only sentence.
+- **A batch is finished on the host, not by the app** (amended 2026-12-10). A user who presses Archive
+  and closes the app must come back to the whole pick done, and a host write the app never got to ask
+  is undone: an archived chat whose Hermes flag was never written comes back on the next list answer
+  (ADR 0159). So each bot's rows go to its host in one request, `POST batch` (`plugin/batch.py`,
+  feature `batch`), answered 202 before any row is written; the plugin writes Hermes's flag, starts a
+  session's recorded close (ADR 0080), disbands a room and tombstones a deleted chat there, through
+  the same functions the single-row routes call. The app writes what is its own at once — an
+  archive's mark, a chat's delete — and reads the batch back (`GET batch/{id}`) only while it is open,
+  for the refused count; a room it is deleting leaves the device when its host has disbanded it. A
+  bot whose plugin predates the route is written row by row from the app, as before.
 - **A selection is a mode, not a mark.** It opens on a held finger or on Select in the screen's `…`,
   stays open while rows are toggled — including when the last pick is dropped — and closes on Cancel,
   on a verb's press, or on the app's back press, which leaves the selection before it leaves the
@@ -49,8 +59,12 @@ hidden, so the bar stands the same shape whatever is picked.**
 - **Each screen deciding applicability for itself.** Rejected: the same rule would need three tests to
   be pinned once, and the three would drift — the app's own reason for one `BarMenu` order and one
   destructive confirmation.
-- **A bulk route on the plugin.** Rejected for now: it would be a second writer of marks that already
-  sync per row, and it could not be best-effort without a second refusal channel.
+- **A bulk route on the plugin.** Rejected at first, as a second writer of marks that already sync per
+  row. Taken on 2026-12-10: it writes no mark of its own (each row goes through the single-row
+  route's functions), its refusals are the batch record's `refused` list, and it is the only way a
+  batch survives the app closing, which is what the plugin is for (AGENTS.md, **Plugin first**).
+- **Retrying unfinished host writes the next time the app opens.** Rejected: the pick would stay half
+  done, and an archived chat would come back, until the reader opened the app again.
 
 ## Consequences
 
