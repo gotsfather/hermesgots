@@ -706,6 +706,176 @@ export async function listAgents(
   return agentRosterIn(await response.json())
 }
 
+export type ExternalAgentKind = "a2a" | "mcp" | "openai" | "anthropic"
+
+export interface ExternalAgentRecord {
+  id: string
+  name: string
+  kind: ExternalAgentKind
+  url: string
+  mcp_tool: string
+  model: string
+  api_key_env: string
+  description: string
+  timeout: number
+  enabled: boolean
+  updated_at: number
+}
+
+export interface ExternalAgentInput {
+  id: string
+  name: string
+  kind: ExternalAgentKind
+  url?: string
+  mcp_tool?: string
+  model?: string
+  api_key_env?: string
+  description?: string
+  timeout?: number
+  enabled?: boolean
+}
+
+export interface McpBridgePeer {
+  id: string
+  name: string
+  created_at: number
+}
+
+export interface MintedMcpPeer extends McpBridgePeer {
+  token: string
+}
+
+/** The Inbound MCP endpoint URL external peers (Claude, ChatGPT, Antigravity) connect to. */
+export function mcpBridgeUrl(baseUrl: string): string {
+  return `${pluginRoot(baseUrl)}/peers/mcp`
+}
+
+export async function listExternalAgents(
+  config: HermesConfig,
+  signal?: AbortSignal,
+): Promise<ExternalAgentRecord[]> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/external-agents`, {
+    headers: headers(config),
+    signal,
+  })
+  const data = (await response.json()) as { agents?: ExternalAgentRecord[] }
+  return Array.isArray(data?.agents) ? data.agents : []
+}
+
+export async function upsertExternalAgent(
+  config: HermesConfig,
+  input: ExternalAgentInput,
+  signal?: AbortSignal,
+): Promise<ExternalAgentRecord> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/external-agents`, {
+    method: "POST",
+    headers: headers(config),
+    body: JSON.stringify(input),
+    signal: signal ?? AbortSignal.timeout(WRITE_TIMEOUT_MS),
+  })
+  const data = (await response.json()) as { agent?: ExternalAgentRecord }
+  if (!data?.agent) throw new HermesError("The host answered without the external peer.")
+  return data.agent
+}
+
+export async function deleteExternalAgent(
+  config: HermesConfig,
+  agentId: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  await request(`${pluginRoot(config.baseUrl)}/external-agents/${encodeURIComponent(agentId)}`, {
+    method: "DELETE",
+    headers: headers(config),
+    signal: signal ?? AbortSignal.timeout(WRITE_TIMEOUT_MS),
+  })
+}
+
+export async function listMcpBridgePeers(
+  config: HermesConfig,
+  signal?: AbortSignal,
+): Promise<McpBridgePeer[]> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/peers/mcp/tokens`, {
+    headers: headers(config),
+    signal,
+  })
+  const data = (await response.json()) as { peers?: McpBridgePeer[] }
+  return Array.isArray(data?.peers) ? data.peers : []
+}
+
+export async function mintMcpBridgePeer(
+  config: HermesConfig,
+  payload: { id: string; name?: string },
+  signal?: AbortSignal,
+): Promise<MintedMcpPeer> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/peers/mcp/tokens`, {
+    method: "POST",
+    headers: headers(config),
+    body: JSON.stringify(payload),
+    signal: signal ?? AbortSignal.timeout(WRITE_TIMEOUT_MS),
+  })
+  const data = (await response.json()) as MintedMcpPeer
+  if (!data?.token) throw new HermesError("The host answered without a peer token.")
+  return data
+}
+
+export async function revokeMcpBridgePeer(
+  config: HermesConfig,
+  peerId: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  await request(`${pluginRoot(config.baseUrl)}/peers/mcp/tokens/${encodeURIComponent(peerId)}`, {
+    method: "DELETE",
+    headers: headers(config),
+    signal: signal ?? AbortSignal.timeout(WRITE_TIMEOUT_MS),
+  })
+}
+
+export interface HermesPeerRecord {
+  name: string
+  url: string
+  key_set: boolean
+}
+
+export async function listHostPeers(
+  config: HermesConfig,
+  signal?: AbortSignal,
+): Promise<HermesPeerRecord[]> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/peers`, {
+    headers: headers(config),
+    signal,
+  })
+  const data = (await response.json()) as { peers?: HermesPeerRecord[] }
+  return Array.isArray(data?.peers) ? data.peers : []
+}
+
+export async function upsertHostPeer(
+  config: HermesConfig,
+  payload: { name: string; url: string; key?: string },
+  signal?: AbortSignal,
+): Promise<HermesPeerRecord> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/peers`, {
+    method: "POST",
+    headers: headers(config),
+    body: JSON.stringify(payload),
+    signal: signal ?? AbortSignal.timeout(WRITE_TIMEOUT_MS),
+  })
+  const data = (await response.json()) as { peer?: HermesPeerRecord }
+  if (!data?.peer) throw new HermesError("The host answered without the Hermes peer.")
+  return data.peer
+}
+
+export async function deleteHostPeer(
+  config: HermesConfig,
+  peerName: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  await request(`${pluginRoot(config.baseUrl)}/peers/${encodeURIComponent(peerName)}`, {
+    method: "DELETE",
+    headers: headers(config),
+    signal: signal ?? AbortSignal.timeout(WRITE_TIMEOUT_MS),
+  })
+}
+
 /**
  * Switches one of the bot's skills on or off on its Host (the Gots plugin's
  * `POST /skills/<name>/enabled`), answering the row as the change lands. The Host writes the

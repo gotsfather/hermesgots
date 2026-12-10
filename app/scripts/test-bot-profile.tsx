@@ -579,8 +579,8 @@ test("the profile's last tab holds the bot's capabilities above its deletion", a
     )
     assert.deepEqual(
       rows,
-      ["mcps", "skills", "web-browser"],
-      "MCP, Skills and the browser, in that order",
+      ["mcps", "agents", "skills", "web-browser"],
+      "MCP, Agents, Skills and the browser, in that order",
     )
     assert.match(wordsOf(find('[data-bot-page="web-browser"]')), /^Browser/, "titled Browser")
     const caption = findAll("[data-profile-profile] > p").find(
