@@ -73,6 +73,11 @@ export const BOT_PAGES = [
     subtitle: "The servers this bot works with",
   },
   {
+    segment: "agents",
+    title: "External agents",
+    subtitle: "Claude, ChatGPT, Antigravity, inbound and Hermes peers",
+  },
+  {
     segment: "skills",
     title: "Skills",
     subtitle: "The skills this bot can use",
@@ -183,7 +188,7 @@ export function openedByVisit(state: unknown): string | undefined {
  * The pages a bot's profile lists under *Capabilities* rather than `Advanced`: what the bot reaches
  * for beyond its model. Each opens inside the profile and steps back onto it.
  */
-export const CAPABILITY_PAGES: readonly BotTab[] = ["mcps", "skills", "web-browser"]
+export const CAPABILITY_PAGES: readonly BotTab[] = ["mcps", "agents", "skills", "web-browser"]
 
 export function isCapability(tab: BotTab | undefined): boolean {
   return tab !== undefined && CAPABILITY_PAGES.includes(tab)

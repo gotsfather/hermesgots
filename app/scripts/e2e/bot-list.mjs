@@ -1,4 +1,4 @@
-import { app, assert, flow, markOffsetIn, pass, rung, settled } from "./lib.mjs"
+import { app, assert, flow, markOffsetIn, pass, rowsStandApart, rung, settled } from "./lib.mjs"
 
 /**
  * A bot's **Side Chat List** (ADR 0161): a bot's other chats at their own address, ordered by when
@@ -185,6 +185,7 @@ await flow(
       `${LANE} ul a[href="/c/${SPOKEN}"]`,
     )
     assert.match(line, /The bot's last word here/, "a row the reader spoke in keeps the bot's words")
+    assert.ok((await rowsStandApart(page, "chat list", '[data-slot="chat-rows"]')) > 0, "the chat list's rows, measured")
     await shot("list")
     pass("the Side Chat List draws a bot's chats and rooms, ordered by when each last moved")
 

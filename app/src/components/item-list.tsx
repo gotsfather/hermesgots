@@ -1,4 +1,4 @@
-import type { MouseEventHandler, ReactNode } from "react"
+import type { ComponentProps, MouseEventHandler, ReactNode } from "react"
 import { BellOffIcon, CheckIcon, ChevronUpIcon, PinIcon } from "lucide-react"
 import { Link } from "react-router"
 
@@ -146,15 +146,12 @@ export function GroupHeading({
 export function ItemGroup({
   group,
   sticky,
-  listClassName,
   listSlot,
   footer,
   children,
 }: {
   group: ListGroup
   sticky?: boolean
-  /** The list's own arrangement, where its rows are drawn as something else than a column. */
-  listClassName?: string
   /** The `data-slot` the `<ul>` wears, where a screen's rows are read apart from its heading. */
   listSlot?: string
   /**
@@ -174,11 +171,7 @@ export function ItemGroup({
       fold={group.folded}
     />
   )
-  const list = (
-    <ul data-slot={listSlot} className={cn("flex flex-col", listClassName)}>
-      {children}
-    </ul>
-  )
+  const list = <RowList data-slot={listSlot}>{children}</RowList>
   const body = footer ? (
     <>
       {list}
@@ -329,8 +322,25 @@ function PickMark({ mark }: { mark: "glyph" | "disc" }) {
  * The box a row stands in: the bleed that makes its press reach the list's gutters, the height its
  * mark and two lines make, and its padding. A row that is still being read draws the same box, so
  * nothing shifts when the rows land.
+ *
+ * The row keeps 2px of the 64px pitch outside its press, and `ROW_LIST` stands it back between rows
+ * (ADR 0247).
  */
-export const ROW_BOX = "-mx-2 flex min-h-16 w-[calc(100%+1rem)] items-start gap-3 px-2 py-3"
+export const ROW_BOX = "-mx-2 flex min-h-15.5 w-[calc(100%+1rem)] items-start gap-3 px-2 py-2.75"
+
+/**
+ * A column of rows, 2px apart so two shaded rows — the open one and a hovered one, or two picks —
+ * never meet.
+ */
+export const ROW_LIST = "flex flex-col gap-0.5"
+
+/** A list of rows: the `<ul>` that stands them `ROW_LIST` apart, so no list is drawn without the gap. */
+export function RowList({
+  className,
+  ...rest
+}: Omit<ComponentProps<"ul">, "className"> & { className?: string }) {
+  return <ul className={cn(ROW_LIST, className)} {...rest} />
+}
 
 export function ItemRow({
   icon,
@@ -353,7 +363,6 @@ export function ItemRow({
   lead,
   center,
   tight,
-  short,
   endColumn,
   disabled,
   onOpen,
@@ -399,12 +408,6 @@ export function ItemRow({
   /** Draw the mark and the words a little closer: half the usual 12px, for a tree whose marks are bare. */
   tight?: boolean
   /**
-   * Drawn 2px shorter than a list's row, for a list that stands a 2px gap between its rows. Home's
-   * tree keeps that 2px outside each row's press rather than inside it, so two rows' shades never
-   * meet while a row stands the same distance from the next as it did.
-   */
-  short?: boolean
-  /**
    * Hold the row's end in the 44px column a fold's chevron wears, centred on it, so a tree's ages and
    * its chevrons stand on one line down the right edge.
    */
@@ -448,7 +451,6 @@ export function ItemRow({
     "rounded-2xl text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring",
     center && "items-center",
     tight && "gap-1.5",
-    short && "min-h-15.5 py-2.75",
     selected && "bg-muted hover:bg-muted",
     // A picked row wears the app's own ink at a tenth, so a pick reads down a list without shouting
     // over the row it is on — and it outranks the current row's shade, since a selection is what the
@@ -567,6 +569,7 @@ export function ItemRow({
       <button
         type="button"
         data-slot="row-pick"
+        data-list-row
         onClick={onPick}
         aria-pressed={Boolean(picked)}
         aria-label={label}
@@ -584,6 +587,7 @@ export function ItemRow({
         state={link.state}
         onClick={link.onClick}
         aria-current={selected ? "page" : undefined}
+        data-list-row
         className={className}
         {...hold}
       >
@@ -597,6 +601,7 @@ export function ItemRow({
       disabled={disabled}
       aria-label={label}
       aria-current={selected || undefined}
+      data-list-row
       className={className}
       {...hold}
     >

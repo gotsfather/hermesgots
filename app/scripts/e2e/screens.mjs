@@ -23,6 +23,7 @@ import {
   leftAligned,
   pass,
   readHeader,
+  rowsStandApart,
   runId,
   settled,
 } from "./lib.mjs"
@@ -153,6 +154,7 @@ for (const width of [390, 1024]) {
         })
         await page.goto(`${app}/projects`)
         await page.getByText("Smart Home", { exact: true }).first().waitFor({ timeout: 15_000 })
+        assert.ok((await rowsStandApart(page, `projects ${look}`, '[data-slot="project-rows"]')) > 0, "Projects draws its rows")
         await shot("projects")
 
         // One more bot per card, first: five, since one bot draws no strip and two fit a phone's
@@ -420,6 +422,7 @@ for (const width of [390, 1024]) {
           "the project's sessions on its first panel",
         )
         await settled(page)
+        assert.ok((await rowsStandApart(page, `project ${look}`, '[data-slot="session-sections"]')) > 0, "the Sessions tab draws its rows")
         await shot("project")
 
         const banner = page
@@ -685,6 +688,7 @@ for (const width of [390, 1024]) {
           .first()
           .waitFor({ timeout: 15_000 })
         await settled(page)
+        assert.ok((await rowsStandApart(page, `routines ${look}`, '[data-slot="routine-rows"]')) > 0, "Routines draws its rows")
         await shot("routines")
 
         // The session seeded above is drawn beside Code's list, as every chat is.

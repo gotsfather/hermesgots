@@ -95,6 +95,17 @@ const FIXED: Partial<Record<BotTab, SubEntry[]>> = {
       titleOf: (name) => (customEndpointId(name) ? "Edit Custom Provider" : "Edit Provider"),
     },
   ],
+  agents: [
+    { id: "new", kind: "detail", title: "Link external agent" },
+    {
+      id: "edit",
+      kind: "detail",
+      title: "External agent",
+      holds: "items",
+      hasPage: (name) => name.trim().length > 0,
+      titleOf: (name) => name,
+    },
+  ],
 }
 
 /** The pages whose sub-screens are named by an item they hold. */

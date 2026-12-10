@@ -1262,3 +1262,54 @@ export async function assertBreakAtHyphen(locator, what) {
     assert.ok(line.endsWith("-"), `${what} breaks at a hyphen, not "${line}"`)
   return lines
 }
+
+/**
+ * Two rows of one list never share an edge: every row (`data-list-row`) that `scope` selects or holds
+ * stands at least 2px clear of the row above it in its own list and column, so two shades — the open
+ * row and a hovered one, or two picks — never run into one (ADR 0247), and each is a finger's 44px.
+ * `scope` is the list or pane under test, so the sidebar's rows never stand in for a screen that drew
+ * none, and the count returned is that scope's, for the caller to say the list drew its rows. `where`
+ * names the screen in a failure's message and nowhere else. A row the page does not draw at all
+ * (`display: none`) is no row; one collapsed to nothing is measured, and fails.
+ */
+export async function rowsStandApart(page, where, scope) {
+  // Rows are bucketed by their list and by the column they stand in (a left edge within 1px), so each
+  // row is measured against the row truly above it.
+  const columns = await page.evaluate((sel) => {
+    const byList = new Map()
+    for (const root of document.querySelectorAll(sel)) {
+      const rows = root.matches("[data-list-row]") ? [root] : root.querySelectorAll("[data-list-row]")
+      for (const row of rows) {
+        if (!row.getClientRects().length) continue
+        const box = row.getBoundingClientRect()
+        const list = row.closest("ul, nav") ?? row.parentElement
+        if (!byList.has(list)) byList.set(list, [])
+        const listColumns = byList.get(list)
+        let column = listColumns.find((one) => Math.abs(one.left - box.left) <= 1)
+        if (!column) listColumns.push((column = { left: box.left, rows: [] }))
+        column.rows.push({
+          top: box.top,
+          bottom: box.bottom,
+          name: row.getAttribute("aria-label") || row.textContent.trim().slice(0, 40),
+        })
+      }
+    }
+    return [...byList.values()].flat().map((one) => one.rows.sort((x, y) => x.top - y.top))
+  }, scope)
+  let measured = 0
+  for (const rows of columns)
+    for (const [index, row] of rows.entries()) {
+      measured += 1
+      // A min-height lays a row out at exactly its px, and a rect is not snapped to device pixels, so
+      // a hair's tolerance only absorbs float error; a 43.5px row is a row too short.
+      assert.ok(row.bottom - row.top >= 44 - 0.01, `${where}: "${row.name}" is a finger's target`)
+      const above = rows[index - 1]
+      if (!above) continue
+      const clear = row.top - above.bottom
+      assert.ok(
+        clear >= 2 - 0.01,
+        `${where}: "${above.name}" and "${row.name}" stand ${clear.toFixed(2)}px apart, not 2px`,
+      )
+    }
+  return measured
+}

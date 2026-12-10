@@ -258,3 +258,28 @@ test("a retry re-asks the session the request that failed named", async () => {
     )
   })
 })
+
+test("typing @ also offers cross-host peers, A2A agents, and external agents from the bot's roster", async () => {
+  const host = await seeded()
+  const { keepHost } = await import("@/lib/host-cache")
+  await keepHost(MENTIONER, "agents", [
+    { id: "mac-mini/reviewer", name: "Reviewer", kind: "peer", host: "mini.ts.net", transport: "" },
+    { id: "researcher", name: "Researcher", kind: "a2a", host: "research.local", transport: "" },
+    { id: "claude", name: "Claude", kind: "external", host: "", transport: "anthropic" },
+  ])
+  await mount(chatScreen("c1"), async () => {
+    await until(async () => Boolean(field()), "the composer")
+    await type(field(), "@cla")
+    await until(async () => Boolean(menu()), "the @ menu for external agent")
+    assert.deepEqual(options(), ["ClaudeExternal · anthropic"])
+
+    await pickPress()
+    await until(async () => field()?.value === "@Claude ", "the external agent name in the field")
+    await sendPress()
+    await until(() => host.asked.runs === 1, "the host was asked to run the handoff message")
+    assert.ok(
+      String(JSON.stringify(host.latest.body)).includes("[MENTION — Claude | external: claude]"),
+      "the host receives the external agent handoff marker",
+    )
+  })
+})

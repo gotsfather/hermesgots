@@ -250,6 +250,45 @@ def put_setting_if_absent(path: Path, key: str, value: Any) -> bool:
         conn.close()
 
 
+def update_setting(path: Path, key: str, mutate: Any) -> Any:
+    """Atomically read, transform, and write ``key`` inside a ``BEGIN IMMEDIATE`` transaction.
+
+    ``mutate(current)`` receives the decoded JSON value (or ``None`` if absent) and returns
+    ``(new_value, result)``. Returning ``None`` as ``new_value`` deletes the row; raising inside
+    ``mutate`` rolls back without writing.
+    """
+    conn = connect(path)
+    conn.isolation_level = None
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT value FROM host_settings WHERE key = ?", (key,)).fetchone()
+        current: Any = None
+        if row is not None:
+            try:
+                current = json.loads(row[0])
+            except ValueError:
+                logger.warning("gots: the %s setting isn't valid JSON; resetting", key)
+                current = None
+        new_value, result = mutate(current)
+        if new_value is None:
+            conn.execute("DELETE FROM host_settings WHERE key = ?", (key,))
+        else:
+            conn.execute(
+                "INSERT OR REPLACE INTO host_settings (key, value) VALUES (?, ?)",
+                (key, json.dumps(new_value)),
+            )
+        conn.execute("COMMIT")
+        return result
+    except Exception:
+        try:
+            conn.execute("ROLLBACK")
+        except sqlite3.Error:
+            pass
+        raise
+    finally:
+        conn.close()
+
+
 def open_rows(path: Path) -> sqlite3.Connection:
     """A store's connection, with rows a reader can name a column on."""
     conn = connect(path)

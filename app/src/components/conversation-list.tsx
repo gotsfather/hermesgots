@@ -15,7 +15,7 @@ import {
 } from "lucide-react"
 
 import { Bot } from "@/components/bot"
-import { RowMark } from "@/components/item-list"
+import { ROW_LIST, RowList, RowMark } from "@/components/item-list"
 import { RailPeek, RailPeekGroup } from "@/components/rail-peek"
 import { SidebarEdit } from "@/components/sidebar-edit"
 import { SidebarRowBody, type RowForm } from "@/components/sidebar-row-body"
@@ -164,6 +164,7 @@ function SidebarRow({
         collapsed ? (wearsDot(news) ? newsName(row.label, spokenNews(news)) : row.label) : undefined
       }
       data-sidebar-row={form === "peek" ? undefined : row.id}
+      data-list-row
       className={(state) => formClass(type, form, state)}
     >
       <SidebarRowBody row={row} form={form} news={news} />
@@ -206,6 +207,7 @@ function CanvasRow({
       aria-current={opened && !peek ? "page" : undefined}
       data-canvas-pinned={peek ? undefined : ""}
       data-sidebar-row={peek ? undefined : row.id}
+      data-list-row
       className={formClass(type, form, { isActive: opened })}
     >
       <SidebarRowBody row={row} form={form} />
@@ -270,6 +272,7 @@ function BotRow({
       onClick={onNavigate}
       aria-current={form === "peek" ? false : undefined}
       aria-label={collapsed ? (unread > 0 ? newsName(label) : label) : undefined}
+      data-list-row
       className={(state) =>
         formClass(type, form, { isActive: state.isActive || addressIsBotChat }, "min-h-14 py-2")
       }
@@ -352,7 +355,7 @@ function Bots({
 
   return (
     <nav
-      className="flex flex-col gap-0.5"
+      className={ROW_LIST}
       aria-labelledby={collapsed ? undefined : "bots-heading"}
       aria-label={collapsed ? "Bots" : undefined}
     >
@@ -373,7 +376,7 @@ function Bots({
           />
         </div>
       )}
-      <ul className={cn("flex flex-col gap-0.5", collapsed && "items-center")}>
+      <RowList className={collapsed ? "items-center" : undefined}>
         {bots?.map((summary) => (
           <li key={summary.bot.id}>
             <Peeked
@@ -392,7 +395,7 @@ function Bots({
             />
           </li>
         ))}
-      </ul>
+      </RowList>
     </nav>
   )
 }
@@ -416,6 +419,7 @@ function WaitingRow({
       onClick={onNavigate}
       aria-current={form === "peek" ? false : undefined}
       aria-label={collapsed ? title : undefined}
+      data-list-row
       className={(state) => formClass(type, form, state, "min-h-14 py-2")}
     >
       {/* The row wears the app's row mark, as Code's rows do, so the same session reads
@@ -458,7 +462,7 @@ function Waiting({
           whatever follows without a line to cross (a Decision). */}
       <Separator className={SECTION_RULE} />
       <nav
-        className="flex flex-col gap-0.5"
+        className={ROW_LIST}
         aria-labelledby={collapsed ? undefined : "waiting-heading"}
         aria-label={collapsed ? "Waiting for input" : undefined}
       >
@@ -481,7 +485,7 @@ function Waiting({
             </span>
           </h2>
         )}
-        <ul className={cn("flex flex-col gap-0.5", collapsed && "items-center")}>
+        <RowList className={collapsed ? "items-center" : undefined}>
           {waiting.map((session) => (
             <li key={session.sessionId}>
               <Peeked
@@ -492,7 +496,7 @@ function Waiting({
               />
             </li>
           ))}
-        </ul>
+        </RowList>
       </nav>
     </>
   )
@@ -694,10 +698,7 @@ export function ConversationList({
         </div>
 
         <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-          <nav
-            className={cn("flex flex-col gap-0.5", collapsed && "items-center")}
-            aria-label="Main"
-          >
+          <nav className={cn(ROW_LIST, collapsed && "items-center")} aria-label="Main">
             {editing || leaving ? (
               <SidebarEdit
                 rows={editRows}
