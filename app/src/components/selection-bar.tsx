@@ -2,7 +2,8 @@
  * A list's selection, as the bar it stands on: the way out and the count where the screen's own title
  * and its `…` stand, and the verbs a selection offers at the bar's end — each drawn live where every
  * picked row takes it, and greyed where one does not (`sharedVerbs`, `lib/selection.ts`). Archive and
- * Resolve write at the tap; Delete asks first, once, for the whole pick.
+ * Resolve start at the tap; Delete asks first, once, for the whole pick. Either way the selection is
+ * put away at once and the batch runs in the background.
  *
  * One bar for the three lists that select, so a reader who learns it on Home reads it on Code and on a
  * project's Sessions without looking again. It reads the picked rows itself, from the ids the list
@@ -16,7 +17,7 @@ import { useMemo, useState } from "react"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { Button } from "@/components/ui/button"
-import { archiveSelection, deleteSelection, refusalWords, resolveSelection } from "@/lib/bulk-marks"
+import { startBatch } from "@/lib/bulk-marks"
 import { db, type Conversation } from "@/lib/db"
 import {
   BULK_VERBS,
@@ -28,7 +29,6 @@ import {
   type BulkVerb,
   type SelectKind,
 } from "@/lib/selection"
-import { tell } from "@/lib/tell"
 import { CLOSE_WORDS } from "@/lib/workspace"
 
 /** What each verb wears at the bar's end. */
@@ -50,7 +50,6 @@ const DELETE_NOTE: Record<SelectKind, string> = {
 
 export function SelectionBar({ ids, onClear }: { ids: readonly string[]; onClear: () => void }) {
   const [asking, setAsking] = useState(false)
-  const [busy, setBusy] = useState(false)
   // The ids as one string, so the read runs when the pick changes rather than on every render.
   const key = ids.join("\n")
   const rows = useLiveQuery(
@@ -70,23 +69,11 @@ export function SelectionBar({ ids, onClear }: { ids: readonly string[]; onClear
     [picked],
   )
 
-  const write = async (verb: BulkVerb) => {
-    setBusy(true)
-    try {
-      const refused =
-        verb === "archive"
-          ? await archiveSelection(records)
-          : verb === "resolve"
-            ? await resolveSelection(records)
-            : await deleteSelection(records)
-      // The batch's own sentence about its own count, and never a host's: nothing here is drawn from
-      // a refusal's words, so there is no surface holding a control to keep it in (`test-error-toasts`).
-      const refusedLine = refused.length ? refusalWords(refused.length, records.length) : ""
-      if (refusedLine) tell.error(refusedLine)
-      onClear()
-    } finally {
-      setBusy(false)
-    }
+  // A press lets the batch go: the selection is put away at once and the writes run behind it, each
+  // row moving as its own lands (`startBatch`). Nothing here waits on a host, so the bar never holds.
+  const write = (verb: BulkVerb) => {
+    void startBatch(verb, records)
+    onClear()
   }
 
   return (
@@ -115,8 +102,8 @@ export function SelectionBar({ ids, onClear }: { ids: readonly string[]; onClear
                   variant="ghost"
                   size="icon-lg"
                   aria-label={VERB_LABEL[verb]}
-                  disabled={!verbs.includes(verb) || busy}
-                  onClick={() => (verb === "delete" ? setAsking(true) : void write(verb))}
+                  disabled={!verbs.includes(verb)}
+                  onClick={() => (verb === "delete" ? setAsking(true) : write(verb))}
                 >
                   <Icon />
                 </Button>
@@ -131,7 +118,7 @@ export function SelectionBar({ ids, onClear }: { ids: readonly string[]; onClear
         title={`Delete ${selectionNouns(picked)}?`}
         description={notes.join(" ")}
         confirmLabel="Delete"
-        onConfirm={() => write("delete")}
+        onConfirm={async () => write("delete")}
       />
     </>
   )

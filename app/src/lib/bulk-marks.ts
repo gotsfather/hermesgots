@@ -10,6 +10,10 @@
  * **A batch is best-effort.** One row the host refuses does not stop the rest, and the count that
  * failed is told once at the end rather than one write at a time: a reader who asked for five has
  * asked for each of them, not for all or nothing.
+ *
+ * **A batch runs in the background** (`startBatch`). The selection is put away at the press and the
+ * rows are written side by side behind it, so no host's answer holds the screen, a bar, or the rows
+ * that do not wait on it.
  */
 import { deleteChat } from "@/components/chat/delete-chat"
 
@@ -19,6 +23,8 @@ import { chatOwner } from "./chat-owner"
 import { db, updateConversation, type Conversation, type Profile } from "./db"
 import { noteFailure, quietly } from "./report"
 import { disbandRoomNow } from "./room-writes"
+import type { BulkVerb } from "./selection"
+import { tell } from "./tell"
 import { randomId } from "./utils"
 import { closeSessionWork } from "./workspace"
 
@@ -86,21 +92,64 @@ export async function deleteSelection(rows: readonly Conversation[]): Promise<Ba
   })
 }
 
-/** One write per row, the refusals gathered rather than thrown: what a batch is and how it fails. */
+/**
+ * How many rows of a batch are written at once. Rows go side by side, so one host that is slow to
+ * answer — or one that never does, until its timeout — holds up only the rows waiting on it, never the
+ * whole pick; a small pool rather than every row at once, so a pick of fifty is not fifty asks landing
+ * on one host in the same instant.
+ */
+export const BATCH_LANES = 4
+
+/** One write per row, side by side, the refusals gathered rather than thrown: what a batch is and how it fails. */
 async function each(
   rows: readonly Conversation[],
   write: (chat: Conversation) => Promise<unknown>,
 ): Promise<BatchRefusal[]> {
   const refused: BatchRefusal[] = []
-  for (const chat of rows) {
-    try {
-      await write(chat)
-    } catch (error) {
-      noteFailure("Writing a selection", error)
-      refused.push({ id: chat.id, error })
+  let next = 0
+  const lane = async () => {
+    while (next < rows.length) {
+      const chat = rows[next++]
+      try {
+        await write(chat)
+      } catch (error) {
+        noteFailure("Writing a selection", error)
+        refused.push({ id: chat.id, error })
+      }
     }
   }
+  await Promise.all(Array.from({ length: Math.min(BATCH_LANES, rows.length) }, lane))
   return refused
+}
+
+const WRITES: Record<BulkVerb, (rows: readonly Conversation[]) => Promise<BatchRefusal[]>> = {
+  archive: archiveSelection,
+  resolve: resolveSelection,
+  delete: deleteSelection,
+}
+
+/**
+ * A batch, started and let go: the selection is put away at the press, and the writes run behind it.
+ * Nothing on screen waits for a host — each row moves as its own write lands, the reader can keep
+ * working or walk away, and the one sentence a batch owes, the count that was refused, is told when
+ * the last row has answered. The promise is the batch's own, for a caller that wants to know when it
+ * is over; it never rejects.
+ */
+export function startBatch(verb: BulkVerb, rows: readonly Conversation[]): Promise<BatchRefusal[]> {
+  const batch = [...rows]
+  return WRITES[verb](batch)
+    .catch((error: unknown): BatchRefusal[] => {
+      // A batch that could not start — the device's bots unreadable — refuses every row it held.
+      noteFailure("Writing a selection", error)
+      return batch.map((chat) => ({ id: chat.id, error }))
+    })
+    .then((refused) => {
+      // The batch's own sentence about its own count, and never a host's: nothing here is drawn from
+      // a refusal's words, so there is no surface holding a control to keep it in (`test-error-toasts`).
+      const refusedLine = refused.length ? refusalWords(refused.length, batch.length) : ""
+      if (refusedLine) tell.error(refusedLine)
+      return refused
+    })
 }
 
 /** What a batch says when some of it was refused: a count that failed, over the whole pick. */

@@ -2,7 +2,8 @@
  * The selection bar (`components/selection-bar.tsx`): the verbs a pick offers follow the rows it
  * really holds — a mix of a chat and a code session greys Resolve out and keeps Archive and Delete —
  * and each verb writes the mark its own row's `…` already makes, the whole pick at once. Delete asks
- * once, for the lot, in the words the kinds it holds earn.
+ * once, for the lot, in the words the kinds it holds earn. A press lets the batch go: the selection is
+ * put away at once and the rows are written behind it, side by side, so no host holds the screen.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -63,7 +64,7 @@ async function bar(ids: string[], body: (cleared: number[]) => Promise<void>) {
 }
 
 const left = (cleared: number[]) =>
-  assert.deepEqual(cleared, [1], "the way out was taken once, when the write landed")
+  assert.deepEqual(cleared, [1], "the way out was taken once, at the press")
 
 test("a pick mixing a chat with a code session greys Resolve out and keeps the rest", async () => {
   await seed([row("a-chat"), row("a-session", { projectId: "p_1" })])
@@ -178,4 +179,67 @@ test("Archive closes a code session's work on its host, as its own `…` does", 
       "and the row is put away",
     )
   })
+})
+
+test("a press puts the selection away at once, while a host that has not answered is still asked", async () => {
+  // The bug this pins: the bar held its buttons and the selection until every host had answered, one
+  // row after another, so a slow host froze the screen for as long as the whole pick took.
+  const held: Array<() => void> = []
+  const asked: string[] = []
+  await seed(
+    [row("a-session", { projectId: "p_1" }), row("b-session", { projectId: "p_1" })],
+    (url) => {
+      asked.push(url)
+      return url.endsWith("/closes")
+        ? json({ session_id: "gots", state: "done", results: [] })
+        : json({ version: "1.0.0", features: ["closes", "session_archive"] })
+    },
+    botProfile("alpha-slow", { id: "bot-1", botId: "crumb" }),
+  )
+  const slow = globalThis.fetch
+  // Every archive ask hangs until the case lets it go; everything else answers at once.
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input)
+    if (url.includes("/archive")) {
+      asked.push(url)
+      await new Promise<void>((done) => held.push(done))
+      return json({ ok: true })
+    }
+    return slow(input, init)
+  }) as unknown as typeof fetch
+  await bar(["a-session", "b-session"], async (cleared) => {
+    await click(find(slot("archive")))
+    left(cleared)
+    await until(
+      async () =>
+        Boolean((await db.conversations.get("a-session"))?.archived) &&
+        Boolean((await db.conversations.get("b-session"))?.archived),
+      "both rows put away while their host has not answered",
+    )
+    await until(async () => held.length === 2, "both rows asked of the host side by side")
+    for (const done of held) done()
+  })
+})
+
+test("a refused row is told once, as a count, after the selection has gone", async () => {
+  const told: string[] = []
+  const { tell } = await import("@/lib/tell")
+  const error = tell.error
+  tell.error = (text: string) => void told.push(text)
+  try {
+    await seed([row("a-chat"), row("a-room", { room: { members: [] } as never })], () =>
+      json({}, 500),
+    )
+    await bar(["a-chat", "a-room"], async (cleared) => {
+      await click(find(slot("delete")))
+      await until(async () => Boolean(findText("[role=alertdialog] button", "Delete")), "the ask")
+      await click(findText("[role=alertdialog] button", "Delete"))
+      left(cleared)
+      await until(async () => told.length > 0, "the refusal told")
+      assert.deepEqual(told, ["Couldn't finish 1 of the 2."])
+      assert.equal(await db.conversations.get("a-chat"), undefined, "the chat still went")
+    })
+  } finally {
+    tell.error = error
+  }
 })

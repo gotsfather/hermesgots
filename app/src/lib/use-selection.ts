@@ -5,8 +5,8 @@
  * **A selection is a mode, not a mark.** It opens with a held finger or a Select press, it stays open
  * while rows are toggled — including when the last pick is dropped, so a reader who mistaps does not
  * leave the mode under their own thumb — and it closes on the way out, on the way back, or when a
- * write has landed. Each list keeps its own: a selection is of the rows in front of the reader, so
- * walking to another screen puts it away rather than following them.
+ * verb is pressed and its batch let go. Each list keeps its own: a selection is of the rows in front
+ * of the reader, so walking to another screen puts it away rather than following them.
  */
 import { useCallback, useMemo, useState } from "react"
 
