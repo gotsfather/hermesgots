@@ -60,7 +60,7 @@ hermes plugins install gotsfather/hermesgots/plugin --enable
 hermes gateway restart
 ```
 
-Then, in your copy of the app, open **Chat**, choose **Link a bot** from the list's `…` menu and run the command it shows, with your own address:
+Then, in your copy of the app, open **Chat**, choose **Link a host** from the list's `…` menu and run the command it shows, with your own address:
 
 ```bash
 hermes gots link <code> --site https://your-site.example
@@ -100,7 +100,7 @@ cd app/android
 
 The debug APK lands at `app/android/app/build/outputs/apk/debug/app-debug.apk`. `allowMixedContent` is on, so a host on a LAN or Tailscale over plain HTTP works from it.
 
-`VITE_SITE_URL` is the APK's own address, and it is baked in at build time: the web app uses whatever origin served it, while the native build has no origin to ask, so this is how it finds your deployment's registry when it links a bot. Leave it out and linking has nowhere to go.
+`VITE_SITE_URL` is the APK's own address, and it is baked in at build time: the web app uses whatever origin served it, while the native build has no origin to ask, so this is how it finds your deployment's registry when it links a host. Leave it out and linking has nowhere to go.
 
 ### A release build
 
@@ -130,7 +130,7 @@ ANDROID_KEYSTORE_PASSWORD=… ANDROID_KEY_ALIAS=gots ANDROID_KEY_PASSWORD=… \
 
 `app/android/app/build.gradle` signs a release build only when `ANDROID_KEYSTORE_PATH` is set; without it the APK comes out unsigned, and it takes the code and the name from `ANDROID_VERSION_CODE` and `ANDROID_VERSION_NAME`. The code is when the build was made, not what it is a version of, and nothing derives one from the app's version: every build — a workflow's or yours — stamps the minute it was built, through the one leaf above (`docs/adr/0182-a-builds-version-code-is-when-it-was-built.md`), and a hand build names its own `ANDROID_VERSION_NAME`.
 
-`VITE_SITE_URL` is read only by the native build — the web app uses whatever origin served it — and it is what the APK uses to name your deployment when it links a bot.
+`VITE_SITE_URL` is read only by the native build — the web app uses whatever origin served it — and it is what the APK uses to name your deployment when it links a host.
 
 ### Building it in CI instead
 
