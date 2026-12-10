@@ -51,9 +51,10 @@ import { PAGE } from "@/lib/layout"
 import { prInWindow } from "@/lib/pull-state"
 import { cn } from "@/lib/utils"
 import { useChanges, useLive } from "@/lib/live"
+import { HOME_STATE } from "@/lib/home-open"
 import { setBackGuard } from "@/lib/native"
 import { useNav } from "@/lib/nav"
-import { useHomePane, useProjectsPane, useRememberOpened } from "@/lib/pane"
+import { useHomePane, useProjectsPane, useRememberOpened, type FeaturePane } from "@/lib/pane"
 import { useListScreensHidden } from "@/lib/chat-layout"
 import { landingOf } from "@/lib/list-screens"
 import { usePoll } from "@/lib/poll"
@@ -79,7 +80,8 @@ const CLOSED_PAGE = 50
 export function ProjectPage() {
   const { profileId = "", projectId = "" } = useParams()
   const homePane = useHomePane()
-  const beside = Boolean(useProjectsPane() ?? homePane)
+  const pane = useProjectsPane() ?? homePane
+  const beside = Boolean(pane)
   const { up, back } = useNav()
   const fromHome = Boolean((useLocation().state as { home?: boolean } | null)?.home)
   // Developer's **Hide Chat, Projects and Code**: with Projects' list hidden, a project's way out is
@@ -115,6 +117,8 @@ export function ProjectPage() {
       server={server}
       project={project}
       beside={beside}
+      pane={pane}
+      lane={fromHome ? HOME_STATE : undefined}
       onLeave={leave}
       backLabel={fromHome || screensHidden ? "Back to Home" : "Back to Projects"}
     />
@@ -131,6 +135,8 @@ function ProjectView({
   server,
   project,
   beside,
+  pane,
+  lane,
   onLeave,
   backLabel,
 }: {
@@ -139,6 +145,14 @@ function ProjectView({
   server: { baseUrl: string; apiKey: string } | undefined
   project: HermesProject | undefined
   beside: boolean
+  /** The pane this project stands in, where one holds it: what its sessions take the place of. */
+  pane?: FeaturePane
+  /**
+   * The lane this project's press kept, as the state its sessions' presses carry: the tree's own where
+   * Home opened the project, so a session lands beside the tree, with its row marked there, rather
+   * than beside the Code list whose record holds it (ADR 0236).
+   */
+  lane?: Record<string, unknown>
   onLeave: () => void
   backLabel: string
 }) {
@@ -397,6 +411,8 @@ function ProjectView({
                               <SessionItem
                                 row={row}
                                 showProject={false}
+                                pane={pane}
+                                lane={lane}
                                 now={sessionRows.now}
                                 waiting={row.waiting}
                                 readPoint={sessionRows.readPoint(row.c.id)}
