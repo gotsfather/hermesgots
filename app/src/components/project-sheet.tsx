@@ -60,7 +60,13 @@ export function ProjectSheet({
           The list is a visit's own: it mounts with the pop-up, so its search starts empty and its
           read is made as the pop-up opens rather than when the screen does.
         */}
-        <Picks bot={bot} chosen={chosen} onPick={onPick} onClear={onClear} onNewProject={onNewProject} />
+        <Picks
+          bot={bot}
+          chosen={chosen}
+          onPick={onPick}
+          onClear={onClear}
+          onNewProject={onNewProject}
+        />
       </PopupContent>
     </Popup>
   )
@@ -111,10 +117,10 @@ function Picks({
         .sort((a, b) => a.project.name.localeCompare(b.project.name)),
     [projects, baseUrl, apiKey],
   )
-  const shown = filterByFuzzy(listed, query, (row) => [
-    row.project.name,
-    row.project.description ?? undefined,
-  ])
+  // The search reads what the row draws, which is the project's name: its description left the row
+  // with the repository line, and a word only the description holds would list a project with nothing
+  // on screen saying why.
+  const shown = filterByFuzzy(listed, query, (row) => [row.project.name])
 
   return (
     <div className="flex min-h-0 flex-col gap-3 px-4 pb-4">
@@ -140,18 +146,19 @@ function Picks({
               // it and takes no press; a ready one that can't start a session says why.
               const blocked = project.status === "ready" ? startBlocked(project) : undefined
               const repos = reposOf(project)
-              const line =
-                project.status !== "ready"
-                  ? (project.error ?? cloneLine(project))
-                  : (blocked ?? (project.description?.trim() || repos.names))
+              // Every row is one line — the project's name. A row that takes no press carries why
+              // behind the info mark at its end: a clone still going or one that failed, or a ready
+              // project with nowhere to work.
+              const reason =
+                project.status !== "ready" ? (project.error ?? cloneLine(project)) : blocked
               return (
                 <PickRow
                   key={key}
                   leading={repos.git ? <FolderGit2Icon /> : <FolderIcon />}
                   title={project.name}
-                  line={line}
                   selected={key === chosen}
-                  disabled={project.status !== "ready" || Boolean(blocked)}
+                  reason={reason}
+                  disabled={Boolean(reason)}
                   onPick={() => onPick(key)}
                 />
               )

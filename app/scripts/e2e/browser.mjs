@@ -125,6 +125,25 @@ await flow(
     )
     pass("the point under the wheel stays under it while the page is drawn in")
 
+    // All the way in, the page is as many times the card's width as the level says: a page that
+    // stopped at its own pixels while the level kept climbing was the flex row shrinking the picture.
+    await page.keyboard.down("Control")
+    await page.mouse.wheel(0, -2000)
+    await page.keyboard.up("Control")
+    await page.waitForFunction(
+      () => Number(document.querySelector("[data-browser-frame]").dataset.browserZoom) === 4,
+      null,
+      { timeout: 20_000 },
+    )
+    const most = await frame.evaluate((el) =>
+      Math.round(el.querySelector("img").getBoundingClientRect().width),
+    )
+    assert.ok(
+      Math.abs(most - fit.across * 4) <= 4,
+      `at 400% the page is four times the card (${most}px for a ${fit.across}px card)`,
+    )
+    pass("the page is drawn as far in as the level says, past its own pixels")
+
     // The level rides beside the FAB for a moment — one pill, the same height — and then goes.
     const chip = page.locator("[data-browser-zoom-chip]")
     assert.equal(await chip.count(), 1, "the level is beside the FAB")
@@ -299,6 +318,66 @@ await flow(
     })
     await shot("closed")
     pass("a tab closes from the session list, and its row goes with it")
+
+    // The user's own Chrome, through WebBridge: a row of its own opens the same screen on that page.
+    const post = (route, body) =>
+      fetch(`${mock}/api/plugins/gots/${route}`, { method: "POST", body: JSON.stringify(body) })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await post("webbridge", { mode: "alongside" })
+    await post("webbridge/control", { control: "bot" })
+    const chromeInputs = []
+    page.on("request", (request) => {
+      if (!request.url().includes("/webbridge/input")) return
+      chromeInputs.push(JSON.parse(request.postData() ?? "{}"))
+    })
+    await page.goto(`${app}/settings/bots/${profileId}/browser`)
+    await page.locator("[data-browser-session-kind=webbridge]").click()
+    await page.waitForURL(`**/browser?bot=${profileId}&chrome=*`, { timeout: 20_000 })
+    await page.waitForSelector("img[src*='/webbridge/frame']", { timeout: 20_000 })
+    await page.waitForSelector("[data-control-fab=bot]")
+    assert.equal(
+      await page.locator("[data-control-fab=keyboard]").count(),
+      0,
+      "no keyboard before the take-over",
+    )
+    await page.locator("[data-control-fab=bot]").click()
+    await page.waitForSelector("[data-control-fab=human]")
+    await page.waitForSelector("[data-control-fab=keyboard]")
+    await shot("chrome")
+    // Scripts are off in the mock, so a tap names no field and the keyboard is how a reader types.
+    await page.locator("[data-control-fab=keyboard]").click()
+    await page.waitForSelector("[data-browser-typing]")
+    const dialog = await page.locator("[data-popup-form=dialog]").boundingBox()
+    assert.ok(
+      dialog.y < 844 * 0.5,
+      `the typing box stands in the upper half over the keyboard (${Math.round(dialog.y)}px)`,
+    )
+    await page.fill("#browser-text", "hello")
+    await shot("chrome-typing")
+    await page.getByRole("button", { name: "Send", exact: true }).click()
+    await page.waitForFunction(() => !document.querySelector("[data-browser-typing]"))
+    assert.deepEqual(
+      chromeInputs.map((body) => [body.group, body.action.type]),
+      [["gots-task-3", "text"]],
+      "the text went to the tab group the read named",
+    )
+    pass("the user's Chrome opens from its row, is taken over, and takes typing in a dialog")
+
+    // With nothing to draw it says why, and the holder stays: the user can hand it back.
+    await page.goto(
+      `${app}/browser?bot=${profileId}&chrome=${encodeURIComponent("webbridge:nothing")}`,
+    )
+    await page.waitForSelector("[data-slot=browser-empty]")
+    await page.waitForSelector("[data-control-fab=human]")
+    assert.equal(
+      await page.locator("img[src*='/webbridge/frame']").count(),
+      0,
+      "no picture is asked for",
+    )
+    await shot("chrome-empty")
+    await post("webbridge/control", { control: "bot" })
+    await post("webbridge", { mode: "builtin" })
+    pass("an empty Chrome view says why and keeps the holder")
   },
   { viewport: { width: 390, height: 844 }, touch: true },
 )

@@ -15,7 +15,7 @@ import { Navigate, useLocation, useNavigate } from "react-router"
 import { BotChooser } from "@/components/chat/bot-picker"
 import { BotChatRow } from "@/components/chat/bot-chat-row"
 import { ChatHeader } from "@/components/chat/chat-header"
-import { AgentRow, TREE_STACK } from "@/components/home/rows"
+import { AgentRow } from "@/components/home/rows"
 import { ItemGroup } from "@/components/item-list"
 import { EmptyPane } from "@/components/empty-pane"
 import { CHATS_SEARCH_FIELD_ID, ListFoot } from "@/components/list-foot"
@@ -234,6 +234,7 @@ function HomeList() {
             <ItemGroup
               group={{ label: "Rooms", items: shown.rooms }}
               listSlot="home-rooms"
+              listClassName="gap-0.5"
             >
               {shown.rooms.map((row) => (
                 <li key={row.id}>
@@ -242,6 +243,7 @@ function HomeList() {
                     now={now}
                     readPoint={readPoint(row.id)}
                     selected={row.id === selectedId}
+                    short
                     link={{ to: `/c/${row.id}`, state: HOME_STATE, replace }}
                   />
                 </li>
@@ -252,7 +254,7 @@ function HomeList() {
             <ItemGroup
               group={{ label: "Agents", items: shown.agents }}
               listSlot="home-agents"
-              listClassName={TREE_STACK}
+              listClassName="gap-0.5"
             >
               {shown.agents.map((agent) => (
                 <AgentRow
@@ -265,7 +267,9 @@ function HomeList() {
                   projectOpen={projectOpen}
                   onProject={(key) => setBranch("projects", key)}
                   onUnfold={pane?.open ? unfold : undefined}
-                  selected={Boolean(mains.get(agent.bot.id) && mains.get(agent.bot.id) === selectedId)}
+                  selected={Boolean(
+                    mains.get(agent.bot.id) && mains.get(agent.bot.id) === selectedId,
+                  )}
                   selectedId={selectedId}
                   replace={replace}
                   runs={runs}

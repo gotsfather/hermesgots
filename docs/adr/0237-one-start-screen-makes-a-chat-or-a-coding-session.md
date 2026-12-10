@@ -23,8 +23,12 @@ open: a chat is the default, and the remembered repositories still apply once a 
 **The project picker is a popup, not a drawer.** From 1024px the pill opens a menu beside itself, the
 way the composer's model pill does (ADR 0145's popup rule): a small pick made from a button should not
 move the eye across the screen for one tap. Below 1024px it keeps the bottom sheet every popup is. Its
-rows are **pick rows** in a **pick group**, since it lists project names and their repositories rather
-than drawing the Projects screen's own row in a sheet.
+rows are **pick rows** in a **pick group**, since it lists project names rather than drawing the
+Projects screen's own row in a sheet. A project's row is one line — its name — and a row that cannot
+start a session says why behind a muted info mark at its end, on a press or a hover: a clone that
+failed or is still cloning, or a project with no repository to work in. A repository line under every
+name turned a list of choices into a list of cards, and a line under the three rows that cannot start
+made those rows the only ones that said anything at all.
 
 **The old addresses go.** `/new-chat` and `/code/new` redirect to `/new`, and the feet of Chat, Code
 and Home all open it. One screen means one place the composer, the draft and the first-send rule live.

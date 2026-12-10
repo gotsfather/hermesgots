@@ -86,6 +86,12 @@ export const PR_GROUPS: { label: string; states: PrState[]; fold?: boolean }[] =
 ]
 
 /**
+ * What a project's tab says where it hid a merge: the tab keeps the week, and every older one is
+ * GitHub's to show. It stands under the last group — or alone, where the week hid everything.
+ */
+export const OLDER_MERGES_NOTE = "Merged over a week ago? They're on GitHub."
+
+/**
  * A pull request's name among a session's: "PR #142" when it's the only one, "repo #142" when they
  * all share an owner, else "owner/repo #142".
  */

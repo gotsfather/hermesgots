@@ -25,6 +25,19 @@ The row exists only where the bridge carries the `HomeShortcut` plugin: the Andr
 that supports pinned shortcuts. The web's install is the whole PWA and can carry one icon and one
 start address, so the browser draws no row rather than one that could only fail.
 
+**Amended 2026-12-09, on how long a canvas stands.** The standing is the shortcut's own visit, not
+the app's address for the rest of the process. A tap opens the page alone; the reader uses it and
+leaves — Home, or the second press that minimizes — and the app is what the launcher opens next.
+Nothing ended the standing before, and a phone keeps the page it was showing, so the app opened again
+on the chrome-less canvas with no list, no drawer and no head to lead back with: nothing short of a
+force close, which destroys the webview and starts the app at its own base address, got the reader out
+of it. **So the standing ends as the app leaves the screen**: the same canvas is put back on its own
+address without the flag (`standinglessAddress`), the page stays on screen, and the head, the list and
+the drawer come back with the reader. Leaving the app is the phone's own signal — the page hidden, or
+Android's `pause` — so a link tapped while the app is in the background still stands alone, since it
+arrives after the app has already gone. The web is untouched: it never writes the flag, and an address
+a reader typed is the reader's.
+
 The icon is drawn on the page as a PNG because Android cannot read the app's lucide set. That keeps
 one rule for a mark: the row, the picker and the home-screen icon all read `canvas-marks.ts`, and the
 frame is what a canvas with no mark wears everywhere. A launcher that refuses the pin, and an APK
@@ -48,10 +61,11 @@ Android's own, so the app says nothing when the request is sent.
 
 ## Consequences
 
-- `scripts/test-canvas-shortcut.mjs` holds the link, the path, the flag and the mark as rules;
-  `scripts/test-canvas-menu-android.tsx` stands in for the phone and reads the call it receives;
-  `scripts/test-canvas-screen.tsx` proves the standalone page is the page alone, at a phone's and a
-  display's width, and that its press is the screen's.
+- `scripts/test-canvas-shortcut.mjs` holds the link, the path, the flag, the standing's end and the
+  mark as rules; `scripts/test-canvas-menu-android.tsx` stands in for the phone and reads the call it
+  receives; `scripts/test-canvas-screen.tsx` proves the standalone page is the page alone, at a
+  phone's and a display's width, and that its press is the screen's; `scripts/test-canvas-standing.tsx`
+  drives the app leaving the screen and coming back, and reads the address and the head.
 - The native plugin is Kotlin and the app's gates cannot compile it: `lintDebug` and the APK build in
   CI are its first real compile.
 - Pinning again after a rename or a re-mark updates the shortcut already on the home screen, since a

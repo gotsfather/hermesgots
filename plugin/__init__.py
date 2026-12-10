@@ -102,6 +102,7 @@ from . import (
     vault,
     webbridge,
     webbridge_tools,
+    webbridge_view,
 )
 from .store import current_path, db_path, home_of
 
@@ -781,6 +782,12 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # The user's own signed-in Chrome through Kimi WebBridge, a bot's second browser
                     # (`GET` and `POST webbridge`, webbridge.py): the setting and how the daemon is.
                     webbridge.FEATURE,
+                    # Taking the user's Chrome over from the bot and handing it back
+                    # (`POST webbridge/control`): the hold keeps the webbridge_* tools out.
+                    webbridge.CONTROL_FEATURE,
+                    # Drawing that Chrome on the phone and driving it while the user holds it
+                    # (`webbridge/view`, `frame`, `input`; webbridge_view.py).
+                    webbridge_view.FEATURE,
                     # A project's ready tasks, read from its repositories' GitHub issues; see tasks.py.
                     "afk",
                     # Whether that project is left to work them: AFK's switch, the project's own
@@ -1442,6 +1449,20 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         if webbridge.asks(held, before):
             answer = await asyncio.to_thread(webbridge.probe, held["url"])
         return web.json_response(webbridge.record(held, answer))
+
+    async def control_webbridge(request: "web.Request") -> "web.Response":
+        """Who drives the user's Chrome: ``human`` keeps the bot's webbridge_* tools out until it is
+        given back, as ``POST browser/control`` does for the built-in browser."""
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        body = await json_body(request)
+        who = body.get("control") if isinstance(body, dict) else None
+        try:
+            answer = webbridge.hold(store_path(), who)
+        except webbridge.Refused as refused:
+            return _error(web, str(refused), 400, refused.code)
+        return web.json_response({"object": "gots.webbridge.control", **answer})
 
     async def get_model_timeout(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
@@ -3462,6 +3483,15 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         profile=_request_profile,
         refuse=lambda message, status: _error(web, message, status),
     )
+    webbridge_view.register(
+        app,
+        prefix=PREFIX,
+        web=web,
+        unauthorized=unauthorized,
+        home=profile_home,
+        store=store_path,
+        refuse=lambda message, status, code=None: _error(web, message, status, code),
+    )
     app.router.add_get(f"{PREFIX}/info", info)
     app.router.add_get(f"{PREFIX}/chats", list_chats)
     app.router.add_post(f"{PREFIX}/chats", merge_chats)
@@ -3539,6 +3569,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/reminders", set_reminders)
     app.router.add_post(f"{PREFIX}/model-timeout", set_model_timeout)
     app.router.add_post(f"{PREFIX}/webbridge", set_webbridge)
+    app.router.add_post(f"{PREFIX}/webbridge/control", control_webbridge)
     app.router.add_get(f"{PREFIX}/github", github_status)
     app.router.add_get(f"{PREFIX}/github/repos", github_repos)
     app.router.add_get(f"{PREFIX}/charm/firmware", charm_firmware)

@@ -94,6 +94,15 @@ export interface Settings {
    */
   botChatV1?: boolean
   /**
+   * Hides the app's three **list screens** — **Chat**, **Projects** and **Code** — from the sidebar,
+   * from their addresses and from every way back or out that would land one: a visit to one lands
+   * Home instead (`list-screens.ts`). Developer, local, **on by default** — the smaller app is what
+   * a device draws until someone asks for the three lists — and never in `APPEARANCE_FIELDS`: a phone
+   * that wants one and a laptop that wants the other are two devices' answers, as the layout switch
+   * above them is.
+   */
+  hideListScreens?: boolean
+  /**
    * Meetings: add a recording or transcript and read the host's notes. Labs, local, and off by
    * default until the reader turns it on in Developer Settings.
    */
@@ -604,6 +613,8 @@ export interface PullRequestRef {
   /** The head commit's check runs and statuses; null when it has none. */
   checks: PrChecks | null
   url: string | null
+  /** Epoch ms when GitHub merged it; undefined until a host that reports it answers. */
+  mergedAt?: number
   at: number
 }
 

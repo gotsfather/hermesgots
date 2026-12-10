@@ -14,16 +14,21 @@ import { useState, type ReactNode } from "react"
 import { PickGroup, PickRow } from "@/components/pick-row"
 import { SearchField } from "@/components/search-field"
 import { CentredTitle, Popup, PopupContent, PopupHeader } from "@/components/popup"
+import { cn } from "@/lib/utils"
 
 /**
  * The surface a pick is shown on. `data` is the one attribute a flow may need to find it by, since
- * the sheet it draws is otherwise the same sheet every pick draws.
+ * the sheet it draws is otherwise the same sheet every pick draws. `bare` is a body that brings its
+ * own edges: the model pick's list carries the sheet's gutter itself — the same 24px every sheet
+ * keeps, and the same one a provider's sheet stacked over it keeps — so a surface adding 16px more
+ * would set its rows wider than the sheet it opens on top of itself.
  */
 export function PickSurface({
   open,
   onOpenChange,
   title,
   data,
+  bare,
   children,
 }: {
   open: boolean
@@ -31,6 +36,8 @@ export function PickSurface({
   title: string
   /** A `data-` attribute for a flow to read the surface by. */
   data?: Record<string, string>
+  /** Whether the body draws its own gutter, leaving the surface none to add. */
+  bare?: boolean
   children: ReactNode
 }) {
   return (
@@ -39,7 +46,10 @@ export function PickSurface({
         <PopupHeader className="min-h-16">
           <CentredTitle>{title}</CentredTitle>
         </PopupHeader>
-        <div className="flex min-h-0 flex-col overflow-y-auto px-4 pb-4" {...data}>
+        <div
+          className={cn("flex min-h-0 flex-col overflow-y-auto", !bare && "px-4 pb-4")}
+          {...data}
+        >
           {children}
         </div>
       </PopupContent>

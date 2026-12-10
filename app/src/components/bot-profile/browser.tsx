@@ -46,6 +46,8 @@ export function BrowserTab({ profile }: { profile: Profile }) {
   const lists = usePluginFeature(config, "browser_sessions")
   /** Whether this host can close the tab a session opened (ADR 0228). */
   const closes = usePluginFeature(config, "browser_close") === "yes"
+  /** Whether this host can draw the user's Chrome on the phone (ADR 0244). */
+  const views = usePluginFeature(config, "webbridge_view") === "yes"
   const [sessions, setSessions] = useState<BrowserSession[] | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   /** The row being closed, so its own control says it is at work rather than the whole list. */
@@ -143,20 +145,35 @@ export function BrowserTab({ profile }: { profile: Profile }) {
                 </span>
               </span>
             )
-            // A page in the user's own Chrome is nothing the phone can open — not the bot's browser,
-            // which never held it, nor the phone's, signed in as nobody — so its row opens nothing.
-            if (session.browser === "webbridge")
-              return (
+            if (session.browser === "webbridge") {
+              const body = (
+                <>
+                  <BrowserModeIcon mode="webbridge" className="size-4 text-muted-foreground" />
+                  {line}
+                </>
+              )
+              const look = "flex items-center gap-3 rounded-2xl border bg-card px-4 py-3 text-left"
+              return views ? (
+                <Link
+                  key={session.id}
+                  to={`${open}&chrome=${encodeURIComponent(session.id)}`}
+                  data-browser-session={session.id}
+                  data-browser-session-kind="webbridge"
+                  className={`${look} transition-colors hover:bg-muted/60`}
+                >
+                  {body}
+                </Link>
+              ) : (
                 <div
                   key={session.id}
                   data-browser-session={session.id}
                   data-browser-session-kind="webbridge"
-                  className="flex items-center gap-3 rounded-2xl border bg-card px-4 py-3 text-left"
+                  className={look}
                 >
-                  <BrowserModeIcon mode="webbridge" className="size-4 text-muted-foreground" />
-                  {line}
+                  {body}
                 </div>
               )
+            }
             return (
               <div
                 key={session.id}
