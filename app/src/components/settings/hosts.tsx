@@ -87,7 +87,7 @@ export function HostsGroup({
         <SwitchRow
           id="connect-all-hosts"
           title="Connect all"
-          subtitle="Bots on every host can talk to each other"
+          subtitle="Bots can talk across hosts"
           checked={Boolean(settings?.syncHostPeers)}
           disabled={busy}
           onCheckedChange={(checked) => void connectAll(checked)}
