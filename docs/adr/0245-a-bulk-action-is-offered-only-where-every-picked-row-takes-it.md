@@ -37,9 +37,12 @@ hidden, so the bar stands the same shape whatever is picked.**
   feature `batch`), answered 202 before any row is written; the plugin writes Hermes's flag, starts a
   session's recorded close (ADR 0080), disbands a room and tombstones a deleted chat there, through
   the same functions the single-row routes call. The app writes what is its own at once — an
-  archive's mark, a chat's delete — and reads the batch back (`GET batch/{id}`) only while it is open,
-  for the refused count; a room it is deleting leaves the device when its host has disbanded it. A
-  bot whose plugin predates the route is written row by row from the app, as before.
+  archive's mark, a chat's delete — once, and reads the batch back (`GET batch/{id}`) only while
+  it is open: for the refused count, to take back an archive the host refused, and to drop a room
+  from the device once its host has disbanded it. A host that will not take the batch, or that lost
+  it (a restart answers `none`), is asked only the host half of each row from the app; a batch still
+  running when the app stops reading is finished on the host and reaches the device through the
+  lists. A bot whose plugin predates the route is written row by row from the app, as before.
 - **A selection is a mode, not a mark.** It opens on a held finger or on Select in the screen's `…`,
   stays open while rows are toggled — including when the last pick is dropped — and closes on Cancel,
   on a verb's press, or on the app's back press, which leaves the selection before it leaves the
