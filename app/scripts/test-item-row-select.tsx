@@ -10,8 +10,9 @@ import { act, useState, type ReactNode } from "react"
 import { MemoryRouter, Route, Routes } from "react-router"
 
 import { ItemRow } from "@/components/item-list"
+import { HOLD_MS } from "@/lib/press-hold"
 
-import { click, find, missing, mount, Path, path, until } from "./component-kit.tsx"
+import { click, find, findText, missing, mount, Path, path, until } from "./component-kit.tsx"
 
 /** The row under a router, so a press that navigated would land somewhere a case can read. */
 const screen = (row: ReactNode) => (
@@ -122,6 +123,35 @@ function Picking({ onPick, onHold }: { onPick: () => void; onHold: () => void })
     />
   )
 }
+
+/**
+ * A row that leaves while a finger is still on it, as a list does when a write lands and the tree
+ * redraws without it: the row the hold armed is gone before the timer it started has run.
+ */
+function Leaving({ onHold }: { onHold: () => void }) {
+  const [shown, setShown] = useState(true)
+  return (
+    <>
+      <button type="button" onClick={() => setShown(false)}>
+        hide
+      </button>
+      {shown && <ItemRow title="A chat" link={{ to: "/c/1" }} onHold={onHold} />}
+    </>
+  )
+}
+
+test("a hold whose row leaves takes its timer with it", async () => {
+  // The timer is the row's, so a row that unmounts must take it: left armed, it fires into a
+  // selection that no longer has a row to draw, and picks an id nothing answers for.
+  let held = 0
+  await mount(screen(<Leaving onHold={() => (held += 1)} />), async () => {
+    await pressDown(find("a"))
+    await click(findText("button", "hide"))
+    assert.ok(missing("a"), "the row has gone")
+    await new Promise((resolve) => setTimeout(resolve, HOLD_MS + 80))
+    assert.equal(held, 0, "the timer died with the row that armed it")
+  })
+})
 
 test("the click a hold ends in does not toggle the row the hold just picked", async () => {
   // The row is a pick by the time the click arrives, and the pick's press toggles: a hold disarmed by

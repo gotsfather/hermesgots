@@ -42,6 +42,10 @@ export function useHold(
   useEffect(() => {
     onHold.current = fired
   }, [fired])
+  // A timer outlives the render that armed it, so a surface that unmounts mid-hold — a row a write
+  // takes away, a rail that closes — must take it: left armed, it fires into a screen with no row to
+  // draw the pick on.
+  useEffect(() => () => window.clearTimeout(timer.current), [])
 
   const clear = () => window.clearTimeout(timer.current)
   const feed = (event: HoldEvent) => {

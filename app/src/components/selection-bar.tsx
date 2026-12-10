@@ -61,6 +61,9 @@ export function SelectionBar({ ids, onClear }: { ids: readonly string[]; onClear
   const records = useMemo(() => rows ?? [], [rows])
   const picked = useMemo(() => records.map(selectableOf), [records])
   const verbs = useMemo(() => sharedVerbs(picked), [picked])
+  // What the batch would act on, not what was picked: a row that has gone from under the selection is
+  // no longer one of the pick, and a count that said otherwise would disagree with the verbs beside it.
+  const held = rows === undefined ? ids.length : records.length
   // What the question says a Delete does, by the kinds really picked: a chat's sentence is not a
   // session's, and a pick holding both says both.
   const notes = useMemo(
@@ -101,7 +104,7 @@ export function SelectionBar({ ids, onClear }: { ids: readonly string[]; onClear
             data-slot="selection-count"
             className="min-w-0 flex-1 truncate text-sm font-medium tabular-nums"
           >
-            {selectionWords(ids.length)}
+            {selectionWords(held)}
           </span>
           {BULK_VERBS.map((verb) => {
             const Icon = VERB_ICON[verb]

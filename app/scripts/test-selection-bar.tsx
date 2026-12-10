@@ -9,7 +9,7 @@ import test from "node:test"
 
 import { SelectionBar } from "@/components/selection-bar"
 import { botProfile, click, find, findText, json, mount, until } from "./component-kit.tsx"
-import { db, type Conversation } from "@/lib/db"
+import { db, type Conversation, type Profile } from "@/lib/db"
 
 const bot = botProfile("alpha", { id: "bot-1", botId: "crumb" })
 
@@ -25,16 +25,21 @@ const row = (id: string, patch: Partial<Conversation> = {}): Conversation => ({
   ...patch,
 })
 
-async function seed(rows: Conversation[]) {
+async function seed(
+  rows: Conversation[],
+  answer: (url: string) => Response = () => json({}),
+  written: Profile = bot,
+) {
   await db.profiles.clear()
-  await db.profiles.put(bot)
+  await db.profiles.put(written)
   await db.conversations.clear()
   await db.messages.clear()
   await db.settings.clear()
   await db.conversations.bulkPut(rows)
   // A host that answers nothing about its features: an archive and a session's close then write
   // nothing on it, which is the app's own behaviour towards a plugin from before those routes.
-  globalThis.fetch = (async () => json({})) as unknown as typeof fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) =>
+    answer(input instanceof Request ? input.url : String(input))) as unknown as typeof fetch
 }
 
 const slot = (verb: string) => `[data-slot="select-${verb}"]`
@@ -130,5 +135,45 @@ test("Delete asks once for the whole pick, in the kinds it holds, and takes the 
     await click(findText("[role=alertdialog] button", "Delete"))
     await until(async () => (await db.conversations.count()) === 0, "the whole pick taken away")
     left(cleared)
+  })
+})
+
+const count = () => (find('[data-slot="selection-count"]')?.textContent ?? "").trim()
+
+test("the count follows the rows really held, so an id that has gone is not counted", async () => {
+  // A row can leave from under a standing selection — taken on another device, archived where it is
+  // drawn — and the ids are then the intent, not the pick. Counting them would put a number in the
+  // bar that the verbs beside it disagree with.
+  await seed([row("a-chat")])
+  await bar(["a-chat", "a-ghost"], async () => {
+    await until(() => !off("delete"), "the verbs to settle on the one row still here")
+    assert.equal(count(), "1 selected", "the bar counts what it can act on")
+  })
+})
+
+test("Archive closes a code session's work on its host, as its own `…` does", async () => {
+  // A session's own Archive stops its run and closes what it left on the host before the row moves.
+  // A batch that only flipped the flag would put a session away while its work kept running.
+  const asked: string[] = []
+  await seed(
+    [row("a-session", { projectId: "p_1" })],
+    (url) => {
+      asked.push(url)
+      return url.endsWith("/closes")
+        ? json({ session_id: "gots-a-session", state: "done", results: [] })
+        : json({ version: "1.0.0", features: ["closes"] })
+    },
+    botProfile("alpha-closes", { id: "bot-1", botId: "crumb" }),
+  )
+  await bar(["a-session"], async () => {
+    await click(find(slot("archive")))
+    await until(
+      async () => Boolean((await db.conversations.get("a-session"))?.archived),
+      "the row put away",
+    )
+    assert.ok(
+      asked.some((url) => url.endsWith("/closes")),
+      `the host was asked to close the session's work: ${asked.join(", ")}`,
+    )
   })
 })

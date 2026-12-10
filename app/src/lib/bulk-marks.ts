@@ -2,19 +2,20 @@
  * A selection's writes, in one place: Archive, Resolve and Delete over many rows at once.
  *
  * Each row goes through the write its own `…` already makes — a chat's, a code session's and a room's
- * are three different acts, and a batch must not invent a fourth. So an Archive is `setArchived` row
- * by row (Hermes's own flag, asked of every host that can hold it), a Resolve is the row's own
- * `resolvedAt`, and a Delete closes a session's work on its host, disbands a room through the bot
- * that answers for it, and takes the row off this device.
+ * are three different acts, and a batch must not invent a fourth. So an Archive is a chat's flag or a
+ * session's close-then-flag, row by row (ADR 0235), a Resolve is the row's own `resolvedAt`, and a
+ * Delete closes a session's work on its host, disbands a room through the bot that answers for it, and
+ * takes the row off this device.
  *
  * **A batch is best-effort.** One row the host refuses does not stop the rest, and the count that
  * failed is told once at the end rather than one write at a time: a reader who asked for five has
  * asked for each of them, not for all or nothing.
  */
-import { stopMessage } from "./chat"
+import { deleteChat } from "@/components/chat/delete-chat"
+
 import { setArchived } from "./chat-marks"
 import { chatOwner } from "./chat-owner"
-import { db, deleteConversation, updateConversation, type Conversation } from "./db"
+import { db, updateConversation, type Conversation } from "./db"
 import { noteFailure } from "./report"
 import { disbandRoomNow } from "./room-writes"
 import { randomId } from "./utils"
@@ -26,9 +27,20 @@ export interface BatchRefusal {
   error: unknown
 }
 
-/** Archives every row, one write each, as each row's own `…` archives it (ADR 0235). */
+/**
+ * Archives every row, one write each, as each row's own `…` archives it (ADR 0235). A code session's
+ * Archive stops its run and closes what it left on its host before the row moves, so a batch does the
+ * same; a chat or a room only takes the flag, and a pick of those never reads the bots at all.
+ */
 export async function archiveSelection(rows: readonly Conversation[]): Promise<BatchRefusal[]> {
-  return await each(rows, (chat) => setArchived(chat.id, true))
+  const bots = rows.some((chat) => chat.projectId)
+    ? new Map((await db.profiles.toArray()).map((bot) => [bot.id, bot]))
+    : null
+  return await each(rows, async (chat) => {
+    const bot = chat.projectId && bots ? chatOwner(chat, bots).bot : undefined
+    if (bot) await closeSessionWork(chat, bot)
+    await setArchived(chat.id, true)
+  })
 }
 
 /** Resolves every code session: the same flip its own menu makes, on this device alone. */
@@ -52,10 +64,11 @@ export async function deleteSelection(rows: readonly Conversation[]): Promise<Ba
       await disbandRoomNow(bot, chat.id, randomId())
       return
     }
-    stopMessage(chat.id)
     const bot = chatOwner(chat, bots).bot
     if (chat.projectId && bot) await closeSessionWork(chat, bot)
-    await deleteConversation(chat.id)
+    // A chat's own delete, shared with the row's `…` rather than written twice: a step added there is
+    // a step the batch takes too.
+    await deleteChat(chat)
   })
 }
 

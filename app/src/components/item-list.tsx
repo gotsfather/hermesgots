@@ -280,12 +280,6 @@ export function RowMark({ icon, avatar, tone, botId, botName, className }: RowMa
 }
 
 /**
- * A row whose mark is not one glyph — a room, wearing its members' pictures — hands it over as
- * `avatar`, which stands in the icon's place with no disc behind it: a cluster of four faces is wider
- * than the icon's circle, and the cluster is the app's own mark for a room wherever it is drawn
- * (ADR 0126).
- */
-/**
  * A row's selection mark, standing in place of the row's own: the circle a picked row fills with a
  * tick. It keeps the leading column's own measure, so a list does not shift when it enters selection
  * mode — and it takes the row's mark, since what the row *is* gives way to whether it is picked
@@ -306,6 +300,13 @@ function PickMark({ picked }: { picked: boolean }) {
     </span>
   )
 }
+
+/**
+ * A row whose mark is not one glyph — a room, wearing its members' pictures — hands it over as
+ * `avatar`, which stands in the icon's place with no disc behind it: a cluster of four faces is wider
+ * than the icon's circle, and the cluster is the app's own mark for a room wherever it is drawn
+ * (ADR 0126).
+ */
 /**
  * The box a row stands in: the bleed that makes its press reach the list's gutters, the height its
  * mark and two lines make, and its padding. A row that is still being read draws the same box, so
