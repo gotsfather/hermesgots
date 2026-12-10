@@ -368,19 +368,36 @@ def host_base(home: Path, url: str) -> str:
 def adopt(home: Path, state: Dict[str, Any], base: str, *, process_env: bool) -> bool:
     """Links one more profile home to the host's own account. True when it was linked.
 
-    A profile already holding a token is left alone: it is linked to this host, or to another
-    account, and which one is the user's to change. The token is the host's, so the record it seals
-    is a bot of the same account, at the profile's own address.
+    A profile holding a live token is left alone: it is linked to this host, or to another account,
+    and which one is the user's to change. A revoked token is no link — the account removed the host
+    and this profile has to take the new one — so only a live link is skipped. The token is the
+    host's, so the record it seals is a bot of the same account, at the profile's own address.
     """
-    if load_state(home).get("token"):
+    held = load_state(home)
+    if held.get("token") and not held.get("revoked"):
         return False
     fresh = {key: state[key] for key in HOST_KEYS if key in state}
     fresh["url"] = address_for(home, base)
-    save_state(home, fresh)
-    apply_env(home, env_changes(home, fresh["url"], state.get("origins") or []))
-    publish(home, fresh, process_env=process_env, force=True)
+    apply_env(
+        home,
+        env_changes(home, fresh["url"], state.get("origins") or [], process_env=process_env),
+    )
+    # `publish` is what saves the state, so a profile with no key or no address to publish keeps no
+    # token: it is not linked, and the next pass tries it again rather than leaving a bot the app
+    # never saw standing as if it had.
+    if not publish(home, fresh, process_env=process_env, force=True):
+        return False
     enable_platform(home)
     return True
+
+
+def holder(homes: List[Path]) -> Optional[Path]:
+    """The home holding this host's link: a token the account still honours."""
+    for home in homes:
+        held = load_state(home)
+        if held.get("token") and not held.get("revoked"):
+            return home
+    return None
 
 
 def link_host(
@@ -403,8 +420,13 @@ def link_host(
     for other in homes:
         if other.resolve() == home.resolve():
             continue
-        if adopt(other, state, base, process_env=process_env):
-            linked.append(other)
+        try:
+            if adopt(other, state, base, process_env=process_env):
+                linked.append(other)
+        except Exception:
+            # One profile the registry refused leaves the rest of the host linked, and is tried again
+            # by the check-in loop.
+            logger.debug("gots: couldn't link %s", other, exc_info=True)
     return linked
 
 
@@ -418,7 +440,7 @@ async def run(adapter: Any) -> None:
     while True:
         homes = served_homes(adapter)
         first = homes[0] if homes else None
-        linked = next((home for home in homes if load_state(home).get("token")), None)
+        linked = holder(homes)
         linked_state: Dict[str, Any] = load_state(linked) if linked else {}
         base = host_base(linked, linked_state["url"]) if linked_state.get("url") else ""
         for home in homes:
@@ -502,11 +524,19 @@ def set_env(home: Path, key: str, value: str) -> None:
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def env_changes(home: Path, url: str, origins: List[str]) -> Dict[str, str]:
-    """Lines the profile's ``.env`` still needs for Gots to reach it at ``url``."""
+def env_changes(
+    home: Path, url: str, origins: List[str], *, process_env: bool = True
+) -> Dict[str, str]:
+    """Lines the profile's ``.env`` still needs for Gots to reach it at ``url``.
+
+    ``process_env`` is the caller's word that this home is the process's own profile, whose key may
+    stand in the environment rather than in its ``.env``. A profile the host merely serves is never
+    that one: its key is minted here, since the launch profile's key would reach nothing there.
+    """
     env = read_env(home)
     changes: Dict[str, str] = {}
-    if not env.get("API_SERVER_KEY") and not os.environ.get("API_SERVER_KEY"):
+    held = env.get("API_SERVER_KEY") or (os.environ.get("API_SERVER_KEY") if process_env else "")
+    if not held:
         changes["API_SERVER_KEY"] = os.urandom(32).hex()
     # A profile behind the main gateway's /p/<name> rides that gateway's server and CORS.
     if f"/p/{profile_name(home)}" in url:
@@ -738,7 +768,10 @@ def unlink(home: Path, homes: Optional[List[Path]] = None) -> Optional[str]:
     # The next link to another account reuses the site and the address as its defaults.
     for other in homes if homes is not None else profile_homes(home):
         held = load_state(other)
-        if held.get("token") and held.get("hostId") == state.get("hostId"):
+        same = held.get("token") == state.get("token") or (
+            held.get("hostId") and held.get("hostId") == state.get("hostId")
+        )
+        if held.get("token") and same:
             save_state(other, {key: held[key] for key in ("site", "url") if held.get(key)})
     return problem
 

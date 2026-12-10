@@ -6,7 +6,7 @@ bot per profile. A profile added later is adopted on the next check-in, and ``un
 all rather than leaving the others checking in to a host that is gone.
 """
 
-import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -162,6 +162,59 @@ class LinkHostTest(unittest.TestCase):
             held = state_of(home)
             self.assertNotIn("token", held, f"{home.name} keeps no token")
             self.assertEqual(held.get("site"), "https://gots.example", "the site stays as a default")
+
+    def test_a_sibling_gets_its_own_key_even_when_the_process_env_holds_one(self):
+        # The launch profile's key sits in the process environment; a sibling must never inherit it.
+        self.linking()
+        with mock.patch.dict(os.environ, {"API_SERVER_KEY": "the-launch-profiles-key"}):
+            self.assertTrue(
+                link.adopt(self.alpha, self.state, "https://gots.example", process_env=False)
+            )
+        self.assertTrue(link.env_value(self.alpha, "API_SERVER_KEY"), "its own key, in its own .env")
+        self.assertIn(link.bot_id(self.state, "alpha"), self.published())
+
+    def test_a_profile_the_account_removed_is_linked_again(self):
+        self.linking()
+        link.save_state(
+            self.alpha, {**self.state, "url": "https://gots.example/p/alpha", "revoked": True}
+        )
+        self.assertTrue(link.adopt(self.alpha, self.state, "https://gots.example", process_env=False))
+        self.assertFalse(state_of(self.alpha).get("revoked"), "a revoked token is no link")
+        self.assertIn(link.bot_id(self.state, "alpha"), self.published())
+
+    def test_a_revoked_profile_is_not_the_one_the_others_follow(self):
+        self.linking()
+        link.save_state(self.home, {**self.state, "revoked": True})
+        link.save_state(self.alpha, {**self.state, "token": "mh_live"})
+        self.assertEqual(link.holder([self.home, self.alpha]), self.alpha)
+
+    def test_a_profile_that_publishes_nothing_is_not_marked_linked(self):
+        self.linking()
+        with mock.patch.object(link, "record", return_value=None):
+            self.assertFalse(
+                link.adopt(self.alpha, self.state, "https://gots.example", process_env=False)
+            )
+        self.assertNotIn("token", state_of(self.alpha), "so the next pass tries it again")
+
+    def test_one_profile_failing_does_not_stop_the_others(self):
+        self.linking()
+        recorded = link.call
+
+        def call(site, method, route, *, token=None, bot_id=None, body=None):
+            if bot_id == link.bot_id(self.state, "alpha"):
+                raise link.LinkError("registry refused", 500)
+            return recorded(site, method, route, token=token, bot_id=bot_id, body=body)
+
+        with mock.patch.object(link, "call", side_effect=call):
+            linked = link.link_host(
+                self.home,
+                self.state,
+                url="https://gots.example",
+                process_env=False,
+                homes=self.homes(),
+            )
+        self.assertNotIn(self.alpha, linked, "the one that failed is not reported linked")
+        self.assertIn(link.bot_id(self.state, "beta"), self.published(), "the rest still linked")
 
 
 if __name__ == "__main__":
