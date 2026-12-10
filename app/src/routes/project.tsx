@@ -15,7 +15,7 @@ import { useLocation, useParams } from "react-router"
 import { HOST_WORK_MS, PR_MS, SAFETY_MS } from "@/lib/freshness"
 import { quietly } from "@/lib/report"
 import { AfkPopup, AFK_FEATURE } from "@/components/afk"
-import { BarMenu, archiveItem, pinItem } from "@/components/chat/bar-menu"
+import { BarMenu, archiveItem, pinItem, selectItem } from "@/components/chat/bar-menu"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { ChatTitlePress } from "@/components/chat/chat-settings"
 import { PR_GROUPS, OLDER_MERGES_NOTE } from "@/components/chat/pr-look"
@@ -61,8 +61,10 @@ import { deleteProject, retryProject, updateProject, type HermesProject } from "
 import { OPEN_TAB, PROJECT_TABS, openedTab, type ProjectTabId } from "@/lib/project-tab"
 import { readProjects, useProjects, cloneLine, CLONE_FAILED, makingProject } from "@/lib/projects"
 import { tell } from "@/lib/tell"
+import { useSelection } from "@/lib/use-selection"
 import { closedWithLivePrs, projectRepos, refreshHeldPrs } from "@/lib/workspace"
 import { BackButton } from "@/components/back-button"
+import { SelectionBar } from "@/components/selection-bar"
 
 /**
  * How many of a project's closed sessions its panel draws before the reader asks for the next
@@ -80,7 +82,7 @@ export function ProjectPage() {
   const { profileId = "", projectId = "" } = useParams()
   const homePane = useHomePane()
   const beside = Boolean(useProjectsPane() ?? homePane)
-  const { up, back } = useNav()
+  const { up } = useNav()
   const fromHome = Boolean((useLocation().state as { home?: boolean } | null)?.home)
   // Developer's **Hide Chat, Projects and Code**: with Projects' list hidden, a project's way out is
   // the tree, and its control names that (ADR 0240).
@@ -89,9 +91,10 @@ export function ProjectPage() {
     () => up(landingOf(fromHome ? "/" : "/projects", screensHidden)),
     [fromHome, screensHidden, up],
   )
-  // Beside the list a project is the top-level screen, so the press is the app's where nothing
-  // stands behind it. The control above still steps to the list, wherever this screen was opened.
-  useEffect(() => (beside ? undefined : setBackGuard(back())), [back, beside])
+  // Beside the list a project is the top-level screen, so the back press is the app's where nothing
+  // stands behind it. The control above still steps to the list, wherever this screen was opened. The
+  // guard itself is `ProjectView`'s, which is the screen the press belongs to and knows its panel's
+  // selection too.
   const passed = (useLocation().state as { project?: HermesProject } | null)?.project
   const profile = useLiveQuery(() => db.profiles.get(profileId), [profileId])
   const baseUrl = profile?.baseUrl
@@ -147,6 +150,18 @@ function ProjectView({
   const [usageOpen, setUsageOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [busy, setBusy] = useState(false)
+  // The Sessions panel's selection, and the back press both it and the screen answer: a selection
+  // standing takes the press first — it is the reader's own doing and is put away before the screen
+  // steps away — and beside the list a project is the top-level screen, so the press is the app's
+  // where nothing stands behind it. It lives here, keyed by the project, so a project opened after
+  // another never inherits a pick made on the one before.
+  const selection = useSelection()
+  const { picking, clear } = selection
+  const { back } = useNav()
+  useEffect(() => {
+    const guard = picking ? () => (clear(), true) : beside ? undefined : back()
+    return guard ? setBackGuard(guard) : undefined
+  }, [picking, clear, beside, back])
   // Every value the strip can hand back is narrowed by the one rule, so a tab this build no longer
   // draws — `usage` was one — opens on Sessions rather than on a panel nothing names.
   const [tab, setTab] = useState<ProjectTabId>(OPEN_TAB)
@@ -260,9 +275,11 @@ function ProjectView({
 
   const ready = profile && project?.status === "ready"
 
-  // The bar's `…`, in the one order there is: Edit and AFK above, then Pin and Archive, then the
+  // The bar's `…`, in the one order there is: Edit and AFK above, then Select and the marks, then the
   // ending under its own rule (G7). AFK is offered only where the plugin can read a project's tasks.
-  const menu = ready && (
+  // The menu is put away while a selection stands: its one job there is done, and the bar's own
+  // controls are the actions of the moment.
+  const menu = ready && !selection.picking && (
     <BarMenu
       label="Project options"
       above={[
@@ -273,6 +290,7 @@ function ProjectView({
           : []),
       ]}
       marks={[
+        selectItem(() => selection.start()),
         pinItem(
           Boolean(project.pinnedAt),
           () =>
@@ -319,11 +337,7 @@ function ProjectView({
             </HeadMark>
           )
         }
-        leading={
-          beside ? null : (
-            <BackButton label={backLabel} onClick={onLeave} />
-          )
-        }
+        leading={beside ? null : <BackButton label={backLabel} onClick={onLeave} />}
         actions={menu}
       />
       {project && (project.description || project.archived) && (
@@ -400,6 +414,10 @@ function ProjectView({
                                 now={sessionRows.now}
                                 waiting={row.waiting}
                                 readPoint={sessionRows.readPoint(row.c.id)}
+                                selecting={selection.picking}
+                                picked={selection.has(row.c.id)}
+                                onPick={() => selection.toggle(row.c.id)}
+                                onHold={() => selection.start(row.c.id)}
                               />
                             </li>
                           ))}
@@ -476,6 +494,8 @@ function ProjectView({
           project={project}
         />
       )}
+
+      {selection.picking && <SelectionBar ids={selection.ids} onClear={selection.clear} />}
 
       <ConfirmDestructive
         open={deleting}

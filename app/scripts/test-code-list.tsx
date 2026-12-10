@@ -17,8 +17,10 @@ import {
   findAll,
   find,
   json,
+  missing,
   mount,
   path,
+  pressDown,
   projectHost,
   seedSettings,
   type,
@@ -367,6 +369,50 @@ test("the list asks the host how many files each session filed, and the line cou
       await until(async () => lines().includes("PR #7 · 3 outputs"), "the line counting what it left")
       assert.ok(asked.includes("bare-hermes"), "a session that filed nothing is asked too")
       assert.ok(lines().includes("hermes/bare"), "and its row still names its branch")
+    },
+  )
+})
+
+test("a held finger starts a selection over Code's sessions, and Resolve is the pick's own", async () => {
+  await seedSettings({ developer: true, activeProfileId: bot.id })
+  await db.profiles.clear()
+  await db.profiles.put(bot)
+  await db.messages.clear()
+  await db.conversations.clear()
+  await db.conversations.bulkPut([
+    session("newer", { createdAt: 30, updatedAt: 40 }),
+    session("older", { createdAt: 5, updatedAt: 40 }),
+  ])
+  globalThis.fetch = async () => json({})
+  const rows = () => findAll("[data-slot=session-rows] li")
+  const count = () => (find('[data-slot="selection-count"]')?.textContent ?? "").trim()
+  const off = (verb: string) =>
+    find(`[data-slot="select-${verb}"]`)?.hasAttribute("disabled") ?? true
+  await mount(
+    <MemoryRouter>
+      <CodePage />
+    </MemoryRouter>,
+    async () => {
+      await until(async () => rows().length === 2, "the open rows")
+      const newer = rows().find((li) => li.textContent?.includes("Session newer"))
+      await pressDown(newer?.querySelector("a"))
+      await until(async () => Boolean(find('[data-slot="selection-bar"]')), "the selection bar")
+      assert.equal(count(), "1 selected", "the held row is picked")
+      assert.ok(missing('[data-slot="list-foot"]'), "and the foot gave way to the bar")
+      // Every row here is a code session, so the whole pick takes Resolve.
+      await until(async () => !off("resolve"), "the bar's verbs")
+      await click(find('[data-slot="select-resolve"]'))
+      await until(
+        async () => Boolean((await db.conversations.get("newer"))?.resolvedAt),
+        "the session resolved",
+      )
+      assert.equal(
+        (await db.conversations.get("older"))?.resolvedAt,
+        undefined,
+        "the rest untouched",
+      )
+      await until(async () => rows().length === 1, "the resolved session out of the open list")
+      assert.ok(find('[data-slot="list-foot"]'), "and the foot back, the mode put away")
     },
   )
 })

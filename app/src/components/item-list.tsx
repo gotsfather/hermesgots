@@ -1,5 +1,5 @@
 import type { MouseEventHandler, ReactNode } from "react"
-import { BellOffIcon, ChevronUpIcon, PinIcon } from "lucide-react"
+import { BellOffIcon, CheckIcon, ChevronUpIcon, PinIcon } from "lucide-react"
 import { Link } from "react-router"
 
 import { Bot } from "@/components/bot"
@@ -7,6 +7,7 @@ import { UnreadNews, type MarkerTone } from "@/components/unread-dot"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import type { ListGroup } from "@/lib/item-groups"
 import type { RowTone } from "@/lib/session-work"
+import { HOLD_CALLOUT, useHold } from "@/lib/use-hold"
 import { cn } from "@/lib/utils"
 
 /**
@@ -285,6 +286,27 @@ export function RowMark({ icon, avatar, tone, botId, botName, className }: RowMa
  * (ADR 0126).
  */
 /**
+ * A row's selection mark, standing in place of the row's own: the circle a picked row fills with a
+ * tick. It keeps the leading column's own measure, so a list does not shift when it enters selection
+ * mode — and it takes the row's mark, since what the row *is* gives way to whether it is picked
+ * while a selection is on.
+ */
+function PickMark({ picked }: { picked: boolean }) {
+  return (
+    <span
+      data-slot="pick-mark"
+      data-picked={picked ? "" : undefined}
+      aria-hidden
+      className={cn(
+        "flex size-5 items-center justify-center rounded-full border-2",
+        picked ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/60",
+      )}
+    >
+      {picked && <CheckIcon className="size-3.5" strokeWidth={3} />}
+    </span>
+  )
+}
+/**
  * The box a row stands in: the bleed that makes its press reach the list's gutters, the height its
  * mark and two lines make, and its padding. A row that is still being read draws the same box, so
  * nothing shifts when the rows land.
@@ -317,6 +339,10 @@ export function ItemRow({
   disabled,
   onOpen,
   link,
+  selecting,
+  picked,
+  onPick,
+  onHold,
 }: Omit<RowMarkProps, "className"> & {
   /** New activity since this device last rendered the item: the app's dot at the row's end. */
   unread?: boolean
@@ -377,6 +403,20 @@ export function ItemRow({
     /** What the press does besides navigate: a flow's own open, noted by the screen that owns it. */
     onClick?: MouseEventHandler<HTMLAnchorElement>
   }
+  /**
+   * The list is in selection mode: the row draws the selection mark in place of its own and its press
+   * toggles the pick rather than opening it — a row that is selecting never navigates.
+   */
+  selecting?: boolean
+  /** Whether the row is one of the picks, while the list is selecting. */
+  picked?: boolean
+  /** What the press does while selecting: the list toggles this row. */
+  onPick?: () => void
+  /**
+   * A finger held on the row starts a selection with this row picked. A hold never navigates: the
+   * press it ends in is swallowed, so a held row is opened by the tap that follows it.
+   */
+  onHold?: () => void
 }) {
   const className = cn(
     ROW_BOX,
@@ -386,18 +426,31 @@ export function ItemRow({
     short && "min-h-15.5 py-2.75",
     selected && "bg-muted hover:bg-muted",
     disabled && "opacity-60 disabled:hover:bg-transparent",
+    selecting && "cursor-default",
+    onHold && !selecting && HOLD_CALLOUT,
   )
+  // A held finger starts a selection with this row picked. The rule stays armed while the list is
+  // selecting too: the click a hold ends in arrives *after* the row has become a pick, and it is the
+  // hold that has to swallow it — a press disarmed by the very selection it started would hand that
+  // click to the pick and toggle the row straight back off.
+  const hold = useHold(() => onHold?.(), { enabled: Boolean(onHold) })
   const body = (
     <>
-      {lead ?? (
-        <RowMark
-          className="mt-0.5"
-          icon={icon}
-          avatar={avatar}
-          tone={tone}
-          botId={botId}
-          botName={botName}
-        />
+      {selecting ? (
+        <span className={cn("flex h-10 shrink-0 items-center justify-center", !center && "mt-0.5")}>
+          <PickMark picked={Boolean(picked)} />
+        </span>
+      ) : (
+        (lead ?? (
+          <RowMark
+            className="mt-0.5"
+            icon={icon}
+            avatar={avatar}
+            tone={tone}
+            botId={botId}
+            botName={botName}
+          />
+        ))
       )}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex items-baseline gap-2">
@@ -466,6 +519,22 @@ export function ItemRow({
       )}
     </>
   )
+  // A row that is selecting is a pick and nothing else: it never walks the link it was handed, so
+  // the list's press cannot open a row out from under the selection being assembled.
+  if (selecting)
+    return (
+      <button
+        type="button"
+        data-slot="row-pick"
+        onClick={onPick}
+        aria-pressed={Boolean(picked)}
+        aria-label={label}
+        className={className}
+        {...hold}
+      >
+        {body}
+      </button>
+    )
   if (link)
     return (
       <Link
@@ -475,6 +544,7 @@ export function ItemRow({
         onClick={link.onClick}
         aria-current={selected ? "page" : undefined}
         className={className}
+        {...hold}
       >
         {body}
       </Link>
@@ -487,6 +557,7 @@ export function ItemRow({
       aria-label={label}
       aria-current={selected || undefined}
       className={className}
+      {...hold}
     >
       {body}
     </button>

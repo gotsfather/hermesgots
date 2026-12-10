@@ -1,0 +1,134 @@
+/**
+ * The selection bar (`components/selection-bar.tsx`): the verbs a pick offers follow the rows it
+ * really holds — a mix of a chat and a code session greys Resolve out and keeps Archive and Delete —
+ * and each verb writes the mark its own row's `…` already makes, the whole pick at once. Delete asks
+ * once, for the lot, in the words the kinds it holds earn.
+ */
+import assert from "node:assert/strict"
+import test from "node:test"
+
+import { SelectionBar } from "@/components/selection-bar"
+import { botProfile, click, find, findText, json, mount, until } from "./component-kit.tsx"
+import { db, type Conversation } from "@/lib/db"
+
+const bot = botProfile("alpha", { id: "bot-1", botId: "crumb" })
+
+const row = (id: string, patch: Partial<Conversation> = {}): Conversation => ({
+  id,
+  profileId: bot.id,
+  title: id,
+  titleEdited: true,
+  hermesSessionId: `gots-${id}`,
+  createdAt: 1,
+  updatedAt: 2,
+  changedAt: 1,
+  ...patch,
+})
+
+async function seed(rows: Conversation[]) {
+  await db.profiles.clear()
+  await db.profiles.put(bot)
+  await db.conversations.clear()
+  await db.messages.clear()
+  await db.settings.clear()
+  await db.conversations.bulkPut(rows)
+  // A host that answers nothing about its features: an archive and a session's close then write
+  // nothing on it, which is the app's own behaviour towards a plugin from before those routes.
+  globalThis.fetch = (async () => json({})) as unknown as typeof fetch
+}
+
+const slot = (verb: string) => `[data-slot="select-${verb}"]`
+
+const off = (verb: string) => {
+  const button = find(slot(verb))
+  assert.ok(button, `the bar draws ${verb}`)
+  return button.hasAttribute("disabled") || button.getAttribute("aria-disabled") === "true"
+}
+
+/** One bar over the ids a case picked, with the way out counted. */
+async function bar(ids: string[], body: (cleared: number[]) => Promise<void>) {
+  const cleared: number[] = []
+  await mount(
+    <SelectionBar ids={ids} onClear={() => cleared.push(cleared.length + 1)} />,
+    async () => {
+      await until(async () => (await db.conversations.count()) > 0, "the device")
+      await body(cleared)
+    },
+  )
+}
+
+const left = (cleared: number[]) =>
+  assert.deepEqual(cleared, [1], "the way out was taken once, when the write landed")
+
+test("a pick mixing a chat with a code session greys Resolve out and keeps the rest", async () => {
+  await seed([row("a-chat"), row("a-session", { projectId: "p_1" })])
+  await bar(["a-chat", "a-session"], async () => {
+    assert.equal(
+      (find('[data-slot="selection-count"]')?.textContent ?? "").trim(),
+      "2 selected",
+      "the bar counts the pick",
+    )
+    assert.equal(off("resolve"), true, "Resolve is greyed: a chat is never resolved")
+    assert.equal(off("archive"), false, "Archive stands for both")
+    assert.equal(off("delete"), false, "and so does Delete")
+  })
+})
+
+test("a code session alone offers Resolve, and a put-away row leaves Delete alone", async () => {
+  await seed([row("a-session", { projectId: "p_1" })])
+  await bar(["a-session"], async () => {
+    assert.equal(off("resolve"), false, "a code session is resolved")
+    assert.equal(off("archive"), false)
+  })
+  await seed([row("a-chat", { archived: true })])
+  await bar(["a-chat"], async () => {
+    assert.equal(off("archive"), true, "an archived row has no archive left to make")
+    assert.equal(off("resolve"), true)
+    assert.equal(off("delete"), false, "and is still taken away")
+  })
+})
+
+test("Archive writes the mark on every picked row", async () => {
+  await seed([row("a-chat"), row("a-session", { projectId: "p_1" })])
+  await bar(["a-chat", "a-session"], async (cleared) => {
+    await click(find(slot("archive")))
+    await until(
+      async () =>
+        Boolean((await db.conversations.get("a-chat"))?.archived) &&
+        Boolean((await db.conversations.get("a-session"))?.archived),
+      "both rows put away",
+    )
+    left(cleared)
+  })
+})
+
+test("Resolve flips the mark on the picked session alone", async () => {
+  await seed([row("a-session", { projectId: "p_1" }), row("b-session", { projectId: "p_1" })])
+  await bar(["a-session"], async (cleared) => {
+    await click(find(slot("resolve")))
+    await until(
+      async () => Boolean((await db.conversations.get("a-session"))?.resolvedAt),
+      "the session resolved",
+    )
+    assert.equal(
+      (await db.conversations.get("b-session"))?.resolvedAt,
+      undefined,
+      "and the one not picked untouched",
+    )
+    left(cleared)
+  })
+})
+
+test("Delete asks once for the whole pick, in the kinds it holds, and takes the rows away", async () => {
+  await seed([row("a-chat"), row("a-session", { projectId: "p_1" })])
+  await bar(["a-chat", "a-session"], async (cleared) => {
+    await click(find(slot("delete")))
+    await until(
+      async () => Boolean(findText("[role=alertdialog]", "Delete 1 chat and 1 session?")),
+      "the ask",
+    )
+    await click(findText("[role=alertdialog] button", "Delete"))
+    await until(async () => (await db.conversations.count()) === 0, "the whole pick taken away")
+    left(cleared)
+  })
+})
