@@ -1,11 +1,12 @@
 /**
- * A bot's External peers page: one unified flow per external peer (Claude, ChatGPT, Antigravity,
- * MCP, A2A) guiding both Outbound (how this bot calls `@peer`) and Inbound MCP (how the external
- * peer calls this bot at `/api/plugins/gots/peers/mcp`), plus cross-host Hermes peers & A2A.
+ * A bot's External agents page: one unified flow per external agent (Claude, ChatGPT, Antigravity,
+ * MCP, A2A) guiding both Outbound (how this bot calls `@agent`) and Inbound MCP (how the external
+ * agent calls this bot at `/api/plugins/gots/peers/mcp`), plus cross-host Hermes peers & A2A.
  *
  * Follows Settings UX (ADR 0055): cards hold value, action and link rows — never inputs or selects.
- * Linking or managing an external peer opens a `Popup` (bottom sheet below 1024px, side drawer
- * from 1024px); revoking inbound access or removing a peer uses `ConfirmDestructive`.
+ * Linking or managing an external agent opens a `Popup` (bottom sheet below 1024px, side drawer
+ * from 1024px) using platform `Tabs` (Outbound / Inbound MCP) and `Select` (Kind); revoking
+ * inbound access or removing an agent uses `ConfirmDestructive`.
  */
 import { useCallback, useEffect, useMemo, useState } from "react"
 import {
@@ -20,7 +21,6 @@ import {
 } from "lucide-react"
 
 import { Banner, Retry } from "@/components/banner"
-import { Chip, ChipRow } from "@/components/chip"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import {
@@ -36,7 +36,15 @@ import {
 } from "@/components/settings-chrome"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type { Profile } from "@/lib/db"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import {
@@ -59,10 +67,10 @@ import { tell } from "@/lib/tell"
 
 export const AGENTS_FEATURE = "agent_roster"
 
-type PeerPresetId = "claude" | "chatgpt" | "antigravity" | "mcp" | "a2a"
+type AgentPresetId = "claude" | "chatgpt" | "antigravity" | "mcp" | "a2a"
 
-interface PeerPreset {
-  id: PeerPresetId
+interface AgentPreset {
+  id: AgentPresetId
   label: string
   kind: ExternalAgentKind
   defaultName: string
@@ -72,7 +80,7 @@ interface PeerPreset {
   inboundGuide: string
 }
 
-const PRESETS: PeerPreset[] = [
+const PRESETS: AgentPreset[] = [
   {
     id: "claude",
     label: "Claude",
@@ -130,7 +138,7 @@ const PRESETS: PeerPreset[] = [
   },
 ]
 
-interface LinkedExternalPeer {
+interface LinkedExternalAgent {
   id: string
   name: string
   outbound?: ExternalAgentRecord
@@ -145,26 +153,26 @@ function slugify(text: string): string {
     .slice(0, 64)
 }
 
-function presetForPeer(peer: LinkedExternalPeer | null): PeerPresetId {
-  if (!peer) return "claude"
-  if (peer.outbound?.kind === "anthropic") return "claude"
-  if (peer.outbound?.kind === "openai") return "chatgpt"
-  if (peer.id.includes("antigravity") || peer.name.toLowerCase().includes("antigravity")) {
+function presetForAgent(agent: LinkedExternalAgent | null): AgentPresetId {
+  if (!agent) return "claude"
+  if (agent.outbound?.kind === "anthropic") return "claude"
+  if (agent.outbound?.kind === "openai") return "chatgpt"
+  if (agent.id.includes("antigravity") || agent.name.toLowerCase().includes("antigravity")) {
     return "antigravity"
   }
-  if (peer.outbound?.kind === "mcp") return "mcp"
-  if (peer.outbound?.kind === "a2a") return "a2a"
-  if (peer.id.includes("claude") || peer.name.toLowerCase().includes("claude")) return "claude"
-  if (peer.id.includes("chatgpt") || peer.name.toLowerCase().includes("chatgpt")) return "chatgpt"
+  if (agent.outbound?.kind === "mcp") return "mcp"
+  if (agent.outbound?.kind === "a2a") return "a2a"
+  if (agent.id.includes("claude") || agent.name.toLowerCase().includes("claude")) return "claude"
+  if (agent.id.includes("chatgpt") || agent.name.toLowerCase().includes("chatgpt")) return "chatgpt"
   return "mcp"
 }
 
-function peerSummary(peer: LinkedExternalPeer): string {
-  const hasOut = Boolean(peer.outbound?.enabled)
-  const hasIn = Boolean(peer.inbound)
+function agentSummary(agent: LinkedExternalAgent): string {
+  const hasOut = Boolean(agent.outbound?.enabled)
+  const hasIn = Boolean(agent.inbound)
   if (hasOut && hasIn) return "Outbound · Inbound MCP"
-  if (hasOut && peer.outbound) {
-    const out = peer.outbound
+  if (hasOut && agent.outbound) {
+    const out = agent.outbound
     if (out.kind === "anthropic" || out.kind === "openai") {
       return out.model ? `Outbound · ${out.model}` : "Outbound"
     }
@@ -175,7 +183,7 @@ function peerSummary(peer: LinkedExternalPeer): string {
       return "Outbound"
     }
   }
-  if (hasIn) return peer.outbound ? "Inbound MCP · Outbound off" : "Inbound MCP"
+  if (hasIn) return agent.outbound ? "Inbound MCP · Outbound off" : "Inbound MCP"
   return "Disabled"
 }
 
@@ -198,8 +206,8 @@ export function BotAgentsTab({ profile }: { profile: Profile }) {
   const [inboundPeers, setInboundPeers] = useState<McpBridgePeer[]>([])
   const [roster, setRoster] = useState<AgentRosterItem[]>([])
 
-  const [activePeer, setActivePeer] = useState<LinkedExternalPeer | "new" | null>(null)
-  const [removingPeer, setRemovingPeer] = useState<LinkedExternalPeer | null>(null)
+  const [activeAgent, setActiveAgent] = useState<LinkedExternalAgent | "new" | null>(null)
+  const [removingAgent, setRemovingAgent] = useState<LinkedExternalAgent | null>(null)
   const [revokingInbound, setRevokingInbound] = useState<McpBridgePeer | null>(null)
 
   const reload = useCallback(async () => {
@@ -217,7 +225,7 @@ export function BotAgentsTab({ profile }: { profile: Profile }) {
       setInboundPeers(mcpPeers)
       setRoster(allAgents.filter((a) => a.kind === "peer" || a.kind === "a2a"))
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't read peers from this bot's host.")
+      setError(err instanceof Error ? err.message : "Couldn't read agents from this bot's host.")
     } finally {
       setLoading(false)
     }
@@ -227,8 +235,8 @@ export function BotAgentsTab({ profile }: { profile: Profile }) {
     void reload()
   }, [reload])
 
-  const linkedPeers = useMemo<LinkedExternalPeer[]>(() => {
-    const byId = new Map<string, LinkedExternalPeer>()
+  const linkedAgents = useMemo<LinkedExternalAgent[]>(() => {
+    const byId = new Map<string, LinkedExternalAgent>()
     for (const out of externalAgents) {
       byId.set(out.id, { id: out.id, name: out.name, outbound: out })
     }
@@ -243,10 +251,10 @@ export function BotAgentsTab({ profile }: { profile: Profile }) {
     return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name))
   }, [externalAgents, inboundPeers])
 
-  const currentPeer = useMemo(() => {
-    if (!activePeer || activePeer === "new") return activePeer
-    return linkedPeers.find((p) => p.id === activePeer.id) ?? activePeer
-  }, [activePeer, linkedPeers])
+  const currentAgent = useMemo(() => {
+    if (!activeAgent || activeAgent === "new") return activeAgent
+    return linkedAgents.find((a) => a.id === activeAgent.id) ?? activeAgent
+  }, [activeAgent, linkedAgents])
 
   const endpoint = mcpBridgeUrl(baseUrl)
 
@@ -258,30 +266,30 @@ export function BotAgentsTab({ profile }: { profile: Profile }) {
         </Banner>
       )}
 
-      <Caption>External peers</Caption>
+      <Caption>External agents</Caption>
       <Group>
-        {loading && linkedPeers.length === 0 ? (
+        {loading && linkedAgents.length === 0 ? (
           <div className="space-y-3 px-4 py-4">
             <Skeleton className="h-5 w-32" />
             <Skeleton className="h-4 w-48" />
           </div>
         ) : (
           <>
-            {linkedPeers.map((peer) => (
+            {linkedAgents.map((agent) => (
               <ValueRow
-                key={peer.id}
-                title={peer.name}
-                value={peerSummary(peer)}
-                muted={!peer.outbound?.enabled && !peer.inbound}
-                onClick={() => setActivePeer(peer)}
-                data-external-peer={peer.id}
+                key={agent.id}
+                title={agent.name}
+                value={agentSummary(agent)}
+                muted={!agent.outbound?.enabled && !agent.inbound}
+                onClick={() => setActiveAgent(agent)}
+                data-external-agent={agent.id}
               />
             ))}
             <ActionRow
               icon={PlusIcon}
-              title="Link external peer"
+              title="Link external agent"
               subtitle="Claude, ChatGPT, Antigravity, MCP or A2A"
-              onClick={() => setActivePeer("new")}
+              onClick={() => setActiveAgent("new")}
             />
           </>
         )}
@@ -324,20 +332,20 @@ export function BotAgentsTab({ profile }: { profile: Profile }) {
         />
       </Group>
 
-      <ExternalPeerFlowSheet
-        open={currentPeer !== null}
-        peer={currentPeer === "new" ? null : currentPeer}
+      <ExternalAgentFlowSheet
+        open={currentAgent !== null}
+        agent={currentAgent === "new" ? null : currentAgent}
         endpoint={endpoint}
         config={{ baseUrl, apiKey }}
         onOpenChange={(open) => {
-          if (!open) setActivePeer(null)
+          if (!open) setActiveAgent(null)
         }}
         onOutboundSaved={(saved) => {
           setExternalAgents((prev) => {
             const rest = prev.filter((a) => a.id !== saved.id)
             return [...rest, saved].sort((a, b) => a.name.localeCompare(b.name))
           })
-          setActivePeer({
+          setActiveAgent({
             id: saved.id,
             name: saved.name,
             outbound: saved,
@@ -359,23 +367,23 @@ export function BotAgentsTab({ profile }: { profile: Profile }) {
         onRequestRevokeInbound={(target) => {
           setRevokingInbound(target)
         }}
-        onRequestRemovePeer={(target) => {
-          setActivePeer(null)
-          setRemovingPeer(target)
+        onRequestRemoveAgent={(target) => {
+          setActiveAgent(null)
+          setRemovingAgent(target)
         }}
       />
 
       <ConfirmDestructive
-        open={removingPeer !== null}
+        open={removingAgent !== null}
         onOpenChange={(open) => {
-          if (!open) setRemovingPeer(null)
+          if (!open) setRemovingAgent(null)
         }}
-        title={removingPeer ? `Remove ${removingPeer.name}?` : "Remove peer?"}
-        description="Removes outbound access and revokes any inbound MCP token for this peer on this bot."
+        title={removingAgent ? `Remove ${removingAgent.name}?` : "Remove agent?"}
+        description="Removes outbound access and revokes any inbound MCP token for this agent on this bot."
         confirmLabel="Remove"
         onConfirm={async () => {
-          if (!removingPeer) return
-          const target = removingPeer
+          if (!removingAgent) return
+          const target = removingAgent
           const cfg = { baseUrl, apiKey }
           if (target.outbound) {
             await deleteExternalAgent(cfg, target.id)
@@ -385,7 +393,7 @@ export function BotAgentsTab({ profile }: { profile: Profile }) {
             await revokeMcpBridgePeer(cfg, target.id)
             setInboundPeers((prev) => prev.filter((p) => p.id !== target.id))
           }
-          setRemovingPeer(null)
+          setRemovingAgent(null)
           tell.success(`Removed ${target.name}`)
         }}
       />
@@ -413,30 +421,30 @@ export function BotAgentsTab({ profile }: { profile: Profile }) {
   )
 }
 
-function ExternalPeerFlowSheet({
+function ExternalAgentFlowSheet({
   open,
-  peer,
+  agent,
   endpoint,
   config,
   onOpenChange,
   onOutboundSaved,
   onInboundMinted,
   onRequestRevokeInbound,
-  onRequestRemovePeer,
+  onRequestRemoveAgent,
 }: {
   open: boolean
-  peer: LinkedExternalPeer | null
+  agent: LinkedExternalAgent | null
   endpoint: string
   config: { baseUrl: string; apiKey: string }
   onOpenChange: (open: boolean) => void
   onOutboundSaved: (saved: ExternalAgentRecord) => void
   onInboundMinted: (minted: MintedMcpPeer) => void
   onRequestRevokeInbound: (target: McpBridgePeer) => void
-  onRequestRemovePeer: (target: LinkedExternalPeer) => void
+  onRequestRemoveAgent: (target: LinkedExternalAgent) => void
 }) {
-  const isEditing = peer !== null
+  const isEditing = agent !== null
   const [step, setStep] = useState<"outbound" | "inbound">("outbound")
-  const [presetId, setPresetId] = useState<PeerPresetId>("claude")
+  const [presetId, setPresetId] = useState<AgentPresetId>("claude")
   const [name, setName] = useState("Claude")
   const [id, setId] = useState("claude")
   const [idTouched, setIdTouched] = useState(false)
@@ -458,19 +466,19 @@ function ExternalPeerFlowSheet({
     if (!open) return
     setFormError(null)
     setMintedToken(null)
-    if (peer) {
-      const pId = presetForPeer(peer)
+    if (agent) {
+      const pId = presetForAgent(agent)
       const p = PRESETS.find((x) => x.id === pId) ?? PRESETS[0]
       setPresetId(pId)
-      setName(peer.name)
-      setId(peer.id)
+      setName(agent.name)
+      setId(agent.id)
       setIdTouched(true)
-      setOutboundEnabled(Boolean(peer.outbound?.enabled))
-      setUrl(peer.outbound?.url ?? "")
-      setModel(peer.outbound?.model ?? p.defaultModel)
-      setApiKeyEnv(peer.outbound?.api_key_env ?? p.defaultEnv)
-      setMcpTool(peer.outbound?.mcp_tool ?? "")
-      setStep(peer.outbound ? "outbound" : "inbound")
+      setOutboundEnabled(Boolean(agent.outbound?.enabled))
+      setUrl(agent.outbound?.url ?? "")
+      setModel(agent.outbound?.model ?? p.defaultModel)
+      setApiKeyEnv(agent.outbound?.api_key_env ?? p.defaultEnv)
+      setMcpTool(agent.outbound?.mcp_tool ?? "")
+      setStep(agent.outbound ? "outbound" : "inbound")
     } else {
       const p = PRESETS[0]
       setPresetId(p.id)
@@ -486,7 +494,7 @@ function ExternalPeerFlowSheet({
     }
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const handlePresetChange = (nextId: PeerPresetId) => {
+  const handlePresetChange = (nextId: AgentPresetId) => {
     setPresetId(nextId)
     const p = PRESETS.find((x) => x.id === nextId) ?? PRESETS[0]
     if (!isEditing) {
@@ -514,11 +522,11 @@ function ExternalPeerFlowSheet({
   const saveOutbound = async (advanceToInbound: boolean) => {
     setFormError(null)
     if (!resolvedId) {
-      setFormError("Enter a name or handle for this peer.")
+      setFormError("Enter a name or handle for this agent.")
       return
     }
     if (!outboundEnabled) {
-      if (peer?.outbound) {
+      if (agent?.outbound) {
         setSaving(true)
         try {
           const saved = await upsertExternalAgent(config, {
@@ -547,7 +555,7 @@ function ExternalPeerFlowSheet({
       setFormError(
         kind === "mcp"
           ? "Enter an MCP endpoint URL or an MCP tool name."
-          : "Enter the peer's https:// endpoint URL.",
+          : "Enter the agent's https:// endpoint URL.",
       )
       return
     }
@@ -569,7 +577,7 @@ function ExternalPeerFlowSheet({
       onOutboundSaved(saved)
       if (advanceToInbound) setStep("inbound")
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : "Couldn't save external peer.")
+      setFormError(err instanceof Error ? err.message : "Couldn't save external agent.")
     } finally {
       setSaving(false)
     }
@@ -578,7 +586,7 @@ function ExternalPeerFlowSheet({
   const handleMintToken = async () => {
     setFormError(null)
     if (!resolvedId) {
-      setFormError("Enter a peer name on the Outbound step first.")
+      setFormError("Enter an agent name on the Outbound tab first.")
       setStep("outbound")
       return
     }
@@ -599,32 +607,32 @@ function ExternalPeerFlowSheet({
     <Popup open={open} onOpenChange={onOpenChange}>
       <PopupContent size="lg">
         <PopupHeader>
-          <PopupTitle>{isEditing ? peer.name : "Link external peer"}</PopupTitle>
+          <PopupTitle>{isEditing ? agent.name : "Link external agent"}</PopupTitle>
         </PopupHeader>
 
-        <div className="flex flex-col gap-4 px-5 pb-6">
-          <ChipRow label="Setup step">
-            <Chip active={step === "outbound"} onClick={() => setStep("outbound")}>
-              1. Outbound
-            </Chip>
-            <Chip
-              active={step === "inbound"}
-              onClick={() => {
-                if (!resolvedId) {
-                  setFormError("Enter a name for this peer first.")
-                  return
-                }
-                setFormError(null)
-                setStep("inbound")
-              }}
-            >
-              2. Inbound MCP
-            </Chip>
-          </ChipRow>
+        <Tabs
+          value={step}
+          onValueChange={(next) => {
+            if (next === "inbound" && !resolvedId) {
+              setFormError("Enter a name for this agent first.")
+              return
+            }
+            setFormError(null)
+            setStep(next as "outbound" | "inbound")
+          }}
+        >
+          <TabsList className="px-5">
+            <TabsTrigger value="outbound">Outbound</TabsTrigger>
+            <TabsTrigger value="inbound">Inbound MCP</TabsTrigger>
+          </TabsList>
 
-          {formError && <Banner tone="error">{formError}</Banner>}
+          {formError && (
+            <div className="px-5 pt-4">
+              <Banner tone="error">{formError}</Banner>
+            </div>
+          )}
 
-          {step === "outbound" ? (
+          <TabsContent value="outbound" className="px-5 pt-4 pb-6">
             <form
               onSubmit={(e) => {
                 e.preventDefault()
@@ -632,19 +640,28 @@ function ExternalPeerFlowSheet({
               }}
               className="flex flex-col gap-4"
             >
-              <div className="space-y-1.5">
-                <span className={fieldLabelClass}>Peer</span>
-                <ChipRow label="Peer">
-                  {PRESETS.map((p) => (
-                    <Chip
-                      key={p.id}
-                      active={presetId === p.id}
-                      onClick={() => handlePresetChange(p.id)}
-                    >
-                      {p.label}
-                    </Chip>
-                  ))}
-                </ChipRow>
+              <div className="flex flex-col gap-1.5">
+                <span className={fieldLabelClass}>Kind</span>
+                <Select
+                  value={presetId}
+                  onValueChange={(val) => {
+                    if (val) handlePresetChange(val as AgentPresetId)
+                  }}
+                >
+                  <SelectTrigger
+                    aria-label="Kind"
+                    className="h-11 w-full rounded-4xl border-0 bg-muted px-4 text-base shadow-none"
+                  >
+                    <SelectValue>{preset.label}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent alignItemWithTrigger={false}>
+                    {PRESETS.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
               <label className="flex flex-col gap-1.5">
@@ -675,9 +692,9 @@ function ExternalPeerFlowSheet({
 
               <Group>
                 <SwitchRow
-                  id="external-peer-outbound"
+                  id="external-agent-outbound"
                   title="Outbound handoffs"
-                  subtitle={`Let this bot call ${resolvedName} when you mention @${resolvedId || "peer"}`}
+                  subtitle={`Let this bot call ${resolvedName} when you mention @${resolvedId || "agent"}`}
                   checked={outboundEnabled}
                   onCheckedChange={setOutboundEnabled}
                 />
@@ -706,8 +723,8 @@ function ExternalPeerFlowSheet({
                         onChange={(e) => setUrl(e.target.value)}
                         placeholder={
                           kind === "mcp"
-                            ? "https://peer.example.com/mcp"
-                            : "https://peer.example.com/a2a"
+                            ? "https://agent.example.com/mcp"
+                            : "https://agent.example.com/a2a"
                         }
                       />
                     </label>
@@ -733,7 +750,7 @@ function ExternalPeerFlowSheet({
                       className={fieldInputClass}
                       value={apiKeyEnv}
                       onChange={(e) => setApiKeyEnv(e.target.value)}
-                      placeholder={preset.defaultEnv || "PEER_API_KEY"}
+                      placeholder={preset.defaultEnv || "AGENT_API_KEY"}
                     />
                   </label>
                 </>
@@ -741,7 +758,7 @@ function ExternalPeerFlowSheet({
 
               <div className="flex items-center justify-between gap-2 pt-2">
                 {isEditing ? (
-                  <DestructiveButton onClick={() => onRequestRemovePeer(peer)} disabled={saving}>
+                  <DestructiveButton onClick={() => onRequestRemoveAgent(agent)} disabled={saving}>
                     <Trash2Icon className="mr-1.5 size-4" />
                     Remove
                   </DestructiveButton>
@@ -758,106 +775,105 @@ function ExternalPeerFlowSheet({
                 </Button>
               </div>
             </form>
-          ) : (
-            <div className="flex flex-col gap-4">
-              <Banner tone="info">{preset.inboundGuide}</Banner>
+          </TabsContent>
 
-              <div className="space-y-1.5">
-                <span className={fieldLabelClass}>Inbound MCP URL</span>
-                <div className="flex items-center gap-2 rounded-2xl bg-muted px-4 py-3 font-mono text-xs break-all">
-                  <span className="flex-1" data-inbound-mcp-url>
-                    {endpoint}
-                  </span>
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="ghost"
-                    aria-label="Copy Inbound MCP URL"
-                    onClick={() => void copyText(endpoint, "Inbound MCP URL")}
-                  >
-                    <CopyIcon className="size-4" />
-                  </Button>
-                </div>
-              </div>
+          <TabsContent value="inbound" className="flex flex-col gap-4 px-5 pt-4 pb-6">
+            <Banner tone="info">{preset.inboundGuide}</Banner>
 
-              {mintedToken ? (
-                <>
-                  <Banner tone="warning">
-                    Copy this token now — it is stored hashed on the host and will not be shown
-                    again.
-                  </Banner>
-                  <div className="space-y-1.5">
-                    <span className={fieldLabelClass}>Bearer token</span>
-                    <div className="flex items-center gap-2 rounded-2xl bg-muted px-4 py-3 font-mono text-xs break-all">
-                      <span className="flex-1" data-minted-token>
-                        {mintedToken}
-                      </span>
-                      <Button
-                        type="button"
-                        size="icon"
-                        variant="ghost"
-                        aria-label="Copy Bearer token"
-                        onClick={() => void copyText(mintedToken, "Bearer token")}
-                      >
-                        <CopyIcon className="size-4" />
-                      </Button>
-                    </div>
-                  </div>
-                </>
-              ) : peer?.inbound ? (
-                <Group>
-                  <ValueRow
-                    title="Inbound MCP access"
-                    purpose="Scoped Bearer token active on this host"
-                    value={`Connected · ${peer.inbound.id}`}
-                  />
-                  <ActionRow
-                    icon={RefreshCwIcon}
-                    iconClassName={minting ? "animate-spin" : undefined}
-                    title="Rotate Bearer token"
-                    subtitle="Generate a new token and invalidate the old one"
-                    chevron={false}
-                    disabled={minting}
-                    onClick={() => void handleMintToken()}
-                  />
-                  <ActionRow
-                    icon={Trash2Icon}
-                    title="Revoke inbound access"
-                    subtitle="Stop this peer from calling this bot"
-                    chevron={false}
-                    disabled={minting}
-                    onClick={() => onRequestRevokeInbound(peer.inbound!)}
-                  />
-                </Group>
-              ) : (
-                <div className="flex flex-col gap-2">
-                  <Button
-                    type="button"
-                    disabled={minting}
-                    onClick={() => void handleMintToken()}
-                    className="w-full"
-                  >
-                    <KeyRoundIcon className="mr-1.5 size-4" />
-                    {minting ? "Generating token…" : `Generate Bearer token for ${resolvedName}`}
-                  </Button>
-                </div>
-              )}
-
-              <div className="flex items-center justify-between pt-1">
-                <Button type="button" variant="ghost" onClick={() => setStep("outbound")}>
-                  <ArrowLeftIcon className="mr-1.5 size-4" />
-                  Back to Outbound
+            <div className="space-y-1.5">
+              <span className={fieldLabelClass}>Inbound MCP URL</span>
+              <div className="flex items-center gap-2 rounded-2xl bg-muted px-4 py-3 font-mono text-xs break-all">
+                <span className="flex-1" data-inbound-mcp-url>
+                  {endpoint}
+                </span>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  aria-label="Copy Inbound MCP URL"
+                  onClick={() => void copyText(endpoint, "Inbound MCP URL")}
+                >
+                  <CopyIcon className="size-4" />
                 </Button>
-                {isEditing && (
-                  <DestructiveButton onClick={() => onRequestRemovePeer(peer)}>
-                    <Trash2Icon className="mr-1.5 size-4" />
-                    Remove
-                  </DestructiveButton>
-                )}
               </div>
             </div>
-          )}
-        </div>
+
+            {mintedToken ? (
+              <>
+                <Banner tone="warning">
+                  Copy this token now — it is stored hashed on the host and will not be shown again.
+                </Banner>
+                <div className="space-y-1.5">
+                  <span className={fieldLabelClass}>Bearer token</span>
+                  <div className="flex items-center gap-2 rounded-2xl bg-muted px-4 py-3 font-mono text-xs break-all">
+                    <span className="flex-1" data-minted-token>
+                      {mintedToken}
+                    </span>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      aria-label="Copy Bearer token"
+                      onClick={() => void copyText(mintedToken, "Bearer token")}
+                    >
+                      <CopyIcon className="size-4" />
+                    </Button>
+                  </div>
+                </div>
+              </>
+            ) : agent?.inbound ? (
+              <Group>
+                <ValueRow
+                  title="Inbound MCP access"
+                  purpose="Scoped Bearer token active on this host"
+                  value={`Connected · ${agent.inbound.id}`}
+                />
+                <ActionRow
+                  icon={RefreshCwIcon}
+                  iconClassName={minting ? "animate-spin" : undefined}
+                  title="Rotate Bearer token"
+                  subtitle="Generate a new token and invalidate the old one"
+                  chevron={false}
+                  disabled={minting}
+                  onClick={() => void handleMintToken()}
+                />
+                <ActionRow
+                  icon={Trash2Icon}
+                  title="Revoke inbound access"
+                  subtitle="Stop this agent from calling this bot"
+                  chevron={false}
+                  disabled={minting}
+                  onClick={() => onRequestRevokeInbound(agent.inbound!)}
+                />
+              </Group>
+            ) : (
+              <div className="flex flex-col gap-2">
+                <Button
+                  type="button"
+                  disabled={minting}
+                  onClick={() => void handleMintToken()}
+                  className="w-full"
+                >
+                  <KeyRoundIcon className="mr-1.5 size-4" />
+                  {minting ? "Generating token…" : `Generate Bearer token for ${resolvedName}`}
+                </Button>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between pt-1">
+              <Button type="button" variant="ghost" onClick={() => setStep("outbound")}>
+                <ArrowLeftIcon className="mr-1.5 size-4" />
+                Back to Outbound
+              </Button>
+              {isEditing && (
+                <DestructiveButton onClick={() => onRequestRemoveAgent(agent)}>
+                  <Trash2Icon className="mr-1.5 size-4" />
+                  Remove
+                </DestructiveButton>
+              )}
+            </div>
+          </TabsContent>
+        </Tabs>
       </PopupContent>
     </Popup>
   )

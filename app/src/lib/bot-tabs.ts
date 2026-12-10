@@ -74,7 +74,7 @@ export const BOT_PAGES = [
   },
   {
     segment: "agents",
-    title: "External peers",
+    title: "External agents",
     subtitle: "Claude, ChatGPT, Antigravity, inbound MCP and Hermes peers",
   },
   {
