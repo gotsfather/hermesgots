@@ -16,6 +16,16 @@ export const CHATS_SEARCH_FIELD_ID = "chats-search"
 const PICKS_ID = "new-picks"
 
 /**
+ * A pick's pill: one line of a thumb's height, the app's border and shadow. Only its own beat differs
+ * from another's, so the line is written once and each pill wears `t-stagger-line` beside it.
+ */
+const PILL = cn(
+  "t-stagger-line inline-flex h-11 items-center gap-2 rounded-full border border-border",
+  "bg-background px-4 text-sm font-medium whitespace-nowrap shadow-lg outline-none",
+  "hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
+)
+
+/**
  * The bar a list keeps at the foot of its scroll (see GLOSSARY: foot): the search at the left, where a
  * thumb reaches without crossing the list, and the one button the screen spends at the right. It keeps
  * its place in the flow (`sticky`, not `fixed`), so the last row ends above it and is reachable rather
@@ -204,7 +214,7 @@ export function ListFoot({
                     closePicks()
                     onNewProject()
                   }}
-                  className="t-stagger-line t-stagger-line--3 inline-flex h-11 items-center gap-2 rounded-full border border-border bg-background px-4 text-sm font-medium whitespace-nowrap shadow-lg outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+                  className={cn(PILL, "t-stagger-line--3")}
                 >
                   <FolderKanbanIcon aria-hidden className="size-5 text-muted-foreground" />
                   New project
@@ -218,7 +228,7 @@ export function ListFoot({
                     closePicks()
                     onNewRoom?.()
                   }}
-                  className="t-stagger-line t-stagger-line--2 inline-flex h-11 items-center gap-2 rounded-full border border-border bg-background px-4 text-sm font-medium whitespace-nowrap shadow-lg outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+                  className={cn(PILL, "t-stagger-line--2")}
                 >
                   <UsersIcon aria-hidden className="size-5 text-muted-foreground" />
                   New room
@@ -231,7 +241,7 @@ export function ListFoot({
                   closePicks()
                   onNewChat?.()
                 }}
-                className="t-stagger-line inline-flex h-11 items-center gap-2 rounded-full border border-border bg-background px-4 text-sm font-medium whitespace-nowrap shadow-lg outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+                className={PILL}
               >
                 <MessageCircleIcon aria-hidden className="size-5 text-muted-foreground" />
                 New chat
