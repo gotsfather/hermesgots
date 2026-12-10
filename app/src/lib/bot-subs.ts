@@ -60,6 +60,9 @@ const FIXED: Partial<Record<BotTab, SubEntry[]>> = {
     { id: "soul", kind: "detail", title: "Soul" },
     { id: "user", kind: "detail", title: "User" },
     { id: "memory", kind: "detail", title: "Memory" },
+    // The words its speech leans towards, opened from the profile's AI Dictation group: a list that
+    // is only read and edited, so it takes the profile's place as a file does.
+    { id: "vocabulary", kind: "detail", title: "Vocabulary" },
   ],
   // The topic is Gots's; the server URL and the token are Hermes's own NTFY_ variables.
   notifications: [

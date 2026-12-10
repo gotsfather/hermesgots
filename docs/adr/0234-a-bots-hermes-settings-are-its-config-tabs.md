@@ -50,11 +50,11 @@ because those are written through routes that keep their keys consistent.
 - Every tab is warmed when a bot is linked (`host-warm.ts`), so a page opens on values rather than on
   a spinner.
 - Speech-to-text's rows are the host's keys and nothing else. What its own page carried outside
-  `config.yaml` is no longer drawn anywhere: the bot's vocabulary (a bot-record field, capped at
-  fifty), the measured speech-model picker with this host's realtime factors, the recommendation and
-  the probe, the cleanup model and level, the Hearing prompt switch, and the provider key forms
-  (`POST`/`DELETE stt/key`). The routes behind them all still serve; only the screen is gone. The
-  three that are not keys at all — the vocabulary, the cleanup model and its level — are a follow-up
-  of their own: a page in the bot's Settings list, not yet built.
+  `config.yaml` went with it, and only some of it came back: the vocabulary (a bot-record field,
+  capped at fifty), the cleanup model and level, and the Hearing prompt switch are the **AI
+  Dictation** group on the bot's profile, drawn by `bot-profile/dictation.tsx` over the bot's record
+  and `POST speech`, with the words on a screen of their own at `bot/vocabulary`. The measured
+  speech-model picker with this host's realtime factors, the recommendation and the probe, and the
+  provider key forms (`POST`/`DELETE stt/key`) are still drawn nowhere, though their routes serve.
 - The Advanced list grows with the app's pages, not the host's schema: adding a tab is a line in
   `BOT_PAGES`, `HOST_TABS`, `CONFIG_ROUTES`, `KEYED_PAGES` and the plugin's table.

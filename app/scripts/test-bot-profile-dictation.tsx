@@ -1,0 +1,580 @@
+/**
+ * A bot's AI Dictation group, on its profile's Settings tab: the words its speech leans towards, and
+ * the model and level a take is tidied at — the settings its host's `stt` tab cannot hold, since none
+ * of them is a `config.yaml` key (ADR 0063, ADR 0234). Recovered from the Speech-to-text page's own
+ * tests, cut to the group this profile keeps and the screen the vocabulary opens.
+ */
+import assert from "node:assert/strict"
+import test from "node:test"
+
+import {
+  add,
+  addField,
+  here,
+  lines,
+  modelRow,
+  off,
+  openAdd,
+  openCleanup,
+  removeButton,
+  routedEditor,
+  row,
+  seed,
+  seedCache,
+  sheetButton,
+  speech,
+  speechReads,
+  switchIn,
+  valueColour,
+  valueOf,
+  vocabulary,
+  writes,
+} from "./dictation-page-kit.tsx"
+import { click, find, findAll, missing, mount, type, until, wordsOf } from "./component-kit.tsx"
+import { connectionKey } from "@/lib/connection"
+import { db } from "@/lib/db"
+
+/** The profile's Settings tab, and the AI Dictation group inside it. */
+const profile = () => find("[data-profile-profile]")
+const caption = () => findAll("[data-profile-profile] > p").find((one) => wordsOf(one) === "AI Dictation")
+/** The group's rows, in the order the profile draws them. */
+const rows = () =>
+  findAll("[data-profile-profile] [data-setting]").map((one) => one.getAttribute("data-setting"))
+/** The four cards the level picker draws, and which of them the host says is in play. */
+const levelCards = () => findAll("[data-cleanup-level]")
+const pressed = (level: string) =>
+  findAll(`[data-cleanup-level="${level}"]`)[0]?.getAttribute("aria-pressed")
+
+test("the profile's Settings tab ends with an AI Dictation group: cleanup first, then the words", async () => {
+  await seed(
+    "group",
+    ["dictation", "speech_model", "cleanup_level"],
+    { vocabulary: ["Ada"] },
+    { speech: speech() },
+  )
+  await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(caption()), "the group's caption")
+    assert.ok(profile(), "the profile's own tab is what draws it")
+    assert.deepEqual(
+      rows().filter((name) => name.startsWith("cleanup") || name === "vocabulary"),
+      ["cleanup-model", "cleanup-level", "vocabulary"],
+      "the cleanup's two rows, then the words",
+    )
+    assert.equal(
+      findAll("[data-profile-profile] > p").filter((node) => wordsOf(node) === "AI Dictation").length,
+      1,
+      "under one caption of its own",
+    )
+    assert.deepEqual(
+      lines(find('[data-setting="cleanup-model"]')),
+      ["Cleanup model", "The model that tidies a take's finished words", "Default"],
+      "the model's row, its value the default",
+    )
+    assert.deepEqual(
+      lines(find('[data-setting="cleanup-level"]')),
+      ["Cleanup level", "How much the tidying changes in a take", "Light"],
+      "the level the host runs",
+    )
+    assert.deepEqual(
+      lines(find('[data-setting="vocabulary"]')),
+      ["Vocabulary", "The words this bot's speech leans towards", "1 word"],
+      "and the count of the bot's words",
+    )
+    assert.equal(
+      findAll("[data-profile-profile] input").length,
+      0,
+      "no text box sits inside a settings card",
+    )
+  })
+})
+
+test("a host that can't hear a take draws no AI Dictation group", async () => {
+  await seed("no-dictation", ["general_page", "speech_model"])
+  await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(find("[data-profile-profile]")), "the profile")
+    assert.equal(caption(), undefined, "no caption for a group the host hasn't got")
+    assert.ok(missing('[data-setting="vocabulary"]'), "and no vocabulary row")
+    assert.ok(missing('[data-setting="cleanup-model"]'), "nor the cleanup's")
+  })
+})
+
+test("Vocabulary reads Not set where the bot holds none, and its row opens the words", async () => {
+  await seed("vocabulary-none", ["dictation", "speech_model"], {}, { speech: speech() })
+  await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(find('[data-setting="vocabulary"]')), "the row")
+    assert.equal(valueOf(find('[data-setting="vocabulary"]')), "Not set", "a row holding nothing says so")
+    assert.equal(valueColour(find('[data-setting="vocabulary"]')), "muted", "muted, not accented")
+    await click(find('[data-setting="vocabulary"]'))
+    await until(async () => here() === "/settings/bots/bot-1/bot/vocabulary", "the words themselves")
+    assert.ok(vocabulary(), "and the words are what is drawn")
+    assert.ok(!profile(), "in the profile's place")
+  })
+})
+
+test("the Vocabulary screen lists the bot's words, each with a way to remove it", async () => {
+  await seed("vocabulary-detail", ["dictation"], { vocabulary: ["Gots", "Ada"] })
+  await mount(routedEditor("/settings/bots/bot-1/bot/vocabulary"), async () => {
+    await until(async () => Boolean(vocabulary()), "the words")
+    const body = vocabulary()?.textContent ?? ""
+    assert.match(body, /Gots/, "the bot's first word")
+    assert.match(body, /Ada/, "and the second")
+    assert.ok(removeButton("Ada"), "each word has a button that names the word it removes")
+    assert.equal(findAll("[data-vocabulary] h2").length, 0, "no heading over the list")
+    assert.equal(addField(), null, "and no add field on the list: the bar's + opens one")
+    assert.doesNotMatch(body, /No words yet\./, "the empty line stays away while words are held")
+  })
+})
+
+test("the Vocabulary screen says No words yet. as a line of text, not a card", async () => {
+  await seed("vocabulary-empty", ["dictation"])
+  await mount(routedEditor("/settings/bots/bot-1/bot/vocabulary"), async () => {
+    await until(async () => Boolean(vocabulary()), "the screen")
+    assert.match(vocabulary()?.textContent ?? "", /No words yet\./, "the empty list says so")
+    assert.ok(!removeButton("Gots"), "with no word to remove")
+    assert.equal(
+      vocabulary()?.querySelector("[data-settings-group]"),
+      null,
+      "and no card around a list holding nothing",
+    )
+  })
+})
+
+test("the bar's + opens the word sheet, and Add writes it into the bot's record", async () => {
+  await seed("adding", ["dictation"])
+  await mount(routedEditor("/settings/bots/bot-1/bot/vocabulary"), async () => {
+    await until(async () => Boolean(vocabulary()), "the screen")
+    assert.equal(addField(), null, "no field on the screen itself")
+    await openAdd()
+    assert.equal(
+      find('[data-slot="sheet-title"]')?.textContent,
+      "Add a word",
+      "the sheet says what it adds",
+    )
+    assert.equal(
+      find("[data-vocabulary-add]")?.getAttribute("aria-label"),
+      "Add a word",
+      "and the + names it too",
+    )
+    assert.equal(sheetButton("Add")?.hasAttribute("disabled"), true, "Add waits for a word")
+    await type(addField(), "Gots")
+    assert.equal(sheetButton("Add")?.hasAttribute("disabled"), false, "and opens once one is typed")
+    await add()
+    await until(async () => Boolean(removeButton("Gots")), "the word on the list")
+    const saved = await db.profiles.get("bot-1")
+    assert.deepEqual(saved?.vocabulary, ["Gots"], "and in the bot's record")
+    assert.ok((saved?.updatedAt ?? 0) > 1, "the record is stamped as changed")
+    assert.equal(addField(), null, "the sheet closes on the write")
+  })
+})
+
+test("a word the list already holds is not added again", async () => {
+  await seed("repeated", ["dictation"], { vocabulary: ["Gots"] })
+  await mount(routedEditor("/settings/bots/bot-1/bot/vocabulary"), async () => {
+    await until(async () => Boolean(vocabulary()), "the words")
+    await openAdd()
+    await type(addField(), "gots")
+    await add()
+    assert.equal((await db.profiles.get("bot-1"))?.vocabulary?.length, 1, "the list keeps one")
+    assert.ok(!removeButton("gots"), "the spelling it already has stands")
+    assert.ok(removeButton("Gots"), "and the word it holds is untouched")
+  })
+})
+
+test("a word removed from the screen leaves the record", async () => {
+  await seed("removing", ["dictation"], { vocabulary: ["Gots", "Ada"] })
+  await mount(routedEditor("/settings/bots/bot-1/bot/vocabulary"), async () => {
+    await until(async () => Boolean(vocabulary()), "the words")
+    await click(removeButton("Ada"))
+    await until(async () => !removeButton("Ada"), "the word to leave the screen")
+    assert.deepEqual((await db.profiles.get("bot-1"))?.vocabulary, ["Gots"])
+    assert.ok(removeButton("Gots"), "the words beside it stay")
+  })
+})
+
+test("the Vocabulary screen's back returns to the profile the row stands on", async () => {
+  await seed("vocabulary-back", ["dictation", "speech_model"], { vocabulary: ["Gots"] }, { speech: speech() })
+  await mount(routedEditor("/settings/bots/bot-1/bot/vocabulary"), async () => {
+    await until(async () => Boolean(vocabulary()), "the words")
+    await click(find('button[aria-label="Back"]'))
+    await until(async () => Boolean(find('[data-setting="vocabulary"]')), "the profile's group")
+    assert.equal(here(), "/settings/bots/bot-1/profile", "its own address")
+    assert.ok(!vocabulary(), "with the list gone")
+  })
+})
+
+test("Cleanup model reads Default where nothing is picked, and opens the bot's own models", async () => {
+  await seed("cleanup-allowed", ["dictation", "speech_model"], {}, { speech: speech() })
+  await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(row("cleanup-model")), "the model's row")
+    assert.equal(valueOf(row("cleanup-model")), "Default", "nothing picked reads as the default")
+    assert.equal(valueColour(row("cleanup-model")), "accent", "and the default is what is in play")
+    await openCleanup()
+    assert.equal(
+      find('[data-slot="sheet-title"]')?.textContent,
+      "Cleanup model",
+      "the pick's sheet is titled Cleanup model",
+    )
+    assert.equal(
+      modelRow("Default")?.getAttribute("aria-checked"),
+      "true",
+      "Default is the pick holding nothing means",
+    )
+    assert.ok(modelRow("Anthropic"), "and the bot's own providers sit under it")
+  })
+})
+
+test("a cleanup model picked from a provider is written to the host, and the row names it", async () => {
+  const calls = await seed(
+    "cleanup-pick",
+    ["dictation", "speech_model"],
+    {},
+    {
+      speech: speech(),
+      next: speech({
+        cleanup: {
+          model: { provider: "anthropic", model: "claude-x" },
+          allowed: true,
+          reason: null,
+          level: "light",
+        },
+      }),
+    },
+  )
+  await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(row("cleanup-model")), "the model's row")
+    await openCleanup()
+    await click(modelRow("Anthropic"))
+    await until(async () => Boolean(modelRow("claude-x")), "the provider's models")
+    await click(modelRow("claude-x"))
+    assert.deepEqual(
+      writes(calls)[0]?.body,
+      { cleanup_model: { provider: "anthropic", model: "claude-x" } },
+      "one pick, the cleanup model that moved",
+    )
+    assert.equal(valueOf(row("cleanup-model")), "anthropic/claude-x", "the row names the pick")
+    await until(async () => !modelRow("claude-x"), "the sheet to close behind the pick")
+  })
+})
+
+test("the pick's Default row clears the cleanup model the bot had", async () => {
+  const calls = await seed(
+    "cleanup-clear",
+    ["dictation", "speech_model"],
+    {},
+    {
+      speech: speech({
+        cleanup: {
+          model: { provider: "anthropic", model: "claude-x" },
+          allowed: true,
+          reason: null,
+          level: "light",
+        },
+      }),
+      next: speech(),
+    },
+  )
+  await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(row("cleanup-model")), "the model's row")
+    assert.equal(valueOf(row("cleanup-model")), "anthropic/claude-x", "the pick the bot holds")
+    await openCleanup()
+    assert.equal(modelRow("Default")?.getAttribute("aria-checked"), "false", "Default is not in play")
+    await click(modelRow("Default"))
+    assert.deepEqual(writes(calls)[0]?.body, { cleanup_model: null }, "clearing writes null, alone")
+    assert.equal(valueOf(row("cleanup-model")), "Default", "and the row is back to the default")
+  })
+})
+
+test("a host that withholds the model-override permission says so instead of offering it", async () => {
+  const reason =
+    "This host doesn't let Gots pick the model. Allow it with `hermes plugins enable gots`."
+  await seed(
+    "cleanup-denied",
+    ["dictation", "speech_model"],
+    {},
+    { speech: speech({ cleanup: { model: null, allowed: false, reason, level: "light" } }) },
+  )
+  await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(row("cleanup-model")), "the row")
+    const refused = row("cleanup-model")
+    assert.deepEqual(
+      lines(refused),
+      ["Cleanup model", reason, "Default"],
+      "its purpose line is the host's own sentence, word for word",
+    )
+    assert.notEqual(refused?.tagName, "BUTTON", "with no pick behind it: a tap the host ignores")
+    await click(refused)
+    assert.equal(findAll("[data-pick-list]").length, 0, "so no sheet opens")
+  })
+})
+
+test("Cleanup level is one row that names the level, and its sheet offers all four", async () => {
+  const calls = await seed(
+    "cleanup-levels",
+    ["dictation", "speech_model", "cleanup_level"],
+    {},
+    {
+      speech: speech(),
+      next: speech({ cleanup: { model: null, allowed: true, reason: null, level: "high" } }),
+    },
+  )
+  await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(row("cleanup-level")), "the level's row")
+    assert.ok(missing("[data-cleanup-level]"), "no cards on the profile: they live in the sheet")
+    await click(row("cleanup-level"))
+    await until(async () => levelCards().length === 4, "the four levels")
+    assert.equal(
+      find('[data-slot="sheet-title"]')?.textContent,
+      "Cleanup level",
+      "the sheet is titled for the row it opened from",
+    )
+    assert.deepEqual(
+      levelCards().map((card) => card.getAttribute("data-cleanup-level")),
+      ["none", "light", "medium", "high"],
+      "every level, weakest first",
+    )
+    assert.equal(pressed("light"), "true", "the one in play is marked")
+    assert.equal(pressed("high"), "false", "and only one card is")
+    assert.ok(
+      levelCards().every((card) => (card.textContent ?? "").length > 40),
+      "each card says what it changes and shows the same sentence at its level",
+    )
+    await click(find('[data-cleanup-level="high"]'))
+    assert.deepEqual(writes(calls)[0]?.body, { cleanup_level: "high" }, "one level, written to the host")
+    await until(
+      async () => lines(row("cleanup-level")).at(-1) === "High",
+      "the row naming the level the host now runs",
+    )
+    assert.ok(missing("[data-cleanup-level]"), "and the sheet closed behind the pick")
+  })
+})
+
+test("the Hearing prompt row is not offered until Developer is on", async () => {
+  await seed(
+    "hearing-hidden",
+    ["dictation", "speech_model", "cleanup_level", "hearing_prompt"],
+    {},
+    { speech: speech() },
+  )
+  await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(row("cleanup-model")), "the cleanup's rows")
+    assert.equal(row("hearing-prompt"), null, "no Developer switch, no experimental row")
+  })
+})
+
+test("a host that takes a level but not a Hearing prompt draws the level alone", async () => {
+  await seed(
+    "hearing-absent",
+    ["dictation", "speech_model", "cleanup_level"],
+    {},
+    { speech: speech() },
+  )
+  await db.settings.update("settings", { developer: true })
+  await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(row("cleanup-model")), "the cleanup's rows")
+    assert.ok(row("cleanup-level"), "the level the host does take is offered")
+    assert.equal(row("hearing-prompt"), null, "and no switch for the prompt it never took")
+  })
+})
+
+test("a Developer's Hearing prompt switch is written to the host and read back", async () => {
+  const calls = await seed(
+    "hearing-shown",
+    ["dictation", "speech_model", "cleanup_level", "hearing_prompt"],
+    {},
+    { speech: speech(), next: speech({ hearing: { sent: true } }) },
+  )
+  await db.settings.update("settings", { developer: true })
+  await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
+    // The switch waits on the device's own read of the Developer flag, so it lands after the rows.
+    await until(async () => Boolean(switchIn("hearing-prompt")), "the Hearing prompt switch")
+    assert.equal(
+      switchIn("hearing-prompt")?.getAttribute("aria-checked"),
+      "false",
+      "a bot hears its takes unprompted until it says otherwise",
+    )
+    await click(switchIn("hearing-prompt"))
+    assert.deepEqual(writes(calls)[0]?.body, { hearing_prompt: true }, "one switch, written to the host")
+    await until(
+      async () => switchIn("hearing-prompt")?.getAttribute("aria-checked") === "true",
+      "the switch reading back on",
+    )
+    // The host answered the block it now holds, so this device's copy moves with it.
+    const held = await db.profiles.get("bot-1")
+    assert.ok(held)
+    await until(
+      async () => (await db.speechCache.get(connectionKey(held)))?.speech.hearing.sent === true,
+      "the write kept on this device",
+    )
+  })
+})
+
+test("a host too old to take a level offers the cleanup model alone", async () => {
+  await seed("levels-absent", ["dictation", "speech_model"], {}, { speech: speech() })
+  await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(row("cleanup-model")), "the model's row")
+    assert.equal(row("cleanup-level"), null, "and no level the host would refuse to store")
+    assert.ok(row("vocabulary"), "while the words are still the bot's")
+  })
+})
+
+test("a bot whose takes leave the host greys the cleanup's rows and says nothing about it", async () => {
+  const calls = await seed(
+    "cleanup-cloud",
+    ["dictation", "speech_model", "cleanup_level", "hearing_prompt"],
+    {},
+    {
+      speech: speech({
+        provider: { name: "groq", backend: null, cloud: true },
+        hearing: { sent: false },
+      }),
+    },
+  )
+  await db.settings.update("settings", { developer: true })
+  await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(row("hearing-prompt")), "the cleanup's rows")
+    for (const name of ["cleanup-level", "cleanup-model"])
+      assert.equal(off(row(name)), true, `the rows are drawn as shut, ${name} takes no taps`)
+    const card = row("cleanup-level")?.closest("[data-settings-group]")
+    assert.equal(
+      /only available|local models/i.test(card?.textContent ?? ""),
+      false,
+      "and no sentence explains the greying",
+    )
+    assert.equal(off(switchIn("hearing-prompt")), true, "nor the Hearing prompt's switch")
+    await click(row("cleanup-level"))
+    assert.equal(findAll("[data-cleanup-levels]").length, 0, "so nothing opens under it")
+    assert.deepEqual(writes(calls), [], "and the row's value is not written")
+  })
+})
+
+test("a bot that hears on its own host keeps the cleanup live", async () => {
+  await seed(
+    "cleanup-local",
+    ["dictation", "speech_model", "cleanup_level"],
+    {},
+    { speech: speech({ provider: { name: "local", backend: "local", cloud: false } }) },
+  )
+  await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(row("cleanup-level")), "the cleanup's rows")
+    assert.equal(off(row("cleanup-level")), false, "the level takes taps")
+    assert.equal(off(row("cleanup-model")), false, "and so does the model")
+    await click(row("cleanup-level"))
+    await until(async () => Boolean(find("[data-cleanup-levels]")), "the level's own cards")
+  })
+})
+
+test("a host that carries no level keeps the group it had, cloud route or not", async () => {
+  await seed(
+    "cleanup-old-host",
+    ["dictation", "speech_model"],
+    {},
+    { speech: speech({ provider: { name: "groq", backend: null, cloud: true } }) },
+  )
+  await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(row("cleanup-model")), "the model's row")
+    assert.equal(off(row("cleanup-model")), false, "and it stays as it was")
+  })
+})
+
+test("the group opens on the last answer this device read, its cleanup rows muted until one lands", async () => {
+  const calls = await seed(
+    "cached-group",
+    ["dictation", "speech_model", "cleanup_level"],
+    {},
+    { speech: speech(), stallSpeech: true },
+  )
+  await seedCache()
+  await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(row("cleanup-level")), "the rows the cached copy holds")
+    for (const name of ["cleanup-level", "cleanup-model"])
+      assert.equal(off(row(name)), true, `${name} takes no taps until the host answers`)
+    await click(row("cleanup-level"))
+    assert.equal(findAll("[data-cleanup-levels]").length, 0, "so a tap on it opens nothing")
+    assert.deepEqual(writes(calls), [], "and nothing is written from a value that may be stale")
+    assert.equal(off(row("vocabulary")), false, "while the bot's own words stay the bot's")
+  })
+})
+
+test("a failed read leaves the cached copy muted, under the host's own sentence", async () => {
+  await seed(
+    "cached-failed",
+    ["dictation", "speech_model", "cleanup_level"],
+    {},
+    { refuseSpeech: "Speech-to-text is turned off on this host." },
+  )
+  await seedCache()
+  await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
+    const notice = '[data-profile-profile] [role="alert"]'
+    await until(async () => Boolean(find(notice)), "the sentence")
+    assert.match(
+      find(notice)?.textContent ?? "",
+      /turned off on this host/,
+      "the reason the copy may be old",
+    )
+    await until(async () => Boolean(row("cleanup-level")), "the cached rows")
+    assert.equal(valueOf(row("cleanup-level")), "Light", "the cached answer stays under it")
+    assert.equal(off(row("cleanup-level")), true, "muted, not trusted")
+  })
+})
+
+test("a read the host refused says so, with a way to ask again, and the tap draws the rows", async () => {
+  const calls = await seed(
+    "refused-read",
+    ["dictation", "speech_model", "cleanup_level"],
+    {},
+    { speech: speech(), speechRefusals: 1 },
+  )
+  await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
+    const notice = '[data-profile-profile] [role="alert"]'
+    await until(async () => Boolean(find(notice)), "the refusal to be said")
+    assert.equal(
+      find(notice)?.textContent?.trim(),
+      "Speech-to-text is turned off on this host.",
+      "the notice holds the host's own sentence",
+    )
+    const retry = findAll(`${notice} button`)[0] ?? null
+    assert.ok(retry, "and one control offering to ask the same read again")
+    assert.equal(speechReads(calls).length, 1, "the group asked its speech read once, and was refused")
+
+    await click(retry)
+    await until(async () => Boolean(row("cleanup-level")), "the host's own answer")
+
+    assert.equal(speechReads(calls).length, 2, "the tap asked the same route again, once")
+    assert.ok(missing(notice), "the notice goes with it")
+  })
+})
+
+test("a cleanup pick the host refuses leaves the old model in place, under its own sentence", async () => {
+  const sentence = "That model can't tidy a take on this host."
+  const calls = await seed(
+    "cleanup-refused",
+    ["dictation", "speech_model"],
+    {},
+    { speech: speech(), refuse: sentence },
+  )
+  await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(row("cleanup-model")), "the model's row")
+    await openCleanup()
+    await click(modelRow("Anthropic"))
+    await until(async () => Boolean(modelRow("claude-x")), "the provider's models")
+    await click(modelRow("claude-x"))
+    const notice = '[data-profile-profile] [role="alert"]'
+    await until(async () => Boolean(find(notice)), "the host's sentence")
+    assert.deepEqual(
+      writes(calls)[0]?.body,
+      { cleanup_model: { provider: "anthropic", model: "claude-x" } },
+      "the pick was written",
+    )
+    assert.equal(valueOf(row("cleanup-model")), "Default", "the old model stays in place")
+    assert.equal(
+      find(notice)?.textContent?.trim(),
+      sentence,
+      "and the host's own sentence, in full, leads the group",
+    )
+    assert.equal(
+      findAll(`${notice} button`).length,
+      0,
+      "with no control: a write has nothing a retry could re-run",
+    )
+  })
+})

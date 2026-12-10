@@ -46,6 +46,7 @@ import {
 } from "@/components/bot-settings"
 import { ProfileBrain } from "@/components/bot-profile/brain"
 import { BrowserTab } from "@/components/bot-profile/browser"
+import { ProfileDictation, VocabularyScreen } from "@/components/bot-profile/dictation"
 import { FILE_IDS, FILE_TITLES, ProfileFileScreen } from "@/components/bot-profile/file-screen"
 import { BotChatRow } from "@/components/chat/bot-chat-row"
 import { botListActions } from "@/components/chat/bot-list-actions"
@@ -221,6 +222,10 @@ export function BotProfile({
         onDeleted={closeSub}
       />
     )
+
+  // The words its speech leans towards are a screen of their own too, opened from the profile's AI
+  // Dictation group: a list is read and edited, not typed into a row.
+  if (sub?.id === "vocabulary") return <VocabularyScreen profile={profile} onClose={closeSub} />
 
   // A capability's page stands over the profile, in the drawer it was opened from: its own bar, its
   // own body, and no address of its own, since moving the address would take the chat behind it away
@@ -546,6 +551,9 @@ function ProfileTab({
         </Group>
       )}
       <ProfileBrain profile={profile} />
+      {/* What it hears with, and the words it leans towards: the settings its host's `stt` tab
+          cannot hold, since none of them is a `config.yaml` key (ADR 0234). */}
+      <ProfileDictation profile={profile} onVocabulary={() => press({ sub: "vocabulary" })} />
       {/* What the bot reaches for: the servers it works with, and the skills it can load. */}
       <Caption>Capabilities</Caption>
       <Group>
