@@ -11,13 +11,22 @@ import { mentionIn, mentionLine, mentionText, mentionsIn } from "../src/lib/ment
 
 const SESSION = { name: "Weekly review", kind: "session", id: "gots-7f3a" }
 const BOT = { name: "Reviewer", kind: "bot", id: "reviewer" }
+const PEER = { name: "Mac Mini Reviewer", kind: "peer", id: "mac-mini/reviewer" }
+const A2A = { name: "Researcher", kind: "a2a", id: "researcher" }
+const EXTERNAL = { name: "Claude", kind: "external", id: "claude" }
 
-test("a marker round-trips for both kinds, and a name may hold the separator", () => {
+test("a marker round-trips for all mention kinds, and a name may hold the separator", () => {
   // The line the model reads, spelled exactly: the name, then the field that names the pick.
   assert.equal(mentionLine(SESSION), "[MENTION — Weekly review | session: gots-7f3a]")
   assert.equal(mentionLine(BOT), "[MENTION — Reviewer | bot: reviewer]")
+  assert.equal(mentionLine(PEER), "[MENTION — Mac Mini Reviewer | peer: mac-mini/reviewer]")
+  assert.equal(mentionLine(A2A), "[MENTION — Researcher | a2a: researcher]")
+  assert.equal(mentionLine(EXTERNAL), "[MENTION — Claude | external: claude]")
   assert.deepEqual(mentionIn(mentionLine(SESSION)), SESSION)
   assert.deepEqual(mentionIn(mentionLine(BOT)), BOT)
+  assert.deepEqual(mentionIn(mentionLine(PEER)), PEER)
+  assert.deepEqual(mentionIn(mentionLine(A2A)), A2A)
+  assert.deepEqual(mentionIn(mentionLine(EXTERNAL)), EXTERNAL)
 
   // A name holds spaces and an em dash as the user saw it.
   const dashed = { name: "Q3 — review notes", kind: "bot", id: "notes" }

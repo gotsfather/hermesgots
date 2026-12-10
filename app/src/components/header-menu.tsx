@@ -42,8 +42,8 @@ export const HEADER_MENU_BARE = cn(HEADER_BUTTON, "bg-transparent backdrop-blur-
 export function HeaderMenu({
   label,
   children,
-  variant = "outline",
-  className = HEADER_BUTTON,
+  variant = "ghost",
+  className = HEADER_MENU_BARE,
   contentClassName = "min-w-48",
 }: {
   /** What its options are for, in words: `Project options`. */

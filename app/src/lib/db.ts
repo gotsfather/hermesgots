@@ -120,6 +120,8 @@ export interface Settings {
    * and a laptop answer the switch separately.
    */
   composerModelPicker?: boolean
+  /** Whether all linked Hermes hosts are automatically added to each other as Hermes peers. */
+  syncHostPeers?: boolean
   /**
    * Records this device's own requests to each bot's host — how long each took, what it answered and
    * how it ended — for the Network log screen (`net-log.ts`, ADR 0086). Developer, local, off by

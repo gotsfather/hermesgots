@@ -28,6 +28,7 @@ from urllib.parse import quote
 from . import (
     batch,
     clarify_answers,
+    agents,
     afk,
     alerts,
     answers,
@@ -55,6 +56,7 @@ from . import (
     dictation,
     dictation_cleanup,
     dictations,
+    external_agents,
     meetings,
     events,
     failures,
@@ -66,6 +68,7 @@ from . import (
     link,
     llm_providers,
     mcp,
+    mcp_bridge,
     media,
     model_changes,
     merges,
@@ -73,6 +76,7 @@ from . import (
     openui,
     outbox,
     page_calls,
+    peers,
     pending,
     profile_files,
     platform_gots,
@@ -523,6 +527,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     clarify_answers.adapter = adapter
     # The API server's agents can't ask questions on their own; see clarify.py.
     asks = clarify.wire(adapter)
+    # Wire agent_list, agent_ask, and (when configured) Hermes's a2a toolset on API-server runs.
+    agents.wire(adapter)
     # Hermes defers todo_list behind tool_search, where the agent can't always find it; see todos.py.
     todo_tool = todos.wire(adapter)
     # The agent ships its own work; see ship.py.
@@ -819,6 +825,16 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     "clarify",
                     "todo_tool",
                     "agents",
+                    # Unified agent roster (same-host bots, Hermes peers, A2A agents and external
+                    # agents) for @agent handoffs (agents.py).
+                    agents.FEATURE,
+                    # Outbound external agents (Claude, ChatGPT, Antigravity, MCP, A2A) reached via
+                    # agent_ask (external_agents.py).
+                    external_agents.FEATURE,
+                    # Inbound Streamable HTTP MCP bridge with scoped peer tokens (mcp_bridge.py).
+                    mcp_bridge.FEATURE,
+                    # Host-level Hermes peer management (bot_peers in config.yaml, peers.py).
+                    peers.FEATURE,
                     "subagent_stop",
                     # Every subagent of a session stopped in one call — the app's Stop while a
                     # session's turn is over and its subagents still work. Advertised apart from
@@ -5587,6 +5603,203 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/research/{{mission_id}}/retry", research_retry)
     app.router.add_post(f"{PREFIX}/research/{{mission_id}}/points", research_points)
     app.router.add_post(f"{PREFIX}/research/{{mission_id}}/remove", remove_research)
+    async def list_agent_roster(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        home = home_of(store_path())
+        data = await asyncio.to_thread(agents.roster, home)
+        return web.json_response(data)
+
+    async def list_external_agents(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        path = store_path()
+        items = await asyncio.to_thread(external_agents.list_agents, path)
+        return web.json_response({"object": "gots.external_agents", "agents": items})
+
+    async def upsert_external_agent(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        payload = await json_body(request)
+        if payload is None:
+            return _error(web, "Expected a JSON object.", 400)
+        path = store_path()
+        try:
+            saved = await asyncio.to_thread(external_agents.upsert_agent, path, payload)
+        except external_agents.ExternalAgentError as err:
+            return _error(web, str(err), err.status)
+        return web.json_response({"object": "gots.external_agent", "agent": saved})
+
+    async def delete_external_agent(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        agent_id = request.match_info.get("agent_id", "")
+        path = store_path()
+        removed = await asyncio.to_thread(external_agents.remove_agent, path, agent_id)
+        if not removed:
+            return _error(web, f"No external agent named {agent_id!r}.", 404)
+        return web.json_response({"object": "gots.external_agent.deleted", "id": agent_id})
+
+    async def list_mcp_bridge_peers(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        path = store_path()
+        peers = await asyncio.to_thread(mcp_bridge.list_peers, path)
+        return web.json_response({"object": "gots.mcp_bridge.peers", "peers": peers})
+
+    async def mint_mcp_bridge_peer(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        payload = await json_body(request)
+        if payload is None:
+            return _error(web, "Expected a JSON object.", 400)
+        path = store_path()
+        try:
+            minted = await asyncio.to_thread(
+                mcp_bridge.mint_peer, path, payload.get("id"), name=payload.get("name")
+            )
+        except mcp_bridge.BridgeError as err:
+            return _error(web, str(err), err.status)
+        return web.json_response({"object": "gots.mcp_bridge.peer", **minted})
+
+    async def revoke_mcp_bridge_peer(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        peer_id = request.match_info.get("peer_id", "")
+        path = store_path()
+        revoked = await asyncio.to_thread(mcp_bridge.revoke_peer, path, peer_id)
+        if not revoked:
+            return _error(web, f"No MCP bridge peer named {peer_id!r}.", 404)
+        return web.json_response({"object": "gots.mcp_bridge.peer.revoked", "id": peer_id})
+
+    async def post_mcp_bridge(request: "web.Request") -> "web.Response":
+        path = store_path()
+        home = home_of(path)
+        profile = _request_profile()
+        peer = await asyncio.to_thread(
+            mcp_bridge.authenticate, path, request.headers.get("Authorization")
+        )
+        if peer is None:
+            return _error(web, "Unauthorized MCP bridge peer.", 401)
+        try:
+            body = await request.json()
+        except Exception:
+            return web.json_response(
+                {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}},
+                status=400,
+            )
+        try:
+            hop_count = int(request.headers.get("X-Gots-Hop-Count") or "0")
+        except ValueError:
+            hop_count = 0
+
+        def _read_run_state(run_id: str, session_id: Optional[str]) -> Dict[str, Any]:
+            statuses = getattr(adapter, "_run_statuses", None)
+            run = statuses.get(run_id) if isinstance(statuses, dict) else None
+            if not isinstance(run, dict):
+                return {"status": "unknown", "run_id": run_id, "session_id": session_id or ""}
+            out: Dict[str, Any] = {
+                "status": str(run.get("status") or "running"),
+                "run_id": run_id,
+                "session_id": str(run.get("session_id") or session_id or ""),
+            }
+            output_val = run.get("output")
+            if isinstance(output_val, str) and output_val:
+                out["reply"] = output_val
+            err_val = run.get("error")
+            if err_val:
+                out["error"] = str(err_val)
+            return out
+
+        async def _submit_async(session_id: str, text: str, wait_s: int) -> Dict[str, Any]:
+            started = await outbox.post(
+                adapter,
+                profile,
+                "/v1/runs",
+                {"session_id": session_id, "input": text},
+            )
+            run_id = started.get("run_id")
+            if not isinstance(run_id, str) or not run_id:
+                return {"status": "failed", "session_id": session_id, "error": "Run did not start."}
+            deadline = time.monotonic() + float(wait_s)
+            while time.monotonic() < deadline:
+                state = _read_run_state(run_id, session_id)
+                if state["status"] not in outbox.ACTIVE and state["status"] != "unknown":
+                    return state
+                await asyncio.sleep(0.25)
+            return _read_run_state(run_id, session_id)
+
+        status_code, rpc_reply = await mcp_bridge.handle_rpc(
+            home,
+            peer,
+            body,
+            version=VERSION,
+            hop_count=hop_count,
+            submit_turn=_submit_async,
+            read_turn=_read_run_state,
+        )
+        if rpc_reply is None:
+            return web.Response(status=status_code)
+        return web.json_response(rpc_reply, status=status_code)
+
+    async def list_host_peers(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        home = home_of(store_path())
+        rows = await asyncio.to_thread(peers.list_peers, home)
+        return web.json_response({"object": "gots.hermes_peers", "peers": rows})
+
+    async def upsert_host_peer(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        payload = await json_body(request)
+        if payload is None:
+            return _error(web, "Expected a JSON object.", 400)
+        home = home_of(store_path())
+        try:
+            saved = await asyncio.to_thread(peers.upsert_peer, home, payload)
+        except peers.PeerError as err:
+            return _error(web, str(err), err.status)
+        return web.json_response({"object": "gots.hermes_peer", "peer": saved})
+
+    async def delete_host_peer(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        peer_name = request.match_info.get("peer_name", "")
+        home = home_of(store_path())
+        try:
+            removed = await asyncio.to_thread(peers.remove_peer, home, peer_name)
+        except peers.PeerError as err:
+            return _error(web, str(err), err.status)
+        if not removed:
+            return _error(web, f"No Hermes peer named {peer_name!r}.", 404)
+        return web.json_response({"object": "gots.hermes_peer.deleted", "name": peer_name})
+
+    app.router.add_get(f"{PREFIX}/agents", list_agent_roster)
+    app.router.add_get(f"{PREFIX}/peers", list_host_peers)
+    app.router.add_post(f"{PREFIX}/peers", upsert_host_peer)
+    app.router.add_delete(f"{PREFIX}/peers/{{peer_name}}", delete_host_peer)
+    app.router.add_get(f"{PREFIX}/external-agents", list_external_agents)
+    app.router.add_post(f"{PREFIX}/external-agents", upsert_external_agent)
+    app.router.add_delete(f"{PREFIX}/external-agents/{{agent_id}}", delete_external_agent)
+    app.router.add_get(f"{PREFIX}/peers/mcp/tokens", list_mcp_bridge_peers)
+    app.router.add_post(f"{PREFIX}/peers/mcp/tokens", mint_mcp_bridge_peer)
+    app.router.add_delete(f"{PREFIX}/peers/mcp/tokens/{{peer_id}}", revoke_mcp_bridge_peer)
+    app.router.add_post(f"{PREFIX}/peers/mcp", post_mcp_bridge)
+    app.router.add_get(f"{PREFIX}/mcp-bridge/peers", list_mcp_bridge_peers)
+    app.router.add_post(f"{PREFIX}/mcp-bridge/peers", mint_mcp_bridge_peer)
+    app.router.add_delete(f"{PREFIX}/mcp-bridge/peers/{{peer_id}}", revoke_mcp_bridge_peer)
+    app.router.add_post(f"{PREFIX}/mcp-bridge", post_mcp_bridge)
     mirror_for_profiles(app, web)
     logger.info("gots: serving %s on the API server", PREFIX)
 
@@ -5673,6 +5886,7 @@ def register(ctx) -> None:
     ship.register(ctx)
     library.register(ctx)
     webbridge_tools.register(ctx)
+    agents.register(ctx)
     research.register(ctx)
     canvases.register(ctx)
     meetings.register(ctx)
@@ -5689,6 +5903,8 @@ def register(ctx) -> None:
     replies.register_section(ctx)
     # A locked password manager is unlocked from the app, never through the chat (vault.py).
     vault.register_section(ctx)
+    # Tell new sessions how to execute bot-mediated @agent handoffs (agents.py).
+    agents.register_section(ctx)
     register_handler = getattr(ctx, "register_platform_handler", None)
     if register_handler is None:
         logger.warning("gots: this Hermes version can't add API server routes; update Hermes")
