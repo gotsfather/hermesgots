@@ -830,6 +830,52 @@ export async function revokeMcpBridgePeer(
   })
 }
 
+export interface HermesPeerRecord {
+  name: string
+  url: string
+  key_set: boolean
+}
+
+export async function listHostPeers(
+  config: HermesConfig,
+  signal?: AbortSignal,
+): Promise<HermesPeerRecord[]> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/peers`, {
+    headers: headers(config),
+    signal,
+  })
+  const data = (await response.json()) as { peers?: HermesPeerRecord[] }
+  return Array.isArray(data?.peers) ? data.peers : []
+}
+
+export async function upsertHostPeer(
+  config: HermesConfig,
+  payload: { name: string; url: string; key?: string },
+  signal?: AbortSignal,
+): Promise<HermesPeerRecord> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/peers`, {
+    method: "POST",
+    headers: headers(config),
+    body: JSON.stringify(payload),
+    signal: signal ?? AbortSignal.timeout(WRITE_TIMEOUT_MS),
+  })
+  const data = (await response.json()) as { peer?: HermesPeerRecord }
+  if (!data?.peer) throw new HermesError("The host answered without the Hermes peer.")
+  return data.peer
+}
+
+export async function deleteHostPeer(
+  config: HermesConfig,
+  peerName: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  await request(`${pluginRoot(config.baseUrl)}/peers/${encodeURIComponent(peerName)}`, {
+    method: "DELETE",
+    headers: headers(config),
+    signal: signal ?? AbortSignal.timeout(WRITE_TIMEOUT_MS),
+  })
+}
+
 /**
  * Switches one of the bot's skills on or off on its Host (the Gots plugin's
  * `POST /skills/<name>/enabled`), answering the row as the change lands. The Host writes the

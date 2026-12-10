@@ -337,6 +337,9 @@ const mockExternalAgents = new Map([
 const mockMcpBridgePeers = new Map([
   ["claude-desktop", { id: "claude-desktop", name: "Claude Desktop", created_at: 1 }],
 ])
+const mockHermesPeers = new Map([
+  ["mac-mini", { name: "mac-mini", url: "https://mini.ts.net:8642", key_set: true }],
+])
 // What model each keyed session's calls ran on, oldest first: what the app draws its dividers from.
 const modelChanges = new Map()
 // When each chat was compacted (the plugin's `compactions`), keyed by every id of its lineage.
@@ -5137,6 +5140,7 @@ http
           "agent_roster",
           "external_agents",
           "mcp_bridge",
+          "hermes_peers",
           "subagent_stop",
           "subagents_stop_all",
           "prs",
@@ -5331,6 +5335,35 @@ http
         })
       }
       return json(res, 405, { error: { message: "That method isn't routed." } })
+    }
+    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/peers") {
+      if (req.method === "GET") {
+        return json(res, 200, {
+          object: "gots.hermes_peers",
+          peers: [...mockHermesPeers.values()].sort((a, b) => a.name.localeCompare(b.name)),
+        })
+      }
+      if (req.method === "POST") {
+        const body = await readBody(req)
+        const name = String(body.name || "").trim().toLowerCase()
+        if (!name) return json(res, 400, { error: { message: "Peer name is required." } })
+        const saved = {
+          name,
+          url: String(body.url || ""),
+          key_set: Boolean(body.key) || Boolean(mockHermesPeers.get(name)?.key_set),
+        }
+        mockHermesPeers.set(name, saved)
+        return json(res, 200, { object: "gots.hermes_peer", peer: saved })
+      }
+      return json(res, 405, { error: { message: "That method isn't routed." } })
+    }
+    const hermesPeerDel = url.pathname.match(/^\/api\/plugins\/gots\/peers\/([^/]+)$/)
+    if (PLUGIN && !profile && hermesPeerDel && req.method === "DELETE") {
+      const name = decodeURIComponent(hermesPeerDel[1])
+      if (!mockHermesPeers.delete(name)) {
+        return json(res, 404, { error: { message: `No Hermes peer named '${name}'.` } })
+      }
+      return json(res, 200, { object: "gots.hermes_peer.deleted", name })
     }
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/external-agents") {
       if (req.method === "GET") {

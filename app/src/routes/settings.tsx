@@ -1,5 +1,13 @@
 import { ConfirmDestructive } from "@/components/confirm-destructive"
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { useTheme } from "next-themes"
 import { Navigate, useParams } from "react-router"
@@ -25,6 +33,7 @@ import {
   LayoutListIcon,
   MessagesSquareIcon,
   MessageSquareTextIcon,
+  NetworkIcon,
   PaletteIcon,
   RotateCcwClockIcon,
   SmartphoneIcon,
@@ -70,6 +79,7 @@ import { BotProfile } from "@/components/bot-profile"
 import { AppearanceSettings } from "@/components/settings/appearance"
 import { CharmSettings } from "@/components/settings/charm"
 import { DictationSettings } from "@/components/settings/dictation"
+import { HostPeersSettings } from "@/components/settings/host-peers"
 import { GenUISwitch, MeetingsSwitch } from "@/components/settings/lab-rows"
 import { ModelTimeoutRow } from "@/components/settings/model-timeout"
 import {
@@ -105,12 +115,7 @@ import {
 import { wordsLabel } from "@/lib/dictation-log"
 import { useDictationTotals } from "@/lib/dictations"
 import { useLiveStatus, type LiveStatus } from "@/lib/live"
-import {
-  sendTestAlert,
-  useCharmEnabled,
-  usePairedCharm,
-  type TestAlertReason,
-} from "@/lib/charm"
+import { sendTestAlert, useCharmEnabled, usePairedCharm, type TestAlertReason } from "@/lib/charm"
 import { CHARM, charmSubtitle } from "@/lib/charm-words"
 import { useLarge } from "@/lib/media"
 import { openNotificationSettings, setBackGuard, siteUrl } from "@/lib/native"
@@ -149,6 +154,7 @@ const SECTIONS: Record<string, { title: string; render: () => ReactNode }> = {
   account: { title: "Account", render: () => <AccountSettings /> },
   appearance: { title: "Appearance", render: () => <AppearanceSettings /> },
   dictation: { title: "AI Dictation", render: () => <DictationSettings /> },
+  peers: { title: "Hermes peers", render: () => <HostPeersSettings /> },
   charm: { title: CHARM, render: () => charmOnly(<CharmSettings />) },
   "charm-firmware": { title: "Firmware update", render: () => charmOnly(<CharmUpdateScreen />) },
   community: { title: "Community", render: () => <CommunitySettings /> },
@@ -479,6 +485,12 @@ function MenuScreen({ className }: { className?: string }) {
         <Row to="appearance" icon={PaletteIcon} title="Appearance" subtitle={themeLabel(theme)} />
         <DictationRow />
         <NotificationsRow />
+        <Row
+          to="peers"
+          icon={NetworkIcon}
+          title="Hermes peers"
+          subtitle={settings?.syncHostPeers ? "Connected" : "Off"}
+        />
         <CharmRow />
       </Group>
       <Group>

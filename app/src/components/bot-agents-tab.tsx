@@ -9,7 +9,7 @@
  * `ConfirmDestructive`.
  */
 import { useCallback, useEffect, useState } from "react"
-import { CopyIcon, PlusIcon, SparklesIcon, Trash2Icon } from "lucide-react"
+import { CopyIcon, NetworkIcon, PlusIcon, SparklesIcon, Trash2Icon } from "lucide-react"
 
 import { Banner, Retry } from "@/components/banner"
 import { Chip, ChipRow } from "@/components/chip"
@@ -22,6 +22,7 @@ import {
   fieldInputClass,
   fieldLabelClass,
   Group,
+  LinkRow,
   SwitchRow,
   ValueRow,
 } from "@/components/settings-chrome"
@@ -235,6 +236,12 @@ export function BotAgentsTab({ profile }: { profile: Profile }) {
             />
           ))
         )}
+        <LinkRow
+          to="/settings/peers"
+          leading={<NetworkIcon className="size-5 shrink-0 text-muted-foreground" />}
+          title="Manage host peers"
+          subtitle="Connect all Hermes hosts added to Gots"
+        />
       </Group>
 
       <ExternalAgentSheet
