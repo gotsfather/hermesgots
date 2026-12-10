@@ -15,7 +15,7 @@ import { useLocation } from "react-router"
 import { BotChatRow, type ChatRowPress } from "@/components/chat/bot-chat-row"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { Chip, ChipRow } from "@/components/chip"
-import { ItemGroup } from "@/components/item-list"
+import { ItemGroup, ROW_LIST } from "@/components/item-list"
 import { CHATS_SEARCH_FIELD_ID, ListFoot } from "@/components/list-foot"
 import { SearchField } from "@/components/search-field"
 import type { BarLine } from "@/lib/bar-line"
@@ -223,7 +223,7 @@ export function ChatList({
               {shown.map(draw)}
             </ItemGroup>
           ) : (
-            <ul data-slot="chat-rows" className="flex flex-col">
+            <ul data-slot="chat-rows" className={ROW_LIST}>
               {shown.map(draw)}
             </ul>
           ))}

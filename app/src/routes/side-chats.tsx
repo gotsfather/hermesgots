@@ -37,6 +37,7 @@ import { botListActions } from "@/components/chat/bot-list-actions"
 import { BotTitle } from "@/components/chat/bot-title"
 import { ChatList } from "@/components/chat/chat-list"
 import { RoutinesButton } from "@/components/chat/routines-button"
+import { ROW_LIST } from "@/components/item-list"
 import { labelOf } from "@/lib/bot-name"
 import { botChatsPath, botMainPath } from "@/lib/bot-tabs"
 import { useBotRows } from "@/lib/chat-rows"
@@ -199,7 +200,7 @@ function MainRow({
   const runs = useAllLiveRuns()
   return (
     <div className="flex flex-col gap-2">
-      <ul data-slot="main-row" className="flex flex-col">
+      <ul data-slot="main-row" className={ROW_LIST}>
         <li>
           <BotChatRow
             row={row}

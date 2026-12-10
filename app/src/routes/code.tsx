@@ -5,7 +5,7 @@ import { Navigate, useNavigate } from "react-router"
 import { BarMenu, selectItem } from "@/components/chat/bar-menu"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { Chip, ChipRow } from "@/components/chip"
-import { ItemGroup } from "@/components/item-list"
+import { ItemGroup, ROW_LIST } from "@/components/item-list"
 import { CHATS_SEARCH_FIELD_ID, ListFoot } from "@/components/list-foot"
 import { ListMore } from "@/components/list-more"
 import { SearchField } from "@/components/search-field"
@@ -305,7 +305,7 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
               ))}
             </div>
           ) : (
-            <ul data-slot="session-rows" className="flex flex-col">
+            <ul data-slot="session-rows" className={ROW_LIST}>
               {shown.map(draw)}
             </ul>
           ))}

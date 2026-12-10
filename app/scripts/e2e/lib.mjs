@@ -1262,3 +1262,47 @@ export async function assertBreakAtHyphen(locator, what) {
     assert.ok(line.endsWith("-"), `${what} breaks at a hyphen, not "${line}"`)
   return lines
 }
+
+/**
+ * Two rows of one list never share an edge: every row the page draws (`data-list-row`) stands at
+ * least 2px clear of the row above it in the same list, so two shades — the open row and a hovered
+ * one, or two picks — never run into one (ADR 0247), and each is still a finger's 44px. Returns how
+ * many rows it measured, so a flow can say the screen drew some; a list no row of which is drawn
+ * (a fold put away, a phone's hidden pane) measures nothing.
+ */
+export async function rowsStandApart(page, where) {
+  const lists = await page.evaluate(() => {
+    const byList = new Map()
+    for (const row of document.querySelectorAll("[data-list-row]")) {
+      const box = row.getBoundingClientRect()
+      if (box.width === 0 || box.height === 0) continue
+      const list = row.closest("ul, nav")
+      if (!list) continue
+      if (!byList.has(list)) byList.set(list, [])
+      byList.get(list).push({
+        top: box.top,
+        bottom: box.bottom,
+        left: Math.round(box.left),
+        name: (row.getAttribute("aria-label") || row.textContent || "").trim().slice(0, 40),
+      })
+    }
+    return [...byList.values()]
+  })
+  let measured = 0
+  for (const rows of lists) {
+    // A rail stands its rows in one column; a row beside another (a grid) is no neighbour above.
+    const column = rows.toSorted((a, b) => a.top - b.top)
+    for (const [index, row] of column.entries()) {
+      measured += 1
+      assert.ok(row.bottom - row.top >= 44 - 0.5, `${where}: "${row.name}" is a finger's target`)
+      const above = column[index - 1]
+      if (!above || above.left !== row.left) continue
+      const clear = Math.round((row.top - above.bottom) * 2) / 2
+      assert.ok(
+        clear >= 2,
+        `${where}: "${above.name}" and "${row.name}" stand ${clear}px apart, not 2px`,
+      )
+    }
+  }
+  return measured
+}

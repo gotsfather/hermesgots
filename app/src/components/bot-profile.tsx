@@ -52,7 +52,7 @@ import { BotChatRow } from "@/components/chat/bot-chat-row"
 import { botListActions } from "@/components/chat/bot-list-actions"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { HEADER_MENU_BARE, HeaderMenu } from "@/components/header-menu"
-import { GroupHeading, ItemRow } from "@/components/item-list"
+import { GroupHeading, ItemRow, ROW_LIST } from "@/components/item-list"
 import { useBotLabel, useBotLabels } from "@/lib/use-bot-labels"
 import { labelOf } from "@/lib/bot-name"
 import { botSubOf, botSubPath, botSubject } from "@/lib/bot-subs"
@@ -607,7 +607,7 @@ function UpcomingTab({ profile }: { profile: Profile }) {
       {groups.map((group) => (
         <section key={group.key} className="flex flex-col gap-2" aria-label={group.label}>
           <GroupHeading label={group.label} count={group.items.length} />
-          <ul className="flex flex-col">
+          <ul className={ROW_LIST}>
             {group.items.map((job) => (
               <li key={job.id}>
                 <RoutineRow
@@ -708,7 +708,7 @@ function ApprovalsTab({ profile }: { profile: Profile }) {
       </p>
     )
   return (
-    <ul data-profile-approvals className="flex flex-col gap-0.5">
+    <ul data-profile-approvals className={ROW_LIST}>
       {waits.map((one) => (
         <li key={one.sessionId}>
           <ItemRow
@@ -817,7 +817,7 @@ function ThreadsTab({ profile }: { profile: Profile }) {
       {groups.map((group) => (
         <section key={group.label} className="flex flex-col gap-1" aria-label={group.label}>
           <GroupHeading label={group.label} count={group.items.length} />
-          <ul className="flex flex-col gap-0.5">
+          <ul className={ROW_LIST}>
             {group.items.map((item) => (
               <li key={item.id}>
                 {item.kind === "chat" ? (

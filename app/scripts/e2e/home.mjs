@@ -8,7 +8,7 @@
 // in, and a session opened from a project the tree unfolded keeps the tree in the lane, its row marked
 // there. Everything here is order, placement and a press — the geometry a DOM without layout cannot
 // measure — so the phone, the tablet and the laptop are walked, light and dark.
-import { app, assert, flow, pass } from "./lib.mjs"
+import { app, assert, flow, pass, rowsStandApart } from "./lib.mjs"
 
 const agents = '[data-slot="home-agents"] > li'
 const threads = '[data-slot="home-threads"] > li'
@@ -264,30 +264,9 @@ async function drive({ page, seed, until, shot }) {
   assert.ok(projectHref?.startsWith("/projects/"), `the folder opens the project (${projectHref})`)
   await shot("sessions")
 
-  // Two rows never share an edge: each row's press stands clear of the next by the 2px the tree keeps
-  // between its rows, so the two hover shades do not meet — and a row is still a finger's target.
-  const lists = [
-    ["home-rooms", "li > a"],
-    ["home-agents", "li > div:first-child"],
-    ["home-folders", "li > div:first-child"],
-    ["home-threads", "li > a"],
-    ["home-sessions", "li > a"],
-  ]
-  for (const [slot, row] of lists) {
-    const boxes = await page.locator(`[data-slot="${slot}"] ${row}`).evaluateAll((rows) =>
-      rows.map((one) => {
-        const box = one.getBoundingClientRect()
-        return { top: Math.round(box.top), bottom: Math.round(box.bottom) }
-      }),
-    )
-    for (const box of boxes) {
-      assert.ok(box.bottom - box.top >= 44, `a ${slot} row is a finger's target`)
-    }
-    for (let index = 1; index < boxes.length; index += 1) {
-      const clear = boxes[index].top - boxes[index - 1].bottom
-      assert.ok(clear >= 2, `two ${slot} rows stand clear of each other (${clear}px)`)
-    }
-  }
+  // Two rows never share an edge: each row's press stands clear of the next by the 2px every list
+  // keeps between its rows, so the two shades do not meet — and a row is still a finger's target.
+  assert.ok((await rowsStandApart(page, "home")) >= 5, "the tree's rows, measured")
 
   // Search opens the branch it matched in, and clearing it gives the reader's own arrangement back.
   // From the laptop width the field stands in the bar rather than the foot, so there is no toggle.

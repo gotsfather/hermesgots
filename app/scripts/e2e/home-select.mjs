@@ -8,7 +8,7 @@
 // (the app's own 450ms timer deciding it is a hold rather than a press), the row's press not landing
 // under the hold that started it, the selection taking the screen's own bar with the count where the
 // title stood, and the tree redrawing without the rows a write took away.
-import { app, assert, flow, holdAt, pass } from "./lib.mjs"
+import { app, assert, flow, holdAt, pass, rowsStandApart } from "./lib.mjs"
 
 const agents = '[data-slot="home-agents"] > li'
 const threads = '[data-slot="home-threads"] > li'
@@ -106,6 +106,7 @@ async function drive({ page, seed, until, shot, touch }) {
       "",
       "the hold selected no text",
     )
+  await rowsStandApart(page, "picked")
   await shot("picked")
 
   // A code session picked beside it: the pick is now the mix the rule exists for.

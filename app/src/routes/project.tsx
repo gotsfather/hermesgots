@@ -21,7 +21,7 @@ import { ChatTitlePress } from "@/components/chat/chat-settings"
 import { PR_GROUPS, OLDER_MERGES_NOTE } from "@/components/chat/pr-look"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { HeadMark } from "@/components/head-mark"
-import { ItemGroup, SectionHeading } from "@/components/item-list"
+import { ItemGroup, ROW_LIST, SectionHeading } from "@/components/item-list"
 import { PrRow } from "@/components/pr-row"
 import { LibraryTab } from "@/components/library"
 import { ListMore } from "@/components/list-more"
@@ -623,7 +623,7 @@ function Group({
         {label} ({count})
       </SectionHeading>
       <CollapsibleContent>
-        <ul>{children}</ul>
+        <ul className={ROW_LIST}>{children}</ul>
       </CollapsibleContent>
     </Collapsible>
   )

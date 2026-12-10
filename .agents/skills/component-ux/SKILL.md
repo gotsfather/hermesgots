@@ -68,7 +68,8 @@ component with its importers; `references/deviations.md` is what is currently of
    row is the `settings-chrome` kit; a row *a pop-up offers* is `PickRow` in a `PickGroup`. They are
    different on purpose: a list row carries a mark, an age and a status line; a settings row carries
    a title over its value; a pick row carries the one state its mode promises. A screen picks one and
-   stops. A row whose title is a bare `<span>` in a flex is a row that will drift.
+   stops. A row whose title is a bare `<span>` in a flex is a row that will drift. A column of `ItemRow`s
+   is `ROW_LIST` (or `ItemGroup`), which stands them 2px apart so two shades never meet (ADR 0247).
 3. **Cards: three kinds, no fourth.** A feature card (`Card`), a thread card (`CARD_BASE`), or a
    group (`Group`). `rounded-3xl border bg-card` typed by hand is the fourth kind and is the
    deviation. Nested surfaces step down the radius they sit in, never up.

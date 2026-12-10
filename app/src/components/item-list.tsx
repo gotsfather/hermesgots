@@ -175,7 +175,7 @@ export function ItemGroup({
     />
   )
   const list = (
-    <ul data-slot={listSlot} className={cn("flex flex-col", listClassName)}>
+    <ul data-slot={listSlot} className={cn(ROW_LIST, listClassName)}>
       {children}
     </ul>
   )
@@ -329,8 +329,15 @@ function PickMark({ mark }: { mark: "glyph" | "disc" }) {
  * The box a row stands in: the bleed that makes its press reach the list's gutters, the height its
  * mark and two lines make, and its padding. A row that is still being read draws the same box, so
  * nothing shifts when the rows land.
+ *
+ * The row keeps 2px of its 64px outside its press rather than inside it, and every list of rows
+ * (`ROW_LIST`) gives the 2px back as a gap: a row stands as far from the next as it always did, while
+ * two shaded rows — the open one and a hovered one, or two picks — never run into one shade (ADR 0236).
  */
-export const ROW_BOX = "-mx-2 flex min-h-16 w-[calc(100%+1rem)] items-start gap-3 px-2 py-3"
+export const ROW_BOX = "-mx-2 flex min-h-15.5 w-[calc(100%+1rem)] items-start gap-3 px-2 py-2.75"
+
+/** A column of rows: the 2px each row keeps outside its press, stood between them (`ROW_BOX`). */
+export const ROW_LIST = "flex flex-col gap-0.5"
 
 export function ItemRow({
   icon,
@@ -353,7 +360,6 @@ export function ItemRow({
   lead,
   center,
   tight,
-  short,
   endColumn,
   disabled,
   onOpen,
@@ -399,12 +405,6 @@ export function ItemRow({
   /** Draw the mark and the words a little closer: half the usual 12px, for a tree whose marks are bare. */
   tight?: boolean
   /**
-   * Drawn 2px shorter than a list's row, for a list that stands a 2px gap between its rows. Home's
-   * tree keeps that 2px outside each row's press rather than inside it, so two rows' shades never
-   * meet while a row stands the same distance from the next as it did.
-   */
-  short?: boolean
-  /**
    * Hold the row's end in the 44px column a fold's chevron wears, centred on it, so a tree's ages and
    * its chevrons stand on one line down the right edge.
    */
@@ -448,7 +448,6 @@ export function ItemRow({
     "rounded-2xl text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring",
     center && "items-center",
     tight && "gap-1.5",
-    short && "min-h-15.5 py-2.75",
     selected && "bg-muted hover:bg-muted",
     // A picked row wears the app's own ink at a tenth, so a pick reads down a list without shouting
     // over the row it is on — and it outranks the current row's shade, since a selection is what the
@@ -567,6 +566,7 @@ export function ItemRow({
       <button
         type="button"
         data-slot="row-pick"
+        data-list-row
         onClick={onPick}
         aria-pressed={Boolean(picked)}
         aria-label={label}
@@ -584,6 +584,7 @@ export function ItemRow({
         state={link.state}
         onClick={link.onClick}
         aria-current={selected ? "page" : undefined}
+        data-list-row
         className={className}
         {...hold}
       >
@@ -597,6 +598,7 @@ export function ItemRow({
       disabled={disabled}
       aria-label={label}
       aria-current={selected || undefined}
+      data-list-row
       className={className}
       {...hold}
     >

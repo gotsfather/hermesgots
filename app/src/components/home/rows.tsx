@@ -19,7 +19,7 @@ import {
 import { Link } from "react-router"
 
 import { Bot } from "@/components/bot"
-import { ItemRow } from "@/components/item-list"
+import { ItemRow, ROW_LIST } from "@/components/item-list"
 import { Spinner } from "@/components/ui/spinner"
 import { UnreadNews } from "@/components/unread-dot"
 import { botMainPath } from "@/lib/bot-tabs"
@@ -176,7 +176,10 @@ export function AgentRow({
   return (
     <li>
       {/* The row is the wrapper, so an opened agent's shade covers its count and its fold too. */}
-      <div className={cn(ROW, "gap-1", (open || selected) && "bg-muted hover:bg-muted")}>
+      <div
+        data-list-row
+        className={cn(ROW, "gap-1", (open || selected) && "bg-muted hover:bg-muted")}
+      >
         <Link
           to={mainId ? `/c/${mainId}` : botMainPath(agent.bot.id)}
           state={HOME_STATE}
@@ -258,7 +261,7 @@ function AgentBody({
   return (
     <>
       {agent.projects.length > 0 && (
-        <ul data-slot="home-folders" className="flex flex-col gap-0.5">
+        <ul data-slot="home-folders" className={ROW_LIST}>
           {agent.projects.map((folder) => (
             <FolderRow
               key={folder.key}
@@ -277,7 +280,7 @@ function AgentBody({
         </ul>
       )}
       {agent.threads.length > 0 && (
-        <ul data-slot="home-threads" className="flex flex-col gap-0.5">
+        <ul data-slot="home-threads" className={ROW_LIST}>
           {agent.threads.map((row) => (
             <li key={row.id}>
               <ChatRow
@@ -334,7 +337,7 @@ function FolderRow({
     <li>
       {/* The row is the wrapper, so the unread count and the fold stand inside it rather than past a
           link that took the whole width. */}
-      <div className={cn(ROW, "gap-1")}>
+      <div data-list-row className={cn(ROW, "gap-1")}>
         <Link
           to={`/projects/${agent.bot.id}/${folder.project.id}`}
           state={HOME_STATE}
@@ -368,7 +371,7 @@ function FolderRow({
       {open && (
         <div id={panel} className="pt-0.5 pl-4">
           {folder.sessions.length ? (
-            <ul data-slot="home-sessions" className="flex flex-col gap-0.5">
+            <ul data-slot="home-sessions" className={ROW_LIST}>
               {folder.sessions.map((row) => (
                 <li key={row.c.id}>
                   <SessionRow
@@ -421,7 +424,6 @@ function ChatRow({
       }
       center
       tight
-      short
       title={row.title}
       when={homeAge(row.latest ?? row.at, clocks.now)}
       endColumn
@@ -483,7 +485,6 @@ function SessionRow({
       }
       center
       tight
-      short
       title={row.c.title}
       when={homeAge(lastActivityAt(row.c), clocks.now)}
       endColumn

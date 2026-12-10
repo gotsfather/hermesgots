@@ -154,6 +154,7 @@ function SidebarRow({
         collapsed ? (wearsDot(news) ? newsName(row.label, spokenNews(news)) : row.label) : undefined
       }
       data-sidebar-row={form === "peek" ? undefined : row.id}
+      data-list-row
       className={(state) => formClass(form, state)}
     >
       <SidebarRowBody row={row} form={form} news={news} />
@@ -194,6 +195,7 @@ function CanvasRow({
       aria-current={opened && !peek ? "page" : undefined}
       data-canvas-pinned={peek ? undefined : ""}
       data-sidebar-row={peek ? undefined : row.id}
+      data-list-row
       className={formClass(form, { isActive: opened })}
     >
       <SidebarRowBody row={row} form={form} />
@@ -252,6 +254,7 @@ function BotRow({
       onClick={onNavigate}
       aria-current={form === "peek" ? false : undefined}
       aria-label={collapsed ? (unread > 0 ? newsName(label) : label) : undefined}
+      data-list-row
       className={(state) =>
         formClass(form, { isActive: state.isActive || addressIsBotChat }, "min-h-14 py-2")
       }
@@ -384,6 +387,7 @@ function WaitingRow({
       onClick={onNavigate}
       aria-current={form === "peek" ? false : undefined}
       aria-label={collapsed ? title : undefined}
+      data-list-row
       className={(state) => formClass(form, state, "min-h-14 py-2")}
     >
       {/* The row wears the app's row mark, as Code's rows do, so the same session reads

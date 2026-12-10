@@ -187,7 +187,7 @@ test("a project's PR row is a list row, and the drawer's keeps its pick shape", 
         null,
         "a list row points nowhere",
       )
-      assert.ok(carries(projectButton, "min-h-16"), "it is the height a Code row wears")
+      assert.ok(carries(projectButton, "min-h-15.5"), "it is the height a Code row wears")
       assert.ok(carries(projectDisc, "size-10"), "its mark is a Code row's disc")
       assert.ok(carries(projectDisc, "rounded-full"), "round like that disc")
       assert.ok(carries(projectDisc, "[&_svg]:size-5"), "holding a 20px glyph")

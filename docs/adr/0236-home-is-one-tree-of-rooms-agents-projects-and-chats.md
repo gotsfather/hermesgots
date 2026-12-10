@@ -3,6 +3,9 @@
 **Amended by [ADR 0239](0239-a-project-s-press-unfolds-it-where-the-tree-stands-beside-it.md)**: where
 the tree stands beside what it opened, a project's press unfolds the folder too.
 
+**Amended by [ADR 0247](0247-two-rows-of-a-list-stand-2px-apart.md)**: every list of rows now keeps
+the 2px gap this tree kept, so a tree row is no shorter than the list row of its kind.
+
 **Amended by [ADR 0240](0240-home-opens-the-conversation-the-reader-left.md)**: the landing half — at a
 two-pane width Home's item lane opens the conversation this device drew last, or the bot it was last
 on, or the first bot, rather than an empty pane.
@@ -37,7 +40,7 @@ it — only a project's sessions step in under their folder. An agent's row name
 under it (`X Projects, Y Threads`), and an unread count stands before each agent's and each folder's
 fold; an agent whose fold is open, or whose Main is the item beside the tree, is shaded. A row's
 press is the row's own box, and the tree keeps 2px of a row's height outside that box rather than
-inside it: every row is drawn 2px shorter than the list row of its kind and each of the tree's lists
+inside it: every row is drawn 2px shorter and each of the tree's lists
 stands that 2px back as a gap, so two rows' shades never meet while a row stands as far from the next
 as it did. A resolved, discarded or archived session, and an archived chat or project, are no row of
 Home: the screens that own those marks keep them.

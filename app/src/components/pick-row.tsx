@@ -68,7 +68,8 @@ export function PickGroup({
       aria-label={label ?? heading}
       style={style}
       className={cn(
-        plate && "flex flex-col overflow-hidden rounded-2xl bg-muted/60 p-1",
+        "flex flex-col gap-0.5",
+        plate && "overflow-hidden rounded-2xl bg-muted/60 p-1",
         className,
       )}
     >
@@ -154,6 +155,7 @@ export function PickRow({
         // Keep the keyboard where the list was summoned from while the pointer passes over it.
         onMouseDown={mode === "option" ? (event) => event.preventDefault() : undefined}
         onClick={onPick}
+        data-list-row
         className={cn(
           "flex min-h-11 w-full min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-1.5 text-left transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50",
           mode === "option"
