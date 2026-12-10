@@ -58,7 +58,7 @@ function Starting({ onPick }: { onPick: (pick: string) => void }) {
 
 /**
  * A third pick is the foot's own business: the cluster draws it topmost, above New room above New chat,
- * and pressing it reports the press — the sheet is the screen's, not the bar's (ADR 0141, ADR 0247).
+ * and pressing it reports the press — the sheet is the screen's, not the bar's (ADR 0141, ADR 0248).
  */
 test("a foot given a project's pick draws it above the others", async () => {
   const picked: string[] = []

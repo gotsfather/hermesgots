@@ -72,7 +72,7 @@ async function drive({ page, seed, until, shot, touch }) {
   await page.locator('button[aria-label^="Expand "]').first().click()
   await until(async () => (await page.locator(threads).count()) === 2, 10_000, "the chats")
 
-  // The tree's foot starts what the app makes (ADR 0247): New chat nearest the thumb, New room above
+  // The tree's foot starts what the app makes (ADR 0248): New chat nearest the thumb, New room above
   // it, and a project above that. A third pill is the cluster's own geometry — three lines, one
   // cluster — so it is measured here, at every width and in both modes, before the selection begins.
   await page.locator("[data-new-menu]").click()
