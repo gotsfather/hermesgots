@@ -123,9 +123,9 @@ const REASON_ICONS: Record<WaitingReason["kind"], typeof ListChecksIcon> = {
 }
 
 /** A row's age, in the one voice every list that draws one uses. */
-function RowAge({ at, now }: { at: number; now: number }) {
+function RowAge({ at, now, className }: { at: number; now: number; className?: string }) {
   return (
-    <span className="shrink-0 text-xs font-normal text-muted-foreground">
+    <span className={cn("shrink-0 font-normal text-muted-foreground", className)}>
       {formatRelative(at, now)}
     </span>
   )
@@ -301,7 +301,7 @@ function BotRow({
             {bot.muted && (
               <BellOffIcon className="size-3.5 shrink-0 text-muted-foreground" aria-label="Muted" />
             )}
-            {age && <RowAge at={age} now={now} />}
+            {age && <RowAge at={age} now={now} className={type.line} />}
           </span>
           <span
             data-slot="bot-state"

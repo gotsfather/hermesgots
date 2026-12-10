@@ -329,7 +329,10 @@ export function AppShell({ children }: { children?: ReactNode }) {
           <Sheet open={open} onOpenChange={setOpen}>
             <SheetContent side="left" className="w-[85vw] max-w-80 p-0" showCloseButton={false}>
               <SheetTitle className="sr-only">Conversations</SheetTitle>
-              <ConversationList onNavigate={() => setOpen(false)} />
+              {/* The drawer is the phone's menu, and a phone is read at arm's length: the list is
+                  the same one the sidebar draws, at the scale that reads on a phone
+                  (`sidebar-type.ts`). */}
+              <ConversationList scale="drawer" onNavigate={() => setOpen(false)} />
             </SheetContent>
           </Sheet>
           <main ref={main} className="flex min-w-0 flex-1 flex-col overflow-x-clip">

@@ -21,6 +21,7 @@
  */
 import assert from "node:assert/strict"
 import test from "node:test"
+import { act } from "react"
 import { MemoryRouter, Route, Routes } from "react-router"
 
 import { AppRoutes } from "@/App"
@@ -30,6 +31,7 @@ import { ConversationList } from "@/components/conversation-list"
 import { backPathOf } from "@/lib/chat-layout"
 import { db, type Settings } from "@/lib/db"
 import { LAST_OPEN_KEY, writeLastOpen } from "@/lib/last-open"
+import { answerBackPress } from "@/lib/native"
 import { acknowledgeRead } from "@/lib/read-state"
 import { ChatPage } from "@/routes/chat"
 import { DeveloperSettings } from "@/routes/settings"
@@ -537,6 +539,41 @@ test("the sidebar draws today's rows, in today's order, with today's labels", as
     },
   )
 })
+
+/**
+ * The phone's menu at twice the docked sidebar's size (`sidebar-type.ts`): under 768px the menu is a
+ * drawer, and the shell asks the list for the scale that reads on a phone. The drawer's rows are the
+ * same rows, doubled — a name at 28px in a 72px row, which is what holds it — and the mode that
+ * arranges them reads the same table, so no row changes size under the reader's hands.
+ */
+test(
+  "the phone's menu draws the sidebar's type twice as large",
+  atWidth(390, async () => {
+    await seed([], { meetings: true, layout: "chats" })
+    servePinnedCanvases()
+    globalThis.fetch = async () => json({})
+    await mount(app("/"), async () => {
+      // The app's own press at its root is what opens the menu on a phone: the sheet the shell
+      // registered is what it draws.
+      await act(async () => {
+        answerBackPress()
+      })
+      const drawer = () => find('[role="dialog"][data-open]')
+      await until(() => Promise.resolve(Boolean(drawer())), "the drawer open")
+      const head = [...(drawer()?.querySelectorAll("span") ?? [])].find(
+        (span) => span.textContent === "Gots",
+      )
+      assert.equal(
+        head?.classList.contains("text-[2.5rem]"),
+        true,
+        "the app's name at twice the docked sidebar's 20px",
+      )
+      const row = drawer()?.querySelector('[data-sidebar-row="chat"]')
+      assert.equal(row?.classList.contains("text-[1.75rem]"), true, "a row's name at 28px")
+      assert.equal(row?.classList.contains("min-h-18"), true, "in a 72px row, which holds it")
+    })
+  }),
+)
 
 test("the switch takes Chat, Projects and Code out of the sidebar", async () => {
   // Developer's **Hide Chat, Projects and Code**: the three list screens' rows go, and every other
