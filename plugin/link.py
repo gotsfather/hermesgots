@@ -36,6 +36,10 @@ CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 CODE = re.compile(r"^MK_([0-9A-Z]{8})-([0-9A-Z]{16})-([0-9A-Z]{13})$")
 INFO = b"gots-inbox-v1"
 DEFAULT_PORT = 8642
+# What a second profile home needs to be the same host's bot: the account's own record, and the
+# token it publishes and checks in with. A link that is copied must not carry `published`, `botId`
+# or `url`, which are the profile's own.
+HOST_KEYS = ("token", "site", "userId", "hostId", "inbox", "origins")
 
 
 class LinkError(Exception):
@@ -306,12 +310,18 @@ def check_in(home: Path, *, process_env: bool) -> Optional[str]:
         return str(error)
 
 
-def served_homes(adapter: Any) -> List[Path]:
+def served_homes(adapter: Any = None) -> List[Path]:
+    """The profile homes this host serves: the process's own, and the multiplexer's answer.
+
+    A gateway passes its own adapter, whose config says whether the process multiplexes. Called with
+    no adapter — the link, which runs in a profile's own process — Hermes's own answer is taken as it
+    stands, since there is no live config to ask.
+    """
     from hermes_constants import get_hermes_home
 
     homes = [Path(get_hermes_home())]
     config = getattr(getattr(adapter, "gateway_runner", None), "config", None)
-    if getattr(config, "multiplex_profiles", False):
+    if adapter is None or getattr(config, "multiplex_profiles", False):
         try:
             from hermes_cli.profiles import profiles_to_serve
 
@@ -322,13 +332,102 @@ def served_homes(adapter: Any) -> List[Path]:
     return [home for home in homes if not (home.resolve() in seen or seen.add(home.resolve()))]
 
 
+def profile_homes(home: Path) -> List[Path]:
+    """Every profile home this host keeps on disk: this one, and the profiles beside it.
+
+    Read where forgetting a link is harmless for a profile the gateway does not serve — an unlink.
+    What a host *serves* is Hermes's answer (``served_homes``), never this listing.
+    """
+    root = root_home(home)
+    homes = [home]
+    try:
+        for path in sorted((root / "profiles").iterdir()):
+            if path.is_dir() and (path / "config.yaml").exists():
+                if path.resolve() != home.resolve():
+                    homes.append(path)
+    except OSError:
+        pass
+    return homes
+
+
+def address_for(home: Path, base: str) -> str:
+    """Where one profile home is reached, from the host's own address."""
+    profile = profile_name(home)
+    return base if profile == "default" else f"{base.rstrip('/')}/p/{profile}"
+
+
+def host_base(home: Path, url: str) -> str:
+    """The host's own address, from the address one of its profiles was given."""
+    profile = profile_name(home)
+    suffix = f"/p/{profile}"
+    if profile != "default" and url.endswith(suffix):
+        return url[: -len(suffix)]
+    return url
+
+
+def adopt(home: Path, state: Dict[str, Any], base: str, *, process_env: bool) -> bool:
+    """Links one more profile home to the host's own account. True when it was linked.
+
+    A profile already holding a token is left alone: it is linked to this host, or to another
+    account, and which one is the user's to change. The token is the host's, so the record it seals
+    is a bot of the same account, at the profile's own address.
+    """
+    if load_state(home).get("token"):
+        return False
+    fresh = {key: state[key] for key in HOST_KEYS if key in state}
+    fresh["url"] = address_for(home, base)
+    save_state(home, fresh)
+    apply_env(home, env_changes(home, fresh["url"], state.get("origins") or []))
+    publish(home, fresh, process_env=process_env, force=True)
+    enable_platform(home)
+    return True
+
+
+def link_host(
+    home: Path,
+    state: Dict[str, Any],
+    *,
+    url: str,
+    process_env: bool,
+    homes: Optional[List[Path]] = None,
+) -> List[Path]:
+    """Links this profile and every other profile home the host serves. Returns the homes linked."""
+    linked = [home]
+    base = host_base(home, url)
+    if homes is None:
+        try:
+            homes = served_homes()
+        except Exception:
+            logger.debug("gots: couldn't list this host's profiles", exc_info=True)
+            homes = []
+    for other in homes:
+        if other.resolve() == home.resolve():
+            continue
+        if adopt(other, state, base, process_env=process_env):
+            linked.append(other)
+    return linked
+
+
 async def run(adapter: Any) -> None:
-    """The gateway's check-in loop: at start, then every 10 minutes."""
+    """The gateway's check-in loop: at start, then every 10 minutes.
+
+    The host is linked once, by whichever profile claimed the code, so the profile holding its token
+    is the one the others follow: a profile with no token of its own is adopted here, which is how a
+    profile added to the host later arrives in the app with no second ``hermes gots link``.
+    """
     while True:
         homes = served_homes(adapter)
         first = homes[0] if homes else None
+        linked = next((home for home in homes if load_state(home).get("token")), None)
+        linked_state: Dict[str, Any] = load_state(linked) if linked else {}
+        base = host_base(linked, linked_state["url"]) if linked_state.get("url") else ""
         for home in homes:
             try:
+                if linked and base and home.resolve() != linked.resolve():
+                    if await asyncio.to_thread(
+                        adopt, home, linked_state, base, process_env=home == first
+                    ):
+                        continue
                 # Only the process's own profile may fall back to the process environment.
                 await asyncio.to_thread(check_in, home, process_env=home == first)
             except Exception:
@@ -594,7 +693,14 @@ def cmd_link(args: Any) -> int:
         if publish(home, state, process_env=True, force=True):
             # Checks in at once, so the app shows it online without waiting for the gateway.
             check_in(home, process_env=True)
+            # The host is linked once, so every profile it serves arrives with it (ADR 0245).
+            linked = link_host(home, state, url=state.get("url") or url, process_env=True)
             print(f"Linked {record(home, state, process_env=True)['name']}. It shows up in Gots now.")
+            if len(linked) > 1:
+                others = ", ".join(profile_name(path) for path in linked[1:])
+                print(f"This host serves {others} too, so they arrive as bots of their own.")
+                # The keys written into their .env are read when a gateway starts.
+                restart = True
         else:
             print("Linked, but this profile has no API_SERVER_KEY yet, so the app can't use it.")
         # Gots is a delivery platform now, so a routine made in a chat can answer there (ADR 0081).
@@ -616,8 +722,12 @@ def shown_env(key: str, value: str) -> str:
     return value if key != "API_SERVER_KEY" else value[:6] + "…"
 
 
-def unlink(home: Path) -> Optional[str]:
-    """Drops the link, here and at the registry. Returns a problem worth showing, if any."""
+def unlink(home: Path, homes: Optional[List[Path]] = None) -> Optional[str]:
+    """Drops the link, here and at the registry. Returns a problem worth showing, if any.
+
+    Every profile home this host linked forgets it too, so none of them keeps checking in to a host
+    the account no longer holds.
+    """
     state = load_state(home)
     problem = None
     try:
@@ -625,8 +735,11 @@ def unlink(home: Path) -> Optional[str]:
     except LinkError as error:
         if error.status != 401:
             problem = f"{error} The link is forgotten here anyway; remove the bot in Gots too."
-    # The next link to another account reuses them as its defaults.
-    save_state(home, {key: state[key] for key in ("site", "url") if state.get(key)})
+    # The next link to another account reuses the site and the address as its defaults.
+    for other in homes if homes is not None else profile_homes(home):
+        held = load_state(other)
+        if held.get("token") and held.get("hostId") == state.get("hostId"):
+            save_state(other, {key: held[key] for key in ("site", "url") if held.get(key)})
     return problem
 
 

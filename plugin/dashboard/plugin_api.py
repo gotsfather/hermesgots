@@ -147,6 +147,8 @@ def link_profile(body: LinkBody) -> Dict[str, Any]:
         url = link.set_url(home, state, body.url)
         link.publish(home, state, process_env=False, force=True)
         link.check_in(home, process_env=False)
+        # The whole host is linked, so every profile it serves arrives with it (ADR 0245).
+        link.link_host(home, state, url=url, process_env=False)
     except link.LinkError as error:
         raise HTTPException(status_code=400, detail=str(error)) from None
     return {**_link_state(), "warning": link.http_warning(url), **_platform_state(link, home)}
