@@ -89,7 +89,7 @@ class LinkHostTest(unittest.TestCase):
         )
         link.publish(self.home, self.state, process_env=False, force=True)
         linked = link.link_host(
-            self.home, self.state, url="https://gots.example", process_env=False, homes=self.homes()
+            self.home, self.state, url="https://gots.example", homes=self.homes()
         )
         self.assertEqual(
             sorted(path.name for path in linked),
@@ -121,7 +121,6 @@ class LinkHostTest(unittest.TestCase):
             self.alpha,
             self.state,
             url="https://gots.example/p/alpha",
-            process_env=False,
             homes=self.homes(),
         )
         self.assertEqual(state_of(self.home)["url"], "https://gots.example")
@@ -130,7 +129,7 @@ class LinkHostTest(unittest.TestCase):
         self.linking()
         link.save_state(self.beta, {"token": "mh_other", "site": "https://elsewhere.example"})
         link.link_host(
-            self.home, self.state, url="https://gots.example", process_env=False, homes=self.homes()
+            self.home, self.state, url="https://gots.example", homes=self.homes()
         )
         self.assertEqual(state_of(self.beta)["token"], "mh_other", "its own link stands")
         self.assertNotIn(link.bot_id(self.state, "beta"), self.published())
@@ -151,7 +150,7 @@ class LinkHostTest(unittest.TestCase):
         self.linking()
         link.save_state(self.home, self.state)
         link.link_host(
-            self.home, self.state, url="https://gots.example", process_env=False, homes=self.homes()
+            self.home, self.state, url="https://gots.example", homes=self.homes()
         )
         self.calls.clear()
         link.unlink(self.home)
@@ -164,6 +163,49 @@ class LinkHostTest(unittest.TestCase):
             held = state_of(home)
             self.assertNotIn("token", held, f"{home.name} keeps no token")
             self.assertEqual(held.get("site"), "https://gots.example", "the site stays as a default")
+            self.assertTrue(held.get("unlinked"), f"{home.name} says it was taken away by hand")
+
+    def test_a_sibling_never_takes_the_launch_profiles_key(self):
+        # The process environment holds the profile that ran the link; no sibling may read it.
+        self.linking()
+        with mock.patch.dict(os.environ, {"API_SERVER_KEY": "the-launch-profiles-key"}):
+            link.link_host(
+                self.home, self.state, url="https://gots.example", homes=self.homes()
+            )
+        for home, profile in ((self.alpha, "alpha"), (self.beta, "beta")):
+            key = link.env_value(home, "API_SERVER_KEY")
+            self.assertTrue(key, f"{home.name} mints its own key")
+            self.assertNotEqual(key, "the-launch-profiles-key", "and not the launch profile's")
+            self.assertEqual(
+                self.published()[link.bot_id(self.state, profile)]["apiKey"],
+                key,
+                "the record publishes the key that home holds",
+            )
+
+    def test_a_profile_reached_at_its_own_address_spreads_nothing(self):
+        self.linking()
+        # A named profile on its own server: no sibling stands behind that address.
+        adopted = link.link_host(
+            self.alpha,
+            self.state,
+            url="http://host.example:8643",
+            homes=self.homes(),
+        )
+        self.assertEqual(adopted, [], "nothing is linked from an address of its own")
+        self.assertEqual(self.calls, [], "and nothing is published")
+
+    def test_an_unlinked_profile_stays_unlinked(self):
+        self.linking()
+        link.save_state(self.alpha, {"site": "https://gots.example", "unlinked": True})
+        self.assertFalse(link.adopt(self.alpha, self.state, "https://gots.example", process_env=False))
+
+    def test_a_revoked_profile_is_not_carried_into_another_account(self):
+        self.linking()
+        link.save_state(self.alpha, {**self.state, "site": "https://elsewhere.example", "revoked": True})
+        self.assertFalse(
+            link.adopt(self.alpha, self.state, "https://gots.example", process_env=False),
+            "a profile revoked by one account is not handed to another",
+        )
 
     def test_a_sibling_gets_its_own_key_even_when_the_process_env_holds_one(self):
         # The launch profile's key sits in the process environment; a sibling must never inherit it.
@@ -212,7 +254,6 @@ class LinkHostTest(unittest.TestCase):
                 self.home,
                 self.state,
                 url="https://gots.example",
-                process_env=False,
                 homes=self.homes(),
             )
         self.assertNotIn(self.alpha, linked, "the one that failed is not reported linked")

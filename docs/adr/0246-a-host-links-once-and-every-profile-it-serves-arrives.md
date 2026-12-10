@@ -32,6 +32,19 @@ account, and which is the user's to change; linking a host never re-points a pro
 somewhere. That is also what makes adoption safe to run every loop: an adopted profile holds a token
 from the first pass, so no pass after it writes anything.
 
+**A profile the user unlinked stays unlinked.** `unlink` forgets every home the host linked and
+leaves `unlinked` in each, which `adopt` honours: a sibling still linked to this account would
+otherwise hand the link back on its next pass, sealing the unlinked profile's key into the account
+the user just took it out of. A profile the account removed is linked again only into the account it
+was revoked from, never carried into a different one. Linking by hand in that profile's own home
+clears the mark, since that is the user asking for it.
+
+**A sibling never reads the process environment.** The key there is the launch profile's, so a
+sibling's is minted into its own `.env` and its record publishes that one; only the profile the
+process actually runs as may read the environment it runs in. And nothing is spread from a profile
+whose address is its own server rather than the main gateway's `/p/<name>`: there is nothing of the
+host behind that address to reach.
+
 **A profile added later is adopted on the next check-in.** The gateway's loop already visits every
 home `served_homes(adapter)` names, so that is where the host is known: a home with no token of its
 own takes the token of the one that holds the host's — at most ten minutes after the profile appears,

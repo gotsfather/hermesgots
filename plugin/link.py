@@ -352,6 +352,22 @@ def profile_homes(home: Path) -> List[Path]:
     return homes
 
 
+def linked_homes(home: Path) -> List[Path]:
+    """Every profile home a link could be held in: what the host serves, and what it keeps on disk.
+
+    The link walks the multiplexer's list, which a home outside ``root/profiles`` may not appear in.
+    Forgetting a link is harmless for a profile that is not served, so the two lists are taken
+    together rather than leaving a dead token behind.
+    """
+    homes = profile_homes(home)
+    try:
+        homes += served_homes(multiplex=multiplexes(home))
+    except Exception:
+        logger.debug("gots: couldn't list this host's profiles", exc_info=True)
+    seen: set[Path] = set()
+    return [path for path in homes if not (path.resolve() in seen or seen.add(path.resolve()))]
+
+
 def address_for(home: Path, base: str) -> str:
     """Where one profile home is reached, from the host's own address."""
     profile = profile_name(home)
@@ -359,12 +375,16 @@ def address_for(home: Path, base: str) -> str:
 
 
 def host_base(home: Path, url: str) -> str:
-    """The host's own address, from the address one of its profiles was given."""
+    """The host's own address, from the address one of its profiles was given.
+
+    Empty when there is none to spread from: a named profile whose address is not the main gateway's
+    ``/p/<name>`` stands on a server of its own, and no sibling is reached through it.
+    """
     profile = profile_name(home)
     suffix = f"/p/{profile}"
-    if profile != "default" and url.endswith(suffix):
-        return url[: -len(suffix)]
-    return url
+    if profile == "default":
+        return url
+    return url[: -len(suffix)] if url.endswith(suffix) else ""
 
 
 def live(state: Dict[str, Any]) -> bool:
@@ -380,11 +400,16 @@ def adopt(home: Path, state: Dict[str, Any], base: str, *, process_env: bool) ->
     """Links one more profile home to the host's own account. True when it was linked.
 
     A profile holding a live token is left alone: it is linked to this host, or to another account,
-    and which one is the user's to change. A revoked token is no link — the account removed the host
-    and this profile has to take the new one — so only a live link is skipped. The token is the
-    host's, so the record it seals is a bot of the same account, at the profile's own address.
+    and which one is the user's to change. A profile the user unlinked stays unlinked, whatever its
+    siblings did — a link the user took away is not another profile's to give back. A revoked token
+    is no link, but it is linked again only into the account it was revoked from, never carried into
+    a different one. The token is the host's, so the record it seals is a bot of the same account,
+    at the profile's own address.
     """
-    if live(load_state(home)):
+    held = load_state(home)
+    if live(held) or held.get("unlinked"):
+        return False
+    if held.get("revoked") and str(held.get("site") or "") != str(state.get("site") or ""):
         return False
     fresh = {key: state[key] for key in HOST_KEYS if key in state}
     fresh["url"] = address_for(home, base)
@@ -409,23 +434,47 @@ def holder(homes: List[Path]) -> Optional[Path]:
     return None
 
 
+def multiplexes(home: Path) -> bool:
+    """Whether this host's gateway serves more than one profile, as its own config says.
+
+    Absent means yes: a Hermes new enough to multiplex does so unless a profile is standalone. A
+    config this cannot read answers yes too, so a host that keeps its config somewhere unusual still
+    brings its profiles across rather than silently linking one.
+    """
+    try:
+        from gateway.run import _load_gateway_config
+
+        config = _load_gateway_config(config_path=root_home(home) / "config.yaml") or {}
+        gateway = config.get("gateway") or {}
+        return gateway.get("multiplex_profiles") is not False
+    except Exception:
+        logger.debug("gots: couldn't read whether %s multiplexes", home, exc_info=True)
+        return True
+
+
 def link_host(
     home: Path,
     state: Dict[str, Any],
     *,
     url: str,
-    process_env: bool,
     homes: Optional[List[Path]] = None,
+    launch: Optional[Path] = None,
 ) -> List[Path]:
     """Links every other profile home the host serves, from the one that claimed the code.
 
-    Answers the homes it linked, and only those: the caller already holds the one it ran in.
+    Answers the homes it linked, and only those: the caller already holds the one it ran in. A
+    sibling is never read through the process environment — that is the launch profile's key, and
+    handing it to another home is the cross-profile leak the plugin exists to avoid. The one
+    exception is the profile the process runs as (``launch``), whose environment does hold its key.
     """
     adopted: List[Path] = []
     base = host_base(home, url)
+    if not base:
+        # A profile reached at an address of its own: nothing of this host stands behind it.
+        return adopted
     if homes is None:
         try:
-            homes = served_homes(multiplex=True)
+            homes = served_homes(multiplex=multiplexes(home))
         except Exception:
             logger.debug("gots: couldn't list this host's profiles", exc_info=True)
             homes = []
@@ -433,7 +482,8 @@ def link_host(
         if other.resolve() == home.resolve():
             continue
         try:
-            if adopt(other, state, base, process_env=process_env):
+            own = launch is not None and other.resolve() == launch.resolve()
+            if adopt(other, state, base, process_env=own):
                 adopted.append(other)
         except Exception:
             # One profile the registry refused leaves the rest of the host linked, and is tried again
@@ -462,8 +512,8 @@ async def run(adapter: Any) -> None:
                     linked,
                     linked_state,
                     url=linked_state["url"],
-                    process_env=linked == first,
                     homes=homes,
+                    launch=first,
                 )
         taken = {path.resolve() for path in adopted}
         for home in homes:
@@ -744,7 +794,7 @@ def cmd_link(args: Any) -> int:
             # Checks in at once, so the app shows it online without waiting for the gateway.
             check_in(home, process_env=True)
             # The host is linked once, so every profile it serves arrives with it (ADR 0246).
-            adopted = link_host(home, state, url=state.get("url") or url, process_env=True)
+            adopted = link_host(home, state, url=state.get("url") or url)
             print(f"Linked {record(home, state, process_env=True)['name']}. It shows up in Gots now.")
             if adopted:
                 others = ", ".join(profile_name(path) for path in adopted)
@@ -775,8 +825,9 @@ def shown_env(key: str, value: str) -> str:
 def unlink(home: Path, homes: Optional[List[Path]] = None) -> Optional[str]:
     """Drops the link, here and at the registry. Returns a problem worth showing, if any.
 
-    Every profile home this host linked forgets it too, so none of them keeps checking in to a host
-    the account no longer holds.
+    Every profile home this host linked forgets it, and keeps a mark saying so: a sibling is still
+    linked to this account, so the check-in loop would otherwise hand the link back and seal this
+    profile's key into it again.
     """
     state = load_state(home)
     problem = None
@@ -786,13 +837,14 @@ def unlink(home: Path, homes: Optional[List[Path]] = None) -> Optional[str]:
         if error.status != 401:
             problem = f"{error} The link is forgotten here anyway; remove the bot in Gots too."
     # The next link to another account reuses the site and the address as its defaults.
-    for other in homes if homes is not None else profile_homes(home):
+    for other in homes if homes is not None else linked_homes(home):
         held = load_state(other)
         same = held.get("token") == state.get("token") or (
             held.get("hostId") and held.get("hostId") == state.get("hostId")
         )
         if held.get("token") and same:
-            save_state(other, {key: held[key] for key in ("site", "url") if held.get(key)})
+            kept = {key: held[key] for key in ("site", "url") if held.get(key)}
+            save_state(other, {**kept, "unlinked": True})
     return problem
 
 
