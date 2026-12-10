@@ -161,7 +161,9 @@ function SetupPage({
         copy={SETUP_COPY["sign-in"]}
         hold={refusal}
         foot={
-          account.status === "signed-out" ? <SignInButtons providers={account.providers} /> : undefined
+          account.status === "signed-out" ? (
+            <SignInButtons providers={account.providers} />
+          ) : undefined
         }
       />
     )

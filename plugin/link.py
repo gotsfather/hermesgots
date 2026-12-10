@@ -723,7 +723,7 @@ def cmd_link(args: Any) -> int:
         if publish(home, state, process_env=True, force=True):
             # Checks in at once, so the app shows it online without waiting for the gateway.
             check_in(home, process_env=True)
-            # The host is linked once, so every profile it serves arrives with it (ADR 0245).
+            # The host is linked once, so every profile it serves arrives with it (ADR 0246).
             linked = link_host(home, state, url=state.get("url") or url, process_env=True)
             print(f"Linked {record(home, state, process_env=True)['name']}. It shows up in Gots now.")
             if len(linked) > 1:

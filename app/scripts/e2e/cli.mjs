@@ -136,6 +136,11 @@ export const FLOWS = {
     about:
       "Home's tree at /: the Agents heading with no empty Rooms heading over it, every agent collapsed on a first visit, an agent unfolding into its projects alphabetically and then its chats by recent activity, an unread chat leading with the dot while its short age stays at the end, each agent's project and thread counts under its name with its unread count before the fold, a project's row opening the project while its arrow unfolds its open sessions, a search opening the branch it matched in, a chat started from its foot keeping the tree in the lane beside it, and a session opened from a project the tree unfolded keeping that lane with its row marked — at 390, 768 and 1024px, light and dark",
   },
+  "home-select": {
+    script: "e2e/home-select.mjs",
+    about:
+      "Home's selection: a finger held on a chat starting one and never opening it, the selection taking the screen's own bar with the count where the title stood, a code session picked beside it greying Resolve out while Archive and Delete stand, Archive taking the whole pick off the tree and putting the mode away, Select in the bar's menu as the way in where there is no finger, and a bulk Delete asking once in the kinds it holds — at 390px with a touchscreen in both modes and at 768 and 1024px by the menu",
+  },
   "approval-missed": {
     script: "e2e/approval-missed.mjs",
     about: "An approval the host timed out, or refuses to take an answer for, leaves the composer",

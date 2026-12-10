@@ -14,10 +14,11 @@ import { Navigate, useLocation, useNavigate } from "react-router"
 
 import { BotChooser } from "@/components/chat/bot-picker"
 import { BotChatRow } from "@/components/chat/bot-chat-row"
-import { BarMenu, linkHostItem } from "@/components/chat/bar-menu"
+import { BarMenu, linkHostItem, selectItem } from "@/components/chat/bar-menu"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { AgentRow } from "@/components/home/rows"
 import { ItemGroup } from "@/components/item-list"
+import { SelectionBar } from "@/components/selection-bar"
 import { EmptyPane } from "@/components/empty-pane"
 import { LinkSheet } from "@/components/link-bots"
 import { CHATS_SEARCH_FIELD_ID, ListFoot } from "@/components/list-foot"
@@ -48,6 +49,7 @@ import { useCanMakeRoom } from "@/lib/room"
 import { useBotSort, useNow } from "@/lib/threads"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import { useReadPoint } from "@/lib/read-point"
+import { useSelection } from "@/lib/use-selection"
 import { cn } from "@/lib/utils"
 import type { FeaturePane } from "@/lib/pane"
 import { useHomePane } from "@/lib/pane"
@@ -148,6 +150,9 @@ function HomeList() {
   const linkItem = linkHostItem(() => setLinking(true))
   const [query, setQuery] = useState("")
   const [open, setOpen] = useState<HomeOpen>(readHomeOpen)
+  // The tree's selection: a held finger or the bar's Select enters it, and it holds the ids of the
+  // chats, sessions and rooms the reader picked.
+  const selection = useSelection()
   // The connections' project lists, kept on this device and filled by Code's own read: Home draws
   // every project a bot has, so the folder a bot would start work in is there before a session is.
   const connectionsKey = (bots ?? []).map((bot) => connectionKey(bot)).join("\n")
@@ -184,9 +189,13 @@ function HomeList() {
     [answer?.mains],
   )
   // Home is the app's first entry, so its back press is the app's own: a press with something behind
-  // it steps back, and the one with nothing leaves.
+  // it steps back, and the one with nothing leaves. With a selection standing the same press puts the
+  // selection away instead — the mode is the reader's own doing, and it is closed by the way they
+  // leave anything else (ADR 0154's latch read the other way round).
+  const { picking, clear } = selection
   const step = useMemo(() => back(), [back])
-  useEffect(() => setBackGuard(step), [step])
+  const leave = useMemo(() => (picking ? () => (clear(), true) : step), [picking, clear, step])
+  useEffect(() => setBackGuard(leave), [leave])
   const setBranch = (bucket: "agents" | "projects", id: string) =>
     setOpen((held) => {
       const next = toggleOpen(held, bucket, id)
@@ -213,22 +222,32 @@ function HomeList() {
   return (
     <>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        <ChatHeader
-          pinned
-          heading
-          title="Home"
-          actions={<BarMenu label="Home options" above={[linkItem]} />}
-          below={
-            wide ? (
-              <SearchField
-                id={CHATS_SEARCH_FIELD_ID}
-                value={query}
-                onChange={setQuery}
-                label="Search home"
+        {selection.picking ? (
+          <SelectionBar ids={selection.ids} onClear={selection.clear} />
+        ) : (
+          <ChatHeader
+            pinned
+            heading
+            title="Home"
+            actions={
+              <BarMenu
+                label="Home options"
+                above={[linkItem]}
+                marks={[selectItem(() => selection.start())]}
               />
-            ) : undefined
-          }
-        />
+            }
+            below={
+              wide ? (
+                <SearchField
+                  id={CHATS_SEARCH_FIELD_ID}
+                  value={query}
+                  onChange={setQuery}
+                  label="Search home"
+                />
+              ) : undefined
+            }
+          />
+        )}
         <div
           className={cn(
             PAGE_BODY,
@@ -249,6 +268,11 @@ function HomeList() {
                     readPoint={readPoint(row.id)}
                     selected={row.id === selectedId}
                     short
+                    pickSize="glyph"
+                    selecting={selection.picking}
+                    picked={selection.has(row.id)}
+                    onPick={() => selection.toggle(row.id)}
+                    onHold={() => selection.start(row.id)}
                     link={{ to: `/c/${row.id}`, state: HOME_STATE, replace }}
                   />
                 </li>
@@ -278,6 +302,7 @@ function HomeList() {
                   selectedId={selectedId}
                   replace={replace}
                   runs={runs}
+                  selection={selection}
                 />
               ))}
             </ItemGroup>
