@@ -5097,6 +5097,9 @@ http
           "github",
           "sessions",
           "runs",
+          "agent_roster",
+          "external_agents",
+          "mcp_bridge",
           "subagent_stop",
           "subagents_stop_all",
           "prs",
@@ -5276,6 +5279,38 @@ http
     )
       return
     if (PLUGIN && TAKE && !profile && handleTake(req, res, url.pathname, { json })) return
+    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/agents") {
+      if (req.method === "GET") {
+        return json(res, 200, {
+          object: "gots.agent_roster",
+          agents: [
+            { id: "mac-mini/reviewer", name: "Reviewer", kind: "peer", host: "mini.ts.net" },
+            {
+              id: "researcher",
+              name: "Researcher",
+              kind: "a2a",
+              host: "research.local",
+              description: "web_search, synthesis",
+            },
+            {
+              id: "claude",
+              name: "Claude",
+              kind: "external",
+              transport: "anthropic",
+              description: "Deep code review",
+            },
+            {
+              id: "chatgpt",
+              name: "ChatGPT",
+              kind: "external",
+              transport: "openai",
+              description: "General second opinion",
+            },
+          ],
+        })
+      }
+      return json(res, 405, { error: { message: "That method isn't routed." } })
+    }
     if (PLUGIN && SKILLS && !profile && url.pathname === "/api/plugins/gots/skills") {
       if (req.method === "GET") return json(res, 200, { object: "list", data: skillRows() })
       return json(res, 405, { error: { message: "That method isn't routed." } })

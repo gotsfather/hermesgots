@@ -13,9 +13,12 @@
  * session renamed in another tab or a bot just linked is there the moment it is written, and nothing
  * has to stay true while the app is closed.
  */
+import { useMemo } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 
+import { useBotAgents } from "./agent-roster"
 import { conversationsOf, db, NEW_CHAT_TITLE, type Profile } from "./db"
+import type { AgentRosterItem } from "./hermes"
 import { mentionName } from "./mention"
 import type { Mention } from "./mention-marker"
 import { quietly } from "./report"
@@ -25,14 +28,21 @@ export const MENU_ROWS = 8
 
 /** One row the menu draws: what a pick writes, and the one word under it saying what it is. */
 export interface MentionRow extends Mention {
-  /** `Session` or `Bot`, the one line the row shows under its name. */
+  /** `Session`, `Bot`, `Peer`, `A2A`, or `External` (with optional host/transport). */
   line: string
 }
 
+function agentLine(agent: AgentRosterItem): string {
+  if (agent.kind === "peer") return agent.host ? `Peer · ${agent.host}` : "Peer"
+  if (agent.kind === "a2a") return agent.host ? `A2A · ${agent.host}` : "A2A"
+  if (agent.kind === "external")
+    return agent.transport ? `External · ${agent.transport}` : "External"
+  return "Bot"
+}
+
 /**
- * The rows an `@` menu offers. Nothing is read while no token stands, and a bot that isn't there
- * offers nothing at all — there is no state in between to draw, since these rows are this device's
- * own and an open menu is only ever drawn over one of them.
+ * The rows an `@` menu offers: this bot's titled sessions, same-host bots from the device DB, and
+ * cross-host Hermes peers, A2A agents, and external agents reported by the bot's host plugin.
  */
 export function useMentionRows(
   bot: Profile | undefined,
@@ -41,12 +51,33 @@ export function useMentionRows(
 ): MentionRow[] {
   const id = bot?.id
   const host = bot?.hostId
-  const read = useLiveQuery(async () => {
+  const local = useLiveQuery(async () => {
     if (!open || !id) return []
     const [sessions, bots] = await Promise.all([sessionsOf(id, here), botsOf(id, host)])
     return [...sessions, ...bots]
   }, [id, host, here, open])
-  return open && bot ? (read ?? []) : []
+  const remote = useBotAgents(bot, open)
+
+  return useMemo(() => {
+    if (!open || !bot) return []
+    const base = local ?? []
+    if (!remote.length) return base
+    const seen = new Set(base.map((row) => `${row.kind}:${row.id}`))
+    const extra: MentionRow[] = []
+    for (const agent of remote) {
+      if (agent.kind === "bot" && agent.id === bot.hermesProfile) continue
+      const key = `${agent.kind}:${agent.id}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      extra.push({
+        name: mentionName(agent.name),
+        kind: agent.kind,
+        id: agent.id,
+        line: agentLine(agent),
+      })
+    }
+    return extra.length ? [...base, ...extra] : base
+  }, [open, bot, local, remote])
 }
 
 /**

@@ -20,7 +20,14 @@ import { equal } from "@/lib/equal"
 import { mediaKeyPrefix } from "@/lib/media-key"
 import { forgetRead } from "@/lib/read-marks"
 import { forgetReadState } from "@/lib/read-state"
-import type { Compaction, ModelChange, ProviderUsage, Skill, Tidied } from "@/lib/hermes"
+import type {
+  AgentRosterItem,
+  Compaction,
+  ModelChange,
+  ProviderUsage,
+  Skill,
+  Tidied,
+} from "@/lib/hermes"
 import type { PromptEntry } from "@/lib/prompt-library"
 import {
   DEFAULT_SIDEBAR_LAYOUT,
@@ -1125,6 +1132,12 @@ export interface CachedSkills {
   skills: Skill[]
 }
 
+export interface CachedAgents {
+  /** The connection the roster belongs to (one bot's server and key). */
+  id: string
+  agents: AgentRosterItem[]
+}
+
 /**
  * A default for every appearance field and switch that has one, so reading one never needs a
  * fallback. `APPEARANCE_FIELDS` is what says which of them the account carries; this record is only
@@ -1514,6 +1527,7 @@ export const db = new Dexie("gots") as Dexie & {
   dictationLog: EntityTable<DictationRecord, "id">
   dictationStats: EntityTable<DictationStats, "id">
   skills: EntityTable<CachedSkills, "id">
+  agents: EntityTable<CachedAgents, "id">
   meetingRecordings: EntityTable<SavedMeetingRecording, "id">
   prompts: EntityTable<PromptEntry, "id">
   codeChoices: EntityTable<CodeChoiceRow, "id">
@@ -2275,6 +2289,9 @@ export const pruneMissionShares = (now = Date.now()) =>
  */
 db.version(59).stores({ codeChoices: "id" })
 
+// v62: cached agent roster per bot connection (cross-host Hermes peers, A2A agents, external agents).
+db.version(62).stores({ agents: "id" })
+
 /**
  * How many rows of one room's log this device keeps: the page a reader can scroll back through.
  * A room's log lives on its Host and is read by sequence, so a page is what a screen needs and no
@@ -2612,6 +2629,7 @@ export async function deleteProfile(id: string, { remote = false, last = false }
     db.dictationLog,
     db.dictationStats,
     db.skills,
+    db.agents,
     db.meetingRecordings,
     db.mediaCache,
     db.speechCache,
@@ -2645,6 +2663,7 @@ export async function deleteProfile(id: string, { remote = false, last = false }
     if (profile) {
       const key = connectionKey(profile)
       await db.skills.delete(key)
+      await db.agents.delete(key)
       await db.dictationLog.where("connection").equals(key).delete()
       await db.dictationStats.delete(key)
       await db.mediaCache.where("key").startsWith(mediaKeyPrefix(profile.baseUrl)).delete()
@@ -2951,6 +2970,7 @@ export async function clearAllData() {
     db.dictationLog,
     db.dictationStats,
     db.skills,
+    db.agents,
     db.meetingRecordings,
     db.sessionRows,
     db.sessionStates,

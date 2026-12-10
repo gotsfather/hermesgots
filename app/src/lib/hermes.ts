@@ -653,6 +653,62 @@ export async function listSkills(config: HermesConfig, signal?: AbortSignal): Pr
   return skillsIn(await response.json())
 }
 
+export type AgentRosterKind = "bot" | "peer" | "a2a" | "external"
+
+export interface AgentRosterItem {
+  id: string
+  name: string
+  kind: AgentRosterKind
+  host?: string
+  description?: string
+  transport?: string
+}
+
+const AGENT_ROSTER_KINDS = new Set<string>(["bot", "peer", "a2a", "external"])
+
+function agentRosterIn(body: unknown): AgentRosterItem[] {
+  const rows = (body as { agents?: unknown } | null)?.agents
+  if (!Array.isArray(rows)) return []
+  const items: AgentRosterItem[] = []
+  for (const row of rows) {
+    if (!row || typeof row !== "object") continue
+    const rec = row as Record<string, unknown>
+    const id = typeof rec.id === "string" ? rec.id.trim() : ""
+    const name = typeof rec.name === "string" ? rec.name.trim() : ""
+    const kind = typeof rec.kind === "string" ? rec.kind : ""
+    if (!id || !name || !AGENT_ROSTER_KINDS.has(kind)) continue
+    items.push({
+      id,
+      name,
+      kind: kind as AgentRosterKind,
+      ...(typeof rec.host === "string" && rec.host.trim() ? { host: rec.host.trim() } : {}),
+      ...(typeof rec.description === "string" && rec.description.trim()
+        ? { description: rec.description.trim() }
+        : {}),
+      ...(typeof rec.transport === "string" && rec.transport.trim()
+        ? { transport: rec.transport.trim() }
+        : {}),
+    })
+  }
+  return items
+}
+
+/**
+ * Every agent this bot can hand off to — sibling Hermes bots, cross-host `hermes peer` entries,
+ * configured A2A agents, and external agents (Claude, ChatGPT, Antigravity) — read from the Gots
+ * plugin's `GET /api/plugins/gots/agents` route (`agent_roster` feature).
+ */
+export async function listAgents(
+  config: HermesConfig,
+  signal?: AbortSignal,
+): Promise<AgentRosterItem[]> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/agents`, {
+    headers: headers(config),
+    signal,
+  })
+  return agentRosterIn(await response.json())
+}
+
 /**
  * Switches one of the bot's skills on or off on its Host (the Gots plugin's
  * `POST /skills/<name>/enabled`), answering the row as the change lands. The Host writes the
