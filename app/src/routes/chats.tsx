@@ -18,11 +18,11 @@
  */
 import { useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
-import { MessageCircleIcon, PlusIcon } from "lucide-react"
+import { MessageCircleIcon } from "lucide-react"
 import { useNavigate } from "react-router"
 
 import { BotStrip } from "@/components/bot-strip"
-import { BarMenu, type BarMenuItem } from "@/components/chat/bar-menu"
+import { BarMenu, linkHostItem } from "@/components/chat/bar-menu"
 import type { ChatRowPress } from "@/components/chat/bot-chat-row"
 import { BotChooser } from "@/components/chat/bot-picker"
 import { ChatList } from "@/components/chat/chat-list"
@@ -89,15 +89,10 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
   const filter = useChatFilter(FILTER_KEY, PILLS)
   const navigate = useNavigate()
   const [asking, setAsking] = useState(false)
-  // Linking a bot is the list's own `…` now that the Settings menu lists none: the sheet is where a
+  // Linking a host is the list's own `…` now that the Settings menu lists none: the sheet is where a
   // host is given the code it claims, and every bot that links appears over the rows as a door.
   const [linking, setLinking] = useState(false)
-  const linkItem: BarMenuItem = {
-    id: "link",
-    label: "Link a host",
-    icon: PlusIcon,
-    onSelect: () => setLinking(true),
-  }
+  const linkItem = linkHostItem(() => setLinking(true))
   // The bots this device holds and shows. A bot turned off here draws no rows — it is hidden from
   // the app, not deleted — and the set is read live, so turning one on or off redraws the list and
   // the strip over it.

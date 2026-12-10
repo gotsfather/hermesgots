@@ -21,6 +21,7 @@ import {
   ArchiveRestoreIcon,
   PinIcon,
   PinOffIcon,
+  PlusIcon,
   type LucideIcon,
 } from "lucide-react"
 import { Fragment } from "react"
@@ -59,6 +60,12 @@ export function archiveItem(archived: boolean | undefined, onSelect: () => void)
     icon: archived ? ArchiveRestoreIcon : ArchiveIcon,
     onSelect,
   }
+}
+
+/** The `Link a host` row a `…` offers, on the Chat list's bar and on Home's (ADR 0245). One builder,
+ * so the two screens that offer it cannot say or draw it differently. */
+export function linkHostItem(onSelect: () => void): BarMenuItem {
+  return { id: "link", label: "Link a host", icon: PlusIcon, onSelect }
 }
 
 function Rows({
