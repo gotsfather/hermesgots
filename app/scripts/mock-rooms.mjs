@@ -408,7 +408,7 @@ function rounds(store, room, noteEvent, text = "", pictures = 0) {
 /**
  * The Host stops the room's work and leaves a tombstone: every device's next merge reads the room as
  * the row's deletion, which is what the plugin projects for a disbanded room. Answers when it went,
- * or null for a room this host has no record of. A selection's batch disbands through it too.
+ * or null for a room this host has no record of.
  */
 export function disbandRoom(store, id, noteEvent) {
   const room = store.rooms.get(id)

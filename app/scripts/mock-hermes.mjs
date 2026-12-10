@@ -6850,30 +6850,35 @@ http
       })
     }
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/batch" && req.method === "POST") {
-      // A selection's batch, finished at once: an archive is the chat record's mark, a delete its
-      // tombstone, and a room's delete its disband. The plugin's own (batch.py) works it behind its
-      // 202 the same way; this host is simply never slow about it.
+      // A selection's batch, answered 202 before any row is written as the plugin's is (batch.py),
+      // and worked a beat later: an archive is the record's mark, a delete its tombstone, a room's
+      // delete its disband.
       const { id, verb, rows } = await readBody(req)
-      // The same press sent twice reads back the batch it already started, as the plugin's does.
+      // The same press sent twice reads back the batch it already started.
       if (mockBatches.has(id)) return json(res, 202, mockBatches.get(id))
-      const chatList = chatStore(pluginProfile ?? "")
-      const refused = []
-      for (const row of rows ?? []) {
-        if (row.kind === "room") {
-          if (verb === "delete" && disbandRoom(ROOM_STORE, row.id, noteEvent) === null)
-            refused.push({ id: row.id, error: "This host has no such room." })
-          continue
-        }
-        const held = chatList.get(row.id)
-        const at = Math.max(Date.now(), (held?.at ?? 0) + 1)
-        if (verb === "delete") chatList.set(row.id, { at, deleted: true })
-        else if (held?.value) chatList.set(row.id, { at, value: { ...held.value, archived: true } })
-      }
-      noteEvent("chats", undefined, pluginProfile ?? "")
+      const key = pluginProfile ?? ""
       const total = (rows ?? []).length
-      const body = { object: "gots.batch", id, verb, state: "done", total, done: total, refused }
-      mockBatches.set(id, body)
-      return json(res, 202, body)
+      const batch = { object: "gots.batch", id, verb, state: "running", total, done: 0, refused: [] }
+      mockBatches.set(id, batch)
+      setTimeout(() => {
+        const chatList = chatStore(key)
+        for (const row of rows ?? []) {
+          batch.done += 1
+          if (row.kind === "room") {
+            if (verb === "delete" && disbandRoom(ROOM_STORE, row.id, noteEvent) === null)
+              batch.refused.push({ id: row.id, error: "This host has no such room." })
+            continue
+          }
+          const held = chatList.get(row.id)
+          const at = Math.max(Date.now(), (held?.at ?? 0) + 1)
+          if (verb === "delete") chatList.set(row.id, { at, deleted: true })
+          else if (held?.value)
+            chatList.set(row.id, { at, value: { ...held.value, archived: true } })
+        }
+        batch.state = "done"
+        noteEvent("chats", undefined, key)
+      }, 100)
+      return json(res, 202, { ...batch })
     }
     const batchRead = /^\/api\/plugins\/gots\/batch\/([^/]+)$/.exec(url.pathname)
     if (PLUGIN && !profile && batchRead && req.method === "GET") {

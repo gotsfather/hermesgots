@@ -182,8 +182,8 @@ test("Archive closes a code session's work on its host, as its own `…` does", 
 })
 
 test("a press puts the selection away at once, while a host that has not answered is still asked", async () => {
-  // The bug this pins: the bar held its buttons and the selection until every host had answered, one
-  // row after another, so a slow host froze the screen for as long as the whole pick took.
+  // The bar used to hold its buttons and the selection until every host had answered, one row
+  // after another, so a slow host froze the screen for as long as the whole pick took.
   const held: Array<() => void> = []
   const asked: string[] = []
   await seed(
@@ -244,10 +244,7 @@ test("a refused row is told once, as a count, after the selection has gone", asy
   }
 })
 
-/**
- * A host whose plugin takes a batch: it answers the features it was asked for, takes `POST batch`
- * and reads the batch back as `running` until the case says the host has finished it.
- */
+/** A host whose plugin takes a batch, reading it back as `running` until the case finishes it. */
 function batchHost(
   log: { url: string; body?: unknown }[],
   finished: () => boolean,
@@ -283,8 +280,7 @@ function batchHost(
 }
 
 test("a host that takes a batch is handed the whole pick in one request", async () => {
-  // The bug this pins: the host's half of each row — Hermes's flag, a session's close — was asked by
-  // the app one row at a time, so closing the app mid-batch left the rows it hadn't reached undone.
+  // Asked one row at a time from the app, closing the app mid-batch left the rest undone on the host.
   const log: { url: string; body?: unknown }[] = []
   await seed(
     [row("a-chat"), row("a-session", { projectId: "p_1" })],

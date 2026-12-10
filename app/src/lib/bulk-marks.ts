@@ -143,8 +143,8 @@ const HOST_BATCH_FOLLOW_MS = 2 * 60_000
 const HOST_BATCH_MISSES = 3
 
 /**
- * The row as the host's batch names it. A session with no Hermes session of its own has nothing on a
- * host to close, so it travels as a chat: the host's batch needs a session's id to close its work.
+ * A session with no Hermes session of its own has nothing on a host to close, so it travels as a
+ * chat: the host's batch needs a session's id to close its work.
  */
 function hostRow(chat: Conversation): HostBatchRow {
   const kind = kindOf(chat)
@@ -290,9 +290,7 @@ async function handOver(
 }
 
 /**
- * A batch's writes, each bot's rows side by side: handed to the host whole where its plugin takes a
- * batch, and written row by row from here where it does not — which is no worse than the rows' own
- * `…`. A Resolve is this device's own mark, carried by the chat merge, and asks no host at all.
+ * A Resolve is this device's own mark, carried by the chat merge, and asks no host at all.
  */
 async function writeBatch(verb: BulkVerb, rows: readonly Conversation[]): Promise<BatchRefusal[]> {
   if (verb === "resolve") return await resolveSelection(rows)
@@ -321,7 +319,7 @@ async function writeBatch(verb: BulkVerb, rows: readonly Conversation[]): Promis
  * Nothing on screen waits for a host — each row moves as its own write lands, the reader can keep
  * working or walk away, and the one sentence a batch owes, the count that was refused, is told when
  * the last row has answered. Where the host takes the batch it finishes it with this app closed. The
- * promise is the batch's own, for a caller that wants to know when it is over; it never rejects.
+ * promise never rejects.
  */
 export function startBatch(verb: BulkVerb, rows: readonly Conversation[]): Promise<BatchRefusal[]> {
   const batch = [...rows]

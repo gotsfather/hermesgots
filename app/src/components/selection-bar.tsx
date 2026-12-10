@@ -69,8 +69,7 @@ export function SelectionBar({ ids, onClear }: { ids: readonly string[]; onClear
     [picked],
   )
 
-  // A press lets the batch go: the selection is put away at once and the writes run behind it, each
-  // row moving as its own lands (`startBatch`). Nothing here waits on a host, so the bar never holds.
+  // Nothing here waits on a host, so the bar never holds (`startBatch`).
   const write = (verb: BulkVerb) => {
     void startBatch(verb, records)
     onClear()
