@@ -498,7 +498,7 @@ export const FLOWS = {
   panes: {
     script: "e2e/panes.mjs",
     about:
-      "Projects, Code, Meetings and Research: the list beside the item with room for it, one pane without — and at the split width New session and New room standing in the item lane beside their list, with no way back to it",
+      "Projects, Code, Meetings and Research: the list beside the item with room for it, one pane without — a session pressed in a project's own panel keeping the Projects list in its lane, and at the split width New session and New room standing in the item lane beside their list, with no way back to it",
   },
   meetings: {
     script: "e2e/meetings.mjs",
