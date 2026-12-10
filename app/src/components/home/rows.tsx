@@ -37,6 +37,7 @@ import {
 import { HOME_STATE } from "@/lib/lane"
 import type { LiveRunStatus } from "@/lib/hermes"
 import { lastActivityAt, runInFlight, type ReadPoint } from "@/lib/session-work"
+import type { Selection } from "@/lib/use-selection"
 import { cn } from "@/lib/utils"
 
 const ROW =
@@ -147,6 +148,7 @@ export function AgentRow({
   selectedId,
   replace,
   runs,
+  selection,
 }: {
   agent: HomeAgent
   /** The bot's Main, where this device holds one; its own door where it doesn't. */
@@ -167,6 +169,8 @@ export function AgentRow({
   replace?: boolean
   /** What the host says of each run, by the session a chat answers at. */
   runs?: Record<string, LiveRunStatus>
+  /** The tree's selection, where the screen offers one: its chats and sessions become picks. */
+  selection?: Selection
 }) {
   const panel = `home-agent-${agent.bot.id}`
   return (
@@ -219,6 +223,7 @@ export function AgentRow({
             selectedId={selectedId}
             replace={replace}
             runs={runs}
+            selection={selection}
           />
         </div>
       )}
@@ -236,6 +241,7 @@ function AgentBody({
   selectedId,
   replace,
   runs,
+  selection,
 }: {
   agent: HomeAgent
   clocks: RowClocks
@@ -245,6 +251,7 @@ function AgentBody({
   selectedId?: string
   replace?: boolean
   runs?: Record<string, LiveRunStatus>
+  selection?: Selection
 }) {
   if (!agent.projects.length && !agent.threads.length)
     return <p className="px-1 py-2 text-sm text-muted-foreground">Nothing here yet.</p>
@@ -264,6 +271,7 @@ function AgentBody({
               selected={selectedId === `${agent.bot.id}/${folder.project.id}`}
               selectedId={selectedId}
               replace={replace}
+              selection={selection}
             />
           ))}
         </ul>
@@ -278,6 +286,7 @@ function AgentBody({
                 live={row.session ? runs?.[row.session] : undefined}
                 selected={selectedId === row.id}
                 replace={replace}
+                selection={selection}
               />
             </li>
           ))}
@@ -304,6 +313,7 @@ function FolderRow({
   selected,
   selectedId,
   replace,
+  selection,
 }: {
   agent: HomeAgent
   folder: HomeFolder
@@ -315,6 +325,7 @@ function FolderRow({
   selected?: boolean
   selectedId?: string
   replace?: boolean
+  selection?: Selection
 }) {
   // The panel's id is a DOM name, so it is built from the two local ids that name a folder: the key
   // itself carries the connection (and its API key), which has no place in an attribute.
@@ -365,6 +376,7 @@ function FolderRow({
                     clocks={clocks}
                     selected={selectedId === row.c.id}
                     replace={replace}
+                    selection={selection}
                   />
                 </li>
               ))}
@@ -385,6 +397,7 @@ function ChatRow({
   live,
   selected,
   replace,
+  selection,
 }: {
   row: BotListRow
   clocks: RowClocks
@@ -392,6 +405,7 @@ function ChatRow({
   live?: LiveRunStatus
   selected?: boolean
   replace?: boolean
+  selection?: Selection
 }) {
   const unread = threadUnread(row, clocks.readPoint)
   // What the chat is doing, before what it has not been read: a question or an approval it waits on,
@@ -412,9 +426,28 @@ function ChatRow({
       when={homeAge(row.latest ?? row.at, clocks.now)}
       endColumn
       selected={selected}
+      {...picksOf(selection, row.id)}
       link={{ to: `/c/${row.id}`, state: HOME_STATE, replace }}
     />
   )
+}
+
+/**
+ * The props a tree row takes from the screen's selection, or none at all where the screen offers
+ * none: one rule for a chat's row and a session's, so the two cannot enter the mode differently.
+ *
+ * The pick keeps a bare glyph's measure here: Home's tree draws 16px marks, not discs, so a check the
+ * size of a bot's picture would shout over every row it stands on.
+ */
+function picksOf(selection: Selection | undefined, id: string) {
+  if (!selection) return {}
+  return {
+    selecting: selection.picking,
+    picked: selection.has(id),
+    onPick: () => selection.toggle(id),
+    onHold: () => selection.start(id),
+    pickSize: "glyph" as const,
+  }
 }
 
 /** A session's row, drawn as a chat's: the same title, the same end, a code mark in the disc. */
@@ -423,11 +456,13 @@ function SessionRow({
   clocks,
   selected,
   replace,
+  selection,
 }: {
   row: HomeFolder["sessions"][number]
   clocks: RowClocks
   selected?: boolean
   replace?: boolean
+  selection?: Selection
 }) {
   const unread = sessionUnread(row, clocks.readPoint)
   // What the row is doing leads it, and the pin stands under it: a run in flight, a question waiting
@@ -453,6 +488,7 @@ function SessionRow({
       when={homeAge(lastActivityAt(row.c), clocks.now)}
       endColumn
       selected={selected}
+      {...picksOf(selection, row.c.id)}
       link={{ to: `/c/${row.c.id}`, state: HOME_STATE, replace }}
     />
   )

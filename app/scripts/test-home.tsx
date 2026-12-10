@@ -24,7 +24,9 @@ import {
   find,
   findAll,
   json,
+  missing,
   mount,
+  pressDown,
   projectWire,
   seedChats,
   type,
@@ -69,9 +71,27 @@ const screen = () => (
 async function seed() {
   await seedChats(
     [
-      { id: "a-old", profileId: alpha.id, title: "Older chat", at: 100, messages: [{ content: "Old word", at: 100, role: "assistant" }] },
-      { id: "a-new", profileId: alpha.id, title: "Newer chat", at: 300, messages: [{ content: "New word", at: 300, role: "assistant" }] },
-      { id: "z-chat", profileId: zeta.id, title: "Zeta chat", at: 200, messages: [{ content: "Zeta word", at: 200, role: "assistant" }] },
+      {
+        id: "a-old",
+        profileId: alpha.id,
+        title: "Older chat",
+        at: 100,
+        messages: [{ content: "Old word", at: 100, role: "assistant" }],
+      },
+      {
+        id: "a-new",
+        profileId: alpha.id,
+        title: "Newer chat",
+        at: 300,
+        messages: [{ content: "New word", at: 300, role: "assistant" }],
+      },
+      {
+        id: "z-chat",
+        profileId: zeta.id,
+        title: "Zeta chat",
+        at: 200,
+        messages: [{ content: "Zeta word", at: 200, role: "assistant" }],
+      },
       { id: "a-main", profileId: alpha.id, title: "Bot Chat", main: true, at: 50 },
     ],
     { bots: [alpha, zeta], active: alpha.id },
@@ -107,7 +127,7 @@ test("a first visit draws Rooms and Agents, with every agent collapsed", async (
     await until(async () => agents().length === 2, "the agents")
     assert.deepEqual(
       agents().map((one) => {
-        const name = one.querySelector("a [data-slot=\"home-agent-counts\"]")?.previousSibling
+        const name = one.querySelector('a [data-slot="home-agent-counts"]')?.previousSibling
         return wordsOf(name).replace(/New activity$/, "")
       }),
       ["Alpha", "Zeta"],
@@ -405,5 +425,97 @@ test("a search opens the branch it matched in and gives the arrangement back", a
       assert.ok(agentBody().length === 1, "Alpha is open again")
       assert.ok(find('[data-slot="home-sessions"]'), "Maze is open again")
     })
+  })
+})
+
+/** The tree with Alpha unfolded, which is where every selection case starts. */
+async function unfold() {
+  await until(async () => agents().length === 2, "the agents")
+  await click(find('button[aria-label="Expand Alpha"]'))
+  await until(async () => threads().length === 2, "the chats")
+}
+
+const counting = () => wordsOf(find('[data-slot="selection-count"]'))
+const rowOf = (text: string) => threads().find((one) => wordsOf(one).includes(text))
+const pickOf = (text: string) => rowOf(text)?.querySelector("[data-slot=row-pick]")
+const off = (verb: string) => {
+  const button = find(`[data-slot="select-${verb}"]`)
+  assert.ok(button, `the bar draws ${verb}`)
+  return button.hasAttribute("disabled") || button.getAttribute("aria-disabled") === "true"
+}
+
+test("a held finger on a row starts a selection, and the bar takes the foot's place", async () => {
+  await seed()
+  await mount(screen(), async () => {
+    await unfold()
+    await pressDown(rowOf("Newer chat")?.querySelector("a"))
+    await until(async () => Boolean(find('[data-slot="selection-bar"]')), "the selection bar")
+    assert.equal(counting(), "1 selected", "the row the finger was held on is picked")
+    assert.equal(
+      pickOf("Newer chat")?.getAttribute("aria-pressed"),
+      "true",
+      "and the row itself says so",
+    )
+    assert.ok(
+      find('[data-slot="selection-count"]')?.closest('[data-slot="header-row"]'),
+      "the count stands in the bar's own row",
+    )
+    assert.ok(missing('button[aria-label="Home options"]'), "and the screen's menu gave way to it")
+    assert.ok(find('[data-slot="list-foot"]'), "and the foot stands where it always did")
+  })
+})
+
+test("Select opens the mode empty, a press picks, and a mixed pick greys Resolve out", async () => {
+  await seed()
+  await mount(screen(), async () => {
+    await unfold()
+    await click(find('button[aria-label="Home options"]'))
+    await until(async () => Boolean(find('[data-bar-menu-item="select"]')), "the menu's Select")
+    await click(find('[data-bar-menu-item="select"]'))
+    await until(async () => Boolean(find('[data-slot="selection-bar"]')), "the selection bar")
+    assert.equal(counting(), "0 selected", "nothing is picked by the Select alone")
+    assert.ok(find('[data-slot="select-archive"]'), "and the bar stands")
+
+    // A chat, and then a code session: the two kinds a mixed pick is made of.
+    await click(pickOf("Newer chat"))
+    await until(async () => counting() === "1 selected", "the chat picked")
+    await click(find('button[aria-label="Expand Maze"]'))
+    await until(async () => sessions().length === 1, "the folder's sessions")
+    await click(sessions()[0].querySelector("[data-slot=row-pick]"))
+    await until(async () => counting() === "2 selected", "the session picked")
+
+    assert.equal(off("resolve"), true, "Resolve is greyed: a chat is never resolved")
+    assert.equal(off("archive"), false, "Archive stands for both")
+    assert.equal(off("delete"), false, "and so does Delete")
+  })
+})
+
+test("Archive takes the picked rows off the tree and leaves the rest", async () => {
+  await seed()
+  await mount(screen(), async () => {
+    await unfold()
+    await pressDown(rowOf("Newer chat")?.querySelector("a"))
+    await until(async () => counting() === "1 selected", "the pick")
+    // The bar's verbs follow the records its own read answers, so the press waits for it to land.
+    await until(async () => !off("archive"), "the bar's verbs")
+    await click(find('[data-slot="select-archive"]'))
+    await until(async () => threads().length === 1, "the chat gone from the tree")
+    assert.ok(!wordsOf(find('[data-slot="home-threads"]')).includes("Newer chat"))
+    assert.ok(find('[data-slot="list-foot"]'), "and the foot is back, the mode put away")
+    assert.equal((await db.conversations.get("a-new"))?.archived, true, "the mark is on the row")
+    assert.equal((await db.conversations.get("a-old"))?.archived, undefined, "the rest untouched")
+  })
+})
+
+test("Cancel leaves the mode and hands the foot back", async () => {
+  await seed()
+  await mount(screen(), async () => {
+    await unfold()
+    await pressDown(rowOf("Older chat")?.querySelector("a"))
+    await until(async () => Boolean(find('[data-slot="selection-bar"]')), "the selection bar")
+    await click(find('button[aria-label="Leave the selection"]'))
+    await until(async () => Boolean(find('[data-slot="list-foot"]')), "the foot back")
+    assert.ok(missing('[data-slot="selection-bar"]'), "and the bar gone")
+    assert.ok(Boolean(rowOf("Older chat")?.querySelector("a")), "with the row a link again")
   })
 })
