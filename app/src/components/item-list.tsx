@@ -326,14 +326,15 @@ function PickMark({ mark }: { mark: "glyph" | "disc" }) {
  * The box a row stands in: the bleed that makes its press reach the list's gutters, the height its
  * mark and two lines make, and its padding. A row that is still being read draws the same box, so
  * nothing shifts when the rows land.
- *
- * The row keeps 2px of its 64px outside its press rather than inside it, and every list of rows
- * (`ROW_LIST`) gives the 2px back as a gap: a row stands as far from the next as it always did, while
- * two shaded rows — the open one and a hovered one, or two picks — never run into one shade (ADR 0247).
+ * The row keeps 2px of the 64px pitch outside its press, and `ROW_LIST` stands it back between rows
+ * (ADR 0247).
  */
 export const ROW_BOX = "-mx-2 flex min-h-15.5 w-[calc(100%+1rem)] items-start gap-3 px-2 py-2.75"
 
-/** A column of rows: the 2px each row keeps outside its press, stood between them (`ROW_BOX`). */
+/**
+ * A column of rows, 2px apart so two shaded rows — the open one and a hovered one, or two picks —
+ * never meet.
+ */
 export const ROW_LIST = "flex flex-col gap-0.5"
 
 export function ItemRow({

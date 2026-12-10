@@ -264,8 +264,6 @@ async function drive({ page, seed, until, shot }) {
   assert.ok(projectHref?.startsWith("/projects/"), `the folder opens the project (${projectHref})`)
   await shot("sessions")
 
-  // Two rows never share an edge: each row's press stands clear of the next by the 2px every list
-  // keeps between its rows, so the two shades do not meet — and a row is still a finger's target.
   // Rooms stand only where the mock holds one, so that list is measured without being required.
   for (const slot of ["home-rooms", "home-agents", "home-folders", "home-threads", "home-sessions"]) {
     const drawn = await rowsStandApart(page, slot, `[data-slot="${slot}"]`)

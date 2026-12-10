@@ -1272,39 +1272,39 @@ export async function assertBreakAtHyphen(locator, what) {
  * not draw at all (`display: none`) is no row; one collapsed to nothing is measured, and fails.
  */
 export async function rowsStandApart(page, where, scope) {
-  const lists = await page.evaluate((sel) => {
-    const roots = [...document.querySelectorAll(sel)]
-    const byList = new Map()
-    for (const root of roots)
+  // Rows are bucketed by their list and by the column they stand in (a left edge within 1px), so each
+  // row is measured against the row truly above it.
+  const columns = await page.evaluate((sel) => {
+    const byColumn = new Map()
+    for (const root of document.querySelectorAll(sel))
       for (const row of root.querySelectorAll("[data-list-row]")) {
         if (!row.getClientRects().length) continue
         const box = row.getBoundingClientRect()
         const list = row.closest("ul, nav") ?? row.parentElement
-        if (!byList.has(list)) byList.set(list, [])
-        byList.get(list).push({
+        if (!byColumn.has(list)) byColumn.set(list, [])
+        const columns = byColumn.get(list)
+        let column = columns.find((one) => Math.abs(one.left - box.left) <= 1)
+        if (!column) columns.push((column = { left: box.left, rows: [] }))
+        column.rows.push({
           top: box.top,
           bottom: box.bottom,
-          left: box.left,
           name: row.getAttribute("aria-label") || row.textContent.trim().slice(0, 40),
         })
       }
-    return [...byList.values()]
+    return [...byColumn.values()].flat().map((one) => one.rows.sort((a, b) => a.top - b.top))
   }, scope)
   let measured = 0
-  for (const rows of lists) {
-    // A rail stands its rows in one column; a row beside another (a grid) is no neighbour above.
-    const column = rows.toSorted((a, b) => a.top - b.top)
+  for (const column of columns)
     for (const [index, row] of column.entries()) {
       measured += 1
       assert.ok(row.bottom - row.top >= 44 - 0.01, `${where}: "${row.name}" is a finger's target`)
       const above = column[index - 1]
-      if (!above || Math.abs(above.left - row.left) > 1) continue
+      if (!above) continue
       const clear = row.top - above.bottom
       assert.ok(
         clear >= 2 - 0.01,
         `${where}: "${above.name}" and "${row.name}" stand ${clear.toFixed(2)}px apart, not 2px`,
       )
     }
-  }
   return measured
 }
