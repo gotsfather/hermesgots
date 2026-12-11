@@ -4219,17 +4219,19 @@ export async function listGitHubRepos(config: HermesConfig): Promise<GitHubRepo[
 
 /**
  * Starts a project in the profile's `projects/` folder on the server. The plugin clones each repo in
- * the background, so this answers at once with a project that is `cloning` until they are all in.
+ * the background, so this answers at once with a project that is `cloning` until they are all in — and
+ * with its id, which is what a screen opens next.
  */
 export async function createProject(
   config: HermesConfig,
   project: { name: string; description?: string; repos: string[] },
-): Promise<void> {
-  await request(`${pluginRoot(config.baseUrl)}/projects`, {
+): Promise<HermesProject | null> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/projects`, {
     method: "POST",
     headers: headers(config),
     body: JSON.stringify(project),
   })
+  return toProject(await response.json().catch(() => null))
 }
 
 /** Starts a `failed` project's clones over. */

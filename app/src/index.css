@@ -248,6 +248,10 @@
 .t-stagger-line--2 {
   transition-delay: var(--stagger-stagger);
 }
+/* A third line gets the beat twice over, so three pills still rise one behind the other. */
+.t-stagger-line--3 {
+  transition-delay: calc(var(--stagger-stagger) * 2);
+}
 .t-stagger.is-shown .t-stagger-line {
   opacity: 1;
   transform: translateY(0);

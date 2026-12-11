@@ -208,9 +208,12 @@ export function usePluginVersion(
 export function usePluginAnswersByServer(servers: PluginServer[]): {
   features: (feature: string) => Record<string, PluginFeatureAnswer>
   seats: Record<string, string[] | null | undefined>
+  /** Whether a connection's read has ended — the host answered, or answered nothing at all. */
+  answered: (key: string) => boolean
 } {
   const configs = servers.map((server) => serverConfig(server))
   const held = answered.use()
+  const ended = settled.use()
   const keys = configs.map((config) =>
     config.baseUrl && config.apiKey ? connectionKey(config) : "",
   )
@@ -230,7 +233,7 @@ export function usePluginAnswersByServer(servers: PluginServer[]): {
   }
   const seats: Record<string, string[] | null | undefined> = {}
   for (const key of keys) if (key) seats[key] = held.get(key)?.info.rooms.seatable
-  return { features, seats }
+  return { features, seats, answered: (key: string) => !key || ended.has(key) }
 }
 
 /**
