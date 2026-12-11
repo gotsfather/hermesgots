@@ -1201,7 +1201,7 @@ function AccountRow() {
         to="account"
         leading={
           <AccountPicture
-            accountId={account.user.id}
+            accountId={account.accountId}
             src={account.user.pictureUrl}
             className="size-8 shrink-0 rounded-full object-cover ring-1 ring-foreground/10"
             fallback={<UserIcon className="size-5 shrink-0 text-muted-foreground" />}

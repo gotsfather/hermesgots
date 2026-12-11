@@ -6,16 +6,16 @@ import { db } from "@/lib/db"
  * The account's face, kept on this device so the sidebar's strip draws it with no network.
  *
  * Identity names an address for the picture, and an open that can't reach Identity has nothing but
- * the token's claims and no address at all — so the bytes are kept under the identity that signed
- * in, and drawn from there whenever the address is unknown or unchanged. A changed address is read
- * again and replaces the copy; nothing at all is drawn for an identity this device holds no copy of,
- * because another person's face is worse than the plain figure.
+ * the token's claims and no address at all — so the bytes are kept under the account the sign-in
+ * resolved to, and drawn from there whenever the address is unknown or unchanged. A changed address
+ * is read again and replaces the copy; nothing at all is drawn for an account this device holds no
+ * copy of, because another person's face is worse than the plain figure.
  *
  * The read is off a host that is not a bot's, so it is filed in `test-net-log-guard.mjs`'s list with
  * `media-cache.ts`, which keeps a photo's bytes the same way.
  */
 export function useAccountPicture(accountId: string | undefined, url: string | undefined) {
-  // What this device holds for the identity: the address the bytes were read from, and a URL for them.
+  // What this device holds for the account: the address the bytes were read from, and a URL for them.
   const [held, setHeld] = useState<{ id: string; url: string; src: string }>()
   useEffect(() => {
     if (!accountId) return

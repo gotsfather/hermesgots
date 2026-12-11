@@ -1298,9 +1298,10 @@ export interface MediaCacheRow {
 /**
  * The signed-in account's picture, kept on this device so the sidebar's strip draws it with no
  * network: the address Identity names is a host's, and an open that can't reach Identity has the
- * token's claims and no address at all. The key is the identity that signed in, so a copy is never
- * drawn for another person; `url` is the address it was read from, which is how a changed face is
- * told from the held one.
+ * token's claims and no address at all. The key is the account the sign-in resolved to — the id
+ * every sealed document is keyed by — so a copy is never drawn for another person, and a second
+ * provider of the same person finds the same face; `url` is the address it was read from, which is
+ * how a changed face is told from the held one.
  */
 export interface AccountPictureRow {
   key: string
@@ -2280,7 +2281,7 @@ db.version(61).upgrade((tx) =>
 
 /**
  * v62: the account's picture, kept on this device so the sidebar's strip draws it with no network
- * (`account-picture.tsx`). One row per identity signed in, its key the identity, so a copy is never
+ * (`account-picture.tsx`). One row per account signed in, its key the account id, so a copy is never
  * drawn for another person. A device that never signed in holds nothing here.
  */
 db.version(62).stores({ accountPicture: "key" })

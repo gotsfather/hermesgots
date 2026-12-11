@@ -1,7 +1,7 @@
 /**
  * The account's picture is kept on the device: an open with no network names the identity and no
- * picture address, and the strip still draws the face it signed in with — filed under that identity,
- * so another person's face is never drawn for it.
+ * picture address, and the strip still draws the face it signed in with — filed under the account the
+ * sign-in resolves to, so another person's face is never drawn for it.
  *
  * There is no browser here: Identity's answers stand in, its cookie signs the account in, and the
  * avatar is an address the fake host answers.
@@ -17,6 +17,8 @@ import { startSync } from "@/lib/sync"
 import { find, json, missing, mount, seedSettings, settle, until } from "./component-kit.tsx"
 
 const USER = "11111111-2222-4333-8444-555555555555"
+/** The account the sign-in resolves to: two provider identities can be one account (ADR 0207). */
+const ACCOUNT = "99999999-8888-4777-8666-555555555555"
 const NAME = "Tester Person"
 const EMAIL = "tester@example.com"
 const AVATAR = "https://avatars.example.test/me.png"
@@ -30,7 +32,7 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
   // has nothing but the token's own claims.
   if (url.pathname === "/.netlify/identity/user")
     return json({ id: USER, email: EMAIL, user_metadata: { full_name: NAME }, app_metadata: {} })
-  if (url.pathname === "/.netlify/functions/account") return json({ owner: USER })
+  if (url.pathname === "/.netlify/functions/account") return json({ owner: ACCOUNT })
   return json({})
 }) as typeof fetch
 
@@ -60,12 +62,12 @@ const sidebar = () => (
 test("with no picture address in the account, the strip draws the copy this device kept", async () => {
   signIn()
   await seedSettings({ onboarded: true })
-  await kept(USER)
+  await kept(ACCOUNT)
   await startSync()
   await settle()
   await mount(sidebar(), async () => {
     const picture = () => find('[data-slot="account-strip"] img')
-    await until(async () => Boolean(picture()), "the picture kept for this identity")
+    await until(async () => Boolean(picture()), "the picture kept for this account")
     assert.ok(
       picture()?.getAttribute("src")?.startsWith("blob:"),
       "drawn from the device, not from an address the account no longer names",

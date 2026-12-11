@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 
 import { useAccountPicture } from "@/lib/account-picture"
 
@@ -13,7 +13,7 @@ export function AccountPicture({
   className,
   fallback,
 }: {
-  /** The identity that signed in: the key the copy is filed under. */
+  /** The account that signed in — whose id every sealed document is keyed by — and the copy's key. */
   accountId?: string
   /** The address Identity names, or none where it couldn't be asked. */
   src?: string
@@ -24,8 +24,8 @@ export function AccountPicture({
 }) {
   const picture = useAccountPicture(accountId, src)
   // A copy that won't draw — a blob the browser rejects, an address gone stale — is no face at all.
-  const [failed, setFailed] = useState(false)
-  useEffect(() => setFailed(false), [picture])
-  if (!picture || failed) return <>{fallback ?? null}</>
-  return <img src={picture} alt="" onError={() => setFailed(true)} className={className} />
+  // The failure is remembered against the picture it was for, so a newer one draws without a reset.
+  const [failedSrc, setFailedSrc] = useState<string>()
+  if (!picture || failedSrc === picture) return <>{fallback ?? null}</>
+  return <img src={picture} alt="" onError={() => setFailedSrc(picture)} className={className} />
 }

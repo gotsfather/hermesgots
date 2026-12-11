@@ -481,11 +481,11 @@ function AccountStrip({ onNavigate, collapsed }: { onNavigate?: () => void; coll
       aria-label={collapsed ? "Settings" : undefined}
       data-slot={collapsed ? undefined : "account-strip"}
       className={({ isActive }) =>
-        cn(collapsed ? railClass({ isActive }) : rowClass({ isActive }), !collapsed && "flex-1")
+        formClass(collapsed ? "icon" : "row", { isActive }, collapsed ? undefined : "flex-1")
       }
     >
       <AccountPicture
-        accountId={user?.id}
+        accountId={account.status === "signed-in" ? account.accountId : undefined}
         src={user?.pictureUrl}
         className="size-5 shrink-0 rounded-full object-cover ring-1 ring-foreground/10"
         fallback={<UserIcon className="size-5 shrink-0 text-muted-foreground" />}

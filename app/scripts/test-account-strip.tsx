@@ -25,6 +25,8 @@ import {
 } from "./component-kit.tsx"
 
 const USER = "11111111-2222-4333-8444-555555555555"
+/** The account the sign-in resolves to: two provider identities can be one account (ADR 0207). */
+const ACCOUNT = "99999999-8888-4777-8666-555555555555"
 const NAME = "Tester Person"
 const EMAIL = "tester@example.com"
 const AVATAR = "https://avatars.example.test/me.png"
@@ -41,7 +43,7 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
       user_metadata: { full_name: NAME, avatar_url: AVATAR },
       app_metadata: { provider: "github" },
     })
-  if (url.pathname === "/.netlify/functions/account") return json({ owner: USER })
+  if (url.pathname === "/.netlify/functions/account") return json({ owner: ACCOUNT })
   if (url.href === AVATAR) return new Response(PNG, { headers: { "content-type": "image/png" } })
   return json({})
 }) as typeof fetch
@@ -94,6 +96,10 @@ test("the sidebar's foot is the account strip: the picture at the icons' size, t
 })
 
 test("the picture the strip draws is kept on the device", async () => {
+  signIn()
+  await seedSettings({ onboarded: true })
+  await startSync()
+  await settle()
   const src = () => find('[data-slot="account-strip"] img')?.getAttribute("src") ?? ""
   await mount(
     <MemoryRouter initialEntries={["/"]}>
@@ -104,8 +110,8 @@ test("the picture the strip draws is kept on the device", async () => {
         async () => src().startsWith("blob:"),
         "the picture drawn from the copy this device keeps",
       )
-      const held = await db.accountPicture.get(USER)
-      assert.ok(held?.blob, "the bytes filed under the identity that signed in")
+      const held = await db.accountPicture.get(ACCOUNT)
+      assert.ok(held?.blob, "the bytes filed under the account that signed in")
       assert.ok((held?.blob.size ?? 0) > 0, "with the picture's own bytes")
     },
   )

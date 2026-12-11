@@ -114,7 +114,7 @@ export function AccountSettings() {
           <FieldGroup>
             <div className="flex items-center gap-3">
               <AccountPicture
-                accountId={account.user.id}
+                accountId={account.accountId}
                 src={account.user.pictureUrl}
                 className="size-10 shrink-0 rounded-full object-cover ring-1 ring-foreground/10"
               />
