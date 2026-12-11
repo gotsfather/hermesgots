@@ -84,6 +84,12 @@ export interface Settings {
    * whole status store being read and compared on each one.
    */
   readsAt?: number
+  /**
+   * When this device handed its read statuses to the hosts that keep them, once (ADR 0251). Before a
+   * host could hold a read, the account's `reads` document carried every one; this is what says the
+   * hand-over is done and the document may stop carrying what a host took.
+   */
+  readsMovedAt?: number
   /** Shows the Developer section in Settings (tapping the version five times). */
   developer?: boolean
   /**

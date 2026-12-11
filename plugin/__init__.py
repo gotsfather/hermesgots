@@ -85,6 +85,7 @@ from . import (
     projects,
     progress,
     prompt_builder,
+    reads,
     takes,
     take_reading,
     replies,
@@ -770,6 +771,12 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # only fail, while its list and its runs still read.
                     routines.FEATURE,
                     "chats",
+                    # A read status kept on the host that holds the item (`reads.py`): a chat, a
+                    # session, a mission, a meeting or a canvas is read here rather than in the
+                    # account's `reads` document, so reading something costs no Netlify call at all.
+                    # Advertised apart from `chats`: a host from before this row takes no read, and
+                    # the app keeps writing the document for the bots it serves.
+                    "read_sync",
                     *rooms_features,
                     *general_features,
                     *llm_features,
@@ -1748,7 +1755,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             ),
             state.pinned,
         )
-        return chats.carrying_main(carried, await main_session(records, state.bot_chat), bot_name())
+        main = chats.carrying_main(carried, await main_session(records, state.bot_chat), bot_name())
+        # A chat's read last, from the table that holds it, so a device learns it with the list it is
+        # already merging rather than with a second call (`reads.py`).
+        return chats.carrying_reads(main, await asyncio.to_thread(reads.moments, store_path()))
 
     async def list_chats(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
@@ -1995,6 +2005,42 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         return web.json_response(
             {"object": "gots.chat.pinned", "pinned": pinned, "host": reason is None}
         )
+
+    async def list_reads(request: "web.Request") -> "web.Response":
+        """Every read this host holds, or those written after the cursor the app already has.
+
+        The app keeps one cursor per host: the first read of a host takes the whole table, and every
+        read after that asks only for what moved (`reads.py`).
+        """
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        since = request.query.get("since")
+        try:
+            cursor = int(since) if since not in (None, "") else None
+        except ValueError:
+            return _error(web, "since must be a whole number", 400)
+        held = await asyncio.to_thread(reads.read, store_path(), cursor)
+        return web.json_response({"object": "gots.reads", **held})
+
+    async def merge_reads(request: "web.Request") -> "web.Response":
+        """A device's read moments, taken forward only, answered with the ones that moved.
+
+        The app flushes one batch per host every couple of seconds, so this is the route a read
+        takes: a moment later than the one this host holds moves it, and anything else writes
+        nothing and wakes no stream (`reads.py`).
+        """
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        body = await json_body(request)
+        if body is None:
+            return _error(web, "Body must be JSON", 400)
+        try:
+            moved = await asyncio.to_thread(reads.merge, store_path(), body.get("reads"))
+        except reads.InvalidReads as error:
+            return _error(web, str(error), 400)
+        return web.json_response({"object": "gots.reads", "reads": moved})
 
     async def create_room(request: "web.Request") -> "web.Response":
         """A room of this Host's bots, under the id the app minted for it (rooms.py, ADR 0117)."""
@@ -3668,6 +3714,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/chats", merge_chats)
     app.router.add_post(f"{PREFIX}/chats/{{chat_id}}/archived", archive_chat)
     app.router.add_post(f"{PREFIX}/chats/{{chat_id}}/pinned", pin_chat)
+    app.router.add_get(f"{PREFIX}/reads", list_reads)
+    app.router.add_post(f"{PREFIX}/reads", merge_reads)
     app.router.add_post(f"{PREFIX}/batch", start_batch)
     app.router.add_get(f"{PREFIX}/batch/{{batch_id}}", read_batch)
     app.router.add_post(f"{PREFIX}/rooms", create_room)

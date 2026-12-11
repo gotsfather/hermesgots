@@ -259,6 +259,25 @@ export async function getDoc<T>(doc: string): Promise<{ etag?: string; data: T }
   return response.json()
 }
 
+/**
+ * Every document this account holds, in one request (`GET ?docs=all`): what a sync pass reads before
+ * it merges, so six documents cost one call rather than six. A document never written answers null.
+ *
+ * A deployment that doesn't know the route — a function from before it — answers something that is
+ * not a document set, and this says so rather than pretending the account is empty: the caller falls
+ * back to reading each document, which is what it did before (`sync.ts`).
+ */
+export async function getAllDocs(): Promise<
+  Record<string, { etag?: string; data: unknown } | null>
+> {
+  const response = await callFunction("GET", `${ENDPOINT}?docs=all`)
+  if (!response.ok) throw await failure(response)
+  const body = (await response.json()) as { docs?: unknown }
+  if (!body?.docs || typeof body.docs !== "object" || Array.isArray(body.docs))
+    throw new SyncError("Unexpected document set", response.status)
+  return body.docs as Record<string, { etag?: string; data: unknown } | null>
+}
+
 /** Writes over the version read (`etag`), or creates it. False when someone else wrote first. */
 export async function putDoc(doc: string, data: unknown, etag?: string) {
   const response = await call("PUT", doc, { data, etag })

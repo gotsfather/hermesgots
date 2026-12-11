@@ -9,7 +9,7 @@ import test from "node:test"
 import { act } from "react"
 import { createRoot } from "react-dom/client"
 
-import { db, type Profile } from "@/lib/db"
+import { db, saveSettings, type Profile } from "@/lib/db"
 import { draftKey } from "@/lib/drafts"
 import { acknowledgeRead } from "@/lib/read-state"
 import {
@@ -32,7 +32,15 @@ const REGISTRY_BOT = "bot-registered"
 /** How the sync function answers: at once, slowly, or never well. */
 type Netlify = "fast" | "slow" | "down"
 
-const netlify = { mode: "fast" as Netlify, calls: [] as string[] }
+const netlify = {
+  mode: "fast" as Netlify,
+  calls: [] as string[],
+  paths: [] as string[],
+  /** A document another device moves between this one's read and its write, once. */
+  conflictOnce: undefined as string | undefined,
+  /** Every ask, with its method: a re-read is a GET of one document, a write is a PUT. */
+  asks: [] as { method: string; path: string }[],
+}
 /** What each bot's host answers, and what it was asked. */
 const hosts = new Map<string, { chats: number; reachable: boolean }>()
 /** Records the fake plugin answers with beside this device's own, as another device's would look. */
@@ -107,11 +115,32 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (url.pathname === "/.netlify/functions/account") return json({ owner: USER })
 
   if (url.pathname === "/.netlify/functions/sync") {
+    // Every ask the sync function receives, by its own path and query: what a call-count budget
+    // reads, where `calls` names the document a per-document route asked for.
+    netlify.paths.push(`${url.pathname}${url.search}`)
+    netlify.asks.push({ method, path: `${url.pathname}${url.search}` })
     const doc = url.searchParams.get("doc") ?? ""
     netlify.calls.push(`${method} ${doc}`)
     if (netlify.mode === "down") return json({ error: "Netlify is having a day" }, 500)
     if (netlify.mode === "slow") await sleep(5_000)
+    // The whole set, as the batched route answers it: a document never written is null.
+    if (method === "GET" && url.searchParams.get("docs") === "all")
+      return json({
+        docs: Object.fromEntries(
+          ["vault", "bots", "prompts", "settings", "reads", "shares", "code"].map((name) => [
+            name,
+            docs.get(name) ?? null,
+          ]),
+        ),
+      })
     if (method === "PUT") {
+      if (netlify.conflictOnce === doc) {
+        // Another device wrote it in the breath between this device's read and its write: the etag
+        // moves, the payload stays one a device can open.
+        netlify.conflictOnce = undefined
+        docs.set(doc, { data: docs.get(doc)?.data ?? body.data, etag: `e${++etag}` })
+        return json({}, 412)
+      }
       if (body.etag && body.etag !== docs.get(doc)?.etag) return json({}, 412)
       docs.set(doc, { data: body.data, etag: `e${++etag}` })
       return json({ ok: true })
@@ -257,12 +286,15 @@ test("a wake inside the documents' freshness merges the chat lists alone", async
 
 test("a change made here reads the documents however recent the last read was", async () => {
   await device()
-  const before = netlify.calls.length
+  const before = netlify.paths.length
   host(HOST).chats = 0
   await syncNow()
   await settle()
-  const calls = netlify.calls.slice(before)
-  assert.ok(calls.includes("GET bots"), "a whole sync ignores the throttle")
+  const asked = netlify.paths.slice(before)
+  assert.ok(
+    asked.some((path) => path.includes("docs=all")),
+    "a whole sync ignores the throttle",
+  )
   assert.equal(host(HOST).chats, 1, "and merges the chat list beside it")
 })
 
@@ -510,4 +542,62 @@ test("a record's text with no saved draft is kept out of this device's row and d
     incoming.clear()
     await db.conversations.delete("legacy-chat")
   }
+})
+
+/**
+ * The budget this change exists for: the documents are one read and one write, not one call each.
+ * Counted at the sync function's own door, so a per-document route and a batched one both show up.
+ */
+const asked = () => netlify.paths.filter((path) => path.startsWith("/.netlify/functions/sync"))
+
+test("a whole sync reads the documents in one call and writes them in one", async () => {
+  await device()
+  await quiet()
+  netlify.paths.length = 0
+  await syncNow()
+  await settle()
+  assert.ok(asked().length <= 2, `the documents cost ${asked().length} calls: ${asked().join(", ")}`)
+})
+
+test("a sync with nothing to write asks once", async () => {
+  await device()
+  await quiet()
+  netlify.paths.length = 0
+  await syncNow()
+  await settle()
+  assert.ok(
+    asked().length <= 1,
+    `a sync that changed nothing cost ${asked().length} calls: ${asked().join(", ")}`,
+  )
+})
+
+test("a change made here writes without reading every document first", async () => {
+  await device()
+  await quiet()
+  netlify.paths.length = 0
+  // A switch this device owns: the appearance record, which the documents carry.
+  await saveSettings({ appearanceAt: Date.now(), showThoughts: true })
+  await until(async () => asked().length > 0, "the change to reach the account", 10_000)
+  await settle()
+  assert.ok(
+    asked().length <= 2,
+    `a local change cost ${asked().length} calls: ${asked().join(", ")}`,
+  )
+})
+
+test("a conflict on one document re-reads that document and merges again", async () => {
+  await device()
+  await quiet()
+  netlify.paths.length = 0
+  // A switch this device owns, whose write another device beats: the retry has to read the document
+  // it fought over, or it writes with no etag to check against and is refused for ever.
+  netlify.conflictOnce = "settings"
+  await saveSettings({ appearanceAt: Date.now(), breakReminders: true })
+  await until(
+    async () => netlify.asks.some((ask) => ask.method === "GET" && ask.path.includes("doc=settings")),
+    "the retry to read the document it fought over",
+    10_000,
+  )
+  await settle()
+  assert.equal(syncState().error, undefined, "the pass recovered rather than reporting a failure")
 })

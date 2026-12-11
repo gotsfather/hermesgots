@@ -105,7 +105,7 @@ When a device last had a chat, a coding session, a research mission or a meeting
 _Avoid_: last seen, read receipt, unread count
 
 **Read status**:
-When an item was last read on any of the account's devices. It is carried to the account as a sealed document and merged per item with the later moment winning, so an item opened on one device is read on all of them. It is one of the two facts an item's read point is made of; a device's read marks never travel and the status is never written from them. The Unread pill and every dot read the read point, and each of the sidebar's four main-feature rows — Chat, Code, Research, Meetings — shows news from the items it leads to.
+When an item was last read on any of the account's devices. It is kept on the host that holds the item — `POST reads`, batched per host — and a chat's arrives in the answer to `POST chats`, so reading something costs no Netlify call; only a bot whose plugin lacks `read_sync` still carries it in the account's sealed `reads` document, merged per item with the later moment winning (ADR 0188, ADR 0251). It is one of the two facts an item's read point is made of; a device's read marks never travel and the status is never written from them. The Unread pill and every dot read the read point, and each of the sidebar's four main-feature rows — Chat, Code, Research, Meetings — shows news from the items it leads to.
 _Avoid_: last read, seen at, read receipt
 
 **Read point**:

@@ -10,13 +10,14 @@ import {
 } from "@/lib/freshness"
 import { noteFailure, quietly } from "@/lib/report"
 import { createSignal } from "@/lib/store"
-import { connectionKey } from "@/lib/connection"
+import { connectionKey, serverConfig } from "@/lib/connection"
 import { equal } from "@/lib/equal"
 import { onWake } from "@/lib/wake"
 import { syncsAccount, type SyncTrigger } from "@/lib/sync-scope"
 import { heldBack, pullWindow } from "@/lib/sync-window"
 import { within } from "@/lib/within"
 import {
+  getAllDocs,
   getDoc,
   loadAccount,
   putDoc,
@@ -51,7 +52,13 @@ import {
 } from "@/lib/db"
 import { mergeDocs, type Doc, type Entry } from "@/lib/merge"
 import { localChoices, type CodeChoiceValue } from "@/lib/code-choice"
-import { adoptReadState, readStateSnapshot } from "@/lib/read-state"
+import {
+  adoptReadState,
+  noteReadOwners,
+  readHostsSnapshot,
+  readStateSnapshot,
+} from "@/lib/read-state"
+import { flushReads, pullReads, queueRead } from "@/lib/read-sync"
 import { syncRegistry } from "@/lib/registry"
 import { seatingBots } from "@/lib/rooms"
 import { markResume } from "@/lib/resume-trace"
@@ -161,8 +168,12 @@ interface RoomMarks {
  * room's record may carry, since a room is never stored as a chat. The plugin's store and this
  * module's `applyChats` both read which kind a record is, and a marks record is written under the
  * room's own id, which is how the plugin lays it back over the room it names.
+ *
+ * `readAt` is the host's, never this app's: `plugin/chats.py` lays it over every record it answers
+ * from its own `reads` table, so a chat's read costs no second call. It is adopted into the device's
+ * read status rather than written to the row, and the record's clock never moves for one.
  */
-type SyncedValue = Partial<ChatValue> & { roomMarks?: RoomMarks }
+type SyncedValue = Partial<ChatValue> & { roomMarks?: RoomMarks; readAt?: number }
 
 /** Whether the bot's Gots plugin answered the last chat list sync. */
 export type ChatStore = "plugin" | "unreachable"
@@ -441,7 +452,45 @@ export function forgetLocalKey() {
 
 // Documents
 
+/**
+ * The documents one pass read in a single call, by name and still sealed: `readDoc` unseals the one
+ * it needs, and a name the set doesn't hold is a document this account has never written. `undefined`
+ * is a pass that reads each document as it goes — a deployment without `GET ?docs=all`, or a pass
+ * whose set could not be read.
+ */
+let docSnapshot: Map<string, { sealed: unknown; etag?: string }> | undefined
+
+/**
+ * The documents a refused write made stale. The retry reads one of these alone: the set the pass
+ * began with no longer says what it holds, and reading it as "never written" would write over
+ * another device's document with no etag to check it against.
+ */
+let staleDocs = new Set<string>()
+
+/** Reads every document in one call, or nothing when this deployment doesn't answer that route. */
+async function readAllDocs(): Promise<Map<string, { sealed: unknown; etag?: string }> | undefined> {
+  try {
+    const docs = await getAllDocs()
+    const held = new Map<string, { sealed: unknown; etag?: string }>()
+    for (const [name, doc] of Object.entries(docs)) {
+      if (doc) held.set(name, { sealed: doc.data, etag: doc.etag })
+    }
+    return held
+  } catch (error) {
+    // A function from before this route answers nothing a document set could be read from, and each
+    // document is then read as it was.
+    quietly("Reading every document at once")(error)
+    return undefined
+  }
+}
+
 async function readDoc<T>(key: CryptoKey, name: string) {
+  if (docSnapshot && !staleDocs.has(name)) {
+    const held = docSnapshot.get(name)
+    if (!held) return { entries: {} as Doc<T>, etag: undefined }
+    const entries = await unseal<Doc<T>>(key, held.sealed as Sealed, `gots:${userId()}:${name}`)
+    return { entries, etag: held.etag }
+  }
   const doc = await getDoc<Sealed>(name)
   if (!doc) return { entries: {} as Doc<T>, etag: undefined }
   const entries = await unseal<Doc<T>>(key, doc.data, `gots:${userId()}:${name}`)
@@ -449,7 +498,10 @@ async function readDoc<T>(key: CryptoKey, name: string) {
 }
 
 async function writeDoc<T>(key: CryptoKey, name: string, entries: Doc<T>, etag?: string) {
-  return putDoc(name, await seal(key, entries, `gots:${userId()}:${name}`), etag)
+  const written = await putDoc(name, await seal(key, entries, `gots:${userId()}:${name}`), etag)
+  // A refused write is another device's, so the retry reads this document alone.
+  if (!written) staleDocs.add(name)
+  return written
 }
 
 /**
@@ -696,13 +748,33 @@ async function syncCode(key: CryptoKey) {
  * keep the later moment rather than fighting. This is one of the two facts a dot's read point is made
  * of; the device's read marks are never carried (`read-state.ts`, `read-point.ts`, ADR 0188).
  *
+ * **Only what no host took.** A status whose item lives on a bot that advertises `read_sync` is on
+ * that host, so the document leaves it out: carrying it too would keep the account's copy alive for
+ * an item read never has to reach Netlify for. A status this device cannot route — an item whose row
+ * is gone, a read a tray made with no bot in hand — has no host to be on, so the document is still
+ * the only way it travels, and it stays.
+ *
  * Exported for the test that reads the document without unsealing one, since the statuses are the
  * whole of it, and nothing of this device's own marks may appear.
  */
 export async function localReads(): Promise<Doc<number>> {
   const doc: Doc<number> = {}
+  const owners = readHostsSnapshot()
+  /** Whether each bot's host has no place for a read, asked once for the whole document. */
+  const legacy = new Map<string, boolean>()
   for (const [id, at] of Object.entries(readStateSnapshot())) {
-    if (at > 0) doc[id] = { at, value: at }
+    if (!(at > 0)) continue
+    const owner = owners[id]
+    if (owner) {
+      let carried = legacy.get(owner)
+      if (carried === undefined) {
+        const profile = await db.profiles.get(owner)
+        carried = !profile || !(await hasPluginFeature(serverConfig(profile), "read_sync"))
+        legacy.set(owner, carried)
+      }
+      if (!carried) continue
+    }
+    doc[id] = { at, value: at }
   }
   return doc
 }
@@ -717,6 +789,79 @@ async function syncReadState(key: CryptoKey) {
     // with it; the statuses this device holds are still what its own dots read.
     noteFailure("Syncing read statuses", error)
   }
+}
+
+/** Where each host's read pull got to, for this launch only: the next ask carries what moved after. */
+const readCursors = new Map<string, number>()
+
+/**
+ * Takes the read statuses a host holds, for the items this device drew no chat list for: a mission, a
+ * meeting, a canvas. A chat's read comes in the list's own answer (`applyChats`), so this is the
+ * catch-up for the rest — what makes a dot clear on a device that did not do the reading
+ * (`plugin/reads.py`, `read-sync.ts`).
+ *
+ * A host that doesn't take reads is left alone: its statuses travel in the account's document.
+ */
+async function pullHostReads(profile: Profile) {
+  const config = serverConfig(profile)
+  if (!(await hasPluginFeature(config, "read_sync"))) return
+  const key = connectionKey(config)
+  const answer = await pullReads(config, readCursors.get(key))
+  if (!answer) return
+  readCursors.set(key, answer.next)
+  if (!answer.reads.length) return
+  adoptReadState(Object.fromEntries(answer.reads.map((read) => [read.id, read.at])))
+}
+
+/** Reads these bots' read statuses now, for a stream that says one changed on their host. */
+export function syncReadsOf(botIds: string[]): Promise<void> {
+  return (async () => {
+    for (const id of botIds) {
+      const profile = await db.profiles.get(id)
+      if (profile) await pullHostReads(profile)
+    }
+  })().catch(quietly("Pulling read statuses"))
+}
+
+/**
+ * Hands this device's read statuses to the hosts that keep them, once (`plugin/reads.py`).
+ *
+ * Before a host could hold a read, the account's `reads` document carried every one. A status this
+ * device wrote before it knew which bot its item lived on has no host yet, so the one row it can
+ * still read says whose it is — a chat's; a mission's, a meeting's and a canvas's are not rows here,
+ * and those stay on the document. Every status a host will take is then queued to it and flushed
+ * before the settings row says the hand-over is done, so a crash mid-pass simply does it again.
+ *
+ * Exported for the test that proves the pass happens once and carries the statuses it can route.
+ */
+export async function moveReadsToHosts() {
+  const settings = await getSettings()
+  if (settings.readsMovedAt) return
+  const known = readHostsSnapshot()
+  const found: Record<string, string> = {}
+  for (const id of Object.keys(readStateSnapshot())) {
+    if (known[id]) continue
+    const chat = await db.conversations.get(id)
+    if (chat?.profileId) found[id] = chat.profileId
+  }
+  const owners = { ...known, ...found }
+  const statuses = readStateSnapshot()
+  for (const profile of await db.profiles.toArray()) {
+    const config = serverConfig(profile)
+    if (!(await hasPluginFeature(config, "read_sync"))) continue
+    const mine = Object.entries(owners).filter(
+      ([id, bot]) => bot === profile.id && statuses[id] > 0,
+    )
+    if (!mine.length) continue
+    // The kind is not known for a status written before this build; the host keeps the word as
+    // given, and the moment is the whole of what a dot reads.
+    for (const [id] of mine) queueRead(config, id, "", statuses[id])
+  }
+  // A host that took nothing has been handed nothing: the next pass tries again, and until then the
+  // document keeps carrying what a host never received, so a pass that only looked done loses none.
+  if (!(await flushReads())) return
+  if (Object.keys(found).length) noteReadOwners(found)
+  await saveSettings({ readsMovedAt: Date.now() })
 }
 
 /**
@@ -909,6 +1054,11 @@ async function applyChats(profileId: string, pull: [string, Entry<SyncedValue>][
           await db.tombstones.delete(`chat:${id}`)
         })
       if (carriesSavedDraft(entry.value)) await adoptDraft(draftKey(id), entry.value.draftText)
+      // A chat's read came with the list itself, so learning it costs no second call
+      // (`plugin/chats.py`). It is adopted into the read status rather than into the row: a read is
+      // not a change to the chat, and the record's clock must not move for one.
+      const read = entry.value.readAt
+      if (typeof read === "number" && read > 0) adoptReadState({ [id]: read })
       // A pick made on another device follows the session here, and out to the plugin.
       if (mode && mode !== existing?.mode) await adoptSessionMode(id, mode)
     }
@@ -1171,6 +1321,9 @@ async function syncChatLists(only?: Set<string>) {
       if (merged[i]) heard.push(profile)
       await applyChatList(profile, merged[i])
     }
+    // The read statuses the list had no row for: a mission's, a meeting's, a canvas's. One read per
+    // server, since two bots on one server share its store.
+    await pullHostReads(members[0])
     if (reported) await report(true)
   })
   // A bot still out after this is left to land on its own: the pass reports what answered.
@@ -1181,6 +1334,8 @@ async function syncChatLists(only?: Set<string>) {
   // The pass holds the sync for `CHATS_MERGE_WAIT_MS` at most, whatever the bots' hosts are doing.
   await within(settled, CHATS_MERGE_WAIT_MS)
   if (!reported) await report(false)
+  // A read a host was away for is still owed: this is the pass that tries it again.
+  void flushReads().catch(quietly("Sending the reads a host owes"))
 }
 
 /**
@@ -1234,17 +1389,27 @@ async function applyChatList(
 /** The account documents: what every device shares, and the registry that names its bots. */
 async function syncAccountDocs(key: CryptoKey) {
   await ensureInbox(key)
+  // One pass in this build's life hands the statuses this device wrote before a host could keep them
+  // to the hosts that will (`plugin/reads.py`). It precedes the documents, so the `reads` document
+  // this pass writes already leaves out what a host took.
+  await moveReadsToHosts().catch(quietly("Handing read statuses to the host"))
   // Bots, the appearance switches, the prompt library, the read statuses, the share links and the
   // coding choices are separate documents, so they go side by side; the registry read follows, since
-  // it wants the inbox key.
-  await Promise.all([
-    syncBots(key),
-    syncAppearance(key),
-    syncPrompts(key),
-    syncReadState(key),
-    syncShares(key),
-    syncCode(key),
-  ])
+  // it wants the inbox key. One read of all of them first, so six documents cost one request.
+  docSnapshot = await readAllDocs()
+  staleDocs = new Set()
+  try {
+    await Promise.all([
+      syncBots(key),
+      syncAppearance(key),
+      syncPrompts(key),
+      syncReadState(key),
+      syncShares(key),
+      syncCode(key),
+    ])
+  } finally {
+    docSnapshot = undefined
+  }
   markResume("account-docs-end")
   const added = await pullRegistry()
   markResume("registry-end")

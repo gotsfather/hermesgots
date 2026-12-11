@@ -131,7 +131,7 @@ logger = logging.getLogger(__name__)
 # read again, all 0 for a mission an older store holds. 94 keeps each canvas version's optional
 # widget document and metadata (`canvas_versions.widget_html`, `canvas_versions.widget_meta`) and the
 # host's cached widget renders (`canvas_widget_renders`, `canvas_widgets.py`).
-SCHEMA_VERSION = 94
+SCHEMA_VERSION = 95
 
 
 def data_dir(hermes_home: Path) -> Path:
@@ -1494,6 +1494,21 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
                    PRIMARY KEY (category, session_id)
                )"""
         )
+        # v95: the moment each item was last read on any device, kept on the host that holds the item
+        # rather than in the `reads` document every device read and wrote on each pass (`reads.py`).
+        # `at` is the read moment and only ever moves forward; `seen` is when this host wrote the row,
+        # which is what `GET reads?since=` counts from. `kind` is the app's word for what the item is
+        # (a chat, a session, a mission, a meeting, a canvas) and is kept as given: an app ahead of a
+        # plugin must still be able to record a read.
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS reads (
+                   id TEXT PRIMARY KEY,
+                   kind TEXT NOT NULL DEFAULT '',
+                   at INTEGER NOT NULL,
+                   seen INTEGER NOT NULL
+               )"""
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS reads_seen ON reads (seen)")
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
 

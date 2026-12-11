@@ -256,7 +256,11 @@ function NextPills({ chatId, botId, busy }: { chatId: string; botId: string; bus
   }, [chatId, checksRunning])
   const threadId = chat?.id
   const activity = chat ? (session ? lastActivityAt(chat) : chat.updatedAt) : 0
-  useAcknowledgeActivity(threadId, activity)
+  useAcknowledgeActivity(
+    threadId,
+    activity,
+    chat ? { profileId: chat.profileId, kind: "chat" } : undefined,
+  )
   if (!chat || !bot) return null
   const todos = (tracked && chat.todos?.items) || []
   const progress = tracked ? chat.todos?.progress : undefined

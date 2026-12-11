@@ -10,7 +10,7 @@ import { followEvents, getPluginFeatures, HermesError, type HermesConfig } from 
 import { reconcileHistory } from "@/lib/history"
 import { markResume } from "@/lib/resume-trace"
 import { takeHostTitle } from "@/lib/title"
-import { syncChatsOf } from "@/lib/sync"
+import { syncChatsOf, syncReadsOf } from "@/lib/sync"
 
 /**
  * Hears from each server's Gots plugin as things change, instead of asking every so often: one
@@ -290,6 +290,10 @@ function onEvent(key: string, event: string, data: Record<string, unknown>) {
       break
     case "chats":
       void syncChatsOf(botsOf(key).map((bot) => bot.id))
+      break
+    case "reads":
+      // A read made on another device: the host holds it, so pull the statuses and clear the dot.
+      void syncReadsOf(botsOf(key).map((bot) => bot.id))
       break
     case "runs":
       bumpRunsSoon(key)

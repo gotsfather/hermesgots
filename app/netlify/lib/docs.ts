@@ -46,9 +46,66 @@ export async function forgetDocs(userId: string, store: DocStore): Promise<void>
 }
 
 export async function handleDocs(req: Request, userId: string, store: DocStore) {
-  const doc = new URL(req.url).searchParams.get("doc") ?? ""
-  if (!isDocument(doc)) return error("Unknown document", 400)
+  const query = new URL(req.url).searchParams
   if (!USER.test(userId)) return error("Unsupported user id", 400)
+
+  /**
+   * Every document this account has, in one read: what a device asks before it merges, so six
+   * documents cost one request rather than six (`GET ?docs=all`). The vault rides the same answer,
+   * since a device that is opening its account wants it anyway.
+   */
+  if (req.method === "GET" && query.get("docs") === "all") {
+    const docs: Record<string, { etag?: string; data: unknown } | null> = {}
+    await Promise.all(
+      DOCUMENTS.map(async (name) => {
+        const entry = await store.getWithMetadata(`${userId}/${name}`, { type: "json" })
+        docs[name] = entry ? { etag: entry.etag, data: entry.data } : null
+      }),
+    )
+    return json({ docs })
+  }
+
+  /**
+   * The documents a pass changed, written in one request (`POST ?route=write`). Each write is still
+   * made over the etag it was read at, so the answer says `conflict` for one another device moved
+   * and the device re-reads that document alone.
+   */
+  if (req.method === "POST" && query.get("route") === "write") {
+    const raw = await req.text()
+    let body: { writes?: unknown }
+    try {
+      body = JSON.parse(raw)
+    } catch {
+      return error("Invalid JSON", 400)
+    }
+    const writes = (body as { writes?: unknown })?.writes
+    if (!Array.isArray(writes) || !writes.length) return error("Nothing to write", 400)
+    if (writes.length > DOCUMENTS.length) return error("Too many documents", 400)
+    const checked: { doc: DocumentName; data: unknown; etag?: string }[] = []
+    // Every write is checked before any is made, so a name this route may not write leaves the
+    // documents beside it untouched.
+    for (const write of writes as { doc?: unknown; data?: unknown; etag?: unknown }[]) {
+      if (!isDocument(String(write?.doc ?? ""))) return error("Unknown document", 400)
+      const { doc, data, etag } = write
+      if (!data || typeof data !== "object" || Array.isArray(data)) return error("Invalid data", 400)
+      if (etag !== undefined && typeof etag !== "string") return error("Invalid etag", 400)
+      if (JSON.stringify(data).length > MAX_BYTES) return error("Document too large", 413)
+      checked.push({ doc: doc as DocumentName, data, etag })
+    }
+    const answers = []
+    for (const { doc, data, etag } of checked) {
+      const result = await store.setJSON(
+        `${userId}/${doc}`,
+        data,
+        etag ? { onlyIfMatch: etag } : { onlyIfNew: true },
+      )
+      answers.push(result.modified ? { doc, etag: result.etag } : { doc, conflict: true })
+    }
+    return json({ writes: answers })
+  }
+
+  const doc = query.get("doc") ?? ""
+  if (!isDocument(doc)) return error("Unknown document", 400)
   const key = `${userId}/${doc}`
 
   if (req.method === "GET") {

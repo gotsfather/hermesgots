@@ -186,6 +186,34 @@ def carrying_pin(records: Dict[str, Dict[str, Any]], flags: Dict[str, bool]) -> 
     return carried
 
 
+def carrying_reads(
+    records: Dict[str, Dict[str, Any]], moments: Dict[str, int]
+) -> Dict[str, Dict[str, Any]]:
+    """Every record, with the read moment this host holds for its chat laid in as ``readAt``.
+
+    A chat's read arrives with the list the app already merges, so a device needs no second call to
+    learn it (`reads.py`). The lay takes the later of the two and never moves the record's clock: a
+    read is not a change to the chat, and the app adopts the moment from the answer into its own
+    read status rather than merging it into the row. A record whose chat this host has no read for
+    is answered as it stands.
+    """
+    if not moments:
+        return records
+    carried: Dict[str, Dict[str, Any]] = {}
+    for chat_id, record in records.items():
+        value = (record or {}).get("value")
+        moment = moments.get(chat_id)
+        if not isinstance(value, dict) or carries_room_marks(value) or not moment:
+            carried[chat_id] = record
+            continue
+        held = value.get("readAt")
+        if isinstance(held, int) and held >= moment:
+            carried[chat_id] = record
+            continue
+        carried[chat_id] = {**record, "value": {**value, "readAt": moment}}
+    return carried
+
+
 # The flag a record carries when it is the bot's Main, and the title such a record is minted with:
 # Hermes's own word for the profile's canonical chat, which the app draws its own "Main" over. It is
 # the host's constant (`BOT_CHAT_TITLE`, in ``bots/roster_probe.py`` on Hermes main and
