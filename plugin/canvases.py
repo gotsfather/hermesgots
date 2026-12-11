@@ -129,6 +129,21 @@ MEMORY = "memory.md"
 # The tests a build's plan filed, kept in the folder as the check runner reads them (step 10): one
 # JSON list of named scripts, written whole by the plan tool like the memory is.
 TESTS = "tests.json"
+# A widget's optional HTML document (versioned beside the canvas's main page) and its rendered PNG
+# cache under `folder_of(home, canvas_id) / WIDGETS_DIR`.
+WIDGET_MAX_BYTES = 128 * 1024
+WIDGET_SIZES = ("2x2", "4x2", "4x4")
+WIDGET_VIEWPORTS = {
+    "2x2": (170, 170),
+    "4x2": (356, 170),
+    "4x4": (356, 356),
+}
+WIDGET_DEFAULT_SIZE = "4x2"
+WIDGET_DEFAULT_REFRESH_MINUTES = 30
+WIDGET_MIN_REFRESH_MINUTES = 15
+WIDGET_MAX_REFRESH_MINUTES = 1440
+WIDGETS_DIR = "widgets"
+_UNSET = object()
 # A start's files are one queued turn's attachments, and the queue keeps `outbox.MAX_FILES` of
 # them; a longer list is refused rather than trimmed without a word.
 
@@ -427,25 +442,26 @@ def _and(names: List[str], quoted: bool = False) -> str:
     return ", ".join(spelled[:-1]) + " and " + spelled[-1]
 
 
-def scan(html: Any) -> None:
-    """Refuses a document that can't be a canvas, naming why; returns nothing when it can.
+def scan(html: Any, *, max_bytes: int = MAX_BYTES, subject: str = "canvas") -> None:
+    """Refuses a document that can't be a canvas (or widget), naming why; returns nothing when it can.
 
     The size is read as UTF-8 bytes, which is what a device holds and what a version weighs. Secrets
     are looked for in the whole file — a comment is drawn to anyone who opens the page — while the
     standards are read off its markup, where a tag in a comment is no tag at all.
     """
     if not isinstance(html, str) or not html.strip():
-        raise CanvasError("A canvas needs a document.")
+        raise CanvasError(f"A {subject} needs a document.")
     size = len(html.encode("utf-8"))
-    if size > MAX_BYTES:
+    if size > max_bytes:
         raise CanvasError(
-            f"A canvas is capped at 256 KB; this one is {-(-size // 1024)} KB. Send less."
+            f"A {subject} is capped at {max_bytes // 1024} KB; this one is {-(-size // 1024)} KB. "
+            "Send less."
         )
     for name, pattern in SECRETS:
         if pattern.search(html):
             raise CanvasError(
-                f"The canvas holds what looks like a {name}. A canvas is drawn by anyone who opens "
-                "it, so a secret can't go in one: take it out and write it again."
+                f"The {subject} holds what looks like a {name}. A {subject} is drawn by anyone who "
+                "opens it, so a secret can't go in one: take it out and write it again."
             )
     markup = _markup(html)
     missing = [
@@ -461,7 +477,7 @@ def scan(html: Any) -> None:
     ]
     if missing:
         raise CanvasError(
-            "A canvas is a whole document: it needs " + ", ".join(missing) + ". Write it again."
+            f"A {subject} is a whole document: it needs " + ", ".join(missing) + ". Write it again."
         )
     for name, pattern in (
         ("<base>", _BASE),
@@ -472,8 +488,8 @@ def scan(html: Any) -> None:
     ):
         if pattern.search(_without_remote_images(markup) if pattern is _REMOTE else markup):
             raise CanvasError(
-                f"The canvas holds {name}, which a canvas can't use: everything it loads has to be "
-                "written into the document."
+                f"The {subject} holds {name}, which a {subject} can't use: everything it loads has "
+                "to be written into the document."
             )
     # The libraries the page asks its host for. A name this build doesn't carry is a page that draws
     # a hole its reader can't see the reason for — the app drops an ask it has no source for — so it
@@ -484,11 +500,121 @@ def scan(html: Any) -> None:
     unknown = list(dict.fromkeys(name for name in _library_asks(markup) if name not in carried))
     if carried and unknown:
         raise CanvasError(
-            f"The canvas asks for the {'library' if len(unknown) == 1 else 'libraries'} "
+            f"The {subject} asks for the {'library' if len(unknown) == 1 else 'libraries'} "
             f"{_and(unknown, quoted=True)}, "
             f"which this host doesn't carry: it carries {_and(list(carried))}. Ask for one of those "
             "instead."
         )
+
+
+def scan_widget(html: Any) -> None:
+    """Refuses a widget document past ``WIDGET_MAX_BYTES`` or breaking any canvas sandbox rule."""
+    scan(html, max_bytes=WIDGET_MAX_BYTES, subject="widget")
+
+
+def check_widget_meta(raw: Any) -> Dict[str, Any]:
+    """Validates widget metadata (`sizes`, `default_size`, `refresh_minutes`) and fills defaults."""
+    if raw is None:
+        return {
+            "sizes": list(WIDGET_SIZES),
+            "default_size": WIDGET_DEFAULT_SIZE,
+            "refresh_minutes": WIDGET_DEFAULT_REFRESH_MINUTES,
+        }
+    if not isinstance(raw, dict):
+        raise CanvasError("A widget's metadata must be a JSON object.")
+    raw_sizes = raw.get("sizes")
+    if raw_sizes is None:
+        sizes = list(WIDGET_SIZES)
+    else:
+        if (
+            not isinstance(raw_sizes, list)
+            or not raw_sizes
+            or any(not isinstance(item, str) or item not in WIDGET_SIZES for item in raw_sizes)
+        ):
+            raise CanvasError(
+                f"Widget sizes must be a non-empty list of {', '.join(WIDGET_SIZES)}."
+            )
+        sizes = list(dict.fromkeys(raw_sizes))
+    raw_default = raw.get("default_size")
+    if raw_default is None:
+        default_size = WIDGET_DEFAULT_SIZE if WIDGET_DEFAULT_SIZE in sizes else sizes[0]
+    else:
+        if not isinstance(raw_default, str) or raw_default not in WIDGET_SIZES:
+            raise CanvasError(
+                f"Widget default_size must be one of {', '.join(WIDGET_SIZES)}."
+            )
+        if raw_default not in sizes:
+            raise CanvasError(
+                f"Widget default_size {raw_default!r} must be included in sizes "
+                f"({', '.join(sizes)})."
+            )
+        default_size = raw_default
+    raw_refresh = raw.get("refresh_minutes")
+    if raw_refresh is None:
+        refresh_minutes = WIDGET_DEFAULT_REFRESH_MINUTES
+    else:
+        if (
+            isinstance(raw_refresh, bool)
+            or not isinstance(raw_refresh, int)
+            or (
+                raw_refresh != 0
+                and not (WIDGET_MIN_REFRESH_MINUTES <= raw_refresh <= WIDGET_MAX_REFRESH_MINUTES)
+            )
+        ):
+            raise CanvasError(
+                f"Widget refresh_minutes must be 0 (manual) or between "
+                f"{WIDGET_MIN_REFRESH_MINUTES} and {WIDGET_MAX_REFRESH_MINUTES}."
+            )
+        refresh_minutes = raw_refresh
+    return {
+        "sizes": sizes,
+        "default_size": default_size,
+        "refresh_minutes": refresh_minutes,
+    }
+
+
+def normalize_widget_meta(raw: Any) -> Dict[str, Any]:
+    """Leniently reads stored widget metadata (JSON text or dict), falling back to defaults."""
+    parsed: Any = raw
+    if isinstance(raw, str):
+        try:
+            parsed = json.loads(raw)
+        except ValueError:
+            parsed = {}
+    if not isinstance(parsed, dict):
+        parsed = {}
+    raw_sizes = parsed.get("sizes")
+    if isinstance(raw_sizes, list):
+        sizes = list(
+            dict.fromkeys(item for item in raw_sizes if isinstance(item, str) and item in WIDGET_SIZES)
+        )
+    else:
+        sizes = []
+    if not sizes:
+        sizes = list(WIDGET_SIZES)
+    raw_default = parsed.get("default_size")
+    default_size = (
+        raw_default
+        if isinstance(raw_default, str) and raw_default in sizes
+        else (WIDGET_DEFAULT_SIZE if WIDGET_DEFAULT_SIZE in sizes else sizes[0])
+    )
+    raw_refresh = parsed.get("refresh_minutes")
+    if (
+        not isinstance(raw_refresh, bool)
+        and isinstance(raw_refresh, int)
+        and (
+            raw_refresh == 0
+            or WIDGET_MIN_REFRESH_MINUTES <= raw_refresh <= WIDGET_MAX_REFRESH_MINUTES
+        )
+    ):
+        refresh_minutes = raw_refresh
+    else:
+        refresh_minutes = WIDGET_DEFAULT_REFRESH_MINUTES
+    return {
+        "sizes": sizes,
+        "default_size": default_size,
+        "refresh_minutes": refresh_minutes,
+    }
 
 
 # --- the guide's advice ---------------------------------------------------------------------------
@@ -597,13 +723,19 @@ _COLUMNS = (
 # remove could break, and a device polling the list only needs to know whether the data it swept has
 # moved since (canvas_docs.py). Kept apart from `_COLUMNS` so adding a column cannot silently shift
 # the record's SQL.
-_DERIVED = ("docs_at",)
+_DERIVED = ("docs_at", "widget_present", "widget_meta")
 # The columns `_row_of` may read on their own. A name is interpolated into its own SELECT, so the
 # set is a whitelist rather than whatever a caller passes.
 _READABLE = ("builds", "source")
 _RECORD = (
     ", ".join(_COLUMNS)
     + ", (SELECT MAX(at) FROM canvas_docs WHERE canvas_docs.canvas_id = canvases.id) AS docs_at"
+    + ", (SELECT widget_html IS NOT NULL AND widget_html != '' FROM canvas_versions"
+    + " WHERE canvas_versions.canvas_id = canvases.id"
+    + " AND canvas_versions.version = canvases.version) AS widget_present"
+    + ", (SELECT widget_meta FROM canvas_versions"
+    + " WHERE canvas_versions.canvas_id = canvases.id"
+    + " AND canvas_versions.version = canvases.version) AS widget_meta"
 )
 
 
@@ -615,6 +747,10 @@ def _row(row: Any) -> Dict[str, Any]:
     record["builds"] = bool(record["builds"])
     record["foreign"] = bool(record.pop("foreign_page"))
     record["source"] = json.loads(record["source"]) if record["source"] else None
+    has_widget = bool(record.pop("widget_present"))
+    raw_meta = record.pop("widget_meta")
+    record["has_widget"] = has_widget
+    record["widget"] = normalize_widget_meta(raw_meta) if has_widget else None
     return record
 
 
@@ -817,12 +953,19 @@ def resolve(path: Path, name: Any) -> str:
 def _version(conn: sqlite3.Connection, canvas_id: str, number: int) -> Optional[Dict[str, Any]]:
     """One version's document and the tools it declared, over a connection the caller holds."""
     row = conn.execute(
-        "SELECT version, html, tools, at, requests, summary, flag, restored_from, store_version"
+        "SELECT version, html, tools, at, requests, summary, flag, restored_from, store_version,"
+        " widget_html, widget_meta"
         " FROM canvas_versions WHERE canvas_id = ? AND version = ?",
         (canvas_id, number),
     ).fetchone()
     if row is None:
         return None
+    widget_fields: Dict[str, Any] = {}
+    if row[9]:
+        widget_fields = {
+            "widget_html": row[9],
+            "widget_meta": normalize_widget_meta(row[10]),
+        }
     return {
         "version": row[0],
         "html": row[1],
@@ -837,6 +980,7 @@ def _version(conn: sqlite3.Connection, canvas_id: str, number: int) -> Optional[
         # The store version this page came from, where it came from the Gallery (ADR 0181): what an
         # undo reads to put the record's `source` back with the page it restores.
         **({"store_version": row[8]} if row[8] is not None else {}),
+        **widget_fields,
     }
 
 
@@ -1032,6 +1176,42 @@ def current(path: Path, canvas_id: str, documents: bool = True) -> Dict[str, Any
         conn.close()
 
 
+def widget_source(path: Path, canvas_id: str) -> Optional[Dict[str, Any]]:
+    """The current version's widget HTML and metadata, or None when no canvas is that one."""
+    if not canvas_id or not path.exists():
+        return None
+    with _reading(path) as conn:
+        found = _record(conn, canvas_id)
+        if found is None:
+            return None
+        version = _version(conn, canvas_id, found["version"]) or _empty_version(found)
+        return {
+            "canvas_id": canvas_id,
+            "version": found["version"],
+            "foreign": found["foreign"],
+            "docs_at": found["docs_at"],
+            "widget_html": version.get("widget_html"),
+            "widget_meta": version.get("widget_meta"),
+        }
+
+
+def widget_snapshot(path: Path, canvas_id: str) -> Tuple[Dict[str, List[Dict[str, Any]]], bool]:
+    """A read-only snapshot of a canvas's documents by collection, and whether it is partial."""
+    if not canvas_id or not path.exists():
+        raise CanvasError("There is no such canvas.", 404)
+    with _reading(path) as conn:
+        if not _exists(conn, canvas_id):
+            raise CanvasError("There is no such canvas.", 404)
+        total = conn.execute(
+            "SELECT COUNT(*) FROM canvas_docs WHERE canvas_id = ?", (canvas_id,)
+        ).fetchone()[0]
+        rows = canvas_docs.upto(conn, canvas_id, LEGACY_DATA_BYTES)
+    grouped: Dict[str, List[Dict[str, Any]]] = {}
+    for row in rows:
+        grouped.setdefault(row["collection"], []).append(row)
+    return grouped, len(rows) < total
+
+
 def title_of(prompt: Any) -> str:
     """A canvas's title as the store keeps it — one line, at most ``TITLE_CHARS`` — or ``Canvas``.
 
@@ -1187,6 +1367,8 @@ def write(
     tools: Any = None,
     image: Any = None,
     fields: Optional[Dict[str, Any]] = None,
+    widget_html: Any = _UNSET,
+    widget_meta: Any = _UNSET,
 ) -> Dict[str, Any]:
     """Stores a write as the canvas's next version, and answers the canvas as it now is.
 
@@ -1209,6 +1391,8 @@ def write(
         image=image,
         tools=tools,
         fields=fields,
+        widget_html=widget_html,
+        widget_meta=widget_meta,
     )
 
 
@@ -1218,6 +1402,8 @@ def edit(
     edits: Any,
     tools: Any = None,
     fields: Optional[Dict[str, Any]] = None,
+    widget_html: Any = _UNSET,
+    widget_meta: Any = _UNSET,
 ) -> Dict[str, Any]:
     """Changes a canvas by find and replace, stored as one version, and answers it as it now is.
 
@@ -1231,7 +1417,15 @@ def edit(
     """
     if not isinstance(edits, list) or not edits:
         raise CanvasError("edits must be a list of find and replace pairs.")
-    return _commit(path, canvas_id, edits=edits, tools=tools, fields=fields)
+    return _commit(
+        path,
+        canvas_id,
+        edits=edits,
+        tools=tools,
+        fields=fields,
+        widget_html=widget_html,
+        widget_meta=widget_meta,
+    )
 
 
 def _commit(
@@ -1244,6 +1438,8 @@ def _commit(
     fields: Optional[Dict[str, Any]] = None,
     title: Optional[Any] = None,
     image: Any = None,
+    widget_html: Any = _UNSET,
+    widget_meta: Any = _UNSET,
 ) -> Dict[str, Any]:
     """One version, written under the store's write lock, and the canvas as it now is."""
     named = title_of(title) if isinstance(title, str) and title.strip() else None
@@ -1260,6 +1456,10 @@ def _commit(
             raise CanvasError(
                 "A version's tools are the call's own; its fields are the data a build publishes."
             )
+        if "widget_html" in carried or "widget_meta" in carried:
+            raise CanvasError(
+                "A version's widget is the call's own; its fields are the data a build publishes."
+            )
         if carried:
             carried_columns = {row[1] for row in conn.execute("PRAGMA table_info(canvas_versions)")}
             for name in carried:
@@ -1270,18 +1470,34 @@ def _commit(
                     )
         if tools is not None:
             carried["tools"] = _tools(tools)
+        pointer = _version(conn, canvas_id, found["version"]) if found["version"] > 0 else None
         if edits is None:
             document = html
         else:
             # An edit is built from the version the record points at, read here rather than before
             # the transaction: an undo landing in between would otherwise be silently reverted.
-            pointer = _version(conn, canvas_id, found["version"])
             if pointer is None or not pointer["html"]:
                 raise CanvasError("This canvas has no document yet: write it with canvas_write first.")
             document = _apply(pointer["html"], edits)
             if "tools" not in carried:
                 carried["tools"] = json.dumps(pointer["tools"])
         scan(document)
+        if widget_html is _UNSET:
+            if pointer is not None and pointer.get("widget_html"):
+                carried["widget_html"] = pointer["widget_html"]
+                meta = (
+                    check_widget_meta(widget_meta)
+                    if widget_meta is not _UNSET
+                    else pointer["widget_meta"]
+                )
+                carried["widget_meta"] = json.dumps(meta)
+            elif widget_meta is not _UNSET:
+                raise CanvasError("widget_meta requires a widget document.")
+        elif widget_html is not None and widget_html != "":
+            scan_widget(widget_html)
+            meta = check_widget_meta(None if widget_meta is _UNSET else widget_meta)
+            carried["widget_html"] = widget_html
+            carried["widget_meta"] = json.dumps(meta)
         number = _store(conn, found, document, carried, now, named, pictured)
         answer = _written(conn, found, number, document, carried, now, named, pictured)
     if named:
@@ -1293,6 +1509,11 @@ def _commit(
             logger.debug("gots: couldn't rename %s's chat", canvas_id, exc_info=True)
     events.note("canvas", found["session_id"], path, True)
     return answer
+
+
+def mark_widgets_stale(conn: sqlite3.Connection, canvas_id: str) -> None:
+    """Marks every cached widget render of ``canvas_id`` stale inside the caller's write lock."""
+    conn.execute("UPDATE canvas_widget_renders SET stale = 1 WHERE canvas_id = ?", (canvas_id,))
 
 
 def _store(
@@ -1333,6 +1554,7 @@ def _store(
         "DELETE FROM canvas_versions WHERE canvas_id = ? AND version <= ?",
         (canvas_id, number - KEEP_VERSIONS),
     )
+    mark_widgets_stale(conn, canvas_id)
     return number
 
 
@@ -1348,6 +1570,8 @@ def _written(
 ) -> Dict[str, Any]:
     """The canvas as a write just left it, read inside the write's own transaction."""
     restored_from = carried.get("restored_from")
+    has_widget = bool(carried.get("widget_html"))
+    widget_meta = normalize_widget_meta(carried.get("widget_meta")) if has_widget else None
     return _answer(
         conn,
         {
@@ -1355,6 +1579,8 @@ def _written(
             "title": named or found["title"],
             "version": number,
             "at": now,
+            "has_widget": has_widget,
+            "widget": widget_meta,
             **({"image": pictured} if pictured is not None else {}),
         },
         {
@@ -1363,6 +1589,11 @@ def _written(
             "tools": json.loads(carried["tools"]) if carried.get("tools") else [],
             "written_at": now,
             **({"restored_from": restored_from} if restored_from is not None else {}),
+            **(
+                {"widget_html": carried["widget_html"], "widget_meta": widget_meta}
+                if has_widget
+                else {}
+            ),
         },
         _undo_target(conn, found["id"], number, restored_from) is not None,
     )
@@ -1446,6 +1677,11 @@ def _restore(
         }
         if source.get("flag"):
             carried["flag"] = source["flag"]
+        if source.get("widget_html"):
+            carried["widget_html"] = source["widget_html"]
+            carried["widget_meta"] = json.dumps(
+                source.get("widget_meta") or check_widget_meta(None)
+            )
         stored = _store(conn, found, source["html"], carried, now)
         # The record's `source` is the store version of the page at the pointer, so a restore moves
         # it with the page it copies. Without that, an undo of a Gallery update leaves the canvas
@@ -1652,6 +1888,7 @@ def update(path: Path, canvas_id: str, body: Any) -> Dict[str, Any]:
                 % ",".join("?" * len(page_calls.HOST_SHAPES)),
                 (canvas_id, *map(page_calls.host_grant, page_calls.HOST_SHAPES)),
             )
+            mark_widgets_stale(conn, canvas_id)
         answer = _record(conn, canvas_id) or found
         # Whether a version sits under the drawn one rides the answer: the record alone would read as
         # a canvas with nothing to undo, and the screen would lose its Undo until the next read.
@@ -1675,6 +1912,7 @@ def _erase(conn: sqlite3.Connection, canvas_id: str) -> None:
     conn.execute("DELETE FROM canvas_versions WHERE canvas_id = ?", (canvas_id,))
     conn.execute("DELETE FROM canvas_docs WHERE canvas_id = ?", (canvas_id,))
     conn.execute("DELETE FROM canvas_grants WHERE canvas_id = ?", (canvas_id,))
+    conn.execute("DELETE FROM canvas_widget_renders WHERE canvas_id = ?", (canvas_id,))
     conn.execute(
         "DELETE FROM canvas_build_steps WHERE build_id IN"
         " (SELECT id FROM canvas_builds WHERE canvas_id = ?)",
@@ -1737,8 +1975,11 @@ def _close_folder(home: Path, canvas_id: str) -> None:
 
 
 def _folder_bytes(folder: Path, rewritten: str) -> int:
+    widgets_dir = folder / WIDGETS_DIR
     return sum(
-        one.stat().st_size for one in folder.rglob("*") if one.is_file() and one.name != rewritten
+        one.stat().st_size
+        for one in folder.rglob("*")
+        if one.is_file() and one.name != rewritten and widgets_dir not in one.parents
     )
 
 
@@ -2145,6 +2386,7 @@ def put_doc(path: Path, canvas_id: str, collection: Any, doc_id: Any, doc: Any) 
                DO UPDATE SET value = excluded.value, at = excluded.at""",
             (canvas_id, collection, doc_id, value, now),
         )
+        mark_widgets_stale(conn, canvas_id)
     # The answer is the stored document read back, not the caller's object: what a page reads next
     # is exactly this, whatever it sent.
     _moved()
@@ -2186,6 +2428,8 @@ def put_docs(path: Path, canvas_id: str, docs: List[tuple]) -> int:
                 f"A canvas's data is capped at {_cap(DATA_BYTES)}; these documents would make it "
                 f"{-(-size // 1024)} KB."
             )
+        if docs:
+            mark_widgets_stale(conn, canvas_id)
     if docs:
         _moved()
     return len(docs)
@@ -2234,6 +2478,8 @@ def remove_doc(path: Path, canvas_id: str, collection: Any, doc_id: Any) -> Dict
             "DELETE FROM canvas_docs WHERE canvas_id = ? AND collection = ? AND id = ?",
             (canvas_id, collection, doc_id),
         ).rowcount
+        if removed:
+            mark_widgets_stale(conn, canvas_id)
     # A remove that found no row moved nothing, so the vault is not woken for it: a page asking
     # again for a remove whose answer came slowly would otherwise be a write every time it asks.
     if removed:
@@ -2411,6 +2657,7 @@ def grant(path: Path, canvas_id: str, tool: Any, allow: Any) -> Dict[str, Any]:
                DO UPDATE SET allowed = excluded.allowed, at = excluded.at""",
             (canvas_id, tool, 1 if allow else 0, now),
         )
+        mark_widgets_stale(conn, canvas_id)
         row = {"tool": tool, "allowed": allow, "at": now}
         return {"grant": row, "grants": _grants(conn, canvas_id)}
 

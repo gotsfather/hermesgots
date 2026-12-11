@@ -20,10 +20,13 @@ import { readFileSync } from "node:fs"
 import test from "node:test"
 
 import { PAGE_MAX, PAGE_ROWS, QUERY_OPS } from "../src/lib/canvas-bridge.ts"
+import { WIDGET_SIZES } from "../src/lib/canvas-document.ts"
 
 /** The host's own source: the copy every number and comparison here is held to. */
 const HOST = new URL("../../plugin/canvas_docs.py", import.meta.url)
+const CANVASES_HOST = new URL("../../plugin/canvases.py", import.meta.url)
 const source = readFileSync(HOST, "utf8")
+const canvasesSource = readFileSync(CANVASES_HOST, "utf8")
 
 /** A module-level `NAME = <whole number>` in the host's source, read as the host's own literal. */
 function hostNumber(name) {
@@ -37,6 +40,13 @@ function hostQueryOps() {
   const block = source.match(/^QUERY_OPS = \{\n([\s\S]*?)^\}/m)
   assert.ok(block, "plugin/canvas_docs.py declares QUERY_OPS as a table")
   return [...block[1].matchAll(/^\s{4}"(\w+)":/gm)].map((one) => one[1])
+}
+
+/** The widget size classes declared by the host store in `plugin/canvases.py`. */
+function hostWidgetSizes() {
+  const found = canvasesSource.match(/^WIDGET_SIZES = \(([^)]+)\)$/m)
+  assert.ok(found, "plugin/canvases.py declares WIDGET_SIZES")
+  return [...found[1].matchAll(/"([^"]+)"/g)].map((one) => one[1])
 }
 
 test("a page's size and its cap are the host's own numbers", () => {
@@ -60,5 +70,13 @@ test("the comparisons a query may name are the host's, in the host's order", () 
     [...QUERY_OPS],
     hostQueryOps(),
     "canvas-bridge.ts's QUERY_OPS is canvas_docs.py's, name for name",
+  )
+})
+
+test("the widget size classes match the host's sizes, in the host's order", () => {
+  assert.deepEqual(
+    [...WIDGET_SIZES],
+    hostWidgetSizes(),
+    "canvas-document.ts's WIDGET_SIZES matches canvases.py's WIDGET_SIZES",
   )
 })

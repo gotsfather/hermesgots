@@ -1,0 +1,1225 @@
+"""Canvas widgets: versioned storage, sandbox scan, loopback bridge, host render, and cache routes.
+
+Run: python3 -m unittest plugin.tests.test_canvas_widgets -v
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextvars
+import hashlib
+import json
+import re
+import sqlite3
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+import plugin
+from plugin import canvas_checks, canvas_widgets, canvases, chats, page_calls
+from plugin.store import SCHEMA_VERSION, connect, db_path
+from plugin.tests._helpers import (
+    BOT,
+    FakeWeb,
+    RouteAdapter,
+    bot_scope,
+    plant_layer,
+    route,
+    take_layer_away,
+    temp_hermes_home,
+    wire,
+)
+
+PROMPT = "A live focus timer canvas with a companion home-screen widget"
+BODY = {
+    "input": [{"role": "user", "content": PROMPT}],
+    "provider": "anthropic",
+    "model": "claude-opus-5-5",
+}
+
+PAGE = """<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Focus</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+  </head>
+  <body><h1>Focus</h1></body>
+</html>
+"""
+
+WIDGET_HTML = """<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Focus Widget</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+  </head>
+  <body>
+    <div id="widget-card">Ready</div>
+    <script>
+      if (window.canvas && window.canvas.widgetReady) {
+        window.canvas.widgetReady();
+      }
+    </script>
+  </body>
+</html>
+"""
+
+WIDGET_HTML_V2 = WIDGET_HTML.replace(">Ready<", ">Updated<")
+
+PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDRfake-png-payload-bytes"
+PNG_BYTES_V2 = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDRsecond-png-payload"
+
+REQUEST_LINE = re.compile(r"^REQUEST = (.*)$", re.M)
+MODE_LINE = re.compile(r"^MODE = (.*)$", re.M)
+OUTPUT_LINE = re.compile(r"^OUTPUT = (.*)$", re.M)
+METRICS_LINE = re.compile(r'width=(\d+), height=(\d+), deviceScaleFactor=(\d+)')
+
+
+def _store(case: unittest.TestCase) -> tuple[Path, Path]:
+    home = temp_hermes_home(case)
+    return db_path(home), home
+
+
+def _make_canvas(path: Path) -> str:
+    return canvases.create(
+        path,
+        request_profile="default",
+        bot_id="bot-1",
+        prompt=PROMPT,
+        body=BODY,
+    )["id"]
+
+
+def _http_json(
+    method: str,
+    url: str,
+    body: dict | list | bytes | None = None,
+    headers: dict[str, str] | None = None,
+) -> tuple[int, dict | None, bytes, dict[str, str]]:
+    data: bytes | None
+    req_headers = dict(headers or {})
+    if isinstance(body, (dict, list)):
+        data = json.dumps(body).encode("utf-8")
+        req_headers.setdefault("Content-Type", "application/json")
+    else:
+        data = body
+    req = urllib.request.Request(url, data=data, headers=req_headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            raw = resp.read()
+            parsed = json.loads(raw.decode("utf-8")) if raw.lstrip().startswith(b"{") else None
+            return resp.status, parsed, raw, dict(resp.headers)
+    except urllib.error.HTTPError as exc:
+        raw = exc.read()
+        parsed = json.loads(raw.decode("utf-8")) if raw.lstrip().startswith(b"{") else None
+        return exc.code, parsed, raw, dict(exc.headers)
+
+
+class SchemaV94Test(unittest.TestCase):
+    def test_fresh_store_creates_v94_widget_columns_and_render_table(self) -> None:
+        path, _home = _store(self)
+        conn = connect(path)
+        try:
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
+            cols = {row[1] for row in conn.execute("PRAGMA table_info(canvas_versions)")}
+            self.assertIn("widget_html", cols)
+            self.assertIn("widget_meta", cols)
+            render_cols = {
+                row[1] for row in conn.execute("PRAGMA table_info(canvas_widget_renders)")
+            }
+            self.assertEqual(
+                render_cols,
+                {
+                    "canvas_id",
+                    "size",
+                    "mode",
+                    "version",
+                    "etag",
+                    "rendered_at",
+                    "stale",
+                    "file_path",
+                    "last_error",
+                },
+            )
+        finally:
+            conn.close()
+
+    def test_v93_store_upgrades_cleanly_keeping_existing_canvases(self) -> None:
+        path, _home = _store(self)
+        connect(path).close()
+
+        raw = sqlite3.connect(path)
+        try:
+            raw.execute("DROP TABLE canvas_widget_renders")
+            raw.execute("ALTER TABLE canvas_versions DROP COLUMN widget_html")
+            raw.execute("ALTER TABLE canvas_versions DROP COLUMN widget_meta")
+            raw.execute(
+                "INSERT INTO canvases (id, title, session_id, chat_id, version, at, created_at)"
+                " VALUES ('c1', 'Old', 'gots-chat-1', 'chat-1', 1, 10, 10)"
+            )
+            raw.execute(
+                "INSERT INTO canvas_versions (canvas_id, version, html, tools, at)"
+                " VALUES ('c1', 1, ?, '[]', 10)",
+                (PAGE,),
+            )
+            raw.execute("PRAGMA user_version = 93")
+            raw.commit()
+        finally:
+            raw.close()
+
+        conn = connect(path)
+        try:
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
+            cols = {row[1] for row in conn.execute("PRAGMA table_info(canvas_versions)")}
+            self.assertIn("widget_html", cols)
+            self.assertIn("widget_meta", cols)
+            tables = {
+                row[0]
+                for row in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table'"
+                )
+            }
+            self.assertIn("canvas_widget_renders", tables)
+        finally:
+            conn.close()
+
+        got = canvases.record(path, "c1")
+        self.assertIsNotNone(got)
+        assert got is not None
+        self.assertFalse(got["has_widget"])
+        self.assertIsNone(got["widget"])
+
+
+class WidgetStorageTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.path, self.home = _store(self)
+        self.canvas_id = _make_canvas(self.path)
+
+    def test_canvas_without_widget_reports_false_and_none(self) -> None:
+        written = canvases.write(self.path, self.canvas_id, PAGE)
+        self.assertFalse(written["has_widget"])
+        self.assertIsNone(written["widget"])
+        self.assertNotIn("widget_html", written)
+
+        rec = canvases.record(self.path, self.canvas_id)
+        assert rec is not None
+        self.assertFalse(rec["has_widget"])
+        self.assertIsNone(rec["widget"])
+
+        listed = canvases.listing(self.path)
+        self.assertEqual(len(listed), 1)
+        self.assertFalse(listed[0]["has_widget"])
+        self.assertIsNone(listed[0]["widget"])
+        self.assertIsNone(canvases.widget_source(self.path, self.canvas_id)["widget_html"])
+
+    def test_write_with_widget_exposes_metadata_and_source(self) -> None:
+        meta = {"sizes": ["2x2", "4x2"], "default_size": "2x2", "refresh_minutes": 45}
+        written = canvases.write(
+            self.path,
+            self.canvas_id,
+            PAGE,
+            widget_html=WIDGET_HTML,
+            widget_meta=meta,
+        )
+        self.assertTrue(written["has_widget"])
+        self.assertEqual(written["widget"], meta)
+        self.assertEqual(written["widget_html"], WIDGET_HTML)
+        self.assertEqual(written["widget_meta"], meta)
+
+        rec = canvases.record(self.path, self.canvas_id)
+        assert rec is not None
+        self.assertTrue(rec["has_widget"])
+        self.assertEqual(rec["widget"], meta)
+
+        listed = canvases.listing(self.path)
+        self.assertEqual(len(listed), 1)
+        self.assertTrue(listed[0]["has_widget"])
+        self.assertEqual(listed[0]["widget"], meta)
+
+        src = canvases.widget_source(self.path, self.canvas_id)
+        assert src is not None
+        self.assertEqual(src["widget_html"], WIDGET_HTML)
+        self.assertEqual(src["widget_meta"], meta)
+        self.assertEqual(src["version"], written["version"])
+
+    def test_scan_widget_enforces_size_cap_document_completeness_and_sandbox(self) -> None:
+        pad = "a" * (canvases.WIDGET_MAX_BYTES + 100)
+        oversized = WIDGET_HTML.replace("Ready", pad)
+        with self.assertRaises(canvases.CanvasError) as big_err:
+            canvases.scan_widget(oversized)
+        self.assertEqual(big_err.exception.status, 400)
+        self.assertIn("128 KB", str(big_err.exception))
+
+        with self.assertRaises(canvases.CanvasError):
+            canvases.scan_widget(WIDGET_HTML.replace("Ready", "ghp_" + "a" * 36))
+
+        with self.assertRaises(canvases.CanvasError):
+            canvases.scan_widget("<div>incomplete</div>")
+
+        with self.assertRaises(canvases.CanvasError):
+            canvases.scan_widget(
+                WIDGET_HTML.replace(
+                    "</body>", '<script src="https://evil.example/a.js"></script></body>'
+                )
+            )
+
+        with self.assertRaises(canvases.CanvasError):
+            canvases.scan_widget(
+                WIDGET_HTML.replace("</body>", '<iframe src="about:blank"></iframe></body>')
+            )
+
+    def test_check_widget_meta_validates_bounds_and_defaults(self) -> None:
+        self.assertEqual(
+            canvases.check_widget_meta(None),
+            {"sizes": ["2x2", "4x2", "4x4"], "default_size": "4x2", "refresh_minutes": 30},
+        )
+        self.assertEqual(
+            canvases.check_widget_meta({"sizes": ["4x4", "4x4"]}),
+            {"sizes": ["4x4"], "default_size": "4x4", "refresh_minutes": 30},
+        )
+        self.assertEqual(
+            canvases.check_widget_meta({"refresh_minutes": 0})["refresh_minutes"], 0
+        )
+        self.assertEqual(
+            canvases.check_widget_meta({"refresh_minutes": 15})["refresh_minutes"], 15
+        )
+        self.assertEqual(
+            canvases.check_widget_meta({"refresh_minutes": 1440})["refresh_minutes"], 1440
+        )
+
+        for bad in (
+            "not-a-dict",
+            {"sizes": []},
+            {"sizes": ["3x3"]},
+            {"sizes": ["2x2"], "default_size": "4x4"},
+            {"default_size": "huge"},
+            {"refresh_minutes": True},
+            {"refresh_minutes": 14},
+            {"refresh_minutes": 1441},
+            {"refresh_minutes": -5},
+        ):
+            with self.subTest(bad=bad):
+                with self.assertRaises(canvases.CanvasError):
+                    canvases.check_widget_meta(bad)
+
+    def test_rejects_widget_fields_smuggling_and_meta_without_document(self) -> None:
+        for bad_key in ("widget_html", "widget_meta"):
+            with self.assertRaises(canvases.CanvasError):
+                canvases.write(
+                    self.path,
+                    self.canvas_id,
+                    PAGE,
+                    fields={bad_key: "smuggled"},
+                )
+
+        with self.assertRaises(canvases.CanvasError) as meta_err:
+            canvases.write(
+                self.path,
+                self.canvas_id,
+                PAGE,
+                widget_meta={"sizes": ["2x2"]},
+            )
+        self.assertIn("widget document", str(meta_err.exception))
+
+    def test_carry_forward_meta_only_update_clear_and_undo_restore(self) -> None:
+        # v1: main page + widget
+        canvases.write(
+            self.path,
+            self.canvas_id,
+            PAGE,
+            widget_html=WIDGET_HTML,
+            widget_meta={"sizes": ["2x2", "4x2"], "default_size": "2x2", "refresh_minutes": 15},
+        )
+        # v2: edit page omitting widget -> carries widget + meta forward
+        edited = canvases.edit(
+            self.path,
+            self.canvas_id,
+            [{"find": "<h1>Focus</h1>", "replace": "<h1>Focus 2</h1>"}],
+        )
+        self.assertTrue(edited["has_widget"])
+        self.assertEqual(edited["widget_html"], WIDGET_HTML)
+        self.assertEqual(edited["widget"]["refresh_minutes"], 15)
+
+        # v3: edit page updating metadata only -> keeps existing widget_html
+        re_meta = canvases.edit(
+            self.path,
+            self.canvas_id,
+            [{"find": "<h1>Focus 2</h1>", "replace": "<h1>Focus 3</h1>"}],
+            widget_meta={"sizes": ["4x4"], "default_size": "4x4", "refresh_minutes": 60},
+        )
+        self.assertTrue(re_meta["has_widget"])
+        self.assertEqual(re_meta["widget_html"], WIDGET_HTML)
+        self.assertEqual(re_meta["widget"]["sizes"], ["4x4"])
+        self.assertEqual(re_meta["widget"]["refresh_minutes"], 60)
+
+        # v4: clear widget with empty string
+        cleared = canvases.write(self.path, self.canvas_id, PAGE, widget_html="")
+        self.assertFalse(cleared["has_widget"])
+        self.assertIsNone(cleared["widget"])
+        self.assertNotIn("widget_html", cleared)
+        self.assertIsNone(canvases.widget_source(self.path, self.canvas_id)["widget_html"])
+
+        # v5: undo restores v3's widget + meta
+        undone = canvases.undo(self.path, self.canvas_id)
+        self.assertTrue(undone["has_widget"])
+        self.assertEqual(undone["widget_html"], WIDGET_HTML)
+        self.assertEqual(undone["widget"]["sizes"], ["4x4"])
+
+        # v6: restore v4 (no widget) clears again
+        restored = canvases.restore(self.path, self.canvas_id, 4)
+        self.assertFalse(restored["has_widget"])
+        self.assertIsNone(restored["widget"])
+
+    def _seed_fresh_render_row(self) -> Path:
+        widgets_dir = canvases.folder_of(self.home, self.canvas_id) / canvases.WIDGETS_DIR
+        widgets_dir.mkdir(parents=True, exist_ok=True)
+        png_file = widgets_dir / "4x2-light.png"
+        png_file.write_bytes(PNG_BYTES)
+        conn = connect(self.path)
+        try:
+            ver = canvases.record(self.path, self.canvas_id)["version"]
+            conn.execute(
+                """INSERT INTO canvas_widget_renders
+                   (canvas_id, size, mode, version, etag, rendered_at, stale, file_path, last_error)
+                   VALUES (?, '4x2', 'light', ?, 'etag1', ?, 0, ?, NULL)
+                   ON CONFLICT(canvas_id, size, mode)
+                   DO UPDATE SET stale = 0, version = excluded.version, file_path = excluded.file_path""",
+                (self.canvas_id, ver, int(time.time() * 1000), str(png_file)),
+            )
+        finally:
+            conn.close()
+        return png_file
+
+    def _is_stale(self) -> int:
+        conn = connect(self.path)
+        try:
+            row = conn.execute(
+                "SELECT stale FROM canvas_widget_renders"
+                " WHERE canvas_id = ? AND size = '4x2' AND mode = 'light'",
+                (self.canvas_id,),
+            ).fetchone()
+            assert row is not None
+            return int(row[0])
+        finally:
+            conn.close()
+
+    def test_mutations_mark_cached_renders_stale_and_delete_cleans_up(self) -> None:
+        canvases.write(
+            self.path,
+            self.canvas_id,
+            PAGE,
+            tools=["files.search"],
+            widget_html=WIDGET_HTML,
+        )
+        png_file = self._seed_fresh_render_row()
+        # _folder_bytes excludes the widgets cache directory.
+        folder = canvases.folder_of(self.home, self.canvas_id)
+        self.assertEqual(canvases._folder_bytes(folder, "nothing"), 0)
+
+        # put_doc -> stale
+        canvases.put_doc(self.path, self.canvas_id, "tasks", "t1", {"done": False})
+        self.assertEqual(self._is_stale(), 1)
+
+        # put_docs -> stale
+        self._seed_fresh_render_row()
+        canvases.put_docs(
+            self.path,
+            self.canvas_id,
+            [("tasks", "t2", json.dumps({"done": True}))],
+        )
+        self.assertEqual(self._is_stale(), 1)
+
+        # remove_doc -> stale (and no-op remove leaves stale untouched)
+        self._seed_fresh_render_row()
+        canvases.remove_doc(self.path, self.canvas_id, "tasks", "missing")
+        self.assertEqual(self._is_stale(), 0)
+        canvases.remove_doc(self.path, self.canvas_id, "tasks", "t1")
+        self.assertEqual(self._is_stale(), 1)
+
+        # grant -> stale
+        self._seed_fresh_render_row()
+        canvases.grant(self.path, self.canvas_id, "files.search", True)
+        self.assertEqual(self._is_stale(), 1)
+
+        # update(foreign=False) -> stale
+        conn = connect(self.path)
+        try:
+            conn.execute("UPDATE canvases SET foreign_page = 1 WHERE id = ?", (self.canvas_id,))
+        finally:
+            conn.close()
+        self._seed_fresh_render_row()
+        canvases.update(self.path, self.canvas_id, {"foreign": False})
+        self.assertEqual(self._is_stale(), 1)
+
+        # write -> stale
+        self._seed_fresh_render_row()
+        canvases.write(self.path, self.canvas_id, PAGE, widget_html=WIDGET_HTML_V2)
+        self.assertEqual(self._is_stale(), 1)
+
+        # restore -> stale
+        self._seed_fresh_render_row()
+        canvases.restore(self.path, self.canvas_id, 1)
+        self.assertEqual(self._is_stale(), 1)
+
+        # delete cleans DB rows + widget files on disk
+        canvases.delete(self.path, self.canvas_id, home=self.home)
+        self.assertFalse(png_file.exists())
+        conn = connect(self.path)
+        try:
+            count = conn.execute(
+                "SELECT COUNT(*) FROM canvas_widget_renders WHERE canvas_id = ?",
+                (self.canvas_id,),
+            ).fetchone()[0]
+            self.assertEqual(count, 0)
+        finally:
+            conn.close()
+
+
+class LoopbackBridgeTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.path, self.home = _store(self)
+        self.canvas_id = _make_canvas(self.path)
+        canvases.write(
+            self.path,
+            self.canvas_id,
+            PAGE,
+            tools=["files.search", "notes.read", "calendar.list"],
+            widget_html=WIDGET_HTML,
+        )
+        canvases.put_doc(self.path, self.canvas_id, "items", "i1", {"name": "alpha", "count": 5})
+        canvases.put_doc(self.path, self.canvas_id, "items", "i2", {"name": "beta", "count": 10})
+
+    def test_auth_harness_read_only_guards_and_rate_cap(self) -> None:
+        seen_bot_values: list[str] = []
+
+        async def run() -> None:
+            loop = asyncio.get_running_loop()
+
+            async def call_fn(body: dict) -> dict:
+                seen_bot_values.append(BOT.get())
+                return {"echo": body["shape"], "bot": BOT.get()}
+
+            with bot_scope("bot-widget-ctx"):
+                ctx = contextvars.copy_context()
+                bridge = canvas_widgets._LoopbackBridge(
+                    b"<!doctype html><title>H</title>",
+                    call_fn,
+                    loop,
+                    ctx,
+                )
+            with bridge:
+                # GET harness requires matching token path
+                st, err, raw, _ = await asyncio.to_thread(
+                    _http_json, "GET", f"http://127.0.0.1:{bridge.port}/wrong/harness.html"
+                )
+                self.assertEqual(st, 403)
+                assert err is not None
+                self.assertEqual(err["error"]["code"], "forbidden")
+
+                st, _, raw, headers = await asyncio.to_thread(
+                    _http_json, "GET", bridge.harness_url
+                )
+                self.assertEqual(st, 200)
+                self.assertEqual(raw, b"<!doctype html><title>H</title>")
+                self.assertEqual(headers.get("Cache-Control"), "no-store")
+
+                # POST requires both valid URL token AND X-Gots-Widget-Token
+                st, err, _, _ = await asyncio.to_thread(
+                    _http_json,
+                    "POST",
+                    bridge.call_url,
+                    {"shape": "sessions"},
+                    {"X-Gots-Widget-Token": "wrong"},
+                )
+                self.assertEqual(st, 403)
+
+                # Read-only enforcement on data.put, data.remove, and write=True
+                for bad in (
+                    {"shape": "data.put", "args": {"collection": "items", "id": "x", "doc": {}}},
+                    {"shape": "data.remove", "args": {"collection": "items", "id": "i1"}},
+                    {"shape": "files.search", "args": {}, "write": True},
+                ):
+                    st, err, _, _ = await asyncio.to_thread(
+                        _http_json,
+                        "POST",
+                        bridge.call_url,
+                        bad,
+                        {"X-Gots-Widget-Token": bridge.token},
+                    )
+                    self.assertEqual(st, 403)
+                    assert err is not None
+                    self.assertEqual(err["error"]["code"], "read_only")
+
+                # ContextVar propagation across bridge -> asyncio loop
+                st, ok, _, _ = await asyncio.to_thread(
+                    _http_json,
+                    "POST",
+                    bridge.call_url,
+                    {"shape": "sessions", "args": {}, "write": False},
+                    {"X-Gots-Widget-Token": bridge.token},
+                )
+                self.assertEqual(st, 200)
+                assert ok is not None
+                self.assertEqual(ok["result"], {"echo": "sessions", "bot": "bot-widget-ctx"})
+                self.assertEqual(seen_bot_values, ["bot-widget-ctx"])
+
+                # Per-render call cap: 1 call made above, remaining MAX_CALLS_PER_RENDER - 1 pass, next is 429
+                for _ in range(canvas_widgets.MAX_CALLS_PER_RENDER - 1):
+                    st, _, _, _ = await asyncio.to_thread(
+                        _http_json,
+                        "POST",
+                        bridge.call_url,
+                        {"shape": "sessions", "args": {}},
+                        {"X-Gots-Widget-Token": bridge.token},
+                    )
+                    self.assertEqual(st, 200)
+
+                st, err, _, _ = await asyncio.to_thread(
+                    _http_json,
+                    "POST",
+                    bridge.call_url,
+                    {"shape": "sessions", "args": {}},
+                    {"X-Gots-Widget-Token": bridge.token},
+                )
+                self.assertEqual(st, 429)
+                assert err is not None
+                self.assertEqual(err["error"]["code"], "too_many_calls")
+
+        asyncio.run(run())
+
+    def test_bridge_enforces_query_foreign_host_consent_and_mcp_grants(self) -> None:
+        canvases.grant(self.path, self.canvas_id, "files.search", True)
+        canvases.grant(self.path, self.canvas_id, "notes.read", False)
+        mcp_mock = mock.Mock(return_value={"files": ["todo.md"]})
+
+        async def read_sessions(_args: dict) -> dict:
+            return {"sessions": [{"id": "s1"}]}
+
+        async def run() -> None:
+            loop = asyncio.get_running_loop()
+
+            async def call_fn(body: dict) -> object:
+                return await page_calls.answer(
+                    body,
+                    reads={"sessions": read_sessions},
+                    own={"data.query": lambda args: canvases.data_query(self.path, self.canvas_id, args)},
+                    may_call=lambda tool: canvases.may_call(self.path, self.canvas_id, tool),
+                    may_read=lambda shape: canvases.may_read(self.path, self.canvas_id, shape),
+                )
+
+            with (
+                mock.patch.object(page_calls.mcp_call, "call", mcp_mock),
+                canvas_widgets._LoopbackBridge(
+                    b"<html/>", call_fn, loop, contextvars.copy_context()
+                ) as bridge,
+            ):
+                tok = {"X-Gots-Widget-Token": bridge.token}
+
+                # data.query works read-only
+                st, ok, _, _ = await asyncio.to_thread(
+                    _http_json,
+                    "POST",
+                    bridge.call_url,
+                    {
+                        "shape": "data.query",
+                        "args": {
+                            "collection": "items",
+                            "where": [{"field": "count", "op": "gt", "value": 6}],
+                        },
+                    },
+                    tok,
+                )
+                self.assertEqual(st, 200)
+                assert ok is not None
+                self.assertEqual([r["id"] for r in ok["result"]["documents"]], ["i2"])
+
+                # Bot-authored canvas reads host shape without grant
+                st, ok, _, _ = await asyncio.to_thread(
+                    _http_json,
+                    "POST",
+                    bridge.call_url,
+                    {"shape": "sessions", "args": {}},
+                    tok,
+                )
+                self.assertEqual(st, 200)
+                assert ok is not None
+                self.assertEqual(ok["result"]["sessions"], [{"id": "s1"}])
+
+                # MCP verdicts
+                for shape, expected_code in (
+                    ("undeclared.tool", "not_declared"),
+                    ("calendar.list", "consent_required"),
+                    ("notes.read", "denied"),
+                ):
+                    st, err, _, _ = await asyncio.to_thread(
+                        _http_json,
+                        "POST",
+                        bridge.call_url,
+                        {"shape": shape, "args": {}},
+                        tok,
+                    )
+                    self.assertEqual(st, 403)
+                    assert err is not None
+                    self.assertEqual(err["error"]["code"], expected_code)
+
+                # Granted tool succeeds without prompting
+                st, ok, _, _ = await asyncio.to_thread(
+                    _http_json,
+                    "POST",
+                    bridge.call_url,
+                    {"shape": "files.search", "args": {"q": "todo"}},
+                    tok,
+                )
+                self.assertEqual(st, 200)
+                assert ok is not None
+                self.assertEqual(ok["result"], {"files": ["todo.md"]})
+                mcp_mock.assert_called_once()
+
+                # Foreign canvas requires host.sessions grant before answering sessions
+                conn = connect(self.path)
+                try:
+                    conn.execute(
+                        "UPDATE canvases SET foreign_page = 1 WHERE id = ?", (self.canvas_id,)
+                    )
+                finally:
+                    conn.close()
+
+                st, err, _, _ = await asyncio.to_thread(
+                    _http_json,
+                    "POST",
+                    bridge.call_url,
+                    {"shape": "sessions", "args": {}},
+                    tok,
+                )
+                self.assertEqual(st, 403)
+                assert err is not None
+                self.assertEqual(err["error"]["code"], "consent_required")
+
+                canvases.grant(self.path, self.canvas_id, "host.sessions", True)
+                st, ok, _, _ = await asyncio.to_thread(
+                    _http_json,
+                    "POST",
+                    bridge.call_url,
+                    {"shape": "sessions", "args": {}},
+                    tok,
+                )
+                self.assertEqual(st, 200)
+                assert ok is not None
+                self.assertEqual(ok["result"]["sessions"], [{"id": "s1"}])
+
+        asyncio.run(run())
+
+
+class WidgetRenderAndRouteTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.home = temp_hermes_home(self)
+        self.path = db_path(self.home)
+        self.app = wire(self, RouteAdapter())
+        self.canvas_id = _make_canvas(self.path)
+        canvases.write(
+            self.path,
+            self.canvas_id,
+            PAGE,
+            tools=["files.search"],
+            widget_html=WIDGET_HTML,
+        )
+        canvases.put_doc(self.path, self.canvas_id, "items", "i1", {"title": "Focus"})
+        # Ensure a deterministic harness file exists even if tests run in isolation.
+        self.harness_file = self.home / "test-harness.html"
+        self.harness_file.write_text("<!doctype html><title>Harness</title>", encoding="utf-8")
+
+    def _call(
+        self,
+        path: str,
+        method: str = "GET",
+        *,
+        query: dict[str, str] | None = None,
+        headers: dict[str, str] | None = None,
+        body: bytes = b"",
+        json_body: object = None,
+        **match: str,
+    ) -> object:
+        request = FakeWeb.Request()
+        request.match_info = match
+        request.query = dict(query or {})
+        request.headers = dict(headers or {})
+        request.body = body
+        if json_body is not None:
+            request.json = mock.AsyncMock(return_value=json_body)
+        return asyncio.run(route(self.app, plugin.PREFIX + path, method)(request))
+
+    def _plant_widget_exec(
+        self,
+        png_data: bytes = PNG_BYTES,
+        *,
+        on_request=None,
+        fail_result: dict | None = None,
+    ) -> tuple[list[dict], mock._patch]:
+        calls: list[dict] = []
+
+        def fake_exec(code: str, session: str = "", timeout_s: int = 0, **kwargs):
+            req_match = REQUEST_LINE.search(code)
+            mode_match = MODE_LINE.search(code)
+            out_match = OUTPUT_LINE.search(code)
+            metrics_match = METRICS_LINE.search(code)
+            assert req_match and mode_match and out_match and metrics_match
+            req_obj = json.loads(req_match.group(1))
+            mode_val = json.loads(mode_match.group(1))
+            out_path = Path(eval(out_match.group(1), {"__builtins__": {}}))  # noqa: S307
+            calls.append(
+                {
+                    "code": code,
+                    "session": session,
+                    "timeout_s": timeout_s,
+                    "request": req_obj,
+                    "mode": mode_val,
+                    "width": int(metrics_match.group(1)),
+                    "height": int(metrics_match.group(2)),
+                    "scale": int(metrics_match.group(3)),
+                    "output": out_path,
+                }
+            )
+            if on_request is not None:
+                on_request(req_obj)
+            if fail_result is not None:
+                return json.dumps(fail_result)
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_bytes(png_data)
+            return json.dumps(
+                {
+                    "success": True,
+                    "output": json.dumps({"ready": True, "console": [], "path": str(out_path)}),
+                }
+            )
+
+        return calls, mock.patch.object(canvas_widgets, "_layer", return_value=fake_exec)
+
+    def test_info_feature_and_widget_reason_follow_availability(self) -> None:
+        with plant_layer(available=True), mock.patch.object(
+            canvas_checks, "HARNESS", self.harness_file
+        ):
+            payload = self._call("/info")["payload"]
+            self.assertIn(canvas_widgets.FEATURE, payload["features"])
+            self.assertIsNone(payload["widget_reason"])
+
+        with take_layer_away(), mock.patch.object(
+            canvas_checks, "HARNESS", self.harness_file
+        ):
+            payload = self._call("/info")["payload"]
+            self.assertNotIn(canvas_widgets.FEATURE, payload["features"])
+            self.assertIsInstance(payload["widget_reason"], str)
+            self.assertTrue(payload["widget_reason"])
+
+        missing_harness = self.home / "no-such-harness.html"
+        with plant_layer(available=True), mock.patch.object(
+            canvas_checks, "HARNESS", missing_harness
+        ):
+            payload = self._call("/info")["payload"]
+            self.assertNotIn(canvas_widgets.FEATURE, payload["features"])
+            self.assertEqual(payload["widget_reason"], canvas_checks.NO_HARNESS)
+
+    def test_render_route_returns_png_caches_honors_if_none_match_and_runs_live_bridge(self) -> None:
+        bridge_answers: list[tuple[int, dict | None]] = []
+
+        def probe_bridge(req: dict) -> None:
+            st, payload, _, _ = _http_json(
+                "POST",
+                req["callUrl"],
+                {"shape": "data.query", "args": {"collection": "items"}},
+                {"X-Gots-Widget-Token": req["callToken"]},
+            )
+            bridge_answers.append((st, payload))
+            st2, payload2, _, _ = _http_json(
+                "POST",
+                req["callUrl"],
+                {"shape": "sessions", "args": {}},
+                {"X-Gots-Widget-Token": req["callToken"]},
+            )
+            bridge_answers.append((st2, payload2))
+
+        exec_calls, layer_patch = self._plant_widget_exec(PNG_BYTES, on_request=probe_bridge)
+        expected_etag = hashlib.sha256(PNG_BYTES).hexdigest()[:16]
+
+        with (
+            plant_layer(available=True),
+            mock.patch.object(canvas_checks, "HARNESS", self.harness_file),
+            mock.patch.object(chats, "summaries", return_value=[{"id": "c1", "title": "Main"}]),
+            layer_patch,
+        ):
+            # 1. Cold render -> 200 PNG with ETag + live loopback calls
+            resp = self._call(
+                "/canvases/{canvas_id}/widget/render",
+                query={"size": "2x2", "mode": "dark"},
+                canvas_id=self.canvas_id,
+            )
+            self.assertEqual(resp.status, 200)
+            self.assertEqual(resp.extra.get("content_type"), "image/png")
+            self.assertEqual(resp.body, PNG_BYTES)
+            self.assertEqual(resp.headers["ETag"], f'"{expected_etag}"')
+            self.assertEqual(resp.headers["X-Widget-Version"], "1")
+            self.assertEqual(resp.headers["Cache-Control"], "no-cache")
+            self.assertTrue(resp.headers["X-Widget-Rendered-At"].isdigit())
+
+            self.assertEqual(len(exec_calls), 1)
+            self.assertEqual(exec_calls[0]["session"], canvas_widgets.SESSION)
+            self.assertEqual(exec_calls[0]["mode"], "dark")
+            self.assertEqual((exec_calls[0]["width"], exec_calls[0]["height"]), (170, 170))
+            self.assertEqual(exec_calls[0]["scale"], canvas_widgets.WIDGET_SCALE)
+            self.assertEqual(bridge_answers[0][0], 200)
+            self.assertEqual(bridge_answers[0][1]["result"]["documents"][0]["id"], "i1")
+            self.assertEqual(bridge_answers[1][0], 200)
+            self.assertEqual(bridge_answers[1][1]["result"]["sessions"], [{"id": "c1", "title": "Main"}])
+
+            # 2. Warm cache hit skips browser_exec
+            resp2 = self._call(
+                "/canvases/{canvas_id}/widget/render",
+                query={"size": "2x2", "mode": "dark"},
+                canvas_id=self.canvas_id,
+            )
+            self.assertEqual(resp2.status, 200)
+            self.assertEqual(resp2.body, PNG_BYTES)
+            self.assertEqual(len(exec_calls), 1)
+
+            # 3. If-None-Match variants -> 304 without body or re-render
+            for header in (
+                f'"{expected_etag}"',
+                expected_etag,
+                f'W/"{expected_etag}"',
+                "*",
+                f'"other", "{expected_etag}"',
+            ):
+                with self.subTest(inm=header):
+                    r304 = self._call(
+                        "/canvases/{canvas_id}/widget/render",
+                        query={"size": "2x2", "mode": "dark"},
+                        headers={"If-None-Match": header},
+                        canvas_id=self.canvas_id,
+                    )
+                    self.assertEqual(r304.status, 304)
+                    self.assertIsNone(r304.body)
+                    self.assertEqual(r304.headers["ETag"], f'"{expected_etag}"')
+            self.assertEqual(len(exec_calls), 1)
+
+            # Non-matching If-None-Match -> 200 PNG
+            r200 = self._call(
+                "/canvases/{canvas_id}/widget/render",
+                query={"size": "2x2", "mode": "dark"},
+                headers={"If-None-Match": '"stale-etag"'},
+                canvas_id=self.canvas_id,
+            )
+            self.assertEqual(r200.status, 200)
+            self.assertEqual(r200.body, PNG_BYTES)
+
+            # 4. Data change marks stale and triggers re-render on next GET
+            canvases.put_doc(self.path, self.canvas_id, "items", "i2", {"title": "Next"})
+            resp_after_data = self._call(
+                "/canvases/{canvas_id}/widget/render",
+                query={"size": "2x2", "mode": "dark"},
+                canvas_id=self.canvas_id,
+            )
+            self.assertEqual(resp_after_data.status, 200)
+            self.assertEqual(len(exec_calls), 2)
+
+            # 5. Version bump triggers re-render
+            canvases.write(self.path, self.canvas_id, PAGE, widget_html=WIDGET_HTML_V2)
+            resp_v2 = self._call(
+                "/canvases/{canvas_id}/widget/render",
+                query={"size": "2x2", "mode": "dark"},
+                canvas_id=self.canvas_id,
+            )
+            self.assertEqual(resp_v2.headers["X-Widget-Version"], "2")
+            self.assertEqual(len(exec_calls), 3)
+
+            # 6. TTL expiry re-renders
+            old_ms = int((time.time() - 3600) * 1000)
+            conn = connect(self.path)
+            try:
+                conn.execute(
+                    "UPDATE canvas_widget_renders SET rendered_at = ?"
+                    " WHERE canvas_id = ? AND size = '2x2' AND mode = 'dark'",
+                    (old_ms, self.canvas_id),
+                )
+            finally:
+                conn.close()
+            self._call(
+                "/canvases/{canvas_id}/widget/render",
+                query={"size": "2x2", "mode": "dark"},
+                canvas_id=self.canvas_id,
+            )
+            self.assertEqual(len(exec_calls), 4)
+
+            # 7. POST /widget/refresh forces immediate render even when fresh
+            refreshed = self._call(
+                "/canvases/{canvas_id}/widget/refresh",
+                "POST",
+                body=json.dumps({"size": "4x4", "mode": "light"}).encode("utf-8"),
+                canvas_id=self.canvas_id,
+            )
+            self.assertEqual(refreshed["status"], 200)
+            self.assertEqual(refreshed["payload"]["object"], "gots.canvas.widget.render")
+            self.assertEqual(refreshed["payload"]["size"], "4x4")
+            self.assertEqual(refreshed["payload"]["mode"], "light")
+            self.assertEqual(len(exec_calls), 5)
+
+            # Empty POST /widget/refresh body uses default_size + light
+            refreshed_default = self._call(
+                "/canvases/{canvas_id}/widget/refresh",
+                "POST",
+                body=b"",
+                canvas_id=self.canvas_id,
+            )
+            self.assertEqual(refreshed_default["status"], 200)
+            self.assertEqual(refreshed_default["payload"]["size"], "4x2")
+            self.assertEqual(refreshed_default["payload"]["mode"], "light")
+            self.assertEqual(len(exec_calls), 6)
+
+    def test_manual_refresh_metadata_never_expires_on_age(self) -> None:
+        canvases.write(
+            self.path,
+            self.canvas_id,
+            PAGE,
+            widget_html=WIDGET_HTML,
+            widget_meta={"refresh_minutes": 0},
+        )
+        exec_calls, layer_patch = self._plant_widget_exec(PNG_BYTES)
+        with (
+            plant_layer(available=True),
+            mock.patch.object(canvas_checks, "HARNESS", self.harness_file),
+            layer_patch,
+        ):
+            r1 = asyncio.run(canvas_widgets.render(self.path, self.home, self.canvas_id))
+            self.assertFalse(r1.from_cache)
+            conn = connect(self.path)
+            try:
+                conn.execute(
+                    "UPDATE canvas_widget_renders SET rendered_at = 1 WHERE canvas_id = ?",
+                    (self.canvas_id,),
+                )
+            finally:
+                conn.close()
+            r2 = asyncio.run(canvas_widgets.render(self.path, self.home, self.canvas_id))
+            self.assertTrue(r2.from_cache)
+            self.assertEqual(len(exec_calls), 1)
+
+    def test_rate_limit_guard_and_cache_path_containment(self) -> None:
+        exec_calls, layer_patch = self._plant_widget_exec(PNG_BYTES)
+        with (
+            plant_layer(available=True),
+            mock.patch.object(canvas_checks, "HARNESS", self.harness_file),
+            layer_patch,
+        ):
+            r1 = asyncio.run(canvas_widgets.render(self.path, self.home, self.canvas_id))
+            self.assertFalse(r1.from_cache)
+            self.assertEqual(len(exec_calls), 1)
+
+            # When TTL would have expired (refresh_minutes=1, age=90s) but age < MIN_RENDER_INTERVAL_S
+            # and same version + not stale, rate_limited still serves from cache.
+            src = canvases.widget_source(self.path, self.canvas_id)
+            assert src is not None
+            patched_src = {**src, "widget_meta": {**src["widget_meta"], "refresh_minutes": 1}}
+            with (
+                mock.patch.object(canvas_widgets, "MIN_RENDER_INTERVAL_S", 120),
+                mock.patch.object(canvases, "widget_source", return_value=patched_src),
+            ):
+                conn = connect(self.path)
+                try:
+                    conn.execute(
+                        "UPDATE canvas_widget_renders SET rendered_at = ? WHERE canvas_id = ?",
+                        (int((time.time() - 90) * 1000), self.canvas_id),
+                    )
+                finally:
+                    conn.close()
+                r_rate_limited = asyncio.run(
+                    canvas_widgets.render(self.path, self.home, self.canvas_id)
+                )
+                self.assertTrue(r_rate_limited.from_cache)
+                self.assertEqual(len(exec_calls), 1)
+
+                # Once past MIN_RENDER_INTERVAL_S (150s > 120s), expired TTL triggers re-render.
+                conn = connect(self.path)
+                try:
+                    conn.execute(
+                        "UPDATE canvas_widget_renders SET rendered_at = ? WHERE canvas_id = ?",
+                        (int((time.time() - 150) * 1000), self.canvas_id),
+                    )
+                finally:
+                    conn.close()
+                r_expired = asyncio.run(
+                    canvas_widgets.render(self.path, self.home, self.canvas_id)
+                )
+                self.assertFalse(r_expired.from_cache)
+                self.assertEqual(len(exec_calls), 2)
+
+            # A DB file_path pointing outside the canvas's widgets/ dir is never read from cache.
+            outside = self.home / "outside.png"
+            outside.write_bytes(PNG_BYTES_V2)
+            conn = connect(self.path)
+            try:
+                conn.execute(
+                    "UPDATE canvas_widget_renders SET file_path = ?, stale = 0 WHERE canvas_id = ?",
+                    (str(outside), self.canvas_id),
+                )
+            finally:
+                conn.close()
+            r_contained = asyncio.run(canvas_widgets.render(self.path, self.home, self.canvas_id))
+            self.assertFalse(r_contained.from_cache)
+            self.assertEqual(r_contained.png, PNG_BYTES)
+            self.assertEqual(len(exec_calls), 3)
+
+    def test_concurrent_renders_coalesce_into_single_browser_exec(self) -> None:
+        entered = threading.Event()
+        release = threading.Event()
+        exec_count = 0
+
+        def slow_exec(code: str, session: str = "", timeout_s: int = 0, **kwargs):
+            nonlocal exec_count
+            exec_count += 1
+            out_path = Path(eval(OUTPUT_LINE.search(code).group(1), {"__builtins__": {}}))  # noqa: S307
+            entered.set()
+            self.assertTrue(release.wait(timeout=5))
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_bytes(PNG_BYTES)
+            return json.dumps(
+                {
+                    "success": True,
+                    "output": json.dumps({"ready": True, "console": [], "path": str(out_path)}),
+                }
+            )
+
+        async def run() -> list[canvas_widgets.RenderResult]:
+            t1 = asyncio.create_task(canvas_widgets.render(self.path, self.home, self.canvas_id))
+            t2 = asyncio.create_task(canvas_widgets.render(self.path, self.home, self.canvas_id))
+            t3 = asyncio.create_task(canvas_widgets.render(self.path, self.home, self.canvas_id))
+            await asyncio.to_thread(entered.wait, 5)
+            release.set()
+            return await asyncio.gather(t1, t2, t3)
+
+        with (
+            plant_layer(available=True),
+            mock.patch.object(canvas_checks, "HARNESS", self.harness_file),
+            mock.patch.object(canvas_widgets, "_layer", return_value=slow_exec),
+        ):
+            results = asyncio.run(run())
+
+        self.assertEqual(exec_count, 1)
+        self.assertEqual({r.etag for r in results}, {results[0].etag})
+        self.assertEqual({r.png for r in results}, {PNG_BYTES})
+
+    def test_route_errors_and_failed_render_tracking(self) -> None:
+        # 404 unknown canvas
+        res_unknown = self._call("/canvases/{canvas_id}/widget/render", canvas_id="no-canvas")
+        self.assertEqual(res_unknown["status"], 404)
+
+        # 404 canvas without widget
+        bare_id = _make_canvas(self.path)
+        canvases.write(self.path, bare_id, PAGE)
+        res_no_widget = self._call("/canvases/{canvas_id}/widget/render", canvas_id=bare_id)
+        self.assertEqual(res_no_widget["status"], 404)
+        self.assertEqual(res_no_widget["payload"]["error"]["code"], "no_widget")
+
+        # 400 invalid size & mode
+        res_bad_size = self._call(
+            "/canvases/{canvas_id}/widget/render",
+            query={"size": "3x3"},
+            canvas_id=self.canvas_id,
+        )
+        self.assertEqual(res_bad_size["status"], 400)
+        self.assertEqual(res_bad_size["payload"]["error"]["code"], "invalid_size")
+
+        res_bad_mode = self._call(
+            "/canvases/{canvas_id}/widget/render",
+            query={"mode": "sepia"},
+            canvas_id=self.canvas_id,
+        )
+        self.assertEqual(res_bad_mode["status"], 400)
+        self.assertEqual(res_bad_mode["payload"]["error"]["code"], "invalid_mode")
+
+        # 400 invalid JSON on POST refresh
+        res_bad_json = self._call(
+            "/canvases/{canvas_id}/widget/refresh",
+            "POST",
+            body=b"{not-json",
+            canvas_id=self.canvas_id,
+        )
+        self.assertEqual(res_bad_json["status"], 400)
+
+        res_non_obj = self._call(
+            "/canvases/{canvas_id}/widget/refresh",
+            "POST",
+            body=b"[]",
+            canvas_id=self.canvas_id,
+        )
+        self.assertEqual(res_non_obj["status"], 400)
+
+        # 503 when Chromium or harness missing
+        with take_layer_away(), mock.patch.object(
+            canvas_checks, "HARNESS", self.harness_file
+        ):
+            res_unavail = self._call(
+                "/canvases/{canvas_id}/widget/render", canvas_id=self.canvas_id
+            )
+            self.assertEqual(res_unavail["status"], 503)
+            self.assertEqual(res_unavail["payload"]["error"]["code"], "widget_unavailable")
+
+        # First render succeeds so cache row exists, then a forced refresh fails -> records last_error
+        _, ok_patch = self._plant_widget_exec(PNG_BYTES)
+        with (
+            plant_layer(available=True),
+            mock.patch.object(canvas_checks, "HARNESS", self.harness_file),
+            ok_patch,
+        ):
+            ok_resp = self._call("/canvases/{canvas_id}/widget/render", canvas_id=self.canvas_id)
+            self.assertEqual(ok_resp.status, 200)
+
+        _, fail_patch = self._plant_widget_exec(fail_result={"error": "browser crashed"})
+        with (
+            plant_layer(available=True),
+            mock.patch.object(canvas_checks, "HARNESS", self.harness_file),
+            fail_patch,
+        ):
+            res_failed = self._call(
+                "/canvases/{canvas_id}/widget/refresh",
+                "POST",
+                body=b"{}",
+                canvas_id=self.canvas_id,
+            )
+            self.assertEqual(res_failed["status"], 502)
+            self.assertEqual(res_failed["payload"]["error"]["code"], "widget_render_failed")
+
+        conn = connect(self.path)
+        try:
+            err_msg = conn.execute(
+                "SELECT last_error FROM canvas_widget_renders"
+                " WHERE canvas_id = ? AND size = '4x2' AND mode = 'light'",
+                (self.canvas_id,),
+            ).fetchone()[0]
+            self.assertIn("browser crashed", err_msg)
+        finally:
+            conn.close()
+
+        # Non-PNG output is refused 502
+        _, corrupt_patch = self._plant_widget_exec(b"not-a-png-file")
+        with (
+            plant_layer(available=True),
+            mock.patch.object(canvas_checks, "HARNESS", self.harness_file),
+            corrupt_patch,
+        ):
+            res_corrupt = self._call(
+                "/canvases/{canvas_id}/widget/refresh",
+                "POST",
+                body=json.dumps({"size": "2x2", "mode": "light"}).encode("utf-8"),
+                canvas_id=self.canvas_id,
+            )
+            self.assertEqual(res_corrupt["status"], 502)
+            self.assertEqual(res_corrupt["payload"]["error"]["code"], "widget_render_failed")
+
+
+if __name__ == "__main__":
+    unittest.main()
