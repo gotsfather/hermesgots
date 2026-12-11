@@ -131,6 +131,24 @@
         <receiver
             android:name=".NoticeAnswerReceiver"
             android:exported="false" />
+
+        <!-- Dynamic home-screen widgets rendered by the Hermes host for widget-enabled Canvases. -->
+        <receiver
+            android:name=".CanvasWidgetProvider"
+            android:exported="true"
+            android:label="@string/canvas_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/canvas_widget_info" />
+        </receiver>
+
+        <!-- Receives Android's requestPinAppWidget callback with the assigned appWidgetId. -->
+        <receiver
+            android:name=".CanvasWidgetPinReceiver"
+            android:exported="false" />
     </application>
 
     <!-- Permissions -->

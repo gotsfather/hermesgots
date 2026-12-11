@@ -14,26 +14,39 @@
  * sentence is said only once the write landed. Export is offered only where the host advertises
  * `canvas_transfer` and the canvas has a page to save, since a file of nothing is no file.
  */
-import { DownloadIcon, HousePlusIcon, Trash2Icon } from "lucide-react"
+import { DownloadIcon, HousePlusIcon, LayoutGridIcon, Trash2Icon } from "lucide-react"
 import { useState } from "react"
 
 import { CanvasExport } from "@/components/canvas-export"
+import { CanvasWidgetPinSheet } from "@/components/canvas-widget-pin-sheet"
 import { BarMenu, archiveItem, pinItem, type BarMenuItem } from "@/components/chat/bar-menu"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
+import type { CanvasMode } from "@/lib/canvas-document"
 import type { Canvas, CanvasChanges } from "@/lib/canvases"
 import { canPinCanvas, pinCanvasShortcut } from "@/lib/canvas-shortcut"
+import { canPinCanvasWidget } from "@/lib/canvas-widget-native"
+import type { Profile } from "@/lib/db"
 import { quietly } from "@/lib/report"
 import { tell } from "@/lib/tell"
 
 export function CanvasMenu({
   canvas,
+  profile,
+  mode = "light",
   exportable = false,
+  widgetable = false,
   onUpdate,
   onRemove,
 }: {
   canvas: Canvas
+  /** Bot profile owning this canvas, needed when pinning a live Android widget. */
+  profile?: Profile
+  /** Current colour mode for rendering the widget pin preview. */
+  mode?: CanvasMode
   /** Whether this bot's host saves a canvas as a file (`canvas_transfer`), which offers Export. */
   exportable?: boolean
+  /** Whether this bot's host advertises `canvas_widgets`, which offers widget pinning on Android. */
+  widgetable?: boolean
   /** Writes the canvas's record; the host's answer is what the screens redraw from. */
   onUpdate: (changes: CanvasChanges) => Promise<void>
   /** Deletes the canvas and takes the reader to the list. */
@@ -42,6 +55,7 @@ export function CanvasMenu({
   const [deleting, setDeleting] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [pinning, setPinning] = useState(false)
+  const [pinningWidget, setPinningWidget] = useState(false)
   const mark = (changes: CanvasChanges) => void onUpdate(changes).catch(quietly("Marking a canvas"))
   const remove = async () => {
     await onRemove()
@@ -61,6 +75,7 @@ export function CanvasMenu({
       setPinning(false)
     }
   }
+  const canWidget = canPinCanvasWidget() && widgetable && Boolean(canvas.widget && profile)
   const above: BarMenuItem[] = [
     ...(exportable && canvas.version > 0
       ? [
@@ -79,6 +94,16 @@ export function CanvasMenu({
             label: "Add to Home Screen",
             icon: HousePlusIcon,
             onSelect: () => void pin(),
+          },
+        ]
+      : []),
+    ...(canWidget
+      ? [
+          {
+            id: "widget",
+            label: "Add widget to Home Screen",
+            icon: LayoutGridIcon,
+            onSelect: () => setPinningWidget(true),
           },
         ]
       : []),
@@ -106,6 +131,16 @@ export function CanvasMenu({
           onClose={() => setExporting(false)}
           canvasId={canvas.id}
           title={canvas.title}
+        />
+      )}
+      {canWidget && canvas.widget && profile && (
+        <CanvasWidgetPinSheet
+          open={pinningWidget}
+          onOpenChange={setPinningWidget}
+          canvas={canvas}
+          widget={canvas.widget}
+          profile={profile}
+          mode={mode}
         />
       )}
       <ConfirmDestructive

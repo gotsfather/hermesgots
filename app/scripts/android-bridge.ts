@@ -28,6 +28,12 @@ export const bubbleKept: unknown[] = []
 /** Every shortcut the page asked the phone to pin, in the order it asked. */
 export const homePins: { id: string; label: string; icon?: string }[] = []
 
+/** Every home-screen widget the page asked the phone to pin, in the order it asked. */
+export const widgetPins: Record<string, unknown>[] = []
+
+/** Every widget metadata/credential sync sent to the Android plugin. */
+export const widgetSyncs: { method: string; options: unknown }[] = []
+
 /** The `App` events the page asked the phone to report, in the order it asked: its two edges. */
 export const appEvents: string[] = []
 
@@ -42,6 +48,16 @@ const headers = [
   { name: "NotificationSettings", methods: [{ name: "open", rtype: "promise" }] },
   // A canvas's home-screen shortcut: the page draws the icon, the phone pins it.
   { name: "HomeShortcut", methods: [{ name: "pin", rtype: "promise" }] },
+  // A canvas's live home-screen widget: the phone pins it and schedules WorkManager refreshes.
+  {
+    name: "CanvasWidget",
+    methods: [
+      { name: "canPinWidget", rtype: "promise" },
+      { name: "pinWidget", rtype: "promise" },
+      { name: "syncBotCredentials", rtype: "promise" },
+      { name: "syncCanvasWidget", rtype: "promise" },
+    ],
+  },
   // What another app shares into the APK, and the handle the receiver takes back. The phone has it,
   // so the fake one does too: the app's own route table listens for a share as it mounts.
   {
@@ -82,6 +98,16 @@ Object.defineProperty(globalThis, "Capacitor", {
         bridgeCalls.push(`${plugin}.${method}`)
         homePins.push(options as { id: string; label: string; icon?: string })
         return Promise.resolve()
+      }
+      if (plugin === "CanvasWidget") {
+        bridgeCalls.push(`${plugin}.${method}`)
+        if (method === "canPinWidget") return Promise.resolve({ supported: true })
+        if (method === "pinWidget") {
+          widgetPins.push((options ?? {}) as Record<string, unknown>)
+          return Promise.resolve()
+        }
+        widgetSyncs.push({ method, options })
+        return Promise.resolve({ updated: 1 })
       }
       if (plugin === "ShareTarget") return Promise.resolve({ remove: () => Promise.resolve() })
       // The two edges the page reads off the phone: what it asked to be told about, which is all a

@@ -14,6 +14,7 @@ import {
   formatWidgetSizes,
   widgetMetaOf,
 } from "../src/lib/canvas-widget.ts"
+import { buildPinWidgetPayload, canPinCanvasWidget } from "../src/lib/canvas-widget-native.ts"
 import {
   CHECK_CLOSING,
   CHECK_NO_TESTS,
@@ -92,4 +93,28 @@ test("checkReportOf parses widget screenshots beside page screenshots", () => {
     { path: "/tmp/widget-4x2-light.png", label: "widget 4x2 · light" },
     { path: "/tmp/widget-4x2-dark.png", label: "widget 4x2 · dark" },
   ])
+})
+
+test("canPinCanvasWidget is false outside Android native and buildPinWidgetPayload resolves pluginRoot", () => {
+  assert.equal(canPinCanvasWidget(), false)
+  const payload = buildPinWidgetPayload(
+    { id: "bot-work", baseUrl: "https://hermes.example/p/work/v1", apiKey: "tok-123" },
+    {
+      id: "cv-1",
+      title: "  Daily Habits  ",
+      widget: { sizes: ["2x2", "4x2"], defaultSize: "4x2", refreshMinutes: 5 },
+    },
+    { size: "2x2", previewPng: "data:image/png;base64,AAA", previewMode: "dark" },
+  )
+  assert.deepEqual(payload, {
+    canvasId: "cv-1",
+    botId: "bot-work",
+    title: "Daily Habits",
+    botRoot: "https://hermes.example/api/plugins/gots/p/work",
+    apiKey: "tok-123",
+    size: "2x2",
+    refreshMinutes: 15,
+    previewPng: "data:image/png;base64,AAA",
+    previewMode: "dark",
+  })
 })
