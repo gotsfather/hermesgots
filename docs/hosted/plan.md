@@ -50,7 +50,7 @@ One VPS is a single point of failure. That's acceptable for a beta. When it's fu
 ## Decision 3: who talks to whom
 
 ```
- hermes­gots.dev (Netlify, website/)                       Stripe
+ hermesgots.dev (Netlify, website/)                       Stripe
    order page ── Netlify function: create Checkout ──────►  Checkout
    status page ─ Netlify function: read status ──┐            │ webhooks
                                                  │ shared     │ (signed)
