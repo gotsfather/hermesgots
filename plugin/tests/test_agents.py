@@ -217,6 +217,77 @@ class AgentRosterTest(unittest.TestCase):
         self.assertIn("a2a_call", prompt)
         self.assertIn("agent_ask", prompt)
 
+    def test_tool_roster_and_ask_any_dispatch_same_host_bot(self) -> None:
+        ops_home = self.root / "profiles" / "ops"
+        ops_home.mkdir(parents=True)
+        (ops_home / "config.yaml").write_text("name: Ops\n", encoding="utf-8")
+        (ops_home / ".env").write_text("API_SERVER_KEY=ops-secret\n", encoding="utf-8")
+
+        with patch("plugin.config_keys.load", side_effect=lambda p, **_kw: {"name": "Ops"} if p == ops_home / "config.yaml" else self.cfg):
+            result = agents.tool_roster(self.root)
+        by_key = {(row["kind"], row["id"]): row for row in result["agents"]}
+        self.assertIn(("bot", "ops"), by_key)
+        self.assertEqual(by_key[("bot", "ops")]["name"], "Ops")
+        self.assertEqual(by_key[("bot", "ops")]["host"], "local")
+
+        seen: Dict[str, Any] = {}
+
+        def fake_post(url: str, payload: Dict[str, Any], headers: Dict[str, str]) -> Dict[str, Any]:
+            seen["url"] = url
+            seen["payload"] = payload
+            seen["headers"] = headers
+            return {"choices": [{"message": {"content": "Gots 0.149.0 on ops"}}]}
+
+        with patch("plugin.config_keys.load", side_effect=lambda p, **_kw: {"name": "Ops"} if p == ops_home / "config.yaml" else self.cfg):
+            res = agents.ask_any(
+                self.root,
+                "ops",
+                "What gots version are you running?",
+                context="User asked for version check.",
+                http_post=fake_post,
+            )
+
+        self.assertEqual(res["kind"], "bot")
+        self.assertEqual(res["agent"], "ops")
+        self.assertEqual(res["reply"], "Gots 0.149.0 on ops")
+        self.assertEqual(seen["url"], "http://127.0.0.1:8642/p/ops/v1/chat/completions")
+        self.assertEqual(seen["headers"]["Authorization"], "Bearer ops-secret")
+        self.assertEqual(seen["headers"]["X-Gots-Handoff-Hop"], "1")
+
+    def test_ask_any_dispatches_cross_host_peer_and_enforces_hops(self) -> None:
+        seen: Dict[str, Any] = {}
+
+        def fake_post(url: str, payload: Dict[str, Any], headers: Dict[str, str]) -> Dict[str, Any]:
+            seen["url"] = url
+            seen["headers"] = headers
+            return {"choices": [{"message": {"content": "Reviewed by mini"}}]}
+
+        with (
+            patch("plugin.config_keys.load", return_value=self.cfg),
+            patch("plugin.credentials.env_lookup", return_value=lambda k: "peer-tok" if k == "HERMES_PEER_MAC_MINI_KEY" else ""),
+        ):
+            res = agents.ask_any(
+                self.root,
+                "mac-mini/reviewer",
+                "Check PR",
+                http_post=fake_post,
+            )
+
+        self.assertEqual(res["kind"], "peer")
+        self.assertEqual(res["reply"], "Reviewed by mini")
+        self.assertEqual(seen["url"], "https://mini.ts.net:8642/p/reviewer/v1/chat/completions")
+        self.assertEqual(seen["headers"]["Authorization"], "Bearer peer-tok")
+
+        with self.assertRaises(external_agents.ExternalAgentError) as ctx:
+            agents.ask_any(
+                self.root,
+                "mac-mini",
+                "Loop",
+                hop_count=external_agents.MAX_HANDOFF_HOPS,
+                http_post=fake_post,
+            )
+        self.assertEqual(ctx.exception.status, 400)
+
 
 class McpBridgeTest(unittest.TestCase):
     def setUp(self) -> None:
