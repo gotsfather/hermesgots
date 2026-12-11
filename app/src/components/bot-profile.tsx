@@ -53,7 +53,7 @@ import { botListActions } from "@/components/chat/bot-list-actions"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { HEADER_MENU_BARE, HeaderMenu } from "@/components/header-menu"
 import { GroupHeading, ItemRow, RowList } from "@/components/item-list"
-import { useBotLabel, useBotLabels } from "@/lib/use-bot-labels"
+import { useBotLabels } from "@/lib/use-bot-labels"
 import { labelOf } from "@/lib/bot-name"
 import {
   isDefaultProfile,
@@ -721,6 +721,9 @@ function ProfileTab({
  * under the head of how often it runs — Daily, Weekly, Monthly and Custom — and A to Z inside each
  * head. One read of its host when the tab opens and whenever the app comes back, which is the pace a
  * routine's own screen keeps when it holds no run in flight.
+ *
+ * No row wears the bot's face on its corner or says its name: every row here is that one bot's, and
+ * the screen's own face and name are over them — the rule its Threads tab keeps.
  */
 function UpcomingTab({ profile }: { profile: Profile }) {
   const { of } = useRoutineReads()
@@ -733,7 +736,6 @@ function UpcomingTab({ profile }: { profile: Profile }) {
     false,
     [profile.id, connection],
   )
-  const label = useBotLabel(profile.id) ?? labelOf(undefined, profile)
   const now = useNow()
   const jobs = (read?.cron?.jobs ?? []).filter((job) => job.enabled)
   const groups = routineGroups(jobs)
@@ -758,10 +760,10 @@ function UpcomingTab({ profile }: { profile: Profile }) {
               <li key={job.id}>
                 <RoutineRow
                   bot={profile}
-                  label={label}
                   job={job}
                   standing={standingOf(job, read?.cron?.runs[job.id])}
                   now={now}
+                  face={false}
                 />
               </li>
             ))}

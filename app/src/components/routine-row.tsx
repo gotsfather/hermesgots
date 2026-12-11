@@ -7,6 +7,10 @@
  *
  * Two screens draw it and no third: the Routines list, and a bot's profile under Upcoming. A press
  * opens the routine's page at `/routines/<bot>/<job>`.
+ *
+ * `face` is whether the bot's picture stands on the mark's corner and its name in the line. The
+ * Routines list draws rows of many bots and wears both; a bot's profile draws rows that are all one
+ * bot's and passes `false`, since the screen's own face and name are over them (ADR 0219).
  */
 import { AlertTriangleIcon, CalendarClockIcon, PauseIcon } from "lucide-react"
 
@@ -28,12 +32,13 @@ const TONE = {
 } as const
 
 /** The row's one line: what needs the reader, else when it runs and whose it is. */
-function lineOf(job: CronJob, standing: Standing, botName: string) {
+function lineOf(job: CronJob, standing: Standing, botName?: string) {
+  const says = (words: string) => (botName ? `${words} · ${botName}` : words)
   if (standing.state === "failing") return failureWords(standing)
-  if (standing.state === "running") return `Running now · ${botName}`
-  if (standing.state === "paused") return `Paused · ${botName}`
+  if (standing.state === "running") return says("Running now")
+  if (standing.state === "paused") return says("Paused")
   const schedule = describeSchedule(job.schedule, job.nextRunAt)
-  return schedule ? `${schedule} · ${botName}` : botName
+  return schedule ? says(schedule) : (botName ?? "")
 }
 
 /**
@@ -55,17 +60,23 @@ export function RoutineRow({
   now,
   selected,
   replace,
+  face = true,
 }: {
   /** Whose routine it is: its address, and its character for the picture on the disc's corner. */
   bot: Pick<Profile, "id" | "botId">
-  /** The bot's name, as the screen words it. */
-  label: string
+  /**
+   * The bot's name, as the screen words it: the corner's face announces it and the row's line says
+   * it. A screen whose rows are all one bot's passes none, with `face={false}`.
+   */
+  label?: string
   job: CronJob
   standing: Standing
   now: number
   selected?: boolean
   /** Whether the press takes the place of a routine already open beside the list. */
   replace?: boolean
+  /** Whether the bot's picture stands on the corner and its name in the line. */
+  face?: boolean
 }) {
   const icon =
     standing.state === "failing" ? (
@@ -81,10 +92,10 @@ export function RoutineRow({
     <ItemRow
       icon={icon}
       tone={TONE[standing.state]}
-      botId={bot.botId}
-      botName={label}
+      botId={face ? bot.botId : undefined}
+      botName={face ? label : undefined}
       title={job.title}
-      line={<span className="truncate">{lineOf(job, standing, label)}</span>}
+      line={<span className="truncate">{lineOf(job, standing, face ? label : undefined)}</span>}
       when={whenOf(standing, now)}
       selected={selected}
       link={{ to: routinePath(bot.id, job.id), replace }}
