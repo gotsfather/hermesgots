@@ -21,6 +21,7 @@ import { ItemGroup } from "@/components/item-list"
 import { NewProjectPopup } from "@/components/new-project"
 import { SelectionBar } from "@/components/selection-bar"
 import { EmptyPane } from "@/components/empty-pane"
+import { useCreateBot } from "@/components/create-bot"
 import { CHATS_SEARCH_FIELD_ID, ListFoot } from "@/components/list-foot"
 import { SearchField } from "@/components/search-field"
 import { botMainPath } from "@/lib/bot-tabs"
@@ -150,6 +151,7 @@ function HomeList() {
   // The bots whose Host can make a project, and whether they have answered: the sheet's own list.
   const makers = useProjectMakers()
   const [asking, setAsking] = useState(false)
+  const { item: createBotItem, sheet: createBotSheet } = useCreateBot()
   const [startingProject, setStartingProject] = useState(false)
   const [query, setQuery] = useState("")
   const [open, setOpen] = useState<HomeOpen>(readHomeOpen)
@@ -261,6 +263,7 @@ function HomeList() {
             actions={
               <BarMenu
                 label="Home options"
+                above={createBotItem ? [createBotItem] : undefined}
                 marks={[selectItem(() => selection.start())]}
               />
             }
@@ -339,6 +342,7 @@ function HomeList() {
           navigate("/new-room", { state: { bot: bot.id, home: true } })
         }}
       />
+      {createBotSheet}
       <NewProjectPopup
         open={startingProject}
         onOpenChange={setStartingProject}

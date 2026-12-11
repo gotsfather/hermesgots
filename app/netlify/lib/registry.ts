@@ -312,6 +312,10 @@ export async function handleRegistry(req: Request, ctx: RegistryContext) {
         return error("Invalid key id", 400)
       }
       if (!validSealed(input.sealed)) return error("Invalid record", 400)
+      const adopts = input.adopts
+      if (adopts !== undefined && !(typeof adopts === "string" && ID.test(adopts) && adopts !== id)) {
+        return error("Invalid adopts", 400)
+      }
       const { keyId, sealed } = input as { keyId: string; sealed: BotRecord["sealed"] }
       let foreign = false
       await update<BotRecord>(store, botKey, (current) => {
@@ -319,12 +323,13 @@ export async function handleRegistry(req: Request, ctx: RegistryContext) {
           foreign = true
           return null
         }
+        const keepAdopts = current?.adopts ?? (typeof adopts === "string" ? adopts : undefined)
         return {
           hostId,
           keyId,
           sealed,
           enabled: current?.enabled ?? true,
-          ...(current?.adopts ? { adopts: current.adopts } : {}),
+          ...(keepAdopts ? { adopts: keepAdopts } : {}),
           createdAt: current?.createdAt ?? now,
           updatedAt: now,
         }

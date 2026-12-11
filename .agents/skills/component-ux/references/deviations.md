@@ -22,6 +22,8 @@ copy of it. An entry that is still Open after two audits is an exception nobody 
 | E7 | `Screen`'s header | The settings chrome keeps its own sticky header. Whether it becomes `ChatHeader`'s pinned form is undecided; until then it is the one bar outside ADR 0140 | open question |
 | E8 | A dialog that is not a yes-or-no | A reminder (`break-reminder-provider`), a permission question (`canvas-consent`), a one-action notice (`account-settings`), a three-way exit (`session-leave`), a one-field form (`rename-dialog`), the recorder's keep-or-end question (`routes/meetings.tsx`): each says so in its own file | — |
 | E9 | A share link's row (`share-mission.tsx`) | A settings-style row written by hand: copy on the row, a trailing Delete beside it. `ItemRow` is a feature list's row (bot corner, time, open item) and `LinkRow` has no second action, so neither fits a link to copy | — |
+| E10 | New bot sheet (`create-bot.tsx`) | Host picker is an inline `ui/select` dropdown matching the form's `h-12 px-4` input pills rather than a nested `PickRow` sheet | user request (PR #162) |
+| E11 | Bot profile heading (`bot-profile.tsx`) | Bot name edits inline in the heading (bottom-border input, pencil turning into a tick, symmetric cancel) rather than a pushed edit screen or `RenameDialog` | user request (PR #162) |
 
 ## Open
 

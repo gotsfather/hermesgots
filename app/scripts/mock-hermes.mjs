@@ -3665,6 +3665,7 @@ const runGaps = new Map()
 const wakePending = new Map()
 let wakeDelayMs = Number(process.env.MOCK_WAKE_DELAY_MS ?? 0)
 const PLUGIN_VERSION = process.env.MOCK_PLUGIN_VERSION || "0.29.1"
+let mockDefaultDisplayName = ""
 
 // The bot's own files, as the plugin's `profile-files` route serves them: the three ids, their words
 // and when they last changed. A write replaces one whole and answers with all three, as the host does.
@@ -5128,6 +5129,8 @@ http
       return json(res, 200, {
         name: "gots",
         version: PLUGIN_VERSION,
+        profile: "default",
+        display_name: mockDefaultDisplayName,
         ...(BROWSER ? {} : { browser_reason: BROWSER_REASON }),
         features: [
           "cron_runs",
@@ -5157,6 +5160,9 @@ http
           "hermes_peers",
           "peers_mesh",
           "link_sync",
+          "profiles_create",
+          "profiles_rename",
+          "profiles_delete",
           "subagent_stop",
           "subagents_stop_all",
           "prs",
@@ -5351,6 +5357,67 @@ http
         })
       }
       return json(res, 405, { error: { message: "That method isn't routed." } })
+    }
+    if (PLUGIN && url.pathname === "/api/plugins/gots/profiles" && req.method === "POST") {
+      const body = await readBody(req)
+      const name = String(body.name || "").trim().toLowerCase()
+      if (!name || name === "default" || !/^[a-z0-9][a-z0-9_-]*$/.test(name)) {
+        return json(res, 400, { error: { message: `Invalid profile name '${name}'.` } })
+      }
+      return json(res, 201, {
+        object: "gots.profile",
+        name,
+        display_name: "",
+        path: `/mock/.hermes/profiles/${name}`,
+        linked: false,
+        bot_id: null,
+        base_url: `http://${req.headers.host}/p/${name}`,
+        api_key: API_KEY || "mock-key",
+        warnings: [],
+      })
+    }
+    if (PLUGIN && url.pathname === "/api/plugins/gots/profiles/rename" && req.method === "POST") {
+      const body = await readBody(req)
+      const oldName = String(body.name || profile || "default").trim().toLowerCase()
+      const rawNew = String(body.new_name || "").trim()
+      if (!rawNew) return json(res, 400, { error: { message: "New name cannot be empty." } })
+      if (oldName === "default") {
+        mockDefaultDisplayName = rawNew
+        return json(res, 200, {
+          object: "gots.profile",
+          name: "default",
+          display_name: rawNew,
+          renamed_from: "default",
+          path: "/mock/.hermes",
+          bot_id: null,
+        })
+      }
+      const next = rawNew.toLowerCase()
+      if (next === "default" || !/^[a-z0-9][a-z0-9_-]*$/.test(next)) {
+        return json(res, 400, { error: { message: `Invalid profile name '${rawNew}'.` } })
+      }
+      return json(res, 200, {
+        object: "gots.profile",
+        name: next,
+        display_name: "",
+        renamed_from: oldName,
+        path: `/mock/.hermes/profiles/${next}`,
+        bot_id: null,
+        base_url: `http://${req.headers.host}/p/${next}`,
+      })
+    }
+    const profileDel = url.pathname.match(/^\/api\/plugins\/gots\/profiles\/([^/]+)$/)
+    if (PLUGIN && profileDel && req.method === "DELETE") {
+      const name = decodeURIComponent(profileDel[1]).trim().toLowerCase()
+      if (name === "default") {
+        return json(res, 400, { error: { message: "Cannot delete the default profile (~/.hermes)." } })
+      }
+      return json(res, 200, {
+        object: "gots.profile.deleted",
+        name,
+        deleted: true,
+        settlement_pending: false,
+      })
     }
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/peers/mesh" && req.method === "POST") {
       const body = await readBody(req)
