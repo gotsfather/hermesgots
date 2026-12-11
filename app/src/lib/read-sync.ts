@@ -8,6 +8,7 @@
  * would then be the only copy until the next read of that item.
  */
 import { connectionKey } from "@/lib/connection"
+import { ask } from "@/lib/net-watch"
 import { pluginRoot } from "@/lib/host-url"
 import { quietly } from "@/lib/report"
 import type { HermesConfig } from "@/lib/hermes"
@@ -69,7 +70,7 @@ async function send(key: string) {
   batch.timer = undefined
   if (!reads.length) return
   try {
-    const response = await fetch(`${pluginRoot(batch.config.baseUrl)}/reads`, {
+    const response = await ask(`${pluginRoot(batch.config.baseUrl)}/reads`, {
       method: "POST",
       headers: headers(batch.config),
       body: JSON.stringify({ reads }),
@@ -105,7 +106,7 @@ export async function pullReads(
 ): Promise<{ reads: ReadRow[]; next: number } | undefined> {
   try {
     const query = since === undefined ? "" : `?since=${since}`
-    const response = await fetch(`${pluginRoot(config.baseUrl)}/reads${query}`, {
+    const response = await ask(`${pluginRoot(config.baseUrl)}/reads${query}`, {
       headers: headers(config),
       signal: AbortSignal.timeout(10_000),
     })
