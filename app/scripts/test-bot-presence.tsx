@@ -3,10 +3,11 @@
  * online, one it didn't reads away at the last time it did, and a bot neither has an answer for reads
  * nothing at all — a bot that was only ever quiet is never called offline.
  *
- * Two screens say it and they have to agree: the sidebar's row for the bot and the bot's row on its
- * host's page, whose switch is the one that hides it (ADR 0250) — the Settings menu lists no bot any
- * more (ADR 0213), so it has no row to read. Each is read here off the screen that draws it, with the
- * host faked and the answer driven through the sync itself.
+ * Three screens say it and the first two have to agree: the sidebar's row for the bot and the bot's
+ * row on its host's page, whose switch is the one that hides it (ADR 0250) — the Settings menu lists
+ * no bot any more (ADR 0213), so it has no row to read. The third is the profile's own header, which
+ * `test-bot-profile.tsx` reads. Each is read here off the screen that draws it, with the host faked
+ * and the answer driven through the sync itself.
  */
 import assert from "node:assert/strict"
 import test from "node:test"

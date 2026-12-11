@@ -17,9 +17,10 @@ that switches a bot on or off.**
   added by hand stands under its own address, so nothing loses the control.
 - **The profile keeps what it alone holds:** its three profile files, the brain, the dictation rows,
   the capabilities and *Delete bot*.
-- **Presence is said where the switch is.** The line under the row — `Online`, `Last seen 2 hr. ago`,
-  `Not seen yet` or `Hidden in Gots` — stays `useBotEnabled`'s, and the host's page is the only screen
-  that says it now. The sidebar's row still says whether a bot is online.
+- **Presence is said where the switch is.** The line under the host's row — `Online`, `Last seen 2 hr.
+  ago`, `Not seen yet`, or `Hidden in Gots` for a bot switched off — stays `useBotEnabled`'s, and it is
+  the one place the hidden word appears. The profile's header still says the bot's own state, and the
+  sidebar's row still says whether it is online.
 - **No copy points at the new home.** Settings lists hosts, and a host's row stands one press back
   from the profile it opened, so the profile needs no sentence explaining itself.
 
