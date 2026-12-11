@@ -17,6 +17,7 @@ import { syncsAccount, type SyncTrigger } from "@/lib/sync-scope"
 import { heldBack, pullWindow } from "@/lib/sync-window"
 import { within } from "@/lib/within"
 import {
+  getAllDocs,
   getDoc,
   loadAccount,
   putDoc,
@@ -51,7 +52,12 @@ import {
 } from "@/lib/db"
 import { mergeDocs, type Doc, type Entry } from "@/lib/merge"
 import { localChoices, type CodeChoiceValue } from "@/lib/code-choice"
-import { adoptReadState, noteReadOwners, readHostsSnapshot, readStateSnapshot } from "@/lib/read-state"
+import {
+  adoptReadState,
+  noteReadOwners,
+  readHostsSnapshot,
+  readStateSnapshot,
+} from "@/lib/read-state"
 import { flushReads, pullReads, queueRead } from "@/lib/read-sync"
 import { syncRegistry } from "@/lib/registry"
 import { seatingBots } from "@/lib/rooms"
@@ -446,7 +452,38 @@ export function forgetLocalKey() {
 
 // Documents
 
+/**
+ * The documents one pass read in a single call, by name and still sealed: `readDoc` unseals the one
+ * it needs, and a name the set doesn't hold is a document this account has never written. `undefined`
+ * is a pass that reads each document as it goes — a deployment without `GET ?docs=all`, or a pass
+ * whose set could not be read.
+ */
+let docSnapshot: Map<string, { sealed: unknown; etag?: string }> | undefined
+
+/** Reads every document in one call, or nothing when this deployment doesn't answer that route. */
+async function readAllDocs(): Promise<Map<string, { sealed: unknown; etag?: string }> | undefined> {
+  try {
+    const docs = await getAllDocs()
+    const held = new Map<string, { sealed: unknown; etag?: string }>()
+    for (const [name, doc] of Object.entries(docs)) {
+      if (doc) held.set(name, { sealed: doc.data, etag: doc.etag })
+    }
+    return held
+  } catch (error) {
+    // A function from before this route answers nothing a document set could be read from, and each
+    // document is then read as it was.
+    quietly("Reading every document at once")(error)
+    return undefined
+  }
+}
+
 async function readDoc<T>(key: CryptoKey, name: string) {
+  const held = docSnapshot?.get(name)
+  if (docSnapshot) {
+    if (!held) return { entries: {} as Doc<T>, etag: undefined }
+    const entries = await unseal<Doc<T>>(key, held.sealed as Sealed, `gots:${userId()}:${name}`)
+    return { entries, etag: held.etag }
+  }
   const doc = await getDoc<Sealed>(name)
   if (!doc) return { entries: {} as Doc<T>, etag: undefined }
   const entries = await unseal<Doc<T>>(key, doc.data, `gots:${userId()}:${name}`)
@@ -454,7 +491,11 @@ async function readDoc<T>(key: CryptoKey, name: string) {
 }
 
 async function writeDoc<T>(key: CryptoKey, name: string, entries: Doc<T>, etag?: string) {
-  return putDoc(name, await seal(key, entries, `gots:${userId()}:${name}`), etag)
+  const written = await putDoc(name, await seal(key, entries, `gots:${userId()}:${name}`), etag)
+  // A refused write is another device's, so the retry reads this document alone: the set the pass
+  // began with no longer says what this one holds.
+  if (!written) docSnapshot?.delete(name)
+  return written
 }
 
 /**
@@ -803,7 +844,9 @@ export async function moveReadsToHosts() {
   for (const profile of await db.profiles.toArray()) {
     const config = serverConfig(profile)
     if (!(await hasPluginFeature(config, "read_sync"))) continue
-    const mine = Object.entries(owners).filter(([id, bot]) => bot === profile.id && statuses[id] > 0)
+    const mine = Object.entries(owners).filter(
+      ([id, bot]) => bot === profile.id && statuses[id] > 0,
+    )
     if (!mine.length) continue
     // The kind is not known for a status written before this build; the host keeps the word as
     // given, and the moment is the whole of what a dot reads.
@@ -1342,15 +1385,20 @@ async function syncAccountDocs(key: CryptoKey) {
   await moveReadsToHosts().catch(quietly("Handing read statuses to the host"))
   // Bots, the appearance switches, the prompt library, the read statuses, the share links and the
   // coding choices are separate documents, so they go side by side; the registry read follows, since
-  // it wants the inbox key.
-  await Promise.all([
-    syncBots(key),
-    syncAppearance(key),
-    syncPrompts(key),
-    syncReadState(key),
-    syncShares(key),
-    syncCode(key),
-  ])
+  // it wants the inbox key. One read of all of them first, so six documents cost one request.
+  docSnapshot = await readAllDocs()
+  try {
+    await Promise.all([
+      syncBots(key),
+      syncAppearance(key),
+      syncPrompts(key),
+      syncReadState(key),
+      syncShares(key),
+      syncCode(key),
+    ])
+  } finally {
+    docSnapshot = undefined
+  }
   markResume("account-docs-end")
   const added = await pullRegistry()
   markResume("registry-end")

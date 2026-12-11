@@ -1055,7 +1055,8 @@ export function CanvasView() {
   const seenAt = canvas?.at
   const owner = profile?.id
   useEffect(() => {
-    if (id && seenAt) acknowledgeRead(id, seenAt, owner ? { profileId: owner, kind: "canvas" } : undefined)
+    if (id && seenAt)
+      acknowledgeRead(id, seenAt, owner ? { profileId: owner, kind: "canvas" } : undefined)
   }, [id, seenAt, owner])
   const { awayNow, online } = useAway(away)
   // Whether this bot's host keeps a vault, which is what its options sheet offers the backup switch
@@ -1514,7 +1515,8 @@ export function CanvasEdit() {
   const seenAt = canvas?.at
   const owner = profile?.id
   useEffect(() => {
-    if (id && seenAt) acknowledgeRead(id, seenAt, owner ? { profileId: owner, kind: "canvas" } : undefined)
+    if (id && seenAt)
+      acknowledgeRead(id, seenAt, owner ? { profileId: owner, kind: "canvas" } : undefined)
   }, [id, seenAt, owner])
   const { awayNow, online } = useAway(away)
   // The same read the page makes: a canvas's options are the same sheet on both screens.
