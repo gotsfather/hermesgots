@@ -577,6 +577,10 @@ const wide = async ({ page, profileId, shot }) => {
     "the profile wears the out-of-date plugin's banner, in its own words",
   )
   await assertBanner(page.locator("[data-bot-profile]"), banner)
+  // The profile from its top — its files over its brain, with no row between them for the switch
+  // that is its host's page's now (ADR 0250).
+  await page.mouse.move(0, 0)
+  await shot("profile-top")
   await assertDeleteAtFoot(page, profile)
   // The confirm's Cancel was the last press, and a row answers a pointer left over it: the shots
   // below are of the page as it reads, not of the row under the cursor.
@@ -765,6 +769,10 @@ const phone = async ({ page, profileId, shot }) => {
     0,
     "the bot's address is its profile, not the list of pages",
   )
+  // The profile from its top — its files over its brain, with no row between them for the switch
+  // that is its host's page's now (ADR 0250).
+  await page.mouse.move(0, 0)
+  await shot("profile-top")
   await assertDeleteAtFoot(page, profile)
   await assertBarMenuBare(page, "Bot settings")
   // As on the laptop: a pointer left over a row is the row lit, and the shot is of the page.
