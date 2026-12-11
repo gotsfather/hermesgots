@@ -60,6 +60,7 @@ import {
   ADVANCED_SEGMENT,
   botPageOf,
   botPath,
+  hostSegment,
   botTabOf,
   botTabPath,
   botMainPath,
@@ -80,7 +81,7 @@ import { BotProfile } from "@/components/bot-profile"
 import { AppearanceSettings } from "@/components/settings/appearance"
 import { CharmSettings } from "@/components/settings/charm"
 import { DictationSettings } from "@/components/settings/dictation"
-import { HostSettings, HostsGroup, hostSegment, SyncNowButton } from "@/components/settings/hosts"
+import { HostSettings, HostsGroup, SyncNowButton } from "@/components/settings/hosts"
 import { GenUISwitch, MeetingsSwitch } from "@/components/settings/lab-rows"
 import { ModelTimeoutRow } from "@/components/settings/model-timeout"
 import {
@@ -276,22 +277,22 @@ export function SettingsPage() {
     if (profiles === undefined) return null
     const group = hostGroups(profiles).find((g) => g.key === botId)
     if (!group) return <Navigate to="/settings" replace />
+    const subject = `host:${group.key}`
     return large ? (
-      <div className="flex min-h-0 flex-1">
-        <MenuContext.Provider value={{ active: hostSegment(group.key), replace: true }}>
-          <MenuScreen className="w-90 flex-none border-r min-[1200px]:w-103" />
-        </MenuContext.Provider>
+      <MenuBeside active={hostSegment(group.key)}>
         <Screen
           key={group.key}
+          subject={subject}
           title={group.label}
           action={<SyncNowButton group={group} />}
-          className="duration-200 ease-out motion-safe:animate-in motion-safe:fade-in-0"
+          className={PANE_IN}
         >
           <HostSettings group={group} />
         </Screen>
-      </div>
+      </MenuBeside>
     ) : (
       <Screen
+        subject={subject}
         title={group.label}
         leading={<BackButton label="Back" onClick={() => up("/settings")} />}
         action={<SyncNowButton group={group} />}
@@ -394,17 +395,25 @@ export function SettingsPage() {
     screen ??
     (account.status === "signed-in" || account.status === "signed-out" ? "account" : "appearance")
   return (
-    <div className="flex min-h-0 flex-1">
-      <MenuContext.Provider value={{ active: open, replace: true }}>
-        <MenuScreen className="w-90 flex-none border-r min-[1200px]:w-103" />
-      </MenuContext.Provider>
-      <Screen
-        key={open}
-        title={SECTIONS[open].title}
-        className="duration-200 ease-out motion-safe:animate-in motion-safe:fade-in-0"
-      >
+    <MenuBeside active={open}>
+      <Screen key={open} title={SECTIONS[open].title} className={PANE_IN}>
         {SECTIONS[open].render()}
       </Screen>
+    </MenuBeside>
+  )
+}
+
+/** How the pane beside the menu arrives when the section or host in it changes. */
+const PANE_IN = "duration-200 ease-out motion-safe:animate-in motion-safe:fade-in-0"
+
+/** From `lg`, the menu in its own pane with a screen beside it, the row of `active` marked open. */
+function MenuBeside({ active, children }: { active: string; children: ReactNode }) {
+  return (
+    <div className="flex min-h-0 flex-1">
+      <MenuContext.Provider value={{ active, replace: true }}>
+        <MenuScreen className="w-90 flex-none border-r min-[1200px]:w-103" />
+      </MenuContext.Provider>
+      {children}
     </div>
   )
 }

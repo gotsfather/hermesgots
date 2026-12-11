@@ -365,7 +365,7 @@ export function BotAgentsTab({
         <LinkRow
           to="/settings"
           leading={<NetworkIcon className="size-5 shrink-0 text-muted-foreground" />}
-          title="Connect all hosts"
+          title="Hosts"
         />
       </Group>
     </>

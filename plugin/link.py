@@ -31,6 +31,7 @@ from . import migrate, store
 logger = logging.getLogger(__name__)
 
 HEARTBEAT_SECONDS = 600
+SYNC_FEATURE = "link_sync"
 
 # The running loop's wake: `wake()` sets it from a route, so a Sync now pressed in the app runs the
 # next pass at once rather than at the next heartbeat (ADR 0248).
@@ -498,45 +499,60 @@ def link_host(
 
 
 async def run(adapter: Any) -> None:
-    """The gateway's check-in loop: at start, then every 10 minutes.
+    """The gateway's check-in loop: at start, then every 10 minutes, or sooner when `wake` asks.
 
     The host is linked once, by whichever profile claimed the code, so the profile holding its token
     is the one the others follow: a profile with no token of its own is adopted here, which is how a
-    profile added to the host later arrives in the app with no second ``hermes gots link``.
+    profile added to the host later arrives in the app with no second ``hermes gots link``. A pass that
+    raises is logged and the loop carries on, and the wake is withdrawn if the loop itself ends, so
+    ``wake`` never answers true for a loop that is not there.
     """
     global _wake_loop, _wake_event
     _wake_loop = asyncio.get_running_loop()
-    _wake_event = asyncio.Event()
-    while True:
-        _wake_event.clear()
-        homes = served_homes(adapter)
-        first = homes[0] if homes else None
-        linked = holder(homes)
-        adopted: List[Path] = []
-        if linked:
-            linked_state = load_state(linked)
-            if linked_state.get("url"):
-                adopted = await asyncio.to_thread(
-                    link_host,
-                    linked,
-                    linked_state,
-                    url=linked_state["url"],
-                    homes=homes,
-                    launch=first,
-                )
-        taken = {path.resolve() for path in adopted}
-        for home in homes:
+    _wake_event = event = asyncio.Event()
+    try:
+        while True:
+            event.clear()
             try:
-                if home.resolve() in taken:
-                    continue
-                # Only the process's own profile may fall back to the process environment.
-                await asyncio.to_thread(check_in, home, process_env=home == first)
+                await _pass(adapter)
             except Exception:
-                logger.debug("gots: check-in crashed for %s", home, exc_info=True)
+                logger.debug("gots: check-in pass crashed", exc_info=True)
+            try:
+                await asyncio.wait_for(event.wait(), HEARTBEAT_SECONDS)
+            except asyncio.TimeoutError:
+                pass
+    finally:
+        if _wake_event is event:
+            _wake_loop = None
+            _wake_event = None
+
+
+async def _pass(adapter: Any) -> None:
+    """One pass of the loop: adopt, publish and check in every profile the host serves."""
+    homes = served_homes(adapter)
+    first = homes[0] if homes else None
+    linked = holder(homes)
+    adopted: List[Path] = []
+    if linked:
+        linked_state = load_state(linked)
+        if linked_state.get("url"):
+            adopted = await asyncio.to_thread(
+                link_host,
+                linked,
+                linked_state,
+                url=linked_state["url"],
+                homes=homes,
+                launch=first,
+            )
+    taken = {path.resolve() for path in adopted}
+    for home in homes:
         try:
-            await asyncio.wait_for(_wake_event.wait(), HEARTBEAT_SECONDS)
-        except asyncio.TimeoutError:
-            pass
+            if home.resolve() in taken:
+                continue
+            # Only the process's own profile may fall back to the process environment.
+            await asyncio.to_thread(check_in, home, process_env=home == first)
+        except Exception:
+            logger.debug("gots: check-in crashed for %s", home, exc_info=True)
 
 
 def wake() -> bool:

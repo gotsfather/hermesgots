@@ -25,6 +25,7 @@ import {
   mount,
   seedSettings,
   until,
+  withToasts,
   wordsOf,
 } from "./component-kit.tsx"
 
@@ -155,6 +156,152 @@ test("with two hosts, Connect all hands each host its share and Sync now asks th
         async () => asked.some((one) => one.url.endsWith("/link/sync") && one.method === "POST"),
         "the host asked for its pass",
       )
+    })
+  })
+})
+
+/** Two linked hosts, `one` and `two`, each with one bot; `off` names a bot to switch off. */
+async function seedTwoHosts({ on = false, off }: { on?: boolean; off?: string } = {}) {
+  await seedSettings({ activeProfileId: "bot-1", syncHostPeers: on })
+  await db.profiles.clear()
+  await db.profiles.bulkPut([
+    botProfile("one", { id: "bot-1", botId: "crumb", name: "Alpha", hostId: "h-one" }),
+    botProfile("two", {
+      id: "bot-2",
+      botId: "bubble",
+      name: "Beta",
+      hostId: "h-two",
+      disabled: off === "bot-2",
+    }),
+  ])
+}
+
+type Ask = { url: string; method: string; body: string }
+
+/** A fetch that records what it was asked and answers each request as `answer` says. */
+function serve(answer: (ask: Ask) => Response): Ask[] {
+  const asked: Ask[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const ask = {
+      url: String(input),
+      method: init?.method ?? "GET",
+      body: String(init?.body ?? ""),
+    }
+    asked.push(ask)
+    return answer(ask)
+  }) as typeof fetch
+  return asked
+}
+
+test("Connect all stays on the menu while it is on, so it can be turned off after a host leaves", async () => {
+  // Beta, the only bot of its host, is off: the mesh has one host to join, but its peers still stand.
+  await seedTwoHosts({ on: true, off: "bot-2" })
+  const asked = serve(() => json({ bots: {} }, 202))
+  await atMode(390, false, async () => {
+    await mount(screen("/settings"), async () => {
+      await until(async () => Boolean(find("[data-connect-all]")), "Connect all, still drawn")
+      await click(find("#connect-all-hosts"))
+      await until(
+        async () => asked.filter((one) => one.url.endsWith("/peers/mesh")).length === 2,
+        "the peers taken off both hosts, the one switched off included",
+      )
+      assert.ok(
+        asked
+          .filter((one) => one.url.endsWith("/peers/mesh"))
+          .every((one) => JSON.parse(one.body).connect === false),
+        "each asked to disconnect",
+      )
+      await until(
+        async () => (await db.settings.get("settings"))?.syncHostPeers === false,
+        "the switch off",
+      )
+    })
+  })
+})
+
+test("Connect all goes back when every host refuses", async () => {
+  await seedTwoHosts()
+  serve((ask) =>
+    ask.url.endsWith("/peers/mesh") ? json({ error: { message: "nope" } }, 500) : json({}),
+  )
+  await atMode(390, false, async () => {
+    await withToasts(async (said) => {
+      await mount(screen("/settings"), async () => {
+        await until(async () => Boolean(find("[data-connect-all]")), "Connect all")
+        await click(find("#connect-all-hosts"))
+        await until(
+          async () => said.some((line) => line.includes("Couldn't reach")),
+          "the refusal said",
+        )
+        await until(
+          async () => (await db.settings.get("settings"))?.syncHostPeers === false,
+          "the switch back where it was, with nothing behind it",
+        )
+        assert.equal(
+          findAll("[data-connect-all] [role='switch'][aria-checked='true']").length,
+          0,
+          "and drawn off",
+        )
+      })
+    })
+  })
+})
+
+test("a plugin without the mesh route gets one write per peer, an unreachable host does not", async () => {
+  await seedTwoHosts()
+  const asked = serve((ask) => {
+    if (ask.url.endsWith("/peers/mesh")) return json({ error: { message: "Not found" } }, 404)
+    if (ask.url.endsWith("/plugins/gots/info")) return json({ name: "gots", features: [] })
+    if (ask.url.endsWith("/peers") && ask.method === "GET") return json({ peers: [] })
+    return json({ peer: { name: "x", url: "u", key_set: true } })
+  })
+  await atMode(390, false, async () => {
+    await mount(screen("/settings"), async () => {
+      await until(async () => Boolean(find("[data-connect-all]")), "Connect all")
+      await click(find("#connect-all-hosts"))
+      await until(
+        async () =>
+          asked.filter((one) => one.url.endsWith("/peers") && one.method === "POST").length === 2,
+        "each host written pair by pair",
+      )
+    })
+  })
+  // The same press against hosts that answer nothing: one request each, no list and no writes.
+  await seedTwoHosts()
+  const away = serve(() => {
+    throw new TypeError("Failed to fetch")
+  })
+  await atMode(390, false, async () => {
+    await mount(screen("/settings"), async () => {
+      await until(async () => Boolean(find("[data-connect-all]")), "Connect all")
+      await click(find("#connect-all-hosts"))
+      await until(async () => away.length >= 2, "both hosts asked")
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      assert.equal(
+        away.filter((one) => one.url.endsWith("/peers") && one.method === "POST").length,
+        0,
+        "no write storm against a host that is away",
+      )
+    })
+  })
+})
+
+test("Sync now says when the host could not be asked", async () => {
+  await seedTwoHosts()
+  serve((ask) =>
+    ask.url.endsWith("/link/sync") ? json({ queued: false }, 202) : json({ bots: {} }),
+  )
+  await atMode(390, false, async () => {
+    await withToasts(async (said) => {
+      await mount(screen("/settings/hosts/h-one"), async () => {
+        await until(async () => Boolean(find('[aria-label="Sync now"]')), "Sync now")
+        await click(find('[aria-label="Sync now"]'))
+        await until(
+          async () => said.some((line) => line.includes("couldn't be asked to sync")),
+          "the toast saying it only read the registry, not that it synced",
+        )
+        assert.ok(!said.includes("Synced"), "never claims a pass that did not run")
+      })
     })
   })
 })

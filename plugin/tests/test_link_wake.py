@@ -53,6 +53,56 @@ class LinkWakeTest(unittest.TestCase):
 
         asyncio.run(scenario())
 
+    def test_wake_answers_false_once_the_loop_has_ended(self) -> None:
+        async def scenario() -> None:
+            with (
+                patch.object(link, "served_homes", return_value=[]),
+                patch.object(link, "holder", return_value=None),
+                patch.object(link, "HEARTBEAT_SECONDS", 3600),
+            ):
+                task = asyncio.ensure_future(link.run(None))
+                for _ in range(50):
+                    await asyncio.sleep(0.01)
+                    if link._wake_event is not None:
+                        break
+                self.assertTrue(link.wake())
+                task.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await task
+                self.assertFalse(link.wake(), "a loop that ended is not one to wake")
+
+        asyncio.run(scenario())
+
+    def test_a_pass_that_raises_does_not_end_the_loop(self) -> None:
+        passes = []
+
+        def served(_adapter: object) -> list:
+            passes.append(1)
+            if len(passes) == 1:
+                raise RuntimeError("the host's config was unreadable")
+            return []
+
+        async def scenario() -> None:
+            with (
+                patch.object(link, "served_homes", side_effect=served),
+                patch.object(link, "holder", return_value=None),
+                patch.object(link, "HEARTBEAT_SECONDS", 3600),
+            ):
+                task = asyncio.ensure_future(link.run(None))
+                for _ in range(50):
+                    await asyncio.sleep(0.01)
+                    if passes:
+                        break
+                self.assertTrue(link.wake())
+                for _ in range(100):
+                    await asyncio.sleep(0.01)
+                    if len(passes) == 2:
+                        break
+                task.cancel()
+                self.assertEqual(len(passes), 2, "the wake still ran a pass after the first raised")
+
+        asyncio.run(scenario())
+
 
 if __name__ == "__main__":
     unittest.main()

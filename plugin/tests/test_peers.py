@@ -173,5 +173,74 @@ class HostPeersTest(unittest.TestCase):
         self.assertIn("vps", store["bot_peers"])
 
 
+    def test_parse_mesh_strips_the_key_the_way_the_one_peer_route_does(self) -> None:
+        _connect, rows = peers.parse_mesh(
+            {"connect": True, "peers": [{"name": "Mini", "url": "https://mini.ts.net:8642", "key": "  k1 \n"}]}
+        )
+        self.assertEqual(rows, [{"name": "mini", "url": "https://mini.ts.net:8642", "key": "k1"}])
+
+    def test_a_mesh_reads_and_writes_the_config_once_and_skips_a_key_already_held(self) -> None:
+        store, env, io, write_env = self._io()
+        loads, saves = [], []
+        load, save = io
+
+        def counting_load() -> Dict[str, Any]:
+            loads.append(1)
+            return load()
+
+        def counting_save(cfg: Dict[str, Any]) -> None:
+            saves.append(1)
+            save(cfg)
+
+        rows = [
+            {"name": "mini", "url": "https://mini.ts.net:8642", "key": "k1"},
+            {"name": "vps", "url": "https://vps.example.com", "key": "k2"},
+        ]
+        held: Dict[str, str] = {}
+
+        def read_env(name: str) -> str:
+            return held.get(name, "")
+
+        def writing_env(home: Path, k: str, v: str) -> None:
+            held[k] = v
+            write_env(home, k, v)
+
+        io2 = (counting_load, counting_save)
+        failed = peers.apply_mesh(
+            self.home, True, rows, config_io=io2, env_writer=writing_env, env_reader=read_env
+        )
+        self.assertEqual(failed, {})
+        self.assertEqual((len(loads), len(saves)), (1, 1), "four writes became one read and one save")
+
+        writes = []
+        failed = peers.apply_mesh(
+            self.home,
+            True,
+            rows,
+            config_io=io2,
+            env_writer=lambda h, k, v: writes.append(k),
+            env_reader=read_env,
+        )
+        self.assertEqual(failed, {})
+        self.assertEqual(writes, [], "a second press rewrites no key")
+        self.assertEqual(len(saves), 1, "and saves no config")
+
+    def test_a_disconnect_removes_every_peer_with_one_save(self) -> None:
+        store, env, io, write_env = self._io()
+        store["bot_peers"] = {"mini": {"url": "https://a.example.com"}, "vps": {"url": "https://b.example.com"}}
+        saves = []
+        load, save = io
+        failed = peers.apply_mesh(
+            self.home,
+            False,
+            [{"name": "mini"}, {"name": "vps"}, {"name": "gone"}],
+            config_io=(load, lambda cfg: (saves.append(1), save(cfg))[1]),
+            env_writer=write_env,
+        )
+        self.assertEqual(failed, {}, "a peer already gone is not an error")
+        self.assertEqual(store["bot_peers"], {})
+        self.assertEqual(len(saves), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

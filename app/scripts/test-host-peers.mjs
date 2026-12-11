@@ -102,3 +102,23 @@ test("botsLine counts a host's bots, and says how many are on when some are off"
   assert.equal(botsLine([{}, {}]), "2 bots")
   assert.equal(botsLine([{}, { disabled: true }, {}]), "2 of 3 bots on")
 })
+
+test("a host's Settings key and its mesh id are one string, and a disconnect can reach a host switched off", () => {
+  const profiles = [
+    { id: "a", name: "Hand", baseUrl: "https://Box.local:8642/v1", apiKey: "k" },
+    { id: "b", name: "Off", baseUrl: "https://off.local/v1", apiKey: "k2", disabled: true },
+  ]
+  const group = hostGroups(profiles).find((g) => g.label === "box.local")
+  assert.ok(group)
+  assert.equal(distinctHosts(profiles)[0].id, group.key, "one identity for both")
+  assert.deepEqual(
+    distinctHosts(profiles).map((h) => h.label),
+    ["box.local"],
+    "connecting joins the hosts with a bot on",
+  )
+  assert.deepEqual(
+    distinctHosts(profiles, { includeDisabled: true }).map((h) => h.label),
+    ["box.local", "off.local"],
+    "disconnecting reaches every host",
+  )
+})

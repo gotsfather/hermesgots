@@ -357,7 +357,9 @@ export function SwitchRow({
       {Icon && <Icon className="size-5 shrink-0 text-muted-foreground" />}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-center gap-2">
-          <span className={cn("line-clamp-2 text-base", variant === "header" && "font-semibold")}>
+          <span
+            className={cn("line-clamp-2 text-base", variant === "header" && "font-semibold")}
+          >
             {title}
           </span>
           {lab && <LabBadge />}
@@ -765,7 +767,9 @@ export function EditForm({
   useUnsavedChanges(surface === "screen" && next !== value)
   // The reset is the form's write too, so its refusal is drawn in the form's own notice rather than
   // said from wherever the caller's handler ran.
-  const reset = onReset ? () => void refusal.write("reset that", async () => onReset()) : undefined
+  const reset = onReset
+    ? () => void refusal.write("reset that", async () => onReset())
+    : undefined
   const actions = (
     <FormActions
       className={surface === "screen" ? undefined : "mt-auto"}

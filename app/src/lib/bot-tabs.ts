@@ -122,6 +122,16 @@ export function botPath(botId: string): string {
   return `/settings/bots/${botId}`
 }
 
+/** A host's own address under Settings: its bots, by the key `groupByHost` names it with (ADR 0248). */
+export function hostPath(key: string): string {
+  return `/settings/hosts/${encodeURIComponent(key)}`
+}
+
+/** The same address as the menu's row names it, relative to `/settings/`. */
+export function hostSegment(key: string): string {
+  return `hosts/${encodeURIComponent(key)}`
+}
+
 /**
  * A bot's entry: its own address, which is a doorway rather than a screen. It lands on the bot's Main
  * chat, taking that chat's address in this entry's place, so a bot opens on the conversation it keeps

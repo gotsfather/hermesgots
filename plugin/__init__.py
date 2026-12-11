@@ -840,7 +840,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     peers.MESH_FEATURE,
                     # Settings' Sync now on a host's page (`POST link/sync`, ADR 0248): the check-in
                     # loop's next pass, run at once. An older plugin is only read from the registry.
-                    "link_sync",
+                    link.SYNC_FEATURE,
                     "subagent_stop",
                     # Every subagent of a session stopped in one call — the app's Stop while a
                     # session's turn is over and its subagents still work. Advertised apart from
@@ -5791,13 +5791,23 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return _error(web, f"No Hermes peer named {peer_name!r}.", 404)
         return web.json_response({"object": "gots.hermes_peer.deleted", "name": peer_name})
 
-    # The mesh writes this process is working, held so the loop never drops a task it was handed.
+    # The mesh writes this process is working, held so the loop never drops a task it was handed. One
+    # at a time: two devices pressing at once would otherwise run two load-mutate-save cycles on one
+    # config.yaml and lose one of them.
     mesh_tasks: Set["asyncio.Task[None]"] = set()
+    mesh_lock = asyncio.Lock()
 
-    async def work_mesh(home: Path, connect: bool, rows: List[Dict[str, Any]]) -> None:
-        failed = await asyncio.to_thread(peers.apply_mesh, home, connect, rows)
+    async def work_mesh(home: Path, connect: bool, rows: List[Dict[str, str]]) -> None:
+        try:
+            async with mesh_lock:
+                failed = await asyncio.to_thread(peers.apply_mesh, home, connect, rows)
+        except Exception:  # noqa: BLE001 - a background task's error has no caller to reach
+            logger.warning("gots: Connect all failed", exc_info=True)
+            return
         for name, error in failed.items():
-            logger.warning("gots: Connect all couldn't %s peer %s: %s", "add" if connect else "remove", name, error)
+            logger.warning(
+                "gots: Connect all couldn't %s peer %s: %s", "add" if connect else "remove", name, error
+            )
 
     async def apply_host_mesh(request: "web.Request") -> "web.Response":
         """Connect all, for this host: every other host added as a peer, or every one removed.

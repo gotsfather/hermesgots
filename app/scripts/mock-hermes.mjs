@@ -5351,7 +5351,8 @@ http
         const name = String(peer.name || "").trim().toLowerCase()
         if (!name) continue
         if (body.connect) {
-          mockHermesPeers.set(name, { name, url: String(peer.url || ""), key_set: Boolean(peer.key) })
+          const key_set = Boolean(peer.key) || Boolean(mockHermesPeers.get(name)?.key_set)
+          mockHermesPeers.set(name, { name, url: String(peer.url || ""), key_set })
         } else mockHermesPeers.delete(name)
       }
       return json(res, 202, {
@@ -5360,7 +5361,7 @@ http
         peers: peers.length,
       })
     }
-    if (PLUGIN && url.pathname.endsWith("/api/plugins/gots/link/sync") && req.method === "POST") {
+    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/link/sync" && req.method === "POST") {
       return json(res, 202, { object: "gots.link.sync", queued: true })
     }
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/peers") {

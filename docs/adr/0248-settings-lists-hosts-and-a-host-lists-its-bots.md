@@ -16,9 +16,12 @@ in two bars' `…`, switching a bot off meant opening its chat first, and the He
   many of its bots are on. A linked host is keyed by its registry `hostId`; bots added by hand group
   by `host[:port]`. **Link a host** stands at the group's foot and opens the app's one link sheet. The
   Chat list's `…` keeps its row; Home's gives it up.
-- **Connect all** heads the group where two hosts or more have a bot on, and replaces the Hermes
-  peers screen, which is gone. On adds every other host as a Hermes peer on each host; off removes
-  them. There is no group-level Sync now: switching it off and on again is the sync.
+- **Connect all** heads the group where two hosts or more have a bot on, and for as long as it is
+  on, so it can always be turned off; it replaces the Hermes peers screen, which is gone. On adds
+  every other host as a Hermes peer on each host with a bot on; off removes them from every host, one
+  whose bots are all switched off included. The switch is kept on this device first and goes back to
+  what it was when every host refuses. There is no group-level Sync now: switching it off and on again
+  is the sync.
 - **A host's page** (`/settings/hosts/<key>`) lists its bots, disabled ones included. Each row is two
   columns: the switch turns the bot on or off on every device (the registry's `enabled`), and the rest
   of the row opens the bot's profile. **Sync now** stands at the header's right, on a linked host only.
@@ -31,13 +34,15 @@ write here is one the app hands off whole and the far side finishes:
 - **A bot's switch** writes this device first, then the registry `PATCH` as a `keepalive` request.
 - **Connect all** sends each host its whole share in one `keepalive` `POST peers/mesh`
   (`{ connect, peers: [{ name, url, key? }] }`). The plugin checks the body, answers 202 and writes
-  the peers on its own loop, each through the write `POST peers` and `DELETE peers/{name}` already
-  make, so pressing it twice writes nothing new. A plugin without the `peers_mesh` feature gets the
-  one-write-per-peer path it had before.
+  the peers on its own loop, one at a time, with one read and one write of `config.yaml` for the
+  whole share and a key written to `.env` only where it differs, so pressing it twice writes nothing
+  new. A host is tried with the route first, and only a plugin that lacks it (`lacksRoute`) gets the
+  one-write-per-peer path it had before, so a host that is away costs one request.
 - **Sync now** sends `POST link/sync`, which wakes the plugin's check-in loop for its next pass at
   once: adopt any profile the host serves that the account lacks, re-publish what changed and check
-  every profile in. The app then reads the registry a few times while the pass lands. A plugin without
-  `link_sync` is only read from the registry.
+  every profile in. The app then reads the registry twice, 3s and 8s after, while the pass lands, and
+  stops reading when the page is left. A host that could not be asked (an older plugin, one away, a
+  `queued: false` answer) is read from the registry once, and the page says so rather than "Synced".
 
 **Consequences.** The Settings menu reads the device's bots again, which ADR 0213 had spared it; the
 read is one live query over a table of a handful of rows. A host that is away when Connect all is

@@ -3,6 +3,7 @@
  * Import-free (except pure siblings) so `node --test` can unit-test them directly.
  */
 import { byName } from "./compare.ts"
+import { plural } from "./tools.ts"
 import type { Profile } from "./db.ts"
 import type { HermesConfig } from "./hermes.ts"
 import { multiplexedProfile, serverRoot } from "./host-url.ts"
@@ -49,50 +50,6 @@ function hostLabelOf(url: string, fallback: string): string {
   }
 }
 
-/**
- * Distinct enabled Hermes hosts added to this app. Prefers a host's launch/default profile (no
- * `/p/<profile>` suffix) as the representative connection for host-level peer writes.
- */
-export function distinctHosts(profiles: HostProfileInput[]): LinkedHost[] {
-  const byHost = new Map<string, HostProfileInput[]>()
-  for (const profile of profiles) {
-    if (profile.disabled || !profile.baseUrl.trim()) continue
-    const root = hostOriginUrl(profile.baseUrl)
-    if (!root) continue
-    const key = profile.hostId?.trim() || root.toLowerCase()
-    const list = byHost.get(key)
-    if (list) list.push(profile)
-    else byHost.set(key, [profile])
-  }
-
-  const usedSlugs = new Set<string>()
-  const hosts: LinkedHost[] = []
-
-  for (const [key, group] of byHost.entries()) {
-    const primary = group.find((p) => !multiplexedProfile(p.baseUrl)) ?? group[0]
-    const url = hostOriginUrl(primary.baseUrl)
-    const label = hostLabelOf(url, primary.name || key)
-    let slug = slugifyPeer(label)
-    if (usedSlugs.has(slug)) {
-      let n = 2
-      while (usedSlugs.has(`${slug}-${n}`)) n += 1
-      slug = `${slug}-${n}`
-    }
-    usedSlugs.add(slug)
-    hosts.push({
-      id: key,
-      slug,
-      label,
-      url,
-      config: { baseUrl: primary.baseUrl, apiKey: primary.apiKey },
-    })
-  }
-
-  return hosts.sort((a, b) => byName(a.label, b.label))
-}
-
-export type HostGroupInput = HostProfileInput & { id: string }
-
 /** A hand-added host's key: its `host[:port]`, which reads in an address where a URL would not. */
 function hostKeyOf(root: string): string {
   try {
@@ -102,25 +59,34 @@ function hostKeyOf(root: string): string {
   }
 }
 
-/** One host as Settings lists it: every bot it serves on this device, on or off. */
-export interface HostGroup<P extends HostGroupInput = HostGroupInput> {
-  /** The address segment that opens its page: the registry's `hostId`, or `host[:port]` for bots added by hand. */
+/** One physical Hermes host and the bots this device holds on it. */
+export interface HostGroup<P extends HostProfileInput = HostProfileInput> {
+  /**
+   * The host's identity: the registry's `hostId`, or `host[:port]` for bots added by hand. It is the
+   * address segment of the host's Settings page and the id of its mesh entry, one string for both.
+   */
   key: string
   /** The host's name: its address's hostname. */
   label: string
+  /** Root gateway URL, without `/p/<profile>`, `/v1`, query or fragment. */
+  url: string
   /** Whether the host linked itself (its bots carry a `hostId`), so Sync now has a plugin to ask. */
   linked: boolean
   bots: P[]
 }
 
 /**
- * Every host this device's bots stand on, disabled bots included (a host's page is where one is
- * switched back on), ordered by name. A bot with no address belongs to no host.
+ * The one grouping of bots into hosts. A bot with no address belongs to no host; a disabled bot
+ * stands in its host only where `includeDisabled` (a host's page is where one is switched back on,
+ * while the mesh joins only hosts with a bot on). Ordered by name.
  */
-export function hostGroups<P extends HostGroupInput>(profiles: readonly P[]): HostGroup<P>[] {
+export function groupByHost<P extends HostProfileInput>(
+  profiles: readonly P[],
+  { includeDisabled }: { includeDisabled: boolean },
+): HostGroup<P>[] {
   const byKey = new Map<string, HostGroup<P>>()
   for (const profile of profiles) {
-    if (!profile.baseUrl.trim()) continue
+    if ((profile.disabled && !includeDisabled) || !profile.baseUrl.trim()) continue
     const root = hostOriginUrl(profile.baseUrl)
     if (!root) continue
     const hostId = profile.hostId?.trim()
@@ -130,20 +96,58 @@ export function hostGroups<P extends HostGroupInput>(profiles: readonly P[]): Ho
       group.bots.push(profile)
       continue
     }
-    byKey.set(key, {
-      key,
-      label: hostLabelOf(root, profile.name || key),
-      linked: Boolean(hostId),
-      bots: [profile],
-    })
+    byKey.set(key, { key, label: "", url: "", linked: Boolean(hostId), bots: [profile] })
   }
-  for (const group of byKey.values()) group.bots.sort((a, b) => byName(a.name, b.name))
+  for (const group of byKey.values()) {
+    group.bots.sort((a, b) => byName(a.name, b.name))
+    // The launch profile (no `/p/<profile>`) speaks for the host where this device holds it.
+    const primary = group.bots.find((p) => !multiplexedProfile(p.baseUrl)) ?? group.bots[0]
+    group.url = hostOriginUrl(primary.baseUrl)
+    group.label = hostLabelOf(group.url, primary.name || group.key)
+  }
   return [...byKey.values()].sort((a, b) => byName(a.label, b.label))
 }
 
+/** Every host this device's bots stand on, disabled bots included: what Settings lists. */
+export function hostGroups<P extends HostProfileInput>(profiles: readonly P[]): HostGroup<P>[] {
+  return groupByHost(profiles, { includeDisabled: true })
+}
+
+/**
+ * The hosts the peer mesh joins, as the connection each is written through. Connecting joins the
+ * hosts with a bot on; disconnecting takes the peers off every host, a host whose bots are all off
+ * included, or a host switched off after connecting would keep the peers for good.
+ */
+export function distinctHosts(
+  profiles: readonly HostProfileInput[],
+  { includeDisabled = false }: { includeDisabled?: boolean } = {},
+): LinkedHost[] {
+  const usedSlugs = new Set<string>()
+  // Slugs are handed out in key order, so a host's slug does not move when another host joins or leaves.
+  return groupByHost(profiles, { includeDisabled })
+    .sort((a, b) => byName(a.key, b.key))
+    .map((group) => {
+      const primary = group.bots.find((p) => !multiplexedProfile(p.baseUrl)) ?? group.bots[0]
+      let slug = slugifyPeer(group.label)
+      if (usedSlugs.has(slug)) {
+        let n = 2
+        while (usedSlugs.has(`${slug}-${n}`)) n += 1
+        slug = `${slug}-${n}`
+      }
+      usedSlugs.add(slug)
+      return {
+        id: group.key,
+        slug,
+        label: group.label,
+        url: group.url,
+        config: { baseUrl: primary.baseUrl, apiKey: primary.apiKey },
+      }
+    })
+    .sort((a, b) => byName(a.label, b.label))
+}
+
 /** How many of a host's bots are on, in the words its Settings row carries. */
-export function botsLine(bots: readonly Pick<Profile, "disabled">[]): string {
+export function botsLine(bots: readonly { disabled?: boolean }[]): string {
   const on = bots.filter((bot) => !bot.disabled).length
-  if (on === bots.length) return bots.length === 1 ? "1 bot" : `${bots.length} bots`
-  return `${on} of ${bots.length} bots on`
+  return on === bots.length ? plural(bots.length, "bot", "bots") : `${on} of ${bots.length} bots on`
 }
