@@ -21,9 +21,9 @@ import secrets
 import sqlite3
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
+from typing import Any, Awaitable, Callable, Dict, List, NamedTuple, Optional, Tuple
 
 from . import canvas_checks, canvases, page_calls
 from .store import connect
@@ -53,6 +53,15 @@ class WidgetError(Exception):
         self.code = code
 
 
+class RenderKey(NamedTuple):
+    """Cache and in-flight identity for one widget render."""
+
+    path: Path
+    canvas_id: str
+    size: str
+    mode: str
+
+
 @dataclass
 class RenderResult:
     """One rendered widget PNG along with its cache identity and metadata."""
@@ -64,12 +73,11 @@ class RenderResult:
     size: str
     mode: str
     from_cache: bool
-    console: List[str] = field(default_factory=list)
 
 
 _render_lock = threading.Lock()
 _inflight_lock = threading.Lock()
-_inflight: Dict[Tuple[str, str, str, str], Tuple[asyncio.AbstractEventLoop, asyncio.Task[RenderResult]]] = {}
+_inflight: Dict[RenderKey, Tuple[asyncio.AbstractEventLoop, asyncio.Task[RenderResult]]] = {}
 
 
 def available() -> Optional[str]:
@@ -77,40 +85,48 @@ def available() -> Optional[str]:
     return canvas_checks.available() or canvas_checks.carried()
 
 
-def validate_size(raw: Any, default: str = canvases.WIDGET_DEFAULT_SIZE) -> str:
-    """Validates a requested widget size class, falling back to ``default`` when omitted."""
+def _choice(
+    raw: Any,
+    allowed: Tuple[str, ...],
+    default: str,
+    message: str,
+    code: str,
+    *,
+    lower: bool = False,
+) -> str:
     if raw is None:
         return default
     if not isinstance(raw, str):
-        raise WidgetError(
-            f"Widget size must be one of {', '.join(canvases.WIDGET_SIZES)}.",
-            400,
-            "invalid_size",
-        )
-    size = raw.strip()
-    if not size:
+        raise WidgetError(message, 400, code)
+    value = raw.strip().lower() if lower else raw.strip()
+    if not value:
         return default
-    if size not in canvases.WIDGET_SIZES:
-        raise WidgetError(
-            f"Widget size must be one of {', '.join(canvases.WIDGET_SIZES)}.",
-            400,
-            "invalid_size",
-        )
-    return size
+    if value not in allowed:
+        raise WidgetError(message, 400, code)
+    return value
+
+
+def validate_size(raw: Any, default: str = canvases.WIDGET_DEFAULT_SIZE) -> str:
+    """Validates a requested widget size class, falling back to ``default`` when omitted."""
+    return _choice(
+        raw,
+        canvases.WIDGET_SIZES,
+        default,
+        f"Widget size must be one of {', '.join(canvases.WIDGET_SIZES)}.",
+        "invalid_size",
+    )
 
 
 def validate_mode(raw: Any) -> str:
     """Validates a requested widget color mode, defaulting to ``light``."""
-    if raw is None:
-        return "light"
-    if not isinstance(raw, str):
-        raise WidgetError("Widget mode must be 'light' or 'dark'.", 400, "invalid_mode")
-    mode = raw.strip().lower()
-    if not mode:
-        return "light"
-    if mode not in MODES:
-        raise WidgetError("Widget mode must be 'light' or 'dark'.", 400, "invalid_mode")
-    return mode
+    return _choice(
+        raw,
+        MODES,
+        "light",
+        "Widget mode must be 'light' or 'dark'.",
+        "invalid_mode",
+        lower=True,
+    )
 
 
 def etag_matches(header: Optional[str], etag: str) -> bool:
@@ -136,17 +152,8 @@ def mark_stale(path: Path, canvas_id: str) -> None:
     """Marks every cached widget render of ``canvas_id`` stale."""
     if not canvas_id or not path.exists():
         return
-    conn = connect(path)
-    try:
-        conn.execute("BEGIN IMMEDIATE")
+    with canvases.writing(path) as conn:
         canvases.mark_widgets_stale(conn, canvas_id)
-        conn.execute("COMMIT")
-    except BaseException:
-        if conn.in_transaction:
-            conn.execute("ROLLBACK")
-        raise
-    finally:
-        conn.close()
 
 
 class _BridgeHTTPServer(http.server.ThreadingHTTPServer):
@@ -178,8 +185,8 @@ class _LoopbackBridge:
         class Handler(http.server.BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1"
 
-            def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
-                logger.debug("gots widget bridge: %s", format % args if args else format)
+            def log_message(self, fmt: str, *args: Any) -> None:
+                logger.debug("gots widget bridge: %s", fmt % args if args else fmt)
 
             def _send_json(self, status: int, payload: Dict[str, Any]) -> None:
                 raw = json.dumps(payload).encode("utf-8")
@@ -237,8 +244,7 @@ class _LoopbackBridge:
                 if not isinstance(body, dict):
                     self._send_error(400, "Body must be a JSON object.", "bad_request")
                     return
-                shape = body.get("shape")
-                if body.get("write") is True or shape in ("data.put", "data.remove"):
+                if body.get("write") is True:
                     self._send_error(403, "A widget render is read-only.", "read_only")
                     return
                 with bridge._calls_lock:
@@ -387,8 +393,7 @@ def _program(
             "(json.dumps(REQUEST), json.dumps(MODE)))",
             "path = capture_screenshot(OUTPUT)",
             'js("window.canvasHarness.close()")',
-            "print(json.dumps({'ready': bool((answer or {}).get('ready')), "
-            "'console': list((answer or {}).get('console') or []), 'path': path}))",
+            "print(json.dumps({'ready': bool((answer or {}).get('ready')), 'path': path}))",
             "",
         ]
     )
@@ -425,28 +430,36 @@ def _read_exec(answer: Any) -> Dict[str, Any]:
     return found
 
 
-def _exec_render(code: str) -> Dict[str, Any]:
-    """Runs one ``browser_exec`` widget capture serialized by ``_render_lock``."""
-    with _render_lock:
+def _exec_render(code: str, deadline: float) -> Dict[str, Any]:
+    """Runs one ``browser_exec`` widget capture serialized by ``_render_lock`` within ``deadline``."""
+    remaining = deadline - time.monotonic()
+    if remaining <= 0 or not _render_lock.acquire(timeout=remaining):
+        raise WidgetError("Widget render timed out waiting for browser.", 504, "widget_timeout")
+    try:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise WidgetError("Widget render timed out.", 504, "widget_timeout")
         try:
-            raw = _layer()(code, session=SESSION, timeout_s=RENDER_TIMEOUT_S)
+            raw = _layer()(code, session=SESSION, timeout_s=max(1, int(left)))
         except Exception as error:
             logger.debug("gots: browser layer raised on widget render", exc_info=True)
             raise WidgetError(
                 str(error) or canvas_checks.FAILED, 502, "widget_render_failed"
             ) from None
+    finally:
+        _render_lock.release()
     return _read_exec(raw)
 
 
-def _read_cached(path: Path, canvas_id: str, size: str, mode: str) -> Optional[Dict[str, Any]]:
-    if not path.exists():
+def _read_cached(key: RenderKey) -> Optional[Dict[str, Any]]:
+    if not key.path.exists():
         return None
-    conn = connect(path)
+    conn = connect(key.path)
     try:
         row = conn.execute(
             "SELECT version, etag, rendered_at, stale, file_path, last_error"
             " FROM canvas_widget_renders WHERE canvas_id = ? AND size = ? AND mode = ?",
-            (canvas_id, size, mode),
+            (key.canvas_id, key.size, key.mode),
         ).fetchone()
         if row is None:
             return None
@@ -463,10 +476,7 @@ def _read_cached(path: Path, canvas_id: str, size: str, mode: str) -> Optional[D
 
 
 def _store_render(
-    path: Path,
-    canvas_id: str,
-    size: str,
-    mode: str,
+    key: RenderKey,
     target_version: int,
     target_docs_at: Optional[int],
     etag: str,
@@ -474,16 +484,13 @@ def _store_render(
     final_path: Path,
 ) -> None:
     """Commits a completed render row; marks ``stale = 1`` if the canvas moved mid-render."""
-    conn = connect(path)
-    try:
-        conn.execute("BEGIN IMMEDIATE")
+    with canvases.writing(key.path) as conn:
         row = conn.execute(
             "SELECT version, (SELECT MAX(at) FROM canvas_docs WHERE canvas_id = canvases.id)"
             " FROM canvases WHERE id = ?",
-            (canvas_id,),
+            (key.canvas_id,),
         ).fetchone()
         if row is None:
-            conn.execute("ROLLBACK")
             final_path.unlink(missing_ok=True)
             raise WidgetError("There is no such canvas.", 404)
         cur_version, cur_docs_at = row[0], row[1]
@@ -496,48 +503,42 @@ def _store_render(
                DO UPDATE SET version = excluded.version, etag = excluded.etag,
                              rendered_at = excluded.rendered_at, stale = excluded.stale,
                              file_path = excluded.file_path, last_error = NULL""",
-            (canvas_id, size, mode, target_version, etag, rendered_at, stale, str(final_path)),
+            (
+                key.canvas_id,
+                key.size,
+                key.mode,
+                target_version,
+                etag,
+                rendered_at,
+                stale,
+                str(final_path),
+            ),
         )
-        conn.execute("COMMIT")
-    except BaseException:
-        if conn.in_transaction:
-            conn.execute("ROLLBACK")
-        raise
-    finally:
-        conn.close()
 
 
-def _record_error(path: Path, canvas_id: str, size: str, mode: str, message: str) -> None:
+def _record_error(key: RenderKey, message: str) -> None:
     """Records ``last_error`` on an existing cache row without creating a phantom empty row."""
-    if not path.exists():
+    if not key.path.exists():
         return
     try:
-        conn = connect(path)
-        try:
-            conn.execute("BEGIN IMMEDIATE")
+        with canvases.writing(key.path) as conn:
             conn.execute(
                 "UPDATE canvas_widget_renders SET last_error = ?"
                 " WHERE canvas_id = ? AND size = ? AND mode = ?",
-                (message[:500], canvas_id, size, mode),
+                (message[:500], key.canvas_id, key.size, key.mode),
             )
-            conn.execute("COMMIT")
-        finally:
-            conn.close()
     except sqlite3.Error:
         logger.debug("gots: couldn't record widget render error", exc_info=True)
 
 
 async def _render_uncached(
-    path: Path,
+    key: RenderKey,
     home: Path,
-    canvas_id: str,
     src: Dict[str, Any],
-    size: str,
-    mode: str,
     call_fn: Optional[CallFn],
 ) -> RenderResult:
     try:
-        data, partial = await asyncio.to_thread(canvases.widget_snapshot, path, canvas_id)
+        data, partial = await asyncio.to_thread(canvases.widget_snapshot, key.path, key.canvas_id)
     except canvases.CanvasError as error:
         raise WidgetError(str(error), error.status, error.code) from None
 
@@ -546,11 +547,11 @@ async def _render_uncached(
     except OSError:
         raise WidgetError(canvas_checks.NO_HARNESS, 503, "widget_unavailable") from None
 
-    widget_dir = canvases.folder_of(home, canvas_id) / canvases.WIDGETS_DIR
+    widget_dir = canvases.folder_of(home, key.canvas_id) / canvases.WIDGETS_DIR
     await asyncio.to_thread(widget_dir.mkdir, parents=True, exist_ok=True)
-    tmp_path = widget_dir / f".{size}-{mode}.{secrets.token_hex(6)}.tmp.png"
-    final_path = widget_dir / f"{size}-{mode}.png"
-    width, height = canvases.WIDGET_VIEWPORTS[size]
+    tmp_path = widget_dir / f".{key.size}-{key.mode}.{secrets.token_hex(6)}.tmp.png"
+    final_path = widget_dir / f"{key.size}-{key.mode}.png"
+    width, height = canvases.WIDGET_VIEWPORTS[key.size]
 
     bridge = _LoopbackBridge(
         harness_bytes,
@@ -565,13 +566,14 @@ async def _render_uncached(
             "data": data,
             "partial": partial,
             "foreign": bool(src["foreign"]),
-            "size": size,
+            "size": key.size,
             "callUrl": bridge.call_url,
             "callToken": bridge.token,
         }
-        code = _program(bridge.harness_url, request, tmp_path, width, height, mode)
+        code = _program(bridge.harness_url, request, tmp_path, width, height, key.mode)
+        deadline = time.monotonic() + RENDER_TIMEOUT_S
         try:
-            exec_out = await asyncio.to_thread(_exec_render, code)
+            exec_out = await asyncio.to_thread(_exec_render, code, deadline)
             raw_path = exec_out.get("path")
             written_path = Path(raw_path) if isinstance(raw_path, str) and raw_path else tmp_path
             resolved_dir = widget_dir.resolve()
@@ -591,39 +593,34 @@ async def _render_uncached(
                 )
             await asyncio.to_thread(os.replace, resolved_written, final_path)
         except WidgetError as error:
-            await asyncio.to_thread(_record_error, path, canvas_id, size, mode, str(error))
+            await asyncio.to_thread(_record_error, key, str(error))
             raise
         except Exception as error:
             wrapped = WidgetError(
                 str(error) or canvas_checks.FAILED, 502, "widget_render_failed"
             )
-            await asyncio.to_thread(_record_error, path, canvas_id, size, mode, str(wrapped))
+            await asyncio.to_thread(_record_error, key, str(wrapped))
             raise wrapped from None
 
         etag = hashlib.sha256(png).hexdigest()[:16]
         rendered_at = int(time.time() * 1000)
         await asyncio.to_thread(
             _store_render,
-            path,
-            canvas_id,
-            size,
-            mode,
+            key,
             src["version"],
             src["docs_at"],
             etag,
             rendered_at,
             final_path,
         )
-        console = exec_out.get("console")
         return RenderResult(
             png=png,
             etag=etag,
             rendered_at=rendered_at,
             version=src["version"],
-            size=size,
-            mode=mode,
+            size=key.size,
+            mode=key.mode,
             from_cache=False,
-            console=list(console) if isinstance(console, list) else [],
         )
     finally:
         tmp_path.unlink(missing_ok=True)
@@ -646,11 +643,15 @@ async def render(
         raise WidgetError("There is no such canvas.", 404)
     if not src.get("widget_html"):
         raise WidgetError("This canvas has no widget.", 404, "no_widget")
-    resolved_size = validate_size(size, src["widget_meta"]["default_size"])
-    resolved_mode = validate_mode(mode)
+    key = RenderKey(
+        path=path,
+        canvas_id=canvas_id,
+        size=validate_size(size, src["widget_meta"]["default_size"]),
+        mode=validate_mode(mode),
+    )
 
     if not force:
-        cached = await asyncio.to_thread(_read_cached, path, canvas_id, resolved_size, resolved_mode)
+        cached = await asyncio.to_thread(_read_cached, key)
         if cached is not None and cached["etag"]:
             widgets_dir = (canvases.folder_of(home, canvas_id) / canvases.WIDGETS_DIR).resolve()
             cached_path = Path(cached["file_path"]).resolve()
@@ -673,8 +674,8 @@ async def render(
                             etag=cached["etag"],
                             rendered_at=cached["rendered_at"],
                             version=cached["version"],
-                            size=resolved_size,
-                            mode=resolved_mode,
+                            size=key.size,
+                            mode=key.mode,
                             from_cache=True,
                         )
 
@@ -682,21 +683,13 @@ async def render(
     if reason:
         raise WidgetError(reason, 503, "widget_unavailable")
 
-    if force:
-        return await _render_uncached(
-            path, home, canvas_id, src, resolved_size, resolved_mode, call_fn
-        )
-
     loop = asyncio.get_running_loop()
-    key = (str(path), canvas_id, resolved_size, resolved_mode)
     with _inflight_lock:
         entry = _inflight.get(key)
         if entry is not None and entry[0] is loop and not entry[1].done():
             task = entry[1]
         else:
-            task = loop.create_task(
-                _render_uncached(path, home, canvas_id, src, resolved_size, resolved_mode, call_fn)
-            )
+            task = loop.create_task(_render_uncached(key, home, src, call_fn))
             _inflight[key] = (loop, task)
 
             def _cleanup(finished: asyncio.Task[RenderResult]) -> None:

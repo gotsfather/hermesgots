@@ -20,7 +20,6 @@ import { compile } from "tailwindcss"
 import base from "tailwindcss/index.css?raw"
 
 import {
-  WIDGET_READY_MESSAGE,
   answerRead,
   bridgeHandler,
   inOrder,
@@ -86,7 +85,6 @@ export interface CanvasWidgetRenderRequest {
   size: CanvasWidgetSize
   callUrl?: string
   callToken?: string
-  readyTimeoutMs?: number
 }
 
 /** What one widget render answered before the screenshot is taken. */
@@ -570,9 +568,6 @@ export async function renderWidget(
         onReady()
         return
       }
-      if (said.type === WIDGET_READY_MESSAGE) {
-        onReady()
-      }
     }
 
     loadTimer = window.setTimeout(() => {
@@ -583,7 +578,7 @@ export async function renderWidget(
 
     ceilingTimer = window.setTimeout(
       () => finish({ ready: false, console: lastConsole }),
-      request.readyTimeoutMs ?? WIDGET_READY_TIMEOUT_MS,
+      WIDGET_READY_TIMEOUT_MS,
     )
 
     window.addEventListener("message", hear)

@@ -5,6 +5,7 @@ Run: python3 -m unittest plugin.tests.test_canvas_widgets -v
 
 from __future__ import annotations
 
+import ast
 import asyncio
 import contextvars
 import hashlib
@@ -423,11 +424,9 @@ class WidgetStorageTest(unittest.TestCase):
         folder = canvases.folder_of(self.home, self.canvas_id)
         self.assertEqual(canvases._folder_bytes(folder, "nothing"), 0)
 
-        # put_doc -> stale
         canvases.put_doc(self.path, self.canvas_id, "tasks", "t1", {"done": False})
         self.assertEqual(self._is_stale(), 1)
 
-        # put_docs -> stale
         self._seed_fresh_render_row()
         canvases.put_docs(
             self.path,
@@ -436,19 +435,16 @@ class WidgetStorageTest(unittest.TestCase):
         )
         self.assertEqual(self._is_stale(), 1)
 
-        # remove_doc -> stale (and no-op remove leaves stale untouched)
         self._seed_fresh_render_row()
         canvases.remove_doc(self.path, self.canvas_id, "tasks", "missing")
         self.assertEqual(self._is_stale(), 0)
         canvases.remove_doc(self.path, self.canvas_id, "tasks", "t1")
         self.assertEqual(self._is_stale(), 1)
 
-        # grant -> stale
         self._seed_fresh_render_row()
         canvases.grant(self.path, self.canvas_id, "files.search", True)
         self.assertEqual(self._is_stale(), 1)
 
-        # update(foreign=False) -> stale
         conn = connect(self.path)
         try:
             conn.execute("UPDATE canvases SET foreign_page = 1 WHERE id = ?", (self.canvas_id,))
@@ -458,17 +454,14 @@ class WidgetStorageTest(unittest.TestCase):
         canvases.update(self.path, self.canvas_id, {"foreign": False})
         self.assertEqual(self._is_stale(), 1)
 
-        # write -> stale
         self._seed_fresh_render_row()
         canvases.write(self.path, self.canvas_id, PAGE, widget_html=WIDGET_HTML_V2)
         self.assertEqual(self._is_stale(), 1)
 
-        # restore -> stale
         self._seed_fresh_render_row()
         canvases.restore(self.path, self.canvas_id, 1)
         self.assertEqual(self._is_stale(), 1)
 
-        # delete cleans DB rows + widget files on disk
         canvases.delete(self.path, self.canvas_id, home=self.home)
         self.assertFalse(png_file.exists())
         conn = connect(self.path)
@@ -540,22 +533,17 @@ class LoopbackBridgeTest(unittest.TestCase):
                 )
                 self.assertEqual(st, 403)
 
-                # Read-only enforcement on data.put, data.remove, and write=True
-                for bad in (
-                    {"shape": "data.put", "args": {"collection": "items", "id": "x", "doc": {}}},
-                    {"shape": "data.remove", "args": {"collection": "items", "id": "i1"}},
+                # Read-only enforcement on write=True intent (data shape rules live in page_calls)
+                st, err, _, _ = await asyncio.to_thread(
+                    _http_json,
+                    "POST",
+                    bridge.call_url,
                     {"shape": "files.search", "args": {}, "write": True},
-                ):
-                    st, err, _, _ = await asyncio.to_thread(
-                        _http_json,
-                        "POST",
-                        bridge.call_url,
-                        bad,
-                        {"X-Gots-Widget-Token": bridge.token},
-                    )
-                    self.assertEqual(st, 403)
-                    assert err is not None
-                    self.assertEqual(err["error"]["code"], "read_only")
+                    {"X-Gots-Widget-Token": bridge.token},
+                )
+                self.assertEqual(st, 403)
+                assert err is not None
+                self.assertEqual(err["error"]["code"], "read_only")
 
                 # ContextVar propagation across bridge -> asyncio loop
                 st, ok, _, _ = await asyncio.to_thread(
@@ -652,7 +640,6 @@ class LoopbackBridgeTest(unittest.TestCase):
                 assert ok is not None
                 self.assertEqual(ok["result"]["sessions"], [{"id": "s1"}])
 
-                # MCP verdicts
                 for shape, expected_code in (
                     ("undeclared.tool", "not_declared"),
                     ("calendar.list", "consent_required"),
@@ -772,7 +759,7 @@ class WidgetRenderAndRouteTest(unittest.TestCase):
             assert req_match and mode_match and out_match and metrics_match
             req_obj = json.loads(req_match.group(1))
             mode_val = json.loads(mode_match.group(1))
-            out_path = Path(eval(out_match.group(1), {"__builtins__": {}}))  # noqa: S307
+            out_path = Path(ast.literal_eval(out_match.group(1)))
             calls.append(
                 {
                     "code": code,
@@ -1081,7 +1068,7 @@ class WidgetRenderAndRouteTest(unittest.TestCase):
         def slow_exec(code: str, session: str = "", timeout_s: int = 0, **kwargs):
             nonlocal exec_count
             exec_count += 1
-            out_path = Path(eval(OUTPUT_LINE.search(code).group(1), {"__builtins__": {}}))  # noqa: S307
+            out_path = Path(ast.literal_eval(OUTPUT_LINE.search(code).group(1)))
             entered.set()
             self.assertTrue(release.wait(timeout=5))
             out_path.parent.mkdir(parents=True, exist_ok=True)

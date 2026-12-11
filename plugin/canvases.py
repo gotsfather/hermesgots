@@ -512,8 +512,8 @@ def scan_widget(html: Any) -> None:
     scan(html, max_bytes=WIDGET_MAX_BYTES, subject="widget")
 
 
-def check_widget_meta(raw: Any) -> Dict[str, Any]:
-    """Validates widget metadata (`sizes`, `default_size`, `refresh_minutes`) and fills defaults."""
+def _widget_meta(raw: Any, *, strict: bool) -> Dict[str, Any]:
+    """Core validator/normalizer for widget metadata (`sizes`, `default_size`, `refresh_minutes`)."""
     if raw is None:
         return {
             "sizes": list(WIDGET_SIZES),
@@ -521,56 +521,77 @@ def check_widget_meta(raw: Any) -> Dict[str, Any]:
             "refresh_minutes": WIDGET_DEFAULT_REFRESH_MINUTES,
         }
     if not isinstance(raw, dict):
-        raise CanvasError("A widget's metadata must be a JSON object.")
+        if strict:
+            raise CanvasError("A widget's metadata must be a JSON object.")
+        raw = {}
+
     raw_sizes = raw.get("sizes")
     if raw_sizes is None:
         sizes = list(WIDGET_SIZES)
-    else:
-        if (
-            not isinstance(raw_sizes, list)
-            or not raw_sizes
-            or any(not isinstance(item, str) or item not in WIDGET_SIZES for item in raw_sizes)
-        ):
+    elif isinstance(raw_sizes, list):
+        valid = list(
+            dict.fromkeys(item for item in raw_sizes if isinstance(item, str) and item in WIDGET_SIZES)
+        )
+        if strict and (not raw_sizes or len(valid) != len(dict.fromkeys(raw_sizes))):
             raise CanvasError(
                 f"Widget sizes must be a non-empty list of {', '.join(WIDGET_SIZES)}."
             )
-        sizes = list(dict.fromkeys(raw_sizes))
+        sizes = valid or list(WIDGET_SIZES)
+    elif strict:
+        raise CanvasError(
+            f"Widget sizes must be a non-empty list of {', '.join(WIDGET_SIZES)}."
+        )
+    else:
+        sizes = list(WIDGET_SIZES)
+
+    fallback_default = WIDGET_DEFAULT_SIZE if WIDGET_DEFAULT_SIZE in sizes else sizes[0]
     raw_default = raw.get("default_size")
     if raw_default is None:
-        default_size = WIDGET_DEFAULT_SIZE if WIDGET_DEFAULT_SIZE in sizes else sizes[0]
-    else:
+        default_size = fallback_default
+    elif isinstance(raw_default, str) and raw_default in sizes:
+        default_size = raw_default
+    elif strict:
         if not isinstance(raw_default, str) or raw_default not in WIDGET_SIZES:
             raise CanvasError(
                 f"Widget default_size must be one of {', '.join(WIDGET_SIZES)}."
             )
-        if raw_default not in sizes:
-            raise CanvasError(
-                f"Widget default_size {raw_default!r} must be included in sizes "
-                f"({', '.join(sizes)})."
-            )
-        default_size = raw_default
+        raise CanvasError(
+            f"Widget default_size {raw_default!r} must be included in sizes "
+            f"({', '.join(sizes)})."
+        )
+    else:
+        default_size = fallback_default
+
     raw_refresh = raw.get("refresh_minutes")
     if raw_refresh is None:
         refresh_minutes = WIDGET_DEFAULT_REFRESH_MINUTES
-    else:
-        if (
-            isinstance(raw_refresh, bool)
-            or not isinstance(raw_refresh, int)
-            or (
-                raw_refresh != 0
-                and not (WIDGET_MIN_REFRESH_MINUTES <= raw_refresh <= WIDGET_MAX_REFRESH_MINUTES)
-            )
-        ):
-            raise CanvasError(
-                f"Widget refresh_minutes must be 0 (manual) or between "
-                f"{WIDGET_MIN_REFRESH_MINUTES} and {WIDGET_MAX_REFRESH_MINUTES}."
-            )
+    elif (
+        not isinstance(raw_refresh, bool)
+        and isinstance(raw_refresh, int)
+        and (
+            raw_refresh == 0
+            or WIDGET_MIN_REFRESH_MINUTES <= raw_refresh <= WIDGET_MAX_REFRESH_MINUTES
+        )
+    ):
         refresh_minutes = raw_refresh
+    elif strict:
+        raise CanvasError(
+            f"Widget refresh_minutes must be 0 (manual) or between "
+            f"{WIDGET_MIN_REFRESH_MINUTES} and {WIDGET_MAX_REFRESH_MINUTES}."
+        )
+    else:
+        refresh_minutes = WIDGET_DEFAULT_REFRESH_MINUTES
+
     return {
         "sizes": sizes,
         "default_size": default_size,
         "refresh_minutes": refresh_minutes,
     }
+
+
+def check_widget_meta(raw: Any) -> Dict[str, Any]:
+    """Validates widget metadata (`sizes`, `default_size`, `refresh_minutes`) and fills defaults."""
+    return _widget_meta(raw, strict=True)
 
 
 def normalize_widget_meta(raw: Any) -> Dict[str, Any]:
@@ -581,40 +602,7 @@ def normalize_widget_meta(raw: Any) -> Dict[str, Any]:
             parsed = json.loads(raw)
         except ValueError:
             parsed = {}
-    if not isinstance(parsed, dict):
-        parsed = {}
-    raw_sizes = parsed.get("sizes")
-    if isinstance(raw_sizes, list):
-        sizes = list(
-            dict.fromkeys(item for item in raw_sizes if isinstance(item, str) and item in WIDGET_SIZES)
-        )
-    else:
-        sizes = []
-    if not sizes:
-        sizes = list(WIDGET_SIZES)
-    raw_default = parsed.get("default_size")
-    default_size = (
-        raw_default
-        if isinstance(raw_default, str) and raw_default in sizes
-        else (WIDGET_DEFAULT_SIZE if WIDGET_DEFAULT_SIZE in sizes else sizes[0])
-    )
-    raw_refresh = parsed.get("refresh_minutes")
-    if (
-        not isinstance(raw_refresh, bool)
-        and isinstance(raw_refresh, int)
-        and (
-            raw_refresh == 0
-            or WIDGET_MIN_REFRESH_MINUTES <= raw_refresh <= WIDGET_MAX_REFRESH_MINUTES
-        )
-    ):
-        refresh_minutes = raw_refresh
-    else:
-        refresh_minutes = WIDGET_DEFAULT_REFRESH_MINUTES
-    return {
-        "sizes": sizes,
-        "default_size": default_size,
-        "refresh_minutes": refresh_minutes,
-    }
+    return _widget_meta(parsed, strict=False)
 
 
 # --- the guide's advice ---------------------------------------------------------------------------
@@ -728,14 +716,14 @@ _DERIVED = ("docs_at", "widget_present", "widget_meta")
 # set is a whitelist rather than whatever a caller passes.
 _READABLE = ("builds", "source")
 _RECORD = (
-    ", ".join(_COLUMNS)
+    ", ".join(f"canvases.{col}" for col in _COLUMNS)
     + ", (SELECT MAX(at) FROM canvas_docs WHERE canvas_docs.canvas_id = canvases.id) AS docs_at"
-    + ", (SELECT widget_html IS NOT NULL AND widget_html != '' FROM canvas_versions"
-    + " WHERE canvas_versions.canvas_id = canvases.id"
-    + " AND canvas_versions.version = canvases.version) AS widget_present"
-    + ", (SELECT widget_meta FROM canvas_versions"
-    + " WHERE canvas_versions.canvas_id = canvases.id"
-    + " AND canvas_versions.version = canvases.version) AS widget_meta"
+    + ", (cv.widget_html IS NOT NULL AND cv.widget_html != '') AS widget_present"
+    + ", cv.widget_meta AS widget_meta"
+)
+_FROM_RECORD = (
+    "canvases LEFT JOIN canvas_versions cv"
+    " ON cv.canvas_id = canvases.id AND cv.version = canvases.version"
 )
 
 
@@ -756,7 +744,10 @@ def _row(row: Any) -> Dict[str, Any]:
 
 def _record(conn: sqlite3.Connection, canvas_id: str) -> Optional[Dict[str, Any]]:
     """One canvas's record over a connection the caller holds."""
-    row = conn.execute(f"SELECT {_RECORD} FROM canvases WHERE id = ?", (canvas_id,)).fetchone()
+    row = conn.execute(
+        f"SELECT {_RECORD} FROM {_FROM_RECORD} WHERE canvases.id = ?",
+        (canvas_id,),
+    ).fetchone()
     return _row(row) if row else None
 
 
@@ -850,7 +841,9 @@ def listing(path: Path) -> List[Dict[str, Any]]:
         return []
     conn = connect(path)
     try:
-        rows = conn.execute(f"SELECT {_RECORD} FROM canvases ORDER BY at DESC, rowid DESC").fetchall()
+        rows = conn.execute(
+            f"SELECT {_RECORD} FROM {_FROM_RECORD} ORDER BY canvases.at DESC, canvases.rowid DESC"
+        ).fetchall()
     finally:
         conn.close()
     return [_row(row) for row in rows]
@@ -1095,7 +1088,7 @@ def _reading(path: Path) -> Iterator[sqlite3.Connection]:
 
 
 @contextmanager
-def _writing(path: Path) -> Iterator[sqlite3.Connection]:
+def writing(path: Path) -> Iterator[sqlite3.Connection]:
     """A connection inside the store's write lock: committed on a clean exit, rolled back and closed
     however the block ends.
 
@@ -1114,6 +1107,9 @@ def _writing(path: Path) -> Iterator[sqlite3.Connection]:
         raise
     finally:
         conn.close()
+
+
+_writing = writing
 
 
 def _page(conn: sqlite3.Connection, canvas_id: str) -> Dict[str, Any]:

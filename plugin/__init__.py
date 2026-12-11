@@ -722,8 +722,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         browser_reason = (
             None if browser_features else await asyncio.to_thread(browser_gots.gate)
         )
-        # Why this host cannot render canvas widgets (missing Chromium or harness), or None when ready.
-        widget_reason = await asyncio.to_thread(canvas_widgets.available)
+        canvas_ready = await asyncio.to_thread(canvas_checks.available)
+        widget_reason = canvas_ready or await asyncio.to_thread(canvas_checks.carried)
         return web.json_response(
             {
                 "name": "gots",
@@ -943,11 +943,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                         if canvases.ready() and openui.canvas_ready()
                         else []
                     ),
-                    *(
-                        ["canvas_checks"]
-                        if await asyncio.to_thread(canvas_checks.available) is None
-                        else []
-                    ),
+                    *(["canvas_checks"] if canvas_ready is None else []),
                     *([canvas_widgets.FEATURE] if widget_reason is None else []),
                     # A canvas's requests are builds on their own sessions (builds.py, ADR 0170), so
                     # a canvas's chat queues them on the plugin rather than posting them to the
@@ -5156,15 +5152,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             "X-Widget-Version": str(result.version),
             "Cache-Control": "no-cache",
         }
-        inm = next(
-            (
-                value
-                for key, value in (getattr(request, "headers", None) or {}).items()
-                if key.lower() == "if-none-match"
-            ),
-            None,
-        )
-        if canvas_widgets.etag_matches(inm, result.etag):
+        if canvas_widgets.etag_matches(request.headers.get("If-None-Match"), result.etag):
             return web.Response(status=304, headers=headers)
         return web.Response(body=result.png, content_type="image/png", headers=headers)
 
@@ -5174,35 +5162,16 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         if denied is not None:
             return denied
         canvas_id = request.match_info["canvas_id"]
-        body: Any = {}
-        if hasattr(request, "body_exists"):
-            raw = await request.read()
-            if raw and raw.strip():
-                try:
-                    body = json.loads(raw.decode("utf-8"))
-                except (UnicodeDecodeError, ValueError):
-                    return _error(web, "Body must be a JSON object", 400)
-                if not isinstance(body, dict):
-                    return _error(web, "Body must be a JSON object", 400)
+        raw = await request.read()
+        if raw and raw.strip():
+            try:
+                body = json.loads(raw.decode("utf-8"))
+            except (UnicodeDecodeError, ValueError):
+                return _error(web, "Body must be a JSON object", 400)
+            if not isinstance(body, dict):
+                return _error(web, "Body must be a JSON object", 400)
         else:
-            raw = await request.read()
-            if raw:
-                if raw.strip():
-                    try:
-                        body = json.loads(raw.decode("utf-8"))
-                    except (UnicodeDecodeError, ValueError):
-                        return _error(web, "Body must be a JSON object", 400)
-                    if not isinstance(body, dict):
-                        return _error(web, "Body must be a JSON object", 400)
-            elif hasattr(request, "json"):
-                try:
-                    parsed = await request.json()
-                except ValueError:
-                    return _error(web, "Body must be a JSON object", 400)
-                if parsed is not None:
-                    if not isinstance(parsed, dict):
-                        return _error(web, "Body must be a JSON object", 400)
-                    body = parsed
+            body = {}
         path = store_path()
         home = home_of(path)
         profile = _request_profile()
