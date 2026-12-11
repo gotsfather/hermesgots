@@ -159,7 +159,7 @@ export function VisitBriefForm({ mission }: { mission: Mission }) {
           ]}
           onValueChange={(next) => next && setMonth(next)}
         >
-          <SelectTrigger className="h-11 w-full" aria-label="When">
+          <SelectTrigger size="field" aria-label="When">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

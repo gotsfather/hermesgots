@@ -494,7 +494,7 @@ function ProjectSelect({
       ]}
       onValueChange={(next) => next && onChange(next)}
     >
-      <SelectTrigger id={id} className="h-11 w-full">
+      <SelectTrigger id={id} size="field">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

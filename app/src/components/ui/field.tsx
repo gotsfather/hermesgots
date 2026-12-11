@@ -5,6 +5,14 @@ import { cn } from "@/lib/utils"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 
+/**
+ * The one look a form's control wears: an input's fill, radius, padding and focus ring, at the height
+ * a form's fields stand at. `Input` is this at its own height, and a select or a button that opens a
+ * pick passes it whole, so a Bot field, a project pick and a date all line up on one form (ADR 0251).
+ */
+export const FORM_FIELD =
+  "h-11 w-full min-w-0 rounded-4xl border border-input bg-input/30 px-3 py-1 text-base transition-colors outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-[3px] aria-invalid:ring-destructive/20 md:text-sm dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40"
+
 function FieldSet({ className, ...props }: React.ComponentProps<"fieldset">) {
   return (
     <fieldset

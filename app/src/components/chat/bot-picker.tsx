@@ -6,6 +6,7 @@ import { botOption, botSections } from "@/components/bot-pick-sections"
 import { PickList, PickSurface } from "@/components/pick-surface"
 import { PILL } from "@/components/chat/pill"
 import { Button } from "@/components/ui/button"
+import { FORM_FIELD } from "@/components/ui/field"
 import { Spinner } from "@/components/ui/spinner"
 import { labelOf } from "@/lib/bot-name"
 import { setActiveProfile, type Profile } from "@/lib/db"
@@ -66,9 +67,9 @@ export function BotPicker({
         variant={field ? "ghost" : "secondary"}
         className={cn(
           field
-            ? // The field's width, and never less than the words it holds: a narrow form widens
-              // the control rather than cutting its bot's name short.
-              "h-12 w-full min-w-fit justify-between rounded-2xl border-0 bg-muted px-4 text-base font-normal text-foreground aria-expanded:bg-muted"
+            ? // A form's field, exactly as its inputs are drawn, and never narrower than the words
+              // it holds: a narrow form widens the control rather than cutting the name.
+              cn(FORM_FIELD, "flex min-w-fit items-center justify-between gap-2 text-left")
             : cn(PILL, "pr-2.5 pl-2"),
         )}
         aria-label={`Bot: ${labelOf(labels, profile)}`}

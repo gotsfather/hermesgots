@@ -580,10 +580,7 @@ function ExternalAgentScreen({
                   if (val) handlePresetChange(val as AgentPresetId)
                 }}
               >
-                <SelectTrigger
-                  aria-label="Kind"
-                  className="w-full rounded-full border-0 bg-muted px-4 text-base shadow-none data-[size=default]:h-12"
-                >
+                <SelectTrigger aria-label="Kind" size="field">
                   <SelectValue>{preset.label}</SelectValue>
                 </SelectTrigger>
                 <SelectContent alignItemWithTrigger={false}>

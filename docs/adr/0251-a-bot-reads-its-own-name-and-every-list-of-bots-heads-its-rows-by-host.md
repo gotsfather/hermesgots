@@ -25,9 +25,16 @@ more hosts serve the device.**
 - **One rule, in `bot-groups.ts`.** `hostGroups` groups any items by their bot's host and `botGroups`
   is the list of bots itself; Home's `homeHosts` is that rule with its own words for the rows, so no
   screen keeps a second copy of the ladder.
+- **A form's control is one look.** `FORM_FIELD` (`components/ui/field.tsx`) holds the height,
+  radius, fill, padding and focus ring an input wears, and a select or a button that opens a pick
+  takes it whole — `SelectTrigger size="field"`, `BotPicker field` — so a Bot field, a project pick
+  and the input above it line up on one sheet. A pick in a form is a field, never a pill in a row.
 - **A pick is the pill and its surface, everywhere.** New project's strip of faces and Meetings' row of
   chips are gone; both draw `BotPicker`, as New session does — a pill over the composer's row, the
   app's one pick surface under it, a sheet on a phone and a menu from 1024px (ADR 0237).
+- **A menu says nothing over its rows.** A pick opens as a sheet or a drawer on a phone and a tablet
+  and as a menu beside its button from 1024px; only the sheet and the drawer head themselves, since
+  a menu stands beside the control that already names what it picks.
 - **A pick's rows come from `botSections`.** The Bubble's bot, the Charm's bot and every other pick of
   a bot read the same sections, so no picker can group one way and its neighbour another.
 - **Settings' lists group too.** Speech-to-text's Bots tab and the ntfy rows stand under the same

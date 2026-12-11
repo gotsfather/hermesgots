@@ -110,11 +110,7 @@ function CreateBotForm({
           }}
           disabled={saving}
         >
-          <SelectTrigger
-            aria-label="Host"
-            data-create-bot-host-trigger
-            className="w-full rounded-2xl border-0 bg-muted px-4 py-0 text-base data-[size=default]:h-12"
-          >
+          <SelectTrigger aria-label="Host" data-create-bot-host-trigger size="field">
             <SelectValue>{host ? hostName(host) : ""}</SelectValue>
           </SelectTrigger>
           <SelectContent alignItemWithTrigger={false} sideOffset={6} className="p-0">
