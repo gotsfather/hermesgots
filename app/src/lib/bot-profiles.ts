@@ -25,7 +25,7 @@ export interface ProfileBotRef {
 
 /** The canonical Hermes profile name a bot points at: its registry profile, its `/p/<name>` path, or `default`. */
 export function profileSlugOf(bot: Pick<ProfileBotRef, "baseUrl" | "hermesProfile">): string {
-  const fromRegistry = bot.hermesProfile?.trim()
+  const fromRegistry = typeof bot.hermesProfile === "string" ? bot.hermesProfile.trim() : ""
   if (fromRegistry) return fromRegistry
   return multiplexedProfile(bot.baseUrl) ?? "default"
 }
