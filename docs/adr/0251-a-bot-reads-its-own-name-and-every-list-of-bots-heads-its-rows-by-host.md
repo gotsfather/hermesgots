@@ -34,7 +34,8 @@ more hosts serve the device.**
   app's one pick surface under it, a sheet on a phone and a menu from 1024px (ADR 0237).
 - **A menu says nothing over its rows.** A pick opens as a sheet or a drawer on a phone and a tablet
   and as a menu beside its button from 1024px; only the sheet and the drawer head themselves, since
-  a menu stands beside the control that already names what it picks.
+  a menu stands beside the control that already names what it picks. A pick standing in a form takes
+  its field's width (`matchAnchor`), as a select's list is its trigger's.
 - **A pick's rows come from `botSections`.** The Bubble's bot, the Charm's bot and every other pick of
   a bot read the same sections, so no picker can group one way and its neighbour another.
 - **Settings' lists group too.** Speech-to-text's Bots tab and the ntfy rows stand under the same

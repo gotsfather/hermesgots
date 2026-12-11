@@ -92,6 +92,8 @@ export function BotPicker({
         onOpenChange={setOpen}
         title="Bot"
         anchor={pill}
+        // A field's list is the field's width, as a select's list is its trigger's.
+        matchAnchor={field}
         data={{ "data-bot-picker": "" }}
       >
         {profiles === undefined ? (

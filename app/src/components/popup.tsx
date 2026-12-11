@@ -297,6 +297,7 @@ export function PopupContent({
   dataSlot,
   scrollRef,
   bothWays,
+  matchAnchor,
 }: {
   className?: string
   /** A sheet's height that holds between views of its content (a picker's list, then a provider's
@@ -321,6 +322,11 @@ export function PopupContent({
   /** A body holding more than a column of words — a drawing at the width it was made — pans both
    * ways rather than down alone. */
   bothWays?: boolean
+  /**
+   * Whether a menu takes the width of the control it opens from, as a select's list does under its
+   * trigger. A pick standing in a form passes it, so the list reads as that field's (ADR 0251).
+   */
+  matchAnchor?: boolean
 }) {
   const popup = useRef<HTMLDivElement>(null)
   const headerSeen = useRef(false)
@@ -390,7 +396,9 @@ export function PopupContent({
               initialFocus={focus}
               className={cn(
                 "flex max-h-[min(36rem,var(--available-height))] max-w-(--available-width) origin-(--transform-origin) flex-col overflow-hidden rounded-2xl bg-popover pb-3 text-sm text-popover-foreground shadow-2xl ring-1 ring-foreground/5 transition-[opacity,scale] duration-150 outline-none data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-none dark:ring-foreground/10",
-                MENU_SIZE[width],
+                // A form's pick is the width of its field, the way a select's list is its trigger's;
+                // every other menu keeps the narrow shape it stands beside a button with.
+                matchAnchor ? "w-[var(--anchor-width)]" : MENU_SIZE[width],
                 fixedHeight && "h-[min(30rem,var(--available-height))]",
                 className,
                 // A menu never runs past the room the screen has beside its button, whatever height

@@ -53,6 +53,7 @@ export function PickSurface({
   side,
   data,
   bare,
+  matchAnchor,
   children,
 }: {
   open: boolean
@@ -66,11 +67,13 @@ export function PickSurface({
   data?: Record<string, string>
   /** Whether the body draws its own gutter, leaving the surface none to add. */
   bare?: boolean
+  /** Whether a menu takes the width of the control it opened from — a pick standing in a form. */
+  matchAnchor?: boolean
   children: ReactNode
 }) {
   return (
     <Popup open={open} onOpenChange={onOpenChange} anchor={anchor} side={side}>
-      <PopupContent initialFocus={false}>
+      <PopupContent initialFocus={false} matchAnchor={matchAnchor}>
         <PickHeading title={title} />
         <div
           className={cn("flex min-h-0 flex-col overflow-y-auto", !bare && "px-4 pb-4")}
