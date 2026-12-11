@@ -26,9 +26,24 @@ import {
   seedSettings,
   type,
   until,
+  wordsOf,
 } from "./component-kit.tsx"
 
 const PROFILE_FEATURES = ["profiles_create", "profiles_rename", "profiles_delete"]
+
+/** Two hosts whose default bots wear one name: the Host row has to say which host, not the name. */
+test("the Create bot sheet's Host row names the host, not the bot standing for it", async () => {
+  const alpha = botProfile("alpha", { id: "bot-alpha", botId: "bot-1", name: "Hermes" })
+  const beta = botProfile("beta", { id: "bot-beta", botId: "bot-2", name: "Hermes" })
+  await seedSettings({})
+  await db.profiles.clear()
+  await db.profiles.bulkPut([alpha, beta])
+  await mount(<CreateBotSheet open hosts={[alpha, beta]} onOpenChange={() => {}} />, async () => {
+    const value = wordsOf(find('[data-create-bot-host-trigger]'))
+    assert.match(value, /^alpha/, "the host the form would make a bot on, by the host's own name")
+    assert.ok(!value.includes("Hermes"), "and never the name the two hosts happen to share")
+  })
+})
 
 const settings = (entry: string) => (
   <MemoryRouter initialEntries={[entry]}>

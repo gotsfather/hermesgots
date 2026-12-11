@@ -106,6 +106,28 @@ function headingsOf(addresses: readonly string[]): Map<string, string> {
 }
 
 /**
+ * The name each bot's host goes by, by bot id: what a picker of *hosts* draws for the bot standing in
+ * for one, measured against every other host as a heading is (ADR 0251). A bot with no address reads
+ * empty, since no host is known for it.
+ */
+export function hostNames(bots: readonly HostBot[]): Map<string, string> {
+  const keys = hostKeys(bots)
+  const addresses = new Map<string, string>()
+  for (const bot of bots) {
+    const key = keys.get(bot.id)
+    const address = hostOf(bot.baseUrl)
+    if (key && address && !addresses.has(key)) addresses.set(key, address)
+  }
+  const labels = headingsOf([...addresses.values()])
+  return new Map(
+    bots.map((bot) => {
+      const address = addresses.get(keys.get(bot.id) ?? "") ?? ""
+      return [bot.id, labels.get(address) ?? ""]
+    }),
+  )
+}
+
+/**
  * A list of bots under its headings: what a picker draws its rows from. `headed` says whether the
  * headings are drawn, so a picker can keep its own words for an ungrouped list.
  */

@@ -5,7 +5,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { botGroups, hostGroups, servesTwoHosts } from "../src/lib/bot-groups.ts"
+import { botGroups, hostGroups, hostNames, servesTwoHosts } from "../src/lib/bot-groups.ts"
 
 const bot = (id, baseUrl, name = "Hermes", hostId) => ({ id, baseUrl, name, hostId })
 const shape = (groups) => groups.map((group) => [group.key, group.label, group.items.map((one) => one.id)])
@@ -86,6 +86,24 @@ test("a ladder that still collides falls back to the whole address, so no two he
     "the short name `one` is worn twice, so both hosts that wore it name their whole address",
   )
   assert.equal(new Set(labels).size, labels.length, "no two headings read alike")
+})
+
+test("a host picker's rows are the hosts' names, whatever the bots standing for them are called", () => {
+  const bots = [
+    bot("a", "https://alpha.example.com/v1"),
+    bot("b", "https://beta.example.com/v1"),
+    bot("c", "https://gamma.example.com/v1"),
+  ]
+  assert.deepEqual(
+    [...hostNames(bots)],
+    [
+      ["a", "alpha"],
+      ["b", "beta"],
+      ["c", "gamma"],
+    ],
+    "three bots sealed Hermes, and the picker says which host each stands for",
+  )
+  assert.equal(hostNames([bot("n", "")]).get("n"), "", "a bot with no address names no host")
 })
 
 test("no items, no group, and one host is never a second group", () => {

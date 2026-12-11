@@ -966,15 +966,27 @@ export function DeveloperSettings() {
             subtitle="What the last press refused at, and the charm's own log"
           />
         )}
-        {botsByLabel(bots ?? [], labels).map((bot) => (
-          <LiveRow key={bot.id} bot={bot} title={labelOf(labels, bot)} />
-        ))}
       </Group>
-      <Group>
-        {botsByLabel(bots ?? [], labels).map((bot) => (
-          <ModelTimeoutRow key={bot.id} bot={bot} title={labelOf(labels, bot)} />
-        ))}
-      </Group>
+      {botGroups(botsByLabel(bots ?? [], labels)).map((group) => (
+        <div key={`live-${group.key || group.label}`} className="flex flex-col gap-2">
+          {group.headed && <Caption>{group.label}</Caption>}
+          <Group>
+            {group.bots.map((bot) => (
+              <LiveRow key={bot.id} bot={bot} title={labelOf(labels, bot)} />
+            ))}
+          </Group>
+        </div>
+      ))}
+      {botGroups(botsByLabel(bots ?? [], labels)).map((group) => (
+        <div key={`timeout-${group.key || group.label}`} className="flex flex-col gap-2">
+          {group.headed && <Caption>{group.label}</Caption>}
+          <Group>
+            {group.bots.map((bot) => (
+              <ModelTimeoutRow key={bot.id} bot={bot} title={labelOf(labels, bot)} />
+            ))}
+          </Group>
+        </div>
+      ))}
       <Group>
         <LinkRow
           to="/docs/open-ui"
