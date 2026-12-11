@@ -673,3 +673,36 @@ test("Home's `…` offers no Link a host", async () => {
     assert.ok(missing('[data-bar-menu-item="link"]'), "and no link row beside it")
   })
 })
+
+const headings = () =>
+  findAll('[data-slot="home-hosts"] section[aria-label]').map((one) =>
+    one.getAttribute("aria-label"),
+  )
+
+test("two hosts head their agents by host, and one host keeps the single Agents heading", async () => {
+  await seed()
+  await mount(screen(), async () => {
+    await until(async () => agents().length === 2, "the agents")
+    assert.deepEqual(headings(), ["alpha", "zeta"])
+    // Rows of one name would read `Hermes (alpha)` and `Hermes (zeta)` anywhere but under a heading.
+    await db.profiles.bulkUpdate([
+      { key: alpha.id, changes: { name: "Hermes" } },
+      { key: zeta.id, changes: { name: "Hermes" } },
+    ])
+    await until(
+      async () => agents().every((one) => wordsOf(one.querySelector("a")).startsWith("Hermes")),
+      "the shared name",
+    )
+    const names = agents().map((one) => wordsOf(one.querySelector("a")))
+    assert.ok(
+      names.every((name) => !name.includes("(")),
+      names.join(),
+    )
+  })
+  await seed()
+  await db.profiles.update(zeta.id, { baseUrl: alpha.baseUrl })
+  await mount(screen(), async () => {
+    await until(async () => agents().length === 2, "the agents again")
+    assert.deepEqual(headings(), ["Agents"])
+  })
+})

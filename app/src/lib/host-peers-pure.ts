@@ -2,6 +2,7 @@
  * Pure host-deduplication and URL-normalization helpers for the Hermes peer mesh.
  * Import-free (except pure siblings) so `node --test` can unit-test them directly.
  */
+import { hostOf } from "./bot-name.ts"
 import { byName } from "./compare.ts"
 import { plural } from "./tools.ts"
 import type { Profile } from "./db.ts"
@@ -21,6 +22,30 @@ export interface LinkedHost {
   url: string
   /** Representative API server connection used to configure this host's `bot_peers`. */
   config: HermesConfig
+}
+
+/** What a bot's host is read from. */
+export type HostBot = Pick<Profile, "id" | "baseUrl" | "hostId">
+
+/**
+ * The key of the host each bot answers at, by bot id: its registry `hostId`, else its address's
+ * `host[:port]` as a list reads it (`bot-name.ts`), so a hand-typed `hermes.local:8642` has a host
+ * too. A hand-added bot at the address of a linked one joins that host rather than making a second.
+ * Empty for a bot with neither, which belongs to no host.
+ */
+export function hostKeys(bots: readonly HostBot[]): Map<string, string> {
+  const addressOf = (bot: HostBot) => hostOf(bot.baseUrl).toLowerCase()
+  const linked = new Map<string, string>()
+  for (const bot of bots) {
+    const id = bot.hostId?.trim()
+    if (id && addressOf(bot) && !linked.has(addressOf(bot))) linked.set(addressOf(bot), id)
+  }
+  return new Map(
+    bots.map((bot) => {
+      const address = addressOf(bot)
+      return [bot.id, bot.hostId?.trim() || (address && (linked.get(address) ?? address)) || ""]
+    }),
+  )
 }
 
 /** Root gateway URL for a bot's host (strips `/p/<profile>`, `/v1`, query and fragment). */

@@ -7,8 +7,11 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
+import { bareLabels, botLabels } from "../src/lib/bot-name.ts"
 import {
   homeAge,
+  homeHosts,
+  servesTwoHosts,
   homeMark,
   homeTree,
   narrowHome,
@@ -217,16 +220,30 @@ test("an agent counts what needs the reader and what it has not read", () => {
   const agent = tree.agents.find((one) => one.bot.id === "alpha")
   assert.equal(agent.waiting, 1)
   assert.equal(agent.unread, 2)
-  assert.equal(threadUnread(row("news", alpha, { newsAt: 20 }), () => 1), true)
+  assert.equal(
+    threadUnread(row("news", alpha, { newsAt: 20 }), () => 1),
+    true,
+  )
 })
 
 test("a session's dot is a run that finished, not a pull request's move", () => {
   const run = session("s", alpha, "k", "Work", { updatedAt: 50 })
-  assert.equal(sessionUnread(run, () => 10), true, "the bot's words since the read point")
-  assert.equal(sessionUnread(run, () => 50), false, "and read at their own moment")
+  assert.equal(
+    sessionUnread(run, () => 10),
+    true,
+    "the bot's words since the read point",
+  )
+  assert.equal(
+    sessionUnread(run, () => 50),
+    false,
+    "and read at their own moment",
+  )
   // A pull request that moved is activity, but no run finished: the dot stays off.
   const moved = session("p", alpha, "k", "Work", { updatedAt: 5, prs: [{ at: 90 }] })
-  assert.equal(sessionUnread(moved, () => 10), false)
+  assert.equal(
+    sessionUnread(moved, () => 10),
+    false,
+  )
 })
 
 test("a row's mark is one answer, and every mark the row earns outranks the rest", () => {
@@ -237,7 +254,11 @@ test("a row's mark is one answer, and every mark the row earns outranks the rest
   assert.equal(homeMark({ ready: true, pinned: true }), "ready", "a pull request over the pin")
   assert.equal(homeMark({ unread: true, ready: true, pinned: true }), "unread", "news over both")
   assert.equal(homeMark({ waiting: true, unread: true }), "waiting", "a wait over news")
-  assert.equal(homeMark({ working: true, waiting: true }), "working", "a run over the wait it moved past")
+  assert.equal(
+    homeMark({ working: true, waiting: true }),
+    "working",
+    "a run over the wait it moved past",
+  )
 })
 
 test("an age is minutes, hours, days and years, months counted in days", () => {
@@ -322,4 +343,107 @@ test("a search that matches nothing is an empty tree", () => {
   const narrowed = narrowHome(tree, "no such thing")
   assert.deepEqual(narrowed.tree.agents, [])
   assert.deepEqual(narrowed.tree.rooms, [])
+})
+
+const heads = (groups) =>
+  groups.map((host) => [host.label, host.agents.map((agent) => agent.bot.id)])
+
+test("agents are headed by host only where two hosts serve them, hosts ordered by name", () => {
+  const onVps = bot("crumb", "Crumb", { baseUrl: "https://vps.example:8642/v1" })
+  const onMini = bot("byte", "Byte", { baseUrl: "https://mini.local:8642/v1" })
+  const alsoMini = bot("pip", "Pip", { baseUrl: "https://mini.local:8642/p/pip/v1" })
+  const bots = [onVps, onMini, alsoMini]
+  const tree = build({ bots })
+  assert.deepEqual(heads(homeHosts(bots, tree.agents)), [
+    ["mini", ["byte", "pip"]],
+    ["vps", ["crumb"]],
+  ])
+  const one = [onMini, alsoMini]
+  assert.deepEqual(heads(homeHosts(one, build({ bots: one }).agents)), [
+    ["Agents", ["byte", "pip"]],
+  ])
+  assert.deepEqual(homeHosts(bots, []), [], "no agents, no group")
+})
+
+test("a heading names its host as a row's suffix does, told apart only against the other hosts", () => {
+  const a = bot("a", "Alpha", { baseUrl: "https://hermes.domain.com/v1" })
+  const b = bot("b", "Beta", { baseUrl: "https://hermes.example.com/v1" })
+  const c = bot("c", "Cee", { baseUrl: "https://box.local:8642/v1" })
+  const d = bot("d", "Dee", { baseUrl: "https://box.local:9000/v1" })
+  const bots = [a, b, c, d]
+  assert.deepEqual(
+    homeHosts(bots, build({ bots }).agents).map((host) => host.label),
+    ["box.local:8642", "box.local:9000", "domain", "example"],
+  )
+})
+
+test("a search narrowed to one host keeps the headings, and a hostId is one host whatever its addresses", () => {
+  const a = bot("a", "Alpha", { baseUrl: "https://a.example/v1" })
+  const b = bot("b", "Beta", { baseUrl: "https://b.example/v1" })
+  const tree = build({ bots: [a, b] })
+  assert.deepEqual(heads(homeHosts([a, b], tree.agents.slice(0, 1))), [["a", ["a"]]])
+  const linked = [
+    bot("c", "Cee", { baseUrl: "https://x.example/v1", hostId: "h1" }),
+    bot("d", "Dee", { baseUrl: "https://y.example/v1", hostId: "h1" }),
+  ]
+  assert.equal(servesTwoHosts(linked), false)
+})
+
+test("a hand-added bot at a linked host's address joins that host, and a hostId needs no address", () => {
+  const linked = bot("l", "Linked", { baseUrl: "https://x.example/v1", hostId: "h1" })
+  const hand = bot("h", "Hand", { baseUrl: "https://x.example/v1" })
+  const other = bot("o", "Other", { baseUrl: "https://y.example/v1" })
+  const bots = [linked, hand, other]
+  assert.deepEqual(heads(homeHosts(bots, build({ bots }).agents)), [
+    ["x", ["h", "l"]],
+    ["y", ["o"]],
+  ])
+  assert.equal(servesTwoHosts([linked, hand]), false, "one host however it was added")
+  const bare = bot("b", "Bare", { baseUrl: "", hostId: "h9" })
+  assert.deepEqual(heads(homeHosts([linked, bare], build({ bots: [linked, bare] }).agents)), [
+    ["x", ["l"]],
+    ["Agents", ["b"]],
+  ])
+})
+
+test("a bot with no address or a scheme-less one still has a sensible host, and never a blank heading", () => {
+  const typed = bot("t", "Typed", { baseUrl: "hermes.local:8642/v1" })
+  const other = bot("o", "Other", { baseUrl: "https://other.example/v1" })
+  const none = bot("n", "None", { baseUrl: "" })
+  const bots = [typed, other, none]
+  assert.deepEqual(heads(homeHosts(bots, build({ bots }).agents)), [
+    ["hermes", ["t"]],
+    ["other", ["o"]],
+    ["Agents", ["n"]],
+  ])
+  assert.equal(servesTwoHosts([typed, none]), false, "an address-less bot is no second host")
+  const twoTyped = [typed, bot("u", "U", { baseUrl: "hermes.other:8642/v1" })]
+  assert.equal(servesTwoHosts(twoTyped), true, "two scheme-less addresses are two hosts")
+})
+
+test("under host headings a bot reads by its bare name, not with the host suffix", () => {
+  const bots = [
+    bot("one", "Hermes", { baseUrl: "https://a.domain.com/v1" }),
+    bot("two", "Hermes", { baseUrl: "https://b.example.com/v1" }),
+  ]
+  const tree = (labels) =>
+    homeTree({
+      bots,
+      rows: [],
+      projects: [],
+      sessions: [],
+      labels,
+      readPoint,
+      sort: { key: "name", dir: "asc" },
+    })
+  assert.deepEqual(
+    tree(botLabels(bots)).agents.map((agent) => agent.label),
+    ["Hermes (a)", "Hermes (b)"],
+    "the flat list tells the two apart by host",
+  )
+  assert.deepEqual(
+    tree(bareLabels(bots)).agents.map((agent) => agent.label),
+    ["Hermes", "Hermes"],
+    "a host heading says it already",
+  )
 })

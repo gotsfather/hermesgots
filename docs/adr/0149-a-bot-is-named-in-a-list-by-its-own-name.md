@@ -1,5 +1,7 @@
 # A bot is named in a list by its own name, and its host only against a namesake
 
+**Amended by [ADR 0249](0249-home-heads-its-agents-by-host-once-two-hosts-serve-them.md)**: Home heads its agents by host once two hosts serve them, and its rows read bare.
+
 **Supersedes [ADR 0148](0148-a-bot-is-named-in-a-list-by-the-host-it-lives-on.md)** in what it calls a
 bot, and **amends** its consequence that Settings' Name field still edits the name a list reads: the
 field is gone. What 0148 built — the host ladder, one peer set, one rule every screen reads — stands.

@@ -28,7 +28,8 @@ import { useBotMain, useBotRows } from "@/lib/chat-rows"
 import { useSessionRows } from "@/lib/code"
 import { connectionKey, hostTargets } from "@/lib/connection"
 import { db, getOpeningBot, listEnabledProfiles } from "@/lib/db"
-import { homeTree, narrowHome } from "@/lib/home-tree"
+import { bareLabels } from "@/lib/bot-name"
+import { homeHosts, homeTree, servesTwoHosts, narrowHome, type HomeAgent } from "@/lib/home-tree"
 import {
   isOpen,
   openBranch,
@@ -129,7 +130,7 @@ function HomeList() {
   )
   // Code's read: every project session this device holds, and the projects it names them with.
   const sessions = useSessionRows()
-  const labels = useBotLabels()
+  const flatLabels = useBotLabels()
   // The host's answer for every chat's run, read once for the tree: a run started on another device
   // is in flight here too, and the row says so.
   const runs = useAllLiveRuns()
@@ -170,6 +171,13 @@ function HomeList() {
   )
   const lists = useProjectsCopy(servers)
   const projects = useMemo(() => (bots ? rowsOf(bots, lists) : []), [bots, lists])
+  // Under host headings a bot reads by its bare name, since the heading says what the suffix
+  // would, so the tree is built with those labels: a row's label is one rule however it is grouped.
+  const grouped = servesTwoHosts(bots ?? [])
+  const labels = useMemo(
+    () => (grouped ? bareLabels(bots ?? []) : flatLabels),
+    [grouped, bots, flatLabels],
+  )
   const tree = useMemo(
     () =>
       homeTree({
@@ -186,6 +194,7 @@ function HomeList() {
   )
   const searching = query.trim() !== ""
   const { tree: shown, reveal } = useMemo(() => narrowHome(tree, query), [tree, query])
+  const hosts = useMemo(() => homeHosts(bots ?? [], shown.agents), [bots, shown])
   const mains = useMemo(
     () => new Map((answer?.mains ?? []).map((main) => [main.profileId, main.id])),
     [answer?.mains],
@@ -218,6 +227,24 @@ function HomeList() {
     searching ? reveal.agents.includes(id) : isOpen(open, "agents", id)
   const projectOpen = (key: string) =>
     searching ? reveal.projects.includes(key) : isOpen(open, "projects", key)
+  const agentRow = (agent: HomeAgent) => (
+    <AgentRow
+      key={agent.bot.id}
+      agent={agent}
+      mainId={mains.get(agent.bot.id)}
+      open={agentOpen(agent.bot.id)}
+      onToggle={() => setBranch("agents", agent.bot.id)}
+      clocks={{ now, readPoint }}
+      projectOpen={projectOpen}
+      onProject={(key) => setBranch("projects", key)}
+      onUnfold={pane?.open ? unfold : undefined}
+      selected={Boolean(mains.get(agent.bot.id) && mains.get(agent.bot.id) === selectedId)}
+      selectedId={selectedId}
+      replace={replace}
+      runs={runs}
+      selection={selection}
+    />
+  )
   // Nothing is drawn until every read has answered: an empty set would say "No agents yet." over a
   // device that holds them.
   if (!bots || !answer) return null
@@ -275,30 +302,17 @@ function HomeList() {
               ))}
             </ItemGroup>
           )}
-          {shown.agents.length > 0 && (
-            <ItemGroup group={{ label: "Agents", items: shown.agents }} listSlot="home-agents">
-              {shown.agents.map((agent) => (
-                <AgentRow
-                  key={agent.bot.id}
-                  agent={agent}
-                  mainId={mains.get(agent.bot.id)}
-                  open={agentOpen(agent.bot.id)}
-                  onToggle={() => setBranch("agents", agent.bot.id)}
-                  clocks={{ now, readPoint }}
-                  projectOpen={projectOpen}
-                  onProject={(key) => setBranch("projects", key)}
-                  onUnfold={pane?.open ? unfold : undefined}
-                  selected={Boolean(
-                    mains.get(agent.bot.id) && mains.get(agent.bot.id) === selectedId,
-                  )}
-                  selectedId={selectedId}
-                  replace={replace}
-                  runs={runs}
-                  selection={selection}
-                />
-              ))}
-            </ItemGroup>
-          )}
+          <div data-slot="home-hosts" className="contents">
+            {hosts.map((host) => (
+              <ItemGroup
+                key={host.key || host.label}
+                group={{ label: host.label, items: host.agents }}
+                listSlot="home-agents"
+              >
+                {host.agents.map(agentRow)}
+              </ItemGroup>
+            ))}
+          </div>
           {searching && shown.rooms.length === 0 && shown.agents.length === 0 && (
             <p className="py-8 text-center text-sm text-muted-foreground">Nothing matches.</p>
           )}

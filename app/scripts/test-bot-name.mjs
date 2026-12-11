@@ -5,7 +5,14 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { botLabel, botLabels, botsByLabel, byBotLabel, labelOf } from "../src/lib/bot-name.ts"
+import {
+  botLabel,
+  botLabels,
+  botsByLabel,
+  byBotLabel,
+  hostOf,
+  labelOf,
+} from "../src/lib/bot-name.ts"
 
 const bot = (id, baseUrl, name = "Hermes") => ({ id, baseUrl, name })
 
@@ -44,15 +51,18 @@ test("two hosts wearing one short name read as their domain parts", () => {
     bot("a", "https://hermes.domain.co.uk/v1"),
     bot("b", "https://hermes.domain.com/v1"),
   ]
-  assert.deepEqual(pair.map((one) => botLabel(one, pair)), ["Hermes (domain.co)", "Hermes (domain)"])
+  assert.deepEqual(
+    pair.map((one) => botLabel(one, pair)),
+    ["Hermes (domain.co)", "Hermes (domain)"],
+  )
 })
 
 test("domain parts long enough to collide still fall back to the whole host", () => {
   const pair = [bot("a", "https://hermes.domain.com/v1"), bot("b", "https://hermes.domain.co/v1")]
-  assert.deepEqual(pair.map((one) => botLabel(one, pair)), [
-    "Hermes (hermes.domain.com)",
-    "Hermes (hermes.domain.co)",
-  ])
+  assert.deepEqual(
+    pair.map((one) => botLabel(one, pair)),
+    ["Hermes (hermes.domain.com)", "Hermes (hermes.domain.co)"],
+  )
 })
 
 test("names are compared case-blind, so two spellings of one name still say their hosts", () => {
@@ -81,23 +91,35 @@ test("a bot with no name is a bot, and a peer with no server makes no namesake",
 
 test("a bare host keeps its port, the only thing telling two of them apart", () => {
   const pair = [bot("a", "http://localhost:8642/v1"), bot("b", "http://localhost:8643/v1")]
-  assert.deepEqual(pair.map((one) => botLabel(one, pair)), [
-    "Hermes (localhost:8642)",
-    "Hermes (localhost:8643)",
-  ])
+  assert.deepEqual(
+    pair.map((one) => botLabel(one, pair)),
+    ["Hermes (localhost:8642)", "Hermes (localhost:8643)"],
+  )
 })
 
 test("a base URL with no scheme names its host rather than reading as no host at all", () => {
   const pair = [bot("a", "hermes.domain.com:8642"), bot("b", "hermes.example.com:8642")]
-  assert.deepEqual(pair.map((one) => botLabel(one, pair)), ["Hermes (domain)", "Hermes (example)"])
+  assert.deepEqual(
+    pair.map((one) => botLabel(one, pair)),
+    ["Hermes (domain)", "Hermes (example)"],
+  )
+})
+
+test("a scheme-less base URL keeps no path in its host", () => {
+  const pair = [bot("a", "hermes.domain.com:8642/v1"), bot("b", "hermes.example.com:8642/v1")]
+  assert.deepEqual(
+    pair.map((one) => botLabel(one, pair)),
+    ["Hermes (domain)", "Hermes (example)"],
+  )
+  assert.equal(hostOf("hermes.local:8642/v1"), "hermes.local:8642")
 })
 
 test("an address is read whole, port and all", () => {
   const lan = [bot("a", "http://192.168.1.50:8642/v1"), bot("b", "http://192.168.1.51:8642/v1")]
-  assert.deepEqual(lan.map((one) => botLabel(one, lan)), [
-    "Hermes (192.168.1.50:8642)",
-    "Hermes (192.168.1.51:8642)",
-  ])
+  assert.deepEqual(
+    lan.map((one) => botLabel(one, lan)),
+    ["Hermes (192.168.1.50:8642)", "Hermes (192.168.1.51:8642)"],
+  )
 })
 
 test("a list's labels are read once, and a bot the list never saw is read alone", () => {
@@ -113,7 +135,11 @@ test("a list's labels are read once, and a bot the list never saw is read alone"
     "Studio",
     "no namesake in the list, so nothing to say a host against",
   )
-  assert.equal(labelOf(undefined, bots[0]), "Studio", "and a list with no labels at all reads alone")
+  assert.equal(
+    labelOf(undefined, bots[0]),
+    "Studio",
+    "and a list with no labels at all reads alone",
+  )
 })
 
 test("a list of bots runs by its labels, case-blind and numeric, ties by id", () => {
