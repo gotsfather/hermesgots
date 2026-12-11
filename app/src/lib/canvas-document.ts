@@ -30,6 +30,11 @@ export { SUBMIT_IN_PLACE }
 
 export type CanvasMode = "light" | "dark"
 
+/** The launcher widget sizes a canvas's widget view may render at (`plugin/canvases.py`). */
+export const WIDGET_SIZES = ["2x2", "4x2", "4x4"] as const
+
+export type CanvasWidgetSize = (typeof WIDGET_SIZES)[number]
+
 export const CANVAS_CSP = SANDBOX_CSP
 
 /** A foreign canvas's policy: no `https` images (ADR 0178). */
@@ -374,6 +379,23 @@ function withNative(html: string, native: boolean): string {
 }
 
 /**
+ * `data-widget-size`, when rendering a widget view: lets a widget adapt density across `2x2`,
+ * `4x2` and `4x4` viewports via `document.documentElement.dataset.widgetSize`.
+ */
+function withWidgetSize(html: string, widgetSize?: CanvasWidgetSize): string {
+  if (!widgetSize) return html
+  return rewriteHtml(html, (attributes) => {
+    const declared = /\bdata-widget-size\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i.exec(attributes)
+    if (!declared) return `${attributes} data-widget-size="${widgetSize}"`
+    return (
+      attributes.slice(0, declared.index) +
+      `data-widget-size="${widgetSize}"` +
+      attributes.slice(declared.index + declared[0].length)
+    )
+  })
+}
+
+/**
  * Compiled CSS, made safe for the `<style>` it rides in: a class whose compiled value spells
  * `</style>` — `before:content-['</style>']` does — would end the element and spill the rest of the
  * utilities into the page as text. `<\/style` is the same CSS, since a CSS string reads `\/` as `/`.
@@ -405,6 +427,7 @@ export function canvasDocument(
     css = "",
     foreign = false,
     native = false,
+    widgetSize,
   }: {
     mode: CanvasMode
     tokens: Record<string, string>
@@ -415,10 +438,15 @@ export function canvasDocument(
     foreign?: boolean
     /** Whether the app is the Android shell, which leaves the bar to its WebView. */
     native?: boolean
+    /** Target size class when rendering a canvas's widget view (`data-widget-size`). */
+    widgetSize?: CanvasWidgetSize
   },
 ): string {
   const asks = liveAsks(html)
-  const page = withNative(withMode(inlineLibraries(html, libraries, asks), mode), native)
+  const page = withWidgetSize(
+    withNative(withMode(inlineLibraries(html, libraries, asks), mode), native),
+    widgetSize,
+  )
   const head = findHead(page)
   if (!head) throw new Error("a canvas document needs a <head> to be drawn")
   return sandboxedDocument(page, {

@@ -13,4 +13,11 @@
     <string name="notice_not_sent">Not sent</string>
     <string name="bubble_accessibility_summary">Puts the words a take heard into the text field another app has focused, and shows the Bubble while a keyboard is open.</string>
     <string name="bubble_accessibility_description">Gots listens through the Bubble and types what it heard into the field you are in. It reads two things and nothing else: the field you are in, when a take ends, and the list of windows on the phone, which is how it knows a keyboard is open.</string>
+    <string name="canvas_widget_label">Gots Canvas</string>
+    <string name="canvas_widget_description">Live home-screen widget powered by a Gots Canvas.</string>
+    <string name="canvas_widget_loading">Updating widget…</string>
+    <string name="canvas_widget_removed">Widget removed</string>
+    <string name="canvas_widget_picker_title">Choose a widget</string>
+    <string name="canvas_widget_picker_empty">No canvases have a widget yet.</string>
+    <string name="canvas_widget_picker_cancel">Cancel</string>
 </resources>

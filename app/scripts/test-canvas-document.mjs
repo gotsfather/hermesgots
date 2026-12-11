@@ -554,3 +554,20 @@ test("a foreign canvas is drawn under the policy with no https images", () => {
   // A canvas its own bot wrote keeps its photos.
   assert.ok(canvasDocument(PAGE, { mode: "light", tokens: LIGHT }).includes(`content="${CANVAS_CSP}"`))
 })
+
+test("widgetSize stamps data-widget-size on html and leaves regular canvases untouched", () => {
+  const plain = canvasDocument(PAGE, { mode: "light", tokens: LIGHT })
+  assert.doesNotMatch(plain, /data-widget-size=/)
+
+  const stamped = canvasDocument(PAGE, { mode: "light", tokens: LIGHT, widgetSize: "2x2" })
+  assert.match(stamped, /<html\b[^>]*\bdata-widget-size="2x2"/)
+
+  const predeclared = PAGE.replace('<html lang="en">', '<html lang="en" data-widget-size="4x4">')
+  const replaced = canvasDocument(predeclared, {
+    mode: "dark",
+    tokens: DARK,
+    widgetSize: "4x2",
+  })
+  assert.match(replaced, /<html\b[^>]*\bdata-widget-size="4x2"/)
+  assert.equal(replaced.match(/data-widget-size=/g).length, 1)
+})

@@ -997,6 +997,10 @@ class SessionTest(unittest.TestCase):
                 canvases.TOOL_EDIT,
                 canvases.TOOL_LIST,
                 canvases.TOOL_READ,
+                canvases.TOOL_WIDGET_EDIT,
+                canvases.TOOL_WIDGET_READ,
+                canvases.TOOL_WIDGET_REMOVE,
+                canvases.TOOL_WIDGET_WRITE,
                 canvases.TOOL_WRITE,
             ],
         )

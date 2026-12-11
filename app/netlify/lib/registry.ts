@@ -116,6 +116,33 @@ function cleanSession(value: unknown): string | null {
   return typeof value === "string" && value && value.length <= 200 ? value : null
 }
 
+async function fanOutDevices(
+  store: RegistryStore,
+  userId: string,
+  send: (token: string) => Promise<"ok" | "gone" | "error">,
+  skip: Set<string> = new Set(),
+) {
+  let sent = 0
+  let failed = 0
+  let skipped = 0
+  for (const { key } of (await store.list({ prefix: `users/${userId}/devices/` })).blobs) {
+    const deviceId = key.slice(key.lastIndexOf("/") + 1)
+    if (skip.has(deviceId)) {
+      skipped++
+      continue
+    }
+    const device = await read<Device>(store, key)
+    if (!device) continue
+    const result = await send(device.data.token)
+    if (result === "ok") sent++
+    else {
+      failed++
+      if (result === "gone") await store.delete(key)
+    }
+  }
+  return { sent, failed, skipped }
+}
+
 /**
  * A clear fanned out to the account's devices: every one but those `skip` names is told to drop the
  * entries about this id (`clearMessage` in `fcm.ts`). A device's own switches say nothing here — a
@@ -129,25 +156,7 @@ async function clearDevices(
   sessionId: string,
   skip: Set<string>,
 ) {
-  let sent = 0
-  let failed = 0
-  let skipped = 0
-  for (const { key } of (await store.list({ prefix: `users/${userId}/devices/` })).blobs) {
-    const deviceId = key.slice(key.lastIndexOf("/") + 1)
-    if (skip.has(deviceId)) {
-      skipped++
-      continue
-    }
-    const device = await read<Device>(store, key)
-    if (!device) continue
-    const result = await fcm.clear(device.data.token, sessionId)
-    if (result === "ok") sent++
-    else {
-      failed++
-      if (result === "gone") await store.delete(key)
-    }
-  }
-  return { sent, failed, skipped }
+  return fanOutDevices(store, userId, (token) => fcm.clear(token, sessionId), skip)
 }
 
 function json(body: unknown, status = 200) {
@@ -481,6 +490,24 @@ export async function handleRegistry(req: Request, ctx: RegistryContext) {
         ctx.fcm,
         sessionId,
         new Set<string>(),
+      )
+      return json({ sent, failed })
+    }
+
+    if (op === "POST push/widget-refresh") {
+      const input = await body(req)
+      const rawId = typeof input?.canvas_id === "string" ? input.canvas_id.trim() : ""
+      if (!ID.test(rawId)) return error("Invalid canvas", 400)
+      if (!ctx.fcm) return error("Push isn't set up on this site", 503)
+      const host = await update<Host>(store, `users/${userId}/hosts/${hostId}`, (current) => {
+        if (!current) return null
+        if (current.pushedAt !== undefined && now - current.pushedAt < PUSH_GAP_MS) return null
+        return { ...current, pushedAt: now }
+      })
+      if (host.value && !host.wrote) return error("Slow down", 429)
+      const fcm = ctx.fcm
+      const { sent, failed } = await fanOutDevices(store, userId, (token) =>
+        fcm.widgetRefresh(token, rawId),
       )
       return json({ sent, failed })
     }
