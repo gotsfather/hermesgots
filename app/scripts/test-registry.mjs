@@ -289,3 +289,29 @@ test("only the account's own app dismisses, and only a host relays a dismissal",
   const userClear = await call(store, user, "POST", "push/dismiss", { body: { session_id: "s1" } })
   assert.equal(userClear.status, 404)
 })
+
+test("host PUT bots records optional adopts for renamed profiles without overwriting existing adopts", async () => {
+  const store = setup()
+  const sealed = { v: 1, epk: "AAAA", iv: "BBBB", ct: "CCCC" }
+  const keyId = "0123456789abcdef"
+
+  const bad = await call(store, host, "PUT", "bots", {
+    query: { id: "new_bot" },
+    body: { keyId, sealed, adopts: "new_bot" },
+  })
+  assert.equal(bad.status, 400)
+
+  const first = await call(store, host, "PUT", "bots", {
+    query: { id: "new_bot" },
+    body: { keyId, sealed, adopts: "old_bot" },
+  })
+  assert.equal(first.status, 200)
+  assert.equal(store.data.get(`users/${USER_ID}/bots/new_bot`).adopts, "old_bot")
+
+  const second = await call(store, host, "PUT", "bots", {
+    query: { id: "new_bot" },
+    body: { keyId, sealed, adopts: "other_bot" },
+  })
+  assert.equal(second.status, 200)
+  assert.equal(store.data.get(`users/${USER_ID}/bots/new_bot`).adopts, "old_bot")
+})

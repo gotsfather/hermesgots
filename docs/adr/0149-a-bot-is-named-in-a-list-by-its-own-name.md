@@ -6,6 +6,12 @@
 bot, and **amends** its consequence that Settings' Name field still edits the name a list reads: the
 field is gone. What 0148 built — the host ladder, one peer set, one rule every screen reads — stands.
 
+**Amended (2026-12):** Bots on hosts advertising `profiles_rename` can now be renamed inline on their
+profile heading through Hermes's built-in `rename_profile` (`POST /api/plugins/gots/profiles/rename`)
+— updating `display_name` on `default` or moving a named profile — and host-side renames sync back to
+the app via `info` (`display_name`) and the registry (`link.py` `check_in` with `adopts`). Hosts
+without `profiles_rename` keep the read-only heading.
+
 Every host seals its default profile **Hermes** (`plugin/link.py`), so 0148 named a bot in a list by
 the host it answers at rather than by the name that host gave it. That made every row an address:
 `hermes`, `domain`, `domain/work`. The opposite was asked for on 2026-11-12: the name first, an

@@ -19,6 +19,7 @@
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
+  BotIcon,
   ListChecksIcon,
   PinIcon,
   PinOffIcon,
@@ -75,6 +76,11 @@ export function selectItem(onSelect: () => void): BarMenuItem {
 /** The `Link a host` row the Chat list's `…` offers; Settings' hosts group is the other way in. */
 export function linkHostItem(onSelect: () => void): BarMenuItem {
   return { id: "link", label: "Link a host", icon: PlusIcon, onSelect }
+}
+
+/** The `New bot` row a `…` offers when a connected host supports Hermes profile creation. */
+export function newBotItem(onSelect: () => void): BarMenuItem {
+  return { id: "new-bot", label: "New bot", icon: BotIcon, onSelect }
 }
 
 function Rows({

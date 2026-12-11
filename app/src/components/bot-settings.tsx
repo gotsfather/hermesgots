@@ -75,7 +75,8 @@ import {
 import { useDelegationModel } from "@/lib/delegation"
 import { MAX_FALLBACKS } from "@/lib/fallback-list"
 import { useFallbackModels } from "@/lib/fallbacks"
-import { usePluginFeatureAnswers, usePluginVersion } from "@/lib/features"
+import { usePluginFeatureAnswers, usePluginFeatureOn, usePluginVersion } from "@/lib/features"
+import { isDefaultProfile, PROFILE_FEATURES, profileSlugOf } from "@/lib/bot-profiles"
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from "@/lib/freshness"
 import {
   BROWSER_PAGE,
@@ -94,7 +95,13 @@ import {
   type GeneralField,
   type GeneralSettings,
 } from "@/lib/general-settings"
-import { CONFIG_ROUTES, getConfigSettings, setConfigSetting, type ConfigTab } from "@/lib/hermes"
+import {
+  CONFIG_ROUTES,
+  deleteHostProfile,
+  getConfigSettings,
+  setConfigSetting,
+  type ConfigTab,
+} from "@/lib/hermes"
 import { cachedHost, keepHost } from "@/lib/host-cache"
 import { noteHeardSetting } from "@/lib/host-speech"
 import { useLarge } from "@/lib/media"
@@ -108,6 +115,7 @@ import { removeHost, setBotEnabled } from "@/lib/registry"
 import { SKILL_FEATURES } from "@/lib/skills"
 import { AppWords } from "@/lib/refusal"
 import { useSyncState } from "@/lib/sync"
+import { tell } from "@/lib/tell"
 import { useNow } from "@/lib/threads"
 import { plural } from "@/lib/tools"
 import { cn } from "@/lib/utils"
@@ -207,9 +215,11 @@ export function EnabledSetting({ profile }: { profile: Profile }) {
 }
 
 /**
- * The confirmation a bot's deletion asks for, in the words its kind settled: a linked bot's host is
- * unlinked, and an unlinked bot's chats go with it — the profile on the Hermes server staying either
- * way. It lives in the list, so its open state dies with the screen that opened it.
+ * The confirmation a bot's deletion asks for, in the words its kind settled: a named profile on a
+ * host advertising `profiles_delete` is deleted through Hermes's own `delete_profile` API; the
+ * default profile (or an older host) unlinks its host when linked, or removes the local copy when
+ * unlinked. It lives at the foot of the bot's profile, so its open state dies with the screen that
+ * opened it.
  */
 function DeleteBotDialog({
   profile,
@@ -224,21 +234,34 @@ function DeleteBotDialog({
 }) {
   const linked = Boolean(profile.hostId)
   const labels = useBotLabels()
+  const hostSupportsDelete = usePluginFeatureOn(profile, PROFILE_FEATURES.delete)
+  const deleteOnHost = hostSupportsDelete && !isDefaultProfile(profile)
 
   return (
     <ConfirmDestructive
       open={open}
       title={`Delete ${labelOf(labels, profile)}?`}
       description={
-        linked
-          ? "Its host unlinks, and the bots it linked. Chats stay on your server."
-          : "Its chats go too. Its sessions on your server stay."
+        deleteOnHost
+          ? "Deletes this profile and its data on your Hermes host. This can't be undone."
+          : linked
+            ? "Its host unlinks, and the bots it linked. Chats stay on your server."
+            : "Its chats go too. Its sessions on your server stay."
       }
       confirmLabel="Delete"
       onOpenChange={onOpenChange}
       onConfirm={async () => {
-        if (linked) await removeHost(profile.hostId!)
-        else await deleteProfile(profile.id)
+        if (deleteOnHost) {
+          const deleted = await deleteHostProfile(profile, profileSlugOf(profile))
+          await deleteProfile(profile.id, { last: true })
+          if (deleted.settlement_pending) {
+            tell.info("Profile deleted; identity cleanup is still finishing on your host.")
+          }
+        } else if (linked) {
+          await removeHost(profile.hostId!)
+        } else {
+          await deleteProfile(profile.id)
+        }
         const next = await getActiveProfile()
         if (next) await setActiveProfile(next.id)
         onDeleted?.()
