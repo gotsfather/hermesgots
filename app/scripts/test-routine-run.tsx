@@ -292,3 +292,24 @@ test("a record an older plugin published for a run still lands on the run's scre
     await until(async () => drew(ANSWER), "and the run's transcript on it")
   })
 })
+
+test("a run whose ledger execution id differs from its session_id opens from either address", async () => {
+  ownRun("split-session")
+  const execId = "exec-uuid-9f8e7d6c"
+  serve({
+    hostA: {
+      runs: { [JOB]: [{ ...completed(), id: execId, session_id: run }] },
+      rows: RUN_ROWS,
+    },
+  })
+  await seed()
+  await mount(screen(`/routines/run/${run}`), async () => {
+    await until(async () => drew(ANSWER), "the transcript via session_id address")
+    assert.equal(wordsOf(find("[data-slot=header-title]")), TITLE)
+  })
+  await mount(screen(`/routines/run/${execId}`), async () => {
+    await until(async () => drew(ANSWER), "the transcript via execution id address")
+    assert.equal(wordsOf(find("[data-slot=header-title]")), TITLE)
+  })
+})
+

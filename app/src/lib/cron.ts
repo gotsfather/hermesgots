@@ -26,6 +26,8 @@ export type CronRunStatus = "ok" | "failed" | "running" | "unknown"
 export interface CronRun {
   id: string
   jobId: string
+  /** The session the run wrote in `state.db`, where the host paired one with this execution. */
+  sessionId?: string
   startedAt: number
   finishedAt?: number
   status: CronRunStatus
@@ -62,6 +64,7 @@ function toRun(run: CronExecutionRun): CronRun | undefined {
   return {
     id: run.id,
     jobId: run.job_id,
+    sessionId: run.session_id || undefined,
     startedAt,
     finishedAt: toMillis(run.finished_at),
     status,

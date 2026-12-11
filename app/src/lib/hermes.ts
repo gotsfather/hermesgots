@@ -2449,6 +2449,8 @@ export async function deleteCronJob(config: HermesConfig, jobId: string): Promis
 export interface CronExecutionRun extends CronExecution {
   id: string
   job_id: string
+  /** The session the run wrote in `state.db`, where one exists (`local-*` or `cron_<job>_<ts>`). */
+  session_id?: string | null
   /** `delivered`, `failed`, `queued`, `suppressed`, `not_configured`, ... */
   delivery_outcome?: string | null
 }
