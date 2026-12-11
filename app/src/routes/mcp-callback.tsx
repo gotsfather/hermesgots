@@ -9,6 +9,7 @@
 // connection to post it over: it hands the address to Gots over `gots://mcp`, and the app — which
 // does hold the bot — finishes the flow.
 import { useEffect, useRef, useState } from "react"
+import { SquareCheckBigIcon } from "lucide-react"
 import { Link, useParams } from "react-router"
 
 import { Button } from "@/components/ui/button"
@@ -104,16 +105,24 @@ export function McpCallbackPage() {
           </p>
         )}
         {outcome.kind === "landed" && (
-          <>
-            <p className="text-base">Access granted.</p>
+          // A tab that landed here has nothing left to do but close, so the page says so once — and
+          // the button is the screen the whole flow was for.
+          <div className="flex flex-col items-center gap-6 self-center text-center">
+            <SquareCheckBigIcon aria-hidden className="size-14 text-primary" strokeWidth={1.5} />
+            <div className="flex flex-col items-center gap-2">
+              <h1 className="text-2xl font-semibold tracking-tight">Authentication successful</h1>
+              <p className="text-sm text-muted-foreground">
+                You can close this tab and return to Gots.
+              </p>
+            </div>
             <Button
               nativeButton={false}
               render={<Link to={botTabPath(outcome.profileId, "mcps")} />}
-              className="h-11 self-start rounded-full px-4"
+              className="h-11 rounded-full px-4"
             >
               Open its MCP screen
             </Button>
-          </>
+          </div>
         )}
         {outcome.kind === "ended" && <p className="text-base text-destructive">{outcome.reason}</p>}
         {outcome.kind === "unreachable" && (
