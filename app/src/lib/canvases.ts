@@ -38,6 +38,7 @@ import {
   sweptWhole,
   sweepMarks,
 } from "@/lib/canvas-docs"
+import { syncCanvasWidgetConfig } from "@/lib/canvas-widget-native"
 import {
   clearCooldown,
   cooling,
@@ -1236,6 +1237,10 @@ export async function updateCanvas(
   for (const cleared of ["image", "mark"] as const)
     if (changes[cleared] === "") delete folded[cleared]
   put(profile, folded)
+  void syncCanvasWidgetConfig(id, {
+    title: changes.title,
+    refreshMinutes: changes.widget_refresh_minutes,
+  })
 }
 
 /**

@@ -118,6 +118,7 @@ test("Add widget to Home Screen opens pin sheet, switches size, and calls Canvas
   const seen: string[] = []
   const prevCreate = URL.createObjectURL
   const prevRevoke = URL.revokeObjectURL
+  const prevFetch = globalThis.fetch
   URL.createObjectURL = () => "blob:mock-widget-pin"
   URL.revokeObjectURL = () => {}
 
@@ -165,11 +166,20 @@ test("Add widget to Home Screen opens pin sheet, switches size, and calls Canvas
         await click(findText("[data-canvas-widget-pin-sheet] button", "2×2"))
         await until(() => seen.some((s) => s.includes("size=2x2&mode=dark")), "2x2 dark preview")
 
+        // Switching back to 4×2 and then 2×2 reuses cached Blobs instead of re-fetching.
+        const rendersBeforeCacheCheck = seen.length
+        await click(findText("[data-canvas-widget-pin-sheet] button", "4×2"))
+        await until(() => Boolean(find("[data-widget-pin-image]")), "cached 4x2 preview")
+        await click(findText("[data-canvas-widget-pin-sheet] button", "2×2"))
+        await until(() => Boolean(find("[data-widget-pin-image]")), "cached 2x2 preview")
+        assert.equal(seen.length, rendersBeforeCacheCheck)
+
         await click(find("[data-widget-pin-confirm]")!)
         await until(() => widgetPins.length === 1, "CanvasWidget.pinWidget called")
       },
     )
   } finally {
+    globalThis.fetch = prevFetch
     URL.createObjectURL = prevCreate
     URL.revokeObjectURL = prevRevoke
   }
@@ -180,6 +190,7 @@ test("Add widget to Home Screen opens pin sheet, switches size, and calls Canvas
   assert.equal(pin.botId, profile.id)
   assert.equal(pin.title, "Daily Habits")
   assert.equal(pin.size, "2x2")
+  assert.deepEqual(pin.sizes, ["2x2", "4x2"])
   assert.equal(pin.refreshMinutes, 30)
   assert.equal(pin.previewMode, "dark")
   assert.equal(typeof pin.botRoot, "string")

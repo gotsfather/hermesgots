@@ -7,20 +7,24 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
 import java.io.File
 
-/**
- * Android `AppWidgetProvider` for dynamic Gots Canvas widgets.
- *
- * Displays the host-rendered PNG cached in app-private storage (falling back to a clean placeholder
- * before the first fetch or after removal), adapts to launcher resizes (`2x2` / `4x2` / `4x4`), and
- * opens the full Canvas in standalone mode via `gots://canvas?id=<id>` (ADR 0233) on tap.
- */
 class CanvasWidgetProvider : AppWidgetProvider() {
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        if (intent.action == Intent.ACTION_CONFIGURATION_CHANGED) {
+            val mode = CanvasWidgetWorker.currentMode(context)
+            for (binding in WidgetConfig.all(context)) {
+                if (binding.lastMode != mode) {
+                    CanvasWidgetWorker.enqueueNow(context, binding.appWidgetId)
+                }
+            }
+        }
+    }
 
     override fun onUpdate(
         context: Context,
@@ -28,12 +32,9 @@ class CanvasWidgetProvider : AppWidgetProvider() {
         appWidgetIds: IntArray,
     ) {
         for (appWidgetId in appWidgetIds) {
-            renderWidget(context, appWidgetId, appWidgetManager)
             val binding = WidgetConfig.get(context, appWidgetId) ?: continue
-            if (!binding.removed) {
-                CanvasWidgetWorker.enqueueNow(context, appWidgetId)
-                CanvasWidgetWorker.schedulePeriodic(context, appWidgetId, binding.refreshMinutes)
-            }
+            CanvasWidgetWorker.enqueueNow(context, appWidgetId)
+            CanvasWidgetWorker.schedulePeriodic(context, appWidgetId, binding.refreshMinutes)
         }
     }
 
@@ -46,14 +47,14 @@ class CanvasWidgetProvider : AppWidgetProvider() {
         val binding = WidgetConfig.get(context, appWidgetId) ?: return
         val minW = newOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
         val minH = newOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
-        val nextSize = WidgetConfig.sizeClassForDp(minW, minH)
+        val nextSize = WidgetRules.clampSizeClass(
+            WidgetRules.sizeClassForDp(minW, minH),
+            binding.supportedSizes,
+        )
         if (nextSize != binding.sizeClass) {
-            WidgetConfig.put(context, binding.copy(sizeClass = nextSize))
-            if (!binding.removed) {
-                CanvasWidgetWorker.enqueueNow(context, appWidgetId)
-            }
+            WidgetConfig.put(context, binding.copy(sizeClass = nextSize, lastEtag = null))
+            CanvasWidgetWorker.enqueueNow(context, appWidgetId)
         }
-        renderWidget(context, appWidgetId, appWidgetManager)
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
@@ -65,16 +66,15 @@ class CanvasWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        /** Upper bound on decoded bitmap edge length to stay well below Android's binder IPC cap. */
-        private const val MAX_BITMAP_EDGE = 1024
+        private const val FALLBACK_EDGE_PX = 768
 
         fun renderWidget(
             context: Context,
             appWidgetId: Int,
             manager: AppWidgetManager = AppWidgetManager.getInstance(context),
+            binding: WidgetConfig.Binding? = WidgetConfig.get(context, appWidgetId),
         ) {
             val views = RemoteViews(context.packageName, R.layout.canvas_widget)
-            val binding = WidgetConfig.get(context, appWidgetId)
 
             if (binding != null) {
                 views.setOnClickPendingIntent(
@@ -85,14 +85,17 @@ class CanvasWidgetProvider : AppWidgetProvider() {
 
             val file = WidgetConfig.imageFile(context, appWidgetId)
             val bitmap = if (binding != null && !binding.removed && file.exists()) {
-                decodeBounded(file)
+                decodeForWidget(file, maxEdgeFor(context, manager, appWidgetId))
             } else {
                 null
             }
 
             if (bitmap != null) {
                 views.setImageViewBitmap(R.id.widget_image, bitmap)
-                views.setContentDescription(R.id.widget_image, binding?.title ?: context.getString(R.string.canvas_widget_label))
+                views.setContentDescription(
+                    R.id.widget_image,
+                    binding?.title ?: context.getString(R.string.canvas_widget_label),
+                )
                 views.setViewVisibility(R.id.widget_image, View.VISIBLE)
                 views.setViewVisibility(R.id.widget_placeholder, View.GONE)
             } else {
@@ -115,33 +118,39 @@ class CanvasWidgetProvider : AppWidgetProvider() {
             manager.updateAppWidget(appWidgetId, views)
         }
 
+        // ADR 0233: gots://canvas?id=<id> opens the canvas standalone.
         private fun openCanvasIntent(
             context: Context,
             appWidgetId: Int,
             canvasId: String,
-        ): PendingIntent {
-            val link = Uri.Builder()
-                .scheme("gots")
-                .authority("canvas")
-                .appendQueryParameter("id", canvasId)
-                .build()
-            val intent = Intent(Intent.ACTION_VIEW, link, context, MainActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            }
-            return PendingIntent.getActivity(
-                context,
-                appWidgetId,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        ): PendingIntent = PendingIntent.getActivity(
+            context,
+            appWidgetId,
+            CanvasOpen.intent(context, canvasId),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        private fun maxEdgeFor(
+            context: Context,
+            manager: AppWidgetManager,
+            appWidgetId: Int,
+        ): Int {
+            val opts = runCatching { manager.getAppWidgetOptions(appWidgetId) }.getOrNull()
+            val maxDp = maxOf(
+                opts?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0,
+                opts?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) ?: 0,
             )
+            if (maxDp <= 0) return FALLBACK_EDGE_PX
+            val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
+            return (maxDp * density).toInt().coerceIn(256, FALLBACK_EDGE_PX)
         }
 
-        private fun decodeBounded(file: File): Bitmap? = runCatching {
+        private fun decodeForWidget(file: File, maxEdge: Int): Bitmap? = runCatching {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(file.absolutePath, bounds)
             val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
             var sample = 1
-            while (maxDim / sample > MAX_BITMAP_EDGE) {
+            while (maxDim / sample > maxEdge) {
                 sample *= 2
             }
             val opts = BitmapFactory.Options().apply { inSampleSize = sample }

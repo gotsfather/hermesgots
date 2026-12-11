@@ -20,13 +20,6 @@ import com.getcapacitor.annotation.CapacitorPlugin
 class CanvasWidgetPlugin : Plugin() {
 
     @PluginMethod
-    fun canPinWidget(call: PluginCall) {
-        val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            AppWidgetManager.getInstance(context).isRequestPinAppWidgetSupported
-        call.resolve(JSObject().put("supported", supported))
-    }
-
-    @PluginMethod
     fun pinWidget(call: PluginCall) {
         val canvasId = call.getString("canvasId")?.trim()
         val botRoot = call.getString("botRoot")?.trim()?.trimEnd('/')
@@ -44,13 +37,16 @@ class CanvasWidgetPlugin : Plugin() {
             return
         }
 
-        val title = call.getString("title")?.trim()?.take(80)?.ifEmpty { "Canvas" } ?: "Canvas"
+        val title = call.getString("title")?.trim()?.take(80)?.ifEmpty { WidgetRules.DEFAULT_TITLE }
+            ?: WidgetRules.DEFAULT_TITLE
         val botId = call.getString("botId")?.trim().orEmpty()
         val apiKey = call.getString("apiKey").orEmpty()
-        val size = WidgetConfig.normalizeSizeClass(call.getString("size"))
-        val refreshMinutes = WidgetConfig.clampRefreshMinutes(
-            call.getInt("refreshMinutes", WidgetConfig.DEFAULT_REFRESH_MINUTES)
-                ?: WidgetConfig.DEFAULT_REFRESH_MINUTES,
+        val rawSizes = call.getArray("sizes")?.toList<String>()
+        val supportedSizes = WidgetRules.normalizeSizes(rawSizes)
+        val size = WidgetRules.clampSizeClass(call.getString("size") ?: WidgetRules.DEFAULT_SIZE, supportedSizes)
+        val refreshMinutes = WidgetRules.clampRefreshMinutes(
+            call.getInt("refreshMinutes", WidgetRules.DEFAULT_REFRESH_MINUTES)
+                ?: WidgetRules.DEFAULT_REFRESH_MINUTES,
         )
         val previewPng = call.getString("previewPng")?.takeIf { it.isNotBlank() }
         val previewMode = call.getString("previewMode")?.takeIf { it == "light" || it == "dark" }
@@ -58,13 +54,16 @@ class CanvasWidgetPlugin : Plugin() {
         val token = WidgetConfig.savePendingPin(
             context,
             WidgetConfig.PendingPin(
-                canvasId = canvasId,
-                botId = botId,
-                title = title,
-                botRoot = botRoot,
-                apiKey = apiKey,
-                sizeClass = size,
-                refreshMinutes = refreshMinutes,
+                spec = WidgetConfig.Spec(
+                    canvasId = canvasId,
+                    botId = botId,
+                    title = title,
+                    botRoot = botRoot,
+                    apiKey = apiKey,
+                    sizeClass = size,
+                    supportedSizes = supportedSizes,
+                    refreshMinutes = refreshMinutes,
+                ),
                 previewBase64 = previewPng,
                 previewMode = previewMode,
                 createdAt = System.currentTimeMillis(),
@@ -121,7 +120,7 @@ class CanvasWidgetPlugin : Plugin() {
         val updated = WidgetConfig.updateCanvasMeta(context, canvasId, title, refreshMinutes)
         for (binding in updated) {
             CanvasWidgetWorker.schedulePeriodic(context, binding.appWidgetId, binding.refreshMinutes)
-            CanvasWidgetProvider.renderWidget(context, binding.appWidgetId)
+            CanvasWidgetProvider.renderWidget(context, binding.appWidgetId, binding = binding)
         }
         call.resolve(JSObject().put("updated", updated.size))
     }

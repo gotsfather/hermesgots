@@ -9,6 +9,8 @@
  * cannot be made to fit is refused in words the sheet can say.
  */
 
+import { dataUrlOf as encodeDataUrl } from "./data-url.ts"
+
 /** The host's cap on a canvas's picture, mirrored from `canvases.py`'s `IMAGE_CHARS`. */
 export const IMAGE_CHARS = 192 * 1024
 
@@ -31,13 +33,12 @@ export const UNREADABLE_PICTURE = "That picture couldn't be read."
 export const PICTURE_TOO_BIG = `That picture is too big to keep — a canvas's picture is at most ${IMAGE_CHARS / 1024} KB.`
 
 /** One blob as the data URL a record holds. */
-function dataUrlOf(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result))
-    reader.onerror = () => reject(new Error(UNREADABLE_PICTURE))
-    reader.readAsDataURL(blob)
-  })
+async function dataUrlOf(blob: Blob): Promise<string> {
+  try {
+    return await encodeDataUrl(blob)
+  } catch {
+    throw new Error(UNREADABLE_PICTURE)
+  }
 }
 
 /** One bitmap as a JPEG no longer than `edge` on its long side. */

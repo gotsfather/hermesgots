@@ -4,12 +4,11 @@ import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.util.Base64
 
 /**
  * Receives Android's `requestPinAppWidget` success callback once the user confirms adding a Canvas
- * widget to their home screen, binds the assigned `appWidgetId`, writes any pre-fetched preview
- * PNG immediately (zero blank flash), and schedules periodic background refreshes.
+ * widget, binds the assigned `appWidgetId`, writes any pre-fetched preview PNG, and schedules
+ * periodic refreshes.
  */
 class CanvasWidgetPinReceiver : BroadcastReceiver() {
 
@@ -22,37 +21,33 @@ class CanvasWidgetPinReceiver : BroadcastReceiver() {
 
         val token = intent.getStringExtra(EXTRA_PIN_TOKEN)
         val pending = WidgetConfig.consumePendingPin(context, token) ?: return
+        val spec = pending.spec
 
         val previewMode = pending.previewMode ?: CanvasWidgetWorker.currentMode(context)
+        val bytes = PngBytes.of(pending.previewBase64)
         var wrotePreview = false
-        val payload = pending.previewBase64?.substringAfter(",", pending.previewBase64)
-        if (!payload.isNullOrBlank()) {
-            val bytes = runCatching { Base64.decode(payload, Base64.DEFAULT) }.getOrNull()
-            if (bytes != null && bytes.isNotEmpty()) {
-                runCatching {
-                    val file = WidgetConfig.imageFile(context, appWidgetId)
-                    file.parentFile?.mkdirs()
-                    file.writeBytes(bytes)
-                    wrotePreview = true
-                }
+        if (bytes != null) {
+            runCatching {
+                WidgetConfig.ensureImageDir(context)
+                WidgetConfig.imageFile(context, appWidgetId).writeBytes(bytes)
+                wrotePreview = true
             }
         }
 
         val binding = WidgetConfig.Binding(
             appWidgetId = appWidgetId,
-            canvasId = pending.canvasId,
-            botId = pending.botId,
-            title = pending.title,
-            botRoot = pending.botRoot,
-            apiKey = pending.apiKey,
-            sizeClass = pending.sizeClass,
-            refreshMinutes = pending.refreshMinutes,
-            lastRenderKey = if (wrotePreview) "${pending.sizeClass}:$previewMode" else null,
-            lastRenderedAt = if (wrotePreview) System.currentTimeMillis() else 0L,
-            removed = false,
+            canvasId = spec.canvasId,
+            botId = spec.botId,
+            title = spec.title,
+            botRoot = spec.botRoot,
+            apiKey = spec.apiKey,
+            sizeClass = spec.sizeClass,
+            supportedSizes = spec.supportedSizes,
+            refreshMinutes = spec.refreshMinutes,
+            lastMode = if (wrotePreview) previewMode else null,
         )
         WidgetConfig.put(context, binding)
-        CanvasWidgetProvider.renderWidget(context, appWidgetId)
+        CanvasWidgetProvider.renderWidget(context, appWidgetId, binding = binding)
         CanvasWidgetWorker.schedulePeriodic(context, appWidgetId, binding.refreshMinutes)
         if (!wrotePreview) {
             CanvasWidgetWorker.enqueueNow(context, appWidgetId)

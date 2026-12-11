@@ -113,6 +113,7 @@ test("canPinCanvasWidget is false outside Android native and buildPinWidgetPaylo
     botRoot: "https://hermes.example/api/plugins/gots/p/work",
     apiKey: "tok-123",
     size: "2x2",
+    sizes: ["2x2", "4x2"],
     refreshMinutes: 15,
     previewPng: "data:image/png;base64,AAA",
     previewMode: "dark",

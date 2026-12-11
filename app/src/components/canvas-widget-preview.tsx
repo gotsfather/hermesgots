@@ -3,10 +3,11 @@
  *
  * `CanvasWidgetPreview` opens from Canvas Options' Preview widget row, fetching the host-rendered
  * PNG (`GET canvases/{id}/widget/render`) across supported sizes and light/dark modes with a
- * Refresh action (`POST canvases/{id}/widget/refresh`). `CanvasWidgetRefreshPicker` opens from the
- * Refresh interval row on the app's standard `PickSurface`.
+ * Refresh action (`POST canvases/{id}/widget/refresh`). `useWidgetRender` and `WidgetPreviewStage`
+ * are shared with `CanvasWidgetPinSheet` so size/mode rendering, Blob caching, and preview surface
+ * styling live in one place.
  */
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { RefreshCwIcon } from "lucide-react"
 
 import { Banner } from "@/components/banner"
@@ -19,6 +20,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import type { CanvasMode, CanvasWidgetSize } from "@/lib/canvas-document"
 import {
+  WIDGET_ASPECT,
   WIDGET_REFRESH_OPTIONS,
   formatWidgetSize,
   type CanvasWidgetMeta,
@@ -28,10 +30,144 @@ import type { Profile } from "@/lib/db"
 import { refreshCanvasWidget, renderCanvasWidget } from "@/lib/hermes"
 import { tell } from "@/lib/tell"
 
-const ASPECT: Record<CanvasWidgetSize, string> = {
-  "2x2": "aspect-square max-w-[200px]",
-  "4x2": "aspect-[356/170] max-w-[356px]",
-  "4x4": "aspect-square max-w-[320px]",
+/**
+ * Fetches and caches host-rendered widget PNGs keyed by `${size}:${mode}` while a sheet is open.
+ * Keyed on primitive connection fields so unrelated Dexie live-query emissions of `profile` never
+ * trigger redundant host renders.
+ */
+export function useWidgetRender({
+  open,
+  profile,
+  canvasId,
+  size,
+  mode,
+  nonce = 0,
+}: {
+  open: boolean
+  profile: Pick<Profile, "baseUrl" | "apiKey">
+  canvasId: string
+  size: CanvasWidgetSize
+  mode: CanvasMode
+  nonce?: number
+}) {
+  const [imageUrl, setImageUrl] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const blobRef = useRef<Blob | null>(null)
+  const cacheRef = useRef<Map<string, Blob>>(new Map())
+  const cacheEpochRef = useRef<string>("")
+
+  const config = useMemo(
+    () => serverConfig({ baseUrl: profile.baseUrl, apiKey: profile.apiKey }),
+    [profile.baseUrl, profile.apiKey],
+  )
+
+  useEffect(() => {
+    const epoch = `${config.baseUrl}|${config.apiKey}|${canvasId}|${nonce}`
+    if (cacheEpochRef.current !== epoch) {
+      cacheRef.current.clear()
+      cacheEpochRef.current = epoch
+    }
+
+    if (!open) {
+      blobRef.current = null
+      setImageUrl(null)
+      setLoading(false)
+      return
+    }
+
+    const key = `${size}:${mode}`
+    const cached = cacheRef.current.get(key)
+    if (cached) {
+      blobRef.current = cached
+      const objectUrl = URL.createObjectURL(cached)
+      setImageUrl(objectUrl)
+      setError(null)
+      setLoading(false)
+      return () => {
+        URL.revokeObjectURL(objectUrl)
+      }
+    }
+
+    const controller = new AbortController()
+    let objectUrl: string | null = null
+    blobRef.current = null
+    setImageUrl(null)
+    setLoading(true)
+    setError(null)
+    void renderCanvasWidget(config, canvasId, {
+      size,
+      mode,
+      signal: controller.signal,
+    })
+      .then((blob) => {
+        if (controller.signal.aborted) return
+        cacheRef.current.set(key, blob)
+        blobRef.current = blob
+        objectUrl = URL.createObjectURL(blob)
+        setImageUrl(objectUrl)
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return
+        blobRef.current = null
+        setImageUrl(null)
+        setError(err instanceof Error && err.message ? err.message : "Couldn't render widget.")
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false)
+      })
+    return () => {
+      controller.abort()
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [open, config, canvasId, size, mode, nonce])
+
+  return { config, imageUrl, blobRef, loading, error, setError }
+}
+
+/** Shared preview stage used by `CanvasWidgetPreview` and `CanvasWidgetPinSheet`. */
+export function WidgetPreviewStage({
+  title,
+  size,
+  mode,
+  imageUrl,
+  loading,
+  variant = "preview",
+}: {
+  title: string
+  size: CanvasWidgetSize
+  mode: CanvasMode
+  imageUrl: string | null
+  loading: boolean
+  variant?: "preview" | "pin"
+}) {
+  const skeletonAttr =
+    variant === "pin"
+      ? { "data-widget-pin-skeleton": "" }
+      : { "data-widget-preview-skeleton": "" }
+  const imageAttr =
+    variant === "pin" ? { "data-widget-pin-image": "" } : { "data-widget-preview-image": "" }
+
+  return (
+    <div
+      className={`flex min-h-[190px] items-center justify-center rounded-2xl p-4 ${
+        mode === "dark" ? "bg-background" : "bg-muted/60"
+      }`}
+    >
+      {loading && !imageUrl ? (
+        <Skeleton {...skeletonAttr} className={`w-full rounded-2xl ${WIDGET_ASPECT[size]}`} />
+      ) : imageUrl ? (
+        <img
+          src={imageUrl}
+          alt={`${title} ${formatWidgetSize(size)} ${mode} widget`}
+          {...imageAttr}
+          className={`w-full rounded-2xl border border-border/60 shadow-sm ${WIDGET_ASPECT[size]}`}
+        />
+      ) : (
+        <p className="text-sm text-muted-foreground">No preview available.</p>
+      )}
+    </div>
+  )
 }
 
 export function CanvasWidgetPreview({
@@ -53,49 +189,18 @@ export function CanvasWidgetPreview({
 }) {
   const [size, setSize] = useState<CanvasWidgetSize>(widget.defaultSize)
   const [mode, setMode] = useState<CanvasMode>(initialMode)
-  const [imageUrl, setImageUrl] = useState<string | null>(null)
-  const [loading, setLoading] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const [nonce, setNonce] = useState(0)
 
   const activeSize: CanvasWidgetSize = widget.sizes.includes(size) ? size : widget.defaultSize
-  // Key the connection config by primitive fields so unrelated live-query re-emits of `profile`
-  // never re-fetch the host's PNG while the preview is open.
-  const config = useMemo(
-    () => serverConfig({ baseUrl: profile.baseUrl, apiKey: profile.apiKey }),
-    [profile.baseUrl, profile.apiKey],
-  )
-
-  useEffect(() => {
-    if (!open) return
-    const controller = new AbortController()
-    let objectUrl: string | null = null
-    setLoading(true)
-    setError(null)
-    void renderCanvasWidget(config, canvasId, {
-      size: activeSize,
-      mode,
-      signal: controller.signal,
-    })
-      .then((blob) => {
-        if (controller.signal.aborted) return
-        objectUrl = URL.createObjectURL(blob)
-        setImageUrl(objectUrl)
-      })
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) return
-        setImageUrl(null)
-        setError(err instanceof Error && err.message ? err.message : "Couldn't render widget.")
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false)
-      })
-    return () => {
-      controller.abort()
-      if (objectUrl) URL.revokeObjectURL(objectUrl)
-    }
-  }, [open, config, canvasId, activeSize, mode, nonce])
+  const { config, imageUrl, loading, error, setError } = useWidgetRender({
+    open,
+    profile,
+    canvasId,
+    size: activeSize,
+    mode,
+    nonce,
+  })
 
   const handleRefresh = useCallback(async () => {
     if (refreshing) return
@@ -112,7 +217,7 @@ export function CanvasWidgetPreview({
     } finally {
       setRefreshing(false)
     }
-  }, [refreshing, config, canvasId, activeSize, mode])
+  }, [refreshing, config, canvasId, activeSize, mode, setError])
 
   return (
     <Popup open={open} onOpenChange={onOpenChange}>
@@ -143,27 +248,14 @@ export function CanvasWidgetPreview({
 
           {error && <Banner tone="error">{error}</Banner>}
 
-          <div
-            className={`flex min-h-[190px] items-center justify-center rounded-2xl p-4 ${
-              mode === "dark" ? "bg-background" : "bg-muted/60"
-            }`}
-          >
-            {loading && !imageUrl ? (
-              <Skeleton
-                data-widget-preview-skeleton
-                className={`w-full rounded-2xl ${ASPECT[activeSize]}`}
-              />
-            ) : imageUrl ? (
-              <img
-                src={imageUrl}
-                alt={`${canvasTitle} ${formatWidgetSize(activeSize)} ${mode} widget`}
-                data-widget-preview-image
-                className={`w-full rounded-2xl border border-border/60 shadow-sm ${ASPECT[activeSize]}`}
-              />
-            ) : (
-              <p className="text-sm text-muted-foreground">No preview available.</p>
-            )}
-          </div>
+          <WidgetPreviewStage
+            title={canvasTitle}
+            size={activeSize}
+            mode={mode}
+            imageUrl={imageUrl}
+            loading={loading}
+            variant="preview"
+          />
 
           <div className="flex justify-end">
             <Button

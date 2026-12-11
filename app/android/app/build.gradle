@@ -63,7 +63,6 @@ dependencies {
     // data-only message is drawn by the app (`GotsMessagingService`), so the client is a dependency of
     // the app and not only of the plugin that registers the token.
     implementation "com.google.firebase:firebase-messaging:$firebaseMessagingVersion"
-    // Doze-friendly periodic and push-triggered refreshes for Canvas home-screen widgets.
     implementation "androidx.work:work-runtime-ktx:$androidxWorkVersion"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"

@@ -32,6 +32,13 @@ export const WIDGET_DEFAULT_REFRESH_MINUTES = 30
 export const WIDGET_MIN_REFRESH_MINUTES = 15
 export const WIDGET_MAX_REFRESH_MINUTES = 1440
 
+/** Preview box aspect and max-width classes matching each widget size class's render geometry. */
+export const WIDGET_ASPECT: Record<CanvasWidgetSize, string> = {
+  "2x2": "aspect-square max-w-[200px]",
+  "4x2": "aspect-[356/170] max-w-[356px]",
+  "4x4": "aspect-square max-w-[320px]",
+}
+
 /** Short request prefilled when the reader taps "Add a widget" in Canvas Options; craft rules live in `canvas-craft/widget.md`. */
 export const WIDGET_CREATE_PROMPT = "Add a home-screen widget view to this canvas."
 

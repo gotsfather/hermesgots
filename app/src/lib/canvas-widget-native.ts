@@ -6,12 +6,13 @@
  */
 import { Capacitor, registerPlugin } from "@capacitor/core"
 
-import type { CanvasMode, CanvasWidgetSize } from "./canvas-document.ts"
+import { WIDGET_SIZES, type CanvasMode, type CanvasWidgetSize } from "./canvas-document.ts"
 import { clampWidgetRefresh } from "./canvas-widget.ts"
 import type { Canvas } from "./canvases.ts"
 import type { Profile } from "./db.ts"
 import { pluginRoot } from "./host-url.ts"
 import { isNative } from "./platform.ts"
+import { quietly } from "./report.ts"
 
 const PLUGIN = "CanvasWidget"
 
@@ -22,24 +23,28 @@ export interface PinCanvasWidgetOptions {
   botRoot: string
   apiKey: string
   size: CanvasWidgetSize
+  sizes: CanvasWidgetSize[]
   refreshMinutes: number
   previewPng?: string
   previewMode?: CanvasMode
 }
 
+export interface SyncCanvasWidgetBotOptions {
+  botId: string
+  botRoot: string
+  apiKey: string
+}
+
+export interface SyncCanvasWidgetConfigOptions {
+  canvasId: string
+  title?: string
+  refreshMinutes?: number
+}
+
 interface CanvasWidgetBridge {
-  canPinWidget(): Promise<{ supported: boolean }>
   pinWidget(options: PinCanvasWidgetOptions): Promise<void>
-  syncBotCredentials(options: {
-    botId: string
-    botRoot: string
-    apiKey: string
-  }): Promise<{ updated: number }>
-  syncCanvasWidget(options: {
-    canvasId: string
-    title?: string
-    refreshMinutes?: number
-  }): Promise<{ updated: number }>
+  syncBotCredentials(options: SyncCanvasWidgetBotOptions): Promise<{ updated: number }>
+  syncCanvasWidget(options: SyncCanvasWidgetConfigOptions): Promise<{ updated: number }>
 }
 
 const CanvasWidget = registerPlugin<CanvasWidgetBridge>(PLUGIN)
@@ -63,6 +68,7 @@ export function buildPinWidgetPayload(
   },
 ): PinCanvasWidgetOptions {
   const refreshMinutes = clampWidgetRefresh(canvas.widget?.refreshMinutes ?? 30)
+  const sizes = canvas.widget?.sizes?.length ? [...canvas.widget.sizes] : [...WIDGET_SIZES]
   return {
     canvasId: canvas.id,
     botId: profile.id,
@@ -70,13 +76,14 @@ export function buildPinWidgetPayload(
     botRoot: pluginRoot(profile.baseUrl),
     apiKey: profile.apiKey,
     size: options.size,
+    sizes,
     refreshMinutes,
     ...(options.previewPng ? { previewPng: options.previewPng } : {}),
     ...(options.previewMode ? { previewMode: options.previewMode } : {}),
   }
 }
 
-/** Requests Android's home-screen widget pin prompt for [canvas] at [options.size]. */
+/** Throws when `canPinCanvasWidget()` is false. */
 export async function pinCanvasWidget(
   profile: Pick<Profile, "id" | "baseUrl" | "apiKey">,
   canvas: Pick<Canvas, "id" | "title" | "widget">,
@@ -101,7 +108,7 @@ export async function syncCanvasWidgetBot(
     botId: profile.id,
     botRoot: pluginRoot(profile.baseUrl),
     apiKey: profile.apiKey,
-  }).catch(() => {})
+  }).catch(quietly("syncing a canvas widget"))
 }
 
 /** Mirrors a canvas rename or refresh-interval change to any pinned Android widgets for it. */
@@ -117,17 +124,5 @@ export async function syncCanvasWidgetConfig(
     ...(changes.refreshMinutes !== undefined
       ? { refreshMinutes: clampWidgetRefresh(changes.refreshMinutes) }
       : {}),
-  }).catch(() => {})
-}
-
-/** Converts a rendered PNG `Blob` into a base64 data URL so Android can draw it immediately on pin. */
-export async function blobToDataUrl(blob: Blob): Promise<string> {
-  const bytes = new Uint8Array(await blob.arrayBuffer())
-  let binary = ""
-  const chunk = 0x8000
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk))
-  }
-  const mime = blob.type || "image/png"
-  return `data:${mime};base64,${btoa(binary)}`
+  }).catch(quietly("syncing a canvas widget"))
 }

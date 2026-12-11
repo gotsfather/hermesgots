@@ -4,6 +4,12 @@
  * built before it, which `withoutPlugin` fakes before the app is imported.
  */
 
+import type {
+  PinCanvasWidgetOptions,
+  SyncCanvasWidgetBotOptions,
+  SyncCanvasWidgetConfigOptions,
+} from "@/lib/canvas-widget-native"
+
 /** The calls a page made to the native plugins, in the order it made them. */
 export const bridgeCalls: string[] = []
 
@@ -28,11 +34,13 @@ export const bubbleKept: unknown[] = []
 /** Every shortcut the page asked the phone to pin, in the order it asked. */
 export const homePins: { id: string; label: string; icon?: string }[] = []
 
-/** Every home-screen widget the page asked the phone to pin, in the order it asked. */
-export const widgetPins: Record<string, unknown>[] = []
+export const widgetPins: PinCanvasWidgetOptions[] = []
 
-/** Every widget metadata/credential sync sent to the Android plugin. */
-export const widgetSyncs: { method: string; options: unknown }[] = []
+export type WidgetSyncCall =
+  | { method: "syncBotCredentials"; options: SyncCanvasWidgetBotOptions }
+  | { method: "syncCanvasWidget"; options: SyncCanvasWidgetConfigOptions }
+
+export const widgetSyncs: WidgetSyncCall[] = []
 
 /** The `App` events the page asked the phone to report, in the order it asked: its two edges. */
 export const appEvents: string[] = []
@@ -52,7 +60,6 @@ const headers = [
   {
     name: "CanvasWidget",
     methods: [
-      { name: "canPinWidget", rtype: "promise" },
       { name: "pinWidget", rtype: "promise" },
       { name: "syncBotCredentials", rtype: "promise" },
       { name: "syncCanvasWidget", rtype: "promise" },
@@ -101,13 +108,25 @@ Object.defineProperty(globalThis, "Capacitor", {
       }
       if (plugin === "CanvasWidget") {
         bridgeCalls.push(`${plugin}.${method}`)
-        if (method === "canPinWidget") return Promise.resolve({ supported: true })
         if (method === "pinWidget") {
-          widgetPins.push((options ?? {}) as Record<string, unknown>)
+          widgetPins.push(options as PinCanvasWidgetOptions)
           return Promise.resolve()
         }
-        widgetSyncs.push({ method, options })
-        return Promise.resolve({ updated: 1 })
+        if (method === "syncBotCredentials") {
+          widgetSyncs.push({
+            method: "syncBotCredentials",
+            options: options as SyncCanvasWidgetBotOptions,
+          })
+          return Promise.resolve({ updated: 1 })
+        }
+        if (method === "syncCanvasWidget") {
+          widgetSyncs.push({
+            method: "syncCanvasWidget",
+            options: options as SyncCanvasWidgetConfigOptions,
+          })
+          return Promise.resolve({ updated: 1 })
+        }
+        return Promise.resolve({ updated: 0 })
       }
       if (plugin === "ShareTarget") return Promise.resolve({ remove: () => Promise.resolve() })
       // The two edges the page reads off the phone: what it asked to be told about, which is all a

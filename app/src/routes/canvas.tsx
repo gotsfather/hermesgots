@@ -77,7 +77,6 @@ import {
 import { librarySource, loadLibraries } from "@/lib/canvas-library-sources"
 import { keepPoint, takePoint } from "@/lib/canvas-point-pick"
 import { WIDGET_CREATE_PROMPT } from "@/lib/canvas-widget"
-import { syncCanvasWidgetConfig } from "@/lib/canvas-widget-native"
 import {
   approveBuild,
   callCanvasCall,
@@ -739,12 +738,6 @@ function useCanvasManagement(id: string, hold: RefusalHold) {
     // Either way it is thrown on, so the sheet keeps what was typed rather than closing on nothing.
     try {
       await updateCanvas(id, changes)
-      if (changes.title !== undefined || changes.widget_refresh_minutes !== undefined) {
-        void syncCanvasWidgetConfig(id, {
-          title: changes.title,
-          refreshMinutes: changes.widget_refresh_minutes,
-        })
-      }
     } catch (failure) {
       if (hostAnswered(failure)) hold.refuse(failed(failure, "Couldn't change the canvas."))
       throw failure

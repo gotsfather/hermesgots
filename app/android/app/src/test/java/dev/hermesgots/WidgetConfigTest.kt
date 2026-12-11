@@ -8,33 +8,40 @@ class WidgetConfigTest {
 
     @Test
     fun sizeClassForDpMapsSmallWideAndLargeDimensions() {
-        assertEquals(WidgetConfig.SIZE_2X2, WidgetConfig.sizeClassForDp(110, 110))
-        assertEquals(WidgetConfig.SIZE_2X2, WidgetConfig.sizeClassForDp(180, 170))
-        assertEquals(WidgetConfig.SIZE_4X2, WidgetConfig.sizeClassForDp(250, 110))
-        assertEquals(WidgetConfig.SIZE_4X2, WidgetConfig.sizeClassForDp(320, 180))
-        assertEquals(WidgetConfig.SIZE_4X4, WidgetConfig.sizeClassForDp(250, 240))
-        assertEquals(WidgetConfig.SIZE_4X4, WidgetConfig.sizeClassForDp(360, 360))
-        assertEquals(WidgetConfig.DEFAULT_SIZE, WidgetConfig.sizeClassForDp(0, 0))
+        assertEquals(WidgetRules.SIZE_2X2, WidgetRules.sizeClassForDp(110, 110))
+        assertEquals(WidgetRules.SIZE_2X2, WidgetRules.sizeClassForDp(180, 170))
+        assertEquals(WidgetRules.SIZE_4X2, WidgetRules.sizeClassForDp(250, 110))
+        assertEquals(WidgetRules.SIZE_4X2, WidgetRules.sizeClassForDp(320, 180))
+        assertEquals(WidgetRules.SIZE_4X4, WidgetRules.sizeClassForDp(250, 240))
+        assertEquals(WidgetRules.SIZE_4X4, WidgetRules.sizeClassForDp(360, 360))
+        assertEquals(WidgetRules.DEFAULT_SIZE, WidgetRules.sizeClassForDp(0, 0))
+    }
+
+    @Test
+    fun clampSizeClassRestrictsResizesToDeclaredWidgetSizes() {
+        assertEquals("4x2", WidgetRules.clampSizeClass("4x4", listOf("2x2", "4x2")))
+        assertEquals("2x2", WidgetRules.clampSizeClass("2x2", listOf("2x2", "4x2")))
+        assertEquals("4x4", WidgetRules.clampSizeClass("2x2", listOf("4x4")))
     }
 
     @Test
     fun clampRefreshMinutesAllowsManualZeroAndClampsPositiveRange() {
-        assertEquals(0, WidgetConfig.clampRefreshMinutes(0))
-        assertEquals(0, WidgetConfig.clampRefreshMinutes(-10))
-        assertEquals(15, WidgetConfig.clampRefreshMinutes(5))
-        assertEquals(15, WidgetConfig.clampRefreshMinutes(15))
-        assertEquals(60, WidgetConfig.clampRefreshMinutes(60))
-        assertEquals(1440, WidgetConfig.clampRefreshMinutes(1440))
-        assertEquals(1440, WidgetConfig.clampRefreshMinutes(9999))
+        assertEquals(0, WidgetRules.clampRefreshMinutes(0))
+        assertEquals(0, WidgetRules.clampRefreshMinutes(-10))
+        assertEquals(15, WidgetRules.clampRefreshMinutes(5))
+        assertEquals(15, WidgetRules.clampRefreshMinutes(15))
+        assertEquals(60, WidgetRules.clampRefreshMinutes(60))
+        assertEquals(1440, WidgetRules.clampRefreshMinutes(1440))
+        assertEquals(1440, WidgetRules.clampRefreshMinutes(9999))
     }
 
     @Test
     fun normalizeSizeClassFallsBackToDefault() {
-        assertEquals("2x2", WidgetConfig.normalizeSizeClass("2x2"))
-        assertEquals("4x2", WidgetConfig.normalizeSizeClass(" 4X2 "))
-        assertEquals("4x4", WidgetConfig.normalizeSizeClass("4x4"))
-        assertEquals("4x2", WidgetConfig.normalizeSizeClass("3x3"))
-        assertEquals("4x2", WidgetConfig.normalizeSizeClass(null))
+        assertEquals("2x2", WidgetRules.normalizeSizeClass("2x2"))
+        assertEquals("4x2", WidgetRules.normalizeSizeClass(" 4X2 "))
+        assertEquals("4x4", WidgetRules.normalizeSizeClass("4x4"))
+        assertEquals("4x2", WidgetRules.normalizeSizeClass("3x3"))
+        assertEquals("4x2", WidgetRules.normalizeSizeClass(null))
     }
 
     @Test
@@ -47,10 +54,10 @@ class WidgetConfigTest {
             botRoot = "https://hermes.example/api/plugins/gots",
             apiKey = "secret-token",
             sizeClass = "4x2",
+            supportedSizes = listOf("2x2", "4x2"),
             refreshMinutes = 30,
             lastEtag = "\"abc123\"",
-            lastRenderKey = "4x2:dark",
-            lastRenderedAt = 1_700_000_000_000L,
+            lastMode = "dark",
             removed = false,
         )
         val encoded = WidgetConfig.serializeBinding(original)

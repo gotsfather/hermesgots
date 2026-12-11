@@ -1,31 +1,24 @@
 /**
  * Size picker and live preview sheet for pinning a Canvas widget to the Android home screen.
  *
- * Fetches the host-rendered PNG for the selected size in the current theme mode, then passes the
- * PNG alongside the canvas and bot credentials to `CanvasWidgetPlugin.pinWidget` so the pinned
- * widget renders immediately with zero blank flash.
+ * Reuses `useWidgetRender` and `WidgetPreviewStage` from `canvas-widget-preview.tsx`, then passes
+ * the rendered PNG alongside the canvas and bot credentials to `CanvasWidgetPlugin.pinWidget` so
+ * the initial placeholder is replaced as soon as the launcher confirms the pin.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useState } from "react"
 
 import { Banner } from "@/components/banner"
+import { WidgetPreviewStage, useWidgetRender } from "@/components/canvas-widget-preview"
 import { Chip, ChipRow } from "@/components/chip"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import { Button } from "@/components/ui/button"
-import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import type { CanvasMode, CanvasWidgetSize } from "@/lib/canvas-document"
 import { formatWidgetSize, type CanvasWidgetMeta } from "@/lib/canvas-widget"
-import { blobToDataUrl, pinCanvasWidget } from "@/lib/canvas-widget-native"
+import { pinCanvasWidget } from "@/lib/canvas-widget-native"
 import type { Canvas } from "@/lib/canvases"
-import { serverConfig } from "@/lib/connection"
+import { dataUrlOf } from "@/lib/data-url"
 import type { Profile } from "@/lib/db"
-import { renderCanvasWidget } from "@/lib/hermes"
-
-const ASPECT: Record<CanvasWidgetSize, string> = {
-  "2x2": "aspect-square max-w-[200px]",
-  "4x2": "aspect-[356/170] max-w-[356px]",
-  "4x4": "aspect-square max-w-[320px]",
-}
 
 export function CanvasWidgetPinSheet({
   open,
@@ -43,50 +36,16 @@ export function CanvasWidgetPinSheet({
   mode: CanvasMode
 }) {
   const [size, setSize] = useState<CanvasWidgetSize>(widget.defaultSize)
-  const [imageUrl, setImageUrl] = useState<string | null>(null)
-  const [loading, setLoading] = useState(false)
   const [pinning, setPinning] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const blobRef = useRef<Blob | null>(null)
 
   const activeSize: CanvasWidgetSize = widget.sizes.includes(size) ? size : widget.defaultSize
-  const config = useMemo(
-    () => serverConfig({ baseUrl: profile.baseUrl, apiKey: profile.apiKey }),
-    [profile.baseUrl, profile.apiKey],
-  )
-
-  useEffect(() => {
-    if (!open) return
-    const controller = new AbortController()
-    let objectUrl: string | null = null
-    blobRef.current = null
-    setLoading(true)
-    setError(null)
-    void renderCanvasWidget(config, canvas.id, {
-      size: activeSize,
-      mode,
-      signal: controller.signal,
-    })
-      .then((blob) => {
-        if (controller.signal.aborted) return
-        blobRef.current = blob
-        objectUrl = URL.createObjectURL(blob)
-        setImageUrl(objectUrl)
-      })
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) return
-        blobRef.current = null
-        setImageUrl(null)
-        setError(err instanceof Error && err.message ? err.message : "Couldn't render widget.")
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false)
-      })
-    return () => {
-      controller.abort()
-      if (objectUrl) URL.revokeObjectURL(objectUrl)
-    }
-  }, [open, config, canvas.id, activeSize, mode])
+  const { imageUrl, blobRef, loading, error, setError } = useWidgetRender({
+    open,
+    profile,
+    canvasId: canvas.id,
+    size: activeSize,
+    mode,
+  })
 
   const handlePin = useCallback(async () => {
     if (pinning) return
@@ -94,7 +53,7 @@ export function CanvasWidgetPinSheet({
     setError(null)
     try {
       const previewPng = blobRef.current
-        ? await blobToDataUrl(blobRef.current).catch(() => undefined)
+        ? await dataUrlOf(blobRef.current).catch(() => undefined)
         : undefined
       await pinCanvasWidget(
         { id: profile.id, baseUrl: profile.baseUrl, apiKey: profile.apiKey },
@@ -115,7 +74,18 @@ export function CanvasWidgetPinSheet({
     } finally {
       setPinning(false)
     }
-  }, [pinning, profile.id, profile.baseUrl, profile.apiKey, canvas, activeSize, mode, onOpenChange])
+  }, [
+    pinning,
+    blobRef,
+    profile.id,
+    profile.baseUrl,
+    profile.apiKey,
+    canvas,
+    activeSize,
+    mode,
+    onOpenChange,
+    setError,
+  ])
 
   return (
     <Popup open={open} onOpenChange={onOpenChange}>
@@ -136,27 +106,14 @@ export function CanvasWidgetPinSheet({
 
           {error && <Banner tone="error">{error}</Banner>}
 
-          <div
-            className={`flex min-h-[190px] items-center justify-center rounded-2xl p-4 ${
-              mode === "dark" ? "bg-background" : "bg-muted/60"
-            }`}
-          >
-            {loading && !imageUrl ? (
-              <Skeleton
-                data-widget-pin-skeleton
-                className={`w-full rounded-2xl ${ASPECT[activeSize]}`}
-              />
-            ) : imageUrl ? (
-              <img
-                src={imageUrl}
-                alt={`${canvas.title} ${formatWidgetSize(activeSize)} ${mode} widget`}
-                data-widget-pin-image
-                className={`w-full rounded-2xl border border-border/60 shadow-sm ${ASPECT[activeSize]}`}
-              />
-            ) : (
-              <p className="text-sm text-muted-foreground">No preview available.</p>
-            )}
-          </div>
+          <WidgetPreviewStage
+            title={canvas.title}
+            size={activeSize}
+            mode={mode}
+            imageUrl={imageUrl}
+            loading={loading}
+            variant="pin"
+          />
 
           <div className="flex justify-end">
             <Button
