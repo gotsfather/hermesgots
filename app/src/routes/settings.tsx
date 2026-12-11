@@ -51,7 +51,8 @@ import { AccountSettings } from "@/components/account-settings"
 import { BackButton } from "@/components/back-button"
 import { CommunitySettings } from "@/components/community-settings"
 import { BotSettingsList, BotSettingsPage } from "@/components/bot-settings"
-import { botLabels, botsByLabel, byBotLabel, labelOf } from "@/lib/bot-name"
+import { botLabels, botsByLabel, labelOf } from "@/lib/bot-name"
+import { botGroups } from "@/lib/bot-groups"
 import { hostGroups } from "@/lib/host-peers-pure"
 import { chatLayout } from "@/lib/chat-layout"
 import { hidesListScreens } from "@/lib/list-screens"
@@ -87,6 +88,7 @@ import { GenUISwitch, MeetingsSwitch } from "@/components/settings/lab-rows"
 import { ModelTimeoutRow } from "@/components/settings/model-timeout"
 import {
   ActionRow,
+  Caption,
   Group,
   LinkRow,
   PickList,
@@ -607,9 +609,11 @@ export function NotificationsSettings() {
       </Group>
       <Group>
         {offered.length > 1 && <TransportRow transport={info} offered={offered} />}
-        {id === "ntfy" && <NtfyBots />}
         {info.categories === "system" && <SystemNotificationSettingsRow />}
       </Group>
+      {/* ntfy is set per bot, so its rows stand under one heading per host, as Speech-to-text's
+          Bots tab draws them (ADR 0251). */}
+      {id === "ntfy" && <NtfyBots />}
       {info.categories === "app" && on && <NotificationTypes />}
     </>
   )
@@ -684,29 +688,42 @@ function TransportRow({
 /**
  * ntfy is set per bot, so the screen lists the bots as Speech-to-text's Bots tab does — the Settings
  * menu's own row, the bot's picture, and a line saying what its host does — each opening the bot's
- * own Notifications page.
+ * own Notifications page, under one heading per host once two hosts serve the device (ADR 0251).
  */
 function NtfyBots() {
   const targets = useNtfyTargets()
   const labels = useBotLabels()
   if (!targets.length) return null
+  const bots = targets.map((target) => target.bot)
+  const byBot = new Map(targets.map((target) => [target.bot.id, target]))
   return (
-    <>
-      {[...targets]
-        .sort((a, b) => byBotLabel(labels)(a.bot, b.bot))
-        .map(({ bot, state }) => (
-          <LinkRow
-            key={bot.id}
-            to={botTabPath(bot.id, "notifications")}
-            data-ntfy={bot.id}
-            leading={
-              <Bot id={bot.botId} className={cn("size-8 shrink-0", bot.disabled && "opacity-40")} />
-            }
-            title={labelOf(labels, bot)}
-            subtitle={ntfyLine(state)}
-          />
-        ))}
-    </>
+    <div className="flex flex-col gap-5">
+      {botGroups(botsByLabel(bots, labels)).map((group) => (
+        <div key={group.key || group.label} className="flex flex-col gap-2">
+          {group.headed && <Caption>{group.label}</Caption>}
+          <Group>
+            {group.bots.map((bot) => {
+              const state = byBot.get(bot.id)?.state
+              return (
+                <LinkRow
+                  key={bot.id}
+                  to={botTabPath(bot.id, "notifications")}
+                  data-ntfy={bot.id}
+                  leading={
+                    <Bot
+                      id={bot.botId}
+                      className={cn("size-8 shrink-0", bot.disabled && "opacity-40")}
+                    />
+                  }
+                  title={labelOf(labels, bot)}
+                  subtitle={ntfyLine(state)}
+                />
+              )
+            })}
+          </Group>
+        </div>
+      ))}
+    </div>
   )
 }
 
@@ -950,15 +967,25 @@ export function DeveloperSettings() {
             subtitle="What the last press refused at, and the charm's own log"
           />
         )}
-        {botsByLabel(bots ?? [], labels).map((bot) => (
-          <LiveRow key={bot.id} bot={bot} title={labelOf(labels, bot)} />
-        ))}
       </Group>
-      <Group>
-        {botsByLabel(bots ?? [], labels).map((bot) => (
-          <ModelTimeoutRow key={bot.id} bot={bot} title={labelOf(labels, bot)} />
-        ))}
-      </Group>
+      {/* One heading per host, with the host's two lists under it: the live transport each bot is on,
+          and the longest its model calls may take. Two lists of headings would say the same host
+          twice, one per list (ADR 0251). */}
+      {botGroups(botsByLabel(bots ?? [], labels)).map((group) => (
+        <div key={group.key || group.label} className="flex flex-col gap-2">
+          {group.headed && <Caption>{group.label}</Caption>}
+          <Group>
+            {group.bots.map((bot) => (
+              <LiveRow key={bot.id} bot={bot} title={labelOf(labels, bot)} />
+            ))}
+          </Group>
+          <Group>
+            {group.bots.map((bot) => (
+              <ModelTimeoutRow key={bot.id} bot={bot} title={labelOf(labels, bot)} />
+            ))}
+          </Group>
+        </div>
+      ))}
       <Group>
         <LinkRow
           to="/docs/open-ui"

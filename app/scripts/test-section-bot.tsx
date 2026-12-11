@@ -69,17 +69,18 @@ const research = (
   </MemoryRouter>
 )
 
+const offered = () => findAll('[data-popup-form] [role="radio"]')
 const pressed = () =>
-  findAll('[role="group"][aria-label="Bot"] button[aria-pressed="true"]').map((one) =>
-    one.textContent?.trim(),
-  )
-const card = (name: string) =>
-  findAll('[role="group"][aria-label="Bot"] button').find((one) => one.textContent?.trim() === name)
+  findAll('[data-popup-form] [role="radio"][aria-checked="true"]').map((one) => wordsOf(one))
+const card = (name: string) => offered().find((one) => wordsOf(one) === name)
 
+/** The sheet's own bot picker, opened: the pill it stands on, and its rows (ADR 0251). */
 async function openSheet() {
   await until(async () => Boolean(findText("button", "New meeting")), "the list's button")
   await click(findText("button", "New meeting"))
-  await until(async () => pressed().length === 1, "the sheet's bot cards")
+  await until(async () => Boolean(pill()), "the sheet's bot pill")
+  await click(pill())
+  await until(async () => offered().length > 0, "the picker's bots")
 }
 
 async function closeSheet() {
@@ -100,7 +101,7 @@ for (const { width, dark, said } of PHONE_AND_TABLET_IN_BOTH_MODES) {
         await openSheet()
         assert.deepEqual(pressed(), ["Ava"], "the first bot listed, not the active or first linked")
         await click(card("Mia"))
-        await until(async () => pressed()[0] === "Mia", "the pick lands")
+        await until(async () => pillSays() === "Bot: Mia", "the pick lands")
         await closeSheet()
         await openSheet()
         assert.deepEqual(pressed(), ["Mia"], "the section's own pick, kept")

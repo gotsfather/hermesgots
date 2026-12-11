@@ -8,6 +8,7 @@ import { CopyBlock } from "@/components/copy-block"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
+import { botGroups } from "@/lib/bot-groups"
 import { botsByLabel, labelOf } from "@/lib/bot-name"
 import { db, type Profile } from "@/lib/db"
 import {
@@ -122,29 +123,44 @@ export function LinkBots({ onReachable }: { onReachable?: (reachable: boolean) =
           <CopyBlock label="Copy profile command" text={linkProfileCommand(code.code)} />
         </div>
       )}
-      <ul className="flex flex-col gap-2" aria-live="polite">
-        {listed.map((bot) => (
-          <LinkedBot
-            key={bot.id}
-            profile={bot}
-            label={labelOf(labels, bot)}
-            onCheck={(ok) =>
-              setReachable((state) => (state[bot.id] === ok ? state : { ...state, [bot.id]: ok }))
-            }
-          />
+      {/* One list per host once two hosts serve the device, so two bots of one name are told apart
+          by the heading over them rather than by a host on each name (ADR 0251). */}
+      <div className="flex flex-col gap-4" aria-live="polite">
+        {botGroups(listed).map((group) => (
+          <div key={group.key || group.label} className="flex flex-col gap-2">
+            {group.headed && (
+              <p data-link-host className="px-1 text-sm text-muted-foreground">
+                {group.label}
+              </p>
+            )}
+            <ul className="flex flex-col gap-2">
+              {group.bots.map((bot) => (
+                <LinkedBot
+                  key={bot.id}
+                  profile={bot}
+                  label={labelOf(labels, bot)}
+                  onCheck={(ok) =>
+                    setReachable((state) =>
+                      state[bot.id] === ok ? state : { ...state, [bot.id]: ok },
+                    )
+                  }
+                />
+              ))}
+            </ul>
+          </div>
         ))}
         {bots?.length === 0 && (
-          <li className="flex min-h-14 items-center gap-3 rounded-2xl border border-dashed border-foreground/25 px-3 text-sm text-muted-foreground">
+          <p className="flex min-h-14 items-center gap-3 rounded-2xl border border-dashed border-foreground/25 px-3 text-sm text-muted-foreground">
             <Spinner />
             Waiting for a bot to link…
-          </li>
+          </p>
         )}
         {bots?.length === 0 && (registryError || vault !== "unlocked") && (
-          <li className="text-sm text-destructive" role="alert">
+          <p className="text-sm text-destructive" role="alert">
             {registryError ?? "Sync is locked on this device."}
-          </li>
+          </p>
         )}
-      </ul>
+      </div>
     </div>
   )
 }

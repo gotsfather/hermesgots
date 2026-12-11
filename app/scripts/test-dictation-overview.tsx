@@ -238,16 +238,20 @@ test("the bot list draws each bot's picture and speech model, in the order the B
     await until(async () => Boolean(find('[data-pick-list="Bots"]')), "the picker")
     const drawn = () =>
       Array.from(find('[data-pick-list="Bots"]')?.querySelectorAll("button") ?? [])
+    // The picker heads its rows by host (ADR 0251), so a bot is read by its own name rather than by
+    // where it stands in the list.
+    const rowOf = (name: string) =>
+      drawn().find((one) => one.textContent?.includes(name))
     await until(
-      async () => drawn()[0]?.textContent?.includes("local/whisper-1") === true,
+      async () => rowOf("A bot")?.textContent?.includes("local/whisper-1") === true,
       "the speech line under the bot",
     )
     assert.equal(drawn().length, 2, "one row per bot")
-    assert.ok(drawn()[0].querySelector("img"), "the picture is the bot's own")
+    assert.ok(rowOf("A bot")?.querySelector("img"), "the picture is the bot's own")
     assert.deepEqual(
       drawn().map((one) => one.textContent?.match(/A bot|Z bot/)?.[0]),
-      ["A bot", "Z bot"],
-      "the order the Bots tab draws its rows in, which is their names'",
+      ["Z bot", "A bot"],
+      "one heading per host, and each host's rows in their names' order",
     )
   })
 })
@@ -285,12 +289,16 @@ test("the bot list names the model the provider hears with, not the host's local
     await until(async () => Boolean(find('[data-pick-list="Bots"]')), "the picker")
     const drawn = () =>
       Array.from(find('[data-pick-list="Bots"]')?.querySelectorAll("button") ?? [])
+    // The picker heads its rows by host (ADR 0251), so a bot is read by its own name rather than by
+    // where it stands in the list.
+    const rowOf = (name: string) =>
+      drawn().find((one) => one.textContent?.includes(name))
     await until(
-      async () => drawn()[0]?.textContent?.includes("groq/whisper-large-v3") === true,
+      async () => rowOf("A bot")?.textContent?.includes("groq/whisper-large-v3") === true,
       "the provider's own model beside its name",
     )
     assert.ok(
-      !drawn()[0]?.textContent?.includes("small"),
+      !rowOf("A bot")?.textContent?.includes("small"),
       "and never the local model a cloud provider would not hear with",
     )
   })
@@ -314,8 +322,12 @@ test("a local bot's line says local, whatever the resolver names it", async () =
     await until(async () => Boolean(find('[data-pick-list="Bots"]')), "the picker")
     const drawn = () =>
       Array.from(find('[data-pick-list="Bots"]')?.querySelectorAll("button") ?? [])
+    // The picker heads its rows by host (ADR 0251), so a bot is read by its own name rather than by
+    // where it stands in the list.
+    const rowOf = (name: string) =>
+      drawn().find((one) => one.textContent?.includes(name))
     await until(
-      async () => drawn()[0]?.textContent?.includes("local/base") === true,
+      async () => rowOf("A bot")?.textContent?.includes("local/base") === true,
       "local, with the model that hears it",
     )
     assert.ok(!drawn()[0]?.textContent?.includes("none/"), "never the resolver's own word")

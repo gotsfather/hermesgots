@@ -1,16 +1,15 @@
 // Projects, a project, Code, the one Routines screen, a chat and a coding session load their data at
 // phone and tablet widths, in light and dark mode, with no errors in the console; the New project
-// sheet's cards are a strip on a phone, holding each card inside it with the room its ring needs, and
-// a grid from 768px that stops clipping them, with its repository list a box hugging its rows and
-// its scroller and the 1024 drawer drawing the strip and that list together; switching bot with
-// repositories picked asks first; the Edit sheet is the screen's full height in that drawer, its
-// picker scrolling inside a frame whose corners cut its bar; a project's header draws no repository
-// pills, its strip runs to the reading column's edges with each panel's rows inset and Sessions
-// first; its Usage sheet's footer is centred under the table; and the session's bar reads from
-// the left — its bot's picture at every width, the title over its repositories and the actions on
-// the row's right edge, with its usage ring standing on the bar's own background rather than on its
-// bottom edge — at the browser's top padding and under a phone's notch alike, the bar growing taller
-// with the notch.
+// sheet's Bot field is the app's one picker — a pill that opens a list of bots, its repository list a
+// box hugging its rows and its scroller, and the 1024 drawer drawing the picker and that list
+// together; switching bot with repositories picked asks first, and Cancel keeps both; the Edit sheet
+// is the screen's full height in that drawer, its picker scrolling inside a frame whose corners cut
+// its bar; a project's header draws no repository pills, its strip runs to the reading column's
+// edges with each panel's rows inset and Sessions first; its Usage sheet's footer is centred under
+// the table; and the session's bar reads from the left — its bot's picture at every width, the title
+// over its repositories and the actions on the row's right edge, with its usage ring standing on the
+// bar's own background rather than on its bottom edge — at the browser's top padding and under a
+// phone's notch alike, the bar growing taller with the notch.
 import {
   addBot,
   app,
@@ -79,41 +78,6 @@ const notchedClearance = async (page, header) => {
 }
 
 /**
- * The New project sheet's card strip: the group's own box, whether and how it clips, its cards'
- * boxes, and the form's box — the two gutters the strip is read against at each width. The group and
- * the cards' sideways room are one read, so the card count and the boxes belong to the strip
- * measured beside them.
- */
-const cardStrip = async (page) => {
-  const selector = '[role="dialog"] [role="radiogroup"][aria-label="Bot"]'
-  const group = await boxOf(page, selector)
-  const form = await boxOf(page, '[role="dialog"] form')
-  const sheet = await boxOf(page, '[role="dialog"]')
-  const measured = await page.evaluate((sel) => {
-    const node = document.querySelector(sel)
-    if (!node) throw new Error(`no element for ${sel}`)
-    const style = getComputedStyle(node)
-    return {
-      cards: [...node.querySelectorAll('[role="radio"]')].map((card) => {
-        const { x, y, width, height } = card.getBoundingClientRect()
-        return { left: x, top: y, right: x + width, bottom: y + height }
-      }),
-      scroll: node.scrollWidth,
-      client: node.clientWidth,
-      overflowX: style.overflowX,
-      overflowY: style.overflowY,
-    }
-  }, selector)
-  if (!group || !form || !sheet) throw new Error("the New project sheet draws no card strip")
-  return {
-    group: { left: group.left, top: group.top, right: group.right, bottom: group.bottom },
-    form: { left: form.left, right: form.right },
-    sheet: { left: sheet.left, right: sheet.right },
-    ...measured,
-  }
-}
-
-/**
  * A project's strip, its open panel and that panel's first row, read after the screen has settled:
  * the column the strip spans, the hairline itself, the gutter its rows stand in, the active tab's
  * words, and the item pane it must stay inside where the list stands beside it.
@@ -157,11 +121,9 @@ for (const width of [390, 1024]) {
         assert.ok((await rowsStandApart(page, `projects ${look}`, '[data-slot="project-rows"]')) > 0, "Projects draws its rows")
         await shot("projects")
 
-        // One more bot per card, first: five, since one bot draws no strip and two fit a phone's
-        // sheet without scrolling — and the drawer at 1024 has to show the strip and the repository
-        // list together, which a single bot's sheet has no selector for. They are profiles of the
-        // first bot's host, so the Projects list reads one set of projects rather than the same set
-        // through a second connection, and they are put back afterwards, so nothing below reads them.
+        // Four more bots, so the picker offers five rows and a press has another bot to reach.
+        // They are profiles of the first bot's host, so the Projects list reads one set of projects
+        // rather than the same set through a second connection, and they are put back afterwards.
         const extra = [
           await addBot(page, { name: "Second bot", messages: [] }),
           await addBot(page, { name: "Third bot", messages: [] }),
@@ -181,27 +143,37 @@ for (const width of [390, 1024]) {
           .locator('[role="dialog"] [data-slot="scroll-frame-list"] li button')
           .first()
           .waitFor({ timeout: 15_000 })
+        // The Bot field is the app's one picker: a pill that opens the pick surface, its rows the
+        // bots' own names under a heading per host (ADR 0251).
+        const botPill = page.locator('[role="dialog"] button[aria-label^="Bot: "]')
+        await botPill.waitFor({ timeout: 15_000 })
+        await botPill.click()
         await until(
-          async () => (await page.locator('[role="dialog"] [role="radio"]').count()) === 5,
+          async () => (await page.locator("[data-bot-picker] [role=\"radio\"]").count()) === 5,
           15_000,
-          "a card per bot",
+          "a row per bot",
+        )
+        assert.equal(
+          await page.locator("[data-bot-picker] h3").count(),
+          0,
+          `one host serves every bot, so no heading splits them at ${look}`,
         )
         await settled(page)
         await shot("new-project-list")
         if (width === 1024) {
-          // The drawer holds the cards over the list: the shot above is where a reader sees both,
-          // and this is the same fact as boxes — neither part is scrolled out of the drawer.
-          const strip = await boxOf(page, '[role="dialog"] [role="radiogroup"][aria-label="Bot"]')
+          // The drawer holds the picker's rows over the list: the shot above is where a reader sees
+          // both, and this is the same fact as boxes — neither part is scrolled out of the drawer.
+          const surface = await boxOf(page, "[data-bot-picker]")
           const drawer = await boxOf(page, '[role="dialog"]')
           const list = await boxOf(page, '[role="dialog"] [data-slot="scroll-frame"]')
           assert.ok(
-            strip &&
+            surface &&
               list &&
               drawer &&
-              strip.top >= drawer.top - 1 &&
-              strip.bottom <= drawer.bottom + 1 &&
+              surface.top >= drawer.top - 1 &&
+              surface.bottom <= drawer.bottom + 1 &&
               list.bottom <= drawer.bottom + 1,
-            `the drawer draws the bot strip and the repository list together at ${look} (strip ${Math.round(strip?.top)}–${Math.round(strip?.bottom)}, list to ${Math.round(list?.bottom)}, in ${Math.round(drawer?.top)}–${Math.round(drawer?.bottom)})`,
+            `the drawer draws the picker and the repository list together at ${look}`,
           )
         }
         const frame = await boxOf(page, '[role="dialog"] [data-slot="scroll-frame"]')
@@ -232,73 +204,31 @@ for (const width of [390, 1024]) {
             `and the box hugs its rows rather than stretching down to Create at ${look} (${Math.round(frame.bottom)} against ${Math.round(create.top)})`,
           )
         }
-        await page.keyboard.press("Escape")
+        // The row already ticked is the way out that spends nothing: a pick closes the picker, and
+        // this one picks the bot the sheet already holds.
+        await page.locator('[data-bot-picker] [role="radio"][aria-checked="true"]').click()
         await until(
-          async () => (await page.locator('[role="dialog"]').count()) === 0,
+          async () => (await page.locator("[data-bot-picker]").count()) === 0,
           15_000,
-          "the New project sheet to close",
+          "the picker to close",
         )
 
-        await page.getByRole("button", { name: "New project" }).first().click()
-        const sheet = page.getByRole("dialog")
-        await sheet.getByRole("heading", { name: "New project" }).waitFor({ timeout: 15_000 })
-        await until(
-          async () => (await sheet.getByRole("radio").count()) === 5,
-          15_000,
-          "a card per bot",
-        )
         await settled(page)
         await shot("new-project")
 
-        const cards = await cardStrip(page)
-        assert.equal(cards.cards.length, 5, `a card per bot at ${look}`)
-        if (width === 390) {
-          assert.ok(
-            cards.scroll > cards.client,
-            `the cards scroll sideways on a phone at ${look} (${cards.scroll}px of ${cards.client}px)`,
-          )
-          assert.ok(
-            cards.group.left <= cards.sheet.left + 1 && cards.group.right >= cards.sheet.right - 1,
-            `the strip runs to both of the sheet's edges at ${look} (${Math.round(cards.group.left)}–${Math.round(cards.group.right)} in ${Math.round(cards.sheet.left)}–${Math.round(cards.sheet.right)})`,
-          )
-          // A strip that ends flush with its last whole card says the row is complete; one card cut
-          // by the strip's edge is what says there is another past it.
-          const beyond = cards.cards.filter(
-            (card) => card.left < cards.group.right - 1 && card.right > cards.group.right + 1,
-          )
-          assert.equal(
-            beyond.length,
-            1,
-            `the next card shows past the strip's edge at ${look}, so the row says there is more (${cards.cards.map((card) => `${Math.round(card.left)}–${Math.round(card.right)}`).join(", ")} in ${Math.round(cards.group.left)}–${Math.round(cards.group.right)})`,
-          )
-          // The ring is drawn outside the card's box, so the strip has to hold the cards with its
-          // 2px to spare: a box flush with the strip's edge is a ring the scroll box cuts in half.
-          const cut = cards.cards.filter(
-            (card) => card.top < cards.group.top + 2 || card.bottom > cards.group.bottom - 2,
-          )
-          assert.equal(
-            cut.length,
-            0,
-            `every card's top and bottom sit inside the strip at ${look}, with the room its ring needs (${cards.cards.map((card) => `${Math.round(card.top)}–${Math.round(card.bottom)}`).join(", ")} in ${Math.round(cards.group.top)}–${Math.round(cards.group.bottom)})`,
-          )
-        } else {
-          assert.ok(
-            cards.scroll <= cards.client + 1,
-            `the cards are a grid from 768px, not a strip (${look})`,
-          )
-          assert.ok(
-            cards.group.left >= cards.form.left + 16,
-            `the grid stands on the fields' gutter at ${look} (${cards.group.left} against ${cards.form.left})`,
-          )
-        }
-
-        // Two repositories picked with five cards on the sheet, then another bot's card: the press
-        // that would spend the picks asks first, and Cancel keeps the bot and both picks.
+        // Two repositories picked, then another bot's row: the press that would spend the picks
+        // asks first, and Cancel keeps the bot and both picks.
         const picking = page.locator('[role="dialog"] [data-slot="scroll-frame-list"] li button')
         await picking.first().waitFor({ timeout: 15_000 })
         await picking.nth(0).click()
         await picking.nth(1).click()
-        await page.locator('[role="dialog"] [role="radio"][aria-checked="false"]').first().click()
+        await botPill.click()
+        await until(
+          async () => (await page.locator("[data-bot-picker] [role=\"radio\"]").count()) === 5,
+          15_000,
+          "the picker's rows",
+        )
+        await page.locator('[data-bot-picker] [role="radio"][aria-checked="false"]').first().click()
         const question = page.getByRole("alertdialog")
         await question.getByText("Change bot?").waitFor({ timeout: 15_000 })
         await settled(page)
@@ -314,10 +244,10 @@ for (const width of [390, 1024]) {
           1,
           `Cancel keeps the picks at ${look}`,
         )
-        assert.equal(
-          await page.locator('[role="dialog"] [role="radio"][aria-checked="true"]').count(),
-          1,
-          `and keeps the bot checked at ${look}`,
+        assert.match(
+          (await botPill.getAttribute("aria-label")) ?? "",
+          /^Bot: /,
+          `and keeps the bot the pill held at ${look}`,
         )
 
         await page.keyboard.press("Escape")
@@ -326,54 +256,6 @@ for (const width of [390, 1024]) {
           15_000,
           "the New project sheet to close",
         )
-        // 768px's own look at the grid, inside the tablet leg: the step the cards stop scrolling at.
-        // The sheet is closed and opened again across the resize, so the pop-up is never re-formed
-        // from a drawer into a sheet while it is open.
-        if (width === 1024) {
-          await page.setViewportSize({ width: 768, height: 900 })
-          await page.getByRole("button", { name: "New project" }).first().click()
-          await page
-            .locator('[role="dialog"] [role="radiogroup"][aria-label="Bot"]')
-            .waitFor({ timeout: 15_000 })
-          await until(
-            async () => (await page.locator('[role="dialog"] [role="radio"]').count()) === 5,
-            15_000,
-            "a card per bot at 768px",
-          )
-          await settled(page)
-          await shot("new-project-grid")
-          const grid = await cardStrip(page)
-          assert.ok(
-            grid.scroll <= grid.client + 1 && grid.group.left >= grid.form.left + 16,
-            `the cards are a grid at exactly 768px (${grid.scroll}px of ${grid.client}px, at ${grid.group.left} against ${grid.form.left})`,
-          )
-          // Below md the strip is a scroller, whose box cuts what leaves it; the grid holds every
-          // card inside its own box and stops clipping, so the edge cards' rings paint whole.
-          const outside = grid.cards.filter(
-            (card) =>
-              card.top < grid.group.top - 1 ||
-              card.bottom > grid.group.bottom + 1 ||
-              card.left < grid.group.left - 1 ||
-              card.right > grid.group.right + 1,
-          )
-          assert.equal(
-            outside.length,
-            0,
-            `the grid's cards lie inside the strip's box at 768px (${grid.cards.map((card) => `${Math.round(card.left)}–${Math.round(card.right)} / ${Math.round(card.top)}–${Math.round(card.bottom)}`).join(", ")} in ${Math.round(grid.group.left)}–${Math.round(grid.group.right)} / ${Math.round(grid.group.top)}–${Math.round(grid.group.bottom)})`,
-          )
-          assert.ok(
-            grid.overflowX === "visible" && grid.overflowY === "visible",
-            `and the grid does not clip them at 768px (overflow ${grid.overflowX}/${grid.overflowY})`,
-          )
-          await page.keyboard.press("Escape")
-          await until(
-            async () => (await page.locator('[role="dialog"]').count()) === 0,
-            15_000,
-            "the sheet at 768px to close",
-          )
-          await page.setViewportSize({ width: 1024, height: 900 })
-          await settled(page)
-        }
         await page.evaluate(async (ids) => {
           const { db } = await import("/src/lib/db.ts")
           for (const id of ids) await db.profiles.delete(id)

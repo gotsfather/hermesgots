@@ -7,11 +7,11 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { bareLabels, botLabels } from "../src/lib/bot-name.ts"
+import { botLabels } from "../src/lib/bot-name.ts"
+import { servesTwoHosts } from "../src/lib/bot-groups.ts"
 import {
   homeAge,
   homeHosts,
-  servesTwoHosts,
   homeMark,
   homeTree,
   narrowHome,
@@ -421,7 +421,7 @@ test("a bot with no address or a scheme-less one still has a sensible host, and 
   assert.equal(servesTwoHosts(twoTyped), true, "two scheme-less addresses are two hosts")
 })
 
-test("under host headings a bot reads by its bare name, not with the host suffix", () => {
+test("a bot reads by its own name, and the headings are what tell two hosts apart", () => {
   const bots = [
     bot("one", "Hermes", { baseUrl: "https://a.domain.com/v1" }),
     bot("two", "Hermes", { baseUrl: "https://b.example.com/v1" }),
@@ -436,14 +436,15 @@ test("under host headings a bot reads by its bare name, not with the host suffix
       readPoint,
       sort: { key: "name", dir: "asc" },
     })
+  const built = tree(botLabels(bots))
   assert.deepEqual(
-    tree(botLabels(bots)).agents.map((agent) => agent.label),
-    ["Hermes (a)", "Hermes (b)"],
-    "the flat list tells the two apart by host",
+    built.agents.map((agent) => agent.label),
+    ["Hermes", "Hermes"],
+    "a bot's name is its own, on every host and in every list",
   )
   assert.deepEqual(
-    tree(bareLabels(bots)).agents.map((agent) => agent.label),
-    ["Hermes", "Hermes"],
-    "a host heading says it already",
+    homeHosts(bots, built.agents).map((host) => host.label),
+    ["a", "b"],
+    "the heading says which host, so no row has to",
   )
 })

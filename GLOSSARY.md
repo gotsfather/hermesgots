@@ -240,8 +240,16 @@ One Hermes profile the user has linked to Gots: its own agent, skills and settin
 _Avoid_: profile, agent, assistant
 
 **Bot card**:
-One bot drawn as a card — its picture over its name — in the strip a bot is picked from on New project. It is not a **Pick row**: a card leads with the bot's face, and its strip scrolls sideways until the screen has room to lay the cards out as a grid.
+One bot drawn as a card — its picture over its name — in the strip of doors over the Chat list. It is not a **Pick row**: a card leads with the bot's face, and its strip scrolls sideways. New project's Bot field is a **Bot picker**, not a card strip.
 _Avoid_: bot chip, bot tile, bot avatar
+
+**Bot picker**:
+The pill that names a bot and opens a list of bots to pick another, as New session, New project, Meetings, Research and Canvas draw it: the app's one pick surface, a sheet on a phone and a menu from 1024px, with one **Host heading** over the rows of each host once two hosts serve the device.
+_Avoid_: bot selector, bot dropdown, bot chooser
+
+**Host heading**:
+The words over the rows of bots one host serves, in a picker or a list: the host as ADR 0148's ladder names it, or **Agents** for bots with no address. A device with one host draws none, and no bot's name carries a host beside it (ADR 0251).
+_Avoid_: host label, group title
 
 **Character**:
 The face and voice a bot wears: its picture, how it moves, who it is and the five lines it says on an empty chat. One of nine, chosen in the bot's settings under Image. It has a picture per **mood** and changes between them in a poof (ADR 0155); an id a device kept for a retired character is the one that replaced it. Its full profile is in Storybook's Characters, not in the app.
@@ -251,11 +259,10 @@ _Avoid_: avatar, skin, bot (which is the Hermes profile)
 What a posed character feels, shown by its pose and its idle motion: happy, waving, excited, loved, curious or sleepy. The screen that draws the character chooses it; it is never stored and carries no colour.
 
 **Bot's label**:
-What a list calls a bot: the name its host gave it, and the host it answers at only where another bot of that
-name answers somewhere else — `Hermes (domain)` and `Hermes (example)` for two hosts' sealed defaults, `Studio`
-for a name nobody shares, and two bots of one name on one host drawn bare, since no host tells those two apart.
-Read at render, never stored, and never written by the app: the name is the one the link took from the host
-(ADR 0149).
+What a list calls a bot: the name its host gave it, and nothing else — `Hermes`, `Studio`, `work`. A host is
+never a suffix on a name; where two bots could be confused, the list heads its rows by host (**Host heading**)
+instead. Read at render, never stored, and never written by the app: the name is the one the link took from
+the host (ADR 0251, which amends ADR 0149).
 _Avoid_: display name, nickname, handle
 
 **Presence**:

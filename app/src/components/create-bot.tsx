@@ -14,6 +14,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
+import { hostNames } from "@/lib/bot-groups"
 import { labelOf } from "@/lib/bot-name"
 import {
   hostRepresentatives,
@@ -38,6 +39,10 @@ function CreateBotForm({
   onCreated: () => void
 }) {
   const labels = useBotLabels()
+  // The picker chooses a host, so each row says the host's name rather than the name of the bot that
+  // stands for it: two hosts' bots may share a name, and a host is what this asks for (ADR 0251).
+  const names = useMemo(() => hostNames(hosts), [hosts])
+  const hostName = (one: Profile) => names.get(one.id) || labelOf(labels, one)
   const [hostId, setHostId] = useState(hosts[0]?.id ?? "")
   const [name, setName] = useState("")
   const [description, setDescription] = useState("")
@@ -110,7 +115,7 @@ function CreateBotForm({
             data-create-bot-host-trigger
             className="w-full rounded-2xl border-0 bg-muted px-4 py-0 text-base data-[size=default]:h-12"
           >
-            <SelectValue>{host ? labelOf(labels, host) : ""}</SelectValue>
+            <SelectValue>{host ? hostName(host) : ""}</SelectValue>
           </SelectTrigger>
           <SelectContent alignItemWithTrigger={false} sideOffset={6} className="p-0">
             {hosts.map((one) => (
@@ -119,7 +124,7 @@ function CreateBotForm({
                 value={one.id}
                 className="h-12 rounded-none px-4 py-0 pr-10 text-base first:rounded-t-2xl last:rounded-b-2xl"
               >
-                {labelOf(labels, one)}
+                {hostName(one)}
               </SelectItem>
             ))}
           </SelectContent>

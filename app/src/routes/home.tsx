@@ -29,8 +29,7 @@ import { useBotMain, useBotRows } from "@/lib/chat-rows"
 import { useSessionRows } from "@/lib/code"
 import { connectionKey, hostTargets } from "@/lib/connection"
 import { db, getOpeningBot, listEnabledProfiles } from "@/lib/db"
-import { bareLabels } from "@/lib/bot-name"
-import { homeHosts, homeTree, servesTwoHosts, narrowHome, type HomeAgent } from "@/lib/home-tree"
+import { homeHosts, homeTree, narrowHome, type HomeAgent } from "@/lib/home-tree"
 import {
   isOpen,
   openBranch,
@@ -173,13 +172,9 @@ function HomeList() {
   )
   const lists = useProjectsCopy(servers)
   const projects = useMemo(() => (bots ? rowsOf(bots, lists) : []), [bots, lists])
-  // Under host headings a bot reads by its bare name, since the heading says what the suffix
-  // would, so the tree is built with those labels: a row's label is one rule however it is grouped.
-  const grouped = servesTwoHosts(bots ?? [])
-  const labels = useMemo(
-    () => (grouped ? bareLabels(bots ?? []) : flatLabels),
-    [grouped, bots, flatLabels],
-  )
+  // Every row reads its bot's own name, and the headings over them say which host (ADR 0251), so the
+  // tree is built with the one label rule every list reads.
+  const labels = flatLabels
   const tree = useMemo(
     () =>
       homeTree({

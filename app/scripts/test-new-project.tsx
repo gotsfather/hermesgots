@@ -1,15 +1,13 @@
 /**
- * New project, mounted on its own: the bot control, the host's repositories under it, the search over
+ * New project, mounted on its own: the bot picker, the host's repositories under it, the search over
  * them, a picked repo's chip, and the project a Create posts.
  *
  * Behaviour, plus the one layout a DOM without layout can carry: a breakpoint's class *is* the rule, so
  * the drawer's flex chain and the list's 16rem turned from a ceiling into a floor are pinned by the
  * tokens at the end of this file, with each message saying what the token means. The pixels — the
- * list's height, its scroll, the drawer's own box — stay the sweep's (`pnpm e2e screens`), as do the
- * cards' row-becoming-a-grid and the sheet's size. A card's Enter and Space are the browser's own
- * default action on a button and are not reachable here either; what this tier pins is that the
- * group is one tab stop — the checked card `tabIndex` 0 and the rest −1 — that a press picks a card,
- * and that an arrow moves both the choice and the focus.
+ * list's height, its scroll, the drawer's own box — stay the sweep's (`pnpm e2e screens`). The bot
+ * control is the app's one pick surface, as New session draws it: a pill that opens a list of bots
+ * under a heading per host (`bot-picker.tsx`, ADR 0251).
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -65,24 +63,24 @@ async function seed(profiles: Profile[] = [ALPHA, BETA]) {
 }
 
 const sheet = () => find('[role="dialog"]')
-const cards = () => findAll('[role="dialog"] [role="radio"]')
+const botPill = () => document.querySelector('button[aria-label^="Bot: "]')
+/** The rows the bot picker offers, and the headings it splits them under. */
+const botRows = () => findAll('[data-popup-form] [role="radio"]')
+const botHeadings = () => findAll("[data-popup-form] h3").map(wordsOf)
 const repoRows = () => findAll('[role="dialog"] button[role="checkbox"]')
 const search = () => find('[role="dialog"] input[type="search"]')
 const createButton = () => findText('button[type="submit"]', "Create project")
 
+/** Open the bot picker and press `name`'s row, as a reader does. */
+async function pickBot(name: string) {
+  await click(botPill())
+  await until(() => botRows().some((row) => wordsOf(row) === name), `the ${name} row`)
+  await click(botRows().find((row) => wordsOf(row) === name) ?? null)
+}
+
 const newProject = (onCreated: (profile: Profile, name: string) => void = () => {}) => (
   <NewProjectPopup open onOpenChange={() => {}} profiles={[ALPHA, BETA]} onCreated={onCreated} />
 )
-
-/** One key on a card, as the group's own handler hears it, answered with the event it dispatched. */
-async function pressKeyOn(element: Element, key: string) {
-  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })
-  await act(async () => {
-    element.dispatchEvent(event)
-  })
-  await settle()
-  return event
-}
 
 test("the host's repositories list under the bot field, and the search narrows them", async () => {
   await seed()
@@ -122,103 +120,54 @@ test("the host's repositories list under the bot field, and the search narrows t
   })
 })
 
-test("the bot is a radiogroup of cards, one per bot, and a press moves the choice", async () => {
+test("the bot is the app's picker, a row per bot under its host, and a press moves the choice", async () => {
   await seed()
   projectHost({ host: HOST, repos: REPOS })
 
   await mount(newProject(), async () => {
-    await until(() => cards().length === 2, "a card per bot")
+    await until(() => Boolean(botPill()), "the bot pill")
 
-    const group = find('[role="dialog"] [role="radiogroup"]')
-    assert.ok(Boolean(group), "the bots are drawn as a group")
-    assert.equal(group?.getAttribute("aria-label"), "Bot", "named for what it picks")
-
-    const drawn = cards()
-    for (const [index, name] of ["Alpha", "Beta"].entries()) {
-      const card = drawn[index]
-      assert.equal(wordsOf(card), name, `${name}'s card names it`)
-      const picture = card.querySelector('[role="img"]')
-      assert.ok(Boolean(picture), `${name}'s card draws its picture`)
-      assert.ok(Boolean(picture?.querySelector("img")), "the picture is a face, not a glyph")
-    }
-    // A card here is a choice, so it keeps the card's own background: only the plain tile over the
-    // Chat list drops it (ADR 0211). The unchecked one is read, since the checked card's tint is the
-    // background it wears instead.
-    assert.match(
-      drawn[1].getAttribute("class") ?? "",
-      /\bbg-card\b/,
-      "a card that is a choice keeps its card",
-    )
-
-    assert.equal(drawn[0].getAttribute("aria-checked"), "true", "the open bot is the checked card")
-    assert.equal(drawn[1].getAttribute("aria-checked"), "false", "and the other is not")
-    assert.ok(!drawn[0].hasAttribute("aria-pressed"), "a radio never also says pressed")
     assert.equal(
-      (drawn[0] as HTMLElement).tabIndex,
-      0,
-      "the checked card is the group's one tab stop",
+      botPill()?.getAttribute("aria-label"),
+      "Bot: Alpha",
+      "the pill names the bot a project would be made on, by its own name",
     )
-    assert.equal((drawn[1] as HTMLElement).tabIndex, -1, "the other card is out of the tab order")
+    assert.equal(botPill()?.getAttribute("aria-haspopup"), "dialog", "and says it opens a pick")
+    assert.equal(botPill()?.getAttribute("aria-expanded"), "false", "shut, while the pick is away")
+    // A field, not a pill in a row: the input's width, the bot's name at the left and the chevron at
+    // the right edge, as the Host select on New bot draws one.
+    assert.ok(carries(botPill(), "w-full"), "the control fills the form's width")
+    assert.ok(carries(botPill(), "justify-between"), "with its name at one edge and its chevron at the other")
 
-    await click(drawn[1])
-    await until(
-      () => cards()[1]?.getAttribute("aria-checked") === "true",
-      "the pressed card checked",
+    await click(botPill())
+    await until(() => botRows().length === 2, "a row per bot")
+    assert.equal(botPill()?.getAttribute("aria-expanded"), "true", "and open, once it is drawn")
+
+    assert.deepEqual(
+      botHeadings(),
+      ["new-project", "new-project-beta"],
+      "one heading per host, since the two bots answer at two",
     )
-    assert.equal(cards()[0].getAttribute("aria-checked"), "false", "the one before it unchecked")
-    assert.equal((cards()[1] as HTMLElement).tabIndex, 0, "the pressed card becomes the tab stop")
-    assert.equal((cards()[0] as HTMLElement).tabIndex, -1, "and leaves the one before it out")
+    assert.deepEqual(
+      botRows().map(wordsOf),
+      ["Alpha", "Beta"],
+      "each row is the bot's own name, under the heading that says where it lives",
+    )
+    assert.equal(
+      wordsOf(find('[data-popup-form] [role="radio"][aria-checked="true"]')),
+      "Alpha",
+      "the open bot is the row drawn as picked",
+    )
+
+    await click(botRows()[1])
+    await until(
+      () => botPill()?.getAttribute("aria-label") === "Bot: Beta",
+      "the pressed row is the choice",
+    )
 
     assert.equal(findAll('[role="combobox"]').length, 0, "no combobox")
     assert.ok(missing('[data-slot="select-trigger"]'), "no Select trigger")
     assert.equal(findAll('[role="option"]').length, 0, "no option list")
-  })
-})
-
-test("the card group's arrows move the choice and the focus, wrapping at the ends", async () => {
-  await seed()
-  projectHost({ host: HOST, repos: REPOS })
-
-  await mount(newProject(), async () => {
-    await until(() => cards().length === 2, "a card per bot")
-    assert.equal(cards()[0].getAttribute("aria-checked"), "true", "Alpha starts checked")
-
-    cards()[0].focus()
-    const right = await pressKeyOn(cards()[0], "ArrowRight")
-
-    await until(() => cards()[1]?.getAttribute("aria-checked") === "true", "the next card checked")
-    assert.equal(right.defaultPrevented, true, "the arrow is the group's, not the page's scroll")
-    assert.ok(document.activeElement === cards()[1], "focus followed the choice onto Beta")
-    assert.equal((cards()[1] as HTMLElement).tabIndex, 0, "the new choice is the tab stop")
-    assert.equal((cards()[0] as HTMLElement).tabIndex, -1, "the card it left is out of the order")
-
-    await pressKeyOn(cards()[1], "ArrowRight")
-    await until(
-      () => cards()[0]?.getAttribute("aria-checked") === "true",
-      "the choice wrapped to Alpha",
-    )
-    assert.ok(document.activeElement === cards()[0], "focus wrapped with the choice")
-
-    await pressKeyOn(cards()[0], "ArrowLeft")
-    await until(
-      () => cards()[1]?.getAttribute("aria-checked") === "true",
-      "ArrowLeft wrapped back to Beta",
-    )
-    assert.ok(document.activeElement === cards()[1], "focus wrapped back with it")
-
-    await pressKeyOn(cards()[1], "Home")
-    await until(
-      () => cards()[0]?.getAttribute("aria-checked") === "true",
-      "Home went to the first card",
-    )
-    assert.ok(document.activeElement === cards()[0], "and focused it")
-
-    await pressKeyOn(cards()[0], "End")
-    await until(
-      () => cards()[1]?.getAttribute("aria-checked") === "true",
-      "End went to the last card",
-    )
-    assert.ok(document.activeElement === cards()[1], "and focused it")
   })
 })
 
@@ -229,20 +178,23 @@ test("a press asks before a switch, and only when there is something to lose", a
   await mount(newProject(), async () => {
     await until(() => repoRows().length === REPOS.length, "the host's repositories")
 
-    // Nothing picked: the card is the switch, and no question stands in its way.
-    await click(cards()[1])
-    await until(() => cards()[1]?.getAttribute("aria-checked") === "true", "the other bot checked")
+    // Nothing picked: the row is the switch, and no question stands in its way.
+    await pickBot("Beta")
+    await until(
+      () => botPill()?.getAttribute("aria-label") === "Bot: Beta",
+      "the other bot picked",
+    )
     assert.ok(missing('[role="alertdialog"]'), "a switch with nothing picked asks nothing")
 
-    // One pick, and the card already chosen: pressing it loses nothing either.
+    // One pick, and the bot already chosen: pressing its row loses nothing either.
     await until(() => repoRows().length === REPOS.length, "the new bot's repositories")
     await click(repoRows()[0])
     assert.ok(labelled("button", "Remove mock-user/maze"), "one repository picked")
-    await click(cards()[1])
-    assert.ok(missing('[role="alertdialog"]'), "pressing the chosen card asks nothing")
+    await pickBot("Beta")
+    assert.ok(missing('[role="alertdialog"]'), "pressing the chosen bot asks nothing")
 
-    // A pick and a different card: now the press has something to lose.
-    await click(cards()[0])
+    // A pick and a different bot: now the press has something to lose.
+    await pickBot("Alpha")
     await until(async () => Boolean(find('[role="alertdialog"]')), "the question before the switch")
     assert.equal(
       wordsOf(find('[data-slot="alert-dialog-title"]')),
@@ -271,26 +223,29 @@ test("a bot switch keeps the name and description and clears the picks", async (
 
     assert.ok(
       !text().includes(STANDING_LINE),
-      "no standing line under the cards: the cost is asked when a press spends it",
+      "no standing line under the picker: the cost is asked when a press spends it",
     )
 
     const readsOn = (botHost: string, part: string) =>
       asked.filter((one) => one.host === botHost && one.path.endsWith(part)).length
     const statusReads = readsOn("new-project.test", "/plugins/gots/github")
 
-    await click(cards()[1])
+    await pickBot("Beta")
     await until(async () => Boolean(find('[role="alertdialog"]')), "the question before the switch")
     // Cancel is the way out that spends nothing.
     await click(findText('[role="alertdialog"] button', "Cancel"))
     await until(async () => !find('[role="alertdialog"]'), "the question to close")
-    assert.equal(cards()[0].getAttribute("aria-checked"), "true", "Cancel keeps the bot")
+    assert.equal(botPill()?.getAttribute("aria-label"), "Bot: Alpha", "Cancel keeps the bot")
     assert.ok(labelled("button", "Remove mock-user/maze"), "and the first pick")
     assert.ok(labelled("button", "Remove mock-user/engine"), "and the second")
 
-    await click(cards()[1])
+    await pickBot("Beta")
     await until(async () => Boolean(find('[role="alertdialog"]')), "the question again")
     await click(findText('[role="alertdialog"] button', "Change bot"))
-    await until(() => cards()[1]?.getAttribute("aria-checked") === "true", "the other bot checked")
+    await until(
+      () => botPill()?.getAttribute("aria-label") === "Bot: Beta",
+      "the other bot picked",
+    )
     await until(
       () => readsOn("new-project-beta.test", "/plugins/gots/github/repos") === 1,
       "the new bot's repositories",

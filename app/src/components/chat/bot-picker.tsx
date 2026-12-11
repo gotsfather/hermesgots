@@ -1,7 +1,8 @@
-import { useRef, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import { ChevronDownIcon } from "lucide-react"
 
 import { Bot } from "@/components/bot"
+import { botOption, botSections } from "@/components/bot-pick-sections"
 import { PickList, PickSurface } from "@/components/pick-surface"
 import { PILL } from "@/components/chat/pill"
 import { Button } from "@/components/ui/button"
@@ -15,8 +16,9 @@ import { cn } from "@/lib/utils"
 const NEW_ROOM = "New room"
 
 /**
- * Which bot a new chat goes to, as a pill above the composer. The bots are listed by their own names,
- * a picker being read for one someone is looking for rather than for the order they were linked in.
+ * Which bot a new chat goes to, as a pill above the composer. The bots are listed by their own names
+ * under one heading per host, a picker being read for one someone is looking for rather than for the
+ * order they were linked in.
  *
  * The pill opens the app's one pick surface, so it is the sheet a phone and a tablet get and the menu
  * beside the pill from 1024px — the shape the project pill beside it already has (ADR 0237). Its rows
@@ -26,29 +28,49 @@ const NEW_ROOM = "New room"
  * `onPick` hands the choice to the caller instead of making it the account's active bot: the share
  * sheet sends into the bot it picked, and switches the active one only when the note goes; a section
  * with a bot of its own (Research, Canvas) keeps the pick as that section's (`use-section-bot.ts`).
+ *
+ * `field` draws it as a form field rather than as a pill in a row: the width of its input, the bot's
+ * name at the left and the chevron at the right edge, as the Host select on New bot does — a Bot
+ * field under a label reads as a select, not as a button someone left on the form (ADR 0251).
  */
 export function BotPicker({
   profile,
   options,
   onPick,
+  field,
 }: {
   profile: Profile
   options?: Profile[]
   onPick?: (bot: Profile) => void
+  /** Whether it stands in a form as a field, rather than in a row as a pill. */
+  field?: boolean
 }) {
   const read = useBotOptions()
   const profiles = options ?? read
   const labels = useBotLabels()
   const pill = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
+  const sections = useMemo(
+    () =>
+      profiles
+        ? botSections(profiles, labels, (option) => botOption(option, labels))
+        : undefined,
+    [profiles, labels],
+  )
 
   return (
     <>
       <Button
         ref={pill}
         type="button"
-        variant="secondary"
-        className={cn(PILL, "pr-2.5 pl-2")}
+        variant={field ? "ghost" : "secondary"}
+        className={cn(
+          field
+            ? // The field's width, and never less than the words it holds: a narrow form widens
+              // the control rather than cutting its bot's name short.
+              "h-12 w-full min-w-fit justify-between rounded-2xl border-0 bg-muted px-4 text-base font-normal text-foreground aria-expanded:bg-muted"
+            : cn(PILL, "pr-2.5 pl-2"),
+        )}
         aria-label={`Bot: ${labelOf(labels, profile)}`}
         // What the pill opens, as every pop-up trigger in the app says it: this was a menu trigger,
         // which announced the pair for it, and a bare button would announce nothing.
@@ -56,9 +78,13 @@ export function BotPicker({
         aria-expanded={open}
         onClick={() => setOpen(true)}
       >
-        <Bot id={profile.botId} className="size-7" />
-        <span className="max-w-48 truncate">{labelOf(labels, profile)}</span>
-        <ChevronDownIcon className="text-muted-foreground" />
+        {!field && <Bot id={profile.botId} className="size-7" />}
+        <span className={cn("truncate", field && "flex-1 text-left whitespace-nowrap")}>
+          {labelOf(labels, profile)}
+        </span>
+        <ChevronDownIcon
+          className={cn("text-muted-foreground", field && "size-4 shrink-0")}
+        />
       </Button>
       <PickSurface
         open={open}
@@ -77,12 +103,7 @@ export function BotPicker({
           <PickList
             label="Bots"
             selected={profile.id}
-            options={profiles.map((option) => ({
-              id: option.id,
-              label: labelOf(labels, option),
-              leading: <Bot id={option.botId} className="size-8 shrink-0" />,
-              data: { "data-bot": option.id },
-            }))}
+            groups={sections}
             onPick={(id) => {
               const picked = profiles.find((option) => option.id === id)
               if (!picked) return
@@ -121,6 +142,18 @@ export function BotChooser({
 }) {
   const profiles = useBotOptions()
   const labels = useBotLabels()
+  const sections = useMemo(
+    () =>
+      profiles
+        ? botSections(profiles, labels, (option) => ({
+            ...botOption(option, labels, "size-6"),
+            // The row shows the bot's name; the button says what pressing it starts, since the
+            // sheet's title is the only other word on it.
+            name: `${title} with ${labelOf(labels, option)}`,
+          }))
+        : undefined,
+    [profiles, labels, title],
+  )
 
   return (
     <PickSurface
@@ -141,15 +174,7 @@ export function BotChooser({
           // The list is short by nature — a device links a handful of hosts — and the sheet is a
           // decision of one press, so it opens on the rows rather than on a field.
           searchable={false}
-          options={profiles.map((option) => ({
-            id: option.id,
-            label: labelOf(labels, option),
-            // The row shows the bot's name; the button says what pressing it starts, since the
-            // sheet's title is the only other word on it.
-            name: `${title} with ${labelOf(labels, option)}`,
-            leading: <Bot id={option.botId} className="size-6" />,
-            data: { "data-bot": option.id },
-          }))}
+          groups={sections}
           onPick={(id) => {
             const picked = profiles.find((option) => option.id === id)
             if (picked) onPick(picked)
