@@ -73,6 +73,21 @@ test("a bot with no address stands last, under Agents", () => {
   ])
 })
 
+test("a ladder that still collides falls back to the whole address, so no two headings read alike", () => {
+  const bots = [
+    bot("a", "https://alpha.one.com/v1"),
+    bot("b", "https://one.alpha.com/v1"),
+    bot("c", "https://alpha.two.com/v1"),
+  ]
+  const labels = botGroups(bots).map((group) => group.label)
+  assert.deepEqual(
+    labels,
+    ["alpha.one.com", "one.alpha.com", "two"],
+    "the short name `one` is worn twice, so both hosts that wore it name their whole address",
+  )
+  assert.equal(new Set(labels).size, labels.length, "no two headings read alike")
+})
+
 test("no items, no group, and one host is never a second group", () => {
   assert.deepEqual(botGroups([]), [])
   assert.deepEqual(hostGroups([], [], (one) => one), [])

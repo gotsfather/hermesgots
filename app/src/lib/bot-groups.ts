@@ -63,14 +63,14 @@ export function hostGroups<T>(
     const address = hostOf(bot.baseUrl)
     if (key && address && !addresses.has(key)) addresses.set(key, address)
   }
+  const labels = headingsOf([...addresses.values()])
   const groups = new Map<string, HostGroup<T>>()
   for (const item of items) {
     const key = keys.get(botOf(item).id) ?? ""
     let group = groups.get(key)
     if (!group) {
       const address = addresses.get(key)
-      const rivals = [...addresses].filter(([other]) => other !== key).map(([, host]) => host)
-      group = { key, label: address ? hostAgainst(address, rivals) : AGENTS, items: [] }
+      group = { key, label: address ? (labels.get(address) ?? address) : AGENTS, items: [] }
       groups.set(key, group)
     }
     group.items.push(item)
@@ -79,6 +79,30 @@ export function hostGroups<T>(
   return [...groups.values()].sort(
     (a, b) => Number(a.label === AGENTS) - Number(b.label === AGENTS) || byName(a.label, b.label),
   )
+}
+
+/**
+ * The heading each address goes by, measured against every other one: ADR 0148's ladder, and the
+ * whole address where even that still collides — `alpha.one.com` and `one.alpha.com` both answer
+ * `one` beside a third host, so the second falls back to its address rather than wearing a heading
+ * another group already wears.
+ */
+function headingsOf(addresses: readonly string[]): Map<string, string> {
+  const labels = new Map(
+    addresses.map((address) => [
+      address,
+      hostAgainst(
+        address,
+        addresses.filter((other) => other !== address),
+      ),
+    ]),
+  )
+  const worn = new Map<string, number>()
+  for (const label of labels.values()) worn.set(label, (worn.get(label) ?? 0) + 1)
+  for (const [address, label] of labels) {
+    if ((worn.get(label) ?? 0) > 1) labels.set(address, address)
+  }
+  return labels
 }
 
 /**

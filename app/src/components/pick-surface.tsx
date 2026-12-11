@@ -140,9 +140,9 @@ export function PickList({
         <SearchField value={query} onChange={setQuery} label={`Search ${label.toLowerCase()}`} />
       )}
       <div data-pick-list={label} className="flex min-h-0 flex-col gap-3 overflow-y-auto">
-        {shown.map((section) => (
+        {shown.map((section, index) => (
           <PickGroup
-            key={section.heading ?? section.label}
+            key={`${index}-${section.heading ?? section.label}`}
             mode="choose"
             label={section.label}
             heading={section.heading}

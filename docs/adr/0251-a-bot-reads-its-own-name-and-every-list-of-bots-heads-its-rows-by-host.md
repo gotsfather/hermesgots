@@ -16,8 +16,10 @@ its agents per host and drawing bare rows, and left every other surface with the
 more hosts serve the device.**
 
 - **The heading says what the suffix said.** It is ADR 0148's ladder, measured against every other
-  host (`hostAgainst`), so it always names its host; a bot with no address stands under a trailing
-  "Agents". Hosts run by name, and the bots keep the order their list had.
+  host (`hostAgainst`), so it always names its host; and where the ladder still leaves two hosts
+  wearing one word — `alpha.one.com` and `one.alpha.com` both answer `one` beside a third — each of
+  them falls back to its whole address, so no two headings read alike. A bot with no address stands
+  under a trailing "Agents". Hosts run by name, and the bots keep the order their list had.
 - **One host is not a group.** With one host the list draws as it always did: Home's single "Agents"
   heading, and a picker's one unnamed list of bots. A heading that never changes says nothing.
 - **One rule, in `bot-groups.ts`.** `hostGroups` groups any items by their bot's host and `botGroups`

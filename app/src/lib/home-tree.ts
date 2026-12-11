@@ -13,7 +13,7 @@ import { closedAs } from "./code-filter.ts"
 import { bandRank, sessionBand } from "./item-groups.ts"
 import { chatBand, compareChatOrder, pinnedBand, type BotListRow } from "./chat-list.ts"
 import { labelOf } from "./bot-name.ts"
-import { hostGroups, servesTwoHosts } from "./bot-groups.ts"
+import { hostGroups } from "./bot-groups.ts"
 import { connectionKey } from "./connection.ts"
 import { byName } from "./compare.ts"
 import type { HostBot } from "./host-peers-pure.ts"
@@ -310,7 +310,3 @@ export function homeHosts(bots: readonly HostBot[], agents: readonly HomeAgent[]
     agents: group.items,
   }))
 }
-
-/** Whether two or more hosts serve these bots (`servesTwoHosts` in `bot-groups.ts`), kept here for
- * the screens that ask Home's own question. */
-export { servesTwoHosts }

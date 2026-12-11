@@ -8,10 +8,10 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import { botLabels } from "../src/lib/bot-name.ts"
+import { servesTwoHosts } from "../src/lib/bot-groups.ts"
 import {
   homeAge,
   homeHosts,
-  servesTwoHosts,
   homeMark,
   homeTree,
   narrowHome,

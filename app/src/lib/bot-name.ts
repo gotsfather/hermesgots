@@ -98,7 +98,7 @@ export function botLabel(bot: NamedBot): string {
 
 /** Every bot of a list, by its own name: the one rule every list's rows read. */
 export function botLabels(bots: NamedBot[]) {
-  return new Map(bots.map((bot) => [bot.id, labelName(bot)]))
+  return new Map(bots.map((bot) => [bot.id, botLabel(bot)]))
 }
 
 /**
