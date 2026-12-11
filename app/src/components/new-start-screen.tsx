@@ -22,7 +22,7 @@ import { landingOf } from "@/lib/list-screens"
 import { COLUMN, COMPOSER_SLOT } from "@/lib/layout"
 import { setBackGuard } from "@/lib/native"
 import { useNav } from "@/lib/nav"
-import { useHomePane, useSplit } from "@/lib/pane"
+import { useHomePane, useProjectsPane, useSplit } from "@/lib/pane"
 import { useSessionStart } from "@/lib/use-session-start"
 import { cn } from "@/lib/utils"
 
@@ -37,10 +37,22 @@ import { cn } from "@/lib/utils"
  *
  * It is the one screen both old starts became: `/new-chat` and `/code/new` land here, and the feet of
  * Home, Chat and Code all open it, carrying the list they came from so the way back is that list.
+ *
+ * A project's own button opens it locked: the project's key, the bot that screen was opened for and
+ * `locked` ride the entry, so the screen opens on that session with both pills gone. The lock holds
+ * only while the project opened — one that can't take a session still asks, since nothing else on
+ * the screen could.
  */
 export function NewStartScreen({ slot }: { slot: HoldSlot }) {
   const location = useLocation()
-  const state = (location.state as { project?: string; from?: string; home?: boolean } | null) ?? null
+  const state =
+    (location.state as {
+      project?: string
+      bot?: string
+      from?: string
+      home?: boolean
+      locked?: boolean
+    } | null) ?? null
   // Developer's **Hide Chat, Projects and Code**: the list that opened this screen may be one the
   // device hides, so the way back names the tree instead (ADR 0240).
   const screensHidden = useListScreensHidden()
@@ -62,8 +74,12 @@ export function NewStartScreen({ slot }: { slot: HoldSlot }) {
     chooseProject,
     start: beginStart,
     refusal,
-  } = useSessionStart({ carried: state?.project, openOn: "chat" })
+  } = useSessionStart({ carried: state?.project, bot: state?.bot, openOn: "chat" })
   const inSession = Boolean(chosen)
+  // A start handed a project and the bot that opened it — a project's own button — asks the reader
+  // nothing about either: the pills that would ask are gone, and the lock holds only while that
+  // project opened, so one that can't take a session still leaves the reader a pick to make.
+  const locked = Boolean(state?.locked && chosen)
   // The pill the project picker opens from: from 1024px the pop-up is a menu beside it.
   const pill = useRef<HTMLButtonElement>(null)
   const [sheet, setSheet] = useState(false)
@@ -74,7 +90,10 @@ export function NewStartScreen({ slot }: { slot: HoldSlot }) {
   // whenever the split settled after the first render, and the hook list would change under React.
   const split = useSplit()
   const home = useHomePane()
-  const beside = split && (Boolean(home) || from === CHATS_PATH || from === CODE_PATH)
+  const projects = useProjectsPane()
+  const beside =
+    split &&
+    (Boolean(home) || Boolean(projects) || from === CHATS_PATH || from === CODE_PATH)
   const navigate = useNavigate()
   const { up } = useNav()
   const step = useCallback(() => {
@@ -121,10 +140,17 @@ export function NewStartScreen({ slot }: { slot: HoldSlot }) {
       />
       <div data-slot="composer-slot" data-toast-above className={COMPOSER_SLOT}>
         <Refusal hold={refusal} className={cn(COLUMN, "mb-2")} />
-        <div className={cn(COLUMN, "flex flex-nowrap items-center gap-2 pb-2")}>
-          <BotPicker profile={bot} options={bots} onPick={pickBot} />
-          <StartPill name={chosen?.name} onOpen={() => setSheet(true)} buttonRef={pill} />
-        </div>
+        {!locked && (
+          <div className={cn(COLUMN, "flex flex-nowrap items-center gap-2 pb-2")}>
+            <BotPicker profile={bot} options={bots} onPick={pickBot} />
+            <StartPill
+              name={chosen?.name}
+              open={sheet}
+              onOpen={() => setSheet(true)}
+              buttonRef={pill}
+            />
+          </div>
+        )}
         {reachable && (
           <ChatComposer
             key={bot.id}
@@ -150,25 +176,27 @@ export function NewStartScreen({ slot }: { slot: HoldSlot }) {
           />
         )}
       </div>
-      <ProjectSheet
-        open={sheet}
-        onOpenChange={setSheet}
-        anchor={pill}
-        bot={bot}
-        chosen={project}
-        onClear={() => {
-          chooseProject(undefined)
-          setSheet(false)
-        }}
-        onPick={(key) => {
-          chooseProject(key)
-          setSheet(false)
-        }}
-        onNewProject={() => {
-          setSheet(false)
-          navigate(landingOf("/projects", screensHidden))
-        }}
-      />
+      {!locked && (
+        <ProjectSheet
+          open={sheet}
+          onOpenChange={setSheet}
+          anchor={pill}
+          bot={bot}
+          chosen={project}
+          onClear={() => {
+            chooseProject(undefined)
+            setSheet(false)
+          }}
+          onPick={(key) => {
+            chooseProject(key)
+            setSheet(false)
+          }}
+          onNewProject={() => {
+            setSheet(false)
+            navigate(landingOf("/projects", screensHidden))
+          }}
+        />
+      )}
     </div>
   )
 }
@@ -180,10 +208,13 @@ export function NewStartScreen({ slot }: { slot: HoldSlot }) {
  */
 function StartPill({
   name,
+  open,
   onOpen,
   buttonRef,
 }: {
   name?: string
+  /** Whether the pick it opens stands on screen, which the pill says to a screen reader. */
+  open: boolean
   onOpen: () => void
   buttonRef?: Ref<HTMLButtonElement>
 }) {
@@ -194,6 +225,8 @@ function StartPill({
       variant="secondary"
       className={cn(PILL, "min-w-0 shrink px-2.5")}
       aria-label={name ? `Project: ${name}` : "Start with: Chat"}
+      aria-haspopup="dialog"
+      aria-expanded={open}
       onClick={onOpen}
     >
       {name ? (

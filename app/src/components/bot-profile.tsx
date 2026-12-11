@@ -10,6 +10,7 @@
  */
 import {
   BellOffIcon,
+  CheckIcon,
   CircleAlertIcon,
   CloudIcon,
   FingerprintIcon,
@@ -24,7 +25,7 @@ import {
   XIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 import { Link, useNavigate } from "react-router"
 
 import { BackButton } from "@/components/back-button"
@@ -55,13 +56,25 @@ import { HEADER_MENU_BARE, HeaderMenu } from "@/components/header-menu"
 import { GroupHeading, ItemRow, RowList } from "@/components/item-list"
 import { useBotLabel, useBotLabels } from "@/lib/use-bot-labels"
 import { labelOf } from "@/lib/bot-name"
+import {
+  isDefaultProfile,
+  PROFILE_FEATURES,
+  profileBaseUrl,
+  profileSlugOf,
+} from "@/lib/bot-profiles"
 import { botSubOf, botSubPath, botSubject } from "@/lib/bot-subs"
+import { usePluginFeatureOn } from "@/lib/features"
+import { renameHostProfile } from "@/lib/hermes"
+import { serverRoot } from "@/lib/host-url"
 import { useNav } from "@/lib/nav"
+import { adoptRegistryBot } from "@/lib/registry"
+import { quietly } from "@/lib/report"
 import { holdsUnsavedChanges } from "@/lib/unsaved"
 import { MIN_PLUGIN_VERSION } from "@/lib/plugin-version"
 import { pluginOutdated } from "@/lib/version"
 import { useProfileFilesRead } from "@/lib/profile-files"
 import { tell } from "@/lib/tell"
+import { spoken } from "@/lib/words"
 import { updateProfile } from "@/lib/db"
 import { setBotMuted } from "@/lib/push"
 import { useBotRows } from "@/lib/chat-rows"
@@ -82,6 +95,7 @@ import {
 import type { BotSub } from "@/lib/bot-subs"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import { Spinner } from "@/components/ui/spinner"
 import type { Profile } from "@/lib/db"
 import { presenceLine } from "@/lib/presence"
 import { usePoll } from "@/lib/poll"
@@ -125,8 +139,7 @@ const PROFILE_TAB_BAR: readonly Tab[] = [
 const TAB_BODY = cn(PAGE_BODY, "pt-4")
 
 /**
- * A bot's profile. `onClose` is the way back where the screen was pushed — nothing on a laptop,
- * where the profile stands in a lane of its own.
+ * A bot's profile. `onClose` leaves a profile that is a screen of its own, by a back (ADR 0248).
  *
  * `page` is the capability page the profile's drawer is showing — its MCP servers or its skills —
  * drawn in the drawer's body under the page's own bar, back onto the profile (ADR 0221). `onPage` is
@@ -142,6 +155,7 @@ export function BotProfile({
   onSub,
   onPage,
   onClose,
+  closes,
   className,
 }: {
   profile: Profile
@@ -160,6 +174,8 @@ export function BotProfile({
   /** The drawer's own page: opened from a capability's row, closed back onto the profile. */
   onPage?: (page: BotPageOpen | undefined) => void
   onClose?: () => void
+  /** Whether `onClose` shuts a drawer (its X) rather than stepping back off a screen (a back). */
+  closes?: boolean
   className?: string
 }) {
   const labels = useBotLabels()
@@ -167,6 +183,67 @@ export function BotProfile({
   const tab = asked ?? "threads"
   const navigate = useNavigate()
   const [picking, setPicking] = useState(false)
+  const [renaming, setRenaming] = useState(false)
+  const [nameDraft, setNameDraft] = useState("")
+  const [savingName, setSavingName] = useState(false)
+  const [renameError, setRenameError] = useState<string>()
+  const nameInputRef = useRef<HTMLInputElement>(null)
+  const canRename = usePluginFeatureOn(profile, PROFILE_FEATURES.rename)
+
+  const currentEditableName = isDefaultProfile(profile) ? profile.name : profileSlugOf(profile)
+
+  const startRename = () => {
+    setNameDraft(currentEditableName)
+    setRenameError(undefined)
+    setRenaming(true)
+    requestAnimationFrame(() => {
+      nameInputRef.current?.focus()
+      nameInputRef.current?.select()
+    })
+  }
+
+  const cancelRename = () => {
+    if (savingName) return
+    setRenaming(false)
+    setRenameError(undefined)
+  }
+
+  const saveRename = async () => {
+    const trimmed = nameDraft.trim()
+    if (!trimmed || savingName) return
+    if (trimmed === currentEditableName) {
+      setRenaming(false)
+      setRenameError(undefined)
+      return
+    }
+    setSavingName(true)
+    setRenameError(undefined)
+    try {
+      const slug = profileSlugOf(profile)
+      const renamed = await renameHostProfile(profile, { name: slug, newName: trimmed })
+      if (isDefaultProfile(profile)) {
+        await updateProfile(profile.id, { name: renamed.display_name || trimmed })
+      } else {
+        const nextBaseUrl = renamed.base_url
+          ? `${serverRoot(renamed.base_url)}/v1`
+          : profileBaseUrl(profile.baseUrl, renamed.name)
+        if (profile.hostId && renamed.bot_id && renamed.bot_id !== profile.id) {
+          await adoptRegistryBot(renamed.bot_id, profile.id).catch(quietly("Adopting renamed bot"))
+        }
+        await updateProfile(profile.id, {
+          name: renamed.name,
+          baseUrl: nextBaseUrl,
+          hermesProfile: renamed.name,
+        })
+      }
+      tell.success("Renamed")
+      setRenaming(false)
+    } catch (err) {
+      setRenameError(spoken(err, "Couldn't rename that profile."))
+    } finally {
+      setSavingName(false)
+    }
+  }
   // A press that would throw away what an editor holds asks first, whether it moves the address or
   // only the profile's own tab: the file is the bot's own words and nothing keeps a copy.
   const [asking, setAsking] = useState<{ tab?: ProfileTab; sub?: string; to?: string } | null>(null)
@@ -263,7 +340,13 @@ export function BotProfile({
         pinned
         title=""
         leading={
-          onClose ? <BackButton label="Close" icon={<XIcon />} onClick={onClose} /> : undefined
+          onClose ? (
+            closes ? (
+              <BackButton label="Close" icon={<XIcon />} onClick={onClose} />
+            ) : (
+              <BackButton label="Back" onClick={onClose} />
+            )
+          ) : undefined
         }
         actions={
           <HeaderMenu label="Bot settings" className={HEADER_MENU_BARE}>
@@ -313,9 +396,85 @@ export function BotProfile({
             <PencilIcon className="size-3" />
           </span>
         </button>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight" data-bot-profile-name>
-          {label}
-        </h1>
+        {renaming ? (
+          <form
+            className="mt-2 flex max-w-full flex-col items-center gap-1"
+            onSubmit={(event) => {
+              event.preventDefault()
+              void saveRename()
+            }}
+          >
+            <div className="flex max-w-full items-center justify-center gap-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-lg"
+                aria-label="Cancel rename"
+                data-cancel-bot-name
+                disabled={savingName}
+                className="size-11 shrink-0 rounded-full text-muted-foreground"
+                onClick={cancelRename}
+              >
+                <XIcon className="size-4" />
+              </Button>
+              <input
+                ref={nameInputRef}
+                value={nameDraft}
+                onChange={(event) => setNameDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") {
+                    event.preventDefault()
+                    cancelRename()
+                  }
+                }}
+                aria-label="Bot name"
+                data-edit-bot-name-input
+                autoCapitalize={isDefaultProfile(profile) ? "sentences" : "none"}
+                autoCorrect="off"
+                spellCheck={false}
+                disabled={savingName}
+                size={Math.max(8, Math.min(24, nameDraft.length + 1))}
+                className="min-w-0 max-w-56 border-0 border-b-2 border-foreground/30 bg-transparent pb-0.5 text-center text-2xl font-semibold tracking-tight outline-none transition-colors focus:border-primary"
+              />
+              <Button
+                type="submit"
+                variant="ghost"
+                size="icon-lg"
+                aria-label="Save name"
+                data-save-bot-name
+                disabled={!nameDraft.trim() || savingName}
+                className="size-11 shrink-0 rounded-full text-primary"
+              >
+                {savingName ? <Spinner className="size-4" /> : <CheckIcon className="size-5" />}
+              </Button>
+            </div>
+            {renameError && (
+              <p role="alert" className="px-4 text-center text-xs text-destructive">
+                {renameError}
+              </p>
+            )}
+          </form>
+        ) : (
+          <div className="mt-2 flex items-center justify-center gap-1">
+            {canRename && <span aria-hidden className="size-11 shrink-0" />}
+            <h1 className="text-2xl font-semibold tracking-tight" data-bot-profile-name>
+              {label}
+            </h1>
+            {canRename && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-lg"
+                aria-label="Edit name"
+                data-edit-bot-name
+                className="size-11 shrink-0 rounded-full text-muted-foreground"
+                onClick={startRename}
+              >
+                <PencilIcon className="size-4" />
+              </Button>
+            )}
+          </div>
+        )}
         <p className="text-sm text-muted-foreground" data-bot-profile-state>
           {state}
         </p>

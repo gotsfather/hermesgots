@@ -91,7 +91,7 @@ async function drive({ page, seed, until, shot }) {
       "the bot's Main beside the tree",
     )
     assert.equal(
-      await page.locator('[data-slot="list-lane"] [data-slot="home-agents"]').count(),
+      await page.locator('[data-slot="list-lane"] [data-slot="home-hosts"]').count(),
       1,
       "and the tree keeps its lane",
     )
@@ -337,7 +337,7 @@ async function drive({ page, seed, until, shot }) {
       "the tree keeps the lane beside the chat it started",
     )
     assert.equal(
-      await page.locator('[data-slot="list-lane"] [data-slot="home-agents"]').count(),
+      await page.locator('[data-slot="list-lane"] [data-slot="home-hosts"]').count(),
       1,
       "and the lane draws the tree, not the Chat list",
     )
@@ -401,7 +401,7 @@ async function drive({ page, seed, until, shot }) {
       "the tree to keep its lane and mark the session's row",
     )
     assert.equal(
-      await page.locator('[data-slot="list-lane"] [data-slot="home-agents"]').count(),
+      await page.locator('[data-slot="list-lane"] [data-slot="home-hosts"]').count(),
       1,
       "the lane draws the tree, not the Code list",
     )

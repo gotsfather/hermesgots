@@ -43,10 +43,16 @@ export type OpenOn = "chat" | "remembered"
 
 export function useSessionStart({
   carried,
+  bot: carriedBotId,
   openOn = "chat",
 }: {
   /** A project key the address or a chip named, which wins over `openOn` where it can be started. */
   carried?: string
+  /**
+   * The bot the carried project was opened for — the bot whose screen handed it over. Honoured only
+   * where it still serves that project's host, since a key names a host and two bots can share one.
+   */
+  bot?: string
   openOn?: OpenOn
 } = {}) {
   const bots = useBotOptions()
@@ -69,9 +75,12 @@ export function useSessionStart({
   const [selection, setSelection] = useState<{ project?: string; paths: string[] }>()
 
   // A project a chip or an address named opens the screen on it, where a bot on that connection can
-  // start one. It is the reader's stated intent and beats anything the account remembers.
+  // start one. It is the reader's stated intent and beats anything the account remembers. A screen
+  // that names the bot it was opened for is answered with that bot, where that bot still serves the
+  // project's host — otherwise with the first bot that does, as a chip alone always was.
   const carriedBot = carried
-    ? bots?.find((one) => connectionKey(one) === projectHost(carried))
+    ? (bots?.find((one) => one.id === carriedBotId && connectionKey(one) === projectHost(carried)) ??
+      bots?.find((one) => connectionKey(one) === projectHost(carried)))
     : undefined
   const bot =
     bots?.find((one) => one.id === (picked ?? carriedBot?.id ?? opening?.bot?.id)) ?? bots?.[0]

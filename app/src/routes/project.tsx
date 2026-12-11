@@ -6,11 +6,12 @@ import {
   FolderKanbanIcon,
   MoonStarIcon,
   PencilIcon,
+  PlusIcon,
   RotateCcwIcon,
   Trash2Icon,
   TriangleAlertIcon,
 } from "lucide-react"
-import { useLocation, useParams } from "react-router"
+import { useLocation, useNavigate, useParams } from "react-router"
 
 import { HOST_WORK_MS, PR_MS, SAFETY_MS } from "@/lib/freshness"
 import { quietly } from "@/lib/report"
@@ -20,6 +21,7 @@ import { ChatHeader } from "@/components/chat/chat-header"
 import { ChatTitlePress } from "@/components/chat/chat-settings"
 import { PR_GROUPS, OLDER_MERGES_NOTE } from "@/components/chat/pr-look"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
+import { Fab } from "@/components/fab"
 import { HeadMark } from "@/components/head-mark"
 import { ItemGroup, RowList, SectionHeading } from "@/components/item-list"
 import { PrRow } from "@/components/pr-row"
@@ -33,7 +35,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { stopMessage } from "@/lib/chat"
-import { useSessionFollowUps, useSessionRows, type SessionRow } from "@/lib/code"
+import { startBlocked, useSessionFollowUps, useSessionRows, type SessionRow } from "@/lib/code"
 import { PROJECT_SECTIONS, sessionSections } from "@/lib/item-groups"
 import { projectKey } from "@/lib/project-list"
 import { closedSession } from "@/lib/session-work"
@@ -55,7 +57,7 @@ import { HOME_STATE, PROJECTS_STATE, type Lane } from "@/lib/lane"
 import { setBackGuard } from "@/lib/native"
 import { useNav } from "@/lib/nav"
 import { useHomePane, useProjectsPane, useRememberOpened, type FeaturePane } from "@/lib/pane"
-import { useListScreensHidden } from "@/lib/chat-layout"
+import { useListScreensHidden, NEW_CHAT_PATH } from "@/lib/chat-layout"
 import { landingOf } from "@/lib/list-screens"
 import { usePoll } from "@/lib/poll"
 import { deleteProject, retryProject, updateProject, type HermesProject } from "@/lib/hermes"
@@ -294,6 +296,27 @@ function ProjectView({
 
   const ready = profile && project?.status === "ready"
 
+  const navigate = useNavigate()
+  // A project that can take a session starts one from its own screen: the button hands the start
+  // screen this project, this bot and the lock, so a reader already looking at the project types and
+  // sends rather than picking the two again. Where the project can't take one — archived, a repository
+  // still cloning, no repository at all — the button is not drawn rather than drawn and refused.
+  const canStart = Boolean(ready && project && !startBlocked(project))
+  const startSession = () => {
+    if (!profile) return
+    navigate(NEW_CHAT_PATH, {
+      state: {
+        project: projectKey(profile, projectId),
+        bot: profile.id,
+        from: `/projects/${profile.id}/${projectId}`,
+        locked: true,
+        // The lane this screen stands in rides on, as a session row's press carries it: a start made
+        // beside the Projects list stays beside it, and so does the session it makes (ADR 0236).
+        ...lane,
+      },
+    })
+  }
+
   // The bar's `…`, in the one order there is: Edit and AFK above, then Select and the marks, then the
   // ending under its own rule (G7). AFK is offered only where the plugin can read a project's tasks.
   // A selection takes the whole bar in place of this menu, so nothing here has to put itself away.
@@ -333,7 +356,7 @@ function ProjectView({
   )
 
   return (
-    <div className={cn(PAGE, "flex min-h-0 flex-1 flex-col")}>
+    <div className={cn(PAGE, "relative flex min-h-0 flex-1 flex-col")}>
       {/* The whole block — the title and the line under it — is the way into Edit, the press a
           chat's bar already answers; the back control and the "…" are its siblings, so neither
           lands on it. A project still being made has no sheet to open, so it is given the name. */}
@@ -396,8 +419,15 @@ function ProjectView({
           </TabsList>
           <TabsContent value="sessions" className="overflow-y-auto px-4">
             {/* The panel takes the Pull requests panel's own breathing room, so both start their
-                content on the same line under the strip. */}
-            <div className="py-6">
+                content on the same line under the strip, and gives the foot's own room back when the
+                New session button stands there — the last row ends above the button rather than under
+                it, which a thumb would find by pressing the row it can see. */}
+            <div
+              className={cn(
+                "py-6",
+                canStart && "pb-[calc(5rem+env(safe-area-inset-bottom))]",
+              )}
+            >
               {sessions !== undefined &&
                 (sessionRows.rows.length === 0 ? (
                   <p className="text-sm text-muted-foreground">No sessions yet.</p>
@@ -494,6 +524,16 @@ function ProjectView({
             </div>
           </TabsContent>
         </Tabs>
+      )}
+
+      {canStart && tab === "sessions" && !picking && (
+        <Fab
+          data-start-session
+          icon={PlusIcon}
+          label="New session"
+          description="New session"
+          onPress={startSession}
+        />
       )}
 
       {ready && (

@@ -1,10 +1,11 @@
 /**
- * The start pill beside the bot's, and the sheet it opens: **Chat** first, then the chosen bot's
- * projects as the Projects list draws them, a search over them, and a pick that names the project on
- * the pill and turns the screen into a session. Archived projects are absent; a failed or cloning one
- * is drawn with its own line and takes no press; a ready one that can't start a session says why; a
- * bot with none says so and offers New project. Switching bots keeps the project on the same host and
- * empties it on another.
+ * The start pill beside the bot's, and the pick surface it opens: **Chat** first, then the chosen
+ * bot's projects as the Projects list draws them, and a pick that names the project on the pill and
+ * turns the screen into a session. Archived projects are absent; a failed or cloning one is drawn with
+ * its own line and takes no press; a ready one that can't start a session says why; a bot with none
+ * says so and offers New project. The search stands over a list past six rows and nowhere else, and
+ * the width decides the sheet or the menu — the two rules every pick keeps. Switching bots keeps the
+ * project on the same host and empties it on another.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -21,6 +22,8 @@ import {
   findAll,
   findText,
   json,
+  laptop,
+  missing,
   mount,
   path,
   seedSettings,
@@ -133,18 +136,19 @@ async function openSheet() {
 
 async function switchBot(name: string) {
   await click(botPill())
+  const offered = () => findAll('[data-popup-form] [role="radio"]')
   await until(
-    async () => findAll('[role="menuitemradio"]').some((one) => wordsOf(one) === name),
+    async () => offered().some((one) => wordsOf(one) === name),
     `${name} in the bot picker`,
   )
-  await click(findAll('[role="menuitemradio"]').find((one) => wordsOf(one) === name) ?? null)
+  await click(offered().find((one) => wordsOf(one) === name) ?? null)
   await until(
     async () => botPill()?.getAttribute("aria-label") === `Bot: ${name}`,
     `${name} picked`,
   )
 }
 
-test("the sheet lists Chat and the bot's projects, the search narrows them, and a pick names the pill", async () => {
+test("the sheet lists Chat and the bot's projects, and a pick names the pill", async () => {
   const host = "sheet-pick"
   const alpha = botProfile(host, { id: "bot-a", botId: "bot-1", name: "Alpha", createdAt: 1 })
   await seed([alpha])
@@ -153,6 +157,9 @@ test("the sheet lists Chat and the bot's projects, the search narrows them, and 
   await mount(screen(), async () => {
     await until(async () => Boolean(pill()), "the start pill")
     assert.equal(pill()?.getAttribute("aria-label"), "Start with: Chat", "the screen opens on a chat")
+    // The pill and the bot pill beside it announce the same thing, since both open one surface.
+    assert.equal(pill()?.getAttribute("aria-haspopup"), "dialog", "the pill says it opens a pop-up")
+    assert.equal(pill()?.getAttribute("aria-expanded"), "false", "shut, while the sheet is away")
     // The screen opens on the bot's projects list — the row Chat stands over is read as the sheet
     // opens — so it reads the list as it opens.
     assert.deepEqual(asked, [host], "the screen reads the bot's projects as it opens")
@@ -191,17 +198,12 @@ test("the sheet lists Chat and the bot's projects, the search narrows them, and 
     const text = sheet()?.textContent ?? ""
     assert.ok(!text.includes("Old work"), "an archived project is not listed at all")
 
-    // The search at the sheet's top narrows the projects, keeps Chat, and clearing brings them back.
-    // It reads what the row shows: a project's description is no longer on the row, so a word only the
-    // description holds is not a match.
-    await type(search(), "halls")
-    await until(async () => rows().length >= 1, "the rows the search left")
-    assert.deepEqual(rows(), ["Chat"], "a description is not a thing the picker's search answers")
-    await type(search(), "maze")
-    await until(async () => rows().length === 2, "the chat row and the search's one project")
-    assert.ok(rows()[1].includes("Maze"), "the row the search kept")
-    await type(search(), "")
-    await until(async () => rows().length === 6, "every row again")
+    // Six rows is a list read rather than looked up in, so no field stands over it: the search is
+    // one rule for every pick, and a short list opens on its rows.
+    assert.ok(
+      missing('[role="dialog"] input[type="search"]'),
+      "a short list opens on its rows, with no search over them",
+    )
 
     // A project that cannot start a session takes no press, and its row is one line all the same: the
     // reason stands behind an info mark at the row's end.
@@ -245,6 +247,83 @@ test("the sheet lists Chat and the bot's projects, the search narrows them, and 
       "and Chat is no longer the choice",
     )
   })
+})
+
+/**
+ * The search is the list's own rule, not this sheet's: past six rows a reader is looking one row up
+ * rather than reading them all, so the field stands over the list and narrows it — what the row
+ * draws, which is the project's name.
+ */
+test("a list past six rows carries the search, and it narrows the projects", async () => {
+  const host = "sheet-search"
+  const alpha = botProfile(host, { id: "bot-a", botId: "bot-1", name: "Alpha", createdAt: 1 })
+  await seed([alpha])
+  serve({
+    [host]: [
+      MAZE,
+      HOME,
+      BROKEN,
+      CLONING,
+      NO_REPOS,
+      wire("p_two", "Second"),
+      wire("p_three", "Third"),
+    ],
+  })
+
+  await mount(screen(), async () => {
+    await openSheet()
+    await until(async () => rows().length === 8, "the chat row and seven projects")
+    assert.ok(search(), "seven projects is a list looked up in, so the field stands over it")
+    // It reads what the row shows: a project's description is not on the row, so a word only the
+    // description holds is not a match.
+    await type(search(), "halls")
+    await until(async () => rows().length === 1, "the rows the search left")
+    assert.deepEqual(rows(), ["Chat"], "a description is not a thing the picker's search answers")
+    await type(search(), "maze")
+    await until(async () => rows().length === 2, "the chat row and the search's one project")
+    assert.ok(rows()[1].includes("Maze"), "the row the search kept")
+    await type(search(), "")
+    await until(async () => rows().length === 8, "every row again")
+  })
+})
+
+/**
+ * One pill, one surface: the width decides whether the project list is a phone's sheet or the menu
+ * beside the pill (ADR 0237), as it does for the bot's.
+ */
+test("the project pill is a sheet on a phone and a menu on a laptop", async () => {
+  const host = "sheet-form"
+  const alpha = botProfile(host, { id: "bot-a", botId: "bot-1", name: "Alpha", createdAt: 1 })
+  await seed([alpha])
+  serve({ [host]: [MAZE, HOME] })
+
+  await mount(screen(), async () => {
+    await openSheet()
+    assert.equal(
+      find("[data-popup-form]")?.getAttribute("data-popup-form"),
+      "sheet",
+      "a phone gets the bottom sheet every pop-up is",
+    )
+  })
+
+  await mount(
+    screen(),
+    laptop(async () => {
+      await until(async () => Boolean(pill()), "the project pill")
+      await click(pill())
+      await until(async () => Boolean(find("[data-popup-form]")), "the pick surface")
+      assert.equal(
+        find("[data-popup-form]")?.getAttribute("data-popup-form"),
+        "menu",
+        "a laptop gets the menu beside the pill, not a drawer across the screen",
+      )
+      assert.deepEqual(
+        findAll('[data-popup-form] [role="radio"]').map((one) => wordsOf(one)),
+        ["Chat", "Maze", "Smart Home"],
+        "with the Chat row and the bot's projects inside it",
+      )
+    }),
+  )
 })
 
 test("switching bots keeps the project on the same host and empties it on another", async () => {

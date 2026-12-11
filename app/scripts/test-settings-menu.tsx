@@ -1,10 +1,4 @@
-/**
- * Settings names no bot any more: its menu is the app's sections alone, and a bot's own settings open
- * at their address — which is where its Main chat's header leads — rather than from a row here.
- *
- * The second case is what keeps the address honest: the menu stopped listing bots, so nothing but the
- * chat's header and a typed or kept address opens a bot's page, and it must still open.
- */
+/** Settings' hosts group, a host's page and Connect all (ADR 0248). */
 import assert from "node:assert/strict"
 import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"
@@ -14,15 +8,17 @@ import { SettingsPage } from "@/routes/settings"
 
 import {
   absent,
-  absentText,
   atMode,
   botProfile,
+  click,
   find,
+  findAll,
   findText,
   json,
   mount,
   seedSettings,
   until,
+  withToasts,
   wordsOf,
 } from "./component-kit.tsx"
 
@@ -45,17 +41,260 @@ async function seed() {
   globalThis.fetch = (async () => json({})) as typeof fetch
 }
 
-test("the Settings menu lists no bots, and no way to link one", async () => {
+test("the Settings menu lists hosts, not bots, between the account and Appearance", async () => {
   await seed()
   await atMode(390, false, async () => {
     await mount(screen("/settings"), async () => {
-      await until(async () => Boolean(find('a[href="/settings/appearance"]')), "the menu's rows")
-      absent('a[href^="/settings/bots/"]', "no bot's row stands on the menu")
-      absentText("a, button", "Link a host")
-      assert.ok(
-        wordsOf(find('a[href="/settings/appearance"]')).includes("Appearance"),
-        "and the app's own sections stand where they did",
+      await until(
+        async () => Boolean(find('a[href="/settings/hosts/menu.test"]')),
+        "the host's row",
       )
+      absent('a[href^="/settings/bots/"]', "no bot's row stands on the menu")
+      assert.equal(
+        wordsOf(find('a[href="/settings/hosts/menu.test"]')),
+        "menu.test2 bots",
+        "the host by its name, over how many bots it serves",
+      )
+      assert.ok(findText("button", "Link a host"), "and a way to link another")
+      const groups = findAll("[data-settings-group]")
+      const hosts = groups.findIndex((g) => g.querySelector('a[href^="/settings/hosts/"]'))
+      const appearance = groups.findIndex((g) => g.querySelector('a[href="/settings/appearance"]'))
+      assert.ok(hosts >= 0 && hosts < appearance, "standing above Appearance")
+      absent("[data-connect-all]", "one host has nothing to connect")
+      absent('a[href="/settings/peers"]', "and the old Hermes peers screen is gone")
+    })
+  })
+})
+
+test("a host's page switches its bots in place and opens each one's profile", async () => {
+  await seed()
+  const asked: { url: string; method: string; body: string; keepalive?: boolean }[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    asked.push({
+      url: String(input),
+      method: init?.method ?? "GET",
+      body: String(init?.body ?? ""),
+      keepalive: init?.keepalive,
+    })
+    return json({})
+  }) as typeof fetch
+  await atMode(390, false, async () => {
+    await mount(screen("/settings/hosts/menu.test"), async () => {
+      await until(async () => findAll('[role="switch"]').length === 2, "a switch per bot")
+      assert.ok(findText("h1", "menu.test"), "titled by the host")
+      absent('[aria-label="Sync now"]', "a host of bots added by hand has no plugin to sync")
+      await click(find('[aria-label="Beta enabled"]'))
+      await until(async () => Boolean((await db.profiles.get("bot-2"))?.disabled), "Beta off")
+      const patch = asked.find((one) => one.method === "PATCH" && one.url.includes("route=bots"))
+      assert.ok(patch, "the registry told")
+      assert.equal(patch?.body, JSON.stringify({ enabled: false }))
+      assert.equal(patch?.keepalive, true, "kept alive, so the app closing loses nothing")
+      await click(findText("button", "Alpha"))
+      await until(async () => Boolean(find("[data-bot-profile]")), "Alpha's profile")
+      assert.ok(find('button[aria-label="Back"]'), "with a back, not a close")
+    })
+  })
+})
+
+test("with two hosts, Connect all hands each host its share and Sync now asks the host", async () => {
+  await seedSettings({ activeProfileId: "bot-1" })
+  await db.profiles.clear()
+  await db.profiles.bulkPut([
+    botProfile("one", { id: "bot-1", botId: "crumb", name: "Alpha", hostId: "h-one" }),
+    botProfile("two", { id: "bot-2", botId: "bubble", name: "Beta", hostId: "h-two" }),
+  ])
+  const asked: { url: string; method: string; body: string; keepalive?: boolean }[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    asked.push({
+      url,
+      method: init?.method ?? "GET",
+      body: String(init?.body ?? ""),
+      keepalive: init?.keepalive,
+    })
+    if (url.endsWith("/plugins/gots/info"))
+      return json({ name: "gots", features: ["peers_mesh", "link_sync"] })
+    if (url.endsWith("/link/sync")) return json({ queued: false }, 202)
+    return json({ bots: {} })
+  }) as typeof fetch
+  await atMode(390, false, async () => {
+    await mount(screen("/settings"), async () => {
+      await until(async () => Boolean(find("[data-connect-all]")), "Connect all")
+      await click(find("#connect-all-hosts"))
+      await until(
+        async () => asked.filter((one) => one.url.endsWith("/peers/mesh")).length === 2,
+        "one request per host",
+      )
+      const mesh = asked.filter((one) => one.url.endsWith("/peers/mesh"))
+      assert.ok(
+        mesh.every((one) => one.keepalive),
+        "each kept alive",
+      )
+      assert.deepEqual(
+        mesh
+          .map((one) => JSON.parse(one.body))
+          .sort((a, b) => a.peers[0].name.localeCompare(b.peers[0].name)),
+        [
+          { connect: true, peers: [{ name: "one.test", url: "http://one.test", key: "test-key" }] },
+          { connect: true, peers: [{ name: "two.test", url: "http://two.test", key: "test-key" }] },
+        ],
+        "each host holding the other",
+      )
+      assert.equal((await db.settings.get("settings"))?.syncHostPeers, true, "kept on this device")
+    })
+    await mount(screen("/settings/hosts/h-one"), async () => {
+      await until(async () => Boolean(find('[aria-label="Sync now"]')), "a linked host's Sync now")
+      await click(find('[aria-label="Sync now"]'))
+      await until(
+        async () => asked.some((one) => one.url.endsWith("/link/sync") && one.method === "POST"),
+        "the host asked for its pass",
+      )
+    })
+  })
+})
+
+/** Two linked hosts, `one` and `two`, each with one bot; `off` names a bot to switch off. */
+async function seedTwoHosts({ on = false, off }: { on?: boolean; off?: string } = {}) {
+  await seedSettings({ activeProfileId: "bot-1", syncHostPeers: on })
+  await db.profiles.clear()
+  await db.profiles.bulkPut([
+    botProfile("one", { id: "bot-1", botId: "crumb", name: "Alpha", hostId: "h-one" }),
+    botProfile("two", {
+      id: "bot-2",
+      botId: "bubble",
+      name: "Beta",
+      hostId: "h-two",
+      disabled: off === "bot-2",
+    }),
+  ])
+}
+
+type Ask = { url: string; method: string; body: string }
+
+/** A fetch that records what it was asked and answers each request as `answer` says. */
+function serve(answer: (ask: Ask) => Response): Ask[] {
+  const asked: Ask[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const ask = {
+      url: String(input),
+      method: init?.method ?? "GET",
+      body: String(init?.body ?? ""),
+    }
+    asked.push(ask)
+    return answer(ask)
+  }) as typeof fetch
+  return asked
+}
+
+test("Connect all stays on the menu while it is on, so it can be turned off after a host leaves", async () => {
+  // Beta, the only bot of its host, is off: the mesh has one host to join, but its peers still stand.
+  await seedTwoHosts({ on: true, off: "bot-2" })
+  const asked = serve(() => json({ bots: {} }, 202))
+  await atMode(390, false, async () => {
+    await mount(screen("/settings"), async () => {
+      await until(async () => Boolean(find("[data-connect-all]")), "Connect all, still drawn")
+      await click(find("#connect-all-hosts"))
+      await until(
+        async () => asked.filter((one) => one.url.endsWith("/peers/mesh")).length === 2,
+        "the peers taken off both hosts, the one switched off included",
+      )
+      assert.ok(
+        asked
+          .filter((one) => one.url.endsWith("/peers/mesh"))
+          .every((one) => JSON.parse(one.body).connect === false),
+        "each asked to disconnect",
+      )
+      await until(
+        async () => (await db.settings.get("settings"))?.syncHostPeers === false,
+        "the switch off",
+      )
+    })
+  })
+})
+
+test("Connect all goes back when every host refuses", async () => {
+  await seedTwoHosts()
+  serve((ask) =>
+    ask.url.endsWith("/peers/mesh") ? json({ error: { message: "nope" } }, 500) : json({}),
+  )
+  await atMode(390, false, async () => {
+    await withToasts(async (said) => {
+      await mount(screen("/settings"), async () => {
+        await until(async () => Boolean(find("[data-connect-all]")), "Connect all")
+        await click(find("#connect-all-hosts"))
+        await until(
+          async () => said.some((line) => line.includes("Couldn't reach")),
+          "the refusal said",
+        )
+        await until(
+          async () => (await db.settings.get("settings"))?.syncHostPeers === false,
+          "the switch back where it was, with nothing behind it",
+        )
+        assert.equal(
+          findAll("[data-connect-all] [role='switch'][aria-checked='true']").length,
+          0,
+          "and drawn off",
+        )
+      })
+    })
+  })
+})
+
+test("a plugin without the mesh route gets one write per peer, an unreachable host does not", async () => {
+  await seedTwoHosts()
+  const asked = serve((ask) => {
+    if (ask.url.endsWith("/peers/mesh")) return json({ error: { message: "Not found" } }, 404)
+    if (ask.url.endsWith("/plugins/gots/info")) return json({ name: "gots", features: [] })
+    if (ask.url.endsWith("/peers") && ask.method === "GET") return json({ peers: [] })
+    return json({ peer: { name: "x", url: "u", key_set: true } })
+  })
+  await atMode(390, false, async () => {
+    await mount(screen("/settings"), async () => {
+      await until(async () => Boolean(find("[data-connect-all]")), "Connect all")
+      await click(find("#connect-all-hosts"))
+      await until(
+        async () =>
+          asked.filter((one) => one.url.endsWith("/peers") && one.method === "POST").length === 2,
+        "each host written pair by pair",
+      )
+    })
+  })
+  // The same press against hosts that answer nothing: one request each, no list and no writes.
+  await seedTwoHosts()
+  const away = serve(() => {
+    throw new TypeError("Failed to fetch")
+  })
+  await atMode(390, false, async () => {
+    await mount(screen("/settings"), async () => {
+      await until(async () => Boolean(find("[data-connect-all]")), "Connect all")
+      await click(find("#connect-all-hosts"))
+      await until(async () => away.length >= 2, "both hosts asked")
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      assert.equal(
+        away.filter((one) => one.url.endsWith("/peers") && one.method === "POST").length,
+        0,
+        "no write storm against a host that is away",
+      )
+    })
+  })
+})
+
+test("Sync now says when the host could not be asked", async () => {
+  await seedTwoHosts()
+  serve((ask) =>
+    ask.url.endsWith("/link/sync") ? json({ queued: false }, 202) : json({ bots: {} }),
+  )
+  await atMode(390, false, async () => {
+    await withToasts(async (said) => {
+      await mount(screen("/settings/hosts/h-one"), async () => {
+        await until(async () => Boolean(find('[aria-label="Sync now"]')), "Sync now")
+        await click(find('[aria-label="Sync now"]'))
+        await until(
+          async () => said.some((line) => line.includes("couldn't be asked to sync")),
+          "the toast saying it only read the registry, not that it synced",
+        )
+        assert.ok(!said.includes("Synced"), "never claims a pass that did not run")
+      })
     })
   })
 })

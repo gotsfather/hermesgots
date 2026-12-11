@@ -51,6 +51,14 @@ def _config_io() -> ConfigIO:
     return load_config, save_config
 
 
+def env_lookup_or_none() -> Optional[Callable[[str], Any]]:
+    """The host's dotenv-aware read, or None where the host has no credential pool."""
+    try:
+        return credentials.env_lookup()
+    except ImportError:
+        return None
+
+
 def list_peers(home: Path) -> List[Dict[str, Any]]:
     """Every Hermes peer in ``config.yaml``'s ``bot_peers`` (metadata only; never plaintext keys)."""
     cfg_path = home / "config.yaml"
@@ -76,21 +84,37 @@ def list_peers(home: Path) -> List[Dict[str, Any]]:
     return rows
 
 
-def upsert_peer(
+def normalize_peer(payload: Dict[str, Any]) -> Dict[str, str]:
+    """One peer as the config and `.env` hold it: a checked name, a validated URL, a stripped key.
+
+    The one place a peer's body is read, so the route can refuse a body before any write and the
+    background write sees exactly what the route checked.
+    """
+    return {
+        "name": _validate_name(payload.get("name")),
+        "url": external_agents.validate_url(str(payload.get("url") or "")),
+        "key": str(payload.get("key") or "").strip(),
+    }
+
+
+def upsert_peers(
     home: Path,
-    payload: Dict[str, Any],
+    rows: List[Dict[str, str]],
     *,
     config_io: Optional[ConfigIO] = None,
     env_writer: Optional[Callable[[Path, str, str], None]] = None,
-) -> Dict[str, Any]:
-    """Add or update one Hermes peer in ``bot_peers`` and (if provided) write its key to ``.env``."""
-    name = _validate_name(payload.get("name"))
-    url = external_agents.validate_url(str(payload.get("url") or ""))
-    key = str(payload.get("key") or "").strip()
-    target_env = env_key(name)
+    env_reader: Optional[Callable[[str], Any]] = None,
+) -> Dict[str, str]:
+    """Add or update every peer in ``rows`` (already normalised) with one config read and write.
 
+    A peer already as it should be is not written: its URL matches, and its key is empty or already
+    what ``.env`` holds, so pressing twice rewrites neither file. Answers the peers refused, by name,
+    with why; one refusal never stops the rest.
+    """
+    failed: Dict[str, str] = {}
     load_cfg, save_cfg = config_io if config_io is not None else _config_io()
     write_env = env_writer or link.set_env
+    keys: List[Tuple[str, str]] = []
 
     with profile_scope(home):
         cfg = load_cfg()
@@ -100,30 +124,53 @@ def upsert_peer(
         if not isinstance(peers, dict):
             peers = {}
             cfg["bot_peers"] = peers
-        for other_name in peers:
-            if other_name != name and env_key(str(other_name)) == target_env:
-                raise PeerError(
-                    f"Peer '{name}' collides with '{other_name}' on env var {target_env}.",
-                    409,
-                )
-        if name not in peers and len(peers) >= MAX_PEERS:
-            raise PeerError(f"At most {MAX_PEERS} Hermes peers can be configured on one host.", 400)
-        existing = peers.get(name) if isinstance(peers.get(name), dict) else {}
-        if existing.get("url") != url or name not in peers:
-            entry = dict(existing)
-            entry["url"] = url
-            peers[name] = entry
+        read_env = env_reader or env_lookup_or_none()
+        changed = False
+        for row in rows:
+            name, url, key = row["name"], row["url"], row["key"]
+            target_env = env_key(name)
+            collides = next(
+                (other for other in peers if other != name and env_key(str(other)) == target_env), None
+            )
+            if collides is not None:
+                failed[name] = f"Peer '{name}' collides with '{collides}' on env var {target_env}."
+                continue
+            if name not in peers and len(peers) >= MAX_PEERS:
+                failed[name] = f"At most {MAX_PEERS} Hermes peers can be configured on one host."
+                continue
+            existing = peers.get(name) if isinstance(peers.get(name), dict) else {}
+            if name not in peers or existing.get("url") != url:
+                entry = dict(existing)
+                entry["url"] = url
+                peers[name] = entry
+                changed = True
+            if key and (read_env is None or str(read_env(target_env) or "") != key):
+                keys.append((target_env, key))
+        if changed:
             save_cfg(cfg)
-        key_already_set = credentials.present(target_env)
 
-    if key:
+    for target_env, key in keys:
         write_env(home, target_env, key)
+    return failed
 
-    return {
-        "name": name,
-        "url": url,
-        "key_set": bool(key) or key_already_set,
-    }
+
+def upsert_peer(
+    home: Path,
+    payload: Dict[str, Any],
+    *,
+    config_io: Optional[ConfigIO] = None,
+    env_writer: Optional[Callable[[Path, str, str], None]] = None,
+) -> Dict[str, Any]:
+    """Add or update one Hermes peer in ``bot_peers`` and (if provided) write its key to ``.env``."""
+    row = normalize_peer(payload)
+    failed = upsert_peers(home, [row], config_io=config_io, env_writer=env_writer)
+    if failed:
+        # The one-peer route answers with a status: a collision is a conflict, the rest are refusals.
+        reason = failed[row["name"]]
+        raise PeerError(reason, 409 if "collides" in reason else 400)
+    with profile_scope(home):
+        key_already_set = credentials.present(env_key(row["name"]))
+    return {"name": row["name"], "url": row["url"], "key_set": bool(row["key"]) or key_already_set}
 
 
 def remove_peer(
@@ -153,3 +200,83 @@ def remove_peer(
     except Exception:
         logger.debug("gots: couldn't clear %s after removing peer %s", env_key(name), name, exc_info=True)
     return True
+
+
+MESH_FEATURE = "peers_mesh"
+
+
+def parse_mesh(body: Any) -> Tuple[bool, List[Dict[str, str]]]:
+    """Whether a Connect all press connects or disconnects, and the peers it names, normalised.
+
+    A body the background work would refuse is refused here, before the route answers, because the
+    peers go through the same ``normalize_peer`` the one-peer route does. A disconnect needs only names.
+    """
+    if not isinstance(body, dict):
+        raise PeerError("Expected a JSON object.", 400)
+    connect = body.get("connect")
+    if not isinstance(connect, bool):
+        raise PeerError("connect must be true or false.", 400)
+    raw = body.get("peers")
+    if not isinstance(raw, list):
+        raise PeerError("peers must be a list.", 400)
+    if len(raw) > MAX_PEERS:
+        raise PeerError(f"At most {MAX_PEERS} Hermes peers can be configured on one host.", 400)
+    rows: List[Dict[str, str]] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            raise PeerError("Each peer must be an object.", 400)
+        rows.append(normalize_peer(item) if connect else {"name": _validate_name(item.get("name"))})
+    return connect, rows
+
+
+def apply_mesh(
+    home: Path,
+    connect: bool,
+    rows: List[Dict[str, str]],
+    *,
+    config_io: Optional[ConfigIO] = None,
+    env_writer: Optional[Callable[[Path, str, str], None]] = None,
+    env_reader: Optional[Callable[[str], Any]] = None,
+) -> Dict[str, str]:
+    """Adds every peer in ``rows`` (connect) or removes each one (disconnect).
+
+    Answers the peers that failed, by name, with why. One peer's refusal never stops the rest, and a
+    peer already gone counts as removed.
+    """
+    if connect:
+        return upsert_peers(home, rows, config_io=config_io, env_writer=env_writer, env_reader=env_reader)
+    names = [row["name"] for row in rows]
+    removed = remove_peers(home, names, config_io=config_io, env_writer=env_writer)
+    return {} if removed is not None else {name: "failed" for name in names}
+
+
+def remove_peers(
+    home: Path,
+    names: List[str],
+    *,
+    config_io: Optional[ConfigIO] = None,
+    env_writer: Optional[Callable[[Path, str, str], None]] = None,
+) -> Optional[List[str]]:
+    """Remove every named peer with one config read and write, then clear each one's `.env` key.
+
+    Answers the names that were there, or None where the config couldn't be read or written. A name
+    already gone is not an error: the end state is the one asked for.
+    """
+    load_cfg, save_cfg = config_io if config_io is not None else _config_io()
+    write_env = env_writer or link.set_env
+    with profile_scope(home):
+        cfg = load_cfg()
+        peers = cfg.get("bot_peers") if isinstance(cfg, dict) else None
+        if not isinstance(peers, dict):
+            return []
+        gone = [name for name in names if name in peers]
+        if gone:
+            for name in gone:
+                del peers[name]
+            save_cfg(cfg)
+    for name in gone:
+        try:
+            write_env(home, env_key(name), "")
+        except Exception:
+            logger.debug("gots: couldn't clear %s after removing peer %s", env_key(name), name, exc_info=True)
+    return gone

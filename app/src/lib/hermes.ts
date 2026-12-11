@@ -877,6 +877,41 @@ export async function deleteHostPeer(
 }
 
 /**
+ * Connect all, handed to one host whole (`POST peers/mesh`, ADR 0248): every peer in `peers` added,
+ * or each removed, on the host's own loop. The host answers before it writes, and the request is
+ * `keepalive`, so a reader who closes the app the moment they flip the switch still has it done.
+ */
+export async function applyHostMesh(
+  config: HermesConfig,
+  connect: boolean,
+  peers: readonly { name: string; url?: string; key?: string }[],
+): Promise<void> {
+  await request(`${pluginRoot(config.baseUrl)}/peers/mesh`, {
+    method: "POST",
+    headers: headers(config),
+    body: JSON.stringify({ connect, peers }),
+    keepalive: true,
+    signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
+  })
+}
+
+/**
+ * Sync now, for one host (`POST link/sync`, ADR 0248): the plugin's check-in pass run at once, so a
+ * profile the host serves that the account doesn't hold yet is adopted and every record re-published.
+ * Answers whether the host had a loop to run it; the pass finishes there with the app closed.
+ */
+export async function syncHostLink(config: HermesConfig): Promise<boolean> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/link/sync`, {
+    method: "POST",
+    headers: headers(config),
+    keepalive: true,
+    signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
+  })
+  const data = (await response.json().catch(() => null)) as { queued?: unknown } | null
+  return data?.queued === true
+}
+
+/**
  * Switches one of the bot's skills on or off on its Host (the Gots plugin's
  * `POST /skills/<name>/enabled`), answering the row as the change lands. The Host writes the
  * profile's **global** disabled list — one switch means the whole bot, never one platform — clears
@@ -2435,6 +2470,10 @@ export interface PluginInfo {
    * can show one, or one from before it said.
    */
   browserReason: string | null
+  /** Canonical Hermes profile name reported by the host (`default` or named slug). */
+  profile?: string | null
+  /** Presentation display name set on the Hermes host (`profile.yaml` `display_name`). */
+  displayName?: string | null
 }
 
 /**
@@ -2457,6 +2496,11 @@ async function pluginInfoBody(config: HermesConfig, signal?: AbortSignal): Promi
     rooms: { seatable: namedList(body?.rooms?.seatable) },
     browserReason:
       typeof body?.browser_reason === "string" && body.browser_reason ? body.browser_reason : null,
+    profile: typeof body?.profile === "string" && body.profile.trim() ? body.profile.trim() : null,
+    displayName:
+      typeof body?.display_name === "string" && body.display_name.trim()
+        ? body.display_name.trim()
+        : null,
   }
 }
 
@@ -4274,17 +4318,19 @@ export async function listGitHubRepos(config: HermesConfig): Promise<GitHubRepo[
 
 /**
  * Starts a project in the profile's `projects/` folder on the server. The plugin clones each repo in
- * the background, so this answers at once with a project that is `cloning` until they are all in.
+ * the background, so this answers at once with a project that is `cloning` until they are all in — and
+ * with its id, which is what a screen opens next.
  */
 export async function createProject(
   config: HermesConfig,
   project: { name: string; description?: string; repos: string[] },
-): Promise<void> {
-  await request(`${pluginRoot(config.baseUrl)}/projects`, {
+): Promise<HermesProject | null> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/projects`, {
     method: "POST",
     headers: headers(config),
     body: JSON.stringify(project),
   })
+  return toProject(await response.json().catch(() => null))
 }
 
 /** Starts a `failed` project's clones over. */
@@ -6583,3 +6629,81 @@ export async function deleteProfileFile(config: HermesConfig, id: string): Promi
   const files: unknown = body?.files
   return Array.isArray(files) ? (files as ProfileFile[]) : []
 }
+
+/**
+ * Timeout for profile lifecycle writes: covers Hermes's 10s gateway settle wait plus skill seeding
+ * and profile directory operations on slow disks.
+ */
+const PROFILE_WRITE_TIMEOUT_MS = 30_000
+
+export interface HostProfileCreated {
+  name: string
+  linked?: boolean
+  base_url?: string | null
+  api_key?: string | null
+}
+
+export interface HostProfileRenamed {
+  name: string
+  display_name?: string
+  bot_id?: string | null
+  base_url?: string | null
+}
+
+export interface HostProfileDeleted {
+  name: string
+  deleted: boolean
+  settlement_pending?: boolean
+  retry_command?: string
+}
+
+/** Creates a new Hermes profile on the host via `plugin/profiles.py` (`provision_profile`). */
+export async function createHostProfile(
+  config: HermesConfig,
+  input: { name: string; description?: string },
+): Promise<HostProfileCreated> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/profiles`, {
+    method: "POST",
+    headers: { ...headers(config), "Content-Type": "application/json" },
+    body: JSON.stringify({
+      name: input.name,
+      ...(input.description?.trim() ? { description: input.description.trim() } : {}),
+    }),
+    signal: AbortSignal.timeout(PROFILE_WRITE_TIMEOUT_MS),
+  })
+  return (await response.json()) as HostProfileCreated
+}
+
+/** Renames a Hermes profile (or sets `default`'s display name) via `plugin/profiles.py` (`rename_profile`). */
+export async function renameHostProfile(
+  config: HermesConfig,
+  input: { name?: string; newName: string },
+): Promise<HostProfileRenamed> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/profiles/rename`, {
+    method: "POST",
+    headers: { ...headers(config), "Content-Type": "application/json" },
+    body: JSON.stringify({
+      ...(input.name ? { name: input.name } : {}),
+      new_name: input.newName,
+    }),
+    signal: AbortSignal.timeout(PROFILE_WRITE_TIMEOUT_MS),
+  })
+  return (await response.json()) as HostProfileRenamed
+}
+
+/** Deletes a named Hermes profile on the host via `plugin/profiles.py` (`delete_profile`). */
+export async function deleteHostProfile(
+  config: HermesConfig,
+  name: string,
+): Promise<HostProfileDeleted> {
+  const response = await request(
+    `${pluginRoot(config.baseUrl)}/profiles/${encodeURIComponent(name)}`,
+    {
+      method: "DELETE",
+      headers: headers(config),
+      signal: AbortSignal.timeout(PROFILE_WRITE_TIMEOUT_MS),
+    },
+  )
+  return (await response.json()) as HostProfileDeleted
+}
+

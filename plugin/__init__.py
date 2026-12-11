@@ -80,6 +80,7 @@ from . import (
     peers,
     pending,
     profile_files,
+    profiles,
     platform_gots,
     projects,
     progress,
@@ -717,6 +718,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         # The bot's own browser, drawn on the phone (browser.py, browser_gots.py): advertised only
         # where this host has a Chromium and the terminal runs on the host the gateway does.
         browser_features = await asyncio.to_thread(_advertised, browser_gots.FEATURES)
+        profiles_features = await asyncio.to_thread(profiles.offered)
         # Why this host can't show one, in its own words, so the app's pane says what to fix rather
         # than "can't" alone (`browser_reason`; browser_gots.gate names the reason).
         browser_reason = (
@@ -724,15 +726,25 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         )
         canvas_ready = await asyncio.to_thread(canvas_checks.available)
         widget_reason = canvas_ready or await asyncio.to_thread(canvas_checks.carried)
+        info_home = rooms_home()
+        info_profile = link.profile_name(info_home) if info_home is not None else "default"
+        info_display_name = (
+            await asyncio.to_thread(link.display_name_of, info_home)
+            if info_home is not None
+            else ""
+        )
         return web.json_response(
             {
                 "name": "gots",
                 "version": VERSION,
+                "profile": info_profile,
+                "display_name": info_display_name,
                 "browser_reason": browser_reason,
                 "widget_reason": widget_reason,
                 "features": [
                     "cron_runs",
                     *browser_features,
+                    *profiles_features,
                     # The browser sessions this bot has opened, newest first (`browser/sessions`,
                     # browser_sessions.py): advertised apart from the browser, so a host from before
                     # the list draws no tab of rows it would answer empty.
@@ -839,6 +851,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     mcp_bridge.FEATURE,
                     # Host-level Hermes peer management (bot_peers in config.yaml, peers.py).
                     peers.FEATURE,
+                    # Connect all taken whole (`POST peers/mesh`) and Sync now (`POST link/sync`), ADR 0248.
+                    peers.MESH_FEATURE,
+                    link.LINK_SYNC_FEATURE,
                     "subagent_stop",
                     # Every subagent of a session stopped in one call — the app's Stop while a
                     # session's turn is over and its subagents still work. Advertised apart from
@@ -5880,6 +5895,121 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return _error(web, f"No Hermes peer named {peer_name!r}.", 404)
         return web.json_response({"object": "gots.hermes_peer.deleted", "name": peer_name})
 
+    async def create_host_profile(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        payload = await json_body(request)
+        if payload is None:
+            return _error(web, "Expected a JSON object.", 400)
+        try:
+            created = await asyncio.to_thread(
+                profiles.create_profile,
+                payload.get("name"),
+                description=payload.get("description"),
+                adapter=adapter,
+            )
+        except profiles.ProfileError as err:
+            return _error(web, str(err), err.status, err.code)
+        return web.json_response(created, status=201)
+
+    async def rename_host_profile(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        payload = await json_body(request)
+        if payload is None:
+            return _error(web, "Expected a JSON object.", 400)
+        scoped_profile = request.match_info.get("profile")
+        target = payload.get("name")
+        if not target:
+            target = scoped_profile or link.profile_name(home_of(store_path()))
+        if scoped_profile and str(target).strip().lower() != scoped_profile.lower():
+            return _error(web, "This route can only rename its own profile.", 403, "forbidden")
+        try:
+            renamed = await asyncio.to_thread(
+                profiles.rename_profile,
+                target,
+                payload.get("new_name"),
+                adapter=adapter,
+            )
+        except profiles.ProfileError as err:
+            return _error(web, str(err), err.status, err.code)
+        return web.json_response(renamed)
+
+    async def delete_host_profile(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        target = request.match_info.get("name", "")
+        scoped_profile = request.match_info.get("profile")
+        if scoped_profile and target.strip().lower() != scoped_profile.lower():
+            return _error(web, "This route can only delete its own profile.", 403, "forbidden")
+        try:
+            deleted = await asyncio.to_thread(
+                profiles.delete_profile,
+                target,
+                adapter=adapter,
+            )
+        except profiles.ProfileError as err:
+            return _error(web, str(err), err.status, err.code)
+        return web.json_response(deleted)
+
+    app.router.add_post(f"{PREFIX}/profiles", create_host_profile)
+    app.router.add_post(f"{PREFIX}/profiles/rename", rename_host_profile)
+    app.router.add_delete(f"{PREFIX}/profiles/{{name}}", delete_host_profile)
+
+    # The mesh writes this process is working, held so the loop never drops a task it was handed. One
+    # at a time: two devices pressing at once would otherwise run two load-mutate-save cycles on one
+    # config.yaml and lose one of them.
+    mesh_tasks: Set["asyncio.Task[None]"] = set()
+    mesh_lock = asyncio.Lock()
+
+    async def work_mesh(home: Path, connect: bool, rows: List[Dict[str, str]]) -> None:
+        try:
+            async with mesh_lock:
+                failed = await asyncio.to_thread(peers.apply_mesh, home, connect, rows)
+        except Exception:  # noqa: BLE001 - a background task's error has no caller to reach
+            logger.warning("gots: Connect all failed", exc_info=True)
+            return
+        for name, error in failed.items():
+            logger.warning(
+                "gots: Connect all couldn't %s peer %s: %s", "add" if connect else "remove", name, error
+            )
+
+    async def apply_host_mesh(request: "web.Request") -> "web.Response":
+        """Connect all, for this host: every other host added as a peer, or every one removed.
+
+        Answers 202 before any peer is written: the writes run on this host whether the app that asked
+        stays open or not (ADR 0248). Each write is the one `POST peers` and `DELETE peers/{name}`
+        make, so pressing it twice writes nothing new.
+        """
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        try:
+            connect, rows = peers.parse_mesh(await json_body(request))
+        except peers.PeerError as err:
+            return _error(web, str(err), err.status)
+        home = home_of(store_path())
+        task = asyncio.get_running_loop().create_task(work_mesh(home, connect, rows))
+        mesh_tasks.add(task)
+        task.add_done_callback(mesh_tasks.discard)
+        return web.json_response(
+            {"object": "gots.hermes_peers.mesh", "connect": connect, "peers": len(rows)},
+            status=202,
+        )
+
+    async def sync_link(request: "web.Request") -> "web.Response":
+        """Sync now: the check-in loop's next pass, run at once (ADR 0248). ``queued`` is false where no
+        loop runs; the pass runs on the gateway's own loop, so the app can close once this answers."""
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        return web.json_response({"object": "gots.link.sync", "queued": link.wake()}, status=202)
+
+    app.router.add_post(f"{PREFIX}/peers/mesh", apply_host_mesh)
+    app.router.add_post(f"{PREFIX}/link/sync", sync_link)
     app.router.add_get(f"{PREFIX}/agents", list_agent_roster)
     app.router.add_get(f"{PREFIX}/peers", list_host_peers)
     app.router.add_post(f"{PREFIX}/peers", upsert_host_peer)

@@ -3,15 +3,18 @@
  * chosen bot's projects, one of which starts a coding session in it.
  *
  * It is a pick list, not the Projects screen in a sheet: a row a pop-up offers is a `PickRow`, and a
- * project that cannot start a session says why and takes no press. From 1024px the pill that opens it
- * is passed as `anchor`, so it is a menu beside that pill rather than a drawer across the screen — the
- * shape the composer's model pill already has (ADR 0145, ADR 0237).
+ * project that cannot start a session says why and takes no press. The pill that opens it is passed as
+ * `anchor`, so the surface gives a phone and a tablet the sheet and a laptop the menu beside that pill
+ * (ADR 0145, ADR 0237) — the same surface the bot pill beside it opens.
+ *
+ * The search is the list's own rule, as every pick's is: it stands over a list long enough to look
+ * something up in, and a handful of projects opens on the rows (ADR 0142's pick list).
  */
 import { useEffect, useMemo, useState, type RefObject } from "react"
 import { FolderGit2Icon, FolderIcon, MessageCircleIcon, PlusIcon } from "lucide-react"
 
 import { PickGroup, PickRow } from "@/components/pick-row"
-import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
+import { PickSurface } from "@/components/pick-surface"
 import { SearchField } from "@/components/search-field"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
@@ -51,24 +54,25 @@ export function ProjectSheet({
   onNewProject: () => void
 }) {
   return (
-    <Popup open={open} onOpenChange={onOpenChange} anchor={anchor}>
-      <PopupContent initialFocus={false} dataSlot="project-sheet">
-        <PopupHeader className="min-h-16">
-          <PopupTitle>Start with</PopupTitle>
-        </PopupHeader>
-        {/*
-          The list is a visit's own: it mounts with the pop-up, so its search starts empty and its
-          read is made as the pop-up opens rather than when the screen does.
-        */}
-        <Picks
-          bot={bot}
-          chosen={chosen}
-          onPick={onPick}
-          onClear={onClear}
-          onNewProject={onNewProject}
-        />
-      </PopupContent>
-    </Popup>
+    <PickSurface
+      open={open}
+      onOpenChange={onOpenChange}
+      anchor={anchor}
+      title="Start with"
+      data={{ "data-project-sheet": "" }}
+    >
+      {/*
+        The list is a visit's own: it mounts with the pop-up, so its search starts empty and its
+        read is made as the pop-up opens rather than when the screen does.
+      */}
+      <Picks
+        bot={bot}
+        chosen={chosen}
+        onPick={onPick}
+        onClear={onClear}
+        onNewProject={onNewProject}
+      />
+    </PickSurface>
   )
 }
 
@@ -121,10 +125,13 @@ function Picks({
   // with the repository line, and a word only the description holds would list a project with nothing
   // on screen saying why.
   const shown = filterByFuzzy(listed, query, (row) => [row.project.name])
+  // One rule for every pick's search: a list long enough to look something up in carries the field,
+  // and the chat row counts among the rows.
+  const searchable = listed.length + (onClear ? 1 : 0) > 6
 
   return (
-    <div className="flex min-h-0 flex-col gap-3 px-4 pb-4">
-      <SearchField value={query} onChange={setQuery} label="Search projects" />
+    <div className="flex min-h-0 flex-col gap-3">
+      {searchable && <SearchField value={query} onChange={setQuery} label="Search projects" />}
       {projects === undefined ? (
         <p className="flex items-center gap-2 px-1 py-2 text-sm text-muted-foreground">
           <Spinner className="size-4" /> Reading projects…

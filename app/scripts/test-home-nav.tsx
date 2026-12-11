@@ -185,7 +185,7 @@ test(
         "the tree stands in the list lane",
       )
       assert.equal(
-        find('[data-slot="list-lane"] [data-slot="home-agents"] a[aria-current="page"]')?.getAttribute(
+        find('[data-slot="list-lane"] [data-slot="home-hosts"] a[aria-current="page"]')?.getAttribute(
           "href",
         ),
         "/c/a-main",

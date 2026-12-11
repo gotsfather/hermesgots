@@ -8,6 +8,9 @@ import {
   deleteProfile,
   pickBotId,
   DEFAULT_PROFILE,
+  getActiveProfile,
+  getSettings,
+  setActiveProfile,
   updateProfile,
   type Profile,
 } from "@/lib/db"
@@ -47,8 +50,14 @@ function registryUrl(route: string, id?: string) {
   return functionUrl("registry", id ? { route, id } : { route })
 }
 
-async function send(method: string, route: string, id?: string, body?: unknown) {
-  const response = await callFunction(method, registryUrl(route, id), body)
+async function send(
+  method: string,
+  route: string,
+  id?: string,
+  body?: unknown,
+  options?: { keepalive?: boolean },
+) {
+  const response = await callFunction(method, registryUrl(route, id), body, options)
   if (!response.ok) throw await failure(response)
   return response
 }
@@ -90,14 +99,19 @@ export function linkProfileCommand(code: string) {
   return linkProfileAt(code, siteUrl())
 }
 
-/** Turns a bot on or off on every device. */
+/** Turns a bot on or off on every device; the active bot turned off hands the composer to the next. */
 export async function setBotEnabled(profile: Profile, enabled: boolean) {
   await db.profiles.update(profile.id, { disabled: !enabled })
   try {
-    await send("PATCH", "bots", await registryId(profile), { enabled })
+    // Kept alive, so a switch flipped as the app closes still reaches every device.
+    await send("PATCH", "bots", await registryId(profile), { enabled }, { keepalive: true })
   } catch (error) {
     await db.profiles.update(profile.id, { disabled: profile.disabled })
     throw error
+  }
+  if (!enabled && (await getSettings()).activeProfileId === profile.id) {
+    const next = await getActiveProfile()
+    if (next) await setActiveProfile(next.id)
   }
 }
 
@@ -107,6 +121,15 @@ export async function removeHost(hostId: string) {
   for (const profile of await db.profiles.filter((p) => p.hostId === hostId).toArray()) {
     await deleteProfile(profile.id, { last: true })
   }
+}
+
+/**
+ * Points a newly published registry bot record (e.g. after renaming a named Hermes profile) at an
+ * existing local bot id so chats, avatar and settings stay with it across devices.
+ */
+export async function adoptRegistryBot(botId: string, existingId: string) {
+  await send("PATCH", "bots", botId, { adopts: existingId })
+  registryIds.set(existingId, botId)
 }
 
 /** The registry id behind a bot: its own id, unless it adopted a bot added by hand. */
@@ -190,12 +213,19 @@ async function pull() {
     const existing = profiles.find((p) => p.id === id)
     const baseUrl = apiUrl(value.baseUrl)
     if (existing) {
+      const nextName = value.name.trim() || existing.name
       if (
+        existing.name !== nextName ||
         existing.baseUrl !== baseUrl ||
         existing.apiKey !== value.apiKey ||
         existing.hostId !== record.hostId
       ) {
-        await updateProfile(id, { baseUrl, apiKey: value.apiKey, hostId: record.hostId })
+        await updateProfile(id, {
+          name: nextName,
+          baseUrl,
+          apiKey: value.apiKey,
+          hostId: record.hostId,
+        })
       }
       await db.profiles.update(id, local)
       continue

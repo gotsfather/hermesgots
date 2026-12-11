@@ -340,6 +340,16 @@ const mockMcpBridgePeers = new Map([
 const mockHermesPeers = new Map([
   ["mac-mini", { name: "mac-mini", url: "https://mini.ts.net:8642", key_set: true }],
 ])
+function upsertMockPeer(peer) {
+  const name = String(peer.name || "").trim().toLowerCase()
+  const saved = {
+    name,
+    url: String(peer.url || ""),
+    key_set: Boolean(peer.key) || Boolean(mockHermesPeers.get(name)?.key_set),
+  }
+  mockHermesPeers.set(name, saved)
+  return saved
+}
 // What model each keyed session's calls ran on, oldest first: what the app draws its dividers from.
 const modelChanges = new Map()
 // When each chat was compacted (the plugin's `compactions`), keyed by every id of its lineage.
@@ -3655,6 +3665,7 @@ const runGaps = new Map()
 const wakePending = new Map()
 let wakeDelayMs = Number(process.env.MOCK_WAKE_DELAY_MS ?? 0)
 const PLUGIN_VERSION = process.env.MOCK_PLUGIN_VERSION || "0.29.1"
+let mockDefaultDisplayName = ""
 
 // The bot's own files, as the plugin's `profile-files` route serves them: the three ids, their words
 // and when they last changed. A write replaces one whole and answers with all three, as the host does.
@@ -5118,6 +5129,8 @@ http
       return json(res, 200, {
         name: "gots",
         version: PLUGIN_VERSION,
+        profile: "default",
+        display_name: mockDefaultDisplayName,
         ...(BROWSER ? {} : { browser_reason: BROWSER_REASON }),
         features: [
           "cron_runs",
@@ -5145,6 +5158,11 @@ http
           "external_agents",
           "mcp_bridge",
           "hermes_peers",
+          "peers_mesh",
+          "link_sync",
+          "profiles_create",
+          "profiles_rename",
+          "profiles_delete",
           "subagent_stop",
           "subagents_stop_all",
           "prs",
@@ -5340,6 +5358,85 @@ http
       }
       return json(res, 405, { error: { message: "That method isn't routed." } })
     }
+    if (PLUGIN && url.pathname === "/api/plugins/gots/profiles" && req.method === "POST") {
+      const body = await readBody(req)
+      const name = String(body.name || "").trim().toLowerCase()
+      if (!name || name === "default" || !/^[a-z0-9][a-z0-9_-]*$/.test(name)) {
+        return json(res, 400, { error: { message: `Invalid profile name '${name}'.` } })
+      }
+      return json(res, 201, {
+        object: "gots.profile",
+        name,
+        display_name: "",
+        path: `/mock/.hermes/profiles/${name}`,
+        linked: false,
+        bot_id: null,
+        base_url: `http://${req.headers.host}/p/${name}`,
+        api_key: API_KEY || "mock-key",
+        warnings: [],
+      })
+    }
+    if (PLUGIN && url.pathname === "/api/plugins/gots/profiles/rename" && req.method === "POST") {
+      const body = await readBody(req)
+      const oldName = String(body.name || profile || "default").trim().toLowerCase()
+      const rawNew = String(body.new_name || "").trim()
+      if (!rawNew) return json(res, 400, { error: { message: "New name cannot be empty." } })
+      if (oldName === "default") {
+        mockDefaultDisplayName = rawNew
+        return json(res, 200, {
+          object: "gots.profile",
+          name: "default",
+          display_name: rawNew,
+          renamed_from: "default",
+          path: "/mock/.hermes",
+          bot_id: null,
+        })
+      }
+      const next = rawNew.toLowerCase()
+      if (next === "default" || !/^[a-z0-9][a-z0-9_-]*$/.test(next)) {
+        return json(res, 400, { error: { message: `Invalid profile name '${rawNew}'.` } })
+      }
+      return json(res, 200, {
+        object: "gots.profile",
+        name: next,
+        display_name: "",
+        renamed_from: oldName,
+        path: `/mock/.hermes/profiles/${next}`,
+        bot_id: null,
+        base_url: `http://${req.headers.host}/p/${next}`,
+      })
+    }
+    const profileDel = url.pathname.match(/^\/api\/plugins\/gots\/profiles\/([^/]+)$/)
+    if (PLUGIN && profileDel && req.method === "DELETE") {
+      const name = decodeURIComponent(profileDel[1]).trim().toLowerCase()
+      if (name === "default") {
+        return json(res, 400, { error: { message: "Cannot delete the default profile (~/.hermes)." } })
+      }
+      return json(res, 200, {
+        object: "gots.profile.deleted",
+        name,
+        deleted: true,
+        settlement_pending: false,
+      })
+    }
+    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/peers/mesh" && req.method === "POST") {
+      const body = await readBody(req)
+      const peers = Array.isArray(body.peers) ? body.peers : []
+      for (const peer of peers) {
+        const name = String(peer.name || "").trim().toLowerCase()
+        if (!name) continue
+        if (body.connect) upsertMockPeer(peer)
+        else mockHermesPeers.delete(name)
+      }
+      return json(res, 202, {
+        object: "gots.hermes_peers.mesh",
+        connect: Boolean(body.connect),
+        peers: peers.length,
+      })
+    }
+    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/link/sync" && req.method === "POST") {
+      return json(res, 202, { object: "gots.link.sync", queued: true })
+    }
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/peers") {
       if (req.method === "GET") {
         return json(res, 200, {
@@ -5349,15 +5446,10 @@ http
       }
       if (req.method === "POST") {
         const body = await readBody(req)
-        const name = String(body.name || "").trim().toLowerCase()
-        if (!name) return json(res, 400, { error: { message: "Peer name is required." } })
-        const saved = {
-          name,
-          url: String(body.url || ""),
-          key_set: Boolean(body.key) || Boolean(mockHermesPeers.get(name)?.key_set),
+        if (!String(body.name || "").trim()) {
+          return json(res, 400, { error: { message: "Peer name is required." } })
         }
-        mockHermesPeers.set(name, saved)
-        return json(res, 200, { object: "gots.hermes_peer", peer: saved })
+        return json(res, 200, { object: "gots.hermes_peer", peer: upsertMockPeer(body) })
       }
       return json(res, 405, { error: { message: "That method isn't routed." } })
     }

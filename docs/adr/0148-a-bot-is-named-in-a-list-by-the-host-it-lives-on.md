@@ -1,5 +1,7 @@
 # A bot is named in a list by the host it lives on
 
+**Amended by [ADR 0249](0249-home-heads-its-agents-by-host-once-two-hosts-serve-them.md)**: Home heads its agents by host once two hosts serve them, and its rows read bare.
+
 **Superseded in what it calls a bot by [ADR 0149](0149-a-bot-is-named-in-a-list-by-its-own-name.md)**:
 a list reads a bot's own name and draws the host only where another bot of that name answers elsewhere.
 What this ADR built — the host ladder, the one peer set, one rule every screen reads — stands.

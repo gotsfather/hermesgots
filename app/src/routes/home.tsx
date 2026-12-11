@@ -18,9 +18,10 @@ import { BarMenu, selectItem } from "@/components/chat/bar-menu"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { AgentRow } from "@/components/home/rows"
 import { ItemGroup } from "@/components/item-list"
+import { NewProjectPopup } from "@/components/new-project"
 import { SelectionBar } from "@/components/selection-bar"
 import { EmptyPane } from "@/components/empty-pane"
-import { useLinkHost } from "@/components/link-bots"
+import { useCreateBot } from "@/components/create-bot"
 import { CHATS_SEARCH_FIELD_ID, ListFoot } from "@/components/list-foot"
 import { SearchField } from "@/components/search-field"
 import { botMainPath } from "@/lib/bot-tabs"
@@ -28,7 +29,8 @@ import { useBotMain, useBotRows } from "@/lib/chat-rows"
 import { useSessionRows } from "@/lib/code"
 import { connectionKey, hostTargets } from "@/lib/connection"
 import { db, getOpeningBot, listEnabledProfiles } from "@/lib/db"
-import { homeTree, narrowHome } from "@/lib/home-tree"
+import { bareLabels } from "@/lib/bot-name"
+import { homeHosts, homeTree, servesTwoHosts, narrowHome, type HomeAgent } from "@/lib/home-tree"
 import {
   isOpen,
   openBranch,
@@ -44,8 +46,9 @@ import { useXLarge } from "@/lib/media"
 import { setBackGuard } from "@/lib/native"
 import { useNav } from "@/lib/nav"
 import { rowsOf } from "@/lib/project-list"
-import { useProjectsCopy } from "@/lib/projects"
+import { syncProjects, useProjectMakers, useProjectsCopy } from "@/lib/projects"
 import { useCanMakeRoom } from "@/lib/room"
+import { tell } from "@/lib/tell"
 import { useBotSort, useNow } from "@/lib/threads"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import { useReadPoint } from "@/lib/read-point"
@@ -128,7 +131,7 @@ function HomeList() {
   )
   // Code's read: every project session this device holds, and the projects it names them with.
   const sessions = useSessionRows()
-  const labels = useBotLabels()
+  const flatLabels = useBotLabels()
   // The host's answer for every chat's run, read once for the tree: a run started on another device
   // is in flight here too, and the row says so.
   const runs = useAllLiveRuns()
@@ -145,8 +148,11 @@ function HomeList() {
   const now = useNow()
   const wide = useXLarge()
   const canMakeRoom = useCanMakeRoom()
+  // The bots whose Host can make a project, and whether they have answered: the sheet's own list.
+  const makers = useProjectMakers()
   const [asking, setAsking] = useState(false)
-  const { item: linkItem, sheet: linkSheet } = useLinkHost()
+  const { item: createBotItem, sheet: createBotSheet } = useCreateBot()
+  const [startingProject, setStartingProject] = useState(false)
   const [query, setQuery] = useState("")
   const [open, setOpen] = useState<HomeOpen>(readHomeOpen)
   // The tree's selection: a held finger or the bar's Select enters it, and it holds the ids of the
@@ -167,6 +173,13 @@ function HomeList() {
   )
   const lists = useProjectsCopy(servers)
   const projects = useMemo(() => (bots ? rowsOf(bots, lists) : []), [bots, lists])
+  // Under host headings a bot reads by its bare name, since the heading says what the suffix
+  // would, so the tree is built with those labels: a row's label is one rule however it is grouped.
+  const grouped = servesTwoHosts(bots ?? [])
+  const labels = useMemo(
+    () => (grouped ? bareLabels(bots ?? []) : flatLabels),
+    [grouped, bots, flatLabels],
+  )
   const tree = useMemo(
     () =>
       homeTree({
@@ -183,6 +196,7 @@ function HomeList() {
   )
   const searching = query.trim() !== ""
   const { tree: shown, reveal } = useMemo(() => narrowHome(tree, query), [tree, query])
+  const hosts = useMemo(() => homeHosts(bots ?? [], shown.agents), [bots, shown])
   const mains = useMemo(
     () => new Map((answer?.mains ?? []).map((main) => [main.profileId, main.id])),
     [answer?.mains],
@@ -215,6 +229,24 @@ function HomeList() {
     searching ? reveal.agents.includes(id) : isOpen(open, "agents", id)
   const projectOpen = (key: string) =>
     searching ? reveal.projects.includes(key) : isOpen(open, "projects", key)
+  const agentRow = (agent: HomeAgent) => (
+    <AgentRow
+      key={agent.bot.id}
+      agent={agent}
+      mainId={mains.get(agent.bot.id)}
+      open={agentOpen(agent.bot.id)}
+      onToggle={() => setBranch("agents", agent.bot.id)}
+      clocks={{ now, readPoint }}
+      projectOpen={projectOpen}
+      onProject={(key) => setBranch("projects", key)}
+      onUnfold={pane?.open ? unfold : undefined}
+      selected={Boolean(mains.get(agent.bot.id) && mains.get(agent.bot.id) === selectedId)}
+      selectedId={selectedId}
+      replace={replace}
+      runs={runs}
+      selection={selection}
+    />
+  )
   // Nothing is drawn until every read has answered: an empty set would say "No agents yet." over a
   // device that holds them.
   if (!bots || !answer) return null
@@ -231,7 +263,7 @@ function HomeList() {
             actions={
               <BarMenu
                 label="Home options"
-                above={[linkItem]}
+                above={createBotItem ? [createBotItem] : undefined}
                 marks={[selectItem(() => selection.start())]}
               />
             }
@@ -273,30 +305,17 @@ function HomeList() {
               ))}
             </ItemGroup>
           )}
-          {shown.agents.length > 0 && (
-            <ItemGroup group={{ label: "Agents", items: shown.agents }} listSlot="home-agents">
-              {shown.agents.map((agent) => (
-                <AgentRow
-                  key={agent.bot.id}
-                  agent={agent}
-                  mainId={mains.get(agent.bot.id)}
-                  open={agentOpen(agent.bot.id)}
-                  onToggle={() => setBranch("agents", agent.bot.id)}
-                  clocks={{ now, readPoint }}
-                  projectOpen={projectOpen}
-                  onProject={(key) => setBranch("projects", key)}
-                  onUnfold={pane?.open ? unfold : undefined}
-                  selected={Boolean(
-                    mains.get(agent.bot.id) && mains.get(agent.bot.id) === selectedId,
-                  )}
-                  selectedId={selectedId}
-                  replace={replace}
-                  runs={runs}
-                  selection={selection}
-                />
-              ))}
-            </ItemGroup>
-          )}
+          <div data-slot="home-hosts" className="contents">
+            {hosts.map((host) => (
+              <ItemGroup
+                key={host.key || host.label}
+                group={{ label: host.label, items: host.agents }}
+                listSlot="home-agents"
+              >
+                {host.agents.map(agentRow)}
+              </ItemGroup>
+            ))}
+          </div>
           {searching && shown.rooms.length === 0 && shown.agents.length === 0 && (
             <p className="py-8 text-center text-sm text-muted-foreground">Nothing matches.</p>
           )}
@@ -311,6 +330,7 @@ function HomeList() {
           onQueryChange={setQuery}
           onNewChat={() => navigate("/new", { state: HOME_STATE })}
           onNewRoom={() => setAsking(true)}
+          onNewProject={() => setStartingProject(true)}
           searchLabel="Search home"
         />
       </div>
@@ -322,7 +342,22 @@ function HomeList() {
           navigate("/new-room", { state: { bot: bot.id, home: true } })
         }}
       />
-      {linkSheet}
+      {createBotSheet}
+      <NewProjectPopup
+        open={startingProject}
+        onOpenChange={setStartingProject}
+        profiles={makers.bots}
+        checking={!makers.answered}
+        onCreated={(profile, name, project) => {
+          tell.success(`Creating ${name} on ${profile.name}`)
+          void syncProjects(servers, true)
+          // The reader's next act is to work in it, so the tree hands them the project — with Home's
+          // lane, since the press that made it was the tree's (ADR 0236).
+          if (project) {
+            navigate(`/projects/${profile.id}/${project.id}`, { state: { project, home: true } })
+          }
+        }}
+      />
     </>
   )
 }
