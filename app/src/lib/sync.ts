@@ -460,6 +460,13 @@ export function forgetLocalKey() {
  */
 let docSnapshot: Map<string, { sealed: unknown; etag?: string }> | undefined
 
+/**
+ * The documents a refused write made stale. The retry reads one of these alone: the set the pass
+ * began with no longer says what it holds, and reading it as "never written" would write over
+ * another device's document with no etag to check it against.
+ */
+let staleDocs = new Set<string>()
+
 /** Reads every document in one call, or nothing when this deployment doesn't answer that route. */
 async function readAllDocs(): Promise<Map<string, { sealed: unknown; etag?: string }> | undefined> {
   try {
@@ -478,8 +485,8 @@ async function readAllDocs(): Promise<Map<string, { sealed: unknown; etag?: stri
 }
 
 async function readDoc<T>(key: CryptoKey, name: string) {
-  const held = docSnapshot?.get(name)
-  if (docSnapshot) {
+  if (docSnapshot && !staleDocs.has(name)) {
+    const held = docSnapshot.get(name)
     if (!held) return { entries: {} as Doc<T>, etag: undefined }
     const entries = await unseal<Doc<T>>(key, held.sealed as Sealed, `gots:${userId()}:${name}`)
     return { entries, etag: held.etag }
@@ -492,9 +499,8 @@ async function readDoc<T>(key: CryptoKey, name: string) {
 
 async function writeDoc<T>(key: CryptoKey, name: string, entries: Doc<T>, etag?: string) {
   const written = await putDoc(name, await seal(key, entries, `gots:${userId()}:${name}`), etag)
-  // A refused write is another device's, so the retry reads this document alone: the set the pass
-  // began with no longer says what this one holds.
-  if (!written) docSnapshot?.delete(name)
+  // A refused write is another device's, so the retry reads this document alone.
+  if (!written) staleDocs.add(name)
   return written
 }
 
@@ -838,7 +844,6 @@ export async function moveReadsToHosts() {
     const chat = await db.conversations.get(id)
     if (chat?.profileId) found[id] = chat.profileId
   }
-  if (Object.keys(found).length) noteReadOwners(found)
   const owners = { ...known, ...found }
   const statuses = readStateSnapshot()
   for (const profile of await db.profiles.toArray()) {
@@ -852,7 +857,10 @@ export async function moveReadsToHosts() {
     // given, and the moment is the whole of what a dot reads.
     for (const [id] of mine) queueRead(config, id, "", statuses[id])
   }
-  await flushReads()
+  // A host that took nothing has been handed nothing: the next pass tries again, and until then the
+  // document keeps carrying what a host never received, so a pass that only looked done loses none.
+  if (!(await flushReads())) return
+  if (Object.keys(found).length) noteReadOwners(found)
   await saveSettings({ readsMovedAt: Date.now() })
 }
 
@@ -1326,6 +1334,8 @@ async function syncChatLists(only?: Set<string>) {
   // The pass holds the sync for `CHATS_MERGE_WAIT_MS` at most, whatever the bots' hosts are doing.
   await within(settled, CHATS_MERGE_WAIT_MS)
   if (!reported) await report(false)
+  // A read a host was away for is still owed: this is the pass that tries it again.
+  void flushReads().catch(quietly("Sending the reads a host owes"))
 }
 
 /**
@@ -1387,6 +1397,7 @@ async function syncAccountDocs(key: CryptoKey) {
   // coding choices are separate documents, so they go side by side; the registry read follows, since
   // it wants the inbox key. One read of all of them first, so six documents cost one request.
   docSnapshot = await readAllDocs()
+  staleDocs = new Set()
   try {
     await Promise.all([
       syncBots(key),

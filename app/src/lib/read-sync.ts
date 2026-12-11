@@ -56,19 +56,22 @@ export function queueRead(config: HermesConfig, id: string, kind: ReadKind | "",
   batch.timer = setTimeout(() => void send(key), FLUSH_MS)
 }
 
-/** Sends everything waiting, now: a sync pass on that host, a return to the app, the page closing. */
-export async function flushReads(): Promise<void> {
-  await Promise.all([...batches.keys()].map((key) => send(key)))
+/** Sends everything waiting, now: a sync pass on that host, a return to the app, the page closing.
+ * Answers whether every host took what it was sent, so a caller that promised to hand something over
+ * only records it once it landed. */
+export async function flushReads(): Promise<boolean> {
+  const answers = await Promise.all([...batches.keys()].map((key) => send(key)))
+  return answers.every(Boolean)
 }
 
-async function send(key: string) {
+async function send(key: string): Promise<boolean> {
   const batch = batches.get(key)
-  if (!batch) return
+  if (!batch) return true
   if (batch.timer) clearTimeout(batch.timer)
   const reads = [...batch.reads].map(([id, read]) => ({ id, kind: read.kind, at: read.at }))
   batch.reads.clear()
   batch.timer = undefined
-  if (!reads.length) return
+  if (!reads.length) return true
   try {
     const response = await ask(`${pluginRoot(batch.config.baseUrl)}/reads`, {
       method: "POST",
@@ -77,6 +80,7 @@ async function send(key: string) {
       keepalive: true,
     })
     if (!response.ok) throw new Error(`The host answered ${response.status}`)
+    return true
   } catch (error) {
     // A host that is away can't take it, and the item isn't reachable then either: the status stands
     // on this device, and the batch waits for the next read of that host or the next pass to try
@@ -86,6 +90,7 @@ async function send(key: string) {
       const held = batch.reads.get(read.id)
       if (!held || held.at < read.at) batch.reads.set(read.id, { kind: read.kind, at: read.at })
     }
+    return false
   }
 }
 

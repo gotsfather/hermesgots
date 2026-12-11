@@ -32,7 +32,15 @@ const REGISTRY_BOT = "bot-registered"
 /** How the sync function answers: at once, slowly, or never well. */
 type Netlify = "fast" | "slow" | "down"
 
-const netlify = { mode: "fast" as Netlify, calls: [] as string[], paths: [] as string[] }
+const netlify = {
+  mode: "fast" as Netlify,
+  calls: [] as string[],
+  paths: [] as string[],
+  /** A document another device moves between this one's read and its write, once. */
+  conflictOnce: undefined as string | undefined,
+  /** Every ask, with its method: a re-read is a GET of one document, a write is a PUT. */
+  asks: [] as { method: string; path: string }[],
+}
 /** What each bot's host answers, and what it was asked. */
 const hosts = new Map<string, { chats: number; reachable: boolean }>()
 /** Records the fake plugin answers with beside this device's own, as another device's would look. */
@@ -110,6 +118,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     // Every ask the sync function receives, by its own path and query: what a call-count budget
     // reads, where `calls` names the document a per-document route asked for.
     netlify.paths.push(`${url.pathname}${url.search}`)
+    netlify.asks.push({ method, path: `${url.pathname}${url.search}` })
     const doc = url.searchParams.get("doc") ?? ""
     netlify.calls.push(`${method} ${doc}`)
     if (netlify.mode === "down") return json({ error: "Netlify is having a day" }, 500)
@@ -125,6 +134,13 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
         ),
       })
     if (method === "PUT") {
+      if (netlify.conflictOnce === doc) {
+        // Another device wrote it in the breath between this device's read and its write: the etag
+        // moves, the payload stays one a device can open.
+        netlify.conflictOnce = undefined
+        docs.set(doc, { data: docs.get(doc)?.data ?? body.data, etag: `e${++etag}` })
+        return json({}, 412)
+      }
       if (body.etag && body.etag !== docs.get(doc)?.etag) return json({}, 412)
       docs.set(doc, { data: body.data, etag: `e${++etag}` })
       return json({ ok: true })
@@ -567,4 +583,21 @@ test("a change made here writes without reading every document first", async () 
     asked().length <= 2,
     `a local change cost ${asked().length} calls: ${asked().join(", ")}`,
   )
+})
+
+test("a conflict on one document re-reads that document and merges again", async () => {
+  await device()
+  await quiet()
+  netlify.paths.length = 0
+  // A switch this device owns, whose write another device beats: the retry has to read the document
+  // it fought over, or it writes with no etag to check against and is refused for ever.
+  netlify.conflictOnce = "settings"
+  await saveSettings({ appearanceAt: Date.now(), breakReminders: true })
+  await until(
+    async () => netlify.asks.some((ask) => ask.method === "GET" && ask.path.includes("doc=settings")),
+    "the retry to read the document it fought over",
+    10_000,
+  )
+  await settle()
+  assert.equal(syncState().error, undefined, "the pass recovered rather than reporting a failure")
 })
