@@ -622,7 +622,8 @@ test("the Profile tab carries the bot's brain under its files, and its deletion 
   await seedChats([], { bots: [botProfile("rows", { id: "bot-1", hostId: "host-1" })] })
   await mount(settings("/settings/bots/bot-1/profile"), async () => {
     await until(async () => Boolean(find('[data-setting="brain-model"]')), "the brain")
-    assert.ok(text().includes("Enabled"), "the bot's own switch, on its profile")
+    // The switch that hides the bot is its host's page's (ADR 0250); the profile holds the brain.
+    assert.ok(!text().includes("Enabled"), "no switch of the bot's own on its profile")
     assert.match(wordsOf(find('[data-setting="brain-model"]')), /^Model/, "its model")
     assert.match(wordsOf(find('[data-setting="brain-fallback"]')), /Fallback model/)
     assert.match(

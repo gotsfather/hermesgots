@@ -96,6 +96,26 @@ test("a host's page switches its bots in place and opens each one's profile", as
   })
 })
 
+test("a bot switched off reads as hidden Gots on its host's page", async () => {
+  await seed()
+  await db.profiles.update("bot-2", { disabled: true })
+  await atMode(390, false, async () => {
+    await mount(screen("/settings/hosts/menu.test"), async () => {
+      await until(async () => Boolean(find('[aria-label="Beta enabled"]')), "Beta's row")
+      assert.match(
+        wordsOf(findText("button", "Beta")),
+        /Hidden in Gots/,
+        "the switch that hides it is this row's, and the row says so",
+      )
+      assert.equal(
+        find('[aria-label="Beta enabled"]')?.getAttribute("aria-checked"),
+        "false",
+        "and the switch is off",
+      )
+    })
+  })
+})
+
 test("with two hosts, Connect all hands each host its share and Sync now asks the host", async () => {
   await seedSettings({ activeProfileId: "bot-1" })
   await db.profiles.clear()
