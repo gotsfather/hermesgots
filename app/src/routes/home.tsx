@@ -29,7 +29,7 @@ import { useSessionRows } from "@/lib/code"
 import { connectionKey, hostTargets } from "@/lib/connection"
 import { db, getOpeningBot, listEnabledProfiles } from "@/lib/db"
 import { bareLabels } from "@/lib/bot-name"
-import { homeHosts, homeTree, hostsGroup, narrowHome, type HomeAgent } from "@/lib/home-tree"
+import { homeHosts, homeTree, servesTwoHosts, narrowHome, type HomeAgent } from "@/lib/home-tree"
 import {
   isOpen,
   openBranch,
@@ -170,7 +170,7 @@ function HomeList() {
   const projects = useMemo(() => (bots ? rowsOf(bots, lists) : []), [bots, lists])
   // Under host headings a bot reads by its bare name, since the heading says what the suffix
   // would, so the tree is built with those labels: a row's label is one rule however it is grouped.
-  const grouped = hostsGroup(bots ?? [])
+  const grouped = servesTwoHosts(bots ?? [])
   const labels = useMemo(
     () => (grouped ? bareLabels(bots ?? []) : flatLabels),
     [grouped, bots, flatLabels],
@@ -300,7 +300,7 @@ function HomeList() {
               ))}
             </ItemGroup>
           )}
-          <div data-slot="home-hosts" className="flex flex-col gap-5 empty:hidden">
+          <div data-slot="home-hosts" className="contents">
             {hosts.map((host) => (
               <ItemGroup
                 key={host.key || host.label}

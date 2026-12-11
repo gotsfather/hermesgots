@@ -13,10 +13,12 @@ room the suffix was spending.
 **So Home, where two or more hosts serve the device's agents, draws one heading per host in place of
 "Agents", and its rows read by their bare name**:
 
-- A host is its registry `hostId`, else its address's `host[:port]` (`hostKeyOf`). A bot with no address
+- A host is its registry `hostId`, else its address's `host[:port]` (`hostKeys`); a hand-added bot at a
+  linked host's address is that host. A bot with no address
   belongs to no host and, where Home is grouped, stands under a trailing "Agents".
-- The heading names the host as a row's suffix would — ADR 0148's ladder, measured against the other
-  hosts (`hostAgainst`) — so no list names one host two ways. Hosts run by name; agents keep Home's order.
+- The heading names the host through ADR 0148's ladder, measured against every other host
+  (`hostAgainst`), so it always names its host; a row's suffix is measured against namesakes only, so
+  it names one only where a name repeats. Hosts run by name; agents keep Home's order.
 - The count is of every enabled bot, never of what a search left, so narrowing to one host's agents does
   not change how Home is drawn.
 - With one host Home is exactly as it was: a single "Agents" heading and the labels 0149 gives.

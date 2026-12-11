@@ -23,14 +23,28 @@ export interface LinkedHost {
   config: HermesConfig
 }
 
+/** What a bot's host is read from. */
+export type HostBot = Pick<Profile, "id" | "baseUrl" | "hostId">
+
 /**
- * The key of the host a bot answers at: the registry's `hostId`, else its address's `host[:port]`
- * read the way a list names a host (`bot-name.ts`), so a hand-typed `hermes.local:8642` has a host
- * too. Empty where the bot has no address at all, which belongs to no host.
+ * The key of the host each bot answers at, by bot id: its registry `hostId`, else its address's
+ * `host[:port]` as a list reads it (`bot-name.ts`), so a hand-typed `hermes.local:8642` has a host
+ * too. A hand-added bot at the address of a linked one joins that host rather than making a second.
+ * Empty for a bot with neither, which belongs to no host.
  */
-export function hostKeyOf(bot: Pick<Profile, "baseUrl" | "hostId">): string {
-  const address = hostOf(bot.baseUrl).toLowerCase()
-  return address ? bot.hostId?.trim() || address : ""
+export function hostKeys(bots: readonly HostBot[]): Map<string, string> {
+  const addressOf = (bot: HostBot) => hostOf(bot.baseUrl).toLowerCase()
+  const linked = new Map<string, string>()
+  for (const bot of bots) {
+    const id = bot.hostId?.trim()
+    if (id && addressOf(bot) && !linked.has(addressOf(bot))) linked.set(addressOf(bot), id)
+  }
+  return new Map(
+    bots.map((bot) => {
+      const address = addressOf(bot)
+      return [bot.id, bot.hostId?.trim() || (address && (linked.get(address) ?? address)) || ""]
+    }),
+  )
 }
 
 /** Root gateway URL for a bot's host (strips `/p/<profile>`, `/v1`, query and fragment). */

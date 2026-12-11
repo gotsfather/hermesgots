@@ -11,7 +11,7 @@ import { bareLabels, botLabels } from "../src/lib/bot-name.ts"
 import {
   homeAge,
   homeHosts,
-  hostsGroup,
+  servesTwoHosts,
   homeMark,
   homeTree,
   narrowHome,
@@ -386,7 +386,24 @@ test("a search narrowed to one host keeps the headings, and a hostId is one host
     bot("c", "Cee", { baseUrl: "https://x.example/v1", hostId: "h1" }),
     bot("d", "Dee", { baseUrl: "https://y.example/v1", hostId: "h1" }),
   ]
-  assert.equal(hostsGroup(linked), false)
+  assert.equal(servesTwoHosts(linked), false)
+})
+
+test("a hand-added bot at a linked host's address joins that host, and a hostId needs no address", () => {
+  const linked = bot("l", "Linked", { baseUrl: "https://x.example/v1", hostId: "h1" })
+  const hand = bot("h", "Hand", { baseUrl: "https://x.example/v1" })
+  const other = bot("o", "Other", { baseUrl: "https://y.example/v1" })
+  const bots = [linked, hand, other]
+  assert.deepEqual(heads(homeHosts(bots, build({ bots }).agents)), [
+    ["x", ["h", "l"]],
+    ["y", ["o"]],
+  ])
+  assert.equal(servesTwoHosts([linked, hand]), false, "one host however it was added")
+  const bare = bot("b", "Bare", { baseUrl: "", hostId: "h9" })
+  assert.deepEqual(heads(homeHosts([linked, bare], build({ bots: [linked, bare] }).agents)), [
+    ["x", ["l"]],
+    ["Agents", ["b"]],
+  ])
 })
 
 test("a bot with no address or a scheme-less one still has a sensible host, and never a blank heading", () => {
@@ -399,9 +416,9 @@ test("a bot with no address or a scheme-less one still has a sensible host, and 
     ["other", ["o"]],
     ["Agents", ["n"]],
   ])
-  assert.equal(hostsGroup([typed, none]), false, "an address-less bot is no second host")
+  assert.equal(servesTwoHosts([typed, none]), false, "an address-less bot is no second host")
   const twoTyped = [typed, bot("u", "U", { baseUrl: "hermes.other:8642/v1" })]
-  assert.equal(hostsGroup(twoTyped), true, "two scheme-less addresses are two hosts")
+  assert.equal(servesTwoHosts(twoTyped), true, "two scheme-less addresses are two hosts")
 })
 
 test("under host headings a bot reads by its bare name, not with the host suffix", () => {

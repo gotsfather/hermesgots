@@ -548,6 +548,15 @@ test("two hosts head their agents by host, and one host keeps the single Agents 
   await mount(screen(), async () => {
     await until(async () => agents().length === 2, "the agents")
     assert.deepEqual(headings(), ["alpha", "zeta"])
+    // Rows of one name would read `Hermes (alpha)` and `Hermes (zeta)` anywhere but under a heading.
+    await db.profiles.bulkUpdate([
+      { key: alpha.id, changes: { name: "Hermes" } },
+      { key: zeta.id, changes: { name: "Hermes" } },
+    ])
+    await until(
+      async () => agents().every((one) => wordsOf(one.querySelector("a")).startsWith("Hermes")),
+      "the shared name",
+    )
     const names = agents().map((one) => wordsOf(one.querySelector("a")))
     assert.ok(
       names.every((name) => !name.includes("(")),

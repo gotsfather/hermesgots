@@ -15,7 +15,7 @@ import { chatBand, compareChatOrder, pinnedBand, type BotListRow } from "./chat-
 import { hostAgainst, hostOf, labelOf } from "./bot-name.ts"
 import { connectionKey } from "./connection.ts"
 import { byName } from "./compare.ts"
-import { hostKeyOf } from "./host-peers-pure.ts"
+import { hostKeys, type HostBot } from "./host-peers-pure.ts"
 import { matchRank } from "./fuzzy.ts"
 import type { BotSort, Profile } from "./db.ts"
 import type { HermesProject, LiveRunStatus } from "./hermes.ts"
@@ -289,57 +289,57 @@ export function narrowHome(tree: HomeTree, query: string): { tree: HomeTree; rev
 
 /** The agents one host serves, under the heading Home draws over them. */
 export interface HomeHost {
-  /** The host's key (`hostKeyOf`); empty for an ungrouped Home and for bots with no address. */
+  /** The host's key (`hostKeys`); empty for an ungrouped Home and for bots with no address. */
   key: string
   /** The host as a list names it (ADR 0148's ladder); "Agents" where Home is not grouped. */
   label: string
   agents: HomeAgent[]
 }
 
-/** The heading over agents with no known host, and over every agent while one host serves all. */
 const AGENTS = "Agents"
 
 /**
  * Whether two or more hosts serve these bots. Counted over all the bots, never over what a
  * search left of them, so narrowing to one host's agents never changes how Home is drawn.
  */
-export function hostsGroup(bots: readonly Pick<Profile, "baseUrl" | "hostId">[]): boolean {
-  return new Set(bots.map(hostKeyOf).filter(Boolean)).size > 1
+export function servesTwoHosts(bots: readonly HostBot[]): boolean {
+  return new Set([...hostKeys(bots).values()].filter(Boolean)).size > 1
 }
 
 /**
  * Home's agents under their headings, always as a list of groups so the screen draws one way:
- * where one host serves every bot a single "Agents" group, as before; where two or more do, a
- * group per host,
- * ordered by name, each heading the host as a row's suffix names it — ADR 0148's ladder, measured
- * against the other hosts — with agents keeping their own order and any bot with no address in a
- * trailing "Agents". `bots` decides whether to group, `agents` is what is drawn (ADR 0249).
+ * a single "Agents" group where one host serves every bot, else a group per host, ordered by name,
+ * with agents keeping their own order and any bot with no host in a trailing "Agents".
+ * `bots` decides whether to group and `agents` is what is drawn (ADR 0249).
+ *
+ * A heading is measured against every other host, so it always names its host; a row's suffix
+ * (`botLabel`) is measured against namesakes only, so it names one only where a name repeats.
+ * Where a third host shares a short name the heading can read longer than the suffix would.
  */
-export function homeHosts(
-  bots: readonly Pick<Profile, "baseUrl" | "hostId">[],
-  agents: readonly HomeAgent[],
-): HomeHost[] {
+export function homeHosts(bots: readonly HostBot[], agents: readonly HomeAgent[]): HomeHost[] {
   if (!agents.length) return []
-  if (!hostsGroup(bots)) return [{ key: "", label: AGENTS, agents: [...agents] }]
+  if (!servesTwoHosts(bots)) return [{ key: "", label: AGENTS, agents: [...agents] }]
+  const keys = hostKeys(bots)
   const addresses = new Map<string, string>()
   for (const bot of bots) {
-    const key = hostKeyOf(bot)
-    if (key && !addresses.has(key)) addresses.set(key, hostOf(bot.baseUrl))
+    const key = keys.get(bot.id)
+    const address = hostOf(bot.baseUrl)
+    if (key && address && !addresses.has(key)) addresses.set(key, address)
   }
   const groups = new Map<string, HomeHost>()
   for (const agent of agents) {
-    const key = hostKeyOf(agent.bot)
+    const key = keys.get(agent.bot.id) ?? ""
     let group = groups.get(key)
     if (!group) {
+      const address = addresses.get(key)
       const rivals = [...addresses].filter(([other]) => other !== key).map(([, host]) => host)
-      const label = key ? hostAgainst(addresses.get(key) ?? "", rivals) : AGENTS
-      group = { key, label, agents: [] }
+      group = { key, label: address ? hostAgainst(address, rivals) : AGENTS, agents: [] }
       groups.set(key, group)
     }
     group.agents.push(agent)
   }
   // The hosts by name, and the agents no host is known for after them.
   return [...groups.values()].sort(
-    (a, b) => Number(!a.key) - Number(!b.key) || byName(a.label, b.label),
+    (a, b) => Number(a.label === AGENTS) - Number(b.label === AGENTS) || byName(a.label, b.label),
   )
 }
