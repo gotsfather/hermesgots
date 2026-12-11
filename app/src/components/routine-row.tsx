@@ -7,6 +7,11 @@
  *
  * Two screens draw it and no third: the Routines list, and a bot's profile under Upcoming. A press
  * opens the routine's page at `/routines/<bot>/<job>`.
+ *
+ * The bot's name is the row's only where its screen has one, and it is what makes the corner's
+ * picture and the line's last word: the Routines list draws rows of many bots and names each, while
+ * a bot's profile is the one bot's whose face and name stand over its rows, and names none of them
+ * (ADR 0219).
  */
 import { AlertTriangleIcon, CalendarClockIcon, PauseIcon } from "lucide-react"
 
@@ -28,12 +33,13 @@ const TONE = {
 } as const
 
 /** The row's one line: what needs the reader, else when it runs and whose it is. */
-function lineOf(job: CronJob, standing: Standing, botName: string) {
+function lineOf(job: CronJob, standing: Standing, botName?: string) {
+  const says = (words: string) => (botName ? `${words} · ${botName}` : words)
   if (standing.state === "failing") return failureWords(standing)
-  if (standing.state === "running") return `Running now · ${botName}`
-  if (standing.state === "paused") return `Paused · ${botName}`
+  if (standing.state === "running") return says("Running now")
+  if (standing.state === "paused") return says("Paused")
   const schedule = describeSchedule(job.schedule, job.nextRunAt)
-  return schedule ? `${schedule} · ${botName}` : botName
+  return schedule ? says(schedule) : botName
 }
 
 /**
@@ -58,8 +64,11 @@ export function RoutineRow({
 }: {
   /** Whose routine it is: its address, and its character for the picture on the disc's corner. */
   bot: Pick<Profile, "id" | "botId">
-  /** The bot's name, as the screen words it. */
-  label: string
+  /**
+   * The bot's name as the screen words it: the corner's picture announces it and the line ends with
+   * it. A screen whose rows are all one bot's passes none, and its rows wear neither.
+   */
+  label?: string
   job: CronJob
   standing: Standing
   now: number
@@ -77,14 +86,15 @@ export function RoutineRow({
     ) : (
       <CalendarClockIcon />
     )
+  const line = lineOf(job, standing, label)
   return (
     <ItemRow
       icon={icon}
       tone={TONE[standing.state]}
-      botId={bot.botId}
+      botId={label ? bot.botId : undefined}
       botName={label}
       title={job.title}
-      line={<span className="truncate">{lineOf(job, standing, label)}</span>}
+      line={line ? <span className="truncate">{line}</span> : undefined}
       when={whenOf(standing, now)}
       selected={selected}
       link={{ to: routinePath(bot.id, job.id), replace }}

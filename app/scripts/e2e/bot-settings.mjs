@@ -420,6 +420,27 @@ const assertList = async (page, viewport) => {
 const same = (one, two) =>
   ["x", "y", "width", "height"].every((key) => Math.abs(one[key] - two[key]) <= 1)
 
+/**
+ * The profile's routines tab draws its rows as its threads tab draws threads: no bot's face on the
+ * mark's corner and no repeat of the name in the line, since every row there is that one bot's and
+ * the screen's own face and name are over them.
+ */
+const assertRoutineRows = async (page) => {
+  const rows = page.locator("[data-profile-upcoming] a")
+  await rows.first().waitFor({ timeout: 15_000 })
+  assert.equal(
+    await page.locator('[data-profile-upcoming] [data-slot="row-mark"] [role="img"]').count(),
+    0,
+    "no routine row wears the bot's face on its corner",
+  )
+  const name = (await page.locator("[data-bot-profile-name]").innerText()).trim()
+  const words = await rows.allInnerTexts()
+  assert.ok(
+    !words.some((one) => one.includes(name)),
+    `no routine row says the bot's name again (${words.join(" | ")})`,
+  )
+}
+
 /** ≥1024px: the menu's pane becomes the list, and a page swaps into the pane beside it. */
 const wide = async ({ page, profileId, shot }) => {
   const viewport = page.viewportSize()
@@ -694,6 +715,12 @@ const wide = async ({ page, profileId, shot }) => {
   await assertBanner(page.locator("[data-bot-profile]"), await bannerOf(page))
   await assertTabBarLane(page.locator("[data-bot-profile]"), "a 768px screen", { capped: true })
   await shot("tablet")
+  // And the routines tab keeps the threads tab's rule at this width too, where the profile is a
+  // screen rather than a drawer.
+  await page.goto(`${app}/settings/bots/${profileId}/upcoming`)
+  await settled(page)
+  await assertRoutineRows(page)
+  await shot("upcoming")
   // Back to the width this flow is, before the door is read: the legs below say they are read at 1024px.
   await page.setViewportSize(viewport)
 
@@ -755,6 +782,11 @@ const phone = async ({ page, profileId, shot }) => {
   )
   await assertSessionRow(page)
   await shot("bot")
+  // Its routines tab draws each routine as its threads tab draws a thread: the bot's face and name
+  // are the screen's, over the rows, and no row says them again.
+  await page.locator('[data-profile-tab="upcoming"]').click()
+  await assertRoutineRows(page)
+  await shot("upcoming")
   // The profile opens on what the bot is saying; its own tab is the fifth press, where its files,
   // its models, its capabilities and its deletion stand.
   await page.locator("[data-bot-profile]").waitFor({ timeout: 15_000 })
@@ -952,5 +984,5 @@ for (const dark of [false, true]) {
   })
 }
 pass(
-  "a bot's settings is a list of pages with no headings anywhere: the bot's own rows above one card holding every settings page, the cards separated by gaps under the page's bar, the out-of-date plugin's banner under that bar and over the bot's face, one line with its icon centred on it, and one Delete bot at the foot of the column under the last card with nothing below it, no delete control in the header, and a tap that opens the confirm a cancel leaves; at 1024px it takes the Settings menu's pane, General open in the pane beside it, and reaching Coding scrolls the list's pane and a tap swaps that pane to Coding with its scroll held while the same list element stays put at the same box; and the profile's Settings tab carries the AI Dictation group — cleanup model, cleanup level and the row counting the bot's words, which opens them on a screen of its own; on a 390px phone it opens from the Main chat's header, the profile's threads drawing no Main over it, the list pushes over that chat and a page over the list, both with a back control, and back returns to the list and then to the chat; and a page opened from AI Dictation's Bots tab comes back to AI Dictation, not to the menu, at 1024px; then at 1024px the bot's profile opens as a drawer over its own chat wearing one bar and one close, its bar's `…` drawing no fill of its own over the drawer's surface as it draws none over a phone's profile, the tab bar never past a phone's 412px and never past its lane's own column, centred in it — read in the 1024px drawer, and again in a 1440px one and on a 768px tablet's screen where the 412 is what sets it — MCP opens inside that drawer with the chat still the address behind it and back returning to the profile, its close lands the chat, and a bot whose host names no chat draws its door — the sentence where the thread would be, and no field — at 1024px and on a 390px phone, light and dark",
+  "a bot's settings is a list of pages with no headings anywhere: the bot's own rows above one card holding every settings page, the cards separated by gaps under the page's bar, the out-of-date plugin's banner under that bar and over the bot's face, one line with its icon centred on it, and one Delete bot at the foot of the column under the last card with nothing below it, no delete control in the header, and a tap that opens the confirm a cancel leaves; at 1024px it takes the Settings menu's pane, General open in the pane beside it, and reaching Coding scrolls the list's pane and a tap swaps that pane to Coding with its scroll held while the same list element stays put at the same box; and the profile's Settings tab carries the AI Dictation group — cleanup model, cleanup level and the row counting the bot's words, which opens them on a screen of its own; on a 390px phone it opens from the Main chat's header, the profile's threads drawing no Main over it, its routines tab drawing each routine with no face on its row's corner and no name in its line — the rule the threads tab keeps — read on that phone and again on a 768px screen, the list pushes over that chat and a page over the list, both with a back control, and back returns to the list and then to the chat; and a page opened from AI Dictation's Bots tab comes back to AI Dictation, not to the menu, at 1024px; then at 1024px the bot's profile opens as a drawer over its own chat wearing one bar and one close, its bar's `…` drawing no fill of its own over the drawer's surface as it draws none over a phone's profile, the tab bar never past a phone's 412px and never past its lane's own column, centred in it — read in the 1024px drawer, and again in a 1440px one and on a 768px tablet's screen where the 412 is what sets it — MCP opens inside that drawer with the chat still the address behind it and back returning to the profile, its close lands the chat, and a bot whose host names no chat draws its door — the sentence where the thread would be, and no field — at 1024px and on a 390px phone, light and dark",
 )
