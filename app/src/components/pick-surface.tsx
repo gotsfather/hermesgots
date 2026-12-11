@@ -39,6 +39,33 @@ function PickHeading({ title }: { title: string }) {
 }
 
 /**
+ * The body a pick's list stands in. A sheet's title takes the room at its top, so the body adds none
+ * there; a menu has no title, and its first heading would otherwise sit on the surface's own edge.
+ */
+function PickBody({
+  data,
+  bare,
+  children,
+}: {
+  data?: Record<string, string>
+  bare?: boolean
+  children: ReactNode
+}) {
+  const menu = usePopupForm() === "menu"
+  return (
+    <div
+      className={cn(
+        "flex min-h-0 flex-col overflow-y-auto",
+        !bare && cn("px-4 pb-4", menu && "pt-3"),
+      )}
+      {...data}
+    >
+      {children}
+    </div>
+  )
+}
+
+/**
  * The surface a pick is shown on. `data` is the one attribute a flow may need to find it by, since
  * the sheet it draws is otherwise the same sheet every pick draws. `bare` is a body that brings its
  * own edges: the model pick's list carries the sheet's gutter itself — the same 24px every sheet
@@ -75,12 +102,9 @@ export function PickSurface({
     <Popup open={open} onOpenChange={onOpenChange} anchor={anchor} side={side}>
       <PopupContent initialFocus={false} matchAnchor={matchAnchor}>
         <PickHeading title={title} />
-        <div
-          className={cn("flex min-h-0 flex-col overflow-y-auto", !bare && "px-4 pb-4")}
-          {...data}
-        >
+        <PickBody data={data} bare={bare}>
           {children}
-        </div>
+        </PickBody>
       </PopupContent>
     </Popup>
   )
