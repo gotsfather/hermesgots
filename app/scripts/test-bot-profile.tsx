@@ -525,6 +525,65 @@ test("the Upcoming tab draws each routine's row, A to Z, under the head of its s
   })
 })
 
+test("the Upcoming tab's rows wear no bot's face or name: the screen over them is the one bot's", async () => {
+  await seedChats([], { bots: [botProfile("upcoming-no-face", { id: "bot-1" })] })
+  const soon = new Date(Date.now() + 5 * 60_000).toISOString()
+  serveJobs([
+    {
+      id: "job-one",
+      name: "Sweep the inbox",
+      schedule: { kind: "interval", minutes: 60 },
+      schedule_display: "Every hour",
+      enabled: true,
+      next_run_at: soon,
+    },
+  ])
+  await mount(settings("/settings/bots/bot-1/upcoming"), async () => {
+    await until(
+      async () => findAll("[data-profile-upcoming] a").length === 1,
+      "the routine's row",
+    )
+    assert.equal(
+      findAll('[data-profile-upcoming] [data-slot="row-mark"] [role="img"]').length,
+      0,
+      "no row wears the bot's face on its corner",
+    )
+    assert.doesNotMatch(
+      wordsOf(findAll("[data-profile-upcoming] a")[0] ?? null),
+      /A bot/,
+      "and no row says the bot's name again",
+    )
+  })
+})
+
+test("a routine whose schedule has no words draws its title alone, not an empty line", async () => {
+  await seedChats([], { bots: [botProfile("upcoming-bare-schedule", { id: "bot-1" })] })
+  serveJobs([
+    {
+      id: "job-bare",
+      name: "No schedule words",
+      schedule: { display: "" },
+      enabled: true,
+    },
+  ])
+  await mount(settings("/settings/bots/bot-1/upcoming"), async () => {
+    await until(
+      async () => findAll("[data-profile-upcoming] a").length === 1,
+      "the routine's row",
+    )
+    assert.equal(
+      wordsOf(findAll("[data-profile-upcoming] a")[0] ?? null),
+      "No schedule words",
+      "the row says its title and nothing else",
+    )
+    assert.equal(
+      findAll("[data-profile-upcoming] a .truncate").length,
+      1,
+      "and draws no second line for a schedule it has no words for",
+    )
+  })
+})
+
 test("a bot with no routine scheduled says so", async () => {
   await seedChats([], { bots: [botProfile("upcoming-empty", { id: "bot-1" })] })
   serveJobs([])
