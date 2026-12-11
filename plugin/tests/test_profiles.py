@@ -153,9 +153,23 @@ class ProfilesTest(unittest.TestCase):
 
     def test_feature_gates_follow_hermes_imports(self) -> None:
         with patch.dict(sys.modules, self.fake["modules"]):
-            self.assertIsNone(profiles.create_available())
-            self.assertIsNone(profiles.rename_available())
-            self.assertIsNone(profiles.delete_available())
+            self.assertEqual(
+                profiles.offered(),
+                [profiles.CREATE_FEATURE, profiles.RENAME_FEATURE, profiles.DELETE_FEATURE],
+            )
+
+        with patch.dict(
+            sys.modules,
+            {
+                **self.fake["modules"],
+                "hermes_cli.profile_provision": None,
+            },
+        ):
+            self.assertEqual(profiles.create_available(), profiles.NO_CREATE)
+            self.assertEqual(
+                profiles.offered(),
+                [profiles.RENAME_FEATURE, profiles.DELETE_FEATURE],
+            )
 
         with patch.dict(
             sys.modules,
@@ -167,6 +181,7 @@ class ProfilesTest(unittest.TestCase):
             self.assertEqual(profiles.create_available(), profiles.NO_CREATE)
             self.assertEqual(profiles.rename_available(), profiles.NO_RENAME)
             self.assertEqual(profiles.delete_available(), profiles.NO_DELETE)
+            self.assertEqual(profiles.offered(), [])
 
     def test_create_profile_calls_provision_profile_and_mints_key(self) -> None:
         with (
@@ -177,14 +192,13 @@ class ProfilesTest(unittest.TestCase):
             created = profiles.create_profile("Researcher", description="Deep dives")
             self.assertEqual(created["name"], "researcher")
             self.assertFalse(created["linked"])
-            self.assertTrue(created["api_key"])
+            self.assertEqual(len(created["api_key"]), 64)
             self.assertEqual(len(self.fake["provision"]), 1)
             req = self.fake["provision"][0]
             self.assertEqual(req.name, "Researcher")
             self.assertEqual(req.description, "Deep dives")
             self.assertTrue(req.mirror_credentials)
             self.assertTrue(req.share_auth)
-            # Duplicate fails with 409
             with self.assertRaises(profiles.ProfileError) as ctx:
                 profiles.create_profile("researcher")
             self.assertEqual(ctx.exception.status, 409)
@@ -250,7 +264,6 @@ class ProfilesTest(unittest.TestCase):
             self.assertEqual(renamed["display_name"], "My Hermes")
             self.assertEqual(self.fake["rename"], [("default", "My Hermes")])
             pub.assert_called_once()
-            # link.record now picks up the display_name from Hermes metadata
             link.set_env(self.root, "API_SERVER_KEY", "secret-key-1234567890")
             rec = link.record(self.root, link.load_state(self.root), process_env=False)
             assert rec is not None
@@ -271,8 +284,17 @@ class ProfilesTest(unittest.TestCase):
         }
         link.save_state(coder_dir, old_state)
 
-        def fake_publish(home: Path, state: Dict[str, Any], *, process_env: bool, force: bool = False) -> bool:
+        def fake_publish(
+            home: Path,
+            state: Dict[str, Any],
+            *,
+            process_env: bool,
+            force: bool = False,
+            adopts: Optional[str] = None,
+        ) -> bool:
             state["botId"] = link.bot_id(state, link.profile_name(home))
+            if adopts:
+                state["adopts"] = adopts
             link.save_state(home, state)
             return True
 
@@ -287,6 +309,7 @@ class ProfilesTest(unittest.TestCase):
             self.assertEqual(renamed["base_url"], "https://hermes.example/p/writer")
             self.assertTrue((self.root / "profiles" / "writer").is_dir())
             pub.assert_called_once()
+            self.assertEqual(pub.call_args.kwargs.get("adopts"), "old_bot_id")
             unpub.assert_called_once()
             self.assertEqual(unpub.call_args[0][0]["botId"], "old_bot_id")
 
@@ -351,8 +374,17 @@ class ProfilesTest(unittest.TestCase):
             },
         )
 
-        def fake_publish(home: Path, state: Dict[str, Any], *, process_env: bool, force: bool = False) -> bool:
+        def fake_publish(
+            home: Path,
+            state: Dict[str, Any],
+            *,
+            process_env: bool,
+            force: bool = False,
+            adopts: Optional[str] = None,
+        ) -> bool:
             state["botId"] = link.bot_id(state, link.profile_name(home))
+            if adopts:
+                state["adopts"] = adopts
             link.save_state(home, state)
             return True
 
@@ -366,6 +398,7 @@ class ProfilesTest(unittest.TestCase):
             status = link.check_in(writer_dir, process_env=False)
             self.assertEqual(status, "linked")
             pub.assert_called_once()
+            self.assertEqual(pub.call_args.kwargs.get("adopts"), "old_coder_bot")
             unpub.assert_called_once()
             self.assertEqual(unpub.call_args[0][0]["botId"], "old_coder_bot")
             updated = link.load_state(writer_dir)

@@ -67,6 +67,7 @@ export function BotProfileDrawer({
           onSub={setFile}
           onPage={setPage}
           onClose={() => onOpenChange(false)}
+          closes
         />
       </PopupContent>
     </Popup>

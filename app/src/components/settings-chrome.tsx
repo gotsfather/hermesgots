@@ -885,6 +885,7 @@ export function ModelPick({
  */
 export function SplitSwitchRow({
   icon: Icon,
+  leading,
   title,
   subtitle,
   extra,
@@ -895,6 +896,7 @@ export function SplitSwitchRow({
   onCheckedChange,
 }: {
   icon?: LucideIcon
+  leading?: ReactNode
   title: string
   subtitle?: ReactNode
   /** Extra lines under the subtitle, still inside the clickable left column (a skill's health line). */
@@ -913,7 +915,7 @@ export function SplitSwitchRow({
         onClick={onOpen}
         className="flex min-h-14 min-w-0 flex-1 items-center gap-4 px-5 py-3 text-left transition-colors hover:bg-muted"
       >
-        {Icon && <Icon className="size-5 shrink-0 text-muted-foreground" />}
+        {leading ?? (Icon && <Icon className="size-5 shrink-0 text-muted-foreground" />)}
         <span className="flex min-w-0 flex-1 flex-col">
           <RowText title={title} subtitle={subtitle} />
           {extra}

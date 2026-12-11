@@ -26,7 +26,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import migrate, store
+from . import migrate, store, ticker
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +40,11 @@ DEFAULT_PORT = 8642
 # token it publishes and checks in with. A link that is copied must not carry `published`, `botId`
 # or `url`, which are the profile's own.
 HOST_KEYS = ("token", "site", "userId", "hostId", "inbox", "origins")
+LINK_SYNC_FEATURE = "link_sync"
+
+# `wake` pokes the loop, so Sync now runs the next pass at once (ADR 0248).
+_ticker = ticker.Ticker("link")
+_running = False
 
 
 class LinkError(Exception):
@@ -221,12 +226,14 @@ def display_name_of(home: Path) -> str:
     """Presentation name from Hermes's profile metadata, or empty when unset or unreadable."""
     try:
         from hermes_cli.profiles import read_profile_meta  # type: ignore[import-not-found]
-
+    except ImportError:
+        return ""
+    try:
         meta = read_profile_meta(home)
         if isinstance(meta, dict):
             return str(meta.get("display_name") or "").strip()
     except Exception:
-        pass
+        logger.debug("gots: couldn't read profile display_name for %s", home, exc_info=True)
     return ""
 
 
@@ -253,7 +260,14 @@ def digest(value: Any, key_id: str) -> str:
     return hashlib.sha256(json.dumps([value, key_id], sort_keys=True).encode()).hexdigest()
 
 
-def publish(home: Path, state: Dict[str, Any], *, process_env: bool, force: bool = False) -> bool:
+def publish(
+    home: Path,
+    state: Dict[str, Any],
+    *,
+    process_env: bool,
+    force: bool = False,
+    adopts: Optional[str] = None,
+) -> bool:
     """Seals and uploads the bot record when it changed since the last upload. True when sent."""
     value = record(home, state, process_env=process_env)
     if value is None:
@@ -263,17 +277,25 @@ def publish(home: Path, state: Dict[str, Any], *, process_env: bool, force: bool
     if not force and state.get("published") == current:
         return False
     bot = bot_id(state, value["profile"])
+    adopted = str(adopts or state.get("adopts") or "").strip()
+    if adopted == bot:
+        adopted = ""
     sealed = seal(inbox["publicKey"], value, f"gots:{state['userId']}:bot:{bot}")
+    payload: Dict[str, Any] = {"keyId": inbox["keyId"], "sealed": sealed}
+    if adopted:
+        payload["adopts"] = adopted
     call(
         state["site"],
         "PUT",
         "bots",
         token=state["token"],
         bot_id=bot,
-        body={"keyId": inbox["keyId"], "sealed": sealed},
+        body=payload,
     )
     state["published"] = current
     state["botId"] = bot
+    if adopted:
+        state["adopts"] = adopted
     save_state(home, state)
     return True
 
@@ -296,7 +318,6 @@ def unpublish_bot(state: Dict[str, Any]) -> bool:
         return False
 
 
-
 def check_in(home: Path, *, process_env: bool) -> Optional[str]:
     """One heartbeat for a linked profile: re-seal after an inbox change, re-publish what changed or
     went missing. Returns a short status, or None when the profile isn't linked."""
@@ -308,12 +329,14 @@ def check_in(home: Path, *, process_env: bool) -> Optional[str]:
         previous_bot_id = state.get("botId")
         previous_state = dict(state)
         url = str(state.get("url") or "")
+        adopts: Optional[str] = None
         if profile != "default" and url:
-            match = re.match(r"^(.*)/p/([^/?#]+)$", url.rstrip("/"))
-            if match and match.group(2) != profile:
-                state["url"] = address_for(home, match.group(1))
+            base, url_profile = split_profile_url(url)
+            if url_profile and url_profile != profile:
+                state["url"] = address_for(home, base)
                 state.pop("published", None)
-        publish(home, state, process_env=process_env)
+                adopts = str(state.get("adopts") or previous_bot_id or "").strip() or None
+        publish(home, state, process_env=process_env, adopts=adopts)
         bot = state.get("botId")
         if not bot:
             return "no URL or API key yet"
@@ -418,6 +441,15 @@ def address_for(home: Path, base: str) -> str:
     return base if profile == "default" else f"{base.rstrip('/')}/p/{profile}"
 
 
+def split_profile_url(url: str) -> tuple[str, Optional[str]]:
+    """Splits a trailing ``/p/<profile>`` segment from a profile URL, returning ``(base, profile)``."""
+    trimmed = url.rstrip("/")
+    match = re.match(r"^(.*)/p/([^/?#]+)$", trimmed)
+    if not match:
+        return trimmed, None
+    return match.group(1), match.group(2)
+
+
 def host_base(home: Path, url: str) -> str:
     """The host's own address, from the address one of its profiles was given.
 
@@ -425,10 +457,10 @@ def host_base(home: Path, url: str) -> str:
     ``/p/<name>`` stands on a server of its own, and no sibling is reached through it.
     """
     profile = profile_name(home)
-    suffix = f"/p/{profile}"
     if profile == "default":
         return url
-    return url[: -len(suffix)] if url.endswith(suffix) else ""
+    base, slug = split_profile_url(url)
+    return base if slug == profile else ""
 
 
 def live(state: Dict[str, Any]) -> bool:
@@ -537,38 +569,55 @@ def link_host(
 
 
 async def run(adapter: Any) -> None:
-    """The gateway's check-in loop: at start, then every 10 minutes.
+    """The gateway's check-in loop: at start, then every 10 minutes, or sooner when `wake` asks.
 
     The host is linked once, by whichever profile claimed the code, so the profile holding its token
     is the one the others follow: a profile with no token of its own is adopted here, which is how a
     profile added to the host later arrives in the app with no second ``hermes gots link``.
     """
-    while True:
-        homes = served_homes(adapter)
-        first = homes[0] if homes else None
-        linked = holder(homes)
-        adopted: List[Path] = []
-        if linked:
-            linked_state = load_state(linked)
-            if linked_state.get("url"):
-                adopted = await asyncio.to_thread(
-                    link_host,
-                    linked,
-                    linked_state,
-                    url=linked_state["url"],
-                    homes=homes,
-                    launch=first,
-                )
-        taken = {path.resolve() for path in adopted}
-        for home in homes:
-            try:
-                if home.resolve() in taken:
-                    continue
-                # Only the process's own profile may fall back to the process environment.
-                await asyncio.to_thread(check_in, home, process_env=home == first)
-            except Exception:
-                logger.debug("gots: check-in crashed for %s", home, exc_info=True)
-        await asyncio.sleep(HEARTBEAT_SECONDS)
+    global _running
+    _running = True
+    try:
+        await _ticker.run(HEARTBEAT_SECONDS, lambda: _pass(adapter), before=lambda: _pass(adapter))
+    finally:
+        _running = False
+
+
+async def _pass(adapter: Any) -> None:
+    """One pass of the loop: adopt, publish and check in every profile the host serves."""
+    homes = served_homes(adapter)
+    first = homes[0] if homes else None
+    linked = holder(homes)
+    adopted: List[Path] = []
+    if linked:
+        linked_state = load_state(linked)
+        if linked_state.get("url"):
+            adopted = await asyncio.to_thread(
+                link_host,
+                linked,
+                linked_state,
+                url=linked_state["url"],
+                homes=homes,
+                launch=first,
+            )
+    taken = {path.resolve() for path in adopted}
+    for home in homes:
+        try:
+            if home.resolve() in taken:
+                continue
+            # Only the process's own profile may fall back to the process environment.
+            await asyncio.to_thread(check_in, home, process_env=home == first)
+        except Exception:
+            logger.debug("gots: check-in crashed for %s", home, exc_info=True)
+
+
+def wake() -> bool:
+    """Runs the check-in loop's next pass now, on the gateway's own loop, so it finishes whether or not
+    the app that asked stays open. Answers whether a loop was there to wake."""
+    if not _running:
+        return False
+    _ticker.wake()
+    return True
 
 
 # The CLI

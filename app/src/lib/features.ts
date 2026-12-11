@@ -67,17 +67,20 @@ const generationOf = (key: string) => generations.get(key) ?? 0
  */
 const worthKeeping = (info: PluginInfo) => info.features !== null || info.rooms.seatable !== null
 
-/** Syncs a host-side profile rename (`display_name` or named profile slug) into Dexie. */
+/**
+ * Syncs a host's live `display_name` (and non-default `hermesProfile` metadata) into Dexie.
+ * Named-profile directory moves change the profile's URL and arrive via registry `pull()` instead.
+ */
 async function syncHostProfileName(key: string, info: PluginInfo) {
   const hostName =
     info.displayName || (info.profile && info.profile !== "default" ? info.profile : null)
-  if (!hostName && !info.profile) return
+  if (!hostName) return
   const profiles = await db.profiles.toArray()
   for (const profile of profiles) {
     if (!profile.baseUrl || !profile.apiKey) continue
     if (connectionKey(profile) !== key) continue
     const patch: { name?: string; hermesProfile?: string } = {}
-    if (hostName && profile.name !== hostName) patch.name = hostName
+    if (profile.name !== hostName) patch.name = hostName
     if (info.profile && profile.hermesProfile !== info.profile) patch.hermesProfile = info.profile
     if (Object.keys(patch).length > 0) await updateProfile(profile.id, patch)
   }
@@ -226,9 +229,12 @@ export function usePluginVersion(
 export function usePluginAnswersByServer(servers: PluginServer[]): {
   features: (feature: string) => Record<string, PluginFeatureAnswer>
   seats: Record<string, string[] | null | undefined>
+  /** Whether a connection's read has ended — the host answered, or answered nothing at all. */
+  answered: (key: string) => boolean
 } {
   const configs = servers.map((server) => serverConfig(server))
   const held = answered.use()
+  const ended = settled.use()
   const keys = configs.map((config) =>
     config.baseUrl && config.apiKey ? connectionKey(config) : "",
   )
@@ -248,7 +254,7 @@ export function usePluginAnswersByServer(servers: PluginServer[]): {
   }
   const seats: Record<string, string[] | null | undefined> = {}
   for (const key of keys) if (key) seats[key] = held.get(key)?.info.rooms.seatable
-  return { features, seats }
+  return { features, seats, answered: (key: string) => !key || ended.has(key) }
 }
 
 /**

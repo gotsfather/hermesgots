@@ -21,18 +21,15 @@ import {
   profileBaseUrl,
 } from "@/lib/bot-profiles"
 import { connectionKey } from "@/lib/connection"
-import { db, DEFAULT_PROFILE, listEnabledProfiles, pickBotId, type Profile } from "@/lib/db"
+import { addProfile, listEnabledProfiles, type Profile } from "@/lib/db"
 import { usePluginFeatureByServer } from "@/lib/features"
 import { createHostProfile } from "@/lib/hermes"
+import { serverRoot } from "@/lib/host-url"
 import { spoken } from "@/lib/words"
 import { refreshBots } from "@/lib/sync"
 import { tell } from "@/lib/tell"
 import { useBotLabels } from "@/lib/use-bot-labels"
 
-/**
- * Form inside `CreateBotSheet` that creates a new Hermes profile on a chosen host through Hermes's
- * built-in `provision_profile` API (`POST /api/plugins/gots/profiles`).
- */
 function CreateBotForm({
   hosts,
   onCreated,
@@ -63,21 +60,14 @@ function CreateBotForm({
       if (created.linked) {
         await refreshBots()
       } else {
-        const existing = await db.profiles.toArray()
         const baseUrl = created.base_url
-          ? `${created.base_url.replace(/\/+$/, "").replace(/\/v1$/, "")}/v1`
+          ? `${serverRoot(created.base_url)}/v1`
           : profileBaseUrl(host.baseUrl, created.name)
-        const now = Date.now()
-        await db.profiles.add({
-          ...DEFAULT_PROFILE,
-          id: crypto.randomUUID(),
+        await addProfile({
           name: created.name,
           baseUrl,
           apiKey: created.api_key ?? host.apiKey,
           hermesProfile: created.name,
-          botId: pickBotId(existing.map((p) => p.botId)),
-          createdAt: now,
-          updatedAt: now,
         })
       }
       tell.success(`Created ${created.name}`)

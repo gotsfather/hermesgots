@@ -59,14 +59,16 @@ import { labelOf } from "@/lib/bot-name"
 import {
   isDefaultProfile,
   PROFILE_FEATURES,
+  profileBaseUrl,
   profileSlugOf,
-  renamedBaseUrl,
 } from "@/lib/bot-profiles"
 import { botSubOf, botSubPath, botSubject } from "@/lib/bot-subs"
 import { usePluginFeatureOn } from "@/lib/features"
 import { renameHostProfile } from "@/lib/hermes"
+import { serverRoot } from "@/lib/host-url"
 import { useNav } from "@/lib/nav"
 import { adoptRegistryBot } from "@/lib/registry"
+import { quietly } from "@/lib/report"
 import { holdsUnsavedChanges } from "@/lib/unsaved"
 import { MIN_PLUGIN_VERSION } from "@/lib/plugin-version"
 import { pluginOutdated } from "@/lib/version"
@@ -137,8 +139,7 @@ const PROFILE_TAB_BAR: readonly Tab[] = [
 const TAB_BODY = cn(PAGE_BODY, "pt-4")
 
 /**
- * A bot's profile. `onClose` is the way back where the screen was pushed — nothing on a laptop,
- * where the profile stands in a lane of its own.
+ * A bot's profile. `onClose` leaves a profile that is a screen of its own, by a back (ADR 0248).
  *
  * `page` is the capability page the profile's drawer is showing — its MCP servers or its skills —
  * drawn in the drawer's body under the page's own bar, back onto the profile (ADR 0221). `onPage` is
@@ -154,6 +155,7 @@ export function BotProfile({
   onSub,
   onPage,
   onClose,
+  closes,
   className,
 }: {
   profile: Profile
@@ -172,6 +174,8 @@ export function BotProfile({
   /** The drawer's own page: opened from a capability's row, closed back onto the profile. */
   onPage?: (page: BotPageOpen | undefined) => void
   onClose?: () => void
+  /** Whether `onClose` shuts a drawer (its X) rather than stepping back off a screen (a back). */
+  closes?: boolean
   className?: string
 }) {
   const labels = useBotLabels()
@@ -221,10 +225,10 @@ export function BotProfile({
         await updateProfile(profile.id, { name: renamed.display_name || trimmed })
       } else {
         const nextBaseUrl = renamed.base_url
-          ? `${renamed.base_url.replace(/\/+$/, "").replace(/\/v1$/, "")}/v1`
-          : renamedBaseUrl(profile.baseUrl, renamed.name)
+          ? `${serverRoot(renamed.base_url)}/v1`
+          : profileBaseUrl(profile.baseUrl, renamed.name)
         if (profile.hostId && renamed.bot_id && renamed.bot_id !== profile.id) {
-          await adoptRegistryBot(renamed.bot_id, profile.id).catch(() => {})
+          await adoptRegistryBot(renamed.bot_id, profile.id).catch(quietly("Adopting renamed bot"))
         }
         await updateProfile(profile.id, {
           name: renamed.name,
@@ -336,7 +340,13 @@ export function BotProfile({
         pinned
         title=""
         leading={
-          onClose ? <BackButton label="Close" icon={<XIcon />} onClick={onClose} /> : undefined
+          onClose ? (
+            closes ? (
+              <BackButton label="Close" icon={<XIcon />} onClick={onClose} />
+            ) : (
+              <BackButton label="Back" onClick={onClose} />
+            )
+          ) : undefined
         }
         actions={
           <HeaderMenu label="Bot settings" className={HEADER_MENU_BARE}>

@@ -210,9 +210,7 @@ export function LinkSheet({
 }
 
 /**
- * The app's one link action, as a screen that offers it needs the whole of it: the `…` row and the
- * sheet it opens. The Chat list and Home both spread `item` into their bar's menu and draw `sheet`
- * beside their rows, so neither the row nor the sheet can be wired differently on one than the other.
+ * The Chat list's link row and the sheet it opens; Settings' hosts group opens the same `LinkSheet`.
  */
 export function useLinkHost() {
   const [open, setOpen] = useState(false)

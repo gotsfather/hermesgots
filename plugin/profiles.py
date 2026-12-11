@@ -11,10 +11,10 @@ host running an older Hermes withholds the control rather than offering a route 
 
 from __future__ import annotations
 
+import importlib
 import logging
-import secrets
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from . import link
 
@@ -38,67 +38,32 @@ class ProfileError(Exception):
         self.code = code
 
 
-def _provision_api() -> Optional[Dict[str, Any]]:
+def _load_attrs(module_name: str, *names: str) -> Optional[Dict[str, Any]]:
     try:
-        from hermes_cli.profile_provision import (  # type: ignore[import-not-found]
-            ProfileCreateRequest,
-            provision_profile,
-        )
+        module = importlib.import_module(module_name)
+        return {name: getattr(module, name) for name in names}
     except (ImportError, AttributeError):
         return None
-    return {
-        "provision_profile": provision_profile,
-        "ProfileCreateRequest": ProfileCreateRequest,
-    }
+
+
+def _provision_api() -> Optional[Dict[str, Any]]:
+    return _load_attrs("hermes_cli.profile_provision", "ProfileCreateRequest", "provision_profile")
 
 
 def _rename_api() -> Optional[Dict[str, Any]]:
-    try:
-        from hermes_cli.profiles import (  # type: ignore[import-not-found]
-            get_profile_dir,
-            normalize_profile_name,
-            rename_profile,
-        )
-    except (ImportError, AttributeError):
-        return None
-    return {
-        "get_profile_dir": get_profile_dir,
-        "normalize_profile_name": normalize_profile_name,
-        "rename_profile": rename_profile,
-    }
+    return _load_attrs("hermes_cli.profiles", "get_profile_dir", "normalize_profile_name", "rename_profile")
 
 
 def _delete_api() -> Optional[Dict[str, Any]]:
-    try:
-        from hermes_cli.profiles import (  # type: ignore[import-not-found]
-            delete_profile,
-            get_profile_dir,
-            normalize_profile_name,
-        )
-    except (ImportError, AttributeError):
+    api = _load_attrs("hermes_cli.profiles", "delete_profile", "get_profile_dir", "normalize_profile_name")
+    if api is None:
         return None
-    settlement_exc: Optional[type] = None
-    try:
-        from hermes_cli.profiles_remove import (  # type: ignore[import-not-found]
-            ProfileIdentitySettlementPending,
-        )
-
-        settlement_exc = ProfileIdentitySettlementPending
-    except (ImportError, AttributeError):
-        try:
-            from hermes_cli.profiles import (  # type: ignore[import-not-found]
-                ProfileIdentitySettlementPending,
-            )
-
-            settlement_exc = ProfileIdentitySettlementPending
-        except (ImportError, AttributeError):
-            settlement_exc = None
-    return {
-        "delete_profile": delete_profile,
-        "get_profile_dir": get_profile_dir,
-        "normalize_profile_name": normalize_profile_name,
-        "settlement_exc": settlement_exc,
-    }
+    settlement = (
+        _load_attrs("hermes_cli.profiles_remove", "ProfileIdentitySettlementPending")
+        or _load_attrs("hermes_cli.profiles", "ProfileIdentitySettlementPending")
+    )
+    api["settlement_exc"] = settlement["ProfileIdentitySettlementPending"] if settlement else None
+    return api
 
 
 def create_available() -> Optional[str]:
@@ -120,14 +85,22 @@ FEATURES = (
 )
 
 
+def offered() -> List[str]:
+    """Each profile capability whose own Hermes built-in is present, evaluated independently."""
+    return [name for name, gate in FEATURES if gate() is None]
+
+
 def _ensure_profile_api_key(profile_dir: Path) -> str:
     """Guarantees the profile's own ``.env`` holds a usable ``API_SERVER_KEY``."""
     existing = link.env_value(profile_dir, "API_SERVER_KEY", process=False)
     if existing:
         return existing
-    key = secrets.token_urlsafe(32)
-    link.set_env(profile_dir, "API_SERVER_KEY", key)
-    return key
+    changes = link.env_changes(profile_dir, "", [], process_env=False)
+    key = changes.get("API_SERVER_KEY")
+    if key:
+        link.apply_env(profile_dir, {"API_SERVER_KEY": key})
+        return key
+    return link.env_value(profile_dir, "API_SERVER_KEY", process=False)
 
 
 def create_profile(
@@ -176,12 +149,17 @@ def create_profile(
         holder_home = link.holder(homes)
         if holder_home is not None:
             holder_state = link.load_state(holder_home)
-            base = link.host_base(holder_home, str(holder_state.get("url") or ""))
-            if base:
-                linked = link.adopt(profile_dir, holder_state, base, process_env=False)
+            adopted = link.link_host(
+                holder_home,
+                holder_state,
+                url=str(holder_state.get("url") or ""),
+                homes=[profile_dir],
+            )
+            linked = bool(adopted)
+            if linked:
                 adopted_state = link.load_state(profile_dir)
                 bot_id = adopted_state.get("botId")
-                base_url = adopted_state.get("url") or link.address_for(profile_dir, base)
+                base_url = adopted_state.get("url")
     except Exception:
         logger.debug("gots: post-create adoption failed for %s", canon, exc_info=True)
 
@@ -273,7 +251,8 @@ def rename_profile(
                 new_state["url"] = link.address_for(new_dir, base)
                 new_url = new_state["url"]
             new_state.pop("published", None)
-            link.publish(new_dir, new_state, process_env=False, force=True)
+            adopts = str(old_state.get("adopts") or old_state.get("botId") or "").strip() or None
+            link.publish(new_dir, new_state, process_env=False, force=True, adopts=adopts)
             new_bot_id = new_state.get("botId")
             old_bot_id = old_state.get("botId")
             if old_bot_id and old_bot_id != new_bot_id:

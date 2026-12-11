@@ -1,9 +1,10 @@
 /**
  * Pure rules for managing Hermes profiles from Gots: which profile slug a bot represents, how its
  * URL moves on create or rename, and which bot stands for each host when creating a new profile.
- * Import-free but for `host-url.ts`, so `scripts/test-bot-profiles.mjs` runs it directly.
+ * Import-free but for pure siblings, so `scripts/test-bot-profiles.mjs` runs it directly.
  */
-import { multiplexedProfile, serverRoot } from "./host-url.ts"
+import { groupByHost, hostOriginUrl } from "./host-peers-pure.ts"
+import { multiplexedProfile } from "./host-url.ts"
 
 /** Plugin feature names advertised by `plugin/profiles.py` in `/api/plugins/gots/info`. */
 export const PROFILE_FEATURES = {
@@ -34,24 +35,11 @@ export function isDefaultProfile(bot: Pick<ProfileBotRef, "baseUrl" | "hermesPro
   return profileSlugOf(bot).toLowerCase() === "default"
 }
 
-/** The host's root URL with any `/p/<profile>` suffix and `/v1` stripped. */
-export function hostOriginRoot(baseUrl: string): string {
-  const root = serverRoot(baseUrl)
-  const slug = multiplexedProfile(baseUrl)
-  if (!slug) return root
-  return root.slice(0, -`/p/${slug}`.length)
-}
-
-/** API base URL (`/v1`) for a named profile served on the same host as `hostBaseUrl`. */
+/** API base URL (`/v1`) for a profile served on the same host as `hostBaseUrl`. */
 export function profileBaseUrl(hostBaseUrl: string, slug: string): string {
-  const root = hostOriginRoot(hostBaseUrl)
+  const root = hostOriginUrl(hostBaseUrl)
   const clean = slug.trim().toLowerCase()
   return clean === "default" ? `${root}/v1` : `${root}/p/${encodeURIComponent(clean)}/v1`
-}
-
-/** API base URL after renaming a profile from its current URL to `newSlug`. */
-export function renamedBaseUrl(baseUrl: string, newSlug: string): string {
-  return profileBaseUrl(baseUrl, newSlug)
 }
 
 /**
@@ -59,14 +47,8 @@ export function renamedBaseUrl(baseUrl: string, newSlug: string): string {
  * present so host-level actions (like creating a new profile) target the root listener first.
  */
 export function hostRepresentatives<T extends ProfileBotRef>(bots: readonly T[]): T[] {
-  const byHost = new Map<string, T>()
-  for (const bot of bots) {
-    if (bot.disabled || !bot.baseUrl.trim() || !bot.apiKey.trim()) continue
-    const key = hostOriginRoot(bot.baseUrl).toLowerCase()
-    const current = byHost.get(key)
-    if (!current || (isDefaultProfile(bot) && !isDefaultProfile(current))) {
-      byHost.set(key, bot)
-    }
-  }
-  return [...byHost.values()]
+  const usable = bots.filter((bot) => !bot.disabled && bot.baseUrl?.trim() && bot.apiKey?.trim())
+  return groupByHost(usable, { includeDisabled: false }).map(
+    (group) => group.bots.find((bot) => isDefaultProfile(bot)) ?? group.bots[0],
+  )
 }
