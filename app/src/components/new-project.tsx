@@ -2,7 +2,7 @@ import { SearchField } from "@/components/search-field"
 import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react"
 import { CheckIcon, CircleAlertIcon, LockIcon, PlusIcon, XIcon } from "lucide-react"
 
-import { BotCards } from "@/components/bot-cards"
+import { BotPicker } from "@/components/chat/bot-picker"
 import { CopyBlock } from "@/components/copy-block"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import { ScrollFrame } from "@/components/scroll-frame"
@@ -103,7 +103,7 @@ export function NewProjectPopup({
 /**
  * The sheet's draft, and the bot it is being written for. The draft is this component's state, so it
  * outlives a bot switch; everything that is a read of the bot lives in `BotFields`, keyed by the
- * bot's id, so pressing another card rebuilds it before the paint rather than after it.
+ * bot's id, so picking another bot rebuilds it before the paint rather than after it.
  */
 function ProjectForm({
   profile,
@@ -140,10 +140,10 @@ function ProjectForm({
 }
 
 /**
- * The bot's half of New project: its cards, its GitHub account and repositories, the search over
- * them, the picks and Create. Every piece of state here is a read of the bot, so one key on its id
- * empties all of it — including the picks, which name that bot's repositories — while the draft
- * beside it, which is the sheet's own, stays.
+ * The bot's half of New project: its bot, its GitHub account and repositories, the search over them,
+ * the picks and Create. Every piece of state here is a read of the bot, so one key on its id empties
+ * all of it — including the picks, which name that bot's repositories — while the draft beside it,
+ * which is the sheet's own, stays.
  */
 function BotFields({
   server,
@@ -174,6 +174,8 @@ function BotFields({
   // The card pressed while picks would be spent on the switch: the question holds it until the
   // reader says Change bot. A press that costs nothing never sets it.
   const [changingTo, setChangingTo] = useState<Profile>()
+  // A picker holds a bot rather than an id, and the sheet's own read is the bot the form is about.
+  const current = profiles.find((one) => one.id === currentId) ?? profiles[0]
 
   const pick = (bot: Profile) => {
     if (bot.id === currentId) return
@@ -251,10 +253,12 @@ function BotFields({
       }}
     >
       <fieldset className="flex min-w-0 flex-col gap-5 lg:min-h-0 lg:flex-1" disabled={creating}>
-        {profiles.length > 1 && (
+        {profiles.length > 1 && current && (
           <Field>
             <FieldLabel>Bot</FieldLabel>
-            <BotCards profiles={profiles} value={currentId} onPick={pick} />
+            {/* The app's one bot picker, as New session draws it: a pill that opens the pick
+                surface, its rows under a heading per host (ADR 0251). */}
+            <BotPicker profile={current} options={profiles} onPick={pick} />
           </Field>
         )}
 

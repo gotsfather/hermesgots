@@ -27,6 +27,7 @@ import {
 
 import { Banner, Refusal } from "@/components/banner"
 import { BarMenu } from "@/components/chat/bar-menu"
+import { BotPicker } from "@/components/chat/bot-picker"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { Bot } from "@/components/bot"
@@ -55,7 +56,6 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { createConversation, db } from "@/lib/db"
-import { labelOf } from "@/lib/bot-name"
 import { startBlocked } from "@/lib/code"
 import { usePluginFeatureOn } from "@/lib/features"
 import { canRecord } from "@/lib/dictation"
@@ -608,39 +608,23 @@ function useTarget() {
 type Target = ReturnType<typeof useTarget>
 
 function TargetFields({ target }: { target: Target }) {
-  // A list of bots like any other: their own names, in the order every list runs in (ADR 0149),
-  // which is the order the hook already hands them back in.
-  const { bots, labels, profile, pickBot, setProjectId } = target
+  // The app's one bot picker, as New session draws it: a pill that opens a list of bots under a
+  // heading per host (ADR 0251), so a bot reads its own name and the heading says where it lives.
+  const { bots, profile, pickBot, setProjectId } = target
   return (
     <>
-      {bots.length > 1 && (
-        <div
-          className="-mx-6 no-scrollbar flex gap-2 overflow-x-auto px-6"
-          role="group"
-          aria-label="Bot"
-        >
-          {bots.map((option) => {
-            const on = option.id === profile?.id
-            return (
-              <button
-                key={option.id}
-                type="button"
-                aria-pressed={on}
-                onClick={() => {
-                  pickBot(option.id)
-                  setProjectId(NO_PROJECT)
-                }}
-                className={cn(
-                  "flex min-h-11 w-20 shrink-0 flex-col items-center gap-1 rounded-3xl border px-2 py-2 text-xs font-medium transition-colors",
-                  on ? "border-primary bg-primary/10" : "hover:bg-muted",
-                )}
-              >
-                <Bot id={option.botId} className="size-10" />
-                <span className="w-full truncate text-center">{labelOf(labels, option)}</span>
-              </button>
-            )
-          })}
-        </div>
+      {bots.length > 1 && profile && (
+        <Field>
+          <FieldLabel>Bot</FieldLabel>
+          <BotPicker
+            profile={profile}
+            options={bots}
+            onPick={(bot) => {
+              pickBot(bot.id)
+              setProjectId(NO_PROJECT)
+            }}
+          />
+        </Field>
       )}
     </>
   )
