@@ -10,7 +10,7 @@
 // does hold the bot — finishes the flow.
 import { useEffect, useRef, useState } from "react"
 import { SquareCheckBigIcon } from "lucide-react"
-import { Link, useParams } from "react-router"
+import { useNavigate, useParams } from "react-router"
 
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
@@ -30,6 +30,7 @@ type Outcome =
 
 export function McpCallbackPage() {
   const { name = "" } = useParams()
+  const navigate = useNavigate()
   const [outcome, setOutcome] = useState<Outcome>({ kind: "finishing" })
   // Bumped by Try again: each attempt is one more hand-over of the same address.
   const [attempt, setAttempt] = useState(0)
@@ -95,6 +96,16 @@ export function McpCallbackPage() {
     setAttempt((count) => count + 1)
   }
 
+  /**
+   * Shuts the tab the provider returned to. A browser only closes a tab it opened itself, so one it
+   * did not leaves this page standing — and the server's own screen is the way back to where the
+   * flow started, rather than a button that does nothing.
+   */
+  const close = () => {
+    window.close()
+    if (!window.closed && outcome.kind === "landed") navigate(botTabPath(outcome.profileId, "mcps"))
+  }
+
   return (
     <main className="flex min-h-dvh items-center justify-center bg-background px-4">
       <div className="flex w-full max-w-2xl flex-col gap-4">
@@ -115,12 +126,8 @@ export function McpCallbackPage() {
                 You can close this tab and return to Gots.
               </p>
             </div>
-            <Button
-              nativeButton={false}
-              render={<Link to={botTabPath(outcome.profileId, "mcps")} />}
-              className="h-11 rounded-full px-4"
-            >
-              Open its MCP screen
+            <Button className="h-11 rounded-full px-4" onClick={close}>
+              Close
             </Button>
           </div>
         )}
