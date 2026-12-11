@@ -12,8 +12,12 @@ import { Banner } from "@/components/banner"
 import { Button } from "@/components/ui/button"
 import { CanvasMark } from "@/components/canvas-mark"
 import { CanvasMarkPicker } from "@/components/canvas-mark-picker"
+import {
+  CanvasWidgetPreview,
+  CanvasWidgetRefreshPicker,
+} from "@/components/canvas-widget-preview"
 
-import { Caption, Group, SwitchRow } from "@/components/settings-chrome"
+import { Caption, Group, SwitchRow, ValueRow } from "@/components/settings-chrome"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -25,7 +29,10 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { CANVAS_READS, TRUST_WORDS, grantAction, hostGrant, isHostGrant } from "@/lib/canvas-bridge"
+import type { CanvasMode } from "@/lib/canvas-document"
+import { formatWidgetRefresh, formatWidgetSizes } from "@/lib/canvas-widget"
 import type { Canvas, CanvasChanges } from "@/lib/canvases"
+import type { Profile } from "@/lib/db"
 import type { RefusalHold } from "@/lib/refusal"
 
 /** The plugin's own cap on a canvas's title (`canvases.py`'s `TITLE_CHARS`), mirrored by the field. */
@@ -170,24 +177,38 @@ export function CanvasOptions({
   open,
   onOpenChange,
   canvas,
+  profile,
+  mode = "light",
   vaultable,
   markable,
+  widgetable = false,
   onGrant,
   onUpdate,
+  onAddWidget,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   canvas: Canvas | undefined
+  /** Bot profile owning this canvas, needed for host-side widget previews. */
+  profile?: Profile
+  /** Current colour mode for opening the widget preview. */
+  mode?: CanvasMode
   /** Whether this bot's host keeps a vault, which is what offers the backup switch. */
   vaultable: boolean
   /** Whether this bot's host keeps a mark on the record, which is what offers the mark row. */
   markable: boolean
+  /** Whether this bot's host advertises `canvas_widgets` (Chromium + harness ready). */
+  widgetable?: boolean
   onGrant: (tool: string, allow: boolean) => Promise<boolean>
   /** Writes the canvas's own record; the host's answer is what the screens redraw from. */
   onUpdate: (changes: CanvasChanges) => Promise<void>
+  /** Opens the canvas chat prefilled to ask the bot to build a widget view. */
+  onAddWidget?: () => void
 }) {
   const [saving, setSaving] = useState<string | null>(null)
   const [marking, setMarking] = useState(false)
+  const [previewingWidget, setPreviewingWidget] = useState(false)
+  const [pickingRefresh, setPickingRefresh] = useState(false)
   // The mark's own box in the name block: the picker opens anchored to it, so a laptop draws the
   // card beside it (the model selector's rule) and a phone draws a sheet.
   const markButton = useRef<HTMLButtonElement>(null)
@@ -212,6 +233,7 @@ export function CanvasOptions({
     return () => cancelAnimationFrame(frame)
   }, [open])
 
+  const widget = canvas?.widget
   // A foreign page asks before each of the four reads of the bot's own, so each is a row whether
   // or not it has been answered; a trusted canvas reads freely and lists none of them.
   const reads = canvas?.foreign ? CANVAS_READS.map(hostGrant) : []
@@ -330,6 +352,46 @@ export function CanvasOptions({
               </Group>
             )}
 
+            {widgetable && canvas && (widget ? (
+              <div data-canvas-widget-section className="flex flex-col gap-2">
+                <Caption>Widget</Caption>
+                <Group>
+                  <ValueRow
+                    title="Refresh interval"
+                    value={formatWidgetRefresh(widget.refreshMinutes)}
+                    data-canvas-widget-refresh=""
+                    busy={saving === "widget"}
+                    disabled={busy}
+                    onClick={() => setPickingRefresh(true)}
+                  />
+                  {profile && (
+                    <ValueRow
+                      title="Preview widget"
+                      value={formatWidgetSizes(widget.sizes)}
+                      data-canvas-widget-preview-open=""
+                      disabled={busy}
+                      onClick={() => setPreviewingWidget(true)}
+                    />
+                  )}
+                </Group>
+              </div>
+            ) : onAddWidget ? (
+              <div data-canvas-widget-section className="flex flex-col gap-2">
+                <Group>
+                  <ValueRow
+                    title="Add a widget"
+                    purpose="Ask this bot to build a home-screen widget view"
+                    data-canvas-widget-add=""
+                    disabled={busy}
+                    onClick={() => {
+                      setOpen(false)
+                      onAddWidget()
+                    }}
+                  />
+                </Group>
+              </div>
+            ) : null)}
+
             {/* Nothing where a version declares no tools and holds no grant: an empty card's fill
                 reads as a gap, which is the same noise as a sentence apologising for it. */}
             {rows.length > 0 && (
@@ -378,6 +440,30 @@ export function CanvasOptions({
           canvas={canvas}
           markable={markable}
           onUpdate={onUpdate}
+        />
+      )}
+
+      {canvas && widget && (
+        <CanvasWidgetRefreshPicker
+          open={pickingRefresh}
+          onOpenChange={setPickingRefresh}
+          value={widget.refreshMinutes}
+          disabled={busy}
+          onPick={(minutes) =>
+            void change("widget", () => onUpdate({ widget_refresh_minutes: minutes }))
+          }
+        />
+      )}
+
+      {canvas && widget && profile && (
+        <CanvasWidgetPreview
+          open={previewingWidget}
+          onOpenChange={setPreviewingWidget}
+          canvasId={canvas.id}
+          canvasTitle={canvas.title}
+          widget={widget}
+          profile={profile}
+          initialMode={mode}
         />
       )}
     </>

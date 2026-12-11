@@ -371,6 +371,8 @@ def update(path: Path, canvas_id: str, plugin_version: str) -> Dict[str, Any]:
         tools=parts["tools"],
         source=_source(held, entry),
         expected=source,
+        widget_html=parts["widget_html"],
+        widget_meta=parts["widget_meta"],
     )
 
 

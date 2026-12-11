@@ -76,6 +76,7 @@ import {
 } from "@/lib/canvas-document"
 import { librarySource, loadLibraries } from "@/lib/canvas-library-sources"
 import { keepPoint, takePoint } from "@/lib/canvas-point-pick"
+import { WIDGET_CREATE_PROMPT } from "@/lib/canvas-widget"
 import {
   approveBuild,
   callCanvasCall,
@@ -1064,6 +1065,7 @@ export function CanvasView() {
   // offers no picker, rather than one whose every pick it would refuse.
   const markable = usePluginFeatureOn(profile, "canvas_mark")
   const updatable = usePluginFeatureOn(profile, "canvas_gallery_updates")
+  const widgetable = usePluginFeatureOn(profile, "canvas_widgets")
   const hostPlugin = usePluginVersion(profile)?.version ?? null
   const dark = useDark()
   const mode: CanvasMode = dark ? "dark" : "light"
@@ -1387,7 +1389,10 @@ export function CanvasView() {
               {canvas && !missing ? (
                 <CanvasMenu
                   canvas={canvas}
+                  profile={profile}
+                  mode={mode}
                   exportable={exportable}
+                  widgetable={widgetable}
                   onUpdate={update}
                   onRemove={remove}
                 />
@@ -1436,10 +1441,27 @@ export function CanvasView() {
         open={optionsOpen}
         onOpenChange={setOptionsOpen}
         canvas={canvas}
+        profile={profile}
+        mode={mode}
         vaultable={vaultable}
         markable={markable}
+        widgetable={widgetable}
         onGrant={grant}
         onUpdate={update}
+        onAddWidget={
+          canvas?.chatId
+            ? () =>
+                void askForWidget(canvas.chatId, () => {
+                  if (wide) {
+                    if (chatHidden) toggleChat()
+                  } else {
+                    void navigate(standaloneAddress(`/canvas/${id}/edit`, standalone), {
+                      state: { from: "canvas" },
+                    })
+                  }
+                })
+            : undefined
+        }
       />
     </div>
   )
@@ -1497,6 +1519,9 @@ export function CanvasEdit() {
   const vaultable = usePluginFeatureOn(profile, "canvas_vault")
   const exportable = usePluginFeatureOn(profile, "canvas_transfer")
   const markable = usePluginFeatureOn(profile, "canvas_mark")
+  const widgetable = usePluginFeatureOn(profile, "canvas_widgets")
+  const dark = useDark()
+  const mode: CanvasMode = dark ? "dark" : "light"
   // This screen's chat is the item pane at the split width; a canvas opened from its own shortcut is
   // its chat alone, at any width (ADR 0233).
   const wide = useSplitWide() && !standalone
@@ -1590,7 +1615,10 @@ export function CanvasEdit() {
           canvas ? (
             <CanvasMenu
               canvas={canvas}
+              profile={profile}
+              mode={mode}
               exportable={exportable}
+              widgetable={widgetable}
               onUpdate={update}
               onRemove={remove}
             />
@@ -1613,13 +1641,33 @@ export function CanvasEdit() {
         open={optionsOpen}
         onOpenChange={setOptionsOpen}
         canvas={canvas}
+        profile={profile}
+        mode={mode}
         vaultable={vaultable}
         markable={markable}
+        widgetable={widgetable}
         onGrant={grant}
         onUpdate={update}
+        onAddWidget={
+          canvas?.chatId ? () => void askForWidget(canvas.chatId) : undefined
+        }
       />
     </div>
   )
+}
+
+async function askForWidget(chatId: string, after?: () => void) {
+  try {
+    await db.drafts.put({
+      id: draftKey(chatId),
+      text: WIDGET_CREATE_PROMPT,
+      at: Date.now(),
+    })
+  } catch (failure) {
+    quietly("Saving the widget prompt")(failure)
+    return
+  }
+  after?.()
 }
 
 /**
