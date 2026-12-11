@@ -4,6 +4,13 @@
  * built before it, which `withoutPlugin` fakes before the app is imported.
  */
 
+import type {
+  PinCanvasWidgetOptions,
+  SyncCanvasWidgetBotOptions,
+  SyncCanvasWidgetCatalogOptions,
+  SyncCanvasWidgetConfigOptions,
+} from "@/lib/canvas-widget-native"
+
 /** The calls a page made to the native plugins, in the order it made them. */
 export const bridgeCalls: string[] = []
 
@@ -28,6 +35,16 @@ export const bubbleKept: unknown[] = []
 /** Every shortcut the page asked the phone to pin, in the order it asked. */
 export const homePins: { id: string; label: string; icon?: string }[] = []
 
+export const widgetPins: PinCanvasWidgetOptions[] = []
+
+export type WidgetSyncCall =
+  | { method: "syncBotCredentials"; options: SyncCanvasWidgetBotOptions }
+  | { method: "syncCanvasWidget"; options: SyncCanvasWidgetConfigOptions }
+  | { method: "syncCatalog"; options: SyncCanvasWidgetCatalogOptions }
+  | { method: "removeBotCatalog"; options: { botId: string } }
+
+export const widgetSyncs: WidgetSyncCall[] = []
+
 /** The `App` events the page asked the phone to report, in the order it asked: its two edges. */
 export const appEvents: string[] = []
 
@@ -42,6 +59,17 @@ const headers = [
   { name: "NotificationSettings", methods: [{ name: "open", rtype: "promise" }] },
   // A canvas's home-screen shortcut: the page draws the icon, the phone pins it.
   { name: "HomeShortcut", methods: [{ name: "pin", rtype: "promise" }] },
+  // A canvas's live home-screen widget: the phone pins it and schedules WorkManager refreshes.
+  {
+    name: "CanvasWidget",
+    methods: [
+      { name: "pinWidget", rtype: "promise" },
+      { name: "syncBotCredentials", rtype: "promise" },
+      { name: "syncCanvasWidget", rtype: "promise" },
+      { name: "syncCatalog", rtype: "promise" },
+      { name: "removeBotCatalog", rtype: "promise" },
+    ],
+  },
   // What another app shares into the APK, and the handle the receiver takes back. The phone has it,
   // so the fake one does too: the app's own route table listens for a share as it mounts.
   {
@@ -82,6 +110,40 @@ Object.defineProperty(globalThis, "Capacitor", {
         bridgeCalls.push(`${plugin}.${method}`)
         homePins.push(options as { id: string; label: string; icon?: string })
         return Promise.resolve()
+      }
+      if (plugin === "CanvasWidget") {
+        bridgeCalls.push(`${plugin}.${method}`)
+        if (method === "pinWidget") {
+          widgetPins.push(options as PinCanvasWidgetOptions)
+          return Promise.resolve()
+        }
+        if (method === "syncBotCredentials") {
+          widgetSyncs.push({
+            method: "syncBotCredentials",
+            options: options as SyncCanvasWidgetBotOptions,
+          })
+          return Promise.resolve({ updated: 1 })
+        }
+        if (method === "syncCanvasWidget") {
+          widgetSyncs.push({
+            method: "syncCanvasWidget",
+            options: options as SyncCanvasWidgetConfigOptions,
+          })
+          return Promise.resolve({ updated: 1 })
+        }
+        if (method === "syncCatalog") {
+          const payload = options as SyncCanvasWidgetCatalogOptions
+          widgetSyncs.push({ method: "syncCatalog", options: payload })
+          return Promise.resolve({ count: payload.canvases.length })
+        }
+        if (method === "removeBotCatalog") {
+          widgetSyncs.push({
+            method: "removeBotCatalog",
+            options: options as { botId: string },
+          })
+          return Promise.resolve()
+        }
+        return Promise.resolve({ updated: 0 })
       }
       if (plugin === "ShareTarget") return Promise.resolve({ remove: () => Promise.resolve() })
       // The two edges the page reads off the phone: what it asked to be told about, which is all a

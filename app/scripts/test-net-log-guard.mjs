@@ -22,6 +22,9 @@ const ELSEWHERE = new Set([
   "lib/share.ts",
   "lib/net-recorder.ts",
   "lib/net-watch.ts",
+  // Bundled standalone into plugin/canvas/harness.html (never into the Gots app); calls the host's
+  // ephemeral 127.0.0.1 loopback bridge during headless widget renders rather than a bot API host.
+  "lib/canvas-harness.ts",
 ])
 
 /** A bare fetch, however it is reached: `globalThis.fetch(` and `window.fetch(` are not escapes. */

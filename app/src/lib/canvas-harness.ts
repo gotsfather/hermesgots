@@ -24,6 +24,7 @@ import {
   bridgeHandler,
   inOrder,
   type BridgeHost,
+  type BridgeHostCall,
   type CanvasCopy,
   type CanvasDoc,
 } from "./canvas-bridge.ts"
@@ -33,6 +34,7 @@ import {
   themeTokens,
   type CanvasLibrarySource,
   type CanvasMode,
+  type CanvasWidgetSize,
 } from "./canvas-document.ts"
 import { canvasClasses, compileCanvasCss } from "./canvas-tailwind.ts"
 import { loadLibraries, librarySource } from "./canvas-library-sources.ts"
@@ -74,8 +76,32 @@ export interface CanvasCheckAnswer {
   console: string[]
 }
 
+/** What a host widget render is handed: HTML, data snapshot, target size, and loopback bridge. */
+export interface CanvasWidgetRenderRequest {
+  html: string
+  data: Record<string, CanvasDoc[]>
+  partial?: boolean
+  foreign?: boolean
+  size: CanvasWidgetSize
+  callUrl?: string
+  callToken?: string
+}
+
+/** What one widget render answered before the screenshot is taken. */
+export interface CanvasWidgetRenderAnswer {
+  /** True when the widget explicitly signalled `window.canvas.widgetReady()`. */
+  ready: boolean
+  /** Everything the widget put on its console, in the order it said it. */
+  console: string[]
+}
+
 /** The name the harness's own report travels by, so a page's bridge calls are never read as one. */
 const REPORT_MESSAGE = "gots:canvas-check"
+const WIDGET_LOAD_MESSAGE = "gots:canvas-widget-load"
+const WIDGET_READY_REPORT = "gots:canvas-widget-ready-report"
+const WIDGET_CONSOLE_MESSAGE = "gots:canvas-widget-console"
+const WIDGET_READY_TIMEOUT_MS = 10_000
+const WIDGET_IDLE_SETTLE_MS = 350
 
 /** How much of a page's console a check carries: a page that logs in a loop is still checked. */
 const CONSOLE_MAX = 50
@@ -181,7 +207,7 @@ addEventListener("load",function(){clearTimeout(timer);NEXT()})}})()`
 }
 
 /** The snapshot's copy of the canvas's data: the rows it was given, in the host's own order. */
-function snapshotCopy(data: Record<string, CanvasDoc[]>): CanvasCopy {
+function snapshotCopy(data: Record<string, CanvasDoc[]>, whole = true): CanvasCopy {
   const held = (collection: string): CanvasDoc[] => data[collection] ?? []
   return {
     docs: async (collection) => inOrder(held(collection)),
@@ -196,8 +222,7 @@ function snapshotCopy(data: Record<string, CanvasDoc[]>): CanvasCopy {
       return { rows: page, next }
     },
     count: async (collection) => held(collection).length,
-    // A snapshot is the canvas whole: it is what the check was handed, and nothing is still out.
-    whole: async () => true,
+    whole: async () => whole,
   }
 }
 
@@ -226,6 +251,110 @@ function snapshotHost(frame: () => Window | null, copy: CanvasCopy): BridgeHost 
     consent: async () => false,
     open: () => {},
     // A check has no reader to tap, so no link opens from one.
+    mayOpen: () => false,
+  }
+}
+
+/** Head helper for widget renders: streams console snapshots and load/ready signals to the parent. */
+function widgetHeadBridge(token: string): string {
+  return `(function(){
+var T=${JSON.stringify(token)};
+var HELD=(window.__canvasCheck&&window.__canvasCheck.console)||[];
+var send=function(kind){try{parent.postMessage({type:kind,token:T,console:HELD.slice()},"*")}catch(e){}};
+var origPush=HELD.push;
+HELD.push=function(){var r=origPush.apply(HELD,arguments);send("${WIDGET_CONSOLE_MESSAGE}");return r};
+if(window.canvas&&window.canvas.widgetReady){
+  var origReady=window.canvas.widgetReady;
+  window.canvas.widgetReady=function(){send("${WIDGET_READY_REPORT}");return origReady()};
+}
+if(document.readyState==="complete"){send("${WIDGET_LOAD_MESSAGE}")}
+else{addEventListener("load",function(){send("${WIDGET_LOAD_MESSAGE}")})}
+})()`
+}
+
+function callPayload(call: BridgeHostCall): Record<string, unknown> {
+  if (call.method === "query") {
+    return {
+      shape: "data.query",
+      args: {
+        collection: call.collection,
+        where: call.where,
+        order: call.order,
+        limit: call.limit,
+        offset: call.offset,
+      },
+      write: false,
+    }
+  }
+  if (call.method === "read") {
+    return { shape: call.shape, args: call.args, write: false }
+  }
+  return { shape: call.tool, args: call.args, write: false }
+}
+
+/**
+ * The parent's half of the bridge for host-side widget renders: reads come from the snapshot, writes
+ * are refused, and `data.query`, host reads, and granted MCP tools forward to the ephemeral
+ * loopback bridge (`callUrl` + `callToken`) without ever raising a consent dialog.
+ */
+function widgetHost(
+  frame: () => Window | null,
+  copy: CanvasCopy,
+  callUrl: string | undefined,
+  callToken: string | undefined,
+  onActivity: (delta: number) => void,
+): BridgeHost {
+  const withActivity = async <T>(run: () => Promise<T>): Promise<T> => {
+    onActivity(1)
+    try {
+      return await run()
+    } finally {
+      onActivity(-1)
+    }
+  }
+  return {
+    frame,
+    read: (call) => withActivity(() => answerRead(call, copy)),
+    write: () =>
+      Promise.reject(new Error("A widget render is read-only and cannot write the canvas's data.")),
+    call: (call) =>
+      withActivity(async () => {
+        if (!callUrl || !callToken) {
+          throw new Error("A widget render has no host bridge configured.")
+        }
+        const response = await fetch(callUrl, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Gots-Widget-Token": callToken,
+          },
+          body: JSON.stringify(callPayload(call)),
+        })
+        type WidgetBridgePayload = {
+          result?: unknown
+          error?: { message?: unknown; code?: unknown }
+        }
+        let payload: WidgetBridgePayload | null = null
+        try {
+          payload = (await response.json()) as WidgetBridgePayload | null
+        } catch {
+          payload = null
+        }
+        if (!response.ok) {
+          const message =
+            typeof payload?.error?.message === "string" && payload.error.message
+              ? payload.error.message
+              : `Host bridge failed (${response.status}).`
+          const error = new Error(message) as Error & { code?: string }
+          if (typeof payload?.error?.code === "string" && payload.error.code) {
+            error.code = payload.error.code
+          }
+          throw error
+        }
+        return payload?.result
+      }),
+    consent: async () => false,
+    open: () => {},
     mayOpen: () => false,
   }
 }
@@ -309,6 +438,149 @@ export async function check(
       () => finish({ tests: [], console: ["the page never answered its check"] }),
       REPORT_TIMEOUT_MS,
     )
+    window.addEventListener("message", hear)
+    window.addEventListener("message", bridge)
+    frame.srcdoc = page
+    document.body.append(frame)
+  })
+}
+
+/**
+ * Draws a canvas's widget view in the sandboxed iframe at the target size and mode, answering live
+ * bridge reads/calls through the loopback bridge and settling when `window.canvas.widgetReady()` is
+ * called (or shortly after load + pending bridge calls settle). Leaves the iframe mounted for the
+ * host screenshot, cleared by the next render or `close()`.
+ */
+export async function renderWidget(
+  request: CanvasWidgetRenderRequest,
+  mode: CanvasMode,
+): Promise<CanvasWidgetRenderAnswer> {
+  const libraries: Record<string, CanvasLibrarySource> = await loadLibraries(
+    canvasLibraryPlan(request.html),
+    librarySource,
+  )
+  const css = await compileCanvasCss(base, canvasClasses(request.html), compile)
+  document.documentElement.classList.toggle("dark", mode === "dark")
+  const token = Math.random().toString(36).slice(2)
+  const page = canvasDocument(
+    withHeadScript(request.html, `${consoleHook(token)};${widgetHeadBridge(token)}`),
+    {
+      mode,
+      tokens: themeTokens(readTheme()),
+      css,
+      libraries,
+      foreign: request.foreign === true,
+      widgetSize: request.size,
+    },
+  )
+
+  close()
+  const frame = document.createElement("iframe")
+  frame.setAttribute("sandbox", "allow-scripts")
+  frame.setAttribute("title", "canvas widget")
+  const copy = snapshotCopy(request.data, request.partial !== true)
+
+  return new Promise<CanvasWidgetRenderAnswer>((resolve) => {
+    let settled = false
+    let readyPending = false
+    let loaded = false
+    let inFlight = 0
+    let lastConsole: string[] = []
+    let idleTimer = 0
+    let loadTimer = 0
+    let ceilingTimer = 0
+
+    const finish = (answer: CanvasWidgetRenderAnswer) => {
+      if (settled) return
+      settled = true
+      if (idleTimer) window.clearTimeout(idleTimer)
+      if (loadTimer) window.clearTimeout(loadTimer)
+      if (ceilingTimer) window.clearTimeout(ceilingTimer)
+      window.removeEventListener("message", hear)
+      window.removeEventListener("message", bridge)
+      resolve(answer)
+    }
+
+    const scheduleIdle = () => {
+      if (idleTimer) {
+        window.clearTimeout(idleTimer)
+        idleTimer = 0
+      }
+      if (settled || readyPending || !loaded || inFlight > 0) return
+      idleTimer = window.setTimeout(
+        () => finish({ ready: false, console: lastConsole }),
+        WIDGET_IDLE_SETTLE_MS,
+      )
+    }
+
+    const onActivity = (delta: number) => {
+      inFlight = Math.max(0, inFlight + delta)
+      if (inFlight > 0 && idleTimer) {
+        window.clearTimeout(idleTimer)
+        idleTimer = 0
+      } else if (inFlight === 0 && loaded) {
+        scheduleIdle()
+      }
+    }
+
+    const onReady = () => {
+      if (settled || readyPending) return
+      readyPending = true
+      if (idleTimer) {
+        window.clearTimeout(idleTimer)
+        idleTimer = 0
+      }
+      if (loadTimer) {
+        window.clearTimeout(loadTimer)
+        loadTimer = 0
+      }
+      const raf =
+        window.requestAnimationFrame ??
+        ((cb: FrameRequestCallback) => window.setTimeout(() => cb(0), 16))
+      raf(() => finish({ ready: true, console: lastConsole }))
+    }
+
+    const bridge = bridgeHandler(
+      widgetHost(() => frame.contentWindow, copy, request.callUrl, request.callToken, onActivity),
+    )
+
+    const hear = (event: MessageEvent) => {
+      if (event.source !== frame.contentWindow) return
+      const data = event.data
+      if (!data || typeof data !== "object") return
+      const said = data as { type?: unknown; token?: unknown; console?: unknown }
+      if (said.type === WIDGET_CONSOLE_MESSAGE && said.token === token) {
+        if (Array.isArray(said.console)) lastConsole = said.console as string[]
+        return
+      }
+      if (said.type === WIDGET_LOAD_MESSAGE && said.token === token) {
+        if (Array.isArray(said.console)) lastConsole = said.console as string[]
+        loaded = true
+        if (loadTimer) {
+          window.clearTimeout(loadTimer)
+          loadTimer = 0
+        }
+        scheduleIdle()
+        return
+      }
+      if (said.type === WIDGET_READY_REPORT && said.token === token) {
+        if (Array.isArray(said.console)) lastConsole = said.console as string[]
+        onReady()
+        return
+      }
+    }
+
+    loadTimer = window.setTimeout(() => {
+      loadTimer = 0
+      loaded = true
+      scheduleIdle()
+    }, LOAD_TIMEOUT_MS)
+
+    ceilingTimer = window.setTimeout(
+      () => finish({ ready: false, console: lastConsole }),
+      WIDGET_READY_TIMEOUT_MS,
+    )
+
     window.addEventListener("message", hear)
     window.addEventListener("message", bridge)
     frame.srcdoc = page

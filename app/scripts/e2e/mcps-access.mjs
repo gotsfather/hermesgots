@@ -224,7 +224,12 @@ const run = async ({ page, profileId, shot, until }) => {
     // Consenting on the provider returns this browser to the site's own page for the server, and that
     // page hands the address it ended on to the Host — which is what lands the grant.
     await again.getByRole("link", { name: "Approve" }).click()
-    await again.getByText("Access granted.").waitFor({ timeout: 20_000 })
+    await again.getByRole("heading", { name: "Authentication successful" }).waitFor({
+      timeout: 20_000,
+    })
+    // The page the provider returned to is a screen of the app, and the only one a reader sees with
+    // no bar around it: captured as it stands, since the page this flow drives is the list behind it.
+    await shot("landed", again)
     await until(
       async () =>
         (await page.locator('[data-mcp="notion"]').getByText("Healthy", { exact: true }).count()) ===
@@ -297,7 +302,9 @@ const run = async ({ page, profileId, shot, until }) => {
       "the failed row's sheet opens its own Host URL",
     )
     await failedProvider.getByRole("link", { name: "Approve" }).click()
-    await failedProvider.getByText("Access granted.").waitFor({ timeout: 20_000 })
+    await failedProvider.getByRole("heading", { name: "Authentication successful" }).waitFor({
+      timeout: 20_000,
+    })
     await until(
       async () =>
         (await page.locator('[data-mcp="sentry"]').getByText("Healthy", { exact: true }).count()) ===

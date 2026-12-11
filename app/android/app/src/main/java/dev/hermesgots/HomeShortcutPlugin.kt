@@ -1,10 +1,7 @@
 package dev.hermesgots
 
-import android.content.Intent
 import android.graphics.BitmapFactory
-import android.net.Uri
 import android.os.Build
-import android.util.Base64
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
@@ -47,7 +44,7 @@ class HomeShortcutPlugin : Plugin() {
             .setShortLabel(label)
             .setLongLabel(label)
             .setIcon(icon(call.getString("icon")))
-            .setIntent(open(id))
+            .setIntent(CanvasOpen.intent(getContext(), id))
             .build()
         if (!ShortcutManagerCompat.requestPinShortcut(getContext(), shortcut, null)) {
             call.reject("This launcher doesn't support home-screen shortcuts.")
@@ -56,21 +53,12 @@ class HomeShortcutPlugin : Plugin() {
         call.resolve()
     }
 
-    /** The link a tap opens: the canvas's own address, carried by the app it already is. */
-    private fun open(id: String): Intent {
-        val link = Uri.Builder().scheme("gots").authority("canvas").appendQueryParameter("id", id).build()
-        return Intent(Intent.ACTION_VIEW, link, getContext(), MainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        }
-    }
-
     /**
      * The page's PNG as the shortcut's icon, or the app's own where the bytes are no image: a
      * shortcut must carry an icon, and the app's face is a better fallback than nothing.
      */
     private fun icon(data: String?): IconCompat {
-        val payload = data?.substringAfter(",", data)
-        val bytes = payload?.let { runCatching { Base64.decode(it, Base64.DEFAULT) }.getOrNull() }
+        val bytes = PngBytes.of(data)
         val bitmap = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
         return if (bitmap != null) {
             IconCompat.createWithBitmap(bitmap)

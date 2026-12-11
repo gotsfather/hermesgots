@@ -59,6 +59,15 @@ class GotsMessagingService : FirebaseMessagingService() {
             runCatching { CharmNotifier.clear(this, subject) }
             return
         }
+        val widgetCanvasId = Notice.widgetRefreshCanvasId(message.data)
+        if (widgetCanvasId != null) {
+            for (binding in WidgetConfig.forCanvas(this, widgetCanvasId)) {
+                if (!binding.removed) {
+                    CanvasWidgetWorker.enqueueNow(this, binding.appWidgetId)
+                }
+            }
+            return
+        }
         val notice = Notice.from(message.data, getString(R.string.app_name)) ?: return
         // The notice is this phone's own record that a chat holds news, kept for the page: a run that
         // ended while the app was closed still dots the row after a host restart, because nothing

@@ -2,10 +2,10 @@
  * A routine's run, as a screen is handed it: the address it has, and the bot and job an address that
  * names only the run is resolved to.
  *
- * A run's id is the session it wrote — Hermes's ledger names it by the job it belongs to and by
- * nothing of the app's — so a screen that set out from a notification holds no bot and no job. It
- * reads them from the routines door instead: every enabled bot was asked for its jobs and their runs
- * (`routine-reads.ts`), and the bot whose answer holds this run is the bot it ran for (ADR 0210).
+ * Hermes's execution ledger keys each attempt by a random UUID while the transcript lives in
+ * `state.db` under its own session id (`sessionId`, attached by the plugin). A notification names
+ * that session id and holds no bot or job, so the screen asks every enabled bot for its jobs and
+ * runs (`routine-reads.ts`) and matches either id to find the bot it ran for (ADR 0210).
  */
 import type { Profile } from "@/lib/db"
 import type { CronJob } from "@/lib/hermes"
@@ -37,6 +37,11 @@ export function routinePath(profileId: string, jobId: string): string {
   return `${ROUTINES_PATH}/${encodeURIComponent(profileId)}/${encodeURIComponent(jobId)}`
 }
 
+/** The id that addresses a run on its screen and in push notifications: its session id, else its execution id. */
+export function runAddress(run: Pick<CronRun, "id" | "sessionId">): string {
+  return run.sessionId ?? run.id
+}
+
 /** The address a run's screen has, pushed on the routines section. */
 export function routineRunPath(runId: string): string {
   return `/routines/run/${encodeURIComponent(runId)}`
@@ -58,7 +63,9 @@ export function ownerOfRun(
     const cron = read?.cron
     if (!cron) continue
     for (const job of cron.jobs) {
-      const run = (cron.runs[job.id] ?? []).find((one) => one.id === runId)
+      const run = (cron.runs[job.id] ?? []).find(
+        (one) => one.id === runId || one.sessionId === runId,
+      )
       if (run) return { bot, job, run }
     }
   }

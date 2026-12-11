@@ -66,7 +66,7 @@ import {
   useRoutineReads,
   type RoutineRead,
 } from "@/lib/routine-reads"
-import { ROUTINES_PATH, routinePath, routineRunPath } from "@/lib/routine-run"
+import { ROUTINES_PATH, routinePath, routineRunPath, runAddress } from "@/lib/routine-run"
 import { failureWords, groupByStanding, standingOf, type Standing } from "@/lib/routine-standing"
 import { clockWords, dayWords, durationWords, nextRunWords, statusWords } from "@/lib/routine-words"
 import { describeSchedule } from "@/lib/schedule"
@@ -622,7 +622,11 @@ function RoutineView({
             <TabsTrigger value="details">Details</TabsTrigger>
           </TabsList>
           <TabsContent value="runs" className="pt-4">
-            <RunList runs={runs} now={now} onOpen={(run) => navigate(routineRunPath(run.id))} />
+            <RunList
+              runs={runs}
+              now={now}
+              onOpen={(run) => navigate(routineRunPath(runAddress(run)))}
+            />
           </TabsContent>
           <TabsContent value="details" className="flex flex-col gap-6 pt-6">
             <Details job={job} label={label} standing={standing} now={now} onEdit={edit} />

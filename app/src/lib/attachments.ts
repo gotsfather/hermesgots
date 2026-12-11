@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react"
 
+import { dataUrlOf } from "./data-url.ts"
 import {
   carriesPart,
   fitsInline,
@@ -273,15 +274,6 @@ export function useUploading(id: string) {
   return useSyncExternalStore(uploads.subscribe, () => uploading.has(id))
 }
 
-function blobToDataUrl(blob: Blob) {
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result))
-    reader.onerror = () => reject(reader.error ?? new Error("Couldn't read the file."))
-    reader.readAsDataURL(blob)
-  })
-}
-
 export async function wireContent(
   text: string,
   attachments: Attachment[] = [],
@@ -289,7 +281,7 @@ export async function wireContent(
   if (!attachments.length) return text
   const parts = attachmentParts(text, attachments)
   const carried = attachments.filter(carriesPart)
-  const urls = await Promise.all(carried.map((attachment) => blobToDataUrl(attachment.inline)))
+  const urls = await Promise.all(carried.map((attachment) => dataUrlOf(attachment.inline)))
   for (const url of urls) parts.push({ type: "image_url", image_url: { url } })
   return parts
 }

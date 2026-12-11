@@ -38,7 +38,7 @@ import { useNav } from "@/lib/nav"
 import { useDraws } from "@/lib/openui-draws"
 import { useDismissPushes } from "@/lib/push"
 import { askAll, useRoutineReads } from "@/lib/routine-reads"
-import { ownerOfRun } from "@/lib/routine-run"
+import { ownerOfRun, runAddress } from "@/lib/routine-run"
 import { RUN_GONE, RUN_UNREAD, ranOn, useRoutineTranscript } from "@/lib/routine-transcript"
 import { useBotOptions } from "@/lib/use-bot-options"
 import { cn } from "@/lib/utils"
@@ -77,10 +77,6 @@ export function RoutineRunPage() {
       }),
     [back],
   )
-  // The run's push leaves the tray now that its screen is open: a tap and an open screen are the same
-  // answer, and the screen a push named is this one.
-  useDismissPushes(runId)
-
   const bots = useBotOptions()
   const { of } = useRoutineReads()
   // Every bot asked once for this run: the answer that holds it says which bot it ran for, and a bot
@@ -100,6 +96,10 @@ export function RoutineRunPage() {
     [bots, of],
   )
   const owner = ownerOfRun(answers, runId)
+  const settled = Boolean(bots && answers.length && answers.every((one) => one.read !== undefined))
+  // The run's push leaves the tray now that its screen is open: wait for owner resolution so an
+  // execution-id visit dismisses once under the session id rather than firing twice.
+  useDismissPushes(settled ? (owner ? runAddress(owner.run) : runId) : undefined)
   // A run outside the ledger's window may still be one an older plugin published a record for. That
   // record names the bot it ran for, which is the one thing the ledger was saying, so the run is read
   // from it — `null` for a run no record names, `undefined` while the read is out.
@@ -112,7 +112,8 @@ export function RoutineRunPage() {
   }, [runId])
   const bot = owner?.bot ?? recorded?.bot
   const server = useMemo(() => (bot ? serverConfig(bot) : undefined), [bot])
-  const transcript = useRoutineTranscript(server, owner || recorded ? runId : null)
+  const runSession = owner ? runAddress(owner.run) : recorded ? runId : null
+  const transcript = useRoutineTranscript(server, runSession)
   const messages = transcript.messages ?? NO_ROWS
   const draws = useDraws(messages, server)
 
