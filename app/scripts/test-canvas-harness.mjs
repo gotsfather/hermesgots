@@ -74,4 +74,8 @@ test("the harness page hands the runner the global it calls", () => {
     rendered.includes("check:") || rendered.includes("check("),
     "the harness page's global answers no check",
   )
+  assert.ok(
+    rendered.includes("renderWidget:") || rendered.includes("renderWidget("),
+    "the harness page's global answers no renderWidget",
+  )
 })

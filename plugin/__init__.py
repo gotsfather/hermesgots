@@ -40,6 +40,7 @@ from . import (
     canvases,
     canvas_checks,
     canvas_transfer,
+    canvas_widgets,
     gallery,
     canvas_vault,
     chats,
@@ -723,6 +724,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         browser_reason = (
             None if browser_features else await asyncio.to_thread(browser_gots.gate)
         )
+        canvas_ready = await asyncio.to_thread(canvas_checks.available)
+        widget_reason = canvas_ready or await asyncio.to_thread(canvas_checks.carried)
         info_home = rooms_home()
         info_profile = link.profile_name(info_home) if info_home is not None else "default"
         info_display_name = (
@@ -737,6 +740,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 "profile": info_profile,
                 "display_name": info_display_name,
                 "browser_reason": browser_reason,
+                "widget_reason": widget_reason,
                 "features": [
                     "cron_runs",
                     *browser_features,
@@ -954,11 +958,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                         if canvases.ready() and openui.canvas_ready()
                         else []
                     ),
-                    *(
-                        ["canvas_checks"]
-                        if await asyncio.to_thread(canvas_checks.available) is None
-                        else []
-                    ),
+                    *(["canvas_checks"] if canvas_ready is None else []),
+                    *([canvas_widgets.FEATURE] if widget_reason is None else []),
                     # A canvas's requests are builds on their own sessions (builds.py, ADR 0170), so
                     # a canvas's chat queues them on the plugin rather than posting them to the
                     # canvas's session. Advertised beside the canvas rows: an app that predates it
@@ -5010,6 +5011,51 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     # on, and a table made for a server this app no longer serves is nobody's to hold.
     canvas_locks: Dict[str, threading.Lock] = {}
 
+    def canvas_readers(path: Path) -> Dict[str, page_calls.Read]:
+        """The four host reads shared by a canvas's live bridge and its widget renderer."""
+
+        async def read_usage_shape(args: Dict[str, Any]) -> Dict[str, Any]:
+            provider = str(args.get("provider") or "").strip().lower()
+            if not provider:
+                # The host's own rule, kept where the page's call reaches it: usage is one
+                # provider's account, never every provider's.
+                raise ValueError("A usage read names the provider it is for: pass one in args.")
+            return await read_usage(provider)
+
+        async def read_routines_shape(args: Dict[str, Any]) -> Dict[str, Any]:
+            return {"routines": await asyncio.to_thread(_routine_summaries)}
+
+        async def read_projects_shape(args: Dict[str, Any]) -> Dict[str, Any]:
+            return {"projects": await read_projects()}
+
+        async def read_sessions_shape(args: Dict[str, Any]) -> Dict[str, Any]:
+            return {"sessions": await asyncio.to_thread(chats.summaries, path, CANVAS_READS_MAX)}
+
+        readers = {
+            "usage": read_usage_shape,
+            "routines": read_routines_shape,
+            "projects": read_projects_shape,
+            "sessions": read_sessions_shape,
+        }
+        return {shape: readers[shape] for shape in page_calls.HOST_SHAPES}
+
+    def widget_caller(path: Path, canvas_id: str, profile: Any) -> canvas_widgets.CallFn:
+        """Read-only bridge dispatcher for background widget renders: allows ``data.query``, host
+        reads, and already-granted MCP tools without writing or prompting."""
+
+        async def call_fn(body: Dict[str, Any]) -> Any:
+            return await page_calls.answer(
+                body,
+                reads=canvas_readers(path),
+                own={"data.query": lambda args: canvases.data_query(path, canvas_id, args)},
+                may_call=partial(canvases.may_call, path, canvas_id),
+                may_read=partial(canvases.may_read, path, canvas_id),
+                profile=profile,
+                locks=canvas_locks,
+            )
+
+        return call_fn
+
     async def call_canvas(request: "web.Request") -> "web.Response":
         """A call a canvas's page makes: its own data, the four host reads, or a declared tool.
 
@@ -5046,40 +5092,15 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         if await asyncio.to_thread(canvases.record, path, canvas_id) is None:
             return _error(web, "There is no such canvas.", 404)
 
-        async def read_usage_shape(args: Dict[str, Any]) -> Dict[str, Any]:
-            provider = str(args.get("provider") or "").strip().lower()
-            if not provider:
-                # The host's own rule, kept where the page's call reaches it: usage is one
-                # provider's account, never every provider's.
-                raise ValueError("A usage read names the provider it is for: pass one in args.")
-            return await read_usage(provider)
-
-        async def read_routines_shape(args: Dict[str, Any]) -> Dict[str, Any]:
-            return {"routines": await asyncio.to_thread(_routine_summaries)}
-
-        async def read_projects_shape(args: Dict[str, Any]) -> Dict[str, Any]:
-            return {"projects": await read_projects()}
-
-        async def read_sessions_shape(args: Dict[str, Any]) -> Dict[str, Any]:
-            return {"sessions": await asyncio.to_thread(chats.summaries, path, CANVAS_READS_MAX)}
-
         own = {
             "data.put": lambda args: canvases.put_call(path, canvas_id, args),
             "data.remove": lambda args: canvases.remove_call(path, canvas_id, args),
             "data.query": lambda args: canvases.data_query(path, canvas_id, args),
         }
-        # The four names have one home (`page_calls.HOST_SHAPES`): a fifth there with no read here
-        # is a KeyError rather than a shape the guide promises and the page can never read.
-        readers = {
-            "usage": read_usage_shape,
-            "routines": read_routines_shape,
-            "projects": read_projects_shape,
-            "sessions": read_sessions_shape,
-        }
         try:
             result = await page_calls.answer(
                 body,
-                reads={shape: readers[shape] for shape in page_calls.HOST_SHAPES},
+                reads=canvas_readers(path),
                 own=own,
                 may_call=partial(canvases.may_call, path, canvas_id),
                 may_read=partial(canvases.may_read, path, canvas_id),
@@ -5117,6 +5138,78 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 "object": "gots.canvas.grant",
                 "grant": found["grant"],
                 "grants": found["grants"],
+            }
+        )
+
+    async def render_canvas_widget(request: "web.Request") -> "web.Response":
+        """Renders or returns the cached PNG of a canvas's widget view, honoring If-None-Match."""
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        canvas_id = request.match_info["canvas_id"]
+        path = store_path()
+        home = home_of(path)
+        profile = _request_profile()
+        try:
+            result = await canvas_widgets.render(
+                path,
+                home,
+                canvas_id,
+                size=request.query.get("size"),
+                mode=request.query.get("mode"),
+                call_fn=widget_caller(path, canvas_id, profile),
+            )
+        except canvas_widgets.WidgetError as error:
+            return _error(web, str(error), error.status, error.code)
+        headers = {
+            "ETag": f'"{result.etag}"',
+            "X-Widget-Rendered-At": str(result.rendered_at),
+            "X-Widget-Version": str(result.version),
+            "Cache-Control": "no-cache",
+        }
+        if canvas_widgets.etag_matches(request.headers.get("If-None-Match"), result.etag):
+            return web.Response(status=304, headers=headers)
+        return web.Response(body=result.png, content_type="image/png", headers=headers)
+
+    async def refresh_canvas_widget(request: "web.Request") -> "web.Response":
+        """Marks cached widget renders stale and forces an immediate host render."""
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        canvas_id = request.match_info["canvas_id"]
+        raw = await request.read()
+        if raw and raw.strip():
+            try:
+                body = json.loads(raw.decode("utf-8"))
+            except (UnicodeDecodeError, ValueError):
+                return _error(web, "Body must be a JSON object", 400)
+            if not isinstance(body, dict):
+                return _error(web, "Body must be a JSON object", 400)
+        else:
+            body = {}
+        path = store_path()
+        home = home_of(path)
+        profile = _request_profile()
+        try:
+            result = await canvas_widgets.refresh(
+                path,
+                home,
+                canvas_id,
+                size=body.get("size"),
+                mode=body.get("mode"),
+                call_fn=widget_caller(path, canvas_id, profile),
+            )
+        except canvas_widgets.WidgetError as error:
+            return _error(web, str(error), error.status, error.code)
+        return web.json_response(
+            {
+                "object": "gots.canvas.widget.render",
+                "canvas_id": canvas_id,
+                "size": result.size,
+                "mode": result.mode,
+                "version": result.version,
+                "etag": result.etag,
+                "rendered_at": result.rendered_at,
             }
         )
 
@@ -5608,6 +5701,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/canvases/{{canvas_id}}/build/stop", stop_build)
     app.router.add_post(f"{PREFIX}/canvases/{{canvas_id}}/call", call_canvas)
     app.router.add_post(f"{PREFIX}/canvases/{{canvas_id}}/grants", grant_canvas)
+    app.router.add_get(f"{PREFIX}/canvases/{{canvas_id}}/widget/render", render_canvas_widget)
+    app.router.add_post(f"{PREFIX}/canvases/{{canvas_id}}/widget/refresh", refresh_canvas_widget)
     app.router.add_get(f"{PREFIX}/research/{{mission_id}}", get_research)
     app.router.add_post(f"{PREFIX}/research/{{mission_id}}/brief", research_brief)
     app.router.add_post(f"{PREFIX}/research/{{mission_id}}/edit", research_edit)

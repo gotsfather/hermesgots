@@ -38,6 +38,7 @@ import {
   sweptWhole,
   sweepMarks,
 } from "@/lib/canvas-docs"
+import { syncCanvasWidgetCatalog, syncCanvasWidgetConfig } from "@/lib/canvas-widget-native"
 import {
   clearCooldown,
   cooling,
@@ -99,6 +100,7 @@ import { quietly } from "@/lib/report"
 import { AppWords } from "@/lib/refusal"
 import { formatBytes, MAX_FILE_BYTES } from "@/lib/attachment-caps"
 import { fileName } from "@/lib/canvas-transfer"
+import { widgetMetaOf, type CanvasWidgetMeta } from "@/lib/canvas-widget"
 import { composerModelPickerShown } from "@/lib/composer-model-picker"
 import { saveBlob } from "@/lib/save-file"
 import { uploadAttachments } from "@/lib/send-turn"
@@ -186,6 +188,8 @@ export interface Canvas {
    * one-session path, and for one with no build going.
    */
   build?: CanvasBuild
+  /** Widget sizes, default size, and refresh interval when this canvas's current version carries a widget. */
+  widget?: CanvasWidgetMeta
 }
 
 /** What a canvas's open build says of itself, as the host's read answers it (`builds.py`). */
@@ -624,6 +628,7 @@ function toCanvas(raw: Record<string, unknown>, profileId: string): Canvas {
   const grants = grantsOf(raw.grants)
   const build = buildOf(raw.build)
   const source = sourceOf(raw.source)
+  const widget = raw.has_widget ? widgetMetaOf(raw.widget) : undefined
   return {
     id: String(raw.id ?? ""),
     profileId,
@@ -650,6 +655,7 @@ function toCanvas(raw: Record<string, unknown>, profileId: string): Canvas {
     foreign: Boolean(raw.foreign),
     ...(source ? { source } : {}),
     ...(build ? { build } : {}),
+    ...(widget ? { widget } : {}),
   }
 }
 
@@ -878,6 +884,7 @@ async function readAll(): Promise<Sweep> {
         for (const id of named) namedIds.add(id)
         lists[profile.id] = rows
         keepList(profile, rows)
+        void syncCanvasWidgetCatalog(profile, rows)
         // A canvas whose documents moved since this device swept it is swept again. The rows are the
         // device's own, so this is the one thing a listing does about them.
         void sweepMoved(profile, rows).catch(quietly("Reading a canvas's documents"))
@@ -1231,6 +1238,10 @@ export async function updateCanvas(
   for (const cleared of ["image", "mark"] as const)
     if (changes[cleared] === "") delete folded[cleared]
   put(profile, folded)
+  void syncCanvasWidgetConfig(id, {
+    title: changes.title,
+    refreshMinutes: changes.widget_refresh_minutes,
+  })
 }
 
 /**

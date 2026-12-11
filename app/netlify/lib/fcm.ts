@@ -121,6 +121,8 @@ export interface FcmSender {
    * account's other devices are told here.
    */
   clear(token: string, sessionId: string): Promise<SendResult>
+  /** Silent data-only nudge for pinned Android widgets bound to `canvasId`. */
+  widgetRefresh(token: string, canvasId: string): Promise<SendResult>
   /** A test message to one device: null when Firebase took it, else Google's own reason. */
   test(token: string): Promise<string | null>
 }
@@ -389,6 +391,17 @@ export function clearMessage(token: string, sessionId: string) {
   }
 }
 
+/** Silent data-only FCM message nudging pinned Android widgets for `canvasId` to refresh. */
+export function widgetRefreshMessage(token: string, canvasId: string) {
+  return {
+    message: {
+      token,
+      data: { kind: "widget_refresh", canvas_id: canvasId },
+      android: { priority: "HIGH", ttl: "600s" },
+    },
+  }
+}
+
 /** The sender for the configured service account, or null when none is set. */
 export function createFcm(raw: string | undefined): FcmSender | null {
   const account = parseServiceAccount(raw)
@@ -453,6 +466,9 @@ export function createFcm(raw: string | undefined): FcmSender | null {
       // A refused clear reads like a refused push: the same answer, and the same dropping of a
       // token Firebase no longer knows.
       return (await post(clearMessage(token, sessionId))).result
+    },
+    async widgetRefresh(token, canvasId) {
+      return (await post(widgetRefreshMessage(token, canvasId))).result
     },
     async test(token) {
       const { result, reason } = await deliver(token, "test", "test", "")
