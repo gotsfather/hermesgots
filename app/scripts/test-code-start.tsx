@@ -488,3 +488,27 @@ test("a locked start uses the bot the project was opened for, not the one that w
     },
   )
 })
+
+test("a lock on a project that can't take a session still asks", async () => {
+  // The lock is what a project's own button hands over, and that button is only drawn where the
+  // project can take a session. A lock that arrived with one that cannot would leave a reader on a
+  // chat with no pill to start anything, so the lock holds only while the project opened.
+  await seeded()
+  await mount(
+    screen({ project: projectKey(bot, "p_old"), bot: bot.id, locked: true }),
+    async () => {
+      await until(() => Boolean(composerField()), "the composer")
+      assert.equal(header(), "New chat", "the archived project opens as a chat")
+      assert.equal(
+        missing('[data-slot="composer-slot"] button[aria-label^="Bot:"]'),
+        false,
+        "and the bot pill stands, since the lock has nothing to hold",
+      )
+      assert.equal(
+        pill()?.getAttribute("aria-label"),
+        "Start with: Chat",
+        "as does the project pill",
+      )
+    },
+  )
+})

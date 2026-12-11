@@ -118,9 +118,12 @@ const LandedStart = () => {
     bot?: string
     from?: string
     locked?: boolean
+    projects?: boolean
+    home?: boolean
   } | null
+  const lane = state?.projects ? "projects" : state?.home ? "home" : "plain"
   return (
-    <p data-start={state?.locked ? "locked" : "open"}>
+    <p data-start={state?.locked ? "locked" : "open"} data-landed={lane}>
       {[state?.project, state?.bot, state?.from].join(" ")}
     </p>
   )
@@ -1105,6 +1108,40 @@ test("a project that can't take a session draws no button", async () => {
       missing('button[aria-label="New session"]'),
       true,
       "nor does one still being made",
+    )
+  })
+})
+
+test(
+  "the button keeps the Projects lane the screen stands in",
+  // Beside the Projects list a project is that list's item, so the start it opens — and the session
+  // that start makes — is the list's too (ADR 0236). A press that forgot the lane would close the
+  // list it was standing beside.
+  laptop(async () => {
+    const bot = await standUp("start-lane")
+    await mount(at(bot), async () => {
+      await until(async () => Boolean(startButton()), "the New session button")
+      await click(startButton())
+      await until(() => path() === "/new", "the start screen")
+      assert.equal(
+        find("[data-landed]")?.getAttribute("data-landed"),
+        "projects",
+        "the list beside the project stays beside the start",
+      )
+    })
+  }),
+)
+
+test("a selection puts the button away", async () => {
+  const bot = await standUp("start-pick")
+  await mount(at(bot), async () => {
+    await until(async () => findAll("[data-slot=session-rows] li").length === 1, "the session row")
+    await pressDown(find('[data-slot=session-rows] li a'))
+    await until(() => Boolean(find('[data-slot="selection-bar"]')), "the selection bar")
+    assert.equal(
+      missing('button[aria-label="New session"]'),
+      true,
+      "a pick's bar holds the screen, and the button stands down with the menu",
     )
   })
 })
