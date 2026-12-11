@@ -209,7 +209,53 @@ class SaveTest(unittest.TestCase):
 
 
 class RoutineRunSessions(unittest.TestCase):
+    def _persistence_modules(self, home: Any, rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+        from pathlib import Path
+        from types import SimpleNamespace
+
+        expected_dir = Path(home)
+
+        class Entry:
+            def __init__(self, row: dict) -> None:
+                self._row = row
+
+            def as_cron_row(self) -> dict:
+                return dict(self._row)
+
+        class FakeSessions:
+            def list_cron_job_runs(self, job_id: str, window: object) -> list:
+                return [Entry(r) for r in rows]
+
+        class FakeStore:
+            sessions = FakeSessions()
+
+        @contextmanager
+        def reader(target: object):
+            # Real Hermes requires str | Path (not a ProfileScope instance).
+            if not isinstance(target, (str, Path)):
+                raise TypeError(f"expected str | Path, got {type(target).__name__}")
+            self.assertEqual(target, expected_dir)
+            yield FakeStore()
+
+        pa = ModuleType("persistence_assembly")
+        setattr(pa, "open_persistence_reader", reader)
+        setattr(pa, "profile_scope", lambda: SimpleNamespace(profile_dir=expected_dir))
+        p_sess = ModuleType("persistence.conversation.sessions")
+        setattr(p_sess, "SessionWindow", lambda limit=20: {"limit": limit})
+        p_conv = ModuleType("persistence.conversation")
+        setattr(p_conv, "sessions", p_sess)
+        p_root = ModuleType("persistence")
+        setattr(p_root, "conversation", p_conv)
+        return {
+            "persistence_assembly": pa,
+            "persistence": p_root,
+            "persistence.conversation": p_conv,
+            "persistence.conversation.sessions": p_sess,
+        }
+
     def test_attach_sessions_matches_unified_and_legacy_runs(self) -> None:
+        from datetime import datetime
+
         executions = [
             {
                 "id": "exec-unified-1",
@@ -244,14 +290,17 @@ class RoutineRunSessions(unittest.TestCase):
                 "finished_at": "2026-11-08T05:00:01Z",
             },
         ]
-        legacy_ts = routines._iso_epoch("2026-11-08T06:00:02Z")
+        legacy_ts = datetime.fromisoformat("2026-11-08T06:00:02+00:00").timestamp()
+        unlinked_local_ts = datetime.fromisoformat("2026-11-08T05:00:00+00:00").timestamp()
         sessions = [
             {"id": "local-abc123", "cron_execution_id": "exec-unified-1", "started_at": legacy_ts},
             {"id": f"cron_{JOB_ID}_20261108_060002", "cron_execution_id": None, "started_at": legacy_ts},
+            # A modern local-* session without cron_execution_id must not be claimed by the legacy window.
+            {"id": "local-unlinked", "cron_execution_id": None, "started_at": unlinked_local_ts},
         ]
         attached = routines.attach_sessions(executions, sessions)
         self.assertEqual(
-            [(row["id"], row["session_id"]) for row in attached],
+            [(row["id"], row.get("session_id")) for row in attached],
             [
                 ("exec-unified-1", "local-abc123"),
                 ("exec-legacy-1", f"cron_{JOB_ID}_20261108_060002"),
@@ -259,49 +308,28 @@ class RoutineRunSessions(unittest.TestCase):
                 ("exec-no-session", None),
             ],
         )
+        self.assertNotIn("session_id", attached[2])
+        self.assertNotIn("session_id", attached[3])
 
-    def test_open_run_sessions_reads_persistence_assembly(self) -> None:
-        class Entry:
-            def __init__(self, row: dict) -> None:
-                self._row = row
+    def test_open_run_sessions_reads_persistence_assembly_and_propagates_caller_errors(self) -> None:
+        from plugin import platform_gots
 
-            def as_cron_row(self) -> dict:
-                return dict(self._row)
-
-        class FakeSessions:
-            def list_cron_job_runs(self, job_id: str, window: object) -> list:
-                return [Entry({"id": f"local-{job_id}", "cron_execution_id": "exec-1"})]
-
-        class FakeStore:
-            sessions = FakeSessions()
-
-        @contextmanager
-        def reader(_scope: object):
-            yield FakeStore()
-
-        pa = ModuleType("persistence_assembly")
-        setattr(pa, "open_persistence_reader", reader)
-        setattr(pa, "profile_scope", lambda: "default")
-        p_sess = ModuleType("persistence.conversation.sessions")
-        setattr(p_sess, "SessionWindow", lambda limit=20: {"limit": limit})
-        p_conv = ModuleType("persistence.conversation")
-        setattr(p_conv, "sessions", p_sess)
-        p_root = ModuleType("persistence")
-        setattr(p_root, "conversation", p_conv)
-
-        modules = {
-            "persistence_assembly": pa,
-            "persistence": p_root,
-            "persistence.conversation": p_conv,
-            "persistence.conversation.sessions": p_sess,
-        }
+        home = temp_hermes_home(self)
+        modules = self._persistence_modules(
+            home, [{"id": f"local-{JOB_ID}", "cron_execution_id": "exec-1"}]
+        )
         with mock.patch.dict(sys.modules, modules):
+            self.assertTrue(routines.has_run_sessions())
             with routines.open_run_sessions() as list_sessions:
                 rows = list_sessions(JOB_ID, 20)
-        self.assertEqual(rows, [{"id": f"local-{JOB_ID}", "cron_execution_id": "exec-1"}])
+            self.assertEqual(rows, [{"id": f"local-{JOB_ID}", "cron_execution_id": "exec-1"}])
+            self.assertEqual(platform_gots.run_session(JOB_ID), f"local-{JOB_ID}")
+            with self.assertRaisesRegex(KeyError, "boom"):
+                with routines.open_run_sessions():
+                    raise KeyError("boom")
 
     def test_cron_runs_route_attaches_session_id(self) -> None:
-        temp_hermes_home(self)
+        home = temp_hermes_home(self)
         app = wire(self, RouteAdapter())
 
         jobs_mod = ModuleType("cron.jobs")
@@ -327,19 +355,18 @@ class RoutineRunSessions(unittest.TestCase):
         cron_pkg = ModuleType("cron")
         setattr(cron_pkg, "jobs", jobs_mod)
         setattr(cron_pkg, "executions", exec_mod)
-
-        @contextmanager
-        def fake_sessions():
-            yield lambda jid, limit: [
-                {"id": "local-session-42", "cron_execution_id": "exec-uuid-42"}
-            ]
+        modules = {
+            "cron": cron_pkg,
+            "cron.jobs": jobs_mod,
+            "cron.executions": exec_mod,
+            **self._persistence_modules(
+                home, [{"id": "local-session-42", "cron_execution_id": "exec-uuid-42"}]
+            ),
+        }
 
         request = FakeWeb.Request()
         request.match_info, request.headers, request.query = {}, {}, {"per_job": "24"}
-        with (
-            mock.patch.dict(sys.modules, {"cron": cron_pkg, "cron.jobs": jobs_mod, "cron.executions": exec_mod}),
-            mock.patch.object(routines, "open_run_sessions", fake_sessions),
-        ):
+        with mock.patch.dict(sys.modules, modules):
             answered = asyncio.run(route(app, plugin.PREFIX + "/cron/runs", "GET")(request))
         self.assertEqual(answered["status"], 200)
         runs = answered["payload"]["jobs"][JOB_ID]

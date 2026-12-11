@@ -66,7 +66,7 @@ import {
   useRoutineReads,
   type RoutineRead,
 } from "@/lib/routine-reads"
-import { ROUTINES_PATH, routinePath, routineRunPath } from "@/lib/routine-run"
+import { ROUTINES_PATH, routinePath, routineRunPath, runAddress } from "@/lib/routine-run"
 import { failureWords, groupByStanding, standingOf, type Standing } from "@/lib/routine-standing"
 import { clockWords, dayWords, durationWords, nextRunWords, statusWords } from "@/lib/routine-words"
 import { describeSchedule } from "@/lib/schedule"
@@ -625,7 +625,7 @@ function RoutineView({
             <RunList
               runs={runs}
               now={now}
-              onOpen={(run) => navigate(routineRunPath(run.sessionId ?? run.id))}
+              onOpen={(run) => navigate(routineRunPath(runAddress(run)))}
             />
           </TabsContent>
           <TabsContent value="details" className="flex flex-col gap-6 pt-6">

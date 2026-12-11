@@ -64,7 +64,7 @@ function toRun(run: CronExecutionRun): CronRun | undefined {
   return {
     id: run.id,
     jobId: run.job_id,
-    sessionId: typeof run.session_id === "string" && run.session_id ? run.session_id : undefined,
+    sessionId: run.session_id || undefined,
     startedAt,
     finishedAt: toMillis(run.finished_at),
     status,

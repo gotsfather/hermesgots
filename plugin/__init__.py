@@ -197,6 +197,8 @@ def _version() -> str:
 
 VERSION = _version()
 
+# Execution ledger fields projected onto `/cron/runs`; `session_id` is attached from `state.db`
+# by `routines.attach_sessions` when a matching run session exists.
 RUN_FIELDS = (
     "id",
     "job_id",
@@ -228,7 +230,8 @@ def _runs_by_job(job_id: str | None, per_job: int) -> Dict[str, List[Dict[str, A
     }
     if not any(raw.values()):
         return raw
-    session_limit = max(per_job * 2, 50)
+    # Small slack over per_job so a tiny limit still covers a missed/script attempt beside a session.
+    session_limit = max(per_job, 5)
     with routines.open_run_sessions() as list_sessions:
         return {
             jid: routines.attach_sessions(rows, list_sessions(jid, session_limit)) if rows else []
