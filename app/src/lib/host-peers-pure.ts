@@ -2,6 +2,7 @@
  * Pure host-deduplication and URL-normalization helpers for the Hermes peer mesh.
  * Import-free (except pure siblings) so `node --test` can unit-test them directly.
  */
+import { hostOf } from "./bot-name.ts"
 import { byName } from "./compare.ts"
 import type { Profile } from "./db.ts"
 import type { HermesConfig } from "./hermes.ts"
@@ -20,6 +21,16 @@ export interface LinkedHost {
   url: string
   /** Representative API server connection used to configure this host's `bot_peers`. */
   config: HermesConfig
+}
+
+/**
+ * The key of the host a bot answers at: the registry's `hostId`, else its address's `host[:port]`
+ * read the way a list names a host (`bot-name.ts`), so a hand-typed `hermes.local:8642` has a host
+ * too. Empty where the bot has no address at all, which belongs to no host.
+ */
+export function hostKeyOf(bot: Pick<Profile, "baseUrl" | "hostId">): string {
+  const address = hostOf(bot.baseUrl).toLowerCase()
+  return address ? bot.hostId?.trim() || address : ""
 }
 
 /** Root gateway URL for a bot's host (strips `/p/<profile>`, `/v1`, query and fragment). */

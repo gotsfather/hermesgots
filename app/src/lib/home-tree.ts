@@ -12,10 +12,10 @@ import { hasNews, lastActivityAt, type ReadPoint } from "./session-work.ts"
 import { closedAs } from "./code-filter.ts"
 import { bandRank, sessionBand } from "./item-groups.ts"
 import { chatBand, compareChatOrder, pinnedBand, type BotListRow } from "./chat-list.ts"
-import { labelOf } from "./bot-name.ts"
+import { hostAgainst, hostOf, labelOf } from "./bot-name.ts"
 import { connectionKey } from "./connection.ts"
 import { byName } from "./compare.ts"
-import { hostOriginUrl } from "./host-peers-pure.ts"
+import { hostKeyOf } from "./host-peers-pure.ts"
 import { matchRank } from "./fuzzy.ts"
 import type { BotSort, Profile } from "./db.ts"
 import type { HermesProject, LiveRunStatus } from "./hermes.ts"
@@ -287,61 +287,58 @@ export function narrowHome(tree: HomeTree, query: string): { tree: HomeTree; rev
   return { tree: { rooms, agents }, reveal }
 }
 
-/** The agents one host serves, under the name Home heads them with. */
+/** The agents one host serves, under the heading Home draws over them. */
 export interface HomeHost {
-  /** The registry's `hostId`, or the address's `host[:port]` for a bot added by hand. */
+  /** The host's key (`hostKeyOf`); empty for the one group of an ungrouped Home, and for bots with no address. */
   key: string
-  /** The host's hostname; its `host:port` where two hosts would otherwise carry one name. */
+  /** The host as a list names it (ADR 0148's ladder); "Agents" where Home is not grouped. */
   label: string
   agents: HomeAgent[]
 }
 
-/** A bot's host: its `hostId` where the registry gave one, else its address's `host[:port]`. */
-function hostOf(bot: Pick<Profile, "baseUrl" | "hostId">): {
-  key: string
-  name: string
-  at: string
-} {
-  const root = hostOriginUrl(bot.baseUrl)
-  try {
-    const url = new URL(root)
-    return { key: bot.hostId?.trim() || url.host.toLowerCase(), name: url.hostname, at: url.host }
-  } catch {
-    const raw = root || bot.baseUrl
-    return { key: bot.hostId?.trim() || raw.toLowerCase(), name: raw, at: raw }
-  }
+/** The heading over agents no host is known for, and over every agent while one host serves them all. */
+const AGENTS = "Agents"
+
+/**
+ * Whether two or more hosts serve these bots. Counted over the bots handed in, never over what a search
+ * left of them, so narrowing to one host's agents never changes how Home is drawn.
+ */
+export function hostsGroup(bots: readonly Pick<Profile, "baseUrl" | "hostId">[]): boolean {
+  return new Set(bots.map(hostKeyOf).filter(Boolean)).size > 1
 }
 
 /**
- * Home's agents by the host that serves them: one group per host, ordered by name, each keeping the
- * agents' own order and reading by its bare name, since the heading is what ADR 0149's host suffix said. `null` where one host serves them all — Home then keeps its single "Agents"
- * heading — so the grouping is only ever as large as the choice it helps with. The count is of the
- * tree handed in, so a search narrowing to one host's agents never changes how Home is drawn; pass
- * the whole tree for the count and the narrowed agents to be drawn.
+ * Home's agents under their headings, always as a list of groups so the screen draws one way: where one
+ * host serves every bot a single "Agents" group, as before; where two or more do, a group per host,
+ * ordered by name, each heading the host as a row's suffix names it — ADR 0148's ladder, measured
+ * against the other hosts — with agents keeping their own order and any bot with no address in a
+ * trailing "Agents". `bots` decides whether to group, `agents` is what is drawn (ADR 0249).
  */
 export function homeHosts(
-  all: readonly HomeAgent[],
-  shown: readonly HomeAgent[],
-): HomeHost[] | null {
-  const hostsOf = new Map<string, { name: string; at: string }>()
-  for (const agent of all) {
-    const host = hostOf(agent.bot)
-    if (!hostsOf.has(host.key)) hostsOf.set(host.key, host)
+  bots: readonly Pick<Profile, "baseUrl" | "hostId">[],
+  agents: readonly HomeAgent[],
+): HomeHost[] {
+  if (!agents.length) return []
+  if (!hostsGroup(bots)) return [{ key: "", label: AGENTS, agents: [...agents] }]
+  const addresses = new Map<string, string>()
+  for (const bot of bots) {
+    const key = hostKeyOf(bot)
+    if (key && !addresses.has(key)) addresses.set(key, hostOf(bot.baseUrl))
   }
-  if (hostsOf.size < 2) return null
-  const names = new Map<string, number>()
-  for (const { name } of hostsOf.values()) names.set(name, (names.get(name) ?? 0) + 1)
   const groups = new Map<string, HomeHost>()
-  for (const agent of shown) {
-    const host = hostOf(agent.bot)
-    let group = groups.get(host.key)
+  for (const agent of agents) {
+    const key = hostKeyOf(agent.bot)
+    let group = groups.get(key)
     if (!group) {
-      const labelled = (names.get(host.name) ?? 0) > 1 ? host.at : host.name
-      group = { key: host.key, label: labelled, agents: [] }
-      groups.set(host.key, group)
+      const rivals = [...addresses].filter(([other]) => other !== key).map(([, host]) => host)
+      const label = key ? hostAgainst(addresses.get(key) ?? "", rivals) : AGENTS
+      group = { key, label, agents: [] }
+      groups.set(key, group)
     }
-    // The heading already says the host, so a bot reads by its own name and not `Hermes (domain)`.
-    group.agents.push({ ...agent, label: labelOf(undefined, agent.bot) })
+    group.agents.push(agent)
   }
-  return [...groups.values()].sort((a, b) => byName(a.label, b.label))
+  // The hosts by name, and the agents no host is known for after them.
+  return [...groups.values()].sort(
+    (a, b) => Number(!a.key) - Number(!b.key) || byName(a.label, b.label),
+  )
 }

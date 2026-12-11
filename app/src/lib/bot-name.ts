@@ -33,11 +33,11 @@ const withoutPath = (baseUrl: string) => {
   const trimmed = baseUrl.trim()
   const scheme = schemeOf(trimmed)
   // A scheme is its name and the three characters that follow it: `http://`.
-  return (scheme ? trimmed.slice(scheme.length + 3) : trimmed).replace(/\/+$/, "")
+  return (scheme ? trimmed.slice(scheme.length + 3) : trimmed).replace(/\/.*$/, "")
 }
 
 /** A host as a bot's address names it: its name and, where one is given, its port. */
-function hostOf(baseUrl: string) {
+export function hostOf(baseUrl: string) {
   const trimmed = baseUrl.trim()
   if (!trimmed) return ""
   try {
@@ -82,7 +82,7 @@ function domainOf(host: string) {
  * The host a suffix shows, measured against the hosts it has to be told apart from: its short name,
  * their domain parts where one short name is worn twice, and the whole host where even those collide.
  */
-function hostAgainst(host: string, rivals: string[]): string {
+export function hostAgainst(host: string, rivals: string[]): string {
   const short = shortOf(host)
   const sameShort = rivals.filter((other) => shortOf(other) === short)
   if (!sameShort.length) return short
@@ -109,6 +109,14 @@ export function botLabel(bot: NamedBot, peers: NamedBot[]): string {
     .filter((other) => other && other !== host)
   if (!rivals.length) return name
   return `${name} (${hostAgainst(host, rivals)})`
+}
+
+/**
+ * Every bot of a list by its bare name, no host beside it: what a screen that already heads its rows by
+ * host draws, since the heading says what the suffix would (ADR 0249).
+ */
+export function bareLabels(bots: NamedBot[]) {
+  return new Map(bots.map((bot) => [bot.id, labelName(bot)]))
 }
 
 /** Every bot of a list, labelled against the others: what a picker draws its rows from. */

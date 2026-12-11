@@ -538,16 +538,17 @@ test("Home's `…` links a host", async () => {
   })
 })
 
-test("two hosts head their agents by host name, and one host keeps the single Agents heading", async () => {
+const headings = () =>
+  findAll('[data-slot="home-hosts"] section[aria-label]').map((one) =>
+    one.getAttribute("aria-label"),
+  )
+
+test("two hosts head their agents by host, and one host keeps the single Agents heading", async () => {
   await seed()
   await mount(screen(), async () => {
     await until(async () => agents().length === 2, "the agents")
-    const headings = findAll("section[aria-label]").map((one) => one.getAttribute("aria-label"))
-    assert.ok(!headings.includes("Agents"), headings.join())
-    assert.equal(headings.length, 2)
-    const names = agents().map((one) =>
-      wordsOf(one.querySelector("a")).replace(/New activity$/, ""),
-    )
+    assert.deepEqual(headings(), ["alpha", "zeta"])
+    const names = agents().map((one) => wordsOf(one.querySelector("a")))
     assert.ok(
       names.every((name) => !name.includes("(")),
       names.join(),
@@ -557,7 +558,6 @@ test("two hosts head their agents by host name, and one host keeps the single Ag
   await db.profiles.update(zeta.id, { baseUrl: alpha.baseUrl })
   await mount(screen(), async () => {
     await until(async () => agents().length === 2, "the agents again")
-    const headings = findAll("section[aria-label]").map((one) => one.getAttribute("aria-label"))
-    assert.deepEqual(headings, ["Agents"])
+    assert.deepEqual(headings(), ["Agents"])
   })
 })

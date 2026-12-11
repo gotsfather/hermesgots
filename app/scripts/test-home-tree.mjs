@@ -7,10 +7,11 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { botLabels } from "../src/lib/bot-name.ts"
+import { bareLabels, botLabels } from "../src/lib/bot-name.ts"
 import {
   homeAge,
   homeHosts,
+  hostsGroup,
   homeMark,
   homeTree,
   narrowHome,
@@ -344,66 +345,87 @@ test("a search that matches nothing is an empty tree", () => {
   assert.deepEqual(narrowed.tree.rooms, [])
 })
 
-test("agents group by host only where two hosts serve them, ordered by name", () => {
+const heads = (groups) =>
+  groups.map((host) => [host.label, host.agents.map((agent) => agent.bot.id)])
+
+test("agents are headed by host only where two hosts serve them, hosts ordered by name", () => {
   const onVps = bot("crumb", "Crumb", { baseUrl: "https://vps.example:8642/v1" })
   const onMini = bot("byte", "Byte", { baseUrl: "https://mini.local:8642/v1" })
   const alsoMini = bot("pip", "Pip", { baseUrl: "https://mini.local:8642/p/pip/v1" })
-  const tree = build({ bots: [onVps, onMini, alsoMini] })
-  const groups = homeHosts(tree.agents, tree.agents)
-  assert.deepEqual(
-    groups?.map((host) => [host.label, host.agents.map((agent) => agent.bot.id)]),
-    [
-      ["mini.local", ["byte", "pip"]],
-      ["vps.example", ["crumb"]],
-    ],
-  )
-  const one = build({ bots: [onMini, alsoMini] })
-  assert.equal(homeHosts(one.agents, one.agents), null, "one host keeps the single heading")
+  const bots = [onVps, onMini, alsoMini]
+  const tree = build({ bots })
+  assert.deepEqual(heads(homeHosts(bots, tree.agents)), [
+    ["mini", ["byte", "pip"]],
+    ["vps", ["crumb"]],
+  ])
+  const one = [onMini, alsoMini]
+  assert.deepEqual(heads(homeHosts(one, build({ bots: one }).agents)), [
+    ["Agents", ["byte", "pip"]],
+  ])
+  assert.deepEqual(homeHosts(bots, []), [], "no agents, no group")
 })
 
-test("a search narrowed to one host keeps the groups, and one hostname on two ports is told apart", () => {
-  const a = bot("a", "Alpha", { baseUrl: "https://box.local:8642/v1" })
-  const b = bot("b", "Beta", { baseUrl: "https://box.local:9000/v1" })
-  const tree = build({ bots: [a, b] })
-  const groups = homeHosts(tree.agents, tree.agents.slice(0, 1))
+test("a heading names its host as a row's suffix does, told apart only against the other hosts", () => {
+  const a = bot("a", "Alpha", { baseUrl: "https://hermes.domain.com/v1" })
+  const b = bot("b", "Beta", { baseUrl: "https://hermes.example.com/v1" })
+  const c = bot("c", "Cee", { baseUrl: "https://box.local:8642/v1" })
+  const d = bot("d", "Dee", { baseUrl: "https://box.local:9000/v1" })
+  const bots = [a, b, c, d]
   assert.deepEqual(
-    groups?.map((host) => host.label),
-    ["box.local:8642"],
+    homeHosts(bots, build({ bots }).agents).map((host) => host.label),
+    ["box.local:8642", "box.local:9000", "domain", "example"],
   )
+})
+
+test("a search narrowed to one host keeps the headings, and a hostId is one host whatever its addresses", () => {
+  const a = bot("a", "Alpha", { baseUrl: "https://a.example/v1" })
+  const b = bot("b", "Beta", { baseUrl: "https://b.example/v1" })
+  const tree = build({ bots: [a, b] })
+  assert.deepEqual(heads(homeHosts([a, b], tree.agents.slice(0, 1))), [["a", ["a"]]])
   const linked = [
     bot("c", "Cee", { baseUrl: "https://x.example/v1", hostId: "h1" }),
     bot("d", "Dee", { baseUrl: "https://y.example/v1", hostId: "h1" }),
   ]
-  const same = build({ bots: linked })
-  assert.equal(
-    homeHosts(same.agents, same.agents),
-    null,
-    "a hostId is one host whatever its addresses",
-  )
+  assert.equal(hostsGroup(linked), false)
 })
 
-test("under a host heading a bot reads by its bare name, not with the host suffix", () => {
+test("a bot with no address or a scheme-less one still has a sensible host, and never a blank heading", () => {
+  const typed = bot("t", "Typed", { baseUrl: "hermes.local:8642/v1" })
+  const other = bot("o", "Other", { baseUrl: "https://other.example/v1" })
+  const none = bot("n", "None", { baseUrl: "" })
+  const bots = [typed, other, none]
+  assert.deepEqual(heads(homeHosts(bots, build({ bots }).agents)), [
+    ["hermes", ["t"]],
+    ["other", ["o"]],
+    ["Agents", ["n"]],
+  ])
+  assert.equal(hostsGroup([typed, none]), false, "an address-less bot is no second host")
+  const twoTyped = [typed, bot("u", "U", { baseUrl: "hermes.other:8642/v1" })]
+  assert.equal(hostsGroup(twoTyped), true, "two scheme-less addresses are two hosts")
+})
+
+test("under host headings a bot reads by its bare name, not with the host suffix", () => {
   const bots = [
     bot("one", "Hermes", { baseUrl: "https://a.domain.com/v1" }),
     bot("two", "Hermes", { baseUrl: "https://b.example.com/v1" }),
   ]
-  const tree = homeTree({
-    bots,
-    rows: [],
-    projects: [],
-    sessions: [],
-    labels: botLabels(bots),
-    readPoint,
-    sort: { key: "name", dir: "asc" },
-  })
+  const tree = (labels) =>
+    homeTree({
+      bots,
+      rows: [],
+      projects: [],
+      sessions: [],
+      labels,
+      readPoint,
+      sort: { key: "name", dir: "asc" },
+    })
   assert.deepEqual(
-    tree.agents.map((agent) => agent.label),
+    tree(botLabels(bots)).agents.map((agent) => agent.label),
     ["Hermes (a)", "Hermes (b)"],
     "the flat list tells the two apart by host",
   )
-  const groups = homeHosts(tree.agents, tree.agents)
   assert.deepEqual(
-    groups?.flatMap((host) => host.agents.map((agent) => agent.label)),
+    tree(bareLabels(bots)).agents.map((agent) => agent.label),
     ["Hermes", "Hermes"],
     "a host heading says it already",
   )
