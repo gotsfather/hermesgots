@@ -97,7 +97,7 @@ function CreateBotForm({
           autoCorrect="off"
           spellCheck={false}
           disabled={saving}
-          className="h-12 rounded-2xl border-0 bg-muted px-4 text-base"
+          className="h-11"
           data-create-bot-name
         />
       </label>
@@ -113,13 +113,9 @@ function CreateBotForm({
           <SelectTrigger aria-label="Host" data-create-bot-host-trigger size="field">
             <SelectValue>{host ? hostName(host) : ""}</SelectValue>
           </SelectTrigger>
-          <SelectContent alignItemWithTrigger={false} sideOffset={6} className="p-0">
+          <SelectContent>
             {hosts.map((one) => (
-              <SelectItem
-                key={one.id}
-                value={one.id}
-                className="h-12 rounded-none px-4 py-0 pr-10 text-base first:rounded-t-2xl last:rounded-b-2xl"
-              >
+              <SelectItem key={one.id} value={one.id}>
                 {hostName(one)}
               </SelectItem>
             ))}
@@ -133,7 +129,7 @@ function CreateBotForm({
           onChange={(event) => setDescription(event.target.value)}
           placeholder="What this profile is for"
           disabled={saving}
-          className="h-12 rounded-2xl border-0 bg-muted px-4 text-base"
+          className="h-11"
           data-create-bot-description
         />
       </label>
