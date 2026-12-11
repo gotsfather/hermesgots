@@ -17,7 +17,11 @@ routine exactly as it was.
 from __future__ import annotations
 
 import contextlib
-from typing import Any, Dict, List, Optional
+from datetime import datetime
+import logging
+from typing import Any, Callable, Dict, Iterator, List, Optional
+
+logger = logging.getLogger(__name__)
 
 FEATURE = "routine_edit"
 
@@ -116,3 +120,192 @@ def _nudge() -> None:
         from cron.scheduler_provider import resolve_cron_scheduler
 
         resolve_cron_scheduler().on_jobs_changed()
+
+
+# -- Run sessions -------------------------------------------------------------
+#
+# Hermes's cron execution ledger (`cron/executions.db`) keys every attempt by a random UUID, while
+# the transcript the run wrote lives in `state.db` under its own session id (`local-*` on the
+# unified runtime, linked to the execution by `cron_execution_id`; or `cron_<job>_<timestamp>` on
+# older runs). Pairing each execution with its session lets the app open the run's transcript and
+# lets a notification naming that session resolve back to its ledger row.
+
+_LEGACY_GRACE_SECONDS = 15.0
+_INFLIGHT_WINDOW_SECONDS = 300.0
+
+
+def _as_run_row(entry: Any) -> Optional[Dict[str, Any]]:
+    if isinstance(entry, dict):
+        return entry
+    as_row = getattr(entry, "as_cron_row", None)
+    if callable(as_row):
+        row = as_row()
+        if isinstance(row, dict):
+            return row
+    return None
+
+
+def _iso_epoch(value: Any) -> Optional[float]:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        return datetime.fromisoformat(value.strip().replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+def _float_or_none(value: Any) -> Optional[float]:
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _empty_runs(_job_id: str, _limit: int) -> List[Dict[str, Any]]:
+    return []
+
+
+@contextlib.contextmanager
+def open_run_sessions() -> Iterator[Callable[[str, int], List[Dict[str, Any]]]]:
+    """Yields ``list_for(job_id, limit)`` over the active profile's cron run sessions.
+
+    Uses Hermes's storage interface (`persistence_assembly.open_persistence_reader`) when present
+    and falls back to `hermes_state_registry.acquire` on older hosts. Fails open with an empty
+    lister when no session store exists yet or cannot be opened.
+    """
+    try:
+        from persistence.conversation.sessions import SessionWindow
+        from persistence_assembly import open_persistence_reader, profile_scope
+    except ImportError:
+        SessionWindow = None
+        open_persistence_reader = None
+        profile_scope = None
+
+    if open_persistence_reader is not None and profile_scope is not None and SessionWindow is not None:
+        try:
+            with open_persistence_reader(profile_scope()) as store:
+
+                def list_from_persistence(job_id: str, limit: int) -> List[Dict[str, Any]]:
+                    try:
+                        entries = store.sessions.list_cron_job_runs(
+                            job_id, SessionWindow(limit=limit)
+                        )
+                    except Exception:
+                        logger.debug("gots: couldn't read cron run sessions for %s", job_id, exc_info=True)
+                        return []
+                    return [row for entry in (entries or []) if (row := _as_run_row(entry)) is not None]
+
+                yield list_from_persistence
+                return
+        except Exception:
+            logger.debug("gots: couldn't open persistence reader for cron run sessions", exc_info=True)
+            yield _empty_runs
+            return
+
+    db = None
+    try:
+        from hermes_state_registry import acquire
+
+        db = acquire()
+    except Exception:
+        logger.debug("gots: couldn't reach Hermes's session store", exc_info=True)
+        yield _empty_runs
+        return
+
+    try:
+        lister = getattr(db, "list_cron_job_runs", None)
+        if not callable(lister):
+            yield _empty_runs
+            return
+
+        def list_from_legacy(job_id: str, limit: int) -> List[Dict[str, Any]]:
+            try:
+                rows = lister(job_id, limit=limit) or []
+            except Exception:
+                logger.debug("gots: couldn't read cron run sessions for %s", job_id, exc_info=True)
+                return []
+            return [row for entry in rows if (row := _as_run_row(entry)) is not None]
+
+        yield list_from_legacy
+    finally:
+        with contextlib.suppress(Exception):
+            from hermes_state_registry import release_or_close
+
+            release_or_close(db)
+
+
+def attach_sessions(
+    executions: List[Dict[str, Any]],
+    sessions: List[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    """Returns copies of ``executions`` enriched with the ``session_id`` each run wrote, or ``None``.
+
+    Unified-runtime sessions carry ``cron_execution_id`` and match their execution exactly.
+    Pre-unified ``cron_<job>_<ts>`` sessions carry none and match the closest unclaimed execution
+    whose window contains their start time.
+    """
+    by_execution: Dict[str, str] = {}
+    by_id: Dict[str, str] = {}
+    for session in sessions:
+        sid = session.get("id")
+        if not sid:
+            continue
+        sid_str = str(sid)
+        by_id[sid_str] = sid_str
+        exec_id = session.get("cron_execution_id")
+        if exec_id:
+            by_execution[str(exec_id)] = sid_str
+
+    claimed: set[str] = set()
+    enriched: List[Dict[str, Any]] = []
+    for row in executions:
+        copy = dict(row)
+        eid = str(row["id"]) if row.get("id") else ""
+        sid = by_execution.get(eid) or by_id.get(eid)
+        if sid is not None:
+            claimed.add(sid)
+        copy["session_id"] = sid
+        enriched.append(copy)
+
+    legacy: List[tuple[str, float]] = []
+    for session in sessions:
+        sid = session.get("id")
+        if not sid or session.get("cron_execution_id"):
+            continue
+        sid_str = str(sid)
+        if sid_str in claimed:
+            continue
+        started = _float_or_none(session.get("started_at"))
+        if started is not None:
+            legacy.append((sid_str, started))
+
+    if not legacy:
+        return enriched
+
+    for row in enriched:
+        if row.get("session_id") is not None or row.get("status") == "missed":
+            continue
+        start = _iso_epoch(row.get("started_at") or row.get("claimed_at"))
+        if start is None:
+            continue
+        end = _iso_epoch(row.get("finished_at"))
+        lo = start - _LEGACY_GRACE_SECONDS
+        hi = (end + _LEGACY_GRACE_SECONDS) if end is not None else (start + _INFLIGHT_WINDOW_SECONDS)
+        best_sid: Optional[str] = None
+        best_diff: Optional[float] = None
+        for sid_str, sess_start in legacy:
+            if sid_str in claimed:
+                continue
+            if lo <= sess_start <= hi:
+                diff = abs(sess_start - start)
+                if best_diff is None or diff < best_diff:
+                    best_diff = diff
+                    best_sid = sid_str
+        if best_sid is not None:
+            claimed.add(best_sid)
+            row["session_id"] = best_sid
+
+    return enriched
+

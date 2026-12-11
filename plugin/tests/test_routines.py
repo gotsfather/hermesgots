@@ -208,5 +208,146 @@ class SaveTest(unittest.TestCase):
         self.assertIn(routines.FEATURE, info["payload"]["features"])
 
 
+class RoutineRunSessions(unittest.TestCase):
+    def test_attach_sessions_matches_unified_and_legacy_runs(self) -> None:
+        executions = [
+            {
+                "id": "exec-unified-1",
+                "job_id": JOB_ID,
+                "status": "completed",
+                "claimed_at": "2026-11-08T07:00:00Z",
+                "started_at": "2026-11-08T07:00:01Z",
+                "finished_at": "2026-11-08T07:00:12Z",
+            },
+            {
+                "id": "exec-legacy-1",
+                "job_id": JOB_ID,
+                "status": "completed",
+                "claimed_at": "2026-11-08T06:00:00Z",
+                "started_at": "2026-11-08T06:00:01Z",
+                "finished_at": "2026-11-08T06:00:10Z",
+            },
+            {
+                "id": "exec-missed-1",
+                "job_id": JOB_ID,
+                "status": "missed",
+                "claimed_at": "2026-11-08T06:00:02Z",
+                "started_at": None,
+                "finished_at": "2026-11-08T06:00:02Z",
+            },
+            {
+                "id": "exec-no-session",
+                "job_id": JOB_ID,
+                "status": "failed",
+                "claimed_at": "2026-11-08T05:00:00Z",
+                "started_at": "2026-11-08T05:00:00Z",
+                "finished_at": "2026-11-08T05:00:01Z",
+            },
+        ]
+        legacy_ts = routines._iso_epoch("2026-11-08T06:00:02Z")
+        sessions = [
+            {"id": "local-abc123", "cron_execution_id": "exec-unified-1", "started_at": legacy_ts},
+            {"id": f"cron_{JOB_ID}_20261108_060002", "cron_execution_id": None, "started_at": legacy_ts},
+        ]
+        attached = routines.attach_sessions(executions, sessions)
+        self.assertEqual(
+            [(row["id"], row["session_id"]) for row in attached],
+            [
+                ("exec-unified-1", "local-abc123"),
+                ("exec-legacy-1", f"cron_{JOB_ID}_20261108_060002"),
+                ("exec-missed-1", None),
+                ("exec-no-session", None),
+            ],
+        )
+
+    def test_open_run_sessions_reads_persistence_assembly(self) -> None:
+        class Entry:
+            def __init__(self, row: dict) -> None:
+                self._row = row
+
+            def as_cron_row(self) -> dict:
+                return dict(self._row)
+
+        class FakeSessions:
+            def list_cron_job_runs(self, job_id: str, window: object) -> list:
+                return [Entry({"id": f"local-{job_id}", "cron_execution_id": "exec-1"})]
+
+        class FakeStore:
+            sessions = FakeSessions()
+
+        @contextmanager
+        def reader(_scope: object):
+            yield FakeStore()
+
+        pa = ModuleType("persistence_assembly")
+        setattr(pa, "open_persistence_reader", reader)
+        setattr(pa, "profile_scope", lambda: "default")
+        p_sess = ModuleType("persistence.conversation.sessions")
+        setattr(p_sess, "SessionWindow", lambda limit=20: {"limit": limit})
+        p_conv = ModuleType("persistence.conversation")
+        setattr(p_conv, "sessions", p_sess)
+        p_root = ModuleType("persistence")
+        setattr(p_root, "conversation", p_conv)
+
+        modules = {
+            "persistence_assembly": pa,
+            "persistence": p_root,
+            "persistence.conversation": p_conv,
+            "persistence.conversation.sessions": p_sess,
+        }
+        with mock.patch.dict(sys.modules, modules):
+            with routines.open_run_sessions() as list_sessions:
+                rows = list_sessions(JOB_ID, 20)
+        self.assertEqual(rows, [{"id": f"local-{JOB_ID}", "cron_execution_id": "exec-1"}])
+
+    def test_cron_runs_route_attaches_session_id(self) -> None:
+        temp_hermes_home(self)
+        app = wire(self, RouteAdapter())
+
+        jobs_mod = ModuleType("cron.jobs")
+        setattr(jobs_mod, "list_jobs", lambda include_disabled=False: [{"id": JOB_ID}])
+        exec_mod = ModuleType("cron.executions")
+        setattr(
+            exec_mod,
+            "list_executions",
+            lambda job_id=None, limit=24: [
+                {
+                    "id": "exec-uuid-42",
+                    "job_id": JOB_ID,
+                    "source": "scheduler",
+                    "status": "completed",
+                    "claimed_at": "2026-11-08T07:00:00Z",
+                    "started_at": "2026-11-08T07:00:01Z",
+                    "finished_at": "2026-11-08T07:00:12Z",
+                    "error": None,
+                    "delivery_outcome": "delivered",
+                }
+            ],
+        )
+        cron_pkg = ModuleType("cron")
+        setattr(cron_pkg, "jobs", jobs_mod)
+        setattr(cron_pkg, "executions", exec_mod)
+
+        @contextmanager
+        def fake_sessions():
+            yield lambda jid, limit: [
+                {"id": "local-session-42", "cron_execution_id": "exec-uuid-42"}
+            ]
+
+        request = FakeWeb.Request()
+        request.match_info, request.headers, request.query = {}, {}, {"per_job": "24"}
+        with (
+            mock.patch.dict(sys.modules, {"cron": cron_pkg, "cron.jobs": jobs_mod, "cron.executions": exec_mod}),
+            mock.patch.object(routines, "open_run_sessions", fake_sessions),
+        ):
+            answered = asyncio.run(route(app, plugin.PREFIX + "/cron/runs", "GET")(request))
+        self.assertEqual(answered["status"], 200)
+        runs = answered["payload"]["jobs"][JOB_ID]
+        self.assertEqual(len(runs), 1)
+        self.assertEqual(runs[0]["id"], "exec-uuid-42")
+        self.assertEqual(runs[0]["session_id"], "local-session-42")
+
+
 if __name__ == "__main__":
     unittest.main()
+

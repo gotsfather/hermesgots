@@ -622,7 +622,11 @@ function RoutineView({
             <TabsTrigger value="details">Details</TabsTrigger>
           </TabsList>
           <TabsContent value="runs" className="pt-4">
-            <RunList runs={runs} now={now} onOpen={(run) => navigate(routineRunPath(run.id))} />
+            <RunList
+              runs={runs}
+              now={now}
+              onOpen={(run) => navigate(routineRunPath(run.sessionId ?? run.id))}
+            />
           </TabsContent>
           <TabsContent value="details" className="flex flex-col gap-6 pt-6">
             <Details job={job} label={label} standing={standing} now={now} onEdit={edit} />

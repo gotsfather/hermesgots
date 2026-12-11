@@ -219,13 +219,21 @@ def _runs_by_job(job_id: str | None, per_job: int) -> Dict[str, List[Dict[str, A
         from cron.jobs import list_jobs
 
         job_ids = [job["id"] for job in list_jobs(include_disabled=True) if job.get("id")]
-    return {
+    raw = {
         jid: [
             {field: row.get(field) for field in RUN_FIELDS}
             for row in list_executions(job_id=jid, limit=per_job)
         ]
         for jid in job_ids
     }
+    if not any(raw.values()):
+        return raw
+    session_limit = max(per_job * 2, 50)
+    with routines.open_run_sessions() as list_sessions:
+        return {
+            jid: routines.attach_sessions(rows, list_sessions(jid, session_limit)) if rows else []
+            for jid, rows in raw.items()
+        }
 
 
 def _schedule_display(job: Dict[str, Any]) -> str:

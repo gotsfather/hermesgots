@@ -58,7 +58,9 @@ export function ownerOfRun(
     const cron = read?.cron
     if (!cron) continue
     for (const job of cron.jobs) {
-      const run = (cron.runs[job.id] ?? []).find((one) => one.id === runId)
+      const run = (cron.runs[job.id] ?? []).find(
+        (one) => one.id === runId || one.sessionId === runId,
+      )
       if (run) return { bot, job, run }
     }
   }

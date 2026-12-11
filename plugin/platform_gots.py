@@ -83,6 +83,12 @@ def strip_wrapper(content: str) -> Tuple[str, Optional[str], Optional[str]]:
 
 def _has_session_store() -> bool:
     try:
+        from persistence_assembly import open_persistence_reader  # noqa: F401
+
+        return True
+    except Exception:
+        pass
+    try:
         from hermes_state_registry import acquire  # noqa: F401
     except Exception:
         return False
@@ -90,7 +96,15 @@ def _has_session_store() -> bool:
 
 
 def _store() -> Any:
-    """Hermes's session store for this profile, or None."""
+    """Hermes's legacy session store for this profile, or None."""
+    try:
+        from persistence_assembly import open_persistence_reader  # noqa: F401
+
+        # Modern Hermes reads run sessions through persistence_assembly (`routines.open_run_sessions`)
+        # rather than the deprecated `hermes_state_registry.acquire` shim.
+        return None
+    except Exception:
+        pass
     try:
         from hermes_state_registry import acquire
 
@@ -116,21 +130,26 @@ def run_session(job_id: str) -> Optional[str]:
     since a notification that opens nothing has nothing to say.
     """
     db = _store()
-    if db is None:
-        return None
-    try:
-        lister = getattr(db, "list_cron_job_runs", None)
-        if not callable(lister):
+    if db is not None:
+        try:
+            lister = getattr(db, "list_cron_job_runs", None)
+            if callable(lister):
+                rows = lister(job_id, limit=1) or []
+                first = rows[0] if rows else None
+                found = first.get("id") if isinstance(first, dict) else None
+                return str(found) if found else None
+        except Exception:
+            logger.debug("gots: couldn't read the runs of %s", job_id, exc_info=True)
             return None
-        rows = lister(job_id, limit=1) or []
-        first = rows[0] if rows else None
-        found = first.get("id") if isinstance(first, dict) else None
-        return str(found) if found else None
-    except Exception:
-        logger.debug("gots: couldn't read the runs of %s", job_id, exc_info=True)
-        return None
-    finally:
-        _let_go(db)
+        finally:
+            _let_go(db)
+    from . import routines
+
+    with routines.open_run_sessions() as list_sessions:
+        rows = list_sessions(job_id, 1)
+    first = rows[0] if rows else None
+    found = first.get("id") if isinstance(first, dict) else None
+    return str(found) if found else None
 
 
 def _job_name(job_id: str) -> Optional[str]:
