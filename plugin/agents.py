@@ -1,23 +1,12 @@
-"""Unified agent roster, Hermes native A2A wiring, and ``@agent`` handoff dispatch.
-
-- ``roster(home)`` serves ``GET /api/plugins/gots/agents`` with remote agents the device cannot
-  discover on its own: cross-host ``bot_peers``, ``a2a_agents``, and Gots ``external_agents``.
-- ``tool_roster(home)`` serves the ``agent_list`` tool with all handoff targets: same-host sibling
-  Hermes profiles (``kind: "bot"``), cross-host ``bot_peers`` (``kind: "peer"``), ``a2a_agents``
-  (``kind: "a2a"``), and ``external_agents`` (``kind: "external"``).
-- ``ask_any(...)`` powers ``agent_ask`` for same-host bots (via loopback ``/v1/chat/completions``),
-  cross-host Hermes peers (via peer ``/v1/chat/completions`` with ``HERMES_PEER_<NAME>_KEY``), and
-  configured external agents — working in both regular chats and Bot Chats.
-"""
+"""Agent handoff roster, native A2A wiring, and ``@agent`` dispatch for Gots."""
 
 from __future__ import annotations
 
 import importlib
 import json
 import logging
-import urllib.error
 import urllib.parse
-import urllib.request
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -30,7 +19,6 @@ logger = logging.getLogger(__name__)
 FEATURE = "agent_roster"
 SECTION = "gots_agent_handoffs"
 TOOLSET_MODULES = ("tools.toolsets", "hermes_cli.tools_config")
-BOT_TIMEOUT_SECONDS = 90
 
 _adapter: Any = None
 
@@ -44,6 +32,21 @@ When a user's message includes a `[MENTION — <Name> | <kind>: <id>]` marker fo
   - `bot`, `peer`, or `external`: call `agent_ask` with `agent: "<id>"` (works in any chat, including non-Bot chats).
   - `a2a`: call `a2a_call` targeting `<id>`.
 - Report the agent's reply back clearly attributed to that agent, or explain plainly if the agent could not be reached."""
+
+
+@dataclass(frozen=True)
+class _LocalBot:
+    home: Path
+    profile: str
+    name: str
+
+
+@dataclass(frozen=True)
+class _PeerTarget:
+    peer_id: str
+    label: str
+    url: str
+    sub_profile: Optional[str]
 
 
 def _host_label(url: str) -> str:
@@ -60,6 +63,7 @@ def _read_config(home: Path) -> Dict[str, Any]:
     try:
         return config_keys.load(cfg_path, strict=True)
     except ImportError:
+        # Outside a full Hermes process (e.g. unit tests), fall back to PyYAML if installed.
         try:
             import yaml  # type: ignore[import-untyped]
 
@@ -73,15 +77,16 @@ def _read_config(home: Path) -> Dict[str, Any]:
         return {}
 
 
-def _sibling_homes(home: Path) -> List[Path]:
-    """Every other Hermes profile home on this host (served homes + on-disk profiles, excluding self)."""
-    candidates: List[Path] = []
-    if _adapter is not None:
-        try:
-            candidates.extend(link.served_homes(_adapter))
-        except Exception:
-            logger.debug("gots: couldn't read served_homes for local bots", exc_info=True)
-    candidates.extend(link.profile_homes(home))
+def _served_sibling_homes(home: Path) -> List[Path]:
+    # Ask Hermes which profiles this gateway serves; fall back to on-disk profiles only when
+    # running outside a Hermes process (such as unit tests without hermes_constants).
+    try:
+        candidates = link.served_homes(_adapter, multiplex=link.multiplexes(home) if _adapter is None else None)
+    except ImportError:
+        candidates = link.profile_homes(home)
+    except Exception:
+        logger.debug("gots: couldn't list served_homes", exc_info=True)
+        candidates = []
 
     self_resolved = home.resolve()
     seen: set[Path] = {self_resolved}
@@ -105,20 +110,19 @@ def _local_bot_label(sibling: Path, profile: str) -> str:
     return name or profile
 
 
-def _local_bots(home: Path) -> List[Dict[str, Any]]:
-    """Same-host sibling Hermes profiles reachable via local API server loopback."""
-    rows: List[Dict[str, Any]] = []
-    for sibling in _sibling_homes(home):
+def _discover_local_bots(home: Path) -> List[_LocalBot]:
+    bots: List[_LocalBot] = []
+    for sibling in _served_sibling_homes(home):
         profile = link.profile_name(sibling)
-        rows.append(
-            {
-                "id": profile,
-                "name": _local_bot_label(sibling, profile),
-                "kind": "bot",
-                "host": "local",
-            }
-        )
-    return sorted(rows, key=lambda r: r["id"].lower())
+        bots.append(_LocalBot(home=sibling, profile=profile, name=_local_bot_label(sibling, profile)))
+    return sorted(bots, key=lambda b: b.profile.lower())
+
+
+def _local_bots(home: Path) -> List[Dict[str, Any]]:
+    return [
+        {"id": bot.profile, "name": bot.name, "kind": "bot", "host": "local"}
+        for bot in _discover_local_bots(home)
+    ]
 
 
 def _hermes_peers(cfg: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -141,6 +145,7 @@ def _hermes_peers(cfg: Dict[str, Any]) -> List[Dict[str, Any]]:
         if isinstance(sub_profiles, list):
             for sub in sub_profiles:
                 if isinstance(sub, str) and sub.strip():
+                    # Fall back to peer_id when the peer URL has no parseable hostname.
                     rows.append(
                         {
                             "id": f"{peer_id}/{sub.strip()}",
@@ -217,7 +222,6 @@ def tool_roster(home: Path) -> Dict[str, Any]:
 
 
 def _loopback_for_sibling(sibling: Path, profile: str) -> str:
-    """Resolve the loopback base URL for a same-host sibling profile."""
     if _adapter is not None:
         try:
             served = {p.resolve() for p in link.served_homes(_adapter)}
@@ -239,9 +243,8 @@ def _post_hermes_completion(
     context: str,
     caller_profile: str,
     hop_count: int,
-    http_post: Optional[Callable[..., Dict[str, Any]]] = None,
+    http_post: Optional[external_agents.HttpPost] = None,
 ) -> str:
-    """Send a synchronous ``/v1/chat/completions`` handoff turn to a Hermes gateway."""
     url = f"{base_url.rstrip('/')}/v1/chat/completions"
     prompt = (
         f"[Handoff from {caller_profile}]\n"
@@ -255,55 +258,45 @@ def _post_hermes_completion(
     }
     headers: Dict[str, str] = {
         "Content-Type": "application/json",
-        "X-Gots-Handoff-Hop": str(hop_count + 1),
+        "X-Gots-Hop-Count": str(hop_count + 1),
     }
     if auth_header:
         headers["Authorization"] = auth_header
 
-    if http_post is not None:
-        data = http_post(url, payload, headers)
-    else:
-        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        req = urllib.request.Request(url, data=body, headers=headers, method="POST")
-        try:
-            with urllib.request.urlopen(req, timeout=BOT_TIMEOUT_SECONDS) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-        except urllib.error.HTTPError as err:
-            detail = ""
-            try:
-                detail = err.read().decode("utf-8", errors="replace")[:300]
-            except Exception:
-                pass
-            raise external_agents.ExternalAgentError(
-                f"Target Hermes bot answered HTTP {err.code}: {detail or err.reason}", 502
-            ) from err
-        except Exception as err:
-            raise external_agents.ExternalAgentError(
-                f"Couldn't reach target Hermes bot at {url}: {err}", 502
-            ) from err
+    poster = http_post or external_agents._default_http_post
+    status, raw = poster(
+        url,
+        headers,
+        json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        external_agents.DEFAULT_TIMEOUT_S,
+    )
+    if status >= 400:
+        detail = raw.decode("utf-8", errors="replace").strip()[:300]
+        raise external_agents.ExternalAgentError(
+            f"Target Hermes bot answered HTTP {status}: {detail or 'request failed'}", 502
+        )
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as err:
+        raise external_agents.ExternalAgentError("Target Hermes bot returned invalid JSON.", 502) from err
 
-    choices = data.get("choices") if isinstance(data, dict) else None
-    if isinstance(choices, list) and choices:
-        msg = choices[0].get("message") if isinstance(choices[0], dict) else None
-        if isinstance(msg, dict) and isinstance(msg.get("content"), str):
-            return msg["content"].strip()
-    raise external_agents.ExternalAgentError("Target Hermes bot returned an empty reply.", 502)
+    reply = external_agents._extract_openai(data).strip()
+    if not reply:
+        raise external_agents.ExternalAgentError("Target Hermes bot returned an empty reply.", 502)
+    return reply
 
 
-def _find_local_bot(home: Path, target: str) -> Optional[Tuple[Path, str, str]]:
+def _find_local_bot(home: Path, target: str) -> Optional[_LocalBot]:
     needle = target.strip().lower()
     if not needle:
         return None
-    for sibling in _sibling_homes(home):
-        profile = link.profile_name(sibling)
-        label = _local_bot_label(sibling, profile)
-        if profile.lower() == needle or label.lower() == needle:
-            return sibling, profile, label
+    for bot in _discover_local_bots(home):
+        if bot.profile.lower() == needle or bot.name.lower() == needle:
+            return bot
     return None
 
 
-def _find_peer(home: Path, target: str) -> Optional[Tuple[str, str, str, Optional[str]]]:
-    """Return ``(peer_id, display_name, base_url, sub_profile)`` for a ``bot_peers`` entry."""
+def _find_peer(home: Path, target: str) -> Optional[_PeerTarget]:
     cfg = _read_config(home)
     entries = cfg.get("bot_peers")
     if not isinstance(entries, dict):
@@ -314,12 +307,20 @@ def _find_peer(home: Path, target: str) -> Optional[Tuple[str, str, str, Optiona
     for pid, meta in entries.items():
         if not isinstance(pid, str) or not isinstance(meta, dict):
             continue
+        url = str(meta.get("url") or "").strip()
+        if not url:
+            continue
         name = str(meta.get("name") or pid).strip()
         if pid.lower() == needle or name.lower() == needle:
-            url = str(meta.get("url") or "").strip()
-            if not url:
-                return None
-            return pid, (sub or name or pid), url, (sub.strip() or None)
+            sub_clean = sub.strip() or None
+            return _PeerTarget(peer_id=pid, label=sub_clean or name or pid, url=url, sub_profile=sub_clean)
+        if not sub:
+            sub_profiles = meta.get("profiles")
+            if isinstance(sub_profiles, list):
+                for entry in sub_profiles:
+                    if isinstance(entry, str) and entry.strip().lower() == needle:
+                        clean = entry.strip()
+                        return _PeerTarget(peer_id=pid, label=clean, url=url, sub_profile=clean)
     return None
 
 
@@ -332,73 +333,81 @@ def ask_any(
     thread_id: str = "",
     hop_count: int = 0,
     profile: str = "default",
-    http_post: Optional[Callable[..., Dict[str, Any]]] = None,
+    http_post: Optional[external_agents.HttpPost] = None,
 ) -> Dict[str, Any]:
     """Dispatch a handoff to an external agent, same-host sibling bot, or cross-host Hermes peer."""
     if hop_count >= external_agents.MAX_HANDOFF_HOPS:
         raise external_agents.ExternalAgentError(
-            f"Handoff hop limit ({external_agents.MAX_HANDOFF_HOPS}) reached; refusing loop.", 400
+            f"Handoff hop limit ({external_agents.MAX_HANDOFF_HOPS}) reached; refusing loop.", 429
         )
+    cleaned_message = message.strip()
+    if not cleaned_message:
+        raise external_agents.ExternalAgentError("Message cannot be empty.", 400)
 
-    # 1. Configured external agent (Claude, ChatGPT, Antigravity, MCP, A2A)
-    if external_agents.get_agent(db_path(home), agent_id) is not None:
+    normalized_id = agent_id.strip().lower()
+    if external_agents.get_agent(db_path(home), normalized_id) is not None:
         return external_agents.ask(
             home,
-            agent_id,
-            message,
+            normalized_id,
+            cleaned_message,
             context=context,
             thread_id=thread_id,
             hop_count=hop_count,
             profile=profile,
+            http_post=http_post,
         )
 
-    # 2. Same-host sibling Hermes bot (e.g. @ops)
+    base_url: Optional[str] = None
+    auth: Optional[str] = None
+    kind = ""
+    resolved_id = agent_id
+    label = agent_id
+
     local_match = _find_local_bot(home, agent_id)
     if local_match is not None:
-        sibling, sibling_profile, label = local_match
-        base_url = _loopback_for_sibling(sibling, sibling_profile)
-        auth = link.authorization(sibling) or link.authorization(link.root_home(sibling))
-        reply = _post_hermes_completion(
-            base_url,
-            auth,
-            message=message,
-            context=context,
-            caller_profile=profile,
-            hop_count=hop_count,
-            http_post=http_post,
-        )
-        return {"agent": sibling_profile, "name": label, "kind": "bot", "reply": reply}
-
-    # 3. Cross-host Hermes peer (config.yaml bot_peers)
-    peer_match = _find_peer(home, agent_id)
-    if peer_match is not None:
-        peer_id, label, raw_url, sub_profile = peer_match
-        base_url = external_agents.validate_url(raw_url)
-        if sub_profile:
-            base_url = f"{base_url.rstrip('/')}/p/{urllib.parse.quote(sub_profile, safe='')}"
-        key = ""
-        try:
-            lookup = credentials.env_lookup()
-            with profile_scope(home):
-                key = str(lookup(peers.env_key(peer_id)) or "").strip()
-        except ImportError:
+        base_url = _loopback_for_sibling(local_match.home, local_match.profile)
+        auth = link.authorization(local_match.home) or link.authorization(link.root_home(local_match.home))
+        kind = "bot"
+        resolved_id = local_match.profile
+        label = local_match.name
+    else:
+        peer_match = _find_peer(home, agent_id)
+        if peer_match is not None:
+            base_url = external_agents.validate_url(peer_match.url)
+            if peer_match.sub_profile:
+                base_url = f"{base_url.rstrip('/')}/p/{urllib.parse.quote(peer_match.sub_profile, safe='')}"
             key = ""
-        auth = f"Bearer {key}" if key else None
-        reply = _post_hermes_completion(
-            base_url,
-            auth,
-            message=message,
-            context=context,
-            caller_profile=profile,
-            hop_count=hop_count,
-            http_post=http_post,
-        )
-        return {"agent": agent_id, "name": label, "kind": "peer", "reply": reply}
+            try:
+                lookup = credentials.env_lookup()
+                with profile_scope(home):
+                    key = str(lookup(peers.env_key(peer_match.peer_id)) or "").strip()
+            except ImportError:
+                key = ""
+            auth = f"Bearer {key}" if key else None
+            kind = "peer"
+            resolved_id = (
+                f"{peer_match.peer_id}/{peer_match.sub_profile}"
+                if peer_match.sub_profile
+                else peer_match.peer_id
+            )
+            label = peer_match.label
 
-    raise external_agents.ExternalAgentError(
-        f"No bot, peer or external agent named '{agent_id}'. Call agent_list to see available targets.",
-        404,
+    if base_url is None:
+        raise external_agents.ExternalAgentError(
+            f"No bot, peer or external agent named '{agent_id}'. Call agent_list to see available targets.",
+            404,
+        )
+
+    reply = _post_hermes_completion(
+        base_url,
+        auth,
+        message=cleaned_message,
+        context=context,
+        caller_profile=profile,
+        hop_count=hop_count,
+        http_post=http_post,
     )
+    return {"agent": resolved_id, "name": label, "kind": kind, "reply": reply}
 
 
 def _a2a_disabled(config: Any) -> bool:
@@ -467,7 +476,10 @@ SCHEMAS: Dict[str, Dict[str, Any]] = {
         "cross-host Hermes peer (kind 'peer'), or external agent (kind 'external') from agent_list "
         "and return its attributed reply. For A2A agents use a2a_call.",
         {
-            "agent": {"type": "string", "description": "The agent id from agent_list (e.g. 'ops')."},
+            "agent": {
+                "type": "string",
+                "description": "The agent id from agent_list (e.g. 'ops', 'mac-mini/reviewer', or 'claude').",
+            },
             "message": {"type": "string", "description": "The task or question for the target agent."},
             "context": {
                 "type": "string",
