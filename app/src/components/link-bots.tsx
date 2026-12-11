@@ -124,13 +124,15 @@ export function LinkBots({ onReachable }: { onReachable?: (reachable: boolean) =
         {hosts.map((host) => (
           <LinkedHost key={host.key} group={host} answers={answers} onAnswer={answered} />
         ))}
-        {hosts.length === 0 && (
+        {/* Nothing is said until the read lands: an empty list before it is a device with no link,
+            which is not what a pending read says. */}
+        {linked !== undefined && hosts.length === 0 && (
           <li className="flex min-h-14 items-center gap-3 rounded-2xl border border-dashed border-foreground/25 px-3 text-sm text-muted-foreground">
             <Spinner />
             Waiting for a host to link…
           </li>
         )}
-        {hosts.length === 0 && (registryError || vault !== "unlocked") && (
+        {linked !== undefined && hosts.length === 0 && (registryError || vault !== "unlocked") && (
           <li className="text-sm text-destructive" role="alert">
             {registryError ?? "Sync is locked on this device."}
           </li>

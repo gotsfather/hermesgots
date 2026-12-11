@@ -93,6 +93,25 @@ test("a host's row answers for its bots, and one answering bot opens the gate", 
   })
 })
 
+test("a host whose every bot is switched off says how many are on, and no verdict", async () => {
+  await seed()
+  await db.profiles.update("bot-1", { disabled: true })
+  await db.profiles.update("bot-2", { disabled: true })
+  await mount(<LinkSheet open onOpenChange={() => {}} />, async () => {
+    await until(async () => rows().length === 2, "a row a host")
+    assert.deepEqual(
+      rows().map(wordsOf),
+      ["one.test0 of 2 bots on", "two.test1 bot · Ready"],
+      "nothing to ask of a host whose bots are all off, so it says only how many are on",
+    )
+    assert.equal(
+      rows()[0].querySelector('[class*="bg-success"], [class*="bg-warning"]'),
+      null,
+      "and its dot says neither ready nor away",
+    )
+  })
+})
+
 test("with nothing linked, the sheet waits for a host", async () => {
   await seed()
   await db.profiles.clear()

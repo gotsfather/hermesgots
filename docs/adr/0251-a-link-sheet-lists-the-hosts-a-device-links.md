@@ -21,6 +21,9 @@ whose title says *Link a host*.
   is green, warning or neither on the same three.
 - **The gate is unchanged.** Setup's last step still lets *Start chatting* through once any bot
   answers, since a host answering is a bot answering.
+- **A host with nothing to ask says only its count.** Every bot switched off leaves the row saying
+  `0 of 2 bots on` and no verdict, since there is no address this device may ask, and a dot that is
+  neither green nor warning.
 - **A device with no link waits for a host.** The dashed line reads *Waiting for a host to link…*,
   where it named the bot that would arrive.
 - **Which hosts stand here is the sheet's own query.** Bots carrying a `hostId`, as before: a bot
