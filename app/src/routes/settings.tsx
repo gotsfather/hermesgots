@@ -33,9 +33,9 @@ import {
   LayoutListIcon,
   MessagesSquareIcon,
   MessageSquareTextIcon,
-  NetworkIcon,
   PaletteIcon,
   RotateCcwClockIcon,
+  ServerIcon,
   SmartphoneIcon,
   TrophyIcon,
   TelescopeIcon,
@@ -51,6 +51,7 @@ import { BackButton } from "@/components/back-button"
 import { CommunitySettings } from "@/components/community-settings"
 import { BotSettingsList, BotSettingsPage } from "@/components/bot-settings"
 import { botLabels, botsByLabel, byBotLabel, labelOf } from "@/lib/bot-name"
+import { hostGroups } from "@/lib/host-peers-pure"
 import { chatLayout } from "@/lib/chat-layout"
 import { hidesListScreens } from "@/lib/list-screens"
 import { useBotLabels } from "@/lib/use-bot-labels"
@@ -59,6 +60,7 @@ import {
   ADVANCED_SEGMENT,
   botPageOf,
   botPath,
+  hostSegment,
   botTabOf,
   botTabPath,
   botMainPath,
@@ -79,7 +81,7 @@ import { BotProfile } from "@/components/bot-profile"
 import { AppearanceSettings } from "@/components/settings/appearance"
 import { CharmSettings } from "@/components/settings/charm"
 import { DictationSettings } from "@/components/settings/dictation"
-import { HostPeersSettings } from "@/components/settings/host-peers"
+import { HostSettings, HostsGroup, SyncNowButton } from "@/components/settings/hosts"
 import { GenUISwitch, MeetingsSwitch } from "@/components/settings/lab-rows"
 import { ModelTimeoutRow } from "@/components/settings/model-timeout"
 import {
@@ -154,7 +156,6 @@ const SECTIONS: Record<string, { title: string; render: () => ReactNode }> = {
   account: { title: "Account", render: () => <AccountSettings /> },
   appearance: { title: "Appearance", render: () => <AppearanceSettings /> },
   dictation: { title: "AI Dictation", render: () => <DictationSettings /> },
-  peers: { title: "Hermes peers", render: () => <HostPeersSettings /> },
   charm: { title: CHARM, render: () => charmOnly(<CharmSettings />) },
   "charm-firmware": { title: "Firmware update", render: () => charmOnly(<CharmUpdateScreen />) },
   community: { title: "Community", render: () => <CommunitySettings /> },
@@ -198,13 +199,16 @@ const MenuContext = createContext<{ active?: string; replace: boolean }>({ repla
  * its page still stands at `/settings/bots/<botId>` for the reader who typed or kept that address.
  */
 export function SettingsPage() {
-  const { section, botId, tab, sub, leaf } = useParams()
+  const { section, botId: segment, tab, sub, leaf } = useParams()
+  // The second segment names a bot under `bots` and a host under `hosts`; nothing reads it as both.
+  const botId = section === "hosts" ? undefined : segment
+  const hostKey = section === "hosts" ? segment : undefined
   const large = useLarge()
   const { up, back } = useNav()
   const { account } = useSyncState()
-  // A bot's page is the only screen here that needs the device's bots, so the read runs only where an
-  // address names one: the menu itself costs no profile query (ADR 0213).
-  const profiles = useLiveQuery(() => (botId ? listProfiles() : undefined), [botId])
+  // A bot's page and a host's need the device's bots here, so the read runs only where an address names
+  // one; the menu's hosts group reads them for itself (ADR 0213, ADR 0248).
+  const profiles = useLiveQuery(() => (segment ? listProfiles() : undefined), [segment])
   const labels = useMemo(
     () => (profiles === undefined ? undefined : botLabels(profiles)),
     [profiles],
@@ -270,6 +274,36 @@ export function SettingsPage() {
     })
   }, [separate, botScreen, up, back, section, botId, botTab, botSub, profileTab])
 
+  // A host's page: the hosts group's rows open it, by the host's key (ADR 0248).
+  if (section === "hosts") {
+    if (!hostKey || tab) return <Navigate to="/settings" replace />
+    if (profiles === undefined) return null
+    const group = hostGroups(profiles).find((g) => g.key === hostKey)
+    if (!group) return <Navigate to="/settings" replace />
+    const subject = `host:${group.key}`
+    return large ? (
+      <MenuBeside active={hostSegment(group.key)}>
+        <Screen
+          key={group.key}
+          subject={subject}
+          title={group.label}
+          action={<SyncNowButton group={group} />}
+          className={PANE_IN}
+        >
+          <HostSettings group={group} />
+        </Screen>
+      </MenuBeside>
+    ) : (
+      <Screen
+        subject={subject}
+        title={group.label}
+        leading={<BackButton label="Back" onClick={() => up("/settings")} />}
+        action={<SyncNowButton group={group} />}
+      >
+        <HostSettings group={group} />
+      </Screen>
+    )
+  }
   if (section && section !== "bots" && !SECTIONS[section])
     return <Navigate to="/settings" replace />
   // The bot pages: a hand-typed segment naming one this screen doesn't have lands on the bot's own
@@ -304,7 +338,7 @@ export function SettingsPage() {
     if (!bot) return null
     return (
       <div className="flex min-h-0 flex-1 justify-center">
-        <BotProfile
+        <BotProfileScreen
           profile={bot}
           tab={profileTab}
           sub={botSub}
@@ -364,17 +398,25 @@ export function SettingsPage() {
     screen ??
     (account.status === "signed-in" || account.status === "signed-out" ? "account" : "appearance")
   return (
-    <div className="flex min-h-0 flex-1">
-      <MenuContext.Provider value={{ active: open, replace: true }}>
-        <MenuScreen className="w-90 flex-none border-r min-[1200px]:w-103" />
-      </MenuContext.Provider>
-      <Screen
-        key={open}
-        title={SECTIONS[open].title}
-        className="duration-200 ease-out motion-safe:animate-in motion-safe:fade-in-0"
-      >
+    <MenuBeside active={open}>
+      <Screen key={open} title={SECTIONS[open].title} className={PANE_IN}>
         {SECTIONS[open].render()}
       </Screen>
+    </MenuBeside>
+  )
+}
+
+/** How the pane beside the menu arrives when the section or host in it changes. */
+const PANE_IN = "duration-200 ease-out motion-safe:animate-in motion-safe:fade-in-0"
+
+/** From `lg`, the menu in its own pane with a screen beside it, the row of `active` marked open. */
+function MenuBeside({ active, children }: { active: string; children: ReactNode }) {
+  return (
+    <div className="flex min-h-0 flex-1">
+      <MenuContext.Provider value={{ active, replace: true }}>
+        <MenuScreen className="w-90 flex-none border-r min-[1200px]:w-103" />
+      </MenuContext.Provider>
+      {children}
     </div>
   )
 }
@@ -398,10 +440,12 @@ function BotProfileScreen({
   profile,
   tab,
   sub,
+  className,
 }: {
   profile: Profile
   tab: ProfileTab
   sub?: BotSub
+  className?: string
 }) {
   const { up } = useNav()
   const leave = () => up(botMainPath(profile.id))
@@ -418,7 +462,13 @@ function BotProfileScreen({
   )
   return (
     <>
-      <BotProfile profile={profile} tab={tab} sub={sub} onClose={guard.back} />
+      <BotProfile
+        profile={profile}
+        tab={tab}
+        sub={sub}
+        onClose={guard.back}
+        className={className}
+      />
       {guard.dialog}
     </>
   )
@@ -481,16 +531,21 @@ function MenuScreen({ className }: { className?: string }) {
       leading={<SidebarButton className="md:hidden" />}
     >
       <AccountRow />
+      <HostsGroup
+        row={(group, subtitle) => (
+          <Row
+            key={group.key}
+            to={hostSegment(group.key)}
+            icon={ServerIcon}
+            title={group.label}
+            subtitle={subtitle}
+          />
+        )}
+      />
       <Group>
         <Row to="appearance" icon={PaletteIcon} title="Appearance" subtitle={themeLabel(theme)} />
         <DictationRow />
         <NotificationsRow />
-        <Row
-          to="peers"
-          icon={NetworkIcon}
-          title="Hermes peers"
-          subtitle={settings?.syncHostPeers ? "Connected" : "Off"}
-        />
         <CharmRow />
       </Group>
       <Group>

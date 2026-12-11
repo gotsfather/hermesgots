@@ -26,7 +26,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import migrate, store
+from . import migrate, store, ticker
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +40,11 @@ DEFAULT_PORT = 8642
 # token it publishes and checks in with. A link that is copied must not carry `published`, `botId`
 # or `url`, which are the profile's own.
 HOST_KEYS = ("token", "site", "userId", "hostId", "inbox", "origins")
+LINK_SYNC_FEATURE = "link_sync"
+
+# `wake` pokes the loop, so Sync now runs the next pass at once (ADR 0248).
+_ticker = ticker.Ticker("link")
+_running = False
 
 
 class LinkError(Exception):
@@ -493,38 +498,55 @@ def link_host(
 
 
 async def run(adapter: Any) -> None:
-    """The gateway's check-in loop: at start, then every 10 minutes.
+    """The gateway's check-in loop: at start, then every 10 minutes, or sooner when `wake` asks.
 
     The host is linked once, by whichever profile claimed the code, so the profile holding its token
     is the one the others follow: a profile with no token of its own is adopted here, which is how a
     profile added to the host later arrives in the app with no second ``hermes gots link``.
     """
-    while True:
-        homes = served_homes(adapter)
-        first = homes[0] if homes else None
-        linked = holder(homes)
-        adopted: List[Path] = []
-        if linked:
-            linked_state = load_state(linked)
-            if linked_state.get("url"):
-                adopted = await asyncio.to_thread(
-                    link_host,
-                    linked,
-                    linked_state,
-                    url=linked_state["url"],
-                    homes=homes,
-                    launch=first,
-                )
-        taken = {path.resolve() for path in adopted}
-        for home in homes:
-            try:
-                if home.resolve() in taken:
-                    continue
-                # Only the process's own profile may fall back to the process environment.
-                await asyncio.to_thread(check_in, home, process_env=home == first)
-            except Exception:
-                logger.debug("gots: check-in crashed for %s", home, exc_info=True)
-        await asyncio.sleep(HEARTBEAT_SECONDS)
+    global _running
+    _running = True
+    try:
+        await _ticker.run(HEARTBEAT_SECONDS, lambda: _pass(adapter), before=lambda: _pass(adapter))
+    finally:
+        _running = False
+
+
+async def _pass(adapter: Any) -> None:
+    """One pass of the loop: adopt, publish and check in every profile the host serves."""
+    homes = served_homes(adapter)
+    first = homes[0] if homes else None
+    linked = holder(homes)
+    adopted: List[Path] = []
+    if linked:
+        linked_state = load_state(linked)
+        if linked_state.get("url"):
+            adopted = await asyncio.to_thread(
+                link_host,
+                linked,
+                linked_state,
+                url=linked_state["url"],
+                homes=homes,
+                launch=first,
+            )
+    taken = {path.resolve() for path in adopted}
+    for home in homes:
+        try:
+            if home.resolve() in taken:
+                continue
+            # Only the process's own profile may fall back to the process environment.
+            await asyncio.to_thread(check_in, home, process_env=home == first)
+        except Exception:
+            logger.debug("gots: check-in crashed for %s", home, exc_info=True)
+
+
+def wake() -> bool:
+    """Runs the check-in loop's next pass now, on the gateway's own loop, so it finishes whether or not
+    the app that asked stays open. Answers whether a loop was there to wake."""
+    if not _running:
+        return False
+    _ticker.wake()
+    return True
 
 
 # The CLI

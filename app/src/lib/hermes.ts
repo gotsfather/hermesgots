@@ -877,6 +877,41 @@ export async function deleteHostPeer(
 }
 
 /**
+ * Connect all, handed to one host whole (`POST peers/mesh`, ADR 0248): every peer in `peers` added,
+ * or each removed, on the host's own loop. The host answers before it writes, and the request is
+ * `keepalive`, so a reader who closes the app the moment they flip the switch still has it done.
+ */
+export async function applyHostMesh(
+  config: HermesConfig,
+  connect: boolean,
+  peers: readonly { name: string; url?: string; key?: string }[],
+): Promise<void> {
+  await request(`${pluginRoot(config.baseUrl)}/peers/mesh`, {
+    method: "POST",
+    headers: headers(config),
+    body: JSON.stringify({ connect, peers }),
+    keepalive: true,
+    signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
+  })
+}
+
+/**
+ * Sync now, for one host (`POST link/sync`, ADR 0248): the plugin's check-in pass run at once, so a
+ * profile the host serves that the account doesn't hold yet is adopted and every record re-published.
+ * Answers whether the host had a loop to run it; the pass finishes there with the app closed.
+ */
+export async function syncHostLink(config: HermesConfig): Promise<boolean> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/link/sync`, {
+    method: "POST",
+    headers: headers(config),
+    keepalive: true,
+    signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
+  })
+  const data = (await response.json().catch(() => null)) as { queued?: unknown } | null
+  return data?.queued === true
+}
+
+/**
  * Switches one of the bot's skills on or off on its Host (the Gots plugin's
  * `POST /skills/<name>/enabled`), answering the row as the change lands. The Host writes the
  * profile's **global** disabled list — one switch means the whole bot, never one platform — clears

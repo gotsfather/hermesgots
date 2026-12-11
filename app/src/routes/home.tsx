@@ -21,7 +21,6 @@ import { ItemGroup } from "@/components/item-list"
 import { NewProjectPopup } from "@/components/new-project"
 import { SelectionBar } from "@/components/selection-bar"
 import { EmptyPane } from "@/components/empty-pane"
-import { useLinkHost } from "@/components/link-bots"
 import { CHATS_SEARCH_FIELD_ID, ListFoot } from "@/components/list-foot"
 import { SearchField } from "@/components/search-field"
 import { botMainPath } from "@/lib/bot-tabs"
@@ -151,7 +150,6 @@ function HomeList() {
   const makers = useProjectMakers()
   const [asking, setAsking] = useState(false)
   const [startingProject, setStartingProject] = useState(false)
-  const { item: linkItem, sheet: linkSheet } = useLinkHost()
   const [query, setQuery] = useState("")
   const [open, setOpen] = useState<HomeOpen>(readHomeOpen)
   // The tree's selection: a held finger or the bar's Select enters it, and it holds the ids of the
@@ -236,7 +234,6 @@ function HomeList() {
             actions={
               <BarMenu
                 label="Home options"
-                above={[linkItem]}
                 marks={[selectItem(() => selection.start())]}
               />
             }
@@ -343,7 +340,6 @@ function HomeList() {
           }
         }}
       />
-      {linkSheet}
     </>
   )
 }

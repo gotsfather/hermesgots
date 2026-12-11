@@ -214,12 +214,22 @@ export async function signOut() {
   await logout()
 }
 
-/** A signed-in call to one of the site's functions. */
-export async function callFunction(method: string, url: string, body?: unknown) {
+/**
+ * A signed-in call to one of the site's functions. `keepalive` is for a write the reader may close
+ * the app on: the browser sends it to the end even as the page goes away (a switch flipped and the
+ * app swiped off at once). The native app's own call is not the page's, so it has no use for it.
+ */
+export async function callFunction(
+  method: string,
+  url: string,
+  body?: unknown,
+  { keepalive = false }: { keepalive?: boolean } = {},
+) {
   if (isNative()) return nativeSyncCall(method, url, body)
   const send = () =>
     fetch(url, {
       method,
+      keepalive,
       credentials: "same-origin",
       headers: body === undefined ? undefined : { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),

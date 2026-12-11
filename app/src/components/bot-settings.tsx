@@ -67,7 +67,6 @@ import {
   db,
   deleteProfile,
   getActiveProfile,
-  getSettings,
   setActiveProfile,
   updateProfile,
   type ModelChoice,
@@ -169,32 +168,40 @@ function gated(page: BotTab): boolean {
 
 const GENERAL_ANSWERS = { fallbacks: "fallbacks" } as const
 
-/** The registry's Enabled flag, with when this device's last pass heard the bot's host answer. */
-export function EnabledSetting({ profile }: { profile: Profile }) {
+/**
+ * The one rule for a bot's on and off, for every row that draws it: what the switch says, the line
+ * under it (when this device last heard the bot's host, or that it is hidden) and the write, which
+ * is the registry's and which hands the composer to another bot (`setBotEnabled`).
+ */
+export function useBotEnabled(profile: Profile) {
   const now = useNow()
   const [saving, setSaving] = useState(false)
   const refusal = useScreenRefusal()
   const { chatStores } = useSyncState()
   const seen = presenceLine(profile, now, chatStores[profile.id]) ?? "Not seen yet"
+  return {
+    checked: !profile.disabled,
+    subtitle: profile.disabled ? "Hidden in Gots" : seen,
+    saving,
+    onCheckedChange: async (checked: boolean) => {
+      setSaving(true)
+      await refusal.write("save that", () => setBotEnabled(profile, checked))
+      setSaving(false)
+    },
+  }
+}
 
+/** The registry's Enabled flag, with when this device's last pass heard the bot's host answer. */
+export function EnabledSetting({ profile }: { profile: Profile }) {
+  const { checked, subtitle, saving, onCheckedChange } = useBotEnabled(profile)
   return (
     <SwitchRow
       id="enabled"
       title="Enabled"
-      subtitle={profile.disabled ? "Hidden in Gots" : seen}
-      checked={!profile.disabled}
+      subtitle={subtitle}
+      checked={checked}
       disabled={saving}
-      onCheckedChange={async (checked) => {
-        setSaving(true)
-        await refusal.write("save that", async () => {
-          await setBotEnabled(profile, checked)
-          if (!checked && (await getSettings()).activeProfileId === profile.id) {
-            const next = await getActiveProfile()
-            if (next) await setActiveProfile(next.id)
-          }
-        })
-        setSaving(false)
-      }}
+      onCheckedChange={onCheckedChange}
     />
   )
 }
