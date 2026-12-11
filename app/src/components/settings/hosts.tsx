@@ -1,8 +1,4 @@
-/**
- * Settings' hosts (ADR 0248): the group between the account and Appearance that lists every host the
- * device's bots stand on, links another and — with two or more — connects them all as Hermes peers;
- * and a host's own page, whose rows switch its bots on and off and open each bot's profile.
- */
+/** Settings' hosts group and a host's page (ADR 0248). */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { PlusIcon, RefreshCwIcon } from "lucide-react"
@@ -18,16 +14,16 @@ import { labelOf } from "@/lib/bot-name"
 import { botPath } from "@/lib/bot-tabs"
 import { db, listProfiles, saveSettings, type Profile } from "@/lib/db"
 import { distinctHosts, setHostMesh } from "@/lib/host-peers"
-import { botsLine, hostGroups, syncHostNow, type HostGroup } from "@/lib/hosts"
+import { botsLine, hostGroups, type HostGroup } from "@/lib/host-peers-pure"
+import { syncHostNow } from "@/lib/hosts"
 import { HEADER_BUTTON } from "@/lib/layout"
 import { tell } from "@/lib/tell"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import { cn } from "@/lib/utils"
 
 /**
- * The menu's hosts group: Connect all at its top where two hosts or more can be connected — and
- * wherever it is on, so it can always be turned off — a row per host, and Link a host at its foot.
- * `row` draws a host's row as the menu draws its own, so the open one is marked on a laptop.
+ * Connect all is drawn wherever it is on, so it can always be turned off. `row` draws a host's row as
+ * the menu draws its own, so a laptop marks the open one.
  */
 export function HostsGroup({
   row,
@@ -37,7 +33,6 @@ export function HostsGroup({
   const profiles = useLiveQuery(listProfiles, [])
   const settings = useLiveQuery(() => db.settings.get("settings"), [])
   const groups = useMemo(() => (profiles ? hostGroups(profiles) : undefined), [profiles])
-  // Connecting joins the hosts with a bot on; disconnecting takes the peers off every host.
   const joined = useMemo(() => distinctHosts(profiles ?? []), [profiles])
   const everyHost = useMemo(
     () => distinctHosts(profiles ?? [], { includeDisabled: true }),
@@ -50,12 +45,10 @@ export function HostsGroup({
     const touched = connect ? joined : everyHost
     setBusy(true)
     try {
-      // The switch is the reader's at once and kept on this device first, so the app closing before a
-      // host answers loses nothing: each host is handed its share in one kept-alive request.
+      // Saved before any host answers, so the app closing right after keeps the switch.
       await saveSettings({ syncHostPeers: connect })
       const failed = await setHostMesh(touched, connect)
       const refused = new Set(failed.map((one) => one.host))
-      // The hosts that refused, named by the device's own labels rather than by what they said.
       const away = touched.filter((host) => refused.has(host.label))
       // Every host refusing leaves nothing behind the switch: it goes back to what it was.
       if (touched.length >= 2 && away.length === touched.length)
@@ -91,7 +84,6 @@ export function HostsGroup({
   )
 }
 
-/** A host's own page: its bots, each switched on or off in place and opened by the rest of its row. */
 export function HostSettings({ group }: { group: HostGroup<Profile> }) {
   return (
     <Group>
@@ -102,7 +94,6 @@ export function HostSettings({ group }: { group: HostGroup<Profile> }) {
   )
 }
 
-/** One bot of a host's page: the app's one on-and-off rule, drawn in a row that also opens the bot. */
 function HostBotRow({ bot }: { bot: Profile }) {
   const labels = useBotLabels()
   const navigate = useNavigate()
@@ -124,11 +115,7 @@ function HostBotRow({ bot }: { bot: Profile }) {
   )
 }
 
-/**
- * The host page's Sync now, in its header's right corner: the host's own check-in pass, asked for
- * and finished there (`POST link/sync`), then the registry read while it lands. Only a linked host
- * has a plugin to ask, so a host of bots added by hand draws none. The reads stop with the page.
- */
+/** Only a linked host has a plugin to ask; the reads that follow stop with the page. */
 export function SyncNowButton({ group }: { group: HostGroup<Profile> }) {
   const [syncing, setSyncing] = useState(false)
   const leaving = useRef<AbortController | null>(null)

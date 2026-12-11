@@ -15,12 +15,10 @@ from plugin import link
 
 class LinkWakeTest(unittest.TestCase):
     def tearDown(self) -> None:
-        link._wake_loop = None
-        link._wake_event = None
+        link._running = False
 
     def test_wake_without_a_loop_answers_false(self) -> None:
-        link._wake_loop = None
-        link._wake_event = None
+        link._running = False
         self.assertFalse(link.wake())
 
     def test_wake_runs_the_next_pass_before_the_heartbeat(self) -> None:
@@ -63,7 +61,7 @@ class LinkWakeTest(unittest.TestCase):
                 task = asyncio.ensure_future(link.run(None))
                 for _ in range(50):
                     await asyncio.sleep(0.01)
-                    if link._wake_event is not None:
+                    if link._running:
                         break
                 self.assertTrue(link.wake())
                 task.cancel()

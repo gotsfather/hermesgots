@@ -26,17 +26,11 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import migrate, store
+from . import migrate, store, ticker
 
 logger = logging.getLogger(__name__)
 
 HEARTBEAT_SECONDS = 600
-SYNC_FEATURE = "link_sync"
-
-# The running loop's wake: `wake()` sets it from a route, so a Sync now pressed in the app runs the
-# next pass at once rather than at the next heartbeat (ADR 0248).
-_wake_loop: Optional[asyncio.AbstractEventLoop] = None
-_wake_event: Optional[asyncio.Event] = None
 TIMEOUT_SECONDS = 15
 CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 CODE = re.compile(r"^MK_([0-9A-Z]{8})-([0-9A-Z]{16})-([0-9A-Z]{13})$")
@@ -46,6 +40,11 @@ DEFAULT_PORT = 8642
 # token it publishes and checks in with. A link that is copied must not carry `published`, `botId`
 # or `url`, which are the profile's own.
 HOST_KEYS = ("token", "site", "userId", "hostId", "inbox", "origins")
+LINK_SYNC_FEATURE = "link_sync"
+
+# `wake` pokes the loop, so Sync now runs the next pass at once (ADR 0248).
+_ticker = ticker.Ticker("link")
+_running = False
 
 
 class LinkError(Exception):
@@ -503,28 +502,14 @@ async def run(adapter: Any) -> None:
 
     The host is linked once, by whichever profile claimed the code, so the profile holding its token
     is the one the others follow: a profile with no token of its own is adopted here, which is how a
-    profile added to the host later arrives in the app with no second ``hermes gots link``. A pass that
-    raises is logged and the loop carries on, and the wake is withdrawn if the loop itself ends, so
-    ``wake`` never answers true for a loop that is not there.
+    profile added to the host later arrives in the app with no second ``hermes gots link``.
     """
-    global _wake_loop, _wake_event
-    _wake_loop = asyncio.get_running_loop()
-    _wake_event = event = asyncio.Event()
+    global _running
+    _running = True
     try:
-        while True:
-            event.clear()
-            try:
-                await _pass(adapter)
-            except Exception:
-                logger.debug("gots: check-in pass crashed", exc_info=True)
-            try:
-                await asyncio.wait_for(event.wait(), HEARTBEAT_SECONDS)
-            except asyncio.TimeoutError:
-                pass
+        await _ticker.run(HEARTBEAT_SECONDS, lambda: _pass(adapter), before=lambda: _pass(adapter))
     finally:
-        if _wake_event is event:
-            _wake_loop = None
-            _wake_event = None
+        _running = False
 
 
 async def _pass(adapter: Any) -> None:
@@ -556,15 +541,11 @@ async def _pass(adapter: Any) -> None:
 
 
 def wake() -> bool:
-    """Runs the check-in loop's next pass now: adopt, publish and check in every served profile.
-
-    Answers whether a loop was there to wake. The pass runs on the gateway's own loop, so it finishes
-    whether the app that asked stays open or not.
-    """
-    loop, event = _wake_loop, _wake_event
-    if loop is None or event is None or loop.is_closed():
+    """Runs the check-in loop's next pass now, on the gateway's own loop, so it finishes whether or not
+    the app that asked stays open. Answers whether a loop was there to wake."""
+    if not _running:
         return False
-    loop.call_soon_threadsafe(event.set)
+    _ticker.wake()
     return True
 
 

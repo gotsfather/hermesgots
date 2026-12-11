@@ -25,13 +25,15 @@ in two bars' `…`, switching a bot off meant opening its chat first, and the He
 - **A host's page** (`/settings/hosts/<key>`) lists its bots, disabled ones included. Each row is two
   columns: the switch turns the bot on or off on every device (the registry's `enabled`), and the rest
   of the row opens the bot's profile. **Sync now** stands at the header's right, on a linked host only.
-- **The bot's profile wears a back**, not a close: it is a screen pushed from a host's page or a
-  chat, and the way out is the way back.
+- **The bot's profile wears a back**, not a close, where it is a screen pushed from a host's page or a
+  chat: the way out is the way back. The side drawer a laptop opens over a chat keeps its X, since
+  that is how a side drawer closes (`closes` on `BotProfile`).
 
 **What finishes with the app closed.** A reader may flip a switch and swipe the app away, so every
 write here is one the app hands off whole and the far side finishes:
 
 - **A bot's switch** writes this device first, then the registry `PATCH` as a `keepalive` request.
+  `keepalive` is the browser's: the native app's call is not the page's and has no use for it.
 - **Connect all** sends each host its whole share in one `keepalive` `POST peers/mesh`
   (`{ connect, peers: [{ name, url, key? }] }`). The plugin checks the body, answers 202 and writes
   the peers on its own loop, one at a time, with one read and one write of `config.yaml` for the
@@ -44,7 +46,10 @@ write here is one the app hands off whole and the far side finishes:
   stops reading when the page is left. A host that could not be asked (an older plugin, one away, a
   `queued: false` answer) is read from the registry once, and the page says so rather than "Synced".
 
-**Consequences.** The Settings menu reads the device's bots again, which ADR 0213 had spared it; the
-read is one live query over a table of a handful of rows. A host that is away when Connect all is
-flipped misses its share until the switch is flipped again, and the app says which host it could not
-reach. Plugin 0.149.0 carries both routes.
+**Consequences.** The Settings menu reads the device's bots again, which ADR 0213 had spared it: one
+live query over a table of a handful of rows, and one over the settings row. A host that is away when
+Connect all is flipped misses its share until the switch is flipped again, and the app says which
+host it could not reach; a host that answers and then refuses a peer has already been told 202, so
+the refusal reaches the plugin's log and not the app. The one-write-per-peer path for an older plugin
+is not kept alive: only a host with `peers_mesh` finishes with the app closed. Plugin 0.149.0 carries
+both routes.

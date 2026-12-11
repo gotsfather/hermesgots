@@ -521,9 +521,6 @@ test("Cancel leaves the mode and hands the foot back", async () => {
   })
 })
 
-/**
- * Home's `…` links no host: Settings' hosts group does (ADR 0248), so the menu holds Select alone.
- */
 test("Home's `…` offers no Link a host", async () => {
   await seed()
   await mount(screen(), async () => {

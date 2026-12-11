@@ -1,9 +1,4 @@
-/**
- * Connect all (Settings' hosts group, ADR 0248): every linked Hermes host added as a peer on every
- * other host, or every one removed. Each host is handed its whole share in one request
- * (`POST peers/mesh`) and writes it on its own loop, so the switch is done even if the app closes
- * the moment it is flipped. A host whose plugin predates the route gets one write per peer instead.
- */
+/** Connect all across hosts (ADR 0248). */
 import { lacksRoute } from "@/lib/cooldown"
 import {
   applyHostMesh,
@@ -16,15 +11,12 @@ import { distinctHosts, hostOriginUrl, type LinkedHost } from "@/lib/host-peers-
 
 export { distinctHosts, hostOriginUrl, type LinkedHost }
 
-/** The plugin feature that takes a host's whole share of Connect all in one request. */
 export const MESH_FEATURE = "peers_mesh"
 
-/** What a host refused: the host, the peer where one write was, and the host's words. */
 export type MeshFailure = { host: string; peer?: string; error: string }
 
 type Peer = { name: string; url: string; key?: string }
 
-/** The peers `source` holds while Connect all is on: every other host, with its key. */
 function shareOf(source: LinkedHost, hosts: readonly LinkedHost[]): Peer[] {
   return hosts
     .filter((target) => target.id !== source.id)
@@ -37,10 +29,7 @@ function shareOf(source: LinkedHost, hosts: readonly LinkedHost[]): Peer[] {
 
 const reason = (error: unknown) => (error instanceof Error ? error.message : "Request failed")
 
-/**
- * An older plugin's way: one write per peer, skipping a peer already as it should be. Every peer is
- * tried whatever another answered, as the plugin's own mesh does.
- */
+/** An older plugin's way: one write per peer, each tried whatever another answered. */
 async function pairByPair(
   source: LinkedHost,
   connect: boolean,
@@ -70,7 +59,6 @@ async function pairByPair(
   )
 }
 
-/** One host's share, handed over whole where the plugin has the route and pair by pair where not. */
 async function shareTo(
   source: LinkedHost,
   connect: boolean,
@@ -94,10 +82,6 @@ async function shareTo(
   }
 }
 
-/**
- * Turns Connect all on or off across `hosts`, every host side by side. Answers what was refused;
- * where a host took the whole request, the writes are its own from then on.
- */
 export async function setHostMesh(
   hosts: readonly LinkedHost[],
   connect: boolean,

@@ -11,7 +11,7 @@ import { multiplexedProfile, serverRoot } from "./host-url.ts"
 export type HostProfileInput = Pick<Profile, "baseUrl" | "apiKey" | "name" | "disabled" | "hostId">
 
 export interface LinkedHost {
-  /** Stable key identifying this physical Hermes host (`hostId` or normalized root URL). */
+  /** `HostGroup.key` of this host. */
   id: string
   /** Peer slug registered on other hosts (lowercase `[a-z0-9._-]`). */
   slug: string
@@ -108,15 +108,13 @@ export function groupByHost<P extends HostProfileInput>(
   return [...byKey.values()].sort((a, b) => byName(a.label, b.label))
 }
 
-/** Every host this device's bots stand on, disabled bots included: what Settings lists. */
 export function hostGroups<P extends HostProfileInput>(profiles: readonly P[]): HostGroup<P>[] {
   return groupByHost(profiles, { includeDisabled: true })
 }
 
 /**
- * The hosts the peer mesh joins, as the connection each is written through. Connecting joins the
- * hosts with a bot on; disconnecting takes the peers off every host, a host whose bots are all off
- * included, or a host switched off after connecting would keep the peers for good.
+ * The mesh's hosts. Disconnecting needs `includeDisabled`: a host switched off after connecting
+ * would otherwise keep its peers for good.
  */
 export function distinctHosts(
   profiles: readonly HostProfileInput[],
@@ -146,7 +144,6 @@ export function distinctHosts(
     .sort((a, b) => byName(a.label, b.label))
 }
 
-/** How many of a host's bots are on, in the words its Settings row carries. */
 export function botsLine(bots: readonly { disabled?: boolean }[]): string {
   const on = bots.filter((bot) => !bot.disabled).length
   return on === bots.length ? plural(bots.length, "bot", "bots") : `${on} of ${bots.length} bots on`

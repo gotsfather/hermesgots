@@ -896,7 +896,6 @@ export function SplitSwitchRow({
   onCheckedChange,
 }: {
   icon?: LucideIcon
-  /** What stands in the icon's place where the row is a thing with a face of its own (a bot). */
   leading?: ReactNode
   title: string
   subtitle?: ReactNode

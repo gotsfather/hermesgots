@@ -1,11 +1,4 @@
-/**
- * Settings names no bot on its menu: its hosts do (ADR 0248). The group between the account and
- * Appearance lists every host the device's bots stand on and links another; a host's page lists its
- * bots, each switched in place and opened by the rest of its row; and with two hosts Connect all
- * hands each host its whole share in one request the host finishes on its own.
- *
- * A bot's page still opens at its address, which its Main chat's header and a host's row lead to.
- */
+/** Settings' hosts group, a host's page and Connect all (ADR 0248). */
 import assert from "node:assert/strict"
 import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"

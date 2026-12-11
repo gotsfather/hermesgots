@@ -36,7 +36,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { botSubPath, type BotSub } from "@/lib/bot-subs"
-import { botTabPath } from "@/lib/bot-tabs"
+import { botTabPath, hostPath } from "@/lib/bot-tabs"
 import { byName } from "@/lib/compare"
 import type { Profile } from "@/lib/db"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
@@ -57,7 +57,7 @@ import {
   type McpBridgePeer,
   type MintedMcpPeer,
 } from "@/lib/hermes"
-import { slugifyPeer } from "@/lib/host-peers-pure"
+import { hostGroups, slugifyPeer } from "@/lib/host-peers-pure"
 import { tell } from "@/lib/tell"
 import { useUnsavedChanges } from "@/lib/unsaved"
 
@@ -196,6 +196,7 @@ export function BotAgentsTab({
   const navigate = useNavigate()
   const baseUrl = profile.baseUrl
   const apiKey = profile.apiKey
+  const hostKey = hostGroups([profile])[0]?.key
 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -363,9 +364,9 @@ export function BotAgentsTab({
           ))
         )}
         <LinkRow
-          to="/settings"
+          to={hostKey ? hostPath(hostKey) : "/settings"}
           leading={<NetworkIcon className="size-5 shrink-0 text-muted-foreground" />}
-          title="Hosts"
+          title="Host"
         />
       </Group>
     </>

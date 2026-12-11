@@ -210,8 +210,7 @@ export function LinkSheet({
 }
 
 /**
- * The Chat list's link action, as its `…` needs the whole of it: the row and the sheet it opens.
- * Settings' hosts group opens the same `LinkSheet` from a row of its own (ADR 0248).
+ * The Chat list's link row and the sheet it opens; Settings' hosts group opens the same `LinkSheet`.
  */
 export function useLinkHost() {
   const [open, setOpen] = useState(false)

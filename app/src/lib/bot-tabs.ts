@@ -122,6 +122,11 @@ export function botPath(botId: string): string {
   return `/settings/bots/${botId}`
 }
 
+/** A host's page under Settings, by the key `groupByHost` names it with (ADR 0248). */
+export function hostPath(key: string): string {
+  return `/settings/${hostSegment(key)}`
+}
+
 /** A host's page under Settings, relative to `/settings/`, by the key `groupByHost` names it with (ADR 0248). */
 export function hostSegment(key: string): string {
   return `hosts/${encodeURIComponent(key)}`

@@ -51,7 +51,7 @@ import { BackButton } from "@/components/back-button"
 import { CommunitySettings } from "@/components/community-settings"
 import { BotSettingsList, BotSettingsPage } from "@/components/bot-settings"
 import { botLabels, botsByLabel, byBotLabel, labelOf } from "@/lib/bot-name"
-import { hostGroups } from "@/lib/hosts"
+import { hostGroups } from "@/lib/host-peers-pure"
 import { chatLayout } from "@/lib/chat-layout"
 import { hidesListScreens } from "@/lib/list-screens"
 import { useBotLabels } from "@/lib/use-bot-labels"
@@ -199,13 +199,16 @@ const MenuContext = createContext<{ active?: string; replace: boolean }>({ repla
  * its page still stands at `/settings/bots/<botId>` for the reader who typed or kept that address.
  */
 export function SettingsPage() {
-  const { section, botId, tab, sub, leaf } = useParams()
+  const { section, botId: segment, tab, sub, leaf } = useParams()
+  // The second segment names a bot under `bots` and a host under `hosts`; nothing reads it as both.
+  const botId = section === "hosts" ? undefined : segment
+  const hostKey = section === "hosts" ? segment : undefined
   const large = useLarge()
   const { up, back } = useNav()
   const { account } = useSyncState()
   // A bot's page and a host's need the device's bots here, so the read runs only where an address names
   // one; the menu's hosts group reads them for itself (ADR 0213, ADR 0248).
-  const profiles = useLiveQuery(() => (botId ? listProfiles() : undefined), [botId])
+  const profiles = useLiveQuery(() => (segment ? listProfiles() : undefined), [segment])
   const labels = useMemo(
     () => (profiles === undefined ? undefined : botLabels(profiles)),
     [profiles],
@@ -273,9 +276,9 @@ export function SettingsPage() {
 
   // A host's page: the hosts group's rows open it, by the host's key (ADR 0248).
   if (section === "hosts") {
-    if (!botId || tab) return <Navigate to="/settings" replace />
+    if (!hostKey || tab) return <Navigate to="/settings" replace />
     if (profiles === undefined) return null
-    const group = hostGroups(profiles).find((g) => g.key === botId)
+    const group = hostGroups(profiles).find((g) => g.key === hostKey)
     if (!group) return <Navigate to="/settings" replace />
     const subject = `host:${group.key}`
     return large ? (

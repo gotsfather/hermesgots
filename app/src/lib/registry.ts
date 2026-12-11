@@ -99,10 +99,7 @@ export function linkProfileCommand(code: string) {
   return linkProfileAt(code, siteUrl())
 }
 
-/**
- * Turns a bot on or off on every device. A bot turned off while it is the active one hands the
- * composer to the next bot still on, so nothing opens on a bot the app is hiding.
- */
+/** Turns a bot on or off on every device; the active bot turned off hands the composer to the next. */
 export async function setBotEnabled(profile: Profile, enabled: boolean) {
   await db.profiles.update(profile.id, { disabled: !enabled })
   try {

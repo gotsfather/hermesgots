@@ -835,12 +835,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     mcp_bridge.FEATURE,
                     # Host-level Hermes peer management (bot_peers in config.yaml, peers.py).
                     peers.FEATURE,
-                    # Settings' Connect all handed to the host whole (`POST peers/mesh`, ADR 0248), so
-                    # it finishes with the app closed. An older plugin gets one write per pair.
+                    # Connect all taken whole (`POST peers/mesh`) and Sync now (`POST link/sync`), ADR 0248.
                     peers.MESH_FEATURE,
-                    # Settings' Sync now on a host's page (`POST link/sync`, ADR 0248): the check-in
-                    # loop's next pass, run at once. An older plugin is only read from the registry.
-                    link.SYNC_FEATURE,
+                    link.LINK_SYNC_FEATURE,
                     "subagent_stop",
                     # Every subagent of a session stopped in one call — the app's Stop while a
                     # session's turn is over and its subagents still work. Advertised apart from
@@ -5833,12 +5830,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         )
 
     async def sync_link(request: "web.Request") -> "web.Response":
-        """Sync now: the check-in loop's next pass, run at once (link.py, ADR 0248).
-
-        The pass adopts a profile the host serves that the account doesn't have yet, re-publishes a
-        record that changed or went missing and checks every profile in. It runs on the gateway's own
-        loop, so the app can close the moment this answers. ``queued`` is false where no loop runs.
-        """
+        """Sync now: the check-in loop's next pass, run at once (ADR 0248). ``queued`` is false where no
+        loop runs; the pass runs on the gateway's own loop, so the app can close once this answers."""
         denied = unauthorized(request)
         if denied is not None:
             return denied

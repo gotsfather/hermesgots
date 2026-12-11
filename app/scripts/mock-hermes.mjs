@@ -340,6 +340,16 @@ const mockMcpBridgePeers = new Map([
 const mockHermesPeers = new Map([
   ["mac-mini", { name: "mac-mini", url: "https://mini.ts.net:8642", key_set: true }],
 ])
+function upsertMockPeer(peer) {
+  const name = String(peer.name || "").trim().toLowerCase()
+  const saved = {
+    name,
+    url: String(peer.url || ""),
+    key_set: Boolean(peer.key) || Boolean(mockHermesPeers.get(name)?.key_set),
+  }
+  mockHermesPeers.set(name, saved)
+  return saved
+}
 // What model each keyed session's calls ran on, oldest first: what the app draws its dividers from.
 const modelChanges = new Map()
 // When each chat was compacted (the plugin's `compactions`), keyed by every id of its lineage.
@@ -5342,18 +5352,14 @@ http
       }
       return json(res, 405, { error: { message: "That method isn't routed." } })
     }
-    // Connect all's whole share for this host, written at once here (the plugin answers first and
-    // writes after); Sync now's check-in pass, which the mock has no registry to publish to.
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/peers/mesh" && req.method === "POST") {
       const body = await readBody(req)
       const peers = Array.isArray(body.peers) ? body.peers : []
       for (const peer of peers) {
         const name = String(peer.name || "").trim().toLowerCase()
         if (!name) continue
-        if (body.connect) {
-          const key_set = Boolean(peer.key) || Boolean(mockHermesPeers.get(name)?.key_set)
-          mockHermesPeers.set(name, { name, url: String(peer.url || ""), key_set })
-        } else mockHermesPeers.delete(name)
+        if (body.connect) upsertMockPeer(peer)
+        else mockHermesPeers.delete(name)
       }
       return json(res, 202, {
         object: "gots.hermes_peers.mesh",
@@ -5373,15 +5379,10 @@ http
       }
       if (req.method === "POST") {
         const body = await readBody(req)
-        const name = String(body.name || "").trim().toLowerCase()
-        if (!name) return json(res, 400, { error: { message: "Peer name is required." } })
-        const saved = {
-          name,
-          url: String(body.url || ""),
-          key_set: Boolean(body.key) || Boolean(mockHermesPeers.get(name)?.key_set),
+        if (!String(body.name || "").trim()) {
+          return json(res, 400, { error: { message: "Peer name is required." } })
         }
-        mockHermesPeers.set(name, saved)
-        return json(res, 200, { object: "gots.hermes_peer", peer: saved })
+        return json(res, 200, { object: "gots.hermes_peer", peer: upsertMockPeer(body) })
       }
       return json(res, 405, { error: { message: "That method isn't routed." } })
     }

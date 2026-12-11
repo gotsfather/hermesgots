@@ -72,8 +72,7 @@ export function selectItem(onSelect: () => void): BarMenuItem {
   return { id: "select", label: "Select", icon: ListChecksIcon, onSelect }
 }
 
-/** The `Link a host` row the Chat list's `…` offers (ADR 0246); Settings' hosts group is the other
- * way in, and Home's `…` offers it no longer (ADR 0248). */
+/** The `Link a host` row the Chat list's `…` offers; Settings' hosts group is the other way in. */
 export function linkHostItem(onSelect: () => void): BarMenuItem {
   return { id: "link", label: "Link a host", icon: PlusIcon, onSelect }
 }
