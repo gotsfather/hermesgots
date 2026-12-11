@@ -23,6 +23,7 @@ import {
   findAll,
   findText,
   json,
+  missing,
   mount,
   path,
   seedSettings,
@@ -84,7 +85,7 @@ const Handed = () => {
   return <p data-handed>{state?.handover?.text ?? ""}</p>
 }
 
-const screen = (state?: { project?: string }) => (
+const screen = (state?: { project?: string; bot?: string; locked?: boolean }) => (
   <MemoryRouter initialEntries={[{ pathname: "/new", state }]}>
     <Path />
     <Routes>
@@ -424,4 +425,66 @@ test("a bot switch keeps the project picked, and another host falls back to a ch
       "back on the first bot, the emptied pick is not restored",
     )
   })
+})
+
+test("a locked start opens on the project it was handed, with no pill to change it", async () => {
+  // The project's own screen hands over the project, its bot and the lock: the reader typed the
+  // words already knowing where they go, so the two pills that would ask again are gone. The
+  // repositories stay the reader's, since a session in the wrong folders is nobody's decision but
+  // theirs.
+  await seeded()
+  await mount(
+    screen({ project: projectKey(bot, "p_maze"), bot: bot.id, locked: true }),
+    async () => {
+      await until(() => Boolean(composerField()), "the composer")
+      assert.equal(header(), "New session", "the bar names the session it would start")
+      assert.equal(
+        missing('[data-slot="composer-slot"] button[aria-label^="Bot:"]'),
+        true,
+        "no bot pill stands over the composer",
+      )
+      assert.equal(
+        missing('[data-slot="composer-slot"] button[aria-label^="Start with"]'),
+        true,
+        "and no project pill beside it",
+      )
+      await until(async () => rows().length === 3, "the project's repositories")
+      assert.deepEqual(
+        toggles().map((button) => button.getAttribute("aria-pressed")),
+        ["true", "true", "true"],
+        "the repositories are still the reader's to switch",
+      )
+      await type(composerField(), "Fix the flaky test")
+      await sendPress()
+      await until(async () => (await db.conversations.count()) === 1, "the session")
+      const [row] = await db.conversations.toArray()
+      assert.equal(row.projectId, "p_maze", "the session is in the project the screen was opened on")
+      assert.equal(row.profileId, bot.id, "and it is that bot's")
+      await until(async () => path().startsWith("/c/"), "the session's own screen")
+    },
+  )
+})
+
+test("a locked start uses the bot the project was opened for, not the one that would open", async () => {
+  // Two bots on one host share its projects, so the host alone does not say which of them starts:
+  // the screen the reader pressed the button on does.
+  await seeded()
+  const other = botProfile("code-start", {
+    id: "bot-other",
+    botId: "bot-2",
+    name: "Zulu",
+    createdAt: 2,
+  })
+  await db.profiles.put(other)
+  await mount(
+    screen({ project: projectKey(bot, "p_maze"), bot: other.id, locked: true }),
+    async () => {
+      await until(async () => rows().length === 3, "the project's repositories")
+      await type(composerField(), "Fix the flaky test")
+      await sendPress()
+      await until(async () => (await db.conversations.count()) === 1, "the session")
+      const [row] = await db.conversations.toArray()
+      assert.equal(row.profileId, other.id, "the bot the project's screen was opened for")
+    },
+  )
 })
