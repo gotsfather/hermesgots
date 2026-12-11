@@ -1,19 +1,24 @@
 /**
- * A pick's surface and the list it opens: the sheet a phone and a tablet get, or the centred card a
- * wide screen gets, the same list inside either. Neither is a screen of its own, so nothing is pushed
- * and nothing is kept.
+ * A pick's surface and the list it opens: the sheet a phone and a tablet get, the menu beside the
+ * button a pill was pressed in on a laptop or wider, or the centred card a wide screen gets, the same
+ * list inside either. Neither is a screen of its own, so nothing is pushed and nothing is kept.
  *
  * The shape lives here rather than in the settings screen that needed it first, because it is the
  * app's one "choose a thing" pop-up: a list's rows say with their mode what a pick means (one of
  * several, a switch, a way out, a cursor to run), so a caller passes only what its rows say and what
  * choosing one does. The search field is the list's own too — a list long enough to search is a list
  * whose reader is looking for one row rather than reading all of them.
+ *
+ * `anchor` is the button the pick was opened from. A pick that is one press from a pill passes it, so
+ * the surface decides sheet or menu from the screen's width in one place: two pills that each decided
+ * it for themselves are how the bot's opened a dropdown at every width while the project's opened a
+ * sheet (ADR 0237).
  */
-import { useState, type ReactNode } from "react"
+import { useState, type ReactNode, type RefObject } from "react"
 
 import { PickGroup, PickRow } from "@/components/pick-row"
 import { SearchField } from "@/components/search-field"
-import { CentredTitle, Popup, PopupContent, PopupHeader } from "@/components/popup"
+import { CentredTitle, Popup, PopupContent, PopupHeader, type MenuSide } from "@/components/popup"
 import { cn } from "@/lib/utils"
 
 /**
@@ -27,6 +32,8 @@ export function PickSurface({
   open,
   onOpenChange,
   title,
+  anchor,
+  side,
   data,
   bare,
   children,
@@ -34,6 +41,10 @@ export function PickSurface({
   open: boolean
   onOpenChange: (open: boolean) => void
   title: string
+  /** The button the pick opened from: from 1024px it is a menu beside it rather than a sheet. */
+  anchor?: RefObject<HTMLElement | null>
+  /** Which side of that button the menu opens on; a pill at the foot of a screen opens upward. */
+  side?: MenuSide
   /** A `data-` attribute for a flow to read the surface by. */
   data?: Record<string, string>
   /** Whether the body draws its own gutter, leaving the surface none to add. */
@@ -41,7 +52,7 @@ export function PickSurface({
   children: ReactNode
 }) {
   return (
-    <Popup open={open} onOpenChange={onOpenChange}>
+    <Popup open={open} onOpenChange={onOpenChange} anchor={anchor} side={side}>
       <PopupContent initialFocus={false}>
         <PopupHeader className="min-h-16">
           <CentredTitle>{title}</CentredTitle>

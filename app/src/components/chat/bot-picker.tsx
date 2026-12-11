@@ -1,26 +1,27 @@
+import { useRef, useState } from "react"
 import { ChevronDownIcon } from "lucide-react"
 
 import { Bot } from "@/components/bot"
 import { PickList, PickSurface } from "@/components/pick-surface"
+import { PILL } from "@/components/chat/pill"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import { Spinner } from "@/components/ui/spinner"
 import { labelOf } from "@/lib/bot-name"
 import { setActiveProfile, type Profile } from "@/lib/db"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import { useBotOptions } from "@/lib/use-bot-options"
+import { cn } from "@/lib/utils"
 
 const NEW_ROOM = "New room"
 
 /**
  * Which bot a new chat goes to, as a pill above the composer. The bots are listed by their own names,
  * a picker being read for one someone is looking for rather than for the order they were linked in.
+ *
+ * The pill opens the app's one pick surface, so it is the sheet a phone and a tablet get and the menu
+ * beside the pill from 1024px — the shape the project pill beside it already has (ADR 0237). Its rows
+ * are pick rows, as every list a pop-up offers is: the bot's picture in the row's one column, its name,
+ * and a tick on the bot a chat would go to.
  *
  * `onPick` hands the choice to the caller instead of making it the account's active bot: the share
  * sheet sends into the bot it picked, and switches the active one only when the note goes; a section
@@ -38,47 +39,61 @@ export function BotPicker({
   const read = useBotOptions()
   const profiles = options ?? read
   const labels = useBotLabels()
+  const pill = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(false)
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            type="button"
-            variant="secondary"
-            className="h-11 gap-2 rounded-full pr-2.5 pl-2"
-            aria-label={`Bot: ${labelOf(labels, profile)}`}
-          />
-        }
+    <>
+      <Button
+        ref={pill}
+        type="button"
+        variant="secondary"
+        className={cn(PILL, "pr-2.5 pl-2")}
+        aria-label={`Bot: ${labelOf(labels, profile)}`}
+        // What the pill opens, as every pop-up trigger in the app says it: this was a menu trigger,
+        // which announced the pair for it, and a bare button would announce nothing.
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen(true)}
       >
         <Bot id={profile.botId} className="size-7" />
         <span className="max-w-48 truncate">{labelOf(labels, profile)}</span>
         <ChevronDownIcon className="text-muted-foreground" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-56">
-        <DropdownMenuRadioGroup
-          value={profile.id}
-          onValueChange={(value) => {
-            const picked = profiles?.find((option) => option.id === value)
-            if (!picked) return
-            if (onPick) onPick(picked)
-            else void setActiveProfile(picked.id)
-          }}
-        >
-          {profiles?.map((option) => (
-            <DropdownMenuRadioItem
-              key={option.id}
-              value={option.id}
-              className="min-h-11"
-              closeOnClick
-            >
-              <Bot id={option.botId} className="size-6" />
-              <span className="truncate">{labelOf(labels, option)}</span>
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </Button>
+      <PickSurface
+        open={open}
+        onOpenChange={setOpen}
+        title="Bot"
+        anchor={pill}
+        data={{ "data-bot-picker": "" }}
+      >
+        {profiles === undefined ? (
+          <p className="flex items-center gap-2 px-1 py-2 text-sm text-muted-foreground">
+            <Spinner className="size-4" /> Reading bots…
+          </p>
+        ) : profiles.length === 0 ? (
+          <p className="px-1 py-2 text-sm text-muted-foreground">No bots yet.</p>
+        ) : (
+          <PickList
+            label="Bots"
+            selected={profile.id}
+            options={profiles.map((option) => ({
+              id: option.id,
+              label: labelOf(labels, option),
+              leading: <Bot id={option.botId} className="size-8 shrink-0" />,
+              data: { "data-bot": option.id },
+            }))}
+            onPick={(id) => {
+              const picked = profiles.find((option) => option.id === id)
+              if (!picked) return
+              setOpen(false)
+              if (onPick) onPick(picked)
+              else void setActiveProfile(picked.id)
+            }}
+          />
+        )}
+      </PickSurface>
+    </>
   )
 }
 

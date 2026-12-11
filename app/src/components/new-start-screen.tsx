@@ -143,7 +143,12 @@ export function NewStartScreen({ slot }: { slot: HoldSlot }) {
         {!locked && (
           <div className={cn(COLUMN, "flex flex-nowrap items-center gap-2 pb-2")}>
             <BotPicker profile={bot} options={bots} onPick={pickBot} />
-            <StartPill name={chosen?.name} onOpen={() => setSheet(true)} buttonRef={pill} />
+            <StartPill
+              name={chosen?.name}
+              open={sheet}
+              onOpen={() => setSheet(true)}
+              buttonRef={pill}
+            />
           </div>
         )}
         {reachable && (
@@ -203,10 +208,13 @@ export function NewStartScreen({ slot }: { slot: HoldSlot }) {
  */
 function StartPill({
   name,
+  open,
   onOpen,
   buttonRef,
 }: {
   name?: string
+  /** Whether the pick it opens stands on screen, which the pill says to a screen reader. */
+  open: boolean
   onOpen: () => void
   buttonRef?: Ref<HTMLButtonElement>
 }) {
@@ -217,6 +225,8 @@ function StartPill({
       variant="secondary"
       className={cn(PILL, "min-w-0 shrink px-2.5")}
       aria-label={name ? `Project: ${name}` : "Start with: Chat"}
+      aria-haspopup="dialog"
+      aria-expanded={open}
       onClick={onOpen}
     >
       {name ? (
