@@ -89,7 +89,10 @@ test("the sidebar's foot is the account strip: the picture at the icons' size, t
       const picture = () => find('[data-slot="account-strip"] img')
       await until(async () => Boolean(picture()), "the picture")
       assert.ok(carries(icon, "size-5"), "the rows above are drawn at 20px")
-      assert.ok(carries(picture(), "size-5"), "and so is the face")
+      assert.ok(
+        carries(picture(), "size-11"),
+        "and so is the face — the icon's whole hover box, not the glyph inside it",
+      )
       assert.ok(carries(picture(), "ring-1"), "inside the border it wears")
     },
   )

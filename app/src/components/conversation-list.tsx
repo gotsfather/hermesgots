@@ -487,8 +487,12 @@ function AccountStrip({ onNavigate, collapsed }: { onNavigate?: () => void; coll
       <AccountPicture
         accountId={account.status === "signed-in" ? account.accountId : undefined}
         src={user?.pictureUrl}
-        className="size-5 shrink-0 rounded-full object-cover ring-1 ring-foreground/10"
-        fallback={<UserIcon className="size-5 shrink-0 text-muted-foreground" />}
+        className="size-11 shrink-0 rounded-full object-cover ring-1 ring-foreground/10"
+        fallback={
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground ring-1 ring-foreground/10">
+            <UserIcon className="size-5" />
+          </span>
+        }
       />
       {!collapsed && (
         <>
