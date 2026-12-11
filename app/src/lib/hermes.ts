@@ -3445,42 +3445,38 @@ export async function updateCanvas(config: HermesConfig, id: string, changes: Ca
   return (await response.json())?.canvas as Record<string, unknown> | undefined
 }
 
-export interface CanvasWidgetRenderMeta {
-  canvasId: string
-  size: string
-  mode: string
-  version: number
-  etag: string
-  renderedAt: number
+/** Cold headless Chromium renders take up to 60s on the host; give the HTTP request 5s of headroom. */
+const WIDGET_RENDER_TIMEOUT_MS = 65_000
+
+export interface CanvasWidgetRequestOptions {
+  size?: string
+  mode?: "light" | "dark"
+  signal?: AbortSignal
+}
+
+function widgetSignal(signal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(WIDGET_RENDER_TIMEOUT_MS)
+  return signal ? AbortSignal.any([signal, timeout]) : timeout
 }
 
 /**
- * Fetches a rendered widget PNG from the host (`GET canvases/{id}/widget/render`), honoring cache
- * on the host and returning the PNG bytes as a `Blob` along with its `ETag` and render clock.
+ * Fetches a rendered widget PNG from the host (`GET canvases/{id}/widget/render`), serving from
+ * the host's cache when fresh.
  */
 export async function renderCanvasWidget(
   config: HermesConfig,
   id: string,
-  options: { size?: string; mode?: "light" | "dark"; signal?: AbortSignal } = {},
-): Promise<{ blob: Blob; etag: string | null; renderedAt: number | null }> {
+  options: CanvasWidgetRequestOptions = {},
+): Promise<Blob> {
   const params = new URLSearchParams()
   if (options.size) params.set("size", options.size)
   if (options.mode) params.set("mode", options.mode)
   const query = params.toString() ? `?${params.toString()}` : ""
-  const timeout = AbortSignal.timeout(65_000)
-  const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
   const response = await request(`${canvasRoot(config, id)}/widget/render${query}`, {
     headers: headers(config),
-    signal,
+    signal: widgetSignal(options.signal),
   })
-  const blob = await response.blob()
-  const rawAt = response.headers.get("X-Widget-Rendered-At")
-  const parsedAt = rawAt ? Number(rawAt) : NaN
-  return {
-    blob,
-    etag: response.headers.get("ETag"),
-    renderedAt: Number.isFinite(parsedAt) ? parsedAt : null,
-  }
+  return response.blob()
 }
 
 /**
@@ -3489,28 +3485,17 @@ export async function renderCanvasWidget(
 export async function refreshCanvasWidget(
   config: HermesConfig,
   id: string,
-  options: { size?: string; mode?: "light" | "dark"; signal?: AbortSignal } = {},
-): Promise<CanvasWidgetRenderMeta> {
-  const timeout = AbortSignal.timeout(65_000)
-  const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
-  const response = await request(`${canvasRoot(config, id)}/widget/refresh`, {
+  options: CanvasWidgetRequestOptions = {},
+): Promise<void> {
+  await request(`${canvasRoot(config, id)}/widget/refresh`, {
     method: "POST",
     headers: headers(config),
     body: JSON.stringify({
       ...(options.size ? { size: options.size } : {}),
       ...(options.mode ? { mode: options.mode } : {}),
     }),
-    signal,
+    signal: widgetSignal(options.signal),
   })
-  const raw = (await response.json()) as Record<string, unknown>
-  return {
-    canvasId: String(raw.canvas_id ?? id),
-    size: String(raw.size ?? options.size ?? "4x2"),
-    mode: String(raw.mode ?? options.mode ?? "light"),
-    version: Number(raw.version) || 0,
-    etag: String(raw.etag ?? ""),
-    renderedAt: Number(raw.rendered_at) || 0,
-  }
 }
 
 /**

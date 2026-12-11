@@ -32,9 +32,8 @@ export const WIDGET_DEFAULT_REFRESH_MINUTES = 30
 export const WIDGET_MIN_REFRESH_MINUTES = 15
 export const WIDGET_MAX_REFRESH_MINUTES = 1440
 
-/** Prompt used when the reader taps "Add a widget" in Canvas Options. */
-export const WIDGET_CREATE_PROMPT =
-  "Add a home-screen widget view to this canvas using canvas_widget_write. Make it glanceable, zero-scroll, theme-aware in light and dark mode, and responsive across 2x2, 4x2, and 4x4."
+/** Short request prefilled when the reader taps "Add a widget" in Canvas Options; craft rules live in `canvas-craft/widget.md`. */
+export const WIDGET_CREATE_PROMPT = "Add a home-screen widget view to this canvas."
 
 const SIZE_SET = new Set<string>(WIDGET_SIZES)
 
@@ -69,13 +68,17 @@ export function clampWidgetRefresh(minutes: number): number {
   return Math.min(WIDGET_MAX_REFRESH_MINUTES, Math.max(WIDGET_MIN_REFRESH_MINUTES, rounded))
 }
 
-/** Parses host wire metadata (`{ sizes, default_size, refresh_minutes }`) into `CanvasWidgetMeta`. */
+/** Parses host wire metadata (`{ sizes, default_size, refresh_minutes }`) matching `canvases.normalize_widget_meta`. */
 export function widgetMetaOf(raw: unknown): CanvasWidgetMeta | undefined {
   if (!raw || typeof raw !== "object") return undefined
   const record = raw as Record<string, unknown>
   const rawSizes = Array.isArray(record.sizes) ? record.sizes : []
   const sizes = Array.from(
-    new Set(rawSizes.filter((item): item is CanvasWidgetSize => typeof item === "string" && SIZE_SET.has(item))),
+    new Set(
+      rawSizes.filter(
+        (item): item is CanvasWidgetSize => typeof item === "string" && SIZE_SET.has(item),
+      ),
+    ),
   )
   const resolvedSizes: CanvasWidgetSize[] = sizes.length > 0 ? sizes : [...WIDGET_SIZES]
   const rawDefault = record.default_size
@@ -86,9 +89,11 @@ export function widgetMetaOf(raw: unknown): CanvasWidgetMeta | undefined {
         ? WIDGET_DEFAULT_SIZE
         : resolvedSizes[0]
   const rawRefresh = record.refresh_minutes
-  const refreshMinutes =
-    typeof rawRefresh === "number" && Number.isFinite(rawRefresh)
-      ? clampWidgetRefresh(rawRefresh)
-      : WIDGET_DEFAULT_REFRESH_MINUTES
+  const validRefresh =
+    typeof rawRefresh === "number" &&
+    Number.isInteger(rawRefresh) &&
+    (rawRefresh === 0 ||
+      (rawRefresh >= WIDGET_MIN_REFRESH_MINUTES && rawRefresh <= WIDGET_MAX_REFRESH_MINUTES))
+  const refreshMinutes = validRefresh ? rawRefresh : WIDGET_DEFAULT_REFRESH_MINUTES
   return { sizes: resolvedSizes, defaultSize, refreshMinutes }
 }

@@ -187,9 +187,7 @@ export interface Canvas {
    * one-session path, and for one with no build going.
    */
   build?: CanvasBuild
-  /** Whether this canvas's current version carries an optional home-screen widget view. */
-  hasWidget?: boolean
-  /** Widget sizes, default size, and refresh interval when `hasWidget` is true. */
+  /** Widget sizes, default size, and refresh interval when this canvas's current version carries a widget. */
   widget?: CanvasWidgetMeta
 }
 
@@ -629,8 +627,7 @@ function toCanvas(raw: Record<string, unknown>, profileId: string): Canvas {
   const grants = grantsOf(raw.grants)
   const build = buildOf(raw.build)
   const source = sourceOf(raw.source)
-  const hasWidget = Boolean(raw.has_widget)
-  const widget = hasWidget ? widgetMetaOf(raw.widget) : undefined
+  const widget = raw.has_widget ? widgetMetaOf(raw.widget) : undefined
   return {
     id: String(raw.id ?? ""),
     profileId,
@@ -657,7 +654,6 @@ function toCanvas(raw: Record<string, unknown>, profileId: string): Canvas {
     foreign: Boolean(raw.foreign),
     ...(source ? { source } : {}),
     ...(build ? { build } : {}),
-    ...(hasWidget ? { hasWidget: true } : {}),
     ...(widget ? { widget } : {}),
   }
 }

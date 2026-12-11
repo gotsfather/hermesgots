@@ -233,6 +233,7 @@ export function CanvasOptions({
     return () => cancelAnimationFrame(frame)
   }, [open])
 
+  const widget = canvas?.widget
   // A foreign page asks before each of the four reads of the bot's own, so each is a row whether
   // or not it has been answered; a trusted canvas reads freely and lists none of them.
   const reads = canvas?.foreign ? CANVAS_READS.map(hostGrant) : []
@@ -351,13 +352,13 @@ export function CanvasOptions({
               </Group>
             )}
 
-            {widgetable && canvas && (canvas.hasWidget && canvas.widget ? (
+            {widgetable && canvas && (widget ? (
               <div data-canvas-widget-section className="flex flex-col gap-2">
                 <Caption>Widget</Caption>
                 <Group>
                   <ValueRow
                     title="Refresh interval"
-                    value={formatWidgetRefresh(canvas.widget.refreshMinutes)}
+                    value={formatWidgetRefresh(widget.refreshMinutes)}
                     data-canvas-widget-refresh=""
                     busy={saving === "widget"}
                     disabled={busy}
@@ -366,7 +367,7 @@ export function CanvasOptions({
                   {profile && (
                     <ValueRow
                       title="Preview widget"
-                      value={formatWidgetSizes(canvas.widget.sizes)}
+                      value={formatWidgetSizes(widget.sizes)}
                       data-canvas-widget-preview-open=""
                       disabled={busy}
                       onClick={() => setPreviewingWidget(true)}
@@ -443,11 +444,11 @@ export function CanvasOptions({
         />
       )}
 
-      {canvas && canvas.hasWidget && canvas.widget && (
+      {canvas && widget && (
         <CanvasWidgetRefreshPicker
           open={pickingRefresh}
           onOpenChange={setPickingRefresh}
-          value={canvas.widget.refreshMinutes}
+          value={widget.refreshMinutes}
           disabled={busy}
           onPick={(minutes) =>
             void change("widget", () => onUpdate({ widget_refresh_minutes: minutes }))
@@ -455,13 +456,13 @@ export function CanvasOptions({
         />
       )}
 
-      {canvas && canvas.hasWidget && canvas.widget && profile && (
+      {canvas && widget && profile && (
         <CanvasWidgetPreview
           open={previewingWidget}
           onOpenChange={setPreviewingWidget}
           canvasId={canvas.id}
           canvasTitle={canvas.title}
-          widget={canvas.widget}
+          widget={widget}
           profile={profile}
           initialMode={mode}
         />

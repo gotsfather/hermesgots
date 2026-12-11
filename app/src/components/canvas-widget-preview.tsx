@@ -1,17 +1,18 @@
 /**
  * Preview and refresh-interval sheets for a Canvas's home-screen widget view (`canvas_widgets.py`).
  *
- * `CanvasWidgetPreview` fetches the host-rendered PNG (`GET canvases/{id}/widget/render`) for the
- * selected size and colour mode, lets the user switch between supported sizes and light/dark modes,
- * and offers a Refresh button (`POST canvases/{id}/widget/refresh`). `CanvasWidgetRefreshPicker`
- * lets the user choose the background refresh interval via a standard `PickGroup`.
+ * `CanvasWidgetPreview` opens from Canvas Options' Preview widget row, fetching the host-rendered
+ * PNG (`GET canvases/{id}/widget/render`) across supported sizes and light/dark modes with a
+ * Refresh action (`POST canvases/{id}/widget/refresh`). `CanvasWidgetRefreshPicker` opens from the
+ * Refresh interval row on the app's standard `PickSurface`.
  */
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { RefreshCwIcon } from "lucide-react"
 
 import { Banner } from "@/components/banner"
 import { Chip, ChipRow } from "@/components/chip"
 import { PickGroup, PickRow } from "@/components/pick-row"
+import { PickSurface } from "@/components/pick-surface"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -33,10 +34,6 @@ const ASPECT: Record<CanvasWidgetSize, string> = {
   "4x4": "aspect-square max-w-[320px]",
 }
 
-/**
- * Preview pop-up for a canvas's widget view: fetches and displays the host-rendered PNG across
- * supported sizes and light/dark modes, with an explicit Refresh action.
- */
 export function CanvasWidgetPreview({
   open,
   onOpenChange,
@@ -62,8 +59,13 @@ export function CanvasWidgetPreview({
   const [error, setError] = useState<string | null>(null)
   const [nonce, setNonce] = useState(0)
 
-  // Keep selected size valid if the widget's supported sizes change.
   const activeSize: CanvasWidgetSize = widget.sizes.includes(size) ? size : widget.defaultSize
+  // Key the connection config by primitive fields so unrelated live-query re-emits of `profile`
+  // never re-fetch the host's PNG while the preview is open.
+  const config = useMemo(
+    () => serverConfig({ baseUrl: profile.baseUrl, apiKey: profile.apiKey }),
+    [profile.baseUrl, profile.apiKey],
+  )
 
   useEffect(() => {
     if (!open) return
@@ -71,12 +73,12 @@ export function CanvasWidgetPreview({
     let objectUrl: string | null = null
     setLoading(true)
     setError(null)
-    void renderCanvasWidget(serverConfig(profile), canvasId, {
+    void renderCanvasWidget(config, canvasId, {
       size: activeSize,
       mode,
       signal: controller.signal,
     })
-      .then(({ blob }) => {
+      .then((blob) => {
         if (controller.signal.aborted) return
         objectUrl = URL.createObjectURL(blob)
         setImageUrl(objectUrl)
@@ -93,14 +95,14 @@ export function CanvasWidgetPreview({
       controller.abort()
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
-  }, [open, profile, canvasId, activeSize, mode, nonce])
+  }, [open, config, canvasId, activeSize, mode, nonce])
 
   const handleRefresh = useCallback(async () => {
     if (refreshing) return
     setRefreshing(true)
     setError(null)
     try {
-      await refreshCanvasWidget(serverConfig(profile), canvasId, { size: activeSize, mode })
+      await refreshCanvasWidget(config, canvasId, { size: activeSize, mode })
       setNonce((n) => n + 1)
       tell.success("Widget refreshed")
     } catch (err: unknown) {
@@ -110,7 +112,7 @@ export function CanvasWidgetPreview({
     } finally {
       setRefreshing(false)
     }
-  }, [refreshing, profile, canvasId, activeSize, mode])
+  }, [refreshing, config, canvasId, activeSize, mode])
 
   return (
     <Popup open={open} onOpenChange={onOpenChange}>
@@ -143,7 +145,7 @@ export function CanvasWidgetPreview({
 
           <div
             className={`flex min-h-[190px] items-center justify-center rounded-2xl p-4 ${
-              mode === "dark" ? "bg-zinc-950" : "bg-muted/60"
+              mode === "dark" ? "bg-background" : "bg-muted/60"
             }`}
           >
             {loading && !imageUrl ? (
@@ -185,9 +187,6 @@ export function CanvasWidgetPreview({
   )
 }
 
-/**
- * Radio picker sheet for a canvas widget's background refresh interval (`settings-ux` / `PickGroup`).
- */
 export function CanvasWidgetRefreshPicker({
   open,
   onOpenChange,
@@ -202,28 +201,26 @@ export function CanvasWidgetRefreshPicker({
   onPick: (minutes: number) => void
 }) {
   return (
-    <Popup open={open} onOpenChange={onOpenChange}>
-      <PopupContent size="md">
-        <PopupHeader>
-          <PopupTitle>Refresh interval</PopupTitle>
-        </PopupHeader>
-        <div data-canvas-widget-refresh-picker className="px-4 pb-4">
-          <PickGroup mode="choose" label="Refresh interval">
-            {WIDGET_REFRESH_OPTIONS.map((option) => (
-              <PickRow
-                key={option.minutes}
-                title={option.label}
-                selected={option.minutes === value}
-                disabled={disabled}
-                onPick={() => {
-                  onPick(option.minutes)
-                  onOpenChange(false)
-                }}
-              />
-            ))}
-          </PickGroup>
-        </div>
-      </PopupContent>
-    </Popup>
+    <PickSurface
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Refresh interval"
+      data={{ "data-canvas-widget-refresh-picker": "" }}
+    >
+      <PickGroup mode="choose" label="Refresh interval">
+        {WIDGET_REFRESH_OPTIONS.map((option) => (
+          <PickRow
+            key={option.minutes}
+            title={option.label}
+            selected={option.minutes === value}
+            disabled={disabled}
+            onPick={() => {
+              onPick(option.minutes)
+              onOpenChange(false)
+            }}
+          />
+        ))}
+      </PickGroup>
+    </PickSurface>
   )
 }

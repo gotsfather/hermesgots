@@ -5,6 +5,7 @@
  * its own words: it opens on `CHECK_OPENING` and ends on `CHECK_CLOSING`. Every heading here is the
  * host's, and `plugin/tests` holds each to the plugin's own.
  */
+import { WIDGET_SIZES } from "./canvas-document.ts"
 import type { CanvasCheckAnswer } from "./canvas-harness.ts"
 
 export const CHECK_OPENING = "The canvas's draft was checked on the rendered page."
@@ -28,8 +29,13 @@ export type CheckReport = CanvasCheckAnswer & { shots: CheckShot[] }
 
 const PASSED = ": passed"
 const FAILED = ": failed — "
-const SHOT = /^- (\d+)px, ([a-z]+): (.+)$/
-const WIDGET_SHOT = /^- widget (2x2|4x2|4x4), ([a-z]+): (.+)$/
+const SHOT_PATTERNS: readonly { re: RegExp; label: (match: RegExpExecArray) => string }[] = [
+  { re: /^- (\d+)px, ([a-z]+): (.+)$/, label: (m) => `${m[1]} · ${m[2]}` },
+  {
+    re: new RegExp(`^- widget (${WIDGET_SIZES.join("|")}), ([a-z]+): (.+)$`),
+    label: (m) => `widget ${m[1]} · ${m[2]}`,
+  },
+]
 
 /** The report a request's words are, or nothing for a message anyone else wrote. */
 export function checkReportOf(text: string): CheckReport | undefined {
@@ -48,13 +54,11 @@ export function checkReportOf(text: string): CheckReport | undefined {
     else if (section === "tests") readTest(line.slice(2), report)
     else if (section === "console") report.console.push(line.slice(2))
     else if (section === "shots") {
-      const shot = SHOT.exec(line)
-      if (shot?.[3]) {
-        report.shots.push({ path: shot[3], label: `${shot[1]} · ${shot[2]}` })
-      } else {
-        const widgetShot = WIDGET_SHOT.exec(line)
-        if (widgetShot?.[3]) {
-          report.shots.push({ path: widgetShot[3], label: `widget ${widgetShot[1]} · ${widgetShot[2]}` })
+      for (const pattern of SHOT_PATTERNS) {
+        const match = pattern.re.exec(line)
+        if (match?.[3]) {
+          report.shots.push({ path: match[3], label: pattern.label(match) })
+          break
         }
       }
     }

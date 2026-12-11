@@ -1447,22 +1447,16 @@ export function CanvasView() {
         onUpdate={update}
         onAddWidget={
           canvas?.chatId
-            ? () => {
-                void db.drafts
-                  .put({
-                    id: `c:${canvas.chatId}`,
-                    text: WIDGET_CREATE_PROMPT,
-                    at: Date.now(),
-                  })
-                  .catch(() => {})
-                if (wide) {
-                  if (chatHidden) toggleChat()
-                } else {
-                  void navigate(standaloneAddress(`/canvas/${id}/edit`, standalone), {
-                    state: { from: "canvas" },
-                  })
-                }
-              }
+            ? () =>
+                void askForWidget(canvas.chatId, () => {
+                  if (wide) {
+                    if (chatHidden) toggleChat()
+                  } else {
+                    void navigate(standaloneAddress(`/canvas/${id}/edit`, standalone), {
+                      state: { from: "canvas" },
+                    })
+                  }
+                })
             : undefined
         }
       />
@@ -1649,21 +1643,25 @@ export function CanvasEdit() {
         onGrant={grant}
         onUpdate={update}
         onAddWidget={
-          canvas?.chatId
-            ? () => {
-                void db.drafts
-                  .put({
-                    id: `c:${canvas.chatId}`,
-                    text: WIDGET_CREATE_PROMPT,
-                    at: Date.now(),
-                  })
-                  .catch(() => {})
-              }
-            : undefined
+          canvas?.chatId ? () => void askForWidget(canvas.chatId) : undefined
         }
       />
     </div>
   )
+}
+
+async function askForWidget(chatId: string, after?: () => void) {
+  try {
+    await db.drafts.put({
+      id: draftKey(chatId),
+      text: WIDGET_CREATE_PROMPT,
+      at: Date.now(),
+    })
+  } catch (failure) {
+    quietly("Saving the widget prompt")(failure)
+    return
+  }
+  after?.()
 }
 
 /**

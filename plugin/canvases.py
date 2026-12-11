@@ -64,7 +64,7 @@ import time
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, TypedDict
+from typing import Any, Callable, Dict, Iterator, List, NamedTuple, Optional, Tuple, TypedDict
 
 from . import (
     canvas_docs,
@@ -146,6 +146,7 @@ WIDGETS_DIR = "widgets"
 WIDGET_DRAFT = "widget-draft.html"
 WIDGET_META_DRAFT = "widget-meta.json"
 _UNSET = object()
+CARRY = _UNSET
 # A start's files are one queued turn's attachments, and the queue keeps `outbox.MAX_FILES` of
 # them; a longer list is refused rather than trimmed without a word.
 
@@ -1681,9 +1682,12 @@ def _restore(
             carried["flag"] = source["flag"]
         if source.get("widget_html"):
             carried["widget_html"] = source["widget_html"]
-            carried["widget_meta"] = json.dumps(
-                source.get("widget_meta") or check_widget_meta(None)
-            )
+            restored_meta = dict(source.get("widget_meta") or check_widget_meta(None))
+            # Preserve the user's chosen refresh interval across Undo/Restore so history moves the
+            # document without reverting a settings choice.
+            if found.get("widget") and isinstance(found["widget"].get("refresh_minutes"), int):
+                restored_meta["refresh_minutes"] = found["widget"]["refresh_minutes"]
+            carried["widget_meta"] = json.dumps(restored_meta)
         stored = _store(conn, found, source["html"], carried, now)
         # The record's `source` is the store version of the page at the pointer, so a restore moves
         # it with the page it copies. Without that, an undo of a Gallery update leaves the canvas
@@ -1875,11 +1879,19 @@ def update(path: Path, canvas_id: str, body: Any) -> Dict[str, Any]:
         if found is None:
             raise CanvasError("There is no such canvas.", 404)
         if widget_refresh is not None:
-            current = _version(conn, canvas_id, found["version"]) if found["version"] > 0 else None
-            if current is None or not current.get("widget_html"):
+            row = (
+                conn.execute(
+                    "SELECT (widget_html IS NOT NULL AND widget_html != ''), widget_meta"
+                    " FROM canvas_versions WHERE canvas_id = ? AND version = ?",
+                    (canvas_id, found["version"]),
+                ).fetchone()
+                if found["version"] > 0
+                else None
+            )
+            if row is None or not row[0]:
                 raise CanvasError("This canvas has no widget.", 400, "no_widget")
             updated_meta = {
-                **(current.get("widget_meta") or check_widget_meta(None)),
+                **normalize_widget_meta(row[1]),
                 "refresh_minutes": widget_refresh,
             }
             conn.execute(
@@ -2109,6 +2121,14 @@ def drop_draft(path: Path, canvas_id: str) -> None:
         logger.debug("gots: couldn't take %s's draft away", canvas_id, exc_info=True)
 
 
+class WidgetDraft(NamedTuple):
+    """Staged widget state for an open build: ``state`` is ``'none'``, ``'written'``, or ``'removed'``."""
+
+    state: str
+    html: Optional[str] = None
+    meta: Optional[Dict[str, Any]] = None
+
+
 def widget_draft(path: Path, canvas_id: str) -> Optional[str]:
     """The widget document a build of this canvas is writing, or None when none is staged."""
     return folder_text(path, canvas_id, WIDGET_DRAFT)
@@ -2127,9 +2147,15 @@ def widget_meta_draft(path: Path, canvas_id: str) -> Optional[Dict[str, Any]]:
     return parsed if isinstance(parsed, dict) else None
 
 
-def has_widget_draft_change(path: Path, canvas_id: str) -> bool:
-    """Whether an open build has staged a widget write, edit, metadata update, or removal."""
-    return widget_draft(path, canvas_id) is not None or widget_meta_draft(path, canvas_id) is not None
+def widget_draft_state(path: Path, canvas_id: str) -> WidgetDraft:
+    """Single reader for an open build's staged widget state (``none``, ``written``, or ``removed``)."""
+    meta = widget_meta_draft(path, canvas_id)
+    if meta and meta.get("removed"):
+        return WidgetDraft("removed")
+    html = widget_draft(path, canvas_id)
+    if html is not None:
+        return WidgetDraft("written", html, normalize_widget_meta(meta))
+    return WidgetDraft("none")
 
 
 def drop_widget_draft(path: Path, canvas_id: str) -> None:
@@ -3759,12 +3785,24 @@ def _widget_meta_from_args(
     for key in ("sizes", "default_size", "refresh_minutes"):
         if key in args and args[key] is not None:
             merged[key] = args[key]
-    if "sizes" in args and args["sizes"] is not None and "default_size" not in args:
-        # When narrowing sizes without re-specifying default_size, let check_widget_meta pick a
-        # valid default if the previous default is no longer in sizes.
-        if merged.get("default_size") not in args["sizes"]:
-            merged.pop("default_size", None)
     return check_widget_meta(merged if merged else None)
+
+
+def _widget_draft_stage(
+    tool: str,
+    build: Dict[str, Any],
+    path: Path,
+    stage: Callable[[Path, str], Dict[str, Any]],
+) -> str:
+    """Shared error/answer wrapper for widget tools staging into an open build's draft folder."""
+    try:
+        body = stage(path, build["canvas_id"])
+    except CanvasError as refused:
+        return json.dumps({"error": str(refused)})
+    except (sqlite3.Error, OSError):
+        logger.debug("gots: %s couldn't update the widget draft", tool, exc_info=True)
+        return _unreadable(tool)
+    return json.dumps({"id": build["canvas_id"], "draft": True, **body})
 
 
 def handle_widget_write(
@@ -3775,31 +3813,19 @@ def handle_widget_write(
     html = args.get("html")
     build, path = _call_build(task_id, session_id)
     if build is not None and path is not None:
-        try:
+        def _stage(store_path: Path, canvas_id: str) -> Dict[str, Any]:
             scan_widget(html)
-            prior_meta = widget_meta_draft(path, build["canvas_id"])
-            if prior_meta and prior_meta.get("removed"):
-                prior_meta = None
-            if prior_meta is None:
-                live = widget_source(path, build["canvas_id"])
+            staged = widget_draft_state(store_path, canvas_id)
+            prior_meta = staged.meta if staged.state == "written" else None
+            if prior_meta is None and staged.state != "removed":
+                live = widget_source(store_path, canvas_id)
                 prior_meta = live["widget_meta"] if live and live.get("widget_html") else None
             meta = _widget_meta_from_args(args, prior_meta)
-            keep(path, build["canvas_id"], WIDGET_DRAFT, html)
-            keep(path, build["canvas_id"], WIDGET_META_DRAFT, json.dumps(meta))
-        except CanvasError as refused:
-            return json.dumps({"error": str(refused)})
-        except (sqlite3.Error, OSError):
-            logger.debug("gots: %s couldn't write the widget draft", TOOL_WIDGET_WRITE, exc_info=True)
-            return _unreadable(TOOL_WIDGET_WRITE)
-        return json.dumps(
-            {
-                "id": build["canvas_id"],
-                "draft": True,
-                "written": True,
-                "widget": meta,
-                "warnings": warnings(html),
-            }
-        )
+            keep(store_path, canvas_id, WIDGET_DRAFT, html)
+            keep(store_path, canvas_id, WIDGET_META_DRAFT, json.dumps(meta))
+            return {"written": True, "widget": meta, "warnings": warnings(html)}
+
+        return _widget_draft_stage(TOOL_WIDGET_WRITE, build, path, _stage)
 
     def _write_direct(store_path: Path, canvas_id: str) -> Dict[str, Any]:
         current = page(store_path, canvas_id)
@@ -3807,8 +3833,7 @@ def handle_widget_write(
             raise CanvasError(
                 "This canvas has no main page yet: write the page with canvas_write first."
             )
-        prior_meta = current.get("widget")
-        meta = _widget_meta_from_args(args, prior_meta)
+        meta = _widget_meta_from_args(args, current.get("widget"))
         return write(
             store_path,
             canvas_id,
@@ -3844,16 +3869,16 @@ def handle_widget_edit(
         return json.dumps({"error": "edits must be a list of find and replace pairs."})
     build, path = _call_build(task_id, session_id)
     if build is not None and path is not None:
-        try:
-            staged_meta = widget_meta_draft(path, build["canvas_id"])
-            if staged_meta and staged_meta.get("removed"):
+        def _stage(store_path: Path, canvas_id: str) -> Dict[str, Any]:
+            staged = widget_draft_state(store_path, canvas_id)
+            if staged.state == "removed":
                 raise CanvasError(
                     "This canvas's widget was removed in this build: write one with canvas_widget_write."
                 )
-            held = widget_draft(path, build["canvas_id"])
-            prior_meta = staged_meta
+            held = staged.html
+            prior_meta = staged.meta
             if held is None:
-                live = widget_source(path, build["canvas_id"])
+                live = widget_source(store_path, canvas_id)
                 held = live.get("widget_html") if live else None
                 if prior_meta is None and live and live.get("widget_html"):
                     prior_meta = live["widget_meta"]
@@ -3864,22 +3889,11 @@ def handle_widget_edit(
             document = _apply(held, edits)
             scan_widget(document)
             meta = _widget_meta_from_args(args, prior_meta)
-            keep(path, build["canvas_id"], WIDGET_DRAFT, document)
-            keep(path, build["canvas_id"], WIDGET_META_DRAFT, json.dumps(meta))
-        except CanvasError as refused:
-            return json.dumps({"error": str(refused)})
-        except (sqlite3.Error, OSError):
-            logger.debug("gots: %s couldn't edit the widget draft", TOOL_WIDGET_EDIT, exc_info=True)
-            return _unreadable(TOOL_WIDGET_EDIT)
-        return json.dumps(
-            {
-                "id": build["canvas_id"],
-                "draft": True,
-                "edited": True,
-                "widget": meta,
-                "warnings": warnings(document),
-            }
-        )
+            keep(store_path, canvas_id, WIDGET_DRAFT, document)
+            keep(store_path, canvas_id, WIDGET_META_DRAFT, json.dumps(meta))
+            return {"edited": True, "widget": meta, "warnings": warnings(document)}
+
+        return _widget_draft_stage(TOOL_WIDGET_EDIT, build, path, _stage)
 
     def _edit_direct(store_path: Path, canvas_id: str) -> Dict[str, Any]:
         current = page(store_path, canvas_id)
@@ -3922,8 +3936,8 @@ def handle_widget_read(
     """The tool: reads the canvas's widget HTML and metadata (draft first in a build)."""
     build, path = _call_build(task_id, session_id)
     if build is not None and path is not None:
-        staged_meta = widget_meta_draft(path, build["canvas_id"])
-        if staged_meta and staged_meta.get("removed"):
+        staged = widget_draft_state(path, build["canvas_id"])
+        if staged.state == "removed":
             return json.dumps(
                 {
                     "id": build["canvas_id"],
@@ -3933,16 +3947,14 @@ def handle_widget_read(
                     "widget": None,
                 }
             )
-        held = widget_draft(path, build["canvas_id"])
-        if held is not None:
-            meta = normalize_widget_meta(staged_meta)
+        if staged.state == "written":
             return json.dumps(
                 {
                     "id": build["canvas_id"],
                     "draft": True,
                     "has_widget": True,
-                    "html": held,
-                    "widget": meta,
+                    "html": staged.html,
+                    "widget": staged.meta,
                 }
             )
 
@@ -3967,18 +3979,13 @@ def handle_widget_remove(
     """The tool: removes the widget view from the next published version."""
     build, path = _call_build(task_id, session_id)
     if build is not None and path is not None:
-        try:
-            folder = folder_of(home_of(path), build["canvas_id"])
+        def _stage(store_path: Path, canvas_id: str) -> Dict[str, Any]:
+            folder = folder_of(home_of(store_path), canvas_id)
             (folder / WIDGET_DRAFT).unlink(missing_ok=True)
-            keep(path, build["canvas_id"], WIDGET_META_DRAFT, json.dumps({"removed": True}))
-        except CanvasError as refused:
-            return json.dumps({"error": str(refused)})
-        except (sqlite3.Error, OSError):
-            logger.debug(
-                "gots: %s couldn't mark widget removal", TOOL_WIDGET_REMOVE, exc_info=True
-            )
-            return _unreadable(TOOL_WIDGET_REMOVE)
-        return json.dumps({"id": build["canvas_id"], "draft": True, "removed": True})
+            keep(store_path, canvas_id, WIDGET_META_DRAFT, json.dumps({"removed": True}))
+            return {"removed": True}
+
+        return _widget_draft_stage(TOOL_WIDGET_REMOVE, build, path, _stage)
 
     def _remove_direct(store_path: Path, canvas_id: str) -> Dict[str, Any]:
         current = page(store_path, canvas_id)

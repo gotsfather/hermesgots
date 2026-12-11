@@ -1,6 +1,6 @@
 /**
- * Component tests for the Canvas Options Widget section, refresh interval picker, and live host
- * widget preview sheet (`CanvasOptions`, `CanvasWidgetPreview`, `CanvasWidgetRefreshPicker`).
+ * The Canvas Options widget section is gated on `canvas_widgets`, writes refresh intervals through
+ * `onUpdate`, and renders/refreshes live PNGs from the host without leaking dead controls.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -40,7 +40,6 @@ const BASE_CANVAS: Canvas = {
 
 const WITH_WIDGET: Canvas = {
   ...BASE_CANVAS,
-  hasWidget: true,
   widget: {
     sizes: ["2x2", "4x2"],
     defaultSize: "4x2",

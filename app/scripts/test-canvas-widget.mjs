@@ -1,6 +1,6 @@
 /**
- * Pure unit tests for Canvas widget metadata parsing, formatting, clamping, and build check report
- * parsing of widget screenshots.
+ * The app's widget wire parser and check-report parser stay aligned with the host's bounds and
+ * screenshot format so out-of-range wire values and widget shots never diverge between host and UI.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -49,7 +49,7 @@ test("clampWidgetRefresh enforces manual (0) and [15, 1440] bounds", () => {
   assert.equal(clampWidgetRefresh(Number.NaN), 30)
 })
 
-test("widgetMetaOf parses host wire metadata and fills safe defaults", () => {
+test("widgetMetaOf parses host wire metadata matching host normalize_widget_meta defaults", () => {
   assert.equal(widgetMetaOf(null), undefined)
   assert.equal(widgetMetaOf("bad"), undefined)
   assert.deepEqual(
@@ -59,14 +59,14 @@ test("widgetMetaOf parses host wire metadata and fills safe defaults", () => {
   assert.deepEqual(widgetMetaOf({ sizes: ["4x4"], default_size: "2x2", refresh_minutes: 5 }), {
     sizes: ["4x4"],
     defaultSize: "4x4",
-    refreshMinutes: 15,
+    refreshMinutes: 30,
   })
   assert.deepEqual(widgetMetaOf({}), {
     sizes: ["2x2", "4x2", "4x4"],
     defaultSize: "4x2",
     refreshMinutes: 30,
   })
-  assert.ok(WIDGET_CREATE_PROMPT.includes("canvas_widget_write"))
+  assert.ok(WIDGET_CREATE_PROMPT.length > 0)
 })
 
 test("checkReportOf parses widget screenshots beside page screenshots", () => {

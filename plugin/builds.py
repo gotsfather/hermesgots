@@ -28,7 +28,7 @@ import sqlite3
 import threading
 import uuid
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, NamedTuple, Optional
 
 from . import attachments, canvas_checks, canvases, chats, events, link, notice, sessions
 from .store import connect, home_of, now_ms
@@ -580,12 +580,11 @@ def seed(path: Path, canvas_id: str) -> str:
     parts.append(
         opening + (f" Its page as it stands:\n\n{document}" if document else " It has no page yet.")
     )
-    widget = canvases.widget_source(path, canvas_id)
-    if widget and widget.get("widget_html"):
-        meta = widget.get("widget_meta") or {}
+    if page.get("widget_html"):
+        meta = page.get("widget") or {}
         parts.append(
             f"Its home-screen widget view (metadata: {json.dumps(meta)}):\n\n"
-            f"{widget['widget_html']}"
+            f"{page['widget_html']}"
         )
     memory = canvases.folder_text(path, canvas_id, MEMORY)
     if memory:
@@ -627,31 +626,35 @@ def ended(**kwargs: Any) -> None:
         logger.debug("gots: a build's end failed", exc_info=True)
 
 
-def _draft_bundle(
-    path: Path, canvas_id: str
-) -> tuple[Optional[str], Optional[str], Optional[Dict[str, Any]], str]:
-    """Returns ``(page_doc, widget_doc, widget_meta, fingerprint_input)`` for an open build."""
+class Draft(NamedTuple):
+    page: Optional[str]
+    page_for_check: Optional[str]
+    widget: canvases.WidgetDraft
+    fingerprint: str
+
+
+def _draft_bundle(path: Path, canvas_id: str) -> Draft:
     document = canvases.draft(path, canvas_id)
-    w_doc = canvases.widget_draft(path, canvas_id)
-    w_meta = canvases.widget_meta_draft(path, canvas_id)
-    if document is None and w_doc is None and w_meta is None:
-        return None, None, None, ""
+    widget = canvases.widget_draft_state(path, canvas_id)
+    if document is None and widget.state == "none":
+        return Draft(None, None, widget, "")
     # For a widget-only build, check the live page beside the new widget so checks still run cleanly.
     page_for_check = document
     if page_for_check is None:
         page_for_check = (canvases.page(path, canvas_id) or {}).get("html") or None
-    if w_doc is None and w_meta is None:
+    if widget.state == "none":
         fingerprint = document or ""
     else:
         fingerprint = json.dumps(
             {
                 "page": document,
-                "widget_html": w_doc,
-                "widget_meta": w_meta,
+                "widget_state": widget.state,
+                "widget_html": widget.html,
+                "widget_meta": widget.meta,
             },
             sort_keys=True,
         )
-    return page_for_check, w_doc, w_meta, fingerprint
+    return Draft(document, page_for_check, widget, fingerprint)
 
 
 def _ended(kwargs: Dict[str, Any]) -> None:
@@ -678,20 +681,11 @@ def _ended(kwargs: Dict[str, Any]) -> None:
         return
     # A draft that changed since its last check is checked before it publishes: the report is the
     # build's next turn, and the turn that ends on the same draft publishes (ADR 0171).
-    page_for_check, w_doc, w_meta, fingerprint = _draft_bundle(path, build["canvas_id"])
-    if page_for_check and fingerprint and build["rounds"] < ROUNDS and _changed(build, fingerprint):
-        _checked(
-            path,
-            home,
-            build,
-            page_for_check,
-            session_id,
-            fingerprint=fingerprint,
-            widget_doc=w_doc,
-            widget_meta=w_meta,
-        )
+    draft = _draft_bundle(path, build["canvas_id"])
+    if draft.page_for_check and draft.fingerprint and build["rounds"] < ROUNDS and _changed(build, draft.fingerprint):
+        _checked(path, home, build, draft, session_id)
         return
-    publish(path, home, build["id"], _summary(session_id))
+    publish(path, home, build["id"], _summary(session_id), draft=draft)
 
 
 def _owed(path: Path, build: Dict[str, Any]) -> bool:
@@ -805,7 +799,7 @@ def _report_words(report: canvas_checks.CheckReport, images: bool) -> str:
             lines.append(f"The screenshots are attached: {_drawings(report.shots)}.")
         lines.append(REPORT_SHOTS)
         for one in report.shots:
-            if getattr(one, "label", None):
+            if one.label:
                 lines.append(f"- widget {one.label}, {one.mode}: {one.path}")
             else:
                 lines.append(f"- {one.width}px, {one.mode}: {one.path}")
@@ -813,11 +807,11 @@ def _report_words(report: canvas_checks.CheckReport, images: bool) -> str:
     return "\n".join(lines)
 
 
-def _drawings(shots: List[Any]) -> str:
-    """The drawings a check took, said once: `390px and 768px, in light and dark`."""
+def _drawings(shots: List[canvas_checks.Shot]) -> str:
+    """The drawings a check took, said once (e.g. `390px and 768px and widget 4x2, in light and dark`)."""
     widths = list(
         dict.fromkeys(
-            f"widget {one.label}" if getattr(one, "label", None) else f"{one.width}px"
+            f"widget {one.label}" if one.label else f"{one.width}px"
             for one in shots
         )
     )
@@ -906,12 +900,8 @@ def _checked(
     path: Path,
     home: Path,
     build: Dict[str, Any],
-    document: str,
+    draft: Draft,
     session_id: str,
-    *,
-    fingerprint: Optional[str] = None,
-    widget_doc: Optional[str] = None,
-    widget_meta: Optional[Dict[str, Any]] = None,
 ) -> None:
     """One check round: the draft drawn the way the app draws it, and what to do with the answer.
 
@@ -921,30 +911,33 @@ def _checked(
     """
     number = build["rounds"] + 1
     visit = _place(path, build["id"], CHECKING)
-    stamped_input = fingerprint if fingerprint is not None else document
     try:
         snapshot = _snapshot(path, build["canvas_id"])
     except canvases.CanvasError:
         logger.debug("gots: %s's data has no snapshot a check can carry", build["canvas_id"])
-        _stamp(path, build["id"], number, stamped_input, canvas_checks.UNCHECKED, visit)
+        _stamp(path, build["id"], number, draft.fingerprint, canvas_checks.UNCHECKED, visit)
         _note(path, build["canvas_id"])
-        publish(path, home, build["id"], _summary(session_id))
+        publish(path, home, build["id"], _summary(session_id), draft=draft)
         return
     folder = attachments.folder(home, build["session_id"]) / f"check-{number}"
     # A foreign page is checked under the policy the app will draw it under (ADR 0178).
     foreign = bool((canvases.record(path, build["canvas_id"]) or {}).get("foreign"))
     check_kwargs: Dict[str, Any] = {"foreign": foreign}
-    if widget_doc and not (widget_meta and widget_meta.get("removed")):
-        resolved_meta = canvases.normalize_widget_meta(widget_meta)
-        check_kwargs["widget_html"] = widget_doc
+    if draft.widget.state == "written" and draft.widget.html:
+        resolved_meta = canvases.normalize_widget_meta(draft.widget.meta)
+        check_kwargs["widget_html"] = draft.widget.html
         check_kwargs["widget_size"] = resolved_meta["default_size"]
     report = canvas_checks.check(
-        document, snapshot, canvases.tests_of(path, build["canvas_id"]), folder, **check_kwargs
+        draft.page_for_check or "",
+        snapshot,
+        canvases.tests_of(path, build["canvas_id"]),
+        folder,
+        **check_kwargs,
     )
-    _stamp(path, build["id"], number, stamped_input, report.flag, visit)
+    _stamp(path, build["id"], number, draft.fingerprint, report.flag, visit)
     _note(path, build["canvas_id"])
     if not report.ran:
-        publish(path, home, build["id"], _summary(session_id))
+        publish(path, home, build["id"], _summary(session_id), draft=draft)
         return
     try:
         _report_turn(path, home, build, report)
@@ -953,7 +946,7 @@ def _checked(
         # write, a session this can't name — the build publishes rather than waiting on a turn
         # that is never coming (ADR 0171: a build never stalls on its checks).
         logger.warning("gots: couldn't post a check's report for %s", build["id"], exc_info=True)
-        publish(path, home, build["id"], _summary(session_id))
+        publish(path, home, build["id"], _summary(session_id), draft=draft)
 
 
 def _first_line(summary: str) -> Optional[str]:
@@ -1005,7 +998,14 @@ def _pushed_published(path: Path, canvas_id: str, summary: str) -> None:
     push.notify("run_done", session, path, body=_first_line(summary))
 
 
-def publish(path: Path, home: Path, build_id: str, summary: str) -> Optional[Dict[str, Any]]:
+def publish(
+    path: Path,
+    home: Path,
+    build_id: str,
+    summary: str,
+    *,
+    draft: Optional[Draft] = None,
+) -> Optional[Dict[str, Any]]:
     """Publishes the build's draft as one version, and answers what it published.
 
     The version carries every request the build took, the reply it ended on and what its checks
@@ -1021,45 +1021,44 @@ def publish(path: Path, home: Path, build_id: str, summary: str) -> Optional[Dic
     if build is None:
         return None
     canvas_id = build["canvas_id"]
-    document = canvases.draft(path, canvas_id)
-    w_doc = canvases.widget_draft(path, canvas_id)
-    w_meta = canvases.widget_meta_draft(path, canvas_id)
-    has_widget_change = w_doc is not None or w_meta is not None
+    staged = draft if draft is not None else _draft_bundle(path, canvas_id)
+    has_widget_change = staged.widget.state != "none"
     _place(path, build_id, PUBLISHING)
     answer = None
-    if document or has_widget_change:
-        page_html = document
+    if staged.page or has_widget_change:
+        page_html = staged.page
         tools_carried: Any = None
         if not page_html:
             live = canvases.page(path, canvas_id)
             page_html = (live or {}).get("html") or ""
             tools_carried = (live or {}).get("tools") or []
-        if page_html:
-            widget_html_arg: Any = canvases._UNSET
-            widget_meta_arg: Any = canvases._UNSET
-            if w_meta and w_meta.get("removed"):
-                widget_html_arg = ""
-            elif w_doc is not None:
-                widget_html_arg = w_doc
-                if w_meta is not None:
-                    widget_meta_arg = w_meta
-            elif w_meta is not None:
-                widget_meta_arg = w_meta
-            answer = canvases.write(
-                path,
-                canvas_id,
-                page_html,
-                tools=tools_carried,
-                fields={
-                    "requests": json.dumps(build["requests"]),
-                    "summary": summary or None,
-                    "flag": build.get("flag"),
-                },
-                widget_html=widget_html_arg,
-                widget_meta=widget_meta_arg,
-            )
-            canvases.drop_draft(path, canvas_id)
-            canvases.drop_widget_draft(path, canvas_id)
+        if not page_html:
+            # A widget-only build on a canvas with no main page yet cannot publish a version; fail
+            # honestly rather than phasing PUBLISHED with nothing written and a dangling widget draft.
+            fail(path, build_id)
+            return None
+        widget_html_arg: Any = canvases.CARRY
+        widget_meta_arg: Any = canvases.CARRY
+        if staged.widget.state == "removed":
+            widget_html_arg = ""
+        elif staged.widget.state == "written":
+            widget_html_arg = staged.widget.html
+            widget_meta_arg = staged.widget.meta
+        answer = canvases.write(
+            path,
+            canvas_id,
+            page_html,
+            tools=tools_carried,
+            fields={
+                "requests": json.dumps(build["requests"]),
+                "summary": summary or None,
+                "flag": build.get("flag"),
+            },
+            widget_html=widget_html_arg,
+            widget_meta=widget_meta_arg,
+        )
+        canvases.drop_draft(path, canvas_id)
+        canvases.drop_widget_draft(path, canvas_id)
     _phase(path, build_id, PUBLISHED, summary or None, (answer or {}).get("version"))
     _note(path, canvas_id)
     _pushed_published(path, canvas_id, summary)

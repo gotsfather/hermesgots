@@ -1261,10 +1261,9 @@ class WidgetAuthoringToolsTest(unittest.TestCase):
             canvases.before_tool(tool_name=canvases.TOOL_WIDGET_WRITE, session_id=bs)
         )
 
-    def test_build_widget_tools_stage_edit_read_seed_and_publish_atomically(self) -> None:
+    def test_a_widget_publishes_with_the_page_it_was_built_beside(self) -> None:
         from plugin import builds
 
-        # Build 1: write main page + widget together
         b1 = self._open_build("Initial page and widget")
         bs1 = b1["session_id"]
         builds.plan(self.path, b1["id"], {"changes": "Build page and widget", "wait": False})
@@ -1280,13 +1279,11 @@ class WidgetAuthoringToolsTest(unittest.TestCase):
         self.assertTrue(w_res["written"])
         self.assertEqual(w_res["widget"]["default_size"], "2x2")
 
-        # Read draft back before publish
         r_draft = json.loads(canvases.handle_widget_read({}, session_id=bs1))
         self.assertTrue(r_draft["draft"])
         self.assertTrue(r_draft["has_widget"])
         self.assertEqual(r_draft["html"], WIDGET_HTML)
 
-        # Edit widget draft
         e_res = json.loads(
             canvases.handle_widget_edit(
                 {"edits": [{"find": ">Ready<", "replace": ">Live<"}], "refresh_minutes": 60},
@@ -1296,28 +1293,35 @@ class WidgetAuthoringToolsTest(unittest.TestCase):
         self.assertTrue(e_res["edited"])
         self.assertEqual(e_res["widget"]["refresh_minutes"], 60)
 
-        # Publish atomically
         with mock.patch("plugin.push.notify"):
             published = builds.publish(self.path, self.home, b1["id"], "Built page and widget.")
         assert published is not None
         self.assertTrue(published["has_widget"])
         self.assertIn(">Live<", published["widget_html"])
         self.assertEqual(published["widget"]["refresh_minutes"], 60)
-        self.assertIsNone(canvases.widget_draft(self.path, self.canvas_id))
-        self.assertIsNone(canvases.widget_meta_draft(self.path, self.canvas_id))
+        self.assertEqual(canvases.widget_draft_state(self.path, self.canvas_id).state, "none")
 
-        # Seed for next build includes existing widget HTML and metadata
         seed_text = builds.seed(self.path, self.canvas_id)
         self.assertIn("canvas_widget_write", seed_text)
         self.assertIn(">Live<", seed_text)
 
-        # Build 2: widget-only edit publishes new version keeping main page intact
+    def test_widget_only_edit_keeps_the_page_and_removal_clears_only_the_widget(self) -> None:
+        from plugin import builds
+
+        canvases.write(
+            self.path,
+            self.canvas_id,
+            PAGE,
+            widget_html=WIDGET_HTML,
+            widget_meta={"sizes": ["2x2", "4x2"], "default_size": "2x2", "refresh_minutes": 60},
+        )
+
         b2 = self._open_build("Update widget text")
         bs2 = b2["session_id"]
         builds.plan(self.path, b2["id"], {"changes": "Update widget copy", "wait": False})
         e2 = json.loads(
             canvases.handle_widget_edit(
-                {"edits": [{"find": ">Live<", "replace": ">Fresh<"}]},
+                {"edits": [{"find": ">Ready<", "replace": ">Fresh<"}]},
                 session_id=bs2,
             )
         )
@@ -1329,7 +1333,6 @@ class WidgetAuthoringToolsTest(unittest.TestCase):
         self.assertEqual(pub2["html"], PAGE)
         self.assertIn(">Fresh<", pub2["widget_html"])
 
-        # Build 3: widget removal clears widget while keeping main page
         b3 = self._open_build("Remove widget")
         bs3 = b3["session_id"]
         builds.plan(self.path, b3["id"], {"changes": "Remove widget", "wait": False})
@@ -1343,14 +1346,31 @@ class WidgetAuthoringToolsTest(unittest.TestCase):
         self.assertFalse(pub3["has_widget"])
         self.assertEqual(pub3["html"], PAGE)
 
+    def test_widget_only_build_without_a_main_page_fails_instead_of_publishing(self) -> None:
+        from plugin import builds
+
+        b = self._open_build("Widget before any page exists")
+        builds.plan(self.path, b["id"], {"changes": "Add widget only", "wait": False})
+        w_res = json.loads(
+            canvases.handle_widget_write({"html": WIDGET_HTML}, session_id=b["session_id"])
+        )
+        self.assertTrue(w_res["written"])
+
+        with mock.patch("plugin.push.notify"):
+            published = builds.publish(self.path, self.home, b["id"], "Tried to publish.")
+        self.assertIsNone(published)
+        ended = builds.of_session(self.path, b["session_id"])
+        self.assertIsNone(ended)
+        history = builds.builds_of(self.path, self.canvas_id)
+        self.assertEqual(history[0]["phase"], builds.FAILED)
+        self.assertEqual(canvases.record(self.path, self.canvas_id)["version"], 0)
+
     def test_direct_session_widget_tools_and_update_refresh_minutes(self) -> None:
-        # Non-canvas session is refused
         refused = json.loads(
             canvases.handle_widget_write({"html": WIDGET_HTML}, session_id="plain-session")
         )
         self.assertIn("error", refused)
 
-        # Write main page first, then use direct widget tools on canvas session
         canvases.write(self.path, self.canvas_id, PAGE, tools=["files.search"])
         w = json.loads(
             canvases.handle_widget_write(
@@ -1361,16 +1381,25 @@ class WidgetAuthoringToolsTest(unittest.TestCase):
         self.assertTrue(w["written"])
         self.assertEqual(w["widget"]["sizes"], ["2x2", "4x4"])
 
-        # Update widget_refresh_minutes in place via canvases.update()
+        # Narrowing sizes without updating an incompatible default_size is refused consistently.
+        mismatch = json.loads(
+            canvases.handle_widget_edit(
+                {"edits": [{"find": ">Ready<", "replace": ">Live<"}], "sizes": ["4x4"]},
+                session_id=self.session_id,
+            )
+        )
+        self.assertIn("error", mismatch)
+
+        # Updating refresh_minutes on the latest version and undoing back preserves the user's choice.
+        canvases.write(self.path, self.canvas_id, PAGE, widget_html=WIDGET_HTML_V2)
         updated = canvases.update(self.path, self.canvas_id, {"widget_refresh_minutes": 360})
         self.assertEqual(updated["widget"]["refresh_minutes"], 360)
-        self.assertEqual(updated["version"], w["version"])
+        restored = canvases.restore(self.path, self.canvas_id, w["version"])
+        self.assertEqual(restored["widget"]["refresh_minutes"], 360)
 
-        # Invalid refresh interval is refused
         with self.assertRaises(canvases.CanvasError):
             canvases.update(self.path, self.canvas_id, {"widget_refresh_minutes": 5})
 
-        # Removing widget works and subsequent widget_refresh_minutes update is refused
         removed = json.loads(canvases.handle_widget_remove({}, session_id=self.session_id))
         self.assertTrue(removed["removed"])
         with self.assertRaises(canvases.CanvasError) as err:
