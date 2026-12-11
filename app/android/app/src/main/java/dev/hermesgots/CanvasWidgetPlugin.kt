@@ -124,4 +124,60 @@ class CanvasWidgetPlugin : Plugin() {
         }
         call.resolve(JSObject().put("updated", updated.size))
     }
+
+    @PluginMethod
+    fun syncCatalog(call: PluginCall) {
+        val botId = call.getString("botId")?.trim().orEmpty()
+        val botRoot = call.getString("botRoot")?.trim()?.trimEnd('/').orEmpty()
+        if (botId.isEmpty() || botRoot.isEmpty()) {
+            call.resolve(JSObject().put("count", 0))
+            return
+        }
+        val botName = call.getString("botName")?.trim()?.take(80).orEmpty()
+        val apiKey = call.getString("apiKey").orEmpty()
+        val rawList = call.getArray("canvases")
+        val entries = buildList {
+            if (rawList != null) {
+                for (index in 0 until rawList.length()) {
+                    val row = rawList.optJSONObject(index) ?: continue
+                    val canvasId = row.optString("canvasId").trim()
+                    if (canvasId.isEmpty()) continue
+                    val title = row.optString("title").trim().take(80).ifEmpty { WidgetRules.DEFAULT_TITLE }
+                    val sizesArr = row.optJSONArray("sizes")
+                    val rawSizes = if (sizesArr != null) {
+                        (0 until sizesArr.length()).mapNotNull {
+                            sizesArr.optString(it).takeIf(String::isNotBlank)
+                        }
+                    } else {
+                        null
+                    }
+                    val supportedSizes = WidgetRules.normalizeSizes(rawSizes)
+                    val defaultSize = WidgetRules.clampSizeClass(
+                        row.optString("defaultSize"),
+                        supportedSizes,
+                    )
+                    val refreshMinutes = WidgetRules.clampRefreshMinutes(
+                        row.optInt("refreshMinutes", WidgetRules.DEFAULT_REFRESH_MINUTES),
+                    )
+                    add(
+                        WidgetConfig.CatalogEntry(
+                            spec = WidgetConfig.Spec(
+                                canvasId = canvasId,
+                                botId = botId,
+                                title = title,
+                                botRoot = botRoot,
+                                apiKey = apiKey,
+                                sizeClass = defaultSize,
+                                supportedSizes = supportedSizes,
+                                refreshMinutes = refreshMinutes,
+                            ),
+                            botName = botName,
+                        ),
+                    )
+                }
+            }
+        }
+        WidgetConfig.replaceBotCatalog(context, botId, entries)
+        call.resolve(JSObject().put("count", entries.size))
+    }
 }

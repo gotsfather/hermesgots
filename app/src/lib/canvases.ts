@@ -38,7 +38,7 @@ import {
   sweptWhole,
   sweepMarks,
 } from "@/lib/canvas-docs"
-import { syncCanvasWidgetConfig } from "@/lib/canvas-widget-native"
+import { syncCanvasWidgetCatalog, syncCanvasWidgetConfig } from "@/lib/canvas-widget-native"
 import {
   clearCooldown,
   cooling,
@@ -884,6 +884,7 @@ async function readAll(): Promise<Sweep> {
         for (const id of named) namedIds.add(id)
         lists[profile.id] = rows
         keepList(profile, rows)
+        void syncCanvasWidgetCatalog(profile, rows)
         // A canvas whose documents moved since this device swept it is swept again. The rows are the
         // device's own, so this is the one thing a listing does about them.
         void sweepMoved(profile, rows).catch(quietly("Reading a canvas's documents"))

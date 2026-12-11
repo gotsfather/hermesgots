@@ -121,6 +121,11 @@ export interface FcmSender {
    * account's other devices are told here.
    */
   clear(token: string, sessionId: string): Promise<SendResult>
+  /**
+   * A silent refresh nudge for pinned Android home-screen widgets bound to `canvasId`.
+   * Data-only, never draws a tray notification (`GotsMessagingService`).
+   */
+  widgetRefresh(token: string, canvasId: string, version?: number, at?: number): Promise<SendResult>
   /** A test message to one device: null when Firebase took it, else Google's own reason. */
   test(token: string): Promise<string | null>
 }
@@ -389,6 +394,35 @@ export function clearMessage(token: string, sessionId: string) {
   }
 }
 
+/**
+ * A silent nudge telling Android devices with a pinned widget for `canvasId` to refresh it via
+ * WorkManager (`GotsMessagingService`). Never carries words and never draws a notification.
+ */
+export function widgetRefreshMessage(
+  token: string,
+  canvasId: string,
+  version?: number,
+  at?: number,
+) {
+  const safeVersion =
+    typeof version === "number" && Number.isSafeInteger(version) && version > 0
+      ? version
+      : undefined
+  const safeAt = momentOf(at)
+  return {
+    message: {
+      token,
+      data: {
+        kind: "widget_refresh",
+        canvas_id: canvasId,
+        ...(safeVersion ? { version: String(safeVersion) } : {}),
+        ...(safeAt ? { at: String(safeAt) } : {}),
+      },
+      android: { priority: "NORMAL", ttl: "600s" },
+    },
+  }
+}
+
 /** The sender for the configured service account, or null when none is set. */
 export function createFcm(raw: string | undefined): FcmSender | null {
   const account = parseServiceAccount(raw)
@@ -453,6 +487,9 @@ export function createFcm(raw: string | undefined): FcmSender | null {
       // A refused clear reads like a refused push: the same answer, and the same dropping of a
       // token Firebase no longer knows.
       return (await post(clearMessage(token, sessionId))).result
+    },
+    async widgetRefresh(token, canvasId, version, at) {
+      return (await post(widgetRefreshMessage(token, canvasId, version, at))).result
     },
     async test(token) {
       const { result, reason } = await deliver(token, "test", "test", "")

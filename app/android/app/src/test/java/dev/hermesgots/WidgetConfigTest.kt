@@ -73,4 +73,36 @@ class WidgetConfigTest {
         assertNull(WidgetConfig.parseBinding("""{"appWidgetId": 1, "canvasId": ""}"""))
         assertNull(WidgetConfig.parseBinding("""{"appWidgetId": -1, "canvasId": "c1", "botRoot": "https://x"}"""))
     }
+
+    @Test
+    fun catalogSerializationRoundTripsEntries() {
+        val entries = listOf(
+            WidgetConfig.CatalogEntry(
+                spec = WidgetConfig.Spec(
+                    canvasId = "cv-habits",
+                    botId = "bot-1",
+                    title = "Daily Habits",
+                    botRoot = "https://hermes.example/api/plugins/gots",
+                    apiKey = "tok",
+                    sizeClass = "4x2",
+                    supportedSizes = listOf("2x2", "4x2"),
+                    refreshMinutes = 30,
+                ),
+                botName = "Nova",
+            ),
+        )
+        val encoded = WidgetConfig.serializeCatalog(entries)
+        assertEquals(entries, WidgetConfig.parseCatalog(encoded))
+    }
+
+    @Test
+    fun widgetRefreshCanvasIdParsesOnlyWidgetRefreshKind() {
+        assertEquals(
+            "cv-habits",
+            Notice.widgetRefreshCanvasId(mapOf("kind" to "widget_refresh", "canvas_id" to "cv-habits")),
+        )
+        assertNull(Notice.widgetRefreshCanvasId(mapOf("kind" to "clear", "canvas_id" to "cv-habits")))
+        assertNull(Notice.widgetRefreshCanvasId(mapOf("kind" to "widget_refresh", "canvas_id" to "")))
+        assertNull(Notice.widgetRefreshCanvasId(mapOf("kind" to "widget_refresh", "canvas_id" to "bad id!")))
+    }
 }

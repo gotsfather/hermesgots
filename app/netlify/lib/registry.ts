@@ -480,6 +480,33 @@ export async function handleRegistry(req: Request, ctx: RegistryContext) {
       return json({ sent, failed })
     }
 
+    if (op === "POST push/widget-refresh") {
+      const input = await body(req)
+      const canvasId = chatId(input?.canvas_id)
+      if (!canvasId) return error("Invalid canvas", 400)
+      if (!ctx.fcm) return error("Push isn't set up on this site", 503)
+      const version =
+        typeof input?.version === "number" &&
+        Number.isSafeInteger(input.version) &&
+        input.version > 0
+          ? input.version
+          : undefined
+      const at = momentOf(input?.at)
+      let sent = 0
+      let failed = 0
+      for (const { key } of (await store.list({ prefix: `users/${userId}/devices/` })).blobs) {
+        const device = await read<Device>(store, key)
+        if (!device) continue
+        const result = await ctx.fcm.widgetRefresh(device.data.token, canvasId, version, at)
+        if (result === "ok") sent++
+        else {
+          failed++
+          if (result === "gone") await store.delete(key)
+        }
+      }
+      return json({ sent, failed })
+    }
+
     if (op === "DELETE host") {
       await deleteHost(store, userId, hostId)
       return new Response(null, { status: 204 })

@@ -41,10 +41,27 @@ export interface SyncCanvasWidgetConfigOptions {
   refreshMinutes?: number
 }
 
+export interface SyncCanvasWidgetCatalogItem {
+  canvasId: string
+  title: string
+  defaultSize: CanvasWidgetSize
+  sizes: CanvasWidgetSize[]
+  refreshMinutes: number
+}
+
+export interface SyncCanvasWidgetCatalogOptions {
+  botId: string
+  botName: string
+  botRoot: string
+  apiKey: string
+  canvases: SyncCanvasWidgetCatalogItem[]
+}
+
 interface CanvasWidgetBridge {
   pinWidget(options: PinCanvasWidgetOptions): Promise<void>
   syncBotCredentials(options: SyncCanvasWidgetBotOptions): Promise<{ updated: number }>
   syncCanvasWidget(options: SyncCanvasWidgetConfigOptions): Promise<{ updated: number }>
+  syncCatalog(options: SyncCanvasWidgetCatalogOptions): Promise<{ count: number }>
 }
 
 const CanvasWidget = registerPlugin<CanvasWidgetBridge>(PLUGIN)
@@ -125,4 +142,41 @@ export async function syncCanvasWidgetConfig(
       ? { refreshMinutes: clampWidgetRefresh(changes.refreshMinutes) }
       : {}),
   }).catch(quietly("syncing a canvas widget"))
+}
+
+/** Builds the catalog payload of active widget-capable canvases for Android's widget picker. */
+export function buildWidgetCatalogPayload(
+  profile: Pick<Profile, "id" | "name" | "baseUrl" | "apiKey">,
+  canvases: readonly Pick<Canvas, "id" | "title" | "archived" | "widget">[],
+): SyncCanvasWidgetCatalogOptions {
+  const entries: SyncCanvasWidgetCatalogItem[] = []
+  for (const canvas of canvases) {
+    if (canvas.archived || !canvas.widget) continue
+    const sizes = canvas.widget.sizes.length ? [...canvas.widget.sizes] : [...WIDGET_SIZES]
+    entries.push({
+      canvasId: canvas.id,
+      title: canvas.title.trim() || "Canvas",
+      defaultSize: sizes.includes(canvas.widget.defaultSize) ? canvas.widget.defaultSize : sizes[0],
+      sizes,
+      refreshMinutes: clampWidgetRefresh(canvas.widget.refreshMinutes),
+    })
+  }
+  return {
+    botId: profile.id,
+    botName: profile.name.trim(),
+    botRoot: pluginRoot(profile.baseUrl),
+    apiKey: profile.apiKey,
+    canvases: entries,
+  }
+}
+
+/** Mirrors a bot's widget-capable canvases to Android so the launcher's widget picker can list them. */
+export async function syncCanvasWidgetCatalog(
+  profile: Pick<Profile, "id" | "name" | "baseUrl" | "apiKey">,
+  canvases: readonly Pick<Canvas, "id" | "title" | "archived" | "widget">[],
+): Promise<void> {
+  if (!canPinCanvasWidget()) return
+  await CanvasWidget.syncCatalog(buildWidgetCatalogPayload(profile, canvases)).catch(
+    quietly("syncing canvas widget catalog"),
+  )
 }

@@ -7,6 +7,7 @@
 import type {
   PinCanvasWidgetOptions,
   SyncCanvasWidgetBotOptions,
+  SyncCanvasWidgetCatalogOptions,
   SyncCanvasWidgetConfigOptions,
 } from "@/lib/canvas-widget-native"
 
@@ -39,6 +40,7 @@ export const widgetPins: PinCanvasWidgetOptions[] = []
 export type WidgetSyncCall =
   | { method: "syncBotCredentials"; options: SyncCanvasWidgetBotOptions }
   | { method: "syncCanvasWidget"; options: SyncCanvasWidgetConfigOptions }
+  | { method: "syncCatalog"; options: SyncCanvasWidgetCatalogOptions }
 
 export const widgetSyncs: WidgetSyncCall[] = []
 
@@ -63,6 +65,7 @@ const headers = [
       { name: "pinWidget", rtype: "promise" },
       { name: "syncBotCredentials", rtype: "promise" },
       { name: "syncCanvasWidget", rtype: "promise" },
+      { name: "syncCatalog", rtype: "promise" },
     ],
   },
   // What another app shares into the APK, and the handle the receiver takes back. The phone has it,
@@ -125,6 +128,11 @@ Object.defineProperty(globalThis, "Capacitor", {
             options: options as SyncCanvasWidgetConfigOptions,
           })
           return Promise.resolve({ updated: 1 })
+        }
+        if (method === "syncCatalog") {
+          const payload = options as SyncCanvasWidgetCatalogOptions
+          widgetSyncs.push({ method: "syncCatalog", options: payload })
+          return Promise.resolve({ count: payload.canvases.length })
         }
         return Promise.resolve({ updated: 0 })
       }

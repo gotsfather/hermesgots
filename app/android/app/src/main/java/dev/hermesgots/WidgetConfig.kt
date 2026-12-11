@@ -14,6 +14,7 @@ object WidgetConfig {
     private const val FILE = "gots-canvas-widgets"
     private const val PREFIX_WIDGET = "widget:"
     private const val PREFIX_PENDING = "pending:"
+    private const val PREFIX_CATALOG = "catalog:"
     private const val WIDGET_DIR = "widgets"
 
     /** Fields shared by a bound widget and a pending pin before Android assigns an `appWidgetId`. */
@@ -26,6 +27,12 @@ object WidgetConfig {
         val sizeClass: String,
         val supportedSizes: List<String>,
         val refreshMinutes: Int,
+    )
+
+    /** A widget-capable canvas mirrored from the app so Android's widget picker can list it offline. */
+    data class CatalogEntry(
+        val spec: Spec,
+        val botName: String,
     )
 
     data class Binding(
@@ -156,15 +163,59 @@ object WidgetConfig {
     fun forCanvas(context: Context, canvasId: String): List<Binding> =
         all(context).filter { it.canvasId == canvasId }
 
+    fun serializeCatalog(entries: List<CatalogEntry>): String {
+        val arr = JSONArray()
+        for (entry in entries) {
+            arr.put(writeSpec(JSONObject(), entry.spec).put("botName", entry.botName))
+        }
+        return arr.toString()
+    }
+
+    fun parseCatalog(raw: String?): List<CatalogEntry> {
+        if (raw.isNullOrBlank()) return emptyList()
+        val arr = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+        return buildList {
+            for (index in 0 until arr.length()) {
+                val obj = arr.optJSONObject(index) ?: continue
+                val spec = parseSpec(obj) ?: continue
+                add(CatalogEntry(spec = spec, botName = obj.optString("botName").trim()))
+            }
+        }
+    }
+
+    fun replaceBotCatalog(context: Context, botId: String, entries: List<CatalogEntry>) {
+        if (botId.isBlank()) return
+        val key = "$PREFIX_CATALOG$botId"
+        val editor = prefs(context).edit()
+        if (entries.isEmpty()) editor.remove(key)
+        else editor.putString(key, serializeCatalog(entries))
+        editor.apply()
+    }
+
+    fun catalog(context: Context): List<CatalogEntry> =
+        prefs(context).all.entries
+            .filter { (key, _) -> key.startsWith(PREFIX_CATALOG) }
+            .flatMap { (_, value) -> parseCatalog(value as? String) }
+            .sortedBy { it.spec.title.lowercase() }
+
     fun updateBotCredentials(context: Context, botId: String, botRoot: String, apiKey: String): List<Int> {
         val cleanRoot = botRoot.trim().trimEnd('/')
         if (botId.isBlank() || cleanRoot.isEmpty()) return emptyList()
         val matching = all(context).filter { it.botId == botId && !it.removed }
-        if (matching.isEmpty()) return emptyList()
-        val editor = prefs(context).edit()
+        val store = prefs(context)
+        val catalogKey = "$PREFIX_CATALOG$botId"
+        val existingCatalog = parseCatalog(store.getString(catalogKey, null))
+        if (matching.isEmpty() && existingCatalog.isEmpty()) return emptyList()
+        val editor = store.edit()
         for (binding in matching) {
             val next = binding.copy(botRoot = cleanRoot, apiKey = apiKey)
             editor.putString("$PREFIX_WIDGET${binding.appWidgetId}", serializeBinding(next))
+        }
+        if (existingCatalog.isNotEmpty()) {
+            val refreshedCatalog = existingCatalog.map { entry ->
+                entry.copy(spec = entry.spec.copy(botRoot = cleanRoot, apiKey = apiKey))
+            }
+            editor.putString(catalogKey, serializeCatalog(refreshedCatalog))
         }
         editor.apply()
         return matching.map { it.appWidgetId }

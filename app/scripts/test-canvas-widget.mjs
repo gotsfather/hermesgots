@@ -119,3 +119,44 @@ test("canPinCanvasWidget is false outside Android native and buildPinWidgetPaylo
     previewMode: "dark",
   })
 })
+
+test("buildWidgetCatalogPayload mirrors only active widget-capable canvases", async () => {
+  const { buildWidgetCatalogPayload } = await import("../src/lib/canvas-widget-native.ts")
+  const catalog = buildWidgetCatalogPayload(
+    { id: "bot-work", name: "  Work Bot ", baseUrl: "https://hermes.example/p/work/v1", apiKey: "tok" },
+    [
+      {
+        id: "cv-active",
+        title: "  Habits  ",
+        archived: false,
+        widget: { sizes: ["2x2", "4x2"], defaultSize: "4x2", refreshMinutes: 5 },
+      },
+      {
+        id: "cv-archived",
+        title: "Old",
+        archived: true,
+        widget: { sizes: ["2x2"], defaultSize: "2x2", refreshMinutes: 30 },
+      },
+      {
+        id: "cv-plain",
+        title: "No Widget",
+        archived: false,
+      },
+    ],
+  )
+  assert.deepEqual(catalog, {
+    botId: "bot-work",
+    botName: "Work Bot",
+    botRoot: "https://hermes.example/api/plugins/gots/p/work",
+    apiKey: "tok",
+    canvases: [
+      {
+        canvasId: "cv-active",
+        title: "Habits",
+        defaultSize: "4x2",
+        sizes: ["2x2", "4x2"],
+        refreshMinutes: 15,
+      },
+    ],
+  })
+})

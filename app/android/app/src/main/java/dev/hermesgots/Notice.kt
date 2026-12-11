@@ -138,6 +138,9 @@ data class Notice(
         /** A clear's kind, which no notice carries: a message that is one says only its subject. */
         private const val CLEAR = "clear"
 
+        /** Silent push kind that nudges pinned Android widgets for a canvas to refresh. */
+        private const val WIDGET_REFRESH = "widget_refresh"
+
         /**
          * A clear's subject — the id every entry about it ends its tag with — or null for a message
          * that is not a clear. A clear carries no words, so [from] answers null for it and it is read
@@ -146,6 +149,15 @@ data class Notice(
         fun clearSubject(data: Map<String, String>): String? {
             if (data[KEY_KIND] != CLEAR) return null
             return data[KEY_ID]?.takeIf { it.isNotBlank() }
+        }
+
+        /**
+         * The canvas id named by a silent `widget_refresh` push, or null for any other message.
+         * Read before [from] so widget refresh nudges never draw a tray notification.
+         */
+        fun widgetRefreshCanvasId(data: Map<String, String>): String? {
+            if (data[KEY_KIND] != WIDGET_REFRESH) return null
+            return data[KEY_CANVAS_ID]?.trim()?.takeIf { CHAT.matches(it) }
         }
 
         /**
@@ -212,6 +224,7 @@ data class Notice(
         private const val KEY_AT = "at"
         private const val KEY_CHARM = "charm"
         private const val KEY_CHARM_REASON = "charm_reason"
+        private const val KEY_CANVAS_ID = "canvas_id"
     }
 }
 

@@ -79,6 +79,8 @@ RELAY_TRIES = 4
 RELAY_RETRY_SECONDS = 1.1
 # One notification per kind and session in this window.
 THROTTLE_SECONDS = 5
+# Collapse rapid canvas doc/version writes into one silent widget refresh push.
+WIDGET_REFRESH_DEBOUNCE_SECONDS = 5.0
 # A notification's title is cut here; the push services accept 4096 bytes in all.
 TITLE_MAX = 80
 # The push services accept 4096 bytes; ours are far smaller.
@@ -89,6 +91,8 @@ _lock = threading.Lock()
 _last: Dict[Tuple[str, str, str], float] = {}
 # Streams open per (database, device): the app on screen.
 _open: Dict[Tuple[str, str], int] = {}
+# Pending debounced widget refresh timers keyed by (database, canvas_id).
+_widget_timers: Dict[Tuple[str, str], Tuple[threading.Timer, Optional[int]]] = {}
 
 
 class PushError(ValueError):
@@ -612,6 +616,73 @@ def dismissed(path: Path, session_id: str) -> None:
                 continue
             logger.warning("gots: the registry wouldn't dismiss (%s)", error)
             return
+
+
+def _send_widget_refresh(path: Path, canvas_id: str) -> None:
+    key = (str(path), canvas_id)
+    with _lock:
+        entry = _widget_timers.pop(key, None)
+    if entry is None:
+        return
+    _, version = entry
+    state = _link_state(path)
+    if state is None:
+        return
+    payload: Dict[str, Any] = {"canvas_id": canvas_id, "at": int(time.time() * 1000)}
+    if isinstance(version, int) and version > 0:
+        payload["version"] = version
+    for attempt in range(RELAY_TRIES):
+        try:
+            link.call(
+                state["site"],
+                "POST",
+                "push/widget-refresh",
+                token=state["token"],
+                body=payload,
+            )
+            return
+        except link.LinkError as error:
+            if error.status == 429 and attempt + 1 < RELAY_TRIES:
+                time.sleep(RELAY_RETRY_SECONDS)
+                continue
+            logger.debug("gots: widget refresh push failed (%s)", error)
+            return
+        except Exception:
+            logger.debug("gots: widget refresh push failed", exc_info=True)
+            return
+
+
+def widget_refresh(
+    path: Path,
+    canvas_id: str,
+    version: Optional[int] = None,
+    delay: Optional[float] = None,
+) -> bool:
+    """Schedules a debounced silent FCM nudge so Android widgets for ``canvas_id`` refresh soon.
+
+    Rapid document/version writes within ``WIDGET_REFRESH_DEBOUNCE_SECONDS`` collapse into one
+    relay call carrying the latest version. Skips silently when the profile is not linked.
+    """
+    try:
+        if not canvas_id or _link_state(path) is None:
+            return False
+        wait = WIDGET_REFRESH_DEBOUNCE_SECONDS if delay is None else max(0.0, float(delay))
+        key = (str(path), canvas_id)
+        with _lock:
+            existing = _widget_timers.pop(key, None)
+            if existing is not None:
+                existing[0].cancel()
+                if version is None:
+                    version = existing[1]
+            timer = threading.Timer(wait, _send_widget_refresh, args=(path, canvas_id))
+            timer.daemon = True
+            timer.name = "gots-widget-push"
+            _widget_timers[key] = (timer, version)
+            timer.start()
+        return True
+    except Exception:
+        logger.debug("gots: couldn't schedule widget refresh push", exc_info=True)
+        return False
 
 
 def _gots_chat(path: Path, session_id: str) -> bool:

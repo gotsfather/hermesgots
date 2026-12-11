@@ -54,16 +54,22 @@ function register(store, deviceId) {
 function sender(gone = "") {
   const sent = []
   const cleared = []
+  const widgetRefreshed = []
   const answer = (token) => (token === gone ? "gone" : "ok")
   return {
     sent,
     cleared,
+    widgetRefreshed,
     async send(token, kind, category) {
       sent.push({ token, kind, category })
       return answer(token)
     },
     async clear(token, sessionId) {
       cleared.push({ token, session_id: sessionId })
+      return answer(token)
+    },
+    async widgetRefresh(token, canvasId, version, at) {
+      widgetRefreshed.push({ token, canvas_id: canvasId, version, at })
       return answer(token)
     },
     async test() {
@@ -288,4 +294,50 @@ test("only the account's own app dismisses, and only a host relays a dismissal",
   assert.equal(hostDismiss.status, 404)
   const userClear = await call(store, user, "POST", "push/dismiss", { body: { session_id: "s1" } })
   assert.equal(userClear.status, 404)
+})
+
+test("a host's widget refresh nudges every device, drops gone tokens, and refuses bad ids", async () => {
+  const store = setup()
+  register(store, "d1")
+  register(store, "d2")
+  const fcm = sender("token-d2")
+
+  const res = await call(store, host, "POST", "push/widget-refresh", {
+    body: { canvas_id: "cv-habits", version: 4, at: NOW },
+    fcm,
+  })
+  assert.equal(res.status, 200)
+  assert.deepEqual(res.body, { sent: 1, failed: 1 })
+  assert.deepEqual(fcm.widgetRefreshed, [
+    { token: "token-d1", canvas_id: "cv-habits", version: 4, at: NOW },
+    { token: "token-d2", canvas_id: "cv-habits", version: 4, at: NOW },
+  ])
+  assert.equal(store.data.has(`users/${USER_ID}/devices/d2`), false)
+  assert.equal(store.data.has(`users/${USER_ID}/devices/d1`), true)
+
+  const bad = await call(store, host, "POST", "push/widget-refresh", {
+    body: { canvas_id: "bad id!" },
+    fcm,
+  })
+  assert.equal(bad.status, 400)
+
+  const fromUser = await call(store, user, "POST", "push/widget-refresh", {
+    body: { canvas_id: "cv-habits" },
+    fcm,
+  })
+  assert.equal(fromUser.status, 404)
+
+  const { widgetRefreshMessage } = await import("../netlify/lib/fcm.ts")
+  assert.deepEqual(widgetRefreshMessage("tok", "cv-habits", 4, NOW), {
+    message: {
+      token: "tok",
+      data: {
+        kind: "widget_refresh",
+        canvas_id: "cv-habits",
+        version: "4",
+        at: String(NOW),
+      },
+      android: { priority: "NORMAL", ttl: "600s" },
+    },
+  })
 })
