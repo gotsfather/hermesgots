@@ -314,7 +314,7 @@ function hostOf(bot: Pick<Profile, "baseUrl" | "hostId">): {
 
 /**
  * Home's agents by the host that serves them: one group per host, ordered by name, each keeping the
- * agents' own order. `null` where one host serves them all — Home then keeps its single "Agents"
+ * agents' own order and reading by its bare name, since the heading is what ADR 0149's host suffix said. `null` where one host serves them all — Home then keeps its single "Agents"
  * heading — so the grouping is only ever as large as the choice it helps with. The count is of the
  * tree handed in, so a search narrowing to one host's agents never changes how Home is drawn; pass
  * the whole tree for the count and the narrowed agents to be drawn.
@@ -340,7 +340,8 @@ export function homeHosts(
       group = { key: host.key, label: labelled, agents: [] }
       groups.set(host.key, group)
     }
-    group.agents.push(agent)
+    // The heading already says the host, so a bot reads by its own name and not `Hermes (domain)`.
+    group.agents.push({ ...agent, label: labelOf(undefined, agent.bot) })
   }
   return [...groups.values()].sort((a, b) => byName(a.label, b.label))
 }

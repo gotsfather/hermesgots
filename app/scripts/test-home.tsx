@@ -545,6 +545,13 @@ test("two hosts head their agents by host name, and one host keeps the single Ag
     const headings = findAll("section[aria-label]").map((one) => one.getAttribute("aria-label"))
     assert.ok(!headings.includes("Agents"), headings.join())
     assert.equal(headings.length, 2)
+    const names = agents().map((one) =>
+      wordsOf(one.querySelector("a")).replace(/New activity$/, ""),
+    )
+    assert.ok(
+      names.every((name) => !name.includes("(")),
+      names.join(),
+    )
   })
   await seed()
   await db.profiles.update(zeta.id, { baseUrl: alpha.baseUrl })

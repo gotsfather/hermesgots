@@ -7,6 +7,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
+import { botLabels } from "../src/lib/bot-name.ts"
 import {
   homeAge,
   homeHosts,
@@ -378,5 +379,32 @@ test("a search narrowed to one host keeps the groups, and one hostname on two po
     homeHosts(same.agents, same.agents),
     null,
     "a hostId is one host whatever its addresses",
+  )
+})
+
+test("under a host heading a bot reads by its bare name, not with the host suffix", () => {
+  const bots = [
+    bot("one", "Hermes", { baseUrl: "https://a.domain.com/v1" }),
+    bot("two", "Hermes", { baseUrl: "https://b.example.com/v1" }),
+  ]
+  const tree = homeTree({
+    bots,
+    rows: [],
+    projects: [],
+    sessions: [],
+    labels: botLabels(bots),
+    readPoint,
+    sort: { key: "name", dir: "asc" },
+  })
+  assert.deepEqual(
+    tree.agents.map((agent) => agent.label),
+    ["Hermes (a)", "Hermes (b)"],
+    "the flat list tells the two apart by host",
+  )
+  const groups = homeHosts(tree.agents, tree.agents)
+  assert.deepEqual(
+    groups?.flatMap((host) => host.agents.map((agent) => agent.label)),
+    ["Hermes", "Hermes"],
+    "a host heading says it already",
   )
 })

@@ -131,7 +131,7 @@ const twoHosts: DeviceBot[] = [
   },
   {
     id: "bot-third",
-    name: "Crumb",
+    name: "Cubby",
     botId: "crumb",
     baseUrl: "https://hetzner-vps.example:8642/v1",
   },
