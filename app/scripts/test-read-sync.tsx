@@ -11,6 +11,7 @@ import test from "node:test"
 import { db } from "@/lib/db"
 import { acknowledgeRead, readAt } from "@/lib/read-state"
 import { FLUSH_MS, flushReads } from "@/lib/read-sync"
+import { syncChatsOf, syncReadsOf } from "@/lib/sync"
 import { botProfile, json, until } from "./component-kit.tsx"
 
 interface Call {
@@ -24,6 +25,10 @@ interface Call {
 const calls: Call[] = []
 /** What the fake host answers for a read, so a case can take it away and give it back. */
 let refuseReads = false
+/** What a host holds, as `GET reads` answers it. */
+const reads: { id: string; kind: string; at: number }[] = []
+/** What a host's chat list answers, so a case can land a record with a read on it. */
+let list: Record<string, unknown> = {}
 
 /**
  * The fake host, answering `info` with the features this case's plugin advertises. Installed per
@@ -42,8 +47,11 @@ function serve(features: string[]) {
       keepalive: init?.keepalive,
     })
     if (url.pathname.endsWith("/info")) return json({ version: "0.60.0", features })
+    if (url.pathname.endsWith("/reads") && method === "GET")
+      return json({ object: "gots.reads", reads, next: reads.length })
     if (url.pathname.endsWith("/reads") && method === "POST")
       return refuseReads ? json({ error: "away" }, 500) : json({ object: "gots.reads", reads: [] })
+    if (url.pathname.endsWith("/chats")) return json({ object: "gots.chats", chats: list })
     return json({}, 404)
   }) as typeof fetch
 }
@@ -149,4 +157,38 @@ test("a canvas, a meeting and a mission each carry their own kind", async () => 
     "meeting-1": "meeting",
     "mission-1": "mission",
   })
+})
+
+test("a read made on another device is taken from the host", async () => {
+  const { profile, host } = await bot("read-pull")
+  serve(["chats", "read_sync"])
+  reads.push({ id: "mission-2", kind: "mission", at: 7_000 })
+  calls.length = 0
+  try {
+    await syncReadsOf([profile.id])
+    assert.equal(readAt("mission-2"), 7_000, "the status the host held is on this device now")
+    const asked = calls.filter((call) => call.host === host && call.path.endsWith("/reads"))
+    assert.equal(asked.length, 1, "one read of the host, and it was asked")
+    assert.equal(asked[0].method, "GET")
+  } finally {
+    reads.length = 0
+  }
+})
+
+test("a chat's read comes back with the list itself", async () => {
+  const { profile, host } = await bot("read-list")
+  serve(["chats", "read_sync"])
+  list = { "chat-from-list": { at: 5, value: { title: "One", readAt: 8_000 } } }
+  calls.length = 0
+  try {
+    await syncChatsOf([profile.id])
+    // The host's own reads answer holds nothing for this chat, so the moment could only have come
+    // in the list's answer.
+    assert.equal(reads.length, 0, "the host held no read of its own to answer with")
+    assert.equal(readAt("chat-from-list"), 8_000, "the list's own answer carried the read")
+    const asked = calls.filter((call) => call.host === host && call.path.endsWith("/chats"))
+    assert.equal(asked.length, 1, "one merge of the list, and it was asked")
+  } finally {
+    list = {}
+  }
 })

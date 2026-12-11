@@ -10,7 +10,7 @@ import {
 } from "@/lib/freshness"
 import { noteFailure, quietly } from "@/lib/report"
 import { createSignal } from "@/lib/store"
-import { connectionKey } from "@/lib/connection"
+import { connectionKey, serverConfig } from "@/lib/connection"
 import { equal } from "@/lib/equal"
 import { onWake } from "@/lib/wake"
 import { syncsAccount, type SyncTrigger } from "@/lib/sync-scope"
@@ -51,7 +51,8 @@ import {
 } from "@/lib/db"
 import { mergeDocs, type Doc, type Entry } from "@/lib/merge"
 import { localChoices, type CodeChoiceValue } from "@/lib/code-choice"
-import { adoptReadState, readStateSnapshot } from "@/lib/read-state"
+import { adoptReadState, readHostsSnapshot, readStateSnapshot } from "@/lib/read-state"
+import { pullReads } from "@/lib/read-sync"
 import { syncRegistry } from "@/lib/registry"
 import { seatingBots } from "@/lib/rooms"
 import { markResume } from "@/lib/resume-trace"
@@ -161,8 +162,12 @@ interface RoomMarks {
  * room's record may carry, since a room is never stored as a chat. The plugin's store and this
  * module's `applyChats` both read which kind a record is, and a marks record is written under the
  * room's own id, which is how the plugin lays it back over the room it names.
+ *
+ * `readAt` is the host's, never this app's: `plugin/chats.py` lays it over every record it answers
+ * from its own `reads` table, so a chat's read costs no second call. It is adopted into the device's
+ * read status rather than written to the row, and the record's clock never moves for one.
  */
-type SyncedValue = Partial<ChatValue> & { roomMarks?: RoomMarks }
+type SyncedValue = Partial<ChatValue> & { roomMarks?: RoomMarks; readAt?: number }
 
 /** Whether the bot's Gots plugin answered the last chat list sync. */
 export type ChatStore = "plugin" | "unreachable"
@@ -696,13 +701,33 @@ async function syncCode(key: CryptoKey) {
  * keep the later moment rather than fighting. This is one of the two facts a dot's read point is made
  * of; the device's read marks are never carried (`read-state.ts`, `read-point.ts`, ADR 0188).
  *
+ * **Only what no host took.** A status whose item lives on a bot that advertises `read_sync` is on
+ * that host, so the document leaves it out: carrying it too would keep the account's copy alive for
+ * an item read never has to reach Netlify for. A status this device cannot route — an item whose row
+ * is gone, a read a tray made with no bot in hand — has no host to be on, so the document is still
+ * the only way it travels, and it stays.
+ *
  * Exported for the test that reads the document without unsealing one, since the statuses are the
  * whole of it, and nothing of this device's own marks may appear.
  */
 export async function localReads(): Promise<Doc<number>> {
   const doc: Doc<number> = {}
+  const owners = readHostsSnapshot()
+  /** Whether each bot's host has no place for a read, asked once for the whole document. */
+  const legacy = new Map<string, boolean>()
   for (const [id, at] of Object.entries(readStateSnapshot())) {
-    if (at > 0) doc[id] = { at, value: at }
+    if (!(at > 0)) continue
+    const owner = owners[id]
+    if (owner) {
+      let carried = legacy.get(owner)
+      if (carried === undefined) {
+        const profile = await db.profiles.get(owner)
+        carried = !profile || !(await hasPluginFeature(serverConfig(profile), "read_sync"))
+        legacy.set(owner, carried)
+      }
+      if (!carried) continue
+    }
+    doc[id] = { at, value: at }
   }
   return doc
 }
@@ -717,6 +742,38 @@ async function syncReadState(key: CryptoKey) {
     // with it; the statuses this device holds are still what its own dots read.
     noteFailure("Syncing read statuses", error)
   }
+}
+
+/** Where each host's read pull got to, for this launch only: the next ask carries what moved after. */
+const readCursors = new Map<string, number>()
+
+/**
+ * Takes the read statuses a host holds, for the items this device drew no chat list for: a mission, a
+ * meeting, a canvas. A chat's read comes in the list's own answer (`applyChats`), so this is the
+ * catch-up for the rest — what makes a dot clear on a device that did not do the reading
+ * (`plugin/reads.py`, `read-sync.ts`).
+ *
+ * A host that doesn't take reads is left alone: its statuses travel in the account's document.
+ */
+async function pullHostReads(profile: Profile) {
+  const config = serverConfig(profile)
+  if (!(await hasPluginFeature(config, "read_sync"))) return
+  const key = connectionKey(config)
+  const answer = await pullReads(config, readCursors.get(key))
+  if (!answer) return
+  readCursors.set(key, answer.next)
+  if (!answer.reads.length) return
+  adoptReadState(Object.fromEntries(answer.reads.map((read) => [read.id, read.at])))
+}
+
+/** Reads these bots' read statuses now, for a stream that says one changed on their host. */
+export function syncReadsOf(botIds: string[]): Promise<void> {
+  return (async () => {
+    for (const id of botIds) {
+      const profile = await db.profiles.get(id)
+      if (profile) await pullHostReads(profile)
+    }
+  })().catch(quietly("Pulling read statuses"))
 }
 
 /**
@@ -909,6 +966,11 @@ async function applyChats(profileId: string, pull: [string, Entry<SyncedValue>][
           await db.tombstones.delete(`chat:${id}`)
         })
       if (carriesSavedDraft(entry.value)) await adoptDraft(draftKey(id), entry.value.draftText)
+      // A chat's read came with the list itself, so learning it costs no second call
+      // (`plugin/chats.py`). It is adopted into the read status rather than into the row: a read is
+      // not a change to the chat, and the record's clock must not move for one.
+      const read = entry.value.readAt
+      if (typeof read === "number" && read > 0) adoptReadState({ [id]: read })
       // A pick made on another device follows the session here, and out to the plugin.
       if (mode && mode !== existing?.mode) await adoptSessionMode(id, mode)
     }
@@ -1171,6 +1233,9 @@ async function syncChatLists(only?: Set<string>) {
       if (merged[i]) heard.push(profile)
       await applyChatList(profile, merged[i])
     }
+    // The read statuses the list had no row for: a mission's, a meeting's, a canvas's. One read per
+    // server, since two bots on one server share its store.
+    await pullHostReads(members[0])
     if (reported) await report(true)
   })
   // A bot still out after this is left to land on its own: the pass reports what answered.

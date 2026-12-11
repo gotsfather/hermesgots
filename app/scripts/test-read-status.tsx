@@ -178,3 +178,31 @@ test("a read of an item older than five hundred newer statuses still reaches the
   ).length
   assert.equal(held, 501, "the store drops none of the statuses it holds")
 })
+
+test("the document carries only what no host took", async () => {
+  await reset()
+  // One bot whose host keeps a read itself, one whose plugin is from before it, and a read with no
+  // bot in hand at all — a tray's press, whose item this device cannot route.
+  const taking = botProfile("doc-takes", { id: "bot-takes", botId: "bot-takes" })
+  const legacy = botProfile("doc-legacy", { id: "bot-legacy", botId: "bot-legacy" })
+  await db.profiles.put(taking)
+  await db.profiles.put(legacy)
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), "http://localhost:3000")
+    const features = url.host.startsWith("doc-takes") ? ["chats", "read_sync"] : ["chats"]
+    return json({ version: "0.60.0", features })
+  }) as typeof fetch
+
+  acknowledgeRead("taken-by-the-host", 1_000, { profileId: taking.id, kind: "mission" })
+  acknowledgeRead("kept-in-the-document", 2_000, { profileId: legacy.id, kind: "mission" })
+  acknowledgeRead("unrouted", 3_000)
+
+  const doc = await localReads()
+  assert.equal(
+    "taken-by-the-host" in doc,
+    false,
+    "a status the host holds is not carried to the account as well",
+  )
+  assert.equal(doc["kept-in-the-document"]?.at, 2_000, "a host with no place for it still carries it")
+  assert.equal(doc.unrouted?.at, 3_000, "and so does a read this device cannot route at all")
+})
