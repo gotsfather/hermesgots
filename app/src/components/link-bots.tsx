@@ -1,15 +1,14 @@
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
-import { RotateCwIcon } from "lucide-react"
+import { RotateCwIcon, ServerIcon } from "lucide-react"
 
-import { Bot } from "@/components/bot"
 import { linkHostItem } from "@/components/chat/bar-menu"
 import { CopyBlock } from "@/components/copy-block"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
-import { botsByLabel, labelOf } from "@/lib/bot-name"
 import { db, type Profile } from "@/lib/db"
+import { botsLine, hostGroups, type HostGroup } from "@/lib/host-peers-pure"
 import {
   linkCommands,
   linkProfileCommand,
@@ -18,7 +17,6 @@ import {
   type LinkCode,
 } from "@/lib/registry"
 import { refreshBots, useSyncState } from "@/lib/sync"
-import { useBotLabels } from "@/lib/use-bot-labels"
 import { cn } from "@/lib/utils"
 
 /** While linking, the registry is read this often, so a bot shows up moments after it links. */
@@ -36,8 +34,8 @@ function mint() {
 }
 
 /**
- * The commands that link a host, with a fresh link code, and the bots linked so far, each checked
- * from this device. `onReachable` reports whether any of them answers.
+ * The commands that link a host, with a fresh link code, and the hosts linked so far, each checked
+ * from this device through its bots. `onReachable` reports whether any of their bots answers.
  */
 export function LinkBots({ onReachable }: { onReachable?: (reachable: boolean) => void }) {
   const [code, setCode] = useState(() =>
@@ -45,15 +43,15 @@ export function LinkBots({ onReachable }: { onReachable?: (reachable: boolean) =
   )
   const [error, setError] = useState<string>()
   const [attempt, setAttempt] = useState(0)
-  const bots = useLiveQuery(
-    () => db.profiles.filter((p) => Boolean(p.hostId)).sortBy("createdAt"),
-    [],
-  )
-  // This is the list where a host's own bots arrive, so it is where two of them first read alike.
-  const labels = useBotLabels()
-  const listed = useMemo(() => botsByLabel(bots ?? [], labels), [bots, labels])
-  const [reachable, setReachable] = useState<Record<string, boolean>>({})
+  // A link is the host's, and every profile it serves arrives as a bot of it (ADR 0246), so the list
+  // under the commands is hosts: a host's own row answers for the bots it brought (ADR 0251).
+  const linked = useLiveQuery(() => db.profiles.filter((p) => Boolean(p.hostId)).toArray(), [])
+  const hosts = useMemo(() => hostGroups(linked ?? []), [linked])
+  const [answers, setAnswers] = useState<Record<string, boolean>>({})
   const { registryError, vault } = useSyncState()
+  const answered = useCallback((id: string, ok: boolean) => {
+    setAnswers((state) => (state[id] === ok ? state : { ...state, [id]: ok }))
+  }, [])
 
   useEffect(() => {
     if (code) {
@@ -85,8 +83,8 @@ export function LinkBots({ onReachable }: { onReachable?: (reachable: boolean) =
   }, [])
 
   useEffect(() => {
-    onReachable?.(Boolean(bots?.some((bot) => !bot.disabled && reachable[bot.id])))
-  }, [bots, reachable, onReachable])
+    onReachable?.(Boolean(linked?.some((bot) => !bot.disabled && answers[bot.id])))
+  }, [linked, answers, onReachable])
 
   return (
     <div className="flex flex-col gap-5">
@@ -123,23 +121,18 @@ export function LinkBots({ onReachable }: { onReachable?: (reachable: boolean) =
         </div>
       )}
       <ul className="flex flex-col gap-2" aria-live="polite">
-        {listed.map((bot) => (
-          <LinkedBot
-            key={bot.id}
-            profile={bot}
-            label={labelOf(labels, bot)}
-            onCheck={(ok) =>
-              setReachable((state) => (state[bot.id] === ok ? state : { ...state, [bot.id]: ok }))
-            }
-          />
+        {hosts.map((host) => (
+          <LinkedHost key={host.key} group={host} answers={answers} onAnswer={answered} />
         ))}
-        {bots?.length === 0 && (
+        {/* Nothing is said until the read lands: an empty list before it is a device with no link,
+            which is not what a pending read says. */}
+        {linked !== undefined && hosts.length === 0 && (
           <li className="flex min-h-14 items-center gap-3 rounded-2xl border border-dashed border-foreground/25 px-3 text-sm text-muted-foreground">
             <Spinner />
-            Waiting for a bot to link…
+            Waiting for a host to link…
           </li>
         )}
-        {bots?.length === 0 && (registryError || vault !== "unlocked") && (
+        {linked !== undefined && hosts.length === 0 && (registryError || vault !== "unlocked") && (
           <li className="text-sm text-destructive" role="alert">
             {registryError ?? "Sync is locked on this device."}
           </li>
@@ -149,33 +142,43 @@ export function LinkBots({ onReachable }: { onReachable?: (reachable: boolean) =
   )
 }
 
-function LinkedBot({
-  profile,
-  label,
-  onCheck,
+/**
+ * One host's row: its name, how many of its bots this device holds, and whether it answers. A host is
+ * reached at its bots' addresses, so the row asks each of them and speaks for the host.
+ */
+function LinkedHost({
+  group,
+  answers,
+  onAnswer,
 }: {
-  profile: Profile
-  label: string
-  onCheck: (ok: boolean) => void
+  group: HostGroup<Profile>
+  answers: Record<string, boolean>
+  onAnswer: (id: string, ok: boolean) => void
 }) {
-  const ok = useReachable(profile)
-  useEffect(() => {
-    if (ok !== undefined) onCheck(ok)
-  }, [ok, onCheck])
+  const bots = group.bots
+  const on = bots.filter((bot) => !bot.disabled)
+  // Ready as soon as one bot answers, away only once every bot that could answer has not, and still
+  // checking while one is unanswered — which is what the host itself would say.
+  const ok = !on.length
+    ? undefined
+    : on.some((bot) => answers[bot.id])
+      ? true
+      : on.every((bot) => answers[bot.id] === false)
+        ? false
+        : undefined
 
   return (
     <li className="flex min-h-14 items-center gap-3 rounded-2xl bg-muted/60 px-3 py-2">
-      <Bot id={profile.botId} className="size-9" />
+      {bots.map((bot) => (
+        <Answer key={bot.id} profile={bot} onAnswer={onAnswer} />
+      ))}
+      <ServerIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{label}</p>
+        <p className="truncate text-sm font-medium">{group.label}</p>
         <p className={cn("truncate text-xs text-muted-foreground", ok === false && "text-warning")}>
-          {profile.disabled
-            ? "Turned off"
-            : ok === undefined
-              ? "Checking…"
-              : ok
-                ? "Ready"
-                : "Can't reach it from this device"}
+          {on.length === 0
+            ? botsLine(bots)
+            : `${botsLine(bots)} · ${ok === true ? "Ready" : ok === false ? "Can't reach it from this device" : "Checking…"}`}
         </p>
       </div>
       <span
@@ -188,6 +191,24 @@ function LinkedBot({
       />
     </li>
   )
+}
+
+/**
+ * One bot's health check, reported to its host's row. It draws nothing: the sheet lists hosts, and a
+ * host only answers through the bots that stand on it.
+ */
+function Answer({
+  profile,
+  onAnswer,
+}: {
+  profile: Profile
+  onAnswer: (id: string, ok: boolean) => void
+}) {
+  const ok = useReachable(profile)
+  useEffect(() => {
+    if (ok !== undefined) onAnswer(profile.id, ok)
+  }, [ok, profile.id, onAnswer])
+  return null
 }
 
 export function LinkSheet({
