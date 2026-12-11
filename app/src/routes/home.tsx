@@ -18,6 +18,7 @@ import { BarMenu, selectItem } from "@/components/chat/bar-menu"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { AgentRow } from "@/components/home/rows"
 import { ItemGroup } from "@/components/item-list"
+import { NewProjectPopup } from "@/components/new-project"
 import { SelectionBar } from "@/components/selection-bar"
 import { EmptyPane } from "@/components/empty-pane"
 import { CHATS_SEARCH_FIELD_ID, ListFoot } from "@/components/list-foot"
@@ -43,8 +44,9 @@ import { useXLarge } from "@/lib/media"
 import { setBackGuard } from "@/lib/native"
 import { useNav } from "@/lib/nav"
 import { rowsOf } from "@/lib/project-list"
-import { useProjectsCopy } from "@/lib/projects"
+import { syncProjects, useProjectMakers, useProjectsCopy } from "@/lib/projects"
 import { useCanMakeRoom } from "@/lib/room"
+import { tell } from "@/lib/tell"
 import { useBotSort, useNow } from "@/lib/threads"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import { useReadPoint } from "@/lib/read-point"
@@ -144,7 +146,10 @@ function HomeList() {
   const now = useNow()
   const wide = useXLarge()
   const canMakeRoom = useCanMakeRoom()
+  // The bots whose Host can make a project, and whether they have answered: the sheet's own list.
+  const makers = useProjectMakers()
   const [asking, setAsking] = useState(false)
+  const [startingProject, setStartingProject] = useState(false)
   const [query, setQuery] = useState("")
   const [open, setOpen] = useState<HomeOpen>(readHomeOpen)
   // The tree's selection: a held finger or the bar's Select enters it, and it holds the ids of the
@@ -308,6 +313,7 @@ function HomeList() {
           onQueryChange={setQuery}
           onNewChat={() => navigate("/new", { state: HOME_STATE })}
           onNewRoom={() => setAsking(true)}
+          onNewProject={() => setStartingProject(true)}
           searchLabel="Search home"
         />
       </div>
@@ -317,6 +323,21 @@ function HomeList() {
         onPick={(bot) => {
           setAsking(false)
           navigate("/new-room", { state: { bot: bot.id, home: true } })
+        }}
+      />
+      <NewProjectPopup
+        open={startingProject}
+        onOpenChange={setStartingProject}
+        profiles={makers.bots}
+        checking={!makers.answered}
+        onCreated={(profile, name, project) => {
+          tell.success(`Creating ${name} on ${profile.name}`)
+          void syncProjects(servers, true)
+          // The reader's next act is to work in it, so the tree hands them the project — with Home's
+          // lane, since the press that made it was the tree's (ADR 0236).
+          if (project) {
+            navigate(`/projects/${profile.id}/${project.id}`, { state: { project, home: true } })
+          }
         }}
       />
     </>

@@ -29,6 +29,7 @@ import {
   type GitHubRepo,
   type GitHubStatus,
   type HermesConfig,
+  type HermesProject,
 } from "@/lib/hermes"
 import { cn } from "@/lib/utils"
 
@@ -46,13 +47,21 @@ export function NewProjectPopup({
   open,
   onOpenChange,
   profiles,
+  checking = false,
   onCreated,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   /** Bots whose server has the Gots plugin. */
   profiles: Profile[]
-  onCreated: (profile: Profile, name: string) => void
+  /**
+   * Whether a Host may still answer for projects: a screen that offers this pick before its Hosts
+   * have answered says it is looking, rather than telling the reader they need a plugin they may have.
+   */
+  checking?: boolean
+  /** The bot it was made on, the name it was given, and the project the host answered with (null
+   * where the answer could not be read) — what a screen opens, or says about the row. */
+  onCreated: (profile: Profile, name: string, project: HermesProject | null) => void
 }) {
   const [profileId, setProfileId] = useState<string>()
   const profile = profiles.find((p) => p.id === profileId) ?? profiles[0]
@@ -63,16 +72,28 @@ export function NewProjectPopup({
         <PopupHeader className="pb-2">
           <PopupTitle>New project</PopupTitle>
         </PopupHeader>
-        {profile && (
+        {profile ? (
           <ProjectForm
             profile={profile}
             profiles={profiles}
             onPickBot={setProfileId}
-            onCreated={(name) => {
-              onCreated(profile, name)
+            onCreated={(name, project) => {
+              onCreated(profile, name, project)
               onOpenChange(false)
             }}
           />
+        ) : checking ? (
+          // A Host that hasn't answered may yet name projects, so nothing is claimed about it: a host
+          // that is away has said nothing rather than "no" (`features.ts`).
+          <p className="flex items-center gap-2 px-6 pt-1 pb-6 text-sm text-muted-foreground">
+            <Spinner className="size-4" /> Checking your bots…
+          </p>
+        ) : (
+          // Nothing to name a project on: a foot's pick is offered whether or not a Host can make one
+          // (ADR 0248), so the sheet says what stands in the way rather than opening empty.
+          <p className="px-6 pt-1 pb-6 text-sm text-muted-foreground">
+            Making a project needs the Gots plugin on one of your bots' servers.
+          </p>
         )}
       </PopupContent>
     </Popup>
@@ -93,7 +114,7 @@ function ProjectForm({
   profile: Profile
   profiles: Profile[]
   onPickBot: (profileId: string) => void
-  onCreated: (name: string) => void
+  onCreated: (name: string, project: HermesProject | null) => void
 }) {
   const [draft, setDraft] = useState<Draft>({ name: "", description: "" })
   // The bot's connection alone, so a sync rewriting the bots table with a new object for the same
@@ -142,7 +163,7 @@ function BotFields({
   onPickBot: (profileId: string) => void
   draft: Draft
   onDraft: Dispatch<SetStateAction<Draft>>
-  onCreated: (name: string) => void
+  onCreated: (name: string, project: HermesProject | null) => void
 }) {
   const [github, setGitHub] = useState<GitHubStatus>()
   const [repos, setRepos] = useState<GitHubRepo[]>()
@@ -201,12 +222,12 @@ function BotFields({
     setCreating(true)
     setError(null)
     try {
-      await createProject(server, {
+      const created = await createProject(server, {
         name: draft.name.trim(),
         description: draft.description.trim() || undefined,
         repos: picked,
       })
-      onCreated(draft.name.trim())
+      onCreated(draft.name.trim(), created)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Couldn't create the project.")
       setCreating(false)
