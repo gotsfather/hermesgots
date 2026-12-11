@@ -258,7 +258,7 @@ function BotFields({
             <FieldLabel>Bot</FieldLabel>
             {/* The app's one bot picker, as New session draws it: a pill that opens the pick
                 surface, its rows under a heading per host (ADR 0251). */}
-            <BotPicker profile={current} options={profiles} onPick={pick} />
+            <BotPicker profile={current} options={profiles} onPick={pick} field />
           </Field>
         )}
 

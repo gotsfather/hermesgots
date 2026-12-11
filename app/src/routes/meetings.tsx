@@ -619,6 +619,7 @@ function TargetFields({ target }: { target: Target }) {
           <BotPicker
             profile={profile}
             options={bots}
+            field
             onPick={(bot) => {
               pickBot(bot.id)
               setProjectId(NO_PROJECT)

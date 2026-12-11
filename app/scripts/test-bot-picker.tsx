@@ -202,6 +202,11 @@ test("the bot pill is a sheet on a phone and a menu on a laptop", async () => {
         ["Hermes", "Hermes"],
         "with the same rows, under the same headings, in the same order inside it",
       )
+      assert.equal(
+        findAll('[data-popup-form] [data-slot="sheet-header"]').length,
+        0,
+        "and no header of its own: a menu stands beside the button that already names what it picks",
+      )
       await settle()
     }),
   )

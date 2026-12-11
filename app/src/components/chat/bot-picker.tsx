@@ -28,15 +28,22 @@ const NEW_ROOM = "New room"
  * `onPick` hands the choice to the caller instead of making it the account's active bot: the share
  * sheet sends into the bot it picked, and switches the active one only when the note goes; a section
  * with a bot of its own (Research, Canvas) keeps the pick as that section's (`use-section-bot.ts`).
+ *
+ * `field` draws it as a form field rather than as a pill in a row: the width of its input, the bot's
+ * name at the left and the chevron at the right edge, as the Host select on New bot does — a Bot
+ * field under a label reads as a select, not as a button someone left on the form (ADR 0251).
  */
 export function BotPicker({
   profile,
   options,
   onPick,
+  field,
 }: {
   profile: Profile
   options?: Profile[]
   onPick?: (bot: Profile) => void
+  /** Whether it stands in a form as a field, rather than in a row as a pill. */
+  field?: boolean
 }) {
   const read = useBotOptions()
   const profiles = options ?? read
@@ -56,8 +63,14 @@ export function BotPicker({
       <Button
         ref={pill}
         type="button"
-        variant="secondary"
-        className={cn(PILL, "pr-2.5 pl-2")}
+        variant={field ? "ghost" : "secondary"}
+        className={cn(
+          field
+            ? // The field's width, and never less than the words it holds: a narrow form widens
+              // the control rather than cutting its bot's name short.
+              "h-12 w-full min-w-fit justify-between rounded-2xl border-0 bg-muted px-4 text-base font-normal text-foreground aria-expanded:bg-muted"
+            : cn(PILL, "pr-2.5 pl-2"),
+        )}
         aria-label={`Bot: ${labelOf(labels, profile)}`}
         // What the pill opens, as every pop-up trigger in the app says it: this was a menu trigger,
         // which announced the pair for it, and a bare button would announce nothing.
@@ -65,9 +78,13 @@ export function BotPicker({
         aria-expanded={open}
         onClick={() => setOpen(true)}
       >
-        <Bot id={profile.botId} className="size-7" />
-        <span className="max-w-48 truncate">{labelOf(labels, profile)}</span>
-        <ChevronDownIcon className="text-muted-foreground" />
+        {!field && <Bot id={profile.botId} className="size-7" />}
+        <span className={cn("truncate", field && "flex-1 text-left whitespace-nowrap")}>
+          {labelOf(labels, profile)}
+        </span>
+        <ChevronDownIcon
+          className={cn("text-muted-foreground", field && "size-4 shrink-0")}
+        />
       </Button>
       <PickSurface
         open={open}

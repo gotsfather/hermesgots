@@ -134,6 +134,10 @@ test("the bot is the app's picker, a row per bot under its host, and a press mov
     )
     assert.equal(botPill()?.getAttribute("aria-haspopup"), "dialog", "and says it opens a pick")
     assert.equal(botPill()?.getAttribute("aria-expanded"), "false", "shut, while the pick is away")
+    // A field, not a pill in a row: the input's width, the bot's name at the left and the chevron at
+    // the right edge, as the Host select on New bot draws one.
+    assert.ok(carries(botPill(), "w-full"), "the control fills the form's width")
+    assert.ok(carries(botPill(), "justify-between"), "with its name at one edge and its chevron at the other")
 
     await click(botPill())
     await until(() => botRows().length === 2, "a row per bot")

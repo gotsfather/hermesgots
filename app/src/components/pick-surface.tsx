@@ -13,13 +13,30 @@
  * the surface decides sheet or menu from the screen's width in one place: two pills that each decided
  * it for themselves are how the bot's opened a dropdown at every width while the project's opened a
  * sheet (ADR 0237).
+ *
+ * A sheet and a drawer head the list with what it picks; a menu does not, since it stands beside the
+ * button that already says it (ADR 0251).
  */
 import { useState, type ReactNode, type RefObject } from "react"
 
 import { PickGroup, PickRow } from "@/components/pick-row"
 import { SearchField } from "@/components/search-field"
 import { CentredTitle, Popup, PopupContent, PopupHeader, type MenuSide } from "@/components/popup"
+import { usePopupForm } from "@/lib/popup-form"
 import { cn } from "@/lib/utils"
+
+/**
+ * The words over a pick: the sheet's or the drawer's title, and nothing on a menu — a menu stands
+ * beside the button that opened it, so its own title would say what the button says twice.
+ */
+function PickHeading({ title }: { title: string }) {
+  if (usePopupForm() === "menu") return null
+  return (
+    <PopupHeader className="min-h-16">
+      <CentredTitle>{title}</CentredTitle>
+    </PopupHeader>
+  )
+}
 
 /**
  * The surface a pick is shown on. `data` is the one attribute a flow may need to find it by, since
@@ -54,9 +71,7 @@ export function PickSurface({
   return (
     <Popup open={open} onOpenChange={onOpenChange} anchor={anchor} side={side}>
       <PopupContent initialFocus={false}>
-        <PopupHeader className="min-h-16">
-          <CentredTitle>{title}</CentredTitle>
-        </PopupHeader>
+        <PickHeading title={title} />
         <div
           className={cn("flex min-h-0 flex-col overflow-y-auto", !bare && "px-4 pb-4")}
           {...data}
