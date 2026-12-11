@@ -215,5 +215,21 @@ export const readStateSnapshot = (): Record<string, number> => status.get()
  */
 export const readHostsSnapshot = (): Record<string, string> => hosts.get()
 
+/**
+ * Records which bot holds each item, for a status written before this device knew. It is what the
+ * one hand-over pass fills in from the rows it can still read (`sync.ts`'s `moveReadsToHosts`), and
+ * a status naming a bot it already names is left as it is.
+ */
+export function noteReadOwners(owners: Record<string, string>) {
+  const current = hosts.get()
+  let next = current
+  for (const [id, bot] of Object.entries(owners)) {
+    if (!bot || current[id] === bot) continue
+    if (next === current) next = { ...current }
+    next[id] = bot
+  }
+  if (next !== current) hosts.set(next)
+}
+
 /** Re-renders whatever draws a dot when a status moves. */
 export const useReadState = status.use

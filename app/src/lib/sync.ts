@@ -51,8 +51,8 @@ import {
 } from "@/lib/db"
 import { mergeDocs, type Doc, type Entry } from "@/lib/merge"
 import { localChoices, type CodeChoiceValue } from "@/lib/code-choice"
-import { adoptReadState, readHostsSnapshot, readStateSnapshot } from "@/lib/read-state"
-import { pullReads } from "@/lib/read-sync"
+import { adoptReadState, noteReadOwners, readHostsSnapshot, readStateSnapshot } from "@/lib/read-state"
+import { flushReads, pullReads, queueRead } from "@/lib/read-sync"
 import { syncRegistry } from "@/lib/registry"
 import { seatingBots } from "@/lib/rooms"
 import { markResume } from "@/lib/resume-trace"
@@ -777,6 +777,43 @@ export function syncReadsOf(botIds: string[]): Promise<void> {
 }
 
 /**
+ * Hands this device's read statuses to the hosts that keep them, once (`plugin/reads.py`).
+ *
+ * Before a host could hold a read, the account's `reads` document carried every one. A status this
+ * device wrote before it knew which bot its item lived on has no host yet, so the one row it can
+ * still read says whose it is — a chat's; a mission's, a meeting's and a canvas's are not rows here,
+ * and those stay on the document. Every status a host will take is then queued to it and flushed
+ * before the settings row says the hand-over is done, so a crash mid-pass simply does it again.
+ *
+ * Exported for the test that proves the pass happens once and carries the statuses it can route.
+ */
+export async function moveReadsToHosts() {
+  const settings = await getSettings()
+  if (settings.readsMovedAt) return
+  const known = readHostsSnapshot()
+  const found: Record<string, string> = {}
+  for (const id of Object.keys(readStateSnapshot())) {
+    if (known[id]) continue
+    const chat = await db.conversations.get(id)
+    if (chat?.profileId) found[id] = chat.profileId
+  }
+  if (Object.keys(found).length) noteReadOwners(found)
+  const owners = { ...known, ...found }
+  const statuses = readStateSnapshot()
+  for (const profile of await db.profiles.toArray()) {
+    const config = serverConfig(profile)
+    if (!(await hasPluginFeature(config, "read_sync"))) continue
+    const mine = Object.entries(owners).filter(([id, bot]) => bot === profile.id && statuses[id] > 0)
+    if (!mine.length) continue
+    // The kind is not known for a status written before this build; the host keeps the word as
+    // given, and the moment is the whole of what a dot reads.
+    for (const [id] of mine) queueRead(config, id, "", statuses[id])
+  }
+  await flushReads()
+  await saveSettings({ readsMovedAt: Date.now() })
+}
+
+/**
  * The `settings` document's one record: the Appearance fields as `APPEARANCE_FIELDS` names them, by
  * hand, so adding one to that list fails to compile here. Nothing else on this device's settings row
  * is in it — a pill, a sort, a keyboard answer is how this device is read, not a fact about the
@@ -1299,6 +1336,10 @@ async function applyChatList(
 /** The account documents: what every device shares, and the registry that names its bots. */
 async function syncAccountDocs(key: CryptoKey) {
   await ensureInbox(key)
+  // One pass in this build's life hands the statuses this device wrote before a host could keep them
+  // to the hosts that will (`plugin/reads.py`). It precedes the documents, so the `reads` document
+  // this pass writes already leaves out what a host took.
+  await moveReadsToHosts().catch(quietly("Handing read statuses to the host"))
   // Bots, the appearance switches, the prompt library, the read statuses, the share links and the
   // coding choices are separate documents, so they go side by side; the registry read follows, since
   // it wants the inbox key.

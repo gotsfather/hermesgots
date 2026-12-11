@@ -22,7 +22,7 @@ export type ReadKind = "chat" | "session" | "mission" | "meeting" | "canvas"
 
 interface Batch {
   config: HermesConfig
-  reads: Map<string, { kind: ReadKind; at: number }>
+  reads: Map<string, { kind: ReadKind | ""; at: number }>
   timer?: ReturnType<typeof setTimeout>
 }
 
@@ -40,7 +40,7 @@ function headers(config: HermesConfig) {
  * the same item is dropped: the batch carries the forward-most status, and the two would only
  * overwrite each other on the host.
  */
-export function queueRead(config: HermesConfig, id: string, kind: ReadKind, at: number) {
+export function queueRead(config: HermesConfig, id: string, kind: ReadKind | "", at: number) {
   if (!config.baseUrl || !id || !(at > 0)) return
   const key = connectionKey(config)
   let batch = batches.get(key)
