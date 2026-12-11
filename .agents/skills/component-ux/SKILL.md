@@ -43,7 +43,7 @@ component with its importers; `references/deviations.md` is what is currently of
 | A yes-or-no question | `ConfirmDestructive` | A delete, a remove, a discard. Centred `AlertDialog` at every width, two actions, never a sheet; it owns the write, so a refusal stays on screen |
 | A full-screen takeover | `FullscreenPopup` | The Previewer and the meeting recorder. Nothing else |
 | What a rail icon is | `RailPeek` (`components/rail-peek.tsx`) | The collapsed sidebar's rows: the row the open sidebar draws, in a card beside the icon, on hover, a held finger or keyboard focus. Not a tooltip: it carries the row's state line and is pressable |
-| A quiet choice from a button | `Popup anchor` (menu) | The composer's `+`, a model field, a project pick. Never a sheet for a two-row pick |
+| A quiet choice from a button | `Popup anchor` (menu) | The composer's `+`, a model field, a project pick, a bot pick — each a sheet below 1024px and the menu beside its button from it, so two pills on one screen cannot open two shapes. Never a sheet for a two-row pick on a large screen |
 | A notice inside a screen or sheet | `Banner` | Above what it is about. Tone plus words; no icon where the room is tight |
 | The app talking about the thread | `SystemLine` | A room's system row, a progress reminder. Not for a reply's state |
 | What a reply is doing | `StatusLine` + `WorkRow`, and the bar's `BarLineNode` | Inside the thread, under the reply's work; and in the bar's line under the title, the same words by the one rule the thread decided them with — away first, else the thread's word, else the bot's presence (ADR 0070, 0076, 0196) |
