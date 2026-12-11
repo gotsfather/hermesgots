@@ -15,6 +15,7 @@ import { chatBand, compareChatOrder, pinnedBand, type BotListRow } from "./chat-
 import { labelOf } from "./bot-name.ts"
 import { connectionKey } from "./connection.ts"
 import { byName } from "./compare.ts"
+import { hostOriginUrl } from "./host-peers-pure.ts"
 import { matchRank } from "./fuzzy.ts"
 import type { BotSort, Profile } from "./db.ts"
 import type { HermesProject, LiveRunStatus } from "./hermes.ts"
@@ -106,7 +107,13 @@ export function homeTree({
         projects: folders,
         waiting: mine.filter((row) => Boolean(row.needs)).length,
         // Every unread thing under the agent: its chats and the sessions its folders hold.
-        unread: unread + folders.reduce((sum, folder) => sum + folder.sessions.filter((row) => sessionUnread(row, readPoint)).length, 0),
+        unread:
+          unread +
+          folders.reduce(
+            (sum, folder) =>
+              sum + folder.sessions.filter((row) => sessionUnread(row, readPoint)).length,
+            0,
+          ),
         // The sidebar's bot sort ranks a bot by its newest chat, whatever the tree's bands do to the
         // order it is read in.
         ...(threads.length ? { latest: { updatedAt: Math.max(...threads.map(clockOf)) } } : {}),
@@ -278,4 +285,62 @@ export function narrowHome(tree: HomeTree, query: string): { tree: HomeTree; rev
     return [{ ...agent, threads, projects }]
   })
   return { tree: { rooms, agents }, reveal }
+}
+
+/** The agents one host serves, under the name Home heads them with. */
+export interface HomeHost {
+  /** The registry's `hostId`, or the address's `host[:port]` for a bot added by hand. */
+  key: string
+  /** The host's hostname; its `host:port` where two hosts would otherwise carry one name. */
+  label: string
+  agents: HomeAgent[]
+}
+
+/** A bot's host: its `hostId` where the registry gave one, else its address's `host[:port]`. */
+function hostOf(bot: Pick<Profile, "baseUrl" | "hostId">): {
+  key: string
+  name: string
+  at: string
+} {
+  const root = hostOriginUrl(bot.baseUrl)
+  try {
+    const url = new URL(root)
+    return { key: bot.hostId?.trim() || url.host.toLowerCase(), name: url.hostname, at: url.host }
+  } catch {
+    const raw = root || bot.baseUrl
+    return { key: bot.hostId?.trim() || raw.toLowerCase(), name: raw, at: raw }
+  }
+}
+
+/**
+ * Home's agents by the host that serves them: one group per host, ordered by name, each keeping the
+ * agents' own order. `null` where one host serves them all — Home then keeps its single "Agents"
+ * heading — so the grouping is only ever as large as the choice it helps with. The count is of the
+ * tree handed in, so a search narrowing to one host's agents never changes how Home is drawn; pass
+ * the whole tree for the count and the narrowed agents to be drawn.
+ */
+export function homeHosts(
+  all: readonly HomeAgent[],
+  shown: readonly HomeAgent[],
+): HomeHost[] | null {
+  const hostsOf = new Map<string, { name: string; at: string }>()
+  for (const agent of all) {
+    const host = hostOf(agent.bot)
+    if (!hostsOf.has(host.key)) hostsOf.set(host.key, host)
+  }
+  if (hostsOf.size < 2) return null
+  const names = new Map<string, number>()
+  for (const { name } of hostsOf.values()) names.set(name, (names.get(name) ?? 0) + 1)
+  const groups = new Map<string, HomeHost>()
+  for (const agent of shown) {
+    const host = hostOf(agent.bot)
+    let group = groups.get(host.key)
+    if (!group) {
+      const labelled = (names.get(host.name) ?? 0) > 1 ? host.at : host.name
+      group = { key: host.key, label: labelled, agents: [] }
+      groups.set(host.key, group)
+    }
+    group.agents.push(agent)
+  }
+  return [...groups.values()].sort((a, b) => byName(a.label, b.label))
 }

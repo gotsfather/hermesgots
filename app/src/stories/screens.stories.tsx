@@ -7,7 +7,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 import { MemoryRouter } from "react-router"
 
 import { AppRoutes } from "@/App"
-import { BOTS, onDevice, type Device, type DeviceChat } from "./device"
+import { BOTS, onDevice, type Device, type DeviceBot, type DeviceChat } from "./device"
 
 interface ScreenArgs {
   route: string
@@ -120,3 +120,22 @@ export const ProjectsHostAway = screen("/projects", { host: "away" })
 export const ResearchEmpty = screen("/research", {})
 export const Routines = screen("/b/bot-cubby/routines", {})
 export const OneBotOnly = screen("/b/bot-cubby/sidechats", { bots: [BOTS[0]], chats })
+
+const twoHosts: DeviceBot[] = [
+  { id: "bot-cubby", name: "Cubby", botId: "bubble", baseUrl: "https://mac-mini.local:8642/v1" },
+  {
+    id: "bot-second",
+    name: "Scout",
+    botId: "pixel",
+    baseUrl: "https://mac-mini.local:8642/p/scout/v1",
+  },
+  {
+    id: "bot-third",
+    name: "Crumb",
+    botId: "crumb",
+    baseUrl: "https://hetzner-vps.example:8642/v1",
+  },
+]
+
+export const HomeOneHost = screen("/", { chats })
+export const HomeTwoHosts = screen("/", { chats, bots: twoHosts })

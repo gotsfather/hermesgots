@@ -537,3 +537,20 @@ test("Home's `…` links a host", async () => {
     await until(async () => Boolean(findText('[role="dialog"]', "Link a host")), "the link sheet")
   })
 })
+
+test("two hosts head their agents by host name, and one host keeps the single Agents heading", async () => {
+  await seed()
+  await mount(screen(), async () => {
+    await until(async () => agents().length === 2, "the agents")
+    const headings = findAll("section[aria-label]").map((one) => one.getAttribute("aria-label"))
+    assert.ok(!headings.includes("Agents"), headings.join())
+    assert.equal(headings.length, 2)
+  })
+  await seed()
+  await db.profiles.update(zeta.id, { baseUrl: alpha.baseUrl })
+  await mount(screen(), async () => {
+    await until(async () => agents().length === 2, "the agents again")
+    const headings = findAll("section[aria-label]").map((one) => one.getAttribute("aria-label"))
+    assert.deepEqual(headings, ["Agents"])
+  })
+})

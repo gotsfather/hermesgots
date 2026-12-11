@@ -9,6 +9,7 @@ import test from "node:test"
 
 import {
   homeAge,
+  homeHosts,
   homeMark,
   homeTree,
   narrowHome,
@@ -217,16 +218,30 @@ test("an agent counts what needs the reader and what it has not read", () => {
   const agent = tree.agents.find((one) => one.bot.id === "alpha")
   assert.equal(agent.waiting, 1)
   assert.equal(agent.unread, 2)
-  assert.equal(threadUnread(row("news", alpha, { newsAt: 20 }), () => 1), true)
+  assert.equal(
+    threadUnread(row("news", alpha, { newsAt: 20 }), () => 1),
+    true,
+  )
 })
 
 test("a session's dot is a run that finished, not a pull request's move", () => {
   const run = session("s", alpha, "k", "Work", { updatedAt: 50 })
-  assert.equal(sessionUnread(run, () => 10), true, "the bot's words since the read point")
-  assert.equal(sessionUnread(run, () => 50), false, "and read at their own moment")
+  assert.equal(
+    sessionUnread(run, () => 10),
+    true,
+    "the bot's words since the read point",
+  )
+  assert.equal(
+    sessionUnread(run, () => 50),
+    false,
+    "and read at their own moment",
+  )
   // A pull request that moved is activity, but no run finished: the dot stays off.
   const moved = session("p", alpha, "k", "Work", { updatedAt: 5, prs: [{ at: 90 }] })
-  assert.equal(sessionUnread(moved, () => 10), false)
+  assert.equal(
+    sessionUnread(moved, () => 10),
+    false,
+  )
 })
 
 test("a row's mark is one answer, and every mark the row earns outranks the rest", () => {
@@ -237,7 +252,11 @@ test("a row's mark is one answer, and every mark the row earns outranks the rest
   assert.equal(homeMark({ ready: true, pinned: true }), "ready", "a pull request over the pin")
   assert.equal(homeMark({ unread: true, ready: true, pinned: true }), "unread", "news over both")
   assert.equal(homeMark({ waiting: true, unread: true }), "waiting", "a wait over news")
-  assert.equal(homeMark({ working: true, waiting: true }), "working", "a run over the wait it moved past")
+  assert.equal(
+    homeMark({ working: true, waiting: true }),
+    "working",
+    "a run over the wait it moved past",
+  )
 })
 
 test("an age is minutes, hours, days and years, months counted in days", () => {
@@ -322,4 +341,42 @@ test("a search that matches nothing is an empty tree", () => {
   const narrowed = narrowHome(tree, "no such thing")
   assert.deepEqual(narrowed.tree.agents, [])
   assert.deepEqual(narrowed.tree.rooms, [])
+})
+
+test("agents group by host only where two hosts serve them, ordered by name", () => {
+  const onVps = bot("crumb", "Crumb", { baseUrl: "https://vps.example:8642/v1" })
+  const onMini = bot("byte", "Byte", { baseUrl: "https://mini.local:8642/v1" })
+  const alsoMini = bot("pip", "Pip", { baseUrl: "https://mini.local:8642/p/pip/v1" })
+  const tree = build({ bots: [onVps, onMini, alsoMini] })
+  const groups = homeHosts(tree.agents, tree.agents)
+  assert.deepEqual(
+    groups?.map((host) => [host.label, host.agents.map((agent) => agent.bot.id)]),
+    [
+      ["mini.local", ["byte", "pip"]],
+      ["vps.example", ["crumb"]],
+    ],
+  )
+  const one = build({ bots: [onMini, alsoMini] })
+  assert.equal(homeHosts(one.agents, one.agents), null, "one host keeps the single heading")
+})
+
+test("a search narrowed to one host keeps the groups, and one hostname on two ports is told apart", () => {
+  const a = bot("a", "Alpha", { baseUrl: "https://box.local:8642/v1" })
+  const b = bot("b", "Beta", { baseUrl: "https://box.local:9000/v1" })
+  const tree = build({ bots: [a, b] })
+  const groups = homeHosts(tree.agents, tree.agents.slice(0, 1))
+  assert.deepEqual(
+    groups?.map((host) => host.label),
+    ["box.local:8642"],
+  )
+  const linked = [
+    bot("c", "Cee", { baseUrl: "https://x.example/v1", hostId: "h1" }),
+    bot("d", "Dee", { baseUrl: "https://y.example/v1", hostId: "h1" }),
+  ]
+  const same = build({ bots: linked })
+  assert.equal(
+    homeHosts(same.agents, same.agents),
+    null,
+    "a hostId is one host whatever its addresses",
+  )
 })

@@ -28,7 +28,7 @@ import { useBotMain, useBotRows } from "@/lib/chat-rows"
 import { useSessionRows } from "@/lib/code"
 import { connectionKey, hostTargets } from "@/lib/connection"
 import { db, getOpeningBot, listEnabledProfiles } from "@/lib/db"
-import { homeTree, narrowHome } from "@/lib/home-tree"
+import { homeHosts, homeTree, narrowHome, type HomeAgent } from "@/lib/home-tree"
 import {
   isOpen,
   openBranch,
@@ -183,6 +183,7 @@ function HomeList() {
   )
   const searching = query.trim() !== ""
   const { tree: shown, reveal } = useMemo(() => narrowHome(tree, query), [tree, query])
+  const byHost = useMemo(() => homeHosts(tree.agents, shown.agents), [tree, shown])
   const mains = useMemo(
     () => new Map((answer?.mains ?? []).map((main) => [main.profileId, main.id])),
     [answer?.mains],
@@ -215,6 +216,24 @@ function HomeList() {
     searching ? reveal.agents.includes(id) : isOpen(open, "agents", id)
   const projectOpen = (key: string) =>
     searching ? reveal.projects.includes(key) : isOpen(open, "projects", key)
+  const agentRow = (agent: HomeAgent) => (
+    <AgentRow
+      key={agent.bot.id}
+      agent={agent}
+      mainId={mains.get(agent.bot.id)}
+      open={agentOpen(agent.bot.id)}
+      onToggle={() => setBranch("agents", agent.bot.id)}
+      clocks={{ now, readPoint }}
+      projectOpen={projectOpen}
+      onProject={(key) => setBranch("projects", key)}
+      onUnfold={pane?.open ? unfold : undefined}
+      selected={Boolean(mains.get(agent.bot.id) && mains.get(agent.bot.id) === selectedId)}
+      selectedId={selectedId}
+      replace={replace}
+      runs={runs}
+      selection={selection}
+    />
+  )
   // Nothing is drawn until every read has answered: an empty set would say "No agents yet." over a
   // device that holds them.
   if (!bots || !answer) return null
@@ -273,30 +292,21 @@ function HomeList() {
               ))}
             </ItemGroup>
           )}
-          {shown.agents.length > 0 && (
-            <ItemGroup group={{ label: "Agents", items: shown.agents }} listSlot="home-agents">
-              {shown.agents.map((agent) => (
-                <AgentRow
-                  key={agent.bot.id}
-                  agent={agent}
-                  mainId={mains.get(agent.bot.id)}
-                  open={agentOpen(agent.bot.id)}
-                  onToggle={() => setBranch("agents", agent.bot.id)}
-                  clocks={{ now, readPoint }}
-                  projectOpen={projectOpen}
-                  onProject={(key) => setBranch("projects", key)}
-                  onUnfold={pane?.open ? unfold : undefined}
-                  selected={Boolean(
-                    mains.get(agent.bot.id) && mains.get(agent.bot.id) === selectedId,
-                  )}
-                  selectedId={selectedId}
-                  replace={replace}
-                  runs={runs}
-                  selection={selection}
-                />
-              ))}
-            </ItemGroup>
-          )}
+          {byHost
+            ? byHost.map((host) => (
+                <ItemGroup
+                  key={host.key}
+                  group={{ label: host.label, items: host.agents }}
+                  listSlot="home-agents"
+                >
+                  {host.agents.map(agentRow)}
+                </ItemGroup>
+              ))
+            : shown.agents.length > 0 && (
+                <ItemGroup group={{ label: "Agents", items: shown.agents }} listSlot="home-agents">
+                  {shown.agents.map(agentRow)}
+                </ItemGroup>
+              )}
           {searching && shown.rooms.length === 0 && shown.agents.length === 0 && (
             <p className="py-8 text-center text-sm text-muted-foreground">Nothing matches.</p>
           )}
