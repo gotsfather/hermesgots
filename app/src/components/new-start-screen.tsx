@@ -22,7 +22,7 @@ import { landingOf } from "@/lib/list-screens"
 import { COLUMN, COMPOSER_SLOT } from "@/lib/layout"
 import { setBackGuard } from "@/lib/native"
 import { useNav } from "@/lib/nav"
-import { useHomePane, useSplit } from "@/lib/pane"
+import { useHomePane, useProjectsPane, useSplit } from "@/lib/pane"
 import { useSessionStart } from "@/lib/use-session-start"
 import { cn } from "@/lib/utils"
 
@@ -90,7 +90,10 @@ export function NewStartScreen({ slot }: { slot: HoldSlot }) {
   // whenever the split settled after the first render, and the hook list would change under React.
   const split = useSplit()
   const home = useHomePane()
-  const beside = split && (Boolean(home) || from === CHATS_PATH || from === CODE_PATH)
+  const projects = useProjectsPane()
+  const beside =
+    split &&
+    (Boolean(home) || Boolean(projects) || from === CHATS_PATH || from === CODE_PATH)
   const navigate = useNavigate()
   const { up } = useNav()
   const step = useCallback(() => {

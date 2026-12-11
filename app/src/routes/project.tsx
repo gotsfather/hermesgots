@@ -310,6 +310,9 @@ function ProjectView({
         bot: profile.id,
         from: `/projects/${profile.id}/${projectId}`,
         locked: true,
+        // The lane this screen stands in rides on, as a session row's press carries it: a start made
+        // beside the Projects list stays beside it, and so does the session it makes (ADR 0236).
+        ...lane,
       },
     })
   }
@@ -416,8 +419,15 @@ function ProjectView({
           </TabsList>
           <TabsContent value="sessions" className="overflow-y-auto px-4">
             {/* The panel takes the Pull requests panel's own breathing room, so both start their
-                content on the same line under the strip. */}
-            <div className="py-6">
+                content on the same line under the strip, and gives the foot's own room back when the
+                New session button stands there — the last row ends above the button rather than under
+                it, which a thumb would find by pressing the row it can see. */}
+            <div
+              className={cn(
+                "py-6",
+                canStart && "pb-[calc(5rem+env(safe-area-inset-bottom))]",
+              )}
+            >
               {sessions !== undefined &&
                 (sessionRows.rows.length === 0 ? (
                   <p className="text-sm text-muted-foreground">No sessions yet.</p>
