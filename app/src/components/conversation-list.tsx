@@ -4,6 +4,7 @@ import { Link, matchPath, NavLink, useLocation, type NavLinkProps } from "react-
 import {
   BellOffIcon,
   CheckIcon,
+  ChevronRightIcon,
   ListChecksIcon,
   MessageCircleQuestionMarkIcon,
   PanelLeftCloseIcon,
@@ -458,27 +459,55 @@ function Waiting({
   )
 }
 
-/** The signed-in GitHub picture, or a plain figure; opens Settings. */
-function ProfileButton({ onNavigate }: { onNavigate?: () => void }) {
+/**
+ * The sidebar's foot: the signed-in picture at the row icons' size, the person's name over their
+ * email, and the chevron into Settings — one strip below the rows, and the picture alone on the rail.
+ */
+function AccountStrip({ onNavigate, collapsed }: { onNavigate?: () => void; collapsed: boolean }) {
   const { account } = useSyncState()
-  const picture = account.status === "signed-in" ? account.user.pictureUrl : undefined
+  const signedIn = account.status === "signed-in"
+  const name = signedIn ? account.user.name : undefined
+  const email = signedIn ? account.user.email : undefined
+  const title = name ?? email ?? "Account"
+  const subtitle = name ? email : account.status === "signed-out" ? "Signed out" : undefined
+  const picture = signedIn ? account.user.pictureUrl : undefined
 
   return (
     <RootLink
       to="/settings"
       onClick={onNavigate}
-      aria-label="Settings"
+      aria-label={collapsed ? "Settings" : undefined}
+      data-slot={collapsed ? undefined : "account-strip"}
       className={({ isActive }) =>
-        cn(
-          "flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-muted-foreground ring-1 ring-foreground/10 transition-shadow",
-          isActive && "ring-2 ring-foreground/40",
-        )
+        cn(collapsed ? railClass({ isActive }) : rowClass({ isActive }), !collapsed && "flex-1")
       }
     >
       {picture ? (
-        <img src={picture} alt="" className="size-full object-cover" />
+        <img
+          src={picture}
+          alt=""
+          className="size-5 shrink-0 rounded-full object-cover ring-1 ring-foreground/10"
+        />
       ) : (
-        <UserIcon className="size-5" />
+        <UserIcon className="size-5 shrink-0 text-muted-foreground" />
+      )}
+      {!collapsed && (
+        <>
+          <span className="min-w-0 flex-1">
+            <span data-slot="account-title" className="block truncate font-medium">
+              {title}
+            </span>
+            {subtitle && (
+              <span
+                data-slot="account-subtitle"
+                className="block truncate text-xs font-normal text-muted-foreground"
+              >
+                {subtitle}
+              </span>
+            )}
+          </span>
+          <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
+        </>
       )}
     </RootLink>
   )
@@ -712,11 +741,11 @@ export function ConversationList({
 
         <div
           className={cn(
-            "flex items-center px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]",
-            collapsed && "justify-center px-2",
+            "flex items-center px-2 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]",
+            collapsed && "justify-center",
           )}
         >
-          <ProfileButton onNavigate={onNavigate} />
+          <AccountStrip onNavigate={onNavigate} collapsed={collapsed} />
         </div>
       </RailPeekGroup>
     </div>
