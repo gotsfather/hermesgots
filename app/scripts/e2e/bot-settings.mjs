@@ -354,6 +354,106 @@ const assertDeleteAtFoot = async (page, column) => {
 }
 
 /**
+ * A delete the host refuses, in the confirmation the tap opened: the host's own words, printed in
+ * the dialog's notice, are a path, a slug and an error's name — tokens no line breaks at a space.
+ * Whether they stayed inside the dialog is geometry, so it is a browser's to say (ADR 0019): the
+ * dialog is one grid column, and a child that asks for more width than the dialog has takes every
+ * sibling past its edge, which a render without layout draws as if it fitted.
+ */
+const HOST_REFUSAL =
+  "Could not remove profile directory /opt/data/profiles/coder: [Errno 16] Device or resource busy: " +
+  "PosixPath('/opt/data/profiles/coder'). Deletion of profile 'coder' did not finish: " +
+  "/opt/data/profiles/coder still holds its files. Finish it with `hermes profile delete coder`, " +
+  "or keep it with `hermes profile rename coder <new-name>`."
+
+const assertRefusedDelete = async (page, profileId, shot) => {
+  // A host's default profile is unlinked rather than deleted, and its refusal is a different write:
+  // the bot is given the name the host's words speak of, on the screen that is already reading it.
+  await page.evaluate(async (id) => {
+    const { db } = await import("/src/lib/db.ts")
+    await db.profiles.update(id, { hermesProfile: "coder" })
+  }, profileId)
+  // What the write asked for, so the case reads the route rather than the confirmation's copy: a bot
+  // at the host's default profile would unlink instead, and the tap would have gone somewhere else.
+  const refused = []
+  await page.route("**/api/plugins/gots/**", (route) => {
+    if (route.request().method() === "DELETE" && /\/profiles\/[^/]+$/.test(route.request().url())) {
+      refused.push(new URL(route.request().url()).pathname)
+      return route.fulfill({ status: 409, json: { error: { message: HOST_REFUSAL } } })
+    }
+    return route.fallback()
+  })
+  const remove = page.getByRole("button", { name: "Delete bot", exact: true })
+  await remove.click()
+  const dialog = page.locator('[role="alertdialog"]')
+  await dialog.waitFor({ timeout: 15_000 })
+  await dialog.getByRole("button", { name: "Delete", exact: true }).click()
+  const notice = dialog.locator('[data-slot="alert"]')
+  await notice.waitFor({ timeout: 15_000 })
+  await settled(page)
+  assert.equal(refused.length, 1, `the tap asked the host to delete the profile (${refused.join()})`)
+  assert.ok(
+    refused[0].endsWith("/profiles/coder"),
+    `and it named the profile the host refuses (${refused[0]})`,
+  )
+  assert.equal(
+    (await notice.locator('[data-slot="alert-description"]').innerText()).trim(),
+    HOST_REFUSAL,
+    "the refusal stands in the closed-off confirmation, in the host's own words",
+  )
+  await shot("refused-delete")
+  const boxes = await dialog.evaluate((element) => {
+    const box = (node) => {
+      const rect = node.getBoundingClientRect()
+      return { left: rect.left, right: rect.right }
+    }
+    return {
+      dialog: box(element),
+      children: [...element.children].map((child) => ({
+        slot: child.dataset.slot ?? child.tagName.toLowerCase(),
+        ...box(child),
+      })),
+    }
+  })
+  for (const child of boxes.children)
+    assert.ok(
+      child.left >= boxes.dialog.left - 1 && child.right <= boxes.dialog.right + 1,
+      `the ${child.slot} stands inside the dialog it belongs to (${Math.round(child.left)}…${Math.round(child.right)} in ${Math.round(boxes.dialog.left)}…${Math.round(boxes.dialog.right)})`,
+    )
+  // Inside is not the whole of it: a notice told to clip would hold every box above while cutting
+  // the words off at its own edge, so the words have to fit the boxes they are drawn in.
+  const ink = await notice.evaluate((element) => {
+    const words = element.querySelector('[data-slot="alert-description"]')
+    return [
+      { what: "the notice", box: element },
+      { what: "its words", box: words },
+    ].map(({ what, box }) => ({
+      what,
+      across: box.scrollWidth - box.clientWidth,
+      down: box.scrollHeight - box.clientHeight,
+    }))
+  })
+  for (const one of ink)
+    assert.ok(
+      one.across <= 1 && one.down <= 1,
+      `${one.what} hold no more than they show (${one.across}px across, ${one.down}px down past their box)`,
+    )
+  // The words are the reader's to put away, and the bot is still there to delete: a refusal that
+  // closed the dialog or removed the bot would pass every number above.
+  await notice.getByRole("button", { name: "Dismiss", exact: true }).click()
+  await notice.waitFor({ state: "detached", timeout: 15_000 })
+  await dialog.waitFor({ state: "visible", timeout: 15_000 })
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click()
+  await dialog.waitFor({ state: "detached", timeout: 15_000 })
+  await settled(page)
+  assert.equal(
+    await page.getByRole("button", { name: "Delete bot", exact: true }).count(),
+    1,
+    "and the bot is still there, one tap from being deleted again",
+  )
+}
+
+/**
  * The bot's list of pages: drawn, wholly on screen, its rows there at both widths, and — the one
  * thing a browser is here for — the banner over them and a row's own words. Answers the list.
  */
@@ -578,6 +678,7 @@ const wide = async ({ page, profileId, shot }) => {
   )
   await assertBanner(page.locator("[data-bot-profile]"), banner)
   await assertDeleteAtFoot(page, profile)
+  await assertRefusedDelete(page, profileId, shot)
   // The confirm's Cancel was the last press, and a row answers a pointer left over it: the shots
   // below are of the page as it reads, not of the row under the cursor.
   await page.mouse.move(0, 0)
@@ -766,6 +867,7 @@ const phone = async ({ page, profileId, shot }) => {
     "the bot's address is its profile, not the list of pages",
   )
   await assertDeleteAtFoot(page, profile)
+  await assertRefusedDelete(page, profileId, shot)
   await assertBarMenuBare(page, "Bot settings")
   // As on the laptop: a pointer left over a row is the row lit, and the shot is of the page.
   await page.mouse.move(0, 0)
@@ -944,5 +1046,5 @@ for (const dark of [false, true]) {
   })
 }
 pass(
-  "a bot's settings is a list of pages with no headings anywhere: the bot's own rows above one card holding every settings page, the cards separated by gaps under the page's bar, the out-of-date plugin's banner under that bar and over the bot's face, one line with its icon centred on it, and one Delete bot at the foot of the column under the last card with nothing below it, no delete control in the header, and a tap that opens the confirm a cancel leaves; at 1024px it takes the Settings menu's pane, General open in the pane beside it, and reaching Coding scrolls the list's pane and a tap swaps that pane to Coding with its scroll held while the same list element stays put at the same box; and the profile's Settings tab carries the AI Dictation group — cleanup model, cleanup level and the row counting the bot's words, which opens them on a screen of its own; on a 390px phone it opens from the Main chat's header, the profile's threads drawing no Main over it, the list pushes over that chat and a page over the list, both with a back control, and back returns to the list and then to the chat; and a page opened from AI Dictation's Bots tab comes back to AI Dictation, not to the menu, at 1024px; then at 1024px the bot's profile opens as a drawer over its own chat wearing one bar and one close, its bar's `…` drawing no fill of its own over the drawer's surface as it draws none over a phone's profile, the tab bar never past a phone's 412px and never past its lane's own column, centred in it — read in the 1024px drawer, and again in a 1440px one and on a 768px tablet's screen where the 412 is what sets it — MCP opens inside that drawer with the chat still the address behind it and back returning to the profile, its close lands the chat, and a bot whose host names no chat draws its door — the sentence where the thread would be, and no field — at 1024px and on a 390px phone, light and dark",
+  "a bot's settings is a list of pages with no headings anywhere: the bot's own rows above one card holding every settings page, the cards separated by gaps under the page's bar, the out-of-date plugin's banner under that bar and over the bot's face, one line with its icon centred on it, and one Delete bot at the foot of the column under the last card with nothing below it, no delete control in the header, and a tap that opens the confirm a cancel leaves, whose refusal keeps the host's words and every line of them inside the dialog; at 1024px it takes the Settings menu's pane, General open in the pane beside it, and reaching Coding scrolls the list's pane and a tap swaps that pane to Coding with its scroll held while the same list element stays put at the same box; and the profile's Settings tab carries the AI Dictation group — cleanup model, cleanup level and the row counting the bot's words, which opens them on a screen of its own; on a 390px phone it opens from the Main chat's header, the profile's threads drawing no Main over it, the list pushes over that chat and a page over the list, both with a back control, and back returns to the list and then to the chat; and a page opened from AI Dictation's Bots tab comes back to AI Dictation, not to the menu, at 1024px; then at 1024px the bot's profile opens as a drawer over its own chat wearing one bar and one close, its bar's `…` drawing no fill of its own over the drawer's surface as it draws none over a phone's profile, the tab bar never past a phone's 412px and never past its lane's own column, centred in it — read in the 1024px drawer, and again in a 1440px one and on a 768px tablet's screen where the 412 is what sets it — MCP opens inside that drawer with the chat still the address behind it and back returning to the profile, its close lands the chat, and a bot whose host names no chat draws its door — the sentence where the thread would be, and no field — at 1024px and on a 390px phone, light and dark",
 )

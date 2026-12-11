@@ -122,7 +122,12 @@ export function Banner({
       )}
     >
       {icon && <Icon aria-hidden />}
-      <AlertDescription className={cn("text-foreground", actionKind === "button" && "text-pretty")}>
+      {/* A notice's words are a host's own, and a host's own include paths, slugs and error names:
+          a token no line breaks at a space. `wrap-anywhere` lets one break where it must, so the
+          notice asks for no more width than the surface holding it has. */}
+      <AlertDescription
+        className={cn("wrap-anywhere text-foreground", actionKind === "button" && "text-pretty")}
+      >
         {children}
       </AlertDescription>
       {action && (
