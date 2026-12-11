@@ -125,8 +125,7 @@ const PROFILE_TAB_BAR: readonly Tab[] = [
 const TAB_BODY = cn(PAGE_BODY, "pt-4")
 
 /**
- * A bot's profile. `onClose` is the way back where the screen was pushed — nothing on a laptop,
- * where the profile stands in a lane of its own.
+ * A bot's profile. `onClose` leaves a profile that is a screen of its own, by a back (ADR 0248).
  *
  * `page` is the capability page the profile's drawer is showing — its MCP servers or its skills —
  * drawn in the drawer's body under the page's own bar, back onto the profile (ADR 0221). `onPage` is
@@ -142,6 +141,7 @@ export function BotProfile({
   onSub,
   onPage,
   onClose,
+  closes,
   className,
 }: {
   profile: Profile
@@ -160,6 +160,8 @@ export function BotProfile({
   /** The drawer's own page: opened from a capability's row, closed back onto the profile. */
   onPage?: (page: BotPageOpen | undefined) => void
   onClose?: () => void
+  /** Whether `onClose` shuts a drawer (its X) rather than stepping back off a screen (a back). */
+  closes?: boolean
   className?: string
 }) {
   const labels = useBotLabels()
@@ -263,7 +265,13 @@ export function BotProfile({
         pinned
         title=""
         leading={
-          onClose ? <BackButton label="Close" icon={<XIcon />} onClick={onClose} /> : undefined
+          onClose ? (
+            closes ? (
+              <BackButton label="Close" icon={<XIcon />} onClick={onClose} />
+            ) : (
+              <BackButton label="Back" onClick={onClose} />
+            )
+          ) : undefined
         }
         actions={
           <HeaderMenu label="Bot settings" className={HEADER_MENU_BARE}>

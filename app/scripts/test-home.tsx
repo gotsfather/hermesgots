@@ -7,7 +7,7 @@
  */
 import assert from "node:assert/strict"
 import test from "node:test"
-import { MemoryRouter, Route, Routes } from "react-router"
+import { MemoryRouter, Route, Routes, useParams } from "react-router"
 
 import { HomePage } from "@/routes/home"
 import { db } from "@/lib/db"
@@ -64,9 +64,17 @@ const screen = () => (
   <MemoryRouter initialEntries={["/"]}>
     <Routes>
       <Route path="/" element={<HomePage />} />
+      {/* The project a press opens: the address is what these cases read, not the page's own work. */}
+      <Route path="/projects/:profileId/:projectId" element={<ProjectProbe />} />
     </Routes>
   </MemoryRouter>
 )
+
+/** A project's page, drawn by its address alone — the assertion a made project is opened by. */
+function ProjectProbe() {
+  const { profileId, projectId } = useParams()
+  return <p data-slot="project-probe">{`${profileId}/${projectId}`}</p>
+}
 
 /** One device as these cases need it: two bots, a project or two, chats and one open session. */
 async function seed() {
@@ -522,19 +530,147 @@ test("Cancel leaves the mode and hands the foot back", async () => {
 })
 
 /**
- * Home's bar trails the same `…` the Chat list's does: a *Link a host* row opening the app's one link
- * sheet — a host arrives with every profile it serves, so the row is Home's way in too.
+ * One device holding this bot alone, and the Host that answers its plugin's `info` with these features,
+ * its projects with the wire rows it was given, and a project made on it with the row it starts — the
+ * posts it took, so a test can read what Create sent.
  */
-test("Home's `…` links a host", async () => {
+async function footDevice(
+  bot: ReturnType<typeof botProfile>,
+  features: string[],
+  { projects = [MAZE], created = projectWire("p_made", "Made") }: {
+    projects?: ReturnType<typeof projectWire>[]
+    created?: ReturnType<typeof projectWire>
+  } = {},
+) {
+  await seedChats([], { bots: [bot], active: bot.id })
+  const posts: Record<string, unknown>[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/plugins/gots/info")) return json({ name: "gots", features })
+    if (url.pathname.endsWith("/plugins/gots/projects") && init?.method === "POST") {
+      posts.push(JSON.parse(String(init.body)))
+      return json({ object: "gots.project", ...created }, 202)
+    }
+    if (url.pathname.endsWith("/plugins/gots/projects")) return json({ projects })
+    if (url.pathname.endsWith("/plugins/gots/github")) return json({ connected: false })
+    return json({})
+  }) as typeof fetch
+  localStorage.removeItem(HOME_OPEN_KEY)
+  return { posts }
+}
+
+/** The picks' labels, top of the cluster first: New chat stands nearest the thumb. */
+const picks = () =>
+  findAll("[data-picks] button[aria-label]").map((one) => one.getAttribute("aria-label"))
+
+/**
+ * Home's foot is the tree's pick (ADR 0141): New project stands above New room above New chat, and the
+ * sheet its press opens is the screen's, as New room's chooser is.
+ */
+test("Home's foot offers New project above New room, and opens the project sheet", async () => {
+  const shop = botProfile("foot-shop", {
+    id: "bot-shop",
+    botId: "shop",
+    name: "Shop",
+    hermesProfile: true,
+  })
+  await footDevice(shop, ["rooms_write", "projects"])
+  await mount(screen(), async () => {
+    await until(async () => agents().length === 1, "the tree")
+    await click(find('[data-slot="list-foot"] [data-new-menu]'))
+    await until(async () => Boolean(find("[data-picks]:not([inert])")), "the picks")
+    assert.deepEqual(picks(), ["New project", "New room", "New chat"], "the project's pick at the top")
+    await click(find('[data-picks] button[aria-label="New project"]'))
+    await until(async () => Boolean(find("#project-name")), "the New project sheet")
+    assert.ok(missing("[data-picks]:not([inert])"), "and the picks put away behind it")
+  })
+})
+
+test("where no Host can make a project, New project still says what one needs", async () => {
+  const plain = botProfile("foot-plain", { id: "bot-plain", botId: "plain", name: "Plain" })
+  await footDevice(plain, [])
+  await mount(screen(), async () => {
+    await until(async () => agents().length === 1, "the tree")
+    await click(find('[data-slot="list-foot"] [data-new-menu]'))
+    await until(async () => Boolean(find("[data-picks]:not([inert])")), "the picks")
+    assert.deepEqual(
+      picks(),
+      ["New project", "New chat"],
+      "the project's pick stands where no room is offered",
+    )
+    await click(find('[data-picks] button[aria-label="New project"]'))
+    await until(async () => Boolean(findText('[role="dialog"]', "New project")), "the sheet")
+    assert.match(wordsOf(find("[data-popup-form]")), /Gots plugin/, "it says what a project needs")
+    assert.ok(missing("#project-name"), "and offers no form to fill in")
+  })
+})
+
+/**
+ * A Host that hasn't answered yet may still name `projects`, so the sheet says it is looking rather
+ * than telling the reader they need a plugin they may already have (`features.ts`: a host that is
+ * away has said nothing, which is not the same as answering "no").
+ */
+test("while a Host may still answer for projects, the sheet says it is looking", async () => {
+  const slow = botProfile("foot-slow", { id: "bot-slow", botId: "slow", name: "Slow" })
+  await footDevice(slow, ["projects"])
+  // The plugin's own answer never lands: every other read still does.
+  const answers = globalThis.fetch
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/plugins/gots/info")) return new Promise<Response>(() => {})
+    return answers(input, init)
+  }) as typeof fetch
+
+  await mount(screen(), async () => {
+    await until(async () => agents().length === 1, "the tree")
+    await click(find('[data-slot="list-foot"] [data-new-menu]'))
+    await until(async () => Boolean(find("[data-picks]:not([inert])")), "the picks")
+    await click(find('[data-picks] button[aria-label="New project"]'))
+    await until(async () => Boolean(findText('[role="dialog"]', "New project")), "the sheet")
+    assert.match(
+      wordsOf(find("[data-popup-form]")),
+      /Checking your bots/,
+      "it says it is looking, not that the reader has no plugin",
+    )
+    assert.doesNotMatch(wordsOf(find("[data-popup-form]")), /Gots plugin/, "and claims nothing yet")
+  })
+})
+
+/**
+ * A project made on Home is opened, not left on the tree: the sheet hands the host's own row back, so
+ * the press lands on the project's page with the tree beside it (ADR 0236).
+ */
+test("a project made from Home opens its page", async () => {
+  const maker = botProfile("foot-maker", { id: "bot-maker", botId: "maker", name: "Maker" })
+  const { posts } = await footDevice(maker, ["projects"], {
+    created: projectWire("p_atlas", "Atlas"),
+  })
+  await mount(screen(), async () => {
+    await until(async () => agents().length === 1, "the tree")
+    await click(find('[data-slot="list-foot"] [data-new-menu]'))
+    await until(async () => Boolean(find("[data-picks]:not([inert])")), "the picks")
+    await click(find('[data-picks] button[aria-label="New project"]'))
+    await until(async () => Boolean(find("#project-name")), "the sheet")
+
+    await type(find("#project-name"), "Atlas")
+    await click(findText('[role="dialog"] button', "Create project"))
+    await until(async () => Boolean(find('[data-slot="project-probe"]')), "the project's page")
+    assert.equal(
+      wordsOf(find('[data-slot="project-probe"]')),
+      `${maker.id}/p_atlas`,
+      "the project the host made, on the bot it was made for",
+    )
+    assert.deepEqual(posts, [{ name: "Atlas", repos: [] }], "and the name the reader typed")
+  })
+})
+
+test("Home's `…` offers no Link a host", async () => {
   await seed()
   await mount(screen(), async () => {
     await until(async () => agents().length === 2, "the agents")
-    assert.ok(missing('[role="dialog"]'), "no sheet before it is asked for")
     await click(find('button[aria-label="Home options"]'))
-    await until(async () => Boolean(find('[data-bar-menu-item="link"]')), "the menu's link row")
-    assert.equal(wordsOf(find('[data-bar-menu-item="link"]')), "Link a host", "which links a host")
-    await click(find('[data-bar-menu-item="link"]'))
-    await until(async () => Boolean(findText('[role="dialog"]', "Link a host")), "the link sheet")
+    await until(async () => Boolean(find('[data-bar-menu-item="select"]')), "the menu's Select")
+    assert.ok(missing('[data-bar-menu-item="link"]'), "and no link row beside it")
   })
 })
 

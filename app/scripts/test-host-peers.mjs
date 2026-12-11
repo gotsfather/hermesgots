@@ -5,7 +5,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { distinctHosts, hostOriginUrl } from "../src/lib/host-peers-pure.ts"
+import { botsLine, distinctHosts, hostGroups, hostOriginUrl } from "../src/lib/host-peers-pure.ts"
 
 test("hostOriginUrl strips /v1, /p/<profile>, query, fragment, and trailing slashes", () => {
   assert.equal(hostOriginUrl("https://mac.tail.ts.net:8642/v1"), "https://mac.tail.ts.net:8642")
@@ -66,4 +66,59 @@ test("distinctHosts disambiguates colliding slugs when two hosts share a hostnam
   assert.equal(slugs.size, 2)
   assert.ok(slugs.has("127.0.0.1"))
   assert.ok(slugs.has("127.0.0.1-2"))
+})
+
+test("hostGroups lists every host, disabled bots included, keyed by hostId or root URL", () => {
+  const groups = hostGroups([
+    {
+      id: "a",
+      name: "Main",
+      baseUrl: "https://mac.tail.ts.net:8642/v1",
+      apiKey: "k",
+      hostId: "h1",
+    },
+    {
+      id: "b",
+      name: "Coder",
+      baseUrl: "https://mac.tail.ts.net:8642/p/coder/v1",
+      apiKey: "k2",
+      hostId: "h1",
+      disabled: true,
+    },
+    { id: "c", name: "Hand", baseUrl: "https://Box.local/v1", apiKey: "k3" },
+    { id: "d", name: "Nowhere", baseUrl: "  ", apiKey: "" },
+  ])
+  assert.deepEqual(
+    groups.map((g) => [g.key, g.label, g.linked, g.bots.map((b) => b.id)]),
+    [
+      ["box.local", "box.local", false, ["c"]],
+      ["h1", "mac.tail.ts.net", true, ["b", "a"]],
+    ],
+  )
+})
+
+test("botsLine counts a host's bots, and says how many are on when some are off", () => {
+  assert.equal(botsLine([{}]), "1 bot")
+  assert.equal(botsLine([{}, {}]), "2 bots")
+  assert.equal(botsLine([{}, { disabled: true }, {}]), "2 of 3 bots on")
+})
+
+test("a host's Settings key and its mesh id are one string, and a disconnect can reach a host switched off", () => {
+  const profiles = [
+    { id: "a", name: "Hand", baseUrl: "https://Box.local:8642/v1", apiKey: "k" },
+    { id: "b", name: "Off", baseUrl: "https://off.local/v1", apiKey: "k2", disabled: true },
+  ]
+  const group = hostGroups(profiles).find((g) => g.label === "box.local")
+  assert.ok(group)
+  assert.equal(distinctHosts(profiles)[0].id, group.key, "one identity for both")
+  assert.deepEqual(
+    distinctHosts(profiles).map((h) => h.label),
+    ["box.local"],
+    "connecting joins the hosts with a bot on",
+  )
+  assert.deepEqual(
+    distinctHosts(profiles, { includeDisabled: true }).map((h) => h.label),
+    ["box.local", "off.local"],
+    "disconnecting reaches every host",
+  )
 })
