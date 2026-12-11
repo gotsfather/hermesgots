@@ -14,6 +14,7 @@ const SRC = new URL("../src/", import.meta.url)
 /** Files that reach something that is not a bot's host, and the recorder, which makes the call. */
 const ELSEWHERE = new Set([
   "lib/account.ts",
+  "lib/account-picture.ts",
   "lib/native-account.ts",
   "lib/models.ts",
   "lib/rankings.ts",

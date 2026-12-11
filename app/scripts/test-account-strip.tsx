@@ -10,6 +10,7 @@ import test from "node:test"
 import { MemoryRouter } from "react-router"
 
 import { ConversationList } from "@/components/conversation-list"
+import { db } from "@/lib/db"
 import { startSync } from "@/lib/sync"
 
 import {
@@ -88,6 +89,24 @@ test("the sidebar's foot is the account strip: the picture at the icons' size, t
       assert.ok(carries(icon, "size-5"), "the rows above are drawn at 20px")
       assert.ok(carries(picture(), "size-5"), "and so is the face")
       assert.ok(carries(picture(), "ring-1"), "inside the border it wears")
+    },
+  )
+})
+
+test("the picture the strip draws is kept on the device", async () => {
+  const src = () => find('[data-slot="account-strip"] img')?.getAttribute("src") ?? ""
+  await mount(
+    <MemoryRouter initialEntries={["/"]}>
+      <ConversationList />
+    </MemoryRouter>,
+    async () => {
+      await until(
+        async () => src().startsWith("blob:"),
+        "the picture drawn from the copy this device keeps",
+      )
+      const held = await db.accountPicture.get(USER)
+      assert.ok(held?.blob, "the bytes filed under the identity that signed in")
+      assert.ok((held?.blob.size ?? 0) > 0, "with the picture's own bytes")
     },
   )
 })

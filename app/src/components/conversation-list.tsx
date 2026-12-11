@@ -15,6 +15,7 @@ import {
   UserIcon,
 } from "lucide-react"
 
+import { AccountPicture } from "@/components/account-picture"
 import { Bot } from "@/components/bot"
 import { ROW_LIST, RowList, RowMark } from "@/components/item-list"
 import { RailPeek, RailPeekGroup } from "@/components/rail-peek"
@@ -465,12 +466,13 @@ function Waiting({
  */
 function AccountStrip({ onNavigate, collapsed }: { onNavigate?: () => void; collapsed: boolean }) {
   const { account } = useSyncState()
-  const signedIn = account.status === "signed-in"
-  const name = signedIn ? account.user.name : undefined
-  const email = signedIn ? account.user.email : undefined
-  const title = name ?? email ?? "Account"
-  const subtitle = name ? email : account.status === "signed-out" ? "Signed out" : undefined
-  const picture = signedIn ? account.user.pictureUrl : undefined
+  const user = account.status === "signed-in" ? account.user : undefined
+  const title = user?.name ?? user?.email ?? "Account"
+  const subtitle = user?.name
+    ? user.email
+    : account.status === "signed-out"
+      ? "Signed out"
+      : undefined
 
   return (
     <RootLink
@@ -482,15 +484,12 @@ function AccountStrip({ onNavigate, collapsed }: { onNavigate?: () => void; coll
         cn(collapsed ? railClass({ isActive }) : rowClass({ isActive }), !collapsed && "flex-1")
       }
     >
-      {picture ? (
-        <img
-          src={picture}
-          alt=""
-          className="size-5 shrink-0 rounded-full object-cover ring-1 ring-foreground/10"
-        />
-      ) : (
-        <UserIcon className="size-5 shrink-0 text-muted-foreground" />
-      )}
+      <AccountPicture
+        accountId={user?.id}
+        src={user?.pictureUrl}
+        className="size-5 shrink-0 rounded-full object-cover ring-1 ring-foreground/10"
+        fallback={<UserIcon className="size-5 shrink-0 text-muted-foreground" />}
+      />
       {!collapsed && (
         <>
           <span className="min-w-0 flex-1">

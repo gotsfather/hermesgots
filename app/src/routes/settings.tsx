@@ -46,6 +46,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
+import { AccountPicture } from "@/components/account-picture"
 import { AccountSettings } from "@/components/account-settings"
 import { BackButton } from "@/components/back-button"
 import { CommunitySettings } from "@/components/community-settings"
@@ -1124,14 +1125,12 @@ function SectionScreen({ section }: { section: string }) {
 function Row({
   to,
   icon: Icon,
-  image,
   leading,
   title,
   subtitle,
 }: {
   to: string
   icon?: LucideIcon
-  image?: string
   leading?: ReactNode
   title: ReactNode
   subtitle?: ReactNode
@@ -1143,16 +1142,7 @@ function Row({
       current={active === to}
       replace={replace}
       leading={
-        leading ??
-        (image ? (
-          <img
-            src={image}
-            alt=""
-            className="size-8 shrink-0 rounded-full ring-1 ring-foreground/10"
-          />
-        ) : Icon ? (
-          <Icon className="size-5 shrink-0 text-muted-foreground" />
-        ) : null)
+        leading ?? (Icon ? <Icon className="size-5 shrink-0 text-muted-foreground" /> : null)
       }
       title={title}
       subtitle={subtitle}
@@ -1209,8 +1199,14 @@ function AccountRow() {
     <Group>
       <Row
         to="account"
-        icon={UserIcon}
-        image={account.user.pictureUrl}
+        leading={
+          <AccountPicture
+            accountId={account.user.id}
+            src={account.user.pictureUrl}
+            className="size-8 shrink-0 rounded-full object-cover ring-1 ring-foreground/10"
+            fallback={<UserIcon className="size-5 shrink-0 text-muted-foreground" />}
+          />
+        }
         title={account.user.name ?? account.user.email}
         subtitle={status ?? (account.user.name ? account.user.email : undefined)}
       />

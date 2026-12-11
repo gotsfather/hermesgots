@@ -1296,6 +1296,19 @@ export interface MediaCacheRow {
 }
 
 /**
+ * The signed-in account's picture, kept on this device so the sidebar's strip draws it with no
+ * network: the address Identity names is a host's, and an open that can't reach Identity has the
+ * token's claims and no address at all. The key is the identity that signed in, so a copy is never
+ * drawn for another person; `url` is the address it was read from, which is how a changed face is
+ * told from the held one.
+ */
+export interface AccountPictureRow {
+  key: string
+  url: string
+  blob: Blob
+}
+
+/**
  * One call this device made to a bot's host, as the network log keeps it (`net-log.ts`, ADR 0086):
  * the route the app names it by, the bots whose server it went to, and how it ended. Nothing the
  * request carried is here — no address, no key, no body, no message text — so a row is safe to copy.
@@ -1523,6 +1536,7 @@ export const db = new Dexie("gots") as Dexie & {
   sessionStates: SessionDb["sessionStates"]
   sentFiles: SessionDb["sentFiles"]
   mediaCache: EntityTable<MediaCacheRow, "key">
+  accountPicture: EntityTable<AccountPictureRow, "key">
   speechCache: EntityTable<SpeechCacheRow, "key">
   takeReads: EntityTable<TakeReadRow, "key">
   hostCache: EntityTable<HostCacheRow, "key">
@@ -2264,6 +2278,13 @@ db.version(61).upgrade((tx) =>
     }),
 )
 
+/**
+ * v62: the account's picture, kept on this device so the sidebar's strip draws it with no network
+ * (`account-picture.tsx`). One row per identity signed in, its key the identity, so a copy is never
+ * drawn for another person. A device that never signed in holds nothing here.
+ */
+db.version(62).stores({ accountPicture: "key" })
+
 /** A lapsed link's row has nothing left to do, a taken-down one's included. */
 export const pruneMissionShares = (now = Date.now()) =>
   db.missionShares.where("expiresAt").belowOrEqual(now).delete()
@@ -2958,6 +2979,7 @@ export async function clearAllData() {
     db.sessionStates,
     db.sentFiles,
     db.mediaCache,
+    db.accountPicture,
     db.speechCache,
     db.takeReads,
     db.hostCache,
