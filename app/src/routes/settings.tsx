@@ -967,19 +967,17 @@ export function DeveloperSettings() {
           />
         )}
       </Group>
+      {/* One heading per host, with the host's two lists under it: the live transport each bot is on,
+          and the longest its model calls may take. Two lists of headings would say the same host
+          twice, one per list (ADR 0251). */}
       {botGroups(botsByLabel(bots ?? [], labels)).map((group) => (
-        <div key={`live-${group.key || group.label}`} className="flex flex-col gap-2">
+        <div key={group.key || group.label} className="flex flex-col gap-2">
           {group.headed && <Caption>{group.label}</Caption>}
           <Group>
             {group.bots.map((bot) => (
               <LiveRow key={bot.id} bot={bot} title={labelOf(labels, bot)} />
             ))}
           </Group>
-        </div>
-      ))}
-      {botGroups(botsByLabel(bots ?? [], labels)).map((group) => (
-        <div key={`timeout-${group.key || group.label}`} className="flex flex-col gap-2">
-          {group.headed && <Caption>{group.label}</Caption>}
           <Group>
             {group.bots.map((bot) => (
               <ModelTimeoutRow key={bot.id} bot={bot} title={labelOf(labels, bot)} />
