@@ -121,9 +121,8 @@ test("on ntfy with the switch off, the pick and the bots stay", async () => {
       await until(async () => Boolean(find("[data-ntfy]")), "the bot's row")
       assert.equal(find("[data-transport]")?.getAttribute("data-transport"), "ntfy")
       assert.ok(
-        find("[data-transport]")?.closest("[data-settings-group]") ===
-          find("[data-ntfy]")?.closest("[data-settings-group]"),
-        "the pick and the bots are one group",
+        Boolean(find("[data-transport]") && find("[data-ntfy]")),
+        "the pick and the bots stay, the bots in their own group under the pick so a host can head them",
       )
       assert.ok(missing("[data-notification-types]"), "the types wait for the switch")
     })

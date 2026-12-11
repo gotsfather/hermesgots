@@ -8,6 +8,8 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { CheckIcon, CopyIcon, Trash2Icon } from "lucide-react"
 
 import { Bot } from "@/components/bot"
+import { botSections } from "@/components/bot-pick-sections"
+import { botGroups } from "@/lib/bot-groups"
 import { botsByLabel, labelOf } from "@/lib/bot-name"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
@@ -353,17 +355,25 @@ function EntrySheet({
   )
 }
 
-/** One row per bot: the Settings menu's own row, into that bot's speech settings. */
+/** One row per bot: the Settings menu's own row, into that bot's speech settings, under one heading
+ * per host once two hosts serve the device (ADR 0251). */
 function BotsTab({ profiles }: { profiles: Profile[] }) {
   const labels = useBotLabels()
   if (!profiles.length)
     return <p className="px-5 py-6 text-sm text-muted-foreground">No bots yet.</p>
   return (
-    <Group>
-      {botsByLabel(profiles, labels).map((profile) => (
-        <BotRow key={profile.id} profile={profile} label={labelOf(labels, profile)} />
+    <div className="flex flex-col gap-5">
+      {botGroups(botsByLabel(profiles, labels)).map((group) => (
+        <div key={group.key || group.label} className="flex flex-col gap-2">
+          {group.headed && <Caption>{group.label}</Caption>}
+          <Group>
+            {group.bots.map((profile) => (
+              <BotRow key={profile.id} profile={profile} label={labelOf(labels, profile)} />
+            ))}
+          </Group>
+        </div>
       ))}
-    </Group>
+    </div>
   )
 }
 
@@ -624,7 +634,7 @@ function BubbleCards() {
           // read, so offering it would move the row and the phone to a bot nobody picked.
           // The same order the Bots tab draws, and each row the bot's own picture with the model it
           // answers with: a name alone said nothing about which bot a take would be heard by.
-          options={botsByLabel(bots ?? [], labels).map((profile) => ({
+          groups={botSections(bots ?? [], labels, (profile) => ({
             id: profile.id,
             label: labelOf(labels, profile),
             // What hears the take, not what answers a chat: this list decides the bot the Bubble

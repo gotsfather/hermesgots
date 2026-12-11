@@ -11,6 +11,7 @@ import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup
 import { RoomFaces } from "@/components/room/room-faces"
 import { Group, linkRowClass, RowText } from "@/components/settings-chrome"
 import { Button } from "@/components/ui/button"
+import { botGroups } from "@/lib/bot-groups"
 import { botsByLabel, labelOf } from "@/lib/bot-name"
 import { useChatLead } from "@/lib/chat-lead"
 import { connectionKey, hostKey, serverConfig } from "@/lib/connection"
@@ -303,20 +304,31 @@ function SeatsPicker({
             members means making a new room.
           </p>
           {/* The seats are a card of rows, the way Settings lists bots, so picking two reads as the
-              same act as reading them there. */}
-          <Group>
-            {writers.map((bot) => (
-              <SeatRow
-                key={bot.id}
-                bot={bot}
-                label={labelOf(labels, bot)}
-                checked={picked.includes(bot.id)}
-                refusal={refusalFor(bot)}
-                needsHost={needsHost(bot)}
-                onToggle={() => onToggle(bot.id)}
-              />
-            ))}
-          </Group>
+              same act as reading them there — one card per host, under its heading, since a room's
+              list holds every host's bots and two of one name would otherwise read alike (ADR
+              0251). */}
+          {botGroups(writers).map((group) => (
+            <div key={group.key || group.label} className="flex flex-col gap-2">
+              {group.headed && (
+                <h3 data-seat-host className="px-1 text-sm text-muted-foreground">
+                  {group.label}
+                </h3>
+              )}
+              <Group>
+                {group.bots.map((bot) => (
+                  <SeatRow
+                    key={bot.id}
+                    bot={bot}
+                    label={labelOf(labels, bot)}
+                    checked={picked.includes(bot.id)}
+                    refusal={refusalFor(bot)}
+                    needsHost={needsHost(bot)}
+                    onToggle={() => onToggle(bot.id)}
+                  />
+                ))}
+              </Group>
+            </div>
+          ))}
           <Button
             size="lg"
             className="h-11 w-full rounded-full"

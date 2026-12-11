@@ -21,6 +21,7 @@ import {
   ValueRow,
   rowClass,
 } from "@/components/settings-chrome"
+import { botSections } from "@/components/bot-pick-sections"
 import { botsByLabel, labelOf } from "@/lib/bot-name"
 import {
   charmAvailable,
@@ -517,7 +518,7 @@ export function CharmSettings() {
               label="The bot on your charm"
               searchable={false}
               selected={takeBot?.id}
-              options={bots.map((profile) => ({
+              groups={botSections(bots, labels, (profile) => ({
                 id: profile.id,
                 label: labelOf(labels, profile),
               }))}

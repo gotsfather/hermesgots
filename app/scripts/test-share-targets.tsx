@@ -351,8 +351,8 @@ test("the sheet starts on the bot its picker draws first, where two bots share a
       await until(async () => Boolean(pill()), "the sheet's bot picker")
       assert.equal(
         pill()!.getAttribute("aria-label"),
-        "Bot: Hermes (alpha)",
-        "the row the picker draws first, not the one linked first and not the active bot",
+        "Bot: Hermes",
+        "a bot's own name, with no host beside it (ADR 0251)",
       )
       await until(async () => row("Alpha's own chat") !== null, "that bot's rows")
       assert.equal(row("Zeta's own chat"), null, "and no row of the other bot of that name")

@@ -768,12 +768,12 @@ test("a row announces the label the app gives its bot, not the name its host sea
     await until(async () => rowIds().length === 2, "both bots' chats")
     assert.equal(
       cornerLabel("rest"),
-      "Hermes (host-a)",
-      "the face on a quiet row's corner announces the label the app says for that bot",
+      "Hermes",
+      "the face on a quiet row's corner announces the bot's own name, which carries no host",
     )
     assert.equal(
       cornerLabel("waits"),
-      "Hermes (host-b)",
+      "Hermes",
       "and so does the face a state leaves on the corner",
     )
   })

@@ -1,8 +1,7 @@
 /**
  * The chat's bot picker, named by the bots' own names: two linked hosts call their default profile
- * "Hermes", so the picker says which host each is only where two namesakes live apart — and a name
- * nobody shares stands alone (`bot-name.ts`, ADR 0149). Its rows run by name, not by the order the
- * bots were linked in.
+ * "Hermes", so the picker heads its rows by host instead of lengthening a name (`bot-name.ts`,
+ * `bot-groups.ts`, ADR 0251). Its rows run by name within a host, and the hosts run by name.
  *
  * The pill opens the app's pick surface rather than a dropdown, so the same list is a phone's sheet
  * and a laptop's menu (ADR 0237): the cases below read the sheet's radio rows, and the last one walks
@@ -54,6 +53,8 @@ const picker = (one: ReturnType<typeof bot>) => <BotPicker profile={one} />
 const botPill = () => document.querySelector('button[aria-label^="Bot: "]')
 /** The bots a picker offers: a pick row's button is the radio of the group its list is. */
 const offered = () => findAll('[data-popup-form] [role="radio"]').map((row) => wordsOf(row))
+/** The headings over the rows: one per host, once two hosts serve the device. */
+const headings = () => findAll('[data-popup-form] h3').map((heading) => wordsOf(heading))
 
 /**
  * The model picker's sheet as a caller holds it open, the way every screen that opens one does: the
@@ -69,8 +70,8 @@ const OpenedPicker = ({ children }: { children: ReactNode }) => {
   )
 }
 
-test("two hosts' sealed defaults say which host each is, and a name nobody shares stands alone", async () => {
-  // Linked in an order no list draws: the rows prove the order comes from the labels.
+test("two hosts' sealed defaults read their own names under their hosts' headings", async () => {
+  // Linked in an order no list draws: the rows prove the order comes from the names.
   const bots = [
     bot("c", "notes.third.dev", "/v1", "Notes"),
     bot("a", "hermes.domain.com"),
@@ -82,27 +83,26 @@ test("two hosts' sealed defaults say which host each is, and a name nobody share
     await until(async () => Boolean(pill()), "the picker's pill")
     assert.equal(
       pill()!.getAttribute("aria-label"),
-      "Bot: Hermes (domain)",
-      "the pill names the bot, and the host that tells it from its namesake",
+      "Bot: Hermes",
+      "the pill names the bot by its own name, with no host beside it",
     )
     await click(pill())
     await until(async () => offered().length === 3, "the picker's three bots")
     assert.deepEqual(
-      offered(),
-      ["Hermes (domain)", "Hermes (example)", "Notes"],
-      "the two hosts sharing one name read as their domain parts, a name alone reads bare, and the "
-        + "rows run A to Z",
+      headings(),
+      ["domain", "example", "notes"],
+      "one heading per host, by name, in place of a host on every row",
     )
-    assert.equal(
-      offered().filter((one) => one === "Hermes").length,
-      0,
-      "a name two hosts share is never drawn without the host that tells them apart",
+    assert.deepEqual(
+      offered(),
+      ["Hermes", "Hermes", "Notes"],
+      "each row is the bot's own name, and the headings are what tell the two Hermes apart",
     )
     await settle()
   })
 })
 
-test("the rows run by name, and one host's several bots read by their own names", async () => {
+test("a host's several bots stand under its one heading, each by its own name", async () => {
   const bots = [
     bot("a", "hermes.domain.com"),
     bot("b", "hermes.domain.com", "/p/work/v1", "work"),
@@ -114,16 +114,17 @@ test("the rows run by name, and one host's several bots read by their own names"
     await until(async () => Boolean(pill()), "the picker's pill")
     await click(pill())
     await until(async () => offered().length === 3, "the picker's three bots")
+    assert.deepEqual(headings(), ["domain", "example"], "two hosts, two headings")
     assert.deepEqual(
       offered(),
-      ["Hermes (domain)", "Hermes (example)", "work"],
-      "the second bot of one host is its own name, and the two sealed defaults still say their hosts",
+      ["Hermes", "work", "Hermes"],
+      "the second bot of one host is its own name, under the heading it shares",
     )
     await settle()
   })
 })
 
-test("a name two bots of one host share is drawn without the host", async () => {
+test("one host serves every bot: one list, and no heading over it", async () => {
   const bots = [
     bot("a", "hermes.domain.com"),
     bot("b", "hermes.domain.com", "/p/work/v1"),
@@ -134,10 +135,12 @@ test("a name two bots of one host share is drawn without the host", async () => 
     await until(async () => Boolean(pill()), "the picker's pill")
     await click(pill())
     await until(async () => offered().length === 2, "the picker's two bots")
-    assert.deepEqual(
-      offered(),
-      ["Hermes", "Hermes"],
-      "one host tells the two apart from nothing, so it is not drawn",
+    assert.deepEqual(headings(), [], "a heading that never changes says nothing")
+    assert.deepEqual(offered(), ["Hermes", "Hermes"], "two rows of one name, as they always read")
+    assert.equal(
+      find('[data-popup-form] [role="radiogroup"]')?.getAttribute("aria-label"),
+      "Bots",
+      "the list is still the list of bots, and says so",
     )
     await settle()
   })
@@ -173,8 +176,8 @@ test("the bot pill is a sheet on a phone and a menu on a laptop", async () => {
     )
     assert.equal(
       wordsOf(find('[data-popup-form] [role="radio"][aria-checked="true"]')),
-      "Hermes (domain)",
-      "the bot the pill holds is the row drawn as picked",
+      "Hermes",
+      "the bot the pill holds is the row drawn as picked, by its own name",
     )
     assert.ok(
       find('[data-popup-form] [data-slot="pick-title"]'),
@@ -196,8 +199,8 @@ test("the bot pill is a sheet on a phone and a menu on a laptop", async () => {
       )
       assert.deepEqual(
         offered(),
-        ["Hermes (domain)", "Hermes (example)"],
-        "with the same rows in the same order inside it",
+        ["Hermes", "Hermes"],
+        "with the same rows, under the same headings, in the same order inside it",
       )
       await settle()
     }),

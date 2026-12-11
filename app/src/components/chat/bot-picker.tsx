@@ -1,7 +1,8 @@
-import { useRef, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import { ChevronDownIcon } from "lucide-react"
 
 import { Bot } from "@/components/bot"
+import { botOption, botSections } from "@/components/bot-pick-sections"
 import { PickList, PickSurface } from "@/components/pick-surface"
 import { PILL } from "@/components/chat/pill"
 import { Button } from "@/components/ui/button"
@@ -15,8 +16,9 @@ import { cn } from "@/lib/utils"
 const NEW_ROOM = "New room"
 
 /**
- * Which bot a new chat goes to, as a pill above the composer. The bots are listed by their own names,
- * a picker being read for one someone is looking for rather than for the order they were linked in.
+ * Which bot a new chat goes to, as a pill above the composer. The bots are listed by their own names
+ * under one heading per host, a picker being read for one someone is looking for rather than for the
+ * order they were linked in.
  *
  * The pill opens the app's one pick surface, so it is the sheet a phone and a tablet get and the menu
  * beside the pill from 1024px — the shape the project pill beside it already has (ADR 0237). Its rows
@@ -41,6 +43,13 @@ export function BotPicker({
   const labels = useBotLabels()
   const pill = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
+  const sections = useMemo(
+    () =>
+      profiles
+        ? botSections(profiles, labels, (option) => botOption(option, labels))
+        : undefined,
+    [profiles, labels],
+  )
 
   return (
     <>
@@ -77,12 +86,7 @@ export function BotPicker({
           <PickList
             label="Bots"
             selected={profile.id}
-            options={profiles.map((option) => ({
-              id: option.id,
-              label: labelOf(labels, option),
-              leading: <Bot id={option.botId} className="size-8 shrink-0" />,
-              data: { "data-bot": option.id },
-            }))}
+            groups={sections}
             onPick={(id) => {
               const picked = profiles.find((option) => option.id === id)
               if (!picked) return
@@ -121,6 +125,18 @@ export function BotChooser({
 }) {
   const profiles = useBotOptions()
   const labels = useBotLabels()
+  const sections = useMemo(
+    () =>
+      profiles
+        ? botSections(profiles, labels, (option) => ({
+            ...botOption(option, labels, "size-6"),
+            // The row shows the bot's name; the button says what pressing it starts, since the
+            // sheet's title is the only other word on it.
+            name: `${title} with ${labelOf(labels, option)}`,
+          }))
+        : undefined,
+    [profiles, labels, title],
+  )
 
   return (
     <PickSurface
@@ -141,15 +157,7 @@ export function BotChooser({
           // The list is short by nature — a device links a handful of hosts — and the sheet is a
           // decision of one press, so it opens on the rows rather than on a field.
           searchable={false}
-          options={profiles.map((option) => ({
-            id: option.id,
-            label: labelOf(labels, option),
-            // The row shows the bot's name; the button says what pressing it starts, since the
-            // sheet's title is the only other word on it.
-            name: `${title} with ${labelOf(labels, option)}`,
-            leading: <Bot id={option.botId} className="size-6" />,
-            data: { "data-bot": option.id },
-          }))}
+          groups={sections}
           onPick={(id) => {
             const picked = profiles.find((option) => option.id === id)
             if (picked) onPick(picked)

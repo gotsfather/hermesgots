@@ -87,62 +87,93 @@ export type PickOption = {
 }
 
 /**
+ * One list a pick offers, under its own heading: the bots one host serves, a provider's models, a
+ * setting's values. `heading` is drawn over the group; a group with none runs on from the one above.
+ */
+export type PickSection = {
+  /** The list's own name, which is what a screen reader announces it as. */
+  label: string
+  /** The words drawn over the list. Omitted where the surface already heads the rows. */
+  heading?: string
+  options: PickOption[]
+}
+
+/**
  * The list a pick offers: searchable where there is much to search, a row per option with the chosen
  * one ticked. It is the same list whether it is pushed as a screen or shown in a card.
+ *
+ * `groups` draws one list per heading — a picker of bots heads its rows by host, so a bot reads its
+ * own name and the heading says where it lives (ADR 0251). A single list passes `options` instead,
+ * since a heading over the only list on screen says nothing.
  */
 export function PickList({
   label,
   options,
+  groups,
   selected,
   onPick,
   searchable,
 }: {
   label: string
-  options: PickOption[]
+  options?: PickOption[]
+  /** The list split under headings; `options` is the one list where it is not. */
+  groups?: PickSection[]
   selected?: string
   onPick: (id: string) => void
   /** Whether a search field sits on top; default is on once there are more than six. */
   searchable?: boolean
 }) {
   const [query, setQuery] = useState("")
-  const search = searchable ?? options.length > 6
+  const sections: PickSection[] = groups ?? [{ label, options: options ?? [] }]
+  const every = sections.reduce((sum, section) => sum + section.options.length, 0)
+  const search = searchable ?? every > 6
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-  const shown = options.filter((option) =>
-    words.every((word) => `${option.label} ${option.detail ?? ""}`.toLowerCase().includes(word)),
-  )
+  const matches = (option: PickOption) =>
+    words.every((word) => `${option.label} ${option.detail ?? ""}`.toLowerCase().includes(word))
+  const shown = sections
+    .map((section) => ({ ...section, options: section.options.filter(matches) }))
+    // A heading over nothing says only that there is nothing under it.
+    .filter((section) => section.options.length > 0)
   return (
     <div className="flex min-h-0 flex-col gap-3">
       {search && (
         <SearchField value={query} onChange={setQuery} label={`Search ${label.toLowerCase()}`} />
       )}
-      <div data-pick-list={label} className="flex min-h-0 flex-col overflow-y-auto">
-        <PickGroup mode="choose" label={label}>
-          {shown.map((option) => (
-            <PickRow
-              key={option.id}
-              leading={option.leading}
-              selected={option.id === selected}
-              label={option.name}
-              data={option.data}
-              title={
-                <>
-                  <span className="text-base break-all">{option.label}</span>
-                  {option.badge && (
-                    // Muted, and outlined rather than filled: a chosen row is already `bg-muted`.
-                    <span
-                      className="shrink-0 rounded-full border px-2 py-0.5 text-xs text-muted-foreground"
-                      data-pick-badge
-                    >
-                      {option.badge}
-                    </span>
-                  )}
-                </>
-              }
-              line={option.detail}
-              onPick={() => onPick(option.id)}
-            />
-          ))}
-        </PickGroup>
+      <div data-pick-list={label} className="flex min-h-0 flex-col gap-3 overflow-y-auto">
+        {shown.map((section) => (
+          <PickGroup
+            key={section.heading ?? section.label}
+            mode="choose"
+            label={section.label}
+            heading={section.heading}
+          >
+            {section.options.map((option) => (
+              <PickRow
+                key={option.id}
+                leading={option.leading}
+                selected={option.id === selected}
+                label={option.name}
+                data={option.data}
+                title={
+                  <>
+                    <span className="text-base break-all">{option.label}</span>
+                    {option.badge && (
+                      // Muted, and outlined rather than filled: a chosen row is already `bg-muted`.
+                      <span
+                        className="shrink-0 rounded-full border px-2 py-0.5 text-xs text-muted-foreground"
+                        data-pick-badge
+                      >
+                        {option.badge}
+                      </span>
+                    )}
+                  </>
+                }
+                line={option.detail}
+                onPick={() => onPick(option.id)}
+              />
+            ))}
+          </PickGroup>
+        ))}
         {!shown.length && <p className="px-1 text-sm text-muted-foreground">Nothing matches.</p>}
       </div>
     </div>

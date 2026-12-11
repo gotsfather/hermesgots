@@ -430,15 +430,19 @@ async function freshHosts() {
   return bots
 }
 
-test("a seat says which Host it is where two bots share a name", async () => {
+test("a seat reads its bot's own name under its Host's heading", async () => {
   await freshHosts()
   await mount(screen(), async () => {
     await openSeats()
-    const rows = seats().map((row) => row.textContent?.trim() ?? "")
     assert.deepEqual(
-      rows.map((words) => /^Hermes \((domain|example)\)/.exec(words)?.[0]),
-      ["Hermes (domain)", "Hermes (example)"],
-      "both hosts sealed one name, so each seat names its own host beside it (ADR 0149)",
+      seats().map((row) => String(row.textContent).startsWith("Hermes")),
+      [true, true],
+      "both hosts sealed one name, so both seats read it (ADR 0251)",
+    )
+    assert.deepEqual(
+      findAll("[data-seat-host]").map((heading) => heading.textContent?.trim()),
+      ["domain", "example"],
+      "and the headings are what tell the two hosts apart",
     )
   })
 })
@@ -449,8 +453,8 @@ test("every bot the device holds is listed, whatever Host it is on", async () =>
     await openSeats()
     assert.deepEqual(
       seats().map((row) => row.getAttribute("data-bot")),
-      ["alpha-ada", "alpha-bo", "beta-cy", "alpha-dee", "alpha-eve", "alpha-fay", "alpha-gus"],
-      "one list of every bot, not one Host's slice of it",
+      ["alpha-ada", "alpha-bo", "alpha-dee", "alpha-eve", "alpha-fay", "alpha-gus", "beta-cy"],
+      "one list of every bot, its hosts' groups by name and each host's bots by name",
     )
     assert.equal(
       findAll("button").filter((one) => one.textContent?.includes("alpha.test")).length,

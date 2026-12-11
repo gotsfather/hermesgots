@@ -1,16 +1,13 @@
 /**
- * What a list calls a bot: the name its host gave it, and the host it answers at only where another bot
- * of that name answers somewhere else (ADR 0149).
+ * What a list calls a bot: the name its host gave it, and nothing else (ADR 0251).
  *
- * A host seals its default profile "Hermes" (`plugin/link.py`), so two linked hosts read alike — and
- * the address is what tells them apart, but as a suffix on the name rather than as the name itself:
- * - two bots of one name on different hosts read `Hermes (domain)`, `Hermes (example)`;
- * - a name nobody else wears reads bare, `Studio`, whatever host it is on;
- * - two bots of one name on one host both read bare too, since no host tells those two apart.
- *
- * The host a suffix shows is read through ADR 0148's ladder, never stored: the first DNS label, the
- * domain part where two hosts wear that name, the whole host where even that collides. `host-url.ts`
- * holds the one rule for where a bot's routes live, and nothing here keeps a second copy of it.
+ * A host seals its default profile "Hermes" (`plugin/link.py`), so two linked hosts read alike. The
+ * app no longer lengthens one of them to say which: a bot reads `Hermes` on every surface, and where
+ * two of them could be confused, the list heads its rows by host instead (`bot-groups.ts`, ADR
+ * 0249). The host a heading shows is read through ADR 0148's ladder, never stored: the first DNS
+ * label, the domain part where two hosts wear that name, the whole host where even that collides.
+ * `host-url.ts` holds the one rule for where a bot's routes live, and nothing here keeps a second
+ * copy of it.
  */
 import { byName } from "./compare.ts"
 import { schemeOf } from "./host-url.ts"
@@ -94,39 +91,19 @@ export function hostAgainst(host: string, rivals: string[]): string {
 /** The name a bot reads as: what its host sealed, or `Bot` where it sealed nothing. */
 const labelName = (bot: NamedBot) => bot.name.trim() || ANONYMOUS
 
-/**
- * The label a list gives `bot`, among the bots that list holds: its own name, and — only where another
- * bot of that name answers at a different host — the host that tells the two apart.
- */
-export function botLabel(bot: NamedBot, peers: NamedBot[]): string {
-  const name = labelName(bot)
-  const host = hostOf(bot.baseUrl)
-  if (!host) return name
-  const rivals = peers
-    .filter((peer) => peer.id !== bot.id && byName(labelName(peer), name) === 0)
-    .map((peer) => hostOf(peer.baseUrl))
-    // A peer with no server has no host to draw, so it is no namesake a list has to answer for.
-    .filter((other) => other && other !== host)
-  if (!rivals.length) return name
-  return `${name} (${hostAgainst(host, rivals)})`
+/** The label a list gives `bot`: its own name, and nothing else (ADR 0251). */
+export function botLabel(bot: NamedBot): string {
+  return labelName(bot)
 }
 
-/**
- * Every bot of a list by its bare name, no host beside it: what a screen that already heads its
- * rows by host draws, since the heading says what the suffix would (ADR 0249).
- */
-export function bareLabels(bots: NamedBot[]) {
-  return new Map(bots.map((bot) => [bot.id, labelName(bot)]))
-}
-
-/** Every bot of a list, labelled against the others: what a picker draws its rows from. */
+/** Every bot of a list, by its own name: the one rule every list's rows read. */
 export function botLabels(bots: NamedBot[]) {
-  return new Map(bots.map((bot) => [bot.id, botLabel(bot, bots)]))
+  return new Map(bots.map((bot) => [bot.id, labelName(bot)]))
 }
 
 /**
  * A list's label for `bot`, or its name read alone where the list drew no label for it — which is what
- * a bot the list never saw reads as, since a host is only ever drawn against a namesake.
+ * a bot the list never saw reads as.
  */
 export function labelOf(labels: Map<string, string> | undefined, bot: NamedBot) {
   return labels?.get(bot.id) ?? labelName(bot)
