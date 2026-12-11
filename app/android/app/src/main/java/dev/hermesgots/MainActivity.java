@@ -15,6 +15,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(CharmPlugin.class);
         registerPlugin(TrayPlugin.class);
         registerPlugin(HomeShortcutPlugin.class);
+        registerPlugin(CanvasWidgetPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

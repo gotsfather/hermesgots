@@ -25,6 +25,7 @@ import {
   hostVerdict,
   mergeGrants,
   readCall,
+  WIDGET_READY_MESSAGE,
   WRITE_REFUSALS,
 } from "../src/lib/canvas-bridge.ts"
 
@@ -1312,4 +1313,17 @@ test("a foreign page's link opens only while the reader has just touched it", ()
   assert.equal(foreignOpen(element, { activeElement: element }, { userActivation: { isActive: false } }), false)
   assert.equal(foreignOpen(element, { activeElement: element }, {}), false)
   assert.equal(foreignOpen(null, { activeElement: null }, active), false)
+})
+
+test("widgetReady posts WIDGET_READY_MESSAGE carrying the page's epoch", () => {
+  const { context, posted } = pageHarness()
+  context.window.canvas.widgetReady()
+  context.window.canvas.read("usage", { provider: "anthropic" }).catch(() => {})
+
+  const readyMsg = posted.find((m) => m && m.type === WIDGET_READY_MESSAGE)
+  const callMsg = bridgeCalls(posted)[0]
+  assert.ok(readyMsg, "widgetReady posts WIDGET_READY_MESSAGE to parent")
+  assert.equal(typeof readyMsg.epoch, "string")
+  assert.ok(readyMsg.epoch.length > 0)
+  assert.equal(readyMsg.epoch, callMsg.epoch)
 })

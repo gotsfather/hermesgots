@@ -21,12 +21,15 @@ answer's first line as its body, and the run's own session as the subject, so a 
 delivery at all, which is what removes the id that used to be the dedupe: a repeat delivery of one
 execution is throttled by `push.notify` like any other notice.
 
-**A run is a ledger row, and its section opens it.** Every run Hermes records for a job is named by the
-session it wrote, and the ledger holds them for every job whatever it delivers to. So the routines
-section draws each run's bar from the ledger it already reads, and a bar opens the run's own screen —
-the transcript that session holds, read-only — with no published record in between. An agenda row is
-the same run by the day it started. A routine that delivers to `local` or to another platform is
-readable exactly as one that delivers to Gots, which is what "whatever its delivery endpoint is" means.
+**A run is a ledger row, and its section opens it.** Hermes's `cron/executions.db` keys each
+attempt by a random UUID while the transcript lives in `state.db` under its own session id
+(`local-*` on the unified runtime, linked by `cron_execution_id`; or `cron_<job>_<timestamp>` on
+legacy runs). The plugin's `GET /api/plugins/gots/cron/runs` pairs each execution with its
+`session_id` from `state.db` (exact on `cron_execution_id`, else timestamp-window match for legacy
+`cron_*` sessions). So the routines section draws each run from the ledger it already reads, and
+opening a run lands on its own screen — the transcript that session holds, read-only — with no
+published record in between. A routine that delivers to `local` or to another platform is readable
+exactly as one that delivers to Gots, which is what "whatever its delivery endpoint is" means.
 
 **The address names the run alone.** A notification cannot name the device's bot — the plugin knows the
 bot's character, not this device's profile id — so `/routines/run/<run>` asks every enabled bot for its

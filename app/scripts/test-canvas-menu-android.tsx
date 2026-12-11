@@ -1,5 +1,5 @@
 /**
- * A canvas's `…` in the Android app (ADR 0233): Add to Home Screen stands above the marks, and its
+ * A canvas's `…` in the Android app (ADR 0233): Add to Home stands above the marks, and its
  * press hands the phone the canvas's id and name with the icon the page drew — the canvas's own mark,
  * or the frame it never chose another for.
  *
@@ -95,7 +95,7 @@ test("the menu pins the open canvas with its own mark", async () => {
       await open()
       assert.deepEqual(
         drawn(),
-        ["Add to Home Screen", "—", "Pin", "Archive", "—", "Delete"],
+        ["Add to Home", "—", "Pin", "Archive", "—", "Delete"],
         "the home-screen row stands above the marks, with the delete still the group that ends things",
       )
       await click(find('[data-bar-menu-item="home"]')!)

@@ -43,7 +43,6 @@ import {
   BotSettingsPage,
   CapabilityRows,
   DeleteBot,
-  EnabledSetting,
 } from "@/components/bot-settings"
 import { ProfileBrain } from "@/components/bot-profile/brain"
 import { BrowserTab } from "@/components/bot-profile/browser"
@@ -698,11 +697,6 @@ function ProfileTab({
           )
         })}
       </div>
-      {profile.hostId && (
-        <Group>
-          <EnabledSetting profile={profile} />
-        </Group>
-      )}
       <ProfileBrain profile={profile} />
       {/* What it hears with, and the words it leans towards: the settings its host's `stt` tab
           cannot hold, since none of them is a `config.yaml` key (ADR 0234). */}

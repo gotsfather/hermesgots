@@ -88,7 +88,7 @@ def _head(path: Path, canvas_id: str) -> Tuple[Dict[str, Any], str]:
         canvas["mark"] = found["mark"]
     if found.get("image"):
         canvas["image"] = found["image"]
-    package = {
+    package: Dict[str, Any] = {
         "format": FORMAT,
         "kind": KIND,
         "canvas": canvas,
@@ -97,6 +97,12 @@ def _head(path: Path, canvas_id: str) -> Tuple[Dict[str, Any], str]:
         "memory": canvases.folder_text(path, canvas_id, canvases.MEMORY) or "",
         "tests": canvases.tests_of(path, canvas_id),
     }
+    if found.get("widget_html"):
+        # Optional inside format 1: older hosts ignore unknown keys and import the main page.
+        package["widget"] = {
+            "html": found["widget_html"],
+            "meta": found.get("widget") or canvases.check_widget_meta(None),
+        }
     return found, _text(package)
 
 
@@ -216,12 +222,27 @@ def read(package: Any, plugin_version: str) -> Dict[str, Any]:
                 canvases._json(one["doc"]),
             )
         )
+    widget_html: Optional[str] = None
+    widget_meta: Optional[Dict[str, Any]] = None
+    raw_widget = package.get("widget")
+    if raw_widget is not None:
+        if not isinstance(raw_widget, dict):
+            raise CanvasError("A canvas's widget is an object with html and optional meta.")
+        raw_whtml = raw_widget.get("html")
+        try:
+            canvases.scan_widget(raw_whtml)
+            widget_meta = canvases.check_widget_meta(raw_widget.get("meta"))
+        except CanvasError as error:
+            raise CanvasError(f"This canvas's widget can't be imported: {error}") from None
+        widget_html = raw_whtml
     return {
         "title": canvases.title_of(canvas["title"]),
         "mark": mark,
         "image": image,
         "html": html,
         "tools": tools,
+        "widget_html": widget_html,
+        "widget_meta": widget_meta,
         "memory": memory,
         "tests": tests,
         "data": stored,
@@ -257,17 +278,19 @@ def import_(
     )
     canvas_id, chat = found["id"], (found["chat_id"], found["session_id"])
     try:
-        written = canvases.write(
-            path,
-            canvas_id,
-            html=parts["html"],
-            tools=parts["tools"],
-            fields={
+        write_kwargs: Dict[str, Any] = {
+            "html": parts["html"],
+            "tools": parts["tools"],
+            "fields": {
                 "summary": summary,
                 **({"store_version": source["version"]} if source else {}),
             },
-            image=parts["image"],
-        )
+            "image": parts["image"],
+        }
+        if parts["widget_html"]:
+            write_kwargs["widget_html"] = parts["widget_html"]
+            write_kwargs["widget_meta"] = parts["widget_meta"]
+        written = canvases.write(path, canvas_id, **write_kwargs)
         if parts["memory"]:
             canvases.keep(path, canvas_id, canvases.MEMORY, parts["memory"])
         if parts["tests"]:

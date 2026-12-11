@@ -53,8 +53,8 @@ test("a bot this device can't answer for is unknown, never away", () => {
 })
 
 test("the sentence reads only what was heard, so a hidden bot still says when", () => {
-  // Settings' bot row never draws the sentence of a bot it hides, and a bot's Enabled row says
-  // "Hidden in Gots" in its place; the sentence itself answers the one question it is asked.
+  // Settings' bot row never draws the sentence of a bot it hides, and the bot's row on its host's
+  // page says "Hidden in Gots" in its place; the sentence itself answers the one question it is asked.
   assert.equal(presenceLine(bot({ disabled: true }), NOW), "Online")
   assert.equal(presenceLine(bot({ hostId: undefined }), NOW), "Online")
 })

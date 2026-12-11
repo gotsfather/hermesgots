@@ -244,7 +244,8 @@ export async function hideDevtools(page) {
  * `failed.png` (with SHOTS_DIR set) before it is thrown. `touch` gives the page a touchscreen, for a
  * flow that has to send a real finger — off by default, so every other flow keeps a mouse-only page.
  * `account` signs the browser in (see `signIn`) before the app loads, for a flow whose screen needs
- * the account — a bot pointed at the mock either way.
+ * the account — a bot pointed at the mock either way. The `shot` the body is given takes a second
+ * argument, a page other than the one the flow drove, for a screen that opens in a tab of its own.
  */
 export async function flow(
   name,
@@ -269,11 +270,11 @@ export async function flow(
   // The account has to be in place before the document that reads it: the init script lands on the
   // next navigation, which is the flow's own `goto`.
   if (account) await signIn(page.context())
-  const shot = async (step) => {
+  const shot = async (step, target = page) => {
     if (!shots) return
     mkdirSync(shots, { recursive: true })
     const path = `${shots}/${name}-${step}.png`
-    await capture(page, path)
+    await capture(target, path)
     return path
   }
   try {

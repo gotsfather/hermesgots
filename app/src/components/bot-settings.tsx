@@ -199,21 +199,6 @@ export function useBotEnabled(profile: Profile) {
   }
 }
 
-/** The registry's Enabled flag, with when this device's last pass heard the bot's host answer. */
-export function EnabledSetting({ profile }: { profile: Profile }) {
-  const { checked, subtitle, saving, onCheckedChange } = useBotEnabled(profile)
-  return (
-    <SwitchRow
-      id="enabled"
-      title="Enabled"
-      subtitle={subtitle}
-      checked={checked}
-      disabled={saving}
-      onCheckedChange={onCheckedChange}
-    />
-  )
-}
-
 /**
  * The confirmation a bot's deletion asks for, in the words its kind settled: a named profile on a
  * host advertising `profiles_delete` is deleted through Hermes's own `delete_profile` API; the

@@ -964,7 +964,11 @@ _Avoid_: chart, graph, mermaid block, visual
 
 **Canvas**:
 A page of plain HTML a bot writes for you, keeps on its host and draws in a sandbox you use directly — a tracker, a planner, a dashboard. Its page is changed only by talking to its bot in its canvas session, while its data is readable and writable from any of its bot's sessions but another canvas's, naming the canvas by its title or its id; a page that tries to leave for somewhere else is refused and drawn again once, and told so if it keeps leaving.
-_Avoid_: app, space, studio, gadget, widget, mini-app, artifact
+_Avoid_: app, space, studio, gadget, mini-app, artifact (a **Widget** is a canvas's optional home-screen view, never the canvas itself)
+
+**Widget**:
+An optional, glanceable home-screen view (`2x2`, `4x2` or `4x4`) that belongs to a canvas and is versioned beside its main page. Rendered on the bot's host inside the same sandboxed canvas harness as a PNG and cached per size and color mode; never an Interface in a reply and never a Canvas on its own.
+_Avoid_: mini-canvas, tile, card, gadget
 
 **Canvas session**:
 The one long-lived conversation that belongs to a canvas, reachable only from that canvas. It is never a chat of its bot's list and never a card, and it carries the canvas's name as its title. Where builds are on (ADR 0170) it is where requests are sent, and each one runs in a build rather than on this session.

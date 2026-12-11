@@ -128,8 +128,10 @@ logger = logging.getLogger(__name__)
 # (`research_claims.section`, `place_id`, `place_name`, `diets`): empty for every row an older store
 # holds. 93 counts what a mission's researcher did that no claim shows (`research_missions.searched`,
 # `refused`, `unreadable`): its searches, the passages `claim_add` refused and the pages it couldn't
-# read again, all 0 for a mission an older store holds.
-SCHEMA_VERSION = 93
+# read again, all 0 for a mission an older store holds. 94 keeps each canvas version's optional
+# widget document and metadata (`canvas_versions.widget_html`, `canvas_versions.widget_meta`) and the
+# host's cached widget renders (`canvas_widget_renders`, `canvas_widgets.py`).
+SCHEMA_VERSION = 94
 
 
 def data_dir(hermes_home: Path) -> Path:
@@ -1377,6 +1379,29 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
         version_columns = {row[1] for row in conn.execute("PRAGMA table_info(canvas_versions)")}
         if "store_version" not in version_columns:
             conn.execute("ALTER TABLE canvas_versions ADD COLUMN store_version TEXT")
+        # v94: optional widget HTML document and widget metadata (`sizes`, `default_size`,
+        # `refresh_minutes`) versioned alongside the canvas's main page so undo and restore revert
+        # both together (`canvases.py`).
+        if "widget_html" not in version_columns:
+            conn.execute("ALTER TABLE canvas_versions ADD COLUMN widget_html TEXT")
+        if "widget_meta" not in version_columns:
+            conn.execute("ALTER TABLE canvas_versions ADD COLUMN widget_meta TEXT")
+        # v94: cached PNG renders of each canvas's widget per (canvas_id, size, mode). Marked stale
+        # whenever a version, document or grant changes (`canvas_widgets.py`).
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS canvas_widget_renders (
+                   canvas_id TEXT NOT NULL,
+                   size TEXT NOT NULL,
+                   mode TEXT NOT NULL,
+                   version INTEGER NOT NULL,
+                   etag TEXT NOT NULL,
+                   rendered_at INTEGER NOT NULL,
+                   stale INTEGER NOT NULL DEFAULT 0,
+                   file_path TEXT NOT NULL,
+                   last_error TEXT,
+                   PRIMARY KEY (canvas_id, size, mode)
+               )"""
+        )
         build_columns = {row[1] for row in conn.execute("PRAGMA table_info(canvas_builds)")}
         if "updated_to" not in build_columns:
             conn.execute("ALTER TABLE canvas_builds ADD COLUMN updated_to TEXT")
