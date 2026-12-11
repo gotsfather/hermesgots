@@ -18,7 +18,7 @@ import { useState, type ReactNode, type RefObject } from "react"
 
 import { PickGroup, PickRow } from "@/components/pick-row"
 import { SearchField } from "@/components/search-field"
-import { CentredTitle, Popup, PopupContent, PopupHeader } from "@/components/popup"
+import { CentredTitle, Popup, PopupContent, PopupHeader, type MenuSide } from "@/components/popup"
 import { cn } from "@/lib/utils"
 
 /**
@@ -33,6 +33,7 @@ export function PickSurface({
   onOpenChange,
   title,
   anchor,
+  side,
   data,
   bare,
   children,
@@ -42,6 +43,8 @@ export function PickSurface({
   title: string
   /** The button the pick opened from: from 1024px it is a menu beside it rather than a sheet. */
   anchor?: RefObject<HTMLElement | null>
+  /** Which side of that button the menu opens on; a pill at the foot of a screen opens upward. */
+  side?: MenuSide
   /** A `data-` attribute for a flow to read the surface by. */
   data?: Record<string, string>
   /** Whether the body draws its own gutter, leaving the surface none to add. */
@@ -49,7 +52,7 @@ export function PickSurface({
   children: ReactNode
 }) {
   return (
-    <Popup open={open} onOpenChange={onOpenChange} anchor={anchor}>
+    <Popup open={open} onOpenChange={onOpenChange} anchor={anchor} side={side}>
       <PopupContent initialFocus={false}>
         <PopupHeader className="min-h-16">
           <CentredTitle>{title}</CentredTitle>

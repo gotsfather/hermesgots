@@ -40,6 +40,7 @@ import { cn } from "@/lib/utils"
  */
 export function Popup({
   anchor,
+  side = "top",
   dialog,
   open,
   onOpenChange,
@@ -51,6 +52,11 @@ export function Popup({
   onOpenChangeComplete?: (open: boolean) => void
   /** The button the pop-up opens from: from 1024px it's a menu beside it rather than a drawer. */
   anchor?: RefObject<HTMLElement | null>
+  /**
+   * Which side of its button the menu opens on. A pill above a composer stands at the foot of the
+   * screen, so its menu opens upward; one standing at a screen's top opens downward instead.
+   */
+  side?: MenuSide
   /** A centred card at every width, in place of a sheet or a drawer. */
   dialog?: boolean
   children?: ReactNode
@@ -60,7 +66,7 @@ export function Popup({
   return (
     <PopupFormContext.Provider value={form}>
       <PopupSurfaceContext.Provider value>
-        <Anchor.Provider value={anchor}>
+        <Anchor.Provider value={{ anchor, side }}>
           {form === "dialog" ? (
             <Dialog.Root
               open={open}
@@ -135,7 +141,12 @@ export function PopupDescription(props: ComponentProps<typeof SheetDescription>)
   return <SheetDescription {...props} />
 }
 
-const Anchor = createContext<RefObject<HTMLElement | null> | undefined>(undefined)
+/** The side a menu opens on, out of the way of the pill that opened it. */
+export type MenuSide = "top" | "bottom"
+
+const Anchor = createContext<{ anchor?: RefObject<HTMLElement | null>; side: MenuSide }>({
+  side: "top",
+})
 const HeaderSeen = createContext<() => void>(() => {})
 
 /**
@@ -318,7 +329,7 @@ export function PopupContent({
   }, [])
   const focus = initialFocus === false ? popup : undefined
   const form = usePopupForm()
-  const anchor = useContext(Anchor)
+  const { anchor, side } = useContext(Anchor)
   // A menu stands beside its button, so it takes the narrow shape unless its caller asks for more; a
   // sheet is full width on a phone already, and asks for nothing till a tablet's 640px.
   const width = size ?? (form === "menu" ? "md" : "lg")
@@ -368,7 +379,7 @@ export function PopupContent({
           <Popover.Positioner
             className="isolate z-50"
             anchor={anchor}
-            side="top"
+            side={side}
             align="start"
             sideOffset={8}
             collisionPadding={16}
