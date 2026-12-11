@@ -556,6 +556,34 @@ test("the Upcoming tab's rows wear no bot's face or name: the screen over them i
   })
 })
 
+test("a routine whose schedule has no words draws its title alone, not an empty line", async () => {
+  await seedChats([], { bots: [botProfile("upcoming-bare-schedule", { id: "bot-1" })] })
+  serveJobs([
+    {
+      id: "job-bare",
+      name: "No schedule words",
+      schedule: { display: "" },
+      enabled: true,
+    },
+  ])
+  await mount(settings("/settings/bots/bot-1/upcoming"), async () => {
+    await until(
+      async () => findAll("[data-profile-upcoming] a").length === 1,
+      "the routine's row",
+    )
+    assert.equal(
+      wordsOf(findAll("[data-profile-upcoming] a")[0] ?? null),
+      "No schedule words",
+      "the row says its title and nothing else",
+    )
+    assert.equal(
+      findAll("[data-profile-upcoming] a .truncate").length,
+      1,
+      "and draws no second line for a schedule it has no words for",
+    )
+  })
+})
+
 test("a bot with no routine scheduled says so", async () => {
   await seedChats([], { bots: [botProfile("upcoming-empty", { id: "bot-1" })] })
   serveJobs([])

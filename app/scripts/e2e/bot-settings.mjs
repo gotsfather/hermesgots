@@ -785,10 +785,6 @@ const phone = async ({ page, profileId, shot }) => {
   // Its routines tab draws each routine as its threads tab draws a thread: the bot's face and name
   // are the screen's, over the rows, and no row says them again.
   await page.locator('[data-profile-tab="upcoming"]').click()
-  await page
-    .locator('[data-profile-upcoming], [data-profile-empty="upcoming"]')
-    .first()
-    .waitFor({ timeout: 15_000 })
   await assertRoutineRows(page)
   await shot("upcoming")
   // The profile opens on what the bot is saying; its own tab is the fifth press, where its files,

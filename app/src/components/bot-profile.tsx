@@ -763,7 +763,6 @@ function UpcomingTab({ profile }: { profile: Profile }) {
                   job={job}
                   standing={standingOf(job, read?.cron?.runs[job.id])}
                   now={now}
-                  face={false}
                 />
               </li>
             ))}
