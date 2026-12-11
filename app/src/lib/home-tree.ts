@@ -289,27 +289,28 @@ export function narrowHome(tree: HomeTree, query: string): { tree: HomeTree; rev
 
 /** The agents one host serves, under the heading Home draws over them. */
 export interface HomeHost {
-  /** The host's key (`hostKeyOf`); empty for the one group of an ungrouped Home, and for bots with no address. */
+  /** The host's key (`hostKeyOf`); empty for an ungrouped Home and for bots with no address. */
   key: string
   /** The host as a list names it (ADR 0148's ladder); "Agents" where Home is not grouped. */
   label: string
   agents: HomeAgent[]
 }
 
-/** The heading over agents no host is known for, and over every agent while one host serves them all. */
+/** The heading over agents with no known host, and over every agent while one host serves all. */
 const AGENTS = "Agents"
 
 /**
- * Whether two or more hosts serve these bots. Counted over the bots handed in, never over what a search
- * left of them, so narrowing to one host's agents never changes how Home is drawn.
+ * Whether two or more hosts serve these bots. Counted over all the bots, never over what a
+ * search left of them, so narrowing to one host's agents never changes how Home is drawn.
  */
 export function hostsGroup(bots: readonly Pick<Profile, "baseUrl" | "hostId">[]): boolean {
   return new Set(bots.map(hostKeyOf).filter(Boolean)).size > 1
 }
 
 /**
- * Home's agents under their headings, always as a list of groups so the screen draws one way: where one
- * host serves every bot a single "Agents" group, as before; where two or more do, a group per host,
+ * Home's agents under their headings, always as a list of groups so the screen draws one way:
+ * where one host serves every bot a single "Agents" group, as before; where two or more do, a
+ * group per host,
  * ordered by name, each heading the host as a row's suffix names it — ADR 0148's ladder, measured
  * against the other hosts — with agents keeping their own order and any bot with no address in a
  * trailing "Agents". `bots` decides whether to group, `agents` is what is drawn (ADR 0249).

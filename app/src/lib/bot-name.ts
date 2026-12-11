@@ -112,8 +112,8 @@ export function botLabel(bot: NamedBot, peers: NamedBot[]): string {
 }
 
 /**
- * Every bot of a list by its bare name, no host beside it: what a screen that already heads its rows by
- * host draws, since the heading says what the suffix would (ADR 0249).
+ * Every bot of a list by its bare name, no host beside it: what a screen that already heads its
+ * rows by host draws, since the heading says what the suffix would (ADR 0249).
  */
 export function bareLabels(bots: NamedBot[]) {
   return new Map(bots.map((bot) => [bot.id, labelName(bot)]))

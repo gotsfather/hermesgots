@@ -168,8 +168,8 @@ function HomeList() {
   )
   const lists = useProjectsCopy(servers)
   const projects = useMemo(() => (bots ? rowsOf(bots, lists) : []), [bots, lists])
-  // Under host headings a bot reads by its bare name, since the heading says what the suffix would, so
-  // the tree is built with those labels and a row's label is one rule however Home is grouped.
+  // Under host headings a bot reads by its bare name, since the heading says what the suffix
+  // would, so the tree is built with those labels: a row's label is one rule however it is grouped.
   const grouped = hostsGroup(bots ?? [])
   const labels = useMemo(
     () => (grouped ? bareLabels(bots ?? []) : flatLabels),
