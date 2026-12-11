@@ -55,6 +55,7 @@ anybody is asked (ADR 0114).
 
 from __future__ import annotations
 
+import contextvars
 import json
 import logging
 import re
@@ -1103,6 +1104,8 @@ def writing(path: Path) -> Iterator[sqlite3.Connection]:
     inside it: two writers racing would otherwise both take the same version number, or both fit
     under the data's cap when only one of them does.
     """
+    dirty: set[str] = set()
+    token = _dirty_widgets.set(dirty)
     conn = connect(path)
     try:
         conn.execute("BEGIN IMMEDIATE")
@@ -1111,11 +1114,18 @@ def writing(path: Path) -> Iterator[sqlite3.Connection]:
     except BaseException:
         if conn.in_transaction:
             conn.execute("ROLLBACK")
+        dirty.clear()
         raise
     finally:
         conn.close()
+        _dirty_widgets.reset(token)
+    for canvas_id in dirty:
+        _notify_widget_refresh(path, canvas_id)
 
 
+_dirty_widgets: contextvars.ContextVar[Optional[set[str]]] = contextvars.ContextVar(
+    "_dirty_widgets", default=None
+)
 _writing = writing
 
 
@@ -1511,33 +1521,26 @@ def _commit(
         except Exception:
             logger.debug("gots: couldn't rename %s's chat", canvas_id, exc_info=True)
     events.note("canvas", found["session_id"], path, True)
-    if answer.get("has_widget"):
-        _notify_widget_refresh(path, canvas_id, answer.get("version"))
     return answer
 
 
 def mark_widgets_stale(conn: sqlite3.Connection, canvas_id: str) -> None:
     """Marks every cached widget render of ``canvas_id`` stale inside the caller's write lock."""
-    conn.execute("UPDATE canvas_widget_renders SET stale = 1 WHERE canvas_id = ?", (canvas_id,))
+    changed = conn.execute(
+        "UPDATE canvas_widget_renders SET stale = 1 WHERE canvas_id = ?", (canvas_id,)
+    ).rowcount
+    if changed:
+        dirty = _dirty_widgets.get()
+        if dirty is not None:
+            dirty.add(canvas_id)
 
 
-def _widget_version(conn: sqlite3.Connection, canvas_id: str) -> Optional[int]:
-    """Current version number when ``canvas_id`` has a widget view, else None."""
-    row = conn.execute(
-        """SELECT c.version FROM canvases c
-           JOIN canvas_versions cv ON cv.canvas_id = c.id AND cv.version = c.version
-           WHERE c.id = ? AND cv.widget_html IS NOT NULL AND cv.widget_html != ''""",
-        (canvas_id,),
-    ).fetchone()
-    return int(row[0]) if row else None
-
-
-def _notify_widget_refresh(path: Path, canvas_id: str, version: Optional[int] = None) -> None:
-    """Best-effort debounced silent FCM nudge for pinned Android widgets of ``canvas_id``."""
+def _notify_widget_refresh(path: Path, canvas_id: str) -> None:
+    """Best-effort coalesced silent FCM nudge for pinned Android widgets of ``canvas_id``."""
     try:
         from . import push
 
-        push.widget_refresh(path, canvas_id, version=version)
+        push.widget_refresh(path, canvas_id)
     except Exception:
         logger.debug("gots: couldn't schedule widget refresh push for %s", canvas_id, exc_info=True)
 
@@ -1734,8 +1737,6 @@ def _restore(
             # written in: an app from before the paged route can only hold what the old cap was.
             answer["data"] = canvas_docs.upto(conn, canvas_id, LEGACY_DATA_BYTES)
     events.note("canvas", found["session_id"], path, True)
-    if answer.get("has_widget"):
-        _notify_widget_refresh(path, canvas_id, answer.get("version"))
     return answer
 
 
@@ -1790,6 +1791,11 @@ def take_update(
             scan_widget(widget_html)
             carried["widget_html"] = widget_html
             carried["widget_meta"] = json.dumps(check_widget_meta(widget_meta))
+        else:
+            pointer = _version(conn, canvas_id, found["version"])
+            if pointer is not None and pointer.get("widget_html"):
+                carried["widget_html"] = pointer["widget_html"]
+                carried["widget_meta"] = json.dumps(pointer["widget_meta"])
         stored = _store(conn, found, html, carried, now)
         conn.execute(
             "UPDATE canvases SET source = ?, foreign_page = 1 WHERE id = ?",
@@ -1801,8 +1807,6 @@ def take_update(
         # app suppresses its notice from `source.version`, so the answer and the record must be one.
         answer = _written(conn, _record(conn, canvas_id) or found, stored, html, carried, now)
     events.note("canvas", found["session_id"], path, True)
-    if answer.get("has_widget"):
-        _notify_widget_refresh(path, canvas_id, answer.get("version"))
     return answer
 
 
@@ -2509,12 +2513,9 @@ def put_doc(path: Path, canvas_id: str, collection: Any, doc_id: Any, doc: Any) 
             (canvas_id, collection, doc_id, value, now),
         )
         mark_widgets_stale(conn, canvas_id)
-        widget_ver = _widget_version(conn, canvas_id)
     # The answer is the stored document read back, not the caller's object: what a page reads next
     # is exactly this, whatever it sent.
     _moved()
-    if widget_ver is not None:
-        _notify_widget_refresh(path, canvas_id, widget_ver)
     return canvas_docs.stored(collection, doc_id, value, now)
 
 
@@ -2526,7 +2527,6 @@ def put_docs(path: Path, canvas_id: str, docs: List[tuple]) -> int:
     against ``DOC_MAX_BYTES`` as it goes, and the canvas's whole data against ``DATA_BYTES`` after
     the last, so a batch past either is refused whole and leaves the canvas as it was.
     """
-    widget_ver: Optional[int] = None
     with _writing(path) as conn:
         if not _exists(conn, canvas_id):
             raise CanvasError("There is no such canvas.", 404)
@@ -2556,11 +2556,8 @@ def put_docs(path: Path, canvas_id: str, docs: List[tuple]) -> int:
             )
         if docs:
             mark_widgets_stale(conn, canvas_id)
-            widget_ver = _widget_version(conn, canvas_id)
     if docs:
         _moved()
-        if widget_ver is not None:
-            _notify_widget_refresh(path, canvas_id, widget_ver)
     return len(docs)
 
 
@@ -2600,7 +2597,6 @@ def remove_doc(path: Path, canvas_id: str, collection: Any, doc_id: Any) -> Dict
     """
     collection = _name(collection, "collection")
     doc_id = _name(doc_id, "id")
-    widget_ver: Optional[int] = None
     with _writing(path) as conn:
         if not _exists(conn, canvas_id):
             raise CanvasError("There is no such canvas.", 404)
@@ -2610,13 +2606,10 @@ def remove_doc(path: Path, canvas_id: str, collection: Any, doc_id: Any) -> Dict
         ).rowcount
         if removed:
             mark_widgets_stale(conn, canvas_id)
-            widget_ver = _widget_version(conn, canvas_id)
     # A remove that found no row moved nothing, so the vault is not woken for it: a page asking
     # again for a remove whose answer came slowly would otherwise be a write every time it asks.
     if removed:
         _moved()
-        if widget_ver is not None:
-            _notify_widget_refresh(path, canvas_id, widget_ver)
     return {"collection": collection, "id": doc_id, "removed": removed > 0}
 
 

@@ -1498,10 +1498,36 @@ class WidgetAuthoringToolsTest(unittest.TestCase):
         )
         self.assertFalse(plain["has_widget"])
 
-    def test_widget_refresh_push_debounces_and_sends_latest_version(self) -> None:
+        # Gallery update without a widget key carries forward the canvas's existing widget view.
+        gallery_source_v1 = {"slug": "habits", "version": "1.0.0"}
+        gallery_source_v2 = {"slug": "habits", "version": "1.1.0"}
+        installed = canvas_transfer.import_(
+            self.path,
+            bot_id="bot-1",
+            package=exported,
+            plugin_version=canvas_transfer.FORMAT_PLUGIN,
+            source=gallery_source_v1,
+        )
+        updated = canvases.take_update(
+            self.path,
+            installed["id"],
+            html=PAGE.replace("Hello", "Updated"),
+            tools=[],
+            source=gallery_source_v2,
+            expected=gallery_source_v1,
+            widget_html=None,
+            widget_meta=None,
+        )
+        self.assertTrue(updated["has_widget"])
+        self.assertEqual(
+            canvases.current(self.path, installed["id"], documents=False)["widget_html"],
+            WIDGET_HTML,
+        )
+
+    def test_widget_refresh_push_coalesces_on_leading_edge_and_fires_from_write_seam(self) -> None:
         import time
 
-        from plugin import link, push
+        from plugin import link, push, store
 
         calls: list[tuple] = []
 
@@ -1509,26 +1535,55 @@ class WidgetAuthoringToolsTest(unittest.TestCase):
             calls.append((site, method, route, token, body))
             return {"sent": 1, "failed": 0}
 
-        # Unlinked profile returns False without scheduling.
-        with mock.patch.object(push, "_link_state", return_value=None):
-            self.assertFalse(push.widget_refresh(self.path, self.canvas_id, version=1, delay=0.02))
+        # Unlinked profile returns False and never schedules a relay call.
+        with (
+            mock.patch.object(push, "WIDGET_REFRESH_DEBOUNCE_SECONDS", 0.02),
+            mock.patch.object(push, "_link_state", return_value=None),
+            mock.patch.object(link, "call", side_effect=fake_call),
+        ):
+            self.assertFalse(push.widget_refresh(self.path, self.canvas_id))
+            time.sleep(0.06)
+        self.assertEqual(calls, [])
 
+        # Rapid writes within one window coalesce onto the leading deadline (no starvation).
         state = {"site": "https://hermesgots.dev", "token": "mh_test"}
         with (
+            mock.patch.object(push, "WIDGET_REFRESH_DEBOUNCE_SECONDS", 0.05),
             mock.patch.object(push, "_link_state", return_value=state),
             mock.patch.object(link, "call", side_effect=fake_call),
         ):
-            self.assertTrue(push.widget_refresh(self.path, self.canvas_id, version=1, delay=0.05))
-            self.assertTrue(push.widget_refresh(self.path, self.canvas_id, version=2, delay=0.05))
-            self.assertTrue(push.widget_refresh(self.path, self.canvas_id, version=3, delay=0.05))
+            self.assertTrue(push.widget_refresh(self.path, self.canvas_id))
+            self.assertTrue(push.widget_refresh(self.path, self.canvas_id))
+            self.assertTrue(push.widget_refresh(self.path, self.canvas_id))
             time.sleep(0.15)
 
         self.assertEqual(len(calls), 1)
         site, method, route, token, body = calls[0]
-        self.assertEqual((site, method, route, token), ("https://hermesgots.dev", "POST", "push/widget-refresh", "mh_test"))
-        self.assertEqual(body["canvas_id"], self.canvas_id)
-        self.assertEqual(body["version"], 3)
-        self.assertIsInstance(body["at"], int)
+        self.assertEqual(
+            (site, method, route, token, body),
+            ("https://hermesgots.dev", "POST", "push/widget-refresh", "mh_test", {"canvas_id": self.canvas_id}),
+        )
+
+        # Write-seam integration: invalidating a cached render row schedules a nudge after COMMIT,
+        # including when a canvas's widget is removed.
+        canvases.write(self.path, self.canvas_id, html=PAGE, widget_html=WIDGET_HTML)
+        conn = store.connect(self.path)
+        try:
+            conn.execute(
+                """INSERT INTO canvas_widget_renders
+                   (canvas_id, size, mode, version, etag, rendered_at, stale, file_path)
+                   VALUES (?, '4x2', 'light', 1, 'e1', 1000, 0, '/tmp/w.png')""",
+                (self.canvas_id,),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        nudged: list[str] = []
+        with mock.patch.object(push, "widget_refresh", side_effect=lambda _p, cid: nudged.append(cid)):
+            canvases.put_doc(self.path, self.canvas_id, "items", "d1", {"ok": True})
+            canvases.write(self.path, self.canvas_id, html=PAGE, widget_html="")
+        self.assertEqual(nudged, [self.canvas_id, self.canvas_id])
 
 
 if __name__ == "__main__":

@@ -98,6 +98,7 @@ def _head(path: Path, canvas_id: str) -> Tuple[Dict[str, Any], str]:
         "tests": canvases.tests_of(path, canvas_id),
     }
     if found.get("widget_html"):
+        # Optional inside format 1: older hosts ignore unknown keys and import the main page.
         package["widget"] = {
             "html": found["widget_html"],
             "meta": found.get("widget") or canvases.check_widget_meta(None),

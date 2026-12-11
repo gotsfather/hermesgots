@@ -34,24 +34,12 @@ class CanvasWidgetPinReceiver : BroadcastReceiver() {
             }
         }
 
-        val binding = WidgetConfig.Binding(
+        val binding = WidgetConfig.Binding.from(
+            spec = spec,
             appWidgetId = appWidgetId,
-            canvasId = spec.canvasId,
-            botId = spec.botId,
-            title = spec.title,
-            botRoot = spec.botRoot,
-            apiKey = spec.apiKey,
-            sizeClass = spec.sizeClass,
-            supportedSizes = spec.supportedSizes,
-            refreshMinutes = spec.refreshMinutes,
             lastMode = if (wrotePreview) previewMode else null,
         )
-        WidgetConfig.put(context, binding)
-        CanvasWidgetProvider.renderWidget(context, appWidgetId, binding = binding)
-        CanvasWidgetWorker.schedulePeriodic(context, appWidgetId, binding.refreshMinutes)
-        if (!wrotePreview) {
-            CanvasWidgetWorker.enqueueNow(context, appWidgetId)
-        }
+        CanvasWidgetProvider.bindAndSchedule(context, binding, fetchNow = !wrotePreview)
     }
 
     companion object {

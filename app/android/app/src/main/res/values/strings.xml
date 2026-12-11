@@ -18,7 +18,6 @@
     <string name="canvas_widget_loading">Updating widget…</string>
     <string name="canvas_widget_removed">Widget removed</string>
     <string name="canvas_widget_picker_title">Choose a widget</string>
-    <string name="canvas_widget_picker_subtitle">Pick a canvas with a widget view.</string>
-    <string name="canvas_widget_picker_empty">No canvases with a widget yet. Ask a bot to add a widget to a canvas in Gots.</string>
+    <string name="canvas_widget_picker_empty">No canvases have a widget yet.</string>
     <string name="canvas_widget_picker_cancel">Cancel</string>
 </resources>

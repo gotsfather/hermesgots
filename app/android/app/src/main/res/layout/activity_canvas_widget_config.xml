@@ -14,14 +14,6 @@
         android:textStyle="bold" />
 
     <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:alpha="0.72"
-        android:text="@string/canvas_widget_picker_subtitle"
-        android:textAppearance="?android:attr/textAppearanceSmall" />
-
-    <TextView
         android:id="@+id/widget_config_empty"
         android:layout_width="match_parent"
         android:layout_height="0dp"

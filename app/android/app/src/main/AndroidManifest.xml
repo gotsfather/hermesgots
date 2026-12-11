@@ -151,7 +151,6 @@
             android:name=".CanvasWidgetPinReceiver"
             android:exported="false" />
 
-        <!-- Native widget picker launched when adding or reconfiguring a Gots Canvas widget. -->
         <activity
             android:name=".CanvasWidgetConfigActivity"
             android:exported="true"

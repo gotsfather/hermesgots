@@ -118,6 +118,19 @@ class CanvasWidgetProvider : AppWidgetProvider() {
             manager.updateAppWidget(appWidgetId, views)
         }
 
+        fun bindAndSchedule(
+            context: Context,
+            binding: WidgetConfig.Binding,
+            fetchNow: Boolean = true,
+        ) {
+            WidgetConfig.put(context, binding)
+            renderWidget(context, binding.appWidgetId, binding = binding)
+            CanvasWidgetWorker.schedulePeriodic(context, binding.appWidgetId, binding.refreshMinutes)
+            if (fetchNow) {
+                CanvasWidgetWorker.enqueueNow(context, binding.appWidgetId)
+            }
+        }
+
         // ADR 0233: gots://canvas?id=<id> opens the canvas standalone.
         private fun openCanvasIntent(
             context: Context,

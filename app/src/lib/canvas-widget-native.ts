@@ -62,6 +62,7 @@ interface CanvasWidgetBridge {
   syncBotCredentials(options: SyncCanvasWidgetBotOptions): Promise<{ updated: number }>
   syncCanvasWidget(options: SyncCanvasWidgetConfigOptions): Promise<{ updated: number }>
   syncCatalog(options: SyncCanvasWidgetCatalogOptions): Promise<{ count: number }>
+  removeBotCatalog(options: { botId: string }): Promise<void>
 }
 
 const CanvasWidget = registerPlugin<CanvasWidgetBridge>(PLUGIN)
@@ -74,6 +75,20 @@ export function canPinCanvasWidget(): boolean {
   return isNative() && Capacitor.getPlatform() === "android" && Capacitor.isPluginAvailable(PLUGIN)
 }
 
+function widgetItemOf(
+  canvas: Pick<Canvas, "id" | "title" | "widget">,
+): SyncCanvasWidgetCatalogItem {
+  const sizes = canvas.widget?.sizes?.length ? [...canvas.widget.sizes] : [...WIDGET_SIZES]
+  const rawDefault = canvas.widget?.defaultSize
+  return {
+    canvasId: canvas.id,
+    title: canvas.title.trim() || "Canvas",
+    defaultSize: rawDefault && sizes.includes(rawDefault) ? rawDefault : sizes[0],
+    sizes,
+    refreshMinutes: clampWidgetRefresh(canvas.widget?.refreshMinutes ?? 30),
+  }
+}
+
 /** Builds the native pin payload from a profile, canvas, and chosen size/preview. */
 export function buildPinWidgetPayload(
   profile: Pick<Profile, "id" | "baseUrl" | "apiKey">,
@@ -84,17 +99,16 @@ export function buildPinWidgetPayload(
     previewMode?: CanvasMode
   },
 ): PinCanvasWidgetOptions {
-  const refreshMinutes = clampWidgetRefresh(canvas.widget?.refreshMinutes ?? 30)
-  const sizes = canvas.widget?.sizes?.length ? [...canvas.widget.sizes] : [...WIDGET_SIZES]
+  const item = widgetItemOf(canvas)
   return {
-    canvasId: canvas.id,
+    canvasId: item.canvasId,
     botId: profile.id,
-    title: canvas.title.trim() || "Canvas",
+    title: item.title,
     botRoot: pluginRoot(profile.baseUrl),
     apiKey: profile.apiKey,
     size: options.size,
-    sizes,
-    refreshMinutes,
+    sizes: item.sizes,
+    refreshMinutes: item.refreshMinutes,
     ...(options.previewPng ? { previewPng: options.previewPng } : {}),
     ...(options.previewMode ? { previewMode: options.previewMode } : {}),
   }
@@ -149,24 +163,12 @@ export function buildWidgetCatalogPayload(
   profile: Pick<Profile, "id" | "name" | "baseUrl" | "apiKey">,
   canvases: readonly Pick<Canvas, "id" | "title" | "archived" | "widget">[],
 ): SyncCanvasWidgetCatalogOptions {
-  const entries: SyncCanvasWidgetCatalogItem[] = []
-  for (const canvas of canvases) {
-    if (canvas.archived || !canvas.widget) continue
-    const sizes = canvas.widget.sizes.length ? [...canvas.widget.sizes] : [...WIDGET_SIZES]
-    entries.push({
-      canvasId: canvas.id,
-      title: canvas.title.trim() || "Canvas",
-      defaultSize: sizes.includes(canvas.widget.defaultSize) ? canvas.widget.defaultSize : sizes[0],
-      sizes,
-      refreshMinutes: clampWidgetRefresh(canvas.widget.refreshMinutes),
-    })
-  }
   return {
     botId: profile.id,
     botName: profile.name.trim(),
     botRoot: pluginRoot(profile.baseUrl),
     apiKey: profile.apiKey,
-    canvases: entries,
+    canvases: canvases.filter((canvas) => !canvas.archived && canvas.widget).map(widgetItemOf),
   }
 }
 
@@ -179,4 +181,10 @@ export async function syncCanvasWidgetCatalog(
   await CanvasWidget.syncCatalog(buildWidgetCatalogPayload(profile, canvases)).catch(
     quietly("syncing canvas widget catalog"),
   )
+}
+
+/** Removes a deleted bot's mirrored canvases from Android's launcher widget picker. */
+export async function removeCanvasWidgetCatalog(botId: string): Promise<void> {
+  if (!canPinCanvasWidget() || !botId) return
+  await CanvasWidget.removeBotCatalog({ botId }).catch(quietly("clearing canvas widget catalog"))
 }

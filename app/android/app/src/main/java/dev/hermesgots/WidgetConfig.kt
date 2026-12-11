@@ -52,6 +52,28 @@ object WidgetConfig {
         fun withRemoved(nextRemoved: Boolean): Binding =
             if (nextRemoved) copy(removed = true, lastEtag = null, lastMode = null)
             else copy(removed = false)
+
+        companion object {
+            fun from(
+                spec: Spec,
+                appWidgetId: Int,
+                sizeClass: String = spec.sizeClass,
+                lastMode: String? = null,
+            ): Binding = Binding(
+                appWidgetId = appWidgetId,
+                canvasId = spec.canvasId,
+                botId = spec.botId,
+                title = spec.title,
+                botRoot = spec.botRoot,
+                apiKey = spec.apiKey,
+                sizeClass = WidgetRules.clampSizeClass(sizeClass, spec.supportedSizes),
+                supportedSizes = spec.supportedSizes,
+                refreshMinutes = spec.refreshMinutes,
+                lastEtag = null,
+                lastMode = lastMode,
+                removed = false,
+            )
+        }
     }
 
     data class PendingPin(
@@ -61,22 +83,23 @@ object WidgetConfig {
         val createdAt: Long,
     )
 
-    private fun parseSpec(json: JSONObject): Spec? {
+    internal fun parseSpec(json: JSONObject): Spec? {
         val canvasId = json.optString("canvasId").trim()
         val botRoot = json.optString("botRoot").trim().trimEnd('/')
         if (canvasId.isEmpty() || botRoot.isEmpty()) return null
-        val sizesJson = json.optJSONArray("supportedSizes")
+        val sizesJson = json.optJSONArray("supportedSizes") ?: json.optJSONArray("sizes")
         val rawSizes = if (sizesJson != null) {
             (0 until sizesJson.length()).mapNotNull { sizesJson.optString(it).takeIf(String::isNotBlank) }
         } else {
             null
         }
         val supported = WidgetRules.normalizeSizes(rawSizes)
-        val size = WidgetRules.clampSizeClass(json.optString("sizeClass"), supported)
+        val rawSize = json.optString("sizeClass").ifBlank { json.optString("defaultSize") }
+        val size = WidgetRules.clampSizeClass(rawSize, supported)
         return Spec(
             canvasId = canvasId,
             botId = json.optString("botId").trim(),
-            title = json.optString("title").trim().ifEmpty { WidgetRules.DEFAULT_TITLE },
+            title = json.optString("title").trim().take(80).ifEmpty { WidgetRules.DEFAULT_TITLE },
             botRoot = botRoot,
             apiKey = json.optString("apiKey"),
             sizeClass = size,
@@ -186,10 +209,19 @@ object WidgetConfig {
     fun replaceBotCatalog(context: Context, botId: String, entries: List<CatalogEntry>) {
         if (botId.isBlank()) return
         val key = "$PREFIX_CATALOG$botId"
-        val editor = prefs(context).edit()
-        if (entries.isEmpty()) editor.remove(key)
-        else editor.putString(key, serializeCatalog(entries))
-        editor.apply()
+        val store = prefs(context)
+        val existing = store.getString(key, null)
+        if (entries.isEmpty()) {
+            if (existing != null) store.edit().remove(key).apply()
+            return
+        }
+        val encoded = serializeCatalog(entries)
+        if (encoded == existing) return
+        store.edit().putString(key, encoded).apply()
+    }
+
+    fun removeBotCatalog(context: Context, botId: String) {
+        replaceBotCatalog(context, botId, emptyList())
     }
 
     fun catalog(context: Context): List<CatalogEntry> =

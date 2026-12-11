@@ -79,7 +79,7 @@ RELAY_TRIES = 4
 RELAY_RETRY_SECONDS = 1.1
 # One notification per kind and session in this window.
 THROTTLE_SECONDS = 5
-# Collapse rapid canvas doc/version writes into one silent widget refresh push.
+# Coalesce rapid canvas writes into one silent widget refresh push per window (leading edge).
 WIDGET_REFRESH_DEBOUNCE_SECONDS = 5.0
 # A notification's title is cut here; the push services accept 4096 bytes in all.
 TITLE_MAX = 80
@@ -91,8 +91,11 @@ _lock = threading.Lock()
 _last: Dict[Tuple[str, str, str], float] = {}
 # Streams open per (database, device): the app on screen.
 _open: Dict[Tuple[str, str], int] = {}
-# Pending debounced widget refresh timers keyed by (database, canvas_id).
-_widget_timers: Dict[Tuple[str, str], Tuple[threading.Timer, Optional[int]]] = {}
+# Leading-edge coalesced widget refresh deadlines, owned by a single scheduler thread.
+_widget_lock = threading.Lock()
+_widget_cv = threading.Condition(_widget_lock)
+_widget_deadlines: Dict[Tuple[str, str], float] = {}
+_widget_thread: Optional[threading.Thread] = None
 
 
 class PushError(ValueError):
@@ -349,35 +352,22 @@ def _relay(path: Path, kind: str, category: str, session_id: str, notice: Notice
     # tunnel. It is the bot's plain face rather than the badge the browser's tray and ntfy wear:
     # Android badges a conversation's picture with the app's icon itself.
     picture = face(web(path), fields.get("bot"))
-    answer = None
-    for attempt in range(RELAY_TRIES):
-        try:
-            answer = link.call(
-                state["site"],
-                "POST",
-                "push",
-                token=state["token"],
-                body={
-                    "kind": kind,
-                    "category": category,
-                    "session_id": session_id,
-                    # A device that chose ntfy is told there, so a token it left on file stays quiet.
-                    "skip": list(dict.fromkeys(_on_screen_devices(path) + ntfy.devices(path)))[:50],
-                    **fields,
-                    **conversation,
-                    **charm,
-                    **({"icon": picture} if picture else {}),
-                },
-            )
-            break
-        except link.LinkError as error:
-            if error.status == 429 and attempt + 1 < RELAY_TRIES:
-                # The registry takes one push a second from a host, and news can come in bunches.
-                time.sleep(RELAY_RETRY_SECONDS)
-                continue
-            # 503: the site has no Firebase key. Not worth a retry.
-            logger.warning("gots: the registry wouldn't push (%s)", error)
-            break
+    answer = _post_relay(
+        state,
+        "push",
+        {
+            "kind": kind,
+            "category": category,
+            "session_id": session_id,
+            # A device that chose ntfy is told there, so a token it left on file stays quiet.
+            "skip": list(dict.fromkeys(_on_screen_devices(path) + ntfy.devices(path)))[:50],
+            **fields,
+            **conversation,
+            **charm,
+            **({"icon": picture} if picture else {}),
+        },
+        "push",
+    )
     if isinstance(answer, dict) and not answer.get("sent") and answer.get("failed"):
         logger.warning("gots: the registry couldn't deliver the push (%s)", answer)
     if not (isinstance(answer, dict) and answer.get("sent")):
@@ -387,6 +377,22 @@ def _relay(path: Path, kind: str, category: str, session_id: str, notice: Notice
         answers.withdraw(path, conversation.get("reply"))
         for action in conversation.get("actions") or ():
             answers.withdraw(path, action.get("url") if isinstance(action, dict) else None)
+
+
+def _post_relay(
+    state: Dict[str, Any], route: str, body: Dict[str, Any], action: str
+) -> Optional[Any]:
+    """Posts to the linked registry relay, retrying on 429 per the one-push-a-second host gap."""
+    for attempt in range(RELAY_TRIES):
+        try:
+            return link.call(state["site"], "POST", route, token=state["token"], body=body)
+        except link.LinkError as error:
+            if error.status == 429 and attempt + 1 < RELAY_TRIES:
+                time.sleep(RELAY_RETRY_SECONDS)
+                continue
+            logger.warning("gots: the registry wouldn't %s (%s)", action, error)
+            return None
+    return None
 
 
 def face(origin: Optional[str], bot: Optional[str]) -> Optional[str]:
@@ -599,90 +605,51 @@ def dismissed(path: Path, session_id: str) -> None:
     state = _link_state(path)
     if state is None:
         return
-    for attempt in range(RELAY_TRIES):
-        try:
-            link.call(
-                state["site"],
-                "POST",
-                "push/dismiss",
-                token=state["token"],
-                body={"session_id": session_id},
-            )
-            return
-        except link.LinkError as error:
-            if error.status == 429 and attempt + 1 < RELAY_TRIES:
-                # The registry takes one push a second from a host, and news can come in bunches.
-                time.sleep(RELAY_RETRY_SECONDS)
+    _post_relay(state, "push/dismiss", {"session_id": session_id}, "dismiss")
+
+
+def _widget_loop() -> None:
+    while True:
+        due: List[Tuple[str, str]] = []
+        with _widget_cv:
+            while not _widget_deadlines:
+                _widget_cv.wait()
+            now = time.monotonic()
+            next_at = min(_widget_deadlines.values())
+            if next_at > now:
+                _widget_cv.wait(timeout=next_at - now)
                 continue
-            logger.warning("gots: the registry wouldn't dismiss (%s)", error)
-            return
+            for key, deadline in list(_widget_deadlines.items()):
+                if deadline <= now:
+                    del _widget_deadlines[key]
+                    due.append(key)
+        for db_path, canvas_id in due:
+            state = _link_state(Path(db_path))
+            if state is not None:
+                _post_relay(state, "push/widget-refresh", {"canvas_id": canvas_id}, "refresh widget")
 
 
-def _send_widget_refresh(path: Path, canvas_id: str) -> None:
-    key = (str(path), canvas_id)
-    with _lock:
-        entry = _widget_timers.pop(key, None)
-    if entry is None:
-        return
-    _, version = entry
-    state = _link_state(path)
-    if state is None:
-        return
-    payload: Dict[str, Any] = {"canvas_id": canvas_id, "at": int(time.time() * 1000)}
-    if isinstance(version, int) and version > 0:
-        payload["version"] = version
-    for attempt in range(RELAY_TRIES):
-        try:
-            link.call(
-                state["site"],
-                "POST",
-                "push/widget-refresh",
-                token=state["token"],
-                body=payload,
-            )
-            return
-        except link.LinkError as error:
-            if error.status == 429 and attempt + 1 < RELAY_TRIES:
-                time.sleep(RELAY_RETRY_SECONDS)
-                continue
-            logger.debug("gots: widget refresh push failed (%s)", error)
-            return
-        except Exception:
-            logger.debug("gots: widget refresh push failed", exc_info=True)
-            return
+def widget_refresh(path: Path, canvas_id: str) -> bool:
+    """Schedules a leading-edge coalesced silent FCM nudge for pinned widgets of ``canvas_id``.
 
-
-def widget_refresh(
-    path: Path,
-    canvas_id: str,
-    version: Optional[int] = None,
-    delay: Optional[float] = None,
-) -> bool:
-    """Schedules a debounced silent FCM nudge so Android widgets for ``canvas_id`` refresh soon.
-
-    Rapid document/version writes within ``WIDGET_REFRESH_DEBOUNCE_SECONDS`` collapse into one
-    relay call carrying the latest version. Skips silently when the profile is not linked.
+    Multiple writes within ``WIDGET_REFRESH_DEBOUNCE_SECONDS`` share the first write's deadline so
+    a hot canvas refreshes periodically instead of starving, and a single daemon thread serves all
+    canvases without spawning a thread per write. Skips silently when the profile is not linked.
     """
-    try:
-        if not canvas_id or _link_state(path) is None:
-            return False
-        wait = WIDGET_REFRESH_DEBOUNCE_SECONDS if delay is None else max(0.0, float(delay))
-        key = (str(path), canvas_id)
-        with _lock:
-            existing = _widget_timers.pop(key, None)
-            if existing is not None:
-                existing[0].cancel()
-                if version is None:
-                    version = existing[1]
-            timer = threading.Timer(wait, _send_widget_refresh, args=(path, canvas_id))
-            timer.daemon = True
-            timer.name = "gots-widget-push"
-            _widget_timers[key] = (timer, version)
-            timer.start()
-        return True
-    except Exception:
-        logger.debug("gots: couldn't schedule widget refresh push", exc_info=True)
+    global _widget_thread
+    if not canvas_id or _link_state(path) is None:
         return False
+    key = (str(path), canvas_id)
+    with _widget_cv:
+        if key not in _widget_deadlines:
+            _widget_deadlines[key] = time.monotonic() + WIDGET_REFRESH_DEBOUNCE_SECONDS
+            if _widget_thread is None or not _widget_thread.is_alive():
+                _widget_thread = threading.Thread(
+                    target=_widget_loop, name="gots-widget-push", daemon=True
+                )
+                _widget_thread.start()
+            _widget_cv.notify()
+    return True
 
 
 def _gots_chat(path: Path, session_id: str) -> bool:

@@ -32,6 +32,14 @@ class CanvasWidgetConfigActivity : AppCompatActivity() {
             return
         }
 
+        // Some OEM launchers invoke android:configure even after requestPinAppWidget's callback
+        // already bound this appWidgetId; confirm without clobbering the in-app pin.
+        if (WidgetConfig.get(this, appWidgetId) != null && !intent.hasExtra(AppWidgetManager.EXTRA_APPWIDGET_OPTIONS)) {
+            setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId))
+            finish()
+            return
+        }
+
         setContentView(R.layout.activity_canvas_widget_config)
 
         val listContainer = findViewById<LinearLayout>(R.id.widget_config_list)
@@ -70,33 +78,18 @@ class CanvasWidgetConfigActivity : AppCompatActivity() {
         val minW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
         val minH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
         val initialSize = if (minW > 0 && minH > 0) {
-            WidgetRules.clampSizeClass(
-                WidgetRules.sizeClassForDp(minW, minH),
-                entry.spec.supportedSizes,
-            )
+            WidgetRules.sizeClassForDp(minW, minH)
         } else {
             entry.spec.sizeClass
         }
 
-        val binding = WidgetConfig.Binding(
+        val binding = WidgetConfig.Binding.from(
+            spec = entry.spec,
             appWidgetId = appWidgetId,
-            canvasId = entry.spec.canvasId,
-            botId = entry.spec.botId,
-            title = entry.spec.title,
-            botRoot = entry.spec.botRoot,
-            apiKey = entry.spec.apiKey,
             sizeClass = initialSize,
-            supportedSizes = entry.spec.supportedSizes,
-            refreshMinutes = entry.spec.refreshMinutes,
-            lastEtag = null,
-            lastMode = null,
-            removed = false,
         )
         WidgetConfig.deleteImage(this, appWidgetId)
-        WidgetConfig.put(this, binding)
-        CanvasWidgetProvider.renderWidget(this, appWidgetId, binding = binding)
-        CanvasWidgetWorker.schedulePeriodic(this, appWidgetId, binding.refreshMinutes)
-        CanvasWidgetWorker.enqueueNow(this, appWidgetId)
+        CanvasWidgetProvider.bindAndSchedule(this, binding, fetchNow = true)
 
         val result = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
         setResult(RESULT_OK, result)

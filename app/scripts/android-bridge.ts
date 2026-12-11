@@ -41,6 +41,7 @@ export type WidgetSyncCall =
   | { method: "syncBotCredentials"; options: SyncCanvasWidgetBotOptions }
   | { method: "syncCanvasWidget"; options: SyncCanvasWidgetConfigOptions }
   | { method: "syncCatalog"; options: SyncCanvasWidgetCatalogOptions }
+  | { method: "removeBotCatalog"; options: { botId: string } }
 
 export const widgetSyncs: WidgetSyncCall[] = []
 
@@ -66,6 +67,7 @@ const headers = [
       { name: "syncBotCredentials", rtype: "promise" },
       { name: "syncCanvasWidget", rtype: "promise" },
       { name: "syncCatalog", rtype: "promise" },
+      { name: "removeBotCatalog", rtype: "promise" },
     ],
   },
   // What another app shares into the APK, and the handle the receiver takes back. The phone has it,
@@ -133,6 +135,13 @@ Object.defineProperty(globalThis, "Capacitor", {
           const payload = options as SyncCanvasWidgetCatalogOptions
           widgetSyncs.push({ method: "syncCatalog", options: payload })
           return Promise.resolve({ count: payload.canvases.length })
+        }
+        if (method === "removeBotCatalog") {
+          widgetSyncs.push({
+            method: "removeBotCatalog",
+            options: options as { botId: string },
+          })
+          return Promise.resolve()
         }
         return Promise.resolve({ updated: 0 })
       }

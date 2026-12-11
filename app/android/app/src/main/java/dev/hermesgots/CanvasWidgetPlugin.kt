@@ -140,44 +140,23 @@ class CanvasWidgetPlugin : Plugin() {
             if (rawList != null) {
                 for (index in 0 until rawList.length()) {
                     val row = rawList.optJSONObject(index) ?: continue
-                    val canvasId = row.optString("canvasId").trim()
-                    if (canvasId.isEmpty()) continue
-                    val title = row.optString("title").trim().take(80).ifEmpty { WidgetRules.DEFAULT_TITLE }
-                    val sizesArr = row.optJSONArray("sizes")
-                    val rawSizes = if (sizesArr != null) {
-                        (0 until sizesArr.length()).mapNotNull {
-                            sizesArr.optString(it).takeIf(String::isNotBlank)
-                        }
-                    } else {
-                        null
-                    }
-                    val supportedSizes = WidgetRules.normalizeSizes(rawSizes)
-                    val defaultSize = WidgetRules.clampSizeClass(
-                        row.optString("defaultSize"),
-                        supportedSizes,
-                    )
-                    val refreshMinutes = WidgetRules.clampRefreshMinutes(
-                        row.optInt("refreshMinutes", WidgetRules.DEFAULT_REFRESH_MINUTES),
-                    )
-                    add(
-                        WidgetConfig.CatalogEntry(
-                            spec = WidgetConfig.Spec(
-                                canvasId = canvasId,
-                                botId = botId,
-                                title = title,
-                                botRoot = botRoot,
-                                apiKey = apiKey,
-                                sizeClass = defaultSize,
-                                supportedSizes = supportedSizes,
-                                refreshMinutes = refreshMinutes,
-                            ),
-                            botName = botName,
-                        ),
-                    )
+                    val enriched = org.json.JSONObject(row.toString())
+                        .put("botId", botId)
+                        .put("botRoot", botRoot)
+                        .put("apiKey", apiKey)
+                    val spec = WidgetConfig.parseSpec(enriched) ?: continue
+                    add(WidgetConfig.CatalogEntry(spec = spec, botName = botName))
                 }
             }
         }
         WidgetConfig.replaceBotCatalog(context, botId, entries)
         call.resolve(JSObject().put("count", entries.size))
+    }
+
+    @PluginMethod
+    fun removeBotCatalog(call: PluginCall) {
+        val botId = call.getString("botId")?.trim().orEmpty()
+        WidgetConfig.removeBotCatalog(context, botId)
+        call.resolve()
     }
 }
