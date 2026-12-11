@@ -154,8 +154,13 @@ test("the bot pill is a sheet on a phone and a menu on a laptop", async () => {
 
   await mount(picker(bots[0]), async () => {
     await until(async () => Boolean(botPill()), "the picker's pill")
+    // A pill that opens something says so, as the app's other pop-up triggers do: the menu trigger
+    // it used to be carried the pair, and a bare button would leave the pill announcing nothing.
+    assert.equal(botPill()?.getAttribute("aria-haspopup"), "dialog", "the pill says it opens a pop-up")
+    assert.equal(botPill()?.getAttribute("aria-expanded"), "false", "shut, while the sheet is away")
     await click(botPill())
     await until(async () => Boolean(find("[data-popup-form]")), "the picker's surface")
+    assert.equal(botPill()?.getAttribute("aria-expanded"), "true", "and open, once it is drawn")
     assert.equal(
       find("[data-popup-form]")?.getAttribute("data-popup-form"),
       "sheet",

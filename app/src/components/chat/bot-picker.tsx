@@ -50,6 +50,10 @@ export function BotPicker({
         variant="secondary"
         className={cn(PILL, "pr-2.5 pl-2")}
         aria-label={`Bot: ${labelOf(labels, profile)}`}
+        // What the pill opens, as every pop-up trigger in the app says it: this was a menu trigger,
+        // which announced the pair for it, and a bare button would announce nothing.
+        aria-haspopup="dialog"
+        aria-expanded={open}
         onClick={() => setOpen(true)}
       >
         <Bot id={profile.botId} className="size-7" />

@@ -157,6 +157,9 @@ test("the sheet lists Chat and the bot's projects, and a pick names the pill", a
   await mount(screen(), async () => {
     await until(async () => Boolean(pill()), "the start pill")
     assert.equal(pill()?.getAttribute("aria-label"), "Start with: Chat", "the screen opens on a chat")
+    // The pill and the bot pill beside it announce the same thing, since both open one surface.
+    assert.equal(pill()?.getAttribute("aria-haspopup"), "dialog", "the pill says it opens a pop-up")
+    assert.equal(pill()?.getAttribute("aria-expanded"), "false", "shut, while the sheet is away")
     // The screen opens on the bot's projects list — the row Chat stands over is read as the sheet
     // opens — so it reads the list as it opens.
     assert.deepEqual(asked, [host], "the screen reads the bot's projects as it opens")
