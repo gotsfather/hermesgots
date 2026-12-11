@@ -92,7 +92,6 @@ function Rows({
         key={item.id}
         data-bar-menu-item={item.id}
         variant={danger ? "destructive" : "default"}
-        className="min-h-11"
         onClick={item.onSelect}
       >
         <Icon />

@@ -604,7 +604,6 @@ export function BrowserPage({ botId, chrome = null }: { botId: string; chrome?: 
           supported ? (
             <HeaderMenu label="Browser options" variant="outline" className={HEADER_BUTTON}>
               <DropdownMenuItem
-                className="min-h-11"
                 data-browser-menu="back"
                 onClick={() => void send({ type: "back" })}
               >
@@ -612,7 +611,6 @@ export function BrowserPage({ botId, chrome = null }: { botId: string; chrome?: 
                 Back a page
               </DropdownMenuItem>
               <DropdownMenuItem
-                className="min-h-11"
                 data-browser-menu="type"
                 onClick={() => typeIntoField(null)}
               >
@@ -620,7 +618,6 @@ export function BrowserPage({ botId, chrome = null }: { botId: string; chrome?: 
                 Type into the page
               </DropdownMenuItem>
               <DropdownMenuItem
-                className="min-h-11"
                 data-browser-menu="zoom-in"
                 onClick={() => zoomTo(zoomNow.current + ZOOM_STEP)}
               >
@@ -628,7 +625,6 @@ export function BrowserPage({ botId, chrome = null }: { botId: string; chrome?: 
                 Zoom in
               </DropdownMenuItem>
               <DropdownMenuItem
-                className="min-h-11"
                 data-browser-menu="zoom-out"
                 onClick={() => zoomTo(zoomNow.current - ZOOM_STEP)}
               >
@@ -636,7 +632,6 @@ export function BrowserPage({ botId, chrome = null }: { botId: string; chrome?: 
                 Zoom out
               </DropdownMenuItem>
               <DropdownMenuItem
-                className="min-h-11"
                 data-browser-menu="zoom-fit"
                 onClick={() => zoomTo(1)}
               >

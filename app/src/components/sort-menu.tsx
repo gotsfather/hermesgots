@@ -67,7 +67,7 @@ export function SortMenu<K extends string>({
             return (
               <DropdownMenuItem
                 key={option.key}
-                className="min-h-11 justify-between gap-3"
+                className="justify-between gap-3"
                 onClick={() => onSort(toggleSort(value, option.key, options))}
                 data-sort-key={option.key}
                 data-sort-dir={picked ? value.dir : undefined}
