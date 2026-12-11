@@ -2,8 +2,14 @@
  * The chat's bot picker, named by the bots' own names: two linked hosts call their default profile
  * "Hermes", so the picker says which host each is only where two namesakes live apart — and a name
  * nobody shares stands alone (`bot-name.ts`, ADR 0149). Its rows run by name, not by the order the
- * bots were linked in. The model picker's rows are here too: a score a model draws is a fact of the
- * payload the build ships (`rankings-data.ts`), which is what the deleted BenchLM function answered.
+ * bots were linked in.
+ *
+ * The pill opens the app's pick surface rather than a dropdown, so the same list is a phone's sheet
+ * and a laptop's menu (ADR 0237): the cases below read the sheet's radio rows, and the last one walks
+ * both widths and reads the form the surface decided on.
+ *
+ * The model picker's rows are here too: a score a model draws is a fact of the payload the build
+ * ships (`rankings-data.ts`), which is what the deleted BenchLM function answered.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -23,6 +29,7 @@ import {
   find,
   findAll,
   json,
+  laptop,
   mount,
   seedSettings,
   settle,
@@ -44,6 +51,9 @@ async function seed(bots: ReturnType<typeof bot>[]) {
 }
 
 const picker = (one: ReturnType<typeof bot>) => <BotPicker profile={one} />
+const botPill = () => document.querySelector('button[aria-label^="Bot: "]')
+/** The bots a picker offers: a pick row's button is the radio of the group its list is. */
+const offered = () => findAll('[data-popup-form] [role="radio"]').map((row) => wordsOf(row))
 
 /**
  * The model picker's sheet as a caller holds it open, the way every screen that opens one does: the
@@ -76,18 +86,15 @@ test("two hosts' sealed defaults say which host each is, and a name nobody share
       "the pill names the bot, and the host that tells it from its namesake",
     )
     await click(pill())
-    await until(
-      async () => findAll('[role="menuitemradio"]').length === 3,
-      "the picker's three bots",
-    )
+    await until(async () => offered().length === 3, "the picker's three bots")
     assert.deepEqual(
-      findAll('[role="menuitemradio"]').map((one) => wordsOf(one)),
+      offered(),
       ["Hermes (domain)", "Hermes (example)", "Notes"],
       "the two hosts sharing one name read as their domain parts, a name alone reads bare, and the "
         + "rows run A to Z",
     )
     assert.equal(
-      findAll('[role="menuitemradio"]').filter((one) => wordsOf(one) === "Hermes").length,
+      offered().filter((one) => one === "Hermes").length,
       0,
       "a name two hosts share is never drawn without the host that tells them apart",
     )
@@ -106,12 +113,9 @@ test("the rows run by name, and one host's several bots read by their own names"
     const pill = () => document.querySelector('button[aria-label^="Bot: "]')
     await until(async () => Boolean(pill()), "the picker's pill")
     await click(pill())
-    await until(
-      async () => findAll('[role="menuitemradio"]').length === 3,
-      "the picker's three bots",
-    )
+    await until(async () => offered().length === 3, "the picker's three bots")
     assert.deepEqual(
-      findAll('[role="menuitemradio"]').map((one) => wordsOf(one)),
+      offered(),
       ["Hermes (domain)", "Hermes (example)", "work"],
       "the second bot of one host is its own name, and the two sealed defaults still say their hosts",
     )
@@ -129,17 +133,70 @@ test("a name two bots of one host share is drawn without the host", async () => 
     const pill = () => document.querySelector('button[aria-label^="Bot: "]')
     await until(async () => Boolean(pill()), "the picker's pill")
     await click(pill())
-    await until(
-      async () => findAll('[role="menuitemradio"]').length === 2,
-      "the picker's two bots",
-    )
+    await until(async () => offered().length === 2, "the picker's two bots")
     assert.deepEqual(
-      findAll('[role="menuitemradio"]').map((one) => wordsOf(one)),
+      offered(),
       ["Hermes", "Hermes"],
       "one host tells the two apart from nothing, so it is not drawn",
     )
     await settle()
   })
+})
+
+/**
+ * The pill is the app's one pick surface, so the width decides which form it opens (ADR 0237): the
+ * bottom sheet a phone and a tablet get, and the menu beside the pill from 1024px. The same list is
+ * inside either — the same pick rows, the same tick on the bot a chat would go to.
+ */
+test("the bot pill is a sheet on a phone and a menu on a laptop", async () => {
+  const bots = [bot("a", "hermes.domain.com"), bot("b", "hermes.example.com")]
+  await seed(bots)
+
+  await mount(picker(bots[0]), async () => {
+    await until(async () => Boolean(botPill()), "the picker's pill")
+    await click(botPill())
+    await until(async () => Boolean(find("[data-popup-form]")), "the picker's surface")
+    assert.equal(
+      find("[data-popup-form]")?.getAttribute("data-popup-form"),
+      "sheet",
+      "a phone gets the bottom sheet every pop-up is",
+    )
+    assert.equal(
+      wordsOf(find('[data-popup-form] [data-slot="sheet-title"]')),
+      "Bot",
+      "the sheet names what it picks",
+    )
+    assert.equal(
+      wordsOf(find('[data-popup-form] [role="radio"][aria-checked="true"]')),
+      "Hermes (domain)",
+      "the bot the pill holds is the row drawn as picked",
+    )
+    assert.ok(
+      find('[data-popup-form] [data-slot="pick-title"]'),
+      "and its rows are the app's pick rows, not a dropdown's",
+    )
+    await settle()
+  })
+
+  await mount(
+    picker(bots[0]),
+    laptop(async () => {
+      await until(async () => Boolean(botPill()), "the picker's pill")
+      await click(botPill())
+      await until(async () => Boolean(find("[data-popup-form]")), "the picker's surface")
+      assert.equal(
+        find("[data-popup-form]")?.getAttribute("data-popup-form"),
+        "menu",
+        "a laptop gets the menu beside the pill, not a drawer across the screen",
+      )
+      assert.deepEqual(
+        offered(),
+        ["Hermes (domain)", "Hermes (example)"],
+        "with the same rows in the same order inside it",
+      )
+      await settle()
+    }),
+  )
 })
 
 /**

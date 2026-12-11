@@ -397,10 +397,10 @@ test("a bot switch keeps the project picked, and another host falls back to a ch
   const switchTo = async (name: string) => {
     await click(botPill())
     await until(
-      async () => Boolean(findText('[role="menuitemradio"]', name)),
+      async () => Boolean(findText('[data-popup-form] [role="radio"]', name)),
       `${name} in the bot picker`,
     )
-    await click(findText('[role="menuitemradio"]', name))
+    await click(findText('[data-popup-form] [role="radio"]', name))
     await until(async () => botPill()?.getAttribute("aria-label") === `Bot: ${name}`, `${name}`)
   }
   await mount(screen(), async () => {

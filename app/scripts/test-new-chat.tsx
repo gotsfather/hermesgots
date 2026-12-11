@@ -48,7 +48,7 @@ async function seed(bots: Profile[], active: string | null = null) {
 
 const picker = () => find('[data-slot="composer-slot"] button[aria-label^="Bot: "]')
 const pickerSays = () => picker()?.getAttribute("aria-label") ?? ""
-const offered = () => findAll('[role="menuitemradio"]').map((row) => wordsOf(row))
+const offered = () => findAll('[data-popup-form] [role="radio"]').map((row) => wordsOf(row))
 const pane = () => find("[data-new-start] .pt-24")
 const face = () => pane()?.querySelector('[role="img"]')?.getAttribute("aria-label") ?? null
 const line = () => wordsOf(pane()?.querySelector("p:last-of-type") ?? null)
@@ -57,7 +57,9 @@ const linesOf = (bot: Profile) => linesFor(bot.botId)
 async function pickBot(name: string) {
   await click(picker())
   await until(async () => offered().length > 0, "the picker's bots")
-  await click(findAll('[role="menuitemradio"]').find((row) => wordsOf(row) === name) ?? null)
+  await click(
+    findAll('[data-popup-form] [role="radio"]').find((row) => wordsOf(row) === name) ?? null,
+  )
 }
 
 const screen = () => (

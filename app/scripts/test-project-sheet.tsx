@@ -133,11 +133,12 @@ async function openSheet() {
 
 async function switchBot(name: string) {
   await click(botPill())
+  const offered = () => findAll('[data-popup-form] [role="radio"]')
   await until(
-    async () => findAll('[role="menuitemradio"]').some((one) => wordsOf(one) === name),
+    async () => offered().some((one) => wordsOf(one) === name),
     `${name} in the bot picker`,
   )
-  await click(findAll('[role="menuitemradio"]').find((one) => wordsOf(one) === name) ?? null)
+  await click(offered().find((one) => wordsOf(one) === name) ?? null)
   await until(
     async () => botPill()?.getAttribute("aria-label") === `Bot: ${name}`,
     `${name} picked`,

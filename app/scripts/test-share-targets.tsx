@@ -105,7 +105,7 @@ async function pickBot(name: string) {
   const pill = document.querySelector('button[aria-label^="Bot: "]')
   assert.ok(pill, "the sheet's bot picker")
   await click(pill)
-  const items = '[role="menuitemradio"], [role="menuitem"]'
+  const items = '[role="radio"], [role="menuitem"]'
   await until(async () => Boolean(findText(items, name)), `the picker's row for ${name}`)
   await click(findText(items, name))
 }
@@ -292,11 +292,11 @@ test("the bot picker lists the bots by name and starts on the first, whatever wa
 
       await click(pill())
       await until(
-        async () => findAll('[role="menuitemradio"]').length === 3,
+        async () => findAll('[data-popup-form] [role="radio"]').length === 3,
         "the picker's three bots",
       )
       assert.deepEqual(
-        findAll('[role="menuitemradio"]').map((one) => wordsOf(one)),
+        findAll('[data-popup-form] [role="radio"]').map((one) => wordsOf(one)),
         ["Alpha", "Mango", "Zeta"],
         "listed by name",
       )
@@ -305,7 +305,7 @@ test("the bot picker lists the bots by name and starts on the first, whatever wa
         0,
         "the menu is the bots and nothing else: linking one is the Chat list's own",
       )
-      await click(findText('[role="menuitemradio"], [role="menuitem"]', "Zeta"))
+      await click(findText('[role="radio"], [role="menuitem"]', "Zeta"))
       await until(async () => row("Zeta's own chat") !== null, "the picked bot's rows")
       assert.equal(row("Alpha's own chat"), null, "the list follows the bot picked")
       assert.equal(pill()!.getAttribute("aria-label"), "Bot: Zeta", "and the pill says so")
