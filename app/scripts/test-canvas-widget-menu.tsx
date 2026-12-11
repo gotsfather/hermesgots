@@ -88,7 +88,7 @@ test("Add widget to Home Screen is omitted when host lacks canvas_widgets or can
     </MemoryRouter>,
     async () => {
       await openMenu()
-      assert.deepEqual(drawn(), ["Add to Home Screen", "—", "Pin", "Archive", "—", "Delete"])
+      assert.deepEqual(drawn(), ["Add to Home", "—", "Pin", "Archive", "—", "Delete"])
     },
   )
 
@@ -104,12 +104,12 @@ test("Add widget to Home Screen is omitted when host lacks canvas_widgets or can
     </MemoryRouter>,
     async () => {
       await openMenu()
-      assert.deepEqual(drawn(), ["Add to Home Screen", "—", "Pin", "Archive", "—", "Delete"])
+      assert.deepEqual(drawn(), ["Add to Home", "—", "Pin", "Archive", "—", "Delete"])
     },
   )
 })
 
-test("Add widget to Home Screen opens pin sheet, switches size, and calls CanvasWidget.pinWidget", async () => {
+test("Add Widget to Home opens pin sheet, switches size, and calls CanvasWidget.pinWidget", async () => {
   atWidth(390)
   const profile = await seed()
   widgetPins.length = 0
@@ -150,8 +150,8 @@ test("Add widget to Home Screen opens pin sheet, switches size, and calls Canvas
       async () => {
         await openMenu()
         assert.deepEqual(drawn(), [
-          "Add to Home Screen",
-          "Add widget to Home Screen",
+          "Add to Home",
+          "Add Widget to Home",
           "—",
           "Pin",
           "Archive",

@@ -14,7 +14,7 @@ import { Banner } from "@/components/banner"
 import { Chip, ChipRow } from "@/components/chip"
 import { PickGroup, PickRow } from "@/components/pick-row"
 import { PickSurface } from "@/components/pick-surface"
-import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
+import { CentredTitle, Popup, PopupContent, PopupHeader } from "@/components/popup"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
@@ -222,8 +222,24 @@ export function CanvasWidgetPreview({
   return (
     <Popup open={open} onOpenChange={onOpenChange}>
       <PopupContent>
-        <PopupHeader>
-          <PopupTitle>Widget preview</PopupTitle>
+        <PopupHeader className="relative flex-row items-center justify-end gap-0 pt-3 pb-3 pl-3 pr-3 lg:pr-14">
+          <CentredTitle>Widget preview</CentredTitle>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Refresh widget"
+            data-widget-preview-refresh
+            disabled={loading || refreshing}
+            onClick={() => void handleRefresh()}
+            className="size-11 shrink-0 rounded-full"
+          >
+            {refreshing ? (
+              <Spinner className="size-4" />
+            ) : (
+              <RefreshCwIcon className="size-4" />
+            )}
+          </Button>
         </PopupHeader>
         <div data-canvas-widget-preview className="flex flex-col gap-4 px-4 pb-4">
           <div className="flex flex-col gap-2">
@@ -256,23 +272,6 @@ export function CanvasWidgetPreview({
             loading={loading}
             variant="preview"
           />
-
-          <div className="flex justify-end">
-            <Button
-              type="button"
-              variant="secondary"
-              data-widget-preview-refresh
-              disabled={loading || refreshing}
-              onClick={() => void handleRefresh()}
-            >
-              {refreshing ? (
-                <Spinner className="size-4" />
-              ) : (
-                <RefreshCwIcon className="size-4" />
-              )}
-              Refresh
-            </Button>
-          </div>
         </div>
       </PopupContent>
     </Popup>

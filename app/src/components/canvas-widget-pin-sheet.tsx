@@ -91,11 +91,11 @@ export function CanvasWidgetPinSheet({
     <Popup open={open} onOpenChange={onOpenChange}>
       <PopupContent>
         <PopupHeader>
-          <PopupTitle>Add widget to Home Screen</PopupTitle>
+          <PopupTitle>Add Widget to Home</PopupTitle>
         </PopupHeader>
         <div data-canvas-widget-pin-sheet className="flex flex-col gap-4 px-4 pb-4">
           {widget.sizes.length > 1 && (
-            <ChipRow label="Widget size" role="radiogroup">
+            <ChipRow label="Widget size" role="radiogroup" className="justify-center">
               {widget.sizes.map((one) => (
                 <Chip key={one} active={activeSize === one} onClick={() => setSize(one)}>
                   {formatWidgetSize(one)}
@@ -115,11 +115,13 @@ export function CanvasWidgetPinSheet({
             variant="pin"
           />
 
-          <div className="flex justify-end">
+          <div className="flex justify-center">
             <Button
               type="button"
+              size="lg"
               data-widget-pin-confirm
               disabled={pinning}
+              className="min-h-11 px-6"
               onClick={() => void handlePin()}
             >
               {pinning ? <Spinner className="size-4" /> : null}

@@ -377,7 +377,6 @@ export function CanvasOptions({
               </div>
             ) : onAddWidget ? (
               <div data-canvas-widget-section className="flex flex-col gap-2">
-                <Caption>Widget</Caption>
                 <Group>
                   <ValueRow
                     title="Add a widget"

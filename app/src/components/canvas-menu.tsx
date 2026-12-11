@@ -77,21 +77,11 @@ export function CanvasMenu({
   }
   const canWidget = canPinCanvasWidget() && widgetable && Boolean(canvas.widget && profile)
   const above: BarMenuItem[] = [
-    ...(exportable && canvas.version > 0
-      ? [
-          {
-            id: "export",
-            label: "Export",
-            icon: DownloadIcon,
-            onSelect: () => setExporting(true),
-          },
-        ]
-      : []),
     ...(canPinCanvas()
       ? [
           {
             id: "home",
-            label: "Add to Home Screen",
+            label: "Add to Home",
             icon: HousePlusIcon,
             onSelect: () => void pin(),
           },
@@ -101,9 +91,19 @@ export function CanvasMenu({
       ? [
           {
             id: "widget",
-            label: "Add widget to Home Screen",
+            label: "Add Widget to Home",
             icon: LayoutGridIcon,
             onSelect: () => setPinningWidget(true),
+          },
+        ]
+      : []),
+    ...(exportable && canvas.version > 0
+      ? [
+          {
+            id: "export",
+            label: "Export",
+            icon: DownloadIcon,
+            onSelect: () => setExporting(true),
           },
         ]
       : []),
