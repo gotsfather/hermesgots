@@ -9,6 +9,7 @@ import { botLabels, botsByLabel } from "@/lib/bot-name"
 import type { Canvas, CanvasRecord } from "@/lib/canvases"
 import type { CanvasPill } from "@/lib/canvas-list"
 import type { CanvasDoc } from "@/lib/canvas-bridge"
+import { removeCanvasWidgetCatalog, syncCanvasWidgetBot } from "@/lib/canvas-widget-native"
 import type { CheckReport } from "@/lib/check-report"
 import type { ChatFilter } from "@/lib/chat-list"
 import type { HeldForm } from "@/lib/clarify-form"
@@ -2571,6 +2572,7 @@ export async function updateProfile(id: string, patch: Partial<Omit<Profile, "id
     // The host's answers — its info and its projects — are keyed by the connection the bot was
     // reached at, and nothing would ever prune the old one: they go the same way, for the same reason.
     await forgetHostCache(connectionKey(before), id)
+    void syncCanvasWidgetBot(after)
   }
 }
 
@@ -2691,6 +2693,9 @@ export async function deleteProfile(id: string, { remote = false, last = false }
     if (!remote) await db.tombstones.put({ id: `bot:${id}`, deletedAt: Date.now(), profileId: id })
     if (alone) await db.profiles.add(newProfile({}, []))
     return true
+  }).then((deleted) => {
+    if (deleted) void removeCanvasWidgetCatalog(id)
+    return deleted
   })
 }
 

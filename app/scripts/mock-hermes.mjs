@@ -1886,10 +1886,11 @@ const USAGE_REFUSAL = "You have used up this account's usage for now. It comes b
 /** A run as a row of Hermes's cron execution ledger. */
 function ledgerRow(job, run) {
   return {
-    // A run's id is the session it wrote, which is what opens its transcript; a seeded run that names
-    // none is keyed by its job and its start, since nothing opens it (ADR 0210).
-    id: run.session ?? `${job.id}-${run.start}`,
+    // Hermes's execution ledger keys each attempt by its own id while the transcript lives under
+    // `session_id` in `state.db`.
+    id: `exec-${job.id}-${run.start}`,
     job_id: job.id,
+    session_id: run.session ?? null,
     source: "schedule",
     status: !run.end ? "running" : run.ok ? "completed" : "failed",
     claimed_at: iso(run.start - 500),

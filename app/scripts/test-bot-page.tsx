@@ -276,7 +276,7 @@ async function openPick(id: string) {
   )
 }
 
-test("the profile keeps the bot's switch and its brain, and nothing of its settings pages", async () => {
+test("the profile keeps the bot's brain, and nothing of its settings pages", async () => {
   await seed("general-old-groups", { hostId: "host-1" })
   await mount(general(), async () => {
     assert.equal(
@@ -284,18 +284,15 @@ test("the profile keeps the bot's switch and its brain, and nothing of its setti
       "A bot",
       "the profile's one heading is the bot's name",
     )
-    const switches = wordsOf(findAll("[data-profile-profile] [data-settings-group]")[0] ?? null)
-    assert.match(switches, /Enabled/, "the bot's own switch, for a bot this device links to")
-    // Muting is the bar's menu now, and the plugin, the image and the connection are the bot's own
-    // page under `Advanced` — the profile holds the switch, the brain and the way out.
+    // The switch that hides the bot is its host's page's (ADR 0250): the profile holds the brain and
+    // the way out. Muting is the bar's menu now, and the plugin, the image and the connection are the
+    // bot's own page under `Advanced`.
+    const profile = wordsOf(find("[data-profile-profile]"))
+    assert.doesNotMatch(profile, /Enabled/, "no switch of the bot's own on its profile")
     for (const gone of ["Mute notifications", "Bot Profile", "Image", "Plugin", "API base URL"])
-      assert.doesNotMatch(switches, new RegExp(gone), `nothing of ${gone} on the profile`)
-    assert.match(
-      wordsOf(find("[data-profile-profile]")) ,
-      /Model/,
-      "and the brain's model under the files",
-    )
-    assert.match(wordsOf(find("[data-profile-profile]")), /Fallback model/)
+      assert.doesNotMatch(profile, new RegExp(gone), `nothing of ${gone} on the profile`)
+    assert.match(profile, /Model/, "and the brain's model under the files")
+    assert.match(profile, /Fallback model/)
   })
 })
 
@@ -366,20 +363,6 @@ test("the Hermes card is the unlinked bot's own address and key, and a linked bo
   })
 })
 
-
-test("a disabled bot still reads as hidden in Gots", async () => {
-  await seed("general-disabled", { hostId: "host-1", disabled: true })
-  await mount(general(), async () => {
-    const enabled = findAll("[data-general-page] label").find((one) =>
-      wordsOf(one).includes("Enabled"),
-    )
-    assert.match(
-      wordsOf(enabled ?? null),
-      /^EnabledHidden in Gots/,
-      "Enabled says the bot is hidden rather than when it was seen",
-    )
-  })
-})
 
 test("Cancel writes nothing at all, and returns to the page", async () => {
   await seed("general-name-cancel")

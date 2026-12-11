@@ -2449,6 +2449,8 @@ export async function deleteCronJob(config: HermesConfig, jobId: string): Promis
 export interface CronExecutionRun extends CronExecution {
   id: string
   job_id: string
+  /** The session the run wrote in `state.db`, where one exists (`local-*` or `cron_<job>_<ts>`). */
+  session_id?: string | null
   /** `delivered`, `failed`, `queued`, `suppressed`, `not_configured`, ... */
   delivery_outcome?: string | null
 }
@@ -3475,6 +3477,8 @@ export type CanvasChanges = {
   mark?: string
   /** Trusting a foreign canvas: the host takes `false` alone, since only an import sets it. */
   foreign?: false
+  /** Background refresh interval in minutes for the canvas's widget view (0 = manual only). */
+  widget_refresh_minutes?: number
 }
 
 export async function updateCanvas(config: HermesConfig, id: string, changes: CanvasChanges) {
@@ -3485,6 +3489,59 @@ export async function updateCanvas(config: HermesConfig, id: string, changes: Ca
     signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
   })
   return (await response.json())?.canvas as Record<string, unknown> | undefined
+}
+
+/** Cold headless Chromium renders take up to 60s on the host; give the HTTP request 5s of headroom. */
+const WIDGET_RENDER_TIMEOUT_MS = 65_000
+
+export interface CanvasWidgetRequestOptions {
+  size?: string
+  mode?: "light" | "dark"
+  signal?: AbortSignal
+}
+
+function widgetSignal(signal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(WIDGET_RENDER_TIMEOUT_MS)
+  return signal ? AbortSignal.any([signal, timeout]) : timeout
+}
+
+/**
+ * Fetches a rendered widget PNG from the host (`GET canvases/{id}/widget/render`), serving from
+ * the host's cache when fresh.
+ */
+export async function renderCanvasWidget(
+  config: HermesConfig,
+  id: string,
+  options: CanvasWidgetRequestOptions = {},
+): Promise<Blob> {
+  const params = new URLSearchParams()
+  if (options.size) params.set("size", options.size)
+  if (options.mode) params.set("mode", options.mode)
+  const query = params.toString() ? `?${params.toString()}` : ""
+  const response = await request(`${canvasRoot(config, id)}/widget/render${query}`, {
+    headers: headers(config),
+    signal: widgetSignal(options.signal),
+  })
+  return response.blob()
+}
+
+/**
+ * Marks cached widget renders stale and forces a fresh host render (`POST canvases/{id}/widget/refresh`).
+ */
+export async function refreshCanvasWidget(
+  config: HermesConfig,
+  id: string,
+  options: CanvasWidgetRequestOptions = {},
+): Promise<void> {
+  await request(`${canvasRoot(config, id)}/widget/refresh`, {
+    method: "POST",
+    headers: headers(config),
+    body: JSON.stringify({
+      ...(options.size ? { size: options.size } : {}),
+      ...(options.mode ? { mode: options.mode } : {}),
+    }),
+    signal: widgetSignal(options.signal),
+  })
 }
 
 /**
