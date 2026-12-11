@@ -21,6 +21,7 @@ import { ProjectPage } from "@/routes/project"
 import { OLDER_MERGES_NOTE } from "@/components/chat/pr-look"
 import { db, type Conversation, type Profile } from "@/lib/db"
 import type { HermesProject } from "@/lib/hermes"
+import { projectKey } from "@/lib/project-list"
 import { markRead } from "@/lib/read-marks"
 
 import {
@@ -101,10 +102,32 @@ const at = (bot: Profile, to?: string) => (
     <Routes>
       <Route path="/projects/:profileId/:projectId" element={<ProjectPage />} />
       <Route path="/projects" element={<p>the projects list</p>} />
+      <Route path="/new" element={<LandedStart />} />
       <Route path="/c/:id" element={<LandedChat />} />
     </Routes>
   </MemoryRouter>
 )
+
+/**
+ * The start screen, as the address and the state a press hands it: the project it opens on, the bot
+ * it will start as, the screen the way back lands on, and whether the pills are locked away.
+ */
+const LandedStart = () => {
+  const state = useLocation().state as {
+    project?: string
+    bot?: string
+    from?: string
+    locked?: boolean
+    projects?: boolean
+    home?: boolean
+  } | null
+  const lane = state?.projects ? "projects" : state?.home ? "home" : "plain"
+  return (
+    <p data-start={state?.locked ? "locked" : "open"} data-landed={lane}>
+      {[state?.project, state?.bot, state?.from].join(" ")}
+    </p>
+  )
+}
 
 /** The page opened from the list, which hands it the project it already read. */
 const handedOver = (bot: Profile) => (
@@ -1032,5 +1055,93 @@ test("a held finger starts a selection in the Sessions panel, and the bar stands
       "the session resolved",
     )
     await until(() => missing('[data-slot="selection-bar"]'), "and the mode put away")
+  })
+})
+
+/** The project's own button: the one control that stands over its Sessions panel. */
+const startButton = () => labelled("button", "New session")
+
+test("the project's button opens the start screen set to it, with no pick to make", async () => {
+  const bot = await standUp("start")
+  await mount(at(bot), async () => {
+    await until(async () => Boolean(startButton()), "the New session button")
+    await click(startButton())
+    await until(() => path() === "/new", "the start screen")
+    const landed = find("[data-start]")
+    assert.equal(landed?.getAttribute("data-start"), "locked", "opened locked, with no pill to ask")
+    assert.equal(
+      wordsOf(landed),
+      // The key's own newlines read as the space `wordsOf` joins words with.
+      `${projectKey({ baseUrl: bot.baseUrl, apiKey: bot.apiKey }, PROJECT_ID).replace(/\n/g, " ")} ${bot.id} /projects/${bot.id}/${PROJECT_ID}`,
+      "on this project, as this bot, with this screen as the way back",
+    )
+  })
+})
+
+test("the button stands on Sessions alone", async () => {
+  const bot = await standUp("start-tab")
+  await mount(at(bot), async () => {
+    await until(async () => Boolean(startButton()), "the New session button")
+    await click(strip()[1])
+    await until(() => activeTab()?.textContent === "Library", "the Library tab")
+    assert.equal(missing("button[aria-label=\"New session\"]"), true, "a read carries no such button")
+    await click(strip()[0])
+    await until(async () => Boolean(startButton()), "back on the sessions")
+  })
+})
+
+test("a project that can't take a session draws no button", async () => {
+  const archived = await standUp("start-archived", { archived: true })
+  await mount(at(archived), async () => {
+    await until(async () => Boolean(find('[data-slot="header-line"]')), "the page")
+    assert.equal(
+      missing('button[aria-label="New session"]'),
+      true,
+      "an archived project starts nothing",
+    )
+  })
+
+  const cloning = await standUp("start-cloning", { status: "cloning" })
+  await mount(at(cloning), async () => {
+    await until(() => text().includes("Clone") || text().includes("cloning"), "the clone notice")
+    assert.equal(
+      missing('button[aria-label="New session"]'),
+      true,
+      "nor does one still being made",
+    )
+  })
+})
+
+test(
+  "the button keeps the Projects lane the screen stands in",
+  // Beside the Projects list a project is that list's item, so the start it opens — and the session
+  // that start makes — is the list's too (ADR 0236). A press that forgot the lane would close the
+  // list it was standing beside.
+  laptop(async () => {
+    const bot = await standUp("start-lane")
+    await mount(at(bot), async () => {
+      await until(async () => Boolean(startButton()), "the New session button")
+      await click(startButton())
+      await until(() => path() === "/new", "the start screen")
+      assert.equal(
+        find("[data-landed]")?.getAttribute("data-landed"),
+        "projects",
+        "the list beside the project stays beside the start",
+      )
+    })
+  }),
+)
+
+test("a selection puts the button away", async () => {
+  const bot = await standUp("start-pick")
+  await mount(at(bot), async () => {
+    await until(async () => findAll("[data-slot=session-rows] li").length === 1, "the session row")
+    await pressDown(find('[data-slot=session-rows] li a'))
+    await until(() => Boolean(find('[data-slot="selection-bar"]')), "the selection bar")
+    assert.equal(
+      missing('button[aria-label="New session"]'),
+      true,
+      "a pick's bar holds the screen, and the button stands down with the menu",
+    )
   })
 })
