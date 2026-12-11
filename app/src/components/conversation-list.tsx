@@ -4,6 +4,7 @@ import { Link, matchPath, NavLink, useLocation, type NavLinkProps } from "react-
 import {
   BellOffIcon,
   CheckIcon,
+  ChevronRightIcon,
   ListChecksIcon,
   MessageCircleQuestionMarkIcon,
   PanelLeftCloseIcon,
@@ -14,6 +15,7 @@ import {
   UserIcon,
 } from "lucide-react"
 
+import { AccountPicture } from "@/components/account-picture"
 import { Bot } from "@/components/bot"
 import { ROW_LIST, RowList, RowMark } from "@/components/item-list"
 import { RailPeek, RailPeekGroup } from "@/components/rail-peek"
@@ -458,27 +460,57 @@ function Waiting({
   )
 }
 
-/** The signed-in GitHub picture, or a plain figure; opens Settings. */
-function ProfileButton({ onNavigate }: { onNavigate?: () => void }) {
+/**
+ * The sidebar's foot: the signed-in picture at the row icons' size, the person's name over their
+ * email, and the chevron into Settings — one strip below the rows, and the picture alone on the rail.
+ */
+function AccountStrip({ onNavigate, collapsed }: { onNavigate?: () => void; collapsed: boolean }) {
   const { account } = useSyncState()
-  const picture = account.status === "signed-in" ? account.user.pictureUrl : undefined
+  const user = account.status === "signed-in" ? account.user : undefined
+  const title = user?.name ?? user?.email ?? "Account"
+  const subtitle = user?.name
+    ? user.email
+    : account.status === "signed-out"
+      ? "Signed out"
+      : undefined
 
   return (
     <RootLink
       to="/settings"
       onClick={onNavigate}
-      aria-label="Settings"
+      aria-label={collapsed ? "Settings" : undefined}
+      data-slot={collapsed ? undefined : "account-strip"}
       className={({ isActive }) =>
-        cn(
-          "flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-muted-foreground ring-1 ring-foreground/10 transition-shadow",
-          isActive && "ring-2 ring-foreground/40",
-        )
+        formClass(collapsed ? "icon" : "row", { isActive }, collapsed ? undefined : "flex-1")
       }
     >
-      {picture ? (
-        <img src={picture} alt="" className="size-full object-cover" />
-      ) : (
-        <UserIcon className="size-5" />
+      <AccountPicture
+        accountId={account.status === "signed-in" ? account.accountId : undefined}
+        src={user?.pictureUrl}
+        className="size-11 shrink-0 rounded-full object-cover ring-1 ring-foreground/10"
+        fallback={
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground ring-1 ring-foreground/10">
+            <UserIcon className="size-5" />
+          </span>
+        }
+      />
+      {!collapsed && (
+        <>
+          <span className="min-w-0 flex-1">
+            <span data-slot="account-title" className="block truncate font-medium">
+              {title}
+            </span>
+            {subtitle && (
+              <span
+                data-slot="account-subtitle"
+                className="block truncate text-xs font-normal text-muted-foreground"
+              >
+                {subtitle}
+              </span>
+            )}
+          </span>
+          <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
+        </>
       )}
     </RootLink>
   )
@@ -712,11 +744,11 @@ export function ConversationList({
 
         <div
           className={cn(
-            "flex items-center px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]",
-            collapsed && "justify-center px-2",
+            "flex items-center px-2 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]",
+            collapsed && "justify-center",
           )}
         >
-          <ProfileButton onNavigate={onNavigate} />
+          <AccountStrip onNavigate={onNavigate} collapsed={collapsed} />
         </div>
       </RailPeekGroup>
     </div>

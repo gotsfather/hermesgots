@@ -8,6 +8,7 @@ import {
   RefreshCwIcon,
 } from "lucide-react"
 
+import { AccountPicture } from "@/components/account-picture"
 import { Refusal } from "@/components/banner"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { useCopiedCode } from "@/components/copied-code"
@@ -112,13 +113,11 @@ export function AccountSettings() {
         ) : (
           <FieldGroup>
             <div className="flex items-center gap-3">
-              {account.user.pictureUrl && (
-                <img
-                  src={account.user.pictureUrl}
-                  alt=""
-                  className="size-10 shrink-0 rounded-full ring-1 ring-foreground/10"
-                />
-              )}
+              <AccountPicture
+                accountId={account.accountId}
+                src={account.user.pictureUrl}
+                className="size-10 shrink-0 rounded-full object-cover ring-1 ring-foreground/10"
+              />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">
                   {account.user.name ?? account.user.email}
