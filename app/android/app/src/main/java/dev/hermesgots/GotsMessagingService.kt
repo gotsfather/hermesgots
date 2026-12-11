@@ -61,8 +61,8 @@ class GotsMessagingService : FirebaseMessagingService() {
         }
         val widgetCanvasId = Notice.widgetRefreshCanvasId(message.data)
         if (widgetCanvasId != null) {
-            for (binding in WidgetConfig.all(this)) {
-                if (binding.canvasId == widgetCanvasId && !binding.removed) {
+            for (binding in WidgetConfig.forCanvas(this, widgetCanvasId)) {
+                if (!binding.removed) {
                     CanvasWidgetWorker.enqueueNow(this, binding.appWidgetId)
                 }
             }

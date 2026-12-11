@@ -140,11 +140,12 @@ class CanvasWidgetPlugin : Plugin() {
             if (rawList != null) {
                 for (index in 0 until rawList.length()) {
                     val row = rawList.optJSONObject(index) ?: continue
-                    val enriched = org.json.JSONObject(row.toString())
-                        .put("botId", botId)
-                        .put("botRoot", botRoot)
-                        .put("apiKey", apiKey)
-                    val spec = WidgetConfig.parseSpec(enriched) ?: continue
+                    val spec = WidgetConfig.parseSpec(
+                        row,
+                        defaultBotId = botId,
+                        defaultBotRoot = botRoot,
+                        defaultApiKey = apiKey,
+                    ) ?: continue
                     add(WidgetConfig.CatalogEntry(spec = spec, botName = botName))
                 }
             }

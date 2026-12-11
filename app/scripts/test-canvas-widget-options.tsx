@@ -110,6 +110,8 @@ test("Canvas without a widget shows Add a widget and invokes onAddWidget on tap"
     </MemoryRouter>,
     async () => {
       await until(() => Boolean(find("[data-canvas-widget-add]")), "Add a widget row")
+      const section = find("[data-canvas-widget-section]")!
+      assert.ok(!section.textContent?.includes("Widget"))
       await click(find("[data-canvas-widget-add]"))
       assert.equal(added, 1)
       assert.equal(closed, true)

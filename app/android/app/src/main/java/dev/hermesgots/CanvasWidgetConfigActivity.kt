@@ -32,14 +32,6 @@ class CanvasWidgetConfigActivity : AppCompatActivity() {
             return
         }
 
-        // Some OEM launchers invoke android:configure even after requestPinAppWidget's callback
-        // already bound this appWidgetId; confirm without clobbering the in-app pin.
-        if (WidgetConfig.get(this, appWidgetId) != null && !intent.hasExtra(AppWidgetManager.EXTRA_APPWIDGET_OPTIONS)) {
-            setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId))
-            finish()
-            return
-        }
-
         setContentView(R.layout.activity_canvas_widget_config)
 
         val listContainer = findViewById<LinearLayout>(R.id.widget_config_list)

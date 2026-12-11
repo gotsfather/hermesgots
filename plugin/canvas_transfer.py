@@ -231,9 +231,6 @@ def read(package: Any, plugin_version: str) -> Dict[str, Any]:
         raw_whtml = raw_widget.get("html")
         try:
             canvases.scan_widget(raw_whtml)
-        except CanvasError as error:
-            raise CanvasError(f"This canvas's widget can't be imported: {error}") from None
-        try:
             widget_meta = canvases.check_widget_meta(raw_widget.get("meta"))
         except CanvasError as error:
             raise CanvasError(f"This canvas's widget can't be imported: {error}") from None

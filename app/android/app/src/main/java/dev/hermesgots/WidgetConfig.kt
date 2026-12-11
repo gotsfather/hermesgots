@@ -83,9 +83,14 @@ object WidgetConfig {
         val createdAt: Long,
     )
 
-    internal fun parseSpec(json: JSONObject): Spec? {
+    internal fun parseSpec(
+        json: JSONObject,
+        defaultBotId: String = "",
+        defaultBotRoot: String = "",
+        defaultApiKey: String = "",
+    ): Spec? {
         val canvasId = json.optString("canvasId").trim()
-        val botRoot = json.optString("botRoot").trim().trimEnd('/')
+        val botRoot = json.optString("botRoot").ifBlank { defaultBotRoot }.trim().trimEnd('/')
         if (canvasId.isEmpty() || botRoot.isEmpty()) return null
         val sizesJson = json.optJSONArray("supportedSizes") ?: json.optJSONArray("sizes")
         val rawSizes = if (sizesJson != null) {
@@ -98,10 +103,10 @@ object WidgetConfig {
         val size = WidgetRules.clampSizeClass(rawSize, supported)
         return Spec(
             canvasId = canvasId,
-            botId = json.optString("botId").trim(),
+            botId = json.optString("botId").ifBlank { defaultBotId }.trim(),
             title = json.optString("title").trim().take(80).ifEmpty { WidgetRules.DEFAULT_TITLE },
             botRoot = botRoot,
-            apiKey = json.optString("apiKey"),
+            apiKey = json.optString("apiKey").ifEmpty { defaultApiKey },
             sizeClass = size,
             supportedSizes = supported,
             refreshMinutes = WidgetRules.clampRefreshMinutes(

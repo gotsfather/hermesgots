@@ -138,7 +138,6 @@ data class Notice(
         /** A clear's kind, which no notice carries: a message that is one says only its subject. */
         private const val CLEAR = "clear"
 
-        /** Silent push kind that nudges pinned Android widgets for a canvas to refresh. */
         private const val WIDGET_REFRESH = "widget_refresh"
 
         /**

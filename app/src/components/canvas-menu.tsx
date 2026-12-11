@@ -1,7 +1,8 @@
 /**
- * A canvas's actions, drawn once for every head that carries them (ADR 0130, ADR 0234): Export where
- * the host saves one and Add to Home Screen where the phone can pin one, over Pin and Archive, and
- * Delete under a rule — with the question the delete opens and the sentence its answer leaves.
+ * A canvas's actions, drawn once for every head that carries them (ADR 0130, ADR 0234): Add to Home
+ * where the phone can pin one, Add Widget to Home where the canvas has a widget, and Export where
+ * the host saves one, over Pin and Archive, and Delete under a rule — with the question the delete
+ * opens and the sentence its answer leaves.
  *
  * The title beside it stays the canvas's options door, so a head holds one door to the sheet and one
  * to the actions rather than two of either. Both of the canvas's screens draw this — the page's head

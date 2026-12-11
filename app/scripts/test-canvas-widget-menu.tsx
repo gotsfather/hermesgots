@@ -73,7 +73,7 @@ async function openMenu() {
   await until(() => findAll('[role="menuitem"]').length > 0, "the menu to open")
 }
 
-test("Add widget to Home Screen is omitted when host lacks canvas_widgets or canvas has no widget", async () => {
+test("Add Widget to Home is omitted when host lacks canvas_widgets or canvas has no widget", async () => {
   atWidth(390)
   const profile = await seed()
   await mount(
@@ -142,6 +142,7 @@ test("Add Widget to Home opens pin sheet, switches size, and calls CanvasWidget.
           canvas={WITH_WIDGET}
           profile={profile}
           mode="dark"
+          exportable
           widgetable
           onUpdate={async () => {}}
           onRemove={async () => {}}
@@ -152,6 +153,7 @@ test("Add Widget to Home opens pin sheet, switches size, and calls CanvasWidget.
         assert.deepEqual(drawn(), [
           "Add to Home",
           "Add Widget to Home",
+          "Export",
           "—",
           "Pin",
           "Archive",

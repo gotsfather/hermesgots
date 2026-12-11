@@ -105,4 +105,30 @@ class WidgetConfigTest {
         assertNull(Notice.widgetRefreshCanvasId(mapOf("kind" to "widget_refresh", "canvas_id" to "")))
         assertNull(Notice.widgetRefreshCanvasId(mapOf("kind" to "widget_refresh", "canvas_id" to "bad id!")))
     }
+
+    @Test
+    fun parseSpecAppliesBotDefaultsWhenOmittedFromRow() {
+        val row = org.json.JSONObject(
+            """{"canvasId":"cv-1","title":"Habits","defaultSize":"2x2","sizes":["2x2","4x2"],"refreshMinutes":60}""",
+        )
+        val spec = WidgetConfig.parseSpec(
+            row,
+            defaultBotId = "bot-1",
+            defaultBotRoot = "https://hermes.example/api/plugins/gots/",
+            defaultApiKey = "secret",
+        )
+        assertEquals(
+            WidgetConfig.Spec(
+                canvasId = "cv-1",
+                botId = "bot-1",
+                title = "Habits",
+                botRoot = "https://hermes.example/api/plugins/gots",
+                apiKey = "secret",
+                sizeClass = "2x2",
+                supportedSizes = listOf("2x2", "4x2"),
+                refreshMinutes = 60,
+            ),
+            spec,
+        )
+    }
 }
