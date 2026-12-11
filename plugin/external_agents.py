@@ -1,9 +1,8 @@
 """Outbound external agents: Claude, ChatGPT, Antigravity, MCP or A2A endpoints reached from a bot.
 
-Hermes already handles same-host bots (``message_agent``), cross-host Hermes gateways
-(``hermes peer`` / ``bot_peers``) and A2A v1.0 peers (``a2a_call``). This module covers external
-agents registered directly on the Gots plugin — remote A2A agents, MCP endpoints, or direct
-OpenAI / Anthropic HTTP endpoints — so a bot can call them through ``agent_ask``.
+This module stores and dispatches external agents registered directly on the Gots plugin — remote
+A2A agents, MCP endpoints, or direct OpenAI / Anthropic HTTP endpoints — while ``agents.py`` routes
+same-host sibling bots and cross-host ``bot_peers`` alongside them through ``agent_ask``.
 
 Secrets never live in ``gots.db``: each agent names an environment variable (``api_key_env``)
 resolved at call time via ``credentials.env_lookup()`` inside ``profile_scope(home)`` — never

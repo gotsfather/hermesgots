@@ -179,7 +179,6 @@ class AgentRosterTest(unittest.TestCase):
         self.assertEqual(by_key[("a2a", "researcher")]["host"], "research.example.com")
         self.assertIn(("external", "claude"), by_key)
         self.assertEqual(by_key[("external", "claude")]["transport"], "anthropic")
-        # Same-host bots belong to the device's botsOf, never duplicated here.
         self.assertFalse(any(row["kind"] == "bot" for row in result["agents"]))
 
     def test_with_a2a_matches_hermes_config_platform_signature(self) -> None:
@@ -191,7 +190,6 @@ class AgentRosterTest(unittest.TestCase):
         self.assertEqual(wrapped(with_peers, "cli"), {"web", "terminal"})
         self.assertEqual(wrapped({}, "api_server"), {"web", "terminal"})
 
-        # Respects disabled_toolsets as both list and comma-separated string.
         disabled_list = {**with_peers, "agent": {"disabled_toolsets": ["a2a"]}}
         disabled_str = {**with_peers, "agent": {"disabled_toolsets": "web, a2a"}}
         self.assertEqual(wrapped(disabled_list, "api_server"), {"web", "terminal"})
@@ -216,6 +214,8 @@ class AgentRosterTest(unittest.TestCase):
         self.assertLessEqual(len(prompt), 4_000)
         self.assertIn("a2a_call", prompt)
         self.assertIn("agent_ask", prompt)
+        self.assertIn("`bot`, `peer`, or `external`: call `agent_ask`", prompt)
+        self.assertNotIn("message_agent", prompt)
 
     def test_tool_roster_and_ask_any_dispatch_same_host_bot(self) -> None:
         ops_home = self.root / "profiles" / "ops"
@@ -223,22 +223,37 @@ class AgentRosterTest(unittest.TestCase):
         (ops_home / "config.yaml").write_text("name: Ops\n", encoding="utf-8")
         (ops_home / ".env").write_text("API_SERVER_KEY=ops-secret\n", encoding="utf-8")
 
-        with patch("plugin.config_keys.load", side_effect=lambda p, **_kw: {"name": "Ops"} if p == ops_home / "config.yaml" else self.cfg):
-            result = agents.tool_roster(self.root)
-        by_key = {(row["kind"], row["id"]): row for row in result["agents"]}
-        self.assertIn(("bot", "ops"), by_key)
-        self.assertEqual(by_key[("bot", "ops")]["name"], "Ops")
-        self.assertEqual(by_key[("bot", "ops")]["host"], "local")
+        standalone_home = self.root / "profiles" / "worker"
+        standalone_home.mkdir(parents=True)
+        (standalone_home / "config.yaml").write_text("name: Worker\n", encoding="utf-8")
+        (standalone_home / ".env").write_text("API_SERVER_KEY=w-key\nAPI_SERVER_PORT=9123\n", encoding="utf-8")
+
+        def load_cfg(p: Path, **_kw: Any) -> Dict[str, Any]:
+            if p == ops_home / "config.yaml":
+                return {"name": "Ops"}
+            if p == standalone_home / "config.yaml":
+                return {"name": "Worker"}
+            return self.cfg
 
         seen: Dict[str, Any] = {}
 
-        def fake_post(url: str, payload: Dict[str, Any], headers: Dict[str, str]) -> Dict[str, Any]:
+        def fake_post(url: str, headers: Dict[str, str], body: bytes, _timeout: float) -> Tuple[int, bytes]:
             seen["url"] = url
-            seen["payload"] = payload
             seen["headers"] = headers
-            return {"choices": [{"message": {"content": "Gots 0.149.0 on ops"}}]}
+            seen["payload"] = json.loads(body.decode("utf-8"))
+            return 200, json.dumps({"choices": [{"message": {"content": "Gots 0.150.0 on ops"}}]}).encode("utf-8")
 
-        with patch("plugin.config_keys.load", side_effect=lambda p, **_kw: {"name": "Ops"} if p == ops_home / "config.yaml" else self.cfg):
+        fake_adapter = SimpleNamespace(_host="127.0.0.1", _port=8777)
+        with (
+            patch.object(agents, "_adapter", fake_adapter),
+            patch("plugin.link.served_homes", return_value=[self.root, ops_home]),
+            patch("plugin.config_keys.load", side_effect=load_cfg),
+        ):
+            result = agents.tool_roster(self.root)
+            by_key = {(row["kind"], row["id"]): row for row in result["agents"]}
+            self.assertIn(("bot", "ops"), by_key)
+            self.assertNotIn(("bot", "worker"), by_key)
+
             res = agents.ask_any(
                 self.root,
                 "ops",
@@ -249,44 +264,90 @@ class AgentRosterTest(unittest.TestCase):
 
         self.assertEqual(res["kind"], "bot")
         self.assertEqual(res["agent"], "ops")
-        self.assertEqual(res["reply"], "Gots 0.149.0 on ops")
-        self.assertEqual(seen["url"], "http://127.0.0.1:8642/p/ops/v1/chat/completions")
+        self.assertEqual(res["reply"], "Gots 0.150.0 on ops")
+        self.assertEqual(seen["url"], "http://127.0.0.1:8777/p/ops/v1/chat/completions")
         self.assertEqual(seen["headers"]["Authorization"], "Bearer ops-secret")
-        self.assertEqual(seen["headers"]["X-Gots-Handoff-Hop"], "1")
+        self.assertEqual(seen["headers"]["X-Gots-Hop-Count"], "1")
 
-    def test_ask_any_dispatches_cross_host_peer_and_enforces_hops(self) -> None:
+        # Separate-port local profile when served_homes is unavailable (fallback to profile_homes).
+        with (
+            patch.object(agents, "_adapter", None),
+            patch("plugin.link.served_homes", side_effect=ImportError("no hermes_constants")),
+            patch("plugin.config_keys.load", side_effect=load_cfg),
+        ):
+            agents.ask_any(self.root, "worker", "Ping", http_post=fake_post)
+        self.assertEqual(seen["url"], "http://127.0.0.1:9123/v1/chat/completions")
+        self.assertEqual(seen["headers"]["Authorization"], "Bearer w-key")
+
+    def test_ask_any_external_precedence_peers_and_errors(self) -> None:
+        # External agent lookup is case-insensitive and wins over same-named local bot.
+        claude_home = self.root / "profiles" / "claude"
+        claude_home.mkdir(parents=True)
+        (claude_home / "config.yaml").write_text("name: Claude Local\n", encoding="utf-8")
+
+        def ext_post(url: str, _headers: Dict[str, str], _body: bytes, _timeout: float) -> Tuple[int, bytes]:
+            self.assertIn("api.anthropic.com", url)
+            return 200, json.dumps({"content": [{"type": "text", "text": "From Anthropic"}]}).encode("utf-8")
+
+        with patch(
+            "plugin.credentials.env_lookup",
+            return_value=lambda k: "sk-ant" if k == "ANTHROPIC_API_KEY" else "",
+        ):
+            ext_res = agents.ask_any(self.root, "Claude", "Hello", http_post=ext_post)
+        self.assertEqual(ext_res["reply"], "From Anthropic")
+
         seen: Dict[str, Any] = {}
 
-        def fake_post(url: str, payload: Dict[str, Any], headers: Dict[str, str]) -> Dict[str, Any]:
+        def peer_post(url: str, headers: Dict[str, str], _body: bytes, _timeout: float) -> Tuple[int, bytes]:
             seen["url"] = url
             seen["headers"] = headers
-            return {"choices": [{"message": {"content": "Reviewed by mini"}}]}
+            return 200, json.dumps({"choices": [{"message": {"content": "Reviewed by mini"}}]}).encode("utf-8")
 
         with (
             patch("plugin.config_keys.load", return_value=self.cfg),
-            patch("plugin.credentials.env_lookup", return_value=lambda k: "peer-tok" if k == "HERMES_PEER_MAC_MINI_KEY" else ""),
+            patch(
+                "plugin.credentials.env_lookup",
+                return_value=lambda k: "peer-tok" if k == "HERMES_PEER_MAC_MINI_KEY" else "",
+            ),
         ):
-            res = agents.ask_any(
-                self.root,
-                "mac-mini/reviewer",
-                "Check PR",
-                http_post=fake_post,
-            )
+            res = agents.ask_any(self.root, "mac-mini/reviewer", "Check PR", http_post=peer_post)
+            self.assertEqual(res["kind"], "peer")
+            self.assertEqual(res["reply"], "Reviewed by mini")
+            self.assertEqual(seen["url"], "https://mini.ts.net:8642/p/reviewer/v1/chat/completions")
+            self.assertEqual(seen["headers"]["Authorization"], "Bearer peer-tok")
 
-        self.assertEqual(res["kind"], "peer")
-        self.assertEqual(res["reply"], "Reviewed by mini")
-        self.assertEqual(seen["url"], "https://mini.ts.net:8642/p/reviewer/v1/chat/completions")
-        self.assertEqual(seen["headers"]["Authorization"], "Bearer peer-tok")
+            # Sub-profile display name alone resolves to mac-mini/reviewer too.
+            by_sub = agents.ask_any(self.root, "reviewer", "Check PR", http_post=peer_post)
+            self.assertEqual(by_sub["agent"], "mac-mini/reviewer")
 
-        with self.assertRaises(external_agents.ExternalAgentError) as ctx:
-            agents.ask_any(
-                self.root,
-                "mac-mini",
-                "Loop",
-                hop_count=external_agents.MAX_HANDOFF_HOPS,
-                http_post=fake_post,
-            )
-        self.assertEqual(ctx.exception.status, 400)
+            # Upstream HTTP error wraps as 502.
+            with self.assertRaises(external_agents.ExternalAgentError) as err_502:
+                agents.ask_any(
+                    self.root,
+                    "mac-mini",
+                    "Check",
+                    http_post=lambda *_a: (503, b"unavailable"),
+                )
+            self.assertEqual(err_502.exception.status, 502)
+
+            # Empty message -> 400, unknown target -> 404, hop limit -> 429.
+            with self.assertRaises(external_agents.ExternalAgentError) as err_400:
+                agents.ask_any(self.root, "mac-mini", "   ", http_post=peer_post)
+            self.assertEqual(err_400.exception.status, 400)
+
+            with self.assertRaises(external_agents.ExternalAgentError) as err_404:
+                agents.ask_any(self.root, "ghost", "Hi", http_post=peer_post)
+            self.assertEqual(err_404.exception.status, 404)
+
+            with self.assertRaises(external_agents.ExternalAgentError) as err_429:
+                agents.ask_any(
+                    self.root,
+                    "mac-mini",
+                    "Loop",
+                    hop_count=external_agents.MAX_HANDOFF_HOPS,
+                    http_post=peer_post,
+                )
+            self.assertEqual(err_429.exception.status, 429)
 
 
 class McpBridgeTest(unittest.TestCase):
