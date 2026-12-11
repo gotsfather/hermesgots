@@ -4,6 +4,10 @@
 the rows under host headings"** for Home only, and **amends [ADR 0149](0149-a-bot-is-named-in-a-list-by-its-own-name.md)**
 in the one place a list needs no host suffix. What both built — the host ladder and one peer set — stands.
 
+**Extended by [ADR 0251](0251-a-bot-reads-its-own-name-and-every-list-of-bots-heads-its-rows-by-host.md)**:
+the grouping is no longer Home's alone. Every list of bots heads its rows by host, and no name carries a
+suffix anywhere.
+
 0148 rejected host headings because "the label already splits the rows, and on a phone a heading
 restates the title above it". With the label now a suffix (0149), the cost shows on Home: a device with
 several hosts reads `Hermes (domain)`, `Hermes (example)` on every row of the screen the app opens on,

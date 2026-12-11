@@ -1,5 +1,9 @@
 # A bot is named in a list by its own name, and its host only against a namesake
 
+**Amended by [ADR 0251](0251-a-bot-reads-its-own-name-and-every-list-of-bots-heads-its-rows-by-host.md)**:
+the host suffix this ADR puts on a name is gone. A bot reads its own name everywhere, and a list heads
+its rows by host instead.
+
 **Amended by [ADR 0249](0249-home-heads-its-agents-by-host-once-two-hosts-serve-them.md)**: Home heads its agents by host once two hosts serve them, and its rows read bare.
 
 **Supersedes [ADR 0148](0148-a-bot-is-named-in-a-list-by-the-host-it-lives-on.md)** in what it calls a

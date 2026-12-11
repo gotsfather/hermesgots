@@ -17,20 +17,20 @@ ticket that lands a family edits its own rows.
 
 ## The arithmetic, and how to check it
 
-The registry in `app/scripts/e2e/cli.mjs` holds **110 keys**, and every one of them has a row
-below. `pnpm e2e list` prints the same 110 keys, and the rows here are grouped by the ticket that
+The registry in `app/scripts/e2e/cli.mjs` holds **111 keys**, and every one of them has a row
+below. `pnpm e2e list` prints the same 111 keys, and the rows here are grouped by the ticket that
 takes them rather than by the registry's order, so the count is the thing to check:
 
 | Verdict | Keys |
 | --------- | ------ |
-| stay | 55 |
+| stay | 56 |
 | component | 51 |
 | plugin | 2 |
 | delete | 2 |
-| **total** | **110** |
+| **total** | **111** |
 
-Of those 110, 104 keys point at a script under `app/scripts/e2e/` (one of them, `todos-legacy`,
-reuses `todos.mjs`, so 103 distinct files) and 6 point at the older
+Of those 111, 105 keys point at a script under `app/scripts/e2e/` (one of them, `todos-legacy`,
+reuses `todos.mjs`, so 104 distinct files) and 6 point at the older
 `app/scripts/regression-*.mjs`.
 
 #297's plan counted **60** keys and split them **48 component / 7 stay / 3 delete / 2 plugin**.
@@ -617,6 +617,7 @@ place, and what only a laid-out page answers is where a pointer let go.
 | Key | Verdict | What it asserts today | Why it moves | What replaces it |
 | ----------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | `sidebar-edit` | stay | The sidebar's edit mode arranged by the pointer, at 1024px and in the 390px drawer: a row carried by its own body — the whole row is the handle for a mouse, and a press on the eye or the unpin in it starts nothing — past its neighbour with real pointer events, lifted and the row whose place it would take marked while the button is still down, and let go, after which the mode draws the order the drop made and the nav rests in it; the order read again after a reload, so the account carries it; and on a phone the same drag sent as one finger on the indicator column through the browser's own input pipeline, in a drawer that still scrolls and still swipes everywhere but that column, after which one Escape press leaves the mode with the drawer still open over the screen and the next shuts it. No grip is drawn outside the mode, though the 12px column it stands in is kept on every row — features, the pin, the waiting rows and the bots — empty: the row's mark, the column's width and the row's height are read before and after the mode opens and are the same at both widths, and a bot's face starts on a feature mark's x. | Geometry and a gesture, both the page's alone. A drop's place is reckoned from the rows' own boxes, and so is the column's whole point — that the mark does not move when the mode opens, and that every kind of row stands on one grid — which a DOM without layout does not have; the moves stay on the row because of pointer capture, and `touch-action` on the indicator column is what keeps the list's scroll and the drawer's swipe out of a finger's drag. A finger has no stand-in below a browser either. `test-sidebar-edit.tsx` proves the grip is drawn in the mode alone, is the column's 12px, is named for its row and is the tab stop its arrows are pressed on, that a press on a row's name starts the drag where a press on its eye does not, that the column is on every row of every kind in both states, and that the record a drop writes is the record `move`'s arrows write; it cannot measure a box. | Nothing: a stay is replaced by itself. The placement is `moveTo`'s, which a grip's arrows are expressed over, so a drag and a key cannot write two shapes of record. |
+| `bots-grouped` | stay | Two hosts' bots in the New session picker and in Settings' dictation list at 390 and 1280px: one heading per host over the rows, every row the bot's own name with no host beside it, and the pick's tick on the bot the pill holds, with a phone's sheet and a laptop's menu the same list. | The headings' place over real rows at two widths is layout, and the sheet-or-menu the pill opens is the width's answer rather than a rule a DOM can be handed; `test-bot-picker.tsx` proves the grouping and the rows, and only a window says where they stand. | Nothing: a stay is replaced by itself. The rule is `test-bot-groups.mjs`'s and `test-bot-picker.tsx`'s, and the two screens are this flow's. |
 
 ## The coverage a demotion leaves with no home
 

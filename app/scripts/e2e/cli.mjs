@@ -54,6 +54,11 @@ const APP_PORT = Number(process.env.E2E_APP_PORT ?? 15173)
 // `script` is relative to app/scripts; `mock` the one MOCK_URL points at (live by default);
 // `alsoPolling` runs it again on the polling mock under `all`; `extra` adds more mock URLs.
 export const FLOWS = {
+  "bots-grouped": {
+    script: "e2e/bots-grouped.mjs",
+    about:
+      "Two hosts' bots in the New session picker and in Settings' dictation list, each list headed per host with every row the bot's own name, at a phone's width and a laptop's",
+  },
   chat: {
     script: "e2e/chat.mjs",
     about:
@@ -474,7 +479,7 @@ export const FLOWS = {
   screens: {
     script: "e2e/screens.mjs",
     about:
-      "Projects, the New project sheet (a card per bot — a strip that scrolls to a phone's edge at 390 and a grid from 768px, with its repository list 16rem on a phone and the drawer's room from its search down to Create at 1024), a project's page (its header drawing no repository pills, its strip meeting the reading column's edges with each panel's rows standing its own gutter inside and Sessions first, alone at 1024 and beside its list with the sidebar a rail), the Edit sheet's repository picker scrolled to its end with its bar inside the frame's corners, Code, a bot's routines opened from its list's control, a chat and a started session, at 390 and 1024px, light and dark, the session's bar reading from the left with its bot's picture at every width, its repositories under the title and its actions on the row's right edge, and its usage ring standing on the bar's own background rather than on its bottom edge, under a phone's notch too",
+      "Projects, the New project sheet (its Bot field the app's one picker — a pill whose rows are the bots' own names, with its repository list 16rem on a phone and the drawer's room from its search down to Create at 1024), a project's page (its header drawing no repository pills, its strip meeting the reading column's edges with each panel's rows standing its own gutter inside and Sessions first, alone at 1024 and beside its list with the sidebar a rail), the Edit sheet's repository picker scrolled to its end with its bar inside the frame's corners, Code, a bot's routines opened from its list's control, a chat and a started session, at 390 and 1024px, light and dark, the session's bar reading from the left with its bot's picture at every width, its repositories under the title and its actions on the row's right edge, and its usage ring standing on the bar's own background rather than on its bottom edge, under a phone's notch too",
   },
   "sidebar-collapse": {
     script: "e2e/sidebar-collapse.mjs",
