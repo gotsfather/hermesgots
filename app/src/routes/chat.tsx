@@ -1229,7 +1229,11 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
   })
   const seenId = conversation?.id
   const seenAt = session ? lastActivityAt(session) : (conversation?.updatedAt ?? 0)
-  useAcknowledgeActivity(seenId, seenAt)
+  useAcknowledgeActivity(
+    seenId,
+    seenAt,
+    conversation ? { profileId: conversation.profileId, kind: "chat" } : undefined,
+  )
 
   const send = async (text: string, attachments: Attachment[] = [], at?: number) => {
     if (!id) return

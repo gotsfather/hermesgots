@@ -585,9 +585,11 @@ export function MissionPage() {
   // row's dot — here and, through the account's read status, on every other device. It rides the clock the
   // work lands on, so a mission still being written marks itself read again as its delivery arrives.
   const seenAt = mission?.updatedAt
+  const owner = mission?.profileId
   useEffect(() => {
-    if (id && seenAt) acknowledgeRead(id, seenAt)
-  }, [id, seenAt])
+    if (id && seenAt)
+      acknowledgeRead(id, seenAt, owner ? { profileId: owner, kind: "mission" } : undefined)
+  }, [id, seenAt, owner])
 
   if (!mission)
     return (
