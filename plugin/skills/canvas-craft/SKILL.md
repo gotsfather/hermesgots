@@ -39,6 +39,7 @@ both of them drawn.
 | --- | --- |
 | a surface over the page, opened from a control | `references/bottom-sheet.md` |
 | three to five destinations along the foot | `references/bottom-tab-bar.md` |
+| an optional home-screen widget view (`canvas_widget_*`) | `widget.md` |
 
 ## Phone first
 

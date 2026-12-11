@@ -143,6 +143,8 @@ WIDGET_DEFAULT_REFRESH_MINUTES = 30
 WIDGET_MIN_REFRESH_MINUTES = 15
 WIDGET_MAX_REFRESH_MINUTES = 1440
 WIDGETS_DIR = "widgets"
+WIDGET_DRAFT = "widget-draft.html"
+WIDGET_META_DRAFT = "widget-meta.json"
 _UNSET = object()
 # A start's files are one queued turn's attachments, and the queue keeps `outbox.MAX_FILES` of
 # them; a longer list is refused rather than trimmed without a word.
@@ -169,6 +171,10 @@ TOOL_LIST = "canvas_list"
 TOOL_WRITE = "canvas_write"
 TOOL_EDIT = "canvas_edit"
 TOOL_READ = "canvas_read"
+TOOL_WIDGET_WRITE = "canvas_widget_write"
+TOOL_WIDGET_EDIT = "canvas_widget_edit"
+TOOL_WIDGET_READ = "canvas_widget_read"
+TOOL_WIDGET_REMOVE = "canvas_widget_remove"
 TOOL_MEMORY = "canvas_memory"
 TOOL_PLAN = "canvas_plan"
 TOOL_DATA_READ = "canvas_data_read"
@@ -1821,11 +1827,21 @@ def update(path: Path, canvas_id: str, body: Any) -> Dict[str, Any]:
     like every other write here, since the list is ordered by it.
     """
     if not any(
-        field in body for field in ("title", "pinned", "archived", "vault", "image", "mark", "foreign")
+        field in body
+        for field in (
+            "title",
+            "pinned",
+            "archived",
+            "vault",
+            "image",
+            "mark",
+            "foreign",
+            "widget_refresh_minutes",
+        )
     ):
         raise CanvasError(
             "A canvas's update names what changes: a title, pinned, archived, vault, image, mark, "
-            "or foreign."
+            "foreign, or widget_refresh_minutes."
         )
     changes: Dict[str, Any] = {}
     if "foreign" in body:
@@ -1849,10 +1865,28 @@ def update(path: Path, canvas_id: str, body: Any) -> Dict[str, Any]:
         changes["image"] = check_image(body["image"])
     if "mark" in body:
         changes["mark"] = check_mark(body["mark"])
+    widget_refresh: Optional[int] = None
+    if "widget_refresh_minutes" in body:
+        widget_refresh = check_widget_meta({"refresh_minutes": body["widget_refresh_minutes"]})[
+            "refresh_minutes"
+        ]
     with _writing(path) as conn:
         found = _record(conn, canvas_id)
         if found is None:
             raise CanvasError("There is no such canvas.", 404)
+        if widget_refresh is not None:
+            current = _version(conn, canvas_id, found["version"]) if found["version"] > 0 else None
+            if current is None or not current.get("widget_html"):
+                raise CanvasError("This canvas has no widget.", 400, "no_widget")
+            updated_meta = {
+                **(current.get("widget_meta") or check_widget_meta(None)),
+                "refresh_minutes": widget_refresh,
+            }
+            conn.execute(
+                "UPDATE canvas_versions SET widget_meta = ? WHERE canvas_id = ? AND version = ?",
+                (json.dumps(updated_meta), canvas_id, found["version"]),
+            )
+            mark_widgets_stale(conn, canvas_id)
         now = int(time.time() * 1000)
         # COALESCE: a body changes only the fields it names, so a pin never clears a title. A field
         # that is cleared is cleared by an empty string rather than a null, which is the one thing
@@ -2073,6 +2107,39 @@ def drop_draft(path: Path, canvas_id: str) -> None:
         (folder_of(home_of(path), canvas_id) / DRAFT).unlink(missing_ok=True)
     except OSError:
         logger.debug("gots: couldn't take %s's draft away", canvas_id, exc_info=True)
+
+
+def widget_draft(path: Path, canvas_id: str) -> Optional[str]:
+    """The widget document a build of this canvas is writing, or None when none is staged."""
+    return folder_text(path, canvas_id, WIDGET_DRAFT)
+
+
+def widget_meta_draft(path: Path, canvas_id: str) -> Optional[Dict[str, Any]]:
+    """The widget metadata (or ``{"removed": True}``) staged by an open build, or None."""
+    raw = folder_text(path, canvas_id, WIDGET_META_DRAFT)
+    if not raw:
+        return None
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        logger.debug("gots: couldn't parse %s's widget meta draft", canvas_id, exc_info=True)
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
+def has_widget_draft_change(path: Path, canvas_id: str) -> bool:
+    """Whether an open build has staged a widget write, edit, metadata update, or removal."""
+    return widget_draft(path, canvas_id) is not None or widget_meta_draft(path, canvas_id) is not None
+
+
+def drop_widget_draft(path: Path, canvas_id: str) -> None:
+    """Removes staged widget draft files once a build publishes."""
+    folder = folder_of(home_of(path), canvas_id)
+    for name in (WIDGET_DRAFT, WIDGET_META_DRAFT):
+        try:
+            (folder / name).unlink(missing_ok=True)
+        except OSError:
+            logger.debug("gots: couldn't take %s's %s away", canvas_id, name, exc_info=True)
 
 
 # --- the data ------------------------------------------------------------------------------------
@@ -3122,6 +3189,100 @@ EDIT_SCHEMA = {
     },
 }
 
+_WIDGET_META_PROPS = {
+    "sizes": {
+        "type": "array",
+        "items": {"type": "string", "enum": list(WIDGET_SIZES)},
+        "description": (
+            "Supported home-screen widget sizes (2x2, 4x2, 4x4). Defaults to all three."
+        ),
+    },
+    "default_size": {
+        "type": "string",
+        "enum": list(WIDGET_SIZES),
+        "description": "Preferred default widget size (must be included in sizes; defaults to 4x2).",
+    },
+    "refresh_minutes": {
+        "type": "integer",
+        "description": (
+            f"Background refresh interval in minutes ({WIDGET_MIN_REFRESH_MINUTES} to "
+            f"{WIDGET_MAX_REFRESH_MINUTES}), or 0 for manual-only refresh. Defaults to "
+            f"{WIDGET_DEFAULT_REFRESH_MINUTES}."
+        ),
+    },
+}
+
+WIDGET_WRITE_SCHEMA = {
+    "name": TOOL_WIDGET_WRITE,
+    "description": (
+        "Canvas sessions only: writes the canvas's optional home-screen widget HTML document "
+        "(under 128 KB, complete HTML document under the same sandbox rules as the main page). "
+        "In a build session this lands in the widget draft and publishes with the build."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "html": {
+                "type": "string",
+                "description": "Complete widget HTML document (<!doctype html> ... </html>).",
+            },
+            **_WIDGET_META_PROPS,
+        },
+        "required": ["html"],
+    },
+}
+
+WIDGET_EDIT_SCHEMA = {
+    "name": TOOL_WIDGET_EDIT,
+    "description": (
+        "Canvas sessions only: changes the canvas's widget HTML document by find and replace. "
+        "Each find must match exactly once, and either every pair is applied or nothing is written."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "edits": {
+                "type": "array",
+                "description": "Find and replace pairs, applied in order.",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "find": {
+                            "type": "string",
+                            "description": "Text as it stands in the current widget document, exactly once.",
+                        },
+                        "replace": {
+                            "type": "string",
+                            "description": 'What stands in its place; "" cuts it.',
+                        },
+                    },
+                    "required": ["find", "replace"],
+                },
+            },
+            **_WIDGET_META_PROPS,
+        },
+        "required": ["edits"],
+    },
+}
+
+WIDGET_READ_SCHEMA = {
+    "name": TOOL_WIDGET_READ,
+    "description": (
+        "Canvas sessions only: reads the canvas's current widget HTML document and widget metadata "
+        "(its draft in an open build, otherwise the live version)."
+    ),
+    "parameters": {"type": "object", "properties": {}},
+}
+
+WIDGET_REMOVE_SCHEMA = {
+    "name": TOOL_WIDGET_REMOVE,
+    "description": (
+        "Canvas sessions only: removes the home-screen widget view from the next published version "
+        "while keeping the canvas's main page intact."
+    ),
+    "parameters": {"type": "object", "properties": {}},
+}
+
 
 # The `canvas` argument both data tools carry: one wording, since a caller learns a canvas's name
 # from either schema, and a canvas's own session may leave either one out to mean itself.
@@ -3590,6 +3751,261 @@ def handle_data_write(
     )
 
 
+def _widget_meta_from_args(
+    args: Dict[str, Any], base: Optional[Dict[str, Any]] = None
+) -> Dict[str, Any]:
+    """Merges any widget metadata fields provided in tool ``args`` over ``base`` and validates."""
+    merged: Dict[str, Any] = dict(base) if base else {}
+    for key in ("sizes", "default_size", "refresh_minutes"):
+        if key in args and args[key] is not None:
+            merged[key] = args[key]
+    if "sizes" in args and args["sizes"] is not None and "default_size" not in args:
+        # When narrowing sizes without re-specifying default_size, let check_widget_meta pick a
+        # valid default if the previous default is no longer in sizes.
+        if merged.get("default_size") not in args["sizes"]:
+            merged.pop("default_size", None)
+    return check_widget_meta(merged if merged else None)
+
+
+def handle_widget_write(
+    args: Any, task_id: Optional[str] = None, session_id: Optional[str] = None, **_: Any
+) -> str:
+    """The tool: writes the canvas's widget HTML and metadata (to draft in a build, else a version)."""
+    args = args if isinstance(args, dict) else {}
+    html = args.get("html")
+    build, path = _call_build(task_id, session_id)
+    if build is not None and path is not None:
+        try:
+            scan_widget(html)
+            prior_meta = widget_meta_draft(path, build["canvas_id"])
+            if prior_meta and prior_meta.get("removed"):
+                prior_meta = None
+            if prior_meta is None:
+                live = widget_source(path, build["canvas_id"])
+                prior_meta = live["widget_meta"] if live and live.get("widget_html") else None
+            meta = _widget_meta_from_args(args, prior_meta)
+            keep(path, build["canvas_id"], WIDGET_DRAFT, html)
+            keep(path, build["canvas_id"], WIDGET_META_DRAFT, json.dumps(meta))
+        except CanvasError as refused:
+            return json.dumps({"error": str(refused)})
+        except (sqlite3.Error, OSError):
+            logger.debug("gots: %s couldn't write the widget draft", TOOL_WIDGET_WRITE, exc_info=True)
+            return _unreadable(TOOL_WIDGET_WRITE)
+        return json.dumps(
+            {
+                "id": build["canvas_id"],
+                "draft": True,
+                "written": True,
+                "widget": meta,
+                "warnings": warnings(html),
+            }
+        )
+
+    def _write_direct(store_path: Path, canvas_id: str) -> Dict[str, Any]:
+        current = page(store_path, canvas_id)
+        if not current.get("html"):
+            raise CanvasError(
+                "This canvas has no main page yet: write the page with canvas_write first."
+            )
+        prior_meta = current.get("widget")
+        meta = _widget_meta_from_args(args, prior_meta)
+        return write(
+            store_path,
+            canvas_id,
+            current["html"],
+            tools=current.get("tools") or [],
+            widget_html=html,
+            widget_meta=meta,
+        )
+
+    return _tool_answer(
+        TOOL_WIDGET_WRITE,
+        task_id,
+        session_id,
+        _write_direct,
+        lambda found: {
+            "id": found["id"],
+            "title": found["title"],
+            "version": found["version"],
+            "written": True,
+            "widget": found.get("widget"),
+            "warnings": warnings(found.get("widget_html") or ""),
+        },
+    )
+
+
+def handle_widget_edit(
+    args: Any, task_id: Optional[str] = None, session_id: Optional[str] = None, **_: Any
+) -> str:
+    """The tool: edits the canvas's widget HTML by find and replace."""
+    args = args if isinstance(args, dict) else {}
+    edits = args.get("edits")
+    if not isinstance(edits, list) or not edits:
+        return json.dumps({"error": "edits must be a list of find and replace pairs."})
+    build, path = _call_build(task_id, session_id)
+    if build is not None and path is not None:
+        try:
+            staged_meta = widget_meta_draft(path, build["canvas_id"])
+            if staged_meta and staged_meta.get("removed"):
+                raise CanvasError(
+                    "This canvas's widget was removed in this build: write one with canvas_widget_write."
+                )
+            held = widget_draft(path, build["canvas_id"])
+            prior_meta = staged_meta
+            if held is None:
+                live = widget_source(path, build["canvas_id"])
+                held = live.get("widget_html") if live else None
+                if prior_meta is None and live and live.get("widget_html"):
+                    prior_meta = live["widget_meta"]
+            if not held:
+                raise CanvasError(
+                    "This canvas has no widget yet: write it with canvas_widget_write first."
+                )
+            document = _apply(held, edits)
+            scan_widget(document)
+            meta = _widget_meta_from_args(args, prior_meta)
+            keep(path, build["canvas_id"], WIDGET_DRAFT, document)
+            keep(path, build["canvas_id"], WIDGET_META_DRAFT, json.dumps(meta))
+        except CanvasError as refused:
+            return json.dumps({"error": str(refused)})
+        except (sqlite3.Error, OSError):
+            logger.debug("gots: %s couldn't edit the widget draft", TOOL_WIDGET_EDIT, exc_info=True)
+            return _unreadable(TOOL_WIDGET_EDIT)
+        return json.dumps(
+            {
+                "id": build["canvas_id"],
+                "draft": True,
+                "edited": True,
+                "widget": meta,
+                "warnings": warnings(document),
+            }
+        )
+
+    def _edit_direct(store_path: Path, canvas_id: str) -> Dict[str, Any]:
+        current = page(store_path, canvas_id)
+        live = widget_source(store_path, canvas_id)
+        held = live.get("widget_html") if live else None
+        if not held:
+            raise CanvasError(
+                "This canvas has no widget yet: write it with canvas_widget_write first."
+            )
+        document = _apply(held, edits)
+        meta = _widget_meta_from_args(args, live["widget_meta"] if live else None)
+        return write(
+            store_path,
+            canvas_id,
+            current["html"],
+            tools=current.get("tools") or [],
+            widget_html=document,
+            widget_meta=meta,
+        )
+
+    return _tool_answer(
+        TOOL_WIDGET_EDIT,
+        task_id,
+        session_id,
+        _edit_direct,
+        lambda found: {
+            "id": found["id"],
+            "title": found["title"],
+            "version": found["version"],
+            "edited": True,
+            "widget": found.get("widget"),
+            "warnings": warnings(found.get("widget_html") or ""),
+        },
+    )
+
+
+def handle_widget_read(
+    args: Any = None, task_id: Optional[str] = None, session_id: Optional[str] = None, **_: Any
+) -> str:
+    """The tool: reads the canvas's widget HTML and metadata (draft first in a build)."""
+    build, path = _call_build(task_id, session_id)
+    if build is not None and path is not None:
+        staged_meta = widget_meta_draft(path, build["canvas_id"])
+        if staged_meta and staged_meta.get("removed"):
+            return json.dumps(
+                {
+                    "id": build["canvas_id"],
+                    "draft": True,
+                    "has_widget": False,
+                    "html": None,
+                    "widget": None,
+                }
+            )
+        held = widget_draft(path, build["canvas_id"])
+        if held is not None:
+            meta = normalize_widget_meta(staged_meta)
+            return json.dumps(
+                {
+                    "id": build["canvas_id"],
+                    "draft": True,
+                    "has_widget": True,
+                    "html": held,
+                    "widget": meta,
+                }
+            )
+
+    def _read_live(store_path: Path, canvas_id: str) -> Dict[str, Any]:
+        src = widget_source(store_path, canvas_id)
+        if src is None:
+            raise CanvasError("There is no such canvas.", 404)
+        has_widget = bool(src.get("widget_html"))
+        return {
+            "id": canvas_id,
+            "has_widget": has_widget,
+            "html": src.get("widget_html"),
+            "widget": src.get("widget_meta") if has_widget else None,
+        }
+
+    return _tool_answer(TOOL_WIDGET_READ, task_id, session_id, _read_live, lambda found: found)
+
+
+def handle_widget_remove(
+    args: Any = None, task_id: Optional[str] = None, session_id: Optional[str] = None, **_: Any
+) -> str:
+    """The tool: removes the widget view from the next published version."""
+    build, path = _call_build(task_id, session_id)
+    if build is not None and path is not None:
+        try:
+            folder = folder_of(home_of(path), build["canvas_id"])
+            (folder / WIDGET_DRAFT).unlink(missing_ok=True)
+            keep(path, build["canvas_id"], WIDGET_META_DRAFT, json.dumps({"removed": True}))
+        except CanvasError as refused:
+            return json.dumps({"error": str(refused)})
+        except (sqlite3.Error, OSError):
+            logger.debug(
+                "gots: %s couldn't mark widget removal", TOOL_WIDGET_REMOVE, exc_info=True
+            )
+            return _unreadable(TOOL_WIDGET_REMOVE)
+        return json.dumps({"id": build["canvas_id"], "draft": True, "removed": True})
+
+    def _remove_direct(store_path: Path, canvas_id: str) -> Dict[str, Any]:
+        current = page(store_path, canvas_id)
+        if not current.get("html"):
+            raise CanvasError("This canvas has no document yet.")
+        return write(
+            store_path,
+            canvas_id,
+            current["html"],
+            tools=current.get("tools") or [],
+            widget_html="",
+        )
+
+    return _tool_answer(
+        TOOL_WIDGET_REMOVE,
+        task_id,
+        session_id,
+        _remove_direct,
+        lambda found: {
+            "id": found["id"],
+            "title": found["title"],
+            "version": found["version"],
+            "removed": True,
+        },
+    )
+
+
 # A canvas is edited by its session and nowhere else: work that leaves the host, files itself in a
 # project's library or takes a task is not a canvas's.
 BLOCKED_TOOLS = {"pull_request", "library_add", "afk_gate"}
@@ -3642,15 +4058,15 @@ def before_tool(**kwargs: Any) -> Optional[Dict[str, str]]:
                 "ship a pull request, file a library item or take a task."
             ),
         }
-    if tool in (TOOL_WRITE, TOOL_EDIT):
+    if tool in (TOOL_WRITE, TOOL_EDIT, TOOL_WIDGET_WRITE, TOOL_WIDGET_EDIT, TOOL_WIDGET_REMOVE):
         return _draft_block(kwargs.get("task_id"), kwargs.get("session_id"))
     return None
 
 
 def register(plugin_ctx: Any) -> bool:
-    """Keeps the context and registers the canvas's eight tools — the list and the two data tools
-    every session carries, the three more a canvas's own session is given, and the memory and the
-    plan a build's session is given."""
+    """Keeps the context and registers the canvas's tools — the list and the two data tools every
+    session carries, the page and widget tools a canvas's own session is given, and the memory and
+    the plan a build's session is given."""
     global ctx, _registered
     ctx = plugin_ctx
     register_tool = getattr(plugin_ctx, "register_tool", None)
@@ -3662,6 +4078,10 @@ def register(plugin_ctx: Any) -> bool:
         (TOOL_WRITE, WRITE_SCHEMA, handle_write),
         (TOOL_EDIT, EDIT_SCHEMA, handle_edit),
         (TOOL_READ, READ_SCHEMA, handle_read),
+        (TOOL_WIDGET_WRITE, WIDGET_WRITE_SCHEMA, handle_widget_write),
+        (TOOL_WIDGET_EDIT, WIDGET_EDIT_SCHEMA, handle_widget_edit),
+        (TOOL_WIDGET_READ, WIDGET_READ_SCHEMA, handle_widget_read),
+        (TOOL_WIDGET_REMOVE, WIDGET_REMOVE_SCHEMA, handle_widget_remove),
         (TOOL_MEMORY, MEMORY_SCHEMA, handle_memory),
         (TOOL_PLAN, PLAN_SCHEMA, handle_plan),
         (TOOL_DATA_READ, DATA_READ_SCHEMA, handle_data_read),
@@ -3678,13 +4098,13 @@ def register(plugin_ctx: Any) -> bool:
 
 
 def wire(api_adapter: Any) -> bool:
-    """Gives every agent the list and the two data tools, a canvas's agents the document tools,
-    and a build's agents the memory and the plan.
+    """Gives every agent the list and the two data tools, a canvas's agents the document and widget
+    tools, and a build's agents the memory and the plan.
 
     Those three are wired with no ``when``: a session with no canvas of its own is exactly who needs
     to look one up, one that isn't a canvas's reads or writes a canvas's data by naming it, and a
-    canvas's own session leaves the name out to mean itself. The three document tools stay in the
-    session the canvas is edited in, and the memory and the plan in a build's: the canvas's own
+    canvas's own session leaves the name out to mean itself. The document and widget tools stay in
+    the session the canvas is edited in, and the memory and the plan in a build's: the canvas's own
     session writes versions, and it is a build that remembers and plans.
     """
     global adapter, _wired
@@ -3715,6 +4135,10 @@ def wire(api_adapter: Any) -> bool:
         (TOOL_WRITE, WRITE_SCHEMA, is_canvas),
         (TOOL_EDIT, EDIT_SCHEMA, is_canvas),
         (TOOL_READ, READ_SCHEMA, is_canvas),
+        (TOOL_WIDGET_WRITE, WIDGET_WRITE_SCHEMA, is_canvas),
+        (TOOL_WIDGET_EDIT, WIDGET_EDIT_SCHEMA, is_canvas),
+        (TOOL_WIDGET_READ, WIDGET_READ_SCHEMA, is_canvas),
+        (TOOL_WIDGET_REMOVE, WIDGET_REMOVE_SCHEMA, is_canvas),
         (TOOL_MEMORY, MEMORY_SCHEMA, is_build),
         (TOOL_PLAN, PLAN_SCHEMA, is_build),
     ):

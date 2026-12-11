@@ -3431,6 +3431,8 @@ export type CanvasChanges = {
   mark?: string
   /** Trusting a foreign canvas: the host takes `false` alone, since only an import sets it. */
   foreign?: false
+  /** Background refresh interval in minutes for the canvas's widget view (0 = manual only). */
+  widget_refresh_minutes?: number
 }
 
 export async function updateCanvas(config: HermesConfig, id: string, changes: CanvasChanges) {
@@ -3441,6 +3443,74 @@ export async function updateCanvas(config: HermesConfig, id: string, changes: Ca
     signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
   })
   return (await response.json())?.canvas as Record<string, unknown> | undefined
+}
+
+export interface CanvasWidgetRenderMeta {
+  canvasId: string
+  size: string
+  mode: string
+  version: number
+  etag: string
+  renderedAt: number
+}
+
+/**
+ * Fetches a rendered widget PNG from the host (`GET canvases/{id}/widget/render`), honoring cache
+ * on the host and returning the PNG bytes as a `Blob` along with its `ETag` and render clock.
+ */
+export async function renderCanvasWidget(
+  config: HermesConfig,
+  id: string,
+  options: { size?: string; mode?: "light" | "dark"; signal?: AbortSignal } = {},
+): Promise<{ blob: Blob; etag: string | null; renderedAt: number | null }> {
+  const params = new URLSearchParams()
+  if (options.size) params.set("size", options.size)
+  if (options.mode) params.set("mode", options.mode)
+  const query = params.toString() ? `?${params.toString()}` : ""
+  const timeout = AbortSignal.timeout(65_000)
+  const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
+  const response = await request(`${canvasRoot(config, id)}/widget/render${query}`, {
+    headers: headers(config),
+    signal,
+  })
+  const blob = await response.blob()
+  const rawAt = response.headers.get("X-Widget-Rendered-At")
+  const parsedAt = rawAt ? Number(rawAt) : NaN
+  return {
+    blob,
+    etag: response.headers.get("ETag"),
+    renderedAt: Number.isFinite(parsedAt) ? parsedAt : null,
+  }
+}
+
+/**
+ * Marks cached widget renders stale and forces a fresh host render (`POST canvases/{id}/widget/refresh`).
+ */
+export async function refreshCanvasWidget(
+  config: HermesConfig,
+  id: string,
+  options: { size?: string; mode?: "light" | "dark"; signal?: AbortSignal } = {},
+): Promise<CanvasWidgetRenderMeta> {
+  const timeout = AbortSignal.timeout(65_000)
+  const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
+  const response = await request(`${canvasRoot(config, id)}/widget/refresh`, {
+    method: "POST",
+    headers: headers(config),
+    body: JSON.stringify({
+      ...(options.size ? { size: options.size } : {}),
+      ...(options.mode ? { mode: options.mode } : {}),
+    }),
+    signal,
+  })
+  const raw = (await response.json()) as Record<string, unknown>
+  return {
+    canvasId: String(raw.canvas_id ?? id),
+    size: String(raw.size ?? options.size ?? "4x2"),
+    mode: String(raw.mode ?? options.mode ?? "light"),
+    version: Number(raw.version) || 0,
+    etag: String(raw.etag ?? ""),
+    renderedAt: Number(raw.rendered_at) || 0,
+  }
 }
 
 /**

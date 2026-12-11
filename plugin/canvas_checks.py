@@ -114,6 +114,7 @@ class Shot:
     width: int
     mode: str
     path: str
+    label: Optional[str] = None
 
 
 @dataclass
@@ -151,42 +152,69 @@ class CheckReport:
         return PASSING if self.passing else FAILING
 
 
-def _program(request: Dict[str, Any], folder: Path) -> str:
+def _program(
+    request: Dict[str, Any],
+    folder: Path,
+    widget: Optional[Dict[str, Any]] = None,
+) -> str:
     """The Python the browser layer runs: open the harness page, draw the draft four ways, shoot it.
 
     The request is handed to the page as the JSON the runner built it from, so the document, the
     snapshot and the tests are one literal in the program rather than four copies of a 256 KB page.
     The tests run in the first drawing — the plan's report answers one set of test results — and the
     other three are drawn only to be shot, which is what the empty test list asks the page for.
+    When ``widget`` is given, the widget view is also shot at its default size in light and dark.
     """
-    return "\n".join(
-        [
-            "# Draw a canvas draft the way the app draws it, run its tests and shoot it four ways",
-            "import json",
-            "",
-            f"REQUEST = {json.dumps(request)}",
-            "FOLDER = " + repr(str(folder)),
-            "report = {'tests': [], 'console': [], 'shots': []}",
-            "new_tab(" + repr(HARNESS.as_uri()) + ")",
-            "wait_for_load()",
-            "for width, height, mode in " + repr(DRAWINGS) + ":",
-            '    cdp("Emulation.setDeviceMetricsOverride", width=width, height=height,',
-            '        deviceScaleFactor=1, mobile=False)',
+    lines = [
+        "# Draw a canvas draft the way the app draws it, run its tests and shoot it four ways",
+        "import json",
+        "",
+        f"REQUEST = {json.dumps(request)}",
+        "FOLDER = " + repr(str(folder)),
+        "report = {'tests': [], 'console': [], 'shots': []}",
+        "new_tab(" + repr(HARNESS.as_uri()) + ")",
+        "wait_for_load()",
+        "for width, height, mode in " + repr(DRAWINGS) + ":",
+        '    cdp("Emulation.setDeviceMetricsOverride", width=width, height=height,',
+        "        deviceScaleFactor=1, mobile=False)",
+        '    cdp("Emulation.setEmulatedMedia", media="screen",',
+        '        features=[{"name": "prefers-color-scheme", "value": mode}])',
+        "    asked = dict(REQUEST, tests=REQUEST['tests'] if not report['shots'] else [])",
+        '    answer = js("window.canvasHarness.check(%s, %s)" % (json.dumps(asked),',
+        "        json.dumps(mode)))",
+        "    if not report['shots']:",
+        "        report['tests'] = answer.get('tests', [])",
+        "        report['console'] = answer.get('console', [])",
+        "    path = capture_screenshot(FOLDER + '/' + str(width) + '-' + mode + '.png')",
+        "    report['shots'].append({'width': width, 'mode': mode, 'path': path})",
+    ]
+    if widget is not None:
+        w_width, w_height = int(widget["width"]), int(widget["height"])
+        w_size = str(widget["size"])
+        w_request = {
+            "html": widget["html"],
+            "data": request["data"],
+            "foreign": bool(request.get("foreign")),
+            "size": w_size,
+        }
+        lines += [
+            f"WIDGET_REQUEST = {json.dumps(w_request)}",
+            "for mode in ('light', 'dark'):",
+            f'    cdp("Emulation.setDeviceMetricsOverride", width={w_width}, height={w_height},',
+            "        deviceScaleFactor=2, mobile=False)",
             '    cdp("Emulation.setEmulatedMedia", media="screen",',
             '        features=[{"name": "prefers-color-scheme", "value": mode}])',
-            "    asked = dict(REQUEST, tests=REQUEST['tests'] if not report['shots'] else [])",
-            '    answer = js("window.canvasHarness.check(%s, %s)" % (json.dumps(asked),',
-            '        json.dumps(mode)))',
-            "    if not report['shots']:",
-            "        report['tests'] = answer.get('tests', [])",
-            "        report['console'] = answer.get('console', [])",
-            "    path = capture_screenshot(FOLDER + '/' + str(width) + '-' + mode + '.png')",
-            "    report['shots'].append({'width': width, 'mode': mode, 'path': path})",
-            'js("window.canvasHarness.close()")',
-            "print(json.dumps(report))",
-            "",
+            '    js("window.canvasHarness.renderWidget(%s, %s)" % (json.dumps(WIDGET_REQUEST),',
+            "        json.dumps(mode)))",
+            f"    wpath = capture_screenshot(FOLDER + '/widget-{w_size}-' + mode + '.png')",
+            f"    report['shots'].append({{'width': {w_width}, 'mode': mode, 'path': wpath, 'label': {w_size!r}}})",
         ]
-    )
+    lines += [
+        'js("window.canvasHarness.close()")',
+        "print(json.dumps(report))",
+        "",
+    ]
+    return "\n".join(lines)
 
 
 def _read(answer: Any) -> Optional[Dict[str, Any]]:
@@ -236,14 +264,18 @@ def check(
     folder: Path,
     *,
     foreign: bool = False,
+    widget_html: Optional[str] = None,
+    widget_size: Optional[str] = None,
 ) -> CheckReport:
     """Draw a canvas's draft the way the app draws it, run its tests, and shoot it four ways.
 
     ``html`` is the whole document, ``data`` the read-only snapshot of the canvas's data the page is
     answered from, ``tests`` the scripts the build's plan filed, and ``folder`` where the four
     screenshots are written. ``foreign`` draws it under a foreign canvas's tighter policy, so a page
-    from outside the bot is checked as the app will show it. A host with no browser layer, or a plugin with no harness, answers the
-    reason and no screenshots: a build never stalls on its checks (ADR 0171).
+    from outside the bot is checked as the app will show it. When ``widget_html`` is present, the
+    widget view is also rendered at ``widget_size`` (defaulting to ``4x2``) in light and dark mode.
+    A host with no browser layer, or a plugin with no harness, answers the reason and no
+    screenshots: a build never stalls on its checks (ADR 0171).
     """
     reason = available() or carried()
     if reason:
@@ -251,8 +283,17 @@ def check(
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     request = {"html": html, "data": data, "tests": tests, "foreign": foreign}
+    widget: Optional[Dict[str, Any]] = None
+    if widget_html:
+        from . import canvases
+
+        size = widget_size if widget_size in canvases.WIDGET_VIEWPORTS else canvases.WIDGET_DEFAULT_SIZE
+        width, height = canvases.WIDGET_VIEWPORTS[size]
+        widget = {"html": widget_html, "size": size, "width": width, "height": height}
     try:
-        answer = _layer()(_program(request, folder), session=SESSION, timeout_s=CHECK_TIMEOUT_S)
+        answer = _layer()(
+            _program(request, folder, widget=widget), session=SESSION, timeout_s=CHECK_TIMEOUT_S
+        )
     except Exception:
         logger.debug("gots: Hermes's browser layer raised on a canvas check", exc_info=True)
         return CheckReport(reason=FAILED)

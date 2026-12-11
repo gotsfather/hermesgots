@@ -1208,5 +1208,219 @@ class WidgetRenderAndRouteTest(unittest.TestCase):
             self.assertEqual(res_corrupt["payload"]["error"]["code"], "widget_render_failed")
 
 
+class WidgetAuthoringToolsTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.path, self.home = _store(self)
+        self.canvas = canvases.create(
+            self.path,
+            request_profile="default",
+            bot_id="bot-1",
+            prompt=PROMPT,
+            body=BODY,
+            builds=True,
+        )
+        self.canvas_id = self.canvas["id"]
+        self.session_id = self.canvas["session_id"]
+
+    def _open_build(self, request_text: str = "Add a widget") -> dict:
+        from plugin import builds
+
+        return builds.open_build(self.path, self.canvas_id, request_text)
+
+    def test_build_plan_guard_blocks_widget_mutations_until_approved(self) -> None:
+        from plugin import builds
+
+        build = self._open_build()
+        bs = build["session_id"]
+
+        # Without a plan, widget writes/edits/removes are blocked; widget reads stay allowed.
+        for tool in (
+            canvases.TOOL_WIDGET_WRITE,
+            canvases.TOOL_WIDGET_EDIT,
+            canvases.TOOL_WIDGET_REMOVE,
+        ):
+            blocked = canvases.before_tool(tool_name=tool, session_id=bs)
+            self.assertIsNotNone(blocked)
+            assert blocked is not None
+            self.assertEqual(blocked["action"], "block")
+        self.assertIsNone(canvases.before_tool(tool_name=canvases.TOOL_WIDGET_READ, session_id=bs))
+
+        # Filing a waiting plan still holds widget mutations closed.
+        builds.plan(self.path, build["id"], {"changes": "Add 2x2 widget", "wait": True})
+        blocked_wait = canvases.before_tool(
+            tool_name=canvases.TOOL_WIDGET_WRITE, session_id=bs
+        )
+        self.assertIsNotNone(blocked_wait)
+        assert blocked_wait is not None
+        self.assertEqual(blocked_wait["action"], "block")
+
+        # Approving opens the draft for widget tools.
+        with mock.patch("plugin.outbox.add"), mock.patch("plugin.outbox.watch"):
+            builds.approve(self.path, self.canvas_id)
+        self.assertIsNone(
+            canvases.before_tool(tool_name=canvases.TOOL_WIDGET_WRITE, session_id=bs)
+        )
+
+    def test_build_widget_tools_stage_edit_read_seed_and_publish_atomically(self) -> None:
+        from plugin import builds
+
+        # Build 1: write main page + widget together
+        b1 = self._open_build("Initial page and widget")
+        bs1 = b1["session_id"]
+        builds.plan(self.path, b1["id"], {"changes": "Build page and widget", "wait": False})
+
+        self.assertTrue(json.loads(canvases.handle_write({"html": PAGE}, session_id=bs1))["written"])
+        w_res = json.loads(
+            canvases.handle_widget_write(
+                {"html": WIDGET_HTML, "sizes": ["2x2", "4x2"], "default_size": "2x2", "refresh_minutes": 15},
+                session_id=bs1,
+            )
+        )
+        self.assertTrue(w_res["draft"])
+        self.assertTrue(w_res["written"])
+        self.assertEqual(w_res["widget"]["default_size"], "2x2")
+
+        # Read draft back before publish
+        r_draft = json.loads(canvases.handle_widget_read({}, session_id=bs1))
+        self.assertTrue(r_draft["draft"])
+        self.assertTrue(r_draft["has_widget"])
+        self.assertEqual(r_draft["html"], WIDGET_HTML)
+
+        # Edit widget draft
+        e_res = json.loads(
+            canvases.handle_widget_edit(
+                {"edits": [{"find": ">Ready<", "replace": ">Live<"}], "refresh_minutes": 60},
+                session_id=bs1,
+            )
+        )
+        self.assertTrue(e_res["edited"])
+        self.assertEqual(e_res["widget"]["refresh_minutes"], 60)
+
+        # Publish atomically
+        with mock.patch("plugin.push.notify"):
+            published = builds.publish(self.path, self.home, b1["id"], "Built page and widget.")
+        assert published is not None
+        self.assertTrue(published["has_widget"])
+        self.assertIn(">Live<", published["widget_html"])
+        self.assertEqual(published["widget"]["refresh_minutes"], 60)
+        self.assertIsNone(canvases.widget_draft(self.path, self.canvas_id))
+        self.assertIsNone(canvases.widget_meta_draft(self.path, self.canvas_id))
+
+        # Seed for next build includes existing widget HTML and metadata
+        seed_text = builds.seed(self.path, self.canvas_id)
+        self.assertIn("canvas_widget_write", seed_text)
+        self.assertIn(">Live<", seed_text)
+
+        # Build 2: widget-only edit publishes new version keeping main page intact
+        b2 = self._open_build("Update widget text")
+        bs2 = b2["session_id"]
+        builds.plan(self.path, b2["id"], {"changes": "Update widget copy", "wait": False})
+        e2 = json.loads(
+            canvases.handle_widget_edit(
+                {"edits": [{"find": ">Live<", "replace": ">Fresh<"}]},
+                session_id=bs2,
+            )
+        )
+        self.assertTrue(e2["edited"])
+        with mock.patch("plugin.push.notify"):
+            pub2 = builds.publish(self.path, self.home, b2["id"], "Updated widget copy.")
+        assert pub2 is not None
+        self.assertEqual(pub2["version"], 2)
+        self.assertEqual(pub2["html"], PAGE)
+        self.assertIn(">Fresh<", pub2["widget_html"])
+
+        # Build 3: widget removal clears widget while keeping main page
+        b3 = self._open_build("Remove widget")
+        bs3 = b3["session_id"]
+        builds.plan(self.path, b3["id"], {"changes": "Remove widget", "wait": False})
+        rm = json.loads(canvases.handle_widget_remove({}, session_id=bs3))
+        self.assertTrue(rm["removed"])
+        r_after_rm = json.loads(canvases.handle_widget_read({}, session_id=bs3))
+        self.assertFalse(r_after_rm["has_widget"])
+        with mock.patch("plugin.push.notify"):
+            pub3 = builds.publish(self.path, self.home, b3["id"], "Removed widget.")
+        assert pub3 is not None
+        self.assertFalse(pub3["has_widget"])
+        self.assertEqual(pub3["html"], PAGE)
+
+    def test_direct_session_widget_tools_and_update_refresh_minutes(self) -> None:
+        # Non-canvas session is refused
+        refused = json.loads(
+            canvases.handle_widget_write({"html": WIDGET_HTML}, session_id="plain-session")
+        )
+        self.assertIn("error", refused)
+
+        # Write main page first, then use direct widget tools on canvas session
+        canvases.write(self.path, self.canvas_id, PAGE, tools=["files.search"])
+        w = json.loads(
+            canvases.handle_widget_write(
+                {"html": WIDGET_HTML, "sizes": ["2x2", "4x4"], "default_size": "2x2"},
+                session_id=self.session_id,
+            )
+        )
+        self.assertTrue(w["written"])
+        self.assertEqual(w["widget"]["sizes"], ["2x2", "4x4"])
+
+        # Update widget_refresh_minutes in place via canvases.update()
+        updated = canvases.update(self.path, self.canvas_id, {"widget_refresh_minutes": 360})
+        self.assertEqual(updated["widget"]["refresh_minutes"], 360)
+        self.assertEqual(updated["version"], w["version"])
+
+        # Invalid refresh interval is refused
+        with self.assertRaises(canvases.CanvasError):
+            canvases.update(self.path, self.canvas_id, {"widget_refresh_minutes": 5})
+
+        # Removing widget works and subsequent widget_refresh_minutes update is refused
+        removed = json.loads(canvases.handle_widget_remove({}, session_id=self.session_id))
+        self.assertTrue(removed["removed"])
+        with self.assertRaises(canvases.CanvasError) as err:
+            canvases.update(self.path, self.canvas_id, {"widget_refresh_minutes": 60})
+        self.assertEqual(err.exception.code, "no_widget")
+
+    def test_canvas_checks_emits_widget_shots_and_formats_report(self) -> None:
+        from plugin import builds
+
+        harness_file = self.home / "harness.html"
+        harness_file.write_text("<!doctype html><title>H</title>", encoding="utf-8")
+        seen_programs: list[str] = []
+
+        def fake_exec(code: str, session: str = "", timeout_s: int = 0, **kwargs):
+            seen_programs.append(code)
+            shots = [
+                {"width": 390, "mode": "light", "path": str(self.home / "390-light.png")},
+                {"width": 170, "mode": "light", "path": str(self.home / "widget-2x2-light.png"), "label": "2x2"},
+                {"width": 170, "mode": "dark", "path": str(self.home / "widget-2x2-dark.png"), "label": "2x2"},
+            ]
+            return json.dumps(
+                {
+                    "success": True,
+                    "output": json.dumps({"tests": [], "console": [], "shots": shots}),
+                }
+            )
+
+        with (
+            plant_layer(available=True),
+            mock.patch.object(canvas_checks, "HARNESS", harness_file),
+            mock.patch.object(canvas_checks, "_layer", return_value=fake_exec),
+        ):
+            report = canvas_checks.check(
+                PAGE,
+                {},
+                [],
+                self.home / "shots",
+                widget_html=WIDGET_HTML,
+                widget_size="2x2",
+            )
+
+        self.assertTrue(report.ran)
+        self.assertEqual(len(seen_programs), 1)
+        self.assertIn("WIDGET_REQUEST =", seen_programs[0])
+        self.assertIn("renderWidget(", seen_programs[0])
+        words = builds._report_words(report, images=True)
+        self.assertIn("- 390px, light:", words)
+        self.assertIn("- widget 2x2, light:", words)
+        self.assertIn("- widget 2x2, dark:", words)
+
+
 if __name__ == "__main__":
     unittest.main()

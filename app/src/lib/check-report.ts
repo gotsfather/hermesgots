@@ -29,6 +29,7 @@ export type CheckReport = CanvasCheckAnswer & { shots: CheckShot[] }
 const PASSED = ": passed"
 const FAILED = ": failed — "
 const SHOT = /^- (\d+)px, ([a-z]+): (.+)$/
+const WIDGET_SHOT = /^- widget (2x2|4x2|4x4), ([a-z]+): (.+)$/
 
 /** The report a request's words are, or nothing for a message anyone else wrote. */
 export function checkReportOf(text: string): CheckReport | undefined {
@@ -48,7 +49,14 @@ export function checkReportOf(text: string): CheckReport | undefined {
     else if (section === "console") report.console.push(line.slice(2))
     else if (section === "shots") {
       const shot = SHOT.exec(line)
-      if (shot?.[3]) report.shots.push({ path: shot[3], label: `${shot[1]} · ${shot[2]}` })
+      if (shot?.[3]) {
+        report.shots.push({ path: shot[3], label: `${shot[1]} · ${shot[2]}` })
+      } else {
+        const widgetShot = WIDGET_SHOT.exec(line)
+        if (widgetShot?.[3]) {
+          report.shots.push({ path: widgetShot[3], label: `widget ${widgetShot[1]} · ${widgetShot[2]}` })
+        }
+      }
     }
   }
   return report
