@@ -74,11 +74,12 @@ export function presence(
 /**
  * When the bot was last heard, in the app's words: `Online` while it is, `Last seen 2 hr. ago` once it
  * isn't, and nothing where this device has never heard from it at all — a screen that has something
- * of its own to say there (`Not seen yet` on a bot's Enabled row) says it, and no screen composes the
- * sentence itself.
+ * of its own to say there (`Not seen yet` on a bot's row on its host's page) says it, and no screen
+ * composes the sentence itself.
  *
  * It reads what was heard and nothing else, so a bot with no host or hidden still has a sentence:
- * Settings' row drops it for either, and a bot's Enabled row says `Hidden in Gots` for a hidden one.
+ * the hosts group's row reads neither, and a bot's row on its host's page says `Hidden in Gots` for
+ * a hidden one.
  * `presence` is where "nothing this device can answer for" lives, for the dot and the preview line
  * that cannot say anything else.
  */

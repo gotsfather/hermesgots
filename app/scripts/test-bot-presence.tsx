@@ -3,10 +3,10 @@
  * online, one it didn't reads away at the last time it did, and a bot neither has an answer for reads
  * nothing at all — a bot that was only ever quiet is never called offline.
  *
- * Two screens say it and they have to agree: the sidebar's row for the bot and the Enabled row on the
- * bot's own page — the Settings menu lists no bot any more (ADR 0213), so it has no row to read. Each
- * is read here off the screen that draws it, with the host faked and the answer driven through the
- * sync itself.
+ * Two screens say it and they have to agree: the sidebar's row for the bot and the bot's row on its
+ * host's page, whose switch is the one that hides it (ADR 0250) — the Settings menu lists no bot any
+ * more (ADR 0213), so it has no row to read. Each is read here off the screen that draws it, with the
+ * host faked and the answer driven through the sync itself.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -88,12 +88,11 @@ const sidebar = () => (
 const sidebarRow = (id: string) =>
   findAll("a").find((one) => one.getAttribute("href") === `/b/${id}`) ?? null
 
-/** A bot's Enabled row on its own page: its switch, its title and the line under it. */
-const enabledRow = () => wordsOf(findText("label", "Enabled"))
+/** The bot's row on its host's page: its name over the line saying when its host last answered. */
+const botRow = () => wordsOf(findText("button", "A bot"))
 
-/** Waits for the bot's Enabled row, which is where its page says whether its host is answering. */
-const untilEnabled = () =>
-  until(async () => Boolean(findText("label", "Enabled")), "the bot's Enabled row")
+/** Waits for the bot's row, which is where its host's page says whether its host is answering. */
+const untilBotRow = () => until(async () => Boolean(findText("button", "A bot")), "the bot's row")
 
 test("a bot whose host answered this pass reads online, however old its last answer was", async () => {
   await device(held("presence-answer", "bot-1", Date.now() - 2 * HOUR))
@@ -109,11 +108,10 @@ test("a bot whose host answered this pass reads online, however old its last ans
     )
   })
 
-  await mount(settings("/settings/bots/bot-1/profile"), async () => {
-    console.log("DOM:", document.body.textContent?.slice(0, 300))
-    await untilEnabled()
-    const row = enabledRow()
-    assert.match(row, /Online/, "the bot's page says the same")
+  await mount(settings("/settings/hosts/host-bot-1"), async () => {
+    await untilBotRow()
+    const row = botRow()
+    assert.match(row, /Online/, "the host's page says the same")
     assert.doesNotMatch(row, /Last seen/, "and the stale timestamp it kept is not what it reads")
   })
 })
@@ -123,9 +121,9 @@ test("a host that didn't answer this pass reads away, though it answered a minut
   host.answers = false
   await syncChatsOf(["bot-1"])
 
-  await mount(settings("/settings/bots/bot-1/profile"), async () => {
-    await untilEnabled()
-    assert.match(enabledRow(), /Last seen/, "and a bot's own page says the same sentence")
+  await mount(settings("/settings/hosts/host-bot-1"), async () => {
+    await untilBotRow()
+    assert.match(botRow(), /Last seen/, "and its host's page says the same sentence")
   })
 })
 
@@ -142,12 +140,12 @@ test("a bot nothing has answered for reads nothing at all, rather than offline",
     )
   })
 
-  await mount(settings("/settings/bots/bot-2/profile"), async () => {
-    await untilEnabled()
+  await mount(settings("/settings/hosts/host-bot-2"), async () => {
+    await untilBotRow()
     assert.match(
-      enabledRow(),
+      botRow(),
       /Not seen yet/,
-      "a bot's own page says the words this one has none of",
+      "its host's page says the words this one has none of",
     )
   })
 })

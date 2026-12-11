@@ -255,8 +255,8 @@ test("a quiet bot's row says Offline once its host goes stale", async () => {
 })
 
 test("a quiet bot's row says Not seen yet until its host has answered once", async () => {
-  // Linked, and nothing heard: the same words Settings' Enabled row uses for the same bot, so the
-  // row never falls silent and never calls a bot it cannot place Offline.
+  // Linked, and nothing heard: the same words the bot's row on its host's page uses for the same
+  // bot, so the row never falls silent and never calls a bot it cannot place Offline.
   await seed({ id: "quiet-unseen", at: 2 }, { hostId: "host-1" })
   await mount(screen("/"), async () => {
     await until(
