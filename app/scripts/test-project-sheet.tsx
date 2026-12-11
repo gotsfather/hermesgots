@@ -23,6 +23,7 @@ import {
   findText,
   json,
   laptop,
+  missing,
   mount,
   path,
   seedSettings,
@@ -196,7 +197,10 @@ test("the sheet lists Chat and the bot's projects, and a pick names the pill", a
 
     // Six rows is a list read rather than looked up in, so no field stands over it: the search is
     // one rule for every pick, and a short list opens on its rows.
-    assert.equal(search(), null, "a short list opens on its rows, with no search over them")
+    assert.ok(
+      missing('[role="dialog"] input[type="search"]'),
+      "a short list opens on its rows, with no search over them",
+    )
 
     // A project that cannot start a session takes no press, and its row is one line all the same: the
     // reason stands behind an info mark at the row's end.
