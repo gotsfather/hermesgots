@@ -1684,9 +1684,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         Main is a Gots chat of the bot's own (``chats.own_main``), which is the one this plugin may
         make.
 
-        A Bot Chat stamped as ``sessions.GOTS_MINT_SUBJECT`` (an earlier build's mint) is one the
-        owner's every surface is refused, so it is moved aside and the owner's own minted in its
-        place (``sessions.reown_bot_chat``, ADR 0252); the old conversation stays a side chat.
+        A Bot Chat an earlier build minted as Gots's own subject is moved aside and the owner's minted
+        in its place (``sessions.reown_bot_chat``, ADR 0252), paced by the same window as a mint.
 
         A read never retries the mint on every request, which is what it did while this was asked on
         the loop: the answer that named nothing is remembered per profile for ``MAIN_ABSENT_TTL_S``.
@@ -1697,22 +1696,15 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         stays one (``chats.own_main``).
         """
         home = profile_home()
-        if found is not None and found.get("owner") == sessions.GOTS_MINT_SUBJECT and _may_mint(home):
-            # Minted as Gots's own subject by an earlier build: refused to the owner, so it is moved
-            # aside and the owner's own minted (`sessions.reown_bot_chat`). Paced like a mint. The
-            # store is read again whatever the move answered: another surface may have minted first,
-            # and a move that came to nothing keeps the chat as Main, which Gots can still write.
-            await sessions.reown_bot_chat(home, found["id"])
-            found = (await asyncio.to_thread(sessions.list_state, home)).bot_chat
-            if found is not None and found.get("owner") == sessions.GOTS_MINT_SUBJECT:
-                _main_absent[home] = time.monotonic()
-                return found
-            if found is None:
-                # Moved, and nothing minted in its place yet: this window has been spent.
+        misowned = sessions.is_misowned(found)
+        if misowned and _may_mint(home):
+            found = await sessions.reown_bot_chat(home, found)
+            misowned = sessions.is_misowned(found)
+            if misowned or found is None:
                 _main_absent[home] = time.monotonic()
         if found is not None:
-            if found.get("owner") != sessions.GOTS_MINT_SUBJECT:
-                _main_absent.pop(home, None)  # a misowned chat's move stays paced by its window
+            if not misowned:
+                _main_absent.pop(home, None)
             return found
         if _may_mint(home):
             if await sessions.mint_bot_chat(home) is not None:

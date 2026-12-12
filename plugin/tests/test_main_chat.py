@@ -516,15 +516,16 @@ class Minting(TempHome):
 class Reowning(TempHome):
     """`sessions.reown_bot_chat`: a chat an earlier build minted as `gots-main`, moved aside."""
 
-    def reown(self, session_id: str = "bot-1") -> Optional[str]:
+    def reown(self) -> Optional[Dict[str, Any]]:
+        chat = sessions.bot_chat(self.home)
         with mock.patch.object(sessions, "adapter", HostAdapter(object())):
-            return asyncio.run(sessions.reown_bot_chat(self.home, session_id))
+            return asyncio.run(sessions.reown_bot_chat(self.home, chat))
 
     def test_the_chat_is_moved_aside_with_its_history_and_the_owners_own_minted(self) -> None:
         store(self.home, [bot_chat_row(user_id=sessions.GOTS_MINT_SUBJECT)])
         authority = Authority(self.home)
         host(self, authority)
-        self.assertEqual(self.reown(), "bot-2")
+        self.assertEqual(self.reown()["id"], "bot-2", "the answer is the chat Main is now")
         held = {row["id"]: row for row in rows(self.home / "state.db")}
         self.assertEqual(held["bot-1"]["title"], sessions.reowned_title("bot-1"))
         self.assertEqual(held["bot-1"]["hidden"], 0, "listed where the reader can find it")
@@ -541,14 +542,14 @@ class Reowning(TempHome):
         store(self.home, [bot_chat_row(user_id=sessions.GOTS_MINT_SUBJECT)])
         authority = Authority(self.home, retitles=False)
         host(self, authority)
-        self.assertIsNone(self.reown())
+        self.assertEqual(self.reown()["id"], "bot-1", "the chat it was given stays Main")
         self.assertEqual([row["title"] for row in rows(self.home / "state.db")], [BOT_CHAT])
         self.assertEqual(authority.actors, [])
 
     def test_a_profile_this_process_serves_no_authority_for_is_left_alone(self) -> None:
         store(self.home, [bot_chat_row(user_id=sessions.GOTS_MINT_SUBJECT)])
         host(self, None)
-        self.assertIsNone(self.reown())
+        self.assertEqual(self.reown()["id"], "bot-1")
         self.assertEqual(rows(self.home / "state.db")[0]["title"], BOT_CHAT)
 
 
