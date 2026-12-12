@@ -1078,9 +1078,9 @@ class ListState(NamedTuple):
 
 
 # The columns one pass can use, in the order it asks for them: every session's id and title, the
-# archive and the pin Hermes holds for it, and what dates and hides the one row titled as the Bot
-# Chat. A store from before any of them answers the ones it has rather than failing the read.
-_LIST_COLUMNS = ("id", "title", "archived", "pinned", "started_at", "hidden")
+# archive and the pin Hermes holds for it, and what dates, hides and owns the one row titled as the
+# Bot Chat. A store from before any of them answers the ones it has rather than failing the read.
+_LIST_COLUMNS = ("id", "title", "archived", "pinned", "started_at", "hidden", "user_id")
 
 
 def list_state(home: Path) -> ListState:
@@ -1143,6 +1143,7 @@ def _bot_chat_row(rows: List[sqlite3.Row], columns: Set[str]) -> Optional[Dict[s
         "id": row["id"],
         "hidden": bool(row["hidden"]) if "hidden" in columns else False,
         "at": int(float(row["started_at"] or 0) * 1000) if dated else 0,
+        "owner": row["user_id"] if "user_id" in columns else None,
     }
 
 
@@ -1150,9 +1151,10 @@ def bot_chat(home: Path) -> Optional[Dict[str, Any]]:
     """The profile's canonical Bot Chat: the unarchived session Hermes keeps titled ``"Bot Chat"``.
 
     Main is that conversation (Bot Mode's, shared with the Desktop), so it is read out of the one
-    store that holds it rather than invented: ``{"id", "hidden", "at"}`` — the session, whether
-    Hermes holds it hidden (its own canonical chat is), and when it began in the app's millis, which
-    is the clock a record minted for it carries — or None where this profile has none.
+    store that holds it rather than invented: ``{"id", "hidden", "at", "owner"}`` — the session,
+    whether Hermes holds it hidden (its own canonical chat is), when it began in the app's millis,
+    which is the clock a record minted for it carries, and the subject Hermes stamped as its owner
+    (``reown_bot_chat`` reads it) — or None where this profile has none.
 
     None is an answer, not a failure: no store, no ``sessions`` table, no row titled so, and a row
     that has been **archived** — which is a retired Bot Chat, not a Main to draw, since the reader
@@ -1181,6 +1183,35 @@ def _session_actor() -> Optional[type]:
     return None
 
 
+# The subject an earlier build minted the Bot Chat as. Hermes is single-user and checks every write
+# into a local session against the owner its creation stamped, so a chat stamped with a subject of
+# its own is one the Desktop, the Dashboard and a Bot Mode delivery acting as the owner are refused
+# (``permission_denied``). It stays the mint's transport label, which names the caller and grants
+# nothing.
+GOTS_MINT_SUBJECT = "gots-main"
+
+
+def _owner_subject() -> Optional[str]:
+    """The host owner's subject, as Hermes names it: the identity the Desktop's own mint carries.
+
+    ``gateway.owner_identity.host_owner_subject`` on a current host, and the managed worker's
+    ``owner_worker_subject`` it wraps on one from before that module. None where the host names
+    neither, which is a Hermes this plugin cannot mint on as the owner.
+    """
+    try:
+        from gateway.owner_identity import host_owner_subject
+
+        return host_owner_subject()
+    except ImportError:
+        pass
+    try:
+        from gateway.session_worker_reservation import owner_worker_subject
+
+        return owner_worker_subject()
+    except ImportError:
+        return None
+
+
 async def mint_bot_chat(home: Path) -> Optional[str]:
     """Asks the gateway to mint this profile's canonical Bot Chat, and answers its session.
 
@@ -1189,8 +1220,16 @@ async def mint_bot_chat(home: Path) -> Optional[str]:
     delivery make — a local session the gateway's FIFO owns, never a row of this plugin's making.
     That creation looks the title up under the authority's titled-create lock before it writes, so a
     "Bot Chat" another surface already holds is *deferred to*: it mints nothing, answers nothing, and
-    this plugin neither retitles it nor fights the title. `sessions.title` is the identity of the
-    canonical chat, and a squatter is how a profile ends up with a bot whose chat never resolves.
+    this plugin does not fight the title (``reown_bot_chat`` moves only a chat this plugin stamped).
+    `sessions.title` is the identity of the canonical chat, and a squatter is how a profile ends up
+    with a bot whose chat never resolves.
+
+    The chat is minted **as the host owner** (``_owner_subject``), the subject the Desktop's own
+    mint carries, with ``gots-main`` only as the transport that asked. Hermes stamps the creating
+    subject as the session's owner and refuses every write into a local session from anyone else, so
+    a chat minted as a subject of Gots's own answers ``permission_denied`` to the Desktop, the
+    Dashboard and every Bot Mode delivery acting as the owner. A host that names no owner is a host
+    this cannot mint on, and answers None.
 
     A host that cannot answer answers None, plainly: no API server wired, no authority serving this
     home, no such call (a Hermes from before it), or a refusal (an owner draining, a store that would
@@ -1210,11 +1249,15 @@ async def mint_bot_chat(home: Path) -> Optional[str]:
     if actor_class is None:
         logger.debug("gots: this Hermes names no session actor to hand that creation")
         return None
+    subject = _owner_subject()
+    if subject is None:
+        logger.debug("gots: this Hermes names no owner to mint its Bot Chat as")
+        return None
     actor = actor_class(
-        "gots-main",
+        subject,
         owner.profile_id,
         frozenset({"session:create", "session:read", "session:submit"}),
-        "gots-main",
+        GOTS_MINT_SUBJECT,
     )
     try:
         open_for_work = getattr(owner, "_require_admission_open", None)
@@ -1226,6 +1269,64 @@ async def mint_bot_chat(home: Path) -> Optional[str]:
         return None
     session_id = getattr(ref, "session_id", None)
     return session_id if isinstance(session_id, str) and session_id else None
+
+
+# The visible name a chat this plugin minted as ``GOTS_MINT_SUBJECT`` is moved aside under, shaped
+# like Hermes's own ``_displace_bot_chat`` (``Bot Chat (<source> <id>)``) so the Desktop lists it
+# beside the chats it moved aside itself.
+_REOWNED_TITLE = "Bot Chat (Gots {id})"
+# Hermes's title bound (``MAX_TITLE_LENGTH``); a local id alone is 70 characters.
+_TITLE_LIMIT = 100
+
+
+def reowned_title(session_id: str) -> str:
+    """The title a misowned Bot Chat keeps its history under, cut as Hermes cuts its own."""
+    name = _REOWNED_TITLE.format(id=session_id)
+    return name if len(name) <= _TITLE_LIMIT else name[: _TITLE_LIMIT - 2] + "…)"
+
+
+async def reown_bot_chat(home: Path, session_id: str) -> Optional[str]:
+    """Moves aside a Bot Chat an earlier build minted as ``gots-main``, and mints the owner's own.
+
+    Such a chat is owned by a subject that is not the host's, and Hermes never moves a local chat
+    off the title (``displaceable_bot_chat`` answers None for every ``local-`` row), so without
+    this it stands refused to the owner for good. The move is Hermes's own: the store's
+    ``retitle_canonical_bot_chat``, the write ``_displace_bot_chat`` makes, under the authority's
+    titled-create lock and off the owner loop. The chat keeps its id and its history, unhidden under
+    ``reowned_title`` where the Desktop lists it, and the mint that follows is ``mint_bot_chat``'s,
+    as the owner. A mint that names nothing (another surface minted first, a refusal) still leaves
+    the title free for the next one, so this answers whatever the mint answered.
+
+    It moves only the row it was asked for, and only while that row is still titled ``Bot Chat``:
+    the caller reads the stamp (``bot_chat``'s ``owner``) and asks only for one stamped
+    ``GOTS_MINT_SUBJECT``. None where the host cannot be asked or will not take the write.
+    """
+    owner = _bot_chat_authority(home)
+    if owner is None:
+        return None
+    try:
+        from gateway.session_persistence import authority_persistence
+        from gateway.session_runtime_workers import tracked_write
+    except ImportError:
+        logger.debug("gots: this Hermes has no store write to move a Bot Chat aside with")
+        return None
+    store = authority_persistence(owner)
+    retitle = getattr(getattr(store, "sessions", None), "retitle_canonical_bot_chat", None)
+    if not callable(retitle):
+        logger.debug("gots: this Hermes cannot move a Bot Chat off its title")
+        return None
+    lock = getattr(owner, "_titled_create_lock", None)
+    if lock is None:
+        lock = owner._titled_create_lock = asyncio.Lock()
+    try:
+        async with lock:
+            moved = await tracked_write(owner, lambda: retitle(session_id, reowned_title(session_id)))
+    except Exception:
+        logger.debug("gots: this host wouldn't move its Bot Chat aside", exc_info=True)
+        return None
+    if moved:
+        logger.info("gots: moved Bot Chat %s aside, it was minted as %s", session_id, GOTS_MINT_SUBJECT)
+    return await mint_bot_chat(home)
 
 
 def _bot_chat_authority(home: Path) -> Any:

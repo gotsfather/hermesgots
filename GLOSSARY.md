@@ -280,8 +280,8 @@ _Avoid_: thread, bot chat, "the bot's screen"
 **Main**:
 The one permanent conversation a bot has, and what its address opens on. The bot's host keeps it as its
 own **Bot Chat**, and the plugin publishes that session as the bot's one record flagged Main, minting
-one through the bot's gateway where the host has none and following the host's again if it names
-another. It is never renamable, archivable, deletable or muted as a chat; its bar is titled with the
+one through the bot's gateway, as the host's owner, where the host has none and following the host's
+again if it names another (ADR 0252). It is never renamable, archivable, deletable or muted as a chat; its bar is titled with the
 bot's name and its title is a press onto the bot's settings page under either layout (ADR 0213), and
 under Bot Chat v1 it also reads no context usage. Every other chat of the bot's is a **Side chat**;
 the app draws "Main" over whatever title the host gave it where a list needs a word for it. It is no
