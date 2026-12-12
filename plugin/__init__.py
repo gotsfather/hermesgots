@@ -1684,6 +1684,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         Main is a Gots chat of the bot's own (``chats.own_main``), which is the one this plugin may
         make.
 
+        A Bot Chat an earlier build minted as Gots's own subject is moved aside and the owner's minted
+        in its place (``sessions.reown_bot_chat``, ADR 0252), paced by the same window as a mint.
+
         A read never retries the mint on every request, which is what it did while this was asked on
         the loop: the answer that named nothing is remembered per profile for ``MAIN_ABSENT_TTL_S``.
         The window alone paces it — a bot holding a Main of its own is asked again when the window
@@ -1692,10 +1695,17 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         a host that answered on the next window was never adopted. The one write the fallback makes
         stays one (``chats.own_main``).
         """
-        if found is not None:
-            _main_absent.pop(profile_home(), None)
-            return found
         home = profile_home()
+        misowned = sessions.is_misowned(found)
+        if misowned and _may_mint(home):
+            found = await sessions.reown_bot_chat(home, found)
+            misowned = sessions.is_misowned(found)
+            if misowned or found is None:
+                _main_absent[home] = time.monotonic()
+        if found is not None:
+            if not misowned:
+                _main_absent.pop(home, None)
+            return found
         if _may_mint(home):
             if await sessions.mint_bot_chat(home) is not None:
                 found = (await asyncio.to_thread(sessions.list_state, home)).bot_chat

@@ -1,5 +1,8 @@
 # A bot's Main is its host's Bot Chat
 
+**Amended by [ADR 0252](0252-a-main-is-minted-as-the-host-owner.md):** the mint acts as the host owner,
+not as `gots-main`, and a Main an earlier build minted as `gots-main` is moved aside once.
+
 Hermes has a conversation per profile that belongs to nobody's moment: the one its Bot Mode runs in,
 the one the Desktop shows as the bot's own chat, titled `Bot Chat` in the profile's `state.db`. Gots
 had no such conversation. A bot's entry opened a list, and every conversation in it belonged to a turn

@@ -146,6 +146,16 @@ ANCHORS: Tuple[Tuple[Tuple[str, ...], str], ...] = (
     # current host uses and the plugin keeps the older one working.
     (("gateway/session_contract.py",), "class SessionActor"),
     (("gateway/session_runtime_workers.py",), "def track_mutation"),
+    # Who that creation mints as: the host owner, the subject the Desktop's own mint carries (ADR
+    # 0252). Hermes refuses every write into a local session from anyone but the subject that minted
+    # it, so a rename that left `plugin/sessions.py` minting as no owner at all stops every mint, and
+    # a mint as a subject of Gots's own is the `permission_denied` this pins against.
+    (("gateway/owner_identity.py",), "def host_owner_subject"),
+    # The move a chat minted as `gots-main` by an earlier build takes off the title, and the write it
+    # runs as: Hermes's own `_displace_bot_chat` step, through the store handle the authority holds.
+    (("persistence/sqlite/conversation/sessions.py",), "def retitle_canonical_bot_chat"),
+    (("gateway/session_persistence.py",), "def authority_persistence"),
+    (("gateway/session_runtime_workers.py",), "async def tracked_write"),
     # The title of that chat, which `plugin/chats.py` publishes as Main's one record and reads its
     # `is_chat` lineage by. Hermes gates its own Bot Chat prompt section on it and resumes `-c "Bot
     # Chat"` by it, so a rename or a reword here would leave every Main a chat this plugin can no
