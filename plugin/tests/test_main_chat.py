@@ -2,12 +2,14 @@
 
 Main is the conversation Hermes Bot Mode keeps for a profile and the Hermes Desktop shows as the
 bot's own chat, so it is Hermes's — the plugin resolves it out of the profile's ``state.db``
-(``sessions.bot_chat``), never retitles or invents one, and lays exactly one record flagged ``main``
+(``sessions.bot_chat``), never invents one, and lays exactly one record flagged ``main``
 over the list answer both doors pass (``chats.carrying_main``). Where a host has no such chat the
 gateway is asked to mint one, the way the Desktop's own roster does; where it cannot be asked, Main
 is a Gots chat of the bot's own, minted once into this store and derived from the bot so a wiped
 store mints the same one again. A host that names one later takes the flag with it, leaving the old
-record as a side chat with everything it had.
+record as a side chat with everything it had. The gateway mints as the host owner, and a Bot Chat an
+earlier build minted as ``gots-main`` is the one row this plugin retitles: moved aside, so the owner's
+own can be minted (ADR 0252).
 
 A Bot Chat archived on the Dashboard is a retired Main, never an archived one: the projection strips
 the archive from the record it flags, and the archive route refuses a record carrying ``main``.
@@ -35,6 +37,9 @@ from plugin.store import db_path
 from plugin.tests._helpers import FakeWeb, RouteAdapter, route, temp_hermes_home, wire
 
 BOT_CHAT = "Bot Chat"
+# The subject a host names its owner by (`gateway.owner_identity.host_owner_subject`): the Desktop's
+# own, a POSIX user's `uid:<n>`.
+OWNER = "uid:1000"
 MAIN = "main"
 # The bot an answer is for, as a chat id may carry it: a minted Main's id names the bot as well as the
 # session, so two bots never key one record. A throwaway home is the default profile
@@ -50,8 +55,9 @@ def store(
 ) -> Path:
     """A Hermes ``state.db`` holding these sessions.
 
-    ``archived`` and ``hidden`` off build a schema from before those columns, which the read of the
-    canonical chat has to answer through rather than fail on.
+    ``archived`` and ``hidden`` off build a schema from before those columns (``hidden`` off also
+    leaves out ``user_id``), which the read of the canonical chat has to answer through rather than
+    fail on.
     """
     home.mkdir(parents=True, exist_ok=True)
     path = home / "state.db"
@@ -62,7 +68,7 @@ def store(
     if archived:
         columns += ", archived INTEGER NOT NULL DEFAULT 0"
     if hidden:
-        columns += ", hidden INTEGER NOT NULL DEFAULT 0"
+        columns += ", hidden INTEGER NOT NULL DEFAULT 0, user_id TEXT"
     with closing(sqlite3.connect(path)) as conn:
         conn.execute(f"CREATE TABLE sessions ({columns})")
         for row in rows:
@@ -119,11 +125,27 @@ class Authority:
     which is a capability answer and never an exception across the route.
     """
 
-    def __init__(self, home: Path, *, refused: bool = False) -> None:
+    def __init__(self, home: Path, *, refused: bool = False, retitles: bool = True) -> None:
         self.profile_id = str(home)
         self.home = home
         self.refused = refused
         self.actors: List[SessionActor] = []
+        self.retitled: List[str] = []
+        sessions_api = SimpleNamespace()
+        if retitles:
+            sessions_api.retitle_canonical_bot_chat = self.retitle
+        self.persistence = SimpleNamespace(sessions=sessions_api)
+
+    def retitle(self, session_id: str, title: str) -> bool:
+        """Hermes's ``retitle_canonical_bot_chat``: the title moves only while it is the canonical one."""
+        self.retitled.append(session_id)
+        with closing(sqlite3.connect(self.home / "state.db")) as conn:
+            moved = conn.execute(
+                "UPDATE sessions SET title = ?, hidden = 0 WHERE id = ? AND title = ?",
+                (title, session_id, BOT_CHAT),
+            ).rowcount
+            conn.commit()
+        return bool(moved)
 
     def _require_admission_open(self) -> None:
         pass
@@ -133,11 +155,14 @@ class Authority:
         self.actors.append(actor)
         if self.refused:
             raise RuntimeError("runtime_draining")
-        return SimpleNamespace(session_id=inserted(self.home))
+        if sessions.bot_chat(self.home) is not None:
+            return None  # Hermes's mint defers to a title another row already holds
+        return SimpleNamespace(session_id=inserted(self.home, actor.subject))
 
 
-def inserted(home: Path) -> str:
-    """Puts a canonical Bot Chat row in the store the way Hermes's own creation does."""
+def inserted(home: Path, owner: Optional[str] = None) -> str:
+    """Puts a canonical Bot Chat row in the store the way Hermes's own creation does, stamped with
+    the subject that minted it as its owner."""
     path = home / "state.db"
     if not path.exists():
         store(home, [])
@@ -145,8 +170,9 @@ def inserted(home: Path) -> str:
         count = conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0]
         session_id = f"bot-{count + 1}"
         conn.execute(
-            "INSERT INTO sessions (id, title, started_at, hidden, archived) VALUES (?, ?, ?, 1, 0)",
-            (session_id, BOT_CHAT, 1_700_000_100.0),
+            "INSERT INTO sessions (id, title, started_at, hidden, archived, user_id)"
+            " VALUES (?, ?, ?, 1, 0, ?)",
+            (session_id, BOT_CHAT, 1_700_000_100.0, owner),
         )
         conn.commit()
     return session_id
@@ -158,12 +184,14 @@ def host(
     *,
     older: bool = False,
     actor: str = "SessionActor",
+    owner: Optional[str] = OWNER,
 ) -> None:
     """The gateway modules a mint imports, planted for the case.
 
     ``authority`` None is a home this process serves no authority for; ``older`` is a Hermes from
     before the call this plugin makes existed at all; ``actor`` is the name that host gives the
-    session actor it hands that call, ``SessionActor`` on a current one and ``Principal`` before it.
+    session actor it hands that call, ``SessionActor`` on a current one and ``Principal`` before it;
+    ``owner`` is the subject the host names its owner by, None on a host that names none.
     """
     gateways = ModuleType("gateway")
     authorities = ModuleType("gateway.session_authorities")
@@ -173,15 +201,33 @@ def host(
     workers = ModuleType("gateway.session_runtime_workers")
     # The owner runs the write; a stub returns it to be awaited as it stands.
     workers.track_mutation = lambda given, operation: operation
+
+    async def tracked_write(given: Any, write: Any) -> Any:
+        return write()
+
+    workers.tracked_write = tracked_write
+    persistence = ModuleType("gateway.session_persistence")
+    persistence.authority_persistence = lambda given: given.persistence
     gateways.session_authorities = authorities
     gateways.session_contract = contract
     gateways.session_runtime_workers = workers
+    gateways.session_persistence = persistence
     planted = {
         "gateway": gateways,
         "gateway.session_authorities": authorities,
         "gateway.session_contract": contract,
         "gateway.session_runtime_workers": workers,
+        "gateway.session_persistence": persistence,
     }
+    if owner is not None:
+        identity = ModuleType("gateway.owner_identity")
+        identity.host_owner_subject = lambda: owner
+        gateways.owner_identity = identity
+        planted["gateway.owner_identity"] = identity
+    else:
+        # A host from before either name: the import must fail as it would there, not find a real one.
+        planted["gateway.owner_identity"] = None
+        planted["gateway.session_worker_reservation"] = None
     if not older:
         bot = ModuleType("gateway.session_bot")
 
@@ -270,6 +316,17 @@ class TheHostsBotChat(TempHome):
         self.assertTrue(found["hidden"], "Hermes holds its own canonical chat hidden")
         self.assertEqual(found["at"], 1_700_000_000_000, "when the chat began, in the app's millis")
 
+    def test_the_owner_hermes_stamped_on_it_is_read_with_it(self) -> None:
+        store(self.home, [bot_chat_row(user_id=sessions.GOTS_MINT_SUBJECT)])
+        self.assertEqual(sessions.bot_chat(self.home)["owner"], sessions.GOTS_MINT_SUBJECT)
+
+    def test_a_reaped_bot_chat_is_still_the_main(self) -> None:
+        # Hermes ends a session its restart found with no viewer (`startup_orphan_reap`), and treats
+        # that end as an accident: the next turn reopens it. It is still the bot's chat, so a stamped
+        # end is never a reason to read it as absent the way an archive is.
+        store(self.home, [bot_chat_row(end_reason="startup_orphan_reap")])
+        self.assertEqual(sessions.bot_chat(self.home)["id"], "bot-1")
+
     def test_an_archived_bot_chat_is_a_retired_one_and_not_a_main(self) -> None:
         # Archived on the Dashboard: Hermes lists it nowhere, and the reader has put it away.
         store(self.home, [bot_chat_row(archived=1)])
@@ -282,7 +339,10 @@ class TheHostsBotChat(TempHome):
             archived=False,
             hidden=False,
         )
-        self.assertEqual(sessions.bot_chat(self.home), {"id": "bot-1", "hidden": False, "at": 1_700_000_000_000})
+        self.assertEqual(
+            sessions.bot_chat(self.home),
+            {"id": "bot-1", "hidden": False, "at": 1_700_000_000_000, "owner": None},
+        )
 
     def test_a_row_titled_anything_else_is_no_bot_chat(self) -> None:
         store(self.home, [bot_chat_row(title="A chat")])
@@ -402,6 +462,26 @@ class Minting(TempHome):
             "creation is the actor's own capability, as the Desktop's roster is granted it",
         )
 
+    def test_the_chat_is_minted_as_the_host_owner_and_gots_is_only_the_transport(self) -> None:
+        # Hermes checks every write into a local session against the subject that minted it. Minted
+        # as `gots-main`, the chat answered `permission_denied` to the Desktop and to every delivery
+        # acting as the owner; minted as the owner, every surface can write it.
+        store(self.home, [])
+        authority = Authority(self.home)
+        host(self, authority)
+        self.mint(HostAdapter(object()))
+        self.assertEqual(authority.actors[0].subject, OWNER, "the subject the Desktop's own mint carries")
+        self.assertEqual(authority.actors[0].transport_id, sessions.GOTS_MINT_SUBJECT)
+        self.assertEqual(rows(self.home / "state.db")[0]["user_id"], OWNER)
+
+    def test_a_host_that_names_no_owner_is_not_minted_on(self) -> None:
+        store(self.home, [])
+        authority = Authority(self.home)
+        host(self, authority, owner=None)
+        self.assertIsNone(self.mint(HostAdapter(object())))
+        self.assertEqual(authority.actors, [], "never as a subject of Gots's own")
+        self.assertEqual(rows(self.home / "state.db"), [])
+
     def test_a_host_that_names_its_actor_principal_still_mints(self) -> None:
         # The rename went the other way round: `SessionActor` is the name a current host uses, and
         # `Principal` is what the same four fields were called before it. A mint that asked for one
@@ -431,6 +511,45 @@ class Minting(TempHome):
         store(self.home, [])
         self.assertIsNone(self.mint(None), "no API server, no gateway runner, no mint")
         self.assertIsNone(self.mint(RouteAdapter()), "an adapter with no gateway runner")
+
+
+class Reowning(TempHome):
+    """`sessions.reown_bot_chat`: a chat an earlier build minted as `gots-main`, moved aside."""
+
+    def reown(self, session_id: str = "bot-1") -> Optional[str]:
+        with mock.patch.object(sessions, "adapter", HostAdapter(object())):
+            return asyncio.run(sessions.reown_bot_chat(self.home, session_id))
+
+    def test_the_chat_is_moved_aside_with_its_history_and_the_owners_own_minted(self) -> None:
+        store(self.home, [bot_chat_row(user_id=sessions.GOTS_MINT_SUBJECT)])
+        authority = Authority(self.home)
+        host(self, authority)
+        self.assertEqual(self.reown(), "bot-2")
+        held = {row["id"]: row for row in rows(self.home / "state.db")}
+        self.assertEqual(held["bot-1"]["title"], sessions.reowned_title("bot-1"))
+        self.assertEqual(held["bot-1"]["hidden"], 0, "listed where the reader can find it")
+        self.assertEqual((held["bot-2"]["title"], held["bot-2"]["user_id"]), (BOT_CHAT, OWNER))
+        self.assertEqual(sessions.bot_chat(self.home)["id"], "bot-2")
+
+    def test_the_moved_title_is_cut_as_hermes_cuts_its_own(self) -> None:
+        long = "local-" + "a" * 64
+        self.assertEqual(sessions.reowned_title(long), f"Bot Chat (Gots {long})")
+        self.assertLessEqual(len(sessions.reowned_title(long * 2)), 100)
+        self.assertTrue(sessions.reowned_title(long * 2).endswith("…)"))
+
+    def test_a_host_that_cannot_move_a_title_moves_nothing_and_mints_nothing(self) -> None:
+        store(self.home, [bot_chat_row(user_id=sessions.GOTS_MINT_SUBJECT)])
+        authority = Authority(self.home, retitles=False)
+        host(self, authority)
+        self.assertIsNone(self.reown())
+        self.assertEqual([row["title"] for row in rows(self.home / "state.db")], [BOT_CHAT])
+        self.assertEqual(authority.actors, [])
+
+    def test_a_profile_this_process_serves_no_authority_for_is_left_alone(self) -> None:
+        store(self.home, [bot_chat_row(user_id=sessions.GOTS_MINT_SUBJECT)])
+        host(self, None)
+        self.assertIsNone(self.reown())
+        self.assertEqual(rows(self.home / "state.db")[0]["title"], BOT_CHAT)
 
 
 class CarryingMain(unittest.TestCase):
@@ -642,6 +761,37 @@ class TheListAnswer(TempHome):
         self.assertEqual(len(authority.actors), 1, "the mint is the gateway's own creation")
         self.listed(HostAdapter(object()))
         self.assertEqual(len(authority.actors), 1, "and a host that has one now is never asked again")
+
+    def test_a_main_minted_as_gots_main_is_moved_aside_and_the_owners_becomes_main(self) -> None:
+        store(self.home, [bot_chat_row(user_id=sessions.GOTS_MINT_SUBJECT)])
+        authority = Authority(self.home)
+        host(self, authority)
+        # The record every device already holds for the old Main.
+        self.seed(**{MAIN_ID: {"at": 3, "value": {"title": BOT_CHAT, "hermesSessionId": "bot-1", MAIN: True}}})
+        listed = self.listed(HostAdapter(object()))
+        self.assertEqual(self.flagged(listed), ["main-default-bot-2"], "the owner's own chat is Main")
+        self.assertNotIn(MAIN, listed[MAIN_ID]["value"], "the old one stays a side chat with all it had")
+        self.assertEqual(authority.retitled, ["bot-1"], "moved once")
+        self.listed(HostAdapter(object()))
+        self.assertEqual(authority.retitled, ["bot-1"], "and never again")
+
+    def test_a_misowned_main_a_host_cannot_move_stays_main_and_is_asked_once_a_window(self) -> None:
+        # The chat still answers Gots's own turns, so it is Main until a host can move it; the ask is
+        # paced like a mint, or every list read would take the gateway's titled-create lock.
+        store(self.home, [bot_chat_row(user_id=sessions.GOTS_MINT_SUBJECT)])
+        authority = Authority(self.home, retitles=False)
+        host(self, authority)
+        with mock.patch.object(sessions, "reown_bot_chat", wraps=sessions.reown_bot_chat) as asked:
+            self.assertEqual(self.flagged(self.listed(HostAdapter(object()))), [MAIN_ID])
+            self.assertEqual(self.flagged(self.listed(HostAdapter(object()))), [MAIN_ID])
+        self.assertEqual(asked.call_count, 1)
+
+    def test_a_main_the_owner_minted_is_never_moved(self) -> None:
+        store(self.home, [bot_chat_row(user_id=OWNER)])
+        authority = Authority(self.home)
+        host(self, authority)
+        self.assertEqual(self.flagged(self.listed(HostAdapter(object()))), [MAIN_ID])
+        self.assertEqual((authority.retitled, authority.actors), ([], []))
 
     def test_two_answers_in_a_row_ask_the_host_once(self) -> None:
         # A host that answers no Bot Chat is asked once, not on every list read: the mint is awaited
