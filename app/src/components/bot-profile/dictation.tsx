@@ -182,7 +182,7 @@ export function ProfileDictation({
           title="Cleanup model"
           profile={profile}
           choice={settings.cleanup.model ?? undefined}
-          fallback={{ label: "Default", model: own?.model }}
+          fallback={{ label: "Default", model: own?.model, provider: own?.provider }}
           onPick={(next) => (speech.saving ? undefined : void speech.chooseCleanup(next ?? null))}
           onClose={() => setPick(undefined)}
         />

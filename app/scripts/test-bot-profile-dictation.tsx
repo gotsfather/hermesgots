@@ -508,6 +508,13 @@ test("Cleanup model reads Default where nothing is picked, and opens the bot's o
       "true",
       "Default is the pick holding nothing means",
     )
+    assert.equal(
+      modelRow("Default")
+        ?.querySelector("[data-provider-mark]")
+        ?.getAttribute("data-provider-mark"),
+      "openrouter",
+      "and it wears the mark of the provider that would run it",
+    )
     assert.ok(modelRow("Anthropic"), "and the bot's own providers sit under it")
   })
 })
