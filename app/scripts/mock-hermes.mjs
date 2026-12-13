@@ -3745,10 +3745,9 @@ const SPEECH_DENIED =
 const speech = {
   model: "small",
   cleanup: null,
-  // plugin/speech.py keeps the level a take is tidied at and whether its decode is prompted beside
-  // the cleanup model (ADR 0066, ADR 0067); a bot that never picked cleans at light, unprompted.
+  // plugin/speech.py keeps the level a take is tidied at beside the cleanup model (ADR 0066); a bot
+  // that never picked cleans at light.
   level: "light",
-  hearing: false,
   downloaded: new Set(["tiny", "base", "small"]),
   probe: null,
 }
@@ -3872,7 +3871,6 @@ function speechReading() {
       reason: RESEARCH_WRITERS ? null : SPEECH_DENIED,
       level: speech.level,
     },
-    hearing: { sent: speech.hearing },
     provider: heardBy(),
     stt: sttReading(),
   }
@@ -5235,7 +5233,6 @@ http
           "speech_model",
           "speech_probe",
           "cleanup_level",
-          "hearing_prompt",
           "stt_settings",
           "stt_keys",
           "afk",
@@ -7650,14 +7647,9 @@ http
         return json(res, 200, { object: "gots.speech", speech: speechReading() })
       if (req.method === "POST") {
         const body = await readBody(req).catch(() => ({}))
-        if (
-          !("model" in body) &&
-          !("cleanup_model" in body) &&
-          !("cleanup_level" in body) &&
-          !("hearing_prompt" in body)
-        )
+        if (!("model" in body) && !("cleanup_model" in body) && !("cleanup_level" in body))
           return json(res, 400, {
-            error: { message: "Body needs a model, a cleanup_model, a cleanup_level or a hearing_prompt." },
+            error: { message: "Body needs a model, a cleanup_model or a cleanup_level." },
           })
         if ("model" in body) {
           const name = typeof body.model === "string" ? body.model.trim().toLowerCase() : ""
@@ -7692,11 +7684,6 @@ http
               error: { message: "cleanup_level must be one of none, light, medium, high" },
             })
           speech.level = level
-        }
-        if ("hearing_prompt" in body) {
-          if (typeof body.hearing_prompt !== "boolean")
-            return json(res, 400, { error: { message: "hearing_prompt must be true or false" } })
-          speech.hearing = body.hearing_prompt
         }
         return json(res, 200, { object: "gots.speech", speech: speechReading() })
       }

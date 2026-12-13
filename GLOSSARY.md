@@ -740,11 +740,11 @@ How much Cleanup may change in one bot's takes: **None**, **Light**, **Medium** 
 _Avoid_: cleanup tier, style, strength, aggressiveness, mode, preset
 
 **Vocabulary**:
-The words a bot's speech-to-text leans towards: names, product words, jargon. A short list, the bot's own, edited in its Speech-to-text settings; it is spelled as listed in the cleanup of every take, and it also biases what the host hears wherever the bot's **Hearing prompt** is sent.
+The words a bot's speech-to-text leans towards: names, product words, jargon. A short list, the bot's own, edited in its Speech-to-text settings; it is spelled as listed in the cleanup of every take, and it also biases what the host hears, since every local take is heard with the bot's **Hearing prompt**.
 _Avoid_: dictionary, custom words, hint, keyterms
 
 **Hearing prompt**:
-What a take's host speech model is given before it listens: the host's own initial prompt, a hint naming the bot, the chat and its repos, and the bot's **Vocabulary**. Sent, it steers spelling; not sent, the model hears the audio alone and the cleanup repairs the names instead. It never carries the take's text: every **Piece** is heard on its own, so a sentence cut at a pause is not carried across it. The bot's, kept on its host and fixed for a take when its first Piece lands, and offered on its Speech-to-text page only while Developer is on.
+What a take's host speech model is given before it listens: the host's own initial prompt, a hint naming the bot, the chat and its repos, and the bot's **Vocabulary**. It steers spelling, and every local take is heard with it. It never carries the take's text: every **Piece** is heard on its own, so a sentence cut at a pause is not carried across it. Built once, when the take's first Piece lands, so a whole take is heard the same way; a take a vendor transcribes is sent with no prompt at all, since it leaves the host.
 _Avoid_: whisper prompt, initial prompt, decoder prompt, context, hint
 
 **Host speech model**:

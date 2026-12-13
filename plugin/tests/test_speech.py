@@ -408,25 +408,9 @@ class LevelTest(TempStore):
         with Host(stt("base")):
             payload = speech.read(self.config, self.path, self.allowed)
         self.assertEqual(payload["cleanup"]["level"], "light")
-        self.assertEqual(payload["hearing"], {"sent": False})
-
-
-class HearingTest(TempStore):
-
-    def test_a_take_is_heard_without_a_hearing_prompt_until_the_bot_says_so(self) -> None:
-        self.assertFalse(speech.read_hearing(self.path))
-
-    def test_the_setting_is_stored_with_the_bot_and_read_back(self) -> None:
-        self.assertTrue(speech.set_hearing(self.path, True))
-        self.assertTrue(speech.read_hearing(self.path))
-        self.assertFalse(speech.set_hearing(self.path, False))
-        self.assertFalse(speech.read_hearing(self.path))
-
-    def test_anything_but_a_boolean_is_refused_and_stores_nothing(self) -> None:
-        for value in (1, "true", None):
-            with self.assertRaises(ValueError):
-                speech.set_hearing(self.path, value)
-        self.assertFalse(speech.read_hearing(self.path))
+        self.assertNotIn(
+            "hearing", payload, "a take is always prompted, so nothing reads back a switch for it"
+        )
 
 
 class SttHost:

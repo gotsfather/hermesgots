@@ -23,15 +23,20 @@ import {
   seedCache,
   sheetButton,
   speech,
+  speechOption,
+  speechOptions,
+  speechProvider,
+  speechProviders,
   speechReads,
+  STT,
   switchIn,
+  titleOf,
   valueColour,
   valueOf,
   vocabulary,
   writes,
 } from "./dictation-page-kit.tsx"
 import { click, find, findAll, missing, mount, type, until, wordsOf } from "./component-kit.tsx"
-import { connectionKey } from "@/lib/connection"
 import { db } from "@/lib/db"
 
 /** The profile's Settings tab, and the AI Dictation group inside it. */
@@ -40,30 +45,57 @@ const caption = () => findAll("[data-profile-profile] > p").find((one) => wordsO
 /** The group's rows, in the order the profile draws them. */
 const rows = () =>
   findAll("[data-profile-profile] [data-setting]").map((one) => one.getAttribute("data-setting"))
+/** The rows of the AI Dictation group alone: the model the bot thinks with sits above them. */
+const groupRows = () =>
+  rows().filter(
+    (name) =>
+      (name ?? "").startsWith("cleanup") ||
+      ["dictation-enabled", "speech-model", "vocabulary"].includes(name ?? ""),
+  )
 /** The four cards the level picker draws, and which of them the host says is in play. */
 const levelCards = () => findAll("[data-cleanup-level]")
 const pressed = (level: string) =>
   findAll(`[data-cleanup-level="${level}"]`)[0]?.getAttribute("aria-pressed")
+/**
+ * The title of the sheet standing over the page. A provider's models stack a second sheet on the
+ * first, so the last title is the one the reader is looking at.
+ */
+const sheetTitle = () => wordsOf(findAll('[data-slot="sheet-title"]').at(-1) ?? null) || undefined
 
-test("the profile's Settings tab ends with an AI Dictation group: cleanup first, then the words", async () => {
+test("the profile's Settings tab ends with an AI Dictation group: the switch, the model, then the words", async () => {
   await seed(
     "group",
-    ["dictation", "speech_model", "cleanup_level"],
+    ["dictation", "speech_model", "cleanup_level", "stt_settings"],
     { vocabulary: ["Ada"] },
-    { speech: speech() },
+    { speech: speech({ stt: STT() }) },
   )
   await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
     await until(async () => Boolean(caption()), "the group's caption")
     assert.ok(profile(), "the profile's own tab is what draws it")
     assert.deepEqual(
-      rows().filter((name) => name.startsWith("cleanup") || name === "vocabulary"),
-      ["cleanup-model", "cleanup-level", "vocabulary"],
-      "the cleanup's two rows, then the words",
+      groupRows(),
+      ["dictation-enabled", "speech-model", "cleanup-model", "cleanup-level", "vocabulary"],
+      "the switch first, the model under it, then the cleanup's two rows and the words",
     )
     assert.equal(
       findAll("[data-profile-profile] > p").filter((node) => wordsOf(node) === "AI Dictation").length,
       1,
       "under one caption of its own",
+    )
+    assert.equal(
+      titleOf(find('[data-setting="dictation-enabled"]')),
+      "Enabled",
+      "the switch under the caption reads as the group switched on or off",
+    )
+    assert.equal(
+      switchIn("dictation-enabled")?.getAttribute("aria-checked"),
+      "true",
+      "on, as Hermes defaults it",
+    )
+    assert.deepEqual(
+      lines(find('[data-setting="speech-model"]')),
+      ["Speech model", "The model this bot's takes are heard on", "local/small"],
+      "the model the host hears on",
     )
     assert.deepEqual(
       lines(find('[data-setting="cleanup-model"]')),
@@ -81,9 +113,333 @@ test("the profile's Settings tab ends with an AI Dictation group: cleanup first,
       "and the count of the bot's words",
     )
     assert.equal(
-      findAll("[data-profile-profile] input").length,
+      findAll("[data-profile-profile] input").filter(
+        // The switch keeps a hidden checkbox of its own; a text box is what the rule forbids.
+        (one) => (one.getAttribute("type") ?? "text") !== "checkbox",
+      ).length,
       0,
       "no text box sits inside a settings card",
+    )
+  })
+})
+
+test("the AI Dictation switch is written to the host, and reads back off", async () => {
+  const calls = await seed(
+    "dictation-switch",
+    ["dictation", "speech_model", "stt_settings"],
+    {},
+    { speech: speech({ stt: STT() }), nextStt: STT({ values: { "stt.enabled": false } }) },
+  )
+  await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(switchIn("dictation-enabled")), "the switch")
+    await click(switchIn("dictation-enabled"))
+    assert.deepEqual(
+      writes(calls)[0]?.body,
+      { key: "stt.enabled", value: false },
+      "one switch, written to the key the host's own tab writes",
+    )
+    assert.ok(
+      writes(calls)[0]?.path.endsWith("/api/plugins/gots/stt"),
+      "and to the route that writes it",
+    )
+    await until(
+      async () => switchIn("dictation-enabled")?.getAttribute("aria-checked") === "false",
+      "the switch reading back off",
+    )
+  })
+})
+
+test("a host with no stt block draws no switch, and its model row still picks", async () => {
+  const calls = await seed(
+    "no-stt-block",
+    ["dictation", "speech_model"],
+    {},
+    { speech: speech(), next: speech({ model: "base" }) },
+  )
+  await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(row("speech-model")), "the model's row")
+    assert.equal(row("dictation-enabled"), null, "no switch a host with no stt block cannot write")
+    assert.ok(row("cleanup-model"), "while the rest of the group is the bot's own")
+    // `POST stt` has no keys to write on this host: the pick is the record's own model field.
+    await click(row("speech-model"))
+    await until(async () => speechOptions().length > 0, "the one provider it can hear on")
+    await click(speechOption("base"))
+    assert.deepEqual(
+      writes(calls).map((one) => [one.path, one.body]),
+      [["/api/plugins/gots/speech", { model: "base" }]],
+      "written through the route such a host has, not the block it lacks",
+    )
+    await until(async () => valueOf(row("speech-model")) === "local/base", "the row naming the pick")
+  })
+})
+
+test("a speech model picked from the host is written, and the row names it", async () => {
+  const calls = await seed(
+    "speech-model-pick",
+    ["dictation", "speech_model"],
+    {},
+    { speech: speech({ stt: STT() }), afterStt: speech({ stt: STT(), model: "base" }) },
+  )
+  await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(row("speech-model")), "the model's row")
+    assert.equal(valueOf(row("speech-model")), "local/small", "who hears the take, and on what")
+    await click(row("speech-model"))
+    await until(async () => speechProviders().length === 4, "the host's speech providers")
+    assert.equal(
+      sheetTitle(),
+      "Speech model",
+      "the sheet is titled for the row it opened from",
+    )
+    assert.deepEqual(
+      speechProviders().map(titleOf),
+      ["Local", "Groq", "OpenAI", "ElevenLabs"],
+      "every provider the host offers, the local one first",
+    )
+    assert.deepEqual(
+      lines(speechProviders()[0]),
+      ["Local", "3 models · in use"],
+      "a provider says how many models it has, and the one in play says so",
+    )
+    assert.equal(
+      speechProvider("Local")?.getAttribute("aria-label"),
+      "Local, in use",
+      "and the one in play says so, since a tick alone says nothing to a screen reader",
+    )
+    assert.equal(
+      speechProvider("Groq")?.getAttribute("aria-label"),
+      null,
+      "while a provider that is not in play is named by its name alone",
+    )
+    await click(speechProvider("Local"))
+    await until(async () => speechOptions().length === 3, "the local provider's models")
+    assert.equal(sheetTitle(), "Local", "the provider's own sheet")
+    assert.deepEqual(
+      speechOptions().map(titleOf),
+      ["base", "small", "large-v3"],
+      "every model the host lists, in its order",
+    )
+    assert.equal(
+      speechOption("base")?.getAttribute("aria-checked"),
+      "false",
+      "the pick marks the row in play",
+    )
+    assert.equal(speechOption("small")?.getAttribute("aria-checked"), "true", "and not the others")
+    assert.deepEqual(
+      lines(speechOption("small")),
+      ["small", "In use", "484 MB · 3.2× realtime"],
+      "a row says what its download costs, how this host timed it, and what it is in",
+    )
+    assert.deepEqual(
+      lines(speechOption("large-v3")),
+      ["large-v3", "3.0 GB · Not measured"],
+      "and a model nobody timed says so rather than quoting a factor",
+    )
+    await click(speechOption("base"))
+    assert.deepEqual(
+      writes(calls).map((one) => one.body),
+      [{ key: "stt.local.model", value: "base" }],
+      "the provider already hearing needs only its model written",
+    )
+    await until(async () => valueOf(row("speech-model")) === "local/base", "the row naming the pick")
+    assert.equal(speechOptions().length, 0, "and the sheet closed behind it")
+  })
+})
+
+test("a provider picked writes itself, then the model under it", async () => {
+  const calls = await seed(
+    "speech-provider-pick",
+    ["dictation", "speech_model"],
+    {},
+    {
+      speech: speech({ stt: STT() }),
+      // What the host answers once its file holds the pick: the provider, and the model under it.
+      afterStt: speech({
+        stt: STT({
+          values: { "stt.provider": "groq", "stt.groq.model": "whisper-large-v3" },
+          provider: { name: "groq", explicit: "groq", reason: null },
+        }),
+        provider: { name: "groq", cloud: true, backend: "groq" },
+      }),
+    },
+  )
+  await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(row("speech-model")), "the model's row")
+    await click(row("speech-model"))
+    await until(async () => speechProviders().length === 4, "the host's speech providers")
+    await click(speechProvider("Groq"))
+    await until(async () => speechOptions("Groq").length === 2, "Groq's models")
+    assert.deepEqual(
+      speechOptions("Groq").map(titleOf),
+      ["whisper-large-v3-turbo", "whisper-large-v3"],
+      "the vendor's own catalogue",
+    )
+    await click(speechOption("whisper-large-v3", "Groq"))
+    assert.deepEqual(
+      writes(calls).map((one) => one.body),
+      [
+        { key: "stt.provider", value: "groq" },
+        { key: "stt.groq.model", value: "whisper-large-v3" },
+      ],
+      "the provider first, because the model key belongs to it",
+    )
+    await until(
+      async () => valueOf(row("speech-model")) === "groq/whisper-large-v3",
+      "the row naming who hears now",
+    )
+  })
+})
+
+test("a provider with one model is picked by its own press, and a keyless one takes none", async () => {
+  const calls = await seed(
+    "speech-single-model",
+    ["dictation", "speech_model"],
+    {},
+    {
+      speech: speech({
+        stt: STT({
+          choices: [
+            { name: "local" },
+            { name: "groq", key_set: true },
+            { name: "mistral", key_set: true },
+            { name: "openai", key_set: false },
+          ],
+        }),
+      }),
+      afterStt: speech({
+        stt: STT({
+          provider: { name: "mistral", explicit: "mistral", reason: null },
+          choices: [
+            { name: "local" },
+            { name: "groq", key_set: true },
+            { name: "mistral", key_set: true },
+            { name: "openai", key_set: false },
+          ],
+        }),
+        provider: { name: "mistral", cloud: true, backend: "mistral" },
+      }),
+    },
+  )
+  await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(row("speech-model")), "the model's row")
+    await click(row("speech-model"))
+    await until(async () => speechProviders().length === 4, "the host's speech providers")
+    assert.deepEqual(
+      lines(speechProvider("OpenAI")),
+      ["OpenAI", "No key on this host"],
+      "a provider the host holds no key for says so, in the room a row's line has",
+    )
+    assert.equal(
+      speechProvider("OpenAI")?.hasAttribute("disabled"),
+      true,
+      "and takes no press",
+    )
+    assert.deepEqual(
+      lines(speechProvider("Mistral")),
+      ["Mistral", "1 model"],
+      "a provider with one model offers no second list",
+    )
+    await click(speechProvider("Mistral"))
+    assert.deepEqual(
+      writes(calls).map((one) => one.body),
+      [
+        { key: "stt.provider", value: "mistral" },
+        { key: "stt.mistral.model", value: "voxtral-mini-latest" },
+      ],
+      "its press takes the one model it has",
+    )
+    await until(
+      async () => valueOf(row("speech-model")) === "mistral/voxtral-mini-latest",
+      "the row naming who hears now",
+    )
+    assert.equal(sheetTitle(), undefined, "and no sheet is left open behind it")
+  })
+})
+
+test("a search looks through every provider's models, the way the bot's own models are", async () => {
+  await seed(
+    "speech-search-every",
+    ["dictation", "speech_model"],
+    {},
+    { speech: speech({ stt: STT() }) },
+  )
+  await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(row("speech-model")), "the model's row")
+    await click(row("speech-model"))
+    await until(async () => speechProviders().length === 4, "the host's speech providers")
+    const search = find('input[type="search"]')
+    assert.ok(search, "the providers list carries the picker's own search")
+    await type(search, "whisper")
+    assert.equal(speechProviders().length, 0, "the providers give way to the models the words match")
+    assert.deepEqual(
+      speechOptions("Groq").map(titleOf),
+      ["whisper-large-v3-turbo", "whisper-large-v3"],
+      "and Groq's rows are drawn under its own heading",
+    )
+    assert.ok(
+      findAll("h3").some((one) => wordsOf(one) === "Groq"),
+      "which is what names the provider above them",
+    )
+    assert.equal(
+      speechOptions("Local").length,
+      0,
+      "a provider whose models the words don't match keeps no list",
+    )
+    assert.equal(
+      speechOptions("OpenAI").length,
+      0,
+      "and one the host holds no key for is not offered by a search either",
+    )
+    await type(search, "nothing-matches-this")
+    assert.ok(
+      findAll("p").some((one) => wordsOf(one) === "No models match."),
+      "and a search nothing matches says so",
+    )
+  })
+})
+
+test("a long model list is searched, the way the bot's own models are", async () => {
+  const models = [
+    "tiny",
+    "base",
+    "small",
+    "distil-small.en",
+    "medium",
+    "large-v3-turbo",
+    "large-v3",
+  ].map((name) => ({
+    name,
+    size_mb: 500,
+    measured: null,
+    keeps_up: null,
+    recommended: false,
+    downloaded: false,
+    in_use: name === "base",
+    downloading: false,
+  }))
+  await seed(
+    "speech-search",
+    ["dictation", "speech_model"],
+    {},
+    { speech: speech({ stt: STT(), models }) },
+  )
+  await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(row("speech-model")), "the model's row")
+    await click(row("speech-model"))
+    await until(async () => speechProviders().length === 4, "the host's speech providers")
+    await click(speechProvider("Local"))
+    await until(async () => speechOptions().length === 7, "the local provider's models")
+    const search = find('input[type="search"]')
+    assert.ok(search, "a list this long is searchable")
+    await type(search, "large")
+    assert.deepEqual(
+      speechOptions().map(titleOf),
+      ["large-v3-turbo", "large-v3"],
+      "only the rows the words match",
+    )
+    assert.equal(
+      speechOptions().filter((one) => one.getAttribute("aria-checked") === "true").length,
+      0,
+      "and the row in play is not among them",
     )
   })
 })
@@ -219,6 +575,13 @@ test("Cleanup model reads Default where nothing is picked, and opens the bot's o
       "true",
       "Default is the pick holding nothing means",
     )
+    assert.equal(
+      modelRow("Default")
+        ?.querySelector("[data-provider-mark]")
+        ?.getAttribute("data-provider-mark"),
+      "openrouter",
+      "and it wears the mark of the provider that would run it",
+    )
     assert.ok(modelRow("Anthropic"), "and the bot's own providers sit under it")
   })
 })
@@ -348,63 +711,24 @@ test("Cleanup level is one row that names the level, and its sheet offers all fo
   })
 })
 
-test("the Hearing prompt row is not offered until Developer is on", async () => {
+test("a host that still advertises a Hearing prompt draws no row for it", async () => {
+  // A plugin from before ADR 0255 advertises the feature and answers the field: the app draws no row
+  // for either, because a take is always prompted now.
   await seed(
-    "hearing-hidden",
+    "no-hearing-row",
     ["dictation", "speech_model", "cleanup_level", "hearing_prompt"],
     {},
-    { speech: speech() },
-  )
-  await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
-    await until(async () => Boolean(row("cleanup-model")), "the cleanup's rows")
-    assert.equal(row("hearing-prompt"), null, "no Developer switch, no experimental row")
-  })
-})
-
-test("a host that takes a level but not a Hearing prompt draws the level alone", async () => {
-  await seed(
-    "hearing-absent",
-    ["dictation", "speech_model", "cleanup_level"],
-    {},
-    { speech: speech() },
+    { speech: speech({ hearing: { sent: false } }) },
   )
   await db.settings.update("settings", { developer: true })
   await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
     await until(async () => Boolean(row("cleanup-model")), "the cleanup's rows")
-    assert.ok(row("cleanup-level"), "the level the host does take is offered")
-    assert.equal(row("hearing-prompt"), null, "and no switch for the prompt it never took")
-  })
-})
-
-test("a Developer's Hearing prompt switch is written to the host and read back", async () => {
-  const calls = await seed(
-    "hearing-shown",
-    ["dictation", "speech_model", "cleanup_level", "hearing_prompt"],
-    {},
-    { speech: speech(), next: speech({ hearing: { sent: true } }) },
-  )
-  await db.settings.update("settings", { developer: true })
-  await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
-    // The switch waits on the device's own read of the Developer flag, so it lands after the rows.
-    await until(async () => Boolean(switchIn("hearing-prompt")), "the Hearing prompt switch")
     assert.equal(
-      switchIn("hearing-prompt")?.getAttribute("aria-checked"),
-      "false",
-      "a bot hears its takes unprompted until it says otherwise",
+      row("hearing-prompt"),
+      null,
+      "a take is always prompted, so no row offers to turn the prompt off",
     )
-    await click(switchIn("hearing-prompt"))
-    assert.deepEqual(writes(calls)[0]?.body, { hearing_prompt: true }, "one switch, written to the host")
-    await until(
-      async () => switchIn("hearing-prompt")?.getAttribute("aria-checked") === "true",
-      "the switch reading back on",
-    )
-    // The host answered the block it now holds, so this device's copy moves with it.
-    const held = await db.profiles.get("bot-1")
-    assert.ok(held)
-    await until(
-      async () => (await db.speechCache.get(connectionKey(held)))?.speech.hearing.sent === true,
-      "the write kept on this device",
-    )
+    assert.equal(switchIn("hearing-prompt"), null, "not even under Developer")
   })
 })
 
@@ -420,18 +744,17 @@ test("a host too old to take a level offers the cleanup model alone", async () =
 test("a bot whose takes leave the host greys the cleanup's rows and says nothing about it", async () => {
   const calls = await seed(
     "cleanup-cloud",
-    ["dictation", "speech_model", "cleanup_level", "hearing_prompt"],
+    ["dictation", "speech_model", "cleanup_level", "stt_settings"],
     {},
     {
       speech: speech({
+        stt: STT({ provider: { name: "groq", explicit: "groq", reason: null } }),
         provider: { name: "groq", backend: null, cloud: true },
-        hearing: { sent: false },
       }),
     },
   )
-  await db.settings.update("settings", { developer: true })
   await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
-    await until(async () => Boolean(row("hearing-prompt")), "the cleanup's rows")
+    await until(async () => Boolean(row("cleanup-level")), "the cleanup's rows")
     for (const name of ["cleanup-level", "cleanup-model"])
       assert.equal(off(row(name)), true, `the rows are drawn as shut, ${name} takes no taps`)
     const card = row("cleanup-level")?.closest("[data-settings-group]")
@@ -440,10 +763,21 @@ test("a bot whose takes leave the host greys the cleanup's rows and says nothing
       false,
       "and no sentence explains the greying",
     )
-    assert.equal(off(switchIn("hearing-prompt")), true, "nor the Hearing prompt's switch")
     await click(row("cleanup-level"))
     assert.equal(findAll("[data-cleanup-levels]").length, 0, "so nothing opens under it")
     assert.deepEqual(writes(calls), [], "and the row's value is not written")
+    // The switch and the pick are not shut with them: turning dictation off, and moving the bot
+    // back to a provider this host hears on, are what a cloud-heard bot needs to do (ADR 0254).
+    assert.ok(row("dictation-enabled"), "the switch is drawn: the host carries its stt block")
+    assert.equal(off(row("dictation-enabled")), false, "and still takes a press")
+    assert.equal(off(row("speech-model")), false, "and so does the pick")
+    assert.equal(
+      switchIn("dictation-enabled")?.getAttribute("aria-checked"),
+      "true",
+      "which says the host hears takes now",
+    )
+    await click(row("speech-model"))
+    assert.ok(speechProviders().length, "and a press opens the providers")
   })
 })
 
@@ -504,7 +838,7 @@ test("a failed read leaves the cached copy muted, under the host's own sentence"
   )
   await seedCache()
   await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
-    const notice = '[data-profile-profile] [role="alert"]'
+    const notice = '[data-profile-alerts] [role="alert"]'
     await until(async () => Boolean(find(notice)), "the sentence")
     assert.match(
       find(notice)?.textContent ?? "",
@@ -525,12 +859,28 @@ test("a read the host refused says so, with a way to ask again, and the tap draw
     { speech: speech(), speechRefusals: 1 },
   )
   await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
-    const notice = '[data-profile-profile] [role="alert"]'
+    const notice = '[data-profile-alerts] [role="alert"]'
     await until(async () => Boolean(find(notice)), "the refusal to be said")
     assert.equal(
       find(notice)?.textContent?.trim(),
       "Speech-to-text is turned off on this host.",
       "the notice holds the host's own sentence",
+    )
+    // The page says it, above the bot's face, with the plugin's own alerts: not the group, where a
+    // reader met it halfway down the profile.
+    const alerts = find("[data-profile-alerts]")
+    const face = find("[data-bot-profile-name]")
+    assert.equal(
+      alerts && face
+        ? Boolean(alerts.compareDocumentPosition(face) & Node.DOCUMENT_POSITION_FOLLOWING)
+        : false,
+      true,
+      "the notice stands above the bot's name",
+    )
+    assert.equal(
+      findAll('[data-profile-profile] [role="alert"]').length,
+      0,
+      "and the group draws none of its own",
     )
     const retry = findAll(`${notice} button`)[0] ?? null
     assert.ok(retry, "and one control offering to ask the same read again")
