@@ -210,7 +210,6 @@ const settings = (entry: string) => (
 const back = () => labelled("button", "Back")
 
 const profile = () => find("[data-profile-profile]")
-const section = () => find("[data-profile-providers]")
 /** Every row of the section, in the order it draws them, by the name each is marked with. */
 const rowNames = () =>
   findAll("[data-profile-providers] [data-setting]").map((one) => one.getAttribute("data-setting"))
@@ -339,7 +338,7 @@ test("the Add Provider sheet lists every provider, and a pick configures one the
     )
     await click(sheetRow("llm:groq"))
     await until(async () => Boolean(screen("llm:groq")), "Groq's screen")
-    assert.equal(addressField(), null, "groq dials an address of Hermes's own")
+    assert.ok(missing("[data-provider-base-url]"), "groq dials an address of Hermes's own")
     await type(keyField(), "gsk-a-whole-new-key")
     await click(save())
     await until(

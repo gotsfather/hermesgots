@@ -43,8 +43,13 @@ import {
   setSttBaseUrl,
   setSttKey,
 } from "@/lib/hermes"
-import { useSpeech } from "@/lib/host-speech"
-import { LLM_PROVIDERS, saveableProviderEdit, submittableKey, type LlmProviders } from "@/lib/llm-providers"
+import { useSpeech, type SpeechRead } from "@/lib/host-speech"
+import {
+  LLM_PROVIDERS,
+  saveableProviderEdit,
+  submittableKey,
+  type LlmProviders,
+} from "@/lib/llm-providers"
 import {
   configuredRows,
   llmRows,
@@ -68,12 +73,11 @@ const UNREAD_ANSWER =
  * declares, and the sentence of a read that failed.
  *
  * The two halves are read by the paths the app already has — `getLlmProviders` for the catalog, and
- * `useSpeech` for the `stt` block — and each is asked only where the host advertises it, so a bot on
- * an older plugin asks nothing and draws nothing.
+ * the speech read the profile tab hands in for the `stt` block — and each is asked only where the host
+ * advertises it, so a bot on an older plugin asks nothing and draws nothing.
  */
-function useProviderBlocks(profile: Profile) {
+function useProviderBlocks(profile: Profile, speech: SpeechRead) {
   const llmOn = usePluginFeatureOn(profile, LLM_PROVIDERS)
-  const speech = useSpeech(profile)
   const connection = connectionKey(profile)
   const [llm, setLlm] = useState<LlmProviders>()
   const [problem, setProblem] = useState<string>()
@@ -131,13 +135,16 @@ function useProviderBlocks(profile: Profile) {
  */
 export function ProfileProviders({
   profile,
+  speech,
   onOpen,
 }: {
   profile: Profile
+  /** The host's speech read, taken once by the profile tab and handed to both of its sections. */
+  speech: SpeechRead
   /** Where a row opens its provider's screen: the profile's own sub-screen. */
   onOpen: (target: string) => void
 }) {
-  const blocks = useProviderBlocks(profile)
+  const blocks = useProviderBlocks(profile, speech)
   const [adding, setAdding] = useState(false)
   const llm = configuredRows(llmRows(blocks.llm))
   const stt = configuredRows(sttRows(blocks.stt, blocks.llm))
@@ -306,7 +313,9 @@ export function ProviderScreen({
   /** The way back: the profile tab the row stands on. */
   onClose: () => void
 }) {
-  const blocks = useProviderBlocks(profile)
+  // The screen replaces the profile while it stands, so it takes the read its own: one host asked
+  // once by the screen that is on, and the answer is the same route the section read a moment ago.
+  const blocks = useProviderBlocks(profile, useSpeech(profile))
   const named = readTarget(target)
   // A write's answer, which is fresher than any read: the form is drawn from it once it lands.
   const [fresh, setFresh] = useState<ProviderRow>()
@@ -319,8 +328,12 @@ export function ProviderScreen({
   const held = rowOf(blocks.llm, blocks.stt, target)
   const row = fresh ?? held
   const draftAddress = typedAddress ?? row?.address?.value ?? ""
-  const ready = row ? saveableProviderEdit(row.address?.value ?? "", draftAddress, key, row.value) : false
-  const changed = Boolean(row) && (key.trim().length > 0 || draftAddress.trim() !== (row?.address?.value ?? "").trim())
+  const ready = row
+    ? saveableProviderEdit(row.address?.value ?? "", draftAddress, key, row.value)
+    : false
+  const changed =
+    Boolean(row) &&
+    (key.trim().length > 0 || draftAddress.trim() !== (row?.address?.value ?? "").trim())
   const guard = useLeaveGuard(onClose)
   // A back would throw the form away, so the screen asks first where it holds a change.
   useUnsavedChanges(changed)

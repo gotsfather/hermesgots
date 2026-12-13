@@ -62,6 +62,7 @@ import {
 } from "@/lib/bot-profiles"
 import { botSubOf, botSubPath, botSubject } from "@/lib/bot-subs"
 import { usePluginFeatureOn } from "@/lib/features"
+import { useSpeech } from "@/lib/host-speech"
 import { renameHostProfile } from "@/lib/hermes"
 import { serverRoot } from "@/lib/host-url"
 import { useNav } from "@/lib/nav"
@@ -664,6 +665,9 @@ function ProfileTab({
 }) {
   const { files, failed } = useProfileFilesRead(profile)
   const { root } = useNav()
+  // One speech read for the two sections that draw it — the providers this bot has been given, and the
+  // dictation they sit above: one host asked once, and one refusal for the reader to see (ADR 0254).
+  const speech = useSpeech(profile)
   return (
     // The born of a settings page, so a caption and its card stand apart by the same gap here as
     // they do on every other page of the app (ADR 0166).
@@ -711,12 +715,17 @@ function ProfileTab({
           to look at when they came here to connect one (ADR 0254). */}
       <ProfileProviders
         profile={profile}
+        speech={speech}
         onOpen={(target) => press({ sub: "provider", item: target })}
       />
       <ProfileBrain profile={profile} />
       {/* What it hears with, and the words it leans towards: the settings its host's `stt` tab
           cannot hold, since none of them is a `config.yaml` key (ADR 0234). */}
-      <ProfileDictation profile={profile} onVocabulary={() => press({ sub: "vocabulary" })} />
+      <ProfileDictation
+        profile={profile}
+        speech={speech}
+        onVocabulary={() => press({ sub: "vocabulary" })}
+      />
       {/* What the bot reaches for: the servers it works with, and the skills it can load. */}
       <Caption>Capabilities</Caption>
       <Group>

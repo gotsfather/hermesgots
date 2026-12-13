@@ -47,10 +47,10 @@ every provider the host knows.**
 
 ## What this costs, said plainly
 
-- **The profile tab asks for its speech block twice.** The *AI Dictation* group reads `GET speech` and
-  so does the provider section; one host route, two readers, each owning its own answer. Sharing one
-  read would mean one component handing another its state, which is the coupling the app's hooks exist
-  to avoid — but it is a second request on a screen a reader opens on purpose, not on a chat's path.
+- **The profile tab reads the host's speech block once, and hands it to both sections.** The *AI
+  Dictation* group and the *Speech-to-text* list draw the same `GET speech` answer, so the tab takes it
+  (`useSpeech`) and passes it down: two readers of one route would spend a host's single refusal on
+  whichever asked first, and the reader would see a section that failed beside one that answered.
 - **Custom endpoints are not rows here.** An endpoint's whole form — name, model, transport, the
   affinity header — is the LLM Providers page's, and a second form for one entry is the drift that
   page's rows exist to prevent. The section lists providers the host's catalog knows; an endpoint is

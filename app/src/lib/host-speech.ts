@@ -377,3 +377,12 @@ export function useSpeech(profile?: Server | null) {
     writeKey,
   }
 }
+
+/**
+ * What `useSpeech` answers, as the screens read it: one host's speech settings, whether the answer is
+ * still owed, and the writes behind the rows. A screen that draws two sections from one host's speech
+ * takes the read once and hands this down — one host asked once, and one refusal for the reader to see
+ * (a second read of the same route spends the fake host's single refusal in a test, and in the app
+ * asks a phone's host for an answer it already holds).
+ */
+export type SpeechRead = ReturnType<typeof useSpeech>

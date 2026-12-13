@@ -7,6 +7,9 @@
  * The cleanup rows read and write the plugin's `speech` record, and are drawn once the host has
  * answered — this device's cached answer first, muted until a fresh one lands (ADR 0132). The
  * vocabulary is the bot's own record, so it is drawn whatever the host says.
+ *
+ * The speech read is the profile tab's, handed in: the providers section beside this one reads the same
+ * route, and one host is asked once (ADR 0254).
  */
 import { useState } from "react"
 import { CheckIcon, PlusIcon, XIcon } from "lucide-react"
@@ -32,7 +35,7 @@ import { Label } from "@/components/ui/label"
 import { updateProfile, type Profile } from "@/lib/db"
 import { DICTATION } from "@/lib/dictation"
 import { usePluginFeature } from "@/lib/features"
-import { useSpeech } from "@/lib/host-speech"
+import type { SpeechRead } from "@/lib/host-speech"
 import { useWide } from "@/lib/media"
 import { botModel, fullModel, useModelInfo } from "@/lib/model-info"
 import { usePopupForm } from "@/lib/popup-form"
@@ -52,14 +55,16 @@ import { MAX_WORD, addWord, cleanWord, readVocabulary, removeWord } from "@/lib/
  */
 export function ProfileDictation({
   profile,
+  speech,
   onVocabulary,
 }: {
   profile: Profile
+  /** The host's speech read, taken once by the profile tab and handed to both of its sections. */
+  speech: SpeechRead
   /** Where the vocabulary row opens the words: the profile's own sub-screen. */
   onVocabulary: () => void
 }) {
   const answer = usePluginFeature(profile, DICTATION)
-  const speech = useSpeech(answer === "yes" ? profile : null)
   const settings = speech.supported ? speech.settings : undefined
   // Nothing fresh has landed: what the cleanup rows hold is this device's older copy, so nothing is
   // written from it.
