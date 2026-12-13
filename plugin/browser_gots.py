@@ -9,8 +9,13 @@ Two small consequences are deliberate:
 
 - **Closing the agent's session does not close the browser.** The phone may still be watching, and
   the next turn should find the tab it left. The idle sweep in ``browser.py`` is what stops it.
-- **The backend is chosen once.** When the profile has named no ``browser.cloud_provider``, this
-  one is written; a profile that named another is left alone, and ``hermes tools`` shows the choice.
+- **The backend is chosen once, at first use.** When the profile has named no
+  ``browser.cloud_provider``, this one is written when the browser is first called for — a browser
+  tool's ``before_tool``, or the open route (``POST …/browser/open``); the read routes never write
+  it. Never during ``register()``: a config write at load waits on the env bridge the gateway's
+  config load is still building, and the load deadlocks until its deadline sweeps the plugin
+  (``test_load_budget`` holds both halves). A profile that named another is left alone, and
+  ``hermes tools`` shows the choice.
 """
 
 from __future__ import annotations

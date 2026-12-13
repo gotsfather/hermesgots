@@ -6137,8 +6137,12 @@ def register(ctx) -> None:
         register_hook("on_room_member_activity", rooms.on_member_activity)
     # The bot's browser: Hermes's browser calls drive the one the phone draws, and a human holding
     # it keeps the bot's browser tools out of the page until they hand it back (browser_gots.py).
-    if browser_gots.register(ctx):
-        browser_gots.ensure_setting()
+    # The provider's default is named lazily — `before_tool` on a bot's first browser call, or the
+    # open route — never here: register() runs inside the gateway's own config load, where a
+    # config READ is harmless but a config WRITE waits on the env bridge the load is still
+    # building, and the load deadlocks until its deadline sweeps the plugin (seen on a container
+    # host, 2026-12-13).
+    browser_gots.register(ctx)
     register_hook("pre_tool_call", browser_gots.before_tool)
     # A browser tool the bot's WebBridge mode switched off is refused on every surface.
     register_hook("pre_tool_call", webbridge_tools.before_tool)
