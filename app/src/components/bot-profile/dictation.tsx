@@ -22,6 +22,7 @@ import {
   fieldLabelClass,
   Group,
   ModelPick,
+  PickList,
   PickSurface,
   SwitchRow,
   ValueRow,
@@ -38,8 +39,13 @@ import { botModel, fullModel, useModelInfo } from "@/lib/model-info"
 import { usePopupForm } from "@/lib/popup-form"
 import {
   CLEANUP_LEVEL_ROWS,
+  dictationOn,
   levelName,
+  marked,
+  measuredLine,
+  modelSize,
   type CleanupLevel,
+  type SpeechModel,
   type SpeechSettings,
 } from "@/lib/speech"
 import { plural } from "@/lib/tools"
@@ -74,7 +80,7 @@ export function ProfileDictation({
   const info = useModelInfo(profile)
   const own = botModel(profile, info)
   const developer = useDeveloper()
-  const [pick, setPick] = useState<"cleanup" | "level">()
+  const [pick, setPick] = useState<"cleanup" | "level" | "model">()
   // The take leaves the host: Cleanup never runs on one a vendor transcribed (ADR 0082). A host that
   // carries no level is not shut for it, since it could not explain what it is holding.
   const unavailable = Boolean(settings?.provider?.cloud) && speech.levels
@@ -93,6 +99,33 @@ export function ProfileDictation({
       {speech.problem && <Banner tone="error">{speech.problem}</Banner>}
 
       <Group>
+        {/* The master switch Hermes keeps in `stt.enabled` — the same key the host's own `stt` tab
+            writes, so the composer's mic follows it here as it does there (ADR 0253). */}
+        {settings && speech.stt && (
+          <SwitchRow
+            id="stt-enabled"
+            title="AI Dictation"
+            checked={dictationOn(settings) === true}
+            disabled={shut}
+            onCheckedChange={(on) =>
+              speech.saving ? undefined : void speech.writeStt("stt.enabled", on)
+            }
+            data-setting="dictation-enabled"
+          />
+        )}
+        {/* The model a take is heard on: the host's own catalogue, each row carrying the download it
+            costs and the factor this host measured it at (ADR 0075). */}
+        {settings && (
+          <ValueRow
+            title="Speech model"
+            purpose="The model this bot's takes are heard on"
+            value={settings.model}
+            muted={shut}
+            disabled={shut}
+            onClick={() => setPick("model")}
+            data-setting="speech-model"
+          />
+        )}
         {settings && (
           <CleanupRow settings={settings} shut={shut} onClick={() => setPick("cleanup")} />
         )}
@@ -129,6 +162,35 @@ export function ProfileDictation({
 
       {settings && (
         <PickSurface
+          open={pick === "model"}
+          onOpenChange={(open) => !open && setPick(undefined)}
+          title="Speech model"
+        >
+          {settings.models.length ? (
+            <PickList
+              label="Speech models"
+              selected={settings.model}
+              options={settings.models.map((row) => ({
+                id: row.name,
+                label: row.name,
+                detail: modelDetail(row),
+                badge: modelBadge(row),
+              }))}
+              onPick={(name) => {
+                if (!speech.saving) void speech.choose(name)
+                setPick(undefined)
+              }}
+            />
+          ) : (
+            <p className="px-1 py-2 text-sm text-muted-foreground">
+              This host lists no speech models.
+            </p>
+          )}
+        </PickSurface>
+      )}
+
+      {settings && (
+        <PickSurface
           open={pick === "level"}
           onOpenChange={(open) => !open && setPick(undefined)}
           title="Cleanup level"
@@ -157,6 +219,21 @@ export function ProfileDictation({
       )}
     </>
   )
+}
+
+/** What a model's row says under its name: the download it costs, and how this host timed it. */
+function modelDetail(row: SpeechModel): string {
+  return [modelSize(row.sizeMb), measuredLine(row)].filter(Boolean).join(" · ")
+}
+
+/**
+ * What a model's row says beside its name: the facts its tick cannot — that this host hears speech
+ * faster than it is said on it, that the next take still has to download it, and the row this
+ * host's own measurement recommends.
+ */
+function modelBadge(row: SpeechModel): string | undefined {
+  const marks = [marked(row), row.recommended && !row.inUse ? "Recommended" : null]
+  return marks.filter(Boolean).join(" · ") || undefined
 }
 
 /** The cleanup model's row: its value, or why this host won't let Gots pick it. */

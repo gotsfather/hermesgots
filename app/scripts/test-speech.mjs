@@ -4,6 +4,7 @@ import test from "node:test"
 import {
   botModelLine,
   CLEANUP_LEVEL_ROWS,
+  dictationOn,
   heardLine,
   marked,
   measuredLine,
@@ -89,6 +90,40 @@ test("the level and the Hearing prompt read back as the host stored them", () =>
     "light",
     "a level that is not one of the four reads as the default",
   )
+})
+
+test("whether a host hears a take is its stt.enabled, and nothing where it carries no stt block", () => {
+  const stt = (values = {}) => ({
+    values,
+    defaults: { "stt.enabled": true, "stt.local.model": "small" },
+    provider: { name: "local", explicit: null, reason: null },
+  })
+  assert.equal(
+    dictationOn(readSpeech({ ...settings, stt: stt() })),
+    true,
+    "Hermes's default hears one",
+  )
+  assert.equal(
+    dictationOn(readSpeech({ ...settings, stt: stt({ "stt.enabled": false }) })),
+    false,
+    "and the file turning it off",
+  )
+  assert.equal(
+    dictationOn(readSpeech({ ...settings, stt: stt({ "stt.enabled": "off" }) })),
+    false,
+    "a switch spelled as a word is read the way the plugin reads it",
+  )
+  assert.equal(
+    dictationOn(readSpeech({ ...settings, stt: stt({ "stt.enabled": "true" }) })),
+    true,
+    "and a word that means on is on",
+  )
+  assert.equal(
+    dictationOn(readSpeech(settings)),
+    null,
+    "a host with no stt block has no switch to draw",
+  )
+  assert.equal(dictationOn(undefined), null, "and no answer at all draws none either")
 })
 
 test("the four level cards are in order, each with the same sentence tidied at it", () => {

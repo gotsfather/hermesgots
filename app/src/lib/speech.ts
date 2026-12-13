@@ -9,7 +9,7 @@
  */
 
 import { providerModelKey, readStt, type SttSettings } from "./stt-settings.ts"
-import { rowValue } from "./settings-values.ts"
+import { effective, rowValue } from "./settings-values.ts"
 
 /** The feature a host advertises when it has the host speech settings at all. */
 export const SPEECH_MODEL = "speech_model"
@@ -174,6 +174,23 @@ export function namedLevel(raw: unknown): CleanupLevel | undefined {
 /** A host's level as one of the four, reading the default where it names none (ADR 0066). */
 export function cleanupLevel(raw: unknown): CleanupLevel {
   return CLEANUP_LEVELS.includes(raw as CleanupLevel) ? (raw as CleanupLevel) : "light"
+}
+
+/**
+ * Whether a host hears a take at all: its `stt.enabled`, as the file writes it or as Hermes defaults
+ * behind it. Null where the host carries no `stt` block, which is a host with no switch to draw.
+ *
+ * The key is a switch in Hermes's own schema, and a file that spells one as a word is read the way
+ * the plugin reads it — `false`, `no`, `off` and `0` are off — rather than as a truthy string.
+ */
+export function dictationOn(settings?: SpeechSettings): boolean | null {
+  if (!settings?.stt) return null
+  const value = effective(settings.stt, "stt.enabled")
+  if (value === null) return null
+  if (typeof value === "string") {
+    return !["false", "no", "off", "0", ""].includes(value.trim().toLowerCase())
+  }
+  return Boolean(value)
 }
 
 function choice(raw: unknown): SpeechPick | null {
