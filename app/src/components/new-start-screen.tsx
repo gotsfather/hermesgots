@@ -77,13 +77,11 @@ export function NewStartScreen({ slot }: { slot: HoldSlot }) {
   } = useSessionStart({ carried: state?.project, bot: state?.bot, openOn: "chat" })
   const inSession = Boolean(chosen)
   // A start handed a project and the bot that opened it — a project's own button, or the tree's `+`
-  // on a folder — asks the reader nothing about either: the pills that would ask are gone, and the
-  // lock holds only while that project opened, so one that can't take a session still leaves the
-  // reader a pick to make. A start handed a bot alone — the tree's `+` on a bot's row — hides that
-  // bot's pick alone, and the Chat pill stays, so the chat can still become a session.
-  const locked = Boolean(state?.locked && state?.project && chosen)
-  const botFixed =
-    locked || Boolean(state?.locked && !state?.project && state?.bot && state.bot === bot?.id)
+  // on a folder — asks the reader nothing about either: the pills that would ask are gone. The lock
+  // holds only while the project the entry named is the one open, so a project that can't take a
+  // session, or one the reader picks over it, leaves both picks on screen rather than shutting the
+  // reader into a choice the screen could not honour.
+  const locked = Boolean(state?.locked && state?.project && state?.project === project && chosen)
   // The pill the project picker opens from: from 1024px the pop-up is a menu beside it.
   const pill = useRef<HTMLButtonElement>(null)
   const [sheet, setSheet] = useState(false)
@@ -113,6 +111,11 @@ export function NewStartScreen({ slot }: { slot: HoldSlot }) {
   // No enabled bot is a device with nothing to start: Home is where a reader makes one.
   if (!bot) return <Navigate to="/" replace />
   const reachable = callable(bot)
+  // A start handed a bot alone — the tree's `+` on a bot's row — hides that bot's pick alone: the
+  // Chat pill stays, so the chat can still become a session. Neither pick is hidden where the bot
+  // cannot answer at all, since a pick is then the only way out of a bot that can start nothing.
+  const botFixed =
+    reachable && Boolean(state?.locked && state?.bot === bot.id && (locked || !state?.project))
   // Without a key nothing on the host answers for Auto, so a session runs as Accept edits.
   const tracked = Boolean(bot.apiKey && !bot.disabled)
   const send = async (text: string, attachments: Attachment[] = []) => {

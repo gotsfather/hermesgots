@@ -565,3 +565,44 @@ test("a start handed a bot alone hides that bot's pill and keeps the Chat pill",
     assert.equal(row.projectId, "p_maze", "in the project the reader picked")
   })
 })
+
+test("a lock whose project did not open lets the reader pick, and stays open", async () => {
+  // The project a lock named cannot take a session, so the screen asks. A pick over it must not
+  // engage the lock the entry asked for: the reader did not hand the screen that project, so nothing
+  // may shut them into the one they chose here.
+  await seeded()
+  await mount(
+    screen({ project: projectKey(bot, "p_old"), bot: bot.id, locked: true }),
+    async () => {
+      await until(async () => Boolean(composerField()), "the composer")
+      await pickMaze()
+      assert.equal(
+        missing('[data-slot="composer-slot"] button[aria-label^="Bot:"]'),
+        false,
+        "the bot's pick stands, though the entry carried one",
+      )
+      assert.equal(
+        pill()?.getAttribute("aria-label"),
+        "Project: Maze",
+        "and the project's pick stands, so the reader can change it or clear it",
+      )
+    },
+  )
+})
+
+test("a start whose bot cannot answer keeps the bot's pick, so the reader can leave it", async () => {
+  // A bot with no key can start nothing, and the screen draws no composer for it: hiding the pick
+  // that could reach another bot would leave a screen with no way out.
+  await seeded()
+  const { apiKey: _key, ...keyless } = bot
+  await db.profiles.put(keyless)
+  await mount(screen({ bot: bot.id, locked: true }), async () => {
+    await until(async () => composerField() === null, "a screen with no composer")
+    assert.equal(
+      missing('[data-slot="composer-slot"] button[aria-label^="Bot:"]'),
+      false,
+      "the bot's pick is the way out",
+    )
+    assert.equal(pill()?.getAttribute("aria-label"), "Start with: Chat", "and the Chat pill stands")
+  })
+})
