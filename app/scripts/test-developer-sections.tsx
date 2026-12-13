@@ -161,6 +161,41 @@ test("the Composer Model Picker row sits below Show progress reminders and is of
   })
 })
 
+test("the AFK switch sits under the lab switches, off until a developer turns it on", async () => {
+  await seedSettings({ developer: true, afk: false })
+  await mount(at("/settings/developer"), async () => {
+    await settle()
+    const row = rowOf("AFK")
+    assert.ok(row, "the Developer page offers AFK's switch")
+    assert.equal(
+      rowOf("Meetings")?.nextElementSibling,
+      row,
+      "drawn directly under the lab switches",
+    )
+    assert.equal(
+      Boolean(row?.textContent?.includes("Labs")),
+      false,
+      "and wearing no pill: it hides a shipped feature, not a lab one",
+    )
+    assert.match(wordsOf(row), /AFK/, "the row names the mode it draws")
+    assert.match(
+      wordsOf(row),
+      /A project works its own ready tasks while you are away/,
+      "and says what turning it on draws",
+    )
+    assert.equal(switchOf("AFK")?.getAttribute("aria-checked"), "false", "off until it is turned on")
+    await click(switchOf("AFK"))
+    assert.equal(switchOf("AFK")?.getAttribute("aria-checked"), "true", "on once it is pressed")
+  })
+  const stored = await db.settings.get("settings")
+  assert.equal(stored?.afk, true, "and the press wrote the switch's own key")
+  // A fresh mount reads the row back, so the write reached the store rather than one page's state.
+  await mount(at("/settings/developer"), async () => {
+    await settle()
+    assert.equal(switchOf("AFK")?.getAttribute("aria-checked"), "true", "on where the page opens again")
+  })
+})
+
 test("Hide developer settings writes developer and netLog alone", async () => {
   await seedSettings({ developer: true, netLog: true })
   // A device that turned the flat list on under an older build keeps the dead key in its row.

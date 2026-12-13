@@ -6,8 +6,9 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"
 
-import { db, type Conversation } from "@/lib/db"
+import { db, saveChatFilter, type Conversation } from "@/lib/db"
 import type { HermesProject } from "@/lib/hermes"
+import { CODE_PATH } from "@/lib/list-screens"
 import { projectsCacheKey } from "@/lib/projects"
 import { CodePage } from "@/routes/code"
 import {
@@ -129,6 +130,41 @@ test("the pills are All, AFK, Resolved and a project each; put-away and archived
       await until(async () => rows().length === 1 && rows()[0].includes("Session robot"), "AFK")
       pill("Resolved").click()
       await until(async () => rows().length === 1 && rows()[0].includes("Session done"), "Resolved")
+    },
+  )
+})
+
+test("with AFK off the pills are All and Resolved, and a kept AFK pill reads back as All", async () => {
+  await seedSettings({ developer: true, activeProfileId: bot.id, afk: false })
+  await db.profiles.clear()
+  await db.profiles.put(bot)
+  await db.messages.clear()
+  await db.conversations.clear()
+  await db.conversations.bulkPut([
+    session("plain", { createdAt: 30, updatedAt: 40 }),
+    session("robot", { createdAt: 29, updatedAt: 40, afk: true }),
+  ])
+  // A device that kept the AFK pill before the switch was turned off keeps its key in the store.
+  await saveChatFilter(CODE_PATH, "afk")
+  globalThis.fetch = async () => json({})
+  await mount(
+    <MemoryRouter>
+      <CodePage />
+    </MemoryRouter>,
+    async () => {
+      const rows = () => findAll("[data-slot=session-rows] li").map((li) => li.textContent ?? "")
+      await until(async () => rows().length === 2, "both sessions under the pill it falls back to")
+      assert.deepEqual(
+        findAll('[aria-label="Filter sessions"] button')
+          .map((b) => b.textContent)
+          .slice(0, 2),
+        ["All", "Resolved"],
+        "AFK's pill goes with AFK's switch",
+      )
+      assert.ok(
+        findAll('[aria-label="Filter sessions"] button').every((b) => b.textContent !== "AFK"),
+        "and no AFK pill is drawn anywhere in the row",
+      )
     },
   )
 })

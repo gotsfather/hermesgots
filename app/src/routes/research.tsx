@@ -586,8 +586,8 @@ export function MissionPage() {
   // work lands on, so a mission still being written marks itself read again as its delivery arrives.
   const seenAt = mission?.updatedAt
   useEffect(() => {
-    if (id && seenAt) acknowledgeRead(id, seenAt)
-  }, [id, seenAt])
+    if (id && seenAt) acknowledgeRead(id, seenAt, mission?.profileId)
+  }, [id, seenAt, mission?.profileId])
 
   if (!mission)
     return (
