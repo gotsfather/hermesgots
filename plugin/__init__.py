@@ -44,6 +44,7 @@ from . import (
     gallery,
     canvas_vault,
     chats,
+    reads,
     clarify,
     charm_audio,
     cleanup,
@@ -770,6 +771,13 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # only fail, while its list and its runs still read.
                     routines.FEATURE,
                     "chats",
+                    # An item's read status kept on the host that owns it (`reads.py`, ADR 0253):
+                    # `POST reads` takes a device's statuses and `GET reads` answers this host's,
+                    # so opening a chat, a canvas, a mission or a meeting never calls Netlify and
+                    # another device learns the read from the events stream. An app that doesn't
+                    # find this row writes the account's `reads` document instead, which is what a
+                    # host on an older plugin still needs for every dot its devices drew.
+                    reads.FEATURE,
                     *rooms_features,
                     *general_features,
                     *llm_features,
@@ -1782,6 +1790,48 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         except chats.InvalidChats as error:
             return _error(web, str(error), 400)
         return web.json_response({"object": "gots.chats", "chats": await merged_chats(records)})
+
+    async def list_reads(request: "web.Request") -> "web.Response":
+        """The read statuses this host holds, or the ones that moved after ``since``.
+
+        A device adopts what it is answered, so the later moment of each stands here and on every
+        device that reads it; ``since`` is a moment and not a cursor, and leaving it out answers
+        every status, which is what a first look asks for (``reads.py``, ADR 0253).
+        """
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        since = request.query.get("since")
+        try:
+            after = int(since) if since is not None else None
+        except ValueError:
+            return _error(web, "since must be a moment", 400)
+        held = await asyncio.to_thread(reads.read, store_path(), after)
+        return web.json_response({"object": "gots.reads", "reads": held})
+
+    async def merge_reads(request: "web.Request") -> "web.Response":
+        """Takes this device's statuses, keeps the later of each and answers every one this holds.
+
+        The answer is the whole map rather than what this batch changed, so one request both writes
+        a read and learns the reads made elsewhere; the merge is forward-only, so two devices reading
+        the same item keep the later moment rather than fighting (``reads.py``, ADR 0253).
+        """
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        try:
+            body = await request.json()
+        except ValueError:
+            return _error(web, "Body must be JSON", 400)
+        try:
+            held = await asyncio.to_thread(
+                reads.merge,
+                store_path(),
+                (body or {}).get("reads") if isinstance(body, dict) else None,
+            )
+        except reads.InvalidReads as error:
+            return _error(web, str(error), 400)
+        return web.json_response({"object": "gots.reads", "reads": held})
 
     async def is_main_session(session_id: str, main: Any = ...) -> bool:
         """Whether this chat's session is the bot's Main — the resolvers the projection asks.
@@ -3678,6 +3728,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/chats", merge_chats)
     app.router.add_post(f"{PREFIX}/chats/{{chat_id}}/archived", archive_chat)
     app.router.add_post(f"{PREFIX}/chats/{{chat_id}}/pinned", pin_chat)
+    app.router.add_get(f"{PREFIX}/reads", list_reads)
+    app.router.add_post(f"{PREFIX}/reads", merge_reads)
     app.router.add_post(f"{PREFIX}/batch", start_batch)
     app.router.add_get(f"{PREFIX}/batch/{{batch_id}}", read_batch)
     app.router.add_post(f"{PREFIX}/rooms", create_room)

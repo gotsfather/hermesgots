@@ -130,8 +130,11 @@ logger = logging.getLogger(__name__)
 # `refused`, `unreadable`): its searches, the passages `claim_add` refused and the pages it couldn't
 # read again, all 0 for a mission an older store holds. 94 keeps each canvas version's optional
 # widget document and metadata (`canvas_versions.widget_html`, `canvas_versions.widget_meta`) and the
-# host's cached widget renders (`canvas_widget_renders`, `canvas_widgets.py`).
-SCHEMA_VERSION = 94
+# host's cached widget renders (`canvas_widget_renders`, `canvas_widgets.py`). 95 keeps the read
+# status of every item on the host that owns it (`reads.py`, ADR 0253): one row per item and the
+# moment it was last read on any of the account's devices, which is the map the `reads` document
+# holds, moved beside the items it is about.
+SCHEMA_VERSION = 95
 
 
 def data_dir(hermes_home: Path) -> Path:
@@ -1494,6 +1497,18 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
                    PRIMARY KEY (category, session_id)
                )"""
         )
+        # v95: the read status of every item, kept on the host that owns it rather than in the
+        # account's documents (`reads.py`, ADR 0253). One row per item, the moment it was last read
+        # on any of the account's devices; the merge keeps the later moment and never the earlier,
+        # so two devices reading the same item can't fight. `at` is indexed because a device asks
+        # for what moved after its last look, and it is the only clock either query orders by.
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS reads (
+                   id TEXT PRIMARY KEY,
+                   at INTEGER NOT NULL
+               )"""
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS read_at ON reads (at)")
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
 
