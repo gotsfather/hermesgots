@@ -474,9 +474,6 @@ export function BotProfile({
             )}
           </div>
         )}
-        {/* The name is the bot's own, so the host it answers at stands under it rather than in it,
-            and only where another bot wears that name: a page that said nothing else would leave two
-            `Hermes` indistinguishable (ADR 0253). */}
         <p className="text-sm text-muted-foreground" data-bot-profile-state>
           {host && (
             <>

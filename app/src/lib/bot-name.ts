@@ -95,11 +95,13 @@ export function hostAgainst(host: string, rivals: string[]): string {
   return sameShort.some((other) => (domainOf(other) ?? other) === part) ? host : part
 }
 
-/** The name a bot reads as: what its host sealed, or `Bot` where it sealed nothing. */
-const labelName = (bot: NamedBot) => bot.name.trim() || ANONYMOUS
-
-/** A bot's own name, bare: what a page about that bot calls it, whatever its namesakes (ADR 0253). */
-export const botName = (bot: NamedBot) => labelName(bot)
+/**
+ * The name a bot reads as, with no host beside it: what its host sealed, or `Bot` where it sealed
+ * nothing. A page about the bot calls it this (ADR 0253), and so does the front of a list's label.
+ */
+export function botName(bot: NamedBot): string {
+  return bot.name.trim() || ANONYMOUS
+}
 
 /**
  * What tells `bot` from its namesakes: its host, and the hosts of the peers wearing the same name that
@@ -108,9 +110,9 @@ export const botName = (bot: NamedBot) => labelName(bot)
 function rivalsOf(bot: NamedBot, peers: NamedBot[]) {
   const host = hostOf(bot.baseUrl)
   if (!host) return undefined
-  const name = labelName(bot)
+  const name = botName(bot)
   const rivals = peers
-    .filter((peer) => peer.id !== bot.id && byName(labelName(peer), name) === 0)
+    .filter((peer) => peer.id !== bot.id && byName(botName(peer), name) === 0)
     .map((peer) => hostOf(peer.baseUrl))
     // A peer with no server has no host to draw, so it is no namesake a list has to answer for.
     .filter((other) => other && other !== host)
@@ -122,7 +124,7 @@ function rivalsOf(bot: NamedBot, peers: NamedBot[]) {
  * bot of that name answers at a different host — the host that tells the two apart.
  */
 export function botLabel(bot: NamedBot, peers: NamedBot[]): string {
-  const name = labelName(bot)
+  const name = botName(bot)
   const found = rivalsOf(bot, peers)
   if (!found?.rivals.length) return name
   return `${name} (${hostAgainst(found.host, found.rivals)})`
@@ -142,7 +144,7 @@ export function botHost(bot: NamedBot, peers: NamedBot[]): string | undefined {
  * rows by host draws, since the heading says what the suffix would (ADR 0249).
  */
 export function bareLabels(bots: NamedBot[]) {
-  return new Map(bots.map((bot) => [bot.id, labelName(bot)]))
+  return new Map(bots.map((bot) => [bot.id, botName(bot)]))
 }
 
 /** Every bot of a list, labelled against the others: what a picker draws its rows from. */
@@ -155,7 +157,7 @@ export function botLabels(bots: NamedBot[]) {
  * a bot the list never saw reads as, since a host is only ever drawn against a namesake.
  */
 export function labelOf(labels: Map<string, string> | undefined, bot: NamedBot) {
-  return labels?.get(bot.id) ?? labelName(bot)
+  return labels?.get(bot.id) ?? botName(bot)
 }
 
 /**
