@@ -96,6 +96,9 @@ export function llmRows(block: LlmProviders | undefined): ProviderRow[] {
   )
 }
 
+/** What a row's value reads where the host can say a key is set and not what it is. */
+export const SET = "Set"
+
 /** The address a speech provider's field is labelled with: the path it is written to. */
 export function sttAddressLabel(name: string): string {
   return `stt.${name}.base_url`
@@ -109,7 +112,9 @@ export function sttAddressLabel(name: string): string {
  * same vendor: `groq` and `Groq` are one provider read twice, and a sheet that spelled them two ways
  * would read as two. A voice the catalog doesn't know keeps the host's own name for it.
  *
- * A provider is configured once it holds a key or an address of its own.
+ * A provider is configured once it holds a key or an address of its own. A host too old to say what
+ * that key is — one whose entries carry `key_set` and no mask — still counts as holding one, and its
+ * row says *Set*: the word a row reads where its host can say a secret is there and nothing more.
  */
 export function sttRows(providers: SttProvider[], llm?: LlmProviders): ProviderRow[] {
   const labelled = (name: string) =>
@@ -120,8 +125,9 @@ export function sttRows(providers: SttProvider[], llm?: LlmProviders): ProviderR
       kind: "stt" as const,
       title: labelled(provider.name),
       purpose: "",
-      value: provider.masked ?? "",
-      configured: Boolean(provider.masked) || Boolean(provider.baseUrl?.trim()),
+      value: provider.masked ?? (provider.keySet ? SET : ""),
+      configured:
+        Boolean(provider.masked) || Boolean(provider.keySet) || Boolean(provider.baseUrl?.trim()),
       keyLabel: provider.env || "API key",
       ...(provider.baseUrl !== undefined
         ? { address: { label: sttAddressLabel(provider.name), value: provider.baseUrl } }

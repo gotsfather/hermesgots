@@ -12,7 +12,7 @@ import { useEffect, useState } from "react"
 import { PlusIcon } from "lucide-react"
 
 import { BackButton } from "@/components/back-button"
-import { Banner } from "@/components/banner"
+import { Banner, Retry } from "@/components/banner"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { PickGroup, PickRow } from "@/components/pick-row"
 import { ProviderMark } from "@/components/provider-marks"
@@ -85,6 +85,9 @@ function useProviderBlocks(profile: Profile, speech: SpeechRead) {
   // screen says so rather than drawing a loader for a question already answered.
   const [answered, setAnswered] = useState(false)
 
+  // Whether the answer is owed again: a retry asks both halves, since a screen that failed to read
+  // one of them has no way to know the other answered.
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     if (!llmOn) return
     let cancelled = false
@@ -107,10 +110,10 @@ function useProviderBlocks(profile: Profile, speech: SpeechRead) {
     }
     // The connection is what the answer belongs to: another bot's read is not this one's.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile.id, connection, llmOn])
+  }, [profile.id, connection, llmOn, attempt])
 
   // The speech half needs a host that can write a provider's key: without it there is no screen to
-  // open, so no row is offered either.
+  // open, so no row is offered either — not on the section, and not in the sheet that adds one.
   const speechOn = speech.supported && speech.keys
   return {
     /** Whether the host can list each half at all. */
@@ -118,8 +121,13 @@ function useProviderBlocks(profile: Profile, speech: SpeechRead) {
     speechOn,
     /** The model providers' block, where the host lists one. */
     llm,
-    /** The speech providers the host declares, in its own order. */
-    stt: speech.settings?.stt?.providers ?? ([] as SttProvider[]),
+    /** The speech providers the host declares, in its own order, where a key can be written at all. */
+    stt: speechOn ? (speech.settings?.stt?.providers ?? ([] as SttProvider[])) : [],
+    /** Asks both reads again, for a screen that answered with the host's own refusal. */
+    retry: async () => {
+      setAttempt((n) => n + 1)
+      await speech.retry?.()
+    },
     /** Whether a read is still owed, so a screen can say it is reading rather than draw nothing. */
     reading: (llmOn && !answered) || (speechOn && speech.loading),
     /** The read's own sentence, where one failed. */
@@ -426,13 +434,17 @@ export function ProviderScreen({
     )
 
   // The address is reachable by hand, so a target this host doesn't list says so rather than drawing
-  // a form whose write the host would refuse.
+  // a form whose write the host would refuse. A read that failed says what the host said instead: a
+  // provider it never listed and a host that wouldn't answer are two different facts.
   if (!row || !named)
     return (
       <Screen title="Provider" leading={<BackButton label="Back" onClick={onClose} />}>
-        <p className="px-5 py-8 text-center text-sm text-muted-foreground">
-          This bot&apos;s Hermes lists no provider by that name.
-        </p>
+        <div className="flex flex-col items-center gap-4 px-5 py-8 text-center">
+          <p className="text-sm text-muted-foreground">
+            {blocks.problem ?? "This bot's Hermes lists no provider by that name."}
+          </p>
+          {blocks.problem && <Retry onRetry={blocks.retry} />}
+        </div>
       </Screen>
     )
 

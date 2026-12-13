@@ -25,6 +25,7 @@ import {
   missing,
   mount,
   seedSettings,
+  text,
   type,
   until,
 } from "./component-kit.tsx"
@@ -121,7 +122,14 @@ async function seed(
     features = FEATURES,
     providers = LLM.providers,
     voices = STT_PROVIDERS,
-  }: { features?: string[]; providers?: Provider[]; voices?: Voice[] } = {},
+    refuses = "",
+  }: {
+    features?: string[]
+    providers?: Provider[]
+    voices?: Voice[]
+    /** The sentence a read is refused with, in the host's own words, or `""` where it answers. */
+    refuses?: string
+  } = {},
 ) {
   await seedSettings()
   await db.profiles.clear()
@@ -140,6 +148,10 @@ async function seed(
     const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : null
     asks.push({ method, path: pathname, body })
     if (pathname.endsWith("/plugins/gots/info")) return json({ name: "gots", features })
+    if (refuses && pathname.endsWith("/plugins/gots/llm-providers"))
+      return json({ error: { message: refuses } }, 500)
+    if (refuses && pathname.endsWith("/plugins/gots/speech"))
+      return json({ error: { message: refuses } }, 500)
     if (pathname.endsWith("/plugins/gots/llm-providers") && method === "GET") return json(block())
     if (pathname.endsWith("/plugins/gots/llm-providers/key") && method === "POST") {
       const target = String(body?.target ?? "")
@@ -426,6 +438,33 @@ test("Delete asks first, and a key removed takes its row off the profile", async
     await until(async () => Boolean(profile()), "the profile again")
     await until(async () => !providerRow("llm:openai"), "the row to go with the key")
     assert.ok(providerRow("llm:zai"), "and the one beside it to stay")
+  })
+})
+
+test("a host that can list its voices but not write their keys offers neither, and names them not", async () => {
+  // `stt_settings` without `stt_keys`: the host declares the providers and takes no key, so there is
+  // no screen behind a row — and a sheet offering one would lead to a form whose Save the host refuses.
+  await seed("no-keys", { features: ["llm_providers", "speech_model", "stt_settings"] })
+  await mount(settings("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(profile()), "the profile")
+    await until(async () => Boolean(find('[data-setting="provider-add"]')), "the row that adds one")
+    assert.ok(missing('[data-setting="provider-stt:openai"]'), "no voice's row")
+    await click(find('[data-setting="provider-add"]'))
+    await until(async () => Boolean(sheetRow("llm:openai")), "the sheet's model providers")
+    assert.ok(missing('[data-provider-pick="stt:openai"]'), "and no voice in the sheet")
+  })
+})
+
+test("a read the host refused says so in its own words, with a way to ask again", async () => {
+  const refuses = "This bot's Hermes is restarting."
+  await seed("refused", { refuses })
+  await mount(settings("/settings/bots/bot-1/bot/provider/llm:openai"), async () => {
+    await until(async () => text().includes(refuses), "the host's own sentence")
+    assert.ok(
+      !text().includes("no provider by that name"),
+      "not the sentence a name the host never listed gets",
+    )
+    assert.ok(labelled("button", "Try again"), "and the read can be asked again")
   })
 })
 

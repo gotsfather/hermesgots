@@ -18,10 +18,12 @@ every provider the host knows.**
   the variable its catalog names. A half with nothing configured draws no caption at all, because a
   heading over no rows is a control that can't be pressed; *Add Provider* stands in a card of its own at
   the foot, since it adds either kind and belongs to neither list.
-- **A provider is listed once it holds something.** A key the host masked, or an address of its own — a
+- **A provider is listed once it holds something.** A key the host holds, or an address of its own — a
   self-hosted gateway may need no key at all. The host's catalog lists every provider it knows, so
-  "configured" is the row's own value rather than a second flag beside it: a provider with nothing set
-  is *Not set*, and the section does not draw it.
+  "configured" is what the row says rather than a second flag beside it: a provider with nothing set is
+  *Not set*, and the section does not draw it. A host too old to say what a key is sends `key_set` and
+  no mask, and that row reads *Set* — the word the app already uses for a secret it holds and cannot
+  show — rather than vanishing from the section that a reader came to check.
 - **The screen is the profile's, not the page's.** It is one screen for both kinds — a key field whose
   placeholder is the host's mask, and an address field filled with what the bot holds — and it stands
   where `Vocabulary` does, at `bot/provider/<target>`, so a phone pushes it and a drawer opens it in
@@ -59,6 +61,10 @@ every provider the host knows.**
   starts reading another provider's `stt.<name>.base_url` needs one name added to
   `BASE_URL_PROVIDERS`; until then that provider draws the key alone, which writes what the runtime
   reads and no more.
+- **The screen reads again when it opens.** A row's press asks both routes once more, where the section
+  had just answered: the screen draws what the host holds at the moment a reader edits it, and the
+  alternative — lifting the reads above the profile so the screen could inherit them — asks every tab
+  that never draws a provider for two routes it has no use for.
 - **A key is still never in the app.** What a row draws and what a field hints at is `mask_secret`'s
   output, and a mask is refused if it is ever sent back — the rule ADR 0253 set for the page, kept here
   by the same helpers.

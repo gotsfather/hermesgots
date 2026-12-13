@@ -13,6 +13,7 @@ import {
   llmRows,
   readTarget,
   rowOf,
+  SET,
   sttAddressLabel,
   sttRows,
   targetOf,
@@ -129,6 +130,17 @@ test("a voice the catalog doesn't know keeps the host's own name for it", () => 
   const rows = sttRows([{ name: "my-voice", masked: null }], LLM)
   assert.equal(rows[0].title, "my-voice")
   assert.equal(rows[0].keyLabel, "API key", "no variable named is a field called what it is")
+})
+
+test("a host that can only say a key is set still holds one, and its row says Set", () => {
+  // A host from before the read sent `key_set` and no mask: the row it draws must still count as
+  // configured, and say the one thing the host could say.
+  const rows = sttRows([{ name: "groq", keySet: true, env: "GROQ_API_KEY" }], LLM)
+  assert.equal(rows[0].configured, true, "a key the host won't describe is still a key")
+  assert.equal(rows[0].value, SET, "and the row says so in the app's one word for it")
+  const silent = sttRows([{ name: "groq", keySet: false }], LLM)
+  assert.equal(silent[0].configured, false, "a host that says no is no")
+  assert.equal(silent[0].value, "", "and the row holds nothing")
 })
 
 test("a speech provider is configured by a key or by an address of its own", () => {
