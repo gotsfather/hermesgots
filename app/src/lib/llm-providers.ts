@@ -23,6 +23,16 @@ export interface LlmProvider {
   description: string
   /** The variable this key is written to — `OPENAI_API_KEY` — which the form labels its field with. */
   env: string
+  /**
+   * The variable a custom address is held in — `OPENAI_BASE_URL` — which the same form labels its
+   * URL field with, or `""` where the provider dials one address and the form draws no field.
+   */
+  base_url_env: string
+  /**
+   * The address this bot holds for the provider, or `""` for the provider's own. Not a mask: a URL
+   * is not a secret, so the page draws the address whole and the reader can edit or clear it.
+   */
+  base_url: string
   /** `mask_secret`'s output — `sk-o...c123`, or `***` under its floor — or `null` where unset. */
   masked: string | null
 }
@@ -255,6 +265,21 @@ export function saveableEndpointEdit(
   return Object.keys(endpointChanges(held, draft)).length > 0 || submittableKey(key, masked)
 }
 
+/**
+ * Whether a provider's form holds something worth writing: a key typed over the mask, or an address
+ * that differs from the one the row holds. Nothing here checks a URL's shape — the host refuses the
+ * one it can't dial and its sentence is what the screen shows — and a field the provider has no
+ * variable for is never a change, because the form draws no field for it.
+ */
+export function saveableProviderEdit(
+  heldBaseUrl: string,
+  draftBaseUrl: string,
+  key: string,
+  masked?: string | null,
+): boolean {
+  return submittableKey(key, masked) || draftBaseUrl.trim() !== heldBaseUrl.trim()
+}
+
 /** The body one endpoint write carries: the fields a caller set, and nothing it left out. */
 export interface LlmEndpointBody extends Partial<LlmEndpointFields> {
   /** The id the write patches; left off a write that adds an endpoint. */
@@ -349,6 +374,11 @@ function providerOf(raw: unknown): LlmProvider[] {
       // The variable the key is written to, as the host names it; a host that named none leaves the
       // form's label blank rather than inventing one.
       env: typeof row.env === "string" ? row.env : "",
+      // The provider's address override, and what it holds: a host that names no variable has one
+      // address, so the form draws no field — and one that names a variable but holds nothing reads
+      // as the provider's own address rather than as a field the app made up.
+      base_url_env: typeof row.base_url_env === "string" ? row.base_url_env : "",
+      base_url: typeof row.base_url === "string" ? row.base_url : "",
       // The mask as it arrived, or nothing: a host that sent no string has no key to show.
       masked: typeof row.masked === "string" && row.masked ? row.masked : null,
     },

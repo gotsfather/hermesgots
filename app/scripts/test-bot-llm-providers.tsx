@@ -4,12 +4,14 @@
  * *Not set* where there is none. The value is the host's mask and never a key: the page is handed
  * `sk-o...c123` and draws it as it arrived, so nothing here derives, reveals or compares a key.
  *
- * A row opens one form for the whole slot. A provider's form holds its API key alone, and the mask
- * the row drew is the field's **placeholder**: an empty field keeps the key that is there, and only
- * something typed over it is written — so the mask never rides a write, and `Save` is dead until
- * there is something to send. An endpoint's form holds every setting the host keeps for it — name,
- * base URL, model, transport, the session-affinity header and the key — filled with the values the
- * row holds, and it posts the fields that differ plus the endpoint's id.
+ * A row opens one form for the whole slot. A provider's form holds its API key and, where the host's
+ * catalog names a variable for one, the address it dials: the mask the row drew is the key field's
+ * **placeholder**, so an empty field keeps the key that is there and only something typed over it is
+ * written, while the address is filled with the value the host holds — a URL is not a secret — and
+ * clearing it takes the override out again. `Save` is dead until there is something to send, and the
+ * key's write comes first where both changed. An endpoint's form holds every setting the host keeps
+ * for it — name, base URL, model, transport, the session-affinity header and the key — filled with
+ * the values the row holds, and it posts the fields that differ plus the endpoint's id.
  *
  * The actions stand at the screen's foot on a phone: `Delete` / `Delete` on the left,
  * because the row holds something to delete, and `Cancel` in its place on a provider that holds no
@@ -52,6 +54,10 @@ type Provider = {
   description: string
   /** The variable its key is written to — the form's field label. */
   env: string
+  /** The variable a custom address is held in, or `""` where it dials one address. */
+  base_url_env: string
+  /** The address this bot holds, or `""` for the provider's own. */
+  base_url: string
   masked: string | null
 }
 /** One custom endpoint, as the host's list answers it: every setting a form can change. */
@@ -78,6 +84,8 @@ const BLOCK: Block = {
       label: "OpenAI",
       description: "GPT models, straight from OpenAI.",
       env: "OPENAI_API_KEY",
+      base_url_env: "OPENAI_BASE_URL",
+      base_url: "",
       masked: "sk-o...c123",
     },
     {
@@ -85,6 +93,9 @@ const BLOCK: Block = {
       label: "Groq",
       description: "Fast inference on Groq's hardware.",
       env: "GROQ_API_KEY",
+      // A provider with one address: the page draws no URL field for it at all.
+      base_url_env: "",
+      base_url: "",
       masked: null,
     },
   ],
@@ -248,6 +259,20 @@ async function seed(
           }
       return answered(current)
     }
+    if (pathname.endsWith("/plugins/gots/llm-providers/base-url") && method === "POST") {
+      // A provider pointed at another address (plugin/llm_providers.py): the URL lands in the
+      // variable the catalog names for it, and an empty one takes the override out again. The
+      // answer is the block with the row saying which address it now dials.
+      const target = String(body?.target ?? "")
+      const base_url = String(body?.base_url ?? "")
+      current = {
+        ...current,
+        providers: current.providers.map((one) =>
+          one.slug === target ? { ...one, base_url } : one,
+        ),
+      }
+      return answered(current)
+    }
     if (pathname.endsWith("/plugins/gots/llm-providers") && method === "GET") {
       const refusal = refuseProviders()
       if (refusal) return refusal
@@ -341,6 +366,8 @@ const endpointForm = () => find("[data-llm-endpoint-form]")
  */
 const keyField = () =>
   find("[data-llm-provider-slot] input[type=password]") as HTMLInputElement | null
+/** The address field a provider's form draws where its catalog names a variable for one. */
+const providerUrl = () => find("[data-llm-provider-base-url]") as HTMLInputElement | null
 /** An endpoint's fields, by the setting each holds. */
 const field = (name: string) => find(`[data-llm-endpoint-${name}]`) as HTMLInputElement | null
 /** The transport, a pick: the control shows the choice it holds and opens the list. */
@@ -542,7 +569,7 @@ test("the custom endpoints read A to Z by name, not in the host's order", async 
 })
 
 // (a)
-test("a provider's form holds its key alone, its mask as the placeholder, and no Save yet", async () => {
+test("a provider's key field starts empty on its mask, and Save waits", async () => {
   await seed("slot", ["llm_providers"])
   await mount(settings("/settings/bots/bot-1/llm-providers"), async () => {
     await until(async () => Boolean(providerRow("openai")), "the host's providers")
@@ -573,8 +600,8 @@ test("a provider's form holds its key alone, its mask as the placeholder, and no
       "the field is labelled with the variable the key is written to",
     )
     assert.equal(saveButton()?.disabled, true, "Save is dead until something is typed over it")
-    // The app's own edit form, so the field carries what every secret the app edits carries.
-    assert.ok(find('[aria-label="Show key"]'), "a show/hide toggle, because the form is `EditForm`")
+    // The same secret field every key in Settings is typed into: a show/hide toggle beside it.
+    assert.ok(find('[aria-label="Show key"]'), "a show/hide toggle, as every key field has")
     // The shape the last one had, and the new one hasn't: a mask row above the form and a caption
     // over it both went with the form that holds the whole setting.
     assert.ok(missing('[data-setting="llm-provider-mask"]'), "no mask row stands above the form")
@@ -613,6 +640,156 @@ test("a typed key is posted and the row reads the mask the host makes of it", as
     assert.equal(keyField()?.value, "", "and the field is empty again, holding no key")
     assert.equal(saveButton()?.disabled, true, "with nothing to send until the next key is typed")
     assert.equal(leftAction(), "Delete", "and the key it just set is the one that can be deleted")
+  })
+})
+
+// (b2)
+test("a provider's form holds the address its catalog names a variable for", async () => {
+  await seed("base-url-field", ["llm_providers"])
+  await mount(settings("/settings/bots/bot-1/llm-providers"), async () => {
+    await until(async () => Boolean(providerRow("openai")), "the host's providers")
+    await click(providerRow("openai"))
+    await until(async () => Boolean(slot()), "the provider's screen")
+
+    assert.ok(providerUrl(), "the field the host's variable names")
+    assert.equal(
+      find('label[for="llm-provider-base-url"]')?.textContent?.trim(),
+      "OPENAI_BASE_URL",
+      "labelled with the variable the address is written to, as the key's is",
+    )
+    assert.equal(providerUrl()?.value, "", "empty: this bot holds no address of its own")
+    assert.equal(
+      providerUrl()?.getAttribute("placeholder"),
+      "The provider's own address",
+      "and the empty field says what it means",
+    )
+    assert.equal(saveButton()?.disabled, true, "Save waits for an address or a key")
+
+    // A provider the catalog names no variable for dials one address, so its screen draws no field
+    // rather than one whose every write the host would refuse.
+    await click(back())
+    await until(async () => Boolean(page()), "the page again")
+    await click(providerRow("groq"))
+    await until(async () => Boolean(slot()), "the other provider's screen")
+    assert.ok(missing("[data-llm-provider-base-url]"), "no address field on a provider with one")
+    assert.equal(
+      findAll("[data-llm-provider-form] input").length,
+      1,
+      "the key is the whole of that form",
+    )
+  })
+})
+
+// (b3)
+test("a typed address is posted to the provider's own variable", async () => {
+  const host = await seed("base-url-write", ["llm_providers"])
+  await mount(settings("/settings/bots/bot-1/llm-providers"), async () => {
+    await until(async () => Boolean(providerRow("openai")), "the host's providers")
+    await click(providerRow("openai"))
+    await until(async () => Boolean(providerUrl()), "the address field")
+
+    await type(providerUrl(), "https://gateway.example.com/v1")
+    await until(async () => saveButton()?.disabled === false, "Save to wake for an address")
+    await click(saveButton())
+    await until(
+      async () => host.asks.some((one) => one.path.endsWith("/llm-providers/base-url")),
+      "the write",
+    )
+
+    const write = host.asks.find((one) => one.path.endsWith("/llm-providers/base-url"))
+    assert.deepEqual(
+      write?.body,
+      { target: "openai", base_url: "https://gateway.example.com/v1" },
+      "one target and the address — and no key at all",
+    )
+    await until(
+      async () => providerUrl()?.value === "https://gateway.example.com/v1",
+      "the form to read the address the write answered",
+    )
+    await until(async () => saveButton()?.disabled === true, "and Save to sleep again")
+  })
+})
+
+// (b4)
+test("an address the host holds is drawn, and clearing it takes the override out", async () => {
+  // The address is not a secret, so the field opens on the one the bot holds: a reader edits or
+  // clears it, rather than typing into an empty field that reads as *not set*.
+  const held = {
+    ...BLOCK,
+    providers: BLOCK.providers.map((one) =>
+      one.slug === "openai" ? { ...one, base_url: "https://proxy.example.com/v1" } : one,
+    ),
+  }
+  const host = await seed("base-url-held", ["llm_providers"], held)
+  await mount(settings("/settings/bots/bot-1/llm-providers"), async () => {
+    await until(async () => Boolean(providerRow("openai")), "the host's providers")
+    await click(providerRow("openai"))
+    await until(async () => Boolean(providerUrl()), "the address field")
+
+    assert.equal(providerUrl()?.value, "https://proxy.example.com/v1", "the address the bot holds")
+    assert.equal(saveButton()?.disabled, true, "and nothing to write while it stands as it is")
+
+    await type(providerUrl(), "")
+    await until(async () => saveButton()?.disabled === false, "Save to wake for a cleared field")
+    await click(saveButton())
+    await until(
+      async () => host.asks.some((one) => one.path.endsWith("/llm-providers/base-url")),
+      "the write",
+    )
+
+    const write = host.asks.find((one) => one.path.endsWith("/llm-providers/base-url"))
+    assert.deepEqual(
+      write?.body,
+      { target: "openai", base_url: "" },
+      "an empty address, which is the host's own removal of the override",
+    )
+    await until(async () => providerUrl()?.value === "", "the field to read the block that answered")
+    assert.equal(
+      providerUrl()?.getAttribute("placeholder"),
+      "The provider's own address",
+      "and the provider dials its own address again",
+    )
+  })
+})
+
+// (b5)
+test("a key and an address changed together are two writes, the key first", async () => {
+  const host = await seed("key-and-url", ["llm_providers"])
+  await mount(settings("/settings/bots/bot-1/llm-providers"), async () => {
+    await until(async () => Boolean(providerRow("openai")), "the host's providers")
+    await click(providerRow("openai"))
+    await until(async () => Boolean(providerUrl()), "the address field")
+
+    await type(keyField(), "new-key-0000-zyxw")
+    await type(providerUrl(), "https://gateway.example.com/v1")
+    await until(async () => saveButton()?.disabled === false, "Save to wake")
+    await click(saveButton())
+    await until(
+      async () =>
+        host.asks.filter((one) => one.method === "POST" && !one.path.endsWith("/base-url")).length >
+        0,
+      "the key's write",
+    )
+
+    const posts = host.asks.filter((one) => one.method === "POST")
+    assert.deepEqual(
+      posts.map((one) => one.path.replace("/api/plugins/gots", "")),
+      ["/llm-providers/key", "/llm-providers/base-url"],
+      "one write each, and the key's is the first: its refusal is the one a reader can act on",
+    )
+    assert.deepEqual(posts[0].body, { target: "openai", key: "new-key-0000-zyxw" })
+    assert.deepEqual(posts[1].body, {
+      target: "openai",
+      base_url: "https://gateway.example.com/v1",
+    })
+    // Both landed, so the form is left holding nothing of what was typed: the mask it draws is the
+    // host's new one, and the address is the one the host now holds.
+    await until(
+      async () => keyField()?.getAttribute("placeholder") === "new-...zyxw",
+      "the mask the writes answered",
+    )
+    assert.equal(keyField()?.value, "", "the key the form was given is gone")
+    assert.equal(providerUrl()?.value, "https://gateway.example.com/v1")
   })
 })
 

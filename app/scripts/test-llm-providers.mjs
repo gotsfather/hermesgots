@@ -18,6 +18,7 @@ import {
   providerRows,
   readLlmProviders,
   saveableEndpointEdit,
+  saveableProviderEdit,
   submittableEndpoint,
   submittableKey,
   TRANSPORTS,
@@ -401,4 +402,55 @@ test("an endpoint read carries its transport and its affinity header", () => {
   assert.equal(block.endpoints[1].affinity, "")
   assert.equal(block.endpoints[1].key_env, "", "a host that names no variable leaves the label blank")
   assert.equal(block.endpoints[1].masked, null)
+})
+
+test("a provider's save is offered for a typed key or an address that differs", () => {
+  // One form, two writes: either field can be what a Save carries, and neither can be a mask, a
+  // padded copy of what the row holds, or a field the reader never touched.
+  assert.equal(saveableProviderEdit("", "", "", null), false, "an untouched form writes nothing")
+  assert.equal(saveableProviderEdit("", "", "new-key-0000-zyxw", null), true, "a typed key")
+  assert.equal(
+    saveableProviderEdit("", "", "sk-o...c123", "sk-o...c123"),
+    false,
+    "a mask is never a key, so it wakes nothing",
+  )
+  assert.equal(
+    saveableProviderEdit("https://proxy.example.com/v1", "https://gateway.example.com/v1", "", null),
+    true,
+    "an address the reader changed",
+  )
+  assert.equal(
+    saveableProviderEdit("https://proxy.example.com/v1", "  https://proxy.example.com/v1  ", "", null),
+    false,
+    "and the field's own spaces are not a change",
+  )
+  assert.equal(
+    saveableProviderEdit("https://proxy.example.com/v1", "", "", null),
+    true,
+    "a cleared address is a change too: that is how the override is taken out",
+  )
+})
+
+test("a provider read carries the variable its address lives in, and the address it holds", () => {
+  const block = readLlmProviders({
+    providers: [
+      {
+        slug: "openai-api",
+        label: "OpenAI API",
+        description: "",
+        env: "OPENAI_API_KEY",
+        base_url_env: "OPENAI_BASE_URL",
+        base_url: "https://gateway.example.com/v1",
+        masked: "sk-o...c123",
+      },
+      // A provider whose catalog names no variable has one address, and a route that answers a
+      // partial row must not invent one for it.
+      { slug: "groq", label: "Groq", description: "", env: "GROQ_API_KEY", masked: null },
+    ],
+    endpoints: [],
+  })
+  assert.equal(block.providers[0].base_url_env, "OPENAI_BASE_URL")
+  assert.equal(block.providers[0].base_url, "https://gateway.example.com/v1")
+  assert.equal(block.providers[1].base_url_env, "", "no variable, no field")
+  assert.equal(block.providers[1].base_url, "")
 })

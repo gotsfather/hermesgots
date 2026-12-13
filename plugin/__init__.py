@@ -4469,6 +4469,27 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         ),
     )
 
+    # One provider pointed at another address: the base URL its catalog entry names a variable for,
+    # written to the bot's `.env` through the host's own writer (llm_providers.py). An empty URL
+    # takes the override out again, and a URL with no scheme or host is a 400 in the host's own
+    # sentence. A provider with no such variable, and a target that names a custom endpoint, are
+    # refused the same way rather than writing a variable nobody reads.
+    app.router.add_post(
+        f"{PREFIX}/llm-providers/base-url",
+        llm_route(
+            action=lambda config_path, body: llm_providers.write_base_url(
+                config_path, body["target"], body["base_url"]
+            ),
+            needs_body="Body needs a target and a base URL.",
+            whole=lambda one: isinstance(one.get("target"), str)
+            and bool(one["target"].strip())
+            and isinstance(one.get("base_url"), str),
+            unavailable="This Hermes version can't set a provider's base URL from here.",
+            failed="The host couldn't save that base URL.",
+            logged="gots: couldn't write this bot's provider base URL",
+        ),
+    )
+
     # One provider's key removed: the address names it and there is no body, since a removal has no
     # key in it to send, log or echo. The lifecycle's own removal is idempotent, so a key that was
     # already absent answers the block rather than a refusal.

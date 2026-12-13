@@ -69,6 +69,9 @@ def catalog() -> list:
             description="GPT models, straight from OpenAI.",
             tab="keys",
             api_key_env_vars=("OPENAI_API_KEY",),
+            # The variable a reader can point this provider at a proxy with. `groq` names none, so
+            # the page draws no URL field for it — the two kinds of row in one catalog.
+            base_url_env_var="OPENAI_BASE_URL",
         ),
         SimpleNamespace(
             slug="groq",
@@ -323,6 +326,7 @@ def host_modules(
     save: Optional[mock.MagicMock] = None,
     remove: Optional[mock.MagicMock] = None,
     remove_env_value: Optional[mock.MagicMock] = None,
+    save_env_value: Optional[mock.MagicMock] = None,
     endpoints_list: Optional[list] = None,
     config: Optional[Dict[str, Any]] = None,
     config_read: Optional[Any] = None,
@@ -335,9 +339,10 @@ def host_modules(
     ``values`` is what the bot's ``.env`` holds, as ``get_env_prefer_dotenv`` answers it; ``providers``
     overrides the catalog for the few cases that need another one; ``save`` and ``remove`` stand in
     for the credential lifecycle's two verbs, so a test can say what one was handed — and that it was
-    never called at all. ``remove_env_value`` is the ``.env`` writer a removal must never reach, and
-    it is planted so a test can assert it empty. The mask rule is the host's own, planted rather than
-    restated.
+    never called at all. ``save_env_value`` is the ``.env`` writer a base URL is set through, storing
+    what it is handed so the answer after it reads the address back; ``remove_env_value`` is the
+    ``.env`` writer a *key*'s removal must never reach, and it is planted so a test can assert it
+    empty. The mask rule is the host's own, planted rather than restated.
 
     ``endpoints_list`` is what ``list_custom_endpoints()`` answers — empty where a case has none — and
     ``config`` is the profile's ``config.yaml`` as both readers answer it: the one a read opens
@@ -372,7 +377,9 @@ def host_modules(
     # value-matched `config.yaml` mirror and the pool entry authenticating with the removed key.
     config_module = ModuleType("hermes_cli.config")
     config_module.remove_env_value = remove_env_value or mock.MagicMock()
-    config_module.save_env_value = mock.MagicMock()
+    config_module.save_env_value = save_env_value or mock.MagicMock(
+        side_effect=lambda env_var, value: values.__setitem__(env_var, value)
+    )
     config_module.custom_endpoint_key_env = custom_key_env
     listed = [] if endpoints_list is None else endpoints_list
     cfg = {} if config is None else config
@@ -515,6 +522,96 @@ class KeyWhitespaceTest(unittest.TestCase):
         self.assertEqual(values["LOCAL_LLAMA_API_KEY"], "endpoint-key-9999-8888")
 
 
+class BaseUrlTest(unittest.TestCase):
+    """A provider pointed at another address: one variable, one URL, and a key that never moves."""
+
+    def test_a_url_is_written_to_the_provider_s_own_variable(self) -> None:
+        values = {"OPENAI_API_KEY": OPENAI_KEY}
+        save_env = mock.MagicMock(side_effect=lambda var, url: values.__setitem__(var, url))
+        save = mock.MagicMock()
+        with host_modules(values, save=save, save_env_value=save_env):
+            block = llm_providers.write_base_url(CONFIG, "openai", "https://gateway.example.com/v1")
+        save_env.assert_called_once_with("OPENAI_BASE_URL", "https://gateway.example.com/v1")
+        row = next(one for one in block["providers"] if one["slug"] == "openai")
+        self.assertEqual(row["base_url"], "https://gateway.example.com/v1")
+        self.assertEqual(row["base_url_env"], "OPENAI_BASE_URL")
+        # An address is not a credential: the key's own write is never asked, and the mask the row
+        # drew is still the key that is there.
+        save.assert_not_called()
+        self.assertEqual(row["masked"], "sk-l...ghij")
+        self.assertEqual(
+            values["OPENAI_API_KEY"], OPENAI_KEY, "the key in `.env` is the one that was there"
+        )
+
+    def test_the_answer_reads_the_url_whole_rather_than_masked(self) -> None:
+        # Nothing in an address is a secret, so the page is given it as it is stored — which is what
+        # lets the form open on the URL the bot holds instead of an empty field under a hint.
+        values = {"OPENAI_BASE_URL": "https://gateway.example.com/v1", "OPENAI_API_KEY": OPENAI_KEY}
+        with host_modules(values):
+            block = llm_providers.read(CONFIG)
+        row = next(one for one in block["providers"] if one["slug"] == "openai")
+        self.assertEqual(row["base_url"], "https://gateway.example.com/v1")
+
+    def test_an_empty_url_takes_the_override_out_again(self) -> None:
+        values = {"OPENAI_BASE_URL": "https://gateway.example.com/v1"}
+        remove_env = mock.MagicMock(side_effect=lambda var: values.pop(var, None))
+        with host_modules(values, remove_env_value=remove_env):
+            block = llm_providers.write_base_url(CONFIG, "openai", "   ")
+        remove_env.assert_called_once_with("OPENAI_BASE_URL")
+        row = next(one for one in block["providers"] if one["slug"] == "openai")
+        self.assertEqual(row["base_url"], "", "the provider dials its own address again")
+
+    def test_a_url_with_no_scheme_or_host_is_refused_before_anything_is_written(self) -> None:
+        for url in ("gateway.example.com/v1", "/v1", "https://"):
+            with self.subTest(url=url):
+                save_env = mock.MagicMock()
+                remove_env = mock.MagicMock()
+                with host_modules({}, save_env_value=save_env, remove_env_value=remove_env):
+                    with self.assertRaises(ValueError) as refused:
+                        llm_providers.write_base_url(CONFIG, "openai", url)
+                self.assertIn("scheme and host", str(refused.exception), "the host's own sentence")
+                # Neither writer was asked: a refused URL is no write and no removal, so a provider
+                # pointed at a bad address keeps the one it had.
+                save_env.assert_not_called()
+                remove_env.assert_not_called()
+
+    def test_a_placeholder_in_a_url_is_written_as_it_stands(self) -> None:
+        # `_pick_provider_base_url` accepts one unvalidated because the runtime expands it, so a
+        # template a reader pastes is stored rather than refused.
+        values: Dict[str, str] = {}
+        save_env = mock.MagicMock(side_effect=lambda var, url: values.__setitem__(var, url))
+        with host_modules(values, save_env_value=save_env):
+            llm_providers.write_base_url(CONFIG, "openai", "https://${REGION}.example.com/v1")
+        self.assertEqual(values["OPENAI_BASE_URL"], "https://${REGION}.example.com/v1")
+
+    def test_a_provider_with_no_variable_is_refused_by_name(self) -> None:
+        save_env = mock.MagicMock()
+        with host_modules({}, save_env_value=save_env):
+            with self.assertRaises(ValueError) as refused:
+                llm_providers.write_base_url(CONFIG, "groq", "https://gateway.example.com/v1")
+        self.assertIn("Groq", str(refused.exception), "the sentence names the provider")
+        self.assertIn("one address", str(refused.exception), "and says why there is no field")
+        save_env.assert_not_called()
+
+    def test_an_unknown_slug_is_refused_by_name(self) -> None:
+        save_env = mock.MagicMock()
+        with host_modules({}, save_env_value=save_env):
+            with self.assertRaises(ValueError) as unknown:
+                llm_providers.write_base_url(CONFIG, "nope", "https://gateway.example.com/v1")
+        self.assertIn("nope", str(unknown.exception))
+        save_env.assert_not_called()
+
+    def test_a_custom_endpoint_is_no_target_of_this_write(self) -> None:
+        # An endpoint's address is its own row's setting, edited where its row is: writing it here
+        # would give one endpoint two writers, and the page's form would not be one of them.
+        save_env = mock.MagicMock()
+        with host_modules({}, endpoints_list=endpoints(), config=endpoint_config(), save_env_value=save_env):
+            with self.assertRaises(ValueError) as refused:
+                llm_providers.write_base_url(CONFIG, "custom:local-llama", "https://elsewhere/v1")
+        self.assertIn("endpoint", str(refused.exception))
+        save_env.assert_not_called()
+
+
 class RemoveTest(unittest.TestCase):
     """A provider's key removed: the lifecycle's own removal, a `.env` writer never reached."""
 
@@ -577,9 +674,11 @@ class ReadTest(unittest.TestCase):
                 "label": "OpenAI",
                 "description": "GPT models, straight from OpenAI.",
                 "env": "OPENAI_API_KEY",
+                "base_url_env": "OPENAI_BASE_URL",
+                "base_url": "",
                 "masked": "sk-l...ghij",
             },
-            "a row is which provider it is and its key as the host masked it",
+            "a row is which provider it is, its key as the host masked it, and the address it dials",
         )
 
     def test_a_key_never_leaves_the_host(self) -> None:
@@ -1560,6 +1659,35 @@ class RouteTest(unittest.TestCase):
         self.assertEqual(refused["status"], 400)
         self.assertIn("masked key", refused["payload"]["error"]["message"])
         save.assert_not_called()
+
+    def test_a_base_url_write_answers_the_fresh_block(self) -> None:
+        values: Dict[str, str] = {}
+        with host_modules(values):
+            written = self.call(
+                "/llm-providers/base-url",
+                {"target": "openai", "base_url": "https://gateway.example.com/v1"},
+            )
+        self.assertEqual(written["status"], 200)
+        self.assertEqual(written["payload"]["object"], "gots.llm_providers")
+        row = next(one for one in written["payload"]["llm"]["providers"] if one["slug"] == "openai")
+        self.assertEqual(
+            row["base_url"],
+            "https://gateway.example.com/v1",
+            "the row the answer draws is the address the write made",
+        )
+
+    def test_a_base_url_body_short_its_url_says_what_it_needs(self) -> None:
+        written = self.call("/llm-providers/base-url", {"target": "openai"})
+        self.assertEqual(written["status"], 400)
+        self.assertIn("target and a base URL", written["payload"]["error"]["message"])
+
+    def test_a_url_a_provider_cannot_dial_is_refused_with_its_sentence(self) -> None:
+        save_env = mock.MagicMock()
+        with host_modules({}, save_env_value=save_env):
+            refused = self.call("/llm-providers/base-url", {"target": "openai", "base_url": "nope"})
+        self.assertEqual(refused["status"], 400)
+        self.assertIn("scheme and host", refused["payload"]["error"]["message"])
+        save_env.assert_not_called()
 
     def test_an_added_endpoint_answers_the_fresh_block(self) -> None:
         values: Dict[str, str] = {}

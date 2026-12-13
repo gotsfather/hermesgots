@@ -39,6 +39,16 @@ authenticating with the key that was just replaced. An endpoint's key is that sa
 — so a key replace rewrites no entry at all. A body whose key *is* a mask — the shape the page was
 handed — is refused on the host's own rule before any of it is asked.
 
+A provider's address is one more setting in place. The catalog names a variable for every provider it
+can be pointed at a proxy or a self-hosted mirror with (``base_url_env_var``), the Dashboard draws it
+as an advanced, non-secret field on the same card as the key, and this page draws it on the same
+screen — so a reader points a provider at their own gateway without adding a custom endpoint beside
+it. The write is Hermes's own ``save_env_value`` behind its name guard, not the credential lifecycle:
+a URL is not a credential. An empty URL takes the variable out again and leaves the provider dialling
+its own address, and a URL holding a ``{PLACEHOLDER}`` is written as it stands because the host
+expands one at runtime. What is read back is a URL, whole — never a mask, since there is nothing in
+an address to hide.
+
 An entry written here is the shape this Hermes stores one in — ``api``, ``key_env``,
 ``transport``, ``session_affinity_header`` and ``default_model`` beside whatever else the block
 carries — and the plugin composes none of it: the entry is built by the host's own builder,
@@ -80,6 +90,8 @@ of blanks that reads as "no keys").
 from __future__ import annotations
 
 import logging
+import re
+import urllib.parse
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -90,6 +102,10 @@ logger = logging.getLogger(__name__)
 # The catalog tab whose providers take a pasted key. The other one — ``accounts`` — signs in, and is
 # a non-goal of this page.
 KEYS = "keys"
+
+# A ``{PLACEHOLDER}`` in an address — ``${REGION}``, ``{region}`` — is expanded at runtime, so a URL
+# holding one is written unvalidated rather than refused, as Hermes's own normalizer takes one.
+_PLACEHOLDER = re.compile(r"\{[^}]+\}")
 
 
 def _catalog() -> List[Any]:
@@ -343,6 +359,7 @@ def _row(entry: Any) -> Optional[Dict[str, Any]]:
     if not slot:
         return None
     label = str(getattr(entry, "label", "") or "")
+    base_url_env, base_url = _base_url(entry)
     return {
         "slug": slug,
         "label": label or slug,
@@ -350,8 +367,31 @@ def _row(entry: Any) -> Optional[Dict[str, Any]]:
         # The variable the key is written to. A form labels its field with it, so a reader sees
         # `OPENAI_API_KEY` rather than prose, and so the page names exactly what it writes.
         "env": slot,
+        # The variable a custom address is held in, and the address this bot holds in it — both
+        # empty where the provider has one address. A URL is not a secret, so it is read whole.
+        "base_url_env": base_url_env,
+        "base_url": base_url,
         "masked": credentials.masked(slot),
     }
+
+
+def _base_url(entry: Any) -> Tuple[str, str]:
+    """The variable a provider's address can be overridden in, and what this bot holds in it.
+
+    Hermes names one variable per provider it can be pointed at a proxy or a self-hosted mirror with
+    (``base_url_env_var``), and the Dashboard draws it as an advanced, non-secret field on the same
+    card as the key — so the page can offer the same thing in place. A provider that names none
+    dials one address, and answers ``("", "")``: the page then draws no field for it.
+
+    What is read here is a URL, never a credential: the variable is the catalog's, and a provider
+    that ever named a key's variable as its address would be a bug in the catalog, not a leak this
+    function could prevent. The read is the same dotenv-aware one every key here goes through.
+    """
+    variable = str(getattr(entry, "base_url_env_var", "") or "").strip()
+    if not variable:
+        return "", ""
+    value = credentials.env_lookup()(variable)
+    return variable, str(value or "").strip()
 
 
 def _slot(entry: Any) -> str:
@@ -374,16 +414,26 @@ def _slot_of(target: str) -> Tuple[str, List[Any]]:
     the slot because the catalog is the one a write already paid for, and the answer's rows are
     drawn from it rather than read again.
     """
+    entry, entries = _provider_of(target)
+    slot = _slot(entry)
+    if slot:
+        return slot, entries
+    raise ValueError(f"{target} takes no API key, so there is nothing this page could write.")
+
+
+def _provider_of(target: str) -> Tuple[Any, List[Any]]:
+    """The catalog entry a slug names and the catalog it was read from, or a ``ValueError``.
+
+    The catalog is asked every time, as ``_slot_of`` asks it: a slug this Hermes doesn't list is a
+    refusal in a sentence that says which slug it was, and the entry comes back with the list so the
+    answer's rows are drawn from the catalog the write already paid for.
+    """
     if not target:
         raise ValueError("No provider was named.")
     entries = _catalog()
     for entry in entries:
-        if str(getattr(entry, "slug", "") or "") != target:
-            continue
-        slot = _slot(entry)
-        if slot:
-            return slot, entries
-        raise ValueError(f"{target} takes no API key, so there is nothing this page could write.")
+        if str(getattr(entry, "slug", "") or "") == target:
+            return entry, entries
     raise ValueError(f"{target} isn't an API-key provider this Hermes knows.")
 
 
@@ -656,6 +706,77 @@ def write_key(config_path: Path, target: str, key: str) -> Dict[str, Any]:
     # The catalog the slot was read from is the catalog the answer's rows are drawn from: a key write
     # changes no provider and no endpoint, so only the config its masks come from is read again.
     return read(config_path, catalog=entries)
+
+
+def write_base_url(config_path: Path, target: str, base_url: str) -> Dict[str, Any]:
+    """Point one provider at another address — or back at its own — and answer the page as it reads.
+
+    The override is the variable the host's own catalog names for that provider
+    (``base_url_env_var``), and it is written to the bot's ``.env`` through Hermes's own
+    ``save_env_value`` — the writer its Dashboard edits an environment value with, behind its own
+    name guard — rather than through the credential lifecycle: a URL is not a credential, and the
+    lifecycle's reconciliation is for a key.
+
+    An empty URL takes the variable out again, so the provider dials the address Hermes's catalog
+    gives it; that is a removal like a key's, and clearing the field is how the page asks for one.
+    A URL this host couldn't dial is refused in the host's own sentence before anything is written,
+    and a placeholder — ``https://${REGION}.example.com/v1`` — is taken as it stands, as Hermes's own
+    normalizer takes one: it is expanded at runtime.
+
+    A target that names a custom endpoint is refused: an endpoint's URL is its own row's setting,
+    edited where its row is, and never a provider's.
+
+    Raises ``ValueError`` for a body this host won't write, and ``ImportError`` where this host has
+    no catalog or no ``.env`` writer, which the route answers with a 501.
+    """
+    spelled = str(target or "").strip()
+    if spelled.startswith(ENDPOINT_PREFIX):
+        raise ValueError("A custom endpoint's URL is set on the endpoint itself.")
+    entry, entries = _provider_of(spelled)
+    variable = _base_url_env(entry)
+    if not variable:
+        label = str(getattr(entry, "label", "") or spelled)
+        raise ValueError(f"{label} dials one address, so it has no base URL to set.")
+    url = _typed_url(base_url)
+    if url:
+        _refuse_url(url)
+        from hermes_cli.config import save_env_value
+
+        save_env_value(variable, url)
+    else:
+        from hermes_cli.config import remove_env_value
+
+        remove_env_value(variable)
+    # A URL changes no row of the host's endpoint list, so the catalog read here is the one the
+    # answer's rows are drawn from, and its value was read through the same dotenv-aware env read.
+    return read(config_path, catalog=entries)
+
+
+def _base_url_env(entry: Any) -> str:
+    """The variable one catalog entry holds a custom address in, or ``""`` where it has one address."""
+    return str(getattr(entry, "base_url_env_var", "") or "").strip()
+
+
+def _typed_url(value: Any) -> str:
+    """The URL a body carries, trimmed once: the one string the shape rule reads and a write stores."""
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _refuse_url(url: str) -> None:
+    """Refuse an address this host couldn't dial, in the sentence its own writer uses for one.
+
+    The rule is scheme and host, as ``_pick_provider_base_url`` reads it — except for a URL holding
+    a ``{PLACEHOLDER}``, which the host accepts unvalidated because it expands at runtime, so a
+    template a reader pastes is written rather than refused.
+    """
+    if _PLACEHOLDER.search(url):
+        return
+    try:
+        parsed = urllib.parse.urlparse(url)
+    except ValueError:
+        parsed = None
+    if parsed is None or not parsed.scheme or not parsed.netloc:
+        raise ValueError(_BAD_URL)
 
 
 def _write_endpoint_key(config_path: Path, endpoint_id: str, key: str) -> Dict[str, Any]:
