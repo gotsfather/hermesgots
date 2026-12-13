@@ -3745,10 +3745,9 @@ const SPEECH_DENIED =
 const speech = {
   model: "small",
   cleanup: null,
-  // plugin/speech.py keeps the level a take is tidied at and whether its decode is prompted beside
-  // the cleanup model (ADR 0066, ADR 0067); a bot that never picked cleans at light, unprompted.
+  // plugin/speech.py keeps the level a take is tidied at beside the cleanup model (ADR 0066); a bot
+  // that never picked cleans at light.
   level: "light",
-  hearing: false,
   downloaded: new Set(["tiny", "base", "small"]),
   probe: null,
 }
@@ -3806,7 +3805,7 @@ const STT_WRITABLE = [...STT_CHOICES, "local_command"]
 // whether a key is set, so this is the whole of what it can learn about a secret.
 const STT_KEYS_SET = new Set(["groq", "elevenlabs"])
 // The variable a provider's key lives in, as `credentials.KEY_ENV` names it: a provider's screen
-// labels its key field with it (ADR 0255).
+// labels its key field with it (ADR 0256).
 const STT_KEY_ENV = {
   groq: "GROQ_API_KEY",
   openai: "OPENAI_API_KEY",
@@ -3837,7 +3836,7 @@ function sttEntries(names) {
   return names.map((name) => ({
     name,
     ...(STT_PROVIDERS.includes(name) ? { key_set: STT_KEYS_SET.has(name) } : {}),
-    // What a bot's profile draws (ADR 0255): the key as this host's own mask, the variable it lives
+    // What a bot's profile draws (ADR 0256): the key as this host's own mask, the variable it lives
     // in, and the address the bot holds where the runtime reads one for that provider.
     ...(STT_KEY_ENV[name] ? { env: STT_KEY_ENV[name] } : {}),
     ...(STT_KEYS_SET.has(name) && STT_SEEDED[name]
@@ -3899,7 +3898,6 @@ function speechReading() {
       reason: RESEARCH_WRITERS ? null : SPEECH_DENIED,
       level: speech.level,
     },
-    hearing: { sent: speech.hearing },
     provider: heardBy(),
     stt: sttReading(),
   }
@@ -5262,7 +5260,6 @@ http
           "speech_model",
           "speech_probe",
           "cleanup_level",
-          "hearing_prompt",
           "stt_settings",
           "stt_keys",
           "afk",
@@ -7628,7 +7625,7 @@ http
       else return json(res, 405, {})
       return json(res, 200, { object: "gots.stt", stt: sttReading() })
     }
-    // A speech provider's address (plugin/speech.py's `write_base_url`, ADR 0255): the `base_url` in
+    // A speech provider's address (plugin/speech.py's `write_base_url`, ADR 0256): the `base_url` in
     // the provider's own `stt.<name>` block, for the four whose runtime reads one. An empty address
     // takes the key out again, and a provider outside those four is refused in a sentence.
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/stt/base-url") {
@@ -7697,14 +7694,9 @@ http
         return json(res, 200, { object: "gots.speech", speech: speechReading() })
       if (req.method === "POST") {
         const body = await readBody(req).catch(() => ({}))
-        if (
-          !("model" in body) &&
-          !("cleanup_model" in body) &&
-          !("cleanup_level" in body) &&
-          !("hearing_prompt" in body)
-        )
+        if (!("model" in body) && !("cleanup_model" in body) && !("cleanup_level" in body))
           return json(res, 400, {
-            error: { message: "Body needs a model, a cleanup_model, a cleanup_level or a hearing_prompt." },
+            error: { message: "Body needs a model, a cleanup_model or a cleanup_level." },
           })
         if ("model" in body) {
           const name = typeof body.model === "string" ? body.model.trim().toLowerCase() : ""
@@ -7739,11 +7731,6 @@ http
               error: { message: "cleanup_level must be one of none, light, medium, high" },
             })
           speech.level = level
-        }
-        if ("hearing_prompt" in body) {
-          if (typeof body.hearing_prompt !== "boolean")
-            return json(res, 400, { error: { message: "hearing_prompt must be true or false" } })
-          speech.hearing = body.hearing_prompt
         }
         return json(res, 200, { object: "gots.speech", speech: speechReading() })
       }

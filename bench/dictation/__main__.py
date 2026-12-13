@@ -70,15 +70,6 @@ def parser() -> argparse.ArgumentParser:
         help="hear only this fixture (repeatable)",
     )
     command.add_argument(
-        "--no-hearing",
-        dest="hearing",
-        action="store_false",
-        help=(
-            "send each Piece to the decoder with no prompt. The Hearing prompt is on by default, "
-            "because it is what carries a bot's Vocabulary to the decoder (ADR 0067)"
-        ),
-    )
-    command.add_argument(
         "--no-pace",
         dest="pace",
         action="store_false",
@@ -140,8 +131,8 @@ def table(record: Dict[str, Any]) -> List[str]:
     )
     lines = [
         f"Dictation bench — {of_set}, cut {record['cut']['name']}, "
-        f"level {record['level']}, model {decoder['model']}, pace {record['pace']}"
-        + (", Hearing prompt on" if record["hearing"] else ", no Hearing prompt"),
+        f"level {record['level']}, model {decoder['model']}, pace {record['pace']}, "
+        "Hearing prompt on",
         f"{decoder['backend']} · {decoder['model']} {decoder['compute_type']} · "
         f"{decoder['language']} · beam {decoder['beam_size']} · {decoder['cpu_threads']} threads · "
         f"warm {decoder['warm_ms'] / 1000:.1f}s",
@@ -453,7 +444,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         beam_size=args.beam_size,
         cpu_threads=args.threads,
         level=args.level,
-        hearing=args.hearing,
         pace=args.pace,
         vocabulary=not args.no_vocabulary,
         cleanup_url=args.cleanup_url,

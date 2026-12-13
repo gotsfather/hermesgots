@@ -31,10 +31,17 @@ const PACES = [
 ]
 
 /**
- * The profile's Settings tab carries an AI Dictation group: the settings its host's `stt` tab cannot
- * hold, since none of them is a `config.yaml` key (ADR 0234) — the cleanup pair, then the bot's words.
+ * The profile's Settings tab carries an AI Dictation group: its switch and the model a take is heard
+ * on, then the settings its host's `stt` tab cannot hold, since none of them is a `config.yaml` key
+ * (ADR 0234) — the cleanup pair, then the bot's words.
  */
-const DICTATION_SETTINGS = ["cleanup-model", "cleanup-level", "vocabulary"]
+const DICTATION_SETTINGS = [
+  "dictation-enabled",
+  "speech-model",
+  "cleanup-model",
+  "cleanup-level",
+  "vocabulary",
+]
 const assertDictation = async (page) => {
   const tab = page.locator("[data-profile-profile]")
   await tab.waitFor({ timeout: 15_000 })
@@ -44,14 +51,22 @@ const assertDictation = async (page) => {
     1,
     "the group is captioned AI Dictation",
   )
-  const rows = await tab
-    .locator("[data-setting]")
-    .evaluateAll((found) =>
-      found
-        .map((row) => row.getAttribute("data-setting"))
-        .filter((name) => name.startsWith("cleanup") || name === "vocabulary"),
-    )
-  assert.deepEqual(rows, DICTATION_SETTINGS, "the cleanup's rows, then the words")
+  const rows = (
+    await tab
+      .locator("[data-setting]")
+      .evaluateAll((found) => found.map((row) => row.getAttribute("data-setting")))
+  ).filter(
+    // A row this group does not expect fails here rather than slipping through: the cleanup's own
+    // rows and the three that stand beside them, and nothing else.
+    (name) =>
+      (name ?? "").startsWith("cleanup") ||
+      ["dictation-enabled", "speech-model", "vocabulary"].includes(name),
+  )
+  assert.deepEqual(
+    rows,
+    DICTATION_SETTINGS,
+    "the switch, the model, the cleanup's rows, then the words",
+  )
 }
 
 /** A Settings row of the menu, which the bot's own list takes the place of. */
@@ -575,7 +590,7 @@ const assertEmptyFile = async (page, profileId, shot) => {
 }
 
 /**
- * The providers this bot has been given (ADR 0255), on the top of its Settings tab: the model
+ * The providers this bot has been given (ADR 0256), on the top of its Settings tab: the model
  * providers it holds a key for and the voices it holds one for, under a caption each and A to Z
  * inside one, with the row that adds a provider last in a card of its own. That row opens the sheet
  * of every provider the host knows, and a row opens the provider's own screen — the key field
@@ -1219,5 +1234,5 @@ for (const dark of [false, true]) {
   })
 }
 pass(
-  "a bot's settings is a list of pages with no headings anywhere: the bot's own rows above one card holding every settings page, the cards separated by gaps under the page's bar, the out-of-date plugin's banner under that bar and over the bot's face, one line with its icon centred on it, and one Delete bot at the foot of the column under the last card with nothing below it, no delete control in the header, and a tap that opens the confirm a cancel leaves, whose refusal keeps the host's words and every line of them inside the dialog; at 1024px it takes the Settings menu's pane, General open in the pane beside it, and reaching Coding scrolls the list's pane and a tap swaps that pane to Coding with its scroll held while the same list element stays put at the same box; and the profile's Settings tab opens with the providers this bot has been given — the model provider it holds a key for and the voices it holds one for in one card under the one caption Providers, each block A to Z, the row that adds a provider last in that same card, a sheet listing every provider the host knows that a press shuts again, and a row opening that provider's form as a card over the profile — the host's mask as its key field's hint, its address filled, the address never moving — that a press of Escape shuts with the section still behind it — and carries the AI Dictation group — cleanup model, cleanup level and the row counting the bot's words, which opens them on a screen of its own; on a 390px phone it opens from the Main chat's header, the profile's threads drawing no Main over it, its routines tab drawing each routine with no face on its row's corner and no name in its line — the rule the threads tab keeps — read on that phone and again on a 768px screen, the list pushes over that chat and a page over the list, both with a back control, and back returns to the list and then to the chat; and a page opened from AI Dictation's Bots tab comes back to AI Dictation, not to the menu, at 1024px; then at 1024px the bot's profile opens as a drawer over its own chat wearing one bar and one close, its bar's `…` drawing no fill of its own over the drawer's surface as it draws none over a phone's profile, the tab bar never past a phone's 412px and never past its lane's own column, centred in it — read in the 1024px drawer, and again in a 1440px one and on a 768px tablet's screen where the 412 is what sets it — MCP opens inside that drawer with the chat still the address behind it and back returning to the profile, its close lands the chat, and a bot whose host names no chat draws its door — the sentence where the thread would be, and no field — at 1024px and on a 390px phone, light and dark; and a bot's file nobody wrote yet opens on a screen of its own as one empty state under that file's own mark, with the bar's pencil the only way in and no second control under the line",
+  "a bot's settings is a list of pages with no headings anywhere: the bot's own rows above one card holding every settings page, the cards separated by gaps under the page's bar, the out-of-date plugin's banner under that bar and over the bot's face, one line with its icon centred on it, and one Delete bot at the foot of the column under the last card with nothing below it, no delete control in the header, and a tap that opens the confirm a cancel leaves, whose refusal keeps the host's words and every line of them inside the dialog; at 1024px it takes the Settings menu's pane, General open in the pane beside it, and reaching Coding scrolls the list's pane and a tap swaps that pane to Coding with its scroll held while the same list element stays put at the same box; and the profile's Settings tab opens with the providers this bot has been given — the model provider it holds a key for and the voices it holds one for in one card under the one caption Providers, each block A to Z, the row that adds a provider last in that same card, a sheet listing every provider the host knows that a press shuts again, and a row opening that provider's form as a card over the profile — the host's mask as its key field's hint, its address filled, the address never moving — that a press of Escape shuts with the section still behind it — and carries the AI Dictation group — its switch, the speech model a take is heard on, cleanup model, cleanup level and the row counting the bot's words, which opens them on a screen of its own; on a 390px phone it opens from the Main chat's header, the profile's threads drawing no Main over it, its routines tab drawing each routine with no face on its row's corner and no name in its line — the rule the threads tab keeps — read on that phone and again on a 768px screen, the list pushes over that chat and a page over the list, both with a back control, and back returns to the list and then to the chat; and a page opened from AI Dictation's Bots tab comes back to AI Dictation, not to the menu, at 1024px; then at 1024px the bot's profile opens as a drawer over its own chat wearing one bar and one close, its bar's `…` drawing no fill of its own over the drawer's surface as it draws none over a phone's profile, the tab bar never past a phone's 412px and never past its lane's own column, centred in it — read in the 1024px drawer, and again in a 1440px one and on a 768px tablet's screen where the 412 is what sets it — MCP opens inside that drawer with the chat still the address behind it and back returning to the profile, its close lands the chat, and a bot whose host names no chat draws its door — the sentence where the thread would be, and no field — at 1024px and on a 390px phone, light and dark; and a bot's file nobody wrote yet opens on a screen of its own as one empty state under that file's own mark, with the bar's pencil the only way in and no second control under the line",
 )

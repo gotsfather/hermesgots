@@ -446,10 +446,6 @@ def _cleanup_level(path: Path) -> str:
     )
 
 
-def _hearing_prompt(path: Path) -> bool:
-    return _stored(lambda: speech.read_hearing(path), False, "the hearing prompt setting")
-
-
 def _dictation_info(path: Optional[Path]) -> Dict[str, Any]:
     """What this bot can dictate, with the bound its Cleanup level earns it.
 
@@ -929,12 +925,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # Advertised apart from `speech_model`: a host that never measured itself
                     # still lists its models, and each row says plainly that nobody timed it.
                     "speech_probe",
-                    # The level a take is cleaned up at (speech.py, ADR 0066) and whether its
-                    # decode is given a Hearing prompt (ADR 0067), each advertised on its own: the
-                    # level outlives the prompt, which is a comparison that may be taken back, and
-                    # a host that takes one needn't take the other.
+                    # The level a take is cleaned up at (speech.py, ADR 0066). A take is always
+                    # heard with its Hearing prompt (ADR 0067, ADR 0255), so nothing advertises
+                    # whether it is.
                     "cleanup_level",
-                    "hearing_prompt",
                     # The rest of the host's `stt` section, on the same page (speech.py, ADR 0063):
                     # advertised only where this host's Hermes declares those defaults, so a host
                     # that doesn't keeps the one speech row it already draws.
@@ -3921,7 +3915,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             ms = 0
         if index < 0 or ms < 0:
             return _error(web, "A Piece needs its index in the take.", 400)
-        # The read is handed over rather than made: a take's Hearing prompt is fixed at its first Piece.
         path = store_path()
         try:
             recorded = await asyncio.to_thread(
@@ -3933,7 +3926,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 request.headers.get("content-type"),
                 hint=dictation.clean_hint(request.query.get("hint")),
                 vocabulary=dictation.clean_vocabulary(request.query.getall("vocabulary", [])),
-                hearing=lambda: _hearing_prompt(path),
                 ms=ms,
             )
         except dictation.DictationError as error:
@@ -4162,11 +4154,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return denied
         body = await json_body(request)
         if not body or not any(
-            key in body for key in ("model", "cleanup_model", "cleanup_level", "hearing_prompt")
+            key in body for key in ("model", "cleanup_model", "cleanup_level")
         ):
-            return _error(
-                web, "Body needs a model, a cleanup_model, a cleanup_level or a hearing_prompt.", 400
-            )
+            return _error(web, "Body needs a model, a cleanup_model or a cleanup_level.", 400)
         config_path = host_config_path()
         path = store_path()
         scope = profile_scope()
@@ -4180,8 +4170,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     speech.set_cleanup(path, body.get("cleanup_model"), gate, config_path)
                 if "cleanup_level" in body:
                     speech.set_level(path, body.get("cleanup_level"))
-                if "hearing_prompt" in body:
-                    speech.set_hearing(path, body.get("hearing_prompt"))
                 return speech.read(config_path, path, gate, with_stt=True)
 
         try:

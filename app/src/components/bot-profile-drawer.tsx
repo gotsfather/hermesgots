@@ -36,7 +36,7 @@ export function BotProfileDrawer({
   // moves (ADR 0221).
   const [page, setPage] = useState<BotPageOpen>()
   // A sub-screen the drawer holds is a segment, or a list's segment and the item behind it — the
-  // provider a press opened (ADR 0255) — since the drawer keeps one id where a screen keeps an
+  // provider a press opened (ADR 0256) — since the drawer keeps one id where a screen keeps an
   // address of two.
   const [segment, leaf] = (file ?? "").split("/")
   return (

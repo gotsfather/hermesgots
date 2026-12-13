@@ -196,7 +196,6 @@ class TakeCase(unittest.TestCase):
             index,
             data,
             "audio/webm;codecs=opus",
-            hearing=True,
             ms=ms,
             **options,
         )
@@ -314,7 +313,7 @@ class TakeTest(TakeCase):
         with patch:
             self.upload(index=0, data=b"one")
             with self.assertRaises(dictation.DictationError) as caught:
-                dictation.upload("p", "take-2", 0, b"two", None, hearing=False)
+                dictation.upload("p", "take-2", 0, b"two", None)
         self.assertEqual(caught.exception.status, 409, "the bot is already hearing a take")
         self.assertEqual(sorted(dictation._takes), [("p", "take-1")], "and the live take is untouched")
 
@@ -660,6 +659,21 @@ class ProfileScopeTest(TakeCase):
             self.wait(lambda: self.held().pieces[0]["text"] is not None)
         self.assertEqual(seen, ["bot-a"], "the Piece's decode reads the bot's own model and prompt")
 
+    def test_a_local_take_is_always_heard_with_the_bots_hearing_prompt(self) -> None:
+        prompts = []
+
+        def local(path, model, prompt=None):
+            prompts.append(prompt)
+            return {"success": True, "transcript": "Hello there."}
+
+        _, patch = hermes(_transcribe_local=local)
+        with patch:
+            self.upload(hint="Ada")
+            self.wait(lambda: self.held().pieces[0]["text"] is not None)
+        self.assertTrue(prompts and prompts[0], "the decode is given a prompt on its first Piece")
+        self.assertIn("Ada", prompts[0], "the hint naming the bot and its chat is in it")
+        self.assertEqual(len(prompts), 1, "one Piece, heard once")
+
 
 class WarmTest(unittest.TestCase):
     def test_a_host_with_nobody_to_hear_it_asks_hermes_to_install(self) -> None:
@@ -779,7 +793,6 @@ class PiecesAreOneRecordingTest(TakeCase):
                     index,
                     data,
                     "audio/wav" if types is None else types[index],
-                    hearing=True,
                     ms=1000,
                 )
             answer = dictation.confirm("p", "take-1", len(pieces), level="none")

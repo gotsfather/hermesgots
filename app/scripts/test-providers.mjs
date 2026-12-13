@@ -1,5 +1,5 @@
 /**
- * The rules a bot's profile draws its providers by (ADR 0255): what a target spells, which providers
+ * The rules a bot's profile draws its providers by (ADR 0256): what a target spells, which providers
  * the section lists, what the sheet offers, and what a row says a provider holds.
  *
  * A provider's key is only ever the mask the host made of it, so nothing here derives or compares one:

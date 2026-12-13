@@ -1,5 +1,5 @@
 /**
- * A bot's providers, as its profile lists them (ADR 0255): the API-key providers its Hermes knows,
+ * A bot's providers, as its profile lists them (ADR 0256): the API-key providers its Hermes knows,
  * and the speech providers it can be told to hear a take with. One section, two lists, and one screen
  * behind every row — so a target's spelling, what *configured* means and what a row draws are decided
  * here rather than in the components that read them.

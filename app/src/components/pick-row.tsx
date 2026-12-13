@@ -171,7 +171,9 @@ export function PickRow({
           {line && <span className="min-w-0 truncate text-sm text-muted-foreground">{line}</span>}
         </span>
         {stateful && selected && <CheckIcon className="size-4 shrink-0 text-primary" aria-hidden />}
-        {mode === "open" && (
+        {/* A row that takes no press opens nothing, so it carries no chevron: the info mark that
+            says why stands where it would have. */}
+        {mode === "open" && !disabled && (
           <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         )}
       </button>

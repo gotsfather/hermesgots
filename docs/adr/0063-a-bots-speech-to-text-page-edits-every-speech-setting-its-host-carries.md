@@ -77,7 +77,7 @@ line holds for every key Hermes's runtime reads and its schema never declares â€
 `stt.local.device`, `stt.local.compute_type`, `stt.prompt` and `stt.providers.*` among them: the page
 carries what the schema declares plus the provider pick, and nothing invented to fill a gap. A bot's
 profile carries a speech provider's key and its `base_url` on a screen of their own now, where a bot is
-given a provider (ADR 0255); this page still draws neither.
+given a provider (ADR 0256); this page still draws neither.
 
 **Writing.** One dotted key at a time, through Hermes's own round-trip YAML writer, so comments, key
 order and every other section survive and a write of `stt.local.vad` cannot drop a plugin provider's

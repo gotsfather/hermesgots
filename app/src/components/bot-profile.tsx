@@ -27,7 +27,7 @@ import { useRef, useState, type ReactNode } from "react"
 import { Link, useNavigate } from "react-router"
 
 import { BackButton } from "@/components/back-button"
-import { Banner } from "@/components/banner"
+import { Banner, Retry } from "@/components/banner"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { Bot } from "@/components/bot"
 import { BOTS, botIdOf } from "@/components/bots"
@@ -195,6 +195,13 @@ export function BotProfile({
   const [renameError, setRenameError] = useState<string>()
   const nameInputRef = useRef<HTMLInputElement>(null)
   const canRename = usePluginFeatureOn(profile, PROFILE_FEATURES.rename)
+  // What the bot's host hears on is the page's read, not its group's: a read that failed is said at
+  // the top of the page beside the plugin's own alert, rather than halfway down it under the group's
+  // caption. Only the Profile tab draws the two sections that read it — the providers this bot has
+  // been given and the dictation group — so the other four ask the host nothing, and the two are
+  // read whether or not this host advertises the switch that governs the second of them.
+  const speech = useSpeech(tab === "profile" ? profile : null)
+  const outdated = !profile.disabled && pluginOutdated(profile.pluginVersion)
 
   const currentEditableName = isDefaultProfile(profile) ? profile.name : profileSlugOf(profile)
 
@@ -308,7 +315,7 @@ export function BotProfile({
   if (sub?.id === "vocabulary") return <VocabularyScreen profile={profile} onClose={closeSub} />
 
   // A provider's form: the key this bot holds for it and the address it dials, opened from the
-  // profile's provider section and from the sheet that adds one (ADR 0255). From 1024px it is a card
+  // profile's provider section and from the sheet that adds one (ADR 0256). From 1024px it is a card
   // over the profile, so the tab a reader pressed stays behind it; below it, the screen the address
   // pushes and the body it takes over.
   const provider = sub?.id === "provider" && sub.item ? sub.item : undefined
@@ -389,12 +396,22 @@ export function BotProfile({
           the face, so a reader who lands on any of the five tabs is told it before reading that tab. The
           bar's own foot is the only gap above it; the space below keeps it off the face. The words
           are short for a reason: a phone's banner column holds 300px, and a sentence that spends it
-          wraps into two rows, so the update is asked for in the one line that fits. */}
-      {!profile.disabled && pluginOutdated(profile.pluginVersion) && (
-        <div className={cn(PAGE_BODY, "pb-4")}>
-          <Banner tone="warning">
-            {`Update this bot's plugin to ${MIN_PLUGIN_VERSION} or newer.`}
-          </Banner>
+          wraps into two rows, so the update is asked for in the one line that fits.
+
+          A speech read the host refused is said in the same slot, for the same reason: it is the
+          page's answer about the bot, and the group that draws the settings is no place for it. */}
+      {(outdated || speech.readProblem) && (
+        <div data-profile-alerts className={cn(PAGE_BODY, "flex flex-col gap-3 pb-4")}>
+          {outdated && (
+            <Banner tone="warning">
+              {`Update this bot's plugin to ${MIN_PLUGIN_VERSION} or newer.`}
+            </Banner>
+          )}
+          {speech.readProblem && (
+            <Banner tone="error" action={speech.retry && <Retry onRetry={speech.retry} />}>
+              {speech.readProblem}
+            </Banner>
+          )}
         </div>
       )}
 
@@ -608,6 +625,7 @@ export function BotProfile({
             <TabBody
               profile={profile}
               tab={tab}
+              speech={speech}
               onSub={onSub}
               onPage={onPage}
               press={press}
@@ -630,6 +648,7 @@ export function BotProfile({
 function TabBody({
   profile,
   tab,
+  speech,
   onSub,
   onPage,
   press,
@@ -637,6 +656,8 @@ function TabBody({
 }: {
   profile: Profile
   tab: ProfileTab
+  /** The page's own speech read, handed to the group that draws it (ADR 0255). */
+  speech: ReturnType<typeof useSpeech>
   /** What a sub-screen press does where the profile is a drawer: opens it in place. */
   onSub?: (id: string | undefined) => void
   /** What a capability's press does in the drawer: the page, in the profile's own place. */
@@ -652,6 +673,7 @@ function TabBody({
     return (
       <ProfileTab
         profile={profile}
+        speech={speech}
         onSub={onSub}
         onPage={onPage}
         press={press}
@@ -669,12 +691,18 @@ function TabBody({
  */
 function ProfileTab({
   profile,
+  speech,
   onSub,
   onPage,
   press,
   askFirst,
 }: {
   profile: Profile
+  /**
+   * The page's own speech read, the one both sections draw — the providers this bot has been given,
+   * and the dictation they sit above — and the page says what it refused (ADR 0255).
+   */
+  speech: ReturnType<typeof useSpeech>
   onSub?: (id: string | undefined) => void
   /** The drawer's own page: the capability rows open it in place rather than leaving the chat. */
   onPage?: (page: BotPageOpen | undefined) => void
@@ -683,9 +711,6 @@ function ProfileTab({
 }) {
   const { files, failed } = useProfileFilesRead(profile)
   const { root } = useNav()
-  // One speech read for the two sections that draw it — the providers this bot has been given, and the
-  // dictation they sit above: one host asked once, and one refusal for the reader to see (ADR 0255).
-  const speech = useSpeech(profile)
   return (
     // The born of a settings page, so a caption and its card stand apart by the same gap here as
     // they do on every other page of the app (ADR 0166).
@@ -730,7 +755,7 @@ function ProfileTab({
         })}
       </div>
       {/* The providers this bot has been given, above the model it thinks with: what a reader came
-          to look at when they came here to connect one (ADR 0255). */}
+          to look at when they came here to connect one (ADR 0256). */}
       <ProfileProviders
         profile={profile}
         speech={speech}
