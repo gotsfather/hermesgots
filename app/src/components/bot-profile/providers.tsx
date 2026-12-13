@@ -470,6 +470,24 @@ export function ProviderScreen({
   if (!row && blocks.reading) return framed(reading, "Provider")
   if (!row || !named) return framed(missing, "Provider")
 
+  const actions = (
+    <FormActions
+      onReset={
+        row.value
+          ? () => {
+              setRefusal(undefined)
+              setAsking(true)
+            }
+          : undefined
+      }
+      resetLabel="Delete"
+      destructive
+      disabled={!ready}
+      busy={saving}
+      onCancel={row.value ? undefined : onClose}
+    />
+  )
+
   const form = (
     <>
       {refusal && (
@@ -511,23 +529,13 @@ export function ProviderScreen({
             />
           )}
         </div>
-        <FormFoot>
-          <FormActions
-            onReset={
-              row.value
-                ? () => {
-                    setRefusal(undefined)
-                    setAsking(true)
-                  }
-                : undefined
-            }
-            resetLabel="Delete"
-            destructive
-            disabled={!ready}
-            busy={saving}
-            onCancel={row.value ? undefined : onClose}
-          />
-        </FormFoot>
+        {/* The bar's own ground is the page's, which is the screen's colour and not a card's: inside
+            the card the actions stand on the card, as `EditForm` already draws them. */}
+        {surface === "screen" ? (
+          <FormFoot>{actions}</FormFoot>
+        ) : (
+          actions
+        )}
       </form>
     </>
   )
