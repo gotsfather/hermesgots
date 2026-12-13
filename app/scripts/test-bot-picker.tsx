@@ -30,6 +30,7 @@ import {
   findAll,
   json,
   laptop,
+  missing,
   mount,
   seedSettings,
   settle,
@@ -204,8 +205,8 @@ test("the bot pill is a sheet on a phone and a menu on a laptop", async () => {
       )
       assert.deepEqual(headed(), ["domain", "example"], "under the same headings")
       assert.equal(
-        find("[data-popup-form] [data-slot='sheet-title']"),
-        null,
+        missing("[data-popup-form] [data-slot='sheet-title']"),
+        true,
         "and no title over a menu: the pill that opened it already said what it picks (ADR 0253)",
       )
       await settle()
