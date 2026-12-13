@@ -112,6 +112,41 @@ test("a file's card opens the file on a screen of its own, drawn as the markdown
   })
 })
 
+test("a file nobody wrote reads as an empty state, and the bar's pencil is its one way in", async () => {
+  await seedWithFiles()
+  await mount(settings("/settings/bots/bot-1/bot/memory"), async () => {
+    await until(
+      async () => Boolean(find("[data-profile-file-screen='memory']")),
+      "the file's screen",
+    )
+    await until(async () => Boolean(find("[data-slot='profile-file-empty']")), "the empty state")
+    assert.equal(
+      wordsOf(find("[data-slot='profile-file-empty']")),
+      "Nothing written here yet.",
+      "one sentence, saying the file holds nothing",
+    )
+    assert.ok(
+      find("[data-slot='profile-file-empty'] svg"),
+      "wearing the mark its card on the profile wears",
+    )
+    assert.ok(!find("[data-slot='note']"), "with no note drawn over words that aren't there")
+    assert.ok(
+      !findAll("button").some((one) => wordsOf(one) === "Write it"),
+      "and no second CTA repeating the pencil the bar already holds",
+    )
+    assert.ok(control("Edit"), "the pencil is the way in")
+
+    await click(control("Edit"))
+    await until(async () => Boolean(find("#profile-file-memory")), "the editor it opens")
+    assert.ok(!find("[data-slot='profile-file-empty']"), "with the empty state gone")
+    assert.equal(
+      (find("#profile-file-memory") as HTMLTextAreaElement).value,
+      "",
+      "on the nothing the file holds",
+    )
+  })
+})
+
 test("the pencil shows the text behind the markdown, and Save writes the file", async () => {
   const { sent } = await seedWithFiles()
   await mount(settings("/settings/bots/bot-1/bot/soul"), async () => {
