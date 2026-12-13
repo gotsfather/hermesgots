@@ -1,5 +1,5 @@
 /**
- * Settings' hosts group and a host's page (ADR 0248, ADR 0256).
+ * Settings' hosts group and a host's page (ADR 0248, ADR 0257).
  *
  * The page's bar trails a `…` rather than one control: Sync now is what the host can be asked, and
  * Delete host is what takes it away from this device, so the two stand in the app's one menu order.
@@ -118,7 +118,7 @@ function HostBotRow({ bot }: { bot: Profile }) {
 }
 
 /**
- * A host's actions, in its page's bar (ADR 0256): Sync now where the host has a plugin to ask, and
+ * A host's actions, in its page's bar (ADR 0257): Sync now where the host has a plugin to ask, and
  * Delete host under a rule, with the question the delete asks. Only a linked host has a plugin, so a
  * host whose bots were added by hand offers the delete alone.
  *

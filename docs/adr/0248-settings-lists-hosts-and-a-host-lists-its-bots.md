@@ -1,6 +1,6 @@
 # Settings lists hosts, and a host lists its bots
 
-**Amended by [ADR 0256](0256-a-host-is-deleted-from-its-page-s-menu.md): the header's right trails a
+**Amended by [ADR 0257](0257-a-host-is-deleted-from-its-page-s-menu.md): the header's right trails a
 `…` holding Sync now, and Delete host under it.**
 
 **Amends [ADR 0213](0213-settings-lists-no-bots-and-a-bot-is-entered-from-its-chat.md) and

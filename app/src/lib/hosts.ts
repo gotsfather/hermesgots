@@ -60,7 +60,7 @@ export async function syncHostNow(
 }
 
 /**
- * Deletes a host: it unlinks, and its bots leave this device (ADR 0256). A linked host is deleted at
+ * Deletes a host: it unlinks, and its bots leave this device (ADR 0257). A linked host is deleted at
  * the registry, so every device drops it; a host whose bots were added by hand has nothing to tell
  * and only this device to leave. Nothing on the server is destroyed — a Hermes profile is deleted on
  * its own bot's page — which is what the question that opens this says.
