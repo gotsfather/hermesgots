@@ -293,7 +293,7 @@ function Unfinished() {
 
 function MeetingsList({ pane }: { pane?: PaneState }) {
   const open = useSwap()
-  // The list's place, so a meeting opened from it leaves the reader where they were (ADR 0254).
+  // The list's place, so a meeting opened from it leaves the reader where they were (ADR 0257).
   const scroller = useListScroll("meetings")
   const { meetings, loaded, unsupported } = useMeetings()
   const [adding, setAdding] = useState(false)

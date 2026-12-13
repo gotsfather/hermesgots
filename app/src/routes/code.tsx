@@ -108,7 +108,7 @@ function filtersFor(afk: boolean): readonly { key: CodePill; label: string }[] {
 
 function CodeList({ pane }: { pane?: FeaturePane }) {
   const navigate = useNavigate()
-  // The list's place, so a session opened from it leaves the reader where they were (ADR 0254).
+  // The list's place, so a session opened from it leaves the reader where they were (ADR 0257).
   const scroller = useListScroll("code")
   const { rows, sessions, profiles, projects, readPoint, now } = useSessionRows()
   const [query, setQuery] = useState("")

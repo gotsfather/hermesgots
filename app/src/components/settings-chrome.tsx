@@ -88,7 +88,7 @@ export function Screen({
   className?: string
   /**
    * The ref a list-shaped page's scroller takes, handed down by the screen that keeps its place
-   * (ADR 0254). A page that is not a list of things to open hands none, and this chrome reads no
+   * (ADR 0257). A page that is not a list of things to open hands none, and this chrome reads no
    * router of its own: it draws pages inside pop-ups as well as routes.
    */
   scroller?: Ref<HTMLDivElement>

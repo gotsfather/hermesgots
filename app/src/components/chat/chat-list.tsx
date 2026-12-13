@@ -120,7 +120,7 @@ export function ChatList({
   /** Whether the list stands beside a chat, which is what its rows' presses turn on. */
   beside?: boolean
   /**
-   * The name this list's place is kept under (ADR 0254): one list of chats is the app's, and a
+   * The name this list's place is kept under (ADR 0257): one list of chats is the app's, and a
    * bot's is that bot's, so the two never come back to each other's scroll.
    */
   scroll: string

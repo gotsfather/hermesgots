@@ -4,7 +4,7 @@
  * Opening what a list holds unmounts the list, so a reader who had scrolled Home to the middle and
  * opened a project came back to the top of it. The history keeps one key per entry, and back is the
  * entry the reader left — so a place is filed under the list's name and that key, and put back when
- * the entry mounts again (ADR 0254). A list opened afresh — a press in the sidebar, a push — is a
+ * the entry mounts again (ADR 0257). A list opened afresh — a press in the sidebar, a push — is a
  * new entry and starts at the top, which is what opening a list means.
  *
  * The rows land after the first frame (a live query's answer, a host's reply), so a restore asks for

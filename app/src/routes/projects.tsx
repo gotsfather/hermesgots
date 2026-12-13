@@ -79,7 +79,7 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
   const [settled, setSettled] = useState(false)
   // The list's own beat: the bar holds no refresh of its own.
   const refresh = useCallback(() => setTick((n) => n + 1), [])
-  // The list's place, so a project opened from it leaves the reader where they were (ADR 0254).
+  // The list's place, so a project opened from it leaves the reader where they were (ADR 0257).
   const scroller = useListScroll("projects")
 
   // The connections, so a sync rewriting a profile row doesn't build the servers again and read

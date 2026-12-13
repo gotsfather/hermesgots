@@ -1,5 +1,5 @@
 /**
- * A list's place (ADR 0254): the scroll a list was left at comes back when the reader returns to the
+ * A list's place (ADR 0257): the scroll a list was left at comes back when the reader returns to the
  * entry they left it on, a list opened afresh starts at the top, and a list that never left the page
  * — a lane at a wide width — is left where the reader moved it. A DOM without layout clamps no
  * scroll, so the wait for rows to land is walked with a scroller told to hold what a list holds

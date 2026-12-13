@@ -524,7 +524,7 @@ function MenuScreen({ className }: { className?: string }) {
   )
   const { theme } = useTheme()
   // The menu is a list the reader drills into, so a section pressed from it leaves it where it was
-  // (ADR 0254).
+  // (ADR 0257).
   const scroller = useListScroll("settings")
 
   return (

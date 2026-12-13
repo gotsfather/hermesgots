@@ -410,7 +410,7 @@ function CanvasStart({ beside }: { beside: boolean }) {
  */
 function CanvasList({ pane }: { pane?: FeaturePane }) {
   const navigate = useNavigate()
-  // The list's place, so a canvas opened from it leaves the reader where they were (ADR 0254).
+  // The list's place, so a canvas opened from it leaves the reader where they were (ADR 0257).
   const scroller = useListScroll("canvas")
   const { canvases, loaded, unsupported } = useCanvases()
   const { profile } = useSectionBot("canvas")

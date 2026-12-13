@@ -219,7 +219,7 @@ function PluginMissing({ label }: { label: string }) {
 
 function RoutinesList({ pane }: { pane?: FeaturePane }) {
   const navigate = useNavigate()
-  // The list's place, so a routine opened from it leaves the reader where they were (ADR 0254).
+  // The list's place, so a routine opened from it leaves the reader where they were (ADR 0257).
   const scroller = useListScroll("routines")
   const location = useLocation()
   const wide = useXLarge()

@@ -261,7 +261,7 @@ export function ResearchPane({ pane }: { pane: FeaturePane }) {
 
 function ResearchHome({ ask, list }: { ask?: boolean; list?: FeaturePane }) {
   const navigate = useNavigate()
-  // The list's place, so a mission opened from it leaves the reader where they were (ADR 0254). The
+  // The list's place, so a mission opened from it leaves the reader where they were (ADR 0257). The
   // ask form is the item lane beside that list from the laptop width up, drawn under the same entry,
   // so it is a scroller and not a list: two places of one name would overwrite each other.
   const scroller = useListScroll(ask ? undefined : "research")

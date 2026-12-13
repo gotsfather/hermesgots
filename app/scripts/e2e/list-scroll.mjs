@@ -1,4 +1,4 @@
-// A list keeps its place (ADR 0254): a reader who scrolled Home, Chat or Code and opened what stood
+// A list keeps its place (ADR 0257): a reader who scrolled Home, Chat or Code and opened what stood
 // there comes back to the place they left, not to the top of the list. Every leg is geometry — a
 // scroll the browser applies and a scroller's height — which no DOM without layout can measure, so
 // the phone is walked and each list is read by the name its own hook keeps it under.
