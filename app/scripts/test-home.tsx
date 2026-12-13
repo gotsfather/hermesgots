@@ -10,6 +10,7 @@ import test from "node:test"
 import { MemoryRouter, Route, Routes, useParams } from "react-router"
 
 import { HomePage } from "@/routes/home"
+import { NewStartScreen } from "@/components/new-start-screen"
 import { db } from "@/lib/db"
 import { readProjects } from "@/lib/projects"
 import { serverConfig } from "@/lib/connection"
@@ -64,8 +65,10 @@ const screen = () => (
   <MemoryRouter initialEntries={["/"]}>
     <Routes>
       <Route path="/" element={<HomePage />} />
-      {/* The project a press opens: the address is what these cases read, not the page's own work. */}
+      {/* What a sign opens: the address is what these cases read, not the screen's own work. */}
       <Route path="/projects/:profileId/:projectId" element={<ProjectProbe />} />
+      <Route path="/c/:id" element={<ChatProbe />} />
+      <Route path="/new" element={<NewStartScreen slot="route" />} />
     </Routes>
   </MemoryRouter>
 )
@@ -74,6 +77,11 @@ const screen = () => (
 function ProjectProbe() {
   const { profileId, projectId } = useParams()
   return <p data-slot="project-probe">{`${profileId}/${projectId}`}</p>
+}
+
+/** A chat's screen, drawn by its address alone: the assertion a sign is read by. */
+function ChatProbe() {
+  return <p data-slot="chat-probe">{useParams().id}</p>
 }
 
 /** One device as these cases need it: two bots, a project or two, chats and one open session. */
@@ -136,7 +144,9 @@ test("a first visit draws Rooms and Agents, with every agent collapsed", async (
     await until(async () => agents().length === 2, "the agents")
     assert.deepEqual(
       agents().map((one) => {
-        const name = one.querySelector('a [data-slot="home-agent-counts"]')?.previousSibling
+        const name = one.querySelector(
+          '[data-slot="home-fold"] [data-slot="home-agent-counts"]',
+        )?.previousSibling
         return wordsOf(name).replace(/New activity$/, "")
       }),
       ["Alpha", "Zeta"],
@@ -167,7 +177,7 @@ test("an agent unfolds into its projects alphabetically, then its chats by recen
       "and an opened one is shaded",
     )
     assert.deepEqual(
-      folders().map((one) => wordsOf(one.querySelector("a"))),
+      folders().map((one) => wordsOf(one.querySelector('[data-slot="home-fold"]'))),
       ["Maze", "Smart Home"],
     )
     const names = threads().map((one) => wordsOf(one))
@@ -381,18 +391,142 @@ test("a folder and its agent count the sessions this device has not read", async
   })
 })
 
-test("a folder opens its project and unfolds only its open sessions", async () => {
+test("a folder's row folds its sessions, and its details sign opens the project", async () => {
   await seed()
   await mount(screen(), async () => {
     await until(async () => agents().length === 2, "the agents")
     await click(find('button[aria-label="Expand Alpha"]'))
     await until(async () => folders().length > 0, "the folders")
-    const maze = folders().find((one) => wordsOf(one).includes("Maze"))
-    assert.equal(maze?.querySelector("a")?.getAttribute("href"), "/projects/bot-alpha/p_maze")
+    assert.equal(
+      find('a[aria-label="Open Maze"]')?.getAttribute("href"),
+      "/projects/bot-alpha/p_maze",
+      "the details sign opens the project",
+    )
     await click(find('button[aria-label="Expand Maze"]'))
     await until(async () => sessions().length === 1, "the sessions")
     assert.ok(wordsOf(sessions()[0]).includes("Maze work"), wordsOf(sessions()[0]))
     assert.equal(sessions()[0].querySelector("a")?.getAttribute("href"), "/c/s-maze")
+    assert.equal(missing('[data-slot="project-probe"]'), true, "the row itself opened no screen")
+  })
+})
+
+/** Alpha's branch opened, whichever press got there first: the fold is a toggle, so one already open
+ * by an earlier mount of the same device stays open. */
+async function unfoldAlpha() {
+  await until(async () => agents().length === 2, "the agents")
+  if (!folders().length) await click(find('button[aria-label="Expand Alpha"]'))
+  await until(async () => folders().length > 0, "the folders")
+}
+
+const startTitle = () => wordsOf(find('[data-slot="header-title"]'))
+const botPill = () => find('[data-slot="composer-slot"] button[aria-label^="Bot:"]')
+const projectPill = () =>
+  find(
+    '[data-slot="composer-slot"] button[aria-label^="Start with"], [data-slot="composer-slot"] button[aria-label^="Project:"]',
+  )
+
+test("an agent's row is the fold, and opens nothing by itself", async () => {
+  await seed()
+  await mount(screen(), async () => {
+    await until(async () => agents().length === 2, "the agents")
+    const row = () => agents()[0].querySelector('[data-slot="home-fold"]')
+    assert.equal(row()?.getAttribute("aria-expanded"), "false", "an agent starts folded")
+    await click(row())
+    await until(async () => threads().length === 2, "its work")
+    assert.equal(row()?.getAttribute("aria-expanded"), "true", "and says so once it is open")
+    assert.equal(missing('[data-slot="chat-probe"]'), true, "the row opened no chat")
+    assert.equal(missing('[data-slot="project-probe"]'), true, "and no project")
+    await click(row())
+    await until(async () => threads().length === 0, "the work put away")
+    assert.deepEqual(
+      JSON.parse(localStorage.getItem(HOME_OPEN_KEY) ?? "{}"),
+      { agents: [], projects: [] },
+      "and the device keeps the tree the reader left",
+    )
+  })
+})
+
+test("a bot's signs open its Chat and start a new chat on it", async () => {
+  await seed()
+  await mount(screen(), async () => {
+    await until(async () => agents().length === 2, "the agents")
+    assert.equal(
+      find('a[aria-label="Chat with Alpha"]')?.getAttribute("href"),
+      "/c/a-main",
+      "the chat sign opens the bot's Main",
+    )
+    await click(find('a[aria-label="Chat with Alpha"]'))
+    await until(async () => Boolean(find('[data-slot="chat-probe"]')), "the Chat")
+    assert.equal(wordsOf(find('[data-slot="chat-probe"]')), "a-main")
+  })
+  await seed()
+  await mount(screen(), async () => {
+    await until(async () => agents().length === 2, "the agents again")
+    await click(find('a[aria-label="New chat with Alpha"]'))
+    await until(async () => Boolean(find('[data-slot="composer-slot"]')), "the start screen")
+    assert.equal(startTitle(), "New chat", "the sign starts a chat, not a session")
+    assert.equal(botPill(), null, "on the bot the row names, with no pill to change it")
+    assert.equal(
+      projectPill()?.getAttribute("aria-label"),
+      "Start with: Chat",
+      "and the Chat pill still asks where the words would go",
+    )
+  })
+})
+
+test("a project's signs open it and start a session in it", async () => {
+  await seed()
+  await mount(screen(), async () => {
+    await unfoldAlpha()
+    await click(find('a[aria-label="Open Maze"]'))
+    await until(async () => Boolean(find('[data-slot="project-probe"]')), "the project's page")
+    assert.equal(wordsOf(find('[data-slot="project-probe"]')), `${alpha.id}/p_maze`)
+  })
+  await seed()
+  await mount(screen(), async () => {
+    await unfoldAlpha()
+    await click(find('a[aria-label="New session in Maze"]'))
+    await until(async () => Boolean(find('[data-slot="composer-slot"]')), "the start screen")
+    assert.equal(startTitle(), "New session", "the sign starts a session in the project")
+    assert.equal(botPill(), null, "on that project's bot, with no pill to change it")
+    assert.equal(projectPill(), null, "and no project pill either")
+    await until(
+      async () => findAll('[aria-label="Repositories"] li').length === 1,
+      "its repositories",
+    )
+  })
+})
+
+test("a project that can't take a session stands without a +", async () => {
+  await seed()
+  // No repository is nowhere for a session to work, which is the rule the project page's own button
+  // follows: the tree offers no press that could only refuse.
+  const bare = projectWire("p_bare", "Bare", {
+    folders: [
+      {
+        path: "/hermes/projects/p_bare",
+        label: null,
+        is_primary: true,
+        git: false,
+        repo: "mock-user/p_bare",
+        branch: "main",
+      },
+    ],
+  })
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/projects")) return json({ projects: [MAZE, HOME, bare] })
+    return json({})
+  }) as typeof fetch
+  await readProjects(serverConfig(alpha))
+  await mount(screen(), async () => {
+    await unfoldAlpha()
+    assert.ok(find('a[aria-label="Open Bare"]'), "the details sign still opens it")
+    assert.equal(missing('a[aria-label="New session in Bare"]'), true, "and no + stands beside it")
+    assert.ok(
+      find('a[aria-label="New session in Maze"]'),
+      "while a project that can start one keeps its +",
+    )
   })
 })
 
@@ -424,7 +558,7 @@ test("a search opens the branch it matched in and gives the arrangement back", a
       await type(find(`#${CHATS_SEARCH_FIELD_ID}`), "maze")
       await until(async () => agents().length === 1, "the one agent")
       assert.deepEqual(
-        folders().map((one) => wordsOf(one.querySelector("a"))),
+        folders().map((one) => wordsOf(one.querySelector('[data-slot="home-fold"]'))),
         ["Maze"],
       )
       assert.equal(threads().length, 0)
@@ -537,7 +671,10 @@ test("Cancel leaves the mode and hands the foot back", async () => {
 async function footDevice(
   bot: ReturnType<typeof botProfile>,
   features: string[],
-  { projects = [MAZE], created = projectWire("p_made", "Made") }: {
+  {
+    projects = [MAZE],
+    created = projectWire("p_made", "Made"),
+  }: {
     projects?: ReturnType<typeof projectWire>[]
     created?: ReturnType<typeof projectWire>
   } = {},
@@ -579,7 +716,11 @@ test("Home's foot offers New project above New room, and opens the project sheet
     await until(async () => agents().length === 1, "the tree")
     await click(find('[data-slot="list-foot"] [data-new-menu]'))
     await until(async () => Boolean(find("[data-picks]:not([inert])")), "the picks")
-    assert.deepEqual(picks(), ["New project", "New room", "New chat"], "the project's pick at the top")
+    assert.deepEqual(
+      picks(),
+      ["New project", "New room", "New chat"],
+      "the project's pick at the top",
+    )
     await click(find('[data-picks] button[aria-label="New project"]'))
     await until(async () => Boolean(find("#project-name")), "the New project sheet")
     assert.ok(missing("[data-picks]:not([inert])"), "and the picks put away behind it")
@@ -690,10 +831,13 @@ test("two hosts head their agents by host, and one host keeps the single Agents 
       { key: zeta.id, changes: { name: "Hermes" } },
     ])
     await until(
-      async () => agents().every((one) => wordsOf(one.querySelector("a")).startsWith("Hermes")),
+      async () =>
+        agents().every((one) =>
+          wordsOf(one.querySelector('[data-slot="home-fold"]')).startsWith("Hermes"),
+        ),
       "the shared name",
     )
-    const names = agents().map((one) => wordsOf(one.querySelector("a")))
+    const names = agents().map((one) => wordsOf(one.querySelector('[data-slot="home-fold"]')))
     assert.ok(
       names.every((name) => !name.includes("(")),
       names.join(),

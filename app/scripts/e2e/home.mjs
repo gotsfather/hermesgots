@@ -1,13 +1,14 @@
-// Home (ADR 0234): the tree of rooms, agents and their work at `/`. A seeded bot stands as one agent
-// under the Agents heading, collapsed on a first visit; its arrow unfolds its projects alphabetically
-// and then its chats by recent activity, an unread chat wearing the dot where its age would stand; a
-// project's row is the way to the project, and its arrow unfolds the open sessions under it. Every
-// row's icon leads it at one measure — the alert for a wait, the pin where the reader pinned it, the
-// pull request's arrow where one is green, and the dotted circle where nothing is doing anything —
-// while the news dot keeps the app's one marker's own size. Then a search opens the branch it matched
-// in, and a session opened from a project the tree unfolded keeps the tree in the lane, its row marked
-// there. Everything here is order, placement and a press — the geometry a DOM without layout cannot
-// measure — so the phone, the tablet and the laptop are walked, light and dark.
+// Home (ADR 0234, 0253): the tree of rooms, agents and their work at `/`. A seeded bot stands as one
+// agent under the Agents heading, collapsed on a first visit; its row unfolds its projects
+// alphabetically and then its chats by recent activity, an unread chat wearing the dot where its age
+// would stand; a project's row unfolds the open sessions under it and its details sign opens the
+// project, while the `+` at either row's end starts a chat or a session on that row's own context.
+// Every row's icon leads it at one measure — the alert for a wait, the pin where the reader pinned
+// it, the pull request's arrow where one is green, and the dotted circle where nothing is doing
+// anything — while the news dot keeps the app's one marker's own size. Then a search opens the branch
+// it matched in, and a session opened from a project the tree unfolded keeps the tree in the lane, its
+// row marked there. Everything here is order, placement and a press — the geometry a DOM without
+// layout cannot measure — so the phone, the tablet and the laptop are walked, light and dark.
 import { app, assert, flow, pass, rowsStandApart } from "./lib.mjs"
 
 const agents = '[data-slot="home-agents"] > li'
@@ -15,10 +16,10 @@ const threads = '[data-slot="home-threads"] > li'
 const folders = '[data-slot="home-folders"] > li'
 const sessions = '[data-slot="home-sessions"] > li'
 
-/** A folder's own link, not the session links nested under it. */
+/** A folder's own name, as its row's fold says it: the two signs at the row's end carry no words. */
 const folderNames = (page) =>
   page
-    .locator('[data-slot="home-folders"] > li > div > a')
+    .locator('[data-slot="home-folders"] > li > div > button[data-slot="home-fold"]')
     .evaluateAll((rows) => rows.map((row) => row.textContent?.trim() ?? ""))
 
 async function drive({ page, seed, until, shot }) {
@@ -203,7 +204,8 @@ async function drive({ page, seed, until, shot }) {
   assert.match(counts ?? "", /\d+ Projects?, \d+ Threads?/, `the agent says its work (${counts})`)
   await shot("expanded")
 
-  // The folder's arrow unfolds the open sessions it holds; its own row is the way to the project.
+  // The folder's row folds out the open sessions it holds; its details sign is the way to the
+  // project (ADR 0253).
   await page.locator('button[aria-label="Expand Gots"]').click()
   await until(async () => (await page.locator(sessions).count()) === 3, 10_000, "the sessions")
   // The ladder holds the folder too: the session a plan waits on, then the one a green pull request
@@ -407,6 +409,38 @@ async function drive({ page, seed, until, shot }) {
     )
     await shot("session-from-project")
   }
+
+  // A project's `+` starts a session in it: the start screen opens on that project with both pills
+  // gone, so the reader types into what they pressed rather than picking it again (ADR 0253). The
+  // bot's own row starts a chat the same way, one row up.
+  await page.goto(`${app}/`, { timeout: 60_000 })
+  await until(async () => (await page.locator(agents).count()) === 1, 20_000, "the tree once more")
+  await page.locator('button[aria-label^="Expand "]').first().click()
+  await until(async () => (await page.locator(folders).count()) > 0, 10_000, "the folders")
+  const gots = page.locator(folders).filter({ hasText: "Gots" })
+  assert.equal(await gots.locator('a[aria-label="New session in Gots"]').count(), 1, "the project's +")
+  await gots.locator('a[aria-label="New session in Gots"]').click()
+  await page.waitForURL("**/new", { timeout: 15_000 })
+  // The start screen is the item beside the tree at a split width, so its own bar and its own
+  // composer are read from inside it rather than off the lane the tree keeps.
+  const start = page.locator("[data-new-start]")
+  await start.waitFor({ timeout: 15_000 })
+  assert.equal(
+    (await start.locator('[data-slot="header-title"]').textContent())?.trim(),
+    "New session",
+    "the bar names the session the press starts",
+  )
+  assert.equal(
+    await start.locator('button[aria-label^="Bot:"]').count(),
+    0,
+    "the bot the row named, with no pill to change it",
+  )
+  assert.equal(
+    await start.locator('button[aria-label^="Project:"]').count(),
+    0,
+    "and no project pill either",
+  )
+  await shot("project-new-session")
 }
 
 for (const { width, dark } of [
@@ -426,5 +460,5 @@ for (const { width, dark } of [
 }
 
 pass(
-  "Home draws Agents and Rooms headings only where they hold something, unfolds an agent into its projects alphabetically, orders its chats and a folder's sessions pinned first, then what waits, what a green pull request left, what runs and what rests, leads an unread chat with the dot, a pinned one with its pin, a waiting session with the alert and a ready one with its pull request's arrow — every icon at the loader's 16px — keeps each row's short age at the end, says each agent's project and thread counts with the unread count before its fold, opens a project and its open sessions, reveals a search's match, keeps the tree in the lane beside a chat started from its own foot and beside a session a project it unfolded opened (marking that session's row) — and at a two-pane width opens the bot's Main beside the tree while a single pane opens nothing",
+  "Home draws Agents and Rooms headings only where they hold something, unfolds an agent into its projects alphabetically, orders its chats and a folder's sessions pinned first, then what waits, what a green pull request left, what runs and what rests, leads an unread chat with the dot, a pinned one with its pin, a waiting session with the alert and a ready one with its pull request's arrow — every icon at the loader's 16px — keeps each row's short age at the end, says each agent's project and thread counts with the unread count before its fold, opens a project and its open sessions, starts a session in a project from its `+` with both picks gone, reveals a search's match, keeps the tree in the lane beside a chat started from its own foot and beside a session a project it unfolded opened (marking that session's row) — and at a two-pane width opens the bot's Main beside the tree while a single pane opens nothing",
 )

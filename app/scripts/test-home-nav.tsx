@@ -296,7 +296,7 @@ test(
 )
 
 test(
-  "a project's press opens it and unfolds it where the tree stands beside it",
+  "a project's details press opens it and unfolds it where the tree stands beside it",
   laptop(async () => {
     localStorage.clear()
     await seedProjects()
@@ -321,7 +321,7 @@ test(
       )
       assert.deepEqual(kept().projects, [projectKey(serverConfig(alpha), "p_maze")])
 
-      // A press on the folder it already opened leaves it open: the arrow is what folds it away.
+      // A second press on the details sign leaves it open: the row is what folds it away.
       await click(folderLink())
       await until(async () => path() === "/projects/bot-alpha/p_maze", "the project again")
       assert.equal(folderFold().getAttribute("aria-expanded"), "true", "still open")
@@ -363,7 +363,7 @@ test(
 )
 
 test(
-  "a project's press on a phone opens it and unfolds nothing",
+  "a project's details press on a phone opens it and unfolds nothing",
   atWidth(390, async () => {
     localStorage.clear()
     await seedProjects()

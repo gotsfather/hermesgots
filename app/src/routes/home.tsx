@@ -1,11 +1,11 @@
 /**
- * Home: the app's tree of rooms, agents and their work (ADR 0236).
+ * Home: the app's tree of rooms, agents and their work (ADR 0236, 0253).
  *
  * A **Rooms** section stands above an **Agents** one, each drawn only when it holds something. An
- * agent's row opens its Main; the arrow at its end unfolds it into its projects, alphabetical, and
- * then its chats by recent activity. A project's row opens the project; its own arrow unfolds the
- * open sessions it holds. Search narrows the whole tree and opens the branches it matched in, without
- * writing over the set the reader arranged.
+ * agent's row hides or reveals its work; the signs at its end open the bot's Chat and start a new
+ * chat with it. A project's row folds out the open sessions it holds, and its signs open the
+ * project and start a new session in it. Search narrows the whole tree and opens the branches it
+ * matched in, without writing over the set the reader arranged.
  */
 import { useLiveQuery } from "dexie-react-hooks"
 import { MessageCircleIcon } from "lucide-react"
@@ -215,9 +215,10 @@ function HomeList() {
       writeHomeOpen(next)
       return next
     })
-  // A project's press unfolds it where the tree stands beside the project it opens, since the press
-  // made room for the folder; at one pane it leaves the tree, so the arrow stays the way in. A search
-  // is a look rather than an edit, so its reveal writes nothing (ADR 0236, ADR 0239).
+  // A project's details press unfolds it where the tree stands beside the project it opens, since
+  // the press made room for the folder; at one pane it leaves the tree, so the row is where the
+  // folder is folded from. A search is a look rather than an edit, so its reveal writes nothing
+  // (ADR 0236, ADR 0239).
   const unfold = (key: string) =>
     setOpen((held) => {
       if (searching) return held
@@ -238,7 +239,7 @@ function HomeList() {
       onToggle={() => setBranch("agents", agent.bot.id)}
       clocks={{ now, readPoint }}
       projectOpen={projectOpen}
-      onProject={(key) => setBranch("projects", key)}
+      onFolder={(key) => setBranch("projects", key)}
       onUnfold={pane?.open ? unfold : undefined}
       selected={Boolean(mains.get(agent.bot.id) && mains.get(agent.bot.id) === selectedId)}
       selectedId={selectedId}

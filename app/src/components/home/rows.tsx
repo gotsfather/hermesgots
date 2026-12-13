@@ -2,19 +2,22 @@
  * Home's rows: an agent, a project folder, a chat and a session, all drawn as the tree's own
  * controls rather than as a list's rows.
  *
- * An agent and a folder each answer two presses, so each is a row with a link and a trailing fold
- * button — the shape no single `ItemRow` can be, since a button may not stand inside one. A chat and
- * a session have one press, so they are `ItemRow`s: the mark `homeMark` names in the lead, the title
- * beside it, and the last activity at the end.
+ * An agent and a folder each answer three presses: the row itself hides or reveals the tree under
+ * it, and the two signs at its end open the thing the row is and start work in it — a bot's chat
+ * and its `+`, a project's details and its `+` (ADR 0253). A chat and a session have one press, so
+ * they are `ItemRow`s: the mark `homeMark` names in the lead, the title beside it, and the last
+ * activity at the end.
  */
 import type { ReactNode } from "react"
 import {
-  ChevronDownIcon,
   CircleAlertIcon,
   CircleDashedIcon,
   FolderKanbanIcon,
   GitPullRequestArrowIcon,
+  InfoIcon,
+  MessageCircleIcon,
   PinIcon,
+  PlusIcon,
 } from "lucide-react"
 import { Link } from "react-router"
 
@@ -24,6 +27,8 @@ import { Spinner } from "@/components/ui/spinner"
 import { UnreadNews } from "@/components/unread-dot"
 import { botMainPath } from "@/lib/bot-tabs"
 import { type BotListRow } from "@/lib/chat-list"
+import { NEW_CHAT_PATH } from "@/lib/chat-layout"
+import { startBlocked } from "@/lib/code"
 import {
   homeAge,
   homeMark,
@@ -47,8 +52,9 @@ const ROW =
   "-mx-2 flex min-h-13.5 w-[calc(100%+1rem)] items-center gap-1.5 rounded-2xl px-2 py-1.75 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
 
 /**
- * An agent's or a folder's row. The row is the wrapper rather than the link, so an open agent's shade
- * covers its unread count and its fold too, which a link that took the whole width could not reach.
+ * An agent's or a folder's row. The row is the wrapper rather than the press, so an open agent's
+ * shade covers its unread count and its signs too, which a button that took the whole width could
+ * not reach.
  */
 function TreeRow({ shaded, children }: { shaded?: boolean; children: ReactNode }) {
   return (
@@ -138,7 +144,58 @@ function UnreadCount({ n }: { n: number }) {
 }
 
 const FOLD =
+  "flex min-w-0 flex-1 items-center rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+
+/** A sign's 44px, the measure the fold's chevron took at the row's end. */
+const SIGN =
   "flex size-11 shrink-0 items-center justify-center rounded-2xl text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+
+/** What a row's `+` hands the start screen: the context the press decided, and the lock that keeps
+ * its picks out of the reader's way (ADR 0237, 0253). */
+const startOn = (carried: { bot: string; project?: string }) => ({
+  ...HOME_STATE,
+  ...carried,
+  locked: true,
+})
+
+/**
+ * One of the two signs a row ends with, at the measure the chevron wore: the thing the row is — a
+ * bot's chat, a project's page — and the `+` that starts work in it. The fold is the row's own press
+ * now, so each sign says what it does in its own words rather than sharing one.
+ */
+function Sign({
+  to,
+  state,
+  replace,
+  onClick,
+  current,
+  label,
+  children,
+}: {
+  to: string
+  state?: unknown
+  replace?: boolean
+  /** What the press does besides navigate: the folder it unfolds where the tree stands beside it. */
+  onClick?: () => void
+  /** Whether this sign opens the item the lane holds beside the tree. */
+  current?: boolean
+  label: string
+  children: ReactNode
+}) {
+  return (
+    <Link
+      to={to}
+      state={state}
+      replace={replace}
+      onClick={onClick}
+      aria-label={label}
+      aria-current={current ? "page" : undefined}
+      className={SIGN}
+    >
+      {children}
+    </Link>
+  )
+}
 
 /** What a row reads of this device's clocks: how old it is, and how far it has been read. */
 export interface RowClocks {
@@ -146,7 +203,7 @@ export interface RowClocks {
   readPoint: ReadPoint
 }
 
-/** The row of one agent: a press onto its Main, and an arrow that unfolds its work. */
+/** The row of one agent: a press that folds its work out, and the two signs that act on it. */
 export function AgentRow({
   agent,
   mainId,
@@ -154,7 +211,7 @@ export function AgentRow({
   onToggle,
   clocks,
   projectOpen,
-  onProject,
+  onFolder,
   onUnfold,
   selected,
   selectedId,
@@ -170,8 +227,9 @@ export function AgentRow({
   clocks: RowClocks
   /** Whether a project of this agent's is unfolded, by its key. */
   projectOpen: (key: string) => boolean
-  onProject: (key: string) => void
-  /** Opens the folder a project's press navigated from, where the tree stands beside it (ADR 0239). */
+  /** Folds a project of this agent's out, or away. */
+  onFolder: (key: string) => void
+  /** Unfolds the folder the details press opened, where the tree stands beside it (ADR 0239). */
   onUnfold?: (key: string) => void
   /** Whether this agent's Main is the row the lane holds open. */
   selected?: boolean
@@ -188,12 +246,14 @@ export function AgentRow({
   return (
     <li>
       <TreeRow shaded={open || selected}>
-        <Link
-          to={mainId ? `/c/${mainId}` : botMainPath(agent.bot.id)}
-          state={HOME_STATE}
-          replace={replace}
-          aria-current={selected ? "page" : undefined}
-          className="flex min-w-0 flex-1 items-center gap-3 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        <button
+          type="button"
+          data-slot="home-fold"
+          className={cn(FOLD, "gap-3")}
+          aria-expanded={open}
+          aria-controls={panel}
+          aria-label={`${open ? "Collapse" : "Expand"} ${agent.label}`}
+          onClick={onToggle}
         >
           <Lead>
             <Bot id={agent.bot.botId} label={agent.label} className="size-9" />
@@ -207,21 +267,25 @@ export function AgentRow({
               {count(agent.projects.length, "Project")}, {count(agent.threads.length, "Thread")}
             </span>
           </span>
-        </Link>
-        <UnreadCount n={agent.unread} />
-        <button
-          type="button"
-          className={FOLD}
-          aria-expanded={open}
-          aria-controls={panel}
-          aria-label={`${open ? "Collapse" : "Expand"} ${agent.label}`}
-          onClick={onToggle}
-        >
-          <ChevronDownIcon
-            className={cn("size-5 transition-transform", open && "rotate-180")}
-            aria-hidden
-          />
         </button>
+        <UnreadCount n={agent.unread} />
+        <Sign
+          to={mainId ? `/c/${mainId}` : botMainPath(agent.bot.id)}
+          state={HOME_STATE}
+          replace={replace}
+          current={selected}
+          label={`Chat with ${agent.label}`}
+        >
+          <MessageCircleIcon className="size-5" aria-hidden />
+        </Sign>
+        <Sign
+          to={NEW_CHAT_PATH}
+          state={startOn({ bot: agent.bot.id })}
+          replace={replace}
+          label={`New chat with ${agent.label}`}
+        >
+          <PlusIcon className="size-5" aria-hidden />
+        </Sign>
       </TreeRow>
       {open && (
         <div id={panel} data-slot="home-agent-body" className="flex flex-col gap-0.5 pt-0.5 pb-1.5">
@@ -229,7 +293,7 @@ export function AgentRow({
             agent={agent}
             clocks={clocks}
             projectOpen={projectOpen}
-            onProject={onProject}
+            onFolder={onFolder}
             onUnfold={onUnfold}
             selectedId={selectedId}
             replace={replace}
@@ -247,7 +311,7 @@ function AgentBody({
   agent,
   clocks,
   projectOpen,
-  onProject,
+  onFolder,
   onUnfold,
   selectedId,
   replace,
@@ -257,7 +321,7 @@ function AgentBody({
   agent: HomeAgent
   clocks: RowClocks
   projectOpen: (key: string) => boolean
-  onProject: (key: string) => void
+  onFolder: (key: string) => void
   onUnfold?: (key: string) => void
   selectedId?: string
   replace?: boolean
@@ -276,7 +340,7 @@ function AgentBody({
               agent={agent}
               folder={folder}
               open={projectOpen(folder.key)}
-              onToggle={() => onProject(folder.key)}
+              onToggle={() => onFolder(folder.key)}
               onUnfold={onUnfold ? () => onUnfold(folder.key) : undefined}
               clocks={clocks}
               selected={selectedId === `${agent.bot.id}/${folder.project.id}`}
@@ -308,11 +372,11 @@ function AgentBody({
 }
 
 /**
- * One project: the row opens the project's page, and the arrow at its end unfolds the open sessions
- * it holds. A project with none still stands — the folder is the project, not a filter over work.
- * Where the tree stands beside what it opened, the press unfolds the folder it names too, since it
- * made room for it; where one pane stands alone the press leaves the tree, so the arrow is the way in
- * (ADR 0239).
+ * One project: the row folds its sessions out, the details sign opens the project's page, and the
+ * `+` starts a session in it. A project with no open session still stands — the folder is the
+ * project, not a filter over work — and a project that can't take a session has no `+` rather than
+ * one that can only refuse. Where the tree stands beside what it opened, the details press unfolds
+ * the folder it names too, since it made room for it (ADR 0239, 0253).
  */
 function FolderRow({
   agent,
@@ -344,35 +408,43 @@ function FolderRow({
   return (
     <li>
       <TreeRow>
-        <Link
-          to={`/projects/${agent.bot.id}/${folder.project.id}`}
-          state={HOME_STATE}
-          replace={replace}
-          aria-current={selected ? "page" : undefined}
-          onClick={onUnfold}
-          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <Lead>
-            <FolderKanbanIcon className={ICON} />
-          </Lead>
-          <span className="min-w-0 flex-1 truncate">{folder.project.name}</span>
-        </Link>
-        <UnreadCount
-          n={folder.sessions.filter((row) => sessionUnread(row, clocks.readPoint)).length}
-        />
         <button
           type="button"
-          className={FOLD}
+          data-slot="home-fold"
+          className={cn(FOLD, "gap-1.5")}
           aria-expanded={open}
           aria-controls={panel}
           aria-label={`${open ? "Collapse" : "Expand"} ${folder.project.name}`}
           onClick={onToggle}
         >
-          <ChevronDownIcon
-            className={cn("size-5 transition-transform", open && "rotate-180")}
-            aria-hidden
-          />
+          <Lead>
+            <FolderKanbanIcon className={ICON} />
+          </Lead>
+          <span className="min-w-0 flex-1 truncate">{folder.project.name}</span>
         </button>
+        <UnreadCount
+          n={folder.sessions.filter((row) => sessionUnread(row, clocks.readPoint)).length}
+        />
+        <Sign
+          to={`/projects/${agent.bot.id}/${folder.project.id}`}
+          state={HOME_STATE}
+          replace={replace}
+          onClick={onUnfold}
+          current={selected}
+          label={`Open ${folder.project.name}`}
+        >
+          <InfoIcon className="size-5" aria-hidden />
+        </Sign>
+        {!startBlocked(folder.project) && (
+          <Sign
+            to={NEW_CHAT_PATH}
+            state={startOn({ bot: agent.bot.id, project: folder.key })}
+            replace={replace}
+            label={`New session in ${folder.project.name}`}
+          >
+            <PlusIcon className="size-5" aria-hidden />
+          </Sign>
+        )}
       </TreeRow>
       {open && (
         <div id={panel} className="pt-0.5 pl-4">

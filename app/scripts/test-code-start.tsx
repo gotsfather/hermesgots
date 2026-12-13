@@ -557,7 +557,11 @@ test("a start handed a bot alone hides that bot's pill and keeps the Chat pill",
     await sendPress()
     await until(async () => (await db.conversations.count()) === 1, "the session")
     const [row] = await db.conversations.toArray()
-    assert.equal(row.profileId, bot.id, "started on the bot the entry named, not the one that opens")
+    assert.equal(
+      row.profileId,
+      bot.id,
+      "started on the bot the entry named, not the one that opens",
+    )
     assert.equal(row.projectId, "p_maze", "in the project the reader picked")
   })
 })
