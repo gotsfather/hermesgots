@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import { ChevronDownIcon } from "lucide-react"
 
 import { Bot } from "@/components/bot"
@@ -6,7 +6,8 @@ import { PickList, PickSurface } from "@/components/pick-surface"
 import { PILL } from "@/components/chat/pill"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
-import { labelOf } from "@/lib/bot-name"
+import { botName, labelOf } from "@/lib/bot-name"
+import { botGroups } from "@/lib/bot-groups"
 import { setActiveProfile, type Profile } from "@/lib/db"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import { useBotOptions } from "@/lib/use-bot-options"
@@ -41,6 +42,22 @@ export function BotPicker({
   const labels = useBotLabels()
   const pill = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
+  // One heading per host where two hosts serve the bots, and bare names under them (ADR 0253): the
+  // list says which host once instead of every row saying it.
+  const groups = useMemo(
+    () =>
+      profiles &&
+      botGroups(profiles).map((group) => ({
+        ...(group.label ? { label: group.label } : {}),
+        options: group.bots.map((option) => ({
+          id: option.id,
+          label: botName(option),
+          leading: <Bot id={option.botId} className="size-8 shrink-0" />,
+          data: { "data-bot": option.id },
+        })),
+      })),
+    [profiles],
+  )
 
   return (
     <>
@@ -77,12 +94,8 @@ export function BotPicker({
           <PickList
             label="Bots"
             selected={profile.id}
-            options={profiles.map((option) => ({
-              id: option.id,
-              label: labelOf(labels, option),
-              leading: <Bot id={option.botId} className="size-8 shrink-0" />,
-              data: { "data-bot": option.id },
-            }))}
+            options={[]}
+            {...(groups ? { groups } : {})}
             onPick={(id) => {
               const picked = profiles.find((option) => option.id === id)
               if (!picked) return
@@ -120,7 +133,23 @@ export function BotChooser({
   title?: string
 }) {
   const profiles = useBotOptions()
-  const labels = useBotLabels()
+  const groups = useMemo(
+    () =>
+      profiles &&
+      botGroups(profiles).map((group) => ({
+        ...(group.label ? { label: group.label } : {}),
+        options: group.bots.map((option) => ({
+          id: option.id,
+          label: botName(option),
+          // The row shows the bot's name; the button says what pressing it starts, since the sheet's
+          // title is the only other word on it.
+          name: `${title} with ${botName(option)}`,
+          leading: <Bot id={option.botId} className="size-6" />,
+          data: { "data-bot": option.id },
+        })),
+      })),
+    [profiles, title],
+  )
 
   return (
     <PickSurface
@@ -141,15 +170,8 @@ export function BotChooser({
           // The list is short by nature — a device links a handful of hosts — and the sheet is a
           // decision of one press, so it opens on the rows rather than on a field.
           searchable={false}
-          options={profiles.map((option) => ({
-            id: option.id,
-            label: labelOf(labels, option),
-            // The row shows the bot's name; the button says what pressing it starts, since the
-            // sheet's title is the only other word on it.
-            name: `${title} with ${labelOf(labels, option)}`,
-            leading: <Bot id={option.botId} className="size-6" />,
-            data: { "data-bot": option.id },
-          }))}
+          options={[]}
+          {...(groups ? { groups } : {})}
           onPick={(id) => {
             const picked = profiles.find((option) => option.id === id)
             if (picked) onPick(picked)

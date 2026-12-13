@@ -8,7 +8,8 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { CheckIcon, CopyIcon, Trash2Icon } from "lucide-react"
 
 import { Bot } from "@/components/bot"
-import { botsByLabel, labelOf } from "@/lib/bot-name"
+import { botName, botsByLabel, labelOf } from "@/lib/bot-name"
+import { botGroups } from "@/lib/bot-groups"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import {
@@ -353,17 +354,31 @@ function EntrySheet({
   )
 }
 
-/** One row per bot: the Settings menu's own row, into that bot's speech settings. */
+/**
+ * One row per bot: the Settings menu's own row, into that bot's speech settings. Under a heading per
+ * host where two hosts serve them, and bare names there (ADR 0253): the heading says the host once.
+ */
 function BotsTab({ profiles }: { profiles: Profile[] }) {
   const labels = useBotLabels()
   if (!profiles.length)
     return <p className="px-5 py-6 text-sm text-muted-foreground">No bots yet.</p>
   return (
-    <Group>
-      {botsByLabel(profiles, labels).map((profile) => (
-        <BotRow key={profile.id} profile={profile} label={labelOf(labels, profile)} />
+    <>
+      {botGroups(botsByLabel(profiles, labels)).map((group) => (
+        <section key={group.key} className="flex flex-col gap-2">
+          {group.label && (
+            <h3 className="px-5 text-sm text-muted-foreground" data-dictation-host>
+              {group.label}
+            </h3>
+          )}
+          <Group>
+            {group.bots.map((profile) => (
+              <BotRow key={profile.id} profile={profile} label={botName(profile)} />
+            ))}
+          </Group>
+        </section>
       ))}
-    </Group>
+    </>
   )
 }
 
