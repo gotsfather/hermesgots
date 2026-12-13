@@ -199,7 +199,16 @@ async function seed(
   block: Block = BLOCK,
   runningOn = RUNNING_ON,
   /** How many of its provider reads this host refuses before it answers with the block. */
-  { readsRefused = 0, noBlock = false }: { readsRefused?: number; noBlock?: boolean } = {},
+  {
+    readsRefused = 0,
+    noBlock = false,
+    refusesUrl = "",
+  }: {
+    readsRefused?: number
+    noBlock?: boolean
+    /** The address this host refuses, in its own sentence, or `""` where it takes any. */
+    refusesUrl?: string
+  } = {},
 ) {
   await seedSettings()
   await db.profiles.clear()
@@ -265,6 +274,10 @@ async function seed(
       // answer is the block with the row saying which address it now dials.
       const target = String(body?.target ?? "")
       const base_url = String(body?.base_url ?? "")
+      // The host refuses an address it couldn't dial (plugin/llm_providers.py), in its own words:
+      // the screen shows that sentence rather than one of its own.
+      if (refusesUrl && base_url.trim() === refusesUrl)
+        return json({ error: { message: "base_url must include scheme and host" } }, 400)
       current = {
         ...current,
         providers: current.providers.map((one) =>
@@ -752,6 +765,35 @@ test("an address the host holds is drawn, and clearing it takes the override out
   })
 })
 
+// (b6)
+test("an address the host refuses is said in its own words, and the field keeps what was typed", async () => {
+  // A URL this host can't dial is refused by `write_base_url` before anything is written. The
+  // sentence it sends stands on the screen, and the address stays where the reader typed it: a
+  // refusal is not a reason to redraw the field over the address the host still holds.
+  const typed = "https://gateway.example.com/v1"
+  const host = await seed("base-url-refused", ["llm_providers"], BLOCK, RUNNING_ON, {
+    refusesUrl: typed,
+  })
+  await mount(settings("/settings/bots/bot-1/llm-providers"), async () => {
+    await until(async () => Boolean(providerRow("openai")), "the host's providers")
+    await click(providerRow("openai"))
+    await until(async () => Boolean(providerUrl()), "the address field")
+
+    await type(providerUrl(), typed)
+    await until(async () => saveButton()?.disabled === false, "Save to wake for an address")
+    await click(saveButton())
+    await until(async () => text().includes("scheme and host"), "the host's sentence")
+
+    assert.equal(providerUrl()?.value, typed, "the address is still the one that was typed")
+    assert.equal(providerUrl()?.getAttribute("placeholder"), "The provider's own address")
+    assert.equal(
+      host.asks.filter((one) => one.path.endsWith("/llm-providers/base-url")).length,
+      1,
+      "one write, and no retry behind the refusal",
+    )
+  })
+})
+
 // (b5)
 test("a key and an address changed together are two writes, the key first", async () => {
   const host = await seed("key-and-url", ["llm_providers"])
@@ -790,6 +832,40 @@ test("a key and an address changed together are two writes, the key first", asyn
     )
     assert.equal(keyField()?.value, "", "the key the form was given is gone")
     assert.equal(providerUrl()?.value, "https://gateway.example.com/v1")
+  })
+})
+
+// (b7)
+test("an address survives a key's write landing before it was refused", async () => {
+  // The two writes are one Save: the key's lands first and the address's is refused, which must
+  // not redraw the address field over the old value — what the reader typed is still theirs to fix.
+  const typed = "https://gateway.example.com/v1"
+  const host = await seed("key-then-refused-url", ["llm_providers"], BLOCK, RUNNING_ON, {
+    refusesUrl: typed,
+  })
+  await mount(settings("/settings/bots/bot-1/llm-providers"), async () => {
+    await until(async () => Boolean(providerRow("openai")), "the host's providers")
+    await click(providerRow("openai"))
+    await until(async () => Boolean(providerUrl()), "the address field")
+
+    await type(keyField(), "new-key-0000-zyxw")
+    await type(providerUrl(), typed)
+    await until(async () => saveButton()?.disabled === false, "Save to wake")
+    await click(saveButton())
+    await until(async () => text().includes("scheme and host"), "the host's sentence")
+
+    assert.deepEqual(
+      host.asks.filter((one) => one.method === "POST").map((one) => one.path.split("/").pop()),
+      ["key", "base-url"],
+      "both writes were asked, the key's first",
+    )
+    assert.equal(
+      keyField()?.getAttribute("placeholder"),
+      "new-...zyxw",
+      "the key landed, so the field draws the mask the host made of it",
+    )
+    assert.equal(keyField()?.value, "", "and it holds no key of its own")
+    assert.equal(providerUrl()?.value, typed, "the refused address is still what the reader typed")
   })
 })
 

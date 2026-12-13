@@ -315,7 +315,9 @@ export function LlmProviderScreen({
     )
 
   // A write landed: draw the block it answered, and leave the form holding nothing — the key it
-  // wrote is the host's to mask, and the address is the one the host now holds.
+  // wrote is the host's to mask, and the address is the one the host now holds. Called once the
+  // last write the Save carries has answered, never between the two: an address typed beside a key
+  // is still the reader's until the write that carries it has landed or refused.
   const settle = (next: LlmProviders) => {
     keep(next)
     setTypedKey("")
@@ -329,8 +331,9 @@ export function LlmProviderScreen({
     setRefusal(undefined)
     try {
       // The key first: a key the host refuses is the one refusal this screen's reader can answer,
-      // and it leaves the address that was typed still in the form.
-      if (submittableKey(typedKey, masked)) {
+      // and it leaves the address that was typed where it is.
+      const wroteKey = submittableKey(typedKey, masked)
+      if (wroteKey) {
         const answered = await setLlmProviderKey(profile, target, typedKey.trim())
         if (!answered) {
           // No block came back, so the write may not have landed at all: say so, and keep what was
@@ -338,7 +341,10 @@ export function LlmProviderScreen({
           setRefusal(UNREAD_ANSWER)
           return
         }
-        settle(answered)
+        // The key landed and the field lets go of it, since the host's mask stands for it from here.
+        // The address stays as the reader typed it: the write that carries it has not run yet.
+        keep(answered)
+        setTypedKey("")
       }
       if (draftUrl.trim() !== heldUrl.trim()) {
         const answered = await setLlmProviderBaseUrl(profile, target, draftUrl.trim())
@@ -347,10 +353,13 @@ export function LlmProviderScreen({
           return
         }
         settle(answered)
+      } else if (wroteKey) {
+        // The key's write was the whole of it: the form is made again over the block it answered.
+        setWritten((count) => count + 1)
       }
     } catch (error: unknown) {
       // Said where it was read: the host's own sentence, with the form kept so a retry is a tap.
-      setRefusal(error instanceof Error ? error.message : "Couldn't save that key.")
+      setRefusal(error instanceof Error ? error.message : "Couldn't save that provider.")
     } finally {
       setSaving(false)
     }
