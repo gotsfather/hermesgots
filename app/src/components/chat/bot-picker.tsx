@@ -6,7 +6,7 @@ import { PickList, PickSurface } from "@/components/pick-surface"
 import { PILL } from "@/components/chat/pill"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
-import { botName, labelOf } from "@/lib/bot-name"
+import { labelOf } from "@/lib/bot-name"
 import { setActiveProfile, type Profile } from "@/lib/db"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import { useBotOptions } from "@/lib/use-bot-options"
@@ -49,7 +49,7 @@ export function BotPicker({
         type="button"
         variant="secondary"
         className={cn(PILL, "pr-2.5 pl-2")}
-        aria-label={`Bot: ${botName(profile)}`}
+        aria-label={`Bot: ${labelOf(labels, profile)}`}
         // What the pill opens, as every pop-up trigger in the app says it: this was a menu trigger,
         // which announced the pair for it, and a bare button would announce nothing.
         aria-haspopup="dialog"
@@ -57,7 +57,7 @@ export function BotPicker({
         onClick={() => setOpen(true)}
       >
         <Bot id={profile.botId} className="size-7" />
-        <span className="max-w-48 truncate">{botName(profile)}</span>
+        <span className="max-w-48 truncate">{labelOf(labels, profile)}</span>
         <ChevronDownIcon className="text-muted-foreground" />
       </Button>
       <PickSurface

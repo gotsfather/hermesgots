@@ -23,16 +23,17 @@ worth saying:
   `domain · Online`. It shows only where another bot of that name answers at a different host, and it
   is 0148's ladder measured against those namesakes — the test `botLabel` makes, read as a line
   instead of a suffix. A bot nothing shares a name with carries none.
-- **The bot's own screens follow the page.** Its Main bar, the Sidechats bar beside it, its door, its
-  settings screens — the list a phone pushes and the pane a laptop draws beside it — and the composer's
-  bot pill all read the bare name, for the page's reason: each is a screen about one bot, reached from
-  a list or a host's page that already said which.
+- **The bot's own screens follow the page.** Its Main bar, the Sidechats bar beside it, its door and its
+  settings screens — the list a phone pushes and the pane a laptop draws beside it — read the bare name,
+  for the page's reason: each is a screen about one bot, reached from a list or a host's page that
+  already said which.
 - **A host's page names its bots bare too**, since its bar is the host: `hermes.domain.test` over a
   row reading `Hermes` says once what a suffix would say twice. It is ADR 0249's argument for Home,
   one screen over.
-- **A list keeps 0149.** A row, a chip, a card and a picker hold a label and no heading, so
-  `Hermes (domain)` is still how two of them are told apart there — the picker the pill opens
-  included, since choosing between two `Hermes` is the one press where the host is the whole answer.
+- **A list keeps 0149**, and so does a control that picks between bots: a row, a chip, a card and a
+  `BotPicker` — its pill and the rows it opens — hold a label and no heading, so `Hermes (domain)` is
+  still how two of them are told apart there. Choosing between two `Hermes` is the one press where the
+  host is the whole answer, and the pill that opens the choice is where the reader reads it.
 - **The page's own `Delete bot` confirmation keeps the label** — `Delete Hermes (domain)?` — because
   it is the last thing asked before a bot and its chats go, and the page behind it, reading `Hermes`
   twice over, gives the reader nothing to check the answer against. It is a dialog over the page, not
