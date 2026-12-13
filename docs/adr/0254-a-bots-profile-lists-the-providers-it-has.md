@@ -12,12 +12,15 @@ providers and the speech providers, each row opening the screen that holds that 
 where Hermes reads one, the address it dials — and its last row, *Add Provider*, opens the pick list
 every provider the host knows.**
 
-- **Two captions, not one.** *LLM Providers* over the model providers' card and *Speech-to-text* over
-  the voices'. A single caption naming one kind over the other's rows misnames them, and the two kinds
-  do not answer the same settings: a voice's address is a `stt.<name>.base_url` path, a provider's is
-  the variable its catalog names. A half with nothing configured draws no caption at all, because a
-  heading over no rows is a control that can't be pressed; *Add Provider* stands in a card of its own at
-  the foot, since it adds either kind and belongs to neither list.
+- **One caption, one card, both kinds.** *LLM Providers* stands over a single card holding every
+  provider the bot has been given — the model providers it thinks with first, then the voices it hears
+  with, each block A to Z — and *Add Provider* is that card's last row, since it adds either kind and
+  belongs to neither block. A reader looking for any provider looks in the one place they are all
+  called by; the pick list the last row opens is where the two kinds are named apart (*LLM*,
+  *Speech-to-text*), which is where a reader is choosing between them rather than reading what is
+  there. The card is drawn even where the bot holds nothing, with the row that adds one alone: a
+  heading over no rows is a control that can't be pressed, and that row is the whole of the empty
+  state.
 - **A provider is listed once it holds something.** A key the host holds, or an address of its own — a
   self-hosted gateway may need no key at all. The host's catalog lists every provider it knows, so
   "configured" is what the row says rather than a second flag beside it: a provider with nothing set is

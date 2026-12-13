@@ -237,7 +237,7 @@ const dialog = () => find('[role="alertdialog"]')
 const inDialog = (label: string) => findText('[role="alertdialog"] button', label)
 const save = () => findText("[data-form-actions] button", "Save")
 
-test("the profile lists the providers the bot holds, under a caption per kind, and Add Provider last", async () => {
+test("the profile lists the providers the bot holds in one card, Add Provider last", async () => {
   await seed("holds")
   await mount(settings("/settings/bots/bot-1/profile"), async () => {
     await until(async () => Boolean(providerRow("llm:openai")), "the model provider's row")
@@ -247,7 +247,12 @@ test("the profile lists the providers the bot holds, under a caption per kind, a
       ["provider-llm:openai", "provider-llm:zai", "provider-stt:elevenlabs", "provider-stt:openai", "provider-add"],
       "what the bot holds, A to Z in each list, then the row that adds one",
     )
-    assert.deepEqual(captions(), ["LLM Providers", "Speech-to-text"], "one caption per kind")
+    assert.deepEqual(captions(), ["LLM Providers"], "one caption over every provider the bot holds")
+    assert.equal(
+      find("[data-profile-providers] [data-settings-group]")?.querySelectorAll("[data-setting]").length,
+      rowNames().length,
+      "every row — the providers and the one that adds one — stands in the one card",
+    )
     assert.ok(
       missing('[data-setting="provider-llm:groq"]'),
       "a provider the bot was never given is no row",

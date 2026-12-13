@@ -136,10 +136,9 @@ function useProviderBlocks(profile: Profile, speech: SpeechRead) {
 }
 
 /**
- * The profile's providers: a caption and a card per kind the host can list, holding the providers
- * this bot has been given, and the row that adds one. A half with nothing configured draws no
- * caption — a heading over no rows is a control that can't be pressed — and the row that adds a
- * provider stands last, because it adds either kind and belongs to neither list.
+ * The profile's providers: one caption and one card holding the providers this bot has been given —
+ * the model providers it thinks with, then the voices it hears with, each block A to Z — and the row
+ * that adds one last, since it adds either kind and belongs to neither block.
  */
 export function ProfileProviders({
   profile,
@@ -162,27 +161,17 @@ export function ProfileProviders({
   return (
     <div className="flex flex-col gap-4" data-profile-providers>
       {blocks.problem && <Banner tone="warning">{blocks.problem}</Banner>}
-      {llm.length > 0 && (
-        <>
-          <Caption>LLM Providers</Caption>
-          <Group>
-            {llm.map((row) => (
-              <ProviderValueRow key={row.target} row={row} onOpen={onOpen} />
-            ))}
-          </Group>
-        </>
-      )}
-      {stt.length > 0 && (
-        <>
-          <Caption>Speech-to-text</Caption>
-          <Group>
-            {stt.map((row) => (
-              <ProviderValueRow key={row.target} row={row} onOpen={onOpen} />
-            ))}
-          </Group>
-        </>
-      )}
+      {/* One card, one caption: every provider this bot has been given — the model providers it thinks
+          with first, then the voices it hears with — and the row that adds one last, since a reader
+          looking for any of them looks in the one place they are all called by. */}
+      <Caption>LLM Providers</Caption>
       <Group>
+        {llm.map((row) => (
+          <ProviderValueRow key={row.target} row={row} onOpen={onOpen} />
+        ))}
+        {stt.map((row) => (
+          <ProviderValueRow key={row.target} row={row} onOpen={onOpen} />
+        ))}
         <ValueRow
           leading={<PlusIcon className="size-5 text-muted-foreground" />}
           title="Add Provider"
