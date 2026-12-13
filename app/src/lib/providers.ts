@@ -20,11 +20,24 @@ export interface ProviderRow {
   /** The address its settings are written to: `llm:<slug>` for a provider, `stt:<name>` for a voice. */
   target: string
   kind: ProviderKind
-  /** The provider's name: the host's label for a model provider, its own name for a speech one. */
+  /**
+   * The provider's name: the host's label for a model provider, its own name for a speech one — and
+   * the kind, where a model provider of the same vendor holds the same key (see `sharedKey`).
+   */
   title: string
-  /** The host's own line about the provider, where it gives one. */
-  /** The key as the host masked it, or `""` where none is set — which a row draws as *Not set*. */
-  value: string
+  /** The key as the host masked it, or `""` where none is set: the key field's placeholder. */
+  mask: string
+  /**
+   * What the row draws: the mask where there is one, *Set* where the host can say no more, and
+   * otherwise the address the bot holds — a provider set only by an address is one it holds.
+   */
+  line: string
+  /**
+   * The model provider whose key this one's is, where a voice's key lives in the same variable: one
+   * credential serves both, so a key written here replaces that other one and a removal takes it from
+   * both. Absent where the key is this provider's alone.
+   */
+  sharedWith?: string
   /** Whether this bot holds anything for the provider: a key, or an address of its own. */
   configured: boolean
   /** What the screen's key field is called: the variable the key lives in, or *API key*. */
@@ -84,7 +97,8 @@ export function llmRows(block: LlmProviders | undefined): ProviderRow[] {
       target: targetOf("llm", provider.slug),
       kind: "llm" as const,
       title: provider.label,
-      value: provider.masked ?? "",
+      mask: provider.masked ?? "",
+      line: provider.masked ?? provider.base_url.trim(),
       configured: Boolean(provider.masked) || Boolean(provider.base_url.trim()),
       keyLabel: provider.env || "API key",
       ...(provider.base_url_env
@@ -108,7 +122,9 @@ export function sttAddressLabel(name: string): string {
  *
  * A provider is titled as the model providers' own catalog titles it, where that catalog names the
  * same vendor: `groq` and `Groq` are one provider read twice, and a sheet that spelled them two ways
- * would read as two. A voice the catalog doesn't know keeps the host's own name for it.
+ * would read as two. A voice the catalog doesn't know keeps the host's own name for it, and one whose
+ * key lives in the same variable a model provider's does says which kind it is, since the two rows
+ * would otherwise read as the same provider twice and one key would answer both.
  *
  * A provider is configured once it holds a key or an address of its own. A host too old to say what
  * that key is — one whose entries carry `key_set` and no mask — still counts as holding one, and its
@@ -117,19 +133,29 @@ export function sttAddressLabel(name: string): string {
 export function sttRows(providers: SttProvider[], llm?: LlmProviders): ProviderRow[] {
   const labelled = (name: string) =>
     llm?.providers.find((provider) => provider.slug === name)?.label ?? name
+  // The variables the model providers' keys live in: a voice whose own key lives in one of those
+  // holds the same credential, so its row says which kind it is and its screen says so too.
+  const held = new Set((llm?.providers ?? []).map((provider) => provider.env).filter(Boolean))
   return byName(
-    providers.map((provider) => ({
-      target: targetOf("stt", provider.name),
-      kind: "stt" as const,
-      title: labelled(provider.name),
-      value: provider.masked ?? (provider.keySet ? SET : ""),
-      configured:
-        Boolean(provider.masked) || Boolean(provider.keySet) || Boolean(provider.baseUrl?.trim()),
-      keyLabel: provider.env || "API key",
-      ...(provider.baseUrl !== undefined
-        ? { address: { label: sttAddressLabel(provider.name), value: provider.baseUrl } }
-        : {}),
-    })),
+    providers.map((provider) => {
+      const vendor = labelled(provider.name)
+      const sharedWith = provider.env !== undefined && held.has(provider.env) ? vendor : undefined
+      const mask = provider.masked ?? (provider.keySet ? SET : "")
+      return {
+        target: targetOf("stt", provider.name),
+        kind: "stt" as const,
+        title: sharedWith ? `${vendor} (speech-to-text)` : vendor,
+        mask,
+        line: mask || provider.baseUrl?.trim() || "",
+        configured:
+          Boolean(provider.masked) || Boolean(provider.keySet) || Boolean(provider.baseUrl?.trim()),
+        keyLabel: provider.env || "API key",
+        ...(sharedWith ? { sharedWith } : {}),
+        ...(provider.baseUrl !== undefined
+          ? { address: { label: sttAddressLabel(provider.name), value: provider.baseUrl } }
+          : {}),
+      }
+    }),
   )
 }
 

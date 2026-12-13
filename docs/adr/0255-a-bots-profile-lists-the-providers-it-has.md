@@ -71,6 +71,14 @@ every provider the host knows.**
   had just answered: the form draws what the host holds at the moment a reader edits it, and the
   alternative — lifting the reads above the profile so the card could inherit them — asks every tab
   that never draws a provider for two routes it has no use for.
+- **A row says what the bot holds, and one key is drawn once.** A row draws the mask where the host made
+  one, *Set* where the host can only say a key is there, and the address where the provider is held by
+  its address alone — a provider that dials a gateway of its own is one the bot was given, and a row
+  reading *Not set* over it contradicts the list it stands in. And because a voice and a model provider
+  of one vendor read one variable, their rows name their kind (*Groq (speech-to-text)*) and the voice's
+  form says whose key it is writing: a key written there is the model provider's key, and a removal takes
+  it from both. Folding the voice into the model provider's row would be truer still, and it is what a
+  later change should do; it needs a form that edits one key under two names, which this one does not have.
 - **A card takes no unsaved-changes guard.** The app's rule for an edit drawn as a card is that a
   pop-up is closed rather than committed, so a typed key Escape takes with it and only the pushed
   screen asks before it goes.

@@ -267,6 +267,11 @@ test("the profile lists the providers the bot holds in one card, Add Provider la
       "a row's value is the mask the host made, drawn as it arrived",
     )
     assert.equal(
+      providerRow("llm:zai")?.textContent?.includes("http://box:8080/v1"),
+      true,
+      "a provider held by its address alone says the address it dials, not that nothing is set",
+    )
+    assert.equal(
       findAll("[data-profile-providers] input").length,
       0,
       "no text box sits inside a settings card",
@@ -336,6 +341,32 @@ test("at 1440px a key saved in the card reaches the section it stands over", asy
       )
     }),
   )
+})
+
+test("a voice holding a model provider's key says so, on its row and on its screen", async () => {
+  await seed("shares")
+  await mount(settings("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(providerRow("stt:openai")), "the voice's row")
+    assert.equal(
+      providerRow("stt:openai")?.textContent?.includes("OpenAI (speech-to-text)"),
+      true,
+      "one key serves two rows, so the card names the kind the second one is",
+    )
+    await click(providerRow("stt:openai"))
+    await until(async () => Boolean(screen("stt:openai")), "the voice's screen")
+    assert.equal(
+      find("[data-provider-shared-key]")?.textContent,
+      "OPENAI_API_KEY is the key OpenAI thinks with: a new one replaces it for both.",
+      "and the form says whose key it is",
+    )
+    await click(findText("[data-form-actions] button", "Delete"))
+    await until(async () => Boolean(dialog()), "the question that removes it")
+    assert.equal(
+      dialog()?.textContent?.includes("removing it takes it from both"),
+      true,
+      "as does the question, which would otherwise promise less than it does",
+    )
+  })
 })
 
 test("a row opens its provider's screen: the mask as the key's hint, and the address filled in", async () => {

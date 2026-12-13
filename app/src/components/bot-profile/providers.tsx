@@ -234,7 +234,7 @@ function ProviderValueRow({ row, onOpen }: { row: ProviderRow; onOpen: (target: 
     <ValueRow
       leading={<ProviderMark slug={readTarget(row.target)?.id} className="size-5" />}
       title={row.title}
-      value={row.value}
+      value={row.line}
       onClick={() => onOpen(row.target)}
       data-setting={`provider-${row.target}`}
     />
@@ -313,7 +313,7 @@ function ProviderPickRow({ row, onPick }: { row: ProviderRow; onPick: (target: s
     <PickRow
       leading={<ProviderMark slug={readTarget(row.target)?.id} className="size-5" />}
       title={row.title}
-      line={row.value || undefined}
+      line={row.line || undefined}
       onPick={() => onPick(row.target)}
       data={{ "data-provider-pick": row.target }}
     />
@@ -362,7 +362,7 @@ export function ProviderScreen({
   const row = fresh ?? held
   const draftAddress = typedAddress ?? row?.address?.value ?? ""
   const ready = row
-    ? saveableProviderEdit(row.address?.value ?? "", draftAddress, key, row.value)
+    ? saveableProviderEdit(row.address?.value ?? "", draftAddress, key, row.mask)
     : false
   const changed =
     Boolean(row) &&
@@ -394,7 +394,7 @@ export function ProviderScreen({
     try {
       // One deadline a write: the key and the address are two requests, and a slow first one must
       // not eat the second's time.
-      if (submittableKey(key, row.value)) {
+      if (submittableKey(key, row.mask)) {
         const answer = llm
           ? await setLlmProviderKey(profile, id, key.trim(), AbortSignal.timeout(WRITE_TIMEOUT_MS))
           : await setSttKey(profile, id, key.trim(), AbortSignal.timeout(WRITE_TIMEOUT_MS))
@@ -511,7 +511,7 @@ export function ProviderScreen({
   const actions = (
     <FormActions
       onReset={
-        row.value
+        row.mask
           ? () => {
               setRefusal(undefined)
               setAsking(true)
@@ -522,13 +522,13 @@ export function ProviderScreen({
       destructive
       disabled={!ready}
       busy={saving}
-      onCancel={row.value ? undefined : onClose}
+      onCancel={row.mask ? undefined : onClose}
     />
   )
 
   const form = (
     <>
-      {refusal && (
+      {refusal && !asking && (
         <Banner tone="error">
           <span role="alert">{refusal}</span>
         </Banner>
@@ -546,10 +546,15 @@ export function ProviderScreen({
             id="provider-key"
             label={row.keyLabel}
             attribute="data-provider-key"
-            placeholder={row.value || NO_KEY_HINT}
+            placeholder={row.mask || NO_KEY_HINT}
             value={key}
             onChange={setKey}
           />
+          {row.sharedWith && (
+            <p className="text-sm text-muted-foreground" data-provider-shared-key>
+              {`${row.keyLabel} is the key ${row.sharedWith} thinks with: a new one replaces it for both.`}
+            </p>
+          )}
           {row.address && (
             <Field
               prefix="provider"
@@ -589,6 +594,8 @@ export function ProviderScreen({
         description={
           refusal ? (
             <span role="alert">{refusal}</span>
+          ) : row.sharedWith ? (
+            `${row.keyLabel} is the key ${row.sharedWith} thinks with, so removing it takes it from both.`
           ) : (
             "Anything using it stops working until a new key is set."
           )
