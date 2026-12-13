@@ -11,6 +11,7 @@ across a restart. No faster-whisper, no network.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import sys
 import tempfile
@@ -19,9 +20,17 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import plugin
 from plugin import speech, speech_probe
 from plugin.store import put_setting
-from plugin.tests._helpers import probe_record
+from plugin.tests._helpers import (
+    FakeWeb,
+    RouteAdapter,
+    probe_record,
+    route,
+    temp_hermes_home,
+    wire,
+)
 
 # Hermes's own ``DEFAULT_CONFIG["stt"]``, as the read is answered from: every key the page draws.
 DEFAULTS = {
@@ -429,6 +438,12 @@ class HearingTest(TempStore):
         self.assertFalse(speech.read_hearing(self.path))
 
 
+def _mask_secret(value: str) -> str:
+    """Hermes's ``agent.redact.mask_secret``, in the shape the screens draw: four, an elision, four."""
+    text = str(value)
+    return f"{text[:4]}...{text[-4:]}" if len(text) > 8 else "***"
+
+
 class SttHost:
     """The host modules ``speech.stt_settings`` and ``set_stt_value`` reach for, scripted.
 
@@ -474,6 +489,10 @@ class SttHost:
         tools._get_provider = lambda section: self.resolved
         pool = types.ModuleType("agent.credential_pool")
         pool.get_env_prefer_dotenv = lambda name: self.keys.get(name, "")
+        # Hermes's own mask, which a provider's row carries now that a bot's profile draws it: the
+        # first four and last four characters, and `***` under that function's floor.
+        redact = types.ModuleType("agent.redact")
+        redact.mask_secret = _mask_secret
         utils = types.ModuleType("utils")
         utils.atomic_roundtrip_yaml_update = self._write
         return {
@@ -484,6 +503,7 @@ class SttHost:
             "tools.transcription_tools": tools,
             "agent": types.ModuleType("agent"),
             "agent.credential_pool": pool,
+            "agent.redact": redact,
             "utils": utils,
         }
 
@@ -843,6 +863,119 @@ class SttKeysAvailableTest(TempStore):
             with mock.patch.dict(sys.modules, {"hermes_cli.credential_lifecycle": None}):
                 self.assertFalse(speech.keys_available())
         self.assertFalse(speech.keys_available(), "no settings, no key row")
+
+
+class ProviderAddressTest(TempStore):
+    """A speech provider's mask and address, as a bot's profile draws and writes them (ADR 0254)."""
+
+    def rows(self, section=None, keys=None):
+        with SttHost(section or {}, keys=keys):
+            block = speech.stt_settings(self.config)
+        return {row["name"]: row for row in block["providers"]}
+
+    def test_each_provider_reports_its_key_as_the_host_s_mask(self) -> None:
+        rows = self.rows(keys={"GROQ_API_KEY": "gsk_the-website-never-holds-this"})
+        self.assertEqual(rows["groq"]["masked"], "gsk_...this", "the host's own mask, and no more")
+        self.assertNotIn("masked", rows["openai"], "a provider with no key carries no mask")
+
+    def test_each_provider_names_the_variable_its_key_lives_in(self) -> None:
+        rows = self.rows()
+        self.assertEqual(rows["groq"]["env"], "GROQ_API_KEY", "the field's label, as the host spells it")
+        self.assertEqual(rows["elevenlabs"]["env"], "ELEVENLABS_API_KEY")
+
+    def test_only_the_providers_whose_runtime_reads_one_report_an_address(self) -> None:
+        section = {
+            "openai": {"base_url": "http://box:8000/v1"},
+            "groq": {"base_url": "http://nowhere/v1"},
+        }
+        rows = self.rows(section)
+        self.assertEqual(rows["openai"]["base_url"], "http://box:8000/v1", "the address the bot holds")
+        self.assertEqual(rows["xai"]["base_url"], "", "a provider that takes one, holding none")
+        self.assertNotIn("base_url", rows["groq"], "groq's address is Hermes's own constant")
+        self.assertNotIn("base_url", rows["mistral"], "and mistral's is its SDK's")
+
+    def test_an_address_is_written_into_the_provider_s_own_block(self) -> None:
+        section = {"openai": {"model": "whisper-1"}}
+        with SttHost(section) as host:
+            block = speech.write_base_url(self.config, "openai", "  https://mine.example/v1  ")
+        self.assertEqual(
+            host.writes, [("stt.openai.base_url", "https://mine.example/v1")], "trimmed, one path"
+        )
+        self.assertEqual(section["openai"]["model"], "whisper-1", "the model beside it stays")
+        rows = {row["name"]: row for row in block["providers"]}
+        self.assertEqual(rows["openai"]["base_url"], "https://mine.example/v1", "the answer says so")
+
+    def test_an_empty_address_takes_the_key_out_again(self) -> None:
+        section = {"elevenlabs": {"model_id": "scribe_v2", "base_url": "https://mine.example/v1"}}
+        with SttHost(section) as host:
+            speech.write_base_url(self.config, "elevenlabs", "   ")
+        self.assertEqual(host.writes, [("stt.elevenlabs.base_url", None)], "a reset writes a deletion")
+        self.assertNotIn("base_url", section["elevenlabs"])
+        self.assertEqual(section["elevenlabs"]["model_id"], "scribe_v2", "the model stays")
+
+    def test_a_provider_whose_address_is_hermes_s_own_is_refused(self) -> None:
+        for provider in ("groq", "mistral", "mine", ""):
+            with SttHost({}) as host:
+                with self.assertRaises(ValueError, msg=provider):
+                    speech.write_base_url(self.config, provider, "https://mine.example/v1")
+            self.assertEqual(host.writes, [], f"nothing written for {provider}")
+
+    def test_an_address_the_host_could_not_dial_is_refused_in_its_own_words(self) -> None:
+        with SttHost({}) as host:
+            for url in ("mine.example", "/v1", "https://"):
+                with self.assertRaisesRegex(ValueError, "scheme and host", msg=url):
+                    speech.write_base_url(self.config, "openai", url)
+        self.assertEqual(host.writes, [])
+
+    def test_a_placeholder_address_is_written_as_it_stands(self) -> None:
+        with SttHost({}) as host:
+            speech.write_base_url(self.config, "deepinfra", "https://{region}.example.com/v1")
+        self.assertEqual(host.writes, [("stt.deepinfra.base_url", "https://{region}.example.com/v1")])
+
+
+class BaseUrlRouteTest(unittest.TestCase):
+    """The route a bot's profile writes a speech provider's address through (ADR 0254)."""
+
+    def setUp(self) -> None:
+        temp_hermes_home(self)
+        self.app = wire(self, RouteAdapter())
+
+    def call(self, path: str, body: dict | None = None) -> dict:
+        request = FakeWeb.Request()
+        request.match_info, request.headers = {}, {}
+
+        async def read() -> dict | None:
+            return body
+
+        request.json = read
+        return asyncio.run(route(self.app, plugin.PREFIX + path, "POST")(request))
+
+    def test_the_route_answers_the_block_it_wrote(self) -> None:
+        section = {"openai": {"model": "whisper-1"}}
+        with SttHost(section) as host:
+            written = self.call(
+                "/stt/base-url", {"provider": "openai", "base_url": "https://mine.example/v1"}
+            )
+        self.assertEqual(written["status"], 200)
+        self.assertEqual(written["payload"]["object"], "gots.stt")
+        self.assertEqual(host.writes, [("stt.openai.base_url", "https://mine.example/v1")])
+        rows = {row["name"]: row for row in written["payload"]["stt"]["providers"]}
+        self.assertEqual(rows["openai"]["base_url"], "https://mine.example/v1", "the row says so")
+
+    def test_a_body_short_its_address_says_what_it_needs(self) -> None:
+        with SttHost({}):
+            refused = self.call("/stt/base-url", {"provider": "openai"})
+        self.assertEqual(refused["status"], 400)
+        self.assertIn("provider and a base URL", refused["payload"]["error"]["message"])
+
+    def test_a_provider_with_no_address_of_its_own_is_refused_with_its_sentence(self) -> None:
+        with SttHost({}) as host:
+            refused = self.call(
+                "/stt/base-url", {"provider": "groq", "base_url": "https://mine.example/v1"}
+            )
+        self.assertEqual(refused["status"], 400)
+        self.assertIn("Hermes itself", refused["payload"]["error"]["message"])
+        self.assertEqual(host.writes, [], "and nothing was written")
 
 
 if __name__ == "__main__":
