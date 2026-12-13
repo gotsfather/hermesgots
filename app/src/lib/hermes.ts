@@ -4501,6 +4501,58 @@ export async function mergeChatList<T>(
 }
 
 /**
+ * Merges this device's read statuses into the ones the item's host keeps, and answers every status
+ * that host holds — so one request both writes a read and learns the reads made on the account's
+ * other devices (`plugin/reads.py`, ADR 0254). `keepalive`, because the read is a press: a reader
+ * who closes the app the moment a row opens still has it delivered.
+ */
+export async function mergeReads(
+  config: HermesConfig,
+  reads: Record<string, number>,
+  signal?: AbortSignal,
+): Promise<Record<string, number>> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/reads`, {
+    method: "POST",
+    headers: headers(config),
+    body: JSON.stringify({ reads }),
+    keepalive: true,
+    signal: signal ?? AbortSignal.timeout(WRITE_TIMEOUT_MS),
+  })
+  const body = await response.json()
+  if (!body?.reads || typeof body.reads !== "object" || Array.isArray(body.reads))
+    throw new Error("Unexpected read statuses")
+  return momentsOf(body.reads)
+}
+
+/** Every read status that host keeps: what a device reads when the stream says one moved. */
+export async function pullReads(
+  config: HermesConfig,
+  signal?: AbortSignal,
+): Promise<Record<string, number>> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/reads`, {
+    method: "GET",
+    headers: headers(config),
+    signal: signal ?? AbortSignal.timeout(READ_TIMEOUT_MS),
+  })
+  const body = await response.json()
+  if (!body?.reads || typeof body.reads !== "object" || Array.isArray(body.reads))
+    throw new Error("Unexpected read statuses")
+  return momentsOf(body.reads)
+}
+
+/**
+ * Only the moments an answer really names: a host from before this row, or one answering something
+ * else, must not write a status this device would then draw a dot from. The map is `{id: moment}`.
+ */
+function momentsOf(raw: Record<string, unknown>) {
+  const moments: Record<string, number> = {}
+  for (const [id, at] of Object.entries(raw)) {
+    if (typeof at === "number" && at > 0) moments[id] = at
+  }
+  return moments
+}
+
+/**
  * Sets, or clears, a chat's archive on its Host — Hermes's own `sessions.archived` flag (ADR 0159),
  * written through the plugin so the same session leaves `hermes sessions list`, `/resume` and the
  * Desktop's list, and an archive made there leaves this one.

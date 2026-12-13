@@ -1054,8 +1054,8 @@ export function CanvasView() {
   // and, through the account's read status, the dot on every other device.
   const seenAt = canvas?.at
   useEffect(() => {
-    if (id && seenAt) acknowledgeRead(id, seenAt)
-  }, [id, seenAt])
+    if (id && seenAt) acknowledgeRead(id, seenAt, profile?.id)
+  }, [id, seenAt, profile?.id])
   const { awayNow, online } = useAway(away)
   // Whether this bot's host keeps a vault, which is what its options sheet offers the backup switch
   // on: a host from before it writes no notes, and a switch that writes nothing is a promise broken.
@@ -1512,8 +1512,8 @@ export function CanvasEdit() {
   // the page.
   const seenAt = canvas?.at
   useEffect(() => {
-    if (id && seenAt) acknowledgeRead(id, seenAt)
-  }, [id, seenAt])
+    if (id && seenAt) acknowledgeRead(id, seenAt, profile?.id)
+  }, [id, seenAt, profile?.id])
   const { awayNow, online } = useAway(away)
   // The same read the page makes: a canvas's options are the same sheet on both screens.
   const vaultable = usePluginFeatureOn(profile, "canvas_vault")

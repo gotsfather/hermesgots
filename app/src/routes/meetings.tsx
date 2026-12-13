@@ -997,8 +997,8 @@ export function MeetingPage() {
 function useMeetingRead(id: string, meeting?: Meeting) {
   const seenAt = meeting?.updatedAt
   useEffect(() => {
-    if (id && seenAt) acknowledgeRead(id, seenAt)
-  }, [id, seenAt])
+    if (id && seenAt) acknowledgeRead(id, seenAt, meeting?.profileId)
+  }, [id, seenAt, meeting?.profileId])
 }
 
 function MeetingView() {
