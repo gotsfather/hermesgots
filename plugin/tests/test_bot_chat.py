@@ -13,6 +13,29 @@ from unittest import mock
 from plugin import bot_chat as bc
 
 
+def setUpModule() -> None:
+    """Plants the host contract this module imports lazily, as CI runs with no Hermes checkout.
+
+    ``bot_chat._respond`` imports ``gateway.session_contract`` when it answers a prompt, and a test
+    machine that has the host on its path imports the real classes instead (the harness's own rule:
+    plant a lazily imported host module before calling the function that imports it).
+    """
+    try:
+        import gateway.session_contract  # noqa: F401
+    except ImportError:
+        import sys
+        from collections import namedtuple
+
+        contract = mock.MagicMock()
+        contract.SessionActor = namedtuple(
+            "SessionActor", "subject profile_id capabilities transport_id")
+        contract.SessionRef = namedtuple("SessionRef", "profile_id session_id")
+        gateway = sys.modules.get("gateway") or mock.MagicMock()
+        gateway.session_contract = contract
+        sys.modules["gateway"] = gateway
+        sys.modules["gateway.session_contract"] = contract
+
+
 class Stream:
     """One run's event stream, as the API server keeps it: `put_nowait` is the whole contract."""
 
