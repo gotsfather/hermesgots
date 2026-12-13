@@ -1,0 +1,151 @@
+/**
+ * A bot's providers, as its profile lists them (ADR 0254): the API-key providers its Hermes knows,
+ * and the speech providers it can be told to hear a take with. One section, two lists, and one screen
+ * behind every row — so a target's spelling, what *configured* means and what a row draws are decided
+ * here rather than in the components that read them.
+ *
+ * A provider's settings are its key and, where the host reads one, the address it dials. Both reach
+ * this file as the host answered them: the key as `mask_secret`'s mask and never a key, the address
+ * whole, since an address is not a secret.
+ */
+
+import type { LlmProviders } from "@/lib/llm-providers"
+import type { SttProvider } from "@/lib/stt-settings"
+
+/** The two kinds of provider the section draws: what a bot thinks with, and what it hears with. */
+export type ProviderKind = "llm" | "stt"
+
+/** One provider, as a row of the section and of the sheet that adds one. */
+export interface ProviderRow {
+  /** The address its settings are written to: `llm:<slug>` for a provider, `stt:<name>` for a voice. */
+  target: string
+  kind: ProviderKind
+  /** The provider's name: the host's label for a model provider, its own name for a speech one. */
+  title: string
+  /** The host's own line about the provider, where it gives one. */
+  purpose: string
+  /** The key as the host masked it, or `""` where none is set — which a row draws as *Not set*. */
+  value: string
+  /** Whether this bot holds anything for the provider: a key, or an address of its own. */
+  configured: boolean
+  /** What the screen's key field is called: the variable the key lives in, or *API key*. */
+  keyLabel: string
+  /**
+   * The address field, where the host reads an address for this provider: its label — the variable
+   * or the `stt.<name>.base_url` path the value is written to — and what the bot holds there. Absent
+   * where the provider dials an address of the host's own, and the screen draws no field for it.
+   */
+  address?: { label: string; value: string }
+}
+
+/** The prefix a target spells a kind with, so a slug and a provider's name can never be confused. */
+const TARGET_SEPARATOR = ":"
+
+/** The address one provider's settings are written to. */
+export function targetOf(kind: ProviderKind, id: string): string {
+  return `${kind}${TARGET_SEPARATOR}${id}`
+}
+
+/**
+ * The provider a target names, or nothing where it names none: a target that carries no id, or a
+ * kind this build doesn't know, is no address the section drew.
+ */
+export function readTarget(target: string): { kind: ProviderKind; id: string } | undefined {
+  const cut = target.indexOf(TARGET_SEPARATOR)
+  if (cut < 0) return undefined
+  const kind = target.slice(0, cut)
+  const id = target.slice(cut + TARGET_SEPARATOR.length)
+  if (!id) return undefined
+  if (kind !== "llm" && kind !== "stt") return undefined
+  return { kind, id }
+}
+
+/**
+ * Rows in name order: the section and the sheet read alphabetically rather than in whatever order the
+ * host's catalog and its defaults happen to answer in, so a provider keeps its place when the host
+ * reorders its own list. Compared with case and accents folded, so `z.ai` sits with its peers.
+ */
+function byName(rows: ProviderRow[]): ProviderRow[] {
+  return [...rows].sort((one, other) =>
+    one.title.localeCompare(other.title, undefined, { sensitivity: "base" }),
+  )
+}
+
+/**
+ * The model providers' rows: every provider the host's catalog lists, configured or not — the sheet
+ * offers all of them, and the section keeps the ones this bot holds something for.
+ *
+ * An address field is drawn only where the host names a variable for one (`base_url_env`): a provider
+ * with one address of its own has nothing for the form to write. A provider with an address set and
+ * no key is configured all the same — a self-hosted gateway may need no key at all.
+ */
+export function llmRows(block: LlmProviders | undefined): ProviderRow[] {
+  return byName(
+    (block?.providers ?? []).map((provider) => ({
+      target: targetOf("llm", provider.slug),
+      kind: "llm" as const,
+      title: provider.label,
+      purpose: provider.description,
+      value: provider.masked ?? "",
+      configured: Boolean(provider.masked) || Boolean(provider.base_url.trim()),
+      keyLabel: provider.env || "API key",
+      ...(provider.base_url_env
+        ? { address: { label: provider.base_url_env, value: provider.base_url } }
+        : {}),
+    })),
+  )
+}
+
+/** The address a speech provider's field is labelled with: the path it is written to. */
+export function sttAddressLabel(name: string): string {
+  return `stt.${name}.base_url`
+}
+
+/**
+ * The speech providers' rows: every provider the host declares settings for, `local` aside — it takes
+ * no key and no address, so it is no provider a reader configures here.
+ *
+ * A provider is titled as the model providers' own catalog titles it, where that catalog names the
+ * same vendor: `groq` and `Groq` are one provider read twice, and a sheet that spelled them two ways
+ * would read as two. A voice the catalog doesn't know keeps the host's own name for it.
+ *
+ * A provider is configured once it holds a key or an address of its own.
+ */
+export function sttRows(providers: SttProvider[], llm?: LlmProviders): ProviderRow[] {
+  const labelled = (name: string) =>
+    llm?.providers.find((provider) => provider.slug === name)?.label ?? name
+  return byName(
+    providers.map((provider) => ({
+      target: targetOf("stt", provider.name),
+      kind: "stt" as const,
+      title: labelled(provider.name),
+      purpose: "",
+      value: provider.masked ?? "",
+      configured: Boolean(provider.masked) || Boolean(provider.baseUrl?.trim()),
+      keyLabel: provider.env || "API key",
+      ...(provider.baseUrl !== undefined
+        ? { address: { label: sttAddressLabel(provider.name), value: provider.baseUrl } }
+        : {}),
+    })),
+  )
+}
+
+/** The rows a bot holds something for: what the section lists, and what the sheet ticks. */
+export function configuredRows(rows: ProviderRow[]): ProviderRow[] {
+  return rows.filter((row) => row.configured)
+}
+
+/**
+ * The row a target names, out of both lists, or nothing where neither holds it: an address can be
+ * reached by hand, and a provider the host no longer lists is no screen to draw.
+ */
+export function rowOf(
+  llm: LlmProviders | undefined,
+  stt: SttProvider[],
+  target: string,
+): ProviderRow | undefined {
+  const named = readTarget(target)
+  if (!named) return undefined
+  const rows = named.kind === "llm" ? llmRows(llm) : sttRows(stt, llm)
+  return rows.find((row) => row.target === target)
+}

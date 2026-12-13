@@ -38,6 +38,8 @@ export interface SttProvider {
    * host from before the read sent this field at all, which is the same absence.
    */
   baseUrl?: string
+  /** The variable the provider's key lives in, which the screen labels its key field with. */
+  env?: string
   /** Whether the host holds this provider's key, where it could say — never the key itself. */
   keySet?: boolean
 }
@@ -99,6 +101,7 @@ function providerOf(raw: unknown): SttProvider[] {
       name: row.name,
       masked: typeof row.masked === "string" && row.masked ? row.masked : null,
       ...(typeof row.base_url === "string" ? { baseUrl: row.base_url } : {}),
+      ...(typeof row.env === "string" && row.env ? { env: row.env } : {}),
       ...(typeof row.key_set === "boolean" ? { keySet: row.key_set } : {}),
     },
   ]
