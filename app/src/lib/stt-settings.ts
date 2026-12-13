@@ -19,12 +19,39 @@ export const STT_KEYS = "stt_keys"
 /** One setting's value: what the file says, or what Hermes does with nothing written. */
 export type SttValue = string | number | boolean | null
 
+/**
+ * One speech provider the bot can be given a key for, as its host lists it (`plugin/speech.py`):
+ * the name a key and an address are written against, the key as the mask the host made of it, and
+ * the address this bot holds where the host's runtime reads one out of the provider's own section.
+ *
+ * A bot's profile draws these rows and the screen behind each one (ADR 0256), so the two settings a
+ * provider needs to work are read here rather than on the host's schema tab, which draws neither.
+ */
+export interface SttProvider {
+  /** The provider's name, which is the id its key and its address are written against. */
+  name: string
+  /** `mask_secret`'s output — `sk-o...c123`, or `***` under its floor — or null where unset. */
+  masked: string | null
+  /**
+   * The address the bot holds for this provider, or `undefined` where the host's runtime reads none
+   * for it: groq and mistral dial an address of Hermes's own, so no field is drawn for either. A
+   * host from before the read sent this field at all, which is the same absence.
+   */
+  baseUrl?: string
+  /** The variable the provider's key lives in, which the screen labels its key field with. */
+  env?: string
+  /** Whether the host holds this provider's key, where it could say — never the key itself. */
+  keySet?: boolean
+}
+
 /** The `stt` block as the app keeps it, whatever it was drawn on. */
 export interface SttSettings {
   /** Only the keys the file really holds. */
   values: Record<string, SttValue>
   /** Hermes's own default for every key the host names. */
   defaults: Record<string, SttValue>
+  /** The providers a key can be set for, in the host's own order — every block of settings but `local`. */
+  providers: SttProvider[]
   provider: {
     /** What Hermes's resolver answers: a provider's name, `none`, or nothing where it couldn't ask. */
     name: string
@@ -56,6 +83,7 @@ export function readStt(raw: unknown): SttSettings | undefined {
   return {
     values,
     defaults,
+    providers: Array.isArray(block.providers) ? block.providers.flatMap(providerOf) : [],
     provider: {
       name: typeof provider.name === "string" ? provider.name : "",
       explicit: typeof provider.explicit === "string" ? provider.explicit : null,
@@ -64,6 +92,28 @@ export function readStt(raw: unknown): SttSettings | undefined {
     choices: choicesOf(block.choices),
     models: cataloguesOf(block.models),
   }
+}
+
+/**
+ * One provider entry as the app reads it, or nothing where it names no provider: a row the app
+ * cannot address is no row, since a key and an address are both written against that name.
+ *
+ * `baseUrl` is kept only where the host sent one — a provider that dials an address of Hermes's own,
+ * and a host from before the read, both leave the field out, and the app draws no field for either.
+ */
+function providerOf(raw: unknown): SttProvider[] {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return []
+  const row = raw as Record<string, unknown>
+  if (typeof row.name !== "string" || !row.name) return []
+  return [
+    {
+      name: row.name,
+      masked: typeof row.masked === "string" && row.masked ? row.masked : null,
+      ...(typeof row.base_url === "string" ? { baseUrl: row.base_url } : {}),
+      ...(typeof row.env === "string" && row.env ? { env: row.env } : {}),
+      ...(typeof row.key_set === "boolean" ? { keySet: row.key_set } : {}),
+    },
+  ]
 }
 
 /** The providers a pick offers, each with whether the host holds a key for it. */

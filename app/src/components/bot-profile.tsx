@@ -46,6 +46,7 @@ import { ProfileBrain } from "@/components/bot-profile/brain"
 import { BrowserTab } from "@/components/bot-profile/browser"
 import { ProfileDictation, VocabularyScreen } from "@/components/bot-profile/dictation"
 import { FILE_ICONS, FILE_IDS, FILE_TITLES, ProfileFileScreen } from "@/components/bot-profile/file-screen"
+import { ProfileProviders, ProviderScreen } from "@/components/bot-profile/providers"
 import { BotChatRow } from "@/components/chat/bot-chat-row"
 import { botListActions } from "@/components/chat/bot-list-actions"
 import { ChatHeader } from "@/components/chat/chat-header"
@@ -60,11 +61,11 @@ import {
   profileSlugOf,
 } from "@/lib/bot-profiles"
 import { botSubOf, botSubPath, botSubject } from "@/lib/bot-subs"
-import { DICTATION } from "@/lib/dictation"
-import { usePluginFeature, usePluginFeatureOn } from "@/lib/features"
+import { usePluginFeatureOn } from "@/lib/features"
 import { useSpeech } from "@/lib/host-speech"
 import { renameHostProfile } from "@/lib/hermes"
 import { serverRoot } from "@/lib/host-url"
+import { useLarge } from "@/lib/media"
 import { useNav } from "@/lib/nav"
 import { adoptRegistryBot } from "@/lib/registry"
 import { quietly } from "@/lib/report"
@@ -107,6 +108,12 @@ import { reasonText, useAllLiveRuns, useWaitingSessions } from "@/lib/waiting"
 import { useNow } from "@/lib/threads"
 import { threadGroups } from "@/lib/thread-groups"
 import { cn } from "@/lib/utils"
+
+/**
+ * What a press on the profile's own controls asks for: a tab of the bar, a sub-screen — with the item
+ * it names where that sub-screen is a list's — or an address.
+ */
+type PressTarget = { tab?: ProfileTab; sub?: string; item?: string; to?: string }
 
 /** One tab of the bar: the segment that opens it, what it is called, and the mark it wears. */
 type Tab = { segment: ProfileTab; title: string; icon: LucideIcon }
@@ -190,9 +197,10 @@ export function BotProfile({
   const canRename = usePluginFeatureOn(profile, PROFILE_FEATURES.rename)
   // What the bot's host hears on is the page's read, not its group's: a read that failed is said at
   // the top of the page beside the plugin's own alert, rather than halfway down it under the group's
-  // caption. Only the Profile tab draws the group, so the other four ask the host nothing.
-  const dictate = usePluginFeature(profile, DICTATION) === "yes"
-  const speech = useSpeech(tab === "profile" && dictate ? profile : null)
+  // caption. Only the Profile tab draws the two sections that read it — the providers this bot has
+  // been given and the dictation group — so the other four ask the host nothing, and the two are
+  // read whether or not this host advertises the switch that governs the second of them.
+  const speech = useSpeech(tab === "profile" ? profile : null)
   const outdated = !profile.disabled && pluginOutdated(profile.pluginVersion)
 
   const currentEditableName = isDefaultProfile(profile) ? profile.name : profileSlugOf(profile)
@@ -251,8 +259,8 @@ export function BotProfile({
   }
   // A press that would throw away what an editor holds asks first, whether it moves the address or
   // only the profile's own tab: the file is the bot's own words and nothing keeps a copy.
-  const [asking, setAsking] = useState<{ tab?: ProfileTab; sub?: string; to?: string } | null>(null)
-  const settle = (target: { tab?: ProfileTab; sub?: string; to?: string }) => {
+  const [asking, setAsking] = useState<PressTarget | null>(null)
+  const settle = (target: PressTarget) => {
     setAsking(null)
     if (target.to) return navigate(target.to)
     if (target.tab !== undefined) {
@@ -265,21 +273,21 @@ export function BotProfile({
         })
     }
     if (target.sub !== undefined) {
-      if (onSub) onSub(target.sub || undefined)
+      if (onSub) onSub(target.item ? `${target.sub}/${target.item}` : target.sub || undefined)
       else
-        navigate(botSubPath(profile.id, "bot", target.sub), {
+        navigate(botSubPath(profile.id, "bot", target.sub, target.item), {
           replace: true,
           state: { quiet: true },
         })
     }
   }
   /** A press on the profile's own controls: it acts, and asks first where an editor holds words. */
-  const press = (target: { tab?: ProfileTab; sub?: string; to?: string }) => {
+  const press = (target: PressTarget) => {
     if (holdsUnsavedChanges()) return setAsking(target)
     settle(target)
   }
   /** A press a link already knows how to make: it only has to be stopped where words would be lost. */
-  const askFirst = (target: { tab?: ProfileTab; sub?: string }) => {
+  const askFirst = (target: PressTarget) => {
     if (!holdsUnsavedChanges()) return false
     setAsking(target)
     return true
@@ -291,6 +299,7 @@ export function BotProfile({
     navigate(botProfileTabPath(profile.id, tab), { replace: true, state: { quiet: true } })
   }
   const now = useNow()
+  const large = useLarge()
   const { chatStores } = useSyncState()
   const state = presenceLine(profile, now, chatStores[profile.id]) ?? "Not seen yet"
 
@@ -304,6 +313,18 @@ export function BotProfile({
   // The words its speech leans towards are a screen of their own too, opened from the profile's AI
   // Dictation group: a list is read and edited, not typed into a row.
   if (sub?.id === "vocabulary") return <VocabularyScreen profile={profile} onClose={closeSub} />
+
+  // A provider's form: the key this bot holds for it and the address it dials, opened from the
+  // profile's provider section and from the sheet that adds one (ADR 0256). From 1024px it is a card
+  // over the profile, so the tab a reader pressed stays behind it; below it, the screen the address
+  // pushes and the body it takes over.
+  const provider = sub?.id === "provider" && sub.item ? sub.item : undefined
+  const overCard = provider !== undefined && large
+  if (provider !== undefined && !large)
+    return <ProviderScreen profile={profile} target={provider} onClose={closeSub} />
+  // The tab draws as if nothing stood over it, since what does is a card over the body rather than a
+  // sub-screen the body holds.
+  const bodySub = overCard ? undefined : sub
 
   // A capability's page stands over the profile, in the drawer it was opened from: its own bar, its
   // own body, and no address of its own, since moving the address would take the chat behind it away
@@ -597,8 +618,8 @@ export function BotProfile({
             if (asking) settle(asking)
           }}
         />
-        {sub ? (
-          <BotEditScreen profile={profile} sub={sub} close={closeSub} surface="screen" />
+        {bodySub ? (
+          <BotEditScreen profile={profile} sub={bodySub} close={closeSub} surface="screen" />
         ) : (
           <div className={cn(TAB_BODY, "flex min-h-0 flex-1 flex-col")}>
             <TabBody
@@ -613,6 +634,9 @@ export function BotProfile({
           </div>
         )}
       </div>
+      {overCard && (
+        <ProviderScreen profile={profile} target={provider} onClose={closeSub} />
+      )}
     </div>
   )
 }
@@ -638,7 +662,7 @@ function TabBody({
   onSub?: (id: string | undefined) => void
   /** What a capability's press does in the drawer: the page, in the profile's own place. */
   onPage?: (page: BotPageOpen | undefined) => void
-  press: (target: { tab?: ProfileTab; sub?: string; to?: string }) => void
+  press: (target: PressTarget) => void
   askFirst: (target: { tab?: ProfileTab; sub?: string }) => boolean
 }) {
   if (tab === "threads") return <ThreadsTab profile={profile} />
@@ -674,12 +698,15 @@ function ProfileTab({
   askFirst,
 }: {
   profile: Profile
-  /** The page's own speech read: the group draws it, the page says what it refused (ADR 0255). */
+  /**
+   * The page's own speech read, the one both sections draw — the providers this bot has been given,
+   * and the dictation they sit above — and the page says what it refused (ADR 0255).
+   */
   speech: ReturnType<typeof useSpeech>
   onSub?: (id: string | undefined) => void
   /** The drawer's own page: the capability rows open it in place rather than leaving the chat. */
   onPage?: (page: BotPageOpen | undefined) => void
-  press: (target: { tab?: ProfileTab; sub?: string; to?: string }) => void
+  press: (target: PressTarget) => void
   askFirst: (target: { tab?: ProfileTab; sub?: string }) => boolean
 }) {
   const { files, failed } = useProfileFilesRead(profile)
@@ -727,6 +754,13 @@ function ProfileTab({
           )
         })}
       </div>
+      {/* The providers this bot has been given, above the model it thinks with: what a reader came
+          to look at when they came here to connect one (ADR 0256). */}
+      <ProfileProviders
+        profile={profile}
+        speech={speech}
+        onOpen={(target) => press({ sub: "provider", item: target })}
+      />
       <ProfileBrain profile={profile} />
       {/* What it hears with, and the words it leans towards: the settings its host's `stt` tab
           cannot hold, since none of them is a `config.yaml` key (ADR 0234). */}
@@ -829,7 +863,7 @@ function ProfileFileLink({
   /** The host refused the read: the tile stands, and its press is a toast. */
   refused: boolean
   onSub?: (id: string | undefined) => void
-  press: (target: { tab?: ProfileTab; sub?: string; to?: string }) => void
+  press: (target: PressTarget) => void
   askFirst: (target: { tab?: ProfileTab; sub?: string }) => boolean
   children: ReactNode
 }) {
