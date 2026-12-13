@@ -6,8 +6,10 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import {
+  botHost,
   botLabel,
   botLabels,
+  botName,
   botsByLabel,
   byBotLabel,
   hostOf,
@@ -179,5 +181,36 @@ test("a whole list comes back in that order, and the list it was read from is un
     bots.map((one) => one.id),
     ["c", "a", "b"],
     "the array handed in is not the one sorted, since a query's own array would not survive it",
+  )
+})
+
+test("a bot's own name is read without its host, whatever its namesakes", () => {
+  const pair = [
+    bot("a", "https://one.example.com/v1", "Studio"),
+    bot("b", "https://two.example.com/v1", "Studio"),
+  ]
+  assert.deepEqual(
+    pair.map((one) => botName(one)),
+    ["Studio", "Studio"],
+    "the page a bot stands on names it, and nothing else",
+  )
+  assert.equal(botName(bot("c", "", "   ")), "Bot", "a bot with no name at all is still a bot")
+})
+
+test("the host a page shows under a name is the one a namesake makes worth saying", () => {
+  const pair = [
+    bot("a", "https://hermes.domain.co.uk/v1"),
+    bot("b", "https://hermes.domain.com/v1"),
+  ]
+  assert.equal(botHost(pair[0], pair), "domain.co", "the ladder's name, as the label would append it")
+  const alone = [bot("a", "https://hermes.domain.com/v1", "Studio")]
+  assert.equal(botHost(alone[0], alone), undefined, "a name nobody shares needs no host under it")
+  const unlinked = bot("b", "", "Notes")
+  assert.equal(botHost(unlinked, [unlinked]), undefined, "and a bot with no server has no host to show")
+  const twins = [bot("a", "https://hermes.domain.com/v1"), bot("b", "https://hermes.domain.com/v1")]
+  assert.equal(
+    botHost(twins[0], twins),
+    undefined,
+    "two of one name on one host are told apart by nothing, so nothing is said",
   )
 })

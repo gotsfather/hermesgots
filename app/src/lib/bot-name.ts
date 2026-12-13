@@ -11,6 +11,10 @@
  * The host a suffix shows is read through ADR 0148's ladder, never stored: the first DNS label, the
  * domain part where two hosts wear that name, the whole host where even that collides. `host-url.ts`
  * holds the one rule for where a bot's routes live, and nothing here keeps a second copy of it.
+ *
+ * A page about one bot names it bare and says that host under the name instead (ADR 0253): `botName`
+ * is the first half, `botHost` the second, and both measure a name against the same namesakes a label
+ * does, so no screen and no list can disagree about which bots need telling apart.
  */
 import { byName } from "./compare.ts"
 import { schemeOf } from "./host-url.ts"
@@ -94,21 +98,43 @@ export function hostAgainst(host: string, rivals: string[]): string {
 /** The name a bot reads as: what its host sealed, or `Bot` where it sealed nothing. */
 const labelName = (bot: NamedBot) => bot.name.trim() || ANONYMOUS
 
+/** A bot's own name, bare: what a page about that bot calls it, whatever its namesakes (ADR 0253). */
+export const botName = (bot: NamedBot) => labelName(bot)
+
+/**
+ * What tells `bot` from its namesakes: its host, and the hosts of the peers wearing the same name that
+ * answer somewhere else. `undefined` where the bot has no host to draw at all.
+ */
+function rivalsOf(bot: NamedBot, peers: NamedBot[]) {
+  const host = hostOf(bot.baseUrl)
+  if (!host) return undefined
+  const name = labelName(bot)
+  const rivals = peers
+    .filter((peer) => peer.id !== bot.id && byName(labelName(peer), name) === 0)
+    .map((peer) => hostOf(peer.baseUrl))
+    // A peer with no server has no host to draw, so it is no namesake a list has to answer for.
+    .filter((other) => other && other !== host)
+  return { host, rivals }
+}
+
 /**
  * The label a list gives `bot`, among the bots that list holds: its own name, and — only where another
  * bot of that name answers at a different host — the host that tells the two apart.
  */
 export function botLabel(bot: NamedBot, peers: NamedBot[]): string {
   const name = labelName(bot)
-  const host = hostOf(bot.baseUrl)
-  if (!host) return name
-  const rivals = peers
-    .filter((peer) => peer.id !== bot.id && byName(labelName(peer), name) === 0)
-    .map((peer) => hostOf(peer.baseUrl))
-    // A peer with no server has no host to draw, so it is no namesake a list has to answer for.
-    .filter((other) => other && other !== host)
-  if (!rivals.length) return name
-  return `${name} (${hostAgainst(host, rivals)})`
+  const found = rivalsOf(bot, peers)
+  if (!found?.rivals.length) return name
+  return `${name} (${hostAgainst(found.host, found.rivals)})`
+}
+
+/**
+ * The host a page shows under a bot's bare name: the one that tells it from its namesakes, said under
+ * the name rather than glued to it, or `undefined` where no namesake makes it worth saying (ADR 0253).
+ */
+export function botHost(bot: NamedBot, peers: NamedBot[]): string | undefined {
+  const found = rivalsOf(bot, peers)
+  return found?.rivals.length ? hostAgainst(found.host, found.rivals) : undefined
 }
 
 /**
