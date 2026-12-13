@@ -78,14 +78,29 @@ export interface LlmProviderRow {
   value: string
 }
 
-/** The providers' rows, in the host's order: a label over its line, its mask as the value. */
+/**
+ * Rows in name order: the page reads alphabetically rather than in whatever order the host's catalog
+ * and its endpoint list happen to answer in, so a provider keeps its place when the host reorders its
+ * own list. Compared on the title with case and accents folded, so `z.ai` sits after `Z.AI`'s peers
+ * rather than in a second run of its own; two rows one name ties keep the host's order, since the sort
+ * is stable and that order is the only other fact there is.
+ */
+function byName(rows: LlmProviderRow[]): LlmProviderRow[] {
+  return [...rows].sort((one, other) =>
+    one.title.localeCompare(other.title, undefined, { sensitivity: "base" }),
+  )
+}
+
+/** The providers' rows, in name order: a label over its line, its mask as the value. */
 export function providerRows(block: LlmProviders): LlmProviderRow[] {
-  return block.providers.map((provider) => ({
-    target: provider.slug,
-    title: provider.label,
-    purpose: provider.description,
-    value: provider.masked ?? "",
-  }))
+  return byName(
+    block.providers.map((provider) => ({
+      target: provider.slug,
+      title: provider.label,
+      purpose: provider.description,
+      value: provider.masked ?? "",
+    })),
+  )
 }
 
 /** The prefix one address spells an endpoint's key with, so no slug can be mistaken for an id. */
@@ -116,17 +131,19 @@ export function customKeyEnv(name: string): string {
 }
 
 /**
- * The endpoints' rows, in the host's order: the endpoint's name, the base URL and model it runs on
- * one line, and its mask as the value — the same row a provider draws, under the address its key is
+ * The endpoints' rows, in name order: the endpoint's name, the base URL and model it runs on one
+ * line, and its mask as the value — the same row a provider draws, under the address its key is
  * written to.
  */
 export function endpointRows(block: LlmProviders): LlmProviderRow[] {
-  return block.endpoints.map((endpoint) => ({
-    target: customTarget(endpoint.id),
-    title: endpoint.name,
-    purpose: [endpoint.base_url, endpoint.model].filter(Boolean).join(" · "),
-    value: endpoint.masked ?? "",
-  }))
+  return byName(
+    block.endpoints.map((endpoint) => ({
+      target: customTarget(endpoint.id),
+      title: endpoint.name,
+      purpose: [endpoint.base_url, endpoint.model].filter(Boolean).join(" · "),
+      value: endpoint.masked ?? "",
+    })),
+  )
 }
 
 /**

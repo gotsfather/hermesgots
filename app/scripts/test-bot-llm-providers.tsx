@@ -384,8 +384,8 @@ test("a provider with a key shows its first and last four, one without shows Not
     )
     assert.deepEqual(
       [...findAll("[data-bot-llm-providers] [data-setting]")].map(titleOf),
-      ["OpenAI", "Groq"],
-      "a row per provider, titled with its label, in the host's order",
+      ["Groq", "OpenAI"],
+      "a row per provider, titled with its label, A to Z rather than in the host's order",
     )
     assert.equal(
       valueOf(providerRow("openai")),

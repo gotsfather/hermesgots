@@ -96,18 +96,28 @@ test("an endpoint's row is its name, the URL and model it runs, and its mask", (
       },
     ],
   })
+  // A to Z by name, so `Bare` leads the pair the host answered the other way round.
   assert.deepEqual(
     rows[0],
+    {
+      target: "custom:bare",
+      title: "Bare",
+      purpose: "https://bare.example.com/v1 · bare-1",
+      value: "",
+    },
+    "the name, the base URL and model on one line, the mask as the value, and its address",
+  )
+  assert.equal(rows[0].value, "", "an endpoint with no key draws as Not set")
+  assert.deepEqual(
+    rows[1],
     {
       target: "custom:local-llama",
       title: "Local Llama",
       purpose: "http://127.0.0.1:8080/v1 · llama-3.1-8b",
       value: "llam...0a1f",
     },
-    "the name, the base URL and model on one line, the mask as the value, and its address",
+    "and the one beside it, in the same order",
   )
-  assert.equal(rows[1].value, "", "an endpoint with no key draws as Not set")
-  assert.equal(rows[1].purpose, "https://bare.example.com/v1 · bare-1")
 })
 
 test("both lists are one row: an address, a title, the line under it, and the mask", () => {
@@ -143,6 +153,56 @@ test("both lists are one row: an address, a title, the line under it, and the ma
       value: "sk-o...c123",
     },
     "a provider's row: its slug as the address, its label, the host's line, and its mask",
+  )
+})
+
+test("both lists read alphabetically, whatever order the host answers in", () => {
+  // The page's order is the reader's A–Z, not the host's catalog order: a provider keeps its place
+  // when the host reorders its own list. Compared with case folded, so a name the host lower-cases
+  // sorts where a reader looks for it.
+  const block = {
+    providers: [
+      { slug: "zai", label: "z.ai", description: "", masked: null },
+      { slug: "anthropic", label: "Anthropic", description: "", masked: null },
+      { slug: "openai-api", label: "OpenAI API", description: "", masked: null },
+      { slug: "deepseek", label: "DeepSeek", description: "", masked: null },
+    ],
+    endpoints: [
+      { id: "work-gateway", name: "Work gateway", base_url: "https://b.example.com", model: "m" },
+      { id: "home-box", name: "Home box", base_url: "https://a.example.com", model: "m" },
+    ],
+  }
+  assert.deepEqual(
+    providerRows(block).map((row) => row.title),
+    ["Anthropic", "DeepSeek", "OpenAI API", "z.ai"],
+    "the providers, A to Z by label",
+  )
+  assert.deepEqual(
+    endpointRows(block).map((row) => row.title),
+    ["Home box", "Work gateway"],
+    "and the custom endpoints, A to Z by name",
+  )
+  assert.deepEqual(
+    block.providers.map((one) => one.slug),
+    ["zai", "anthropic", "openai-api", "deepseek"],
+    "the host's answer is left as it arrived: sorting builds a new list",
+  )
+})
+
+test("two rows one name ties keep the host's order", () => {
+  // A directory sort is stable, so a name the host lists twice — an aggregator and a vendor both
+  // called OpenAI — keeps the order the host gave rather than a second, invented one.
+  const rows = providerRows({
+    providers: [
+      { slug: "openai-api", label: "OpenAI", description: "first", masked: null },
+      { slug: "openai-oauth", label: "openai", description: "second", masked: null },
+    ],
+    endpoints: [],
+  })
+  assert.deepEqual(
+    rows.map((row) => row.purpose),
+    ["first", "second"],
+    "the tie is broken by the host's answer and not by the slug",
   )
 })
 
