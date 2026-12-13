@@ -82,8 +82,8 @@ test("two hosts' sealed defaults say which host each is, and a name nobody share
     await until(async () => Boolean(pill()), "the picker's pill")
     assert.equal(
       pill()!.getAttribute("aria-label"),
-      "Bot: Hermes (domain)",
-      "the pill names the bot, and the host that tells it from its namesake",
+      "Bot: Hermes",
+      "the pill names the bot it holds, with no host: it is the chat's own bar (ADR 0253)",
     )
     await click(pill())
     await until(async () => offered().length === 3, "the picker's three bots")
