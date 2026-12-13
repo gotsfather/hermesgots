@@ -1,25 +1,20 @@
 /**
- * What a list calls a bot: the name its host gave it, and the host it answers at only where another bot
- * of that name answers somewhere else (ADR 0149).
+ * What a bot is called: the name its host gave it, and nothing else (ADR 0256).
  *
- * A host seals its default profile "Hermes" (`plugin/link.py`), so two linked hosts read alike — and
- * the address is what tells them apart, but as a suffix on the name rather than as the name itself:
- * - two bots of one name on different hosts read `Hermes (domain)`, `Hermes (example)`;
- * - a name nobody else wears reads bare, `Studio`, whatever host it is on;
- * - two bots of one name on one host both read bare too, since no host tells those two apart.
+ * A host seals its default profile "Hermes" (`plugin/link.py`), so two linked hosts answer to one
+ * name. That is the name each of them is called by, on every screen and in every list: a bot is not
+ * `Hermes (domain)`, it is `Hermes`. Where a reader has to tell two of them apart, the list says so
+ * once, by heading its rows under the host that serves them (`bot-groups.ts`, `botGroups`) — the
+ * room a suffix on every row was spending.
  *
- * The host a suffix shows is read through ADR 0148's ladder, never stored: the first DNS label, the
- * domain part where two hosts wear that name, the whole host where even that collides. `host-url.ts`
- * holds the one rule for where a bot's routes live, and nothing here keeps a second copy of it.
- *
- * A page about one bot names it bare and says that host under the name instead (ADR 0253): `botName`
- * is the first half, `botHost` the second, and both measure a name against the same namesakes a label
- * does, so no screen and no list can disagree about which bots need telling apart.
+ * A page about one bot names it bare and may say the host under the name (ADR 0253): `botName` is the
+ * first half, `botHost` the second. `botHost` is measured against the bot's namesakes, so a name
+ * nobody else wears is never lengthened by a line it does not need.
  */
 import { byName } from "./compare.ts"
 import { schemeOf } from "./host-url.ts"
 
-/** The three fields a label is read from: `Profile` carries them and so does a list's row. */
+/** The three fields a name is read from: `Profile` carries them and so does a list's row. */
 export interface NamedBot {
   id: string
   name: string
@@ -83,7 +78,7 @@ function domainOf(host: string) {
 }
 
 /**
- * The host a suffix shows, measured against the hosts it has to be told apart from: its short name,
+ * The host a heading shows, measured against the hosts it has to be told apart from: its short name,
  * their domain parts where one short name is worn twice, and the whole host where even those collide.
  */
 export function hostAgainst(host: string, rivals: string[]): string {
@@ -95,10 +90,7 @@ export function hostAgainst(host: string, rivals: string[]): string {
   return sameShort.some((other) => (domainOf(other) ?? other) === part) ? host : part
 }
 
-/**
- * The name a bot reads as, with no host beside it: what its host sealed, or `Bot` where it sealed
- * nothing. A page about the bot calls it this (ADR 0253), and so does the front of a list's label.
- */
+/** The name a bot is called by: what its host sealed, or `Bot` where it sealed nothing. */
 export function botName(bot: NamedBot): string {
   return bot.name.trim() || ANONYMOUS
 }
@@ -114,20 +106,9 @@ function rivalsOf(bot: NamedBot, peers: NamedBot[]) {
   const rivals = peers
     .filter((peer) => peer.id !== bot.id && byName(botName(peer), name) === 0)
     .map((peer) => hostOf(peer.baseUrl))
-    // A peer with no server has no host to draw, so it is no namesake a list has to answer for.
+    // A peer with no server has no host to draw, so it is no namesake a page has to answer for.
     .filter((other) => other && other !== host)
   return { host, rivals }
-}
-
-/**
- * The label a list gives `bot`, among the bots that list holds: its own name, and — only where another
- * bot of that name answers at a different host — the host that tells the two apart.
- */
-export function botLabel(bot: NamedBot, peers: NamedBot[]): string {
-  const name = botName(bot)
-  const found = rivalsOf(bot, peers)
-  if (!found?.rivals.length) return name
-  return `${name} (${hostAgainst(found.host, found.rivals)})`
 }
 
 /**
@@ -140,37 +121,15 @@ export function botHost(bot: NamedBot, peers: NamedBot[]): string | undefined {
 }
 
 /**
- * Every bot of a list by its bare name, no host beside it: what a screen that already heads its
- * rows by host draws, since the heading says what the suffix would (ADR 0249).
+ * The order every list of bots runs in: by the name its rows say, case-blind and with numbers read as
+ * numbers, and by id where two rows say the same thing — so a list that is drawn twice keeps one order
+ * between them.
  */
-export function bareLabels(bots: NamedBot[]) {
-  return new Map(bots.map((bot) => [bot.id, botName(bot)]))
-}
-
-/** Every bot of a list, labelled against the others: what a picker draws its rows from. */
-export function botLabels(bots: NamedBot[]) {
-  return new Map(bots.map((bot) => [bot.id, botLabel(bot, bots)]))
-}
-
-/**
- * A list's label for `bot`, or its name read alone where the list drew no label for it — which is what
- * a bot the list never saw reads as, since a host is only ever drawn against a namesake.
- */
-export function labelOf(labels: Map<string, string> | undefined, bot: NamedBot) {
-  return labels?.get(bot.id) ?? botName(bot)
-}
-
-/**
- * The order every list of bots runs in: by what its rows say, case-blind and with numbers read as
- * numbers, and by id where two rows say the same thing — so a list that is drawn twice keeps one
- * order between them.
- */
-export function byBotLabel(labels: Map<string, string> | undefined) {
-  return (one: NamedBot, other: NamedBot) =>
-    byName(labelOf(labels, one), labelOf(labels, other)) || one.id.localeCompare(other.id)
+export function byBotName(one: NamedBot, other: NamedBot) {
+  return byName(botName(one), botName(other)) || one.id.localeCompare(other.id)
 }
 
 /** A list of bots in that order — a copy, so no query's own array is the one sorted. */
-export function botsByLabel<T extends NamedBot>(bots: readonly T[], labels?: Map<string, string>) {
-  return [...bots].sort(byBotLabel(labels))
+export function botsByName<T extends NamedBot>(bots: readonly T[]) {
+  return [...bots].sort(byBotName)
 }
