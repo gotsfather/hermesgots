@@ -26,22 +26,25 @@ in it.**
   stands beside it (ADR 0239). The `+` starts the app's one start screen (ADR 0237) with that context
   and the lock that hides the picks it decided: a bot and no project opens **New chat** on that bot
   with its picker gone, and a bot with a project opens **New session** with both pickers gone.
-- **A project that cannot take a session has no `+`**, which is the rule the project page's own New
-  session button already follows (`startBlocked`): the tree offers no press that could only refuse. A
-  project whose `+` is not drawn keeps its details sign, and the row reads as it did.
+- **A project that cannot take a session has no `+`**, on the rule the project page's own New
+  session button already follows: the project is ready and `startBlocked` does not refuse it. The tree
+  offers no press that could only refuse. A project whose `+` is not drawn keeps its details sign, and
+  the row reads as it did.
 - **Each sign says what it does in its own words** — `Chat with <bot>`, `New chat with <bot>`, `Open
   <project>`, `New session in <project>` — and the row's own press keeps the fold's: `Expand <name>`
-  and `Collapse <name>`, with `aria-expanded` and `aria-controls` on it. The signs are links, since
-  both navigate, and the one that opens the item the lane holds beside the tree carries the row's
-  `aria-current`.
+  and `Collapse <name>`, with `aria-expanded` and `aria-controls` on it, and a bot's counts read as
+  its description (`aria-describedby`), since a button's label replaces the words inside it and the
+  counts are what the press is about. The signs are links, since both navigate, and the one that opens
+  the item the lane holds beside the tree carries the row's `aria-current`.
 
 **Where it lives.** `components/home/rows.tsx` draws the row and its `Sign` pair, and owns the state a
 `+` hands over (`startOn`). `components/new-start-screen.tsx` reads that lock per pick: a project
 handed over hides both, and a bot handed over alone hides the bot's and leaves the Chat pill, so the
 chat can still become a session in a project the reader picks there. A pick the screen could not
-honour — a project that cannot start, a bot this device no longer holds — leaves its pill on screen
-rather than hiding a choice that was never made. `lib/use-session-start.ts` honours a carried bot with
-no carried project, which is what makes the `+` open on the bot whose row was pressed.
+honour — the project the entry named does not open, the reader picks another, the bot this device no
+longer holds, a bot with no key to answer with — leaves its pill on screen rather than hiding a choice
+the screen never made. `lib/use-session-start.ts` honours a carried bot with no carried project, which
+is what makes the `+` open on the bot whose row was pressed.
 
 ## Considered options
 

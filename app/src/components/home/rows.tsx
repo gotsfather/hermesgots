@@ -243,6 +243,10 @@ export function AgentRow({
   selection?: Selection
 }) {
   const panel = `home-agent-${agent.bot.id}`
+  // The fold's own name is what it does, so the counts it holds are read as its description: a
+  // button's label replaces the words inside it, and how much work stands under a bot is exactly
+  // what a reader pressing its row wants to hear.
+  const counts = `home-agent-counts-${agent.bot.id}`
   return (
     <li>
       <TreeRow shaded={open || selected}>
@@ -253,6 +257,7 @@ export function AgentRow({
           aria-expanded={open}
           aria-controls={panel}
           aria-label={`${open ? "Collapse" : "Expand"} ${agent.label}`}
+          aria-describedby={counts}
           onClick={onToggle}
         >
           <Lead>
@@ -261,6 +266,7 @@ export function AgentRow({
           <span className="min-w-0 flex-1">
             <span className="block truncate font-medium">{agent.label}</span>
             <span
+              id={counts}
               data-slot="home-agent-counts"
               className="block truncate text-xs text-muted-foreground"
             >
@@ -375,8 +381,9 @@ function AgentBody({
  * One project: the row folds its sessions out, the details sign opens the project's page, and the
  * `+` starts a session in it. A project with no open session still stands — the folder is the
  * project, not a filter over work — and a project that can't take a session has no `+` rather than
- * one that can only refuse. Where the tree stands beside what it opened, the details press unfolds
- * the folder it names too, since it made room for it (ADR 0239, 0253).
+ * one that could only refuse, on the same rule its own page's button follows: a project that is not
+ * ready, or that `startBlocked` refuses. Where the tree stands beside what it opened, the details
+ * press unfolds the folder it names too, since it made room for it (ADR 0239, 0253).
  */
 function FolderRow({
   agent,
@@ -435,7 +442,7 @@ function FolderRow({
         >
           <InfoIcon className="size-5" aria-hidden />
         </Sign>
-        {!startBlocked(folder.project) && (
+        {folder.project.status === "ready" && !startBlocked(folder.project) && (
           <Sign
             to={NEW_CHAT_PATH}
             state={startOn({ bot: agent.bot.id, project: folder.key })}

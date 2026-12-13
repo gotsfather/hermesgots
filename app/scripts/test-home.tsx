@@ -356,6 +356,14 @@ test("an agent's row reads how much work stands under it", async () => {
       "2 Projects, 1 Thread",
       "and Zeta's, each word with its own number",
     )
+    // The fold's name is what the press does, and a label replaces the words inside its button: the
+    // counts ride as the description, or a screen reader never hears them.
+    const fold = agents()[0].querySelector('[data-slot="home-fold"]')
+    assert.equal(
+      fold?.getAttribute("aria-describedby"),
+      fold?.querySelector('[data-slot="home-agent-counts"]')?.id,
+      "the counts are the fold's own description",
+    )
     assert.equal(
       wordsOf(agents()[0].querySelector('[data-slot="home-unread-count"]')),
       "1 unread",
@@ -419,7 +427,6 @@ async function unfoldAlpha() {
 }
 
 const startTitle = () => wordsOf(find('[data-slot="header-title"]'))
-const botPill = () => find('[data-slot="composer-slot"] button[aria-label^="Bot:"]')
 const projectPill = () =>
   find(
     '[data-slot="composer-slot"] button[aria-label^="Start with"], [data-slot="composer-slot"] button[aria-label^="Project:"]',
@@ -465,7 +472,11 @@ test("a bot's signs open its Chat and start a new chat on it", async () => {
     await click(find('a[aria-label="New chat with Alpha"]'))
     await until(async () => Boolean(find('[data-slot="composer-slot"]')), "the start screen")
     assert.equal(startTitle(), "New chat", "the sign starts a chat, not a session")
-    assert.equal(botPill(), null, "on the bot the row names, with no pill to change it")
+    assert.equal(
+      missing('[data-slot="composer-slot"] button[aria-label^="Bot:"]'),
+      true,
+      "on the bot the row names, with no pill to change it",
+    )
     assert.equal(
       projectPill()?.getAttribute("aria-label"),
       "Start with: Chat",
@@ -488,8 +499,16 @@ test("a project's signs open it and start a session in it", async () => {
     await click(find('a[aria-label="New session in Maze"]'))
     await until(async () => Boolean(find('[data-slot="composer-slot"]')), "the start screen")
     assert.equal(startTitle(), "New session", "the sign starts a session in the project")
-    assert.equal(botPill(), null, "on that project's bot, with no pill to change it")
-    assert.equal(projectPill(), null, "and no project pill either")
+    assert.equal(
+      missing('[data-slot="composer-slot"] button[aria-label^="Bot:"]'),
+      true,
+      "on that project's bot, with no pill to change it",
+    )
+    assert.equal(
+      missing('[data-slot="composer-slot"] button[aria-label^="Start with"]'),
+      true,
+      "and no project pill either",
+    )
     await until(
       async () => findAll('[aria-label="Repositories"] li').length === 1,
       "its repositories",
@@ -499,8 +518,9 @@ test("a project's signs open it and start a session in it", async () => {
 
 test("a project that can't take a session stands without a +", async () => {
   await seed()
-  // No repository is nowhere for a session to work, which is the rule the project page's own button
-  // follows: the tree offers no press that could only refuse.
+  // No repository is nowhere for a session to work, and a project the host has not finished setting
+  // up is no better: both are the rule the project page's own button follows, so the tree offers no
+  // press that could only refuse.
   const bare = projectWire("p_bare", "Bare", {
     folders: [
       {
@@ -513,9 +533,10 @@ test("a project that can't take a session stands without a +", async () => {
       },
     ],
   })
+  const broken = projectWire("p_broken", "Broken", { status: "failed" })
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(String(input))
-    if (url.pathname.endsWith("/projects")) return json({ projects: [MAZE, HOME, bare] })
+    if (url.pathname.endsWith("/projects")) return json({ projects: [MAZE, HOME, bare, broken] })
     return json({})
   }) as typeof fetch
   await readProjects(serverConfig(alpha))
@@ -523,6 +544,11 @@ test("a project that can't take a session stands without a +", async () => {
     await unfoldAlpha()
     assert.ok(find('a[aria-label="Open Bare"]'), "the details sign still opens it")
     assert.equal(missing('a[aria-label="New session in Bare"]'), true, "and no + stands beside it")
+    assert.equal(
+      missing('a[aria-label="New session in Broken"]'),
+      true,
+      "nor beside a project the host is still setting up",
+    )
     assert.ok(
       find('a[aria-label="New session in Maze"]'),
       "while a project that can start one keeps its +",
