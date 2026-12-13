@@ -1855,6 +1855,28 @@ export async function setLlmProviderKey(
 }
 
 /**
+ * Points one provider at another address — the base URL its catalog entry names a variable for —
+ * and answers the fresh block. It is its own write and not the key's: a URL is not a credential, so
+ * it goes to the bot's `.env` through the host's own environment writer rather than the credential
+ * lifecycle. An empty URL takes the override out again and leaves the provider dialling its own
+ * address, and the host refuses one it couldn't dial in its own sentence, which the screen shows.
+ */
+export async function setLlmProviderBaseUrl(
+  config: HermesConfig,
+  target: string,
+  baseUrl: string,
+  signal?: AbortSignal,
+) {
+  const response = await request(`${pluginRoot(config.baseUrl)}/llm-providers/base-url`, {
+    method: "POST",
+    headers: headers(config),
+    body: JSON.stringify({ target, base_url: baseUrl }),
+    signal,
+  })
+  return readLlmProviders(((await response.json())?.llm ?? null) as unknown)
+}
+
+/**
  * Removes one provider's key — the slug the row names, which rides the address alone — and answers
  * the fresh block, where that row is *Not set*. There is no body, because a removal has no key in it
  * to send: nothing here holds, builds or compares one.

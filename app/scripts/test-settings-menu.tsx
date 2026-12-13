@@ -96,6 +96,37 @@ test("a host's page switches its bots in place and opens each one's profile", as
   })
 })
 
+test("a host's page names its bots by their own names, since its bar is the host", async () => {
+  await seedSettings({ activeProfileId: "bot-1" })
+  await db.profiles.clear()
+  await db.profiles.bulkPut([
+    botProfile("one", {
+      id: "bot-1",
+      name: "Hermes",
+      baseUrl: "https://hermes.one.test/v1",
+      hostId: "h-one",
+      createdAt: 1,
+    }),
+    botProfile("two", {
+      id: "bot-2",
+      name: "Hermes",
+      baseUrl: "https://hermes.two.test/v1",
+      hostId: "h-two",
+      createdAt: 2,
+    }),
+  ])
+  await atMode(390, false, async () => {
+    await mount(screen("/settings/hosts/h-one"), async () => {
+      await until(async () => Boolean(find('[aria-label="Hermes enabled"]')), "the host's bot")
+      assert.ok(findText("button", "Hermes"), "the row reads the name its host gave it")
+      absent(
+        '[aria-label="Hermes (one) enabled"]',
+        "and no host on it: the bar above already says which host this is (ADR 0253)",
+      )
+    })
+  })
+})
+
 test("a bot switched off reads as hidden Gots on its host's page", async () => {
   await seed()
   await db.profiles.update("bot-2", { disabled: true })

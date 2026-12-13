@@ -23,6 +23,16 @@ export interface LlmProvider {
   description: string
   /** The variable this key is written to — `OPENAI_API_KEY` — which the form labels its field with. */
   env: string
+  /**
+   * The variable a custom address is held in — `OPENAI_BASE_URL` — which the same form labels its
+   * URL field with, or `""` where the provider dials one address and the form draws no field.
+   */
+  base_url_env: string
+  /**
+   * The address this bot holds for the provider, or `""` for the provider's own. Not a mask: a URL
+   * is not a secret, so the page draws the address whole and the reader can edit or clear it.
+   */
+  base_url: string
   /** `mask_secret`'s output — `sk-o...c123`, or `***` under its floor — or `null` where unset. */
   masked: string | null
 }
@@ -78,14 +88,29 @@ export interface LlmProviderRow {
   value: string
 }
 
-/** The providers' rows, in the host's order: a label over its line, its mask as the value. */
+/**
+ * Rows in name order: the page reads alphabetically rather than in whatever order the host's catalog
+ * and its endpoint list happen to answer in, so a provider keeps its place when the host reorders its
+ * own list. Compared on the title with case and accents folded, so `z.ai` sits after `Z.AI`'s peers
+ * rather than in a second run of its own; two rows one name ties keep the host's order, since the sort
+ * is stable and that order is the only other fact there is.
+ */
+function byName(rows: LlmProviderRow[]): LlmProviderRow[] {
+  return [...rows].sort((one, other) =>
+    one.title.localeCompare(other.title, undefined, { sensitivity: "base" }),
+  )
+}
+
+/** The providers' rows, in name order: a label over its line, its mask as the value. */
 export function providerRows(block: LlmProviders): LlmProviderRow[] {
-  return block.providers.map((provider) => ({
-    target: provider.slug,
-    title: provider.label,
-    purpose: provider.description,
-    value: provider.masked ?? "",
-  }))
+  return byName(
+    block.providers.map((provider) => ({
+      target: provider.slug,
+      title: provider.label,
+      purpose: provider.description,
+      value: provider.masked ?? "",
+    })),
+  )
 }
 
 /** The prefix one address spells an endpoint's key with, so no slug can be mistaken for an id. */
@@ -116,17 +141,20 @@ export function customKeyEnv(name: string): string {
 }
 
 /**
- * The endpoints' rows, in the host's order: the endpoint's name, the base URL and model it runs on
- * one line, and its mask as the value — the same row a provider draws, under the address its key is
- * written to.
+ * The endpoints' rows, in name order: the endpoint's name over the address it dials, and its mask as
+ * the value — the same row a provider draws, under the address its key is written to. The model is
+ * not on the row: an endpoint's row names the endpoint, and the model it runs is a setting of its own
+ * screen, where a row that carried it read as two facts in one line.
  */
 export function endpointRows(block: LlmProviders): LlmProviderRow[] {
-  return block.endpoints.map((endpoint) => ({
-    target: customTarget(endpoint.id),
-    title: endpoint.name,
-    purpose: [endpoint.base_url, endpoint.model].filter(Boolean).join(" · "),
-    value: endpoint.masked ?? "",
-  }))
+  return byName(
+    block.endpoints.map((endpoint) => ({
+      target: customTarget(endpoint.id),
+      title: endpoint.name,
+      purpose: endpoint.base_url,
+      value: endpoint.masked ?? "",
+    })),
+  )
 }
 
 /**
@@ -238,6 +266,21 @@ export function saveableEndpointEdit(
   return Object.keys(endpointChanges(held, draft)).length > 0 || submittableKey(key, masked)
 }
 
+/**
+ * Whether a provider's form holds something worth writing: a key typed over the mask, or an address
+ * that differs from the one the row holds. Nothing here checks a URL's shape — the host refuses the
+ * one it can't dial and its sentence is what the screen shows — and a field the provider has no
+ * variable for is never a change, because the form draws no field for it.
+ */
+export function saveableProviderEdit(
+  heldBaseUrl: string,
+  draftBaseUrl: string,
+  key: string,
+  masked?: string | null,
+): boolean {
+  return submittableKey(key, masked) || draftBaseUrl.trim() !== heldBaseUrl.trim()
+}
+
 /** The body one endpoint write carries: the fields a caller set, and nothing it left out. */
 export interface LlmEndpointBody extends Partial<LlmEndpointFields> {
   /** The id the write patches; left off a write that adds an endpoint. */
@@ -332,6 +375,11 @@ function providerOf(raw: unknown): LlmProvider[] {
       // The variable the key is written to, as the host names it; a host that named none leaves the
       // form's label blank rather than inventing one.
       env: typeof row.env === "string" ? row.env : "",
+      // The provider's address override, and what it holds: a host that names no variable has one
+      // address, so the form draws no field — and one that names a variable but holds nothing reads
+      // as the provider's own address rather than as a field the app made up.
+      base_url_env: typeof row.base_url_env === "string" ? row.base_url_env : "",
+      base_url: typeof row.base_url === "string" ? row.base_url : "",
       // The mask as it arrived, or nothing: a host that sent no string has no key to show.
       masked: typeof row.masked === "string" && row.masked ? row.masked : null,
     },

@@ -11,7 +11,8 @@ import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup
 import { RoomFaces } from "@/components/room/room-faces"
 import { Group, linkRowClass, RowText } from "@/components/settings-chrome"
 import { Button } from "@/components/ui/button"
-import { botsByLabel, labelOf } from "@/lib/bot-name"
+import { botName, botsByLabel } from "@/lib/bot-name"
+import { botGroups } from "@/lib/bot-groups"
 import { useChatLead } from "@/lib/chat-lead"
 import { connectionKey, hostKey, serverConfig } from "@/lib/connection"
 import {
@@ -197,7 +198,7 @@ export function NewRoomScreen({ slot }: { slot?: string }) {
         listStep
         line={{
           words: chosen.length
-            ? chosen.map((bot) => labelOf(labels, bot)).join(", ")
+            ? chosen.map((bot) => botName(bot)).join(", ")
             : "No bots picked yet",
         }}
         leading={lead.leading}
@@ -260,7 +261,6 @@ export function NewRoomScreen({ slot }: { slot?: string }) {
         open={picking}
         onOpenChange={setPicking}
         writers={writers}
-        labels={labels}
         refusalFor={refusalFor}
         needsHost={needsHost}
         picked={picked}
@@ -275,7 +275,6 @@ function SeatsPicker({
   open,
   onOpenChange,
   writers,
-  labels,
   refusalFor,
   needsHost,
   picked,
@@ -284,8 +283,6 @@ function SeatsPicker({
   open: boolean
   onOpenChange: (open: boolean) => void
   writers: Profile[]
-  /** What each bot of the device is called, so a seat reads as its host does everywhere else. */
-  labels: Map<string, string>
   refusalFor: (bot: Profile) => Refusal | null
   needsHost: (bot: Profile) => boolean
   picked: string[]
@@ -304,19 +301,28 @@ function SeatsPicker({
           </p>
           {/* The seats are a card of rows, the way Settings lists bots, so picking two reads as the
               same act as reading them there. */}
-          <Group>
-            {writers.map((bot) => (
-              <SeatRow
-                key={bot.id}
-                bot={bot}
-                label={labelOf(labels, bot)}
-                checked={picked.includes(bot.id)}
-                refusal={refusalFor(bot)}
-                needsHost={needsHost(bot)}
-                onToggle={() => onToggle(bot.id)}
-              />
-            ))}
-          </Group>
+          {botGroups(writers).map((group) => (
+            <section key={group.key} className="flex flex-col gap-2">
+              {group.label && (
+                <h3 className="px-1 text-sm text-muted-foreground" data-seat-host>
+                  {group.label}
+                </h3>
+              )}
+              <Group>
+                {group.bots.map((bot) => (
+                  <SeatRow
+                    key={bot.id}
+                    bot={bot}
+                    label={botName(bot)}
+                    checked={picked.includes(bot.id)}
+                    refusal={refusalFor(bot)}
+                    needsHost={needsHost(bot)}
+                    onToggle={() => onToggle(bot.id)}
+                  />
+                ))}
+              </Group>
+            </section>
+          ))}
           <Button
             size="lg"
             className="h-11 w-full rounded-full"

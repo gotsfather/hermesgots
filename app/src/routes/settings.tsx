@@ -3,7 +3,6 @@ import {
   createContext,
   useContext,
   useEffect,
-  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -51,7 +50,7 @@ import { AccountSettings } from "@/components/account-settings"
 import { BackButton } from "@/components/back-button"
 import { CommunitySettings } from "@/components/community-settings"
 import { BotSettingsList, BotSettingsPage } from "@/components/bot-settings"
-import { botLabels, botsByLabel, byBotLabel, labelOf } from "@/lib/bot-name"
+import { botName, botsByLabel, byBotLabel, labelOf } from "@/lib/bot-name"
 import { hostGroups } from "@/lib/host-peers-pure"
 import { chatLayout } from "@/lib/chat-layout"
 import { hidesListScreens } from "@/lib/list-screens"
@@ -210,16 +209,12 @@ export function SettingsPage() {
   // A bot's page and a host's need the device's bots here, so the read runs only where an address names
   // one; the menu's hosts group reads them for itself (ADR 0213, ADR 0248).
   const profiles = useLiveQuery(() => (segment ? listProfiles() : undefined), [segment])
-  const labels = useMemo(
-    () => (profiles === undefined ? undefined : botLabels(profiles)),
-    [profiles],
-  )
   // A bare `/settings/bots` is the menu, as it was when the bots stood on it.
   const screen = section === "bots" && !botId ? undefined : section
   const separate = !large && Boolean(screen)
   const bot = botId ? profiles?.find((p) => p.id === botId) : undefined
-  // The bot's own screens are titled as the menu's row and the sidebar name it (ADR 0149), from the
-  // labels the bot's own read above answered.
+  // The bot's own screens are titled with the name its host gave it, as its profile is (ADR 0253):
+  // a list of bots says which host each answers at, and a screen about one bot is not a list.
   // One reading of the URL's third segment, so nothing downstream narrows it again with a cast.
   const botTab = botTabOf(tab)
   // The bot's settings pages are `Advanced`'s, listed under a segment of their own — a segment that
@@ -328,7 +323,7 @@ export function SettingsPage() {
       if (!bot) return null
       if (profileTab) return <BotProfileScreen profile={bot} tab={profileTab} sub={botSub} />
       if (page) return <BotPageScreen profile={bot} page={page} sub={botSub} />
-      return <BotListScreen profile={bot} label={labelOf(labels, bot)} />
+      return <BotListScreen profile={bot} label={botName(bot)} />
     }
     return screen ? <SectionScreen section={screen} /> : <MenuScreen />
   }
@@ -360,7 +355,7 @@ export function SettingsPage() {
       <div className={cn("flex min-h-0 flex-1", solo && "justify-center")}>
         {!solo && (
           <Screen
-            title={labelOf(labels, bot)}
+            title={botName(bot)}
             className="w-90 flex-none border-r min-[1200px]:w-103"
             leading={<BackButton label="Back" onClick={() => up("/settings")} />}
           >

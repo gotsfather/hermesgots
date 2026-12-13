@@ -4074,9 +4074,14 @@ const generalValues = new Map()
 // profile. The mask is made here the way `mask_secret` makes it — first four and last four, and
 // `***` under its twelve-character floor — because a mask is the host's to make, never the app's.
 const LLM_PROVIDERS = [
-  { slug: "openai", label: "OpenAI", description: "GPT models, straight from OpenAI.", env: "OPENAI_API_KEY" },
-  { slug: "groq", label: "Groq", description: "Fast inference on Groq's hardware.", env: "GROQ_API_KEY" },
+  // The variable each provider's address can be overridden in, as Hermes's catalog names it — and
+  // none at all for a provider with one address, which is the row whose screen draws no URL field.
+  { slug: "openai", label: "OpenAI", description: "GPT models, straight from OpenAI.", env: "OPENAI_API_KEY", base_url_env: "OPENAI_BASE_URL" },
+  { slug: "groq", label: "Groq", description: "Fast inference on Groq's hardware.", env: "GROQ_API_KEY", base_url_env: "" },
 ]
+// The address a page has written for a provider, keyed by profile and slug: what the bot's `.env`
+// holds behind the provider's own variable, and empty until a page sets one.
+const llmBaseUrls = new Map()
 // The key OpenAI starts with here, so its row reads `sk-o...c123` until a page replaces it.
 const LLM_SEEDED = { openai: "sk-o-0000-0000-c123" }
 const llmKeys = new Map()
@@ -4124,9 +4129,17 @@ const llmKeyOf = (profile, slug) => llmKeys.get(`${profile}\n${slug}`) ?? LLM_SE
 const llmEndpointKeyOf = (profile, id) =>
   llmKeys.get(`${profile}\ncustom:${id}`) ?? LLM_ENDPOINT_SEEDED[id]
 const llmBlock = (profile) => ({
-  providers: LLM_PROVIDERS.map(({ slug, label, description, env }) => {
+  providers: LLM_PROVIDERS.map(({ slug, label, description, env, base_url_env }) => {
     const secret = llmKeyOf(profile, slug)
-    return { slug, label, description, env, masked: secret ? maskSecret(secret) : null }
+    return {
+      slug,
+      label,
+      description,
+      env,
+      base_url_env: base_url_env ?? "",
+      base_url: llmBaseUrls.get(`${profile}\n${slug}`) ?? "",
+      masked: secret ? maskSecret(secret) : null,
+    }
   }),
   endpoints: LLM_ENDPOINTS.map(({ id, name, base_url, model, transport, affinity }) => {
     const secret = llmEndpointKeyOf(profile, id)
@@ -6460,6 +6473,36 @@ http
       // The tab's own route answers `config`, and `/general` the block's old name; both are carried
       // so a device on an older build reads the same page from the address it knows (ADR 0234).
       return json(res, 200, { object: "gots.config", config: block, general: block })
+    }
+    if (
+      PLUGIN &&
+      !profile &&
+      url.pathname === "/api/plugins/gots/llm-providers/base-url" &&
+      req.method === "POST"
+    ) {
+      // A provider pointed at another address (plugin/llm_providers.py): the URL lands in the
+      // variable its catalog entry names, and an empty one takes the override out again. A provider
+      // with no such variable, and a URL with no scheme or host, are refused in the host's words.
+      const key = pluginProfile ?? ""
+      const body = await readBody(req)
+      const target = body?.target
+      const base_url = body?.base_url
+      if (typeof target !== "string" || typeof base_url !== "string")
+        return json(res, 400, { error: { message: "Body needs a target and a base URL." } })
+      const held = LLM_PROVIDERS.find((one) => one.slug === target)
+      if (!held)
+        return json(res, 400, {
+          error: { message: `${target} isn't an API-key provider this Hermes knows.` },
+        })
+      if (!held.base_url_env)
+        return json(res, 400, {
+          error: { message: `${held.label} dials one address, so it has no base URL to set.` },
+        })
+      const url = base_url.trim()
+      if (url && !/^[a-z][a-z0-9+.-]*:\/\/[^/\s]+/i.test(url))
+        return json(res, 400, { error: { message: "base_url must include scheme and host" } })
+      llmBaseUrls.set(`${key}\n${target}`, url)
+      return json(res, 200, { object: "gots.llm_providers", llm: llmBlock(key) })
     }
     if (
       PLUGIN &&

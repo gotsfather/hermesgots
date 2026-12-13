@@ -4,9 +4,9 @@ import { ChevronDownIcon, EyeIcon, EyeOffIcon, PlusIcon } from "lucide-react"
 
 import { Banner, Retry } from "@/components/banner"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
+import { ProviderMark } from "@/components/provider-marks"
 import {
   Caption,
-  EditForm,
   FormActions,
   FormFoot,
   Group,
@@ -43,6 +43,7 @@ import {
   removeLlmEndpoint,
   removeLlmProviderKey,
   saveLlmEndpoint,
+  setLlmProviderBaseUrl,
   setLlmProviderKey,
 } from "@/lib/hermes"
 import {
@@ -54,6 +55,7 @@ import {
   newEndpointBody,
   providerRows,
   saveableEndpointEdit,
+  saveableProviderEdit,
   submittableEndpoint,
   submittableKey,
   customKeyEnv,
@@ -119,7 +121,7 @@ export function LlmProvidersTab({ profile, sub }: { profile: Profile; sub?: BotS
     return endpointId ? (
       <LlmEndpointScreen profile={profile} id={endpointId} />
     ) : (
-      <LlmProviderKeyScreen profile={profile} target={sub.item} close={close} />
+      <LlmProviderScreen profile={profile} target={sub.item} close={close} />
     )
   }
   return <ProvidersPage profile={profile} />
@@ -180,6 +182,10 @@ function ProvidersPage({ profile }: { profile: Profile }) {
           {rows.map((row) => (
             <ValueRow
               key={row.target}
+              // The vendor's own artwork where the app knows it, and the Model Selector's neutral
+              // glyph where it doesn't — one mark component for both lists, so the two screens can
+              // never answer "which logo is this provider" differently.
+              leading={<ProviderMark slug={row.target} className="size-5" />}
               title={row.title}
               purpose={row.purpose || undefined}
               // The mask, or nothing: `ValueRow` draws an empty value as *Not set*, which is the
@@ -206,6 +212,7 @@ function ProvidersPage({ profile }: { profile: Profile }) {
               return (
                 <ValueRow
                   key={id}
+                  leading={<ProviderMark slug={id} name={endpoint.title} className="size-5" />}
                   title={endpoint.title}
                   purpose={endpoint.purpose || undefined}
                   value={endpoint.value}
@@ -224,34 +231,43 @@ function ProvidersPage({ profile }: { profile: Profile }) {
 }
 
 /**
- * One provider's key: the slot screen a provider's row opens. The screen is titled for what it does
- * (*API key*) and the field for whose key it is, so the screen and its field never say the same two
- * words; the mask the row drew is the field's **placeholder** — what is there is what the field
- * says — and an empty field therefore writes nothing at all.
+ * One provider's whole slot: the screen a provider's row opens, holding the key this bot holds for it
+ * and, where the host's catalog names a variable for one, the address it dials. It is the same shape
+ * an endpoint's form is — the key the mask stands in for, and a URL drawn whole, since an address is
+ * not a secret — and one Save writes whichever of them changed.
  *
- * Save is dead until `submittableKey` says the field holds something a key could be (a mask pasted
- * back is refused by its own string), and the answer to a write is the fresh block, so the mask the
- * field then shows is the host's new one rather than the app's guess.
+ * The mask the row drew is the key field's **placeholder**: what is there is what the field says, so
+ * an empty field writes no key at all and only something typed over it replaces one. The address is
+ * the opposite — the host's own value is filled in, so a reader edits or clears the address that is
+ * set rather than typing one they can't see. Clearing it takes the override out again and leaves the
+ * provider dialling its own address.
+ *
+ * Save is dead until `saveableProviderEdit` says the form holds something worth writing — a key
+ * `submittableKey` accepts, or an address that differs from the row's — and the answer to a write is
+ * the fresh block, so the mask the field then shows is the host's new one rather than the app's
+ * guess. The key is written first where both changed, because a refused key is the one refusal a
+ * retry from this screen can fix; a refusal either way stands on the screen with the form as the
+ * reader left it.
  *
  * Where the provider holds a key, the bar leads with *Delete key* — behind `ConfirmDestructive`, whose
  * question names the provider — and elsewhere with *Cancel*, which is the back arrow's own promise:
  * a screen with nothing to delete has nothing to undo. A removal refused or unreadable is said on the
  * screen, with the key still drawn.
  */
-export function LlmProviderKeyScreen({
+export function LlmProviderScreen({
   profile,
   target,
   close,
 }: {
   profile: Profile
   target: string
-  /** The page's own address: where Cancel, and a key screen with nothing to cancel, lead. */
+  /** The page's own address: where Cancel, and a slot with nothing to cancel, lead. */
   close: () => void
 }) {
   const large = useLarge()
   const { block, problem, keep, retry } = useLlmProviders(profile)
-  // What the form is made again by: a write that landed, so its field holds nothing afterwards —
-  // even the same key written twice changes no mask, and the field is emptied all the same.
+  // What a write that landed remakes the form by: a key field whose reader had revealed it goes back
+  // to hidden, and no field carries what was typed beyond the block the write answered.
   const [written, setWritten] = useState(0)
   const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<string>()
@@ -259,10 +275,23 @@ export function LlmProviderKeyScreen({
   // the host is asked, so a refusal is read before the question is dismissed by hand.
   const [asking, setAsking] = useState(false)
   const [removing, setRemoving] = useState(false)
-  // The heading carries the verb and names whose key this is; the route knows only the slug. Asked
+  // What the form holds: a key typed over the mask, and an address the reader changed. The address
+  // untouched is not a draft at all — it reads the row's own value — so a write that moved only the
+  // key can't carry a URL the form happened to send back.
+  const [typedKey, setTypedKey] = useState("")
+  const [typedUrl, setTypedUrl] = useState<string>()
+  // The heading carries the verb and names whose slot this is; the route knows only the slug. Asked
   // before the early returns, since a hook after one would run only once the block landed.
   const provider = block?.providers.find((one) => one.slug === target)
   useHeaderTitle(block ? `Edit ${provider?.label ?? target}` : undefined)
+  const masked = provider?.masked ?? null
+  const heldUrl = provider?.base_url ?? ""
+  const draftUrl = typedUrl ?? heldUrl
+  const ready = saveableProviderEdit(heldUrl, draftUrl, typedKey, masked)
+  const changed = typedKey.trim().length > 0 || draftUrl.trim() !== heldUrl.trim()
+  // A back would throw the form away, so the screen asks first where it is the screen: a pane beside
+  // the page is the same form, and its back leaves it.
+  useUnsavedChanges(!large && changed)
 
   if (!block)
     return (
@@ -285,32 +314,55 @@ export function LlmProviderKeyScreen({
       </div>
     )
 
-  // The mask this screen drew, as the row handed it over: the field must never send back the exact
-  // string on screen, whatever shape a host made of it.
-  const masked = provider.masked
+  // A write landed: draw the block it answered, and leave the form holding nothing — the key it
+  // wrote is the host's to mask, and the address is the one the host now holds. Called once the
+  // last write the Save carries has answered, never between the two: an address typed beside a key
+  // is still the reader's until the write that carries it has landed or refused.
+  const settle = (next: LlmProviders) => {
+    keep(next)
+    setTypedKey("")
+    setTypedUrl(undefined)
+    setWritten((count) => count + 1)
+  }
 
-  const submit = (draft: string) => {
-    if (!submittableKey(draft, masked) || saving) return
+  const submit = async () => {
+    if (!ready || saving) return
     setSaving(true)
     setRefusal(undefined)
-    void setLlmProviderKey(profile, target, draft.trim())
-      .then((next) => {
-        if (!next) {
-          // No block came back, so the write may not have landed at all: say so, and keep the typed
-          // key where it is rather than emptying the field over the mask it drew before.
+    try {
+      // The key first: a key the host refuses is the one refusal this screen's reader can answer,
+      // and it leaves the address that was typed where it is.
+      const wroteKey = submittableKey(typedKey, masked)
+      if (wroteKey) {
+        const answered = await setLlmProviderKey(profile, target, typedKey.trim())
+        if (!answered) {
+          // No block came back, so the write may not have landed at all: say so, and keep what was
+          // typed rather than emptying the form over the mask it drew before.
           setRefusal(UNREAD_ANSWER)
           return
         }
-        // The block the write answered is the one the screen draws now, mask and all — and the form
-        // is made again holding nothing, so the key that was typed is not left in the field.
-        keep(next)
+        // The key landed and the field lets go of it, since the host's mask stands for it from here.
+        // The address stays as the reader typed it: the write that carries it has not run yet.
+        keep(answered)
+        setTypedKey("")
+      }
+      if (draftUrl.trim() !== heldUrl.trim()) {
+        const answered = await setLlmProviderBaseUrl(profile, target, draftUrl.trim())
+        if (!answered) {
+          setRefusal(UNREAD_ANSWER)
+          return
+        }
+        settle(answered)
+      } else if (wroteKey) {
+        // The key's write was the whole of it: the form is made again over the block it answered.
         setWritten((count) => count + 1)
-      })
-      .catch((error: unknown) => {
-        // Said where it was read: the host's own sentence, with the field kept so a retry is a tap.
-        setRefusal(error instanceof Error ? error.message : "Couldn't save that key.")
-      })
-      .finally(() => setSaving(false))
+      }
+    } catch (error: unknown) {
+      // Said where it was read: the host's own sentence, with the form kept so a retry is a tap.
+      setRefusal(error instanceof Error ? error.message : "Couldn't save that provider.")
+    } finally {
+      setSaving(false)
+    }
   }
 
   const remove = async () => {
@@ -327,9 +379,8 @@ export function LlmProviderKeyScreen({
         }
         // The block the removal answered is the one the screen draws now: that row is *Not set*, the
         // field falls back to a hint, and with nothing left to delete the bar offers Cancel.
-        keep(next)
+        settle(next)
         setAsking(false)
-        setWritten((count) => count + 1)
       })
       .catch((error: unknown) => {
         // Said in the question itself, which stays up: the host's words are read before it is
@@ -346,33 +397,64 @@ export function LlmProviderKeyScreen({
           <span role="alert">{refusal}</span>
         </Banner>
       )}
-      {/* The app's own edit form, so the field is the one every secret in Settings is typed into: a
-          show/hide toggle, the screen's unsaved-changes guard, and a Save that waits. The mask is the
-          placeholder rather than a value, so a field left alone writes nothing. The bar's left action
-          is the key's removal where the host holds one — a slot with nothing to delete leads with
-          Cancel instead, which the back arrow already promises. */}
-      <EditForm
-        key={`llm-key-${written}`}
-        label={provider.env || "API_KEY"}
-        value=""
-        placeholder={masked ?? NO_KEY_HINT}
-        kind="secret"
-        surface={large ? "card" : "screen"}
-        saveable={(next) => submittableKey(next, masked)}
-        busy={saving}
-        onSave={submit}
-        onReset={
-          masked
-            ? () => {
-                setRefusal(undefined)
-                setAsking(true)
-              }
-            : undefined
-        }
-        resetLabel="Delete"
-        resetDestructive
-        onCancel={masked ? undefined : close}
-      />
+      {/* One form for the slot, the way an endpoint's is: the key field carries what every secret in
+          Settings carries — a show/hide toggle, and the mask as its placeholder — and the address
+          stands under it where the provider has one, filled with what the host holds. The actions
+          sit on the screen's floor, and the bar's left action is the key's removal where the host
+          holds one — a slot with nothing to delete leads with Cancel instead. */}
+      <form
+        key={`llm-provider-${written}`}
+        className={formColumnClass}
+        data-llm-provider-form
+        onSubmit={(event) => {
+          event.preventDefault()
+          void submit()
+        }}
+      >
+        <div className="flex flex-col gap-4">
+          <KeyField
+            id="llm-provider-key"
+            label={provider.env || "API_KEY"}
+            attribute="data-llm-provider-key"
+            placeholder={masked ?? NO_KEY_HINT}
+            value={typedKey}
+            onChange={setTypedKey}
+          />
+          {provider.base_url_env && (
+            <Field
+              prefix="llm-provider"
+              name="base-url"
+              label={provider.base_url_env}
+              type="url"
+              inputMode="url"
+              autoComplete="off"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              placeholder="The provider's own address"
+              value={draftUrl}
+              onChange={(event) => setTypedUrl(event.target.value)}
+            />
+          )}
+        </div>
+        <FormFoot>
+          <FormActions
+            onReset={
+              masked
+                ? () => {
+                    setRefusal(undefined)
+                    setAsking(true)
+                  }
+                : undefined
+            }
+            resetLabel="Delete"
+            destructive
+            disabled={!ready}
+            busy={saving}
+            onCancel={masked ? undefined : close}
+          />
+        </FormFoot>
+      </form>
       <ConfirmDestructive
         open={asking}
         title={`Remove ${provider.label}'s key?`}
@@ -796,23 +878,34 @@ export function LlmEndpointAddScreen({
 }
 
 /**
- * One labelled field of an endpoint's form: the label above, and the filled pill a thumb can find.
- * `name` is both the label's target and the mark the field is read by (`data-llm-endpoint-model`),
- * so a test names the setting rather than a position, and a name an endpoint grows later is a field
- * here and nowhere else.
+ * One labelled field of a form: the label above, and the filled pill a thumb can find. `name` is
+ * both the label's target and the mark the field is read by (`data-llm-endpoint-model`), so a test
+ * names the setting rather than a position, and a name a setting grows later is a field here and
+ * nowhere else. `prefix` is whose form it is — an endpoint's, whose fields are marked
+ * `llm-endpoint-…`, or a provider's, marked `llm-provider-…` — so the two forms on one page never
+ * answer to the same name.
  */
 function Field({
   name,
   label,
+  prefix = "llm-endpoint",
   ...input
-}: { name: string; label: string } & Omit<ComponentProps<typeof Input>, "className" | "id">) {
-  const id = `llm-endpoint-${name}`
+}: { name: string; label: string; prefix?: string } & Omit<
+  ComponentProps<typeof Input>,
+  "className" | "id"
+>) {
+  const id = `${prefix}-${name}`
   return (
     <div className="flex flex-col gap-2">
       <label htmlFor={id} className={fieldLabelClass}>
         {label}
       </label>
-      <Input id={id} className={fieldInputClass} {...{ [`data-llm-endpoint-${name}`]: name }} {...input} />
+      <Input
+        id={id}
+        className={fieldInputClass}
+        {...{ [`data-${prefix}-${name}`]: name }}
+        {...input}
+      />
     </div>
   )
 }

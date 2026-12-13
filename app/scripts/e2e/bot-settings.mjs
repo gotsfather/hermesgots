@@ -541,6 +541,39 @@ const assertRoutineRows = async (page) => {
   )
 }
 
+/**
+ * A file nobody wrote yet, on a screen of its own: the empty state standing where its words would
+ * be, under the file's own mark, with the bar's pencil the only control that opens the editor — the
+ * second CTA the line used to carry under it repeated what the bar already holds. Back lands on the
+ * profile the card opened it from.
+ */
+const assertEmptyFile = async (page, profileId, shot) => {
+  await page.locator('[data-profile-file-card="memory"]').click()
+  await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}/bot/memory`, {
+    timeout: 15_000,
+  })
+  await settled(page)
+  const empty = page.locator("[data-slot='profile-file-empty']")
+  await empty.waitFor({ timeout: 15_000 })
+  assert.equal(
+    (await empty.innerText()).trim(),
+    "Nothing written here yet.",
+    "the empty file says what it lacks, in one line",
+  )
+  assert.equal(
+    await page.getByRole("button", { name: "Write it", exact: true }).count(),
+    0,
+    "the empty file offers no second way in beside the bar's pencil",
+  )
+  await page.mouse.move(0, 0)
+  await shot("file-empty")
+  await page.goBack()
+  await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}/profile`, {
+    timeout: 15_000,
+  })
+  await settled(page)
+}
+
 /** ≥1024px: the menu's pane becomes the list, and a page swaps into the pane beside it. */
 const wide = async ({ page, profileId, shot }) => {
   const viewport = page.viewportSize()
@@ -708,6 +741,8 @@ const wide = async ({ page, profileId, shot }) => {
   // below are of the page as it reads, not of the row under the cursor.
   await page.mouse.move(0, 0)
   await shot("profile")
+  // A file nobody wrote yet, on a screen of its own: the empty state the pencil fills.
+  await assertEmptyFile(page, profileId, shot)
 
   // The profile's Settings tab carries the AI Dictation group: the settings the host's `stt` tab
   // cannot hold (ADR 0234), with the bot's words a screen further in.
@@ -912,6 +947,8 @@ const phone = async ({ page, profileId, shot }) => {
   // As on the laptop: a pointer left over a row is the row lit, and the shot is of the page.
   await page.mouse.move(0, 0)
   await shot("profile")
+  // A file nobody wrote yet, on a screen of its own: the empty state the pencil fills.
+  await assertEmptyFile(page, profileId, shot)
 
   // The AI Dictation group on a phone, and the words it opens a step further in.
   await assertDictation(page)
@@ -1086,5 +1123,5 @@ for (const dark of [false, true]) {
   })
 }
 pass(
-  "a bot's settings is a list of pages with no headings anywhere: the bot's own rows above one card holding every settings page, the cards separated by gaps under the page's bar, the out-of-date plugin's banner under that bar and over the bot's face, one line with its icon centred on it, and one Delete bot at the foot of the column under the last card with nothing below it, no delete control in the header, and a tap that opens the confirm a cancel leaves, whose refusal keeps the host's words and every line of them inside the dialog; at 1024px it takes the Settings menu's pane, General open in the pane beside it, and reaching Coding scrolls the list's pane and a tap swaps that pane to Coding with its scroll held while the same list element stays put at the same box; and the profile's Settings tab carries the AI Dictation group — cleanup model, cleanup level and the row counting the bot's words, which opens them on a screen of its own; on a 390px phone it opens from the Main chat's header, the profile's threads drawing no Main over it, its routines tab drawing each routine with no face on its row's corner and no name in its line — the rule the threads tab keeps — read on that phone and again on a 768px screen, the list pushes over that chat and a page over the list, both with a back control, and back returns to the list and then to the chat; and a page opened from AI Dictation's Bots tab comes back to AI Dictation, not to the menu, at 1024px; then at 1024px the bot's profile opens as a drawer over its own chat wearing one bar and one close, its bar's `…` drawing no fill of its own over the drawer's surface as it draws none over a phone's profile, the tab bar never past a phone's 412px and never past its lane's own column, centred in it — read in the 1024px drawer, and again in a 1440px one and on a 768px tablet's screen where the 412 is what sets it — MCP opens inside that drawer with the chat still the address behind it and back returning to the profile, its close lands the chat, and a bot whose host names no chat draws its door — the sentence where the thread would be, and no field — at 1024px and on a 390px phone, light and dark",
+  "a bot's settings is a list of pages with no headings anywhere: the bot's own rows above one card holding every settings page, the cards separated by gaps under the page's bar, the out-of-date plugin's banner under that bar and over the bot's face, one line with its icon centred on it, and one Delete bot at the foot of the column under the last card with nothing below it, no delete control in the header, and a tap that opens the confirm a cancel leaves, whose refusal keeps the host's words and every line of them inside the dialog; at 1024px it takes the Settings menu's pane, General open in the pane beside it, and reaching Coding scrolls the list's pane and a tap swaps that pane to Coding with its scroll held while the same list element stays put at the same box; and the profile's Settings tab carries the AI Dictation group — cleanup model, cleanup level and the row counting the bot's words, which opens them on a screen of its own; on a 390px phone it opens from the Main chat's header, the profile's threads drawing no Main over it, its routines tab drawing each routine with no face on its row's corner and no name in its line — the rule the threads tab keeps — read on that phone and again on a 768px screen, the list pushes over that chat and a page over the list, both with a back control, and back returns to the list and then to the chat; and a page opened from AI Dictation's Bots tab comes back to AI Dictation, not to the menu, at 1024px; then at 1024px the bot's profile opens as a drawer over its own chat wearing one bar and one close, its bar's `…` drawing no fill of its own over the drawer's surface as it draws none over a phone's profile, the tab bar never past a phone's 412px and never past its lane's own column, centred in it — read in the 1024px drawer, and again in a 1440px one and on a 768px tablet's screen where the 412 is what sets it — MCP opens inside that drawer with the chat still the address behind it and back returning to the profile, its close lands the chat, and a bot whose host names no chat draws its door — the sentence where the thread would be, and no field — at 1024px and on a 390px phone, light and dark; and a bot's file nobody wrote yet opens on a screen of its own as one empty state under that file's own mark, with the bar's pencil the only way in and no second control under the line",
 )
