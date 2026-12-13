@@ -4,6 +4,8 @@ import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"
 
 import { db } from "@/lib/db"
+import { hostGroups } from "@/lib/host-peers-pure"
+import { deleteHost } from "@/lib/hosts"
 import { SettingsPage } from "@/routes/settings"
 
 import {
@@ -348,6 +350,25 @@ test("Sync now says when the host could not be asked", async () => {
       })
     })
   })
+})
+
+test("a host added by hand deletes its bots and asks the registry nothing", async () => {
+  await seed()
+  const asked = serve(() => json({}))
+  const group = hostGroups(await db.profiles.toArray()).find((one) => one.key === "menu.test")
+  assert.ok(group, "the host the two bots stand on")
+  await deleteHost(group)
+  const left = await db.profiles.toArray()
+  assert.equal(left.length, 1, "the device keeps one bot to open on")
+  assert.ok(
+    !group.bots.some((bot) => bot.id === left[0].id),
+    "and it is the fresh seed, not one of the host's",
+  )
+  assert.equal(
+    asked.filter((one) => one.url.includes("route=hosts")).length,
+    0,
+    "nothing told: a host added by hand has no link to take away",
+  )
 })
 
 test("a bot's profile still opens at its own address", async () => {

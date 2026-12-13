@@ -2,8 +2,13 @@
 import { syncHostLink } from "@/lib/hermes"
 import { multiplexedProfile } from "@/lib/host-url"
 import type { HostGroup } from "@/lib/host-peers-pure"
-import type { Profile } from "@/lib/db"
-import { syncRegistry } from "@/lib/registry"
+import {
+  deleteProfile,
+  getActiveProfile,
+  setActiveProfile,
+  type Profile,
+} from "@/lib/db"
+import { removeHost, syncRegistry } from "@/lib/registry"
 
 export const SYNC_REREADS_MS = [3000, 5000] as const
 
@@ -52,4 +57,21 @@ export async function syncHostNow(
     await syncRegistry()
   }
   return true
+}
+
+/**
+ * Deletes a host: it unlinks, and its bots leave this device (ADR 0256). A linked host is deleted at
+ * the registry, so every device drops it; a host whose bots were added by hand has nothing to tell
+ * and only this device to leave. Nothing on the server is destroyed — a Hermes profile is deleted on
+ * its own bot's page — which is what the question that opens this says.
+ *
+ * A refused registry deletes nothing here: the throw is the caller's, and its confirmation keeps it
+ * on screen. The bot the composer was on may be one of those taken, so the device picks again.
+ */
+export async function deleteHost(group: HostGroup<Profile>): Promise<void> {
+  const hostId = group.bots.find((bot) => bot.hostId?.trim())?.hostId?.trim()
+  if (hostId) await removeHost(hostId)
+  else for (const bot of group.bots) await deleteProfile(bot.id, { last: true })
+  const next = await getActiveProfile()
+  if (next) await setActiveProfile(next.id)
 }
