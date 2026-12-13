@@ -12,9 +12,7 @@ import {
   BellOffIcon,
   CheckIcon,
   CircleAlertIcon,
-  CloudIcon,
   FingerprintIcon,
-  HeartIcon,
   HistoryIcon,
   MonitorIcon,
   PencilIcon,
@@ -47,7 +45,7 @@ import {
 import { ProfileBrain } from "@/components/bot-profile/brain"
 import { BrowserTab } from "@/components/bot-profile/browser"
 import { ProfileDictation, VocabularyScreen } from "@/components/bot-profile/dictation"
-import { FILE_IDS, FILE_TITLES, ProfileFileScreen } from "@/components/bot-profile/file-screen"
+import { FILE_ICONS, FILE_IDS, FILE_TITLES, ProfileFileScreen } from "@/components/bot-profile/file-screen"
 import { BotChatRow } from "@/components/chat/bot-chat-row"
 import { botListActions } from "@/components/chat/bot-list-actions"
 import { ChatHeader } from "@/components/chat/chat-header"
@@ -661,7 +659,7 @@ function ProfileTab({
       <div data-profile-files className="grid grid-cols-2 gap-3">
         {FILE_IDS.map((id, place) => {
           const one = files?.find((file) => file.id === id)
-          const Icon = id === "soul" ? HeartIcon : id === "memory" ? CloudIcon : UserIcon
+          const Icon = FILE_ICONS[id] ?? UserIcon
           return (
             <ProfileFileLink
               key={id}
