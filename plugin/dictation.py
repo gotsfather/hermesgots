@@ -98,7 +98,6 @@ class Take:
         provider: str,
         hint: str,
         vocabulary: Sequence[str],
-        hearing: bool,
     ) -> None:
         self.cloud = cloud
         # The route that decided how this take is heard, fixed with `cloud` at its first Piece, so
@@ -106,7 +105,6 @@ class Take:
         self.provider = provider
         self.hint = hint
         self.vocabulary = tuple(vocabulary)
-        self.hearing = hearing
         self.pieces: Dict[int, Dict[str, Any]] = {}
         self.order: List[int] = []
         self.error: Optional[str] = None
@@ -401,8 +399,8 @@ class DictationHearingPrompt:
 
     Whisper reads a prompt as what was just said, so the parts go in one order and the text before
     this Piece comes last: ``DictationHearingPrompt().WithInitialPrompt(…).WithHint(…)
-    .WithVocabulary(…).WithContext(…).Build()`` answers the one string the decode is given. A bot's
-    Hearing prompt setting decides whether that string is sent at all.
+    .WithVocabulary(…).WithContext(…).Build()`` answers the one string the decode is given, and a
+    local take is always given it (ADR 0253).
     """
 
     initial_prompt: str = ""
@@ -529,27 +527,30 @@ def _temp(data: Any, content_type: Optional[str], decode: Any) -> Any:
 
 
 def _voice(take: Take) -> Tuple[str, str]:
-    """The model and prompt a take is heard with: the bot's settings as they stood at its first Piece."""
+    """The model and prompt a take is heard with: the bot's settings as they stood at its first Piece.
+
+    A local take is always heard with the bot's Hearing prompt (ADR 0067, ADR 0253): the host's own
+    initial prompt, the hint naming the bot and its chat, and the bot's words. It is built once, at
+    the take's first Piece, so every Piece of one take is heard the same way.
+    """
     if take.model is None:
         tt = _tools()
         cfg = _local_config(tt)
-        prompt = ""
-        if take.hearing:
-            configured = (cfg.get("local") or {}).get("initial_prompt")
-            prompt = (
-                DictationHearingPrompt()
-                .WithInitialPrompt(configured if isinstance(configured, str) else "")
-                .WithHint(take.hint)
-                .WithVocabulary(take.vocabulary)
-                .Build()
-            )
+        configured = (cfg.get("local") or {}).get("initial_prompt")
+        prompt = (
+            DictationHearingPrompt()
+            .WithInitialPrompt(configured if isinstance(configured, str) else "")
+            .WithHint(take.hint)
+            .WithVocabulary(take.vocabulary)
+            .Build()
+        )
         take.model = _model_name(tt, cfg)
         take.prompt = prompt
     return take.model, take.prompt or ""
 
 
 def _hear_piece(take: Take, data: bytes, content_type: Optional[str]) -> str:
-    """One Piece's words, decoded on the host itself with the bot's Hearing prompt if it has one."""
+    """One Piece's words, decoded on the host itself with the bot's Hearing prompt."""
     tt = _tools()
     model, prompt = _voice(take)
     return _landed(
@@ -664,15 +665,13 @@ def upload(
     *,
     hint: str = "",
     vocabulary: Optional[Sequence[str]] = None,
-    hearing: Callable[[], bool] | bool,
     ms: int = 0,
 ) -> Dict[str, Any]:
     """Records one Piece of a take, and answers with what it recorded — never with words.
 
-    ``hearing`` is called only when the take opens: it is a store read, and the answer is the take's
-    for its whole life. A local host hands the Piece to the take's worker, which hears it off the
-    request path and drops its audio once its words exist; a host resolving a cloud provider holds
-    the audio whole and sends nothing until the Confirm uploads the take (ADR 0074).
+    A local host hands the Piece to the take's worker, which hears it off the request path with the
+    bot's Hearing prompt and drops its audio once its words exist; a host resolving a cloud provider
+    holds the audio whole and sends nothing until the Confirm uploads the take (ADR 0074).
     """
     if not data:
         raise DictationError("The recording is empty.", 400)
@@ -690,7 +689,6 @@ def upload(
             raise DictationError(state.get("reason") or "Dictation is off on the host.", 409)
         route = state.get("provider") or {}
         cloud = bool(route.get("cloud"))
-        hears = bool(hearing() if callable(hearing) else hearing)
         with _takes_lock:
             _expire()
             take = _takes.get(key)
@@ -704,7 +702,6 @@ def upload(
                     provider=str(route.get("name") or ""),
                     hint=hint,
                     vocabulary=vocabulary or (),
-                    hearing=hears,
                 )
                 _reap()
     with _takes_lock:
