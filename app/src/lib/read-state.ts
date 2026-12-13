@@ -19,7 +19,7 @@ import { useEffect } from "react"
 import { bumpClock, type Profile } from "@/lib/db"
 import { quietly } from "@/lib/report"
 import { markRead } from "@/lib/read-marks"
-import { botFor, keepsReads, sendRead, useReadSink } from "@/lib/read-host"
+import { botFor, keepsReads, sendRead, registerReadSink } from "@/lib/read-host"
 import { createStore } from "@/lib/store"
 
 const KEY = "gots:read-state"
@@ -173,8 +173,7 @@ export const readStateSnapshot = (): Record<string, number> => status.get()
 export const useReadState = status.use
 
 /**
- * The two things a read's wire needs of this store: where a host's answer lands, and how a read
- * that no host here keeps reaches the account. Registered here rather than handed over per call,
- * so `read-host.ts` writes no status and this module stays the only writer (ADR 0253).
+ * Where a host's answer lands. Registered here rather than handed over per call, so `read-host.ts`
+ * writes no status and this module stays the only writer (ADR 0253).
  */
-useReadSink({ adopt: adoptReadState, carry: stampReads })
+registerReadSink({ adopt: adoptReadState })

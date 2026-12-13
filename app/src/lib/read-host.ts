@@ -22,18 +22,16 @@ import { noteFailure, quietly } from "@/lib/report"
  */
 export const BATCH_MS = 2_000
 
-/** What a read's answer lands in, and what a read does when no host here can keep it. */
+/** What a read's answer lands in. */
 export interface ReadSink {
   /** Takes the statuses a host answered with. */
   adopt(reads: Record<string, number>): void
-  /** Carries a moment in the account's `reads` document, which is where an item no host keeps goes. */
-  carry(at: number): void
 }
 
-let sink: ReadSink = { adopt: () => undefined, carry: () => undefined }
+let sink: ReadSink = { adopt: () => undefined }
 
-/** The statuses register their own readers here, once, as this module loads beside them. */
-export function useReadSink(found: ReadSink) {
+/** The statuses register their own reader here, once, as this module loads beside them. */
+export function registerReadSink(found: ReadSink) {
   sink = found
 }
 

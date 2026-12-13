@@ -4497,7 +4497,8 @@ export async function mergeReads(
     signal: signal ?? AbortSignal.timeout(WRITE_TIMEOUT_MS),
   })
   const body = await response.json()
-  if (!body?.reads || typeof body.reads !== "object") throw new Error("Unexpected read statuses")
+  if (!body?.reads || typeof body.reads !== "object" || Array.isArray(body.reads))
+    throw new Error("Unexpected read statuses")
   return momentsOf(body.reads)
 }
 
@@ -4512,7 +4513,8 @@ export async function pullReads(
     signal: signal ?? AbortSignal.timeout(READ_TIMEOUT_MS),
   })
   const body = await response.json()
-  if (!body?.reads || typeof body.reads !== "object") throw new Error("Unexpected read statuses")
+  if (!body?.reads || typeof body.reads !== "object" || Array.isArray(body.reads))
+    throw new Error("Unexpected read statuses")
   return momentsOf(body.reads)
 }
 
