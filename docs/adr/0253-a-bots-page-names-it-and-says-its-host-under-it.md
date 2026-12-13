@@ -10,8 +10,8 @@ to say who a bot is, and nothing on it else says where the bot lives. The reader
 page, whose bar named the host, or from a chat whose bar named the bot.
 
 **So the profile — the screen at a bot's own address, and the drawer it opens as — draws the bot's bare
-name wherever it names the bot to a reader**, and says the host under the name where a namesake makes
-it worth saying:
+name in the words the page itself says**, and puts the host under the name where a namesake makes it
+worth saying:
 
 - **The name is bare** in the page's title, in the words the face announces, in the tab bar's
   `aria-label`, in the sentence a page with no threads says, and in the drawer's own name. It is what
@@ -24,6 +24,10 @@ it worth saying:
 - **A list keeps 0149.** A row, a chip, a pill, a picker, a bar and a card hold a label and no
   heading, so `Hermes (domain)` is still how two of them are told apart there. The chat bar included:
   a press on it is how a reader moves between those two bots.
+- **The page's own `Delete bot` confirmation keeps the label** — `Delete Hermes (domain)?` — because
+  it is the last thing asked before a bot and its chats go, and the page behind it, reading `Hermes`
+  twice over, gives the reader nothing to check the answer against. It is a dialog over the page, not
+  a word in it.
 
 ## Consequences
 
@@ -34,6 +38,8 @@ it worth saying:
   every list, since no host tells those two apart.
 - The host line is read against every bot on the device, enabled or not, as the labels are — so a page
   and a picker never disagree about whether this bot needs one.
+- A bot of a shared name reads bare in the page's title and with its host in the confirmation one
+  press away: one fact, two spellings, and the reader meets both within a screen.
 
 ## Alternatives considered
 

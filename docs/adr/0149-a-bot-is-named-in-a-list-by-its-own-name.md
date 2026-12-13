@@ -2,7 +2,7 @@
 
 **Amended by [ADR 0249](0249-home-heads-its-agents-by-host-once-two-hosts-serve-them.md)**: Home heads its agents by host once two hosts serve them, and its rows read bare.
 
-**Amended by [ADR 0253](0253-a-bots-page-names-it-without-its-host.md)**: a bot's own page names it bare, with the host under the name where a namesake makes it worth saying. A list's label is untouched.
+**Amended by [ADR 0253](0253-a-bots-page-names-it-and-says-its-host-under-it.md)**: a bot's own page names it bare, with the host under the name where a namesake makes it worth saying. A list's label is untouched.
 
 **Supersedes [ADR 0148](0148-a-bot-is-named-in-a-list-by-the-host-it-lives-on.md)** in what it calls a
 bot, and **amends** its consequence that Settings' Name field still edits the name a list reads: the
