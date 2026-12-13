@@ -100,6 +100,11 @@ test("the page names its bot bare, and says a host only where a namesake needs o
       "domain",
       "and the host that tells it from its namesake, under the name rather than in it",
     )
+    assert.equal(
+      wordsOf(find("[data-bot-profile-state]")),
+      "domain · Online",
+      "the two read as one line, the host first and the state after it",
+    )
   })
 })
 

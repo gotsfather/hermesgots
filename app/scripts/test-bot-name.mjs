@@ -202,11 +202,19 @@ test("the host a page shows under a name is the one a namesake makes worth sayin
     bot("a", "https://hermes.domain.co.uk/v1"),
     bot("b", "https://hermes.domain.com/v1"),
   ]
-  assert.equal(botHost(pair[0], pair), "domain.co", "the ladder's name, as the label would append it")
+  assert.equal(
+    botHost(pair[0], pair),
+    "domain.co",
+    "the ladder's name, as the label would append it",
+  )
   const alone = [bot("a", "https://hermes.domain.com/v1", "Studio")]
   assert.equal(botHost(alone[0], alone), undefined, "a name nobody shares needs no host under it")
   const unlinked = bot("b", "", "Notes")
-  assert.equal(botHost(unlinked, [unlinked]), undefined, "and a bot with no server has no host to show")
+  assert.equal(
+    botHost(unlinked, [unlinked]),
+    undefined,
+    "and a bot with no server has no host to show",
+  )
   const twins = [bot("a", "https://hermes.domain.com/v1"), bot("b", "https://hermes.domain.com/v1")]
   assert.equal(
     botHost(twins[0], twins),

@@ -230,7 +230,7 @@ test(
 )
 
 test(
-  "the drawer names the bot it is of, never the host that tells it from a namesake",
+  "the drawer names the bot itself, and says its host under the name",
   laptop(async () => {
     const bot = botProfile("drawer-namesake", {
       id: "bot-drawer",
@@ -260,6 +260,11 @@ test(
         find("[data-bot-profile-name]")?.textContent?.trim(),
         "Alpha",
         "the bot, by its own name",
+      )
+      assert.equal(
+        find("[data-bot-profile-host]")?.textContent?.trim(),
+        "domain",
+        "with the host its namesake makes worth saying under it",
       )
       const dialog = find("[role='dialog']")!
       const named = document.getElementById(dialog.getAttribute("aria-labelledby") ?? "")
