@@ -120,6 +120,14 @@ export interface Settings {
    * and a laptop answer the switch separately.
    */
   composerModelPicker?: boolean
+  /**
+   * Draws AFK — a project's options row and its pop-up, Code's AFK pill and a bot's Coding page
+   * (`afk-mode.ts`, ADR 0254). Developer, local, **off by default** — AFK is hidden for now, and a
+   * device draws none of it until a developer turns the switch on — and never in
+   * `APPEARANCE_FIELDS`: whether AFK is drawn is this device's own answer, so a phone and a laptop
+   * answer the switch separately. A project already left to work is untouched by it.
+   */
+  afk?: boolean
   /** Whether all linked Hermes hosts are automatically added to each other as Hermes peers. */
   syncHostPeers?: boolean
   /**

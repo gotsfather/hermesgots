@@ -99,8 +99,10 @@ export const onDevice =
       ...DEFAULT_SETTINGS,
       onboarded: true,
       developer: true,
-      // The stories draw the whole app; the switch's default hides the three lists.
+      // The stories draw the whole app; the switch's default hides the three lists, and AFK's own
+      // switch hides AFK.
       hideListScreens: false,
+      afk: true,
       activeProfileId: active,
       ...device.settings,
       id: "settings",

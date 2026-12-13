@@ -461,7 +461,7 @@ The sheet a **Subagent count** opens: the session's subagent cards, grouped Runn
 _Avoid_: agent list, delegation sheet, subagent drawer
 
 **AFK**:
-A project being worked without its user present. On, Gots claims its ready tasks and works up to its pick count at a time, within its bot's **pick budget**, and stops picking up while the bot's account is over its usage threshold, until the switch is turned off. A task's whole work is one run told by the project's **prompt**.
+A project being worked without its user present. On, Gots claims its ready tasks and works up to its pick count at a time, within its bot's **pick budget**, and stops picking up while the bot's account is over its usage threshold, until the switch is turned off. A task's whole work is one run told by the project's **prompt**. Drawn only where Developer Settings' **AFK** switch is on — off by default, while AFK is hidden for now (`afk-mode.ts`, ADR 0254) — so off, a project offers no row to turn it on, Code no pill for its sessions and a bot no Coding page.
 _Avoid_: autopilot, unattended mode, auto mode, yolo
 
 **Host prompt**:

@@ -32,6 +32,7 @@ import {
   LayoutListIcon,
   MessagesSquareIcon,
   MessageSquareTextIcon,
+  MoonStarIcon,
   PaletteIcon,
   RotateCcwClockIcon,
   ServerIcon,
@@ -52,6 +53,7 @@ import { CommunitySettings } from "@/components/community-settings"
 import { BotSettingsList, BotSettingsPage } from "@/components/bot-settings"
 import { botName, botsByLabel, byBotLabel, labelOf } from "@/lib/bot-name"
 import { hostGroups } from "@/lib/host-peers-pure"
+import { afkShown } from "@/lib/afk-mode"
 import { chatLayout } from "@/lib/chat-layout"
 import { hidesListScreens } from "@/lib/list-screens"
 import { useBotLabels } from "@/lib/use-bot-labels"
@@ -912,6 +914,21 @@ export function DeveloperSettings() {
         />
         <GenUISwitch />
         <MeetingsSwitch />
+        {/*
+          AFK's own surfaces — a project's options row and its pop-up, Code's AFK pill and a bot's
+          Coding page — behind one switch, off by default while AFK is hidden for now (`afk-mode.ts`,
+          ADR 0254). Local, like the switches above it: which device draws AFK is that device's own
+          answer, and a project already left to work is untouched by it. It stands after the lab
+          switches rather than among them: it hides a shipped feature, and wears no Labs pill.
+        */}
+        <SwitchRow
+          id="afk"
+          icon={MoonStarIcon}
+          title="AFK"
+          subtitle="A project works its own ready tasks while you are away"
+          checked={afkShown(settings)}
+          onCheckedChange={(checked) => saveSettings({ afk: checked })}
+        />
       </Group>
       <TestPushRow />
       <Group>
