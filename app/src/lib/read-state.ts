@@ -1,7 +1,8 @@
 /**
  * The **read status** of every item: the moment it was last read on any of the account's devices.
- * It is carried to the account as a sealed document, merged per item with the later moment winning,
- * so an item opened on one device is read on all of them.
+ * It travels to the host that owns the item — beside the chat, the canvas, the mission or the
+ * meeting itself — and to the account's `reads` document only for an item no host here keeps, so an
+ * item opened on one device is read on all of them without a Netlify request (ADR 0253).
  *
  * The device's **read marks** are not this store and are never carried (`read-marks.ts`, ADR 0056):
  * a mark says this device had the item rendered here, a status says it was read anywhere, and the
@@ -9,15 +10,16 @@
  * into the marks, and the status is never written from the marks.
  *
  * The statuses are unpruned: every one is the account's, and a read of an item that is older than
- * everything else must still reach the document, or its marker never clears on the other devices.
+ * everything else must still reach the account, or its marker never clears on the other devices.
  * The bound a device needs is its marks', which say only what this device had in front of it.
  */
 
 import { useEffect } from "react"
 
-import { bumpClock } from "@/lib/db"
+import { bumpClock, type Profile } from "@/lib/db"
 import { quietly } from "@/lib/report"
 import { markRead } from "@/lib/read-marks"
+import { botFor, keepsReads, sendRead, useReadSink } from "@/lib/read-host"
 import { createStore } from "@/lib/store"
 
 const KEY = "gots:read-state"
@@ -58,6 +60,9 @@ const persist = (next: Record<string, number>) => {
  * Stamps the settings row's read clock, which is what schedules the documents-only pass that carries
  * a status: a read asks for one without a chat list being merged for it. The stamp moves past the
  * clock it finds, so a read of an item whose activity is older than the last read still asks for one.
+ *
+ * Only an item no host here keeps travels this way now (ADR 0253). Every other read goes to the host
+ * that holds the item, and reaches the device's other devices through that host's events stream.
  */
 function stampReads(at: number) {
   void (async () => {
@@ -75,16 +80,37 @@ function stampReads(at: number) {
  * written (the reader had it rendered here) and the account's status moves forward (a status never
  * moves back), which is what clears the item's marker on every device.
  *
- * The status only moves when the moment is later than the one it holds, and only then is a pass
- * asked for: a thread that re-mounts on the same moment has nothing new to carry.
+ * The status only moves when the moment is later than the one it holds, and only then is it carried:
+ * a thread that re-mounts on the same moment has nothing new to send.
+ *
+ * `host` is the bot the screen knows holds the item — a canvas, a meeting and a mission say so,
+ * since they live in the screen that opened them. A chat is left out and found in this device's own
+ * conversations, which is where it is whatever a screen loaded.
  */
-export function acknowledgeRead(itemId: string, at = Date.now()) {
+export function acknowledgeRead(itemId: string, at = Date.now(), host?: Profile | string) {
   markRead(itemId, at)
   const current = status.get()
   if ((current[itemId] ?? 0) >= at) return
   const next = { ...current, [itemId]: at }
   status.set(next)
   persist(next)
+  void carry({ item: itemId, at, host })
+}
+
+/**
+ * Sends one read to the host that owns its item, or — where no host here keeps one, an item from
+ * before this build or a bot on an older plugin — carries it in the account's `reads` document as
+ * every read travelled before ADR 0253.
+ */
+async function carry({ item, at, host }: { item: string; at: number; host?: Profile | string }) {
+  try {
+    const bot = await botFor(item, host)
+    if (bot && (await keepsReads(bot))) return sendRead(bot, item, at)
+  } catch (error) {
+    // A host that can't say whether it keeps statuses is one this read stays on until a sync asks.
+    quietly("finding a read's host")(error)
+    return
+  }
   stampReads(at)
 }
 
@@ -145,3 +171,10 @@ export const readStateSnapshot = (): Record<string, number> => status.get()
 
 /** Re-renders whatever draws a dot when a status moves. */
 export const useReadState = status.use
+
+/**
+ * The two things a read's wire needs of this store: where a host's answer lands, and how a read
+ * that no host here keeps reaches the account. Registered here rather than handed over per call,
+ * so `read-host.ts` writes no status and this module stays the only writer (ADR 0253).
+ */
+useReadSink({ adopt: adoptReadState, carry: stampReads })

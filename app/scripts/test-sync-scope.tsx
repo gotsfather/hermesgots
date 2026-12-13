@@ -11,7 +11,8 @@ import { createRoot } from "react-dom/client"
 
 import { db, type Profile } from "@/lib/db"
 import { draftKey } from "@/lib/drafts"
-import { acknowledgeRead } from "@/lib/read-state"
+import { acknowledgeRead, readAt } from "@/lib/read-state"
+import { forgetPluginAnswer } from "@/lib/hermes"
 import {
   inboxPublic,
   signOut,
@@ -34,14 +35,25 @@ type Netlify = "fast" | "slow" | "down"
 
 const netlify = { mode: "fast" as Netlify, calls: [] as string[] }
 /** What each bot's host answers, and what it was asked. */
-const hosts = new Map<string, { chats: number; reachable: boolean }>()
+const hosts = new Map<
+  string,
+  {
+    chats: number
+    reachable: boolean
+    /** The features that host's plugin advertises in `info`. */
+    features: string[]
+    /** The read statuses it keeps, and every batch it was sent. */
+    reads: Record<string, number>
+    readPosts: Record<string, number>[]
+  }
+>()
 /** Records the fake plugin answers with beside this device's own, as another device's would look. */
 const incoming = new Map<string, unknown>()
 /** The bots the registry holds, as the sealed records a plugin checks in. */
 let registry: Record<string, unknown> = {}
 
 function host(name: string) {
-  const held = hosts.get(name) ?? { chats: 0, reachable: true }
+  const held = hosts.get(name) ?? { chats: 0, reachable: true, features: ["draft_text"], reads: {}, readPosts: [] }
   hosts.set(name, held)
   return held
 }
@@ -128,7 +140,15 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (fake.reachable) {
     if (url.pathname.endsWith("/capabilities"))
       return json({ features: { run_submission: true, run_events_sse: true } })
-    if (url.pathname.endsWith("/plugins/gots/info")) return json({ features: ["draft_text"] })
+    if (url.pathname.endsWith("/plugins/gots/info")) return json({ features: fake.features })
+    if (url.pathname.endsWith("/plugins/gots/reads")) {
+      if (method !== "POST") return json({ object: "gots.reads", reads: fake.reads })
+      const sent = (body?.reads ?? {}) as Record<string, number>
+      fake.readPosts.push(sent)
+      // Forward-only, as the host's own table is: the later moment of each stands.
+      for (const [id, at] of Object.entries(sent)) fake.reads[id] = Math.max(fake.reads[id] ?? 0, at)
+      return json({ object: "gots.reads", reads: fake.reads })
+    }
     if (url.pathname.endsWith("/plugins/gots/chats")) {
       fake.chats += 1
       return json({
@@ -509,5 +529,42 @@ test("a record's text with no saved draft is kept out of this device's row and d
   } finally {
     incoming.clear()
     await db.conversations.delete("legacy-chat")
+  }
+})
+
+test("a read reaches its item's host instead of the sync function", async () => {
+  await device()
+  await quiet()
+  // This bot's plugin keeps read statuses, which the first ask — made before the row existed —
+  // answered that it didn't. The answer is dropped so the host is asked again (ADR 0253).
+  host(HOST).features = ["draft_text", "read_sync"]
+  forgetPluginAnswer(bot)
+  await db.conversations.put({
+    id: "read-chat",
+    profileId: bot.id,
+    title: "A chat",
+    hermesSessionId: "read-chat-hermes",
+    createdAt: 1,
+    updatedAt: 1,
+    changedAt: 1,
+  })
+  host(HOST).readPosts.length = 0
+  try {
+    // A read of a chat this device holds, which its host keeps: it is batched for the request
+    // rather than stamped into the account's `reads` document.
+    acknowledgeRead("read-chat", 5_000)
+    await until(async () => host(HOST).readPosts.length === 1, "the read's request", 6_000)
+    assert.deepEqual(host(HOST).readPosts[0], { "read-chat": 5_000 }, "the moment travelled alone")
+    assert.equal(readAt("read-chat"), 5_000, "while this device still draws its own dot from it")
+    // A second read of the same chat, on a later moment, rides the next batch.
+    acknowledgeRead("read-chat", 6_000)
+    await until(async () => host(HOST).readPosts.length === 2, "the second read", 6_000)
+    assert.deepEqual(host(HOST).reads, { "read-chat": 6_000 }, "the later moment is the one kept")
+  } finally {
+    host(HOST).features = ["draft_text"]
+    host(HOST).reads = {}
+    forgetPluginAnswer(bot)
+    await db.conversations.delete("read-chat")
+    await quiet()
   }
 })
