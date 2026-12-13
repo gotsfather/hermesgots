@@ -8,7 +8,7 @@
  * screen — so a bot can be given a provider it never had, and once the write lands the section shows
  * it. Nothing here asks for a key or builds a mask: a row's value is the string the host sent.
  */
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { PlusIcon } from "lucide-react"
 
 import { BackButton } from "@/components/back-button"
@@ -29,6 +29,7 @@ import {
   formColumnClass,
   useLeaveGuard,
 } from "@/components/settings-chrome"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Spinner } from "@/components/ui/spinner"
 import { connectionKey } from "@/lib/connection"
 import type { Profile } from "@/lib/db"
@@ -44,6 +45,7 @@ import {
   setSttKey,
 } from "@/lib/hermes"
 import { useSpeech, type SpeechRead } from "@/lib/host-speech"
+import { useLarge } from "@/lib/media"
 import {
   LLM_PROVIDERS,
   saveableProviderEdit,
@@ -164,7 +166,7 @@ export function ProfileProviders({
       {/* One card, one caption: every provider this bot has been given — the model providers it thinks
           with first, then the voices it hears with — and the row that adds one last, since a reader
           looking for any of them looks in the one place they are all called by. */}
-      <Caption>LLM Providers</Caption>
+      <Caption>Providers</Caption>
       <Group>
         {llm.map((row) => (
           <ProviderValueRow key={row.target} row={row} onOpen={onOpen} />
@@ -332,8 +334,13 @@ export function ProviderScreen({
     Boolean(row) &&
     (key.trim().length > 0 || draftAddress.trim() !== (row?.address?.value ?? "").trim())
   const guard = useLeaveGuard(onClose)
-  // A back would throw the form away, so the screen asks first where it holds a change.
-  useUnsavedChanges(changed)
+  // From 1024px the form is a card over the profile a reader pressed, as every edit on a bot's page is
+  // (`BotEditScreen`'s own rule), so pressing a provider never leaves the profile behind: the pick, the
+  // form and the profile are one flow. Below it the form is the screen the route pushes.
+  const surface: "screen" | "card" = useLarge() ? "card" : "screen"
+  // A back would throw the form away, so a screen asks first where it holds a change. A card is closed
+  // rather than committed, and the app's own rule says a pop-up takes no guard with it.
+  useUnsavedChanges(surface === "screen" && changed)
 
   // The row a write answered, as the form draws it: the same rule the section reads by, so a write
   // that lands shows the mask and the address the host now holds rather than the app's guess.
@@ -412,95 +419,123 @@ export function ProviderScreen({
     }
   }
 
-  // Nothing has answered yet: the screen says it is reading rather than drawing a form of blanks.
-  if (!row && blocks.reading)
-    return (
-      <Screen title="Provider" leading={<BackButton label="Back" onClick={onClose} />}>
-        <div className="flex items-center justify-center py-16" data-provider-loading>
-          <Spinner />
-        </div>
-      </Screen>
-    )
+  // Nothing has answered yet: the surface says it is reading rather than drawing a form of blanks.
+  const reading = (
+    <div className="flex items-center justify-center py-16" data-provider-loading>
+      <Spinner />
+    </div>
+  )
 
   // The address is reachable by hand, so a target this host doesn't list says so rather than drawing
   // a form whose write the host would refuse. A read that failed says what the host said instead: a
   // provider it never listed and a host that wouldn't answer are two different facts.
-  if (!row || !named)
-    return (
-      <Screen title="Provider" leading={<BackButton label="Back" onClick={onClose} />}>
-        <div className="flex flex-col items-center gap-4 px-5 py-8 text-center">
-          <p className="text-sm text-muted-foreground">
-            {blocks.problem ?? "This bot's Hermes lists no provider by that name."}
-          </p>
-          {blocks.problem && <Retry onRetry={blocks.retry} />}
-        </div>
+  const missing = (
+    <div className="flex flex-col items-center gap-4 px-5 py-8 text-center">
+      <p className="text-sm text-muted-foreground">
+        {blocks.problem ?? "This bot's Hermes lists no provider by that name."}
+      </p>
+      {blocks.problem && <Retry onRetry={blocks.retry} />}
+    </div>
+  )
+
+  // One surface, two shapes: the card a wide screen gets and the screen a phone pushes, both holding
+  // the same form and the same foot.
+  const framed = (content: ReactNode, name: string) =>
+    surface === "card" ? (
+      <Dialog
+        open
+        onOpenChange={(open) => {
+          // A question stands over this card while a key is being removed: a press outside it answers
+          // the question's backdrop, not this card's.
+          if (!open && !asking) onClose()
+        }}
+      >
+        <DialogContent data-provider-card={target} className="flex flex-col gap-4">
+          <DialogHeader>
+            <DialogTitle>{name}</DialogTitle>
+          </DialogHeader>
+          {content}
+        </DialogContent>
+      </Dialog>
+    ) : (
+      <Screen
+        title={name}
+        leading={<BackButton label="Back" onClick={guard.back} />}
+        action={saving && row ? <Spinner className="mr-3" /> : undefined}
+      >
+        {content}
       </Screen>
     )
 
+  if (!row && blocks.reading) return framed(reading, "Provider")
+  if (!row || !named) return framed(missing, "Provider")
+
+  const form = (
+    <>
+      {refusal && (
+        <Banner tone="error">
+          <span role="alert">{refusal}</span>
+        </Banner>
+      )}
+      <form
+        className={surface === "card" ? "flex min-h-0 flex-col gap-5" : formColumnClass}
+        data-provider-form
+        onSubmit={(event) => {
+          event.preventDefault()
+          void submit()
+        }}
+      >
+        <div className="flex flex-col gap-4">
+          <KeyField
+            id="provider-key"
+            label={row.keyLabel}
+            attribute="data-provider-key"
+            placeholder={row.value || NO_KEY_HINT}
+            value={key}
+            onChange={setKey}
+          />
+          {row.address && (
+            <Field
+              prefix="provider"
+              name="base-url"
+              label={row.address.label}
+              type="url"
+              inputMode="url"
+              autoComplete="off"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              placeholder="The provider's own address"
+              value={draftAddress}
+              onChange={(event) => setTypedAddress(event.target.value)}
+            />
+          )}
+        </div>
+        <FormFoot>
+          <FormActions
+            onReset={
+              row.value
+                ? () => {
+                    setRefusal(undefined)
+                    setAsking(true)
+                  }
+                : undefined
+            }
+            resetLabel="Delete"
+            destructive
+            disabled={!ready}
+            busy={saving}
+            onCancel={row.value ? undefined : onClose}
+          />
+        </FormFoot>
+      </form>
+    </>
+  )
+
   return (
-    <Screen
-      title={`Edit ${row.title}`}
-      leading={<BackButton label="Back" onClick={guard.back} />}
-      action={saving ? <Spinner className="mr-3" /> : undefined}
-    >
+    <>
       <div className="flex flex-1 flex-col gap-4" data-provider-screen={target}>
-        {refusal && (
-          <Banner tone="error">
-            <span role="alert">{refusal}</span>
-          </Banner>
-        )}
-        <form
-          className={formColumnClass}
-          data-provider-form
-          onSubmit={(event) => {
-            event.preventDefault()
-            void submit()
-          }}
-        >
-          <div className="flex flex-col gap-4">
-            <KeyField
-              id="provider-key"
-              label={row.keyLabel}
-              attribute="data-provider-key"
-              placeholder={row.value || NO_KEY_HINT}
-              value={key}
-              onChange={setKey}
-            />
-            {row.address && (
-              <Field
-                prefix="provider"
-                name="base-url"
-                label={row.address.label}
-                type="url"
-                inputMode="url"
-                autoComplete="off"
-                autoCapitalize="off"
-                autoCorrect="off"
-                spellCheck={false}
-                placeholder="The provider's own address"
-                value={draftAddress}
-                onChange={(event) => setTypedAddress(event.target.value)}
-              />
-            )}
-          </div>
-          <FormFoot>
-            <FormActions
-              onReset={
-                row.value
-                  ? () => {
-                      setRefusal(undefined)
-                      setAsking(true)
-                    }
-                  : undefined
-              }
-              resetLabel="Delete"
-              destructive
-              disabled={!ready}
-              busy={saving}
-              onCancel={row.value ? undefined : onClose}
-            />
-          </FormFoot>
-        </form>
+        {framed(form, `Edit ${row.title}`)}
       </div>
       <ConfirmDestructive
         open={asking}
@@ -519,6 +554,6 @@ export function ProviderScreen({
         onConfirm={remove}
       />
       {guard.dialog}
-    </Screen>
+    </>
   )
 }

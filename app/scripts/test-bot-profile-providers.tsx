@@ -22,9 +22,12 @@ import {
   findText,
   json,
   labelled,
+  laptop,
   missing,
   mount,
+  path,
   seedSettings,
+  shutSheet,
   text,
   type,
   until,
@@ -247,7 +250,7 @@ test("the profile lists the providers the bot holds in one card, Add Provider la
       ["provider-llm:openai", "provider-llm:zai", "provider-stt:elevenlabs", "provider-stt:openai", "provider-add"],
       "what the bot holds, A to Z in each list, then the row that adds one",
     )
-    assert.deepEqual(captions(), ["LLM Providers"], "one caption over every provider the bot holds")
+    assert.deepEqual(captions(), ["Providers"], "one caption over every provider the bot holds")
     assert.equal(
       find("[data-profile-providers] [data-settings-group]")?.querySelectorAll("[data-setting]").length,
       rowNames().length,
@@ -269,6 +272,41 @@ test("the profile lists the providers the bot holds in one card, Add Provider la
       "no text box sits inside a settings card",
     )
   })
+})
+
+test("at 1440px a row opens the form as a card over the profile, not a screen of its own", async () => {
+  await seed("card")
+  await mount(
+    settings("/settings/bots/bot-1/profile"),
+    laptop(async () => {
+      await until(async () => Boolean(providerRow("llm:openai")), "the provider's row")
+      await click(providerRow("llm:openai"))
+      await until(
+        async () => Boolean(find('[data-provider-card="llm:openai"]')),
+        "the form's card",
+      )
+      assert.equal(
+        find("[data-profile-providers]") !== null,
+        true,
+        "the profile the row stands on is still behind it",
+      )
+      assert.equal(
+        keyField()?.getAttribute("placeholder"),
+        "sk-o...c123",
+        "and the card holds the form, the mask as its hint",
+      )
+      assert.equal(
+        path(),
+        "/settings/bots/bot-1/bot/provider/llm%3Aopenai",
+        "the address names the provider whose form stands over the tab, as an edit card's does",
+      )
+      await type(keyField(), "sk-a-typed-key")
+      // A card is closed rather than committed: Escape takes it, and the app's own rule says a pop-up
+      // asks nothing of a form it never wrote.
+      await shutSheet(() => find('[data-provider-card="llm:openai"]'))
+      assert.ok(missing('[role="alertdialog"]'), "with no question over a pop-up that wrote nothing")
+    }),
+  )
 })
 
 test("a row opens its provider's screen: the mask as the key's hint, and the address filled in", async () => {

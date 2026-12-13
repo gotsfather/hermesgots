@@ -65,6 +65,7 @@ import { usePluginFeatureOn } from "@/lib/features"
 import { useSpeech } from "@/lib/host-speech"
 import { renameHostProfile } from "@/lib/hermes"
 import { serverRoot } from "@/lib/host-url"
+import { useLarge } from "@/lib/media"
 import { useNav } from "@/lib/nav"
 import { adoptRegistryBot } from "@/lib/registry"
 import { quietly } from "@/lib/report"
@@ -291,6 +292,7 @@ export function BotProfile({
     navigate(botProfileTabPath(profile.id, tab), { replace: true, state: { quiet: true } })
   }
   const now = useNow()
+  const large = useLarge()
   const { chatStores } = useSyncState()
   const state = presenceLine(profile, now, chatStores[profile.id]) ?? "Not seen yet"
 
@@ -305,10 +307,17 @@ export function BotProfile({
   // Dictation group: a list is read and edited, not typed into a row.
   if (sub?.id === "vocabulary") return <VocabularyScreen profile={profile} onClose={closeSub} />
 
-  // A provider's screen: the key this bot holds for it and the address it dials, opened from the
-  // profile's provider section and from the sheet that adds one (ADR 0254).
-  if (sub?.id === "provider" && sub.item)
-    return <ProviderScreen profile={profile} target={sub.item} onClose={closeSub} />
+  // A provider's form: the key this bot holds for it and the address it dials, opened from the
+  // profile's provider section and from the sheet that adds one (ADR 0254). From 1024px it is a card
+  // over the profile, so the tab a reader pressed stays behind it; below it, the screen the address
+  // pushes and the body it takes over.
+  const provider = sub?.id === "provider" && sub.item ? sub.item : undefined
+  const overCard = provider !== undefined && large
+  if (provider !== undefined && !large)
+    return <ProviderScreen profile={profile} target={provider} onClose={closeSub} />
+  // The tab draws as if nothing stood over it, since what does is a card over the body rather than a
+  // sub-screen the body holds.
+  const bodySub = overCard ? undefined : sub
 
   // A capability's page stands over the profile, in the drawer it was opened from: its own bar, its
   // own body, and no address of its own, since moving the address would take the chat behind it away
@@ -586,8 +595,8 @@ export function BotProfile({
             if (asking) settle(asking)
           }}
         />
-        {sub ? (
-          <BotEditScreen profile={profile} sub={sub} close={closeSub} surface="screen" />
+        {bodySub ? (
+          <BotEditScreen profile={profile} sub={bodySub} close={closeSub} surface="screen" />
         ) : (
           <div className={cn(TAB_BODY, "flex min-h-0 flex-1 flex-col")}>
             <TabBody
@@ -601,6 +610,9 @@ export function BotProfile({
           </div>
         )}
       </div>
+      {overCard && (
+        <ProviderScreen profile={profile} target={provider} onClose={closeSub} />
+      )}
     </div>
   )
 }

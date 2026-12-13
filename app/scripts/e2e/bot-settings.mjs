@@ -606,7 +606,7 @@ const assertProviders = async (page, profileId, shot) => {
     .evaluateAll((all) => all.map((one) => (one.textContent ?? "").trim()))
   assert.deepEqual(
     captions,
-    ["LLM Providers"],
+    ["Providers"],
     `one caption over every provider the bot holds (${captions.join(", ")})`,
   )
   assert.equal(
@@ -632,14 +632,14 @@ const assertProviders = async (page, profileId, shot) => {
     .waitFor({ state: "detached", timeout: 15_000 })
 
   await page.locator('[data-setting="provider-llm:openai"]').click()
-  // The target carries a colon, so the address is read decoded: `URL.pathname` keeps `%3A`.
-  await page.waitForURL(
-    (url) =>
-      decodeURIComponent(url.pathname) === `/settings/bots/${profileId}/bot/provider/llm:openai`,
-    { timeout: 15_000 },
+  // At this width the form is a card over the profile a reader pressed, not an address of its own: the
+  // profile stays behind it, and shutting it leaves the reader where they were.
+  await page.locator('[data-provider-card="llm:openai"]').waitFor({ timeout: 15_000 })
+  assert.equal(
+    await page.locator("[data-profile-providers]").count(),
+    1,
+    "the card opens over the profile, which stands behind it",
   )
-  await settled(page)
-  await page.locator("[data-provider-screen]").waitFor({ timeout: 15_000 })
   assert.equal(
     await page.locator("[data-provider-key]").getAttribute("placeholder"),
     "sk-o...c123",
@@ -652,30 +652,17 @@ const assertProviders = async (page, profileId, shot) => {
   )
   await page.mouse.move(0, 0)
   await shot("profile-provider")
+  await page.keyboard.press("Escape")
   await page
-    .locator("header")
-    .filter({ hasText: "Edit OpenAI" })
-    .getByRole("button", { name: "Back", exact: true })
-    .click()
-  await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}/profile`, {
-    timeout: 15_000,
-  })
-  await settled(page)
-  // Back on the profile the section stands on, drawn again from the read its remount took.
-  await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}/profile`, {
-    timeout: 15_000,
-  })
-  await settled(page)
-  await page
-    .locator('[data-profile-providers] [data-setting="provider-llm:openai"]')
-    .waitFor({ timeout: 15_000 })
+    .locator('[data-provider-card="llm:openai"]')
+    .waitFor({ state: "detached", timeout: 15_000 })
   const returned = await page
     .locator("[data-profile-providers] [data-setting^='provider-']")
     .evaluateAll((all) => all.map((one) => one.getAttribute("data-setting") ?? ""))
   assert.deepEqual(
     returned,
     ["provider-llm:openai", "provider-stt:elevenlabs", "provider-stt:groq", "provider-add"],
-    `the section draws what the bot holds on the way back (${returned.join(", ")})`,
+    `the section is still the profile's after the card shuts (${returned.join(", ")})`,
   )
 }
 
@@ -1232,5 +1219,5 @@ for (const dark of [false, true]) {
   })
 }
 pass(
-  "a bot's settings is a list of pages with no headings anywhere: the bot's own rows above one card holding every settings page, the cards separated by gaps under the page's bar, the out-of-date plugin's banner under that bar and over the bot's face, one line with its icon centred on it, and one Delete bot at the foot of the column under the last card with nothing below it, no delete control in the header, and a tap that opens the confirm a cancel leaves, whose refusal keeps the host's words and every line of them inside the dialog; at 1024px it takes the Settings menu's pane, General open in the pane beside it, and reaching Coding scrolls the list's pane and a tap swaps that pane to Coding with its scroll held while the same list element stays put at the same box; and the profile's Settings tab opens with the providers this bot has been given — the model provider it holds a key for and the voices it holds one for in one card under the one caption LLM Providers, each block A to Z, the row that adds a provider last in that same card, a sheet listing every provider the host knows that a press shuts again, and a row opening that provider's screen with the host's mask as its key field's hint and its address filled, its back landing on the profile — and carries the AI Dictation group — cleanup model, cleanup level and the row counting the bot's words, which opens them on a screen of its own; on a 390px phone it opens from the Main chat's header, the profile's threads drawing no Main over it, its routines tab drawing each routine with no face on its row's corner and no name in its line — the rule the threads tab keeps — read on that phone and again on a 768px screen, the list pushes over that chat and a page over the list, both with a back control, and back returns to the list and then to the chat; and a page opened from AI Dictation's Bots tab comes back to AI Dictation, not to the menu, at 1024px; then at 1024px the bot's profile opens as a drawer over its own chat wearing one bar and one close, its bar's `…` drawing no fill of its own over the drawer's surface as it draws none over a phone's profile, the tab bar never past a phone's 412px and never past its lane's own column, centred in it — read in the 1024px drawer, and again in a 1440px one and on a 768px tablet's screen where the 412 is what sets it — MCP opens inside that drawer with the chat still the address behind it and back returning to the profile, its close lands the chat, and a bot whose host names no chat draws its door — the sentence where the thread would be, and no field — at 1024px and on a 390px phone, light and dark; and a bot's file nobody wrote yet opens on a screen of its own as one empty state under that file's own mark, with the bar's pencil the only way in and no second control under the line",
+  "a bot's settings is a list of pages with no headings anywhere: the bot's own rows above one card holding every settings page, the cards separated by gaps under the page's bar, the out-of-date plugin's banner under that bar and over the bot's face, one line with its icon centred on it, and one Delete bot at the foot of the column under the last card with nothing below it, no delete control in the header, and a tap that opens the confirm a cancel leaves, whose refusal keeps the host's words and every line of them inside the dialog; at 1024px it takes the Settings menu's pane, General open in the pane beside it, and reaching Coding scrolls the list's pane and a tap swaps that pane to Coding with its scroll held while the same list element stays put at the same box; and the profile's Settings tab opens with the providers this bot has been given — the model provider it holds a key for and the voices it holds one for in one card under the one caption Providers, each block A to Z, the row that adds a provider last in that same card, a sheet listing every provider the host knows that a press shuts again, and a row opening that provider's form as a card over the profile — the host's mask as its key field's hint, its address filled, the address never moving — that a press of Escape shuts with the section still behind it — and carries the AI Dictation group — cleanup model, cleanup level and the row counting the bot's words, which opens them on a screen of its own; on a 390px phone it opens from the Main chat's header, the profile's threads drawing no Main over it, its routines tab drawing each routine with no face on its row's corner and no name in its line — the rule the threads tab keeps — read on that phone and again on a 768px screen, the list pushes over that chat and a page over the list, both with a back control, and back returns to the list and then to the chat; and a page opened from AI Dictation's Bots tab comes back to AI Dictation, not to the menu, at 1024px; then at 1024px the bot's profile opens as a drawer over its own chat wearing one bar and one close, its bar's `…` drawing no fill of its own over the drawer's surface as it draws none over a phone's profile, the tab bar never past a phone's 412px and never past its lane's own column, centred in it — read in the 1024px drawer, and again in a 1440px one and on a 768px tablet's screen where the 412 is what sets it — MCP opens inside that drawer with the chat still the address behind it and back returning to the profile, its close lands the chat, and a bot whose host names no chat draws its door — the sentence where the thread would be, and no field — at 1024px and on a 390px phone, light and dark; and a bot's file nobody wrote yet opens on a screen of its own as one empty state under that file's own mark, with the bar's pencil the only way in and no second control under the line",
 )

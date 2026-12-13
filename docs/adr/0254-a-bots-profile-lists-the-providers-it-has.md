@@ -12,7 +12,7 @@ providers and the speech providers, each row opening the screen that holds that 
 where Hermes reads one, the address it dials — and its last row, *Add Provider*, opens the pick list
 every provider the host knows.**
 
-- **One caption, one card, both kinds.** *LLM Providers* stands over a single card holding every
+- **One caption, one card, both kinds.** *Providers* stands over a single card holding every
   provider the bot has been given — the model providers it thinks with first, then the voices it hears
   with, each block A to Z — and *Add Provider* is that card's last row, since it adds either kind and
   belongs to neither block. A reader looking for any provider looks in the one place they are all
@@ -27,11 +27,14 @@ every provider the host knows.**
   *Not set*, and the section does not draw it. A host too old to say what a key is sends `key_set` and
   no mask, and that row reads *Set* — the word the app already uses for a secret it holds and cannot
   show — rather than vanishing from the section that a reader came to check.
-- **The screen is the profile's, not the page's.** It is one screen for both kinds — a key field whose
-  placeholder is the host's mask, and an address field filled with what the bot holds — and it stands
-  where `Vocabulary` does, at `bot/provider/<target>`, so a phone pushes it and a drawer opens it in
-  place. A target spells its kind and its id (`llm:openai`, `stt:groq`), which is what lets one address
-  name a provider of either kind, and `lib/providers.ts` is the one rule that reads one.
+- **The form is a card over the profile from 1024px, and the pushed screen below it.** One form serves
+  both kinds — a key field whose placeholder is the host's mask, and an address field filled with what
+  the bot holds — and it is drawn the way every edit on a bot's page is: the profile the reader pressed
+  stays behind a card, and a phone gets the screen the address `/bot/provider/<target>` pushes. The
+  pick sheet and the form are then one flow: a reader presses a provider, its form stands over the
+  profile, and shutting it leaves them where they were. A target spells its kind and its id
+  (`llm:openai`, `stt:groq`), which is what lets one address name a provider of either kind, and
+  `lib/providers.ts` is the one rule that reads one.
 - **A voice's address is offered only where its runtime reads one.** openai, elevenlabs, xai and
   deepinfra read `stt.<name>.base_url`; groq's address is a module constant read from `GROQ_BASE_URL`
   and mistral's is its SDK's, so a field for either would write a key nothing reads. The plugin's
@@ -64,10 +67,13 @@ every provider the host knows.**
   starts reading another provider's `stt.<name>.base_url` needs one name added to
   `BASE_URL_PROVIDERS`; until then that provider draws the key alone, which writes what the runtime
   reads and no more.
-- **The screen reads again when it opens.** A row's press asks both routes once more, where the section
-  had just answered: the screen draws what the host holds at the moment a reader edits it, and the
-  alternative — lifting the reads above the profile so the screen could inherit them — asks every tab
+- **The form reads again when it opens.** A row's press asks both routes once more, where the section
+  had just answered: the form draws what the host holds at the moment a reader edits it, and the
+  alternative — lifting the reads above the profile so the card could inherit them — asks every tab
   that never draws a provider for two routes it has no use for.
+- **A card takes no unsaved-changes guard.** The app's rule for an edit drawn as a card is that a
+  pop-up is closed rather than committed, so a typed key Escape takes with it and only the pushed
+  screen asks before it goes.
 - **A key is still never in the app.** What a row draws and what a field hints at is `mask_secret`'s
   output, and a mask is refused if it is ever sent back — the rule ADR 0253 set for the page, kept here
   by the same helpers.
