@@ -54,6 +54,9 @@ const picker = (one: ReturnType<typeof bot>) => <BotPicker profile={one} />
 const botPill = () => document.querySelector('button[aria-label^="Bot: "]')
 /** The bots a picker offers: a pick row's button is the radio of the group its list is. */
 const offered = () => findAll('[data-popup-form] [role="radio"]').map((row) => wordsOf(row))
+/** The hosts a grouped picker heads its rows with, in the order it draws them. */
+const headed = () =>
+  findAll('[data-popup-form] h3').map((heading) => wordsOf(heading))
 
 /**
  * The model picker's sheet as a caller holds it open, the way every screen that opens one does: the
@@ -69,8 +72,8 @@ const OpenedPicker = ({ children }: { children: ReactNode }) => {
   )
 }
 
-test("two hosts' sealed defaults say which host each is, and a name nobody shares stands alone", async () => {
-  // Linked in an order no list draws: the rows prove the order comes from the labels.
+test("two hosts head their own rows, and the rows read the bot's own name", async () => {
+  // Linked in an order no list draws: the rows prove the order comes from the hosts.
   const bots = [
     bot("c", "notes.third.dev", "/v1", "Notes"),
     bot("a", "hermes.domain.com"),
@@ -88,21 +91,20 @@ test("two hosts' sealed defaults say which host each is, and a name nobody share
     await click(pill())
     await until(async () => offered().length === 3, "the picker's three bots")
     assert.deepEqual(
-      offered(),
-      ["Hermes (domain)", "Hermes (example)", "Notes"],
-      "the two hosts sharing one name read as their domain parts, a name alone reads bare, and the "
-        + "rows run A to Z",
+      headed(),
+      ["domain", "example", "notes"],
+      "one heading per host, by name, each measured against the hosts it stands beside",
     )
-    assert.equal(
-      offered().filter((one) => one === "Hermes").length,
-      0,
-      "a name two hosts share is never drawn without the host that tells them apart",
+    assert.deepEqual(
+      offered(),
+      ["Hermes", "Hermes", "Notes"],
+      "and the rows read the name its host gave it, the heading saying the host once (ADR 0253)",
     )
     await settle()
   })
 })
 
-test("the rows run by name, and one host's several bots read by their own names", async () => {
+test("one host's several bots stand under its one heading", async () => {
   const bots = [
     bot("a", "hermes.domain.com"),
     bot("b", "hermes.domain.com", "/p/work/v1", "work"),
@@ -114,10 +116,11 @@ test("the rows run by name, and one host's several bots read by their own names"
     await until(async () => Boolean(pill()), "the picker's pill")
     await click(pill())
     await until(async () => offered().length === 3, "the picker's three bots")
+    assert.deepEqual(headed(), ["domain", "example"], "the two hosts, by name")
     assert.deepEqual(
       offered(),
-      ["Hermes (domain)", "Hermes (example)", "work"],
-      "the second bot of one host is its own name, and the two sealed defaults still say their hosts",
+      ["Hermes", "work", "Hermes"],
+      "each host's bots under it, each by the name its host gave it",
     )
     await settle()
   })
@@ -173,8 +176,8 @@ test("the bot pill is a sheet on a phone and a menu on a laptop", async () => {
     )
     assert.equal(
       wordsOf(find('[data-popup-form] [role="radio"][aria-checked="true"]')),
-      "Hermes (domain)",
-      "the bot the pill holds is the row drawn as picked",
+      "Hermes",
+      "the bot the pill holds is the row drawn as picked, under its host's heading",
     )
     assert.ok(
       find('[data-popup-form] [data-slot="pick-title"]'),
@@ -196,8 +199,14 @@ test("the bot pill is a sheet on a phone and a menu on a laptop", async () => {
       )
       assert.deepEqual(
         offered(),
-        ["Hermes (domain)", "Hermes (example)"],
+        ["Hermes", "Hermes"],
         "with the same rows in the same order inside it",
+      )
+      assert.deepEqual(headed(), ["domain", "example"], "under the same headings")
+      assert.equal(
+        find("[data-popup-form] [data-slot='sheet-title']"),
+        null,
+        "and no title over a menu: the pill that opened it already said what it picks (ADR 0253)",
       )
       await settle()
     }),
