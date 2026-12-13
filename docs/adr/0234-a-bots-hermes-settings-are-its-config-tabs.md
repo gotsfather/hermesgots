@@ -1,6 +1,6 @@
 # A bot's Hermes settings are its config tabs
 
-**Superseded in part by [ADR 0253](0255-a-take-is-always-heard-with-its-hearing-prompt.md)** (2026-12-13): the *AI Dictation* group no longer carries a Hearing prompt switch, and the measured speech-model picker it says is drawn nowhere is that group's *Speech model* row now. The rest of this — the tabs, the keys, the warming — stands.
+**Superseded in part by [ADR 0255](0255-a-take-is-always-heard-with-its-hearing-prompt.md)** (2026-12-13): the *AI Dictation* group no longer carries a Hearing prompt switch, and the measured speech-model picker it says is drawn nowhere is that group's *Speech model* row now. The rest of this — the tabs, the keys, the warming — stands.
 
 A bot's Hermes has a config file, and Hermes's own Dashboard draws it as tabs — General, Terminal,
 Delegation, Browser, Text-to-speech, Speech-to-text, Vault and dozens more — one per category its

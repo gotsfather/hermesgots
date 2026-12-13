@@ -348,16 +348,21 @@ export function useSpeech(profile?: Server | null) {
    * One pick of who hears a take and on what: the provider first, because the model key belongs to
    * it, and then that provider's model. A provider the host lists one model for writes both in one
    * press; a provider it lists none for writes the provider alone.
+   *
+   * A host that carries no `stt` block has no keys for `POST stt` to write — the route answers 501
+   * there — so its one provider is the local one its record names, and the pick is the record's own
+   * `model` field, the route that existed before the block did (ADR 0254).
    */
   const chooseSpeech = useCallback(
     async (provider: string, model: string) => {
       if (!settled) return false
-      const already = state?.settings?.stt?.provider.name === provider
+      if (!state?.settings?.stt) return model ? write({ model }) : false
+      const already = state.settings.stt.provider.name === provider
       if (!already && !(await writeStt("stt.provider", provider))) return false
       if (!model) return true
       return writeStt(providerModelKey(provider), model)
     },
-    [settled, state, writeStt],
+    [settled, state, write, writeStt],
   )
 
   return {

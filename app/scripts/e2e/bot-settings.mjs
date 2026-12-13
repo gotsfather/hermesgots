@@ -55,7 +55,13 @@ const assertDictation = async (page) => {
     await tab
       .locator("[data-setting]")
       .evaluateAll((found) => found.map((row) => row.getAttribute("data-setting")))
-  ).filter((name) => DICTATION_SETTINGS.includes(name))
+  ).filter(
+    // A row this group does not expect fails here rather than slipping through: the cleanup's own
+    // rows and the three that stand beside them, and nothing else.
+    (name) =>
+      (name ?? "").startsWith("cleanup") ||
+      ["dictation-enabled", "speech-model", "vocabulary"].includes(name),
+  )
   assert.deepEqual(
     rows,
     DICTATION_SETTINGS,

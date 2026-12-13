@@ -150,11 +150,26 @@ test("the AI Dictation switch is written to the host, and reads back off", async
 })
 
 test("a host with no stt block draws no switch, and its model row still picks", async () => {
-  await seed("no-stt-block", ["dictation", "speech_model"], {}, { speech: speech() })
+  const calls = await seed(
+    "no-stt-block",
+    ["dictation", "speech_model"],
+    {},
+    { speech: speech(), next: speech({ model: "base" }) },
+  )
   await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
     await until(async () => Boolean(row("speech-model")), "the model's row")
     assert.equal(row("dictation-enabled"), null, "no switch a host with no stt block cannot write")
     assert.ok(row("cleanup-model"), "while the rest of the group is the bot's own")
+    // `POST stt` has no keys to write on this host: the pick is the record's own model field.
+    await click(row("speech-model"))
+    await until(async () => speechOptions().length > 0, "the one provider it can hear on")
+    await click(speechOption("base"))
+    assert.deepEqual(
+      writes(calls).map((one) => [one.path, one.body]),
+      [["/api/plugins/gots/speech", { model: "base" }]],
+      "written through the route such a host has, not the block it lacks",
+    )
+    await until(async () => valueOf(row("speech-model")) === "local/base", "the row naming the pick")
   })
 })
 
@@ -184,6 +199,16 @@ test("a speech model picked from the host is written, and the row names it", asy
       lines(speechProviders()[0]),
       ["Local", "3 models"],
       "a provider says how many models it has",
+    )
+    assert.equal(
+      speechProvider("Local")?.getAttribute("aria-label"),
+      "Local, in use",
+      "and the one in play says so, since a tick alone says nothing to a screen reader",
+    )
+    assert.equal(
+      speechProvider("Groq")?.getAttribute("aria-label"),
+      null,
+      "while a provider that is not in play is named by its name alone",
     )
     await click(speechProvider("Local"))
     await until(async () => speechOptions().length === 3, "the local provider's models")
@@ -719,9 +744,14 @@ test("a host too old to take a level offers the cleanup model alone", async () =
 test("a bot whose takes leave the host greys the cleanup's rows and says nothing about it", async () => {
   const calls = await seed(
     "cleanup-cloud",
-    ["dictation", "speech_model", "cleanup_level"],
+    ["dictation", "speech_model", "cleanup_level", "stt_settings"],
     {},
-    { speech: speech({ provider: { name: "groq", backend: null, cloud: true } }) },
+    {
+      speech: speech({
+        stt: STT({ provider: { name: "groq", explicit: "groq", reason: null } }),
+        provider: { name: "groq", backend: null, cloud: true },
+      }),
+    },
   )
   await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
     await until(async () => Boolean(row("cleanup-level")), "the cleanup's rows")
@@ -736,6 +766,18 @@ test("a bot whose takes leave the host greys the cleanup's rows and says nothing
     await click(row("cleanup-level"))
     assert.equal(findAll("[data-cleanup-levels]").length, 0, "so nothing opens under it")
     assert.deepEqual(writes(calls), [], "and the row's value is not written")
+    // The switch and the pick are not shut with them: turning dictation off, and moving the bot
+    // back to a provider this host hears on, are what a cloud-heard bot needs to do (ADR 0254).
+    assert.ok(row("dictation-enabled"), "the switch is drawn: the host carries its stt block")
+    assert.equal(off(row("dictation-enabled")), false, "and still takes a press")
+    assert.equal(off(row("speech-model")), false, "and so does the pick")
+    assert.equal(
+      switchIn("dictation-enabled")?.getAttribute("aria-checked"),
+      "true",
+      "which says the host hears takes now",
+    )
+    await click(row("speech-model"))
+    assert.ok(speechProviders().length, "and a press opens the providers")
   })
 })
 

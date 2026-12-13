@@ -88,9 +88,12 @@ export function ProfileDictation({
   // The take leaves the host: Cleanup never runs on one a vendor transcribed (ADR 0082). A host that
   // carries no level is not shut for it, since it could not explain what it is holding.
   const unavailable = Boolean(settings?.provider?.cloud) && speech.levels
-  // Every row is shut for the same reasons: a write is out, the answer is this device's copy, or the
-  // tidying cannot run here at all.
-  const shut = speech.saving || muted || unavailable
+  // A write is out, or the answer drawn is this device's copy: no row can be written from it.
+  const busy = speech.saving || muted
+  // The cleanup rows are shut for that and for one more reason — the tidying cannot run on a take
+  // that left the host. The switch and the pick are not: turning dictation off, and moving a bot
+  // back to a provider this host hears on, are exactly what a cloud-heard bot needs to do.
+  const shut = busy || unavailable
 
   // A host that hasn't answered yet draws no row of its own, rather than a card that flashes blank;
   // a host that answered "no" draws none at all.
@@ -110,7 +113,7 @@ export function ProfileDictation({
             id="stt-enabled"
             title="Enabled"
             checked={dictationOn(settings) === true}
-            disabled={shut}
+            disabled={busy}
             onCheckedChange={(on) =>
               speech.saving ? undefined : void speech.writeStt("stt.enabled", on)
             }
@@ -125,8 +128,8 @@ export function ProfileDictation({
             title="Speech model"
             purpose="The model this bot's takes are heard on"
             value={botModelLine(settings)}
-            muted={shut}
-            disabled={shut}
+            muted={busy}
+            disabled={busy}
             onClick={() => setPick("model")}
             data-setting="speech-model"
           />

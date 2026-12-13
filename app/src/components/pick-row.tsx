@@ -170,7 +170,11 @@ export function PickRow({
           <span className="flex min-w-0 items-center gap-2">{title}</span>
           {line && <span className="min-w-0 truncate text-sm text-muted-foreground">{line}</span>}
         </span>
-        {stateful && selected && <CheckIcon className="size-4 shrink-0 text-primary" aria-hidden />}
+        {/* A row that opens somewhere wears the tick too where its caller says it is the one in
+            play: the providers list has no radios to be checked, so the tick is its only mark. */}
+        {selected && (stateful || mode === "open") && (
+          <CheckIcon className="size-4 shrink-0 text-primary" aria-hidden />
+        )}
         {/* A row that takes no press opens nothing, so it carries no chevron: the info mark that
             says why stands where it would have. */}
         {mode === "open" && !disabled && (

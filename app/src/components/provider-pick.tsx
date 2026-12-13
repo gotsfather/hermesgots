@@ -138,6 +138,8 @@ export function ProviderRows({
             // whole sentence is the row's reason, read on a press or a hover.
             one.reason ? "No key on this host" : plural(one.count, "model", "models")
           }
+          // A tick is decoration to a screen reader, so the row says it in words too.
+          label={one.selected ? `${one.name}, in use` : undefined}
           selected={one.selected}
           disabled={Boolean(one.reason)}
           reason={one.reason}
