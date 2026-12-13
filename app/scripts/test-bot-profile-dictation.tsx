@@ -504,7 +504,7 @@ test("a failed read leaves the cached copy muted, under the host's own sentence"
   )
   await seedCache()
   await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
-    const notice = '[data-profile-profile] [role="alert"]'
+    const notice = '[data-profile-alerts] [role="alert"]'
     await until(async () => Boolean(find(notice)), "the sentence")
     assert.match(
       find(notice)?.textContent ?? "",
@@ -525,12 +525,28 @@ test("a read the host refused says so, with a way to ask again, and the tap draw
     { speech: speech(), speechRefusals: 1 },
   )
   await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
-    const notice = '[data-profile-profile] [role="alert"]'
+    const notice = '[data-profile-alerts] [role="alert"]'
     await until(async () => Boolean(find(notice)), "the refusal to be said")
     assert.equal(
       find(notice)?.textContent?.trim(),
       "Speech-to-text is turned off on this host.",
       "the notice holds the host's own sentence",
+    )
+    // The page says it, above the bot's face, with the plugin's own alerts: not the group, where a
+    // reader met it halfway down the profile.
+    const alerts = find("[data-profile-alerts]")
+    const face = find("[data-bot-profile-name]")
+    assert.equal(
+      alerts && face
+        ? Boolean(alerts.compareDocumentPosition(face) & Node.DOCUMENT_POSITION_FOLLOWING)
+        : false,
+      true,
+      "the notice stands above the bot's name",
+    )
+    assert.equal(
+      findAll('[data-profile-profile] [role="alert"]').length,
+      0,
+      "and the group draws none of its own",
     )
     const retry = findAll(`${notice} button`)[0] ?? null
     assert.ok(retry, "and one control offering to ask the same read again")

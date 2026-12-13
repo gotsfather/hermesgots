@@ -12,7 +12,7 @@ import { useState } from "react"
 import { CheckIcon, PlusIcon, XIcon } from "lucide-react"
 
 import { BackButton } from "@/components/back-button"
-import { Banner, Retry } from "@/components/banner"
+import { Banner } from "@/components/banner"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { useDeveloper } from "@/components/developer-only"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
@@ -49,17 +49,23 @@ import { MAX_WORD, addWord, cleanWord, readVocabulary, removeWord } from "@/lib/
 /**
  * The profile's AI Dictation group: a caption over the cleanup's card and the vocabulary's own. A
  * host that can't hear a take draws neither, since there is nothing for either to set.
+ *
+ * The group draws the page's speech read rather than asking for one: a read that failed is said at
+ * the top of the page, beside the plugin's own alert, so the group has only its write's refusal to
+ * draw (ADR 0253).
  */
 export function ProfileDictation({
   profile,
+  speech,
   onVocabulary,
 }: {
   profile: Profile
+  /** The page's own read of the host's speech settings, drawn here (ADR 0253). */
+  speech: ReturnType<typeof useSpeech>
   /** Where the vocabulary row opens the words: the profile's own sub-screen. */
   onVocabulary: () => void
 }) {
   const answer = usePluginFeature(profile, DICTATION)
-  const speech = useSpeech(answer === "yes" ? profile : null)
   const settings = speech.supported ? speech.settings : undefined
   // Nothing fresh has landed: what the cleanup rows hold is this device's older copy, so nothing is
   // written from it.
@@ -83,11 +89,6 @@ export function ProfileDictation({
   return (
     <>
       <Caption>AI Dictation</Caption>
-      {speech.readProblem && (
-        <Banner tone="error" action={speech.retry && <Retry onRetry={speech.retry} />}>
-          {speech.readProblem}
-        </Banner>
-      )}
       {/* A write's refusal has nothing a retry could re-run, so it draws no control. */}
       {speech.problem && <Banner tone="error">{speech.problem}</Banner>}
 

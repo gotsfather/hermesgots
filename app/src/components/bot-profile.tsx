@@ -27,7 +27,7 @@ import { useRef, useState, type ReactNode } from "react"
 import { Link, useNavigate } from "react-router"
 
 import { BackButton } from "@/components/back-button"
-import { Banner } from "@/components/banner"
+import { Banner, Retry } from "@/components/banner"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { Bot } from "@/components/bot"
 import { BOTS, botIdOf } from "@/components/bots"
@@ -60,7 +60,9 @@ import {
   profileSlugOf,
 } from "@/lib/bot-profiles"
 import { botSubOf, botSubPath, botSubject } from "@/lib/bot-subs"
-import { usePluginFeatureOn } from "@/lib/features"
+import { DICTATION } from "@/lib/dictation"
+import { usePluginFeature, usePluginFeatureOn } from "@/lib/features"
+import { useSpeech } from "@/lib/host-speech"
 import { renameHostProfile } from "@/lib/hermes"
 import { serverRoot } from "@/lib/host-url"
 import { useNav } from "@/lib/nav"
@@ -186,6 +188,12 @@ export function BotProfile({
   const [renameError, setRenameError] = useState<string>()
   const nameInputRef = useRef<HTMLInputElement>(null)
   const canRename = usePluginFeatureOn(profile, PROFILE_FEATURES.rename)
+  // What the bot's host hears on is the page's read, not its group's: a read that failed is said at
+  // the top of the page beside the plugin's own alert, rather than halfway down it under the group's
+  // caption. Only the Profile tab draws the group, so the other four ask the host nothing.
+  const dictate = usePluginFeature(profile, DICTATION) === "yes"
+  const speech = useSpeech(tab === "profile" && dictate ? profile : null)
+  const outdated = !profile.disabled && pluginOutdated(profile.pluginVersion)
 
   const currentEditableName = isDefaultProfile(profile) ? profile.name : profileSlugOf(profile)
 
@@ -367,12 +375,22 @@ export function BotProfile({
           the face, so a reader who lands on any of the five tabs is told it before reading that tab. The
           bar's own foot is the only gap above it; the space below keeps it off the face. The words
           are short for a reason: a phone's banner column holds 300px, and a sentence that spends it
-          wraps into two rows, so the update is asked for in the one line that fits. */}
-      {!profile.disabled && pluginOutdated(profile.pluginVersion) && (
-        <div className={cn(PAGE_BODY, "pb-4")}>
-          <Banner tone="warning">
-            {`Update this bot's plugin to ${MIN_PLUGIN_VERSION} or newer.`}
-          </Banner>
+          wraps into two rows, so the update is asked for in the one line that fits.
+
+          A speech read the host refused is said in the same slot, for the same reason: it is the
+          page's answer about the bot, and the group that draws the settings is no place for it. */}
+      {(outdated || speech.readProblem) && (
+        <div data-profile-alerts className={cn(PAGE_BODY, "flex flex-col gap-3 pb-4")}>
+          {outdated && (
+            <Banner tone="warning">
+              {`Update this bot's plugin to ${MIN_PLUGIN_VERSION} or newer.`}
+            </Banner>
+          )}
+          {speech.readProblem && (
+            <Banner tone="error" action={speech.retry && <Retry onRetry={speech.retry} />}>
+              {speech.readProblem}
+            </Banner>
+          )}
         </div>
       )}
 
@@ -580,6 +598,7 @@ export function BotProfile({
             <TabBody
               profile={profile}
               tab={tab}
+              speech={speech}
               onSub={onSub}
               onPage={onPage}
               press={press}
@@ -599,6 +618,7 @@ export function BotProfile({
 function TabBody({
   profile,
   tab,
+  speech,
   onSub,
   onPage,
   press,
@@ -606,6 +626,8 @@ function TabBody({
 }: {
   profile: Profile
   tab: ProfileTab
+  /** The page's own speech read, handed to the group that draws it (ADR 0253). */
+  speech: ReturnType<typeof useSpeech>
   /** What a sub-screen press does where the profile is a drawer: opens it in place. */
   onSub?: (id: string | undefined) => void
   /** What a capability's press does in the drawer: the page, in the profile's own place. */
@@ -621,6 +643,7 @@ function TabBody({
     return (
       <ProfileTab
         profile={profile}
+        speech={speech}
         onSub={onSub}
         onPage={onPage}
         press={press}
@@ -638,12 +661,15 @@ function TabBody({
  */
 function ProfileTab({
   profile,
+  speech,
   onSub,
   onPage,
   press,
   askFirst,
 }: {
   profile: Profile
+  /** The page's own speech read: the group draws it, the page says what it refused (ADR 0253). */
+  speech: ReturnType<typeof useSpeech>
   onSub?: (id: string | undefined) => void
   /** The drawer's own page: the capability rows open it in place rather than leaving the chat. */
   onPage?: (page: BotPageOpen | undefined) => void
@@ -698,7 +724,11 @@ function ProfileTab({
       <ProfileBrain profile={profile} />
       {/* What it hears with, and the words it leans towards: the settings its host's `stt` tab
           cannot hold, since none of them is a `config.yaml` key (ADR 0234). */}
-      <ProfileDictation profile={profile} onVocabulary={() => press({ sub: "vocabulary" })} />
+      <ProfileDictation
+        profile={profile}
+        speech={speech}
+        onVocabulary={() => press({ sub: "vocabulary" })}
+      />
       {/* What the bot reaches for: the servers it works with, and the skills it can load. */}
       <Caption>Capabilities</Caption>
       <Group>
