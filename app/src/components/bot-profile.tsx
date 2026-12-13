@@ -53,8 +53,8 @@ import { botListActions } from "@/components/chat/bot-list-actions"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { HEADER_MENU_BARE, HeaderMenu } from "@/components/header-menu"
 import { GroupHeading, ItemRow, RowList } from "@/components/item-list"
-import { useBotLabels } from "@/lib/use-bot-labels"
-import { labelOf } from "@/lib/bot-name"
+import { botName } from "@/lib/bot-name"
+import { useBotHost } from "@/lib/use-bot-labels"
 import {
   isDefaultProfile,
   PROFILE_FEATURES,
@@ -177,8 +177,8 @@ export function BotProfile({
   closes?: boolean
   className?: string
 }) {
-  const labels = useBotLabels()
-  const label = labelOf(labels, profile)
+  const name = botName(profile)
+  const host = useBotHost(profile.id)
   const tab = asked ?? "threads"
   const navigate = useNavigate()
   const [picking, setPicking] = useState(false)
@@ -322,7 +322,7 @@ export function BotProfile({
             profile={profile}
             tab={page.tab}
             sub={open}
-            onSub={(name) => onPage({ tab: page.tab, sub: name })}
+            onSub={(sub) => onPage({ tab: page.tab, sub })}
           />
         </Screen>
       </div>
@@ -389,7 +389,7 @@ export function BotProfile({
           {/* The face keeps its size, with a ring of room around it so the circle reads as the
               bot's own rather than as the page's edge. */}
           <span className="flex size-28 items-center justify-center rounded-full bg-muted/60 p-2">
-            <Bot id={profile.botId} label={label} className="size-24 rounded-full" />
+            <Bot id={profile.botId} label={name} className="size-24 rounded-full" />
           </span>
           <span className="absolute right-1 bottom-1 flex size-6 items-center justify-center rounded-full bg-card text-foreground ring-1 ring-foreground/10">
             <PencilIcon className="size-3" />
@@ -457,7 +457,7 @@ export function BotProfile({
           <div className="mt-2 flex items-center justify-center gap-1">
             {canRename && <span aria-hidden className="size-11 shrink-0" />}
             <h1 className="text-2xl font-semibold tracking-tight" data-bot-profile-name>
-              {label}
+              {name}
             </h1>
             {canRename && (
               <Button
@@ -474,14 +474,23 @@ export function BotProfile({
             )}
           </div>
         )}
+        {/* The name is the bot's own, so the host it answers at stands under it rather than in it,
+            and only where another bot wears that name: a page that said nothing else would leave two
+            `Hermes` indistinguishable (ADR 0253). */}
         <p className="text-sm text-muted-foreground" data-bot-profile-state>
+          {host && (
+            <>
+              <span data-bot-profile-host>{host}</span>
+              {" · "}
+            </>
+          )}
           {state}
         </p>
       </div>
 
       <div className={PAGE_BODY}>
         <nav
-          aria-label={`${label}'s profile`}
+          aria-label={`${name}'s profile`}
           // The screen is a phone's whatever the window (ADR 0219): the bar is never wider than the 412px
           // a phone is drawn at — Material 3's, which the app's list lanes keep — and never wider than the
           // lane's own column, whose 16px gutters it keeps like the cards under it. Within that it
@@ -906,7 +915,6 @@ function ThreadsTab({ profile }: { profile: Profile }) {
   const runs = useAllLiveRuns()
   const navigate = useNavigate()
   const now = useNow()
-  const labels = useBotLabels()
   if (!answer || !sessions) return null
   const chats: ThreadRow[] = answer.rows.map((row) => ({
     kind: "chat",
@@ -950,7 +958,7 @@ function ThreadsTab({ profile }: { profile: Profile }) {
         className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center"
       >
         <p className="text-sm text-muted-foreground">
-          {`No threads with ${labelOf(labels, profile)} yet.`}
+          {`No threads with ${botName(profile)} yet.`}
         </p>
         <Button onClick={() => void actions.newChat(false)}>New thread</Button>
       </div>

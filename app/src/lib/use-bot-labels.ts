@@ -1,7 +1,7 @@
 import { useLiveQuery } from "dexie-react-hooks"
 import { useMemo } from "react"
 
-import { botLabels } from "@/lib/bot-name"
+import { botHost, botLabels } from "@/lib/bot-name"
 import { listProfiles } from "@/lib/db"
 
 /**
@@ -29,4 +29,15 @@ export function useBotLabels() {
 export function useBotLabel(id: string | undefined): string | undefined {
   const labels = useLiveQuery(async () => (id ? botLabels(await listProfiles()) : undefined), [id])
   return id ? labels?.get(id) : undefined
+}
+
+/**
+ * The host a page shows under a bot's bare name, where a namesake makes it worth saying (ADR 0253):
+ * read against every bot on the device, as `useBotLabels` reads its labels, so a page and a list
+ * cannot disagree about whether this bot needs one.
+ */
+export function useBotHost(id: string | undefined): string | undefined {
+  const peers = useLiveQuery(async () => (id ? listProfiles() : undefined), [id])
+  const bot = peers?.find((one) => one.id === id)
+  return bot && peers ? botHost(bot, peers) : undefined
 }
