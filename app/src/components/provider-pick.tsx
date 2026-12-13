@@ -106,7 +106,10 @@ export interface ProviderPick {
   name: string
   /** How many models the provider offers. */
   count: number
-  /** Whether this is the one in play, drawn with a tick. */
+  /**
+   * Whether this is the one in play. An open row claims no state and ticks nothing
+   * (`scripts/test-pick-row.tsx`), so it says this in its line and in its label instead.
+   */
   selected?: boolean
   /** Why the row takes no press, where the host makes it unusable. */
   reason?: string
@@ -116,8 +119,8 @@ export interface ProviderPick {
  * The providers list, above the models of whichever one is opened. The heading stands over it as it
  * does in the model picker, whose flow looks the list up by that word (`scripts/e2e/model-picker.mjs`),
  * and a reader sees the same anatomy in both. A row that takes no press says why at its end rather
- * than standing mute, and one in play wears the tick, so a reader knows who hears without opening
- * anything.
+ * than standing mute, and the one in play says so under its name, so a reader knows who hears
+ * without opening anything.
  */
 export function ProviderRows({
   providers,
@@ -136,7 +139,11 @@ export function ProviderRows({
           line={
             // A keyless row says the short of it here, where a phone would truncate the rest; the
             // whole sentence is the row's reason, read on a press or a hover.
-            one.reason ? "No key on this host" : plural(one.count, "model", "models")
+            one.reason
+              ? "No key on this host"
+              : [plural(one.count, "model", "models"), one.selected ? "in use" : null]
+                  .filter(Boolean)
+                  .join(" · ")
           }
           // A tick is decoration to a screen reader, so the row says it in words too.
           label={one.selected ? `${one.name}, in use` : undefined}

@@ -197,8 +197,8 @@ test("a speech model picked from the host is written, and the row names it", asy
     )
     assert.deepEqual(
       lines(speechProviders()[0]),
-      ["Local", "3 models"],
-      "a provider says how many models it has",
+      ["Local", "3 models · in use"],
+      "a provider says how many models it has, and the one in play says so",
     )
     assert.equal(
       speechProvider("Local")?.getAttribute("aria-label"),
