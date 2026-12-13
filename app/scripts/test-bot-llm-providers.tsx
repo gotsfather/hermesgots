@@ -479,6 +479,68 @@ test("an older plugin draws no LLM Providers row", async () => {
   })
 })
 
+test("every row leads with its vendor's mark, and an unknown one with the picker's own glyph", async () => {
+  // The mark column is the Model Selector's: the same `ProviderMark` draws both screens, so a
+  // provider the app knows wears its artwork here and a provider it doesn't — a slug this build has
+  // never heard of, or a custom endpoint named after nothing in particular — wears the same neutral
+  // glyph the model picker puts in that column. A row never loses the column either way.
+  await seed("marks", ["llm_providers"], { ...BLOCK, endpoints: ENDPOINTS })
+  await mount(settings("/settings/bots/bot-1/llm-providers"), async () => {
+    await until(async () => Boolean(providerRow("openai")), "the host's providers")
+
+    const mark = (row: Element | null) =>
+      row?.querySelector("[data-provider-mark]")?.getAttribute("data-provider-mark")
+    assert.equal(mark(providerRow("openai")), "openai", "OpenAI's own mark, from its catalog slug")
+    assert.equal(mark(providerRow("groq")), "none", "a slug this build has no artwork for")
+    assert.equal(
+      mark(endpointRow("work-gateway")),
+      "none",
+      "a custom endpoint named after nothing the app knows",
+    )
+    assert.equal(
+      mark(endpointRow("local-llama")),
+      "meta",
+      "and one the picker's own words do resolve keeps that answer, wrong for a shelf or not",
+    )
+    // Somebody else's vector, in the row's own ink: the mark is drawn once, at the row's size.
+    const drawn = providerRow("openai")?.querySelector("[data-provider-mark]")
+    assert.equal(drawn?.getAttribute("viewBox"), "0 0 24 24", "the collection's own 24-unit box")
+    assert.ok(drawn?.getAttribute("class")?.includes("size-5"), "at the row's own size")
+  })
+})
+
+test("a custom endpoint named after a vendor wears that vendor's mark", async () => {
+  // An endpoint the host named after what it serves — `Ollama Cloud` filed as `ollama-cloud` —
+  // wears the vendor's mark, because that is the mark the model picker draws for it too.
+  await seed("endpoint-mark", ["llm_providers"], {
+    ...BLOCK,
+    endpoints: [{ ...ENDPOINTS[0], id: "ollama-cloud", name: "Ollama Cloud" }],
+  })
+  await mount(settings("/settings/bots/bot-1/llm-providers"), async () => {
+    await until(async () => Boolean(endpointRow("ollama-cloud")), "the host's custom endpoints")
+    assert.equal(
+      endpointRow("ollama-cloud")
+        ?.querySelector("[data-provider-mark]")
+        ?.getAttribute("data-provider-mark"),
+      "ollama",
+      "the vendor its id names",
+    )
+  })
+})
+
+test("the custom endpoints read A to Z by name, not in the host's order", async () => {
+  // The host lists `Local Llama` before `Work gateway`; a reader looks for them the other way round.
+  await seed("endpoint-order", ["llm_providers"], { ...BLOCK, endpoints: ENDPOINTS })
+  await mount(settings("/settings/bots/bot-1/llm-providers"), async () => {
+    await until(async () => Boolean(endpointRow("local-llama")), "the host's custom endpoints")
+    assert.deepEqual(
+      [...findAll('[data-bot-llm-providers] [data-setting^="llm-endpoint-"]')].map(titleOf),
+      ["Local Llama", "Work gateway"],
+      "the two of them, in name order",
+    )
+  })
+})
+
 // (a)
 test("a provider's form holds its key alone, its mask as the placeholder, and no Save yet", async () => {
   await seed("slot", ["llm_providers"])

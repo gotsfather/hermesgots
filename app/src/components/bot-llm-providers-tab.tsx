@@ -4,6 +4,7 @@ import { ChevronDownIcon, EyeIcon, EyeOffIcon, PlusIcon } from "lucide-react"
 
 import { Banner, Retry } from "@/components/banner"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
+import { ProviderMark } from "@/components/provider-marks"
 import {
   Caption,
   EditForm,
@@ -180,6 +181,10 @@ function ProvidersPage({ profile }: { profile: Profile }) {
           {rows.map((row) => (
             <ValueRow
               key={row.target}
+              // The vendor's own artwork where the app knows it, and the Model Selector's neutral
+              // glyph where it doesn't — one mark component for both lists, so the two screens can
+              // never answer "which logo is this provider" differently.
+              leading={<ProviderMark slug={row.target} className="size-5" />}
               title={row.title}
               purpose={row.purpose || undefined}
               // The mask, or nothing: `ValueRow` draws an empty value as *Not set*, which is the
@@ -206,6 +211,7 @@ function ProvidersPage({ profile }: { profile: Profile }) {
               return (
                 <ValueRow
                   key={id}
+                  leading={<ProviderMark slug={id} name={endpoint.title} className="size-5" />}
                   title={endpoint.title}
                   purpose={endpoint.purpose || undefined}
                   value={endpoint.value}

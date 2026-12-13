@@ -494,6 +494,7 @@ export const NOT_SET = "Not set"
 export function ValueRow({
   title,
   tag,
+  leading,
   purpose,
   value,
   muted,
@@ -507,6 +508,12 @@ export function ValueRow({
   title: string
   /** A short mark beside the title, in the accent colour: which side of the app owns the row. */
   tag?: string
+  /**
+   * A mark at the row's start, on the title's own line: the vendor whose provider the row is, and
+   * never a whole control. It stands in a column of its own so every title starts at the same edge
+   * whether its row has a mark or not.
+   */
+  leading?: ReactNode
   /** What the setting is for: kept only where the row drills in or the purpose isn't obvious. */
   purpose?: string
   /** The value the setting holds; left off where the row holds something other than a value. */
@@ -524,6 +531,11 @@ export function ValueRow({
   children?: ReactNode
 } & Record<`data-${string}`, string | undefined>) {
   const holds = Boolean(value && String(value).trim())
+  // The mark sits on the title's line: the row's own `text-base` line box is 24px, and a mark
+  // centred in the same height starts where the title does whether the row runs to one line or three.
+  const mark = leading ? (
+    <span className="flex h-6 shrink-0 items-center">{leading}</span>
+  ) : null
   const body = (
     <span className="flex min-w-0 flex-1 flex-col gap-0.5 py-0.5">
       <span className="flex min-w-0 items-center gap-2">
@@ -564,6 +576,7 @@ export function ValueRow({
           className="flex min-h-14 min-w-0 flex-1 items-center gap-4 px-5 py-3 text-left transition-colors hover:bg-muted disabled:cursor-default"
           {...state}
         >
+          {mark}
           {body}
         </button>
         <span className="flex shrink-0 items-center pr-5">{trailing}</span>
@@ -580,6 +593,7 @@ export function ValueRow({
         aria-disabled={disabled || undefined}
         {...state}
       >
+        {mark}
         {body}
         {trailing}
       </div>
@@ -592,6 +606,7 @@ export function ValueRow({
       className={cn(linkRowClass, "items-start disabled:opacity-60")}
       {...state}
     >
+      {mark}
       {body}
     </button>
   )
