@@ -23,21 +23,22 @@ worth saying:
   `domain · Online`. It shows only where another bot of that name answers at a different host, and it
   is 0148's ladder measured against those namesakes — the test `botLabel` makes, read as a line
   instead of a suffix. A bot nothing shares a name with carries none.
-- **The bot's own screens follow the page.** Its Main bar, the Sidechats bar beside it, its door and its
-  settings screens — the list a phone pushes and the pane a laptop draws beside it — read the bare name,
-  for the page's reason: each is a screen about one bot, reached from a list or a host's page that
-  already said which.
+- **The bot's own screens follow the page.** Its Main bar, the Sidechats bar beside it, its door, its
+  settings screens — the list a phone pushes and the pane a laptop draws beside it — and the Routines
+  screen's chips and lines read the bare name, for the page's reason: each is a screen about one bot,
+  reached from a list or a host's page that already said which.
 - **A host's page names its bots bare too**, since its bar is the host: `hermes.domain.test` over a
   row reading `Hermes` says once what a suffix would say twice. It is ADR 0249's argument for Home,
   one screen over.
-- **A list keeps 0149**, and so does a control that picks between bots: a row, a chip, a card and a
-  `BotPicker` — its pill and the rows it opens — hold a label and no heading, so `Hermes (domain)` is
-  still how two of them are told apart there. Choosing between two `Hermes` is the one press where the
-  host is the whole answer, and the pill that opens the choice is where the reader reads it.
-- **The page's own `Delete bot` confirmation keeps the label** — `Delete Hermes (domain)?` — because
-  it is the last thing asked before a bot and its chats go, and the page behind it, reading `Hermes`
-  twice over, gives the reader nothing to check the answer against. It is a dialog over the page, not
-  a word in it.
+- **A list heads its rows by host instead of suffixing them** (amended 2026-12). Where two hosts serve
+  the bots, the list draws one heading per host — the ladder's name for it, measured against the other
+  hosts — and its rows read bare: the bot picker, Speech-to-text's bots and the room's seats
+  (`lib/bot-groups.ts`). One host is no heading at all, so a device with one host reads as it did.
+  The pill that opens a picker still says the label, since it stands alone on the screen it is on.
+- **The page's own `Delete bot` confirmation reads the bare name too** — `Delete Hermes?` — because
+  the page it stands over is the bot's, and that page says which bot it is. (Amended 2026-12: it read
+  the label for one release, on the argument that a delete wants the host beside the name. The page's
+  own title and its host line are the answer, one press behind the dialog.)
 
 ## Consequences
 
@@ -48,11 +49,11 @@ worth saying:
   every list, since no host tells those two apart.
 - The host line is read against every bot on the device, enabled or not, as the labels are — so a page
   and a picker never disagree about whether this bot needs one.
-- A bot of a shared name reads bare in its page, its bar and its settings, and with its host in the
-  picker and the delete confirmation one press away: one fact, two spellings, and the reader meets
-  both within a screen.
-- The picker is where a device with two `Hermes` bots is told apart, so a bar that reads bare beside
-  it is no loss: the press that moves between them is the one that says which is which.
+- A bot of a shared name reads bare in its page, its bar, its settings, its picker, its delete
+  confirmation and its routines: one spelling, and the host said once, in the heading over the rows
+  that need it.
+- A list with no heading to spend — a chat row's corner face, the debug rows, the network log, the
+  ntfy list — keeps the label, since the host is the only thing that tells two of its rows apart.
 
 ## Alternatives considered
 
