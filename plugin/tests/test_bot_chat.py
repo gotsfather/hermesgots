@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import asyncio
 import threading
-import time
 import unittest
 from unittest import mock
 
@@ -71,6 +70,8 @@ class Live:
         self.execution_state = "running"
         self.controls = Controls()
         self.event_stream = Events()
+        # The owner a local session belongs to, which is the subject an answer acts as.
+        self.source = mock.Mock(user_id="uid:1000")
 
 
 class Authority:
@@ -85,6 +86,7 @@ class Authority:
 
     async def attach(self, actor, ref, history=True):
         self.attached.append((actor, ref))
+        self.actor = actor
         return mock.Mock(subscription_id="sub-1")
 
     async def detach(self, actor, subscription_id):
@@ -175,8 +177,6 @@ class ProjectionTest(unittest.TestCase):
         self.assertEqual(event["choices"], ["once", "session", "always", "deny"])
         self.assertIn("timestamp", event)
         self.assertEqual(self.adapter.status["status"], "waiting_for_approval")
-        # Hermes's own approval route answers the key the Bot Chat's queue waits on.
-        self.assertEqual(self.adapter._run_approval_sessions["run_1"], "agent:main:local:dm:local-1")
 
     def test_a_delivered_question_rides_the_run_as_one_question(self) -> None:
         self.live.controls.add(question())
@@ -215,8 +215,9 @@ class ProjectionTest(unittest.TestCase):
         self.assertIsNone(self.adapter.status.get("clarify"))
 
     def test_a_delivered_turns_writing_and_calls_ride_its_run(self) -> None:
+        # The turn claimed before the projection attached (the sweep is up to a tick behind): its
+        # frames must still ride the run.
         bc.sweep(self.adapter)
-        self.live.event_stream.publish("message.start", {"row": 1})
         self.live.event_stream.publish("message.delta", {"text": "Looking at the logs"})
         self.live.event_stream.publish("message.interim", {"text": "Two files"})
         self.live.event_stream.publish("tool.start", {"name": "terminal", "context": "ls /var/log"})
@@ -231,17 +232,25 @@ class ProjectionTest(unittest.TestCase):
 
     def test_a_session_frame_no_run_carries_reaches_no_run(self) -> None:
         bc.sweep(self.adapter)
-        self.live.event_stream.publish("message.start", {"row": 1})
         self.live.event_stream.publish("todo.updated", {"todos": [], "revision": 1})
         self.live.event_stream.publish("message.complete", {"text": "done"})
         self.assertEqual(self.adapter.stream.events, [])
 
-    def test_another_turns_writing_reaches_no_run(self) -> None:
-        # A turn the session claimed before this run's own (a Desktop's) is not this chat's reply.
+    def test_an_older_turns_writing_reaches_no_run(self) -> None:
+        # A frame of a turn the chat has already drawn is not this reply's.
         bc.sweep(self.adapter)
-        self.live.event_stream.publish("message.start", {"row": 1}, generation=1)
-        self.live.event_stream.publish("message.delta", {"text": "someone else's"}, generation=2)
-        self.assertEqual(self.adapter.stream.named("message.delta"), [])
+        self.live.event_stream.publish("message.start", {"row": 1}, generation=4)
+        self.live.event_stream.publish("message.delta", {"text": "the turn before"}, generation=3)
+        self.live.event_stream.publish("message.delta", {"text": "this turn's"}, generation=4)
+        self.assertEqual([event["delta"] for event in self.adapter.stream.named("message.delta")],
+                         ["this turn's"])
+
+    def test_a_turn_that_opens_after_the_projection_is_the_one_it_follows(self) -> None:
+        self.live.execution_state = "idle"
+        bc.sweep(self.adapter)
+        self.live.event_stream.publish("message.start", {"row": 1}, generation=7)
+        self.live.event_stream.publish("message.delta", {"text": "fresh"}, generation=7)
+        self.assertEqual(self.adapter.stream.named("message.delta")[0]["delta"], "fresh")
 
     def test_a_run_that_ended_is_let_go_of(self) -> None:
         bc.sweep(self.adapter)
@@ -289,6 +298,68 @@ class ProjectionTest(unittest.TestCase):
         self.assertIsNone(bc.projection_of("run_2"))
 
 
+class ApprovalAnswerTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.live = Live()
+        self.authority = Authority(self.live)
+        self.adapter = Adapter()
+        self.live.controls.add(approval())
+        with mock.patch.object(bc, "serving", lambda adapter, session: (self.authority, self.live)):
+            bc.sweep(self.adapter)
+        self.addCleanup(self.clean)
+
+    def clean(self) -> None:
+        with bc._lock:
+            held = list(bc._live.values())
+        for projection in held:
+            bc._release(projection)
+        with bc._lock:
+            bc._live.clear()
+
+    def test_an_approval_is_answered_as_the_sessions_owner(self) -> None:
+        # A Bot Chat is a local session: the authority refuses a write from anyone but its owner.
+        self.assertTrue(asyncio.run(bc.answer_approval("run_1", "once")))
+        [given] = self.authority.answered
+        self.assertEqual(given["kind"], "approval")
+        self.assertEqual(given["response"], {"choice": "once"})
+        self.assertEqual(self.authority.actor.subject, "uid:1000")
+        self.assertNotIn("session:operator", self.authority.actor.capabilities,
+                         "an owner needs no operator grant")
+
+    def test_an_owner_a_host_does_not_name_writes_as_an_operator(self) -> None:
+        self.live.source = None
+
+        async def body():
+            return await bc.answer_approval("run_1", "deny")
+
+        with mock.patch.object(bc, "_owner", lambda projection: None):
+            self.assertTrue(asyncio.run(body()))
+        self.assertEqual(self.authority.actor.subject, "api")
+        self.assertIn("session:operator", self.authority.actor.capabilities)
+
+    def test_a_choice_hermes_does_not_take_answers_nothing(self) -> None:
+        self.assertFalse(asyncio.run(bc.answer_approval("run_1", "sometimes")))
+        self.assertEqual(self.authority.answered, [])
+
+    def test_a_run_this_module_does_not_hold_answers_nothing(self) -> None:
+        self.assertFalse(asyncio.run(bc.answer_approval("run_9", "once")))
+
+    def test_an_answered_approval_settles_as_its_choice(self) -> None:
+        self.assertTrue(asyncio.run(bc.answer_approval("run_1", "once")))
+        self.live.controls.drop("req-1")
+        bc.sweep(self.adapter)
+        self.assertEqual(self.adapter.stream.named("approval.responded")[0]["choice"], "once")
+
+    def test_an_approval_nobody_answered_settles_as_expired(self) -> None:
+        self.live.controls.drop("req-1")
+        bc.sweep(self.adapter)
+        self.assertEqual(self.adapter.stream.named("approval.responded")[0]["choice"], "expired")
+
+    def test_the_trays_press_falls_through_with_no_loop(self) -> None:
+        with mock.patch.object(bc, "_loop", None):
+            self.assertFalse(bc.answer_soon("run_1", "once"))
+
+
 class AnswerTest(unittest.TestCase):
     def setUp(self) -> None:
         self.live = Live()
@@ -334,12 +405,30 @@ class AnswerTest(unittest.TestCase):
         self.assertEqual(asyncio.run(body()), "cl-1")
         self.assertEqual(self.authority.answered[0]["response"], {"answer": "Older than 90 days"})
 
+    def test_a_multi_select_answer_goes_as_one_string(self) -> None:
+        async def body():
+            return await bc.answer_body(self.adapter, "run_1", "cl-1",
+                                        {"cl-1": ["Older than 90 days", "Older than a year"]}, "submitted")
+
+        self.assertEqual(asyncio.run(body()), "cl-1")
+        self.assertEqual(self.authority.answered[0]["response"],
+                         {"answer": "Older than 90 days, Older than a year"})
+
     def test_a_cancelled_form_sends_hermes_own_skip(self) -> None:
         async def body():
             return await bc.answer_body(self.adapter, "run_1", "cl-1", {}, "cancelled")
 
         self.assertEqual(asyncio.run(body()), "cl-1")
         self.assertEqual(self.authority.answered[0]["response"], {"answer": bc.SKIPPED})
+
+    def test_an_answered_question_settles_with_its_answer(self) -> None:
+        asyncio.run(bc.answer_body(self.adapter, "run_1", "cl-1",
+                                  {"cl-1": "Older than 90 days"}, "submitted"))
+        self.live.controls.drop("cl-1")
+        bc.sweep(self.adapter)
+        [event] = self.adapter.stream.named("clarify.responded")
+        self.assertEqual(event["answers"], {"cl-1": "Older than 90 days"})
+        self.assertEqual(event["outcome"], "submitted")
 
     def test_a_form_for_another_question_answers_nothing(self) -> None:
         async def body():

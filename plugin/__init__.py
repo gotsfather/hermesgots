@@ -3800,13 +3800,37 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         if clarify_id is None:
             # A turn the Bot Chat's owner runs has no plugin-side hold and no admission Hermes's own
             # route can answer: this module answers its prompt where the session lives (bot_chat.py).
-            clarify_id = await bot_chat.answer_body(
-                adapter, run_id, body.get("clarify_id"), body.get("answers"), body.get("outcome")
-            )
+            try:
+                clarify_id = await bot_chat.answer_body(
+                    adapter, run_id, body.get("clarify_id"), body.get("answers"), body.get("outcome")
+                )
+            except Exception:
+                logger.debug("gots: couldn't answer a delivered question", exc_info=True)
+                clarify_id = None
         if clarify_id is None:
             return _error(web, f"Run has no pending question: {run_id}", 409)
         return web.json_response(
             {"object": "gots.clarify_response", "run_id": run_id, "clarify_id": clarify_id, "resolved": True}
+        )
+
+    async def answer_approval(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        body = await json_body(request)
+        if body is None:
+            return _error(web, "Body must be a JSON object", 400)
+        run_id = request.match_info["run_id"]
+        choice = body.get("choice")
+        try:
+            answered = await bot_chat.answer_approval(run_id, choice)
+        except Exception:
+            logger.debug("gots: couldn't answer a delivered approval", exc_info=True)
+            answered = False
+        if not answered:
+            return _error(web, f"That approval isn't waiting any more: {run_id}", 409)
+        return web.json_response(
+            {"object": "gots.approval_response", "run_id": run_id, "choice": choice, "resolved": True}
         )
 
     async def hold_answers(request: "web.Request") -> "web.Response":
@@ -4091,6 +4115,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     # A reply typed in the tray: the same kind of link, redeemed only as a reply.
     app.router.add_post(f"{PREFIX}/push/reply/{{token}}", push_reply)
     app.router.add_post(f"{PREFIX}/runs/{{run_id}}/clarify", answer_clarify)
+    # An approval a turn the Bot Chat's owner runs waits on: Hermes's own run route cannot answer it
+    # (a delivered turn has no admission), so the plugin settles it where the session lives.
+    app.router.add_post(f"{PREFIX}/runs/{{run_id}}/approval", answer_approval)
     app.router.add_post(f"{PREFIX}/runs/{{run_id}}/answers", hold_answers)
     app.router.add_get(f"{PREFIX}/runs/{{run_id}}/answers", read_answers)
     async def get_speech(request: "web.Request") -> "web.Response":

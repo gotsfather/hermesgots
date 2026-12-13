@@ -7413,6 +7413,16 @@ http
         resolved: true,
       })
     }
+    // The plugin settles an approval a Bot Chat's turn waits on (`plugin/bot_chat.py`, ADR 0253): a
+    // delivered run has no admission for Hermes's own route, so the app falls through to this one.
+    // The mock runs no Bot Chat, so nothing is ever held here and the answer is the refusal a gone
+    // approval gets.
+    const approvalRoute = /^\/api\/plugins\/gots\/runs\/([^/]+)\/approval$/.exec(url.pathname)
+    if (PLUGIN && !profile && req.method === "POST" && approvalRoute) {
+      return json(res, 409, {
+        error: { message: `That approval isn't waiting any more: ${approvalRoute[1]}` },
+      })
+    }
     // The plugin holds a call's answers and gives each to Hermes the moment its prompt opens
     // (`plugin/clarify_answers.py`), whether or not any app is open: a prompt whose question isn't
     // the next held one, a run that ended or an answer taken elsewhere stops the hold.

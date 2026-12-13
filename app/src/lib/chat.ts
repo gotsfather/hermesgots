@@ -27,6 +27,7 @@ import {
   HermesError,
   queueAction,
   respondToApproval,
+  respondToApprovalWithPlugin,
   respondToClarify,
   runRequest,
   startRun,
@@ -1798,9 +1799,16 @@ export async function answerApproval(message: Message, choice: ApprovalChoice) {
   try {
     await respondToApproval(serverConfig(profile), message.approval.runId, choice)
   } catch (error) {
-    // Nothing waits for an answer any more (answered elsewhere, timed out, the run moved on).
+    // Nothing waits for an answer any more (answered elsewhere, timed out, the run moved on) — or the
+    // run is a bot's Main, whose turn Hermes delivers to the Bot Chat rather than running, so its own
+    // route has no admission to answer and the plugin settles the prompt instead (ADR 0253).
     if (!(error instanceof HermesError && error.code && APPROVAL_GONE.has(error.code))) throw error
-    resolved = "expired"
+    const answered = await respondToApprovalWithPlugin(
+      serverConfig(profile),
+      message.approval.runId,
+      choice,
+    ).catch(() => false)
+    if (!answered) resolved = "expired"
   }
   const active = activeDrafts.get(message.id)
   if (active?.draft.approval) {

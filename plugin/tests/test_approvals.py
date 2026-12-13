@@ -91,5 +91,29 @@ class ApprovalsTest(unittest.TestCase):
         self.assertEqual(self._sent()[0]["choice"], "once")
 
 
+class DeliveredApprovalTest(unittest.TestCase):
+    """A press meant for a turn the Bot Chat's owner runs, whose prompt no run-keyed queue holds."""
+
+    def test_the_press_goes_to_the_projection_and_not_the_run_queue(self) -> None:
+        from plugin import bot_chat
+
+        with mock.patch.object(bot_chat, "answer_soon", lambda run_id, choice: True):
+            self.assertEqual(approvals.resolve("run_1", "once"), 1)
+
+    def test_a_run_the_projection_does_not_hold_falls_through_to_hermes(self) -> None:
+        from plugin import bot_chat
+
+        resolved: list = []
+        fake = types.ModuleType("tools.approval")
+        setattr(fake, "resolve_gateway_approval", lambda key, choice, resolve_all=False: resolved.append(key) or 0)
+        tools = types.ModuleType("tools")
+        setattr(tools, "approval", fake)
+        with mock.patch.dict(sys.modules, {"tools": tools, "tools.approval": fake}), mock.patch.object(
+            bot_chat, "answer_soon", lambda run_id, choice: False
+        ):
+            self.assertEqual(approvals.resolve("run_1", "once"), 0)
+        self.assertEqual(resolved, ["run_1"])
+
+
 if __name__ == "__main__":
     unittest.main()

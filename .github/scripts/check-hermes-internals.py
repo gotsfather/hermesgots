@@ -70,11 +70,10 @@ ANCHORS: Tuple[Tuple[Tuple[str, ...], str], ...] = (
     # A delivered turn: the cause and everything `plugin/bot_chat.py` reads to publish it onto the
     # run the app follows (ADR 0253). A Bot Chat's `/v1/runs` turn goes to the session's FIFO
     # (`admit_peer_turn`) and the run is driven from its receipt; the plugin relays the turn's own
-    # stream, publishes its prompts from the pending controls, and aims the approval answer at the
-    # queue the owner waits in. A rename of any of these would leave a Main silently quiet again.
+    # stream, publishes its prompts from the pending controls, and settles both answers through the
+    # session authority. A rename of any of these would leave a Main silently quiet again.
     (("gateway/platforms/api_server_bot_chat.py",), "async def admit_peer_turn"),
     (("gateway/platforms/api_server_runs.py",), "_run_streams"),
-    (("gateway/platforms/api_server_runs.py",), "_run_approval_sessions"),
     (("gateway/session_events.py",), "self.observers = set()"),
     (("gateway/session_pending_controls.py",), "def snapshot"),
     (("gateway/session_authority.py",), "async def respond"),

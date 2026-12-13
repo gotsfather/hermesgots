@@ -11,14 +11,15 @@ what its turn waits on, and its prompts are answerable from the Desktop and the 
 The owner runs that turn in this same process, so this module reads it where it lives: the live
 session's pending controls for its prompts, and its event stream for the writing and the calls. What
 it reads, it publishes onto the run the app is following, in the shapes the app already reads from
-any other run (``app/src/lib/hermes.ts``), so nothing in the app changes.
+any other run (``app/src/lib/hermes.ts``), so a Main's thread draws as every other chat's does.
 
-Answers come back through the routes the app already posts to. An approval is settled by Hermes's own
-``POST /v1/runs/{id}/approval``: that route resolves the key ``_run_approval_sessions`` holds for the
-run, and a delivered turn's key is the Bot Chat's own (``run_turn_runner`` registers the approval
-queue under ``ctx.session_key``), so this module points the run at it. A question is answered by the
-plugin's own clarify route (``answer``), which Hermes's run route cannot serve for a turn it never
-ran.
+Hermes's own run routes cannot take the answers: ``POST /v1/runs/{id}/approval`` and ``.../clarify``
+answer the run's *admission*, and a delivered turn is the one path that binds none. So both are
+settled here, through the session authority and as the session's owner — a Bot Chat is a local
+session, which refuses any other writer — on the plugin's own routes (``runs/{id}/approval`` and
+``runs/{id}/clarify``). The app posts an approval to Hermes's route as it always has and falls through
+to the plugin on the refusal that means nothing waits there; a notification's button reaches the same
+answer through ``approvals.resolve``.
 """
 
 from __future__ import annotations
@@ -45,27 +46,36 @@ ENDED = frozenset({"completed", "failed", "cancelled", "interrupted", "stopped"}
 # announced once. A turn holds one prompt at a time in practice.
 SEEN_MAX = 32
 
+# A prompt nothing answered: the settlement says so rather than naming a choice nobody made.
+_MISSING = object()
+
 PROMPTS = frozenset({"approval", "clarify"})
+# The choices an approval answer may carry (``approval/gate.canonical_approval_choice``'s four).
+CHOICES = frozenset({"once", "session", "always", "deny"})
 
 
 class Projection:
     """One delivered run: the live session behind it, and what was published onto it."""
 
-    __slots__ = ("adapter", "run_id", "session_id", "authority", "live", "loop", "seen", "open",
-                 "observer", "stopped")
+    __slots__ = ("adapter", "run_id", "session_id", "authority", "live", "loop", "generation",
+                 "seen", "open", "given", "observer", "stopped")
 
     def __init__(self, adapter: Any, run_id: str, session_id: str, authority: Any, live: Any,
-                 loop: Any) -> None:
+                 loop: Any, generation: Optional[int] = None) -> None:
         self.adapter = adapter
         self.run_id = run_id
         self.session_id = session_id
         self.authority = authority
         self.live = live
         self.loop = loop
+        self.generation = generation
         # Prompt ids this run has published, oldest first.
         self.seen: List[str] = []
         # Each prompt still open on the run, by id, as the session's controls read it.
         self.open: Dict[str, Dict[str, Any]] = {}
+        # What this app answered each prompt with, so the settlement it publishes says what happened
+        # (another device's card reads "Approved once", not "No longer waiting").
+        self.given: Dict[str, Any] = {}
         self.observer = None
         self.stopped = False
 
@@ -189,7 +199,10 @@ def _start(adapter: Any, run_id: str, status: Dict[str, Any]) -> None:
     loop = getattr(adapter, "_loop", None) or _loop
     if loop is None:
         return
-    projection = Projection(adapter, run_id, session_id, authority, live, loop)
+    running = getattr(live, "execution_state", None) == "running"
+    found = getattr(live, "execution_generation", None) if running else None
+    projection = Projection(adapter, run_id, session_id, authority, live, loop,
+                            found if isinstance(found, int) else None)
     projection.observer = _observer(projection)
     with live.event_stream.lock:
         live.event_stream.observers.add(projection.observer)
@@ -226,15 +239,15 @@ def _observer(projection: Projection):
     It runs under the publisher's lock on the publishing thread (``SessionEvents.publish``), so it
     does one thing only: hands the frame to the loop, which publishes what the app reads.
 
-    The turn a run follows is the one the session claims next (``message.start``, stamped with the
-    claim's generation), which is why the sink learns its generation from there rather than from a
-    clock: the Bot Chat's FIFO runs one turn at a time and the delivered turn is at its head. A
-    frame of any other generation — a turn before this one, or one a Desktop started while the app
-    waited — is dropped here, before anything is scheduled.
+    The generation is the turn the session is running: the one the projection found on the session
+    when it attached, and the one a later ``message.start`` names, since a claim is what opens a
+    turn. The sink attaches a beat after the run was delivered (on the sweep), so it must not depend
+    on having heard the claim itself. A frame of an older generation — a turn the chat has already
+    drawn — is dropped here, before anything is scheduled.
     """
     run_id = projection.run_id
     loop = projection.loop
-    generation: List[Optional[int]] = [None]
+    generation: List[Optional[int]] = [projection.generation]
 
     def observe(frame: Any) -> None:
         params = frame.get("params") if isinstance(frame, dict) else None
@@ -244,9 +257,10 @@ def _observer(projection: Projection):
         if not isinstance(mine, int):
             return
         if params.get("type") == "message.start":
-            if generation[0] is None:
-                generation[0] = mine
+            generation[0] = mine
             return
+        if generation[0] is None:
+            generation[0] = mine
         published = RELAYED.get(params.get("type") if isinstance(params.get("type"), str) else "")
         if published is None or mine != generation[0]:
             return
@@ -349,13 +363,6 @@ def _raise(projection: Projection, prompt_id: str, prompt: Dict[str, Any]) -> No
     adapter = projection.adapter
     if prompt["kind"] == "approval":
         event = _approval_event(projection.run_id, prompt_id, prompt)
-        route = own_route(projection, prompt_id)
-        if route:
-            # Hermes's own approval route answers this key for the run; the Bot Chat's queue is the
-            # one its owner waits on, so the app's answer lands there rather than nowhere.
-            sessions_map = getattr(adapter, "_run_approval_sessions", None)
-            if isinstance(sessions_map, dict):
-                sessions_map[projection.run_id] = route
         _set_status(adapter, projection.run_id, "waiting_for_approval",
                     last_event="approval.request", approval=event)
     else:
@@ -399,18 +406,6 @@ def _clarify_event(run_id: str, prompt_id: str, prompt: Dict[str, Any]) -> Dict[
     return _event(run_id, "clarify.request", clarify_id=prompt_id, questions=[question])
 
 
-def own_route(projection: Projection, prompt_id: str) -> Optional[str]:
-    """The key the Bot Chat's own approval queue holds this prompt under.
-
-    ``PendingControls.register`` keeps the route it was registered with — the turn's session key —
-    beside the prompt, and that is the key Hermes's ``resolve_gateway_approval`` answers by.
-    """
-    pending = getattr(projection.live.controls, "pending", None)
-    held = pending.get(prompt_id) if hasattr(pending, "get") else None
-    route = held[0] if isinstance(held, tuple) and held else None
-    return route if isinstance(route, str) and route else None
-
-
 def _settle(projection: Projection, gone: List[str]) -> None:
     """Publishes what each closed prompt became, and lets the run read as working again."""
     closed = [prompt_id for prompt_id in gone if prompt_id in projection.open]
@@ -418,11 +413,14 @@ def _settle(projection: Projection, gone: List[str]) -> None:
         return
     for prompt_id in closed:
         kind = projection.open.pop(prompt_id).get("kind")
+        given = projection.given.pop(prompt_id, _MISSING)
         if kind == "approval":
-            _put(projection, _event(projection.run_id, "approval.responded", choice="expired"))
+            choice = given if isinstance(given, str) and given != _MISSING else "expired"
+            _put(projection, _event(projection.run_id, "approval.responded", choice=choice))
         else:
-            _put(projection, _event(projection.run_id, "clarify.responded",
-                                    clarify_id=prompt_id, outcome="settled"))
+            answered = {prompt_id: given} if given is not _MISSING else {}
+            _put(projection, _event(projection.run_id, "clarify.responded", clarify_id=prompt_id,
+                                    outcome="submitted" if answered else "settled", answers=answered))
     if not projection.open and projection.adapter_status() == "waiting_for_approval":
         # Back to running, with neither of the two fields a status uses to name a wait left behind.
         _set_status(projection.adapter, projection.run_id, "running",
@@ -549,12 +547,77 @@ async def answer_body(
             # A form answered by question order rather than by id still lands on its one question.
             value = next(iter(given.values()), None)
     if isinstance(value, list):
-        value = [str(one).strip() for one in value if str(one).strip()]
+        # A multi-select answer is one string to Hermes: the labels it selected, comma-separated
+        # (`approval/clarify_gateway._split_tokens` reads them back into the set the tool gets).
+        value = ", ".join(str(one).strip() for one in value if str(one).strip())
     elif value is not None:
         value = str(value).strip()
     if value in (None, "", []):
         value = SKIPPED
     return prompt_id if await _respond(projection, prompt_id, value, "clarify") else None
+
+
+def _owner(projection: Projection) -> Optional[str]:
+    """The subject the session belongs to, or None where this host does not name one."""
+    source = getattr(projection.live, "source", None)
+    subject = getattr(source, "user_id", None)
+    if isinstance(subject, str) and subject:
+        return subject
+    try:
+        from gateway.platforms.api_server_store import authority_store
+    except ImportError:
+        return None
+    try:
+        row = authority_store(projection.authority).sessions.get(projection.session_id)
+    except Exception:
+        logger.debug("gots: couldn't read %s's owner", projection.session_id, exc_info=True)
+        return None
+    subject = getattr(row, "user_id", None)
+    return subject if isinstance(subject, str) and subject else None
+
+
+async def answer_approval(run_id: str, choice: Any) -> bool:
+    """Answers the approval a delivered run holds, as its card's choice.
+
+    Hermes's own ``POST /v1/runs/{id}/approval`` cannot serve a delivered turn: on a session-authority
+    host it answers the run's *admission*, and a delivered turn has none (``api_server_runs`` skips
+    binding one), so the app's answer would be refused ``not_found``. The plugin settles the prompt
+    where it lives instead, and answers whether it held one.
+    """
+    with _lock:
+        projection = _live.get(run_id)
+        if projection is None:
+            return False
+        open_now = [(prompt_id, prompt) for prompt_id, prompt in projection.open.items()
+                    if prompt.get("kind") == "approval"]
+    if not open_now:
+        return False
+    if choice not in CHOICES:
+        return False
+    prompt_id = open_now[0][0]
+    return await _respond(projection, prompt_id, choice, "approval")
+
+
+def answer_soon(run_id: str, choice: Any) -> bool:
+    """Schedules an approval's answer from a worker thread (a notification's button), False if none.
+
+    The caller is Hermes's own answer path, which resolves an approval key no delivered turn holds;
+    the press is the user's either way, so it goes to the prompt this module holds instead.
+    """
+    loop = _loop
+    if choice not in CHOICES:
+        return False
+    with _lock:
+        projection = _live.get(run_id)
+        held = projection is not None and any(
+            prompt.get("kind") == "approval" for prompt in projection.open.values())
+    if not held or loop is None:
+        return False
+    try:
+        loop.call_soon_threadsafe(lambda: loop.create_task(answer_approval(run_id, choice)))
+    except RuntimeError:
+        return False
+    return True
 
 
 # Hermes's own value for a question the reader skipped (``approval/clarify_gateway.py``); kept here
@@ -563,7 +626,14 @@ SKIPPED = "\x00skipped"
 
 
 async def _respond(projection: Projection, prompt_id: str, value: Any, kind: str) -> bool:
-    """Settles one prompt through the session authority: the actor a client's own answer uses."""
+    """Settles one prompt through the session authority, as the chat's own owner answers it.
+
+    A Bot Chat is a **local** session, and the authority refuses every write into one from a subject
+    that is not its owner (``session_authority.authorize``, ``same_owner``). So the actor is the
+    owner the session carries — the subject Hermes's own delivery acts as (``api_server_bot_chat``)
+    and the one this plugin mints a Main as (ADR 0252). A host that can name none acts as ``api``
+    with ``session:operator``, which is the capability an owner-less write is let through by.
+    """
     generation = getattr(projection.live, "execution_generation", None)
     if not isinstance(generation, int):
         return False
@@ -574,16 +644,22 @@ async def _respond(projection: Projection, prompt_id: str, value: Any, kind: str
 
     authority = projection.authority
     ref = SessionRef(authority.profile_id, projection.session_id)
+    owner = _owner(projection)
+    capabilities = {"session:read", "session:approve", "session:respond"}
+    if owner is None:
+        capabilities.add("session:operator")
     actor = SessionActor(
-        "api",
+        owner or "api",
         authority.profile_id,
-        frozenset({"session:read", "session:approve", "session:respond"}),
+        frozenset(capabilities),
         "gots-control:" + uuid.uuid4().hex,
     )
     snapshot = await authority.attach(actor, ref, history=False)
     try:
         field = "choice" if kind == "approval" else "answer"
         await authority.respond(actor, ref, generation, prompt_id, {field: value}, kind=kind)
+        with _lock:
+            projection.given[prompt_id] = value
         return True
     finally:
         try:

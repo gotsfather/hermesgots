@@ -24,23 +24,31 @@ sessions are ordinary API sessions, which is why they were unaffected.
   `approval.request` and a question as the one-question set the app draws (`clarify.request`), and
   the run's status reads `waiting_for_approval` while either waits, so a list shows the chat waiting
   without the chat open.
-- **An approval is answered through Hermes's own route.** `POST /v1/runs/{id}/approval` resolves the
-  key `_run_approval_sessions` holds for the run; a delivered turn's queue is registered under the
-  Bot Chat's own session key, so the plugin points the run at it when it publishes the prompt. The
-  app's answer therefore lands on the queue the owner is blocked in, and Hermes's route marks the
-  run answered as it does for any run.
-- **A question is answered in process**, because Hermes's clarify route is the *admission's*, and a
-  delivered turn has none. The plugin's clarify route settles the prompt through the session
-  authority, with the actor a client's own answer uses: it subscribes, responds in the prompt's
-  generation, and detaches. The clarify hold reads the plugin's projection of a delivered run
-  (`bot_chat.projection_of`), so the answers a reader gave ahead still go in one at a time.
+- **Both answers are settled in process**, because Hermes's own routes cannot serve a delivered turn:
+  `POST /v1/runs/{id}/approval` and `.../clarify` answer the run's *admission*, and a delivered turn
+  is the one path that binds none (`_admit_run_to_authority` is skipped when the turn was handed
+  over). So the approval travels on a plugin route of its own (`runs/{run_id}/approval`), and every
+  answer — the one the app posts, and the one a notification's button presses — is settled through
+  the session authority: subscribe, respond in the prompt's generation, detach.
+- **The actor is the session's owner.** A Bot Chat is a local session, and the authority refuses a
+  write into one from any other subject (`same_owner`); the subject named is the one Hermes's own
+  delivery acts as and the one this plugin mints a Main as (ADR 0252). A host that names no owner
+  acts as `api` with `session:operator`, the capability an owner-less write is let through by.
+- **The app's answer falls through to the plugin.** It posts to Hermes's route as it always has, and
+  on the one refusal that means "nothing waits there" (`approval_not_pending`, `approval_not_active`,
+  `run_not_found`) it posts the same choice to the plugin before a card settles as expired. Every
+  other host and every ordinary run keeps the one request it made.
+- **The clarify hold reads the same projection** (`bot_chat.projection_of`), so the answers a reader
+  gave ahead still go in one at a time.
 
 ## What this costs, said plainly
 
-- The plugin now reads five Hermes internals by name — `_run_statuses`, `_run_streams`,
-  `_run_approval_sessions`, the session authority's `controls` and `event_stream.observers` — and
-  `.github/scripts/check-hermes-internals.py` pins each of them, so a host that moves one says so on
-  a pull request rather than on a Main that has gone quiet.
+- The plugin now reads Hermes internals by name — `_run_statuses`, `_run_streams`, the session
+  authority's `controls`, `event_stream.observers` and `respond`, and the delivery that causes it
+  all — and `.github/scripts/check-hermes-internals.py` pins each of them, so a host that moves one
+  says so on a pull request rather than on a Main that has gone quiet.
+- A delivered approval costs one refused request before the plugin's route answers it. That is the
+  price of leaving every ordinary run's answer exactly as it was.
 - A frame of a delivered turn reaches the app a beat after the session published it, on the loop
   rather than the agent's thread. That is the same beat any run's events take.
 - A turn that a Desktop started before this run, on the same chat, is not relayed into it: the
@@ -56,3 +64,6 @@ sessions are ordinary API sessions, which is why they were unaffected.
   That is ADR 0160's decision, and this change does not reopen it.
 - **Publish the prompts only.** It fixes the card the reader could not answer, and leaves a Main's
   turn with no live text and no tool cards while every other chat has both.
+- **Point Hermes's own approval route at the Bot Chat's queue** (`_run_approval_sessions`). It reads
+  as the cheaper answer, and it is dead on every host that delivers: the route branches to the
+  authority before it looks at that map, and the admission it wants does not exist.
