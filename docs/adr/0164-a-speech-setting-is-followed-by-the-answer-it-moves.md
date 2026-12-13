@@ -1,5 +1,7 @@
 # A speech setting is followed by the answer it moves
 
+**Superseded in part by [ADR 0253](0253-a-take-is-always-heard-with-its-hearing-prompt.md)** (2026-12-13): `POST speech` carries no Hearing prompt key any more, so the keys this record counts are three, not four. The rest — which settings a write is followed by — stands.
+
 **The question:** the switch on a bot's Speech-to-text page did not take effect in the chat's
 composer until five minutes had passed. Where does a setting that another screen draws from have to
 send the news?

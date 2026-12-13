@@ -463,7 +463,7 @@ Dictation: so i was thinking um we should move the retry logic into the plugin a
 
 ## Dictation: the speech model's prompt
 
-Not instructions. faster-whisper is given a prompt it reads as what was just said, so the parts are in one order and each is capped: the host's own `initial_prompt`, then the names this clip may mention (up to 300 characters), then the bot's own vocabulary (up to 50 words), then the text before this clip — the last 400 characters — because its end matters most. A bot whose Hearing prompt is not sent gives the model none of it, and the cleanup carries the names.
+Not instructions. faster-whisper is given a prompt it reads as what was just said, so the parts are in one order and each is capped: the host's own `initial_prompt`, then the names this clip may mention (up to 300 characters), then the bot's own vocabulary (up to 50 words), then the text before this clip — the last 400 characters — because its end matters most. Every local take is heard with it; a take a vendor transcribes is sent with no prompt at all (ADR 0253).
 
 ```text
 <the host's own initial_prompt, when it sets one> Gots, gots, hermes-agent, spry-puffin gots ada hermes-agent <the end of what was said before this clip>
