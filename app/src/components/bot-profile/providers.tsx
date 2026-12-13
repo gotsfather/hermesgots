@@ -1,5 +1,5 @@
 /**
- * A bot's providers on its profile (ADR 0254): the model providers it thinks with and the speech
+ * A bot's providers on its profile (ADR 0255): the model providers it thinks with and the speech
  * providers it can hear a take with, each row opening the screen that holds that provider's two
  * connection settings — its key, and the address it dials where the host reads one for it.
  *

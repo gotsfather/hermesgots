@@ -575,7 +575,7 @@ const assertEmptyFile = async (page, profileId, shot) => {
 }
 
 /**
- * The providers this bot has been given (ADR 0254), on the top of its Settings tab: the model
+ * The providers this bot has been given (ADR 0255), on the top of its Settings tab: the model
  * providers it holds a key for and the voices it holds one for, under a caption each and A to Z
  * inside one, with the row that adds a provider last in a card of its own. That row opens the sheet
  * of every provider the host knows, and a row opens the provider's own screen — the key field

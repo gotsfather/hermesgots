@@ -3,7 +3,7 @@
  * is typed behind a show toggle.
  *
  * They live here rather than beside the screen that first drew them because two screens hold them now
- * — the LLM Providers page and the provider screen on a bot's profile (ADR 0254) — and a second copy
+ * — the LLM Providers page and the provider screen on a bot's profile (ADR 0255) — and a second copy
  * of a key field is a second place a secret is drawn from.
  */
 import { useState, type ComponentProps } from "react"

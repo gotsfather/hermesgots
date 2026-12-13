@@ -13,12 +13,11 @@ import { useState } from "react"
 
 import { BotProfile, type BotPageOpen } from "@/components/bot-profile"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
-import { labelOf } from "@/lib/bot-name"
+import { botName } from "@/lib/bot-name"
 import { botSubOf } from "@/lib/bot-subs"
 import type { ProfileTab } from "@/lib/bot-tabs"
 import type { Profile } from "@/lib/db"
 import { holdsUnsavedChanges } from "@/lib/unsaved"
-import { useBotLabels } from "@/lib/use-bot-labels"
 
 export function BotProfileDrawer({
   profile,
@@ -29,7 +28,7 @@ export function BotProfileDrawer({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
-  const label = labelOf(useBotLabels(), profile)
+  const name = botName(profile)
   const [tab, setTab] = useState<ProfileTab>("threads")
   const [file, setFile] = useState<string>()
   // The capability page the profile is showing, where a reader pressed one, and the screen standing
@@ -37,7 +36,7 @@ export function BotProfileDrawer({
   // moves (ADR 0221).
   const [page, setPage] = useState<BotPageOpen>()
   // A sub-screen the drawer holds is a segment, or a list's segment and the item behind it — the
-  // provider a press opened (ADR 0254) — since the drawer keeps one id where a screen keeps an
+  // provider a press opened (ADR 0255) — since the drawer keeps one id where a screen keeps an
   // address of two.
   const [segment, leaf] = (file ?? "").split("/")
   return (
@@ -60,7 +59,7 @@ export function BotProfileDrawer({
     >
       <PopupContent size="md" className="flex h-full flex-col p-0">
         <PopupHeader bare>
-          <PopupTitle className="sr-only">{label}</PopupTitle>
+          <PopupTitle className="sr-only">{name}</PopupTitle>
         </PopupHeader>
         <BotProfile
           profile={profile}

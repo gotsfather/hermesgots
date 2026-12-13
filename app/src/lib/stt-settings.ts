@@ -24,7 +24,7 @@ export type SttValue = string | number | boolean | null
  * the name a key and an address are written against, the key as the mask the host made of it, and
  * the address this bot holds where the host's runtime reads one out of the provider's own section.
  *
- * A bot's profile draws these rows and the screen behind each one (ADR 0254), so the two settings a
+ * A bot's profile draws these rows and the screen behind each one (ADR 0255), so the two settings a
  * provider needs to work are read here rather than on the host's schema tab, which draws neither.
  */
 export interface SttProvider {

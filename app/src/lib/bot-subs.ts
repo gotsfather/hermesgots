@@ -66,7 +66,7 @@ const FIXED: Partial<Record<BotTab, SubEntry[]>> = {
     { id: "vocabulary", kind: "detail", title: "Vocabulary" },
     // The providers this bot has been given, opened from its profile's provider section: a target
     // spells its kind and its id (`llm:openai`, `stt:groq`), so the list's own test of one is the
-    // rule the app reads a target by, and no other name is a screen (ADR 0254).
+    // rule the app reads a target by, and no other name is a screen (ADR 0255).
     {
       id: "provider",
       kind: "detail",

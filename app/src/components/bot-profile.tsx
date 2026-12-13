@@ -52,8 +52,8 @@ import { botListActions } from "@/components/chat/bot-list-actions"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { HEADER_MENU_BARE, HeaderMenu } from "@/components/header-menu"
 import { GroupHeading, ItemRow, RowList } from "@/components/item-list"
-import { useBotLabels } from "@/lib/use-bot-labels"
-import { labelOf } from "@/lib/bot-name"
+import { botName } from "@/lib/bot-name"
+import { useBotHost } from "@/lib/use-bot-labels"
 import {
   isDefaultProfile,
   PROFILE_FEATURES,
@@ -184,8 +184,8 @@ export function BotProfile({
   closes?: boolean
   className?: string
 }) {
-  const labels = useBotLabels()
-  const label = labelOf(labels, profile)
+  const name = botName(profile)
+  const host = useBotHost(profile.id)
   const tab = asked ?? "threads"
   const navigate = useNavigate()
   const [picking, setPicking] = useState(false)
@@ -308,7 +308,7 @@ export function BotProfile({
   if (sub?.id === "vocabulary") return <VocabularyScreen profile={profile} onClose={closeSub} />
 
   // A provider's form: the key this bot holds for it and the address it dials, opened from the
-  // profile's provider section and from the sheet that adds one (ADR 0254). From 1024px it is a card
+  // profile's provider section and from the sheet that adds one (ADR 0255). From 1024px it is a card
   // over the profile, so the tab a reader pressed stays behind it; below it, the screen the address
   // pushes and the body it takes over.
   const provider = sub?.id === "provider" && sub.item ? sub.item : undefined
@@ -342,7 +342,7 @@ export function BotProfile({
             profile={profile}
             tab={page.tab}
             sub={open}
-            onSub={(name) => onPage({ tab: page.tab, sub: name })}
+            onSub={(sub) => onPage({ tab: page.tab, sub })}
           />
         </Screen>
       </div>
@@ -409,7 +409,7 @@ export function BotProfile({
           {/* The face keeps its size, with a ring of room around it so the circle reads as the
               bot's own rather than as the page's edge. */}
           <span className="flex size-28 items-center justify-center rounded-full bg-muted/60 p-2">
-            <Bot id={profile.botId} label={label} className="size-24 rounded-full" />
+            <Bot id={profile.botId} label={name} className="size-24 rounded-full" />
           </span>
           <span className="absolute right-1 bottom-1 flex size-6 items-center justify-center rounded-full bg-card text-foreground ring-1 ring-foreground/10">
             <PencilIcon className="size-3" />
@@ -477,7 +477,7 @@ export function BotProfile({
           <div className="mt-2 flex items-center justify-center gap-1">
             {canRename && <span aria-hidden className="size-11 shrink-0" />}
             <h1 className="text-2xl font-semibold tracking-tight" data-bot-profile-name>
-              {label}
+              {name}
             </h1>
             {canRename && (
               <Button
@@ -495,13 +495,19 @@ export function BotProfile({
           </div>
         )}
         <p className="text-sm text-muted-foreground" data-bot-profile-state>
+          {host && (
+            <>
+              <span data-bot-profile-host>{host}</span>
+              {" · "}
+            </>
+          )}
           {state}
         </p>
       </div>
 
       <div className={PAGE_BODY}>
         <nav
-          aria-label={`${label}'s profile`}
+          aria-label={`${name}'s profile`}
           // The screen is a phone's whatever the window (ADR 0219): the bar is never wider than the 412px
           // a phone is drawn at — Material 3's, which the app's list lanes keep — and never wider than the
           // lane's own column, whose 16px gutters it keeps like the cards under it. Within that it
@@ -678,7 +684,7 @@ function ProfileTab({
   const { files, failed } = useProfileFilesRead(profile)
   const { root } = useNav()
   // One speech read for the two sections that draw it — the providers this bot has been given, and the
-  // dictation they sit above: one host asked once, and one refusal for the reader to see (ADR 0254).
+  // dictation they sit above: one host asked once, and one refusal for the reader to see (ADR 0255).
   const speech = useSpeech(profile)
   return (
     // The born of a settings page, so a caption and its card stand apart by the same gap here as
@@ -724,7 +730,7 @@ function ProfileTab({
         })}
       </div>
       {/* The providers this bot has been given, above the model it thinks with: what a reader came
-          to look at when they came here to connect one (ADR 0254). */}
+          to look at when they came here to connect one (ADR 0255). */}
       <ProfileProviders
         profile={profile}
         speech={speech}
@@ -943,7 +949,6 @@ function ThreadsTab({ profile }: { profile: Profile }) {
   const runs = useAllLiveRuns()
   const navigate = useNavigate()
   const now = useNow()
-  const labels = useBotLabels()
   if (!answer || !sessions) return null
   const chats: ThreadRow[] = answer.rows.map((row) => ({
     kind: "chat",
@@ -987,7 +992,7 @@ function ThreadsTab({ profile }: { profile: Profile }) {
         className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center"
       >
         <p className="text-sm text-muted-foreground">
-          {`No threads with ${labelOf(labels, profile)} yet.`}
+          {`No threads with ${botName(profile)} yet.`}
         </p>
         <Button onClick={() => void actions.newChat(false)}>New thread</Button>
       </div>

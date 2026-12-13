@@ -9,7 +9,7 @@
  * vocabulary is the bot's own record, so it is drawn whatever the host says.
  *
  * The speech read is the profile tab's, handed in: the providers section beside this one reads the same
- * route, and one host is asked once (ADR 0254).
+ * route, and one host is asked once (ADR 0255).
  */
 import { useState } from "react"
 import { CheckIcon, PlusIcon, XIcon } from "lucide-react"

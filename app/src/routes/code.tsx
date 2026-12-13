@@ -33,6 +33,7 @@ import { closedSession } from "@/lib/session-work"
 import { loadOlderChats, useSyncState } from "@/lib/sync"
 import { tell } from "@/lib/tell"
 import { useChatFilter } from "@/lib/use-chat-filter"
+import { useAfkShown } from "@/lib/use-afk-shown"
 import { setBackGuard } from "@/lib/native"
 import { useSelection } from "@/lib/use-selection"
 import { cn } from "@/lib/utils"
@@ -95,16 +96,29 @@ const FILTERS: readonly { key: CodePill; label: string }[] = [
   { key: "resolved", label: "Resolved" },
 ]
 
+/**
+ * The pills this device draws: AFK's is left out while Developer Settings' AFK switch is off
+ * (`afk-mode.ts`, ADR 0254), and `useChatFilter` reads a kept AFK pill back as All, since the list
+ * no longer offers it.
+ */
+function filtersFor(afk: boolean): readonly { key: CodePill; label: string }[] {
+  return afk ? FILTERS : FILTERS.filter((pill) => pill.key !== "afk")
+}
+
 function CodeList({ pane }: { pane?: FeaturePane }) {
   const navigate = useNavigate()
   const { rows, sessions, profiles, projects, readPoint, now } = useSessionRows()
   const [query, setQuery] = useState("")
   // From the laptop width up the bar holds the search and the foot draws none, as a bot's chat list does.
   const wide = useXLarge()
+  // AFK's own pill goes with AFK's switch, off by default: nothing this device draws offers a filter
+  // for work it cannot start.
+  const afk = useAfkShown() === true
+  const filters = filtersFor(afk)
   // The pill this device keeps for this list, read against the pills it draws, and the project
   // chip pressed beside it: a chip narrows the band for this visit alone and writes nothing, so the
   // next open is on the kept pill (G6).
-  const pill = useChatFilter(CODE_PATH, FILTERS)
+  const pill = useChatFilter(CODE_PATH, filters)
   const [chip, setChip] = useState<string>()
   const filter: CodeFilter = chip === undefined ? pill : { project: chip }
 
@@ -232,7 +246,7 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
                 )}
                 {showChips && (
                   <ChipRow label="Filter sessions">
-                    {FILTERS.map(({ key: one, label }) => (
+                    {filters.map(({ key: one, label }) => (
                       <Chip
                         key={one}
                         active={filter === one}

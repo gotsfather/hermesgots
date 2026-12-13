@@ -289,7 +289,7 @@ def set_model(config_path: Path, value: Any) -> str:
 PROVIDER_KEY = "stt.provider"
 # Hermes declares these per provider and this page does not carry them: a URL typed on a phone that
 # silently breaks transcription, and a secret this app never holds (ADR 0063). A bot's profile does
-# carry a provider's two connection settings now (ADR 0254), on a screen of their own — this is the
+# carry a provider's two connection settings now (ADR 0255), on a screen of their own — this is the
 # host's schema tab, and it draws neither.
 HIDDEN = frozenset({"base_url", "api_key"})
 TURNED_OFF = "Speech-to-text is turned off on this host."
@@ -416,7 +416,7 @@ def _provider_entries(
     the label a form's field wears, as a provider's does on the LLM Providers page — and ``base_url``
     the address the bot holds for a provider whose runtime reads one (``BASE_URL_PROVIDERS``): a bot's
     profile draws all of them on that provider's own screen, so a reader edits what the host holds
-    rather than a guess at it (ADR 0254). A provider that takes neither carries neither field, and the
+    rather than a guess at it (ADR 0255). A provider that takes neither carries neither field, and the
     app draws no field for one — a host from before this read sends no ``base_url`` at all, which is
     the same absence.
     """
