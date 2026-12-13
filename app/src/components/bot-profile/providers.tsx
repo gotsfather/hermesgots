@@ -357,12 +357,13 @@ export function ProviderScreen({
     // that changed under the form would write one bot's setting to another's screen.
     const llm = named.kind === "llm"
     const id = named.id
-    const signal = AbortSignal.timeout(WRITE_TIMEOUT_MS)
     try {
+      // One deadline a write: the key and the address are two requests, and a slow first one must
+      // not eat the second's time.
       if (submittableKey(key, row.value)) {
         const answer = llm
-          ? await setLlmProviderKey(profile, id, key.trim(), signal)
-          : await setSttKey(profile, id, key.trim(), signal)
+          ? await setLlmProviderKey(profile, id, key.trim(), AbortSignal.timeout(WRITE_TIMEOUT_MS))
+          : await setSttKey(profile, id, key.trim(), AbortSignal.timeout(WRITE_TIMEOUT_MS))
         if (!answer) {
           // No block came back, so the write may not have landed at all: say so, and keep what was
           // typed rather than emptying the form over the mask it drew before.
@@ -376,8 +377,8 @@ export function ProviderScreen({
       const address = draftAddress.trim()
       if (address !== (row.address?.value ?? "").trim()) {
         const answer = llm
-          ? await setLlmProviderBaseUrl(profile, id, address, signal)
-          : await setSttBaseUrl(profile, id, address, signal)
+          ? await setLlmProviderBaseUrl(profile, id, address, AbortSignal.timeout(WRITE_TIMEOUT_MS))
+          : await setSttBaseUrl(profile, id, address, AbortSignal.timeout(WRITE_TIMEOUT_MS))
         if (!answer) {
           setRefusal(UNREAD_ANSWER)
           return
