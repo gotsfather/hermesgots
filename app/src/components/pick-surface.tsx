@@ -103,7 +103,9 @@ function PickShell({
       <div
         className={cn(
           "flex min-h-0 flex-col overflow-y-auto",
-          !bare && (menu ? "p-2" : "px-4 pb-4"),
+          // One 16px on every side, the width a sheet keeps. A menu's own surface holds 12px under its
+          // body (`popup.tsx`), so the body adds the 4 that make the four sides equal.
+          !bare && (menu ? "px-4 pt-4 pb-1" : "px-4 pb-4"),
         )}
         {...data}
       >
