@@ -10,7 +10,7 @@ import { LinkSheet } from "@/components/link-bots"
 import { Group, SheetRow, SplitSwitchRow, SwitchRow } from "@/components/settings-chrome"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
-import { labelOf } from "@/lib/bot-name"
+import { botName } from "@/lib/bot-name"
 import { botPath } from "@/lib/bot-tabs"
 import { db, listProfiles, saveSettings, type Profile } from "@/lib/db"
 import { distinctHosts, setHostMesh } from "@/lib/host-peers"
@@ -18,7 +18,6 @@ import { botsLine, hostGroups, type HostGroup } from "@/lib/host-peers-pure"
 import { syncHostNow } from "@/lib/hosts"
 import { HEADER_BUTTON } from "@/lib/layout"
 import { tell } from "@/lib/tell"
-import { useBotLabels } from "@/lib/use-bot-labels"
 import { cn } from "@/lib/utils"
 
 /**
@@ -95,10 +94,9 @@ export function HostSettings({ group }: { group: HostGroup<Profile> }) {
 }
 
 function HostBotRow({ bot }: { bot: Profile }) {
-  const labels = useBotLabels()
   const navigate = useNavigate()
   const { checked, subtitle, saving, onCheckedChange } = useBotEnabled(bot)
-  const label = labelOf(labels, bot)
+  const label = botName(bot)
   return (
     <SplitSwitchRow
       leading={
