@@ -51,13 +51,11 @@ const assertDictation = async (page) => {
     1,
     "the group is captioned AI Dictation",
   )
-  const rows = await tab
-    .locator("[data-setting]")
-    .evaluateAll((found) =>
-      found
-        .map((row) => row.getAttribute("data-setting"))
-        .filter((name) => DICTATION_SETTINGS.includes(name)),
-    )
+  const rows = (
+    await tab
+      .locator("[data-setting]")
+      .evaluateAll((found) => found.map((row) => row.getAttribute("data-setting")))
+  ).filter((name) => DICTATION_SETTINGS.includes(name))
   assert.deepEqual(
     rows,
     DICTATION_SETTINGS,
