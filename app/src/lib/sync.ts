@@ -52,6 +52,7 @@ import {
 import { mergeDocs, type Doc, type Entry } from "@/lib/merge"
 import { localChoices, type CodeChoiceValue } from "@/lib/code-choice"
 import { adoptReadState, readStateSnapshot } from "@/lib/read-state"
+import { keepsReads, keepsReadsKnown, readReads, sendReads } from "@/lib/read-host"
 import { syncRegistry } from "@/lib/registry"
 import { seatingBots } from "@/lib/rooms"
 import { markResume } from "@/lib/resume-trace"
@@ -690,11 +691,15 @@ async function syncCode(key: CryptoKey) {
 
 /**
  * The `reads` document: the read status of every item this device holds — the moment each chat,
- * session, mission or meeting was last read on any of the account's devices — so opening one here
- * clears its dot there too. It is a record per item, at the moment itself, so the document merges the
- * way every other one does: a status only ever moves forward, and two devices reading the same item
- * keep the later moment rather than fighting. This is one of the two facts a dot's read point is made
- * of; the device's read marks are never carried (`read-state.ts`, `read-point.ts`, ADR 0188).
+ * session, mission or meeting was last read on any of the account's devices. It is a record per item,
+ * at the moment itself, so the document merges the way every other one does: a status only ever moves
+ * forward, and two devices reading the same item keep the later moment rather than fighting. This is
+ * one of the two facts a dot's read point is made of; the device's read marks are never carried
+ * (`read-state.ts`, `read-point.ts`, ADR 0188).
+ *
+ * **It is written only for a bot whose plugin keeps no read statuses** (ADR 0253): every other read
+ * goes to the host that owns its item (`read-host.ts`). A pull is taken either way, since that is how
+ * a device with an older bot still hears what the document carries.
  *
  * Exported for the test that reads the document without unsealing one, since the statuses are the
  * whole of it, and nothing of this device's own marks may appear.
@@ -709,14 +714,62 @@ export async function localReads(): Promise<Doc<number>> {
 
 async function syncReadState(key: CryptoKey) {
   try {
-    await syncDoc<number>(key, "reads", localReads, async (pull) => {
-      adoptReadState(Object.fromEntries(pull.map(([id, entry]) => [id, entry.value ?? entry.at])))
-    })
+    await syncDoc<number>(
+      key,
+      "reads",
+      // Nothing written for a bot whose host keeps statuses: the merge then answers this device's
+      // own records back unchanged, so no write is asked for and no request made.
+      async () => ((await carriesReads()) ? localReads() : {}),
+      async (pull) => {
+        adoptReadState(Object.fromEntries(pull.map(([id, entry]) => [id, entry.value ?? entry.at])))
+      },
+    )
   } catch (error) {
     // A deployment that doesn't know this document yet mustn't take the bots and the chat lists down
     // with it; the statuses this device holds are still what its own dots read.
     noteFailure("Syncing read statuses", error)
   }
+}
+
+/**
+ * Whether the account still needs the `reads` document at all: a bot whose plugin keeps no read
+ * statuses keeps its dots in that document, so one such bot is enough to keep writing it. A host
+ * that hasn't answered counts as one of those, since a read that travelled nowhere is worse than a
+ * write that wasn't needed — and nothing here asks a host, because the account lane mustn't wait on
+ * one (`keepsReadsKnown`).
+ */
+async function carriesReads() {
+  const bots = (await db.profiles.toArray()).filter((bot) => !bot.disabled)
+  return bots.some((bot) => !keepsReadsKnown(bot.id))
+}
+
+/** The bots this launch has already given the statuses it holds, and read their hosts back. */
+const readsSeeded = new Set<string>()
+
+/**
+ * Takes the bot's read statuses, and gives it the ones this device already held — once a launch.
+ *
+ * The give is what carries an upgrade's history: a status read while the account's document was the
+ * only carrier is on this device and nowhere else, so without it the other devices' dots for those
+ * items would never clear. It is the ids this device can place without asking anyone — its chats,
+ * which its own store holds — and a canvas, a meeting or a mission is sent the next time it is
+ * opened, which is the next time its dot can be seen. It runs in the chat lane, where the bot has
+ * answered and a bot that never will is already bounded, rather than in the account lane, which
+ * mustn't wait on a host (ADR 0253).
+ */
+async function seedReads(profile: Profile) {
+  if (readsSeeded.has(profile.id)) return
+  readsSeeded.add(profile.id)
+  const held = readStateSnapshot()
+  if (Object.keys(held).length) {
+    const reads: Record<string, number> = {}
+    for (const chat of await db.conversations.where("profileId").equals(profile.id).toArray()) {
+      const at = held[chat.id]
+      if (at) reads[chat.id] = at
+    }
+    if (Object.keys(reads).length) sendReads(profile, reads)
+  }
+  await readReads(profile)
 }
 
 /**
@@ -933,14 +986,20 @@ async function mergePluginChats(profile: Profile) {
   // The two features one merge reads: whether a saved draft may travel, and whether the plugin can lay
   // a room's marks back over the room they belong to. Without the second it may store a record but not
   // read one, so a room's pin stays on the device that made it, exactly as ADR 0157 has it.
-  const [drafts, marks] = await Promise.all([
+  const [drafts, marks, reads] = await Promise.all([
     hasPluginFeature(profile, "draft_text"),
     hasPluginFeature(profile, "room_marks"),
+    // Asked through `read-host`, which remembers the answer: the account's `reads` document is
+    // decided on that memory rather than on a host asked from the documents' own lane.
+    keepsReads(profile),
   ])
   const local = await localChats(profile.id, { drafts, marks })
   try {
     const merged = await mergeChatList(profile, local, AbortSignal.timeout(READ_TIMEOUT_MS))
     markResume("chats-merge-end", { requests: 1 })
+    // The read statuses this bot's host keeps: a launch gives it the ones this device held and
+    // takes back what the account's other devices read, once, beside the merge it already makes.
+    if (reads) void seedReads(profile).catch(quietly(`Reading ${profile.name}'s statuses`))
     // A room the Host has retired is gone whatever clock this device marked it at: a deletion is a room
     // taken away, not a room with new marks, so it is nothing for a mark's clock to out-rank. Left in,
     // a mark made after the Host's disband would shadow the deletion on every merge and stand a row

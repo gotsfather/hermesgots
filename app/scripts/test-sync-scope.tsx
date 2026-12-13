@@ -11,7 +11,8 @@ import { createRoot } from "react-dom/client"
 
 import { db, type Profile } from "@/lib/db"
 import { draftKey } from "@/lib/drafts"
-import { acknowledgeRead, readAt } from "@/lib/read-state"
+import { acknowledgeRead, adoptReadState, readAt } from "@/lib/read-state"
+import { startLive } from "@/lib/live"
 import { forgetPluginAnswer } from "@/lib/hermes"
 import {
   inboxPublic,
@@ -45,6 +46,8 @@ const hosts = new Map<
     /** The read statuses it keeps, and every batch it was sent. */
     reads: Record<string, number>
     readPosts: Record<string, number>[]
+    /** The frames its stream sends when the app connects to it. */
+    events: [string, unknown][]
   }
 >()
 /** Records the fake plugin answers with beside this device's own, as another device's would look. */
@@ -53,7 +56,14 @@ const incoming = new Map<string, unknown>()
 let registry: Record<string, unknown> = {}
 
 function host(name: string) {
-  const held = hosts.get(name) ?? { chats: 0, reachable: true, features: ["draft_text"], reads: {}, readPosts: [] }
+  const held = hosts.get(name) ?? {
+    chats: 0,
+    reachable: true,
+    features: ["draft_text"],
+    reads: {},
+    readPosts: [],
+    events: [],
+  }
   hosts.set(name, held)
   return held
 }
@@ -141,6 +151,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     if (url.pathname.endsWith("/capabilities"))
       return json({ features: { run_submission: true, run_events_sse: true } })
     if (url.pathname.endsWith("/plugins/gots/info")) return json({ features: fake.features })
+    if (url.pathname.endsWith("/plugins/gots/events")) return streamed(fake.events)
     if (url.pathname.endsWith("/plugins/gots/reads")) {
       if (method !== "POST") return json({ object: "gots.reads", reads: fake.reads })
       const sent = (body?.reads ?? {}) as Record<string, number>
@@ -160,6 +171,18 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   return neverAnswers(init?.signal)
 }) as typeof fetch
+
+/** One stream of server-sent frames, and then a quiet one the read waits on. */
+function streamed(frames: [string, unknown][]) {
+  const encoder = new TextEncoder()
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const [event, data] of frames)
+        controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`))
+    },
+  })
+  return new Response(body, { headers: { "content-type": "text/event-stream" } })
+}
 
 /** A signed-in account: the session Identity's user read is asked for, from the page's cookie. */
 function signIn() {
@@ -321,6 +344,45 @@ test("a read carries its status on a documents-only pass, and merges no chat lis
   // A whole debounce more: a pass the read had scheduled for the chat lists would have landed by now.
   await sleep(1_800)
   assert.equal(host(HOST).chats, 0, "and no bot's chat list merged for a read")
+})
+
+test("an account whose every bot keeps statuses stops writing the read document", async () => {
+  await device()
+  /** No pass is out, and none is about to be: a whole debounce with nothing merging. */
+  const idle = async () => {
+    const done = async () =>
+      until(
+        async () => !syncState().syncingAccount && !syncState().syncingChats,
+        "the sync to be idle",
+        15_000,
+      )
+    await done()
+    await quiet()
+    await done()
+  }
+  await idle()
+  // One bot, whose plugin keeps statuses: the account's documents are then decided on that answer.
+  host(HOST).features = ["draft_text", "read_sync"]
+  forgetPluginAnswer(bot)
+  try {
+    // A pass for the answer: the chat lane asks the bot what its plugin keeps.
+    await syncNow()
+    await idle()
+    // A status only the document could carry, and no read of this device's asking for a pass.
+    adoptReadState({ "quiet-item": 8_000 })
+    const before = netlify.calls.length
+    await syncNow()
+    await idle()
+    assert.deepEqual(
+      netlify.calls.slice(before).filter((call) => call === "PUT reads"),
+      [],
+      "no read document was written for a bot whose host keeps them",
+    )
+  } finally {
+    host(HOST).features = ["draft_text"]
+    forgetPluginAnswer(bot)
+    await idle()
+  }
 })
 
 test("a renamed bot still pushes the bots document, throttle or no throttle", async () => {
@@ -568,3 +630,104 @@ test("a read reaches its item's host instead of the sync function", async () => 
     await quiet()
   }
 })
+
+test("a bot whose plugin keeps no statuses still carries its reads in the document", async () => {
+  await device()
+  await quiet()
+  // A host from before the row: its plugin advertises no `read_sync`, so this bot's reads travel
+  // the way every read did before ADR 0253.
+  host(HOST).features = ["draft_text"]
+  forgetPluginAnswer(bot)
+  await db.conversations.put({
+    id: "old-chat",
+    profileId: bot.id,
+    title: "An older bot's chat",
+    hermesSessionId: "old-chat-hermes",
+    createdAt: 1,
+    updatedAt: 1,
+    changedAt: 1,
+  })
+  const before = netlify.calls.length
+  host(HOST).readPosts.length = 0
+  try {
+    acknowledgeRead("old-chat", 4_000)
+    await until(
+      async () => netlify.calls.slice(before).includes("PUT reads"),
+      "the read document's PUT",
+      6_000,
+    )
+    assert.equal(readAt("old-chat"), 4_000, "the status is this device's too")
+    assert.deepEqual(host(HOST).readPosts, [], "and its host was asked for nothing")
+  } finally {
+    await db.conversations.delete("old-chat")
+    await quiet()
+  }
+})
+
+test("a pass gives a host the statuses this device already held", async () => {
+  await device()
+  await quiet()
+  // A second bot whose plugin keeps statuses, so the seed is its own and no earlier case's.
+  const keeper: Profile = botProfile("read-host", {
+    id: "bot-read",
+    name: "A reader",
+    baseUrl: "http://read-host.test/v1",
+  })
+  host("read-host").features = ["draft_text", "read_sync"]
+  await db.profiles.put(keeper)
+  await db.conversations.put({
+    id: "seed-chat",
+    profileId: keeper.id,
+    title: "A chat read before the upgrade",
+    hermesSessionId: "seed-chat-hermes",
+    createdAt: 1,
+    updatedAt: 1,
+    changedAt: 1,
+  })
+  // A status this device held while the account's document was the only carrier: no host has it,
+  // and without the seed it would reach no other device at all.
+  adoptReadState({ "seed-chat": 7_000 })
+  host("read-host").readPosts.length = 0
+  try {
+    await syncNow()
+    await settle()
+    await until(
+      async () => host("read-host").readPosts.some((batch) => batch["seed-chat"] === 7_000),
+      "the statuses this device held",
+      8_000,
+    )
+    assert.deepEqual(host("read-host").reads, { "seed-chat": 7_000 }, "and the host kept them")
+  } finally {
+    await db.conversations.delete("seed-chat")
+    await db.profiles.delete(keeper.id)
+    hosts.delete("read-host")
+    await quiet()
+  }
+})
+
+test("a reads event on a bot's stream clears a dot from another device", async () => {
+  await device()
+  host(HOST).features = ["draft_text", "read_sync"]
+  forgetPluginAnswer(bot)
+  // What another device read, as the host holds it and its stream announces.
+  host(HOST).reads = { "read-elsewhere": 9_000 }
+  host(HOST).events = [
+    ["hello", { cursor: 1 }],
+    ["reads", { cursor: 2 }],
+  ]
+  try {
+    startLive()
+    await until(
+      async () => readAt("read-elsewhere") === 9_000,
+      "the read the stream reported",
+      8_000,
+    )
+  } finally {
+    host(HOST).reads = {}
+    host(HOST).events = []
+    host(HOST).features = ["draft_text"]
+    forgetPluginAnswer(bot)
+    await quiet()
+  }
+})
+

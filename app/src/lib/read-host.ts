@@ -47,9 +47,22 @@ let timer: number | undefined
  * that travels.
  */
 export function sendRead(bot: Profile, item: string, at: number) {
+  sendReads(bot, { [item]: at })
+}
+
+/**
+ * Queues a batch of one host's reads — what a launch gives a bot whose plugin keeps them, so the
+ * statuses this device already held reach the account's other devices after an upgrade (ADR 0253).
+ */
+export function sendReads(bot: Profile, reads: Record<string, number>) {
   const batch = waiting.get(bot.id) ?? { bot, reads: {} }
-  if ((batch.reads[item] ?? 0) >= at) return
-  batch.reads[item] = at
+  let changed = false
+  for (const [item, at] of Object.entries(reads)) {
+    if ((batch.reads[item] ?? 0) >= at) continue
+    batch.reads[item] = at
+    changed = true
+  }
+  if (!changed) return
   waiting.set(bot.id, batch)
   if (timer !== undefined) return
   timer = window.setTimeout(() => void flushReads(), BATCH_MS)
@@ -76,9 +89,23 @@ export async function flushReads(): Promise<void> {
   )
 }
 
+/** What each bot's plugin answered about keeping read statuses; absent until it has answered. */
+const keeping = new Map<string, boolean>()
+
 /** Whether a bot's plugin keeps read statuses at all: a host from before this row carries none. */
 export async function keepsReads(bot: Profile): Promise<boolean> {
-  return hasPluginFeature(bot, "read_sync")
+  const held = await hasPluginFeature(bot, "read_sync")
+  keeping.set(bot.id, held)
+  return held
+}
+
+/**
+ * Whether a bot is known to keep them — false until its plugin has answered. The account's `reads`
+ * document is written for a bot that isn't, so a caller deciding that never has to ask a host and
+ * never waits on one: a bot that hasn't answered keeps the document, which is the safe way round.
+ */
+export function keepsReadsKnown(botId: string): boolean {
+  return keeping.get(botId) ?? false
 }
 
 /**
