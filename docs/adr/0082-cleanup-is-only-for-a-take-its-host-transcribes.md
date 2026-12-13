@@ -1,6 +1,6 @@
 # Cleanup is only for a take its host transcribes
 
-**Superseded in part by [ADR 0253](0253-a-take-is-always-heard-with-its-hearing-prompt.md)** (2026-12-13): the Hearing prompt is no longer a row a take's route greys out, since every local take is heard with it. The rest — which rows a cloud take shuts — stands.
+**Superseded in part by [ADR 0253](0255-a-take-is-always-heard-with-its-hearing-prompt.md)** (2026-12-13): the Hearing prompt is no longer a row a take's route greys out, since every local take is heard with it. The rest — which rows a cloud take shuts — stands.
 
 A take leaves the host whenever the bot's **Speech provider** is a cloud one (ADR 0069), and the
 **Confirm** ran **Cleanup** on it anyway (ADR 0074). So a Groq take was decoded by a vendor and then

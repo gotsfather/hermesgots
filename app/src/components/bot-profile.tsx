@@ -632,7 +632,7 @@ function TabBody({
 }: {
   profile: Profile
   tab: ProfileTab
-  /** The page's own speech read, handed to the group that draws it (ADR 0253). */
+  /** The page's own speech read, handed to the group that draws it (ADR 0255). */
   speech: ReturnType<typeof useSpeech>
   /** What a sub-screen press does where the profile is a drawer: opens it in place. */
   onSub?: (id: string | undefined) => void
@@ -674,7 +674,7 @@ function ProfileTab({
   askFirst,
 }: {
   profile: Profile
-  /** The page's own speech read: the group draws it, the page says what it refused (ADR 0253). */
+  /** The page's own speech read: the group draws it, the page says what it refused (ADR 0255). */
   speech: ReturnType<typeof useSpeech>
   onSub?: (id: string | undefined) => void
   /** The drawer's own page: the capability rows open it in place rather than leaving the chat. */

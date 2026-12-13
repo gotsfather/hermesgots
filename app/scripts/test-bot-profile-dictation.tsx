@@ -687,7 +687,7 @@ test("Cleanup level is one row that names the level, and its sheet offers all fo
 })
 
 test("a host that still advertises a Hearing prompt draws no row for it", async () => {
-  // A plugin from before ADR 0253 advertises the feature and answers the field: the app draws no row
+  // A plugin from before ADR 0255 advertises the feature and answers the field: the app draws no row
   // for either, because a take is always prompted now.
   await seed(
     "no-hearing-row",

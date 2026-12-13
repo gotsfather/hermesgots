@@ -6,7 +6,7 @@
  * `host-speech.ts` makes those calls; this file is the shape, the four levels' cards and the words a
  * row is read with, so the unit tier can pin them without a host.
  *
- * A take is always heard with its Hearing prompt (ADR 0067, ADR 0253), so nothing here reads or
+ * A take is always heard with its Hearing prompt (ADR 0067, ADR 0255), so nothing here reads or
  * writes whether it is.
  */
 
@@ -230,7 +230,7 @@ export interface SpeechProviderPick {
  * Who can hear a take, and on what: the providers the host's own `stt` section offers, `local` first,
  * each with the models its catalogue names. The local list is the plugin's own — the download each
  * model costs and the factor this host measured — because that is the only one with a measurement;
- * a vendor's is Hermes's catalogue of names (ADR 0075, ADR 0253).
+ * a vendor's is Hermes's catalogue of names (ADR 0075, ADR 0255).
  *
  * A host that carries no `stt` block still names the model it hears on, so it is offered as the one
  * local provider rather than an empty pick.

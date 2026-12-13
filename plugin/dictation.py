@@ -400,7 +400,7 @@ class DictationHearingPrompt:
     Whisper reads a prompt as what was just said, so the parts go in one order and the text before
     this Piece comes last: ``DictationHearingPrompt().WithInitialPrompt(…).WithHint(…)
     .WithVocabulary(…).WithContext(…).Build()`` answers the one string the decode is given, and a
-    local take is always given it (ADR 0253).
+    local take is always given it (ADR 0255).
     """
 
     initial_prompt: str = ""
@@ -529,7 +529,7 @@ def _temp(data: Any, content_type: Optional[str], decode: Any) -> Any:
 def _voice(take: Take) -> Tuple[str, str]:
     """The model and prompt a take is heard with: the bot's settings as they stood at its first Piece.
 
-    A local take is always heard with the bot's Hearing prompt (ADR 0067, ADR 0253): the host's own
+    A local take is always heard with the bot's Hearing prompt (ADR 0067, ADR 0255): the host's own
     initial prompt, the hint naming the bot and its chat, and the bot's words. It is built once, at
     the take's first Piece, so every Piece of one take is heard the same way.
     """

@@ -26,7 +26,7 @@ Three things are kept beside it in the host's settings store, per bot:
   the failure is kept, once, for the app to show. A model that failed is never remembered as the one
   in play, so the fallback can't poison itself.
 
-A local take is always heard with its Hearing prompt (ADR 0067, ADR 0253): nothing here decides it.
+A local take is always heard with its Hearing prompt (ADR 0067, ADR 0255): nothing here decides it.
 
 The catalogue is Hermes's local faster-whisper family with the download each model costs. Nothing
 here says how fast a model hears: `speech_probe` times this host's own hearing on a short recording

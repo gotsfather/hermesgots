@@ -63,7 +63,7 @@ import { MAX_WORD, addWord, cleanWord, readVocabulary, removeWord } from "@/lib/
  *
  * The group draws the page's speech read rather than asking for one: a read that failed is said at
  * the top of the page, beside the plugin's own alert, so the group has only its write's refusal to
- * draw (ADR 0253).
+ * draw (ADR 0255).
  */
 export function ProfileDictation({
   profile,
@@ -71,7 +71,7 @@ export function ProfileDictation({
   onVocabulary,
 }: {
   profile: Profile
-  /** The page's own read of the host's speech settings, drawn here (ADR 0253). */
+  /** The page's own read of the host's speech settings, drawn here (ADR 0255). */
   speech: ReturnType<typeof useSpeech>
   /** Where the vocabulary row opens the words: the profile's own sub-screen. */
   onVocabulary: () => void
@@ -104,7 +104,7 @@ export function ProfileDictation({
 
       <Group>
         {/* The master switch Hermes keeps in `stt.enabled` — the same key the host's own `stt` tab
-            writes, so the composer's mic follows it here as it does there (ADR 0253). */}
+            writes, so the composer's mic follows it here as it does there (ADR 0255). */}
         {settings && speech.stt && (
           <SwitchRow
             id="stt-enabled"
@@ -119,7 +119,7 @@ export function ProfileDictation({
         )}
         {/* Who hears a take and on what: the host's own `stt` providers, each with its catalogue of
             models, the local one carrying the download it costs and the factor this host measured it
-            at (ADR 0075, ADR 0253). */}
+            at (ADR 0075, ADR 0255). */}
         {settings && (
           <ValueRow
             title="Speech model"

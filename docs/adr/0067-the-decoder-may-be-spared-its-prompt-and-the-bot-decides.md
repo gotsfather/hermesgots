@@ -1,6 +1,6 @@
 # The decoder may be spared its prompt, and the bot decides
 
-**Superseded by [ADR 0253](0253-a-take-is-always-heard-with-its-hearing-prompt.md)** (2026-12-13): a
+**Superseded by [ADR 0253](0255-a-take-is-always-heard-with-its-hearing-prompt.md)** (2026-12-13): a
 local take is always heard with its Hearing prompt, and the switch this record added is gone.
 
 What a host's speech model is given before it listens — the host's own initial prompt, a hint naming

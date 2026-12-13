@@ -210,7 +210,7 @@ DICTATION_VARIANTS = [
         f"this clip may mention (up to {dictation.MAX_HINT} characters), then the bot's own "
         f"vocabulary (up to {dictation.MAX_VOCABULARY} words), then the text before this clip — the "
         f"last {dictation.MAX_CONTEXT} characters — because its end matters most. Every local take "
-        "is heard with it; a take a vendor transcribes is sent with no prompt at all (ADR 0253).",
+        "is heard with it; a take a vendor transcribes is sent with no prompt at all (ADR 0255).",
         _speech_prompt(),
     ),
 ]

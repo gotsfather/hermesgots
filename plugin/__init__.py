@@ -918,7 +918,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # still lists its models, and each row says plainly that nobody timed it.
                     "speech_probe",
                     # The level a take is cleaned up at (speech.py, ADR 0066). A take is always
-                    # heard with its Hearing prompt (ADR 0067, ADR 0253), so nothing advertises
+                    # heard with its Hearing prompt (ADR 0067, ADR 0255), so nothing advertises
                     # whether it is.
                     "cleanup_level",
                     # The rest of the host's `stt` section, on the same page (speech.py, ADR 0063):
