@@ -52,7 +52,7 @@ import {
 import { mergeDocs, type Doc, type Entry } from "@/lib/merge"
 import { localChoices, type CodeChoiceValue } from "@/lib/code-choice"
 import { adoptReadState, readStateSnapshot } from "@/lib/read-state"
-import { keepsReads, keepsReadsKnown, readReads, sendReads } from "@/lib/read-host"
+import { flushReads, keepsReads, keepsReadsKnown, readReads, sendReads } from "@/lib/read-host"
 import { syncRegistry } from "@/lib/registry"
 import { seatingBots } from "@/lib/rooms"
 import { markResume } from "@/lib/resume-trace"
@@ -1456,4 +1456,9 @@ export async function startSync() {
     timer = window.setTimeout(() => void syncNow(), 1500)
   })
   onWake(() => void wakeSync())
+  // A read waits `BATCH_MS` for the ones beside it, and the page can go before that: what is queued
+  // is sent as the page is left, so a reader who opens a chat and leaves has cleared its dot elsewhere
+  // (ADR 0253). A request that still loses its race is on this device, and the next launch's seed
+  // carries it.
+  window.addEventListener("pagehide", () => void flushReads())
 }

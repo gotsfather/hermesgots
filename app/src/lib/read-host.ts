@@ -8,8 +8,8 @@
  * one request per bot, whatever the reader opened.
  *
  * This is the wire and nothing else. What an answer lands in, and what a read does when no host here
- * keeps one, belong to the statuses themselves, so `read-state.ts` registers both and this module
- * never writes a status (ADR 0253).
+ * keeps one, belong to the statuses themselves: `read-state.ts` registers where a host's answer goes
+ * and carries a read this device can't place, so this module never writes a status (ADR 0253).
  */
 
 import { db, type Profile } from "@/lib/db"
