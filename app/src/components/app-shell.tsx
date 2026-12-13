@@ -20,9 +20,9 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
 import { useBubbleMirror, useBubbleTakeaways } from "@/lib/bubble"
 import { useForgetOpenCanvas } from "@/lib/canvas-open"
 import { standsAlone } from "@/lib/canvas-shortcut"
-import { CHATS_PATH } from "@/lib/chat-layout"
+import { CHATS_PATH, useChatLayout } from "@/lib/chat-layout"
 import { prefersReducedMotion, useLarge, useWide } from "@/lib/media"
-import { depth } from "@/lib/nav"
+import { depth, useNav } from "@/lib/nav"
 import {
   useBotChatsPane,
   useCanvasPane,
@@ -34,7 +34,7 @@ import {
   useResearchPane,
   useRoutinesPane,
 } from "@/lib/pane"
-import { setMenuOpener } from "@/lib/native"
+import { setHomeReturn } from "@/lib/native"
 import { useRoutineDotPass } from "@/lib/routine-dot"
 import { useSidebarCollapsed } from "@/lib/sidebar"
 import { MODE_REVEAL } from "@/lib/motion"
@@ -213,11 +213,29 @@ export function AppShell({ children }: { children?: ReactNode }) {
   useRoutineDotPass()
   const [open, setOpen] = useState(false)
   const openDrawer = useCallback(() => setOpen(true), [])
-  // The drawer is the phone's menu: where the sidebar stands, the menu is already on screen, so the
-  // press at the app's edge offers nothing rather than a sheet over a list that is already there.
-  useEffect(() => (wide ? undefined : setMenuOpener(openDrawer)), [openDrawer, wide])
   const [collapsed, toggleCollapsed] = useSidebarCollapsed()
   const { pathname, search } = useLocation()
+  // Home is behind every screen of the app's own layout: the press that nothing in front of it took
+  // returns to the tree, and only the press already there is the app's own exit — it never opens the
+  // menu (ADR 0256). Bot Chat v1 draws no tree, its `/` being the doorway onto a bot's Main, so its
+  // press keeps the app's own answer rather than returning to a redirect.
+  const layout = useChatLayout()
+  const { root } = useNav()
+  // Read at the press rather than closed over: a press that lands the moment the tree has drawn is
+  // answered by the address now on screen, not the one it just left.
+  const atHome = useRef(pathname === "/")
+  useLayoutEffect(() => {
+    atHome.current = pathname === "/"
+  }, [pathname])
+  const returnHome = useCallback(() => {
+    if (atHome.current) return false
+    root("/")
+    return true
+  }, [root])
+  useEffect(
+    () => (layout === "chats" ? setHomeReturn(returnHome) : undefined),
+    [layout, returnHome],
+  )
   // A canvas opened from its own home-screen shortcut stands as an app of its own: the docked sidebar
   // is the app's own chrome, and it draws none of it (ADR 0233, amended 2026-12-09).
   const alone = standsAlone(new URLSearchParams(search))

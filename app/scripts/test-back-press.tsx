@@ -10,7 +10,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 import { AppShell } from "@/components/app-shell"
 import { db } from "@/lib/db"
 import { useNav } from "@/lib/nav"
-import { answerBackPress, pressBack, setBackGuard, setMenuOpener } from "@/lib/native"
+import { answerBackPress, pressBack, setBackGuard } from "@/lib/native"
 import { NewStartScreen } from "@/components/new-start-screen"
 import { SideChatsPage } from "@/routes/side-chats"
 import { ChatPage } from "@/routes/chat"
@@ -64,7 +64,7 @@ test("a screen a list pushed steps up to the list behind it", async () => {
   }
 })
 
-test("a screen the menu opened leaves the press to the app", async () => {
+test("a screen at the app's first entry has no step to take", async () => {
   const history = atDepth(0)
   try {
     await mount(
@@ -72,7 +72,7 @@ test("a screen the menu opened leaves the press to the app", async () => {
         <Stepping />
       </MemoryRouter>,
       async () => {
-        assert.equal(pressBack(), "app", "the press is the app's, which leaves it")
+        assert.equal(pressBack(), "app", "the press is the app's to answer")
         assert.deepEqual(history.backs, [], "nothing goes up")
       },
     )
@@ -158,19 +158,6 @@ function disarm() {
   for (let press = 0; press < 2; press += 1) if (answerBackPress() === "leave") return
 }
 
-test("the first press at the root opens the menu, and the second leaves", async () => {
-  let opened = 0
-  const done = setMenuOpener(() => void (opened += 1))
-  try {
-    assert.equal(answerBackPress(), "armed", "the first press at the root arms the exit")
-    assert.equal(opened, 1, "and offers the app's menu with it")
-    assert.equal(answerBackPress(), "leave", "the press inside the window leaves")
-  } finally {
-    disarm()
-    done()
-  }
-})
-
 test("an armed press leaves with a sheet open", async () => {
   assert.equal(answerBackPress(), "armed", "the first press arms the exit")
   const sheet = document.createElement("div")
@@ -249,21 +236,34 @@ const sideListAt = () => (
 
 const DRAWER_DIALOG = '[role="dialog"][data-open] [data-slot="sheet-title"]'
 
+/** The app's shell at an address: the tree, and a place the press can come back from. */
+const shellAt = (address: string) => (
+  <MemoryRouter initialEntries={[address]}>
+    <Path />
+    <Routes>
+      <Route element={<AppShell />}>
+        <Route index element={<p data-home />} />
+        <Route path="settings" element={<p data-settings />} />
+      </Route>
+    </Routes>
+  </MemoryRouter>
+)
+
 test(
-  "a tablet offers no drawer over the sidebar the press already has",
-  atWidth(1024, async () => {
-    await seedMainOfBot()
+  "a press at a screen returns Home, and the press at Home arms the exit with no menu",
+  atWidth(390, async () => {
+    await seedSettings()
     const history = atDepth(0)
     try {
-      await mount(chatAt(MAIN), async () => {
-        await until(
-          async () => Boolean(document.querySelector('[data-slot="header-title"]')),
-          "the bot's Main",
-        )
-        await act(async () => {
-          assert.equal(answerBackPress(), "armed", "the press still arms the exit")
-        })
-        absent(DRAWER_DIALOG, "and offers no drawer over the sidebar already on screen")
+      await mount(shellAt("/settings"), async () => {
+        await until(async () => Boolean(find("[data-settings]")), "the screen")
+        assert.equal(answerBackPress(), "home", "the press goes Home rather than leaving the app")
+        await until(async () => path() === "/", "the tree in the screen's place")
+        assert.ok(find("[data-home]"), "the tree, drawn")
+        absent(DRAWER_DIALOG, "with no menu opened by the press")
+        assert.equal(answerBackPress(), "armed", "and a press at the tree arms the exit")
+        absent(DRAWER_DIALOG, "with no menu offered for it either")
+        assert.equal(answerBackPress(), "leave", "the press the toast promised leaves")
       })
     } finally {
       disarm()
@@ -388,7 +388,7 @@ test(
 )
 
 test(
-  "the press at the root draws the drawer the shell registered",
+  "Bot Chat v1's Main is the app's edge: the press arms the exit, then leaves",
   atWidth(390, async () => {
     await seedMainOfBot()
     const history = atDepth(0)
@@ -398,18 +398,14 @@ test(
           async () => Boolean(document.querySelector('[data-slot="header-title"]')),
           "the bot's Main",
         )
-        await act(async () => {
-          assert.equal(answerBackPress(), "armed", "the press at the root arms the exit")
-        })
-        await until(async () => find(DRAWER_DIALOG) !== null, "the drawer's dialog over Main")
-        assert.equal(
-          find(DRAWER_DIALOG)?.textContent,
-          "Conversations",
-          "the app's own menu, drawn by the shell",
-        )
+        assert.equal(pressBack(), "app", "nothing stands behind Main, so no screen takes it")
+        assert.equal(answerBackPress(), "armed", "the app's own toast, the press after it leaving")
+        assert.equal(path(), `/c/${MAIN}`, "the layout has no Home tree to return to")
+        absent(DRAWER_DIALOG, "and no menu stands over it")
         assert.equal(answerBackPress(), "leave", "and the press the toast promised leaves")
       })
     } finally {
+      disarm()
       history.restore()
     }
   }),
@@ -449,23 +445,6 @@ test(
     }
   }),
 )
-
-test("Main is the app's edge: the press there arms the exit and then leaves", async () => {
-  await seedMainOfBot()
-  try {
-    await mount(chatAt(MAIN), async () => {
-      await until(
-        async () => Boolean(document.querySelector('[data-slot="header-title"]')),
-        "the bot's Main",
-      )
-      assert.equal(pressBack(), "app", "nothing stands behind Main, so no screen takes it")
-      assert.equal(answerBackPress(), "armed", "the app's own toast, the press after it leaving")
-      assert.equal(answerBackPress(), "leave", "and the press the toast promised leaves")
-    })
-  } finally {
-    disarm()
-  }
-})
 
 test(
   "a start opened from Code answers the press with Code's list, never the app's leave",

@@ -166,6 +166,19 @@ export function setBackGuard(guard: () => boolean) {
   }
 }
 
+/**
+ * The app's way home, registered by the shell: behind every screen of the app's own layout stands
+ * the tree, so the press that nothing in front of it took goes back to it (ADR 0256). The handler
+ * answers whether it took the press, and a press already at Home is left to the app, whose own answer
+ * is the exit. Returns the cleanup, which leaves an opener a later mount registered alone.
+ */
+export function setHomeReturn(handler: () => boolean) {
+  homeReturn = handler
+  return () => {
+    if (homeReturn === handler) homeReturn = undefined
+  }
+}
+
 const EXIT_WINDOW = TELL_LONG_MS
 
 /** What one back press came to: a pop-up closed, a screen handled it, or nothing did. */
@@ -183,23 +196,12 @@ export function pressBack(): BackPress {
   return "app"
 }
 
-/** What a whole press came to: a layer took it, it armed the exit, or the app left. */
-export type BackAnswer = Exclude<BackPress, "app"> | "armed" | "leave"
+/** What a whole press came to: a layer took it, Home took it, it armed the exit, or the app left. */
+export type BackAnswer = Exclude<BackPress, "app"> | "home" | "armed" | "leave"
 
 let armed: { href: string; idx: number; at: number } | undefined
 
-let menuOpener: (() => void) | undefined
-
-/**
- * Registers what opens the app's menu. Returns the cleanup, which leaves an opener a shell
- * registered after it alone.
- */
-export function setMenuOpener(opener: () => void) {
-  menuOpener = opener
-  return () => {
-    if (menuOpener === opener) menuOpener = undefined
-  }
-}
+let homeReturn: (() => boolean) | undefined
 
 /**
  * Whether this press is the one the exit toast promised: the same address, the same step, inside the
@@ -227,12 +229,11 @@ function armExit() {
 }
 
 /**
- * The press the toast armed leaves, whatever is in front — the sheet the first press opened included,
- * since closing it there would make "press back again to exit" false. Every other pop-up is closed by
- * the press that meets it, which is the order below this one.
- *
- * Leaving minimizes rather than exits, as Android's own back does from 12 on, so a reply keeps
- * streaming and the screen stays.
+ * The press the app answers itself. Home stands behind every screen of the app's own layout, so a
+ * press nothing in front of it took goes back to the tree; a press already at Home is the app's own
+ * and arms the exit — and it never opens the menu, because a reader asking to go back is asking for
+ * the screen behind, not for a second one in front (ADR 0256). Leaving minimizes rather than exits,
+ * as Android's own back does from 12 on, so a reply keeps streaming and the screen stays.
  */
 export function answerBackPress(): BackAnswer {
   if (leavingOnSecondBack()) return "leave"
@@ -244,17 +245,19 @@ export function answerBackPress(): BackAnswer {
     if (armed === before) armed = undefined
     return taken
   }
+  if (homeReturn?.()) {
+    if (armed === before) armed = undefined
+    return "home"
+  }
   armExit()
-  menuOpener?.()
   return "armed"
 }
 
 /**
  * The press a screen that stands on its own takes — a canvas opened from its home-screen shortcut
  * (ADR 0233): the first arms the exit and says so, and the press it promised leaves. The app's menu
- * is never opened, since a screen standing on its own has none to offer, and the sidebar over the page
- * is exactly what the app's own rule would have drawn. Registered as the screen's back guard, so it
- * answers `true` whichever press it was.
+ * is never opened, and there is no Home behind it to return to: the screen is the app while it is
+ * open (ADR 0256). Registered as the screen's back guard, so it answers `true` whichever press it was.
  */
 export function exitOnSecondBack(): boolean {
   if (!leavingOnSecondBack()) armExit()
