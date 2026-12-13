@@ -917,11 +917,14 @@ export function DeveloperSettings() {
           checked={Boolean(settings?.composerModelPicker)}
           onCheckedChange={(checked) => saveSettings({ composerModelPicker: checked })}
         />
+        <GenUISwitch />
+        <MeetingsSwitch />
         {/*
           AFK's own surfaces — a project's options row and its pop-up, Code's AFK pill and a bot's
           Coding page — behind one switch, off by default while AFK is hidden for now (`afk-mode.ts`,
           ADR 0254). Local, like the switches above it: which device draws AFK is that device's own
-          answer, and a project already left to work is untouched by it.
+          answer, and a project already left to work is untouched by it. It stands after the lab
+          switches rather than among them: it hides a shipped feature, and wears no Labs pill.
         */}
         <SwitchRow
           id="afk"
@@ -931,8 +934,6 @@ export function DeveloperSettings() {
           checked={afkShown(settings)}
           onCheckedChange={(checked) => saveSettings({ afk: checked })}
         />
-        <GenUISwitch />
-        <MeetingsSwitch />
       </Group>
       <TestPushRow />
       <Group>

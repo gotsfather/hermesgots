@@ -161,16 +161,21 @@ test("the Composer Model Picker row sits below Show progress reminders and is of
   })
 })
 
-test("the AFK switch sits below Composer Model Picker, off until a developer turns it on", async () => {
+test("the AFK switch sits under the lab switches, off until a developer turns it on", async () => {
   await seedSettings({ developer: true, afk: false })
   await mount(at("/settings/developer"), async () => {
     await settle()
     const row = rowOf("AFK")
     assert.ok(row, "the Developer page offers AFK's switch")
     assert.equal(
-      rowOf(PICKER)?.nextElementSibling,
+      rowOf("Meetings")?.nextElementSibling,
       row,
-      "drawn directly under the picker's own row",
+      "drawn directly under the lab switches",
+    )
+    assert.equal(
+      Boolean(row?.textContent?.includes("Labs")),
+      false,
+      "and wearing no pill: it hides a shipped feature, not a lab one",
     )
     assert.match(wordsOf(row), /AFK/, "the row names the mode it draws")
     assert.match(
