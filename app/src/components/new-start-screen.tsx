@@ -76,10 +76,14 @@ export function NewStartScreen({ slot }: { slot: HoldSlot }) {
     refusal,
   } = useSessionStart({ carried: state?.project, bot: state?.bot, openOn: "chat" })
   const inSession = Boolean(chosen)
-  // A start handed a project and the bot that opened it — a project's own button — asks the reader
-  // nothing about either: the pills that would ask are gone, and the lock holds only while that
-  // project opened, so one that can't take a session still leaves the reader a pick to make.
-  const locked = Boolean(state?.locked && chosen)
+  // A start handed a project and the bot that opened it — a project's own button, or the tree's `+`
+  // on a folder — asks the reader nothing about either: the pills that would ask are gone, and the
+  // lock holds only while that project opened, so one that can't take a session still leaves the
+  // reader a pick to make. A start handed a bot alone — the tree's `+` on a bot's row — hides that
+  // bot's pick alone, and the Chat pill stays, so the chat can still become a session.
+  const locked = Boolean(state?.locked && state?.project && chosen)
+  const botFixed =
+    locked || Boolean(state?.locked && !state?.project && state?.bot && state.bot === bot?.id)
   // The pill the project picker opens from: from 1024px the pop-up is a menu beside it.
   const pill = useRef<HTMLButtonElement>(null)
   const [sheet, setSheet] = useState(false)
@@ -140,15 +144,17 @@ export function NewStartScreen({ slot }: { slot: HoldSlot }) {
       />
       <div data-slot="composer-slot" data-toast-above className={COMPOSER_SLOT}>
         <Refusal hold={refusal} className={cn(COLUMN, "mb-2")} />
-        {!locked && (
+        {(!botFixed || !locked) && (
           <div className={cn(COLUMN, "flex flex-nowrap items-center gap-2 pb-2")}>
-            <BotPicker profile={bot} options={bots} onPick={pickBot} />
-            <StartPill
-              name={chosen?.name}
-              open={sheet}
-              onOpen={() => setSheet(true)}
-              buttonRef={pill}
-            />
+            {!botFixed && <BotPicker profile={bot} options={bots} onPick={pickBot} />}
+            {!locked && (
+              <StartPill
+                name={chosen?.name}
+                open={sheet}
+                onOpen={() => setSheet(true)}
+                buttonRef={pill}
+              />
+            )}
           </div>
         )}
         {reachable && (

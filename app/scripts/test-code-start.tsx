@@ -512,3 +512,52 @@ test("a lock on a project that can't take a session still asks", async () => {
     },
   )
 })
+
+test("a start handed a bot alone hides that bot's pill and keeps the Chat pill", async () => {
+  // The tree's `+` on a bot's row hands the bot the press was on, and no project: the reader chose
+  // the bot by pressing its row, so the pill that would ask again is gone. The Chat pill stays, so
+  // the chat can still become a session in a project they pick there — and it stays after the pick.
+  await seeded()
+  const other = botProfile("code-start", {
+    id: "bot-other",
+    botId: "bot-2",
+    name: "Zulu",
+    createdAt: 2,
+  })
+  await db.profiles.put(other)
+  // The bot that would open the screen on its own, so the press is what chose the bot.
+  await seedSettings({ developer: true, activeProfileId: other.id })
+  await mount(screen({ bot: bot.id, locked: true }), async () => {
+    await until(async () => Boolean(composerField()), "the composer")
+    assert.equal(header(), "New chat", "the entry names no project, so the screen starts a chat")
+    assert.equal(
+      missing('[data-slot="composer-slot"] button[aria-label^="Bot:"]'),
+      true,
+      "no bot pill: the entry chose the bot",
+    )
+    assert.equal(
+      pill()?.getAttribute("aria-label"),
+      "Start with: Chat",
+      "and the project pill stays, so the chat can still become a session",
+    )
+
+    await pickMaze()
+    assert.equal(
+      pill()?.getAttribute("aria-label"),
+      "Project: Maze",
+      "the pick turns the chat into a session without hiding the pill that made it",
+    )
+    assert.equal(
+      missing('[data-slot="composer-slot"] button[aria-label^="Bot:"]'),
+      true,
+      "and the bot's pick stays away",
+    )
+
+    await type(composerField(), "Fix the flaky test")
+    await sendPress()
+    await until(async () => (await db.conversations.count()) === 1, "the session")
+    const [row] = await db.conversations.toArray()
+    assert.equal(row.profileId, bot.id, "started on the bot the entry named, not the one that opens")
+    assert.equal(row.projectId, "p_maze", "in the project the reader picked")
+  })
+})

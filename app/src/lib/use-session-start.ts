@@ -77,11 +77,12 @@ export function useSessionStart({
   // A project a chip or an address named opens the screen on it, where a bot on that connection can
   // start one. It is the reader's stated intent and beats anything the account remembers. A screen
   // that names the bot it was opened for is answered with that bot, where that bot still serves the
-  // project's host — otherwise with the first bot that does, as a chip alone always was.
+  // project's host — otherwise with the first bot that does, as a chip alone always was. A start
+  // handed a bot and no project — the tree's `+` on a bot's row — opens on that bot.
   const carriedBot = carried
     ? (bots?.find((one) => one.id === carriedBotId && connectionKey(one) === projectHost(carried)) ??
       bots?.find((one) => connectionKey(one) === projectHost(carried)))
-    : undefined
+    : bots?.find((one) => one.id === carriedBotId)
   const bot =
     bots?.find((one) => one.id === (picked ?? carriedBot?.id ?? opening?.bot?.id)) ?? bots?.[0]
   // The bot's server as one value, so the read below is made once per bot rather than once per
