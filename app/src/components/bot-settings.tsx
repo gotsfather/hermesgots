@@ -76,6 +76,7 @@ import { useDelegationModel } from "@/lib/delegation"
 import { MAX_FALLBACKS } from "@/lib/fallback-list"
 import { useFallbackModels } from "@/lib/fallbacks"
 import { usePluginFeatureAnswers, usePluginFeatureOn, usePluginVersion } from "@/lib/features"
+import { useAfkShown } from "@/lib/use-afk-shown"
 import { isDefaultProfile, PROFILE_FEATURES, profileSlugOf } from "@/lib/bot-profiles"
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from "@/lib/freshness"
 import {
@@ -323,10 +324,15 @@ export function BotSettingsList({
 }) {
   const answers = usePluginFeatureAnswers(profile, PAGE_FEATURES)
   const navigate = useNavigate()
+  // AFK's own page goes with AFK's switch (`afk-mode.ts`, ADR 0254): a host that advertises
+  // `afk_picks` still draws no Coding row while Developer Settings' AFK switch is off. A switch not
+  // read yet draws no row either — a row that arrives a frame late is better than one that vanishes.
+  const afk = useAfkShown()
   // A row the host says it hasn't got is not drawn; a row whose answer hasn't come back yet is, so
   // the card fills in rather than appearing a row at a time.
   const pages = (segments: BotTab[]) =>
     SETTING_PAGES.filter((page) => segments.includes(page.segment)).map((page) => {
+      if (page.segment === "coding" && afk !== true) return null
       if (gated(page.segment) && answers[page.segment] === "no") return null
       return <PageRow key={page.segment} page={page} botId={profile.id} replace={replace} />
     })
@@ -591,9 +597,13 @@ export function BotSettingsPage({
 }) {
   const answers = usePluginFeatureAnswers(profile, PAGE_FEATURES)
   const gate = gated(tab) ? answers[tab] : undefined
+  // AFK's Coding page is withheld while its switch is off, and answered as a page the host hasn't
+  // got: the bot's own page takes the address rather than a page nothing draws (ADR 0254).
+  const afk = useAfkShown()
+  const afkOff = tab === "coding" && afk === false
   // Where a withheld page lands: the bot's own page, which is always there — a page gated on its own
   // availability cannot land on itself, and General is now one of those.
-  const shown: BotTab = gate !== undefined && gate !== "yes" ? "bot" : tab
+  const shown: BotTab = (gate !== undefined && gate !== "yes") || afkOff ? "bot" : tab
   const large = useLarge()
   const navigate = useNavigate()
   // Only the page on screen owns its sub: an address into a page this bot doesn't have draws the
@@ -605,8 +615,8 @@ export function BotSettingsPage({
   // answer of "no" sends anyone anywhere — a Host still reading keeps the address and draws the
   // bot's page meanwhile.
   useEffect(() => {
-    if (gate === "no") void navigate(botPath(profile.id), { replace: true })
-  }, [gate, navigate, profile.id])
+    if (gate === "no" || afkOff) void navigate(botPath(profile.id), { replace: true })
+  }, [gate, afkOff, navigate, profile.id])
 
   // A sub of the bot's own page closes back onto that page's address, not onto a segment of its own.
   const close = useCallback(
@@ -614,6 +624,9 @@ export function BotSettingsPage({
     [navigate, profile.id, shown],
   )
 
+  // Nothing is drawn until the switch has been read: drawing the page would fire its host read, and
+  // a redirect there would bounce a visit the device may answer with the page (`Gated`'s shape).
+  if (tab === "coding" && afk === undefined) return null
   return PAGE_BODIES[shown]({ profile, sub: own, close, large, onSub })
 }
 

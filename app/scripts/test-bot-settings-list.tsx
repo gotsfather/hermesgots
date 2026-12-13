@@ -59,8 +59,14 @@ const settings = (entry: string) => (
  * A bot of this test's own: what a connection's plugin answered is remembered for the page, so each
  * test names its own host and no answer leaks into the next.
  */
-async function seed(name: string, features: string[] | "away", patch = {}, host = {}) {
-  await seedSettings()
+async function seed(
+  name: string,
+  features: string[] | "away",
+  patch = {},
+  host = {},
+  settings: Parameters<typeof seedSettings>[0] = {},
+) {
+  await seedSettings(settings)
   await db.profiles.clear()
   await db.profiles.put(botProfile(name, patch))
   mediaHost({ features, general: GENERAL, ...host })
@@ -180,6 +186,22 @@ for (const { feature, segment, name } of GATED) {
     })
   })
 }
+
+test("with AFK off the bot's list has no Coding row, and its address lands on the bot's page", async () => {
+  // Developer Settings' AFK switch, off: the host still advertises `afk_picks`, and AFK's page is
+  // answered as one the host hasn't got (ADR 0254).
+  await seed("afk-off", ALL, {}, {}, { afk: false })
+  await mount(settings("/settings/bots/bot-1/advanced"), async () => {
+    await until(async () => rows().length > 0, "the bot's pages")
+    assert.equal(rows().includes("coding"), false, "no Coding row")
+    assert.ok(row("general"), "and the rest of the pages stand")
+  })
+  await mount(settings("/settings/bots/bot-1/coding"), async () => {
+    await until(async () => path() === "/settings/bots/bot-1", "the address landing on the bot's page")
+    assert.ok(find("[data-bot-profile]"), "the bot's own page is drawn")
+    assert.ok(missing("[data-pick-budget]"), "and no budget to set")
+  })
+})
 
 test("a host that hasn't answered yet keeps the address, and draws the list meanwhile", async () => {
   await seed("gate-unknown", "away")
