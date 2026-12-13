@@ -276,7 +276,24 @@ test("on a phone a row pushes its page, and the page's back returns to the list"
 })
 
 test(
-  "on a laptop the list takes the menu's pane, and a row swaps the page beside it",
+  "a bot's settings pane is titled with its own name, where a list would say its host",
+  laptop(async () => {
+    await seed("pane-namesake", ALL)
+    // A namesake at another host, so a label would read `A bot (one)`.
+    await db.profiles.put(
+      botProfile("pane-elsewhere", { id: "bot-2", name: "A bot", createdAt: 2 }),
+    )
+    await mount(settings("/settings/bots/bot-1/advanced"), async () => {
+      assert.deepEqual(
+        titles(),
+        ["A bot", "General"],
+        "the pane is the bot's own screen, so it says the name and no host (ADR 0253)",
+      )
+    })
+  }),
+)
+
+test(
   laptop(async () => {
     await seed("wide", ALL)
     await mount(settings("/settings/bots/bot-1/advanced"), async () => {
