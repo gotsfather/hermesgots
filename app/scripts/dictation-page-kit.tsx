@@ -425,8 +425,8 @@ export const chevrons = () =>
     (svg.getAttribute("class") ?? "").includes("chevron"),
   )
 
-/** The sheet the Speech model row opens, and the options it lists. */
-export const speechSheet = () => find("[data-pick-list]")
+/** The sheet the Speech model row opens. */
+export const speechSheet = () => find('ul[aria-label="Providers"]')
 /** The providers the speech pick offers, in the order it draws them. */
 export const speechProviders = () => {
   const heading = findAll("h3").find((one) => (one.textContent ?? "").trim() === "Providers")
@@ -442,14 +442,22 @@ export const speechProviders = () => {
 /** One provider's row, by the name it starts with. */
 export const speechProvider = (label: string) =>
   speechProviders().find((one) => (one.textContent ?? "").trim().startsWith(label)) ?? null
-/** The models the open list offers: a provider's own, or the only provider's where it draws alone. */
-export const speechOptions = () => findAll("[data-pick-list] li > button")
+/** The models one provider's list offers: the rows of the list named after it. */
+export const speechOptions = (provider = "Local") => {
+  const list = findAll("ul").find((one) => one.getAttribute("aria-label") === provider)
+  // A model row is one button; a row that takes no press carries a second, the one that says why.
+  return list
+    ? [...list.querySelectorAll("li")]
+        .map((one) => one.querySelector("button"))
+        .filter((one): one is HTMLButtonElement => one !== null)
+    : []
+}
 /** The option wearing the tick: the model the host has in play. */
 export const speechInPlay = () =>
   speechOptions().find((option) => option.querySelector("svg")) ?? null
-export const speechOption = (name: string) =>
-  speechOptions().find((one) => titleOf(one) === name) ??
-  speechOptions().find((one) => titleOf(one).startsWith(name)) ??
+export const speechOption = (name: string, provider = "Local") =>
+  speechOptions(provider).find((one) => titleOf(one) === name) ??
+  speechOptions(provider).find((one) => titleOf(one).startsWith(name)) ??
   null
 export const openSpeech = async () => {
   await click(row("speech-model"))

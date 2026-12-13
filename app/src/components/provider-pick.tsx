@@ -1,0 +1,143 @@
+/**
+ * The anatomy every two-level pick shares: the list of providers, the sheet one provider's models
+ * opens over it, and the header both of them carry. The chat's model picker draws its providers and
+ * its models through this (ADR 0234), and so does a bot's *Speech model* row (ADR 0254), so a reader
+ * who has learnt one list knows the other: the same 24px gutter, the same fixed sheet height, the
+ * same mark-and-name row, the same way back.
+ *
+ * The elements are here rather than in either picker because the two drifted the moment they were
+ * written twice: one had a 16px gutter and no fixed height, and on a laptop its sheet closed on a
+ * short list while the model picker's held its place.
+ */
+import type { ReactNode } from "react"
+import { ArrowLeftIcon } from "lucide-react"
+
+import { PickGroup, PickRow } from "@/components/pick-row"
+import { ProviderMark } from "@/components/provider-marks"
+import { CentredTitle, Popup, PopupContent, PopupHeader } from "@/components/popup"
+import { Button } from "@/components/ui/button"
+import { plural } from "@/lib/tools"
+
+// A fixed height, so the sheet doesn't grow and shrink between the lists.
+export const PICKER_HEIGHT = "h-[min(36rem,85dvh)]"
+
+/**
+ * A sheet header the picker and a provider's own models both draw: the name over the middle of the
+ * row, with a back control before it where there is one. The header keeps the padding its form
+ * gives it, so a drawer's own close button at its right keeps the room it was given — `pr-14`,
+ * which a class here would override.
+ */
+export function PickerHeader({ title, onBack }: { title: string; onBack?: () => void }) {
+  return (
+    <PopupHeader className="flex-row items-center gap-2 pl-2">
+      {onBack ? (
+        <Button
+          variant="ghost"
+          size="icon-lg"
+          className="size-11 shrink-0"
+          aria-label="All providers"
+          onClick={onBack}
+        >
+          <ArrowLeftIcon />
+        </Button>
+      ) : (
+        // The room a back control takes, so the header keeps its height with none.
+        <span className="size-11 shrink-0" aria-hidden />
+      )}
+      {/* The name is laid over the middle of the header rather than in the row of controls beside
+          it: a drawer's close button takes 44px at the right and a back control the same at the
+          left, but the padding either side of them is not the same, so a name left in that row
+          sits off centre however it is padded. */}
+      <CentredTitle>{title}</CentredTitle>
+    </PopupHeader>
+  )
+}
+
+/**
+ * One provider's models, as the sheet that stacks over the list: a header naming the provider with
+ * the way back to it, then the body both pickers draw their rows in.
+ */
+export function ProviderSheet({
+  title,
+  onBack,
+  children,
+}: {
+  title: string
+  onBack?: () => void
+  children: ReactNode
+}) {
+  return (
+    <>
+      <PickerHeader title={title} onBack={onBack} />
+      <div className="flex min-h-0 flex-col gap-5 overflow-y-auto px-6 pt-2 pb-4 text-[15px]">
+        {children}
+      </div>
+    </>
+  )
+}
+
+/**
+ * The sheet a provider's models are drawn on, stacked over the list that opened it. Rendered inside
+ * that list's tree, so Base UI registers the nesting and a dismissal returns to it.
+ */
+export function ProviderStack({
+  open,
+  onOpenChange,
+  children,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  children: ReactNode
+}) {
+  return (
+    <Popup open={open} onOpenChange={onOpenChange}>
+      <PopupContent initialFocus={false} fixedHeight={PICKER_HEIGHT}>
+        {children}
+      </PopupContent>
+    </Popup>
+  )
+}
+
+/** One provider the list offers: who hears, and what the row says under its name. */
+export interface ProviderPick {
+  /** The host's own spelling, which is what a pick writes. */
+  slug: string
+  /** What the row reads. */
+  name: string
+  /** How many models the provider offers. */
+  count: number
+  /** Whether this is the one in play, drawn with a tick. */
+  selected?: boolean
+  /** Why the row takes no press, where the host makes it unusable. */
+  reason?: string
+}
+
+/**
+ * The providers list, above the models of whichever one is opened. A row that takes no press says
+ * why at its end rather than standing mute, and one in play wears the tick, so a reader knows who
+ * hears without opening anything.
+ */
+export function ProviderRows({
+  providers,
+  onPick,
+}: {
+  providers: ProviderPick[]
+  onPick: (slug: string) => void
+}) {
+  return (
+    <PickGroup mode="open" surface="plate" heading="Providers">
+      {providers.map((one) => (
+        <PickRow
+          key={one.slug}
+          leading={<ProviderMark slug={one.slug} name={one.name} className="size-5" />}
+          title={one.name}
+          line={one.reason ?? plural(one.count, "model", "models")}
+          selected={one.selected}
+          disabled={Boolean(one.reason)}
+          reason={one.reason}
+          onPick={() => onPick(one.slug)}
+        />
+      ))}
+    </PickGroup>
+  )
+}

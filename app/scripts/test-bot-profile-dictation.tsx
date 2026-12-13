@@ -216,7 +216,7 @@ test("a speech model picked from the host is written, and the row names it", asy
       "the provider already hearing needs only its model written",
     )
     await until(async () => valueOf(row("speech-model")) === "local/base", "the row naming the pick")
-    assert.ok(missing("[data-pick-list]"), "and the sheet closed behind it")
+    assert.equal(speechOptions().length, 0, "and the sheet closed behind it")
   })
 })
 
@@ -242,13 +242,13 @@ test("a provider picked writes itself, then the model under it", async () => {
     await click(row("speech-model"))
     await until(async () => speechProviders().length === 4, "the host's speech providers")
     await click(speechProvider("Groq"))
-    await until(async () => speechOptions().length === 2, "Groq's models")
+    await until(async () => speechOptions("Groq").length === 2, "Groq's models")
     assert.deepEqual(
-      speechOptions().map(titleOf),
+      speechOptions("Groq").map(titleOf),
       ["whisper-large-v3-turbo", "whisper-large-v3"],
       "the vendor's own catalogue",
     )
-    await click(speechOption("whisper-large-v3"))
+    await click(speechOption("whisper-large-v3", "Groq"))
     assert.deepEqual(
       writes(calls).map((one) => one.body),
       [

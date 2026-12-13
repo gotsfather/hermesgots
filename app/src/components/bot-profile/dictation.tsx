@@ -9,27 +9,21 @@
  * vocabulary is the bot's own record, so it is drawn whatever the host says.
  */
 import { useState } from "react"
-import { ArrowLeftIcon, CheckIcon, PlusIcon, XIcon } from "lucide-react"
+import { CheckIcon, PlusIcon, XIcon } from "lucide-react"
 
 import { BackButton } from "@/components/back-button"
 import { Banner } from "@/components/banner"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { PickGroup, PickRow } from "@/components/pick-row"
-import {
-  CentredTitle,
-  Popup,
-  PopupContent,
-  PopupHeader,
-  PopupTitle,
-} from "@/components/popup"
-import { ProviderMark } from "@/components/provider-marks"
+import { SearchField } from "@/components/search-field"
+import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
+import { ProviderRows, ProviderSheet, ProviderStack } from "@/components/provider-pick"
 import {
   Caption,
   fieldInputClass,
   fieldLabelClass,
   Group,
   ModelPick,
-  PickList,
   PickSurface,
   SwitchRow,
   ValueRow,
@@ -198,13 +192,15 @@ export function ProfileDictation({
 }
 
 /**
- * The speech model pick: who hears a take, then the models that provider offers — the chat's own
- * model picker over the host's speech section rather than its model catalogue (ADR 0253).
+ * The speech model pick: who hears a take, then the models that provider offers. It is the chat's
+ * model picker over the host's speech section — the same providers list, the same sheet, the same
+ * fixed height — because a reader who has learnt one list should not have to learn a second
+ * (ADR 0254).
  *
  * The providers are the host's `stt` choices, `local` first. A provider the host lists one model for
  * is picked by its own press, since there is nothing to choose between; one whose key the host does
  * not hold says so and takes no press. A host with a single provider draws that provider's models at
- * once, and a host with a single model needs no list at all.
+ * once.
  */
 function SpeechPick({
   open,
@@ -220,6 +216,7 @@ function SpeechPick({
   saving: boolean
   onChoose: (provider: string, model: string) => void
 }) {
+  const form = usePopupForm()
   const [drilled, setDrilled] = useState<string>()
   const choose = (one: SpeechProviderPick, model: string) => {
     if (saving) return
@@ -234,23 +231,30 @@ function SpeechPick({
     else setDrilled(one.name)
   }
   const models = (one: SpeechProviderPick) => (
-    <PickList
-      label={one.label}
-      selected={one.chosen ? one.inUse : undefined}
-      options={one.models.map((row) => ({
-        id: row.name,
-        label: row.name,
-        detail: row.detail,
-        badge: row.badge,
-      }))}
-      onPick={(model) => choose(one, model)}
-    />
+    <SpeechModels provider={one} onPick={(model) => choose(one, model)} />
   )
   // One provider is nothing to choose between either: its models are drawn in the first list.
   const sole = providers.length === 1 ? providers[0] : undefined
   const direct = sole && sole.models.length > 1 ? sole : undefined
   // The provider the reader opened, whose models stack over the providers in a sheet of their own.
   const opened = direct ? undefined : providers.find((one) => one.name === drilled)
+  const rows = providers.map((one) => ({
+    slug: one.name,
+    name: one.label,
+    count: one.models.length,
+    selected: one.chosen,
+    reason: one.keyless ? "This host holds no key for it" : undefined,
+  }))
+
+  // A menu has no sheet to stack on, so a provider's models take its place, with a way back.
+  if (form === "menu" && opened && providers.length > 1)
+    return (
+      <ProviderStack open={open} onOpenChange={onOpenChange}>
+        <ProviderSheet title={opened.label} onBack={() => setDrilled(undefined)}>
+          {models(opened)}
+        </ProviderSheet>
+      </ProviderStack>
+    )
 
   return (
     <>
@@ -261,61 +265,82 @@ function SpeechPick({
           onOpenChange(next)
         }}
         title={direct ? direct.label : "Speech model"}
+        bare
       >
-        {direct ? (
-          models(direct)
-        ) : providers.length ? (
-          <PickGroup mode="open" surface="plate" heading="Providers">
-            {providers.map((one) => (
-              <PickRow
-                key={one.name}
-                leading={<ProviderMark slug={one.name} name={one.label} className="size-5" />}
-                title={one.label}
-                line={
-                  one.keyless
-                    ? "This host holds no key for it"
-                    : one.models.length
-                      ? plural(one.models.length, "model", "models")
-                      : "The host lists no model"
-                }
-                selected={one.chosen}
-                disabled={one.keyless}
-                reason={one.keyless ? "This host holds no key for it." : undefined}
-                onPick={() => press(one)}
-              />
-            ))}
-          </PickGroup>
-        ) : (
-          <p className="px-1 py-2 text-sm text-muted-foreground">This host hears no speech.</p>
-        )}
+        <div className="flex min-h-0 flex-col gap-5 px-6 pt-2 text-[15px]">
+          {direct ? (
+            models(direct)
+          ) : providers.length ? (
+            <ProviderRows providers={rows} onPick={(slug) => {
+              const one = providers.find((each) => each.name === slug)
+              if (one) press(one)
+            }} />
+          ) : (
+            <p className="px-1 py-2 text-sm text-muted-foreground">This host hears no speech.</p>
+          )}
+        </div>
       </PickSurface>
+      {/* A provider the reader opened shows its models on the same sheet the model picker stacks,
+          dismissed back to the list it came from. */}
       {opened && (
-        <Popup open onOpenChange={(next) => !next && setDrilled(undefined)}>
-          <PopupContent initialFocus={false}>
-            <PopupHeader className="flex-row items-center gap-2 pl-2">
-              <Button
-                variant="ghost"
-                size="icon-lg"
-                className="size-11 shrink-0"
-                aria-label="All providers"
-                onClick={() => setDrilled(undefined)}
-              >
-                <ArrowLeftIcon />
-              </Button>
-              <CentredTitle>{opened.label}</CentredTitle>
-            </PopupHeader>
-            <div className="flex min-h-0 flex-col overflow-y-auto px-4 pb-4">
-              {opened.models.length ? (
-                models(opened)
-              ) : (
-                <p className="px-1 py-2 text-sm text-muted-foreground">
-                  This host lists no model for it.
-                </p>
-              )}
-            </div>
-          </PopupContent>
-        </Popup>
+        <ProviderStack open onOpenChange={(next) => !next && setDrilled(undefined)}>
+          <ProviderSheet title={opened.label} onBack={() => setDrilled(undefined)}>
+            {models(opened)}
+          </ProviderSheet>
+        </ProviderStack>
       )}
+    </>
+  )
+}
+
+/**
+ * One provider's models, under the same search field the model picker's own provider sheet carries:
+ * a list longer than a screen is one a reader looks through rather than reads.
+ */
+function SpeechModels({
+  provider,
+  onPick,
+}: {
+  provider: SpeechProviderPick
+  onPick: (model: string) => void
+}) {
+  const [query, setQuery] = useState("")
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  const shown = provider.models.filter((row) =>
+    words.every((word) => `${row.name} ${row.detail}`.toLowerCase().includes(word)),
+  )
+  return (
+    <>
+      <SearchField
+        value={query}
+        onChange={setQuery}
+        label={`Search ${provider.label}`}
+        className="min-w-0 flex-1"
+      />
+      <PickGroup mode="choose" surface="plate" label={provider.label}>
+        {shown.map((row) => (
+          <PickRow
+            key={row.name}
+            title={
+              <>
+                <span className="text-base break-all">{row.name}</span>
+                {row.badge && (
+                  <span
+                    className="shrink-0 rounded-full border px-2 py-0.5 text-xs text-muted-foreground"
+                    data-pick-badge
+                  >
+                    {row.badge}
+                  </span>
+                )}
+              </>
+            }
+            line={row.detail}
+            selected={provider.chosen && row.name === provider.inUse}
+            onPick={() => onPick(row.name)}
+          />
+        ))}
+      </PickGroup>
+      {!shown.length && <p className="px-1 text-sm text-muted-foreground">No models match.</p>}
     </>
   )
 }
