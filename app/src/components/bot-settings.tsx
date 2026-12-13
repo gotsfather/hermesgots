@@ -597,13 +597,14 @@ export function BotSettingsPage({
 }) {
   const answers = usePluginFeatureAnswers(profile, PAGE_FEATURES)
   const gate = gated(tab) ? answers[tab] : undefined
+  const withheld = gate !== undefined && gate !== "yes"
   // AFK's Coding page is withheld while its switch is off, and answered as a page the host hasn't
   // got: the bot's own page takes the address rather than a page nothing draws (ADR 0254).
   const afk = useAfkShown()
   const afkOff = tab === "coding" && afk === false
   // Where a withheld page lands: the bot's own page, which is always there — a page gated on its own
   // availability cannot land on itself, and General is now one of those.
-  const shown: BotTab = (gate !== undefined && gate !== "yes") || afkOff ? "bot" : tab
+  const shown: BotTab = withheld || afkOff ? "bot" : tab
   const large = useLarge()
   const navigate = useNavigate()
   // Only the page on screen owns its sub: an address into a page this bot doesn't have draws the
@@ -626,7 +627,7 @@ export function BotSettingsPage({
 
   // Nothing is drawn until the switch has been read: drawing the page would fire its host read, and
   // a redirect there would bounce a visit the device may answer with the page (`Gated`'s shape).
-  if (tab === "coding" && afk === undefined) return null
+  if (tab === "coding" && !withheld && afk === undefined) return null
   return PAGE_BODIES[shown]({ profile, sub: own, close, large, onSub })
 }
 

@@ -113,7 +113,8 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
   const wide = useXLarge()
   // AFK's own pill goes with AFK's switch, off by default: nothing this device draws offers a filter
   // for work it cannot start.
-  const filters = filtersFor(useAfkShown() === true)
+  const afk = useAfkShown() === true
+  const filters = filtersFor(afk)
   // The pill this device keeps for this list, read against the pills it draws, and the project
   // chip pressed beside it: a chip narrows the band for this visit alone and writes nothing, so the
   // next open is on the kept pill (G6).
