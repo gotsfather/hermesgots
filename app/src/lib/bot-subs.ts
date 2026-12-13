@@ -2,6 +2,7 @@ import type { BotTab } from "@/lib/bot-tabs"
 import { botTabPath } from "@/lib/bot-tabs"
 import { fieldLabel } from "@/lib/general-settings"
 import { customEndpointId } from "@/lib/llm-providers"
+import { readTarget } from "@/lib/providers"
 
 /**
  * What a page's sub-screens are. An edit is a pushed screen below 1024px and a centred card from it;
@@ -63,6 +64,17 @@ const FIXED: Partial<Record<BotTab, SubEntry[]>> = {
     // The words its speech leans towards, opened from the profile's AI Dictation group: a list that
     // is only read and edited, so it takes the profile's place as a file does.
     { id: "vocabulary", kind: "detail", title: "Vocabulary" },
+    // The providers this bot has been given, opened from its profile's provider section: a target
+    // spells its kind and its id (`llm:openai`, `stt:groq`), so the list's own test of one is the
+    // rule the app reads a target by, and no other name is a screen (ADR 0256).
+    {
+      id: "provider",
+      kind: "detail",
+      title: "Provider",
+      holds: "items",
+      hasPage: (name) => readTarget(name) !== undefined,
+      titleOf: () => "Provider",
+    },
   ],
   // The topic is Gots's; the server URL and the token are Hermes's own NTFY_ variables.
   notifications: [
