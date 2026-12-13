@@ -7,6 +7,7 @@ import {
   useState,
   type ComponentProps,
   type ReactNode,
+  type Ref,
 } from "react"
 
 import { ChevronRightIcon, EyeIcon, EyeOffIcon, Trash2Icon, type LucideIcon } from "lucide-react"
@@ -72,6 +73,7 @@ export function Screen({
   leading,
   action,
   className,
+  scroller,
   children,
 }: {
   title: string
@@ -84,6 +86,12 @@ export function Screen({
   /** A control at the header's right edge, after the title: the screen's own action. */
   action?: ReactNode
   className?: string
+  /**
+   * The ref a list-shaped page's scroller takes, handed down by the screen that keeps its place
+   * (ADR 0254). A page that is not a list of things to open hands none, and this chrome reads no
+   * router of its own: it draws pages inside pop-ups as well as routes.
+   */
+  scroller?: Ref<HTMLDivElement>
   children: ReactNode
 }) {
   const [page, setPage] = useState<{ key: string; draw: () => ReactNode } | null>(null)
@@ -95,7 +103,7 @@ export function Screen({
   }, [])
   const shown = action ?? page?.draw() ?? null
   return (
-    <div className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto", className)}>
+    <div ref={scroller} className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto", className)}>
       <header
         className={cn(
           "sticky top-0 z-10 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 backdrop-blur",

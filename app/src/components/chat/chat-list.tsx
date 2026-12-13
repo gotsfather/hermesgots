@@ -30,6 +30,7 @@ import {
   type ChatClock,
   type ChatFilter,
 } from "@/lib/chat-list"
+import { useListScroll } from "@/lib/list-scroll"
 import { useXLarge } from "@/lib/media"
 import { setBackGuard } from "@/lib/native"
 import { useNav } from "@/lib/nav"
@@ -62,6 +63,7 @@ export function ChatList({
   rows,
   selected,
   beside,
+  scroll,
 }: {
   /** The way back, where the screen leads with one: nothing here is the drawer's button. */
   leading?: ReactNode
@@ -117,7 +119,13 @@ export function ChatList({
   selected?: string
   /** Whether the list stands beside a chat, which is what its rows' presses turn on. */
   beside?: boolean
+  /**
+   * The name this list's place is kept under (ADR 0254): one list of chats is the app's, and a
+   * bot's is that bot's, so the two never come back to each other's scroll.
+   */
+  scroll: string
 }) {
+  const scroller = useListScroll(scroll)
   const { back } = useNav()
   const { pathname } = useLocation()
   const readPoint = useReadPoint()
@@ -174,7 +182,7 @@ export function ChatList({
   )
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+    <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       <ChatHeader
         pinned
         heading

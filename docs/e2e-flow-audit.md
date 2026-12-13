@@ -17,20 +17,20 @@ ticket that lands a family edits its own rows.
 
 ## The arithmetic, and how to check it
 
-The registry in `app/scripts/e2e/cli.mjs` holds **110 keys**, and every one of them has a row
-below. `pnpm e2e list` prints the same 110 keys, and the rows here are grouped by the ticket that
+The registry in `app/scripts/e2e/cli.mjs` holds **111 keys**, and every one of them has a row
+below. `pnpm e2e list` prints the same 111 keys, and the rows here are grouped by the ticket that
 takes them rather than by the registry's order, so the count is the thing to check:
 
 | Verdict | Keys |
 | --------- | ------ |
-| stay | 55 |
+| stay | 56 |
 | component | 51 |
 | plugin | 2 |
 | delete | 2 |
-| **total** | **110** |
+| **total** | **111** |
 
-Of those 110, 104 keys point at a script under `app/scripts/e2e/` (one of them, `todos-legacy`,
-reuses `todos.mjs`, so 103 distinct files) and 6 point at the older
+Of those 111, 105 keys point at a script under `app/scripts/e2e/` (one of them, `todos-legacy`,
+reuses `todos.mjs`, so 104 distinct files) and 6 point at the older
 `app/scripts/regression-*.mjs`.
 
 #297's plan counted **60** keys and split them **48 component / 7 stay / 3 delete / 2 plugin**.
@@ -566,6 +566,16 @@ branch's question card landed after this page counted them — they are what the
 | `card-widths` | stay | A chat's reply text, subagent card and waiting Question stand on its header's 672px box and never pass it (ADR 0047, its frame amended by ADR 0166): at 390px the pane is narrower than the box, so the header, the text and the card are all 358px at 16px and the Question 366px on the slot's own 12px; at 1024px, in a 704px pane, header, text, card and Question are 672px at 336px; at 1440px, in a 708px pane, all four at 750px; at 1920px, in a 1188px pane, all four at 990px — the thread giving up its scrollbar's width from its right gutter (`THREAD_GUTTER`) so its box is the header's. A bot's chat list rows start on its header's edge at 390px and 1920px (784px under 784px). A reintroduced inner gutter on the text (ADR 0114's 640px) or on a list's body starts 16px in at 1920px, and a scrollbar gutter the thread does not give back stands its text up to half a scrollbar off the header and short of its far edge, so each fails there. | Geometry, and nothing else: a left edge's offset and a width are layout, so no DOM without a layout engine has them, and a class assertion cannot tell a column that starts on the header's edge from one 16px inside it. The phone leg keeps the fill honest below the box; the 1024px and 1440px legs are the narrow panes where a scrollbar's width shows, and the 1920px legs the only ones where the cap binds with room to spare — the ones review loses most easily since nothing moves on a phone. |
 | `chat-title` | stay | A chat the user never renamed takes the title Hermes gave its session — the one the dashboard shows — in three timings: a title landing a moment after the opener; one landing after the turn's checks are over, on a host with a change stream and on a host without one; and one landing while nothing was listening — the connection ended right after the reply and the next one held back past the landing — where the stream that opens again replays it from the app's cursor. | It stays, as one of the sixteen: the claim is a host's own clock against the browser's — Hermes titles whenever its model call returns, and the landing can fall in the gap between a turn's checks and a stream's, which the flow makes real (the mock ends the open stream and logs the change into its ledger like the plugin's watcher does, and the flow holds the next stream and the chat's own title reads back). A faked boundary answers when the test asks, so it would pass whether or not a title can land while nothing is listening; and the third leg is the bug itself — a watcher that lived inside one connection, and an event that was never logged, which nothing below a browser replays. | Nothing: a stay is replaced by itself; the plugin's watcher is `plugin/tests/test_stream_titles.py`'s, and the mock's ledger and its stream-ended handle are the host shapes the flow drives. |
 | `code-list` | stay | The Code list drawn in sections (ADR 0202, ADR 0208): Pinned, Waiting for input, Ready, Running and Idle in that order, the empty ones left out, the pinned session in the band above, the rows inside a section by last activity newest first, no sort control on the bar, the filter pills (All, AFK and Resolved, then one per project; no Discarded pill, a resolved session under the Resolved pill's flat list) in the bar's pill slot at 44px, one search field from the foot or the bar which runs the same rows flat, the foot's round `+`, and the unread dot: absent on a row this device never opened, then at the row's end under its time once the thread has been read and activity lands past that mark, the time in the dot's colour while it stands, and gone when its thread renders — the whole of it again at 390px in the dark and at 768px in the light, where a red pull request is yellow, a green one green and one whose checks still run grey. | The chips' 44px and their place in the bar, the dot's place at the row's end under its time, sharing an edge with it, centred on the row's status line and wearing its colour, and the foot's place under the last row are geometry the page computes; the dot's clearing needs the thread really rendering, the mark really written to localStorage and the list really re-drawing. A component test (`test-code-list.tsx`) carries the sections, the pills and the search running flat, and the unit test (`test-code-groups.mjs`) the fold itself; neither has layout or a reload. |
+
+### A list's place — ADR 0254
+
+One key, a stay. Every list screen keeps the scroll it was left at when the reader opens what it
+holds and comes back, through one hook (`src/lib/list-scroll.ts`); what only a browser has is a
+scroller with a height for a place to be held in.
+
+| Key | Verdict | What it asserts today | Why only a browser can assert it |
+| ----------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list-scroll` | stay | On a phone at 390px: Home's tree scrolled to a project row, the project opened and back landing the tree at the pixel it was left; the Chat list scrolled to a chat, the chat opened and back landing the list where it was left; and Code scrolled to a session, the session opened and back landing the list where it was left. At 1440px: the Chat list's lane scrolled again while a chat stands beside it, back leaving the lane where the reader moved it rather than putting back the place from before they scrolled it. | A scroll offset is a scroller's own height and where the browser put it, and a DOM without layout has neither: `test-list-scroll.tsx` proves the rule — the place is written as the reader scrolls, put back on a POP mount, not on a push, left alone on a lane that never unmounted, and ended at the reader's first gesture — but would pass had the place been put back into a list too short to hold it, which is the case a real list's rows landing after the first frame make, and could not tell a list that came back from one that never left. The other list screens carry the same hook and the same one line. |
 
 ### The component reference's flow — #869
 

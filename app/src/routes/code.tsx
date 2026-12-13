@@ -26,6 +26,7 @@ import { saveChatFilter } from "@/lib/db"
 import { filterByFuzzy } from "@/lib/fuzzy"
 import { CODE_SECTIONS, sessionSections } from "@/lib/item-groups"
 import { PAGE_BODY } from "@/lib/layout"
+import { useListScroll } from "@/lib/list-scroll"
 import { useXLarge } from "@/lib/media"
 import { itemToOpen, useCodePane, type FeaturePane } from "@/lib/pane"
 import { quietly } from "@/lib/report"
@@ -107,6 +108,8 @@ function filtersFor(afk: boolean): readonly { key: CodePill; label: string }[] {
 
 function CodeList({ pane }: { pane?: FeaturePane }) {
   const navigate = useNavigate()
+  // The list's place, so a session opened from it leaves the reader where they were (ADR 0254).
+  const scroller = useListScroll("code")
   const { rows, sessions, profiles, projects, readPoint, now } = useSessionRows()
   const [query, setQuery] = useState("")
   // From the laptop width up the bar holds the search and the foot draws none, as a bot's chat list does.
@@ -222,7 +225,7 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
   )
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+    <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       {selection.picking ? (
         <SelectionBar ids={selection.ids} onClear={selection.clear} />
       ) : (
