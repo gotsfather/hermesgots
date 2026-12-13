@@ -2,6 +2,8 @@
 
 **Amends [ADR 0149](0149-a-bot-is-named-in-a-list-by-its-own-name.md)** in what a *page* calls a bot,
 not what a list does: 0149's rule and its host ladder stand wherever a label is a row of a list.
+**Amended 2026-12:** the bot's own screens — its Main bar, its Sidechats bar, its settings screens, the
+composer's bot pill — and a host page's rows follow the page, and the picker keeps the label.
 
 Every host seals its default profile **Hermes** (`plugin/link.py`), so a device with two linked hosts
 holds two bots of one name, and every label reads `Hermes (domain)`, `Hermes (example)`. That is the
@@ -21,9 +23,16 @@ worth saying:
   `domain · Online`. It shows only where another bot of that name answers at a different host, and it
   is 0148's ladder measured against those namesakes — the test `botLabel` makes, read as a line
   instead of a suffix. A bot nothing shares a name with carries none.
-- **A list keeps 0149.** A row, a chip, a pill, a picker, a bar and a card hold a label and no
-  heading, so `Hermes (domain)` is still how two of them are told apart there. The chat bar included:
-  a press on it is how a reader moves between those two bots.
+- **The bot's own screens follow the page.** Its Main bar, the Sidechats bar beside it, its door, its
+  settings screens — the list a phone pushes and the pane a laptop draws beside it — and the composer's
+  bot pill all read the bare name, for the page's reason: each is a screen about one bot, reached from
+  a list or a host's page that already said which.
+- **A host's page names its bots bare too**, since its bar is the host: `hermes.domain.test` over a
+  row reading `Hermes` says once what a suffix would say twice. It is ADR 0249's argument for Home,
+  one screen over.
+- **A list keeps 0149.** A row, a chip, a card and a picker hold a label and no heading, so
+  `Hermes (domain)` is still how two of them are told apart there — the picker the pill opens
+  included, since choosing between two `Hermes` is the one press where the host is the whole answer.
 - **The page's own `Delete bot` confirmation keeps the label** — `Delete Hermes (domain)?` — because
   it is the last thing asked before a bot and its chats go, and the page behind it, reading `Hermes`
   twice over, gives the reader nothing to check the answer against. It is a dialog over the page, not
@@ -38,8 +47,11 @@ worth saying:
   every list, since no host tells those two apart.
 - The host line is read against every bot on the device, enabled or not, as the labels are — so a page
   and a picker never disagree about whether this bot needs one.
-- A bot of a shared name reads bare in the page's title and with its host in the confirmation one
-  press away: one fact, two spellings, and the reader meets both within a screen.
+- A bot of a shared name reads bare in its page, its bar and its settings, and with its host in the
+  picker and the delete confirmation one press away: one fact, two spellings, and the reader meets
+  both within a screen.
+- The picker is where a device with two `Hermes` bots is told apart, so a bar that reads bare beside
+  it is no loss: the press that moves between them is the one that says which is which.
 
 ## Alternatives considered
 
