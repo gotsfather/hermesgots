@@ -286,10 +286,20 @@ def set_model(config_path: Path, value: Any) -> str:
 # resolver decides, which is a real state and why it is the row's first choice.
 PROVIDER_KEY = "stt.provider"
 # Hermes declares these per provider and this page does not carry them: a URL typed on a phone that
-# silently breaks transcription, and a secret this app never holds (ADR 0063).
+# silently breaks transcription, and a secret this app never holds (ADR 0063). A bot's profile does
+# carry a provider's two connection settings now (ADR 0255), on a screen of their own — this is the
+# host's schema tab, and it draws neither.
 HIDDEN = frozenset({"base_url", "api_key"})
 TURNED_OFF = "Speech-to-text is turned off on this host."
 NOTHING_USABLE = dictation.NO_PROVIDER
+
+# The speech providers whose runtime reads a ``base_url`` out of their own ``stt.<name>`` section:
+# openai (``speech/transcription/cloud.py``'s ``_resolve_openai_audio_client_config``), elevenlabs and
+# xai (that module's own ``base_url`` reads), and deepinfra (``hermes_cli.models.deepinfra_base_url``).
+# Groq's address is a module constant read from ``GROQ_BASE_URL`` at import, and Mistral's is its SDK's
+# default, so a field for either would write a key nothing reads — the one shape this page refuses to
+# draw. A host that starts reading another provider's section needs one name added here.
+BASE_URL_PROVIDERS = ("openai", "elevenlabs", "xai", "deepinfra")
 
 
 def _defaults() -> Dict[str, Any]:
@@ -393,18 +403,73 @@ def _pick_names(providers: List[str], explicit: Optional[str], resolved: str) ->
 
 
 def _provider_entries(
-    names: Sequence[str], lookup: Optional[Callable[[str], Any]]
+    names: Sequence[str],
+    lookup: Optional[Callable[[str], Any]],
+    section: Optional[Dict[str, Any]] = None,
 ) -> List[Dict[str, Any]]:
     """Providers as the page reads them. A provider with no key to check carries no ``key_set``, so
-    "needs none" is not spelled the same way as "this host couldn't ask"."""
+    "needs none" is not spelled the same way as "this host couldn't ask".
+
+    ``masked`` is ``mask_secret``'s output for the provider's key, ``env`` the variable it lives in —
+    the label a form's field wears, as a provider's does on the LLM Providers page — and ``base_url``
+    the address the bot holds for a provider whose runtime reads one (``BASE_URL_PROVIDERS``): a bot's
+    profile draws all of them on that provider's own screen, so a reader edits what the host holds
+    rather than a guess at it (ADR 0255). A provider that takes neither carries neither field, and the
+    app draws no field for one — a host from before this read sends no ``base_url`` at all, which is
+    the same absence.
+    """
     entries: List[Dict[str, Any]] = []
     for name in names:
         entry: Dict[str, Any] = {"name": name}
         keyed = _key_set(name, lookup)
         if keyed is not None:
             entry["key_set"] = keyed
+        variable = credentials.KEY_ENV.get(name)
+        if variable is not None:
+            entry["env"] = variable
+        masked = _provider_mask(name, lookup)
+        if masked is not None:
+            entry["masked"] = masked
+        if name in BASE_URL_PROVIDERS:
+            entry["base_url"] = _provider_base_url(name, section)
         entries.append(entry)
     return entries
+
+
+def _provider_mask(provider: str, lookup: Optional[Callable[[str], Any]]) -> Optional[str]:
+    """One speech provider's key as its mask, or ``None`` where the host holds none.
+
+    The mask is ``mask_secret``'s own output — the first four and last four characters, and ``***``
+    under its floor — so a key reaches the app as a string it can draw and never as one it could
+    send back. A provider with no key variable (``local``) answers ``None``: there is nothing to
+    mask, and no field for the app to draw. A host without the mask raises ImportError, which the
+    route answers with a 501 rather than with a *Not set* the bot doesn't hold — the rule every
+    credential read in this plugin keeps.
+
+    ``lookup`` is the host's env read, resolved once by the caller as ``_key_set``'s is: the rows
+    ask about the same names, and a read per provider would import the same function for each.
+    """
+    variable = credentials.KEY_ENV.get(provider)
+    if variable is None or lookup is None:
+        return None
+    try:
+        value = lookup(variable)
+    except Exception:
+        logger.debug("gots: couldn't read %s's key", provider, exc_info=True)
+        return None
+    return credentials.mask(str(value)) if value else None
+
+
+def _provider_base_url(provider: str, section: Optional[Dict[str, Any]]) -> str:
+    """The address a bot holds for one speech provider, or ``""`` where it dials the vendor's own.
+
+    Read from the provider's own ``stt.<name>`` block, which is where the runtime looks for it — the
+    section the caller already parsed, never a second read of ``config.yaml``. A value that is not a
+    string is no address at all, so a file a hand edit broke reads as the provider's own.
+    """
+    block = section.get(provider) if isinstance(section, dict) else None
+    value = block.get("base_url") if isinstance(block, dict) else None
+    return value.strip() if isinstance(value, str) else ""
 
 
 def _catalogues() -> Dict[str, List[str]]:
@@ -490,9 +555,9 @@ def stt_settings(config_path: Path, section: Optional[Dict[str, Any]] = None) ->
             **resolved,
             "explicit": explicit,
         },
-        "providers": _provider_entries(providers, lookup),
+        "providers": _provider_entries(providers, lookup, section),
         "choices": _provider_entries(
-            _pick_names(providers, explicit, resolved["name"]), lookup
+            _pick_names(providers, explicit, resolved["name"]), lookup, section
         ),
         "models": catalogues,
     }
@@ -570,6 +635,34 @@ def remove_key(config_path: Path, provider: Any) -> Dict[str, Any]:
     from hermes_cli.credential_lifecycle import remove_provider_env_credential
 
     remove_provider_env_credential(variable)
+    return stt_settings(config_path)
+
+
+def write_base_url(config_path: Path, provider: Any, base_url: Any) -> Dict[str, Any]:
+    """Point one speech provider at another address — or back at its own — and answer the page.
+
+    The address lives in the provider's own ``stt.<name>`` block, which is where the runtime reads
+    it, and it is written through Hermes's round-trip writer so a comment and the section's order
+    survive. Only the providers whose runtime reads that key take one (``BASE_URL_PROVIDERS``): groq
+    and mistral read their address from a module constant or their SDK, so a write for either is
+    refused in a sentence rather than landing where nothing reads it.
+
+    An empty address takes the key out again, so the provider dials the vendor's own — clearing the
+    field is how the app asks for that. A URL this host couldn't dial is refused in the host's own
+    sentence (``llm_providers._refuse_url``, the rule its own provider page already writes by), and a
+    ``{PLACEHOLDER}`` is taken as it stands, since the host expands one at runtime.
+
+    Raises ``ValueError`` for a provider that takes no address and for a URL the host won't dial.
+    """
+    from . import llm_providers
+
+    name = str(provider or "").strip()
+    if name not in BASE_URL_PROVIDERS:
+        raise ValueError(f"{name or 'That provider'} takes its address from Hermes itself.")
+    url = llm_providers._typed_url(base_url)
+    if url:
+        llm_providers._refuse_url(url)
+    config_keys.write(config_path, f"{STT_KEY}.{name}.base_url", url or None)
     return stt_settings(config_path)
 
 

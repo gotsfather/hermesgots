@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type ComponentProps } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useLocation, useNavigate } from "react-router"
-import { ChevronDownIcon, EyeIcon, EyeOffIcon, PlusIcon } from "lucide-react"
+import { ChevronDownIcon, PlusIcon } from "lucide-react"
 
 import { Banner, Retry } from "@/components/banner"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { ProviderMark } from "@/components/provider-marks"
+import { Field, KeyField } from "@/components/settings-fields"
 import {
   Caption,
   FormActions,
@@ -13,7 +14,6 @@ import {
   PickList,
   PickSurface,
   ValueRow,
-  fieldInnerClass,
   fieldInputClass,
   fieldLabelClass,
   formColumnClass,
@@ -22,13 +22,6 @@ import {
 } from "@/components/settings-chrome"
 import { Button } from "@/components/ui/button"
 import { HEADER_BUTTON } from "@/lib/layout"
-import { Input } from "@/components/ui/input"
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from "@/components/ui/input-group"
 import { Spinner } from "@/components/ui/spinner"
 import { botSubPath, type BotSub } from "@/lib/bot-subs"
 import { botTabPath } from "@/lib/bot-tabs"
@@ -874,95 +867,6 @@ export function LlmEndpointAddScreen({
         </form>
       </div>
     </>
-  )
-}
-
-/**
- * One labelled field of a form: the label above, and the filled pill a thumb can find. `name` is
- * both the label's target and the mark the field is read by (`data-llm-endpoint-model`), so a test
- * names the setting rather than a position, and a name a setting grows later is a field here and
- * nowhere else. `prefix` is whose form it is — an endpoint's, whose fields are marked
- * `llm-endpoint-…`, or a provider's, marked `llm-provider-…` — so the two forms on one page never
- * answer to the same name.
- */
-function Field({
-  name,
-  label,
-  prefix = "llm-endpoint",
-  ...input
-}: { name: string; label: string; prefix?: string } & Omit<
-  ComponentProps<typeof Input>,
-  "className" | "id"
->) {
-  const id = `${prefix}-${name}`
-  return (
-    <div className="flex flex-col gap-2">
-      <label htmlFor={id} className={fieldLabelClass}>
-        {label}
-      </label>
-      <Input
-        id={id}
-        className={fieldInputClass}
-        {...{ [`data-${prefix}-${name}`]: name }}
-        {...input}
-      />
-    </div>
-  )
-}
-
-/**
- * The key field an endpoint's form holds: filled, typed into at 16px, and masked behind a show toggle
- * — the same field a provider's key is typed into. The mask the row drew is its placeholder, so an
- * empty field keeps the key that is there and only a typed key replaces one.
- */
-function KeyField({
-  id,
-  label,
-  attribute,
-  placeholder,
-  value,
-  onChange,
-}: {
-  id: string
-  label: string
-  /** The mark the field is read by: the endpoint's form and the add form name it the same. */
-  attribute: string
-  placeholder: string
-  value: string
-  onChange: (value: string) => void
-}) {
-  const [shown, setShown] = useState(false)
-  return (
-    <div className="flex flex-col gap-2">
-      <label htmlFor={id} className={fieldLabelClass}>
-        {label}
-      </label>
-      <InputGroup className="h-12 rounded-full bg-muted">
-        <InputGroupInput
-          id={id}
-          className={fieldInnerClass}
-          autoComplete="off"
-          autoCapitalize="off"
-          autoCorrect="off"
-          spellCheck={false}
-          type={shown ? "text" : "password"}
-          placeholder={placeholder}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          {...{ [attribute]: true }}
-        />
-        <InputGroupAddon align="inline-end">
-          <InputGroupButton
-            size="icon-sm"
-            className="mr-1 size-10 rounded-full"
-            aria-label={shown ? "Hide key" : "Show key"}
-            onClick={() => setShown((open) => !open)}
-          >
-            {shown ? <EyeOffIcon /> : <EyeIcon />}
-          </InputGroupButton>
-        </InputGroupAddon>
-      </InputGroup>
-    </div>
   )
 }
 

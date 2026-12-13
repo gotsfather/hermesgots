@@ -4342,6 +4342,36 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         ),
     )
 
+    # A speech provider's address (speech.py): the `base_url` in its own `stt.<name>` block, for the
+    # providers whose runtime reads one. An empty address takes it out again and leaves the provider
+    # dialling the vendor's own, so the same route clears what it sets.
+    async def stt_base_url(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        body = await json_body(request) or {}
+        if not isinstance(body.get("provider"), str) or not isinstance(body.get("base_url"), str):
+            return _error(web, "Body needs a provider and a base URL.", 400)
+        config_path = host_config_path()
+        scope = profile_scope()
+
+        def run() -> Dict[str, Any]:
+            with scope():
+                return speech.write_base_url(config_path, body["provider"], body["base_url"])
+
+        try:
+            payload = await asyncio.to_thread(run)
+        except ValueError as error:
+            return _error(web, str(error), 400)
+        except ImportError:
+            return _error(web, "This Hermes version can't set a speech provider's address.", 501)
+        except Exception as error:
+            logger.warning("gots: couldn't write a speech provider's address", exc_info=True)
+            return _error(web, f"The host couldn't save the address: {error}", 502)
+        return web.json_response({"object": "gots.stt", "stt": payload})
+
+    app.router.add_post(f"{PREFIX}/stt/base-url", stt_base_url)
+
     def keyed_settings_read(
         *,
         read: Callable[[Path], Dict[str, Any]],
