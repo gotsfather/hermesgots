@@ -494,6 +494,7 @@ export const NOT_SET = "Not set"
 export function ValueRow({
   title,
   tag,
+  leading,
   purpose,
   value,
   muted,
@@ -507,6 +508,12 @@ export function ValueRow({
   title: string
   /** A short mark beside the title, in the accent colour: which side of the app owns the row. */
   tag?: string
+  /**
+   * A mark at the row's start: the vendor whose provider the row is, and never a whole control. It
+   * stands in a column of its own, centred on the title and the line under it, so every title starts
+   * at the same edge whether its row has a mark or not.
+   */
+  leading?: ReactNode
   /** What the setting is for: kept only where the row drills in or the purpose isn't obvious. */
   purpose?: string
   /** The value the setting holds; left off where the row holds something other than a value. */
@@ -524,9 +531,26 @@ export function ValueRow({
   children?: ReactNode
 } & Record<`data-${string}`, string | undefined>) {
   const holds = Boolean(value && String(value).trim())
+  // The mark stands in a column of its own, centred on the title and the line under it — the two
+  // facts that name the row. It is not centred on the whole row: a row's value is a second fact, and
+  // a mark dropped to the middle of three lines would sit beside the value rather than beside the
+  // name it belongs to. `row-span-2` is that pair, and every line after it starts at the title's own
+  // edge because the grid keeps one second column.
+  const mark = leading ? (
+    <span className="col-start-1 row-span-2 flex items-center justify-center">{leading}</span>
+  ) : null
+  // Every line after the mark is placed in the text column by hand: the grid's own flow would start
+  // the row below a two-row mark back at column one, which is where the mark is.
+  const text = leading ? "col-start-2" : undefined
   const body = (
-    <span className="flex min-w-0 flex-1 flex-col gap-0.5 py-0.5">
-      <span className="flex min-w-0 items-center gap-2">
+    <span
+      className={cn(
+        "grid min-w-0 flex-1 gap-x-4 gap-y-0.5 py-0.5",
+        leading ? "grid-cols-[auto_1fr]" : "grid-cols-1",
+      )}
+    >
+      {mark}
+      <span className={cn("flex min-w-0 items-center gap-2", text)}>
         <span className="truncate text-base">{title}</span>
         {tag && (
           <span
@@ -537,18 +561,23 @@ export function ValueRow({
           </span>
         )}
       </span>
-      {purpose && <span className="line-clamp-2 text-sm text-muted-foreground">{purpose}</span>}
+      {purpose && (
+        <span className={cn("line-clamp-2 min-w-0 text-sm text-muted-foreground", text)}>
+          {purpose}
+        </span>
+      )}
       {value != null && (
         <span
           className={cn(
-            "truncate text-sm",
+            "min-w-0 truncate text-sm",
             holds && !muted ? "text-primary" : "text-muted-foreground",
+            text,
           )}
         >
           {holds ? value : NOT_SET}
         </span>
       )}
-      {children}
+      {children ? <span className={cn("min-w-0", text)}>{children}</span> : null}
     </span>
   )
   const state = { "aria-busy": busy || undefined, ...rest }

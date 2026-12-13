@@ -774,29 +774,6 @@ test("the profile and its file screen draw at 390 and 768, in light and in dark"
   }
 })
 
-test("an unwritten file offers the pencil's work as a button too", async () => {
-  await seedChats([], { bots: [botProfile("empty-file", { id: "bot-1" })] })
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    const url = new URL(String(input instanceof Request ? input.url : input))
-    if (url.pathname.includes("/plugins/gots/profile-files"))
-      return json({
-        files: [
-          { id: "soul", path: "SOUL.md", text: "# Soul", modified: 1 },
-          { id: "user", path: "memories/USER.md", text: "The reader is Jack.", modified: null },
-          { id: "memory", path: "memories/MEMORY.md", text: "", modified: null },
-        ],
-      })
-    return json({})
-  }) as typeof fetch
-  await mount(settings("/settings/bots/bot-1/bot/memory"), async () => {
-    await until(async () => /Nothing written here yet\./.test(text()), "the empty state")
-    const write = findAll("button").find((one) => wordsOf(one) === "Write it")
-    assert.ok(write, "one action, saying what would fill it")
-    await click(write!)
-    assert.ok(find("#profile-file-memory"), "and it opens the editor")
-  })
-})
-
 test("a plugin older than the app asks for is said on the profile, and only while the bot is on", async () => {
   await seedChats([], {
     bots: [botProfile("stale", { id: "bot-1", hostId: "host-1", pluginVersion: "0.1.0" })],

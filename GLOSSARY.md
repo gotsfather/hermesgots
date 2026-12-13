@@ -854,6 +854,10 @@ _Avoid_: key row, credential entry
 A credential as Gots shows it: its first 4 and last 4 characters with the middle elided (`sk-o...c123`), or `***` for one shorter than twelve, which is Hermes's own masking rule. The mask is made on the bot's host and drawn as it arrives; the app never builds one, and a mask is never taken where a key is written.
 _Avoid_: redacted key, partial key, preview
 
+**Provider base URL**:
+The address a provider dials instead of its own, as the LLM Providers page sets it: the variable Hermes's catalog names for that provider (`OPENAI_BASE_URL`), drawn as a field on the provider's own screen beside its key and labelled with that variable. It is not a secret, so it is drawn whole rather than masked, and it is filled with the address the bot holds; clearing it writes the variable out again and the provider dials its own address. A provider whose catalog names no such variable has one address, and its screen draws no field (ADR 0253).
+_Avoid_: endpoint URL, custom URL, proxy address
+
 ## Routines
 
 **Routine**:
