@@ -1,8 +1,9 @@
 /**
  * The **read status** of every item: the moment it was last read on any of the account's devices.
  * It travels to the host that owns the item — beside the chat, the canvas, the mission or the
- * meeting itself — and to the account's `reads` document only for an item no host here keeps, so an
- * item opened on one device is read on all of them without a Netlify request (ADR 0253).
+ * meeting itself — so an item opened on one device is read on all of them without a Netlify request
+ * (ADR 0253). There is no other carrier: a host whose plugin keeps no read statuses keeps none, and
+ * a status this device can't place stays here.
  *
  * The device's **read marks** are not this store and are never carried (`read-marks.ts`, ADR 0056):
  * a mark says this device had the item rendered here, a status says it was read anywhere, and the
@@ -16,7 +17,7 @@
 
 import { useEffect } from "react"
 
-import { bumpClock, type Profile } from "@/lib/db"
+import { type Profile } from "@/lib/db"
 import { quietly } from "@/lib/report"
 import { markRead } from "@/lib/read-marks"
 import { botFor, keepsReads, sendRead, registerReadSink } from "@/lib/read-host"
@@ -57,24 +58,6 @@ const persist = (next: Record<string, number>) => {
 }
 
 /**
- * Stamps the settings row's read clock, which is what schedules the documents-only pass that carries
- * a status: a read asks for one without a chat list being merged for it. The stamp moves past the
- * clock it finds, so a read of an item whose activity is older than the last read still asks for one.
- *
- * Only an item no host here keeps travels this way now (ADR 0253). Every other read goes to the host
- * that holds the item, and reaches the device's other devices through that host's events stream.
- */
-function stampReads(at: number) {
-  void (async () => {
-    try {
-      await bumpClock("readsAt", at)
-    } catch (error) {
-      quietly("stamping a read")(error)
-    }
-  })()
-}
-
-/**
  * The item has been read here as of `at` — the newest activity the screen showed, on the host's
  * clock, never the reader's wall clock, so two devices' moments compare. This device's mark is
  * written (the reader had it rendered here) and the account's status moves forward (a status never
@@ -98,20 +81,20 @@ export function acknowledgeRead(itemId: string, at = Date.now(), host?: Profile 
 }
 
 /**
- * Sends one read to the host that owns its item, or — where no host here keeps one, an item from
- * before this build or a bot on an older plugin — carries it in the account's `reads` document as
- * every read travelled before ADR 0253.
+ * Sends one read to the host that owns its item.
+ *
+ * A read this device can't place — an item no store here holds — and a read on a bot whose plugin
+ * keeps no read statuses both stay here: the status is written, this device's own dot clears, and no
+ * other device hears of it. That is the whole of the fallback, and it is deliberate: the app has one
+ * user and no older build to keep in step (ADR 0253).
  */
 async function carry({ item, at, host }: { item: string; at: number; host?: Profile | string }) {
   try {
     const bot = await botFor(item, host)
-    if (bot && (await keepsReads(bot))) return sendRead(bot, item, at)
+    if (bot && (await keepsReads(bot))) sendRead(bot, item, at)
   } catch (error) {
-    // A host that can't say whether it keeps statuses is one this read stays on until a sync asks.
     quietly("finding a read's host")(error)
-    return
   }
-  stampReads(at)
 }
 
 /**

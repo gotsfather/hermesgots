@@ -83,7 +83,6 @@ export interface Settings {
    * Sync's fingerprint reads this rather than the statuses, so a read asks for a pass without the
    * whole status store being read and compared on each one.
    */
-  readsAt?: number
   /** Shows the Developer section in Settings (tapping the version five times). */
   developer?: boolean
   /**
@@ -2373,7 +2372,7 @@ export async function saveAppearance(patch: Partial<Appearance>) {
 }
 
 /** The settings row's clocks: fields whose whole job is to move so sync's fingerprint sees a change. */
-type SettingsClock = "appearanceAt" | "promptsAt" | "readsAt"
+type SettingsClock = "appearanceAt" | "promptsAt"
 
 /**
  * Moves one of the settings row's clocks, and never back: the moment it is handed, or past the clock

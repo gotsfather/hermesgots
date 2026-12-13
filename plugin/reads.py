@@ -7,9 +7,9 @@ checked the sign-in again. Here it costs nothing, works while Netlify is away, a
 account's other devices through the plugin's own event stream (``events.note``) instead of waiting
 for the next account sync.
 
-The store is the map the ``reads`` document holds — ``{id: at}``, one status per item — so a device
-that writes that document writes this one instead, and a device that reads it adopts what it finds
-the same way. Two rules are the whole of it:
+The store is the map the account's retired ``reads`` document held — ``{id: at}``, one status per
+item — so a device that wrote that document writes this one instead, and a device that reads it
+adopts what it finds the same way. Two rules are the whole of it:
 
 * **A status only moves forward.** The merge keeps the later moment of two, so two devices reading
   the same item keep the later read rather than fighting over it, and a device whose clock runs
@@ -33,9 +33,9 @@ from .store import connect
 
 logger = logging.getLogger(__name__)
 
-# What this host answers in `info`'s `features` once it keeps read statuses. The app writes the
-# account's `reads` document for a bot that doesn't advertise it, so a host on an older plugin keeps
-# every dot its devices drew (ADR 0253).
+# What this host answers in `info`'s `features` once it keeps read statuses. An app asks before it
+# sends a read, so a host on an older plugin is sent nothing rather than a route it doesn't serve:
+# its dots clear on the device that read the item and nowhere else (ADR 0253).
 FEATURE = "read_sync"
 
 # The longest id the store keeps: an item id is a chat's, a canvas's, a mission's or a meeting's,

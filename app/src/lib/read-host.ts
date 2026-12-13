@@ -87,23 +87,9 @@ export async function flushReads(): Promise<void> {
   )
 }
 
-/** What each bot's plugin answered about keeping read statuses; absent until it has answered. */
-const keeping = new Map<string, boolean>()
-
 /** Whether a bot's plugin keeps read statuses at all: a host from before this row carries none. */
 export async function keepsReads(bot: Profile): Promise<boolean> {
-  const held = await hasPluginFeature(bot, "read_sync")
-  keeping.set(bot.id, held)
-  return held
-}
-
-/**
- * Whether a bot is known to keep them — false until its plugin has answered. The account's `reads`
- * document is written for a bot that isn't, so a caller deciding that never has to ask a host and
- * never waits on one: a bot that hasn't answered keeps the document, which is the safe way round.
- */
-export function keepsReadsKnown(botId: string): boolean {
-  return keeping.get(botId) ?? false
+  return hasPluginFeature(bot, "read_sync")
 }
 
 /**

@@ -1,11 +1,11 @@
 /**
- * The read status as it travels between the account's devices (ADR 0188): a read on one device
- * clears the marker on another, the device's own marks never ride the account's document, and the
- * point a dot measures is the later of the two facts.
+ * The read status as it travels between the account's devices (ADR 0188, ADR 0253): a read on one
+ * device clears the marker on another, a pulled status is never adopted into this device's marks,
+ * and the point a dot measures is the later of the two facts.
  *
- * One device is this process's stores; another device is a pull — `adoptReadState` with the moments
- * the account's `reads` document answered. Every case draws the sidebar over a seeded device, so the
- * row is read where a reader reads it.
+ * One device is this process's stores; another device is what its host answered — `adoptReadState`
+ * with the moments the plugin holds. Every case draws the sidebar over a seeded device, so the row
+ * is read where a reader reads it.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -13,12 +13,17 @@ import { act } from "react"
 import { MemoryRouter } from "react-router"
 
 import { ConversationList } from "@/components/conversation-list"
-import { db, getSettings, type Conversation } from "@/lib/db"
+import { db, type Conversation } from "@/lib/db"
 import { useReadPoint } from "@/lib/read-point"
 import { forgetRead, markRead, readMark, readMarksSnapshot } from "@/lib/read-marks"
-import { acknowledgeRead, adoptReadState, forgetReadState, readAt } from "@/lib/read-state"
+import {
+  acknowledgeRead,
+  adoptReadState,
+  forgetReadState,
+  readAt,
+  readStateSnapshot,
+} from "@/lib/read-state"
 import { readPointOf, type ReadPoint } from "@/lib/session-work"
-import { localReads } from "@/lib/sync"
 
 import { botProfile, json, mount, seedSettings, settle, until } from "./component-kit.tsx"
 
@@ -68,34 +73,23 @@ async function reset() {
   globalThis.fetch = async () => json({})
 }
 
-test("a read on one device clears the other's marker, and no device's marks are in the document", async () => {
+test("a read on one device clears the other's marker, and a pulled status is never a mark", async () => {
   await reset()
   // This device read the chat up to its first turn, a while ago.
   acknowledgeRead(CHAT, 500)
   const mine = readMarksSnapshot()[CHAT]
   assert.equal(mine, 500, "the read here wrote this device's mark")
   await mount(screen(), async () => {
-    await until(dotted, "the dot before the account's read")
-    // The phone read the chat up to its newest turn; the account's reads document comes back.
+    await until(dotted, "the dot before the other device's read")
+    // The phone read the chat up to its newest turn; its host answers with that moment.
     await act(async () => adoptReadState({ [CHAT]: 600 }))
-    await until(async () => !dotted(), "the dot to clear on the account's read")
-    assert.equal(readAt(CHAT), 600, "the account's moment is the status this device holds")
+    await until(async () => !dotted(), "the dot to clear on the other device's read")
+    assert.equal(readAt(CHAT), 600, "the other device's moment is the status this device holds")
     assert.equal(readMarksSnapshot()[CHAT], mine, "a pulled status is never adopted into the marks")
     assert.equal(
       readPointOf(readMark(CHAT), readAt(CHAT)),
       600,
       "so the read point is the later of the two facts",
-    )
-    // The document is the statuses and nothing else: the pull wrote no mark into it, and a mark
-    // only this device made rides nowhere.
-    const doc = await localReads()
-    assert.equal(doc[CHAT]?.at, 600, "the document carries the account's later moment")
-    assert.equal(readMarksSnapshot()[CHAT], mine, "which is not the mark this device holds")
-    markRead("device-only", 900)
-    assert.equal(
-      "device-only" in (await localReads()),
-      false,
-      "a mark with no status rides nothing",
     )
   })
 })
@@ -115,23 +109,6 @@ test("this device's own later mark clears the row the account's status still dra
     await settle()
     assert.equal(dotted(), false, "a stale status leaves the read row bare")
   })
-})
-
-test("a read stamps the clock the settings fingerprint watches", async () => {
-  await reset()
-  const before = (await getSettings()).readsAt ?? 0
-  // A read of a moment older than anything this row has held is still a read: it must ask for a pass.
-  acknowledgeRead(CHAT, 5)
-  await until(
-    async () => ((await getSettings()).readsAt ?? 0) > before,
-    "the settings row's read clock",
-  )
-  const stamped = (await getSettings()).readsAt ?? 0
-  acknowledgeRead("another-chat", 1)
-  await until(
-    async () => ((await getSettings()).readsAt ?? 0) > stamped,
-    "the clock to move again on a second read",
-  )
 })
 
 test("a mark that raises no read point leaves the lookup the same", async () => {
@@ -160,21 +137,17 @@ test("a mark that raises no read point leaves the lookup the same", async () => 
   })
 })
 
-test("a read of an item older than five hundred newer statuses still reaches the document", async () => {
+test("a read of an item older than five hundred newer statuses is still a status this device holds", async () => {
   await reset()
   // The account holds a status for five hundred items, every one of them newer than the read below.
-  // A bound over this store would drop the read the moment it was written, before any pass could
-  // carry it — so the marker would never clear on the device that read the item, and each pass would
-  // pull it again only to drop it again.
+  // A bound over this store would drop the read the moment it was written, before any batch could
+  // carry it — so the marker would never clear on the device that read the item.
   adoptReadState(
     Object.fromEntries(Array.from({ length: 500 }, (_, i) => [`item-${i}`, 1_000 + i])),
   )
   acknowledgeRead("an-older-item", 1)
   assert.equal(readAt("an-older-item"), 1, "the read is a status this device holds")
-  const doc = await localReads()
-  assert.equal(doc["an-older-item"]?.at, 1, "and the document carries it, however old it is")
-  const held = ["an-older-item", ...Array.from({ length: 500 }, (_, i) => `item-${i}`)].filter(
-    (id) => id in doc,
-  ).length
-  assert.equal(held, 501, "the store drops none of the statuses it holds")
+  const held = readStateSnapshot()
+  assert.equal(held["an-older-item"], 1, "however old it is beside the rest")
+  assert.equal(Object.keys(held).length, 501, "and the store drops none of the statuses it holds")
 })

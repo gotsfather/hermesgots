@@ -774,9 +774,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # An item's read status kept on the host that owns it (`reads.py`, ADR 0253):
                     # `POST reads` takes a device's statuses and `GET reads` answers this host's,
                     # so opening a chat, a canvas, a mission or a meeting never calls Netlify and
-                    # another device learns the read from the events stream. An app that doesn't
-                    # find this row writes the account's `reads` document instead, which is what a
-                    # host on an older plugin still needs for every dot its devices drew.
+                    # another device learns the read from the events stream. An app asks this row
+                    # before it sends anything: a host on an older plugin is sent no read at all,
+                    # and keeps its dots to the device that read the item.
                     reads.FEATURE,
                     *rooms_features,
                     *general_features,

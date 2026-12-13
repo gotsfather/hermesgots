@@ -10,8 +10,7 @@ the debounced pass it scheduled was a Netlify request that checked the sign-in a
 account with one to three Blob reads. A reader who opens ten threads in a minute paid for ten of
 them, and no device learned a read until its next pass.
 
-**The decision: the plugin keeps the read status of its own items, and the `reads` document is
-written only for a bot whose plugin keeps none.**
+**The decision: the plugin keeps the read status of its own items, and nothing else carries one.**
 
 - **The store is the document's map** (`plugin/reads.py`, `gots.db` v95): `{ id: at }`, one row per
   item, the later moment of two wins and the earlier one is dropped. So the app's own code moves
@@ -21,10 +20,12 @@ written only for a bot whose plugin keeps none.**
   both writes a read and learns the ones made elsewhere; **`GET reads[?since=]`** answers them, which
   is what the stream's `reads` event makes the app do. A merge that moved nothing notes no event, so
   two devices merging the same statuses can't wake each other's streams for ever.
-- **`info` advertises `read_sync`.** An app that doesn't find it writes the `reads` document, exactly
-  as every build before this one did, so a host on an older plugin keeps every dot its devices drew.
-  That fallback is also the migration: an account with one old bot still writes the document, and a
-  document a device pulls is adopted the same way it always was.
+- **`info` advertises `read_sync`, and a host without it is sent nothing.** The document this
+  replaces is retired outright — no write, no pull — rather than kept as a fallback for a bot on an
+  older plugin. The user's call: there is one account and the app is not published, so there is no
+  older build to keep in step, and a second carrier would be a second answer to "what was read". A
+  read on such a bot clears its dot on the device that made it and nowhere else, which is what that
+  host could do anyway.
 - **A read travels alone.** The attachment's plan had it ride the chat-list record, so a chat's read
   came down with the merge the app already makes. It doesn't: a chat's record merges on
   `changedAt`, so a read carried there would have to move that clock — reordering the list on every
@@ -32,8 +33,8 @@ written only for a bot whose plugin keeps none.**
   through `POST reads`, batched per host for two seconds and sent `keepalive`.
 - **The host an item belongs to is one this device already knows.** A chat's is read from the
   device's own conversations; a canvas, a meeting and a mission hand theirs over, because they live
-  in the screen that opened them. An item that can't be placed — nothing here holds it — stays where
-  it was: the document carries it, as everything did before.
+  in the screen that opened them. An item that can't be placed — nothing here holds it — stays on
+  this device: its status is written, its own dot clears, and no other device hears of it.
 - **A read reaches the other devices through the stream.** A host that moved a status notes `reads`,
   the app takes that host's statuses and their dots clear while the reader is still looking, without
   a pass and without Netlify. A launched device also asks each host what it keeps, once, beside the
@@ -47,9 +48,9 @@ written only for a bot whose plugin keeps none.**
   itself, so this adds nothing it couldn't read already.
 - A host that is away can't take a read. The item isn't reachable there either; the read stays on
   the device, the other devices' dots wait, and the next launch's seed carries it.
-- An account with one bot on an older plugin keeps paying the Netlify pass per read that this removes
-  for every other bot. That is the price of the fallback, and it ends when the plugin version passes
-  the minimum an app can ask for.
+- A bot on an older plugin has no cross-device read sync at all: the app sends it no read, since
+  there is nowhere to send one. Every other bot is unaffected, and a device keeps its own dots
+  either way. It ends when that host is updated.
 
 ## What is left open
 
@@ -68,7 +69,8 @@ written only for a bot whose plugin keeps none.**
 - **One `GET sync?docs=all` and one write for every document.** That is the other half of the same
   plan and it is not this change: it shrinks the passes that remain rather than removing the one that
   fired most.
-- **Keeping the statuses on both carriers for a release.** Two writers of one fact are two answers to
-  "what was read", and the merge they would need is the one the plugin's table already is.
+- **Keeping the `reads` document as a fallback for older hosts.** The plan proposed it, and it was
+  dropped on the user's call: one account, no published app, and two writers of one fact are two
+  answers to "what was read".
 - **A kind on each row** (chat, canvas, mission, meeting). Nothing reads one: the app finds an item in
   the store it lives in, and a host that later wants to skip a push has the id alone.

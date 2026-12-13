@@ -2,7 +2,8 @@
 
 A chat, a session, a mission, a meeting and a canvas each live on exactly one host, so the moment
 each was read belongs there too, beside the item — which is what takes the account's most frequent
-sync trigger off Netlify. The store is the same map the `reads` document holds, `{id: at}`, so a
+sync trigger off Netlify. The store is the same map the account's retired `reads` document
+held, `{id: at}`, so a
 device that wrote that document writes this instead, and the merge is forward-only: a read status
 never moves back, and two devices that read the same item keep the later moment rather than
 fighting.

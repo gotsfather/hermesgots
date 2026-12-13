@@ -325,64 +325,24 @@ test("a pass asks for no bot's old chat document", async () => {
   )
 })
 
-test("a read carries its status on a documents-only pass, and merges no chat list", async () => {
+test("a read no host here can place stays on this device, and asks nothing of anyone", async () => {
   await device()
-  // What the setup and the cases before this one left to settle, settled: the read below is the only
-  // thing this case asks about.
   await quiet()
   const before = netlify.calls.length
   host(HOST).chats = 0
-  // A read here stamps the settings row's read clock. The status it writes belongs to the account's
-  // documents, and no bot's chat list can hold one — so the pass the clock schedules asks Netlify
-  // alone, rather than every bot for a list that could not have changed.
+  host(HOST).readPosts.length = 0
+  // An item this device holds no row for: there is no bot to send it to, and no document carries it
+  // either — the status is this device's alone (ADR 0253).
   acknowledgeRead("a-read-item", Date.now())
-  await until(
-    async () => netlify.calls.slice(before).includes("PUT reads"),
-    "the status to reach the account",
-    4_000,
+  await sleep(2_500)
+  assert.ok(readAt("a-read-item"), "the status is this device's")
+  assert.deepEqual(
+    netlify.calls.slice(before).filter((call) => call === "PUT reads"),
+    [],
+    "no read document was written",
   )
-  // A whole debounce more: a pass the read had scheduled for the chat lists would have landed by now.
-  await sleep(1_800)
-  assert.equal(host(HOST).chats, 0, "and no bot's chat list merged for a read")
-})
-
-test("an account whose every bot keeps statuses stops writing the read document", async () => {
-  await device()
-  /** No pass is out, and none is about to be: a whole debounce with nothing merging. */
-  const idle = async () => {
-    const done = async () =>
-      until(
-        async () => !syncState().syncingAccount && !syncState().syncingChats,
-        "the sync to be idle",
-        15_000,
-      )
-    await done()
-    await quiet()
-    await done()
-  }
-  await idle()
-  // One bot, whose plugin keeps statuses: the account's documents are then decided on that answer.
-  host(HOST).features = ["draft_text", "read_sync"]
-  forgetPluginAnswer(bot)
-  try {
-    // A pass for the answer: the chat lane asks the bot what its plugin keeps.
-    await syncNow()
-    await idle()
-    // A status only the document could carry, and no read of this device's asking for a pass.
-    adoptReadState({ "quiet-item": 8_000 })
-    const before = netlify.calls.length
-    await syncNow()
-    await idle()
-    assert.deepEqual(
-      netlify.calls.slice(before).filter((call) => call === "PUT reads"),
-      [],
-      "no read document was written for a bot whose host keeps them",
-    )
-  } finally {
-    host(HOST).features = ["draft_text"]
-    forgetPluginAnswer(bot)
-    await idle()
-  }
+  assert.deepEqual(host(HOST).readPosts, [], "and no host was asked for anything")
+  assert.equal(host(HOST).chats, 0, "while no bot's chat list merged for a read")
 })
 
 test("a renamed bot still pushes the bots document, throttle or no throttle", async () => {
@@ -631,11 +591,11 @@ test("a read reaches its item's host instead of the sync function", async () => 
   }
 })
 
-test("a bot whose plugin keeps no statuses still carries its reads in the document", async () => {
+test("a bot whose plugin keeps no statuses keeps the read on this device", async () => {
   await device()
   await quiet()
-  // A host from before the row: its plugin advertises no `read_sync`, so this bot's reads travel
-  // the way every read did before ADR 0253.
+  // A host from before the row: its plugin advertises no `read_sync`, so there is nowhere to send
+  // the read and nothing else carries it (ADR 0253).
   host(HOST).features = ["draft_text"]
   forgetPluginAnswer(bot)
   await db.conversations.put({
@@ -651,13 +611,14 @@ test("a bot whose plugin keeps no statuses still carries its reads in the docume
   host(HOST).readPosts.length = 0
   try {
     acknowledgeRead("old-chat", 4_000)
-    await until(
-      async () => netlify.calls.slice(before).includes("PUT reads"),
-      "the read document's PUT",
-      6_000,
+    await sleep(2_500)
+    assert.equal(readAt("old-chat"), 4_000, "the status is this device's")
+    assert.deepEqual(host(HOST).readPosts, [], "its host was asked for nothing")
+    assert.deepEqual(
+      netlify.calls.slice(before).filter((call) => call === "PUT reads"),
+      [],
+      "and no read document carried it",
     )
-    assert.equal(readAt("old-chat"), 4_000, "the status is this device's too")
-    assert.deepEqual(host(HOST).readPosts, [], "and its host was asked for nothing")
   } finally {
     await db.conversations.delete("old-chat")
     await quiet()
