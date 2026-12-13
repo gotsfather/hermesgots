@@ -83,7 +83,7 @@ import { BotProfile } from "@/components/bot-profile"
 import { AppearanceSettings } from "@/components/settings/appearance"
 import { CharmSettings } from "@/components/settings/charm"
 import { DictationSettings } from "@/components/settings/dictation"
-import { HostSettings, HostsGroup, SyncNowButton } from "@/components/settings/hosts"
+import { HostMenu, HostSettings, HostsGroup } from "@/components/settings/hosts"
 import { GenUISwitch, MeetingsSwitch } from "@/components/settings/lab-rows"
 import { ModelTimeoutRow } from "@/components/settings/model-timeout"
 import {
@@ -279,13 +279,15 @@ export function SettingsPage() {
     const group = hostGroups(profiles).find((g) => g.key === hostKey)
     if (!group) return <Navigate to="/settings" replace />
     const subject = `host:${group.key}`
+    // A host deleted here is gone from the menu behind it, so the page it opened returns there.
+    const action = <HostMenu group={group} onDeleted={() => up("/settings")} />
     return large ? (
       <MenuBeside active={hostSegment(group.key)}>
         <Screen
           key={group.key}
           subject={subject}
           title={group.label}
-          action={<SyncNowButton group={group} />}
+          action={action}
           className={PANE_IN}
         >
           <HostSettings group={group} />
@@ -296,7 +298,7 @@ export function SettingsPage() {
         subject={subject}
         title={group.label}
         leading={<BackButton label="Back" onClick={() => up("/settings")} />}
-        action={<SyncNowButton group={group} />}
+        action={action}
       >
         <HostSettings group={group} />
       </Screen>

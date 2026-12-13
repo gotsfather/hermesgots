@@ -84,7 +84,15 @@ test("a host's page switches its bots in place and opens each one's profile", as
     await mount(screen("/settings/hosts/menu.test"), async () => {
       await until(async () => findAll('[role="switch"]').length === 2, "a switch per bot")
       assert.ok(findText("h1", "menu.test"), "titled by the host")
-      absent('[aria-label="Sync now"]', "a host of bots added by hand has no plugin to sync")
+      await click(find('button[aria-label="Host options"]'))
+      await until(async () => Boolean(find('[data-bar-menu-item="delete"]')), "the host's `…`")
+      assert.deepEqual(
+        findAll('[role="menuitem"]').map(wordsOf),
+        ["Delete host"],
+        "a host of bots added by hand has no plugin to sync, so its delete stands alone",
+      )
+      await click(find('button[aria-label="Host options"]'))
+      await until(async () => !find('[data-bar-menu-item="delete"]'), "the menu to close")
       await click(find('[aria-label="Beta enabled"]'))
       await until(async () => Boolean((await db.profiles.get("bot-2"))?.disabled), "Beta off")
       const patch = asked.find((one) => one.method === "PATCH" && one.url.includes("route=bots"))
@@ -196,8 +204,10 @@ test("with two hosts, Connect all hands each host its share and Sync now asks th
       assert.equal((await db.settings.get("settings"))?.syncHostPeers, true, "kept on this device")
     })
     await mount(screen("/settings/hosts/h-one"), async () => {
-      await until(async () => Boolean(find('[aria-label="Sync now"]')), "a linked host's Sync now")
-      await click(find('[aria-label="Sync now"]'))
+      await until(async () => Boolean(find('[aria-label="Host options"]')), "a linked host's `…`")
+      await click(find('button[aria-label="Host options"]'))
+      await until(async () => Boolean(find('[data-bar-menu-item="sync"]')), "Sync now, in the menu")
+      await click(find('[data-bar-menu-item="sync"]'))
       await until(
         async () => asked.some((one) => one.url.endsWith("/link/sync") && one.method === "POST"),
         "the host asked for its pass",
@@ -340,14 +350,84 @@ test("Sync now says when the host could not be asked", async () => {
   await atMode(390, false, async () => {
     await withToasts(async (said) => {
       await mount(screen("/settings/hosts/h-one"), async () => {
-        await until(async () => Boolean(find('[aria-label="Sync now"]')), "Sync now")
-        await click(find('[aria-label="Sync now"]'))
+        await until(
+          async () => Boolean(find('button[aria-label="Host options"]')),
+          "the host's `…`",
+        )
+        await click(find('button[aria-label="Host options"]'))
+        await until(async () => Boolean(find('[data-bar-menu-item="sync"]')), "Sync now")
+        await click(find('[data-bar-menu-item="sync"]'))
         await until(
           async () => said.some((line) => line.includes("couldn't be asked to sync")),
           "the toast saying it only read the registry, not that it synced",
         )
         assert.ok(!said.includes("Synced"), "never claims a pass that did not run")
       })
+    })
+  })
+})
+
+test("a linked host's Delete host unlinks it at the registry and takes its bots", async () => {
+  await seedTwoHosts()
+  const asked = serve(() => json({ bots: {} }))
+  await atMode(390, false, async () => {
+    await mount(screen("/settings/hosts/h-one"), async () => {
+      await until(async () => Boolean(find('button[aria-label="Host options"]')), "the host's `…`")
+      await click(find('button[aria-label="Host options"]'))
+      await until(async () => Boolean(find('[data-bar-menu-item="delete"]')), "the host's rows")
+      assert.deepEqual(
+        findAll('[role="menuitem"]').map(wordsOf),
+        ["Sync now", "Delete host"],
+        "what the host can be asked stands above what takes it away",
+      )
+      await click(find('[data-bar-menu-item="delete"]'))
+      await until(async () => Boolean(find('[role="alertdialog"]')), "the question")
+      assert.match(wordsOf(find('[role="alertdialog"]')), /Delete one\.test\?/, "naming the host")
+      assert.match(
+        wordsOf(find('[role="alertdialog"]')),
+        /Their chats stay on your server\./,
+        "and saying what the server keeps",
+      )
+      await click(findText('[role="alertdialog"] button', "Delete"))
+      await until(
+        async () =>
+          asked.some(
+            (one) =>
+              one.method === "DELETE" &&
+              one.url.includes("route=hosts") &&
+              one.url.includes("h-one"),
+          ),
+        "the registry told, so every device drops it",
+      )
+      await until(async () => !(await db.profiles.get("bot-1")), "the host's bot gone")
+      assert.ok(await db.profiles.get("bot-2"), "and the other host's bot left where it was")
+      await until(
+        async () => Boolean(find('a[href="/settings/hosts/h-two"]')),
+        "back on the Settings menu",
+      )
+      absent('a[href="/settings/hosts/h-one"]', "with the deleted host gone from the group")
+    })
+  })
+})
+
+test("Keep it closes the host's question and deletes nothing", async () => {
+  await seedTwoHosts()
+  const asked = serve(() => json({ bots: {} }))
+  await atMode(390, false, async () => {
+    await mount(screen("/settings/hosts/h-one"), async () => {
+      await until(async () => Boolean(find('button[aria-label="Host options"]')), "the host's `…`")
+      await click(find('button[aria-label="Host options"]'))
+      await until(async () => Boolean(find('[data-bar-menu-item="delete"]')), "Delete host")
+      await click(find('[data-bar-menu-item="delete"]'))
+      await until(async () => Boolean(find('[role="alertdialog"]')), "the question")
+      await click(findText('[role="alertdialog"] button', "Keep it"))
+      await until(async () => !find('[role="alertdialog"]'), "the question to close")
+      assert.ok(await db.profiles.get("bot-1"), "the host's bot still here")
+      assert.equal(
+        asked.filter((one) => one.method === "DELETE").length,
+        0,
+        "and the registry told nothing",
+      )
     })
   })
 })
