@@ -18,7 +18,6 @@ import { seedsFromCache, useReadAttempt } from "@/lib/read-attempt"
 import { noteFailure } from "@/lib/report"
 import {
   CLEANUP_LEVELS_FEATURE,
-  HEARING_PROMPT_FEATURE,
   keepStt,
   readSpeech,
   SPEECH_MODEL,
@@ -138,7 +137,6 @@ export function useSpeech(profile?: Server | null) {
       stt: STT_SETTINGS,
       keys: STT_KEYS,
       levels: CLEANUP_LEVELS_FEATURE,
-      hearing: HEARING_PROMPT_FEATURE,
       probe: SPEECH_PROBE_FEATURE,
     },
   )
@@ -147,7 +145,6 @@ export function useSpeech(profile?: Server | null) {
   const keysSupport = features.keys === "yes"
   // A plugin older than the four levels refuses both writes, so the page doesn't offer them at all.
   const levelsSupport = features.levels === "yes"
-  const hearingSupport = features.hearing === "yes"
   // No probe is ever asked of a host that doesn't take one (ADR 0075).
   const probeSupport = features.probe === "yes"
   const [saving, setSaving] = useState(false)
@@ -356,8 +353,6 @@ export function useSpeech(profile?: Server | null) {
     stt: supported && sttSupport,
     /** Whether the host takes a cleanup level (ADR 0066). */
     levels: supported && levelsSupport,
-    /** Whether the host takes a Hearing prompt for a take's decode (ADR 0067). */
-    hearing: supported && hearingSupport,
     /** Whether the host times its own hearing and states it on the rows (ADR 0075). */
     probe: supported && probeSupport,
     /** Whether this bot's probe is out right now, so the picker says what it is waiting on. */
@@ -371,7 +366,6 @@ export function useSpeech(profile?: Server | null) {
     choose: (model: string) => write({ model }),
     chooseCleanup: (model: SpeechPick | null) => write({ cleanup_model: model }),
     chooseLevel: (level: CleanupLevel) => write({ cleanup_level: level }),
-    setHearing: (sent: boolean) => write({ hearing_prompt: sent }),
     writeStt,
     keys: supported && sttSupport && keysSupport,
     writeKey,

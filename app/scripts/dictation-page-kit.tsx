@@ -78,7 +78,6 @@ export const speech = (patch: Record<string, unknown> = {}) => ({
     at: "2026-11-02T09:00:00Z",
   },
   cleanup: { model: null, allowed: true, reason: null, level: "light" },
-  hearing: { sent: false },
   ...patch,
 })
 

@@ -57,7 +57,6 @@ const settings = {
     at: "2026-11-02T09:00:00Z",
   },
   cleanup: { model: null, allowed: true, reason: null, level: "light" },
-  hearing: { sent: false },
 }
 
 test("a host's answer reads back as the tab draws it", () => {
@@ -74,17 +73,15 @@ test("a host's answer reads back as the tab draws it", () => {
   assert.equal(speech.cleanup.allowed, true)
   assert.equal(speech.cleanup.model, null)
   assert.equal(speech.cleanup.level, "light")
-  assert.equal(speech.hearing.sent, false)
+  assert.equal("hearing" in speech, false, "nothing reads back a switch for the Hearing prompt")
 })
 
-test("the level and the Hearing prompt read back as the host stored them", () => {
+test("the level reads back as the host stored it", () => {
   const speech = readSpeech({
     ...settings,
     cleanup: { model: null, allowed: true, reason: null, level: "high" },
-    hearing: { sent: true },
   })
   assert.equal(speech.cleanup.level, "high")
-  assert.equal(speech.hearing.sent, true)
   assert.equal(
     readSpeech({ ...settings, cleanup: { level: "loud" } }).cleanup.level,
     "light",
@@ -147,7 +144,6 @@ test("a plugin that sends less than the tab knows about is read forgivingly", ()
     model: "",
     models: [],
     cleanup: { model: null, allowed: false, reason: null, level: "light" },
-    hearing: { sent: false },
   })
   const bare = readSpeech({ models: [{ name: "base" }, { size: 3 }] })
   assert.deepEqual(bare.models, [

@@ -35,7 +35,6 @@ import {
   writes,
 } from "./dictation-page-kit.tsx"
 import { click, find, findAll, missing, mount, type, until, wordsOf } from "./component-kit.tsx"
-import { connectionKey } from "@/lib/connection"
 import { db } from "@/lib/db"
 
 /** The profile's Settings tab, and the AI Dictation group inside it. */
@@ -497,63 +496,24 @@ test("Cleanup level is one row that names the level, and its sheet offers all fo
   })
 })
 
-test("the Hearing prompt row is not offered until Developer is on", async () => {
+test("a host that still advertises a Hearing prompt draws no row for it", async () => {
+  // A plugin from before ADR 0253 advertises the feature and answers the field: the app draws no row
+  // for either, because a take is always prompted now.
   await seed(
-    "hearing-hidden",
+    "no-hearing-row",
     ["dictation", "speech_model", "cleanup_level", "hearing_prompt"],
     {},
-    { speech: speech() },
-  )
-  await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
-    await until(async () => Boolean(row("cleanup-model")), "the cleanup's rows")
-    assert.equal(row("hearing-prompt"), null, "no Developer switch, no experimental row")
-  })
-})
-
-test("a host that takes a level but not a Hearing prompt draws the level alone", async () => {
-  await seed(
-    "hearing-absent",
-    ["dictation", "speech_model", "cleanup_level"],
-    {},
-    { speech: speech() },
+    { speech: speech({ hearing: { sent: false } }) },
   )
   await db.settings.update("settings", { developer: true })
   await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
     await until(async () => Boolean(row("cleanup-model")), "the cleanup's rows")
-    assert.ok(row("cleanup-level"), "the level the host does take is offered")
-    assert.equal(row("hearing-prompt"), null, "and no switch for the prompt it never took")
-  })
-})
-
-test("a Developer's Hearing prompt switch is written to the host and read back", async () => {
-  const calls = await seed(
-    "hearing-shown",
-    ["dictation", "speech_model", "cleanup_level", "hearing_prompt"],
-    {},
-    { speech: speech(), next: speech({ hearing: { sent: true } }) },
-  )
-  await db.settings.update("settings", { developer: true })
-  await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
-    // The switch waits on the device's own read of the Developer flag, so it lands after the rows.
-    await until(async () => Boolean(switchIn("hearing-prompt")), "the Hearing prompt switch")
     assert.equal(
-      switchIn("hearing-prompt")?.getAttribute("aria-checked"),
-      "false",
-      "a bot hears its takes unprompted until it says otherwise",
+      row("hearing-prompt"),
+      null,
+      "a take is always prompted, so no row offers to turn the prompt off",
     )
-    await click(switchIn("hearing-prompt"))
-    assert.deepEqual(writes(calls)[0]?.body, { hearing_prompt: true }, "one switch, written to the host")
-    await until(
-      async () => switchIn("hearing-prompt")?.getAttribute("aria-checked") === "true",
-      "the switch reading back on",
-    )
-    // The host answered the block it now holds, so this device's copy moves with it.
-    const held = await db.profiles.get("bot-1")
-    assert.ok(held)
-    await until(
-      async () => (await db.speechCache.get(connectionKey(held)))?.speech.hearing.sent === true,
-      "the write kept on this device",
-    )
+    assert.equal(switchIn("hearing-prompt"), null, "not even under Developer")
   })
 })
 
@@ -569,18 +529,12 @@ test("a host too old to take a level offers the cleanup model alone", async () =
 test("a bot whose takes leave the host greys the cleanup's rows and says nothing about it", async () => {
   const calls = await seed(
     "cleanup-cloud",
-    ["dictation", "speech_model", "cleanup_level", "hearing_prompt"],
+    ["dictation", "speech_model", "cleanup_level"],
     {},
-    {
-      speech: speech({
-        provider: { name: "groq", backend: null, cloud: true },
-        hearing: { sent: false },
-      }),
-    },
+    { speech: speech({ provider: { name: "groq", backend: null, cloud: true } }) },
   )
-  await db.settings.update("settings", { developer: true })
   await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
-    await until(async () => Boolean(row("hearing-prompt")), "the cleanup's rows")
+    await until(async () => Boolean(row("cleanup-level")), "the cleanup's rows")
     for (const name of ["cleanup-level", "cleanup-model"])
       assert.equal(off(row(name)), true, `the rows are drawn as shut, ${name} takes no taps`)
     const card = row("cleanup-level")?.closest("[data-settings-group]")
@@ -589,7 +543,6 @@ test("a bot whose takes leave the host greys the cleanup's rows and says nothing
       false,
       "and no sentence explains the greying",
     )
-    assert.equal(off(switchIn("hearing-prompt")), true, "nor the Hearing prompt's switch")
     await click(row("cleanup-level"))
     assert.equal(findAll("[data-cleanup-levels]").length, 0, "so nothing opens under it")
     assert.deepEqual(writes(calls), [], "and the row's value is not written")

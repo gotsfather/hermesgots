@@ -14,7 +14,6 @@ import { CheckIcon, PlusIcon, XIcon } from "lucide-react"
 import { BackButton } from "@/components/back-button"
 import { Banner } from "@/components/banner"
 import { ChatHeader } from "@/components/chat/chat-header"
-import { useDeveloper } from "@/components/developer-only"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import {
   Caption,
@@ -79,7 +78,6 @@ export function ProfileDictation({
   const words = readVocabulary(profile.vocabulary)
   const info = useModelInfo(profile)
   const own = botModel(profile, info)
-  const developer = useDeveloper()
   const [pick, setPick] = useState<"cleanup" | "level" | "model">()
   // The take leaves the host: Cleanup never runs on one a vendor transcribed (ADR 0082). A host that
   // carries no level is not shut for it, since it could not explain what it is holding.
@@ -138,17 +136,6 @@ export function ProfileDictation({
             disabled={shut}
             onClick={() => setPick("level")}
             data-setting="cleanup-level"
-          />
-        )}
-        {settings && speech.hearing && developer && (
-          <SwitchRow
-            id="stt-hearing-prompt"
-            title="Hearing prompt"
-            subtitle="Whether the speech model is told this bot's names before it listens"
-            checked={settings.hearing.sent}
-            disabled={shut}
-            onCheckedChange={(sent) => (speech.saving ? undefined : void speech.setHearing(sent))}
-            data-setting="hearing-prompt"
           />
         )}
         <ValueRow

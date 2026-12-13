@@ -1,11 +1,13 @@
 /**
  * A bot's speech settings — the model its dictation is heard on, the model and level a finished
- * dictation's cleanup runs at, whether a take is heard with a Hearing prompt (ADR 0066, ADR 0067),
- * and the host's own measurement of how fast its models hear (ADR 0075) — are one record on the
- * host, so one read and one write carry them: `GET speech` and `POST speech` with only the fields
- * that moved, and `POST speech/probe` for the measurement. `host-speech.ts` makes those calls; this
- * file is the shape, the four levels' cards and the words a row is read with, so the unit tier can
- * pin them without a host.
+ * dictation's cleanup runs at (ADR 0066), and the host's own measurement of how fast its models hear
+ * (ADR 0075) — are one record on the host, so one read and one write carry them: `GET speech` and
+ * `POST speech` with only the fields that moved, and `POST speech/probe` for the measurement.
+ * `host-speech.ts` makes those calls; this file is the shape, the four levels' cards and the words a
+ * row is read with, so the unit tier can pin them without a host.
+ *
+ * A take is always heard with its Hearing prompt (ADR 0067, ADR 0253), so nothing here reads or
+ * writes whether it is.
  */
 
 import { providerModelKey, readStt, type SttSettings } from "./stt-settings.ts"
@@ -17,9 +19,6 @@ export const SPEECH_MODEL = "speech_model"
 /** The feature a host advertises when it takes a cleanup level (ADR 0066). */
 export const CLEANUP_LEVELS_FEATURE = "cleanup_level"
 
-/** The feature a host advertises when a take's decode may be given a Hearing prompt (ADR 0067). */
-export const HEARING_PROMPT_FEATURE = "hearing_prompt"
-
 /** The feature a host advertises when it times its own hearing and states that on the picker's rows. */
 export const SPEECH_PROBE_FEATURE = "speech_probe"
 
@@ -28,7 +27,6 @@ export type SpeechPatch = {
   model?: string
   cleanup_model?: SpeechPick | null
   cleanup_level?: CleanupLevel
-  hearing_prompt?: boolean
 }
 
 /** One model's measurement on this host: the factor it heard at, and when the host took it. */
@@ -156,8 +154,6 @@ export interface SpeechSettings {
   models: SpeechModel[]
   /** The cleanup's model and level, and whether the host lets Gots pick the model at all. */
   cleanup: SpeechCleanup
-  /** Whether a take is heard with a Hearing prompt (ADR 0067). */
-  hearing: { sent: boolean }
   /** Every other speech setting the host carries, where it advertises them (ADR 0063). */
   stt?: SttSettings
   /** Who hears this bot's takes, where the host answers it (ADR 0069). */
@@ -245,7 +241,6 @@ function probeOf(raw: unknown): SpeechProbe | undefined {
 export function readSpeech(raw: unknown): SpeechSettings {
   const speech = (raw ?? {}) as Record<string, unknown>
   const cleanup = (speech.cleanup ?? {}) as Record<string, unknown>
-  const hearing = (speech.hearing ?? {}) as Record<string, unknown>
   // The rest of the `stt` section only where the host sends it: a plugin without the feature
   // leaves the field out rather than promising settings it never described (ADR 0063).
   const stt = readStt(speech.stt)
@@ -269,7 +264,6 @@ export function readSpeech(raw: unknown): SpeechSettings {
       reason: typeof cleanup.reason === "string" ? cleanup.reason : null,
       level: cleanupLevel(cleanup.level),
     },
-    hearing: { sent: hearing.sent === true },
     ...(stt ? { stt } : {}),
     ...(provider ? { provider } : {}),
     ...(probe ? { probe } : {}),
