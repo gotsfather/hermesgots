@@ -1,8 +1,8 @@
 import { useLiveQuery } from "dexie-react-hooks"
 import { useMemo } from "react"
 
-import { botHost, botLabels } from "@/lib/bot-name"
-import { listProfiles } from "@/lib/db"
+import { botHost, botLabels, botName } from "@/lib/bot-name"
+import { db, listProfiles } from "@/lib/db"
 
 /**
  * Every bot on this device, labelled against every other one (ADR 0149). One peer set for every list
@@ -40,4 +40,14 @@ export function useBotHost(id: string | undefined): string | undefined {
   const peers = useLiveQuery(async () => (id ? listProfiles() : undefined), [id])
   const bot = peers?.find((one) => one.id === id)
   return bot && peers ? botHost(bot, peers) : undefined
+}
+
+/**
+ * The name a bot's own screen says for it, with no host (ADR 0253): a bar, a pane or a row that is the
+ * bot's own reads the name its host gave it, where a list of bots says which host each answers at.
+ * Read from the one profile rather than the whole table, since a screen naming one bot needs one.
+ */
+export function useBotName(id: string | undefined): string | undefined {
+  const bot = useLiveQuery(async () => (id ? db.profiles.get(id) : undefined), [id])
+  return bot ? botName(bot) : undefined
 }

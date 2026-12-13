@@ -28,7 +28,7 @@ import { NoticeCard } from "@/components/chat/session-cards"
 import type { Profile } from "@/lib/db"
 import { Button } from "@/components/ui/button"
 import { barLine } from "@/lib/bar-line"
-import { labelOf } from "@/lib/bot-name"
+import { botName } from "@/lib/bot-name"
 import { botPath } from "@/lib/bot-tabs"
 import { useChatLead } from "@/lib/chat-lead"
 import { COLUMN, COMPOSER_SLOT } from "@/lib/layout"
@@ -37,7 +37,6 @@ import { useOnline } from "@/lib/online"
 import { presenceLine } from "@/lib/presence"
 import { useSyncState } from "@/lib/sync"
 import { useNow } from "@/lib/threads"
-import { useBotLabels } from "@/lib/use-bot-labels"
 import { cn } from "@/lib/utils"
 
 /**
@@ -68,8 +67,7 @@ export function BotDoor({
   /** That ask is out: the card says so rather than taking a second press it cannot spend. */
   asking?: boolean
 }) {
-  const labels = useBotLabels()
-  const label = labelOf(labels, profile)
+  const label = botName(profile)
   const lead = useChatLead({ bot: profile.id })
   const navigate = useNavigate()
   const large = useLarge()
