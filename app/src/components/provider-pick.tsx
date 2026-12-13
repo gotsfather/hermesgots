@@ -141,3 +141,65 @@ export function ProviderRows({
     </PickGroup>
   )
 }
+
+/** One model a list offers: its name, the muted line under it, and the word beside it. */
+export interface ModelPickRow {
+  /** What a pick hands back. */
+  id: string
+  /** The row's name: a string, or elements where it says more than a name. */
+  title: ReactNode
+  /** A muted word beside the name, for the fact a tick cannot carry. */
+  badge?: string
+  /** One muted line under the name. */
+  line?: ReactNode
+  leading?: ReactNode
+  selected?: boolean
+}
+
+/**
+ * One provider's models as a list: the provider's name over it where the list is one of several,
+ * the chosen row ticked. Both pickers draw their models through this — a provider's own sheet, and
+ * the flat list a search makes of every provider at once — so a row reads the same wherever it is.
+ */
+export function ModelRows({
+  heading,
+  label,
+  rows,
+  onPick,
+}: {
+  /** The words above the list, where it stands under others. */
+  heading?: string
+  /** What the list is called. */
+  label: string
+  rows: ModelPickRow[]
+  onPick: (id: string) => void
+}) {
+  return (
+    <PickGroup mode="choose" surface="plate" heading={heading} label={label}>
+      {rows.map((row) => (
+        <PickRow
+          key={row.id}
+          leading={row.leading}
+          title={
+            row.badge ? (
+              <>
+                <span className="text-base break-all">{row.title}</span>
+                <span
+                  className="shrink-0 rounded-full border px-2 py-0.5 text-xs text-muted-foreground"
+                  data-pick-badge
+                >
+                  {row.badge}
+                </span>
+              </>
+            ) : (
+              row.title
+            )
+          }
+          line={row.line}
+          selected={row.selected}
+          onPick={() => onPick(row.id)}
+        />
+      ))}
+    </PickGroup>
+  )
+}

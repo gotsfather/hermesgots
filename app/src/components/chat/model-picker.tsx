@@ -8,6 +8,7 @@ import { defaultSort, type Sort } from "@/lib/sort"
 import { PickGroup, PickRow } from "@/components/pick-row"
 import { ProviderMark } from "@/components/provider-marks"
 import {
+  ModelRows,
   PICKER_HEIGHT,
   PickerHeader,
   ProviderRows,
@@ -188,18 +189,21 @@ export function ModelPicker({
           </PickGroup>
         )}
         {top && recentOffered.length > 0 && (
-          <PickGroup mode="choose" surface="plate" heading="Recent">
-            {recentOffered.map((m) => (
-              <PickRow
-                key={fullModel(m)}
-                leading={<ProviderMark slug={m.provider} className="size-5" />}
-                title={fullModel(m)}
-                line={modelDetail(catalog, rankings, m)}
-                selected={isChosen(m)}
-                onPick={() => onChoose(m)}
-              />
-            ))}
-          </PickGroup>
+          <ModelRows
+            heading="Recent"
+            label="Recent"
+            rows={recentOffered.map((m) => ({
+              id: fullModel(m),
+              leading: <ProviderMark slug={m.provider} className="size-5" />,
+              title: fullModel(m),
+              line: modelDetail(catalog, rankings, m),
+              selected: isChosen(m),
+            }))}
+            onPick={(id) => {
+              const one = recentOffered.find((m) => fullModel(m) === id)
+              if (one) onChoose(one)
+            }}
+          />
         )}
         {top && !drilled ? (
           <ProviderRows
@@ -212,23 +216,18 @@ export function ModelPicker({
           />
         ) : (
           groups.map((p) => (
-            <PickGroup
+            <ModelRows
               key={p.slug}
-              mode="choose"
-              surface="plate"
               heading={drilled ? undefined : p.name}
               label={p.name}
-            >
-              {p.models.map((m) => (
-                <PickRow
-                  key={m}
-                  title={m}
-                  line={modelDetail(catalog, rankings, { provider: p.slug, model: m })}
-                  selected={isChosen({ provider: p.slug, model: m })}
-                  onPick={() => onChoose({ provider: p.slug, model: m })}
-                />
-              ))}
-            </PickGroup>
+              rows={p.models.map((m) => ({
+                id: m,
+                title: m,
+                line: modelDetail(catalog, rankings, { provider: p.slug, model: m }),
+                selected: isChosen({ provider: p.slug, model: m }),
+              }))}
+              onPick={(model) => onChoose({ provider: p.slug, model })}
+            />
           ))
         )}
         {query && !groups.length && (

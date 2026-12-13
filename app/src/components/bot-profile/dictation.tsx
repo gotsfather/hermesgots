@@ -14,10 +14,15 @@ import { CheckIcon, PlusIcon, XIcon } from "lucide-react"
 import { BackButton } from "@/components/back-button"
 import { Banner } from "@/components/banner"
 import { ChatHeader } from "@/components/chat/chat-header"
-import { PickGroup, PickRow } from "@/components/pick-row"
 import { SearchField } from "@/components/search-field"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
-import { ProviderRows, ProviderSheet, ProviderStack } from "@/components/provider-pick"
+import {
+  ModelRows,
+  ProviderRows,
+  ProviderSheet,
+  ProviderStack,
+  type ModelPickRow,
+} from "@/components/provider-pick"
 import {
   Caption,
   fieldInputClass,
@@ -194,13 +199,13 @@ export function ProfileDictation({
 /**
  * The speech model pick: who hears a take, then the models that provider offers. It is the chat's
  * model picker over the host's speech section — the same providers list, the same sheet, the same
- * fixed height — because a reader who has learnt one list should not have to learn a second
- * (ADR 0254).
+ * fixed height, the same search — because a reader who has learnt one list should not have to learn
+ * a second (ADR 0254).
  *
  * The providers are the host's `stt` choices, `local` first. A provider the host lists one model for
  * is picked by its own press, since there is nothing to choose between; one whose key the host does
  * not hold says so and takes no press. A host with a single provider draws that provider's models at
- * once.
+ * once. A search looks through every provider's models, as the model picker's does.
  */
 function SpeechPick({
   open,
@@ -218,6 +223,7 @@ function SpeechPick({
 }) {
   const form = usePopupForm()
   const [drilled, setDrilled] = useState<string>()
+  const [query, setQuery] = useState("")
   const choose = (one: SpeechProviderPick, model: string) => {
     if (saving) return
     onChoose(one.name, model)
@@ -230,9 +236,6 @@ function SpeechPick({
     if (one.models.length <= 1) choose(one, one.models[0]?.name ?? "")
     else setDrilled(one.name)
   }
-  const models = (one: SpeechProviderPick) => (
-    <SpeechModels provider={one} onPick={(model) => choose(one, model)} />
-  )
   // One provider is nothing to choose between either: its models are drawn in the first list.
   const sole = providers.length === 1 ? providers[0] : undefined
   const direct = sole && sole.models.length > 1 ? sole : undefined
@@ -245,13 +248,19 @@ function SpeechPick({
     selected: one.chosen,
     reason: one.keyless ? "This host holds no key for it" : undefined,
   }))
+  // What a search leaves of each provider, in the host's own order: only the providers it could
+  // hear on — a key the host doesn't hold is a row that takes no press, and its models are the same.
+  const matched = providers
+    .filter((one) => !one.keyless)
+    .map((one) => ({ provider: one, models: matching(one, query) }))
+    .filter((one) => one.models.length > 0)
 
   // A menu has no sheet to stack on, so a provider's models take its place, with a way back.
   if (form === "menu" && opened && providers.length > 1)
     return (
       <ProviderStack open={open} onOpenChange={onOpenChange}>
         <ProviderSheet title={opened.label} onBack={() => setDrilled(undefined)}>
-          {models(opened)}
+          <SpeechModels provider={opened} onPick={(model) => choose(opened, model)} />
         </ProviderSheet>
       </ProviderStack>
     )
@@ -261,7 +270,10 @@ function SpeechPick({
       <PickSurface
         open={open}
         onOpenChange={(next) => {
-          if (!next) setDrilled(undefined)
+          if (!next) {
+            setDrilled(undefined)
+            setQuery("")
+          }
           onOpenChange(next)
         }}
         title={direct ? direct.label : "Speech model"}
@@ -269,12 +281,38 @@ function SpeechPick({
       >
         <div className="flex min-h-0 flex-col gap-5 px-6 pt-2 text-[15px]">
           {direct ? (
-            models(direct)
+            <SpeechModels provider={direct} onPick={(model) => choose(direct, model)} />
           ) : providers.length ? (
-            <ProviderRows providers={rows} onPick={(slug) => {
-              const one = providers.find((each) => each.name === slug)
-              if (one) press(one)
-            }} />
+            <>
+              <SearchField
+                value={query}
+                onChange={setQuery}
+                label="Search models"
+                className="min-w-0 flex-1"
+              />
+              {query ? (
+                matched.map((one) => (
+                  <ModelRows
+                    key={one.provider.name}
+                    heading={one.provider.label}
+                    label={one.provider.label}
+                    rows={modelRowsOf(one.provider, one.models)}
+                    onPick={(model) => choose(one.provider, model)}
+                  />
+                ))
+              ) : (
+                <ProviderRows
+                  providers={rows}
+                  onPick={(slug) => {
+                    const one = providers.find((each) => each.name === slug)
+                    if (one) press(one)
+                  }}
+                />
+              )}
+              {query && !matched.length && (
+                <p className="px-1 text-sm text-muted-foreground">No models match.</p>
+              )}
+            </>
           ) : (
             <p className="px-1 py-2 text-sm text-muted-foreground">This host hears no speech.</p>
           )}
@@ -285,11 +323,30 @@ function SpeechPick({
       {opened && (
         <ProviderStack open onOpenChange={(next) => !next && setDrilled(undefined)}>
           <ProviderSheet title={opened.label} onBack={() => setDrilled(undefined)}>
-            {models(opened)}
+            <SpeechModels provider={opened} onPick={(model) => choose(opened, model)} />
           </ProviderSheet>
         </ProviderStack>
       )}
     </>
+  )
+}
+
+/** One provider's models as the picker's rows: the name, the muted line, and the marks beside it. */
+function modelRowsOf(one: SpeechProviderPick, models = one.models): ModelPickRow[] {
+  return models.map((row) => ({
+    id: row.name,
+    title: row.name,
+    badge: row.badge,
+    line: row.detail,
+    selected: one.chosen && row.name === one.inUse,
+  }))
+}
+
+/** The models of one provider a search leaves: every word it types has to be in the row. */
+function matching(one: SpeechProviderPick, query: string) {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  return one.models.filter((row) =>
+    words.every((word) => `${row.name} ${row.detail}`.toLowerCase().includes(word)),
   )
 }
 
@@ -305,10 +362,6 @@ function SpeechModels({
   onPick: (model: string) => void
 }) {
   const [query, setQuery] = useState("")
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-  const shown = provider.models.filter((row) =>
-    words.every((word) => `${row.name} ${row.detail}`.toLowerCase().includes(word)),
-  )
   return (
     <>
       <SearchField
@@ -317,30 +370,14 @@ function SpeechModels({
         label={`Search ${provider.label}`}
         className="min-w-0 flex-1"
       />
-      <PickGroup mode="choose" surface="plate" label={provider.label}>
-        {shown.map((row) => (
-          <PickRow
-            key={row.name}
-            title={
-              <>
-                <span className="text-base break-all">{row.name}</span>
-                {row.badge && (
-                  <span
-                    className="shrink-0 rounded-full border px-2 py-0.5 text-xs text-muted-foreground"
-                    data-pick-badge
-                  >
-                    {row.badge}
-                  </span>
-                )}
-              </>
-            }
-            line={row.detail}
-            selected={provider.chosen && row.name === provider.inUse}
-            onPick={() => onPick(row.name)}
-          />
-        ))}
-      </PickGroup>
-      {!shown.length && <p className="px-1 text-sm text-muted-foreground">No models match.</p>}
+      <ModelRows
+        label={provider.label}
+        rows={modelRowsOf(provider, matching(provider, query))}
+        onPick={onPick}
+      />
+      {!matching(provider, query).length && (
+        <p className="px-1 text-sm text-muted-foreground">No models match.</p>
+      )}
     </>
   )
 }

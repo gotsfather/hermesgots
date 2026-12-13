@@ -330,6 +330,48 @@ test("a provider with one model is picked by its own press, and a keyless one ta
   })
 })
 
+test("a search looks through every provider's models, the way the bot's own models are", async () => {
+  await seed(
+    "speech-search-every",
+    ["dictation", "speech_model"],
+    {},
+    { speech: speech({ stt: STT() }) },
+  )
+  await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(row("speech-model")), "the model's row")
+    await click(row("speech-model"))
+    await until(async () => speechProviders().length === 4, "the host's speech providers")
+    const search = find('input[type="search"]')
+    assert.ok(search, "the providers list carries the picker's own search")
+    await type(search, "whisper")
+    assert.equal(speechProviders().length, 0, "the providers give way to the models the words match")
+    assert.deepEqual(
+      speechOptions("Groq").map(titleOf),
+      ["whisper-large-v3-turbo", "whisper-large-v3"],
+      "and Groq's rows are drawn under its own heading",
+    )
+    assert.ok(
+      findAll("h3").some((one) => wordsOf(one) === "Groq"),
+      "which is what names the provider above them",
+    )
+    assert.equal(
+      speechOptions("Local").length,
+      0,
+      "a provider whose models the words don't match keeps no list",
+    )
+    assert.equal(
+      speechOptions("OpenAI").length,
+      0,
+      "and one the host holds no key for is not offered by a search either",
+    )
+    await type(search, "nothing-matches-this")
+    assert.ok(
+      findAll("p").some((one) => wordsOf(one) === "No models match."),
+      "and a search nothing matches says so",
+    )
+  })
+})
+
 test("a long model list is searched, the way the bot's own models are", async () => {
   const models = [
     "tiny",
