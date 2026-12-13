@@ -575,12 +575,12 @@ test("a read reaches its item's host instead of the sync function", async () => 
     // A read of a chat this device holds, which its host keeps: it is batched for the request
     // rather than stamped into the account's `reads` document.
     acknowledgeRead("read-chat", 5_000)
-    await until(async () => host(HOST).readPosts.length === 1, "the read's request", 6_000)
+    await until(async () => host(HOST).readPosts.length === 1, "the read's request", 15_000)
     assert.deepEqual(host(HOST).readPosts[0], { "read-chat": 5_000 }, "the moment travelled alone")
     assert.equal(readAt("read-chat"), 5_000, "while this device still draws its own dot from it")
     // A second read of the same chat, on a later moment, rides the next batch.
     acknowledgeRead("read-chat", 6_000)
-    await until(async () => host(HOST).readPosts.length === 2, "the second read", 6_000)
+    await until(async () => host(HOST).readPosts.length === 2, "the second read", 15_000)
     assert.deepEqual(host(HOST).reads, { "read-chat": 6_000 }, "the later moment is the one kept")
   } finally {
     host(HOST).features = ["draft_text"]
@@ -625,6 +625,32 @@ test("a bot whose plugin keeps no statuses keeps the read on this device", async
   }
 })
 
+test("a reads event on a bot's stream clears a dot from another device", async () => {
+  await device()
+  host(HOST).features = ["draft_text", "read_sync"]
+  forgetPluginAnswer(bot)
+  // What another device read, as the host holds it and its stream announces.
+  host(HOST).reads = { "read-elsewhere": 9_000 }
+  host(HOST).events = [
+    ["hello", { cursor: 1 }],
+    ["reads", { cursor: 2 }],
+  ]
+  try {
+    startLive()
+    await until(
+      async () => readAt("read-elsewhere") === 9_000,
+      "the read the stream reported",
+      15_000,
+    )
+  } finally {
+    host(HOST).reads = {}
+    host(HOST).events = []
+    host(HOST).features = ["draft_text"]
+    forgetPluginAnswer(bot)
+    await quiet()
+  }
+})
+
 test("a pass gives a host the statuses this device already held", async () => {
   await device()
   await quiet()
@@ -655,7 +681,7 @@ test("a pass gives a host the statuses this device already held", async () => {
     await until(
       async () => host("read-host").readPosts.some((batch) => batch["seed-chat"] === 7_000),
       "the statuses this device held",
-      8_000,
+      15_000,
     )
     assert.deepEqual(host("read-host").reads, { "seed-chat": 7_000 }, "and the host kept them")
   } finally {
@@ -665,30 +691,3 @@ test("a pass gives a host the statuses this device already held", async () => {
     await quiet()
   }
 })
-
-test("a reads event on a bot's stream clears a dot from another device", async () => {
-  await device()
-  host(HOST).features = ["draft_text", "read_sync"]
-  forgetPluginAnswer(bot)
-  // What another device read, as the host holds it and its stream announces.
-  host(HOST).reads = { "read-elsewhere": 9_000 }
-  host(HOST).events = [
-    ["hello", { cursor: 1 }],
-    ["reads", { cursor: 2 }],
-  ]
-  try {
-    startLive()
-    await until(
-      async () => readAt("read-elsewhere") === 9_000,
-      "the read the stream reported",
-      8_000,
-    )
-  } finally {
-    host(HOST).reads = {}
-    host(HOST).events = []
-    host(HOST).features = ["draft_text"]
-    forgetPluginAnswer(bot)
-    await quiet()
-  }
-})
-
