@@ -23,8 +23,7 @@ import {
 import { Link, useNavigate } from "react-router"
 
 import { Banner, Retry } from "@/components/banner"
-import { labelOf } from "@/lib/bot-name"
-import { useBotLabels } from "@/lib/use-bot-labels"
+import { botName } from "@/lib/bot-name"
 import { AGENTS_FEATURE, BotAgentsTab } from "@/components/bot-agents-tab"
 import { CodingTab } from "@/components/bot-coding-tab"
 import { LlmProvidersTab } from "@/components/bot-llm-providers-tab"
@@ -218,14 +217,13 @@ function DeleteBotDialog({
   onDeleted?: () => void
 }) {
   const linked = Boolean(profile.hostId)
-  const labels = useBotLabels()
   const hostSupportsDelete = usePluginFeatureOn(profile, PROFILE_FEATURES.delete)
   const deleteOnHost = hostSupportsDelete && !isDefaultProfile(profile)
 
   return (
     <ConfirmDestructive
       open={open}
-      title={`Delete ${labelOf(labels, profile)}?`}
+      title={`Delete ${botName(profile)}?`}
       description={
         deleteOnHost
           ? "Deletes this profile and its data on your Hermes host. This can't be undone."
