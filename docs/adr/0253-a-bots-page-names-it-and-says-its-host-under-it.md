@@ -2,8 +2,9 @@
 
 **Amends [ADR 0149](0149-a-bot-is-named-in-a-list-by-its-own-name.md)** in what a *page* calls a bot,
 not what a list does: 0149's rule and its host ladder stand wherever a label is a row of a list.
-**Amended 2026-12:** the bot's own screens — its Main bar, its Sidechats bar, its settings screens, the
-composer's bot pill — and a host page's rows follow the page, and the picker keeps the label.
+**Amended 2026-12:** the bot's own screens — its Main bar, the Sidechats bar beside it, its settings
+screens — and a host page's rows follow the page; the picker heads its rows by host, and its pill keeps
+the label.
 
 Every host seals its default profile **Hermes** (`plugin/link.py`), so a device with two linked hosts
 holds two bots of one name, and every label reads `Hermes (domain)`, `Hermes (example)`. That is the

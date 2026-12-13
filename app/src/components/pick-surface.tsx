@@ -146,7 +146,8 @@ export function PickList({
   searchable,
 }: {
   label: string
-  options: PickOption[]
+  /** The rows, where they stand in one list. */
+  options?: PickOption[]
   /**
    * The same rows under headings, for a list that says what tells its rows apart (ADR 0253): a host,
    * where two hosts serve the bots. A search narrows every group and drops the ones it empties.
@@ -158,7 +159,7 @@ export function PickList({
   searchable?: boolean
 }) {
   const [query, setQuery] = useState("")
-  const all = groups?.flatMap((group) => group.options) ?? options
+  const all = groups?.flatMap((group) => group.options) ?? options ?? []
   const search = searchable ?? all.length > 6
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   const keeps = (option: PickOption) =>

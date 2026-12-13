@@ -94,8 +94,7 @@ export function BotPicker({
           <PickList
             label="Bots"
             selected={profile.id}
-            options={[]}
-            {...(groups ? { groups } : {})}
+            {...(groups ? { groups } : { options: [] })}
             onPick={(id) => {
               const picked = profiles.find((option) => option.id === id)
               if (!picked) return
@@ -170,8 +169,7 @@ export function BotChooser({
           // The list is short by nature — a device links a handful of hosts — and the sheet is a
           // decision of one press, so it opens on the rows rather than on a field.
           searchable={false}
-          options={[]}
-          {...(groups ? { groups } : {})}
+          {...(groups ? { groups } : { options: [] })}
           onPick={(id) => {
             const picked = profiles.find((option) => option.id === id)
             if (picked) onPick(picked)
