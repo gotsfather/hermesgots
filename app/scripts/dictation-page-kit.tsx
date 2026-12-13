@@ -429,8 +429,7 @@ export const chevrons = () =>
 export const speechSheet = () => find('ul[aria-label="Providers"]')
 /** The providers the speech pick offers, in the order it draws them. */
 export const speechProviders = () => {
-  const heading = findAll("h3").find((one) => (one.textContent ?? "").trim() === "Providers")
-  const list = heading?.parentElement?.querySelector("ul")
+  const list = findAll("ul").find((one) => one.getAttribute("aria-label") === "Providers")
   // A row that takes no press carries a second button at its end, the one that says why: the row's
   // own button is the first in its `li`.
   return list

@@ -300,8 +300,8 @@ test("a provider with one model is picked by its own press, and a keyless one ta
     await until(async () => speechProviders().length === 4, "the host's speech providers")
     assert.deepEqual(
       lines(speechProvider("OpenAI")),
-      ["OpenAI", "This host holds no key for it"],
-      "a provider the host holds no key for says so",
+      ["OpenAI", "No key on this host"],
+      "a provider the host holds no key for says so, in the room a row's line has",
     )
     assert.equal(
       speechProvider("OpenAI")?.hasAttribute("disabled"),

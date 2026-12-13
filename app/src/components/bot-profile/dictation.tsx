@@ -284,12 +284,14 @@ function SpeechPick({
             <SpeechModels provider={direct} onPick={(model) => choose(direct, model)} />
           ) : providers.length ? (
             <>
-              <SearchField
-                value={query}
-                onChange={setQuery}
-                label="Search models"
-                className="min-w-0 flex-1"
-              />
+              <div className="flex items-center gap-2">
+                <SearchField
+                  value={query}
+                  onChange={setQuery}
+                  label="Search models"
+                  className="min-w-0 flex-1"
+                />
+              </div>
               {query ? (
                 matched.map((one) => (
                   <ModelRows
@@ -364,12 +366,14 @@ function SpeechModels({
   const [query, setQuery] = useState("")
   return (
     <>
-      <SearchField
-        value={query}
-        onChange={setQuery}
-        label={`Search ${provider.label}`}
-        className="min-w-0 flex-1"
-      />
+      <div className="flex items-center gap-2">
+        <SearchField
+          value={query}
+          onChange={setQuery}
+          label={`Search ${provider.label}`}
+          className="min-w-0 flex-1"
+        />
+      </div>
       <ModelRows
         label={provider.label}
         rows={modelRowsOf(provider, matching(provider, query))}

@@ -113,9 +113,11 @@ export interface ProviderPick {
 }
 
 /**
- * The providers list, above the models of whichever one is opened. A row that takes no press says
- * why at its end rather than standing mute, and one in play wears the tick, so a reader knows who
- * hears without opening anything.
+ * The providers list, above the models of whichever one is opened. The heading stands over it as it
+ * does in the model picker, whose flow looks the list up by that word (`scripts/e2e/model-picker.mjs`),
+ * and a reader sees the same anatomy in both. A row that takes no press says why at its end rather
+ * than standing mute, and one in play wears the tick, so a reader knows who hears without opening
+ * anything.
  */
 export function ProviderRows({
   providers,
@@ -131,7 +133,11 @@ export function ProviderRows({
           key={one.slug}
           leading={<ProviderMark slug={one.slug} name={one.name} className="size-5" />}
           title={one.name}
-          line={one.reason ?? plural(one.count, "model", "models")}
+          line={
+            // A keyless row says the short of it here, where a phone would truncate the rest; the
+            // whole sentence is the row's reason, read on a press or a hover.
+            one.reason ? "No key on this host" : plural(one.count, "model", "models")
+          }
           selected={one.selected}
           disabled={Boolean(one.reason)}
           reason={one.reason}
