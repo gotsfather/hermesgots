@@ -3805,6 +3805,24 @@ const STT_WRITABLE = [...STT_CHOICES, "local_command"]
 // The key a provider needs on the host, and the providers that have one here: the page asks only
 // whether a key is set, so this is the whole of what it can learn about a secret.
 const STT_KEYS_SET = new Set(["groq", "elevenlabs"])
+// The variable a provider's key lives in, as `credentials.KEY_ENV` names it: a provider's screen
+// labels its key field with it (ADR 0254).
+const STT_KEY_ENV = {
+  groq: "GROQ_API_KEY",
+  openai: "OPENAI_API_KEY",
+  mistral: "MISTRAL_API_KEY",
+  xai: "XAI_API_KEY",
+  elevenlabs: "ELEVENLABS_API_KEY",
+  deepinfra: "DEEPINFRA_API_KEY",
+}
+// The addresses this host holds for the providers whose runtime reads one out of their own
+// `stt.<name>` block — `plugin/speech.py`'s `BASE_URL_PROVIDERS`. groq's address is a module
+// constant and mistral's is its SDK's, so neither takes one and neither is offered a field.
+const STT_BASE_URL_PROVIDERS = ["openai", "elevenlabs", "xai", "deepinfra"]
+const sttBaseUrls = new Map()
+// The keys behind the two providers above, as `mask_secret` makes them: the only form of one a
+// screen is ever handed.
+const STT_SEEDED = { groq: "gsk-mock-whisper-0d8a", elevenlabs: "el-mock-scribe-4f21" }
 const STT_CATALOGUES = {
   local: SPEECH_MODELS.map((entry) => entry.name),
   groq: ["whisper-large-v3-turbo", "whisper-large-v3"],
@@ -3819,6 +3837,15 @@ function sttEntries(names) {
   return names.map((name) => ({
     name,
     ...(STT_PROVIDERS.includes(name) ? { key_set: STT_KEYS_SET.has(name) } : {}),
+    // What a bot's profile draws (ADR 0254): the key as this host's own mask, the variable it lives
+    // in, and the address the bot holds where the runtime reads one for that provider.
+    ...(STT_KEY_ENV[name] ? { env: STT_KEY_ENV[name] } : {}),
+    ...(STT_KEYS_SET.has(name) && STT_SEEDED[name]
+      ? { masked: maskSecret(STT_SEEDED[name]) }
+      : {}),
+    ...(STT_BASE_URL_PROVIDERS.includes(name)
+      ? { base_url: sttBaseUrls.get(name) ?? "" }
+      : {}),
   }))
 }
 const stt = { values: {} }
@@ -7599,6 +7626,26 @@ http
         STT_KEYS_SET.add(name)
       } else if (req.method === "DELETE") STT_KEYS_SET.delete(name)
       else return json(res, 405, {})
+      return json(res, 200, { object: "gots.stt", stt: sttReading() })
+    }
+    // A speech provider's address (plugin/speech.py's `write_base_url`, ADR 0254): the `base_url` in
+    // the provider's own `stt.<name>` block, for the four whose runtime reads one. An empty address
+    // takes the key out again, and a provider outside those four is refused in a sentence.
+    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/stt/base-url") {
+      if (req.method !== "POST") return json(res, 405, {})
+      const body = await readBody(req).catch(() => ({}))
+      const name = typeof body?.provider === "string" ? body.provider.trim() : ""
+      if (!STT_BASE_URL_PROVIDERS.includes(name))
+        return json(res, 400, {
+          error: { message: `${name || "That provider"} takes its address from Hermes itself.` },
+        })
+      if (typeof body?.base_url !== "string")
+        return json(res, 400, { error: { message: "Body needs a provider and a base URL." } })
+      const url = body.base_url.trim()
+      if (url && !/^[a-z][a-z0-9+.-]*:\/\/[^/\s]+/i.test(url) && !url.includes("{"))
+        return json(res, 400, { error: { message: "base_url must include scheme and host" } })
+      if (url) sttBaseUrls.set(name, url)
+      else sttBaseUrls.delete(name)
       return json(res, 200, { object: "gots.stt", stt: sttReading() })
     }
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/stt") {
