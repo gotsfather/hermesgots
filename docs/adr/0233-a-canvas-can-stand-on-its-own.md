@@ -19,7 +19,9 @@ also stands alone at a display's width: no Canvas list beside it, no chat lane, 
 own sidebar. The press is the one thing the app still answers, and it answers it here: the first press
 arms "Press back again to exit" without opening the menu, and a second press within the window leaves.
 The "no back guard" above is history — what stands in its place is a guard that arms rather than
-steps, so the app's own rule, which opens the sidebar over the page, is never the press's.
+steps, so the app's own rule is never the press's. That rule has since become the tree rather than the
+sidebar ([ADR 0256](0256-home-stands-behind-every-screen.md)); a screen that stands on its own still
+has no tree behind it and keeps this guard.
 
 The row exists only where the bridge carries the `HomeShortcut` plugin: the Android app, on a launcher
 that supports pinned shortcuts. The web's install is the whole PWA and can carry one icon and one
