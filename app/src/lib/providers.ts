@@ -23,7 +23,6 @@ export interface ProviderRow {
   /** The provider's name: the host's label for a model provider, its own name for a speech one. */
   title: string
   /** The host's own line about the provider, where it gives one. */
-  purpose: string
   /** The key as the host masked it, or `""` where none is set — which a row draws as *Not set*. */
   value: string
   /** Whether this bot holds anything for the provider: a key, or an address of its own. */
@@ -85,7 +84,6 @@ export function llmRows(block: LlmProviders | undefined): ProviderRow[] {
       target: targetOf("llm", provider.slug),
       kind: "llm" as const,
       title: provider.label,
-      purpose: provider.description,
       value: provider.masked ?? "",
       configured: Boolean(provider.masked) || Boolean(provider.base_url.trim()),
       keyLabel: provider.env || "API key",
@@ -124,7 +122,6 @@ export function sttRows(providers: SttProvider[], llm?: LlmProviders): ProviderR
       target: targetOf("stt", provider.name),
       kind: "stt" as const,
       title: labelled(provider.name),
-      purpose: "",
       value: provider.masked ?? (provider.keySet ? SET : ""),
       configured:
         Boolean(provider.masked) || Boolean(provider.keySet) || Boolean(provider.baseUrl?.trim()),

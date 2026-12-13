@@ -8,7 +8,7 @@
  * screen — so a bot can be given a provider it never had, and once the write lands the section shows
  * it. Nothing here asks for a key or builds a mask: a row's value is the string the host sent.
  */
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { PlusIcon } from "lucide-react"
 
 import { BackButton } from "@/components/back-button"
@@ -71,6 +71,28 @@ const UNREAD_ANSWER =
   "This host's answer couldn't be read, so nothing here can say the write landed."
 
 /**
+ * A provider this bot was given or lost, counted so the section behind the form hears it: from 1024px
+ * the profile stays mounted under the card, so nothing remounts to read again when the card closes.
+ */
+let writes = 0
+const listeners = new Set<() => void>()
+
+const hearWrites = (listen: () => void) => {
+  listeners.add(listen)
+  return () => {
+    listeners.delete(listen)
+  }
+}
+
+const countWrites = () => writes
+
+/** Says a write landed, so every read standing over the profile asks its host again. */
+function wroteProvider() {
+  writes += 1
+  for (const listen of listeners) listen()
+}
+
+/**
  * What the section and its screen read: the model providers' block, the speech providers the host
  * declares, and the sentence of a read that failed.
  *
@@ -90,6 +112,18 @@ function useProviderBlocks(profile: Profile, speech: SpeechRead) {
   // Whether the answer is owed again: a retry asks both halves, since a screen that failed to read
   // one of them has no way to know the other answered.
   const [attempt, setAttempt] = useState(0)
+  // A write the form made lands in a block this read already answered: asking again is what makes a
+  // provider appear the moment it is given a key, and a removed key leave its row, without leaving
+  // the profile the card stands over.
+  const wrote = useSyncExternalStore(hearWrites, countWrites)
+  const heard = useRef(wrote)
+  useEffect(() => {
+    if (heard.current === wrote) return
+    heard.current = wrote
+    setAttempt((n) => n + 1)
+    void speech.retry?.()
+  }, [wrote, speech])
+
   useEffect(() => {
     if (!llmOn) return
     let cancelled = false
@@ -373,6 +407,7 @@ export function ProviderScreen({
         if (llm) keepLlm(answer as LlmProviders)
         else keepStt(answer as SttSettings)
         setKey("")
+        wroteProvider()
       }
       const address = draftAddress.trim()
       if (address !== (row.address?.value ?? "").trim()) {
@@ -386,6 +421,7 @@ export function ProviderScreen({
         if (llm) keepLlm(answer as LlmProviders)
         else keepStt(answer as SttSettings)
         setTypedAddress(undefined)
+        wroteProvider()
       }
     } catch (error: unknown) {
       // Said where it was read: the host's own sentence, with the form kept so a retry is a tap.
@@ -412,6 +448,7 @@ export function ProviderScreen({
       }
       if (llm) keepLlm(answer as LlmProviders)
       else keepStt(answer as SttSettings)
+      wroteProvider()
       setAsking(false)
     } catch (error: unknown) {
       setRefusal(error instanceof Error ? error.message : "Couldn't remove that key.")

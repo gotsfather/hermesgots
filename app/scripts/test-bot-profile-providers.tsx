@@ -309,6 +309,35 @@ test("at 1440px a row opens the form as a card over the profile, not a screen of
   )
 })
 
+test("at 1440px a key saved in the card reaches the section it stands over", async () => {
+  const host = await seed("card-saves")
+  await mount(
+    settings("/settings/bots/bot-1/profile"),
+    laptop(async () => {
+      await until(async () => Boolean(find('[data-setting="provider-add"]')), "the row that adds one")
+      await click(find('[data-setting="provider-add"]'))
+      await until(async () => Boolean(sheetRow("llm:groq")), "the sheet's providers")
+      await click(sheetRow("llm:groq"))
+      await until(async () => Boolean(find('[data-provider-card="llm:groq"]')), "Groq's card")
+      await type(keyField(), "gsk-a-whole-new-key")
+      await click(save())
+      await until(
+        async () =>
+          host.asks.filter((one) => one.path.endsWith("/plugins/gots/llm-providers/key")).length > 0,
+        "the key's write",
+      )
+      // The profile stood under the card the whole time, so it is the section's own read that has to
+      // ask again: nothing remounts it when the card closes.
+      await until(async () => Boolean(providerRow("llm:groq")), "the provider on the profile behind")
+      assert.equal(
+        providerRow("llm:groq")?.textContent?.includes("gsk-...-key"),
+        true,
+        "with the mask the host made of the key",
+      )
+    }),
+  )
+})
+
 test("a row opens its provider's screen: the mask as the key's hint, and the address filled in", async () => {
   await seed("opens")
   await mount(settings("/settings/bots/bot-1/profile"), async () => {
