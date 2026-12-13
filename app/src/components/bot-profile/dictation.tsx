@@ -9,12 +9,20 @@
  * vocabulary is the bot's own record, so it is drawn whatever the host says.
  */
 import { useState } from "react"
-import { CheckIcon, PlusIcon, XIcon } from "lucide-react"
+import { ArrowLeftIcon, CheckIcon, PlusIcon, XIcon } from "lucide-react"
 
 import { BackButton } from "@/components/back-button"
 import { Banner } from "@/components/banner"
 import { ChatHeader } from "@/components/chat/chat-header"
-import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
+import { PickGroup, PickRow } from "@/components/pick-row"
+import {
+  CentredTitle,
+  Popup,
+  PopupContent,
+  PopupHeader,
+  PopupTitle,
+} from "@/components/popup"
+import { ProviderMark } from "@/components/provider-marks"
 import {
   Caption,
   fieldInputClass,
@@ -38,13 +46,12 @@ import { botModel, fullModel, useModelInfo } from "@/lib/model-info"
 import { usePopupForm } from "@/lib/popup-form"
 import {
   CLEANUP_LEVEL_ROWS,
+  botModelLine,
   dictationOn,
   levelName,
-  marked,
-  measuredLine,
-  modelSize,
+  speechProviders,
   type CleanupLevel,
-  type SpeechModel,
+  type SpeechProviderPick,
   type SpeechSettings,
 } from "@/lib/speech"
 import { plural } from "@/lib/tools"
@@ -111,13 +118,14 @@ export function ProfileDictation({
             data-setting="dictation-enabled"
           />
         )}
-        {/* The model a take is heard on: the host's own catalogue, each row carrying the download it
-            costs and the factor this host measured it at (ADR 0075). */}
+        {/* Who hears a take and on what: the host's own `stt` providers, each with its catalogue of
+            models, the local one carrying the download it costs and the factor this host measured it
+            at (ADR 0075, ADR 0253). */}
         {settings && (
           <ValueRow
             title="Speech model"
             purpose="The model this bot's takes are heard on"
-            value={settings.model}
+            value={botModelLine(settings)}
             muted={shut}
             disabled={shut}
             onClick={() => setPick("model")}
@@ -148,32 +156,13 @@ export function ProfileDictation({
       </Group>
 
       {settings && (
-        <PickSurface
+        <SpeechPick
           open={pick === "model"}
           onOpenChange={(open) => !open && setPick(undefined)}
-          title="Speech model"
-        >
-          {settings.models.length ? (
-            <PickList
-              label="Speech models"
-              selected={settings.model}
-              options={settings.models.map((row) => ({
-                id: row.name,
-                label: row.name,
-                detail: modelDetail(row),
-                badge: modelBadge(row),
-              }))}
-              onPick={(name) => {
-                if (!speech.saving) void speech.choose(name)
-                setPick(undefined)
-              }}
-            />
-          ) : (
-            <p className="px-1 py-2 text-sm text-muted-foreground">
-              This host lists no speech models.
-            </p>
-          )}
-        </PickSurface>
+          providers={speechProviders(settings)}
+          saving={speech.saving}
+          onChoose={(provider, model) => void speech.chooseSpeech(provider, model)}
+        />
       )}
 
       {settings && (
@@ -208,19 +197,127 @@ export function ProfileDictation({
   )
 }
 
-/** What a model's row says under its name: the download it costs, and how this host timed it. */
-function modelDetail(row: SpeechModel): string {
-  return [modelSize(row.sizeMb), measuredLine(row)].filter(Boolean).join(" · ")
-}
-
 /**
- * What a model's row says beside its name: the facts its tick cannot — that this host hears speech
- * faster than it is said on it, that the next take still has to download it, and the row this
- * host's own measurement recommends.
+ * The speech model pick: who hears a take, then the models that provider offers — the chat's own
+ * model picker over the host's speech section rather than its model catalogue (ADR 0253).
+ *
+ * The providers are the host's `stt` choices, `local` first. A provider the host lists one model for
+ * is picked by its own press, since there is nothing to choose between; one whose key the host does
+ * not hold says so and takes no press. A host with a single provider draws that provider's models at
+ * once, and a host with a single model needs no list at all.
  */
-function modelBadge(row: SpeechModel): string | undefined {
-  const marks = [marked(row), row.recommended && !row.inUse ? "Recommended" : null]
-  return marks.filter(Boolean).join(" · ") || undefined
+function SpeechPick({
+  open,
+  onOpenChange,
+  providers,
+  saving,
+  onChoose,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  providers: SpeechProviderPick[]
+  /** A write is out: no second press lands until it does. */
+  saving: boolean
+  onChoose: (provider: string, model: string) => void
+}) {
+  const [drilled, setDrilled] = useState<string>()
+  const choose = (one: SpeechProviderPick, model: string) => {
+    if (saving) return
+    onChoose(one.name, model)
+    onOpenChange(false)
+    setDrilled(undefined)
+  }
+  const press = (one: SpeechProviderPick) => {
+    if (one.keyless || saving) return
+    // One model is nothing to choose between, so the provider's own press takes it.
+    if (one.models.length <= 1) choose(one, one.models[0]?.name ?? "")
+    else setDrilled(one.name)
+  }
+  const models = (one: SpeechProviderPick) => (
+    <PickList
+      label={one.label}
+      selected={one.chosen ? one.inUse : undefined}
+      options={one.models.map((row) => ({
+        id: row.name,
+        label: row.name,
+        detail: row.detail,
+        badge: row.badge,
+      }))}
+      onPick={(model) => choose(one, model)}
+    />
+  )
+  // One provider is nothing to choose between either: its models are drawn in the first list.
+  const sole = providers.length === 1 ? providers[0] : undefined
+  const direct = sole && sole.models.length > 1 ? sole : undefined
+  // The provider the reader opened, whose models stack over the providers in a sheet of their own.
+  const opened = direct ? undefined : providers.find((one) => one.name === drilled)
+
+  return (
+    <>
+      <PickSurface
+        open={open}
+        onOpenChange={(next) => {
+          if (!next) setDrilled(undefined)
+          onOpenChange(next)
+        }}
+        title={direct ? direct.label : "Speech model"}
+      >
+        {direct ? (
+          models(direct)
+        ) : providers.length ? (
+          <PickGroup mode="open" surface="plate" heading="Providers">
+            {providers.map((one) => (
+              <PickRow
+                key={one.name}
+                leading={<ProviderMark slug={one.name} name={one.label} className="size-5" />}
+                title={one.label}
+                line={
+                  one.keyless
+                    ? "This host holds no key for it"
+                    : one.models.length
+                      ? plural(one.models.length, "model", "models")
+                      : "The host lists no model"
+                }
+                selected={one.chosen}
+                disabled={one.keyless}
+                reason={one.keyless ? "This host holds no key for it." : undefined}
+                onPick={() => press(one)}
+              />
+            ))}
+          </PickGroup>
+        ) : (
+          <p className="px-1 py-2 text-sm text-muted-foreground">This host hears no speech.</p>
+        )}
+      </PickSurface>
+      {opened && (
+        <Popup open onOpenChange={(next) => !next && setDrilled(undefined)}>
+          <PopupContent initialFocus={false}>
+            <PopupHeader className="flex-row items-center gap-2 pl-2">
+              <Button
+                variant="ghost"
+                size="icon-lg"
+                className="size-11 shrink-0"
+                aria-label="All providers"
+                onClick={() => setDrilled(undefined)}
+              >
+                <ArrowLeftIcon />
+              </Button>
+              <CentredTitle>{opened.label}</CentredTitle>
+            </PopupHeader>
+            <div className="flex min-h-0 flex-col overflow-y-auto px-4 pb-4">
+              {opened.models.length ? (
+                models(opened)
+              ) : (
+                <p className="px-1 py-2 text-sm text-muted-foreground">
+                  This host lists no model for it.
+                </p>
+              )}
+            </div>
+          </PopupContent>
+        </Popup>
+      )}
+    </>
+  )
 }
 
 /** The cleanup model's row: its value, or why this host won't let Gots pick it. */

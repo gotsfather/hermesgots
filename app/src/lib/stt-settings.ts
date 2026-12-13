@@ -33,6 +33,13 @@ export interface SttSettings {
     /** The host's own sentence for why nothing usable is there. */
     reason: string | null
   }
+  /**
+   * The providers a pick can choose, `local` first and then the host's own, each saying whether the
+   * host holds a key for it — a provider whose key it doesn't hold can't hear a take.
+   */
+  choices: { name: string; keySet?: boolean }[]
+  /** Each provider's model catalogue, where Hermes ships one (`local`'s is its whisper family). */
+  models: Record<string, string[]>
 }
 
 /**
@@ -54,7 +61,36 @@ export function readStt(raw: unknown): SttSettings | undefined {
       explicit: typeof provider.explicit === "string" ? provider.explicit : null,
       reason: typeof provider.reason === "string" ? provider.reason : null,
     },
+    choices: choicesOf(block.choices),
+    models: cataloguesOf(block.models),
   }
+}
+
+/** The providers a pick offers, each with whether the host holds a key for it. */
+function choicesOf(raw: unknown): SttSettings["choices"] {
+  if (!Array.isArray(raw)) return []
+  return raw
+    .map((one) => {
+      const row = (one ?? {}) as Record<string, unknown>
+      if (typeof row.name !== "string" || !row.name) return null
+      return {
+        name: row.name,
+        ...(typeof row.key_set === "boolean" ? { keySet: row.key_set } : {}),
+      }
+    })
+    .filter((one): one is { name: string; keySet?: boolean } => one !== null)
+}
+
+/** Each provider's model catalogue, where the host names one. */
+function cataloguesOf(raw: unknown): Record<string, string[]> {
+  const map = (raw ?? {}) as Record<string, unknown>
+  const out: Record<string, string[]> = {}
+  for (const [name, models] of Object.entries(map)) {
+    if (!Array.isArray(models)) continue
+    const named = models.filter((one): one is string => typeof one === "string" && Boolean(one))
+    if (named.length) out[name] = named
+  }
+  return out
 }
 
 /** The field a provider holds its model under, where its own schema names it something else. */

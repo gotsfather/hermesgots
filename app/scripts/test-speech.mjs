@@ -12,6 +12,7 @@ import {
   modelSpeed,
   probeNote,
   readSpeech,
+  speechProviders,
 } from "../src/lib/speech.ts"
 
 const settings = {
@@ -371,4 +372,87 @@ test("a local line names the local model, and none reads as local rather than as
 test("a host hearing nothing at all has no line to draw", () => {
   assert.equal(botModelLine({ ...settings, model: "" }), null)
   assert.equal(botModelLine(undefined), null)
+})
+
+test("the pick offers the host's providers, local first, each with its own models", () => {
+  const block = {
+    values: { "stt.groq.model": "whisper-large-v3" },
+    defaults: { "stt.enabled": true, "stt.local.model": "small", "stt.groq.model": "whisper-large-v3-turbo" },
+    provider: { name: "groq", explicit: "groq", reason: null },
+    choices: [
+      { name: "local" },
+      { name: "groq", key_set: true },
+      { name: "mistral", key_set: false },
+    ],
+    models: { local: ["base", "small"], groq: ["whisper-large-v3-turbo", "whisper-large-v3"], mistral: ["voxtral-mini-latest"] },
+  }
+  const picks = speechProviders(readSpeech({ ...settings, stt: block }))
+  assert.deepEqual(
+    picks.map((one) => one.name),
+    ["local", "groq", "mistral"],
+    "the host's own order, which puts the local one first",
+  )
+  assert.deepEqual(
+    picks.map((one) => one.label),
+    ["Local", "Groq", "Mistral"],
+    "the vendors as they spell themselves",
+  )
+  assert.deepEqual(
+    picks.map((one) => one.chosen),
+    [false, true, false],
+    "the provider its resolver picked, and no other",
+  )
+  assert.deepEqual(
+    picks.map((one) => one.keyless),
+    [false, false, true],
+    "a provider the host holds no key for cannot hear a take",
+  )
+  assert.deepEqual(
+    picks[1].models.map((one) => one.name),
+    ["whisper-large-v3-turbo", "whisper-large-v3"],
+    "a vendor's catalogue is Hermes's own list of names",
+  )
+  assert.equal(picks[1].models[0].detail, "", "and carries no measurement of this host's")
+  assert.equal(picks[1].inUse, "whisper-large-v3", "the model the file holds for it")
+})
+
+test("the local provider's models carry what each costs and how this host timed it", () => {
+  const picks = speechProviders(
+    readSpeech({
+      ...settings,
+      stt: {
+        values: {},
+        defaults: { "stt.local.model": "small" },
+        provider: { name: "local", explicit: null, reason: null },
+        choices: [{ name: "local" }],
+        models: { local: ["base", "small"] },
+      },
+    }),
+  )
+  assert.equal(picks.length, 1)
+  assert.deepEqual(
+    picks[0].models.map((one) => one.name),
+    settings.models.map((one) => one.name),
+    "the plugin's own catalogue rather than the names Hermes lists",
+  )
+  assert.equal(picks[0].models[1].detail, "484 MB · 3.2× realtime")
+  assert.equal(
+    picks[0].models[1].badge,
+    "In use · downloads on the next take",
+    "the marks its tick cannot carry",
+  )
+  assert.equal(picks[0].inUse, "small")
+  assert.equal(picks[0].chosen, true)
+})
+
+test("a host with no stt block is offered the one provider it can hear on", () => {
+  const picks = speechProviders(settings)
+  assert.deepEqual(
+    picks.map((one) => one.name),
+    ["local"],
+    "the model it names is the local one, so that is the provider",
+  )
+  assert.equal(picks[0].label, "Local")
+  assert.equal(picks[0].models.length, settings.models.length)
+  assert.equal(speechProviders(undefined).length, 0, "and no settings at all offers nothing")
 })

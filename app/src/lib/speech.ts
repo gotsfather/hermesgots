@@ -189,6 +189,105 @@ export function dictationOn(settings?: SpeechSettings): boolean | null {
   return Boolean(value)
 }
 
+/** What a provider's row reads: the vendors as they spell themselves, and the host's own. */
+const PROVIDER_LABELS: Record<string, string> = {
+  local: "Local",
+  local_command: "Whisper CLI",
+  openai: "OpenAI",
+  groq: "Groq",
+  mistral: "Mistral",
+  xai: "xAI",
+  elevenlabs: "ElevenLabs",
+  deepinfra: "DeepInfra",
+}
+
+/** One model a provider offers, as the pick's second list draws it. */
+export interface SpeechModelRow {
+  name: string
+  /** The muted line under the name: the download and this host's measurement, where it has them. */
+  detail: string
+  /** The word beside the name: what a tick cannot say — in use, too slow, recommended. */
+  badge?: string
+}
+
+/** One provider the speech pick offers: who hears a take, and the models it can be heard on. */
+export interface SpeechProviderPick {
+  /** The provider as Hermes spells it: `local`, `groq`, … */
+  name: string
+  /** What the row reads: `Local`, `Groq`, `OpenAI`, … */
+  label: string
+  /** The models the host lists for it, in its own order. */
+  models: SpeechModelRow[]
+  /** The model this provider holds, or "" where the host names none. */
+  inUse: string
+  /** Whether this provider is the one hearing the bot's takes now. */
+  chosen: boolean
+  /** The host holds no key for it, so it can't hear a take until one is written on the host. */
+  keyless: boolean
+}
+
+/**
+ * Who can hear a take, and on what: the providers the host's own `stt` section offers, `local` first,
+ * each with the models its catalogue names. The local list is the plugin's own — the download each
+ * model costs and the factor this host measured — because that is the only one with a measurement;
+ * a vendor's is Hermes's catalogue of names (ADR 0075, ADR 0253).
+ *
+ * A host that carries no `stt` block still names the model it hears on, so it is offered as the one
+ * local provider rather than an empty pick.
+ */
+export function speechProviders(settings?: SpeechSettings): SpeechProviderPick[] {
+  if (!settings) return []
+  const stt = settings.stt
+  const choices = stt?.choices.length ? stt.choices : [{ name: "local" }]
+  return choices.map((choice) => {
+    const local = choice.name === "local"
+    const chosen = stt?.provider.name === choice.name
+    const inUse = local
+      ? settings.model
+      : stt
+        ? String(rowValue(stt, providerModelKey(choice.name)) ?? "")
+        : ""
+    return {
+      name: choice.name,
+      label: PROVIDER_LABELS[choice.name] ?? capitalised(choice.name),
+      models: local ? localRows(settings, chosen) : vendorRows(stt, choice.name),
+      inUse,
+      chosen,
+      keyless: choice.keySet === false,
+    }
+  })
+}
+
+/** The local provider's models: the plugin's catalogue, with what each costs and how it was timed. */
+function localRows(settings: SpeechSettings, chosen: boolean): SpeechModelRow[] {
+  if (!settings.models.length)
+    return (settings.stt?.models.local ?? []).map((name) => ({ name, detail: "" }))
+  return settings.models.map((row) => {
+    const badge = [
+      // A row is only "in use" where this provider is the one hearing: the host's own flag follows
+      // `stt.local.model` whatever provider it resolves to.
+      chosen ? marked(row) : null,
+      row.recommended && !row.inUse ? "Recommended" : null,
+    ]
+      .filter(Boolean)
+      .join(" · ")
+    return {
+      name: row.name,
+      detail: [modelSize(row.sizeMb), measuredLine(row)].filter(Boolean).join(" · "),
+      ...(badge ? { badge } : {}),
+    }
+  })
+}
+
+/** A vendor's models: Hermes's catalogue of names, which carries no measurement of its own. */
+function vendorRows(stt: SttSettings | undefined, provider: string): SpeechModelRow[] {
+  return (stt?.models[provider] ?? []).map((name) => ({ name, detail: "" }))
+}
+
+function capitalised(name: string): string {
+  return name.charAt(0).toUpperCase() + name.slice(1)
+}
+
 function choice(raw: unknown): SpeechPick | null {
   const pick = (raw ?? {}) as { provider?: unknown; model?: unknown }
   if (typeof pick.provider !== "string" || !pick.provider) return null

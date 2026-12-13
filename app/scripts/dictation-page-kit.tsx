@@ -426,16 +426,37 @@ export const chevrons = () =>
   )
 
 /** The sheet the Speech model row opens, and the options it lists. */
-export const speechSheet = () => find('[data-pick-list="Speech models"]')
-export const speechOptions = () => findAll('[data-pick-list="Speech models"] li > button')
+export const speechSheet = () => find("[data-pick-list]")
+/** The providers the speech pick offers, in the order it draws them. */
+export const speechProviders = () => {
+  const heading = findAll("h3").find((one) => (one.textContent ?? "").trim() === "Providers")
+  const list = heading?.parentElement?.querySelector("ul")
+  // A row that takes no press carries a second button at its end, the one that says why: the row's
+  // own button is the first in its `li`.
+  return list
+    ? [...list.querySelectorAll("li")]
+        .map((one) => one.querySelector("button"))
+        .filter((one): one is HTMLButtonElement => one !== null)
+    : []
+}
+/** One provider's row, by the name it starts with. */
+export const speechProvider = (label: string) =>
+  speechProviders().find((one) => (one.textContent ?? "").trim().startsWith(label)) ?? null
+/** The models the open list offers: a provider's own, or the only provider's where it draws alone. */
+export const speechOptions = () => findAll("[data-pick-list] li > button")
 /** The option wearing the tick: the model the host has in play. */
 export const speechInPlay = () =>
   speechOptions().find((option) => option.querySelector("svg")) ?? null
 export const speechOption = (name: string) =>
-  speechOptions().find((option) => (option.textContent ?? "").trim().startsWith(name)) ?? null
+  speechOptions().find((one) => titleOf(one) === name) ??
+  speechOptions().find((one) => titleOf(one).startsWith(name)) ??
+  null
 export const openSpeech = async () => {
   await click(row("speech-model"))
-  await until(async () => speechOptions().length > 0, "the host's speech models")
+  await until(
+    async () => speechProviders().length > 0 || speechOptions().length > 0,
+    "the host's speech providers",
+  )
 }
 
 /** A row the cleanup pick's own picker draws, by the name it starts with. */
@@ -477,7 +498,7 @@ export async function seed(
 }
 
 /** The page's writes, whichever route they went to: its `calls` record its reads beside them. */
-export const writes = (calls: { method: string }[]) =>
+export const writes = <T extends { method: string }>(calls: T[]) =>
   calls.filter((call) => call.method === "POST")
 
 /** The page's own speech reads: the read a retry asks again, once per ask. */

@@ -25,6 +25,8 @@ import {
   speech,
   speechOption,
   speechOptions,
+  speechProvider,
+  speechProviders,
   speechReads,
   STT,
   switchIn,
@@ -54,6 +56,11 @@ const groupRows = () =>
 const levelCards = () => findAll("[data-cleanup-level]")
 const pressed = (level: string) =>
   findAll(`[data-cleanup-level="${level}"]`)[0]?.getAttribute("aria-pressed")
+/**
+ * The title of the sheet standing over the page. A provider's models stack a second sheet on the
+ * first, so the last title is the one the reader is looking at.
+ */
+const sheetTitle = () => wordsOf(findAll('[data-slot="sheet-title"]').at(-1) ?? null) || undefined
 
 test("the profile's Settings tab ends with an AI Dictation group: the switch, the model, then the words", async () => {
   await seed(
@@ -87,7 +94,7 @@ test("the profile's Settings tab ends with an AI Dictation group: the switch, th
     )
     assert.deepEqual(
       lines(find('[data-setting="speech-model"]')),
-      ["Speech model", "The model this bot's takes are heard on", "small"],
+      ["Speech model", "The model this bot's takes are heard on", "local/small"],
       "the model the host hears on",
     )
     assert.deepEqual(
@@ -156,18 +163,31 @@ test("a speech model picked from the host is written, and the row names it", asy
     "speech-model-pick",
     ["dictation", "speech_model"],
     {},
-    { speech: speech(), next: speech({ model: "base" }) },
+    { speech: speech({ stt: STT() }), afterStt: speech({ stt: STT(), model: "base" }) },
   )
   await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
     await until(async () => Boolean(row("speech-model")), "the model's row")
-    assert.equal(valueOf(row("speech-model")), "small", "the model the host hears on")
+    assert.equal(valueOf(row("speech-model")), "local/small", "who hears the take, and on what")
     await click(row("speech-model"))
-    await until(async () => speechOptions().length === 3, "the host's speech models")
+    await until(async () => speechProviders().length === 4, "the host's speech providers")
     assert.equal(
-      find('[data-slot="sheet-title"]')?.textContent,
+      sheetTitle(),
       "Speech model",
       "the sheet is titled for the row it opened from",
     )
+    assert.deepEqual(
+      speechProviders().map(titleOf),
+      ["Local", "Groq", "OpenAI", "ElevenLabs"],
+      "every provider the host offers, the local one first",
+    )
+    assert.deepEqual(
+      lines(speechProviders()[0]),
+      ["Local", "3 models"],
+      "a provider says how many models it has",
+    )
+    await click(speechProvider("Local"))
+    await until(async () => speechOptions().length === 3, "the local provider's models")
+    assert.equal(sheetTitle(), "Local", "the provider's own sheet")
     assert.deepEqual(
       speechOptions().map(titleOf),
       ["base", "small", "large-v3"],
@@ -190,9 +210,123 @@ test("a speech model picked from the host is written, and the row names it", asy
       "and a model nobody timed says so rather than quoting a factor",
     )
     await click(speechOption("base"))
-    assert.deepEqual(writes(calls)[0]?.body, { model: "base" }, "one pick, the model that moved")
-    await until(async () => valueOf(row("speech-model")) === "base", "the row naming the pick")
-    assert.ok(missing('[data-pick-list="Speech models"]'), "and the sheet closed behind it")
+    assert.deepEqual(
+      writes(calls).map((one) => one.body),
+      [{ key: "stt.local.model", value: "base" }],
+      "the provider already hearing needs only its model written",
+    )
+    await until(async () => valueOf(row("speech-model")) === "local/base", "the row naming the pick")
+    assert.ok(missing("[data-pick-list]"), "and the sheet closed behind it")
+  })
+})
+
+test("a provider picked writes itself, then the model under it", async () => {
+  const calls = await seed(
+    "speech-provider-pick",
+    ["dictation", "speech_model"],
+    {},
+    {
+      speech: speech({ stt: STT() }),
+      // What the host answers once its file holds the pick: the provider, and the model under it.
+      afterStt: speech({
+        stt: STT({
+          values: { "stt.provider": "groq", "stt.groq.model": "whisper-large-v3" },
+          provider: { name: "groq", explicit: "groq", reason: null },
+        }),
+        provider: { name: "groq", cloud: true, backend: "groq" },
+      }),
+    },
+  )
+  await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(row("speech-model")), "the model's row")
+    await click(row("speech-model"))
+    await until(async () => speechProviders().length === 4, "the host's speech providers")
+    await click(speechProvider("Groq"))
+    await until(async () => speechOptions().length === 2, "Groq's models")
+    assert.deepEqual(
+      speechOptions().map(titleOf),
+      ["whisper-large-v3-turbo", "whisper-large-v3"],
+      "the vendor's own catalogue",
+    )
+    await click(speechOption("whisper-large-v3"))
+    assert.deepEqual(
+      writes(calls).map((one) => one.body),
+      [
+        { key: "stt.provider", value: "groq" },
+        { key: "stt.groq.model", value: "whisper-large-v3" },
+      ],
+      "the provider first, because the model key belongs to it",
+    )
+    await until(
+      async () => valueOf(row("speech-model")) === "groq/whisper-large-v3",
+      "the row naming who hears now",
+    )
+  })
+})
+
+test("a provider with one model is picked by its own press, and a keyless one takes none", async () => {
+  const calls = await seed(
+    "speech-single-model",
+    ["dictation", "speech_model"],
+    {},
+    {
+      speech: speech({
+        stt: STT({
+          choices: [
+            { name: "local" },
+            { name: "groq", key_set: true },
+            { name: "mistral", key_set: true },
+            { name: "openai", key_set: false },
+          ],
+        }),
+      }),
+      afterStt: speech({
+        stt: STT({
+          provider: { name: "mistral", explicit: "mistral", reason: null },
+          choices: [
+            { name: "local" },
+            { name: "groq", key_set: true },
+            { name: "mistral", key_set: true },
+            { name: "openai", key_set: false },
+          ],
+        }),
+        provider: { name: "mistral", cloud: true, backend: "mistral" },
+      }),
+    },
+  )
+  await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(row("speech-model")), "the model's row")
+    await click(row("speech-model"))
+    await until(async () => speechProviders().length === 4, "the host's speech providers")
+    assert.deepEqual(
+      lines(speechProvider("OpenAI")),
+      ["OpenAI", "This host holds no key for it"],
+      "a provider the host holds no key for says so",
+    )
+    assert.equal(
+      speechProvider("OpenAI")?.hasAttribute("disabled"),
+      true,
+      "and takes no press",
+    )
+    assert.deepEqual(
+      lines(speechProvider("Mistral")),
+      ["Mistral", "1 model"],
+      "a provider with one model offers no second list",
+    )
+    await click(speechProvider("Mistral"))
+    assert.deepEqual(
+      writes(calls).map((one) => one.body),
+      [
+        { key: "stt.provider", value: "mistral" },
+        { key: "stt.mistral.model", value: "voxtral-mini-latest" },
+      ],
+      "its press takes the one model it has",
+    )
+    await until(
+      async () => valueOf(row("speech-model")) === "mistral/voxtral-mini-latest",
+      "the row naming who hears now",
+    )
+    assert.equal(sheetTitle(), undefined, "and no sheet is left open behind it")
   })
 })
 
@@ -215,11 +349,18 @@ test("a long model list is searched, the way the bot's own models are", async ()
     in_use: name === "base",
     downloading: false,
   }))
-  await seed("speech-search", ["dictation", "speech_model"], {}, { speech: speech({ models }) })
+  await seed(
+    "speech-search",
+    ["dictation", "speech_model"],
+    {},
+    { speech: speech({ stt: STT(), models }) },
+  )
   await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
     await until(async () => Boolean(row("speech-model")), "the model's row")
     await click(row("speech-model"))
-    await until(async () => speechOptions().length === 7, "the host's speech models")
+    await until(async () => speechProviders().length === 4, "the host's speech providers")
+    await click(speechProvider("Local"))
+    await until(async () => speechOptions().length === 7, "the local provider's models")
     const search = find('input[type="search"]')
     assert.ok(search, "a list this long is searchable")
     await type(search, "large")

@@ -28,6 +28,7 @@ import {
   type SpeechSettings,
 } from "@/lib/speech"
 import {
+  providerModelKey,
   STT_KEYS,
   STT_SETTINGS,
   type SttSettings as SttSettingsBlock,
@@ -46,6 +47,13 @@ export const READ_FAILED = "Couldn't read this bot's host."
  * one leaves the composer's mic where it is (ADR 0164).
  */
 const HEARD_KEYS = new Set(["stt.enabled", "stt.provider"])
+
+/**
+ * The keys that name a model: `stt.local.model`, `stt.groq.model`, `stt.elevenlabs.model_id`. The
+ * record names the model the host hears on, which the `stt` block a write answers with cannot say, so
+ * a write of one is followed by the read that can (ADR 0132).
+ */
+const MODEL_KEY = /\.(model|model_id)$/
 
 /**
  * A write of one of those keys, from any screen: the host's own answer about what it can hear has
@@ -269,8 +277,9 @@ export function useSpeech(profile?: Server | null) {
       if (HEARD_KEYS.has(setting)) refreshDictationInfo({ baseUrl, apiKey })
       // Who hears a take is not in the `stt` block this answers with, so a provider pick is followed
       // by the read that names it: the page greys Cleanup on that route, and must not keep saying the
-      // provider the bot has just left (ADR 0132).
-      if (setting === "stt.provider") {
+      // provider the bot has just left (ADR 0132). A model is not in the block either — the record
+      // names the one the host hears on — so a model key is followed by the same read.
+      if (setting === "stt.provider" || MODEL_KEY.test(setting)) {
         const fresh = await save(() =>
           getSpeech({ baseUrl, apiKey }, AbortSignal.timeout(READ_TIMEOUT_MS)),
         )
@@ -335,6 +344,22 @@ export function useSpeech(profile?: Server | null) {
   const check: SpeechCheck =
     failed === key ? "failed" : model || settled || !supported || !baseUrl ? undefined : "checking"
 
+  /**
+   * One pick of who hears a take and on what: the provider first, because the model key belongs to
+   * it, and then that provider's model. A provider the host lists one model for writes both in one
+   * press; a provider it lists none for writes the provider alone.
+   */
+  const chooseSpeech = useCallback(
+    async (provider: string, model: string) => {
+      if (!settled) return false
+      const already = state?.settings?.stt?.provider.name === provider
+      if (!already && !(await writeStt("stt.provider", provider))) return false
+      if (!model) return true
+      return writeStt(providerModelKey(provider), model)
+    },
+    [settled, state, writeStt],
+  )
+
   return {
     /** The host's fresh answer, or this device's cached one until a read lands (ADR 0132). */
     settings,
@@ -364,6 +389,7 @@ export function useSpeech(profile?: Server | null) {
     problem,
     measure,
     choose: (model: string) => write({ model }),
+    chooseSpeech,
     chooseCleanup: (model: SpeechPick | null) => write({ cleanup_model: model }),
     chooseLevel: (level: CleanupLevel) => write({ cleanup_level: level }),
     writeStt,
