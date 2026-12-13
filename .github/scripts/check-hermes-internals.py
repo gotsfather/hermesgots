@@ -67,6 +67,18 @@ ANCHORS: Tuple[Tuple[Tuple[str, ...], str], ...] = (
     (BACKGROUND_PATHS, "def interrupt_for_session"),
     # The run table the gate check reads, in whichever module holds it.
     (("gateway/platforms/api_server.py", "gateway/platforms/api_server_runs.py"), "_run_statuses"),
+    # A delivered turn: the cause and everything `plugin/bot_chat.py` reads to publish it onto the
+    # run the app follows (ADR 0253). A Bot Chat's `/v1/runs` turn goes to the session's FIFO
+    # (`admit_peer_turn`) and the run is driven from its receipt; the plugin relays the turn's own
+    # stream, publishes its prompts from the pending controls, and aims the approval answer at the
+    # queue the owner waits in. A rename of any of these would leave a Main silently quiet again.
+    (("gateway/platforms/api_server_bot_chat.py",), "async def admit_peer_turn"),
+    (("gateway/platforms/api_server_runs.py",), "_run_streams"),
+    (("gateway/platforms/api_server_runs.py",), "_run_approval_sessions"),
+    (("gateway/session_events.py",), "self.observers = set()"),
+    (("gateway/session_pending_controls.py",), "def snapshot"),
+    (("gateway/session_authority.py",), "async def respond"),
+    (("gateway/session_authority.py",), "execution_generation"),
     # Core's completion notice, moved out of `tools/` into the completion-notice package: first line,
     # intro, truncation note, its Status-line mark, the batch header, and the line a failed child gets.
     (NOTICE_PATHS, "[ASYNC DELEGATION COMPLETE — "),
