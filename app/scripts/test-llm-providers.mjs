@@ -76,7 +76,7 @@ test("something typed is a key, whatever surrounds it", () => {
   )
 })
 
-test("an endpoint's row is its name, the URL and model it runs, and its mask", () => {
+test("an endpoint's row is its name, the URL it dials, and its mask", () => {
   const rows = endpointRows({
     providers: [],
     endpoints: [
@@ -103,10 +103,10 @@ test("an endpoint's row is its name, the URL and model it runs, and its mask", (
     {
       target: "custom:bare",
       title: "Bare",
-      purpose: "https://bare.example.com/v1 · bare-1",
+      purpose: "https://bare.example.com/v1",
       value: "",
     },
-    "the name, the base URL and model on one line, the mask as the value, and its address",
+    "the name over the base URL it dials, the mask as the value, and its address",
   )
   assert.equal(rows[0].value, "", "an endpoint with no key draws as Not set")
   assert.deepEqual(
@@ -114,10 +114,10 @@ test("an endpoint's row is its name, the URL and model it runs, and its mask", (
     {
       target: "custom:local-llama",
       title: "Local Llama",
-      purpose: "http://127.0.0.1:8080/v1 · llama-3.1-8b",
+      purpose: "http://127.0.0.1:8080/v1",
       value: "llam...0a1f",
     },
-    "and the one beside it, in the same order",
+    "and the one beside it, in the same order — the model is its own screen's setting",
   )
 })
 

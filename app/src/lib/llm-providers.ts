@@ -141,16 +141,17 @@ export function customKeyEnv(name: string): string {
 }
 
 /**
- * The endpoints' rows, in name order: the endpoint's name, the base URL and model it runs on one
- * line, and its mask as the value — the same row a provider draws, under the address its key is
- * written to.
+ * The endpoints' rows, in name order: the endpoint's name over the address it dials, and its mask as
+ * the value — the same row a provider draws, under the address its key is written to. The model is
+ * not on the row: an endpoint's row names the endpoint, and the model it runs is a setting of its own
+ * screen, where a row that carried it read as two facts in one line.
  */
 export function endpointRows(block: LlmProviders): LlmProviderRow[] {
   return byName(
     block.endpoints.map((endpoint) => ({
       target: customTarget(endpoint.id),
       title: endpoint.name,
-      purpose: [endpoint.base_url, endpoint.model].filter(Boolean).join(" · "),
+      purpose: endpoint.base_url,
       value: endpoint.masked ?? "",
     })),
   )

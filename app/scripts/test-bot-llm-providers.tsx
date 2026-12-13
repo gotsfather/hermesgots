@@ -546,6 +546,14 @@ test("every row leads with its vendor's mark, and an unknown one with the picker
     const drawn = providerRow("openai")?.querySelector("[data-provider-mark]")
     assert.equal(drawn?.getAttribute("viewBox"), "0 0 24 24", "the collection's own 24-unit box")
     assert.ok(drawn?.getAttribute("class")?.includes("size-5"), "at the row's own size")
+    // The mark centres on the title and the line under it rather than on the whole row: it spans
+    // those two grid rows, so a row's value line sits below the mark instead of beside its middle.
+    const column = drawn?.parentElement
+    assert.ok(column?.className.includes("row-span-2"), "the mark spans the title and its line")
+    assert.ok(
+      column?.className.includes("items-center"),
+      "and is centred across the pair, not pinned to the title",
+    )
   })
 })
 
@@ -1206,8 +1214,8 @@ test("the plus opens a form that adds an endpoint's whole shape", async () => {
     assert.ok(missing("[data-llm-endpoint-add]"), "nothing of it is on the screen")
     assert.deepEqual(
       lines(endpointRow("home-box")),
-      ["Home box", "http://10.0.0.5:8080/v1 · qwen2.5", "home...abcd"],
-      "the new row: its name, the URL and model it runs, and its key as the host masked it",
+      ["Home box", "http://10.0.0.5:8080/v1", "home...abcd"],
+      "the new row: its name over the URL it dials, and its key as the host masked it",
     )
   })
 })

@@ -20,7 +20,12 @@ mark, and a provider whose catalog names a base-URL variable gets that field on 
   cannot answer "which logo is this provider" differently: the vendor's simple-icons artwork where the
   alias table knows the slug, and that component's own neutral glyph where it doesn't. A custom
   endpoint answers by its name as well as its id, so an endpoint the host named `Ollama Cloud` wears
-  the mark the picker gives it.
+  the mark the picker gives it. It stands in a column of its own and is centred on the row's title and
+  the line under it, not on the whole row: a value line below the two belongs to the row's setting,
+  and a mark dropped to the middle of three lines would sit beside the value rather than the name.
+- **A row names one thing.** A provider's line is the host's own description; a custom endpoint's is
+  the address it dials, and not the model beside it — the model is a setting of the endpoint's own
+  screen, and two facts in one line read as one.
 - **The address comes from the catalog, never from a list here.** Hermes names a variable per provider
   it can be pointed elsewhere with (`base_url_env_var`), so the page draws a field exactly where the
   host says one exists, labelled with that variable the way the key's field is labelled with its own.
