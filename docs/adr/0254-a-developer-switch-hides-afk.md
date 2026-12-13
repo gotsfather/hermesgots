@@ -27,8 +27,9 @@ mode already made keeps its AFK mark in Code, since that mark says where the wor
 **One rule, one leaf.** `src/lib/afk-mode.ts` holds `afkShown(settings)` and imports nothing, so
 `scripts/test-afk-mode.mjs` reads it with no database and no DOM, as `list-screens.ts` is read;
 `src/lib/use-afk-shown.ts` keeps the same answer live from the settings row for the three screens that
-ask it. A switch not yet read is not an off: the project's menu waits for the answer, and the Coding
-page draws nothing until it has one, so a visit is never bounced by a first frame.
+ask it. A switch not yet read counts as off for the surfaces that only add a row — a project's menu
+and Code's pill fill in when the answer lands — and as a wait for the page that would otherwise
+bounce a visit: a typed Coding address draws nothing until the switch has been read.
 
 **The switch is the page's own, not the Developer switch.** Developer is turned on for the network log
 and Debug Charm, and a reader who did that never asked to be shown AFK.
