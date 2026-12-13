@@ -27,8 +27,8 @@ test("a bot's row says its state, and never nothing at all", () => {
   )
   assert.equal(
     stateLine({ unread: 0, bot: bot({ seenAt: undefined }), now: NOW, answer: "unreachable" }),
-    "Not seen yet",
-    "a failed pass says nothing about a host this device has never heard",
+    "Offline",
+    "a host this device has never heard that got no answer is offline, not unseen (ADR 0254)",
   )
   assert.equal(
     stateLine({ unread: 0, bot: bot({ hostId: undefined }), now: NOW }),

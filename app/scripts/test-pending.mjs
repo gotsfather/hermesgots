@@ -6,7 +6,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { HOST_UNREACHABLE } from "../src/lib/away.ts"
+import { HOST_OFFLINE } from "../src/lib/away.ts"
 import { EMPTY_TEXT, ROW_LABEL, STALE_NOTE, pausedQueue, rowLine } from "../src/lib/pending.ts"
 
 const held = {
@@ -66,7 +66,11 @@ test("a row shows its message on one line, or says it has none", () => {
 
 test("a host the queue can't be cleared from is named the way every screen names it", () => {
   assert.ok(
-    STALE_NOTE.startsWith(HOST_UNREACHABLE),
-    `the paused card repeats the app's one host-away sentence, said ${JSON.stringify(STALE_NOTE)}`,
+    STALE_NOTE.includes(HOST_OFFLINE.toLowerCase()),
+    `the paused card says the host is ${HOST_OFFLINE.toLowerCase()}, said ${JSON.stringify(STALE_NOTE)}`,
+  )
+  assert.ok(
+    !/unreachable/i.test(STALE_NOTE),
+    "and there is no unreachable word left in the app's sentences",
   )
 })

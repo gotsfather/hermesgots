@@ -1,5 +1,9 @@
 # Away is the header's word, and a message the host refused stays in the thread
 
+**Amended by [ADR 0254](0254-one-state-per-bot-offline-last-seen-youre-offline.md)**: the header says
+`Offline`, `Last seen …` or `You're offline` — never `Host unreachable` — and names the host on the
+second missed read.
+
 **Amends [ADR 0066](0066-the-status-line-wears-a-rotating-word-and-a-loading-thread-says-so.md)** on one point:
 an away host no longer "keeps its banner".
 

@@ -27,7 +27,8 @@ import { ReminderRow } from "@/components/chat/reminder-row"
 import { stopSubagents } from "@/lib/agents"
 import { attempt } from "@/lib/attempt"
 import type { Attempted } from "@/lib/refusal"
-import { readPace, sendTimeoutMs } from "@/lib/away"
+import { chatAway, readPace, sendTimeoutMs } from "@/lib/away"
+import { hostHeard, hostKeyFor, hostMissed, useHostState } from "@/lib/host-state"
 import { clearCharm } from "@/lib/charm"
 import type { SummaryRows } from "@/lib/compaction-seam"
 import { connectionKey } from "@/lib/connection"
@@ -36,7 +37,7 @@ import { unknownLastTurn } from "@/lib/model-changes"
 import { quietly } from "@/lib/report"
 import { usePluginFeature, usePluginFeatureOn } from "@/lib/features"
 import { CHAT_IDLE_MS, CHAT_POLL_MS, READ_TIMEOUT_MS, SAFETY_MS } from "@/lib/freshness"
-import { onlineNow } from "@/lib/online"
+import { onlineNow, useOnline } from "@/lib/online"
 import { LOADING_ACTIVITY } from "@/lib/format"
 import { useRefusal } from "@/lib/use-refusal"
 import { tell } from "@/lib/tell"
@@ -965,9 +966,11 @@ export function ChatNextThread({
   const olderRun = useRef(0)
   const olderOn = useRef(false)
   const olderFailed = useRef(false)
-  // Reads in a row that got no answer: what the header says, and how fast the page asks again.
-  const [misses, setMisses] = useState(0)
-  const away = misses > 0
+  // Reads in a row that got no answer, and when the host last answered: the one state every screen
+  // reads (ADR 0254). Its misses are also how fast this page asks again.
+  const hostKey = hostKeyFor(server, key)
+  const { misses } = useHostState(hostKey)
+  const away = chatAway(misses, useOnline())
   // Read from a ref so a read that is already out is not rebuilt by every miss.
   const awayNow = useRef(away)
   awayNow.current = away
@@ -992,9 +995,9 @@ export function ChatNextThread({
    * plugin's account of what is live.
    */
   const landed = useCallback(() => {
-    setMisses(0)
+    hostHeard(hostKey)
     failureSaid.current = undefined
-  }, [])
+  }, [hostKey])
   useEffect(() => {
     onAway?.(away)
   }, [away, onAway])
@@ -1153,11 +1156,11 @@ export function ChatNextThread({
           }
         } catch (error) {
           if (alive.current.signal.aborted || mine !== reads.current) return
-          if (error instanceof HostAway) setMisses((missed) => missed + 1)
+          if (error instanceof HostAway) hostMissed(hostKey)
           else {
             // A failure the host answered is the host answering: only a read that got no answer at
             // all leaves the words up.
-            setMisses(0)
+            hostHeard(hostKey)
             const said = error instanceof Error ? error.message : String(error)
             if (failureSaid.current !== said) tell.error(said)
             failureSaid.current = said
@@ -1173,7 +1176,7 @@ export function ChatNextThread({
       queued.current = null
       if (next) await read(next.final, next.whole)
     },
-    [server, key, session, dispatch, store, stopOlder, readOlder, landed],
+    [server, key, session, dispatch, store, stopOlder, readOlder, landed, hostKey],
   )
 
   /** How many of the thread's turns the user asked, as the app counts a chat's turns. */
@@ -1572,9 +1575,10 @@ export function ChatNextThread({
           pendingRun.current = undefined
           return void joining.current?.(pending)
         }
-        // A followed run's stream is the read — but an away page has to reach its transcript read,
-        // which is what takes the words back.
-        if (streaming.current && !away) {
+        // A followed run's stream is the read — but a page that has missed one has to reach its
+        // transcript read again: that is the second miss the words wait for, and the read that takes
+        // them back (ADR 0254).
+        if (streaming.current && misses === 0) {
           const waiting = now.current.waiting
           if (starting && server && key && session)
             void readAgents({ server, key }, session, alive.current.signal).then(
@@ -1635,8 +1639,13 @@ export function ChatNextThread({
           })
           if (alive.current.signal.aborted) return
           // The answer is shared with every screen, this one's own join among them (`hostRunId`),
-          // which may have taken the run while this read was coming back.
-          if (streaming.current) return
+          // which may have taken the run while this read was coming back. A page that has missed a
+          // read asks for its transcript anyway: that is the second miss the words wait for, and the
+          // read that takes them back once the host answers (ADR 0254).
+          if (streaming.current) {
+            if (misses > 0) void catchUp(false, false)
+            return
+          }
           if (run && !goneRuns.current.has(run)) {
             streaming.current = true
             reads.current++

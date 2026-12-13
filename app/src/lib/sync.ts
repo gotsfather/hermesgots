@@ -51,6 +51,7 @@ import {
 } from "@/lib/db"
 import { mergeDocs, type Doc, type Entry } from "@/lib/merge"
 import { localChoices, type CodeChoiceValue } from "@/lib/code-choice"
+import { hostHeard, hostKeyForBot } from "@/lib/host-state"
 import { adoptReadState, readStateSnapshot } from "@/lib/read-state"
 import { syncRegistry } from "@/lib/registry"
 import { seatingBots } from "@/lib/rooms"
@@ -1168,7 +1169,12 @@ async function syncChatLists(only?: Set<string>) {
     for (const [i, profile] of members.entries()) {
       const answer = merged[i] ? "plugin" : "unreachable"
       if (stores[profile.id] !== answer) stores[profile.id] = answer
-      if (merged[i]) heard.push(profile)
+      if (merged[i]) {
+        heard.push(profile)
+        // The one state every screen reads is told too, so an open chat's bar says when this pass
+        // last heard the host (ADR 0254).
+        hostHeard(hostKeyForBot(profile))
+      }
       await applyChatList(profile, merged[i])
     }
     if (reported) await report(true)

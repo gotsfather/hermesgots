@@ -19,6 +19,12 @@ async function body({ page, seed, send, shot, until }) {
     page.evaluate(
       () => document.querySelector('[data-slot="header-line"]')?.textContent ?? null,
     )
+  /**
+   * Whether the bar says the host cannot be reached, in whichever of the state's words says it
+   * (ADR 0254): this flow's bot was heard a moment ago, so its line is `Last seen …`; `Offline` is
+   * the word for a host never heard from.
+   */
+  const awaySaid = async () => /^(Offline|Last seen )/.test((await header()) ?? "")
   const nudge = () =>
     page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")))
   const field = () => page.getByRole("textbox", { name: "Message" })
@@ -30,11 +36,7 @@ async function body({ page, seed, send, shot, until }) {
 
   await page.route(`${host}/**`, (route) => route.abort("failed"))
   await nudge()
-  await until(
-    async () => (await header()) === "Host unreachable",
-    20_000,
-    "the header to name an unreachable host",
-  )
+  await until(awaySaid, 40_000, "the header to name the host it can't reach")
   assert.equal(
     await thread.getByText("Can't reach this host right now.").count(),
     0,
@@ -54,11 +56,7 @@ async function body({ page, seed, send, shot, until }) {
   await page.context().setOffline(false)
   await page.evaluate(() => window.dispatchEvent(new Event("online")))
   await nudge()
-  await until(
-    async () => (await header()) === "Host unreachable",
-    20_000,
-    "the header to name the host again",
-  )
+  await until(awaySaid, 40_000, "the header to name the host again")
 
   // The host's reads go on failing — the chat is away, as it has been — while the turn's own start is
   // let through to a host that takes eight seconds over it and then says it never took it (the words
@@ -140,11 +138,7 @@ async function body({ page, seed, send, shot, until }) {
   )
   await page.route(`${host}/**`, (route) => route.abort("failed"))
   await nudge()
-  await until(
-    async () => (await header()) === "Host unreachable",
-    20_000,
-    "the header to name the host away again",
-  )
+  await until(awaySaid, 40_000, "the header to name the host away again")
   await send("and this one is taken back")
   await unsent("and this one is taken back").waitFor({ timeout: 10_000 })
   await unsent("and this one is taken back")

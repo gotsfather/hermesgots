@@ -14,12 +14,18 @@ import { AppShell } from "@/components/app-shell"
 import { DEFAULT_SETTINGS, db, type Message, type Profile, type Settings } from "@/lib/db"
 import { fingerprintOf, orderOf } from "@/lib/dictation-log"
 import type { CharmFirmware, SessionMessage } from "@/lib/hermes"
+import { setWireRetryWaits } from "@/lib/retry"
 import { clearShare } from "@/lib/share"
 
 import { spyToaster } from "./toaster-spy.ts"
 import { THINKING_WORD } from "@/lib/thinking"
 import { WAKE_PROMPT_FOOTER, WAKE_PROMPT_HEADER } from "@/lib/wake-prompt"
 import { ChatPage } from "@/routes/chat"
+
+// A read the wire refused is asked again at 2, 4 and 6 seconds in the app (`retry.ts`, ADR 0254);
+// these cases count reads and pace and have no minutes for that, so a refused read here is one
+// attempt. `test-retry.mjs` pins the waits themselves, and these cases pin what one miss does.
+setWireRetryWaits([])
 
 // A DOM without layout has no scroll to move, and a paged card moves one: the page it lands on is
 // what the next assertion reads, so the scroll is applied and announced rather than thrown away.

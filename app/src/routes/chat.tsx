@@ -44,6 +44,7 @@ import { useBreakReminderEligibility } from "@/components/break-reminder-context
 import { ApprovalCard } from "@/components/chat/approval-card"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { useChatBar } from "@/components/chat/chat-bar"
+import { hostKeyForBot, useHostAway, useHostState } from "@/lib/host-state"
 import { ChatSettings } from "@/components/chat/chat-settings"
 import { ChatMenu, pinAction } from "@/components/chat/chat-menu"
 import { BarMenu, type BarMenuItem } from "@/components/chat/bar-menu"
@@ -586,6 +587,9 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
   // What the thread's own row is saying, reported by the view below; the bar repeats it (ADR 0196).
   const [threadLine, setThreadLine] = useState<ThreadLine>()
   const online = useOnline()
+  // The one state this device keeps of the bot's host (ADR 0254): when it was last heard, which is
+  // what the bar says of a host it cannot reach.
+  const hostState = useHostState(hostKeyForBot(bot))
   // Whether the line falls through to presence at all: a live reply's words and a session's
   // repositories answer before it, so neither the clock nor this bot's store is read for them.
   const threadText = session ? undefined : threadLine?.line.text
@@ -626,7 +630,7 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
       : session
         ? repoLine(sessionRepos.map((repo) => repo.name)) || undefined
         : bot
-          ? presenceLine(bot, now, answer)
+          ? presenceLine(bot, now, answer, online)
           : undefined
   // One answer for the title, the ring and menu, the line and the head, so the two screens cannot
   // drift (ADR 0196); `away` is this screen's own, and a session's rest is its repositories'.
@@ -644,6 +648,7 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
     menu,
     away,
     online,
+    seenAt: hostState.seenAt ?? bot?.seenAt,
     thread: session ? undefined : threadLine,
     rest,
     seed: chat?.id ?? "",
@@ -752,6 +757,9 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
     }
   }, [id])
   const profile = owners && owners.id === id ? owners.profile : undefined
+  // The one state this device keeps of the bot's host (ADR 0254): when it was last heard, which is
+  // what the bar says of a host it cannot reach, whichever arm read it.
+  const hostState = useHostState(hostKeyForBot(profile))
   const threads = useLiveQuery(async () => ({ id, rows: id ? await getMessages(id) : [] }), [id])
   const messages = threads && threads.id === id ? threads.rows : undefined
   const [usageOpen, setUsageOpen] = useState(false)
@@ -1279,14 +1287,15 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
   const needsPresence = !session && !gone && !threadText
   const now = useNow(needsPresence)
   const answer = useChatStore(needsPresence ? profile?.id : undefined)
-  const away = answer === "unreachable"
+  // The open thread's own reads are the same state as the pass's answer (ADR 0254): either names it.
+  const away = useHostAway(profile) || answer === "unreachable"
   const rest =
     gone || threadText
       ? undefined
       : session
         ? repoLine(sessionRepos.map((repo) => repo.name)) || undefined
         : profile
-          ? presenceLine(profile, now, answer)
+          ? presenceLine(profile, now, answer, online)
           : undefined
   const bar = useChatBar({
     main,
@@ -1301,6 +1310,7 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
     menu,
     away,
     online,
+    seenAt: hostState.seenAt ?? profile?.seenAt,
     thread: gone ? undefined : session ? undefined : threadLine,
     rest,
     seed: id ?? "",

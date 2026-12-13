@@ -10,7 +10,7 @@ import test from "node:test"
 import { StrictMode, act } from "react"
 import { Link, MemoryRouter, Route, Routes } from "react-router"
 
-import { awayLine } from "@/lib/away"
+import { awayWords } from "@/lib/away"
 import { BRIDGE_MESSAGE, POINT_MESSAGE, type CanvasDoc } from "@/lib/canvas-bridge"
 import { SCROLL_MESSAGE } from "@/lib/canvas-document"
 import { takePoint, keepPoint } from "@/lib/canvas-point-pick"
@@ -614,7 +614,7 @@ test(
       )
       const away = wordsOf(find("[data-away]"))
       const control = find("[data-canvas-options-open]")
-      assert.equal(away, awayLine(true, true), "the line says the host is unreachable")
+      assert.equal(away, awayWords(undefined, true), "the line says the host is offline")
       assert.equal(
         wordsOf(find('[data-slot="header-line"]')),
         away,
@@ -1025,7 +1025,7 @@ test(
     try {
       await drawCanvas([`/canvas/${CANVAS.id}/edit`], async () => {
         await until(
-          () => /Host unreachable/.test(find("header")?.textContent ?? ""),
+          async () => /(Offline|Last seen |You're offline)/.test(find("header")?.textContent ?? ""),
           "the header's away words",
         )
         assert.doesNotMatch(
@@ -1813,7 +1813,7 @@ test(
     serveCanvases({ version: 3, failList: true })
     await drawCanvas(["/canvas/c2/edit"], async () => {
       await until(() => Boolean(find("[data-away]")), "the header to say its bot is away")
-      assert.equal(find("[data-away]")!.textContent, awayLine(true, true))
+      assert.equal(find("[data-away]")!.textContent, awayWords(undefined, true))
     })
     // Leave the host answering for the rest of the file, which opens c2 on its own page.
     serveCanvases({ version: 3 })

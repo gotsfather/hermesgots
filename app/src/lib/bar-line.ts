@@ -17,7 +17,7 @@ import type { ReactNode } from "react"
 
 import type { Message } from "@/lib/db"
 
-import { awayLine } from "./away.ts"
+import { awayWords } from "./away.ts"
 import { type BusyKind, kindOf } from "./busy-words.ts"
 import { replyActivity } from "./format.ts"
 import { carriesCount, replyFacts, threadLineOf, type FootLine } from "./thinking.ts"
@@ -83,6 +83,8 @@ export function threadLineFor(
 export function barLine({
   away,
   online,
+  seenAt,
+  now = Date.now(),
   thread,
   rest,
 }: {
@@ -90,14 +92,17 @@ export function barLine({
   away: boolean
   /** The device has a network, which is the only thing that tells a dead host from a dead device. */
   online: boolean
+  /** When this device last heard the host, which is what an away line says of it. */
+  seenAt?: number
+  /** The clock the away line's `Last seen` is said against. */
+  now?: number
   /** The thread's own decided line, where it has one: its words are what the bar repeats. */
   thread?: ThreadLine
   /** What the screen says when nothing is live: a chat's presence, a session's repositories, or a
    * canvas's own line as a node where words alone cannot say it. */
   rest?: string | ReactNode
 }): BarLine | undefined {
-  const gone = awayLine(away, online)
-  if (gone) return { words: gone, away: true }
+  if (away) return { words: awayWords(seenAt, online, now), away: true }
   const said = thread?.line.text
   if (said) {
     const kind = kindOf(said)

@@ -30,8 +30,12 @@ export const FLUSH_INTERVAL_MS = 150
  * without closing it. Nothing else ends such a read, on either chat screen.
  */
 export const RUN_STREAM_IDLE_MS = 30_000
-/** A read that hasn't answered by now is treated as lost, since a dead connection can hang. */
-export const READ_TIMEOUT_MS = 15_000
+/**
+ * A read that hasn't answered by now is treated as lost, since a dead connection can hang. Thirty
+ * seconds, not fifteen: a host busy enough to queue a read behind its own work answers it inside
+ * this, and the reader would rather wait than be told the host is gone (ADR 0254).
+ */
+export const READ_TIMEOUT_MS = 30_000
 /**
  * How long a run's status read that got no answer waits before it is asked again: it is the only way
  * to a prompt a host never re-sends, so one lost to a dead connection is worth another try.

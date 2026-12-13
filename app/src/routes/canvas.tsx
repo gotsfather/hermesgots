@@ -58,7 +58,7 @@ import { GalleryUpdateBanner } from "@/components/canvas-update"
 import { quietly } from "@/lib/report"
 import { useRefusal, useSaidRefusal } from "@/lib/use-refusal"
 import { useSectionBot } from "@/lib/use-section-bot"
-import { awayLine } from "@/lib/away"
+import { awayWords } from "@/lib/away"
 import { barLine } from "@/lib/bar-line"
 import { hostAnswered } from "@/lib/hermes"
 import { bridgeHandler, foreignOpen, pointWatch } from "@/lib/canvas-bridge"
@@ -678,7 +678,7 @@ function ReadingMark() {
 function useAway(away: boolean) {
   const online = useOnline()
   const awayNow = away || !online
-  return { awayNow, online, words: awayLine(awayNow, online) }
+  return { awayNow, online, words: awayNow ? awayWords(undefined, online) : undefined }
 }
 
 /**

@@ -34,6 +34,7 @@ import { useChatLead } from "@/lib/chat-lead"
 import { COLUMN, COMPOSER_SLOT } from "@/lib/layout"
 import { useLarge } from "@/lib/media"
 import { useOnline } from "@/lib/online"
+import { hostKeyForBot, useHostAway, useHostState } from "@/lib/host-state"
 import { presenceLine } from "@/lib/presence"
 import { useSyncState } from "@/lib/sync"
 import { useNow } from "@/lib/threads"
@@ -79,8 +80,9 @@ export function BotDoor({
   const online = useOnline()
   // A bot this device's last pass could not reach is away, which is the bar's own sentence (ADR 0196,
   // G5); any other has the presence every one of its chats shows.
-  const away = chatStores[profile.id] === "unreachable"
-  const rest = away ? undefined : presenceLine(profile, now, chatStores[profile.id])
+  const hostState = useHostState(hostKeyForBot(profile))
+  const away = useHostAway(profile) || chatStores[profile.id] === "unreachable"
+  const rest = away ? undefined : presenceLine(profile, now, chatStores[profile.id], online)
   return (
     <div data-slot="bot-door" className="relative flex min-h-0 flex-1 flex-col">
       <ChatHeader
@@ -89,7 +91,7 @@ export function BotDoor({
         // Main's bar presses onto the bot rather than onto an Edit sheet (ADR 0182), and the profile
         // opens over the screen where there is a drawer for it: from 1024px alone.
         onTitlePress={large ? () => setProfileOpen(true) : () => void navigate(botPath(profile.id))}
-        line={barLine({ away, online, rest })}
+        line={barLine({ away, online, seenAt: hostState.seenAt ?? profile.seenAt, rest })}
         head={lead.besideList ? undefined : <Bot id={profile.botId} className="size-10" />}
         leading={lead.leading}
       />
@@ -120,11 +122,7 @@ export function BotDoor({
         </div>
       </div>
       {large && (
-        <BotProfileDrawer
-          profile={profile}
-          open={profileOpen}
-          onOpenChange={setProfileOpen}
-        />
+        <BotProfileDrawer profile={profile} open={profileOpen} onOpenChange={setProfileOpen} />
       )}
     </div>
   )

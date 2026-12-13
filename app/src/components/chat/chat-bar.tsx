@@ -78,6 +78,7 @@ export function useChatBar({
   menu,
   away = false,
   online,
+  seenAt,
   thread,
   rest,
   seed,
@@ -107,6 +108,8 @@ export function useChatBar({
   away?: boolean
   /** The device has a network, the only thing that tells a dead host from a dead device. */
   online: boolean
+  /** When this device last heard the bot's host, which is what an away line says of it. */
+  seenAt?: number
   /** What the thread's own live row is showing, where the screen was told. */
   thread?: ThreadLine
   /** What the screen says when nothing is live: presence, or a session's repositories. */
@@ -133,8 +136,8 @@ export function useChatBar({
   // The one line under the title, from the one rule (ADR 0196): away, the thread's word, then rest.
   // The bar draws it; this answers the object and the seed its rotating word turns from.
   const decided = useMemo(
-    () => barLine({ away, online, thread, rest }),
-    [away, online, thread, rest],
+    () => barLine({ away, online, seenAt, thread, rest }),
+    [away, online, seenAt, thread, rest],
   )
   const line = useMemo(
     () => (decided ? { ...decided, seed: thread?.seed ?? seed } : undefined),

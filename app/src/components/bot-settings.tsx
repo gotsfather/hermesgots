@@ -110,6 +110,8 @@ import { MCP_FEATURES } from "@/lib/mcps"
 import { effective, explicitly, rowOn } from "@/lib/settings-values"
 import { botModel, fullModel, setDefaultModel, useModelInfo } from "@/lib/model-info"
 import { seedsFromCache, useReadAttempt } from "@/lib/read-attempt"
+import { useHostAway } from "@/lib/host-state"
+import { useOnline } from "@/lib/online"
 import { presenceLine } from "@/lib/presence"
 import { removeHost, setBotEnabled } from "@/lib/registry"
 import { SKILL_FEATURES } from "@/lib/skills"
@@ -183,10 +185,16 @@ const GENERAL_ANSWERS = { fallbacks: "fallbacks" } as const
  */
 export function useBotEnabled(profile: Profile) {
   const now = useNow()
+  const online = useOnline()
   const [saving, setSaving] = useState(false)
   const refusal = useScreenRefusal()
   const { chatStores } = useSyncState()
-  const seen = presenceLine(profile, now, chatStores[profile.id]) ?? "Not seen yet"
+  // The open chat's own reads say away too, and a device with no network says so of every bot
+  // (ADR 0254): the same one state every screen reads.
+  const away = useHostAway(profile) || chatStores[profile.id] === "unreachable"
+  const seen =
+    presenceLine(profile, now, away ? "unreachable" : chatStores[profile.id], online) ??
+    "Not seen yet"
   return {
     checked: !profile.disabled,
     subtitle: profile.disabled ? "Hidden in Gots" : seen,

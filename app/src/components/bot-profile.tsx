@@ -94,6 +94,8 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Spinner } from "@/components/ui/spinner"
 import type { Profile } from "@/lib/db"
+import { useHostAway } from "@/lib/host-state"
+import { useOnline } from "@/lib/online"
 import { presenceLine } from "@/lib/presence"
 import { usePoll } from "@/lib/poll"
 import { useReadPoint } from "@/lib/read-point"
@@ -283,8 +285,13 @@ export function BotProfile({
     navigate(botProfileTabPath(profile.id, tab), { replace: true, state: { quiet: true } })
   }
   const now = useNow()
+  const online = useOnline()
   const { chatStores } = useSyncState()
-  const state = presenceLine(profile, now, chatStores[profile.id]) ?? "Not seen yet"
+  // The open chat's own reads say away too (ADR 0254): the same one state every screen reads.
+  const away = useHostAway(profile) || chatStores[profile.id] === "unreachable"
+  const state =
+    presenceLine(profile, now, away ? "unreachable" : chatStores[profile.id], online) ??
+    "Not seen yet"
 
   // A file is a screen of its own, its own bar and all: reading a markdown file is reading a
   // document, and the profile's face and tabs are not part of it.

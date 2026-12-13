@@ -23,12 +23,16 @@ const line = (text, count = "none") => ({
 /** The rule as a screen asks it, with whatever the case under test changes. */
 const at = (over) => barLine({ away: false, online: true, ...over })
 
-test("away is the whole line, and the device's own answer is the one it uses", () => {
-  const live = { thread: line(WRITING_ACTIVITY), rest: "Online" }
-  assert.deepEqual(at({ away: true, online: true, ...live }), {
-    words: "Host unreachable",
+/** A clock the `Last seen` in these lines is said against. */
+const NOW = 1_700_000_000_000
+
+test("away is the whole line: when the host was last heard, or that it is offline", () => {
+  const live = { thread: line(WRITING_ACTIVITY), rest: "Online", now: NOW }
+  assert.deepEqual(at({ away: true, online: true, seenAt: NOW - 5 * 60_000, ...live }), {
+    words: "Last seen 5 min. ago",
     away: true,
   })
+  assert.deepEqual(at({ away: true, online: true, ...live }), { words: "Offline", away: true })
   assert.deepEqual(at({ away: true, online: false, ...live }), { words: "You're offline", away: true })
 })
 

@@ -10,7 +10,7 @@ import { MemoryRouter, Route, Routes } from "react-router"
 
 import { AppShell } from "@/components/app-shell"
 import { BRIDGE_MESSAGE, type CanvasDoc } from "@/lib/canvas-bridge"
-import { awayLine } from "@/lib/away"
+import { awayWords } from "@/lib/away"
 import {
   cachedCanvas,
   cachedList,
@@ -684,7 +684,7 @@ test(
       await until(() => drawn().includes("<h1>Tip</h1>"), "the device's copy to draw")
       assert.ok(asked.length > 0, "the host was asked, and answered nothing")
       await until(() => Boolean(find("[data-away]")), "the header to say the bot is away")
-      assert.equal(find("[data-away]")!.textContent, awayLine(true, true))
+      assert.equal(find("[data-away]")!.textContent, awayWords(undefined, true))
 
       // A write with the bot away is kept on this device at once, marked pending: the page's promise
       // is kept and it reads back the document it wrote rather than the one the host last answered.

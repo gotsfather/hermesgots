@@ -74,15 +74,32 @@ test("an answer changes nothing about a bot this device can't place", () => {
   assert.equal(presence(bot({ hostId: undefined }), NOW, "unreachable"), undefined, "still no host")
 })
 
-test("an answer with nothing heard before leaves the bot unplaced, and says nothing of when", () => {
+test("a host never heard from that got no answer is offline, not unreachable", () => {
   const unknown = bot({ seenAt: undefined })
+  assert.equal(presence(unknown, NOW, "unreachable"), false, "there is nothing to say it was heard")
   assert.equal(
-    presence(unknown, NOW, "unreachable"),
-    undefined,
-    "a host this device has never heard is unknown, not away",
+    presenceLine(unknown, NOW, "unreachable"),
+    "Offline",
+    "the word for a host this device has never reached",
   )
-  assert.equal(presenceLine(unknown, NOW, "unreachable"), undefined, "there is no when to say")
   assert.equal(presenceLine(unknown, NOW, "plugin"), "Online")
+  assert.equal(presenceLine(unknown, NOW), undefined, "and nothing said before anything was tried")
+})
+
+test("a device with no network names itself, whatever its hosts say", () => {
+  assert.equal(presenceLine(bot(), NOW, undefined, false), "You're offline")
+  assert.equal(presenceLine(bot(), NOW, "plugin", false), "You're offline", "the device outranks it")
+  assert.equal(presence(bot(), NOW, "plugin", false), false, "no host is reached with no network")
+  assert.equal(
+    presenceLine(bot({ seenAt: undefined }), NOW, "unreachable", false),
+    "You're offline",
+    "even for a host never heard from",
+  )
+  assert.equal(
+    presenceLine(bot({ disabled: true }), NOW, undefined, false),
+    "You're offline",
+    "the sentence reads only the device and what was heard; a caller decides not to draw it",
+  )
 })
 
 test("the window is two missed heartbeats and a margin", async () => {

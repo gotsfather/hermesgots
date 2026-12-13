@@ -1,5 +1,10 @@
 # A host the header is calling away is read at the busy pace
 
+**Amended by [ADR 0254](0254-one-state-per-bot-offline-last-seen-youre-offline.md)**: a chat now
+names its host on the second missed read rather than the first, `READ_TIMEOUT_MS` is thirty seconds,
+the sentence is `Offline` / `Last seen …` / `You're offline` rather than `Host unreachable`, and one
+store holds the state for every screen. The pace, its cap, and what takes the words back stand.
+
 A chat left saying "Host unreachable" over a host that had answered seconds earlier. The
 report: opening a code session says it, and opening the session two or three times clears it. The
 reopen is the diagnosis — it is the only thing in the app that forces the read.

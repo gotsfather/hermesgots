@@ -53,9 +53,13 @@ const replies = () =>
     (one) => one.textContent,
   )
 
-/** Waits on the screen as a person would: the real screen polls at its real pace, so up to 6s. */
+/**
+ * Waits on the screen as a person would: the real screen polls at its real pace, and the tier runs
+ * two files at once, so up to 12s. The wire's own retries are off here (`component-kit.tsx`), so a
+ * refused read is one attempt.
+ */
 async function until(check: () => boolean | Promise<boolean>, what: string) {
-  const by = Date.now() + 6_000
+  const by = Date.now() + 12_000
   while (!(await check()) && Date.now() < by) {
     await settle()
     await act(async () => new Promise((resolve) => setTimeout(resolve, 25)))
@@ -124,8 +128,8 @@ test("the current screen names the host the chat-list pass could not reach", asy
         () => Boolean(find('[data-pane="route"]')?.textContent?.includes("held by the old screen")),
         "the current screen drew the chat",
       )
-      await until(() => headerLine() === "Host unreachable", "the bar to name the host")
-      assert.equal(headerLine(), "Host unreachable", "that sentence and nothing else on the line")
+      await until(() => awaySaid(), "the bar to name the host")
+      assert.ok(awaySaid(), "that sentence and nothing else on the line")
       assert.ok(find('[data-slot="header-line"] [data-away]'), "marked as the away line")
     })
   } finally {
@@ -253,6 +257,13 @@ test("a send the host refuses keeps the message in the thread, marked, and pins 
 /** The header's own line, as the app draws it. */
 const headerLine = () => find('[data-slot="header-line"]')?.textContent ?? ""
 
+/**
+ * Whether the bar is saying the host cannot be reached, in whichever of the state's three words
+ * says it (ADR 0254): `Offline` for a host never heard from, when it was last heard, or that this
+ * device has no network.
+ */
+const awaySaid = () => /^(Offline|Last seen |You're offline)/.test(headerLine())
+
 /** Every request fails, as a host that cannot be reached does, until the returned call puts it back. */
 function hostDown() {
   const answer = globalThis.fetch
@@ -264,12 +275,35 @@ function hostDown() {
   }
 }
 
+test("one read that got no answer is not the host being away", async () => {
+  const { host } = await onChatNext("c-one-miss")
+  // Every line the bar draws, so a sentence that appears for one render is still caught.
+  const seen: string[] = []
+  const watch = new MutationObserver(() => seen.push(headerLine()))
+  watch.observe(document.body, { subtree: true, childList: true, characterData: true })
+  const up = transcriptDownOnce()
+  try {
+    await mount(chatScreen("c-one-miss"), async () => {
+      // The read that failed never reached the host, so the first count is the read that answered
+      // after it — the one a miss has to leave alone.
+      await until(() => host.asked.transcript >= 1, "the page to read again after the read it lost")
+      assert.ok(seen.length > 0, "the bar was drawn")
+      const named = seen.filter((line) => /^(Offline|Last seen )/.test(line))
+      assert.deepEqual(named, [], `one miss must not name the host (the bar said: ${named.join(" | ")})`)
+      assert.ok(!seen.includes("You're offline"), "nor is the device offline")
+    })
+  } finally {
+    up()
+    watch.disconnect()
+  }
+})
+
 test("a host that can't be reached is the header's word, and the composer stays", async () => {
   await onChatNext("c-away")
   const up = hostDown()
   try {
     await mount(chatScreen("c-away"), async () => {
-      await until(() => headerLine() === "Host unreachable", "the header to name the host")
+      await until(() => awaySaid(), "the header to name the host")
       assert.ok(find('textarea[aria-label="Message"]'), "the composer is still drawn")
       // The bar's own line carries the away marker now, so the thread is asked by its own region.
       assert.ok(
@@ -293,12 +327,12 @@ test("the away words go on their own once the host answers, with no reopen to fo
   const up = hostDown()
   try {
     await mount(chatScreen("c-back"), async () => {
-      await until(() => headerLine() === "Host unreachable", "the header to name the host")
+      await until(() => awaySaid(), "the header to name the host")
       up()
       // No nudge here: the page's own next read takes the words back. This harness has no stream
       // open, so `test-away.mjs` is what pins the five-minute branch behind one.
       await until(
-        () => headerLine() !== "Host unreachable",
+        () => !awaySaid(),
         "the header to stop naming a host that has answered",
       )
     })
@@ -306,6 +340,22 @@ test("the away words go on their own once the host answers, with no reopen to fo
     up()
   }
 })
+
+/** Fails one transcript read and answers the next, as a link that dropped for a moment does. */
+function transcriptDownOnce() {
+  const answer = globalThis.fetch
+  let left = 1
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (left > 0 && /\/messages(\?|$)/.test(String(input))) {
+      left -= 1
+      throw new TypeError("Failed to fetch")
+    }
+    return answer(input, init)
+  }) as typeof fetch
+  return () => {
+    globalThis.fetch = answer
+  }
+}
 
 /** Fails the transcript read alone, as a host answering everything but `/messages` does. */
 function transcriptDown() {
@@ -335,7 +385,7 @@ async function whileAwayFollowing(
     try {
       // The run keeps streaming; a read the page makes anyway is the one that goes away.
       await act(async () => void document.dispatchEvent(new Event("visibilitychange")))
-      await until(() => headerLine() === "Host unreachable", "the header to name the host")
+      await until(() => awaySaid(), "the header to name the host")
       await run(host, up)
     } finally {
       up()
@@ -347,7 +397,7 @@ test("a run's own events take the away words back while the transcript read stil
   await whileAwayFollowing("c-run-events", async (host) => {
     host.latest.run!.say("Here.")
     await until(
-      () => headerLine() !== "Host unreachable",
+      () => !awaySaid(),
       "the run's own event to take the words back, with the transcript read still failing",
     )
   })
@@ -358,7 +408,7 @@ test("an away page still reads the transcript while it follows a run that says n
     // The host answers again and the run stays silent, so only a read can say the host is back.
     restore()
     await until(
-      () => headerLine() !== "Host unreachable",
+      () => !awaySaid(),
       "the page to read the transcript while it follows a silent run",
     )
   })
@@ -1031,8 +1081,16 @@ test("a missed question's Ask again sends through the thread's own send", async 
     })
     run.tool("clarify", "Tea or coffee?", missed)
     run.finish("No answer came.")
-    await until(() => Boolean(button("Ask again")), "the missed question offers Ask again")
+    // The card holds its control while the host still reports a run live (the live-runs poll's own
+    // beat), so the press waits for it to be pressable — a disabled button swallows a reader's tap
+    // exactly as it swallowed this one.
+    const pressable = () => {
+      const el = button("Ask again")
+      return el !== null && !el.hasAttribute("disabled")
+    }
+    await until(pressable, "the missed question offers Ask again")
     await until(() => !find('button[aria-label="Stop"]'), "the first turn is over")
+    await until(pressable, "the card's control to be pressable")
     await click(button("Ask again"))
     await until(() => host.asked.runs === 2, "the thread sent the message as a turn")
     assert.match(JSON.stringify(host.latest.body), /Ask me that again\./)
@@ -1242,7 +1300,7 @@ test("a chat's line is the host's, then the thread's word, then the bot's", asyn
     try {
       await act(async () => void document.dispatchEvent(new Event("visibilitychange")))
       await until(
-        () => headerLine() === "Host unreachable",
+        () => awaySaid(),
         "the header to name the host, and nothing else",
       )
     } finally {

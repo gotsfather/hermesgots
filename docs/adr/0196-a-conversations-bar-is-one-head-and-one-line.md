@@ -39,8 +39,9 @@ image — the row still stands at 44px because the leading control does.
 **The line is one rule.** `barLine` (`src/lib/bar-line.ts`) answers, in this order, and the first that
 answers is the whole line:
 
-1. **The host being away** — `Host unreachable` where the device has a network, `You're offline` where
-   it has none, and nothing else on the line (ADR 0071, ADR 0082).
+1. **The host being away** — `Offline` where this device never heard from it, `Last seen 2 hr. ago`
+   where it did, `You're offline` where this device has no network, and nothing else on the line
+   (ADR 0071, ADR 0082, ADR 0254).
 2. **The words the thread's own live row is showing** — the `FootLine` the thread already decided
    (`threadLineOf`, ADR 0076), never a second reading of the reply. A line that carries only the count
    of subagents has no words, so it falls through: a bare number under a title reads as a count of the
@@ -106,9 +107,10 @@ what the mission offers and what ends it is left.
 **What it does not decide.** A code session's line keeps its own words — its repositories — and takes
 no live word from the thread: its bar names what the session works in (G4), and the repositories become
 its only rule when they get one of their own. The current screen counts no read misses of its own, so
-it reads the chat-list pass's own answer for its bot (`chatStores` in `sync.ts`): a host that pass
-could not reach says `Host unreachable` where the screen would otherwise draw presence, and a device
-with no network still says `You're offline`. Project Details keeps its subtitle, and a mission's and a
+it reads the chat-list pass's own answer for its bot (`chatStores` in `sync.ts`) and the one store the
+open chat writes (`host-state.ts`, ADR 0254): a host either could not reach says `Offline` or
+`Last seen 2 hr. ago` where the screen would otherwise draw presence, and a device with no network
+still says `You're offline`. Project Details keeps its subtitle, and a mission's and a
 meeting's line carry no live state.
 
 ## Considered options
@@ -158,9 +160,10 @@ meeting's line carry no live state.
 - **One clock dresses every row.** `busyWord` is the word for a moment, so `useBusyWord` reads one
   page-wide moment: two rows with their own timers drift with their mounts, and the bar over a thread
   would read one word while the foot under it read the next.
-- **The current chat screen's away words are the chat-list pass's.** It counts no read misses of its
-  own, so it takes the answer `chatStores` already keeps for its bot: a host the pass could not reach
-  says `Host unreachable`, while `online` stays this screen's, so a device with no network still says
+- **The current chat screen's away words are the chat-list pass's, and the one store's.** It counts no
+  read misses of its own, so it takes the answer `chatStores` already keeps for its bot and the state
+  an open chat writes (`host-state.ts`, ADR 0254): a host either could not reach says `Offline` or
+  `Last seen …`, while `online` stays this screen's, so a device with no network still says
   `You're offline`.
 - **A session with no repositories has no line.** Its line is its repositories; a session whose
   project has none, or whose repositories the plugin has not reported yet, says nothing rather than

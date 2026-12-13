@@ -9,10 +9,12 @@
  * it), this device's clock, and — where a caller has one — the answer the chat lists' own pass
  * recorded for the bot (`ChatStore` in `sync.ts`). An answer decides by itself: the plugin that
  * answered is online and one that didn't is away. With no answer — a launch whose first pass hasn't
- * landed yet — the last time this device heard the host decides against the window.
+ * landed yet — the last time this device heard the host decides against the window. A bot this device
+ * has never heard from and that got no answer is `Offline`, the word for a host never reached; the
+ * words themselves are `away.ts`'s, so a bar and a row cannot say one state two ways (ADR 0254).
  */
 
-import { formatRelative } from "./relative.ts"
+import { awayWords, DEVICE_OFFLINE } from "./away.ts"
 
 /** A bot, as far as presence reads it. */
 export interface PresenceBot {
@@ -43,8 +45,8 @@ export const ONLINE_MS = 25 * 60_000
 
 /**
  * Whether this device has heard from the bot: the pass's answer where there is one, else the last
- * time it heard the host against the window. `undefined` where nothing has been heard at all — a
- * device that has heard from no host cannot call the bot away.
+ * time it heard the host against the window. `undefined` where nothing says — the window has
+ * nothing to read and no pass has answered.
  */
 function heard(bot: PresenceBot, now: number, answer?: PresenceAnswer): boolean | undefined {
   if (answer) return answer === "plugin"
@@ -54,20 +56,21 @@ function heard(bot: PresenceBot, now: number, answer?: PresenceAnswer): boolean 
 
 /**
  * Whether this device can say the bot's host is reaching it: online, away, or `undefined` while the
- * bot is hidden, has no host, or has never been heard from. Settings says nothing about the same bot
- * an unknown here means nothing about, so a hidden bot never reads one way on one screen and another
- * way on the next.
+ * bot is hidden, has no host, or nothing has been heard and nothing has been tried. Settings says
+ * nothing about the same bot an unknown here means nothing about, so a hidden bot never reads one way
+ * on one screen and another way on the next.
+ *
+ * A device with no network is not asking about the host at all: it is `false` whatever the window
+ * says, which is the one thing that separates a dead host from a dead device (ADR 0071, ADR 0254).
  */
 export function presence(
   bot: PresenceBot,
   now = Date.now(),
   answer?: PresenceAnswer,
+  online = true,
 ): boolean | undefined {
   if (!bot.hostId || bot.disabled) return undefined
-  // A pass that got no answer from a host this device has never heard says nothing it can place: the
-  // bot is unknown to it, not away, which is the same silence Settings keeps about the same bot
-  // (`presenceLine`). Only a sighting of some kind lets a failed pass read as `Offline`.
-  if (answer === "unreachable" && !bot.seenAt) return undefined
+  if (!online) return false
   return heard(bot, now, answer)
 }
 
@@ -87,10 +90,11 @@ export function presenceLine(
   bot: PresenceBot,
   now = Date.now(),
   answer?: PresenceAnswer,
+  online = true,
 ): string | undefined {
-  const online = heard(bot, now, answer)
-  if (online === undefined) return undefined
-  if (online) return "Online"
-  if (!bot.seenAt) return undefined
-  return `Last seen ${formatRelative(bot.seenAt, Math.max(now, bot.seenAt))}`
+  if (!online) return DEVICE_OFFLINE
+  const known = heard(bot, now, answer)
+  if (known === undefined) return undefined
+  if (known) return "Online"
+  return awayWords(bot.seenAt, true, now)
 }

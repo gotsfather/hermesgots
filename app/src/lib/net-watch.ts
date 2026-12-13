@@ -1,9 +1,11 @@
 /**
  * The seam both chat screens' clients ask through, so the network log can watch them without either
  * client importing it: the recorder registers its watcher here when Developer's switch comes on, and
- * with nothing registered this is the fetch the app always made. Import-free, so the unit tests that
- * drive a client in `node --test` still load it.
+ * with nothing registered this is the fetch the app always made. It imports only `retry.ts`, which is
+ * import-free too, so the unit tests that drive a client in `node --test` still load it.
  */
+
+import { withWireRetries } from "./retry.ts"
 
 type Asking = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
 
@@ -24,9 +26,12 @@ export function watchRequests(next: Watching | undefined) {
   if (!next) sends.clear()
 }
 
-/** A request to a bot's host: watched while the log is on, the plain fetch while it is not. */
+/**
+ * A request to a bot's host: watched while the log is on, the plain fetch while it is not — and a
+ * read the wire refused is tried again there, so no client has to know the rule (ADR 0254).
+ */
 export function ask(input: RequestInfo | URL, init?: RequestInit) {
-  return watching ? watching.ask(input, init) : fetch(input, init)
+  return withWireRetries(() => (watching ? watching.ask(input, init) : fetch(input, init)), init)
 }
 
 export function sawFrame(response: Response) {

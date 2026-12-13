@@ -1,28 +1,31 @@
 /**
- * A host this device could not reach, said in the chat's header (ADR 0071), and what the page reads
- * at while it is away (ADR 0082).
+ * A host this device could not reach: the words every screen says of it (ADR 0071, ADR 0254), and
+ * what a page reads at while it is away (ADR 0082).
  *
  * The app cannot tell a dead host from a dead device: both arrive as a fetch that failed or timed
  * out. `navigator.onLine` is the only fact that separates them, so the sentence is chosen here from
- * the state and the device's own answer, and drawn by whatever shows the chat's header.
+ * the device's own answer and when the host was last heard — never from the failure itself.
  */
+
+import { formatRelative } from "./relative.ts"
 
 export const AWAY_SEND_MS = 4_000
 
-/** What the line says while the host cannot be reached and this device has a network. */
-export const HOST_UNREACHABLE = "Host unreachable"
+/** What the line says of a host this device has never heard from. */
+export const HOST_OFFLINE = "Offline"
 
-/** What the line says while the host cannot be reached because this device has no network. */
-export const OFFLINE = "You're offline"
+/** What the line says while this device has no network, whatever state its hosts are in. */
+export const DEVICE_OFFLINE = "You're offline"
 
 /**
- * What the chat's header says while the host cannot be reached, in place of the line it usually
- * carries; nothing while it can. A device with no network at all is told so, since waiting on the
- * host would be waiting on the wrong thing.
+ * What a screen says of a host it cannot reach: the device's own state where it has none, when the
+ * host was last heard where it has been heard, and `Offline` where it never has been. There is no
+ * fourth sentence — a host that was never seen is not unreachable, it is simply offline.
  */
-export function awayLine(away: boolean, online: boolean): string | undefined {
-  if (!away) return undefined
-  return online ? HOST_UNREACHABLE : OFFLINE
+export function awayWords(seenAt: number | undefined, online: boolean, now = Date.now()): string {
+  if (!online) return DEVICE_OFFLINE
+  if (seenAt === undefined) return HOST_OFFLINE
+  return `Last seen ${formatRelative(seenAt, Math.max(now, seenAt))}`
 }
 
 /**
@@ -31,12 +34,24 @@ export function awayLine(away: boolean, online: boolean): string | undefined {
  * six of them, so one can run out its time behind the others while the host answers. An open stream
  * is the host answering, so one miss beside it is a slow read; two say the host isn't answering
  * whatever the stream says, and with no stream to go by the first miss already does. The canvas's
- * rule, not the screens': the chat still calls its first miss away (`misses > 0`), where `away` also
- * decides the reads that take the words back.
+ * rule, not the screens': a chat names its host by `chatAway` below.
  */
 export function missesAway(misses: number, streamOpen: boolean): boolean {
   if (misses <= 0) return false
   return misses >= 2 || !streamOpen
+}
+
+/**
+ * Whether a chat's header names its host away: two reads in a row that got no answer at all, or one
+ * where this device has no network (ADR 0254). One miss is not proof — a host busy enough to lose a
+ * read to its own queue loses one without being gone, and the fetch a phone's radio handover fails
+ * fails in milliseconds — and a page that named the host on it also cut every send made then to a
+ * breath's wait. The device's own network is the exception: nothing can be read while it is off, so
+ * waiting for a second miss would only keep the header silent where "You're offline" is the answer.
+ */
+export function chatAway(misses: number, online: boolean): boolean {
+  if (misses <= 0) return false
+  return !online || misses >= 2
 }
 
 export function sendTimeoutMs(away: boolean, readMs: number): number {

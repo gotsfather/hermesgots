@@ -1,7 +1,17 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { AWAY_SEND_MS, awayLine, missesAway, readPace, sendTimeoutMs } from "../src/lib/away.ts"
+import {
+  AWAY_SEND_MS,
+  awayWords,
+  chatAway,
+  DEVICE_OFFLINE,
+  HOST_OFFLINE,
+  missesAway,
+  readPace,
+  sendTimeoutMs,
+} from "../src/lib/away.ts"
+import { formatRelative } from "../src/lib/relative.ts"
 import {
   CANVAS_MISS_CAP,
   CANVAS_RETRY_MS,
@@ -23,14 +33,22 @@ const PACES = { pollMs: CHAT_POLL_MS, idleMs: CHAT_IDLE_MS, safetyMs: SAFETY_MS 
 /** The state of a page that is answering, with whatever the case under test changes. */
 const page = (over) => ({ busy: false, misses: 0, streamOpen: false, ...over })
 
-test("the header says nothing while the host answers", () => {
-  assert.equal(awayLine(false, true), undefined)
-  assert.equal(awayLine(false, false), undefined)
+const NOW = 1_700_000_000_000
+
+test("a host that cannot be reached says when it was last heard, or that it is offline", () => {
+  assert.equal(awayWords(undefined, true, NOW), HOST_OFFLINE, "a host never heard from is offline")
+  const at = NOW - 90 * 60_000
+  assert.equal(awayWords(at, true, NOW), `Last seen ${formatRelative(at, NOW)}`)
 })
 
-test("a device with a network names the host, one without names itself", () => {
-  assert.equal(awayLine(true, true), "Host unreachable")
-  assert.equal(awayLine(true, false), "You're offline")
+test("a device with no network names itself, whatever its hosts' state is", () => {
+  assert.equal(awayWords(undefined, false, NOW), DEVICE_OFFLINE)
+  assert.equal(awayWords(NOW - 90 * 60_000, false, NOW), DEVICE_OFFLINE, "the device's own state wins")
+})
+
+test("there is no fourth sentence: nothing says the host is unreachable", () => {
+  const said = [HOST_OFFLINE, DEVICE_OFFLINE, awayWords(NOW, true, NOW)]
+  for (const words of said) assert.ok(!/unreachable/i.test(words), `${words} carries no such word`)
 })
 
 test("a send while away is given a breath, and the reads' own wait otherwise", () => {
@@ -80,6 +98,23 @@ test("one miss beside an open stream is a slow read, and two are a host away", (
   assert.equal(missesAway(1, true), false, "the stream says the host answers")
   assert.equal(missesAway(1, false), true, "with no stream to go by, the first miss is away")
   assert.equal(missesAway(2, true), true, "two in a row are away whatever the stream says")
+})
+
+test("a chat names its host on the second miss, or on the first where the device is offline", () => {
+  assert.equal(chatAway(0, true), false, "a read that has not missed names nothing")
+  assert.equal(chatAway(0, false), false, "and no network alone names nothing")
+  assert.equal(
+    chatAway(1, true),
+    false,
+    "one read with no answer is a slow read, not a host that is gone",
+  )
+  assert.equal(chatAway(2, true), true, "two in a row name the host")
+  assert.equal(chatAway(9, true), true, "and it stays named while the misses go on")
+  assert.equal(
+    chatAway(1, false),
+    true,
+    "a device with no network names itself at once: nothing can be read while it is off",
+  )
 })
 
 test("a canvas's retry ramps from its own quick ask up to the pace its screen already keeps", () => {
