@@ -77,8 +77,8 @@ test("the profile's Settings tab ends with an AI Dictation group: the switch, th
     )
     assert.equal(
       titleOf(find('[data-setting="dictation-enabled"]')),
-      "AI Dictation",
-      "the master switch wears the group's own name",
+      "Enabled",
+      "the switch under the caption reads as the group switched on or off",
     )
     assert.equal(
       switchIn("dictation-enabled")?.getAttribute("aria-checked"),

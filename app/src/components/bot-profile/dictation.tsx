@@ -102,7 +102,7 @@ export function ProfileDictation({
         {settings && speech.stt && (
           <SwitchRow
             id="stt-enabled"
-            title="AI Dictation"
+            title="Enabled"
             checked={dictationOn(settings) === true}
             disabled={shut}
             onCheckedChange={(on) =>
