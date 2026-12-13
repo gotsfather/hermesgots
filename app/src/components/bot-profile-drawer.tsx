@@ -36,6 +36,10 @@ export function BotProfileDrawer({
   // over it: the drawer keeps both, so the chat behind is still the screen and its address never
   // moves (ADR 0221).
   const [page, setPage] = useState<BotPageOpen>()
+  // A sub-screen the drawer holds is a segment, or a list's segment and the item behind it — the
+  // provider a press opened (ADR 0254) — since the drawer keeps one id where a screen keeps an
+  // address of two.
+  const [segment, leaf] = (file ?? "").split("/")
   return (
     <Popup
       open={open}
@@ -61,7 +65,7 @@ export function BotProfileDrawer({
         <BotProfile
           profile={profile}
           tab={tab}
-          sub={file ? botSubOf("bot", file) : undefined}
+          sub={file ? botSubOf("bot", segment, leaf) : undefined}
           page={page}
           onTab={setTab}
           onSub={setFile}

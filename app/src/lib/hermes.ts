@@ -1821,6 +1821,27 @@ export async function removeSttKey(config: HermesConfig, provider: string, signa
 }
 
 /**
+ * Points one speech provider at another address — or back at its own, where `baseUrl` is empty — and
+ * answers the fresh `stt` block, in which that provider's `base_url` is what the host now holds. The
+ * host refuses a provider whose runtime reads no address of its own, and a URL it couldn't dial, in
+ * its own words.
+ */
+export async function setSttBaseUrl(
+  config: HermesConfig,
+  provider: string,
+  baseUrl: string,
+  signal?: AbortSignal,
+) {
+  const response = await request(`${pluginRoot(config.baseUrl)}/stt/base-url`, {
+    method: "POST",
+    headers: headers(config),
+    body: JSON.stringify({ provider, base_url: baseUrl }),
+    signal,
+  })
+  return readStt(((await response.json())?.stt ?? null) as unknown)
+}
+
+/**
  * The API-key providers and custom endpoints this bot's Hermes holds, each key as the host masked
  * it (`llm_providers.py`): one read for the page, and every write answers this same block again.
  * Nothing here asks for a key, and nothing builds a mask — the string drawn is the host's own.

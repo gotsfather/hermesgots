@@ -46,6 +46,7 @@ import { ProfileBrain } from "@/components/bot-profile/brain"
 import { BrowserTab } from "@/components/bot-profile/browser"
 import { ProfileDictation, VocabularyScreen } from "@/components/bot-profile/dictation"
 import { FILE_ICONS, FILE_IDS, FILE_TITLES, ProfileFileScreen } from "@/components/bot-profile/file-screen"
+import { ProfileProviders, ProviderScreen } from "@/components/bot-profile/providers"
 import { BotChatRow } from "@/components/chat/bot-chat-row"
 import { botListActions } from "@/components/chat/bot-list-actions"
 import { ChatHeader } from "@/components/chat/chat-header"
@@ -105,6 +106,12 @@ import { reasonText, useAllLiveRuns, useWaitingSessions } from "@/lib/waiting"
 import { useNow } from "@/lib/threads"
 import { threadGroups } from "@/lib/thread-groups"
 import { cn } from "@/lib/utils"
+
+/**
+ * What a press on the profile's own controls asks for: a tab of the bar, a sub-screen — with the item
+ * it names where that sub-screen is a list's — or an address.
+ */
+type PressTarget = { tab?: ProfileTab; sub?: string; item?: string; to?: string }
 
 /** One tab of the bar: the segment that opens it, what it is called, and the mark it wears. */
 type Tab = { segment: ProfileTab; title: string; icon: LucideIcon }
@@ -243,8 +250,8 @@ export function BotProfile({
   }
   // A press that would throw away what an editor holds asks first, whether it moves the address or
   // only the profile's own tab: the file is the bot's own words and nothing keeps a copy.
-  const [asking, setAsking] = useState<{ tab?: ProfileTab; sub?: string; to?: string } | null>(null)
-  const settle = (target: { tab?: ProfileTab; sub?: string; to?: string }) => {
+  const [asking, setAsking] = useState<PressTarget | null>(null)
+  const settle = (target: PressTarget) => {
     setAsking(null)
     if (target.to) return navigate(target.to)
     if (target.tab !== undefined) {
@@ -257,21 +264,21 @@ export function BotProfile({
         })
     }
     if (target.sub !== undefined) {
-      if (onSub) onSub(target.sub || undefined)
+      if (onSub) onSub(target.item ? `${target.sub}/${target.item}` : target.sub || undefined)
       else
-        navigate(botSubPath(profile.id, "bot", target.sub), {
+        navigate(botSubPath(profile.id, "bot", target.sub, target.item), {
           replace: true,
           state: { quiet: true },
         })
     }
   }
   /** A press on the profile's own controls: it acts, and asks first where an editor holds words. */
-  const press = (target: { tab?: ProfileTab; sub?: string; to?: string }) => {
+  const press = (target: PressTarget) => {
     if (holdsUnsavedChanges()) return setAsking(target)
     settle(target)
   }
   /** A press a link already knows how to make: it only has to be stopped where words would be lost. */
-  const askFirst = (target: { tab?: ProfileTab; sub?: string }) => {
+  const askFirst = (target: PressTarget) => {
     if (!holdsUnsavedChanges()) return false
     setAsking(target)
     return true
@@ -296,6 +303,11 @@ export function BotProfile({
   // The words its speech leans towards are a screen of their own too, opened from the profile's AI
   // Dictation group: a list is read and edited, not typed into a row.
   if (sub?.id === "vocabulary") return <VocabularyScreen profile={profile} onClose={closeSub} />
+
+  // A provider's screen: the key this bot holds for it and the address it dials, opened from the
+  // profile's provider section and from the sheet that adds one (ADR 0254).
+  if (sub?.id === "provider" && sub.item)
+    return <ProviderScreen profile={profile} target={sub.item} onClose={closeSub} />
 
   // A capability's page stands over the profile, in the drawer it was opened from: its own bar, its
   // own body, and no address of its own, since moving the address would take the chat behind it away
@@ -610,7 +622,7 @@ function TabBody({
   onSub?: (id: string | undefined) => void
   /** What a capability's press does in the drawer: the page, in the profile's own place. */
   onPage?: (page: BotPageOpen | undefined) => void
-  press: (target: { tab?: ProfileTab; sub?: string; to?: string }) => void
+  press: (target: PressTarget) => void
   askFirst: (target: { tab?: ProfileTab; sub?: string }) => boolean
 }) {
   if (tab === "threads") return <ThreadsTab profile={profile} />
@@ -647,7 +659,7 @@ function ProfileTab({
   onSub?: (id: string | undefined) => void
   /** The drawer's own page: the capability rows open it in place rather than leaving the chat. */
   onPage?: (page: BotPageOpen | undefined) => void
-  press: (target: { tab?: ProfileTab; sub?: string; to?: string }) => void
+  press: (target: PressTarget) => void
   askFirst: (target: { tab?: ProfileTab; sub?: string }) => boolean
 }) {
   const { files, failed } = useProfileFilesRead(profile)
@@ -695,6 +707,12 @@ function ProfileTab({
           )
         })}
       </div>
+      {/* The providers this bot has been given, above the model it thinks with: what a reader came
+          to look at when they came here to connect one (ADR 0254). */}
+      <ProfileProviders
+        profile={profile}
+        onOpen={(target) => press({ sub: "provider", item: target })}
+      />
       <ProfileBrain profile={profile} />
       {/* What it hears with, and the words it leans towards: the settings its host's `stt` tab
           cannot hold, since none of them is a `config.yaml` key (ADR 0234). */}
@@ -793,7 +811,7 @@ function ProfileFileLink({
   /** The host refused the read: the tile stands, and its press is a toast. */
   refused: boolean
   onSub?: (id: string | undefined) => void
-  press: (target: { tab?: ProfileTab; sub?: string; to?: string }) => void
+  press: (target: PressTarget) => void
   askFirst: (target: { tab?: ProfileTab; sub?: string }) => boolean
   children: ReactNode
 }) {
