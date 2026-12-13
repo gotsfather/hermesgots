@@ -26,6 +26,10 @@ them, and no device learned a read until its next pass.
   older build to keep in step, and a second carrier would be a second answer to "what was read". A
   read on such a bot clears its dot on the device that made it and nowhere else, which is what that
   host could do anyway.
+- **The store stops serving the name.** `netlify/lib/docs.ts` refuses `reads` the way it refuses any
+  invented name, so nothing can read or write a document the app no longer uses. A document an older
+  build left there is nobody's to read, and nothing was migrated out of it: there is one account and
+  no build in the field to serve.
 - **A read travels alone.** The attachment's plan had it ride the chat-list record, so a chat's read
   came down with the merge the app already makes. It doesn't: a chat's record merges on
   `changedAt`, so a read carried there would have to move that clock — reordering the list on every

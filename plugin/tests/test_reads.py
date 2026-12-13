@@ -1,4 +1,4 @@
-"""An item's read status, kept on the host that owns the item (ADR 0253).
+"""An item's read status, kept on the host that owns the item (ADR 0254).
 
 A chat, a session, a mission, a meeting and a canvas each live on exactly one host, so the moment
 each was read belongs there too, beside the item — which is what takes the account's most frequent

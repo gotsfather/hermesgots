@@ -80,7 +80,7 @@ import {
  * not messages). Bots come from the registry and the sealed `bots` document; the Appearance fields
  * from the `settings` document, which every device merges on `appearanceAt`; each bot's chat list
  * lives with the Gots plugin on its own Hermes server. A **read status is not carried here at all**:
- * it lives on the host that owns the item (`read-host.ts`, ADR 0253). Everything sent to Netlify is
+ * it lives on the host that owns the item (`read-host.ts`, ADR 0254). Everything sent to Netlify is
  * sealed with the account's data key, and each document's associated data names its owner and slot,
  * so the server can't swap one document for another.
  */
@@ -698,7 +698,7 @@ const readsSeeded = new Set<string>()
  * items would never clear. It is the ids this device can place without asking anyone — its chats,
  * which its own store holds — and a canvas, a meeting or a mission is sent the next time it is
  * opened, which is the next time its dot can be seen. It runs in the chat lane, where the bot has
- * answered and a bot that never will is already bounded (ADR 0253).
+ * answered and a bot that never will is already bounded (ADR 0254).
  */
 async function seedReads(profile: Profile) {
   if (readsSeeded.has(profile.id)) return
@@ -1369,7 +1369,7 @@ export async function startSync() {
   onWake(() => void wakeSync())
   // A read waits `BATCH_MS` for the ones beside it, and the page can go before that: what is queued
   // is sent as the page is left, so a reader who opens a chat and leaves has cleared its dot elsewhere
-  // (ADR 0253). A request that still loses its race is on this device, and the next launch's seed
+  // (ADR 0254). A request that still loses its race is on this device, and the next launch's seed
   // carries it.
   window.addEventListener("pagehide", () => void flushReads())
 }

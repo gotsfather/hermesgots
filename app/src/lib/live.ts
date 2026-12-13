@@ -294,7 +294,7 @@ function onEvent(key: string, event: string, data: Record<string, unknown>) {
       break
     case "reads":
       // A read made on another device: the host holds it beside the item, and adopting it here is
-      // what clears this device's dot — no pass, no Netlify request (ADR 0253).
+      // what clears this device's dot — no pass, no Netlify request (ADR 0254).
       for (const bot of botsOf(key)) void readReads(bot)
       break
     case "runs":

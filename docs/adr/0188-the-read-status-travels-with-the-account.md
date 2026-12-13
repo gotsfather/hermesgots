@@ -1,5 +1,10 @@
 # The read status travels with the account, and every main feature's row wears its news
 
+**Amended by [ADR 0254](0254-a-read-status-lives-on-the-host-that-owns-the-item.md): the status is
+kept on the host that owns the item, and the `reads` document this record describes is retired — no
+write, no pull, and a bot whose plugin keeps no statuses keeps its dots to the device that read the
+item.**
+
 **Amended by [ADR 0201](0201-the-routines-dot-reports-what-is-failing-now.md): the sidebar's Routines
 row wears its dot for a state — a routine is failing now — not for news behind a read point, so
 opening its screen does not clear it.**

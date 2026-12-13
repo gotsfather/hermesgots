@@ -1,9 +1,10 @@
 /**
- * The document store's list of legal names: the seven the app still syncs (the vault, the bots, the
- * prompt library, the appearance switches, the read marks, the share links and the coding choices)
- * and nothing else. A bot's chat list lives with its plugin now, so the legacy `chats/<profileId>`
- * name is a document the store no longer knows, even for a key a device still holds — reading it is
- * refused like any other invented name.
+ * The document store's list of legal names: the six the app still syncs (the vault, the bots, the
+ * prompt library, the appearance switches, the share links and the coding choices) and nothing else.
+ * A bot's chat list lives with its plugin now, so the legacy `chats/<profileId>` name is a document
+ * the store no longer knows, even for a key a device still holds — reading it is refused like any
+ * other invented name — and `reads` has gone the same way: that record lives on the host that owns
+ * each item (ADR 0254).
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -19,14 +20,23 @@ async function get(store, doc) {
   return { status: res.status, body: await res.json() }
 }
 
-test("the seven account documents are served", async () => {
+test("the six account documents are served", async () => {
   const store = memoryStore()
-  for (const doc of ["vault", "bots", "prompts", "settings", "reads", "shares", "code"]) {
+  for (const doc of ["vault", "bots", "prompts", "settings", "shares", "code"]) {
     store.data.set(`${USER}/${doc}`, { sealed: doc })
     const answer = await get(store, doc)
     assert.equal(answer.status, 200, `${doc} is a name the store knows`)
     assert.deepEqual(answer.body, { etag: "e", data: { sealed: doc } })
   }
+})
+
+test("a read status is refused, as the name of a document this store no longer serves", async () => {
+  const store = memoryStore()
+  // A device from before the cut still has one; the store serves it to nobody (ADR 0254).
+  store.data.set(`${USER}/reads`, { sealed: "a status map" })
+  const answer = await get(store, "reads")
+  assert.equal(answer.status, 400)
+  assert.deepEqual(answer.body, { error: "Unknown document" })
 })
 
 test("a legacy chat document is refused, and the key it left behind is nobody's to read", async () => {

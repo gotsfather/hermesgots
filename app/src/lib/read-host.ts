@@ -3,13 +3,13 @@
  *
  * Every item a reader marks read — a chat, a session, a mission, a meeting, a canvas — lives on one
  * host, so its read moment goes there rather than into the account's documents, where each read cost
- * a Netlify request that checked the sign-in again (ADR 0253). A reader opens rows faster than a
+ * a Netlify request that checked the sign-in again (ADR 0254). A reader opens rows faster than a
  * request should be sent, so a read waits `BATCH_MS` for the ones beside it and travels with them:
  * one request per bot, whatever the reader opened.
  *
  * This is the wire and nothing else. What an answer lands in, and what a read does when no host here
  * keeps one, belong to the statuses themselves: `read-state.ts` registers where a host's answer goes
- * and carries a read this device can't place, so this module never writes a status (ADR 0253).
+ * and carries a read this device can't place, so this module never writes a status (ADR 0254).
  */
 
 import { db, type Profile } from "@/lib/db"
@@ -50,7 +50,7 @@ export function sendRead(bot: Profile, item: string, at: number) {
 
 /**
  * Queues a batch of one host's reads — what a launch gives a bot whose plugin keeps them, so the
- * statuses this device already held reach the account's other devices after an upgrade (ADR 0253).
+ * statuses this device already held reach the account's other devices after an upgrade (ADR 0254).
  */
 export function sendReads(bot: Profile, reads: Record<string, number>) {
   const batch = waiting.get(bot.id) ?? { bot, reads: {} }
@@ -68,8 +68,8 @@ export function sendReads(bot: Profile, reads: Record<string, number>) {
 
 /**
  * Sends every batch waiting, now, and takes what each host answers. A host that is away leaves its
- * reads on this device rather than sending them to the account's documents: the item isn't reachable
- * there either, and the next launch's seed carries them (ADR 0253).
+ * reads on this device: the item isn't reachable there either, and the next launch's seed carries
+ * them (ADR 0254).
  */
 export async function flushReads(): Promise<void> {
   window.clearTimeout(timer)

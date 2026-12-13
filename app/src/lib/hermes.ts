@@ -4503,7 +4503,7 @@ export async function mergeChatList<T>(
 /**
  * Merges this device's read statuses into the ones the item's host keeps, and answers every status
  * that host holds — so one request both writes a read and learns the reads made on the account's
- * other devices (`plugin/reads.py`, ADR 0253). `keepalive`, because the read is a press: a reader
+ * other devices (`plugin/reads.py`, ADR 0254). `keepalive`, because the read is a press: a reader
  * who closes the app the moment a row opens still has it delivered.
  */
 export async function mergeReads(

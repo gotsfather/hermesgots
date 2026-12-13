@@ -2,7 +2,7 @@
  * The **read status** of every item: the moment it was last read on any of the account's devices.
  * It travels to the host that owns the item — beside the chat, the canvas, the mission or the
  * meeting itself — so an item opened on one device is read on all of them without a Netlify request
- * (ADR 0253). There is no other carrier: a host whose plugin keeps no read statuses keeps none, and
+ * (ADR 0254). There is no other carrier: a host whose plugin keeps no read statuses keeps none, and
  * a status this device can't place stays here.
  *
  * The device's **read marks** are not this store and are never carried (`read-marks.ts`, ADR 0056):
@@ -86,7 +86,7 @@ export function acknowledgeRead(itemId: string, at = Date.now(), host?: Profile 
  * A read this device can't place — an item no store here holds — and a read on a bot whose plugin
  * keeps no read statuses both stay here: the status is written, this device's own dot clears, and no
  * other device hears of it. That is the whole of the fallback, and it is deliberate: the app has one
- * user and no older build to keep in step (ADR 0253).
+ * user and no older build to keep in step (ADR 0254).
  */
 async function carry({ item, at, host }: { item: string; at: number; host?: Profile | string }) {
   try {
@@ -157,6 +157,6 @@ export const useReadState = status.use
 
 /**
  * Where a host's answer lands. Registered here rather than handed over per call, so `read-host.ts`
- * writes no status and this module stays the only writer (ADR 0253).
+ * writes no status and this module stays the only writer (ADR 0254).
  */
 registerReadSink({ adopt: adoptReadState })

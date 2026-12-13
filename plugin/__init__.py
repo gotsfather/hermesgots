@@ -771,7 +771,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # only fail, while its list and its runs still read.
                     routines.FEATURE,
                     "chats",
-                    # An item's read status kept on the host that owns it (`reads.py`, ADR 0253):
+                    # An item's read status kept on the host that owns it (`reads.py`, ADR 0254):
                     # `POST reads` takes a device's statuses and `GET reads` answers this host's,
                     # so opening a chat, a canvas, a mission or a meeting never calls Netlify and
                     # another device learns the read from the events stream. An app asks this row
@@ -1796,7 +1796,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
 
         A device adopts what it is answered, so the later moment of each stands here and on every
         device that reads it; ``since`` is a moment and not a cursor, and leaving it out answers
-        every status, which is what a first look asks for (``reads.py``, ADR 0253).
+        every status, which is what a first look asks for (``reads.py``, ADR 0254).
         """
         denied = unauthorized(request)
         if denied is not None:
@@ -1814,7 +1814,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
 
         The answer is the whole map rather than what this batch changed, so one request both writes
         a read and learns the reads made elsewhere; the merge is forward-only, so two devices reading
-        the same item keep the later moment rather than fighting (``reads.py``, ADR 0253).
+        the same item keep the later moment rather than fighting (``reads.py``, ADR 0254).
         """
         denied = unauthorized(request)
         if denied is not None:

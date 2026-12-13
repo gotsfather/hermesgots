@@ -35,7 +35,7 @@ logger = logging.getLogger(__name__)
 
 # What this host answers in `info`'s `features` once it keeps read statuses. An app asks before it
 # sends a read, so a host on an older plugin is sent nothing rather than a route it doesn't serve:
-# its dots clear on the device that read the item and nowhere else (ADR 0253).
+# its dots clear on the device that read the item and nowhere else (ADR 0254).
 FEATURE = "read_sync"
 
 # The longest id the store keeps: an item id is a chat's, a canvas's, a mission's or a meeting's,

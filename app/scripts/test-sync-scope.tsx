@@ -332,7 +332,7 @@ test("a read no host here can place stays on this device, and asks nothing of an
   host(HOST).chats = 0
   host(HOST).readPosts.length = 0
   // An item this device holds no row for: there is no bot to send it to, and no document carries it
-  // either — the status is this device's alone (ADR 0253).
+  // either — the status is this device's alone (ADR 0254).
   acknowledgeRead("a-read-item", Date.now())
   await sleep(2_500)
   assert.ok(readAt("a-read-item"), "the status is this device's")
@@ -558,7 +558,7 @@ test("a read reaches its item's host instead of the sync function", async () => 
   await device()
   await quiet()
   // This bot's plugin keeps read statuses, which the first ask — made before the row existed —
-  // answered that it didn't. The answer is dropped so the host is asked again (ADR 0253).
+  // answered that it didn't. The answer is dropped so the host is asked again (ADR 0254).
   host(HOST).features = ["draft_text", "read_sync"]
   forgetPluginAnswer(bot)
   await db.conversations.put({
@@ -595,7 +595,7 @@ test("a bot whose plugin keeps no statuses keeps the read on this device", async
   await device()
   await quiet()
   // A host from before the row: its plugin advertises no `read_sync`, so there is nowhere to send
-  // the read and nothing else carries it (ADR 0253).
+  // the read and nothing else carries it (ADR 0254).
   host(HOST).features = ["draft_text"]
   forgetPluginAnswer(bot)
   await db.conversations.put({
