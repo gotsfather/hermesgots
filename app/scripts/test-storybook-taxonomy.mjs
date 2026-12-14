@@ -11,7 +11,7 @@ import { basename, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import test from "node:test"
 
-import { TIERS } from "../src/stories/taxonomy.ts"
+import { FEATURES, TIERS } from "../src/stories/taxonomy.ts"
 
 const SRC = fileURLToPath(new URL("../src/", import.meta.url))
 const PREVIEW = fileURLToPath(new URL("../.storybook/preview.tsx", import.meta.url))
@@ -30,15 +30,29 @@ function titleOf(path) {
   return found[1]
 }
 
-/** The sections the sidebar draws, in the order `preview.tsx` sorts them. */
-function sidebar() {
-  const found = /storySort:\s*\{\s*order:\s*\[([^\]]*)\]/.exec(readFileSync(PREVIEW, "utf8"))
-  assert.ok(found, "preview.tsx declares no storySort order")
-  return found[1]
-    .split(",")
-    .map((one) => one.trim().replace(/^"|"$/g, ""))
-    .filter(Boolean)
+/** The order `preview.tsx` sorts the sidebar by, as the literal Storybook parses out of the source. */
+function storySortOrder() {
+  const text = readFileSync(PREVIEW, "utf8")
+  const at = text.indexOf("order: [")
+  assert.ok(at > 0, "preview.tsx declares no storySort order")
+  let depth = 0
+  let end = -1
+  for (let index = text.indexOf("[", at); index < text.length; index += 1) {
+    if (text[index] === "[") depth += 1
+    else if (text[index] === "]") {
+      depth -= 1
+      if (depth === 0) {
+        end = index + 1
+        break
+      }
+    }
+  }
+  assert.ok(end > 0, "the storySort order is not a closed array")
+  return JSON.parse(text.slice(text.indexOf("[", at), end).replace(/,\s*]/g, "]"))
 }
+
+/** A section's name, whether it is listed bare or with its children after it. */
+const nameOf = (one) => (Array.isArray(one) ? one[0] : one)
 
 test("every story is titled under the tier the taxonomy gives its file", () => {
   assert.ok(files.length > 0, "no story files were found under src/")
@@ -55,7 +69,7 @@ test("every story is titled under the tier the taxonomy gives its file", () => {
 })
 
 test("every tier names a story file that exists and a section the sidebar draws", () => {
-  const sections = sidebar()
+  const sections = storySortOrder().map(nameOf)
   for (const [name, tier] of Object.entries(TIERS)) {
     assert.ok(sections.includes(tier), `${name} is filed under ${tier}, which the sidebar does not draw`)
     assert.ok(
@@ -66,6 +80,12 @@ test("every tier names a story file that exists and a section the sidebar draws"
 })
 
 test("the ladder comes before the app's own pieces", () => {
-  const sections = sidebar()
-  assert.deepEqual(sections, ["Foundations", "Atoms", "Molecules", "App"])
+  assert.deepEqual(storySortOrder().map(nameOf), ["Foundations", "Atoms", "Molecules", "App"])
+})
+
+test("the app's stories are grouped by the features the taxonomy declares", () => {
+  const drawn = files
+    .filter((path) => TIERS[basename(path, ".stories.tsx")] === "App")
+    .map((path) => titleOf(path).split("/")[1])
+  assert.deepEqual([...new Set(drawn)].sort(), [...FEATURES].sort())
 })

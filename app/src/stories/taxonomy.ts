@@ -12,6 +12,22 @@
  */
 export type Section = "Foundations" | "Atoms" | "Molecules" | "App"
 
+/**
+ * The app's own pieces, one feature a story file: what `App` holds in the sidebar. The sort draws
+ * them alphabetically, so this list is the set and not the order.
+ */
+export const FEATURES = [
+  "Bots",
+  "Charm",
+  "Chat",
+  "Code",
+  "Home",
+  "Projects",
+  "Research",
+  "Routines",
+  "Settings",
+]
+
 /** The tier each story file belongs to, by its file name without `.stories.tsx`. */
 export const TIERS: Record<string, Section> = {
   // DESIGN.md's tokens, drawn: colour, type, radii, measures.
@@ -55,10 +71,16 @@ export const TIERS: Record<string, Section> = {
   tabs: "Molecules",
   tooltip: "Molecules",
 
-  // The app's own pieces, above one component.
+  // The app's own pieces, above one component: one file a feature.
+  "app-chat": "App",
+  "app-code": "App",
+  "app-home": "App",
+  "app-projects": "App",
+  "app-research": "App",
+  "app-routines": "App",
+  "app-settings": "App",
   bot: "App",
   "charm-sections": "App",
   "charm-update": "App",
-  screens: "App",
   "thread-states": "App",
 }
