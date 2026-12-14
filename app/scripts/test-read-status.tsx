@@ -43,7 +43,7 @@ const chat = (): Conversation =>
     createdAt: 1,
     updatedAt: 600,
     // The run that last said something here stopped at 600: the moment the row's dot is dated by
-    // (ADR 0263).
+    // (ADR 0267).
     newsAt: 600,
     changedAt: 1,
   }) as Conversation

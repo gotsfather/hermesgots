@@ -1,5 +1,5 @@
 /**
- * The page a run's push kept, read instead of the host's (ADR 0263).
+ * The page a run's push kept, read instead of the host's (ADR 0267).
  *
  * A phone that was told a run ended holds nothing of what it said, so the browser's worker reads the
  * transcript's newest page while the notice is still in the tray. The screen that opens on the tap

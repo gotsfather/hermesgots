@@ -64,7 +64,7 @@ async function seedSession(
     createdAt: 3,
     updatedAt: 4,
     // A seeded chat's run has stopped as of its last moment, which is what its dot is dated by
-    // (ADR 0263).
+    // (ADR 0267).
     newsAt: 4,
     changedAt: 3,
     ...extra,
@@ -238,7 +238,7 @@ test("a project session's run that ends leaves the bot's row to Code's list (ADR
     // this move writes. Dotting the bot row for it would send the reader to Main for news Main
     // cannot draw, and tapping the row would not clear it (ADR 0110).
     // The news is dated by the record's own `newsAt`, which is the clock this move writes and the
-    // one a dot reads (ADR 0263).
+    // one a dot reads (ADR 0267).
     await until(
       async () => (await db.conversations.get("session-run"))!.newsAt! > 4,
       "the clock moved",

@@ -131,7 +131,7 @@ export interface Settings {
   /**
    * Whether a reply types its words out word by word (`reveal.ts`, ADR 0203). Developer, local, **on
    * by default** — off, every reply stands whole on the render it arrives, which is the experience a
-   * developer tries out before deciding anything about the pace (`typing-animation.ts`, ADR 0263) —
+   * developer tries out before deciding anything about the pace (`typing-animation.ts`, ADR 0262) —
    * and never in `APPEARANCE_FIELDS`: how a reply arrives is this device's own answer, so a phone and
    * a laptop answer the switch separately. It decides the pace alone: every word is drawn either way,
    * and the cards a reply puts around its words wait for them only while they are being paced.
@@ -329,7 +329,7 @@ export interface Conversation {
   updatedAt: number
   /**
    * The moment this chat last held **news**: one of its runs stopped — it ended, successfully or
-   * not, or it stopped to ask the reader something — and nothing else (`chat-news.ts`, ADR 0263).
+   * not, or it stopped to ask the reader something — and nothing else (`chat-news.ts`, ADR 0267).
    *
    * Local only and never merged: it is this device's note of what its host said, and a chat's dot
    * reads it against the read point. `updatedAt` stays the clock that orders and ages the row, so a

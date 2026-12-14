@@ -292,7 +292,7 @@ export function rowTone(conversation: Pick<Conversation, "prs">, claim: SessionC
  * its pull requests' updates, derived from moments that already exist (ADR 0046), never stored, so
  * no field joins sync to carry it. The Code row's trailing time and its dot are this
  * (`session-row.tsx`), while Home's session rows and a chat's dot read a record clock instead
- * (`chat-news.ts`, ADR 0263).
+ * (`chat-news.ts`, ADR 0267).
  *
  * An archive carries no clock — it is a flag, as a chat's is (ADR 0235) — so a put-away session is
  * read to its last turn or resolve, and a legacy `discardedAt` still counts as the moment it was

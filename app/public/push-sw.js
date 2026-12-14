@@ -70,7 +70,7 @@ async function keepArrival(data) {
 
 // The kinds whose push means a run stopped — the same two `chat-news.ts` reads an end from. A run
 // that stopped has left everything it said in the transcript, so the page is read here, while the
-// phone is still in a tray, and the tap opens on it (ADR 0263).
+// phone is still in a tray, and the tap opens on it (ADR 0267).
 const STOPPED = ["run_done", "run_failed"]
 // Where that page waits for the page: the same name src/lib/push-prefetch.ts reads it under.
 const PRELOAD = "gots-prefetch"

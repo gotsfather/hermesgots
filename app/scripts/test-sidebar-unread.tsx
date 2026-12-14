@@ -78,7 +78,7 @@ const dotted = (path = "/chat") => Boolean(rowOf(path)?.querySelector("[data-unr
 
 /**
  * A chat's record: nothing has to have been said in it for the badge's clock to have moved. Its run
- * has stopped as of its last activity, which is what the row's dot is dated by (ADR 0263).
+ * has stopped as of its last activity, which is what the row's dot is dated by (ADR 0267).
  */
 const chatOf = (patch: Partial<Conversation> & { id: string; profileId: string }) =>
   ({

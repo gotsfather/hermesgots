@@ -163,7 +163,7 @@ function tray({ store = {}, page = { data: [] } } = {}) {
   const posted = []
   const opened = []
   const closed = []
-  // The reads the worker made for itself: the page a run's push keeps (ADR 0263).
+  // The reads the worker made for itself: the page a run's push keeps (ADR 0267).
   const fetched = []
   // The worker's cache storage, as the browser hands it one cache per name.
   const cachesHeld = new Map()
@@ -391,7 +391,7 @@ test("a tap on a screen that names its subject needs no link of its own", async 
 })
 
 /**
- * The page a run's push keeps (ADR 0263): the chat the notice names, the bot that owns it, and the
+ * The page a run's push keeps (ADR 0267): the chat the notice names, the bot that owns it, and the
  * newest page of its session — so the tap opens the chat on the rows the run left, not on the ones
  * the device happened to keep.
  */

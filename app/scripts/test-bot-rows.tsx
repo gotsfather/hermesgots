@@ -83,7 +83,7 @@ async function seed(
       createdAt: 2,
       updatedAt: thread.at,
       // A seeded thread's run has stopped as of its last moment, which is what its dot is dated by
-      // (ADR 0263).
+      // (ADR 0267).
       newsAt: thread.at,
       changedAt: 2,
     },

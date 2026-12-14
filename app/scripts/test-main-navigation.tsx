@@ -671,7 +671,7 @@ const saidIn = async (id: string, at: number) => {
     status: "done",
     createdAt: at,
   })
-  // A word said in it, whose run has stopped: the moment the row's dot is dated by (ADR 0263).
+  // A word said in it, whose run has stopped: the moment the row's dot is dated by (ADR 0267).
   await db.conversations.update(id, { updatedAt: at, newsAt: at })
 }
 
