@@ -8,6 +8,7 @@ import { act, useEffect } from "react"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 
 import { AppShell } from "@/components/app-shell"
+import { useOpenDrawer } from "@/components/drawer-context"
 import { db } from "@/lib/db"
 import { useNav } from "@/lib/nav"
 import { answerBackPress, pressBack, setBackGuard } from "@/lib/native"
@@ -22,6 +23,7 @@ import {
   atDepth,
   atWidth,
   botProfile,
+  click,
   find,
   findAll,
   findText,
@@ -236,13 +238,31 @@ const sideListAt = () => (
 
 const DRAWER_DIALOG = '[role="dialog"][data-open] [data-slot="sheet-title"]'
 
+/** A screen's own way into the drawer, which is the only press that opens it now (ADR 0256). */
+function MenuDoor() {
+  const openDrawer = useOpenDrawer()
+  return (
+    <button type="button" data-menu-door onClick={openDrawer}>
+      Open conversations
+    </button>
+  )
+}
+
 /** The app's shell at an address: the tree, and a place the press can come back from. */
 const shellAt = (address: string) => (
   <MemoryRouter initialEntries={[address]}>
     <Path />
     <Routes>
       <Route element={<AppShell />}>
-        <Route index element={<p data-home />} />
+        <Route
+          index
+          element={
+            <>
+              <p data-home />
+              <MenuDoor />
+            </>
+          }
+        />
         <Route path="settings" element={<p data-settings />} />
       </Route>
     </Routes>
@@ -261,7 +281,14 @@ test(
         await until(async () => path() === "/", "the tree in the screen's place")
         assert.ok(find("[data-home]"), "the tree, drawn")
         absent(DRAWER_DIALOG, "with no menu opened by the press")
-        assert.equal(answerBackPress(), "armed", "and a press at the tree arms the exit")
+        // The drawer is a screen's own control now: it opens from that press, and the press that
+        // meets it closes it rather than returning anywhere.
+        await click(find("[data-menu-door]"))
+        await until(async () => find(DRAWER_DIALOG) !== null, "the drawer over the tree")
+        assert.equal(answerBackPress(), "popup", "the press closes the drawer it meets")
+        await until(async () => find(DRAWER_DIALOG) === null, "the drawer shut")
+        assert.equal(path(), "/", "with the tree still the address")
+        assert.equal(answerBackPress(), "armed", "and the press at the tree arms the exit")
         absent(DRAWER_DIALOG, "with no menu offered for it either")
         assert.equal(answerBackPress(), "leave", "the press the toast promised leaves")
       })

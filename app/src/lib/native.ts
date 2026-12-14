@@ -170,7 +170,7 @@ export function setBackGuard(guard: () => boolean) {
  * The app's way home, registered by the shell: behind every screen of the app's own layout stands
  * the tree, so the press that nothing in front of it took goes back to it (ADR 0256). The handler
  * answers whether it took the press, and a press already at Home is left to the app, whose own answer
- * is the exit. Returns the cleanup, which leaves an opener a later mount registered alone.
+ * is the exit. Returns the cleanup, which leaves a handler a later mount registered alone.
  */
 export function setHomeReturn(handler: () => boolean) {
   homeReturn = handler
