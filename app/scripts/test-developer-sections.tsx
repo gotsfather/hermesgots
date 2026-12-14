@@ -27,6 +27,7 @@ import { syncedAppearance } from "@/lib/sync"
 import { DeveloperSettings, SettingsPage } from "@/routes/settings"
 import {
   Path,
+  botProfile,
   click,
   find,
   findAll,
@@ -83,6 +84,21 @@ test("the Developer screen offers no AFK Workflows row", async () => {
       false,
       "the switch is gone with the library",
     )
+  })
+})
+
+test("the Developer page lists no bot by how it is heard", async () => {
+  await seedSettings({ developer: true })
+  await db.profiles.clear()
+  await db.profiles.put(botProfile("developer-connection"))
+  await mount(at("/settings/developer"), async () => {
+    await settle()
+    assert.equal(
+      Boolean(find('[data-setting="connection"]')),
+      false,
+      "a bot's connection is its own page's row now, not the Developer page's",
+    )
+    assert.doesNotMatch(text(), /Polling/, "and no bot is listed by how it hears")
   })
 })
 

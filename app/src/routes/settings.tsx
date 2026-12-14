@@ -118,7 +118,6 @@ import {
 } from "@/lib/db"
 import { wordsLabel } from "@/lib/dictation-log"
 import { useDictationTotals } from "@/lib/dictations"
-import { useLiveStatus, type LiveStatus } from "@/lib/live"
 import { sendTestAlert, useCharmEnabled, usePairedCharm, type TestAlertReason } from "@/lib/charm"
 import { CHARM, charmSubtitle } from "@/lib/charm-words"
 import { useLarge } from "@/lib/media"
@@ -848,13 +847,6 @@ function VersionLabel({ developer }: { developer: boolean }) {
   )
 }
 
-const LIVE_LABELS: Record<LiveStatus, { label: string; detail: string }> = {
-  push: { label: "Push", detail: "Stream open" },
-  connecting: { label: "Polling", detail: "Stream connecting" },
-  unsupported: { label: "Polling", detail: "Plugin has no stream" },
-  off: { label: "Polling", detail: "No stream open" },
-}
-
 export function DeveloperSettings() {
   const bots = useLiveQuery(listProfiles, [])
   const labels = useBotLabels()
@@ -970,9 +962,6 @@ export function DeveloperSettings() {
             subtitle="What the last press refused at, and the charm's own log"
           />
         )}
-        {botsByLabel(bots ?? [], labels).map((bot) => (
-          <LiveRow key={bot.id} bot={bot} title={labelOf(labels, bot)} />
-        ))}
       </Group>
       <Group>
         {botsByLabel(bots ?? [], labels).map((bot) => (
@@ -1110,21 +1099,6 @@ function SyncServerRow() {
   return (
     <div className={rowClass}>
       <RowText title="Sync server" subtitle={siteUrl() || "Not set"} />
-    </div>
-  )
-}
-
-function LiveRow({ bot, title }: { bot: Profile; title: string }) {
-  const status = useLiveStatus(bot)
-  const { label, detail } = LIVE_LABELS[status]
-  return (
-    <div className={rowClass}>
-      <RowText title={title} subtitle={detail} />
-      <span
-        className={cn("text-sm", status === "push" ? "text-foreground" : "text-muted-foreground")}
-      >
-        {label}
-      </span>
     </div>
   )
 }

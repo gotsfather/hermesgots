@@ -505,6 +505,7 @@ export function ValueRow({
   leading,
   purpose,
   value,
+  tone,
   muted,
   onClick,
   disabled,
@@ -526,6 +527,11 @@ export function ValueRow({
   purpose?: string
   /** The value the setting holds; left off where the row holds something other than a value. */
   value?: string | null
+  /**
+   * The value's own tone, where the fact it reports has a state a colour says faster than the words: a
+   * `warning` while what it reports is degraded. Left off, the value is the accent colour a value is.
+   */
+  tone?: "warning"
   /** The value is not this row's to claim as written here — the host's own default, a copy this
    * device cached, or a setting that is unavailable — so it reads muted rather than accented. */
   muted?: boolean
@@ -578,7 +584,11 @@ export function ValueRow({
         <span
           className={cn(
             "min-w-0 truncate text-sm",
-            holds && !muted ? "text-primary" : "text-muted-foreground",
+            tone === "warning"
+              ? "text-warning"
+              : holds && !muted
+                ? "text-primary"
+                : "text-muted-foreground",
             text,
           )}
         >
