@@ -583,6 +583,47 @@ class Turns(unittest.TestCase):
             self.end(session="sess_de1e", completed=False, failed=True, interrupted=False)
         self.assertEqual(self.told, [("run_failed", "sess_de1e")])
 
+    def test_a_finished_delegated_childs_turn_is_not_the_runs_end(self):
+        """A fork that finishes is the chat's work, not the chat's news: the chat's own turn says it.
+
+        The run's news is the end of the run, and a subagent finishing is a step of it — a notice
+        here would say the whole run was over while the chat's turn that dispatched it still runs.
+        """
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        home = Path(tmp.name)
+        conn = sqlite3.connect(home / "state.db")
+        conn.execute(
+            "CREATE TABLE sessions (id TEXT PRIMARY KEY, parent_session_id TEXT, end_reason TEXT,"
+            " model_config TEXT, source TEXT)"
+        )
+        conn.executemany(
+            "INSERT INTO sessions (id, parent_session_id, end_reason, model_config, source)"
+            " VALUES (?, ?, ?, ?, ?)",
+            [
+                ("gots-1", None, "compression", None, None),
+                # A continuation of the chat itself: compression moved the chat on, so its turn is
+                # the chat's, and its end is the run's.
+                ("sess_cont", "gots-1", None, None, None),
+                ("sess_de1e", "gots-1", None, '{"_delegate_from": "gots-1"}', "subagent"),
+            ],
+        )
+        conn.commit()
+        conn.close()
+        with mock.patch.object(
+            alerts.sessions, "_paths", lambda: (Path("/nonexistent/m.db"), home)
+        ), mock.patch.object(delegation, "live_sessions", lambda path: {}), mock.patch.object(
+            delegation, "waking_sessions", lambda path: {}
+        ):
+            self.end(session="sess_de1e", completed=True, failed=False, interrupted=False)
+            self.assertEqual(self.told, [], "a finished fork tells nothing")
+            self.end(session="sess_cont", completed=True, failed=False, interrupted=False)
+        self.assertEqual(
+            self.told,
+            [("run_done", "sess_cont")],
+            "and the chat's own continuation, which compression wrote, is the run's news",
+        )
+
 
 class Routines(unittest.TestCase):
     def run_pass(self, rows, now):

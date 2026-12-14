@@ -154,6 +154,29 @@ def _busy(home: Path) -> Dict[str, int]:
     return busy
 
 
+def _own_turn(home: Path, session_id: str) -> bool:
+    """Whether this turn is the chat's own rather than a subagent's, for the run's news.
+
+    The chat answers at the session it began as and tells its news from that session, or from the
+    child compression moved it on to — Hermes moves the chat itself, so that turn is still the chat's.
+    A delegation forks a session off the chat and keeps its own id, and its turn's end is not the
+    run's: the chat's own turn says that, and the fork's own news is a question or an approval it
+    stops on, which every session may tell.
+
+    Two reads, the ones `is_chat` and `_note_end` already make: a store that cannot answer tells, as
+    it did before, since a missing notice is worse than a run announced by the fork that finished it.
+    """
+    try:
+        root = sessions.chat_root(home, session_id)
+        chain = sessions.chat_session(home, session_id)
+    except Exception:
+        logger.debug("gots: couldn't tell whose turn %s is", session_id, exc_info=True)
+        return True
+    # The chat's own session, or the continuation of it compression wrote: the walk `chat_session`
+    # takes ends where `chat_root` finds the chat, so nothing forked between the two.
+    return root == session_id or chain == root
+
+
 def _working(home: Path, session_id: str, busy: Optional[Dict[str, int]] = None) -> bool:
     """Whether the session still has work of its own — the other half of a finished run."""
     try:
@@ -227,9 +250,14 @@ def turn_finished(**kwargs: Any) -> None:
         if not working:
             _note_end(session_id, home)
         if stopped.failed:
+            # A subagent's failure is the chat's news however the fork is judged: a batch whose
+            # member failed can end without the chat's own turn ever saying so.
             push.notify("run_failed", session_id, path, body=_failed_body(path, session_id))
         elif (
             stopped.finished
+            # A subagent's own turn ends here too, and a finished fork is not the run's end: the
+            # chat's own turn says that, and it is the one the news waits for.
+            and _own_turn(home, session_id)
             # A plan waiting for review is told as such.
             and not (record and record["mode"] == "plan")
         ):
