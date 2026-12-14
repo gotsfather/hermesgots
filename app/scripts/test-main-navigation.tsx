@@ -5,10 +5,9 @@
  * keeps an address of its own (`/b/<bot>/sidechats`), which is what a chat of the bot's leads back to,
  * and a bot this device holds no Main for draws its chat without one where its address stands.
  *
- * Main is not a chat like the others, so its bar is not either (G3, G13): the context ring stands down
- * in favour of the one control that opens the Side Chat List, badged when a side chat is unread and
- * gone where that list is already beside the chat, and the title leads to the bot's settings page
- * rather than opening an Edit sheet. The last cases hold that.
+ * Main is a chat like the others (G3, G13): its bar keeps the context ring every chat draws, and its
+ * title names the bot and leads to its settings page rather than opening an Edit sheet. The last
+ * cases hold that.
  *
  * The flat list and its Developer switch are deleted (ADR 0162): a device that kept the stored flag
  * lands on the bot's Main like every other, and the Developer page offers no layout switch. The case
@@ -25,12 +24,10 @@ import { MemoryRouter, Route, Routes } from "react-router"
 
 import { AppRoutes } from "@/App"
 import { AppShell } from "@/components/app-shell"
-import { SideChatsButton } from "@/components/chat/side-chats-button"
 import { ConversationList } from "@/components/conversation-list"
 import { backPathOf } from "@/lib/chat-layout"
 import { db, type Settings } from "@/lib/db"
 import { LAST_OPEN_KEY, writeLastOpen } from "@/lib/last-open"
-import { acknowledgeRead } from "@/lib/read-state"
 import { ChatPage } from "@/routes/chat"
 import { DeveloperSettings } from "@/routes/settings"
 
@@ -269,19 +266,21 @@ test("the way back lands on the list its layout draws, and nowhere until it answ
   assert.equal(backPathOf("chats", undefined, false), undefined, "a screen of no bot names none")
 })
 
-test("Main is where a bot opens, so nothing leads back from it", async () => {
+test("a Main draws as a chat, with the way back to its bot's list", async () => {
   await seed([mainRow(), sideRow()])
   globalThis.fetch = async () => json({})
   await mount(app(`/c/${MAIN}`), async () => {
-    await until(async () => Boolean(find("header")), "the chat's bar")
-    assert.equal(
-      missing('button[aria-label="Back to Mainly"]'),
-      true,
-      "no way back on a screen that is the bot's entry",
+    const back = () => find('button[aria-label="Back to Mainly"]')
+    await until(async () => Boolean(back()), "Main's way back")
+    await click(back() as Element)
+    await until(
+      async () => path() === `/b/${bot.id}/sidechats`,
+      "the bot's list the chat stands in",
     )
-    assert.ok(
-      find('button[aria-label="Open conversations"]'),
-      "the drawer stands where the way back would, as on any top-level screen",
+    assert.equal(
+      nav(),
+      `REPLACE:/b/${bot.id}/sidechats`,
+      "stepped onto the list its way back names",
     )
   })
 })
@@ -441,11 +440,7 @@ test("the sidebar draws Canvas and Research with the pill whatever a record hold
       await until(async () => Boolean(row("/canvas")), "the Canvas row")
       for (const href of ["/canvas", "/research"]) {
         assert.ok(row(href), `${href} is drawn, the stored key deciding nothing`)
-        assert.equal(
-          row(href)?.textContent?.includes("Labs"),
-          true,
-          `${href} still wears the pill`,
-        )
+        assert.equal(row(href)?.textContent?.includes("Labs"), true, `${href} still wears the pill`)
       }
     },
   )
@@ -467,7 +462,6 @@ test("the sidebar marks the lab features with the pill, and its own screens with
         assert.equal(mark.textContent?.includes("Labs"), true, `${href} wears the pill`)
       }
       for (const href of ["/projects", "/code", "/routines"]) {
-
         const own = row(href)
         assert.ok(own, `${href} is drawn`)
         assert.equal(own.textContent?.includes("Labs"), false, `${href} is no lab feature`)
@@ -493,12 +487,32 @@ test("the sidebar draws today's rows, in today's order, with today's labels", as
       await until(async () => Boolean(pinnedRow()), "the pinned canvas's row")
       assert.deepEqual(
         mainRows().map((row) => row.getAttribute("href")),
-        ["/", "/chat", "/projects", "/code", "/routines", "/research", "/meetings", "/canvas", "/canvas/p1"],
+        [
+          "/",
+          "/chat",
+          "/projects",
+          "/code",
+          "/routines",
+          "/research",
+          "/meetings",
+          "/canvas",
+          "/canvas/p1",
+        ],
         "today's rows, in today's order: the features, then the pin the reader keeps at their foot",
       )
       assert.deepEqual(
         mainRows().map((row) => row.getAttribute("data-sidebar-row")),
-        ["home", "chat", "projects", "code", "routines", "research", "meetings", "canvas", "canvas:p1"],
+        [
+          "home",
+          "chat",
+          "projects",
+          "code",
+          "routines",
+          "research",
+          "meetings",
+          "canvas",
+          "canvas:p1",
+        ],
         "each row named by the id the record files it under, resting as it is in the mode",
       )
       assert.deepEqual(
@@ -510,7 +524,17 @@ test("the sidebar draws today's rows, in today's order, with today's labels", as
       )
       assert.deepEqual(
         mainRows().map(rowName),
-        ["Home", "Chat", "Projects", "Code", "Routines", "Research", "Meetings", "Canvas", "A pinned timetable"],
+        [
+          "Home",
+          "Chat",
+          "Projects",
+          "Code",
+          "Routines",
+          "Research",
+          "Meetings",
+          "Canvas",
+          "A pinned timetable",
+        ],
         "and today's labels, the pin wearing the canvas's own title",
       )
       assert.ok(
@@ -529,7 +553,17 @@ test("the sidebar draws today's rows, in today's order, with today's labels", as
       await until(async () => Boolean(pinnedRow()), "the pinned canvas's row")
       assert.deepEqual(
         mainRows().map((row) => row.getAttribute("aria-label")),
-        ["Home", "Chat", "Projects", "Code", "Routines", "Research", "Meetings", "Canvas", "A pinned timetable"],
+        [
+          "Home",
+          "Chat",
+          "Projects",
+          "Code",
+          "Routines",
+          "Research",
+          "Meetings",
+          "Canvas",
+          "A pinned timetable",
+        ],
         "the rail's labels, in the same order",
       )
       assert.ok(
@@ -656,53 +690,34 @@ test("a bot's side chat list lands Home while the list screens are hidden", asyn
   })
 })
 
-/**
- * A word the bot said in a chat at `at`: the message itself, and the record clock an arrival moves —
- * what the reply flush writes as a turn lands (`chat.ts`), and the clock the unread rule and the
- * control's badge both read. A message on its own is this device's row, not the news the mark is
- * kept against.
- */
-const saidIn = async (id: string, at: number) => {
-  await db.messages.put({
-    id: `${id}-said`,
-    conversationId: id,
-    role: "assistant",
-    content: "Said in it",
-    status: "done",
-    createdAt: at,
-  })
-  // A word said in it, whose run has stopped: the moment the row's dot is dated by (ADR 0267).
-  await db.conversations.update(id, { updatedAt: at, newsAt: at })
-}
-
-/** Main's control in the bar's actions — the place every other chat keeps its context ring in. */
-const listButton = () => find('[data-slot="header-actions"] [data-slot="side-chats-button"]')
-/** The dot that control wears for a side chat this device has not read. */
-const badge = () => find('[data-slot="side-chats-button"] [data-unread]')
-
-test("Main's bar carries the list control in the ring's place, and no context readout", async () => {
-  await seed([mainRow(), sideRow()])
+test("Main's bar keeps its bot title and profile press, and draws no Side Chat List control", async () => {
+  // A device that stored Bot Chat v1 still draws Main as a chat: its bar keeps the bot's name and the
+  // press onto its settings, and the context ring stands where the Side Chat List control once did.
+  await seed([mainRow(), sideRow()], { layout: "v1" })
   globalThis.fetch = async () => json({})
   await mount(app(`/c/${MAIN}`), async () => {
-    await until(async () => Boolean(listButton()), "the control that opens the bot's list")
+    const title = () => find('[data-slot="header-title"] a')
+    await until(async () => Boolean(title()), "Main's title")
+    assert.equal((title()?.textContent ?? "").trim(), bot.name, "the bot's own name")
     assert.equal(
-      listButton()?.getAttribute("href"),
-      `/b/${bot.id}/sidechats`,
-      "one press onto the Side Chat List",
+      title()?.getAttribute("href"),
+      `/settings/bots/${bot.id}`,
+      "the title presses onto the bot's settings page",
     )
+    assert.ok(missing('[data-slot="side-chats-button"]'), "no Side Chat List control in the bar")
     assert.equal(
-      findAll('[data-slot="header-actions"] [aria-label^="Context"]').length,
-      0,
-      "and no ring, where every other chat keeps one",
+      findAll('[data-slot="header-actions"] button[aria-label^="Context"]').length,
+      1,
+      "the context ring every chat's bar keeps",
     )
-    // The ring was the usage sheet's only door, and Main mounts none to be opened.
-    assert.ok(missing('[role="dialog"]'), "nothing opens from Main's bar")
-    await click(listButton())
-    await until(async () => path() === `/b/${bot.id}/sidechats`, "the list the control opens")
+    assert.ok(missing("[data-chat-settings-open]"), "and no press that opens an Edit sheet")
+    await click(title())
+    await until(async () => path() === `/settings/bots/${bot.id}`, "the settings page")
+    assert.ok(missing("[data-chat-name]"), "no sheet came with it")
   })
 })
 
-test("a Main on the current screen draws the same bar: the list in the ring's place", async () => {
+test("a Main on the current screen draws the same bar: its ring and title press", async () => {
   // A bot with an address but no key cannot be called, so its chats open on the current screen rather
   // than chat-next — and that bar must say the same thing about Main as the other one does.
   await seedSettings({ activeProfileId: bot.id, botChatV1: true })
@@ -714,16 +729,12 @@ test("a Main on the current screen draws the same bar: the list in the ring's pl
   globalThis.fetch = async () => json({})
   await mount(app(`/c/${MAIN}`), async () => {
     await until(async () => Boolean(find("header")), "the chat's bar")
-    await until(async () => Boolean(listButton()), "the control that opens the bot's list")
+    await until(async () => Boolean(find('[data-slot="header-title"] a')), "Main's title press")
+    assert.ok(missing('[data-slot="side-chats-button"]'), "no Side Chat List control in the bar")
     assert.equal(
-      listButton()?.getAttribute("href"),
-      `/b/${bot.id}/sidechats`,
-      "the same press, on the screen this chat opens on",
-    )
-    assert.equal(
-      findAll('[data-slot="header-actions"] [aria-label^="Context"]').length,
-      0,
-      "and no ring, as on Main's other bar",
+      findAll('[data-slot="header-actions"] button[aria-label^="Context"]').length,
+      1,
+      "the context ring every chat's bar keeps",
     )
     assert.equal(
       find('[data-slot="header-title"] a')?.getAttribute("href"),
@@ -733,100 +744,19 @@ test("a Main on the current screen draws the same bar: the list in the ring's pl
   })
 })
 
-test("Main's control is badged for an unread side chat, and not for a word in Main", async () => {
-  const at = Date.now() - 60_000
-  await seed([mainRow(), sideRow()])
-  // The side chat said something at `at`, and this device had read it before that: one unread side
-  // chat, which is what the Side Chat List's own Unread pill would keep.
-  await saidIn(SIDE, at)
-  acknowledgeRead(SIDE, at - 1_000)
-  globalThis.fetch = async () => json({})
-  await mount(app(`/c/${MAIN}`), async () => {
-    await until(async () => Boolean(badge()), "the dot for the side chat's word")
-    assert.equal(
-      find('[data-slot="side-chats-button"]')?.textContent?.includes("Unread side chats"),
-      true,
-      "and it says so to a reader who cannot see a dot",
-    )
-  })
-
-  // Main is the bot's own conversation, not a side chat: a word in it is never news this control
-  // carries, however little of it this device has read.
-  await seed([mainRow()])
-  await saidIn(MAIN, Date.now() - 1_000)
-  await mount(app(`/c/${MAIN}`), async () => {
-    await until(async () => Boolean(listButton()), "Main's control")
-    assert.ok(missing('[data-slot="side-chats-button"] [data-unread]'), "no dot for a word in Main")
-  })
-})
-
-test("Main's control reads no message: a landing re-runs nothing for its dot", async () => {
-  // The control stands in the bar while a reply streams into the thread under it, and every flush
-  // writes `db.messages`. Read off the list's rows, the badge would run one index read per tailed chat
-  // on each of those writes for a dot; it is counted off the chat records and this device's marks, so
-  // a message landing is no read of the table at all — and a turn landing still lights it, because the
-  // record clock the flush moves is what it counts.
-  await seed([mainRow(), sideRow()])
-  globalThis.fetch = async () => json({})
-  let reads = 0
-  db.messages.hook("reading", (message) => {
-    reads += 1
-    return message
-  })
-  await mount(
-    <MemoryRouter initialEntries={[`/c/${MAIN}`]}>
-      <SideChatsButton profileId={bot.id} />
-    </MemoryRouter>,
-    async () => {
-      const control = () => find('[data-slot="side-chats-button"]')
-      await until(async () => Boolean(control()), "the control")
-      assert.equal(reads, 0, "the badge is counted off the chat records, never their messages")
-      await saidIn(SIDE, Date.now() - 1_000)
-      await until(async () => Boolean(badge()), "the dot the arrival earns")
-      assert.equal(reads, 0, "and a message landing is still no read of the table")
-    },
-  )
-})
-
 test(
-  "at the split width the control is gone: the list already stands beside Main",
+  "at the split width Main keeps its ring and no Side Chat List control",
   laptop(async () => {
     await seed([mainRow(), sideRow()])
     globalThis.fetch = async () => json({})
     await mount(app(`/c/${MAIN}`), async () => {
       await until(async () => Boolean(find('[data-slot="header-actions"]')), "Main's bar")
-      assert.ok(
-        missing('[data-slot="side-chats-button"]'),
-        "nothing for a control to reveal, so nothing to draw",
-      )
+      assert.ok(missing('[data-slot="side-chats-button"]'), "no Side Chat List control in the bar")
       assert.equal(
-        findAll('[data-slot="header-actions"] [aria-label^="Context"]').length,
-        0,
-        "and Main reads no context at this width either",
+        findAll('[data-slot="header-actions"] button[aria-label^="Context"]').length,
+        1,
+        "and Main keeps the context ring every chat draws at this width",
       )
     })
   }),
 )
-
-test("Main's title opens the bot's settings page, and no Edit sheet", async () => {
-  await seed([mainRow(), sideRow()])
-  globalThis.fetch = async () => json({})
-  await mount(app(`/c/${MAIN}`), async () => {
-    const title = () => find('[data-slot="header-title"] a')
-    await until(async () => Boolean(title()), "Main's title")
-    assert.equal(
-      title()?.getAttribute("href"),
-      `/settings/bots/${bot.id}`,
-      "the bot's own page, the way the sidebar's Settings row opens it",
-    )
-    assert.equal(
-      (title()?.textContent ?? "").trim(),
-      bot.name,
-      "over the bot's own name, never the host's title",
-    )
-    assert.ok(missing("[data-chat-settings-open]"), "and no press that opens an Edit sheet")
-    await click(title())
-    await until(async () => path() === `/settings/bots/${bot.id}`, "the settings page")
-    assert.ok(missing("[data-chat-name]"), "no sheet came with it")
-  })
-})

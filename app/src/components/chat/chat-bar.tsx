@@ -1,19 +1,17 @@
 /**
  * A chat's bar, answered once for both chat screens.
  *
- * Main is the bot's own conversation with its host, so its bar is the bot's: the side list sits where
- * every other chat keeps the context ring under Bot Chat v1, the title is the bot's own name, and the
- * press leads to the bot's settings page rather than an Edit sheet (ADR 0182) — under either layout,
- * since that page is where a bot is configured and the Chat list's menu no longer lists bots. Every
- * other chat keeps the ring and its own title, with the `…` the caller offers after it. One answer for
- * the title, the actions, the line under the title, the head and the door its picture is, so the two
- * screens cannot drift (ADR 0196, ADR 0228).
+ * Main is the bot's own conversation with its host, so its bar is the bot's: the title is the bot's
+ * own name, and the press leads to the bot's settings page rather than an Edit sheet (ADR 0182) —
+ * that page is where a bot is configured and the Chat list's menu no longer lists bots. Every other
+ * chat keeps its own title, with the `…` the caller offers after it. One answer for the title, the
+ * actions, the line under the title, the head and the door its picture is, so the two screens cannot
+ * drift (ADR 0196, ADR 0228).
  */
 import { useMemo, type ReactNode } from "react"
 import { Link, useNavigate } from "react-router"
 
 import { ChatTitlePress } from "@/components/chat/chat-settings"
-import { SideChatsButton } from "@/components/chat/side-chats-button"
 import { ContextRing } from "@/components/chat/usage-sheet"
 import { barLine, type BarLine, type ThreadLine } from "@/lib/bar-line"
 import { botPath } from "@/lib/bot-tabs"
@@ -64,7 +62,6 @@ function MainTitle({
 }
 
 export function useChatBar({
-  main,
   botChat,
   botId,
   title,
@@ -83,11 +80,9 @@ export function useChatBar({
   seed,
   head,
 }: {
-  main: boolean
   /**
    * Whether the record is the bot's own conversation, which the bar names as the bot and presses onto
-   * its settings — under either layout, since that page is the bot's and the Chat list's menu no
-   * longer lists it.
+   * its settings, since that page is the bot's and the Chat list's menu no longer lists it.
    */
   botChat: boolean
   /** The bot whose bar this is, where the screen has one armed to answer it. */
@@ -142,11 +137,7 @@ export function useChatBar({
   )
   const actions = useMemo(
     () =>
-      main ? (
-        botId ? (
-          <SideChatsButton profileId={botId} />
-        ) : undefined
-      ) : botId ? (
+      botId ? (
         <>
           <ContextRing usage={usage} onClick={onOpenUsage} />
           {menu}
@@ -154,7 +145,7 @@ export function useChatBar({
       ) : (
         menu
       ),
-    [main, botId, menu, usage, onOpenUsage],
+    [botId, menu, usage, onOpenUsage],
   )
   return {
     actions,

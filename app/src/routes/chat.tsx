@@ -155,7 +155,6 @@ import { useSessionLeave } from "@/components/chat/session-leave"
 import { chatFlow } from "@/lib/chat-flow"
 import { hasStarted } from "@/lib/chat-list"
 import { setArchived } from "@/lib/chat-marks"
-import { drawsMain, useChatLayout } from "@/lib/chat-layout"
 import { CODE_PATH, landingOf } from "@/lib/list-screens"
 import { useListScreensHidden } from "@/lib/use-list-screens-hidden"
 import { useChatLead } from "@/lib/chat-lead"
@@ -523,22 +522,16 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
     beside,
     unsent: isUnsent,
   })
-  // One reading of the record's flag, which the lead and the bar both take, so the two cannot
-  // disagree — and one reading of the layout, which decides whether that flag is a Main at all.
-  const layout = useChatLayout()
   // Developer's **Hide Chat, Projects and Code**: a deleted session steps onto the tree where Code's
   // list is hidden (ADR 0240).
   const screensHidden = useListScreensHidden()
   const botChat = Boolean(chat?.main)
-  const main = drawsMain(layout, botChat)
   // Main's title is the bot's own name, since the bar presses onto the bot rather than a chat.
   const botTitle = useBotName(botChat ? chat?.profileId : undefined)
   const lead = useChatLead({
     bot: chat && listsAsChat(chat) ? chat.profileId : undefined,
-    // A bot's Main is what its own entry opens onto, so it names no list and leads nowhere. A bot's
-    // other conversation is one rung off its list, so the hook registers its leading control's move as
-    // the platform's back; a session holds no list, so nothing is registered for it.
-    main: Boolean(chat?.main),
+    // A chat of a bot's, Main included, is one rung off its list, so the hook registers its leading
+    // control's move as the platform's back; a session holds no list, so nothing is registered for it.
     underCode,
     leave,
   })
@@ -596,8 +589,8 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
   // A chat is edited from its bar, and so is a session; a chat not yet started is not.
   const editable = Boolean(chat) && !(session && unstarted)
   // A chat's and a session's bar trails its context ring and then its `…` (ADR 0196, G7): a chat's
-  // Pin, Archive and Delete, a session's Pin, Resolve and Archive over Delete. Main keeps its way to
-  // the bot's side chats and no menu at all. Held, so a streamed token does not rebuild the menu.
+  // Pin, Archive and Delete, a session's Pin, Resolve and Archive over Delete. Main keeps no menu at
+  // all. Held, so a streamed token does not rebuild the menu.
   const menu = useMemo(
     () =>
       chat && bot && bot.baseUrl.trim() && editable && !chat.main ? (
@@ -632,7 +625,6 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
   // One answer for the title, the ring and menu, the line and the head, so the two screens cannot
   // drift (ADR 0196); `away` is this screen's own, and a session's rest is its repositories'.
   const bar = useChatBar({
-    main,
     botChat,
     botId: chat && bot && bot.baseUrl.trim() ? bot.id : undefined,
     title: botTitle ?? (unstarted ? "" : (chat?.title ?? "")),
@@ -696,14 +688,12 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
           {bot && (
             <BotProfileDrawer profile={bot} open={profileOpen} onOpenChange={setProfileOpen} />
           )}
-          {!main && (
-            <UsageSheet
-              open={usageOpen}
-              onOpenChange={setUsageOpen}
-              usage={usage}
-              providerUsage={providerUsage}
-            />
-          )}
+          <UsageSheet
+            open={usageOpen}
+            onOpenChange={setUsageOpen}
+            usage={usage}
+            providerUsage={providerUsage}
+          />
           {leaveDialog}
         </>
       ) : (
@@ -1210,21 +1200,16 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
     beside,
     unsent: hasNoMessages,
   })
-  // One reading of the flag, which the lead shares, and of the layout that makes it a Main.
-  const layout = useChatLayout()
   // Developer's **Hide Chat, Projects and Code**: a deleted session steps onto the tree where Code's
   // list is hidden (ADR 0240).
   const screensHidden = useListScreensHidden()
   const botChat = Boolean(conversation?.main)
-  const main = drawsMain(layout, botChat)
   // Main's title is the bot's own name, since the bar presses onto the bot rather than a chat.
   const botTitle = useBotName(botChat ? conversation?.profileId : undefined)
   const lead = useChatLead({
     bot: conversation && listsAsChat(conversation) ? conversation.profileId : undefined,
-    // The same guard as the leading control's: a bot's conversation is answered by its list — except
-    // Main, which is the bot's entry and answers with nothing. A session holds no list, so nothing is
-    // registered for it.
-    main: Boolean(conversation?.main),
+    // The same guard as the leading control's: a bot's conversation, Main included, is answered by its
+    // list. A session holds no list, so nothing is registered for it.
     underCode,
     leave,
   })
@@ -1248,8 +1233,8 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
   // A bot's own chat is edited from its bar; a session and a chat this device cannot draw are not.
   const editable = Boolean(conversation) && !unstarted && !gone
   // A chat's `…` after the ring: its marks and endings, or a session's. Held, so a streamed token
-  // does not rebuild the menu; Main keeps its way to the bot's side chats with no menu at all, and a
-  // session whose bot this device cannot name keeps none, as it did when they stood in its sheet.
+  // does not rebuild the menu; Main keeps no menu at all, and a session whose bot this device cannot
+  // name keeps none, as it did when they stood in its sheet.
   const menu = useMemo(
     () =>
       conversation && editable && !conversation.main ? (
@@ -1290,7 +1275,6 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
           ? presenceLine(profile, now, answer)
           : undefined
   const bar = useChatBar({
-    main,
     botChat,
     botId: conversation && configured ? conversation.profileId : undefined,
     title: botTitle ?? headerTitle,
@@ -1562,14 +1546,12 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
         onOpenChange={(next) => !next && setAgentView(undefined)}
       />
       <Cheatsheet open={sheet.open} onOpenChange={sheet.setOpen} switches={sheet.switches} />
-      {!main && (
-        <UsageSheet
-          open={usageOpen}
-          onOpenChange={setUsageOpen}
-          usage={usage}
-          providerUsage={providerUsage}
-        />
-      )}
+      <UsageSheet
+        open={usageOpen}
+        onOpenChange={setUsageOpen}
+        usage={usage}
+        providerUsage={providerUsage}
+      />
       {editable && !botChat && conversation && (
         <ChatSettings
           chat={conversation}

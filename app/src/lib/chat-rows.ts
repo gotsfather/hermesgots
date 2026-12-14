@@ -14,7 +14,6 @@ import {
   chatRowOf,
   isListed,
   lineOf,
-  shownSideChats,
   type BotListRow,
   type ChatFilter,
   type ChatWithBot,
@@ -255,28 +254,6 @@ function badgeMarkOf(chat: Conversation) {
     archived: chat.archived,
     at: chat.newsAt ?? 0,
   }
-}
-
-/**
- * Whether any of a bot's side chats is unread: Main's one control in the bar is badged by this and
- * nothing else.
- *
- * A query of its own, and not the list's rows (`useBotRows`): the control stands in Main's bar while a
- * reply streams into the thread under it, and every flush writes `db.messages` — a badge that read the
- * rows would re-run one index read per tailed chat on each of those writes, for a dot. So it reads the
- * bot's chat records and each item's read point, and compares the record's own `newsAt`, the one
- * moment a dot may be read from (`chat-news.ts`). No `messages`, no rooms poller, no row: a room's
- * news is not a chat's, and the list is where its rows are read.
- */
-export function useSideChatsUnread(profileId: string): boolean {
-  const readPoint = useReadPoint()
-  return (
-    useLiveQuery(async () => {
-      if (!profileId) return false
-      const chats = await readBotChats(profileId)
-      return newsOf(shownSideChats(chats.map(badgeMarkOf)), readPoint)
-    }, [profileId, readPoint]) ?? false
-  )
 }
 
 /**
