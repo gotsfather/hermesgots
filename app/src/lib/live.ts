@@ -42,7 +42,7 @@ export type Kind = (typeof KINDS)[number]
 
 /** Whether a frame's name is a kind this build knows; anything else is a newer plugin's news. */
 const isKind = (name: string): name is Kind => (KINDS as readonly string[]).includes(name)
-type Connection = Pick<HermesConfig, "baseUrl" | "apiKey">
+type Connection = Pick<HermesConfig, "baseUrl" | "apiKey"> & { disabled?: boolean }
 
 export { connectionKey }
 
@@ -126,6 +126,11 @@ export type LiveStatus = "push" | "connecting" | "unsupported" | "off"
 
 function statusOf(profile?: Connection | null): LiveStatus {
   if (!profile) return "off"
+  // A bot no stream was opened for has no connection to report, whatever this device is hearing for
+  // the host it shares a key with: it is turned off, or has no key and address to call with, and the
+  // cooldown of a stream that failed for a sibling's key is not its own (`reconcileStreams` skips the
+  // same three).
+  if (profile.disabled || !profile.apiKey || !profile.baseUrl.trim()) return "off"
   const key = connectionKey(profile)
   if (live.has(key)) return "push"
   if (unsupported.cooling(key)) return "unsupported"

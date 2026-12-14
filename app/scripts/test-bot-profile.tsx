@@ -872,10 +872,17 @@ test("a bot this device hears live is not told it is polling", async () => {
 
 test("a bot that is off is not told it is polling", async () => {
   await seed("polling-off", { disabled: true })
-  await mount(settings("/settings/bots/bot-1/profile"), async () => {
-    await until(async () => Boolean(find('[data-setting="brain-model"]')), "the tab")
-    // A bot nobody runs is idle rather than on a timer, so the page says nothing at all.
-    await new Promise((resolve) => setTimeout(resolve, 3_500))
-    assert.equal(pollingBanner(), null, "a bot nobody is running is not polling")
-  })
+  // The stream this device holds for the same host and key is not this bot's: nothing was opened for
+  // a bot that is turned off, so no warning stands on its page.
+  const sibling = holdLive(botProfile("polling-off"))
+  try {
+    await mount(settings("/settings/bots/bot-1/profile"), async () => {
+      await until(async () => Boolean(find('[data-setting="brain-model"]')), "the tab")
+      // A bot nobody runs is idle rather than on a timer, so the page says nothing at all.
+      await new Promise((resolve) => setTimeout(resolve, 3_500))
+      assert.equal(pollingBanner(), null, "a bot nobody is running is not polling")
+    })
+  } finally {
+    sibling()
+  }
 })

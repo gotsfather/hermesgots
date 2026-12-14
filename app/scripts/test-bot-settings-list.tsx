@@ -210,12 +210,19 @@ test("a bot's own rows say how it is heard, under the plugin it is heard from", 
   } finally {
     release()
   }
-  // A bot turned off is the same answer as one with no key: there is no connection, and no timer.
+  // A bot turned off is the same answer as one with no key: there is no connection, and no timer —
+  // even while this device holds a stream open for the host it shares a key with.
   await seed("connection-off", ALL, { disabled: true })
-  await mount(settings("/settings/bots/bot-1/bot"), async () => {
-    assert.ok(heard().includes("Off (No stream open)"), "a bot turned off has no connection")
-    assert.equal(heard().includes("Polling"), false, "and is not described as polling")
-  })
+  const sibling = holdLive(botProfile("connection-off"))
+  try {
+    await mount(settings("/settings/bots/bot-1/bot"), async () => {
+      assert.ok(heard().includes("Off (No stream open)"), "a bot turned off has no connection")
+      assert.equal(heard().includes("Polling"), false, "and is not described as polling")
+      assert.equal(heard().includes("Push"), false, "nor as a stream it does not have")
+    })
+  } finally {
+    sibling()
+  }
 })
 
 /** The page each feature gates, and the row that page would have drawn. */
