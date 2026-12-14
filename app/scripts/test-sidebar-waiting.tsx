@@ -63,6 +63,9 @@ async function seedSession(
     hermesSessionId,
     createdAt: 3,
     updatedAt: 4,
+    // A seeded chat's run has stopped as of its last moment, which is what its dot is dated by
+    // (ADR 0263).
+    newsAt: 4,
     changedAt: 3,
     ...extra,
   })

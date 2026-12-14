@@ -72,6 +72,7 @@ async function seed(
       hermesSessionId: "gots-main",
       createdAt: 1,
       updatedAt: 1,
+      newsAt: 1,
       changedAt: 1,
     },
     {
@@ -81,6 +82,9 @@ async function seed(
       hermesSessionId: `gots-${thread.id}`,
       createdAt: 2,
       updatedAt: thread.at,
+      // A seeded thread's run has stopped as of its last moment, which is what its dot is dated by
+      // (ADR 0263).
+      newsAt: thread.at,
       changedAt: 2,
     },
     {
@@ -158,6 +162,7 @@ test("a bot with something newer than this device's mark says how many, and dots
     hermesSessionId: "gots-other-thread",
     createdAt: 4,
     updatedAt: 600,
+    newsAt: 600,
     changedAt: 4,
   })
   acknowledgeRead("dot-thread", 100)
