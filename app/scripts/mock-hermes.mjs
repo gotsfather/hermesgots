@@ -7586,7 +7586,7 @@ http
       const ms = held.order.reduce((total, index) => total + (held.pieces.get(index)?.ms ?? 0), 0)
       const heard = dictationWords(held)
       const route = heardBy()
-      // Every take is tidied at the bot's stored level, a vendor's included (ADR 0262): the Confirm
+      // Every take is tidied at the bot's stored level, a vendor's included (ADR 0263): the Confirm
       // runs the Cleanup on the words whichever route heard them, and `none` is the level that names
       // the words as they came.
       const level = speech.level

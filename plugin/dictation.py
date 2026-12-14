@@ -7,7 +7,7 @@ The app uploads audio and nothing else, stamped with the Take id it minted and e
 the take. The host holds the take under that id, hears each Piece as it lands, and answers the one
 call that carries words — the Confirm — with the take whole: its tidied text, the words as heard, how
 long it took to say, and what tidied it (ADR 0074). Every take is tidied at its bot's level, whichever
-route heard it: one a vendor decoded is tidied at the Confirm like one this host heard (ADR 0262). A
+route heard it: one a vendor decoded is tidied at the Confirm like one this host heard (ADR 0263). A
 take lands whole or not at all.
 
 Every Hermes internal here is read with ``getattr``: one that moves only means dictation is off.
@@ -228,7 +228,7 @@ def wait_ms(level: Optional[str] = None, *, cloud: bool = False) -> int:
     Derived where all three live, so a fifth level, a slower provider or a cloud take's upload moves
     the app's bar without an app release (ADR 0074). Every take runs the Cleanup at its bot's level,
     local or cloud, so the level moves either bar; a cloud take's bound carries its whole upload of
-    300 s on top (ADR 0262).
+    300 s on top (ADR 0263).
     """
     from . import dictation_cleanup
 
@@ -851,7 +851,7 @@ def confirm(
     and exactly the indexes it is missing, so a dropped upload cannot land a short take. A complete
     take is drained, tidied at the bot's level, and answered once; the entry goes as it is answered.
     The tidying runs whatever route heard the take: one this host decoded, and one it uploaded to a
-    vendor, are both tidied here (ADR 0262).
+    vendor, are both tidied here (ADR 0263).
     """
     from . import dictation_cleanup
 

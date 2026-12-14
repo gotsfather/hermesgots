@@ -89,7 +89,7 @@ export function ProfileDictation({
   const own = botModel(profile, info)
   const [pick, setPick] = useState<"cleanup" | "level" | "model">()
   // A write is out, or the answer drawn is this device's copy: no row can be written from it. A take a
-  // vendor heard is tidied here like any other, so its route withholds nothing (ADR 0262).
+  // vendor heard is tidied here like any other, so its route withholds nothing (ADR 0263).
   const busy = speech.saving || muted
 
   // A host that hasn't answered yet draws no row of its own, rather than a card that flashes blank;

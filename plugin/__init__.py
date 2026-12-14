@@ -3978,7 +3978,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
 
     async def confirm_dictation(request: "web.Request") -> "web.Response":
         """The one call that carries a take's words: what was heard, tidied at the bot's level,
-        whichever route heard it (ADR 0262)."""
+        whichever route heard it (ADR 0263)."""
         denied = unauthorized(request)
         if denied is not None:
             return denied
