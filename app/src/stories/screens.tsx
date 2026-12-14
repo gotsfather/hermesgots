@@ -18,7 +18,7 @@ export interface ScreenArgs {
 
 export type ScreenStory = StoryObj<ScreenArgs>
 
-export const PHONE = { viewport: { value: "mobile1", isRotated: false } }
+const PHONE = { viewport: { value: "mobile1", isRotated: false } }
 export const LAPTOP = { viewport: { value: "desktop", isRotated: false } }
 
 /** The conversations most screens are drawn over: one with a transcript, two without. */

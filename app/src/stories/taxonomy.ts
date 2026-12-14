@@ -13,8 +13,10 @@
 export type Section = "Foundations" | "Atoms" | "Molecules" | "App"
 
 /**
- * The app's own pieces, one feature a story file: what `App` holds in the sidebar. The sort draws
- * them alphabetically, so this list is the set and not the order.
+ * The features `App` holds in the sidebar. Most are one story file (`app-chat`, `app-settings`); a
+ * feature whose component states sit beside their component draws from a second one, as the chat's
+ * thread does from `thread-states`. The sort draws them alphabetically, so this list is the set and
+ * not the order.
  */
 export const FEATURES = [
   "Bots",
@@ -71,7 +73,8 @@ export const TIERS: Record<string, Section> = {
   tabs: "Molecules",
   tooltip: "Molecules",
 
-  // The app's own pieces, above one component: one file a feature.
+  // The app's own pieces, above one component: a feature a file, and the states a feature's
+  // components draw with it (`App/Chat/Thread`).
   "app-chat": "App",
   "app-code": "App",
   "app-home": "App",
