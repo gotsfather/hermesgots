@@ -330,7 +330,10 @@ class RealChromiumTest(unittest.TestCase):
     def test_a_widget_draws_at_twice_its_size_from_the_harness(self) -> None:
         size = "2x2"
         width, height = canvas_widgets.canvases.WIDGET_VIEWPORTS[size]
-        request = {"html": "<div style='font:32px sans-serif'>7 tasks</div>", "data": {},
+        # The harness draws whole canvas documents only: one with no <head> is refused.
+        html = ("<!DOCTYPE html><html><head><title>Tasks</title></head>"
+                "<body><div style='font:32px sans-serif'>7 tasks</div></body></html>")
+        request = {"html": html, "data": {},
                    "partial": False, "foreign": False, "size": size}
         said = canvas_widgets._draw(
             canvas_checks.HARNESS.as_uri(), request, self.folder / "w.png", width, height, "dark", 60
@@ -343,7 +346,8 @@ class RealChromiumTest(unittest.TestCase):
             {"name": "passes", "script": "return 1"},
             {"name": "throws", "script": "throw new Error('nope')"},
         ]
-        report = canvas_checks.check("<!DOCTYPE html><p>hi</p>", {}, tests, self.folder)
+        html = "<!DOCTYPE html><html><head><title>Hi</title></head><body><p>hi</p></body></html>"
+        report = canvas_checks.check(html, {}, tests, self.folder)
         self.assertTrue(report.ran, report.reason)
         self.assertEqual([one["ok"] for one in report.tests], [True, False])
         self.assertEqual(len(report.shots), 4)
