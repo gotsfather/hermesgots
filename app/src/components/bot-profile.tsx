@@ -154,7 +154,7 @@ const POLLING_SETTLE_MS = 3_000
  * — turned off, with no key and address to call, or a device that is away — which is idle rather than
  * degraded. `connecting` is also what a healthy bot holds for the first moments of a page opening, so
  * the answer waits for the status to settle: a warning drawn from it alone would flash in and vanish
- * (ADR 0258).
+ * (ADR 0259).
  */
 function usePolling(profile: Profile) {
   const status = useLiveStatus(profile)
@@ -440,7 +440,7 @@ export function BotProfile({
           )}
           {/* What polling costs, under the update that would end it: a reader who meets a bot whose
               changes arrive on a timer is told why they lag, and the Connection row on Advanced says
-              which of the three reasons it is (ADR 0258). */}
+              which of the three reasons it is (ADR 0259). */}
           {polling && (
             <Banner tone="warning">This bot is polling, so its changes may arrive late.</Banner>
           )}
