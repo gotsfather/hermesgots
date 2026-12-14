@@ -14,6 +14,7 @@ import {
   setSttSetting,
 } from "@/lib/hermes"
 import { usePluginFeatureAnswers } from "@/lib/features"
+import { cachedSpeechSettings, keepSpeechSettings } from "@/lib/provider-cache"
 import { seedsFromCache, useReadAttempt } from "@/lib/read-attempt"
 import { noteFailure } from "@/lib/report"
 import {
@@ -87,6 +88,7 @@ export async function cachedSpeech(key: string): Promise<SpeechSettings | undefi
 async function keepSpeech(config: Server, settings: SpeechSettings) {
   try {
     await db.speechCache.put({ key: connectionKey(config), speech: settings })
+    keepSpeechSettings(connectionKey(config), settings)
   } catch (error) {
     noteFailure("Keeping this host's speech settings", error)
   }
@@ -166,9 +168,21 @@ export function useSpeech(profile?: Server | null) {
   // Kept with the connection they belong to, as `failed` is: another bot's probe is not this bot's.
   const [measuring, setMeasuring] = useState("")
   const [measureProblem, setMeasureProblem] = useState<{ key: string; message: string }>()
-  // Whether the answer this hook holds is the host's own rather than this device's older copy: the
-  // one question every guard below and the page's greying both ask (ADR 0132).
-  const settled = state?.key === key
+  // The answer kept for this connection this minute, drawn as fresh: a remount inside the minute
+  // asks the host nothing, and a retry below asks whatever is held.
+  const keptNow = key ? cachedSpeechSettings(key) : undefined
+  const drawn = state?.key === key ? state.settings : keptNow
+  // Whether the answer this hook holds is the host's own — or this minute's kept answer — rather
+  // than this device's older copy: the one question every guard below and the page's greying ask
+  // (ADR 0132, ADR 0267).
+  const settled = drawn !== undefined
+  // The last answer this device read stands until the fresh one lands, so the page opens on values
+  // rather than on blank rows and the Bots line names the model that host last reported.
+  const held = cached?.key === key ? cached.settings : undefined
+  const settings = settled ? drawn : held
+  const model = settings?.model || undefined
+  const check: SpeechCheck =
+    failed === key ? "failed" : model || settled || !supported || !baseUrl ? undefined : "checking"
 
   // The copy this device last read, drawn before the read lands: a phone with no signal still shows
   // the page it answered five minutes ago rather than a blank one (ADR 0132). Only the first open
@@ -191,6 +205,10 @@ export function useSpeech(profile?: Server | null) {
       release(attempt)
       return
     }
+    // Nothing has moved since this host answered: the kept answer is already what the render
+    // draws, and asking again would put a loader over settings that are right. A retry asks the
+    // host whatever is held, as the model providers' retry does.
+    if (attempt === 0 && cachedSpeechSettings(key)) return
     let cancelled = false
     void getSpeech({ baseUrl, apiKey }, AbortSignal.timeout(READ_TIMEOUT_MS))
       .then((settings) => {
@@ -234,29 +252,29 @@ export function useSpeech(profile?: Server | null) {
       // Nothing fresh has landed, so what the page holds is this device's copy of an older answer:
       // writing it would send a value the host may have moved past (ADR 0132).
       if (!settled) return false
-      const settings = await save(() =>
+      const next = await save(() =>
         setSpeech({ baseUrl, apiKey }, patch, AbortSignal.timeout(WRITE_TIMEOUT_MS)),
       )
-      if (!settings) return false
-      setState({ key, settings: keepStt(settings, state?.settings) })
+      if (!next) return false
+      setState({ key, settings: keepStt(next, settings) })
       // A fresh block is the host's word on its own measurement, so a probe that failed before it
       // has nothing left to say.
       setMeasureProblem(undefined)
       return true
     },
-    [save, settled, state, key, baseUrl, apiKey],
+    [save, settled, settings, key, baseUrl, apiKey],
   )
 
   /** The host's fresh `stt` block, kept on the page and on this device: the next open draws it. */
   const landStt = useCallback(
     async (stt: SttSettingsBlock) => {
-      const merged = state?.settings ? { ...state.settings, stt } : undefined
+      const merged = settings ? { ...settings, stt } : undefined
       if (merged) {
         setState({ key, settings: merged })
         await keepSpeech({ baseUrl, apiKey }, merged)
       }
     },
-    [state, key, baseUrl, apiKey],
+    [settings, key, baseUrl, apiKey],
   )
 
   /** One speech setting, written on its own: the host answers the whole block it now holds. */
@@ -316,14 +334,14 @@ export function useSpeech(profile?: Server | null) {
     if (!probeSupport || measuring === key) return
     // Nothing settled is nothing to measure: a page drawing this device's cached copy asks the host
     // nothing, so a stale block never puts it to work timing models for rows nobody may keep.
-    const held = settled ? state?.settings : undefined
+    const current = settled ? settings : undefined
     // Nothing on disk is a host with nothing to time, and it already says so in `reason`.
-    if (!held?.probe?.owed || held.probe.reason) return
+    if (!current?.probe?.owed || current.probe.reason) return
     setMeasuring(key)
     setMeasureProblem(undefined)
     try {
-      const settings = await probeSpeech({ baseUrl, apiKey }, AbortSignal.timeout(PROBE_TIMEOUT_MS))
-      setState({ key, settings: keepStt(settings, state?.settings) })
+      const next = await probeSpeech({ baseUrl, apiKey }, AbortSignal.timeout(PROBE_TIMEOUT_MS))
+      setState({ key, settings: keepStt(next, current) })
     } catch (error) {
       // Only an answer that came back is the host's to say: a status means it refused, and its own
       // sentence is drawn under the rows. A request that never landed is noted and left out of them,
@@ -334,15 +352,7 @@ export function useSpeech(profile?: Server | null) {
     } finally {
       setMeasuring((running) => (running === key ? "" : running))
     }
-  }, [probeSupport, measuring, settled, state, key, baseUrl, apiKey])
-
-  // The last answer this device read stands until the fresh one lands, so the page opens on values
-  // rather than on blank rows and the Bots line names the model that host last reported.
-  const held = cached?.key === key ? cached.settings : undefined
-  const settings = settled ? state?.settings : held
-  const model = settings?.model || undefined
-  const check: SpeechCheck =
-    failed === key ? "failed" : model || settled || !supported || !baseUrl ? undefined : "checking"
+  }, [probeSupport, measuring, settled, settings, key, baseUrl, apiKey])
 
   /**
    * One pick of who hears a take and on what: the provider first, because the model key belongs to
@@ -356,13 +366,13 @@ export function useSpeech(profile?: Server | null) {
   const chooseSpeech = useCallback(
     async (provider: string, model: string) => {
       if (!settled) return false
-      if (!state?.settings?.stt) return model ? write({ model }) : false
-      const already = state.settings.stt.provider.name === provider
+      if (!settings?.stt) return model ? write({ model }) : false
+      const already = settings.stt.provider.name === provider
       if (!already && !(await writeStt("stt.provider", provider))) return false
       if (!model) return true
       return writeStt(providerModelKey(provider), model)
     },
-    [settled, state, write, writeStt],
+    [settled, settings, write, writeStt],
   )
 
   return {

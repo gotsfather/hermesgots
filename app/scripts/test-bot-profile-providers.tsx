@@ -647,6 +647,47 @@ test("a reader stepping in and out of providers asks the host once for each list
   })
 })
 
+test("returning to the profile keeps the speech answer it read a minute ago", async () => {
+  const host = await seed("kept")
+  const reads = (tail: string) =>
+    host.asks.filter((one) => one.method === "GET" && one.path.endsWith(tail)).length
+  await mount(settings("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(providerRow("stt:elevenlabs")), "the voice's row")
+    assert.equal(reads("/plugins/gots/speech"), 1, "the profile reads its speech once")
+    assert.equal(reads("/plugins/gots/llm-providers"), 1, "and its model providers once")
+  })
+  await mount(settings("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(providerRow("stt:elevenlabs")), "the voice's row again")
+    assert.equal(reads("/plugins/gots/speech"), 1, "the next mount draws the kept answer")
+    assert.equal(reads("/plugins/gots/llm-providers"), 1, "and the model list is kept too")
+  })
+})
+
+test("a voice's key written on its screen stands in for the next read", async () => {
+  const host = await seed("kept-write")
+  const speechReads = () =>
+    host.asks.filter((one) => one.method === "GET" && one.path.endsWith("/plugins/gots/speech"))
+      .length
+  await mount(settings("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(providerRow("stt:elevenlabs")), "the voice's row")
+    await click(providerRow("stt:elevenlabs"))
+    await until(async () => Boolean(screen("stt:elevenlabs")), "its screen")
+    await type(keyField(), "el-a-kept-key")
+    await click(save())
+    await until(
+      async () => keyField()?.getAttribute("placeholder") === "el-a...-key",
+      "the mask the host made of the key",
+    )
+  })
+  await mount(settings("/settings/bots/bot-1/profile"), async () => {
+    await until(
+      async () => providerRow("stt:elevenlabs")?.textContent?.includes("el-a...-key") === true,
+      "the key the write landed on the next mount",
+    )
+    assert.equal(speechReads(), 1, "the kept answer is the write's, so the host is not asked")
+  })
+})
+
 test("a voice's key written on its screen reaches the row the profile draws", async () => {
   await seed("voice-lands")
   await mount(settings("/settings/bots/bot-1/profile"), async () => {
