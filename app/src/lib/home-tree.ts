@@ -196,7 +196,7 @@ export function homeAge(at: number, now: number): string {
 
 /** Whether a chat's row wears the unread dot: the one rule every list's dot asks (`chat-news.ts`). */
 export function threadUnread(row: BotListRow, readPoint: ReadPoint): boolean {
-  return hasNews(row.newsAt ?? row.at, readPoint(row.id))
+  return hasNews(row.newsAt ?? 0, readPoint(row.id))
 }
 
 /**

@@ -290,8 +290,8 @@ export function rowTone(conversation: Pick<Conversation, "prs">, claim: SessionC
 /**
  * A session's last activity: the newest of its turn's clock, its resolve and — while it is open —
  * its pull requests' updates, derived from moments that already exist (ADR 0046), never stored, so
- * no field joins sync to carry it. The Code row's trailing time is this, and the unread dot
- * measures against it.
+ * no field joins sync to carry it. The Code row's trailing time is this, and a session's dot
+ * measures against it — a chat's dot reads its own record's `newsAt` instead (`chat-news.ts`).
  *
  * An archive carries no clock — it is a flag, as a chat's is (ADR 0235) — so a put-away session is
  * read to its last turn or resolve, and a legacy `discardedAt` still counts as the moment it was
@@ -308,10 +308,11 @@ export function lastActivityAt(session: SessionActivity): number {
 }
 
 /**
- * Whether an item holds news: its last activity is later than the point it has been read to. This is
- * the one home of the read-point rule every dot site asks, so a read point built from more than one
- * fact is still one answer — the later of this device's mark and the account's status (`read-point.ts`,
- * ADR 0188). An item read nowhere answers no read point at all, so nothing is ever behind it.
+ * Whether an item holds news: the moment its news is dated by is later than the point it has been
+ * read to. This is the one home of the read-point rule every dot site asks, so a read point built
+ * from more than one fact is still one answer — the later of this device's mark and the account's
+ * status (`read-point.ts`, ADR 0188). An item read nowhere answers no read point at all, so nothing
+ * is ever behind it.
  */
 export function hasNews(activity: number, readPoint: number | undefined): boolean {
   return readPoint != null && activity > readPoint

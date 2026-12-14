@@ -1,23 +1,22 @@
 /**
- * A chat's dot is news, not activity: the bot's words, a question or approval it asks, or its run's
- * end. A run that is still working over its calls has nothing to read, so the row stays bare — and
- * a session leaving `runs/live` is not an end, since the host's own answer says when one landed
- * (`runs/live`'s `ended`, ADR 0220).
+ * A chat's dot says one thing: a run of this chat stopped — it ended, successfully or not, or it
+ * stopped to ask the reader something (ADR 0262). Its clock is the record's own `newsAt`, which only
+ * `chat-news.ts` writes, so a run's streamed words and the reader's own send are no news at all. A
+ * session leaving `runs/live` is not an end either: the host's own answer says when one landed
+ * (`runs/live`'s `ended`).
  *
- * The two clocks a dot was ever read from are the ones under test: the chat's own record (`updatedAt`,
- * which every dot and every sidebar badge compares against a read point) and the host's answer.
+ * The two sources a dot is read from are the ones under test: the host's answer, and the chat's own
+ * record, whose `newsAt` every dot and every sidebar badge compares against a read point.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"
 
-import { noteArrivals, noteChatNews, noteRunNews } from "@/lib/chat-news"
+import { noteArrivals, noteRunNews } from "@/lib/chat-news"
 import { connectionKey } from "@/lib/connection"
 import { db } from "@/lib/db"
 import type { LiveRuns } from "@/lib/hermes"
 import { acknowledgeRead } from "@/lib/read-state"
-import { storeFor } from "@/chat-next/store"
-import type { ThreadEvent } from "@/chat-next/state"
 import { ChatsPage } from "@/routes/chats"
 
 import {
@@ -62,7 +61,7 @@ const rowOf = (id: string) =>
   ) ?? null
 
 const dotted = () => Boolean(rowOf(CHAT)?.querySelector("[data-unread]"))
-const clockOf = () => db.conversations.get(CHAT).then((chat) => chat?.updatedAt)
+const clockOf = () => db.conversations.get(CHAT).then((chat) => chat?.newsAt)
 
 /**
  * A device with one chat at rest: its clock level with the reader's last look, so nothing is news
@@ -129,43 +128,30 @@ test("a session that starts waiting on the reader is news", async () => {
   })
 })
 
-test("the turn's first words are news before the run is over", async () => {
+test("a send of the reader's is not news, so the row stays bare", async () => {
   await seed()
+  // The clock a send moves is the one that orders the row (`updatedAt`), and it is not the one the
+  // dot reads: a message that reached the transcript while no run of this chat has stopped yet. A
+  // turn's streamed words move that same clock, so neither is a dot.
+  await db.conversations.update(CHAT, { updatedAt: Date.now() })
   await mount(screen(), async () => {
     await until(async () => Boolean(rowOf(CHAT)), "the chat's row")
-    await noteChatNews(SESSION, Date.now())
-    await until(dotted, "the dot its words earn")
+    assert.equal(await clockOf(), undefined, "the chat has no news of its own")
+    assert.equal(dotted(), false, "and the row wears no dot")
   })
 })
 
 test("a closed chat is left alone: nothing it says is news any more", async () => {
   await seedChats([{ id: CHAT, title: "Done", at: 500 }], { bots: [bot] })
-  await db.conversations.update(CHAT, { createdAt: 100 })
+  await db.conversations.update(CHAT, { createdAt: 100, newsAt: 400 })
   await db.conversations.update(CHAT, { resolvedAt: 600 })
-  acknowledgeRead(CHAT, 500)
+  acknowledgeRead(CHAT, 400)
   const before = await clockOf()
   await mount(screen(), async () => {
     await until(async () => Boolean(rowOf(CHAT)), "the chat's row")
     await noteRunNews(answer(), answer({ ended: { [SESSION]: Date.now() } }))
-    assert.equal(await clockOf(), before, "a resolved session's clock stays where it is")
+    assert.equal(await clockOf(), before, "a resolved session's news stays where it is")
   })
-})
-
-test("the thread's writer notes the turn's words once, so the row dots mid-run", async () => {
-  // A turn this page follows — one started elsewhere, whose send never moved this device's clock.
-  await seed()
-  await db.conversations.update(CHAT, { updatedAt: 100 })
-  const store = storeFor(db, SESSION)
-  await store.loaded()
-  const words = (delta: string) =>
-    ({ type: "run", event: { event: "message.delta", delta } }) as unknown as ThreadEvent
-  await store.apply({ type: "sent", user: "a turn started elsewhere", at: 100 })
-  await store.apply(words("Working on it"))
-  await until(async () => (await clockOf())! > 100, "the clock the words move")
-  const noted = await clockOf()
-  await store.apply(words(" and more"))
-  await new Promise((done) => setTimeout(done, 600))
-  assert.equal(await clockOf(), noted, "one turn is one piece of news, however many words arrive")
 })
 
 test("a notice the phone took while the app was closed is the news, with no host at all", async () => {

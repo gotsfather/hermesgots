@@ -318,6 +318,15 @@ export interface Conversation {
   hermesSessionId: string
   createdAt: number
   updatedAt: number
+  /**
+   * The moment this chat last held **news**: one of its runs stopped — it ended, successfully or
+   * not, or it stopped to ask the reader something — and nothing else (`chat-news.ts`, ADR 0262).
+   *
+   * Local only and never merged: it is this device's note of what its host said, and a chat's dot
+   * reads it against the read point. `updatedAt` stays the clock that orders and ages the row, so a
+   * send moves that and leaves this where it was.
+   */
+  newsAt?: number
   /** Last change to anything sync carries (title included), the clock it merges on. */
   changedAt: number
   /**

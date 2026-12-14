@@ -132,7 +132,7 @@ export interface ChatMarks {
 
 export type ChatRecord = Pick<
   Conversation,
-  "id" | "title" | "pinned" | "updatedAt" | "line" | "hermesSessionId" | "main"
+  "id" | "title" | "pinned" | "updatedAt" | "newsAt" | "line" | "hermesSessionId" | "main"
 > &
   ChatMarks
 
@@ -168,10 +168,10 @@ export interface ChatListRow {
    */
   latest?: number
   /**
-   * The record's own clock, on a chat the new screen draws: the moment the chat last held **news** —
-   * its bot's words, a question or an approval it asks, or its run's end (`chat-news.ts`, ADR 0220).
-   * The dot reads this and the read point; `at` is only what orders and ages the row, since a reply's
-   * own moment is when its turn began and a turn that has only run calls is nothing to read yet.
+   * The record's own moment of **news**: the run of this chat that last stopped, either way, which
+   * `chat-news.ts` is the only writer of (ADR 0262). The dot reads this and the read point, and a
+   * chat with no news since it was made carries none — `at` only orders and ages the row, since a
+   * reply's own moment is when its turn began and a send is not news.
    */
   newsAt?: number
   pinned: boolean
@@ -305,6 +305,7 @@ export function chatRowOf(
     title: chat.main ? MAIN_TITLE : chat.title,
     line: lineOf((reply ?? newest)?.content ?? ""),
     at: reply?.createdAt ?? chat.updatedAt,
+    newsAt: chat.newsAt,
     ...(newest ? { latest: newest.createdAt } : {}),
     pinned: Boolean(chat.pinned),
     ...rowMarksOf(chat),
@@ -537,14 +538,14 @@ export function keptBy(pill: ChatFilter, row: Pick<ChatListRow, "archived">): bo
 
 /**
  * What each pill keeps, once the archive mark has answered for the row: Unread is the row's own dot
- * (`hasNews`, with the same read point), Chats is a row that is not a room, and a room's is the row's
- * own marker — so the two kinds partition the rows nobody archived, and the pill, its dot and its
- * sentence cannot disagree. `all` and `archived` select by nothing else, which is what leaves the
- * archive rule in `keptBy` alone.
+ * (`hasNews`, with the same read point — a row made before its chat had any news carries none),
+ * Chats is a row that is not a room, and a room's is the row's own marker — so the two kinds
+ * partition the rows nobody archived, and the pill, its dot and its sentence cannot disagree. `all`
+ * and `archived` select by nothing else, which is what leaves the archive rule in `keptBy` alone.
  */
 const KEEPS: Record<ChatFilter, (row: ChatListRow, readPoint: ReadPoint) => boolean> = {
   all: () => true,
-  unread: (row, readPoint) => hasNews(row.newsAt ?? row.at, readPoint(row.id)),
+  unread: (row, readPoint) => hasNews(row.newsAt ?? 0, readPoint(row.id)),
   archived: () => true,
   chats: (row) => !row.room,
   rooms: (row) => Boolean(row.room),
