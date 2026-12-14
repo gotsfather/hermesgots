@@ -871,8 +871,6 @@ def confirm(
         raise MissingPieces(missing)
     try:
         heard = _upload_whole(take) if take.cloud else _drain(take)
-        # Every take is tidied at the bot's level, whichever route heard it: a vendor's words are the
-        # ones the cleanup corrects, and `none` is still the level that changes nothing (ADR 0262).
         answer = dictation_cleanup.finish(
             heard,
             take.vocabulary,

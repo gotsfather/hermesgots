@@ -3,7 +3,7 @@
 **Reversed by [ADR 0262](0262-a-take-a-vendor-heard-is-tidied-too.md)** (2026-12-14): Cleanup runs on
 a take whichever route heard it, and the two rows a cloud route greys are live.
 
-**Superseded in part by [ADR 0255](0255-a-take-is-always-heard-with-its-hearing-prompt.md)** (2026-12-13): the Hearing prompt is no longer a row a take's route greys out, since every local take is heard with it. The rest — which rows a cloud take shuts — stands.
+**Superseded in part by [ADR 0255](0255-a-take-is-always-heard-with-its-hearing-prompt.md)** (2026-12-13): the Hearing prompt is no longer a row a take's route greys out, since every local take is heard with it.
 
 A take leaves the host whenever the bot's **Speech provider** is a cloud one (ADR 0069), and the
 **Confirm** ran **Cleanup** on it anyway (ADR 0074). So a Groq take was decoded by a vendor and then

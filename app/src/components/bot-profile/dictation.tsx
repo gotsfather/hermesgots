@@ -88,11 +88,9 @@ export function ProfileDictation({
   const info = useModelInfo(profile)
   const own = botModel(profile, info)
   const [pick, setPick] = useState<"cleanup" | "level" | "model">()
-  // A write is out, or the answer drawn is this device's copy: no row can be written from it.
+  // A write is out, or the answer drawn is this device's copy: no row can be written from it. A take a
+  // vendor heard is tidied here like any other, so its route withholds nothing (ADR 0262).
   const busy = speech.saving || muted
-  // The cleanup rows are shut for that alone. A take a vendor heard is tidied here like any other, so
-  // its route is no reason to withhold the level or the model (ADR 0262).
-  const shut = busy
 
   // A host that hasn't answered yet draws no row of its own, rather than a card that flashes blank;
   // a host that answered "no" draws none at all.
@@ -134,15 +132,15 @@ export function ProfileDictation({
           />
         )}
         {settings && (
-          <CleanupRow settings={settings} shut={shut} onClick={() => setPick("cleanup")} />
+          <CleanupRow settings={settings} shut={busy} onClick={() => setPick("cleanup")} />
         )}
         {settings && speech.levels && (
           <ValueRow
             title="Cleanup level"
             purpose="How much the tidying changes in a take"
             value={levelName(settings.cleanup.level)}
-            muted={shut}
-            disabled={shut}
+            muted={busy}
+            disabled={busy}
             onClick={() => setPick("level")}
             data-setting="cleanup-level"
           />

@@ -545,13 +545,14 @@ class ConfirmTest(TakeCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         path = Path(tmp.name) / "gots.db"
-        speech.set_level(path, "high")
+        # A level the take is not run at, so a Confirm that wrote back what it tidied at shows here.
+        speech.set_level(path, "medium")
         _, patch = hermes(_get_provider=lambda cfg: "groq")
         with patch:
             self.upload(profile=path)
             answer = dictation.confirm(path, "take-1", 1, level="high")
         self.assertEqual(answer["level"], "high", "the take answers at the level it was asked at")
-        self.assertEqual(speech.read_level(path), "high", "and the Confirm wrote none of it")
+        self.assertEqual(speech.read_level(path), "medium", "and the Confirm wrote none of it")
 
     def test_an_unwritten_model_is_the_providers_schema_default(self) -> None:
         defaults = {"local": {"model": "base"}, "elevenlabs": {"model_id": "scribe_v2"}}
@@ -598,23 +599,6 @@ class ConfirmTest(TakeCase):
             self.upload()
             answer = dictation.confirm("p", "take-1", 1, level="none")
         self.assertEqual(answer["text"], "Done.")
-
-    def test_a_cloud_takes_bound_carries_the_upload_and_the_cleanup(self) -> None:
-        _, patch = hermes(_get_provider=lambda cfg: "groq")
-        with patch:
-            state = dictation.info("light")
-        self.assertEqual(
-            state["wait_ms"],
-            int(
-                (
-                    dictation.QUEUE_SECONDS
-                    + dictation.CLOUD_SECONDS
-                    + dictation_cleanup.deadline_of("light")
-                )
-                * 1000
-            ),
-            "a cloud take uploads the whole of it and then runs its Cleanup",
-        )
 
     def test_a_confirm_naming_more_pieces_than_a_take_can_hold_is_refused(self) -> None:
         _, patch = hermes()

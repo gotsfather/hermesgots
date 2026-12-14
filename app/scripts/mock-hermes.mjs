@@ -7586,10 +7586,10 @@ http
       const ms = held.order.reduce((total, index) => total + (held.pieces.get(index)?.ms ?? 0), 0)
       const heard = dictationWords(held)
       const route = heardBy()
-      // ADR 0082: Cleanup runs only for a take this host heard. A take whose audio left for a vendor
-      // is transcribed once and those words are what land, answered at the host's None whatever the
-      // bot's stored level is — the level is kept for the moment the route is Local again.
-      const level = route.cloud ? "none" : speech.level
+      // Every take is tidied at the bot's stored level, a vendor's included (ADR 0262): the Confirm
+      // runs the Cleanup on the words whichever route heard them, and `none` is the level that names
+      // the words as they came.
+      const level = speech.level
       if (DICTATION === "fail")
         return json(res, 502, {
           error: { message: "Local transcription failed: the model ran out of memory." },
@@ -7598,7 +7598,7 @@ http
       await new Promise((resolve) => setTimeout(resolve, dictationConfirmMs))
       // A cleanup that fails or finds nothing to change lands the words as they were heard; the
       // level is still named, and `cleaned` says which of the two happened (ADR 0074).
-      const cleaned = !route.cloud && DICTATION_TIDY === "ok" && level !== "none" && Boolean(heard)
+      const cleaned = DICTATION_TIDY === "ok" && level !== "none" && Boolean(heard)
       const text = cleaned ? tidyWhole(heard) : heard
       dictationTakes.delete(take)
       const answer = {
