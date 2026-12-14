@@ -528,6 +528,11 @@ export interface SeededChat {
   title?: string
   main?: boolean
   at?: number
+  /**
+   * The moment the chat's news is dated by, for a case about a dot: absent is a chat whose run never
+   * stopped since this fixture was made, which wears no dot at all (`chat-news.ts`, ADR 0262).
+   */
+  newsAt?: number
   messages?: (string | { id?: string; content: string; at?: number; role?: "user" | "assistant" })[]
 }
 
@@ -562,6 +567,9 @@ export async function seedChats(
       hermesSessionId: `gots-${chat.id}`,
       createdAt: at(chat, place),
       updatedAt: at(chat, place),
+      // A seeded chat's run has stopped as of when it was last active: a fixture is a device that saw
+      // the chat settle. A case about a dot that is not there says so with `newsAt`.
+      newsAt: chat.newsAt ?? at(chat, place),
       changedAt: 10,
     })),
   )

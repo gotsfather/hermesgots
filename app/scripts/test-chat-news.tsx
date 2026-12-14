@@ -136,8 +136,7 @@ test("a send of the reader's is not news, so the row stays bare", async () => {
   await db.conversations.update(CHAT, { updatedAt: Date.now() })
   await mount(screen(), async () => {
     await until(async () => Boolean(rowOf(CHAT)), "the chat's row")
-    assert.equal(await clockOf(), undefined, "the chat has no news of its own")
-    assert.equal(dotted(), false, "and the row wears no dot")
+    assert.equal(dotted(), false, "a send is not a run stopping")
   })
 })
 

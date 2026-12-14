@@ -76,13 +76,17 @@ const chatRow = () => rowOf("/chat")
 /** A row's unread mark, as the list draws it: the Chat row's unless another is named. */
 const dotted = (path = "/chat") => Boolean(rowOf(path)?.querySelector("[data-unread]"))
 
-/** A chat's record: nothing has to have been said in it for the badge's clock to have moved. */
+/**
+ * A chat's record: nothing has to have been said in it for the badge's clock to have moved. Its run
+ * has stopped as of its last activity, which is what the row's dot is dated by (ADR 0262).
+ */
 const chatOf = (patch: Partial<Conversation> & { id: string; profileId: string }) =>
   ({
     title: "A chat",
     hermesSessionId: `gots-${patch.id}`,
     createdAt: 1,
     updatedAt: 500,
+    newsAt: patch.newsAt ?? patch.updatedAt ?? 500,
     changedAt: 1,
     ...patch,
   }) as Conversation
