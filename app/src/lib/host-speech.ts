@@ -88,10 +88,12 @@ export async function cachedSpeech(key: string): Promise<SpeechSettings | undefi
 async function keepSpeech(config: Server, settings: SpeechSettings) {
   try {
     await db.speechCache.put({ key: connectionKey(config), speech: settings })
-    keepSpeechSettings(connectionKey(config), settings)
   } catch (error) {
     noteFailure("Keeping this host's speech settings", error)
   }
+  // The page keeps the answer even where this device could not: a quota or IDB refusal must not
+  // make the next screen ask the host again.
+  keepSpeechSettings(connectionKey(config), settings)
 }
 
 export async function getSpeech(config: Server, signal?: AbortSignal): Promise<SpeechSettings> {
@@ -162,8 +164,9 @@ export function useSpeech(profile?: Server | null) {
   // failure, since a write has nothing a retry could re-run.
   const [problem, setProblem] = useState<string | null>(null)
   // The read's own sentence, where the request was refused, never landed, or timed out — and the
-  // only failure the page offers to ask again.
-  const [readProblem, setReadProblem] = useState<string | null>(null)
+  // only failure the page offers to ask again. Keyed by connection so one bot's refusal never
+  // stands over the next bot's kept answer.
+  const [readProblem, setReadProblem] = useState<{ key: string; message: string } | null>(null)
   const { attempt, landed, landedThrew, release, retry } = useReadAttempt(key)
   // Kept with the connection they belong to, as `failed` is: another bot's probe is not this bot's.
   const [measuring, setMeasuring] = useState("")
@@ -191,12 +194,19 @@ export function useSpeech(profile?: Server | null) {
     if (!key || !seedsFromCache(attempt)) return
     let cancelled = false
     void cachedSpeech(key).then((settings) => {
-      if (!cancelled && settings) setCached({ key, settings })
+      if (cancelled) return
+      if (settings) setCached({ key, settings })
+      else {
+        // The page's kept answer outlived a Dexie write this device refused: put it back when the
+        // device can take it, so the next open has its copy again.
+        const kept = cachedSpeechSettings(key)
+        if (kept) void keepSpeech({ baseUrl, apiKey }, kept)
+      }
     })
     return () => {
       cancelled = true
     }
-  }, [key, attempt])
+  }, [key, baseUrl, apiKey, attempt])
 
   useEffect(() => {
     if (!baseUrl || !supported) {
@@ -224,7 +234,10 @@ export function useSpeech(profile?: Server | null) {
         if (cancelled) return
         setFailed(key)
         // The host's own sentence where it answered with one; our own where the request never landed.
-        setReadProblem(error instanceof HermesError && error.status ? error.message : READ_FAILED)
+        setReadProblem({
+          key,
+          message: error instanceof HermesError && error.status ? error.message : READ_FAILED,
+        })
         landedThrew()
       })
     return () => {
@@ -256,7 +269,9 @@ export function useSpeech(profile?: Server | null) {
         setSpeech({ baseUrl, apiKey }, patch, AbortSignal.timeout(WRITE_TIMEOUT_MS)),
       )
       if (!next) return false
-      setState({ key, settings: keepStt(next, settings) })
+      const merged = keepStt(next, settings)
+      setState({ key, settings: merged })
+      await keepSpeech({ baseUrl, apiKey }, merged)
       // A fresh block is the host's word on its own measurement, so a probe that failed before it
       // has nothing left to say.
       setMeasureProblem(undefined)
@@ -341,7 +356,9 @@ export function useSpeech(profile?: Server | null) {
     setMeasureProblem(undefined)
     try {
       const next = await probeSpeech({ baseUrl, apiKey }, AbortSignal.timeout(PROBE_TIMEOUT_MS))
-      setState({ key, settings: keepStt(next, current) })
+      const merged = keepStt(next, current)
+      setState({ key, settings: merged })
+      await keepSpeech({ baseUrl, apiKey }, merged)
     } catch (error) {
       // Only an answer that came back is the host's to say: a status means it refused, and its own
       // sentence is drawn under the rows. A request that never landed is noted and left out of them,
@@ -386,7 +403,7 @@ export function useSpeech(profile?: Server | null) {
     check,
     supported,
     /** The read's own sentence, where the request was refused, never landed, or timed out. */
-    readProblem,
+    readProblem: readProblem?.key === key ? readProblem.message : null,
     /** The same read, asked again — and nothing at all where the last one did not throw. */
     retry,
     /** Whether the host carries the rest of its speech settings on this page (ADR 0063). */

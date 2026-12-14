@@ -18,7 +18,10 @@ and asks the host nothing — with a retry still asking the host.**
   profile's provider rows and its dictation settings are the one `GET speech` answer.
 - **Every read and write lands it.** `host-speech.ts`'s `keepSpeech` writes the in-memory entry
   beside the Dexie copy it already kept, so every successful read, probe, setting write, key write
-  and address write leaves the freshest answer for the next mount.
+  and address write leaves the freshest answer for the next mount. The in-memory entry stands even
+  where Dexie refuses the copy, and a mount that finds no Dexie row puts it back when it can.
+- **A read's refusal belongs to its connection.** `readProblem` is keyed by the connection, so one
+  bot's failed read does not stand over the next bot's kept answer.
 - **A mount inside the minute draws it at once.** `useSpeech` draws the kept answer on render and its
   read effect returns without calling the host when one is fresh. The Dexie copy remains the offline
   and post-reload fallback, and the stale treatment (ADR 0132) still applies until a fresh answer

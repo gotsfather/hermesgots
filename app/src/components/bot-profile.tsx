@@ -740,8 +740,8 @@ function ProfileTab({
 }: {
   profile: Profile
   /**
-   * The page's own speech read, the one both sections draw — the providers this bot has been given,
-   * and the dictation they sit above — and the page says what it refused (ADR 0255).
+   * The page's own speech read, the one both sections draw — the dictation settings and the
+   * providers section at the end of the tab — and the page says what it refused (ADR 0255).
    */
   speech: ReturnType<typeof useSpeech>
   onSub?: (id: string | undefined) => void
