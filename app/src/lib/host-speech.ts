@@ -177,7 +177,7 @@ export function useSpeech(profile?: Server | null) {
   const drawn = state?.key === key ? state.settings : keptNow
   // Whether the answer this hook holds is the host's own — or this minute's kept answer — rather
   // than this device's older copy: the one question every guard below and the page's greying ask
-  // (ADR 0132, ADR 0267).
+  // (ADR 0132, ADR 0268).
   const settled = drawn !== undefined
   // The last answer this device read stands until the fresh one lands, so the page opens on values
   // rather than on blank rows and the Bots line names the model that host last reported.

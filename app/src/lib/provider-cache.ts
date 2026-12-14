@@ -1,6 +1,6 @@
 /**
  * What a bot's providers answered, kept on this device for a minute and handed back to every
- * screen that draws them (ADR 0264, ADR 0267): the profile's *Providers* section and the form a row
+ * screen that draws them (ADR 0264, ADR 0268): the profile's *Providers* section and the form a row
  * opens are one flow, and a reader stepping in and out of a provider's screen asks their host
  * nothing.
  *

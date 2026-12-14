@@ -1,6 +1,6 @@
 # A bot's providers are kept, not asked for again
 
-**Extended to speech by [ADR 0267](0267-a-bots-speech-answer-is-kept-not-asked-for-again.md)**: the
+**Extended to speech by [ADR 0268](0268-a-bots-speech-answer-is-kept-not-asked-for-again.md)**: the
 speech answer is kept in the same cache for the same minute, so `useSpeech` skips its read inside
 the minute and a retry still asks the host. Everything here stands.
 
