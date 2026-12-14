@@ -10,7 +10,7 @@ import { UnreadDot } from "@/components/unread-dot"
  * first used.
  */
 const meta = {
-  title: "Components/UnreadDot",
+  title: "Atoms/UnreadDot",
   component: UnreadDot,
   argTypes: {
     glow: { control: "boolean" },

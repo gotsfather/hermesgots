@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 import { Banner } from "@/components/banner"
 
 const meta = {
-  title: "Components/Banner",
+  title: "Molecules/Banner",
   component: Banner,
   argTypes: { tone: { control: "select", options: ["info", "warning", "error"] } },
   args: { tone: "info", children: "Info says what is true." },

@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 
-const meta = { title: "UI/Collapsible", component: Collapsible } satisfies Meta<typeof Collapsible>
+const meta = { title: "Molecules/Collapsible", component: Collapsible } satisfies Meta<typeof Collapsible>
 
 export default meta
 type Story = StoryObj<typeof meta>

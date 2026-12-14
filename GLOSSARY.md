@@ -152,6 +152,16 @@ _Avoid_: offline (for the host), disconnected, down
 What a model worked out before it answered, kept with the reply in runs — a run being one contiguous stretch of thinking between tool calls, anchored to the call it followed. It reads inside the **work row** that holds that call, in the list the row opens, between the calls it fell between: each stretch led by a brain mark, its first line level with the mark, and read to a cap with the rest behind a tap on the thought itself (ADR 0217) — but in a row that grouped no call there is nothing for a long thought to bury, so the cap and its tap are gone and the thought reads whole (ADR 0227). The thread draws no thinking of its own, and a row that ran something never names it — its line says the calls alone, `Ran 6 commands, read 2 files` (ADR 0206). One row holds every back-to-back call of a reply, whatever thinking fell between them; text, media, a card, a steer, an approval or another reply still separates two runs of calls, because they separate the reply (ADR 0205). A row that holds only thinking — a reply that only thought, or a stretch behind a question or a delegated agent's card — has no call to name, so it says what it holds: the word "Thinking" pulsing in the row's muted colour while the words arrive, then "Thought for 12s" where this device measured every stretch it holds, the spans added, and "Thought it through" where it did not (ADR 0092). That row is the one place a working turn says it is thinking, so the **status line** below never says it too while the row is turning one. It is kept with the reply on every device; the span only on the device's own row that measured it. Appearance's **Show thoughts** switch, on by default, turns all of it off: hidden, a sheet lists its calls alone and a row that would hold only thinking is not drawn, the status line saying the turn is thinking instead (ADR 0206). Every thread draws it the same way — a chat's, a delegated agent's sub-thread, a coding session's own thread.
 _Avoid_: chain of thought, scratchpad, reasoning trace
 
+**Typing animation**:
+The pace a reply's words arrive at: whatever a thread already holds shows at once when it opens, and
+what arrives after that is revealed a word at a time — never stopping mid-word, and never taking
+longer than about a second and a half for a long paragraph — while everything the reply puts after
+those words waits for them and then takes its place (ADR 0203). Developer Settings' **Typing
+animation** switch, on by default and kept on the device, stops the pacing: every reply then stands
+whole on the render it arrives, and what it puts around its words has nothing to wait for (ADR 0262).
+A device that asks for less motion through its own system setting stops it too, with no switch.
+_Avoid_: typewriter, reveal, streaming text, token stream
+
 **Work row**:
 The shape a reply draws its own work in: one line 29px tall on the reply's own edge, holding only the
 label that says what the work is doing, and opening when there is something to open. It carries no

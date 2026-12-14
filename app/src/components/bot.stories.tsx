@@ -12,7 +12,7 @@ import { BOT_MOODS, BOTS, botImage, type BotDefinition, type BotMood } from "@/c
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 
-const meta = { title: "Characters", parameters: { layout: "fullscreen" } } satisfies Meta
+const meta = { title: "App/Bots", parameters: { layout: "fullscreen" } } satisfies Meta
 
 export default meta
 type Story = StoryObj<typeof meta>
