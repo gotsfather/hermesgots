@@ -114,6 +114,7 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
   return (
     <>
       <ChatList
+        scroll="chats"
         title="Chat"
         actions={
           <BarMenu

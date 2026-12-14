@@ -18,6 +18,7 @@ import { PROJECTS_PATH } from "@/lib/chat-layout"
 import { connectionKey, hostTargets } from "@/lib/connection"
 import { listEnabledProfiles, saveChatFilter } from "@/lib/db"
 import { PAGE_BODY } from "@/lib/layout"
+import { useListScroll } from "@/lib/list-scroll"
 import { useAllLive, useAnyChange } from "@/lib/live"
 import { useXLarge } from "@/lib/media"
 import { itemToOpen, useProjectsPane, type FeaturePane } from "@/lib/pane"
@@ -78,6 +79,8 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
   const [settled, setSettled] = useState(false)
   // The list's own beat: the bar holds no refresh of its own.
   const refresh = useCallback(() => setTick((n) => n + 1), [])
+  // The list's place, so a project opened from it leaves the reader where they were (ADR 0257).
+  const scroller = useListScroll("projects")
 
   // The connections, so a sync rewriting a profile row doesn't build the servers again and read
   // them again: only a bot's address or key changing is a change to what is asked.
@@ -203,7 +206,7 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
   }, [waiting, waited])
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+    <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       <ChatHeader
         pinned
         heading
