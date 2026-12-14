@@ -1,5 +1,4 @@
 import { ArrowLeftIcon } from "lucide-react"
-import { Link } from "react-router"
 import type { ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
@@ -7,12 +6,15 @@ import { HEADER_BUTTON } from "@/lib/layout"
 import { cn } from "@/lib/utils"
 
 /**
- * The round control a header leads back with. A destination makes it a link: a screen an address
- * opened has no history behind it, and back from the first entry leaves the app rather than going
- * anywhere sensible (`lib/nav.ts`). A press is for a pushed screen, whose way back is the step its
- * own `up()` names. `floating` is a header's, for one that covers what it scrolls over. `icon` is
- * what the control leads with, for a slot whose move is a different one: a thread put away leads
- * with a cross, in the place a phone's Back sits.
+ * The round control a header leads back with. It always makes the same move as the platform's back
+ * press on that screen — a step back to whatever opened it, and, where nothing did, the screen it names
+ * put in its place (`lib/nav.ts`'s `up`) — so the control and the press cannot disagree, and no control
+ * names a destination the reader never came from (ADR 0259). A screen whose way out is not a step gives
+ * it `onClick` of its own: a sheet's close, or a page's own way back to its parent.
+ *
+ * `floating` is a header's, for one that covers what it scrolls over. `icon` is what the control leads
+ * with, for a slot whose move is a different one: a thread put away leads with a cross, in the place a
+ * phone's Back sits.
  *
  * It is borderless either way, as every icon control on a bar is (ADR 0189): where the header floats
  * the disc is the bar's own frosted ground (`HEADER_BUTTON`), and where it sits in the flow the ground
@@ -20,13 +22,11 @@ import { cn } from "@/lib/utils"
  */
 export function BackButton({
   label,
-  to,
   onClick,
   floating,
   icon = <ArrowLeftIcon />,
 }: {
   label: string
-  to?: string
   onClick?: () => void
   floating?: boolean
   icon?: ReactNode
@@ -39,8 +39,6 @@ export function BackButton({
       variant="outline"
       size="icon-lg"
       className={look}
-      nativeButton={!to}
-      render={to ? <Link to={to} aria-label={label} /> : undefined}
       onClick={onClick}
       aria-label={label}
     >

@@ -415,6 +415,62 @@ test(
 )
 
 test(
+  "the browser's back closes the drawer, and the tree is still the address",
+  atWidth(390, async () => {
+    await seedSettings()
+    const before = window.history.state
+    try {
+      await mount(shellAt("/"), async () => {
+        await until(async () => Boolean(find("[data-menu-door]")), "the tree")
+        await click(find("[data-menu-door]"))
+        await until(async () => find(DRAWER_DIALOG) !== null, "the drawer")
+        assert.equal(
+          (window.history.state as { gotsDrawer?: boolean } | null)?.gotsDrawer,
+          true,
+          "the drawer took an entry of its own",
+        )
+        window.history.back()
+        await until(async () => find(DRAWER_DIALOG) === null, "the drawer shut by the back")
+        assert.equal(path(), "/", "with the tree still the address")
+        assert.equal(
+          (window.history.state as { gotsDrawer?: boolean } | null)?.gotsDrawer,
+          undefined,
+          "and the entry gone with it",
+        )
+      })
+    } finally {
+      window.history.replaceState(before, "")
+    }
+  }),
+)
+
+test(
+  "the drawer's own way out steps off the entry it took",
+  atWidth(390, async () => {
+    await seedSettings()
+    const before = window.history.state
+    try {
+      await mount(shellAt("/"), async () => {
+        await until(async () => Boolean(find("[data-menu-door]")), "the tree")
+        await click(find("[data-menu-door]"))
+        await until(async () => find(DRAWER_DIALOG) !== null, "the drawer")
+        assert.equal(answerBackPress(), "popup", "the press closes the drawer it meets")
+        await until(async () => find(DRAWER_DIALOG) === null, "the drawer shut")
+        await until(
+          async () =>
+            (window.history.state as { gotsDrawer?: boolean } | null)?.gotsDrawer === undefined,
+          "the entry the drawer took, gone",
+        )
+        assert.equal(path(), "/", "and the tree still the address")
+      })
+    } finally {
+      disarm()
+      window.history.replaceState(before, "")
+    }
+  }),
+)
+
+test(
   "Bot Chat v1's Main is the app's edge: the press arms the exit, then leaves",
   atWidth(390, async () => {
     await seedMainOfBot()

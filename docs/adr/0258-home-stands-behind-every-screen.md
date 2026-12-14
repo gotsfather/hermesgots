@@ -1,5 +1,9 @@
 # Home stands behind every screen, and the press at it is the exit
 
+**Extended by [ADR 0259](0259-a-back-control-steps-back-or-closes-the-drawer.md)** (2026-12-13): the
+phone's drawer takes an entry in the browser's history, so the browser's own back closes it rather
+than taking the screen behind it; and every header arrow is the step this record's press makes.
+
 The app's back press — Android's gesture and button — walked the history the app built. A top-level
 screen was the app's only entry, so the press at one left the app, and the press that armed the exit
 also opened the drawer, so a reader whose press had gone as far back as the app goes was offered a
