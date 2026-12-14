@@ -1,7 +1,7 @@
 /**
- * A bot's providers on its profile (ADR 0255): the model providers it thinks with and the speech
- * providers it can hear a take with, listed above the model card, each row opening the screen that
- * holds that provider's key and, where the host reads one, its address.
+ * A bot's providers on its profile (ADR 0256): the model providers it thinks with and the speech
+ * providers it can hear a take with, listed at the end of the profile tab, each row opening the
+ * screen that holds that provider's key and, where the host reads one, its address.
  *
  * The host is faked at the boundary the app already talks to: `llm-providers` for the catalog,
  * `speech` for the `stt` block, and one route per write. A key only ever reaches the screen as the
@@ -31,6 +31,7 @@ import {
   text,
   type,
   until,
+  wordsOf,
 } from "./component-kit.tsx"
 
 type Provider = {
@@ -275,6 +276,31 @@ test("the profile lists the providers the bot holds in one card, Add Provider la
       findAll("[data-profile-providers] input").length,
       0,
       "no text box sits inside a settings card",
+    )
+  })
+})
+
+test("the profile draws its providers last, above Delete bot", async () => {
+  await seed("last")
+  await mount(settings("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(providerRow("llm:openai")), "the provider row")
+    const capabilities = findAll("[data-profile-profile] > p").find(
+      (one) => wordsOf(one) === "Capabilities",
+    )
+    const providers = find("[data-profile-providers]")
+    const models = find('[data-setting="brain-model"]')
+    const remove = findAll("button").find((one) => wordsOf(one) === "Delete bot")
+    assert.ok(capabilities, "the capabilities caption")
+    assert.ok(providers, "the providers section")
+    assert.ok(models, "the models section")
+    assert.ok(remove, "Delete bot at the foot")
+    assert.ok(
+      capabilities!.compareDocumentPosition(providers!) & Node.DOCUMENT_POSITION_FOLLOWING,
+      "the providers stand after the capabilities",
+    )
+    assert.ok(
+      providers!.compareDocumentPosition(remove!) & Node.DOCUMENT_POSITION_FOLLOWING,
+      "and above Delete bot",
     )
   })
 })
