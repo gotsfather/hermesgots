@@ -567,11 +567,6 @@ export function ProviderScreen({
             value={key}
             onChange={setKey}
           />
-          {row.sharedWith && (
-            <p className="text-sm text-muted-foreground" data-provider-shared-key>
-              {`${row.keyLabel} is the key ${row.sharedWith} thinks with: a new one replaces it for both.`}
-            </p>
-          )}
           {row.address && (
             <Field
               prefix="provider"

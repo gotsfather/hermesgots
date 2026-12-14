@@ -343,7 +343,7 @@ test("at 1440px a key saved in the card reaches the section it stands over", asy
   )
 })
 
-test("a voice holding a model provider's key says so, on its row and on its screen", async () => {
+test("a voice holding a model provider's key says so on its row, and asks before taking it", async () => {
   await seed("shares")
   await mount(settings("/settings/bots/bot-1/profile"), async () => {
     await until(async () => Boolean(providerRow("stt:openai")), "the voice's row")
@@ -354,17 +354,18 @@ test("a voice holding a model provider's key says so, on its row and on its scre
     )
     await click(providerRow("stt:openai"))
     await until(async () => Boolean(screen("stt:openai")), "the voice's screen")
-    assert.equal(
-      find("[data-provider-shared-key]")?.textContent,
-      "OPENAI_API_KEY is the key OpenAI thinks with: a new one replaces it for both.",
-      "and the form says whose key it is",
+    // The mask in the field is the key, and the label says which variable it lives in: a sentence
+    // under it saying so again is the explanatory copy the app does not carry.
+    assert.ok(
+      missing("[data-provider-shared-key]"),
+      "the form says nothing of it — the mask and the label are already the whole of it",
     )
     await click(findText("[data-form-actions] button", "Delete"))
     await until(async () => Boolean(dialog()), "the question that removes it")
     assert.equal(
       dialog()?.textContent?.includes("removing it takes it from both"),
       true,
-      "as does the question, which would otherwise promise less than it does",
+      "and the removal still says whose key it would take, since that is what the press costs",
     )
   })
 })
