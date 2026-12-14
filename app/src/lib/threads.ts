@@ -9,7 +9,7 @@ import {
   type Profile,
   type SessionMode,
 } from "@/lib/db"
-import { labelOf } from "@/lib/bot-name"
+import { botName } from "@/lib/bot-name"
 import { BOT_SORTS, sortBots } from "@/lib/bot-sort"
 import { newestReplyOf, readListedChats } from "@/lib/chat-rows"
 import { useRoomNeeds } from "@/lib/room"
@@ -17,7 +17,6 @@ import { type Sort } from "@/lib/sort"
 import { useStoredSort } from "@/lib/use-sort"
 import { hasNews } from "@/lib/session-work"
 import { useReadPoint } from "@/lib/read-point"
-import { useBotLabels } from "@/lib/use-bot-labels"
 import { useWaiting } from "@/lib/waiting"
 import { BOT_CHATS, waitsOnUser } from "@/lib/chat-list"
 
@@ -129,14 +128,13 @@ export function useBotSummaries(): BotSummary[] | undefined {
       }),
     )
   }, [])
-  const labels = useBotLabels()
   // One array per change to what it is drawn from: a fresh array every render would hand the
   // sidebar's bot rows a new list to compare and draw them again for nothing.
   return useMemo(
     () =>
       rows?.map(({ bot, chats, local }) => ({
         bot,
-        label: labelOf(labels, bot),
+        label: botName(bot),
         latest: chats[0],
         waiting: chats.filter((c) => local.has(c.id) || live[c.hermesSessionId]).length,
         // A chat read nowhere holds no read point, so it counts for nothing, exactly as its row draws no
@@ -152,6 +150,6 @@ export function useBotSummaries(): BotSummary[] | undefined {
               hasNews(room.chat.updatedAt, readPoint(room.chat.id)),
           ).length,
       })),
-    [rows, rooms, live, labels, readPoint],
+    [rows, rooms, live, readPoint],
   )
 }

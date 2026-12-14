@@ -148,13 +148,12 @@ export interface ChatListRow {
   title: string
   line?: string
   /**
-   * The bot this row is of, as this device names it (`labelOf` in `bot-name.ts`): the row draws no bot
-   * name at all (ADR 0182), so this is the one word a reader can still find a chat by — the search reads it
-   * beside the title and the line (ADR 0182). It is put on the row where the rows of many bots are
-   * composed (`chat-rows.ts`), since this rule imports no React and a label is a device's, not a
-   * record's.
+   * The name of the bot this row is of (`botName` in `bot-name.ts`): the row draws no bot name at all
+   * (ADR 0182), so this is the one word a reader can still find a chat by — the search reads it beside
+   * the title and the line (ADR 0182). It is put on the row where the rows of many bots are composed
+   * (`chat-rows.ts`), since this rule imports no React and a name is a device's, not a record's.
    */
-  botLabel?: string
+  botName?: string
   /**
    * The clock this row is ordered by when a list keeps the received one: the newest message the *bot*
    * sent, since a chat is as new as the last thing the reader was told. A row whose reply has not
@@ -227,11 +226,11 @@ export interface ChatListRow {
  */
 export interface BotListRow extends ChatWithBot {
   /**
-   * The one word this device calls the bot (`labelOf`): the row draws no bot name (ADR 0182), so it is what
-   * the row's mark announces, what the search finds the chat by (ADR 0182) and what the pickers offer.
-   * Every composed row carries it, and a row built without one cannot pass for a row of a list.
+   * The name this device calls the bot: the row draws no bot name (ADR 0182), so it is what the row's
+   * mark announces and what the search finds the chat by (ADR 0182). Every composed row carries it, and
+   * a row built without one cannot pass for a row of a list.
    */
-  botLabel: string
+  botName: string
 }
 
 /**
@@ -453,7 +452,7 @@ export function chatList<T extends ChatListRow>(
   return filterByFuzzy(orderChatRows(rows, clock, bandOf), query, (row) => [
     row.title,
     row.line,
-    row.botLabel,
+    row.botName,
   ])
 }
 

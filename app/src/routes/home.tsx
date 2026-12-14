@@ -12,7 +12,7 @@ import { MessageCircleIcon } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 import { Navigate, useLocation, useNavigate } from "react-router"
 
-import { BotChooser } from "@/components/chat/bot-picker"
+import { BotPicker } from "@/components/chat/bot-picker"
 import { BotChatRow } from "@/components/chat/bot-chat-row"
 import { BarMenu, selectItem } from "@/components/chat/bar-menu"
 import { ChatHeader } from "@/components/chat/chat-header"
@@ -29,8 +29,7 @@ import { useBotMain, useBotRows } from "@/lib/chat-rows"
 import { useSessionRows } from "@/lib/code"
 import { connectionKey, hostTargets } from "@/lib/connection"
 import { db, getOpeningBot, listEnabledProfiles } from "@/lib/db"
-import { bareLabels } from "@/lib/bot-name"
-import { homeHosts, homeTree, servesTwoHosts, narrowHome, type HomeAgent } from "@/lib/home-tree"
+import { homeHosts, homeTree, narrowHome, type HomeAgent } from "@/lib/home-tree"
 import {
   isOpen,
   openBranch,
@@ -42,6 +41,7 @@ import {
 import { readLastOpen } from "@/lib/last-open"
 import { useAllLiveRuns } from "@/lib/waiting"
 import { PAGE_BODY } from "@/lib/layout"
+import { useListScroll } from "@/lib/list-scroll"
 import { useXLarge } from "@/lib/media"
 import { setBackGuard } from "@/lib/native"
 import { useNav } from "@/lib/nav"
@@ -50,7 +50,6 @@ import { syncProjects, useProjectMakers, useProjectsCopy } from "@/lib/projects"
 import { useCanMakeRoom } from "@/lib/room"
 import { tell } from "@/lib/tell"
 import { useBotSort, useNow } from "@/lib/threads"
-import { useBotLabels } from "@/lib/use-bot-labels"
 import { useReadPoint } from "@/lib/read-point"
 import { useSelection } from "@/lib/use-selection"
 import { cn } from "@/lib/utils"
@@ -121,6 +120,8 @@ export function HomePane({ pane: _pane }: { pane: FeaturePane }) {
 
 function HomeList() {
   const navigate = useNavigate()
+  // The tree's place, so a project or a chat opened from it leaves the reader where they were.
+  const scroller = useListScroll("home")
   const { back } = useNav()
   const bots = useLiveQuery(async () => listEnabledProfiles(), [])
   // A bot's own Main is no chat row — the agent's row opens it — but the id is what that press
@@ -131,7 +132,6 @@ function HomeList() {
   )
   // Code's read: every project session this device holds, and the projects it names them with.
   const sessions = useSessionRows()
-  const flatLabels = useBotLabels()
   // The host's answer for every chat's run, read once for the tree: a run started on another device
   // is in flight here too, and the row says so.
   const runs = useAllLiveRuns()
@@ -150,7 +150,6 @@ function HomeList() {
   const canMakeRoom = useCanMakeRoom()
   // The bots whose Host can make a project, and whether they have answered: the sheet's own list.
   const makers = useProjectMakers()
-  const [asking, setAsking] = useState(false)
   const { item: createBotItem, sheet: createBotSheet } = useCreateBot()
   const [startingProject, setStartingProject] = useState(false)
   const [query, setQuery] = useState("")
@@ -173,13 +172,8 @@ function HomeList() {
   )
   const lists = useProjectsCopy(servers)
   const projects = useMemo(() => (bots ? rowsOf(bots, lists) : []), [bots, lists])
-  // Under host headings a bot reads by its bare name, since the heading says what the suffix
-  // would, so the tree is built with those labels: a row's label is one rule however it is grouped.
-  const grouped = servesTwoHosts(bots ?? [])
-  const labels = useMemo(
-    () => (grouped ? bareLabels(bots ?? []) : flatLabels),
-    [grouped, bots, flatLabels],
-  )
+  // Under host headings every agent reads by its own name (ADR 0258): the heading is the one place
+  // this screen says which host a bot answers at.
   const tree = useMemo(
     () =>
       homeTree({
@@ -187,12 +181,11 @@ function HomeList() {
         rows: answer?.rows ?? [],
         projects,
         sessions: sessions?.rows ?? [],
-        labels,
         readPoint,
         sort,
         runs,
       }),
-    [bots, answer, projects, sessions, labels, readPoint, sort, runs],
+    [bots, answer, projects, sessions, readPoint, sort, runs],
   )
   const searching = query.trim() !== ""
   const { tree: shown, reveal } = useMemo(() => narrowHome(tree, query), [tree, query])
@@ -252,7 +245,7 @@ function HomeList() {
   if (!bots || !answer) return null
   return (
     <>
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         {selection.picking ? (
           <SelectionBar ids={selection.ids} onClear={selection.clear} />
         ) : (
@@ -329,19 +322,17 @@ function HomeList() {
           query={query}
           onQueryChange={setQuery}
           onNewChat={() => navigate("/new", { state: HOME_STATE })}
-          onNewRoom={() => setAsking(true)}
+          roomPicker={
+            <BotPicker
+              label="New room"
+              title="New room"
+              onPick={(bot) => navigate("/new-room", { state: { bot: bot.id, home: true } })}
+            />
+          }
           onNewProject={() => setStartingProject(true)}
           searchLabel="Search home"
         />
       </div>
-      <BotChooser
-        open={asking}
-        onOpenChange={setAsking}
-        onPick={(bot) => {
-          setAsking(false)
-          navigate("/new-room", { state: { bot: bot.id, home: true } })
-        }}
-      />
       {createBotSheet}
       <NewProjectPopup
         open={startingProject}

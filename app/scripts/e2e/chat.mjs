@@ -131,8 +131,8 @@ await flow("chat", async ({ page, until, shot }) => {
     [`/c/${PINNED.id}`, `/c/${SECOND.id}`, `/c/e2e-chat-twin-chat`, `/c/${FIRST.id}`],
     "pins on top, then by when each chat last moved at all",
   )
-  // Two bots, two faces: the list is every bot's, not one bot's, and each face announces the device's
-  // label for its bot, so two bots of one name are still told apart (ADR 0149, ADR 0182).
+  // Two bots, two faces: the list is every bot's, not one bot's, and each face announces the name this
+  // device calls its bot (ADR 0258, ADR 0182).
   assert.ok((await page.locator(FACES).count()) >= 4, "each row wears a face")
   const faceOf = (id) =>
     page
@@ -141,12 +141,12 @@ await flow("chat", async ({ page, until, shot }) => {
       .getAttribute("aria-label")
   const firstFace = await faceOf(FIRST.id)
   const twinFace = await faceOf("e2e-chat-twin-chat")
-  assert.equal(twinFace, "Second bot", `the second bot's row says its label (${twinFace})`)
+  assert.equal(twinFace, "Second bot", `the second bot's row says its own name (${twinFace})`)
   assert.ok(firstFace && firstFace !== twinFace, `and the first bot's its own (${firstFace})`)
 
   // The bots stand over the list as doors (ADR 0205): one tile a bot, each a link to that bot's address,
   // where the door opens its **Main** and nothing else (ADR 0211), in the order the app's own rule puts
-  // them — `botsByLabel`, read here rather than sorted again with the browser's collation, which would
+  // them — `botsByName`, read here rather than sorted again with the browser's collation, which would
   // pin a second ordering rule and redden on a correct list. Above the heading that names the chats
   // under them, which only a browser can say.
   const TILE = `${LANE} [aria-label="Bots"] [data-slot="bot-tile"]`
@@ -154,8 +154,8 @@ await flow("chat", async ({ page, until, shot }) => {
   assert.ok(tiles.length >= 2, `every bot has a tile over the list (${tiles.length})`)
   const expected = await page.evaluate(async () => {
     const { db } = await import("/src/lib/db.ts")
-    const { botsByLabel } = await import("/src/lib/bot-name.ts")
-    return botsByLabel(await db.profiles.toArray()).map((bot) => bot.name)
+    const { botsByName } = await import("/src/lib/bot-name.ts")
+    return botsByName(await db.profiles.toArray()).map((bot) => bot.name)
   })
   assert.deepEqual(
     tiles,
@@ -509,7 +509,7 @@ await flow("chat", async ({ page, until, shot }) => {
   await page.getByRole("button", { name: "New", exact: true }).click()
   await page.getByRole("button", { name: "New room", exact: true }).click()
   // This list is no bot's, so a room asks which bot to start in before it opens.
-  await page.locator("[data-bot-chooser] [data-bot] button").first().click()
+  await page.locator("[data-bot-picker] [data-bot] button").first().click()
   await until(async () => new URL(page.url()).pathname === "/new-room", 20_000, "New room")
   await until(
     async () => (await itemTitle(page)) === "New room",

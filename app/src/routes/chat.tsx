@@ -159,7 +159,7 @@ import { setArchived } from "@/lib/chat-marks"
 import { CODE_PATH, drawsMain, useChatLayout, useListScreensHidden } from "@/lib/chat-layout"
 import { landingOf } from "@/lib/list-screens"
 import { useChatLead } from "@/lib/chat-lead"
-import { useBotLabel } from "@/lib/use-bot-labels"
+import { useBotName } from "@/lib/use-bot"
 
 export { SETUP_COPY } from "@/components/chat/empty-states"
 import { dictationHint } from "@/lib/dictation-hint"
@@ -532,7 +532,7 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
   const botChat = Boolean(chat?.main)
   const main = drawsMain(layout, botChat)
   // Main's title is the bot's own name, since the bar presses onto the bot rather than a chat.
-  const botTitle = useBotLabel(botChat ? chat?.profileId : undefined)
+  const botTitle = useBotName(botChat ? chat?.profileId : undefined)
   const lead = useChatLead({
     bot: chat && listsAsChat(chat) ? chat.profileId : undefined,
     // A bot's Main is what its own entry opens onto, so it names no list and leads nowhere. A bot's
@@ -1225,7 +1225,7 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
   const botChat = Boolean(conversation?.main)
   const main = drawsMain(layout, botChat)
   // Main's title is the bot's own name, since the bar presses onto the bot rather than a chat.
-  const botTitle = useBotLabel(botChat ? conversation?.profileId : undefined)
+  const botTitle = useBotName(botChat ? conversation?.profileId : undefined)
   const lead = useChatLead({
     bot: conversation && listsAsChat(conversation) ? conversation.profileId : undefined,
     // The same guard as the leading control's: a bot's conversation is answered by its list — except

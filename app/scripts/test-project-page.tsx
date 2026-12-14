@@ -69,9 +69,13 @@ function project(patch: Partial<HermesProject> = {}): HermesProject {
  * projects list a case's host gave are never the ones the case before it left remembered. A session
  * is seeded too, since a project's page reads them as it opens.
  */
-async function standUp(name: string, patch: Partial<HermesProject> = {}) {
+async function standUp(
+  name: string,
+  patch: Partial<HermesProject> = {},
+  settings: Parameters<typeof seedSettings>[0] = {},
+) {
   const bot = botProfile(`project-page-${name}`, { id: `bot-page-${name}`, name: "Page bot" })
-  await seedSettings({ developer: true, activeProfileId: bot.id })
+  await seedSettings({ developer: true, activeProfileId: bot.id, ...settings })
   await db.profiles.clear()
   await db.profiles.put(bot)
   await db.conversations.clear()
@@ -975,6 +979,23 @@ test("the menu holds Usage, Edit, AFK, Pin, Archive and Delete", async () => {
       rows,
       ["Usage", "Edit", "AFK", "Select", "Pin", "Archive", "Delete"],
       "what the menu holds, in its order",
+    )
+  })
+})
+
+test("with AFK off the menu leaves AFK out, so a project offers no way to be left to work", async () => {
+  // Developer Settings' AFK switch, off: the host still advertises `afk`, and the menu draws no row
+  // for it and opens no pop-up (ADR 0254).
+  const bot = await standUp("afk-off", {}, { afk: false })
+
+  await mount(at(bot), async () => {
+    await until(() => Boolean(optionsButton()), "the project's options")
+    await click(optionsButton())
+    await until(() => menuRows().length > 0, "the menu open")
+    assert.deepEqual(
+      menuRows(),
+      ["Usage", "Edit", "Select", "Pin", "Archive", "Delete"],
+      "every row but AFK's",
     )
   })
 })

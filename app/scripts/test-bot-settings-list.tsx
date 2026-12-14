@@ -7,6 +7,7 @@ import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"
 
 import { db } from "@/lib/db"
+import { holdLive, holdOpening } from "@/lib/live"
 import { MIN_PLUGIN_VERSION } from "@/lib/plugin-version"
 import { SettingsPage } from "@/routes/settings"
 import {
@@ -59,8 +60,14 @@ const settings = (entry: string) => (
  * A bot of this test's own: what a connection's plugin answered is remembered for the page, so each
  * test names its own host and no answer leaks into the next.
  */
-async function seed(name: string, features: string[] | "away", patch = {}, host = {}) {
-  await seedSettings()
+async function seed(
+  name: string,
+  features: string[] | "away",
+  patch = {},
+  host = {},
+  settings: Parameters<typeof seedSettings>[0] = {},
+) {
+  await seedSettings(settings)
   await db.profiles.clear()
   await db.profiles.put(botProfile(name, patch))
   mediaHost({ features, general: GENERAL, ...host })
@@ -131,8 +138,8 @@ test("Advanced is two sections: what the app owns, and what Hermes serves", asyn
       findAll("[data-bot-settings-list] [data-setting]").map((one) =>
         one.getAttribute("data-setting"),
       ),
-      ["base-url", "server-key", "plugin"],
-      "and the bot's own address, key and plugin lead it, under Gots",
+      ["base-url", "server-key", "plugin", "connection"],
+      "and the bot's own address, key, plugin and connection lead it, under Gots",
     )
     assert.deepEqual(
       findAll("[data-bot-page]").map((one) => one.textContent),
@@ -151,6 +158,71 @@ test("Advanced is two sections: what the app owns, and what Hermes serves", asyn
     )
     assert.deepEqual(headings(), [], "and no headings: a caption names a card, and none is a heading")
   })
+})
+
+test("a bot's own rows say how it is heard, under the plugin it is heard from", async () => {
+  await seed("connection-row", ALL)
+  /** The row's own words: its title, its word for the status, and the line under that word. */
+  const heard = () => wordsOf(find('[data-setting="connection"]'))
+  // A bot with no stream open and none on its way has no connection to report, and is not called
+  // polling: nothing polls on its behalf.
+  await mount(settings("/settings/bots/bot-1/advanced"), async () => {
+    const row = find('[data-setting="connection"]')
+    assert.equal(
+      row?.previousElementSibling?.getAttribute("data-setting"),
+      "plugin",
+      "drawn directly under the plugin its host runs",
+    )
+    assert.ok(heard().startsWith("Connection"), "named for what it reports")
+    assert.ok(heard().includes("Off (No stream open)"), "the status and its reason on one line")
+    assert.ok(
+      find('[data-setting="connection"] .text-muted-foreground'),
+      "and a bot nothing is heard for reads muted",
+    )
+  })
+  // A stream on its way is what polling reads as, in the warning tone: a colour says it before the
+  // words do.
+  const settling = holdOpening(botProfile("connection-row"))
+  try {
+    await mount(settings("/settings/bots/bot-1/advanced"), async () => {
+      assert.ok(heard().includes("Polling (Stream connecting)"), "a stream still opening is polling")
+      assert.ok(
+        find('[data-setting="connection"] .text-warning'),
+        "and wears the warning tone while its stream is missing",
+      )
+    })
+  } finally {
+    settling()
+  }
+  // With the stream held open the same row says push: it reports the store rather than guessing.
+  const release = holdLive(botProfile("connection-row"))
+  try {
+    await mount(settings("/settings/bots/bot-1/bot"), async () => {
+      assert.ok(heard().includes("Push (Stream open)"), "an open stream is what the row says")
+      assert.ok(find('[data-setting="connection"] .text-primary'), "in the accent a value is")
+      assert.equal(
+        Boolean(find('[data-setting="connection"] .text-warning')),
+        false,
+        "and nothing of the warning's tone",
+      )
+      assert.equal(heard().includes("Polling"), false, "and nothing of the timer's word")
+    })
+  } finally {
+    release()
+  }
+  // A bot turned off is the same answer as one with no key: there is no connection, and no timer —
+  // even while this device holds a stream open for the host it shares a key with.
+  await seed("connection-off", ALL, { disabled: true })
+  const sibling = holdLive(botProfile("connection-off"))
+  try {
+    await mount(settings("/settings/bots/bot-1/bot"), async () => {
+      assert.ok(heard().includes("Off (No stream open)"), "a bot turned off has no connection")
+      assert.equal(heard().includes("Polling"), false, "and is not described as polling")
+      assert.equal(heard().includes("Push"), false, "nor as a stream it does not have")
+    })
+  } finally {
+    sibling()
+  }
 })
 
 /** The page each feature gates, and the row that page would have drawn. */
@@ -180,6 +252,22 @@ for (const { feature, segment, name } of GATED) {
     })
   })
 }
+
+test("with AFK off the bot's list has no Coding row, and its address lands on the bot's page", async () => {
+  // Developer Settings' AFK switch, off: the host still advertises `afk_picks`, and AFK's page is
+  // answered as one the host hasn't got (ADR 0254).
+  await seed("afk-off", ALL, {}, {}, { afk: false })
+  await mount(settings("/settings/bots/bot-1/advanced"), async () => {
+    await until(async () => rows().length > 0, "the bot's pages")
+    assert.equal(rows().includes("coding"), false, "no Coding row")
+    assert.ok(row("general"), "and the rest of the pages stand")
+  })
+  await mount(settings("/settings/bots/bot-1/coding"), async () => {
+    await until(async () => path() === "/settings/bots/bot-1", "the address landing on the bot's page")
+    assert.ok(find("[data-bot-profile]"), "the bot's own page is drawn")
+    assert.ok(missing("[data-pick-budget]"), "and no budget to set")
+  })
+})
 
 test("a host that hasn't answered yet keeps the address, and draws the list meanwhile", async () => {
   await seed("gate-unknown", "away")
@@ -276,7 +364,24 @@ test("on a phone a row pushes its page, and the page's back returns to the list"
 })
 
 test(
-  "on a laptop the list takes the menu's pane, and a row swaps the page beside it",
+  "a bot's settings pane is titled with its own name, where a list would say its host",
+  laptop(async () => {
+    await seed("pane-namesake", ALL)
+    // A namesake at another host, so a label would read `A bot (one)`.
+    await db.profiles.put(
+      botProfile("pane-elsewhere", { id: "bot-2", name: "A bot", createdAt: 2 }),
+    )
+    await mount(settings("/settings/bots/bot-1/advanced"), async () => {
+      assert.deepEqual(
+        titles(),
+        ["A bot", "General"],
+        "the pane is the bot's own screen, so it says the name and no host (ADR 0253)",
+      )
+    })
+  }),
+)
+
+test(
   laptop(async () => {
     await seed("wide", ALL)
     await mount(settings("/settings/bots/bot-1/advanced"), async () => {

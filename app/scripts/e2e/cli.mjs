@@ -141,6 +141,11 @@ export const FLOWS = {
     about:
       "Home's selection: a finger held on a chat starting one and never opening it, the selection taking the screen's own bar with the count where the title stood, a code session picked beside it greying Resolve out while Archive and Delete stand, Archive taking the whole pick off the tree and putting the mode away, Select in the bar's menu as the way in where there is no finger, and a bulk Delete asking once in the kinds it holds — at 390px with a touchscreen in both modes and at 768 and 1024px by the menu",
   },
+  "list-scroll": {
+    script: "e2e/list-scroll.mjs",
+    about:
+      "A list keeps its place (ADR 0257): on a phone, Home scrolled to a project row, the project opened and back landing the tree where it was left; the Chat list scrolled to a chat, the chat opened and back landing the list where it was left; Code scrolled to a session, the session opened and back landing the list where it was left; and at a laptop's width the Chat list's lane scrolled again while a chat stands beside it, back leaving the lane where the reader moved it rather than putting back the place from before they scrolled it",
+  },
   "approval-missed": {
     script: "e2e/approval-missed.mjs",
     about: "An approval the host timed out, or refuses to take an answer for, leaves the composer",
@@ -474,7 +479,7 @@ export const FLOWS = {
   screens: {
     script: "e2e/screens.mjs",
     about:
-      "Projects, the New project sheet (a card per bot — a strip that scrolls to a phone's edge at 390 and a grid from 768px, with its repository list 16rem on a phone and the drawer's room from its search down to Create at 1024), a project's page (its header drawing no repository pills, its strip meeting the reading column's edges with each panel's rows standing its own gutter inside and Sessions first, alone at 1024 and beside its list with the sidebar a rail), the Edit sheet's repository picker scrolled to its end with its bar inside the frame's corners, Code, a bot's routines opened from its list's control, a chat and a started session, at 390 and 1024px, light and dark, the session's bar reading from the left with its bot's picture at every width, its repositories under the title and its actions on the row's right edge, and its usage ring standing on the bar's own background rather than on its bottom edge, under a phone's notch too",
+      "Projects, the New project sheet (its Bot field one dropdown that opens a row per bot, standing on the form's gutter at 390 and 1024, with its repository list 16rem on a phone and the drawer's room from its search down to Create at 1024), a project's page (its header drawing no repository pills, its strip meeting the reading column's edges with each panel's rows standing its own gutter inside and Sessions first, alone at 1024 and beside its list with the sidebar a rail), the Edit sheet's repository picker scrolled to its end with its bar inside the frame's corners, Code, a bot's routines opened from its list's control, a chat and a started session, at 390 and 1024px, light and dark, the session's bar reading from the left with its bot's picture at every width, its repositories under the title and its actions on the row's right edge, and its usage ring standing on the bar's own background rather than on its bottom edge, under a phone's notch too",
   },
   "sidebar-collapse": {
     script: "e2e/sidebar-collapse.mjs",

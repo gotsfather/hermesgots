@@ -30,7 +30,8 @@ as a reader who opens New room and leaves already does.
 
 **The foot asks of New room alone.** New room still opens the bot sheet over the list and carries the
 pick to the room screen, which is what makes the room. That sheet has one thing to ask about now, so it
-says New room and `BotChooser` no longer takes a title.
+says New room and `BotChooser` no longer takes a title. (2026-12: `BotChooser` is gone — New room is the
+`BotPicker` dropdown, ADR 0258.)
 
 **What this costs, said plainly.** New chat used to land a chat, empty; it now lands a screen, and a
 reader who types and leaves leaves a draft rather than a row. `/new-chat` takes the whole width at the

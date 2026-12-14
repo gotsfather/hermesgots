@@ -14,12 +14,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
-import { labelOf } from "@/lib/bot-name"
-import {
-  hostRepresentatives,
-  PROFILE_FEATURES,
-  profileBaseUrl,
-} from "@/lib/bot-profiles"
+import { hostRepresentatives, PROFILE_FEATURES, profileBaseUrl } from "@/lib/bot-profiles"
 import { connectionKey } from "@/lib/connection"
 import { addProfile, listEnabledProfiles, type Profile } from "@/lib/db"
 import { usePluginFeatureByServer } from "@/lib/features"
@@ -28,16 +23,9 @@ import { serverRoot } from "@/lib/host-url"
 import { spoken } from "@/lib/words"
 import { refreshBots } from "@/lib/sync"
 import { tell } from "@/lib/tell"
-import { useBotLabels } from "@/lib/use-bot-labels"
+import { botName, hostAgainstPeers } from "@/lib/bot-name"
 
-function CreateBotForm({
-  hosts,
-  onCreated,
-}: {
-  hosts: Profile[]
-  onCreated: () => void
-}) {
-  const labels = useBotLabels()
+function CreateBotForm({ hosts, onCreated }: { hosts: Profile[]; onCreated: () => void }) {
   const [hostId, setHostId] = useState(hosts[0]?.id ?? "")
   const [name, setName] = useState("")
   const [description, setDescription] = useState("")
@@ -45,6 +33,9 @@ function CreateBotForm({
   const [error, setError] = useState<string>()
 
   const host = hosts.find((one) => one.id === hostId) ?? hosts[0]
+  // A field that picks a Host names the host, not the bot that answers there: two hosts' sealed
+  // default profiles are both "Hermes", so the ladder's name is the only word that tells them apart.
+  const hostName = (one: Profile) => hostAgainstPeers(one.baseUrl, hosts) ?? botName(one)
   const trimmed = name.trim()
 
   async function submit(event: React.FormEvent) {
@@ -110,7 +101,7 @@ function CreateBotForm({
             data-create-bot-host-trigger
             className="w-full rounded-2xl border-0 bg-muted px-4 py-0 text-base data-[size=default]:h-12"
           >
-            <SelectValue>{host ? labelOf(labels, host) : ""}</SelectValue>
+            <SelectValue>{host ? hostName(host) : ""}</SelectValue>
           </SelectTrigger>
           <SelectContent alignItemWithTrigger={false} sideOffset={6} className="p-0">
             {hosts.map((one) => (
@@ -119,7 +110,7 @@ function CreateBotForm({
                 value={one.id}
                 className="h-12 rounded-none px-4 py-0 pr-10 text-base first:rounded-t-2xl last:rounded-b-2xl"
               >
-                {labelOf(labels, one)}
+                {hostName(one)}
               </SelectItem>
             ))}
           </SelectContent>

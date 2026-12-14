@@ -30,6 +30,7 @@ import {
   type ChatClock,
   type ChatFilter,
 } from "@/lib/chat-list"
+import { useListScroll } from "@/lib/list-scroll"
 import { useXLarge } from "@/lib/media"
 import { setBackGuard } from "@/lib/native"
 import { useNav } from "@/lib/nav"
@@ -59,9 +60,11 @@ export function ChatList({
   press,
   onNewChat,
   onNewRoom,
+  roomPicker,
   rows,
   selected,
   beside,
+  scroll,
 }: {
   /** The way back, where the screen leads with one: nothing here is the drawer's button. */
   leading?: ReactNode
@@ -111,13 +114,21 @@ export function ChatList({
    * composer and the first send makes the chat; a bot's own list mints a chat itself.
    */
   onNewChat?: (replace: boolean) => void
-  /** The foot's New room, which opens over the list rather than in the place of anything in it. */
+  /** New room, where the list is one bot's: its own bot is the one a room starts on. */
   onNewRoom?: () => void
+  /** New room's pick, where the list holds many bots: a dropdown, since that is how a bot is picked. */
+  roomPicker?: ReactNode
   rows: readonly BotListRow[]
   selected?: string
   /** Whether the list stands beside a chat, which is what its rows' presses turn on. */
   beside?: boolean
+  /**
+   * The name this list's place is kept under (ADR 0257): one list of chats is the app's, and a
+   * bot's is that bot's, so the two never come back to each other's scroll.
+   */
+  scroll: string
 }) {
+  const scroller = useListScroll(scroll)
   const { back } = useNav()
   const { pathname } = useLocation()
   const readPoint = useReadPoint()
@@ -174,7 +185,7 @@ export function ChatList({
   )
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+    <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       <ChatHeader
         pinned
         heading
@@ -234,6 +245,7 @@ export function ChatList({
         onQueryChange={setQuery}
         onNewChat={onNewChat ? () => void onNewChat(replace) : undefined}
         onNewRoom={onNewRoom}
+        roomPicker={roomPicker}
       />
     </div>
   )

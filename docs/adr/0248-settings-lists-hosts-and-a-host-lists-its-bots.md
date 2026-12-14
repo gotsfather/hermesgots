@@ -1,5 +1,8 @@
 # Settings lists hosts, and a host lists its bots
 
+**Amended by [ADR 0258](0258-a-host-is-deleted-from-its-page-s-menu.md): the header's right trails a
+`…` holding Sync now, and Delete host under it.**
+
 **Amends [ADR 0213](0213-settings-lists-no-bots-and-a-bot-is-entered-from-its-chat.md) and
 [ADR 0246](0246-a-host-links-once-and-every-profile-it-serves-arrives.md).** A bot is still entered
 from its Main chat's header and its page still stands at `/settings/bots/<botId>`; what changes is

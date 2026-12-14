@@ -11,7 +11,7 @@ import { useLiveQuery } from "dexie-react-hooks"
 
 import { BOT_MOODS, DEFAULT_MOOD, botImage, type BotMood } from "@/components/bots"
 import { findBot } from "@/components/bot"
-import { labelOf } from "@/lib/bot-name"
+import { botName } from "@/lib/bot-name"
 import { hasServer, serverConfig } from "@/lib/connection"
 import {
   forgetTakeRead,
@@ -513,10 +513,7 @@ async function charmIdFor(bot: Profile): Promise<string> {
 }
 
 /** What the charm gets for this phone's one bot: a name and two pictures. */
-export async function charmBot(
-  profile: Profile,
-  labels: Parameters<typeof labelOf>[0],
-): Promise<CharmBot> {
+export async function charmBot(profile: Profile): Promise<CharmBot> {
   // The two pictures a bot announces: the face the carousel draws and the one an alert draws, which
   // is `curious` — "Waiting on you" in the app's moods.
   const [image, waiting] = await Promise.all([
@@ -526,7 +523,7 @@ export async function charmBot(
   return {
     // The id a push names, so an alert for this bot matches the entry the charm holds.
     id: await charmIdFor(profile),
-    name: labelOf(labels, profile),
+    name: botName(profile),
     accent: rgb565(ACCENT),
     image,
     waiting,

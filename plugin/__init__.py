@@ -34,6 +34,7 @@ from . import (
     answers,
     approvals,
     attachments,
+    bot_chat,
     builds,
     browser_gots,
     browser_routes,
@@ -44,6 +45,7 @@ from . import (
     gallery,
     canvas_vault,
     chats,
+    reads,
     clarify,
     charm_audio,
     cleanup,
@@ -445,10 +447,6 @@ def _cleanup_level(path: Path) -> str:
     )
 
 
-def _hearing_prompt(path: Path) -> bool:
-    return _stored(lambda: speech.read_hearing(path), False, "the hearing prompt setting")
-
-
 def _dictation_info(path: Optional[Path]) -> Dict[str, Any]:
     """What this bot can dictate, with the bound its Cleanup level earns it.
 
@@ -618,6 +616,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             asyncio.ensure_future(rooms.run(adapter)),
             # A stopped turn takes the subagents it started with it; see delegation.py.
             asyncio.ensure_future(delegation.watch_stops(adapter)),
+            # A turn the Bot Chat's owner runs is published onto the run the app follows, so a Main
+            # shows its writing, its calls and what it waits on; see bot_chat.py.
+            asyncio.ensure_future(bot_chat.run(adapter)),
         ]
         if failed:
             # A store another writer held at boot: try again rather than leave those chats dead.
@@ -770,6 +771,13 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # only fail, while its list and its runs still read.
                     routines.FEATURE,
                     "chats",
+                    # An item's read status kept on the host that owns it (`reads.py`, ADR 0254):
+                    # `POST reads` takes a device's statuses and `GET reads` answers this host's,
+                    # so opening a chat, a canvas, a mission or a meeting never calls Netlify and
+                    # another device learns the read from the events stream. An app asks this row
+                    # before it sends anything: a host on an older plugin is sent no read at all,
+                    # and keeps its dots to the device that read the item.
+                    reads.FEATURE,
                     *rooms_features,
                     *general_features,
                     *llm_features,
@@ -921,12 +929,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # Advertised apart from `speech_model`: a host that never measured itself
                     # still lists its models, and each row says plainly that nobody timed it.
                     "speech_probe",
-                    # The level a take is cleaned up at (speech.py, ADR 0066) and whether its
-                    # decode is given a Hearing prompt (ADR 0067), each advertised on its own: the
-                    # level outlives the prompt, which is a comparison that may be taken back, and
-                    # a host that takes one needn't take the other.
+                    # The level a take is cleaned up at (speech.py, ADR 0066). A take is always
+                    # heard with its Hearing prompt (ADR 0067, ADR 0255), so nothing advertises
+                    # whether it is.
                     "cleanup_level",
-                    "hearing_prompt",
                     # The rest of the host's `stt` section, on the same page (speech.py, ADR 0063):
                     # advertised only where this host's Hermes declares those defaults, so a host
                     # that doesn't keeps the one speech row it already draws.
@@ -1782,6 +1788,48 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         except chats.InvalidChats as error:
             return _error(web, str(error), 400)
         return web.json_response({"object": "gots.chats", "chats": await merged_chats(records)})
+
+    async def list_reads(request: "web.Request") -> "web.Response":
+        """The read statuses this host holds, or the ones that moved after ``since``.
+
+        A device adopts what it is answered, so the later moment of each stands here and on every
+        device that reads it; ``since`` is a moment and not a cursor, and leaving it out answers
+        every status, which is what a first look asks for (``reads.py``, ADR 0254).
+        """
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        since = request.query.get("since")
+        try:
+            after = int(since) if since is not None else None
+        except ValueError:
+            return _error(web, "since must be a moment", 400)
+        held = await asyncio.to_thread(reads.read, store_path(), after)
+        return web.json_response({"object": "gots.reads", "reads": held})
+
+    async def merge_reads(request: "web.Request") -> "web.Response":
+        """Takes this device's statuses, keeps the later of each and answers every one this holds.
+
+        The answer is the whole map rather than what this batch changed, so one request both writes
+        a read and learns the reads made elsewhere; the merge is forward-only, so two devices reading
+        the same item keep the later moment rather than fighting (``reads.py``, ADR 0254).
+        """
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        try:
+            body = await request.json()
+        except ValueError:
+            return _error(web, "Body must be JSON", 400)
+        try:
+            held = await asyncio.to_thread(
+                reads.merge,
+                store_path(),
+                (body or {}).get("reads") if isinstance(body, dict) else None,
+            )
+        except reads.InvalidReads as error:
+            return _error(web, str(error), 400)
+        return web.json_response({"object": "gots.reads", "reads": held})
 
     async def is_main_session(session_id: str, main: Any = ...) -> bool:
         """Whether this chat's session is the bot's Main — the resolvers the projection asks.
@@ -3678,6 +3726,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/chats", merge_chats)
     app.router.add_post(f"{PREFIX}/chats/{{chat_id}}/archived", archive_chat)
     app.router.add_post(f"{PREFIX}/chats/{{chat_id}}/pinned", pin_chat)
+    app.router.add_get(f"{PREFIX}/reads", list_reads)
+    app.router.add_post(f"{PREFIX}/reads", merge_reads)
     app.router.add_post(f"{PREFIX}/batch", start_batch)
     app.router.add_get(f"{PREFIX}/batch/{{batch_id}}", read_batch)
     app.router.add_post(f"{PREFIX}/rooms", create_room)
@@ -3794,9 +3844,39 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         run_id = request.match_info["run_id"]
         clarify_id = clarify.resolve(run_id, body.get("clarify_id"), body.get("answers"), body.get("outcome"))
         if clarify_id is None:
+            # A turn the Bot Chat's owner runs has no plugin-side hold and no admission Hermes's own
+            # route can answer: this module answers its prompt where the session lives (bot_chat.py).
+            try:
+                clarify_id = await bot_chat.answer_body(
+                    adapter, run_id, body.get("clarify_id"), body.get("answers"), body.get("outcome")
+                )
+            except Exception:
+                logger.debug("gots: couldn't answer a delivered question", exc_info=True)
+                clarify_id = None
+        if clarify_id is None:
             return _error(web, f"Run has no pending question: {run_id}", 409)
         return web.json_response(
             {"object": "gots.clarify_response", "run_id": run_id, "clarify_id": clarify_id, "resolved": True}
+        )
+
+    async def answer_approval(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        body = await json_body(request)
+        if body is None:
+            return _error(web, "Body must be a JSON object", 400)
+        run_id = request.match_info["run_id"]
+        choice = body.get("choice")
+        try:
+            answered = await bot_chat.answer_approval(run_id, choice)
+        except Exception:
+            logger.debug("gots: couldn't answer a delivered approval", exc_info=True)
+            answered = False
+        if not answered:
+            return _error(web, f"That approval isn't waiting any more: {run_id}", 409)
+        return web.json_response(
+            {"object": "gots.approval_response", "run_id": run_id, "choice": choice, "resolved": True}
         )
 
     async def hold_answers(request: "web.Request") -> "web.Response":
@@ -3869,7 +3949,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             ms = 0
         if index < 0 or ms < 0:
             return _error(web, "A Piece needs its index in the take.", 400)
-        # The read is handed over rather than made: a take's Hearing prompt is fixed at its first Piece.
         path = store_path()
         try:
             recorded = await asyncio.to_thread(
@@ -3881,7 +3960,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 request.headers.get("content-type"),
                 hint=dictation.clean_hint(request.query.get("hint")),
                 vocabulary=dictation.clean_vocabulary(request.query.getall("vocabulary", [])),
-                hearing=lambda: _hearing_prompt(path),
                 ms=ms,
             )
         except dictation.DictationError as error:
@@ -3899,8 +3977,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         return web.json_response({"object": "gots.dictation_warm", **result})
 
     async def confirm_dictation(request: "web.Request") -> "web.Response":
-        """The one call that carries a take's words: what was heard, tidied at the bot's level where
-        this host heard it — a take that left the host is answered as it was transcribed (ADR 0082)."""
+        """The one call that carries a take's words: what was heard, tidied at the bot's level,
+        whichever route heard it (ADR 0263)."""
         denied = unauthorized(request)
         if denied is not None:
             return denied
@@ -4081,6 +4159,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     # A reply typed in the tray: the same kind of link, redeemed only as a reply.
     app.router.add_post(f"{PREFIX}/push/reply/{{token}}", push_reply)
     app.router.add_post(f"{PREFIX}/runs/{{run_id}}/clarify", answer_clarify)
+    # An approval a turn the Bot Chat's owner runs waits on: Hermes's own run route cannot answer it
+    # (a delivered turn has no admission), so the plugin settles it where the session lives.
+    app.router.add_post(f"{PREFIX}/runs/{{run_id}}/approval", answer_approval)
     app.router.add_post(f"{PREFIX}/runs/{{run_id}}/answers", hold_answers)
     app.router.add_get(f"{PREFIX}/runs/{{run_id}}/answers", read_answers)
     async def get_speech(request: "web.Request") -> "web.Response":
@@ -4110,11 +4191,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return denied
         body = await json_body(request)
         if not body or not any(
-            key in body for key in ("model", "cleanup_model", "cleanup_level", "hearing_prompt")
+            key in body for key in ("model", "cleanup_model", "cleanup_level")
         ):
-            return _error(
-                web, "Body needs a model, a cleanup_model, a cleanup_level or a hearing_prompt.", 400
-            )
+            return _error(web, "Body needs a model, a cleanup_model or a cleanup_level.", 400)
         config_path = host_config_path()
         path = store_path()
         scope = profile_scope()
@@ -4128,8 +4207,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     speech.set_cleanup(path, body.get("cleanup_model"), gate, config_path)
                 if "cleanup_level" in body:
                     speech.set_level(path, body.get("cleanup_level"))
-                if "hearing_prompt" in body:
-                    speech.set_hearing(path, body.get("hearing_prompt"))
                 return speech.read(config_path, path, gate, with_stt=True)
 
         try:
@@ -4301,6 +4378,36 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             unavailable="This Hermes version can't remove an API key from here.",
         ),
     )
+
+    # A speech provider's address (speech.py): the `base_url` in its own `stt.<name>` block, for the
+    # providers whose runtime reads one. An empty address takes it out again and leaves the provider
+    # dialling the vendor's own, so the same route clears what it sets.
+    async def stt_base_url(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        body = await json_body(request) or {}
+        if not isinstance(body.get("provider"), str) or not isinstance(body.get("base_url"), str):
+            return _error(web, "Body needs a provider and a base URL.", 400)
+        config_path = host_config_path()
+        scope = profile_scope()
+
+        def run() -> Dict[str, Any]:
+            with scope():
+                return speech.write_base_url(config_path, body["provider"], body["base_url"])
+
+        try:
+            payload = await asyncio.to_thread(run)
+        except ValueError as error:
+            return _error(web, str(error), 400)
+        except ImportError:
+            return _error(web, "This Hermes version can't set a speech provider's address.", 501)
+        except Exception as error:
+            logger.warning("gots: couldn't write a speech provider's address", exc_info=True)
+            return _error(web, f"The host couldn't save the address: {error}", 502)
+        return web.json_response({"object": "gots.stt", "stt": payload})
+
+    app.router.add_post(f"{PREFIX}/stt/base-url", stt_base_url)
 
     def keyed_settings_read(
         *,
@@ -6122,6 +6229,13 @@ def register(ctx) -> None:
             register_hook("on_session_prompt", clarify_answers.on_prompt)
         except Exception:
             logger.debug("gots: this Hermes has no on_session_prompt hook", exc_info=True)
+        # A prompt of a turn the Bot Chat's owner runs is published onto the run the app follows, so
+        # a Main shows what it waits on; see bot_chat.py. Its own hook only makes that a tick faster.
+        try:
+            register_hook("on_session_prompt", bot_chat.on_prompt)
+            register_hook("on_session_prompt_settled", bot_chat.on_prompt)
+        except Exception:
+            logger.debug("gots: this Hermes has no session-prompt hooks", exc_info=True)
         register_hook("on_session_end", events.on_turn_end)
         # The run is over, so a queued message can go now rather than at the next tick.
         register_hook("on_session_end", lambda **_kwargs: outbox.wake())
@@ -6137,8 +6251,12 @@ def register(ctx) -> None:
         register_hook("on_room_member_activity", rooms.on_member_activity)
     # The bot's browser: Hermes's browser calls drive the one the phone draws, and a human holding
     # it keeps the bot's browser tools out of the page until they hand it back (browser_gots.py).
-    if browser_gots.register(ctx):
-        browser_gots.ensure_setting()
+    # The provider's default is named lazily — `before_tool` on a bot's first browser call, or the
+    # open route — never here: register() runs inside the gateway's own config load, where a
+    # config READ is harmless but a config WRITE waits on the env bridge the load is still
+    # building, and the load deadlocks until its deadline sweeps the plugin (seen on a container
+    # host, 2026-12-13).
+    browser_gots.register(ctx)
     register_hook("pre_tool_call", browser_gots.before_tool)
     # A browser tool the bot's WebBridge mode switched off is refused on every surface.
     register_hook("pre_tool_call", webbridge_tools.before_tool)

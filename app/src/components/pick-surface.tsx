@@ -18,7 +18,15 @@ import { useState, type ReactNode, type RefObject } from "react"
 
 import { PickGroup, PickRow } from "@/components/pick-row"
 import { SearchField } from "@/components/search-field"
-import { CentredTitle, Popup, PopupContent, PopupHeader, type MenuSide } from "@/components/popup"
+import {
+  CentredTitle,
+  Popup,
+  PopupContent,
+  PopupHeader,
+  PopupTitle,
+  type MenuSide,
+} from "@/components/popup"
+import { usePopupForm } from "@/lib/popup-form"
 import { cn } from "@/lib/utils"
 
 /**
@@ -36,6 +44,7 @@ export function PickSurface({
   side,
   data,
   bare,
+  matchAnchor,
   children,
 }: {
   open: boolean
@@ -49,22 +58,63 @@ export function PickSurface({
   data?: Record<string, string>
   /** Whether the body draws its own gutter, leaving the surface none to add. */
   bare?: boolean
+  /** Whether a menu takes the width of the control it opened from: a field's pick is a field wide. */
+  matchAnchor?: boolean
   children: ReactNode
 }) {
   return (
     <Popup open={open} onOpenChange={onOpenChange} anchor={anchor} side={side}>
-      <PopupContent initialFocus={false}>
-        <PopupHeader className="min-h-16">
-          <CentredTitle>{title}</CentredTitle>
-        </PopupHeader>
-        <div
-          className={cn("flex min-h-0 flex-col overflow-y-auto", !bare && "px-4 pb-4")}
-          {...data}
-        >
+      <PopupContent initialFocus={false} {...(matchAnchor ? { matchAnchor } : {})}>
+        <PickShell title={title} bare={bare} data={data}>
           {children}
-        </div>
+        </PickShell>
       </PopupContent>
     </Popup>
+  )
+}
+
+/**
+ * A pick's heading and body. It reads the form it was rendered in from the pop-up's own context, which
+ * is why it is a component of its own: `PickSurface` calls the pop-up, so it stands above the context
+ * and can only see the default.
+ *
+ * A menu is the rows and nothing else — a title over a list beside the pill that opened it names what
+ * the press already said (ADR 0253) — while the sheet and the drawer keep theirs, since a body arrives
+ * there with no pill in sight. A menu keeps the words as its accessible name, unsaid aloud twice.
+ */
+function PickShell({
+  title,
+  bare,
+  data,
+  children,
+}: {
+  title: string
+  bare?: boolean
+  data?: Record<string, string>
+  children: ReactNode
+}) {
+  const menu = usePopupForm() === "menu"
+  return (
+    <>
+      <PopupHeader className={menu ? "min-h-0 p-0" : "min-h-16"}>
+        {menu ? (
+          <PopupTitle className="sr-only">{title}</PopupTitle>
+        ) : (
+          <CentredTitle>{title}</CentredTitle>
+        )}
+      </PopupHeader>
+      <div
+        className={cn(
+          "flex min-h-0 flex-col overflow-y-auto",
+          // One 16px on every side, the width a sheet keeps. A menu's own surface holds 12px under its
+          // body (`popup.tsx`), so the body adds the 4 that make the four sides equal.
+          !bare && (menu ? "px-4 pt-4 pb-1" : "px-4 pb-4"),
+        )}
+        {...data}
+      >
+        {children}
+      </div>
+    </>
   )
 }
 
@@ -93,56 +143,74 @@ export type PickOption = {
 export function PickList({
   label,
   options,
+  groups,
   selected,
   onPick,
   searchable,
 }: {
   label: string
-  options: PickOption[]
+  /** The rows, where they stand in one list. */
+  options?: PickOption[]
+  /**
+   * The same rows under headings, for a list that says what tells its rows apart (ADR 0253): a host,
+   * where two hosts serve the bots. A search narrows every group and drops the ones it empties.
+   */
+  groups?: { label?: string; options: PickOption[] }[]
   selected?: string
   onPick: (id: string) => void
   /** Whether a search field sits on top; default is on once there are more than six. */
   searchable?: boolean
 }) {
   const [query, setQuery] = useState("")
-  const search = searchable ?? options.length > 6
+  const all = groups?.flatMap((group) => group.options) ?? options ?? []
+  const search = searchable ?? all.length > 6
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-  const shown = options.filter((option) =>
-    words.every((word) => `${option.label} ${option.detail ?? ""}`.toLowerCase().includes(word)),
-  )
+  const keeps = (option: PickOption) =>
+    words.every((word) => `${option.label} ${option.detail ?? ""}`.toLowerCase().includes(word))
+  const shown = all.filter(keeps)
+  const shownGroups = groups
+    ?.map((group) => ({ label: group.label, options: group.options.filter(keeps) }))
+    .filter((group) => group.options.length)
   return (
     <div className="flex min-h-0 flex-col gap-3">
       {search && (
         <SearchField value={query} onChange={setQuery} label={`Search ${label.toLowerCase()}`} />
       )}
-      <div data-pick-list={label} className="flex min-h-0 flex-col overflow-y-auto">
-        <PickGroup mode="choose" label={label}>
-          {shown.map((option) => (
-            <PickRow
-              key={option.id}
-              leading={option.leading}
-              selected={option.id === selected}
-              label={option.name}
-              data={option.data}
-              title={
-                <>
-                  <span className="text-base break-all">{option.label}</span>
-                  {option.badge && (
-                    // Muted, and outlined rather than filled: a chosen row is already `bg-muted`.
-                    <span
-                      className="shrink-0 rounded-full border px-2 py-0.5 text-xs text-muted-foreground"
-                      data-pick-badge
-                    >
-                      {option.badge}
-                    </span>
-                  )}
-                </>
-              }
-              line={option.detail}
-              onPick={() => onPick(option.id)}
-            />
-          ))}
-        </PickGroup>
+      <div data-pick-list={label} className="flex min-h-0 flex-col gap-4 overflow-y-auto">
+        {(shownGroups ?? [{ label: undefined, options: shown }]).map((group, index) => (
+          <PickGroup
+            key={group.label ?? index}
+            mode="choose"
+            heading={group.label}
+            label={group.label ?? label}
+          >
+            {group.options.map((option) => (
+              <PickRow
+                key={option.id}
+                leading={option.leading}
+                selected={option.id === selected}
+                label={option.name}
+                data={option.data}
+                title={
+                  <>
+                    <span className="text-base break-all">{option.label}</span>
+                    {option.badge && (
+                      // Muted, and outlined rather than filled: a chosen row is already `bg-muted`.
+                      <span
+                        className="shrink-0 rounded-full border px-2 py-0.5 text-xs text-muted-foreground"
+                        data-pick-badge
+                      >
+                        {option.badge}
+                      </span>
+                    )}
+                  </>
+                }
+                line={option.detail}
+                onPick={() => onPick(option.id)}
+              />
+            ))}
+          </PickGroup>
+        ))}
         {!shown.length && <p className="px-1 text-sm text-muted-foreground">Nothing matches.</p>}
       </div>
     </div>

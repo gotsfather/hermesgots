@@ -228,3 +228,47 @@ test(
     })
   }),
 )
+
+test(
+  "the drawer names the bot itself, and says its host under the name",
+  laptop(async () => {
+    const bot = botProfile("drawer-namesake", {
+      id: "bot-drawer",
+      botId: "crumb",
+      name: "Alpha",
+      hermesProfile: "alpha",
+      createdAt: 1,
+      baseUrl: "https://hermes.domain.com/v1",
+    })
+    await device(bot)
+    // A second bot wearing the same name at another host is what a list would say a host against.
+    await db.profiles.put(
+      botProfile("elsewhere", {
+        id: "bot-elsewhere",
+        name: "Alpha",
+        baseUrl: "https://hermes.example.com/v1",
+        createdAt: 2,
+      }),
+    )
+    globalThis.fetch = host("session-namesake")
+    await mount(doorway(bot), async () => {
+      await until(async () => path() === "/c/main-session-namesake", "the bot's Main")
+      await until(async () => Boolean(titlePress()), "the bar's title")
+      await click(titlePress())
+      await until(async () => Boolean(find("[data-bot-profile]")), "the profile's drawer")
+      assert.equal(
+        find("[data-bot-profile-name]")?.textContent?.trim(),
+        "Alpha",
+        "the bot, by its own name",
+      )
+      assert.equal(
+        find("[data-bot-profile-host]")?.textContent?.trim(),
+        "domain",
+        "with the host its namesake makes worth saying under it",
+      )
+      const dialog = find("[role='dialog']")!
+      const named = document.getElementById(dialog.getAttribute("aria-labelledby") ?? "")
+      assert.equal(named?.textContent, "Alpha", "and the drawer is named the same way, for a reader")
+    })
+  }),
+)

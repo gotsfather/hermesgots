@@ -17,7 +17,7 @@ from pathlib import Path
 from unittest import mock
 
 from plugin import dictation, dictation_cleanup, speech
-from plugin.tests._helpers import BOT, bot_scope
+from plugin.tests._helpers import BOT, bot_scope, with_model
 
 
 def hermes(**overrides):
@@ -196,7 +196,6 @@ class TakeCase(unittest.TestCase):
             index,
             data,
             "audio/webm;codecs=opus",
-            hearing=True,
             ms=ms,
             **options,
         )
@@ -314,7 +313,7 @@ class TakeTest(TakeCase):
         with patch:
             self.upload(index=0, data=b"one")
             with self.assertRaises(dictation.DictationError) as caught:
-                dictation.upload("p", "take-2", 0, b"two", None, hearing=False)
+                dictation.upload("p", "take-2", 0, b"two", None)
         self.assertEqual(caught.exception.status, 409, "the bot is already hearing a take")
         self.assertEqual(sorted(dictation._takes), [("p", "take-1")], "and the live take is untouched")
 
@@ -517,33 +516,43 @@ class ConfirmTest(TakeCase):
             dictation.confirm("p", "take-1", 1, level="none")
         self.assertEqual(tt.calls, [])
 
-    def test_a_cloud_takes_words_land_untidied_whatever_level_the_app_asked(self) -> None:
+    def test_a_cloud_take_is_tidied_at_the_bots_level(self) -> None:
         _, patch = hermes(_get_provider=lambda cfg: "groq")
-        with patch, mock.patch.object(dictation_cleanup, "finish") as finish:
-            self.upload()
-            answer = dictation.confirm("p", "take-1", 1, level="high")
-        finish.assert_not_called()
-        self.assertEqual(answer["text"], "Uploaded take.", "the vendor's words are what lands")
-        self.assertEqual(answer["heard"], answer["text"], "one block, not two identical ones")
-        self.assertEqual(answer["level"], dictation_cleanup.NONE)
+        with patch:
+            llm, model = with_model({"text": "Take uploaded."})
+            with model:
+                self.upload()
+                answer = dictation.confirm("p", "take-1", 1, level="high")
+        self.assertEqual(answer["heard"], "Uploaded take.", "the vendor's own words stay readable")
+        self.assertEqual(answer["text"], "Take uploaded.", "and the cleanup's words are what lands")
+        self.assertEqual(answer["level"], "high", "the level the bot holds, not None")
+        self.assertTrue(answer["cleaned"])
+        self.assertEqual(llm.calls[0]["purpose"], "gots.dictation.cleanup", "one call, the cleanup's")
+
+    def test_a_cloud_take_whose_cleanup_fails_lands_the_vendors_words(self) -> None:
+        _, patch = hermes(_get_provider=lambda cfg: "groq")
+        with patch:
+            _, model = with_model(RuntimeError("no key"))
+            with model:
+                self.upload()
+                answer = dictation.confirm("p", "take-1", 1, level="high")
+        self.assertEqual(answer["text"], "Uploaded take.", "a cleanup never costs a take its words")
+        self.assertEqual(answer["heard"], answer["text"], "so one block is drawn")
+        self.assertEqual(answer["level"], "high", "and the record still says what was asked for")
         self.assertFalse(answer["cleaned"])
-        self.assertEqual(
-            sorted(field for field in dictation_cleanup.untidied("") if field in answer),
-            sorted(dictation_cleanup.untidied("")),
-            "the same record an untidied take answers with, field for field",
-        )
 
     def test_a_cloud_takes_answer_leaves_the_bots_stored_level_where_it_was(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         path = Path(tmp.name) / "gots.db"
-        speech.set_level(path, "high")
+        # A level the take is not run at, so a Confirm that wrote back what it tidied at shows here.
+        speech.set_level(path, "medium")
         _, patch = hermes(_get_provider=lambda cfg: "groq")
         with patch:
             self.upload(profile=path)
             answer = dictation.confirm(path, "take-1", 1, level="high")
-        self.assertEqual(answer["level"], "none")
-        self.assertEqual(speech.read_level(path), "high", "the level is kept for a Local route")
+        self.assertEqual(answer["level"], "high", "the take answers at the level it was asked at")
+        self.assertEqual(speech.read_level(path), "medium", "and the Confirm wrote none of it")
 
     def test_an_unwritten_model_is_the_providers_schema_default(self) -> None:
         defaults = {"local": {"model": "base"}, "elevenlabs": {"model_id": "scribe_v2"}}
@@ -591,16 +600,6 @@ class ConfirmTest(TakeCase):
             answer = dictation.confirm("p", "take-1", 1, level="none")
         self.assertEqual(answer["text"], "Done.")
 
-    def test_a_cloud_takes_bound_carries_the_upload_its_confirm_makes(self) -> None:
-        _, patch = hermes(_get_provider=lambda cfg: "groq")
-        with patch:
-            state = dictation.info("light")
-        self.assertEqual(
-            state["wait_ms"],
-            int((dictation.QUEUE_SECONDS + dictation.CLOUD_SECONDS) * 1000),
-            "a cloud take uploads the whole of it and runs no Cleanup to wait for",
-        )
-
     def test_a_confirm_naming_more_pieces_than_a_take_can_hold_is_refused(self) -> None:
         _, patch = hermes()
         with patch, self.assertRaises(dictation.DictationError) as caught:
@@ -618,15 +617,22 @@ class ConfirmTest(TakeCase):
                     f"a local host's {level} level carries its own Cleanup's deadline",
                 )
 
-    def test_a_cloud_hosts_bound_drops_the_cleanup_term_at_every_level(self) -> None:
+    def test_a_cloud_hosts_bound_carries_the_cleanup_term_at_every_level(self) -> None:
         _, patch = hermes(_get_provider=lambda cfg: "groq")
         with patch:
             for level in dictation_cleanup.LEVELS:
                 state = dictation.info(level)
                 self.assertEqual(
                     state["wait_ms"],
-                    int((dictation.QUEUE_SECONDS + dictation.CLOUD_SECONDS) * 1000),
-                    f"no Cleanup runs on a cloud take, so {level} moves no bar",
+                    int(
+                        (
+                            dictation.QUEUE_SECONDS
+                            + dictation.CLOUD_SECONDS
+                            + dictation_cleanup.deadline_of(level)
+                        )
+                        * 1000
+                    ),
+                    f"a cloud take runs its Cleanup too, so {level} moves its bar",
                 )
 
 
@@ -659,6 +665,21 @@ class ProfileScopeTest(TakeCase):
             self.upload()
             self.wait(lambda: self.held().pieces[0]["text"] is not None)
         self.assertEqual(seen, ["bot-a"], "the Piece's decode reads the bot's own model and prompt")
+
+    def test_a_local_take_is_always_heard_with_the_bots_hearing_prompt(self) -> None:
+        prompts = []
+
+        def local(path, model, prompt=None):
+            prompts.append(prompt)
+            return {"success": True, "transcript": "Hello there."}
+
+        _, patch = hermes(_transcribe_local=local)
+        with patch:
+            self.upload(hint="Ada")
+            self.wait(lambda: self.held().pieces[0]["text"] is not None)
+        self.assertTrue(prompts and prompts[0], "the decode is given a prompt on its first Piece")
+        self.assertIn("Ada", prompts[0], "the hint naming the bot and its chat is in it")
+        self.assertEqual(len(prompts), 1, "one Piece, heard once")
 
 
 class WarmTest(unittest.TestCase):
@@ -779,7 +800,6 @@ class PiecesAreOneRecordingTest(TakeCase):
                     index,
                     data,
                     "audio/wav" if types is None else types[index],
-                    hearing=True,
                     ms=1000,
                 )
             answer = dictation.confirm("p", "take-1", len(pieces), level="none")

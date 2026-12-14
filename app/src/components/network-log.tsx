@@ -1,15 +1,14 @@
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { CopyIcon, Trash2Icon } from "lucide-react"
 
-import { Chip, ChipRow } from "@/components/chip"
+import { BotPicker } from "@/components/chat/bot-picker"
 import { Group, useHeaderAction } from "@/components/settings-chrome"
 import { Button } from "@/components/ui/button"
 import { HEADER_BUTTON } from "@/lib/layout"
 import { copyText } from "@/lib/copied"
-import { botsByLabel, labelOf } from "@/lib/bot-name"
+import { botsByName, namesOf } from "@/lib/bot-name"
 import { db, listProfiles, type NetRequest } from "@/lib/db"
-import { useBotLabels } from "@/lib/use-bot-labels"
 import { clockText, DRAWN, endingLabel, figuresOf, formatNetLog, waitText } from "@/lib/net-log"
 import { clearNetLog } from "@/lib/net-recorder"
 import { tell } from "@/lib/tell"
@@ -26,15 +25,17 @@ export function NetworkLogScreen() {
   const bots = useLiveQuery(listProfiles, [])
   const [chosen, setChosen] = useState<string>()
 
-  const labels = useBotLabels()
   const all = rows ?? []
-  const heard = botsByLabel(
+  const heard = botsByName(
     (bots ?? []).filter((bot) => all.some((row) => row.bots.includes(bot.id))),
-    labels,
   )
   // A pick only holds while its bot is still in the log: a cleared log leaves no filter to get stuck in.
   const picked = chosen && heard.some((bot) => bot.id === chosen) ? chosen : undefined
   const shown = picked ? all.filter((row) => row.bots.includes(picked)) : all
+  const names = namesOf(heard)
+  // One object for the pick's row that stands on no bot: a fresh one each render would rebuild the
+  // list it is drawn from.
+  const clear = useMemo(() => ({ label: "All bots", onPick: () => setChosen(undefined) }), [])
   const drawn = shown.slice(0, DRAWN)
   const figures = figuresOf(shown)
 
@@ -79,20 +80,18 @@ export function NetworkLogScreen() {
   return (
     <>
       {heard.length > 1 && (
-        <ChipRow label="Bots">
-          <Chip active={!picked} onClick={() => setChosen(undefined)}>
-            All
-          </Chip>
-          {heard.map((bot) => (
-            <Chip
-              key={bot.id}
-              active={picked === bot.id}
-              onClick={() => setChosen(picked === bot.id ? undefined : bot.id)}
-            >
-              {labelOf(labels, bot)}
-            </Chip>
-          ))}
-        </ChipRow>
+        <div className="px-5">
+          <BotPicker
+            profile={heard.find((bot) => bot.id === picked)}
+            options={heard}
+            label="Bot"
+            placeholder="All bots"
+            title="Bots"
+            // A log holds every bot that answered, so the filter can stand on none of them.
+            clear={clear}
+            onPick={(bot) => setChosen(bot.id)}
+          />
+        </div>
       )}
 
       <Group>
@@ -121,7 +120,7 @@ export function NetworkLogScreen() {
         )}
       </Group>
 
-      <NetTable rows={drawn} names={labels} />
+      <NetTable rows={drawn} names={names} />
 
       {shown.length > drawn.length && (
         <p className="text-center text-xs text-muted-foreground">

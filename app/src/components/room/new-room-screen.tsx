@@ -9,9 +9,10 @@ import { ChatHeader } from "@/components/chat/chat-header"
 import { Composer } from "@/components/chat/composer"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import { RoomFaces } from "@/components/room/room-faces"
-import { Group, linkRowClass, RowText } from "@/components/settings-chrome"
+import { linkRowClass, RowText } from "@/components/settings-chrome"
 import { Button } from "@/components/ui/button"
-import { botsByLabel, labelOf } from "@/lib/bot-name"
+import { BotHostGroups } from "@/components/bot-host-groups"
+import { botName, botsByName } from "@/lib/bot-name"
 import { useChatLead } from "@/lib/chat-lead"
 import { connectionKey, hostKey, serverConfig } from "@/lib/connection"
 import {
@@ -29,7 +30,6 @@ import { FACES, ROOM_NAME, roomSeats } from "@/lib/rooms"
 import { makerOf, seatedByAny } from "@/lib/room-seats"
 import { startRoom } from "@/lib/room-writes"
 import { tell } from "@/lib/tell"
-import { useBotLabels } from "@/lib/use-bot-labels"
 import { cn, randomId } from "@/lib/utils"
 
 /**
@@ -71,18 +71,16 @@ export function NewRoomScreen({ slot }: { slot?: string }) {
   const fromHome = Boolean(address?.home)
   const lead = useChatLead({ bot: startedFrom })
   const bots = useLiveQuery(() => db.profiles.toArray(), []) ?? []
-  const labels = useBotLabels()
   const sendOnEnter = useLiveQuery(
     async () => (await getSettings()).sendOnEnter ?? DEFAULT_SETTINGS.sendOnEnter,
     [],
   )
   const { features, seats: rosters } = usePluginAnswersByServer(bots)
   const writes = features("rooms_write")
-  const writers = botsByLabel(
+  const writers = botsByName(
     bots.filter(
       (bot) => bot.hermesProfile && !bot.disabled && writes[connectionKey(bot)] === "yes",
     ),
-    labels,
   )
   const [picked, setPicked] = useState<string[]>([])
   const [picking, setPicking] = useState(false)
@@ -197,7 +195,7 @@ export function NewRoomScreen({ slot }: { slot?: string }) {
         listStep
         line={{
           words: chosen.length
-            ? chosen.map((bot) => labelOf(labels, bot)).join(", ")
+            ? chosen.map((bot) => botName(bot)).join(", ")
             : "No bots picked yet",
         }}
         leading={lead.leading}
@@ -260,7 +258,6 @@ export function NewRoomScreen({ slot }: { slot?: string }) {
         open={picking}
         onOpenChange={setPicking}
         writers={writers}
-        labels={labels}
         refusalFor={refusalFor}
         needsHost={needsHost}
         picked={picked}
@@ -275,7 +272,6 @@ function SeatsPicker({
   open,
   onOpenChange,
   writers,
-  labels,
   refusalFor,
   needsHost,
   picked,
@@ -284,8 +280,6 @@ function SeatsPicker({
   open: boolean
   onOpenChange: (open: boolean) => void
   writers: Profile[]
-  /** What each bot of the device is called, so a seat reads as its host does everywhere else. */
-  labels: Map<string, string>
   refusalFor: (bot: Profile) => Refusal | null
   needsHost: (bot: Profile) => boolean
   picked: string[]
@@ -303,20 +297,27 @@ function SeatsPicker({
             members means making a new room.
           </p>
           {/* The seats are a card of rows, the way Settings lists bots, so picking two reads as the
-              same act as reading them there. */}
-          <Group>
-            {writers.map((bot) => (
+              same act as reading them there (`BotHostGroups`, ADR 0258). The caption is the sheet's
+              own: a page's `Caption` stands on a page's gutter, and this is a sheet's. */}
+          <BotHostGroups
+            bots={writers}
+            caption={(host) => (
+              <h3 className="px-1 text-sm text-muted-foreground" data-seat-host>
+                {host}
+              </h3>
+            )}
+            row={(bot) => (
               <SeatRow
                 key={bot.id}
                 bot={bot}
-                label={labelOf(labels, bot)}
+                label={botName(bot)}
                 checked={picked.includes(bot.id)}
                 refusal={refusalFor(bot)}
                 needsHost={needsHost(bot)}
                 onToggle={() => onToggle(bot.id)}
               />
-            ))}
-          </Group>
+            )}
+          />
           <Button
             size="lg"
             className="h-11 w-full rounded-full"

@@ -30,6 +30,7 @@ import { BarMenu } from "@/components/chat/bar-menu"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { Bot } from "@/components/bot"
+import { BotPicker } from "@/components/chat/bot-picker"
 import { ItemGroup, ItemRow, ItemSearch } from "@/components/item-list"
 import { itemGroups } from "@/lib/item-groups"
 import { FullscreenPopup, Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
@@ -55,7 +56,6 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { createConversation, db } from "@/lib/db"
-import { labelOf } from "@/lib/bot-name"
 import { startBlocked } from "@/lib/code"
 import { usePluginFeatureOn } from "@/lib/features"
 import { canRecord } from "@/lib/dictation"
@@ -106,6 +106,7 @@ import {
 } from "@/lib/meetings"
 import { setBackGuard } from "@/lib/native"
 import { useAllProjects } from "@/lib/projects"
+import { useListScroll } from "@/lib/list-scroll"
 import { useNav } from "@/lib/nav"
 import { useDismissPushes } from "@/lib/push"
 import { acknowledgeRead } from "@/lib/read-state"
@@ -292,6 +293,8 @@ function Unfinished() {
 
 function MeetingsList({ pane }: { pane?: PaneState }) {
   const open = useSwap()
+  // The list's place, so a meeting opened from it leaves the reader where they were (ADR 0257).
+  const scroller = useListScroll("meetings")
   const { meetings, loaded, unsupported } = useMeetings()
   const [adding, setAdding] = useState(false)
   // A fresh form each time it opens.
@@ -324,7 +327,7 @@ function MeetingsList({ pane }: { pane?: PaneState }) {
   )
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+    <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       <ChatHeader pinned heading lab title="Meetings" />
 
       <div
@@ -595,54 +598,38 @@ function DropZone({
 
 /** The bot and project a new meeting goes to, shared by the upload and the recorder. */
 function useTarget() {
-  // Meetings keeps a bot of its own: the one last picked here, else the first the cards list. A tap
-  // on a card is a settings write on this device, so the pick is still there the next time.
-  const { bots, labels, profile, pick: pickBot } = useSectionBot("meetings")
+  // Meetings keeps a bot of its own: the one last picked here, else the first the hook lists. A pick
+  // is a settings write on this device, so it is still there the next time.
+  const { bots, profile, pick: pickBot } = useSectionBot("meetings")
   const projects = useMeetingProjects(profile)
   const noAudio = useNoAudio(profile)
   const [projectId, setProjectId] = useState(NO_PROJECT)
   const project = projects.some((p) => p.id === projectId) ? projectId : undefined
-  return { bots, labels, profile, projects, noAudio, projectId, project, pickBot, setProjectId }
+  return { bots, profile, projects, noAudio, projectId, project, pickBot, setProjectId }
 }
 
 type Target = ReturnType<typeof useTarget>
 
 function TargetFields({ target }: { target: Target }) {
-  // A list of bots like any other: their own names, in the order every list runs in (ADR 0149),
+  // A list of bots like any other: their own names, in the order every list runs in (ADR 0258),
   // which is the order the hook already hands them back in.
-  const { bots, labels, profile, pickBot, setProjectId } = target
+  const { bots, profile, pickBot, setProjectId } = target
+  if (bots.length < 2) return null
   return (
-    <>
-      {bots.length > 1 && (
-        <div
-          className="-mx-6 no-scrollbar flex gap-2 overflow-x-auto px-6"
-          role="group"
-          aria-label="Bot"
-        >
-          {bots.map((option) => {
-            const on = option.id === profile?.id
-            return (
-              <button
-                key={option.id}
-                type="button"
-                aria-pressed={on}
-                onClick={() => {
-                  pickBot(option.id)
-                  setProjectId(NO_PROJECT)
-                }}
-                className={cn(
-                  "flex min-h-11 w-20 shrink-0 flex-col items-center gap-1 rounded-3xl border px-2 py-2 text-xs font-medium transition-colors",
-                  on ? "border-primary bg-primary/10" : "hover:bg-muted",
-                )}
-              >
-                <Bot id={option.botId} className="size-10" />
-                <span className="w-full truncate text-center">{labelOf(labels, option)}</span>
-              </button>
-            )
-          })}
-        </div>
-      )}
-    </>
+    <Field>
+      <FieldLabel htmlFor="meeting-bot">Bot</FieldLabel>
+      <BotPicker
+        id="meeting-bot"
+        variant="field"
+        profile={profile}
+        options={bots}
+        label="Bot"
+        onPick={(option) => {
+          pickBot(option.id)
+          setProjectId(NO_PROJECT)
+        }}
+      />
+    </Field>
   )
 }
 
@@ -997,8 +984,8 @@ export function MeetingPage() {
 function useMeetingRead(id: string, meeting?: Meeting) {
   const seenAt = meeting?.updatedAt
   useEffect(() => {
-    if (id && seenAt) acknowledgeRead(id, seenAt)
-  }, [id, seenAt])
+    if (id && seenAt) acknowledgeRead(id, seenAt, meeting?.profileId)
+  }, [id, seenAt, meeting?.profileId])
 }
 
 function MeetingView() {

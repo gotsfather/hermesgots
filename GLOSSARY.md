@@ -152,6 +152,16 @@ _Avoid_: offline (for the host), disconnected, down
 What a model worked out before it answered, kept with the reply in runs — a run being one contiguous stretch of thinking between tool calls, anchored to the call it followed. It reads inside the **work row** that holds that call, in the list the row opens, between the calls it fell between: each stretch led by a brain mark, its first line level with the mark, and read to a cap with the rest behind a tap on the thought itself (ADR 0217) — but in a row that grouped no call there is nothing for a long thought to bury, so the cap and its tap are gone and the thought reads whole (ADR 0227). The thread draws no thinking of its own, and a row that ran something never names it — its line says the calls alone, `Ran 6 commands, read 2 files` (ADR 0206). One row holds every back-to-back call of a reply, whatever thinking fell between them; text, media, a card, a steer, an approval or another reply still separates two runs of calls, because they separate the reply (ADR 0205). A row that holds only thinking — a reply that only thought, or a stretch behind a question or a delegated agent's card — has no call to name, so it says what it holds: the word "Thinking" pulsing in the row's muted colour while the words arrive, then "Thought for 12s" where this device measured every stretch it holds, the spans added, and "Thought it through" where it did not (ADR 0092). That row is the one place a working turn says it is thinking, so the **status line** below never says it too while the row is turning one. It is kept with the reply on every device; the span only on the device's own row that measured it. Appearance's **Show thoughts** switch, on by default, turns all of it off: hidden, a sheet lists its calls alone and a row that would hold only thinking is not drawn, the status line saying the turn is thinking instead (ADR 0206). Every thread draws it the same way — a chat's, a delegated agent's sub-thread, a coding session's own thread.
 _Avoid_: chain of thought, scratchpad, reasoning trace
 
+**Typing animation**:
+The pace a reply's words arrive at: whatever a thread already holds shows at once when it opens, and
+what arrives after that is revealed a word at a time — never stopping mid-word, and never taking
+longer than about a second and a half for a long paragraph — while everything the reply puts after
+those words waits for them and then takes its place (ADR 0203). Developer Settings' **Typing
+animation** switch, on by default and kept on the device, stops the pacing: every reply then stands
+whole on the render it arrives, and what it puts around its words has nothing to wait for (ADR 0262).
+A device that asks for less motion through its own system setting stops it too, with no switch.
+_Avoid_: typewriter, reveal, streaming text, token stream
+
 **Work row**:
 The shape a reply draws its own work in: one line 29px tall on the reply's own edge, holding only the
 label that says what the work is doing, and opening when there is something to open. It carries no
@@ -239,10 +249,6 @@ _Avoid_: alert, limit banner, usage warning
 One Hermes profile the user has linked to Gots: its own agent, skills and settings, reached at the host it runs on.
 _Avoid_: profile, agent, assistant
 
-**Bot card**:
-One bot drawn as a card — its picture over its name — in the strip a bot is picked from on New project. It is not a **Pick row**: a card leads with the bot's face, and its strip scrolls sideways until the screen has room to lay the cards out as a grid.
-_Avoid_: bot chip, bot tile, bot avatar
-
 **Character**:
 The face and voice a bot wears: its picture, how it moves, who it is and the five lines it says on an empty chat. One of nine, chosen in the bot's settings under Image. It has a picture per **mood** and changes between them in a poof (ADR 0155); an id a device kept for a retired character is the one that replaced it. Its full profile is in Storybook's Characters, not in the app.
 _Avoid_: avatar, skin, bot (which is the Hermes profile)
@@ -250,13 +256,12 @@ _Avoid_: avatar, skin, bot (which is the Hermes profile)
 **Mood**:
 What a posed character feels, shown by its pose and its idle motion: happy, waving, excited, loved, curious or sleepy. The screen that draws the character chooses it; it is never stored and carries no colour.
 
-**Bot's label**:
-What a list calls a bot: the name its host gave it, and the host it answers at only where another bot of that
-name answers somewhere else — `Hermes (domain)` and `Hermes (example)` for two hosts' sealed defaults, `Studio`
-for a name nobody shares, and two bots of one name on one host drawn bare, since no host tells those two apart.
-Read at render, never stored, and never written by the app: the name is the one the link took from the host
-(ADR 0149).
-_Avoid_: display name, nickname, handle
+**Bot's name**:
+What every screen calls a bot: the name its host gave it, and nothing else — no host beside it, on a row, a bar
+or a pill (ADR 0258). A list of bots says which host a bot answers at once, in a heading per host over its rows,
+and that heading is where the host lives. Read at render, never stored, and never written by the app: the name is
+the one the link took from the host (ADR 0149, ADR 0249).
+_Avoid_: display name, nickname, handle, label, bot chip
 
 **Presence**:
 Whether a bot's host answered this device's last chat-list pass, and when this device last heard it: the
@@ -461,7 +466,7 @@ The sheet a **Subagent count** opens: the session's subagent cards, grouped Runn
 _Avoid_: agent list, delegation sheet, subagent drawer
 
 **AFK**:
-A project being worked without its user present. On, Gots claims its ready tasks and works up to its pick count at a time, within its bot's **pick budget**, and stops picking up while the bot's account is over its usage threshold, until the switch is turned off. A task's whole work is one run told by the project's **prompt**.
+A project being worked without its user present. On, Gots claims its ready tasks and works up to its pick count at a time, within its bot's **pick budget**, and stops picking up while the bot's account is over its usage threshold, until the switch is turned off. A task's whole work is one run told by the project's **prompt**. Drawn only where Developer Settings' **AFK** switch is on — off by default, while AFK is hidden for now (`afk-mode.ts`, ADR 0254) — so off, a project offers no row to turn it on, Code no pill for its sessions and a bot no Coding page.
 _Avoid_: autopilot, unattended mode, auto mode, yolo
 
 **Host prompt**:
@@ -740,11 +745,11 @@ How much Cleanup may change in one bot's takes: **None**, **Light**, **Medium** 
 _Avoid_: cleanup tier, style, strength, aggressiveness, mode, preset
 
 **Vocabulary**:
-The words a bot's speech-to-text leans towards: names, product words, jargon. A short list, the bot's own, edited in its Speech-to-text settings; it is spelled as listed in the cleanup of every take, and it also biases what the host hears wherever the bot's **Hearing prompt** is sent.
+The words a bot's speech-to-text leans towards: names, product words, jargon. A short list, the bot's own, edited in its Speech-to-text settings; it is spelled as listed in the cleanup of every take, and it also biases what the host hears, since every local take is heard with the bot's **Hearing prompt**.
 _Avoid_: dictionary, custom words, hint, keyterms
 
 **Hearing prompt**:
-What a take's host speech model is given before it listens: the host's own initial prompt, a hint naming the bot, the chat and its repos, and the bot's **Vocabulary**. Sent, it steers spelling; not sent, the model hears the audio alone and the cleanup repairs the names instead. It never carries the take's text: every **Piece** is heard on its own, so a sentence cut at a pause is not carried across it. The bot's, kept on its host and fixed for a take when its first Piece lands, and offered on its Speech-to-text page only while Developer is on.
+What a take's host speech model is given before it listens: the host's own initial prompt, a hint naming the bot, the chat and its repos, and the bot's **Vocabulary**. It steers spelling, and every local take is heard with it. It never carries the take's text: every **Piece** is heard on its own, so a sentence cut at a pause is not carried across it. Built once, when the take's first Piece lands, so a whole take is heard the same way; a take a vendor transcribes is sent with no prompt at all, since it leaves the host.
 _Avoid_: whisper prompt, initial prompt, decoder prompt, context, hint
 
 **Host speech model**:

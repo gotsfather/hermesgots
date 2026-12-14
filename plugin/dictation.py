@@ -6,8 +6,9 @@ app can't reach, so the audio comes here instead.
 The app uploads audio and nothing else, stamped with the Take id it minted and each Piece's index in
 the take. The host holds the take under that id, hears each Piece as it lands, and answers the one
 call that carries words — the Confirm — with the take whole: its tidied text, the words as heard, how
-long it took to say, and what tidied it (ADR 0074). A take that left the host is transcribed once and
-those words are what land: it is not tidied at all (ADR 0082). A take lands whole or not at all.
+long it took to say, and what tidied it (ADR 0074). Every take is tidied at its bot's level, whichever
+route heard it: one a vendor decoded is tidied at the Confirm like one this host heard (ADR 0263). A
+take lands whole or not at all.
 
 Every Hermes internal here is read with ``getattr``: one that moves only means dictation is off.
 """
@@ -98,7 +99,6 @@ class Take:
         provider: str,
         hint: str,
         vocabulary: Sequence[str],
-        hearing: bool,
     ) -> None:
         self.cloud = cloud
         # The route that decided how this take is heard, fixed with `cloud` at its first Piece, so
@@ -106,7 +106,6 @@ class Take:
         self.provider = provider
         self.hint = hint
         self.vocabulary = tuple(vocabulary)
-        self.hearing = hearing
         self.pieces: Dict[int, Dict[str, Any]] = {}
         self.order: List[int] = []
         self.error: Optional[str] = None
@@ -227,14 +226,14 @@ def wait_ms(level: Optional[str] = None, *, cloud: bool = False) -> int:
     """The longest a Confirm can take from arriving to answering: the queue, the Cleanup and any upload.
 
     Derived where all three live, so a fifth level, a slower provider or a cloud take's upload moves
-    the app's bar without an app release (ADR 0074). A cloud take runs no Cleanup (ADR 0082), so its
-    bound carries the queue and the upload and the level moves a local host's bar alone.
+    the app's bar without an app release (ADR 0074). Every take runs the Cleanup at its bot's level,
+    local or cloud, so the level moves either bar; a cloud take's bound carries its whole upload of
+    300 s on top (ADR 0263).
     """
     from . import dictation_cleanup
 
-    if cloud:
-        return int(round((QUEUE_SECONDS + CLOUD_SECONDS) * 1000))
-    return int(round((QUEUE_SECONDS + dictation_cleanup.deadline_of(level)) * 1000))
+    upload = CLOUD_SECONDS if cloud else 0.0
+    return int(round((QUEUE_SECONDS + upload + dictation_cleanup.deadline_of(level)) * 1000))
 
 
 def info(level: Optional[str] = None) -> Dict[str, Any]:
@@ -401,8 +400,8 @@ class DictationHearingPrompt:
 
     Whisper reads a prompt as what was just said, so the parts go in one order and the text before
     this Piece comes last: ``DictationHearingPrompt().WithInitialPrompt(…).WithHint(…)
-    .WithVocabulary(…).WithContext(…).Build()`` answers the one string the decode is given. A bot's
-    Hearing prompt setting decides whether that string is sent at all.
+    .WithVocabulary(…).WithContext(…).Build()`` answers the one string the decode is given, and a
+    local take is always given it (ADR 0255).
     """
 
     initial_prompt: str = ""
@@ -529,27 +528,30 @@ def _temp(data: Any, content_type: Optional[str], decode: Any) -> Any:
 
 
 def _voice(take: Take) -> Tuple[str, str]:
-    """The model and prompt a take is heard with: the bot's settings as they stood at its first Piece."""
+    """The model and prompt a take is heard with: the bot's settings as they stood at its first Piece.
+
+    A local take is always heard with the bot's Hearing prompt (ADR 0067, ADR 0255): the host's own
+    initial prompt, the hint naming the bot and its chat, and the bot's words. It is built once, at
+    the take's first Piece, so every Piece of one take is heard the same way.
+    """
     if take.model is None:
         tt = _tools()
         cfg = _local_config(tt)
-        prompt = ""
-        if take.hearing:
-            configured = (cfg.get("local") or {}).get("initial_prompt")
-            prompt = (
-                DictationHearingPrompt()
-                .WithInitialPrompt(configured if isinstance(configured, str) else "")
-                .WithHint(take.hint)
-                .WithVocabulary(take.vocabulary)
-                .Build()
-            )
+        configured = (cfg.get("local") or {}).get("initial_prompt")
+        prompt = (
+            DictationHearingPrompt()
+            .WithInitialPrompt(configured if isinstance(configured, str) else "")
+            .WithHint(take.hint)
+            .WithVocabulary(take.vocabulary)
+            .Build()
+        )
         take.model = _model_name(tt, cfg)
         take.prompt = prompt
     return take.model, take.prompt or ""
 
 
 def _hear_piece(take: Take, data: bytes, content_type: Optional[str]) -> str:
-    """One Piece's words, decoded on the host itself with the bot's Hearing prompt if it has one."""
+    """One Piece's words, decoded on the host itself with the bot's Hearing prompt."""
     tt = _tools()
     model, prompt = _voice(take)
     return _landed(
@@ -664,15 +666,13 @@ def upload(
     *,
     hint: str = "",
     vocabulary: Optional[Sequence[str]] = None,
-    hearing: Callable[[], bool] | bool,
     ms: int = 0,
 ) -> Dict[str, Any]:
     """Records one Piece of a take, and answers with what it recorded — never with words.
 
-    ``hearing`` is called only when the take opens: it is a store read, and the answer is the take's
-    for its whole life. A local host hands the Piece to the take's worker, which hears it off the
-    request path and drops its audio once its words exist; a host resolving a cloud provider holds
-    the audio whole and sends nothing until the Confirm uploads the take (ADR 0074).
+    A local host hands the Piece to the take's worker, which hears it off the request path with the
+    bot's Hearing prompt and drops its audio once its words exist; a host resolving a cloud provider
+    holds the audio whole and sends nothing until the Confirm uploads the take (ADR 0074).
     """
     if not data:
         raise DictationError("The recording is empty.", 400)
@@ -690,7 +690,6 @@ def upload(
             raise DictationError(state.get("reason") or "Dictation is off on the host.", 409)
         route = state.get("provider") or {}
         cloud = bool(route.get("cloud"))
-        hears = bool(hearing() if callable(hearing) else hearing)
         with _takes_lock:
             _expire()
             take = _takes.get(key)
@@ -704,7 +703,6 @@ def upload(
                     provider=str(route.get("name") or ""),
                     hint=hint,
                     vocabulary=vocabulary or (),
-                    hearing=hears,
                 )
                 _reap()
     with _takes_lock:
@@ -851,8 +849,9 @@ def confirm(
 
     ``count`` is how many Pieces the app sent; a host holding fewer refuses with ``MissingPieces``
     and exactly the indexes it is missing, so a dropped upload cannot land a short take. A complete
-    take is drained, tidied at the bot's level where this host heard it, and answered once; the
-    entry goes as it is answered. A take that left the host is not tidied at all (ADR 0082).
+    take is drained, tidied at the bot's level, and answered once; the entry goes as it is answered.
+    The tidying runs whatever route heard the take: one this host decoded, and one it uploaded to a
+    vendor, are both tidied here (ADR 0263).
     """
     from . import dictation_cleanup
 
@@ -872,19 +871,12 @@ def confirm(
         raise MissingPieces(missing)
     try:
         heard = _upload_whole(take) if take.cloud else _drain(take)
-        # Cleanup runs only for a take this host heard: a cloud take's words are what lands, and the
-        # level is the host's None whatever the app passed (ADR 0082). The bot's stored level is not
-        # read, cleared or rewritten here — it is kept for the moment its route is Local again.
-        answer = (
-            dictation_cleanup.untidied(heard)
-            if take.cloud
-            else dictation_cleanup.finish(
-                heard,
-                take.vocabulary,
-                hint=take.hint,
-                prompt=dictation_cleanup.DictationCleanupPrompt.ForLevel(level).Build(),
-                model=model,
-            )
+        answer = dictation_cleanup.finish(
+            heard,
+            take.vocabulary,
+            hint=take.hint,
+            prompt=dictation_cleanup.DictationCleanupPrompt.ForLevel(level).Build(),
+            model=model,
         )
     except BaseException:
         # A take that could not be answered ends here too: the app's Retry starts another under a

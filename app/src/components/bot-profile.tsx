@@ -23,11 +23,11 @@ import {
   XIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Link, useNavigate } from "react-router"
 
 import { BackButton } from "@/components/back-button"
-import { Banner } from "@/components/banner"
+import { Banner, Retry } from "@/components/banner"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { Bot } from "@/components/bot"
 import { BOTS, botIdOf } from "@/components/bots"
@@ -46,13 +46,14 @@ import { ProfileBrain } from "@/components/bot-profile/brain"
 import { BrowserTab } from "@/components/bot-profile/browser"
 import { ProfileDictation, VocabularyScreen } from "@/components/bot-profile/dictation"
 import { FILE_ICONS, FILE_IDS, FILE_TITLES, ProfileFileScreen } from "@/components/bot-profile/file-screen"
+import { ProfileProviders, ProviderScreen } from "@/components/bot-profile/providers"
 import { BotChatRow } from "@/components/chat/bot-chat-row"
 import { botListActions } from "@/components/chat/bot-list-actions"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { HEADER_MENU_BARE, HeaderMenu } from "@/components/header-menu"
 import { GroupHeading, ItemRow, RowList } from "@/components/item-list"
-import { useBotLabels } from "@/lib/use-bot-labels"
-import { labelOf } from "@/lib/bot-name"
+import { botName } from "@/lib/bot-name"
+import { useBotHost } from "@/lib/use-bot"
 import {
   isDefaultProfile,
   PROFILE_FEATURES,
@@ -61,8 +62,11 @@ import {
 } from "@/lib/bot-profiles"
 import { botSubOf, botSubPath, botSubject } from "@/lib/bot-subs"
 import { usePluginFeatureOn } from "@/lib/features"
+import { useLiveStatus } from "@/lib/live"
+import { useSpeech } from "@/lib/host-speech"
 import { renameHostProfile } from "@/lib/hermes"
 import { serverRoot } from "@/lib/host-url"
+import { useLarge } from "@/lib/media"
 import { useNav } from "@/lib/nav"
 import { adoptRegistryBot } from "@/lib/registry"
 import { quietly } from "@/lib/report"
@@ -108,6 +112,12 @@ import { useNow } from "@/lib/threads"
 import { threadGroups } from "@/lib/thread-groups"
 import { cn } from "@/lib/utils"
 
+/**
+ * What a press on the profile's own controls asks for: a tab of the bar, a sub-screen — with the item
+ * it names where that sub-screen is a list's — or an address.
+ */
+type PressTarget = { tab?: ProfileTab; sub?: string; item?: string; to?: string }
+
 /** One tab of the bar: the segment that opens it, what it is called, and the mark it wears. */
 type Tab = { segment: ProfileTab; title: string; icon: LucideIcon }
 
@@ -136,6 +146,34 @@ const PROFILE_TAB_BAR: readonly Tab[] = [
  * tab keep their own bleed (`ItemRow`'s) so their content lands on the same edge as the header's.
  */
 const TAB_BODY = cn(PAGE_BODY, "pt-4")
+
+/** How long a stream is given to open before the page reports its absence: a healthy one opens at once. */
+const POLLING_SETTLE_MS = 3_000
+
+/**
+ * Whether this bot's changes arrive on a timer rather than as they happen. Only a stream that is being
+ * opened, or one the plugin has not got, is a bot polling: `off` is a bot nothing is heard for at all
+ * — turned off, with no key and address to call, or a device that is away — which is idle rather than
+ * degraded. `connecting` is also what a healthy bot holds for the first moments of a page opening, so
+ * the answer waits for the status to settle: a warning drawn from it alone would flash in and vanish
+ * (ADR 0259).
+ */
+function usePolling(profile: Profile) {
+  const status = useLiveStatus(profile)
+  const polling = status === "connecting" || status === "unsupported"
+  const [settled, setSettled] = useState(false)
+  useEffect(() => {
+    if (!polling) return
+    const timer = window.setTimeout(() => setSettled(true), POLLING_SETTLE_MS)
+    return () => {
+      window.clearTimeout(timer)
+      // The answer starts over with the next status: a stream that opens clears the warning, and one
+      // that drops gets its own moment before the page says so.
+      setSettled(false)
+    }
+  }, [polling, status])
+  return polling && settled
+}
 
 /**
  * A bot's profile. `onClose` leaves a profile that is a screen of its own, by a back (ADR 0248).
@@ -177,9 +215,12 @@ export function BotProfile({
   closes?: boolean
   className?: string
 }) {
-  const labels = useBotLabels()
-  const label = labelOf(labels, profile)
+  const name = botName(profile)
+  const host = useBotHost(profile.id)
   const tab = asked ?? "threads"
+  // The provider form the address names, where it names one: below 1024px it takes the profile's
+  // place, and from there it stands as a card over the tab (ADR 0256).
+  const provider = sub?.id === "provider" && sub.item ? sub.item : undefined
   const navigate = useNavigate()
   const [picking, setPicking] = useState(false)
   const [renaming, setRenaming] = useState(false)
@@ -188,6 +229,17 @@ export function BotProfile({
   const [renameError, setRenameError] = useState<string>()
   const nameInputRef = useRef<HTMLInputElement>(null)
   const canRename = usePluginFeatureOn(profile, PROFILE_FEATURES.rename)
+  // What the bot's host hears on is the page's read, not its group's: a read that failed is said at
+  // the top of the page beside the plugin's own alert, rather than halfway down it under the group's
+  // caption. Only the Profile tab draws the two sections that read it — the providers this bot has
+  // been given and the dictation group — so the other four ask the host nothing, and the two are
+  // read whether or not this host advertises the switch that governs the second of them. A provider's
+  // form draws those same providers, so it is handed this read rather than taking one of its own: the
+  // page asks a host once, and opening a form and stepping back asks nothing (ADR 0259).
+  const speech = useSpeech(tab === "profile" || provider !== undefined ? profile : null)
+  const outdated = !profile.disabled && pluginOutdated(profile.pluginVersion)
+  // Whether this device hears the bot's changes as they happen, or asks for them on a timer.
+  const polling = usePolling(profile)
 
   const currentEditableName = isDefaultProfile(profile) ? profile.name : profileSlugOf(profile)
 
@@ -245,8 +297,8 @@ export function BotProfile({
   }
   // A press that would throw away what an editor holds asks first, whether it moves the address or
   // only the profile's own tab: the file is the bot's own words and nothing keeps a copy.
-  const [asking, setAsking] = useState<{ tab?: ProfileTab; sub?: string; to?: string } | null>(null)
-  const settle = (target: { tab?: ProfileTab; sub?: string; to?: string }) => {
+  const [asking, setAsking] = useState<PressTarget | null>(null)
+  const settle = (target: PressTarget) => {
     setAsking(null)
     if (target.to) return navigate(target.to)
     if (target.tab !== undefined) {
@@ -259,21 +311,21 @@ export function BotProfile({
         })
     }
     if (target.sub !== undefined) {
-      if (onSub) onSub(target.sub || undefined)
+      if (onSub) onSub(target.item ? `${target.sub}/${target.item}` : target.sub || undefined)
       else
-        navigate(botSubPath(profile.id, "bot", target.sub), {
+        navigate(botSubPath(profile.id, "bot", target.sub, target.item), {
           replace: true,
           state: { quiet: true },
         })
     }
   }
   /** A press on the profile's own controls: it acts, and asks first where an editor holds words. */
-  const press = (target: { tab?: ProfileTab; sub?: string; to?: string }) => {
+  const press = (target: PressTarget) => {
     if (holdsUnsavedChanges()) return setAsking(target)
     settle(target)
   }
   /** A press a link already knows how to make: it only has to be stopped where words would be lost. */
-  const askFirst = (target: { tab?: ProfileTab; sub?: string }) => {
+  const askFirst = (target: PressTarget) => {
     if (!holdsUnsavedChanges()) return false
     setAsking(target)
     return true
@@ -286,6 +338,7 @@ export function BotProfile({
   }
   const now = useNow()
   const online = useOnline()
+  const large = useLarge()
   const { chatStores } = useSyncState()
   // The open chat's own reads say away too (ADR 0254): the same one state every screen reads.
   const away = useHostAway(profile) || chatStores[profile.id] === "unreachable"
@@ -303,6 +356,17 @@ export function BotProfile({
   // The words its speech leans towards are a screen of their own too, opened from the profile's AI
   // Dictation group: a list is read and edited, not typed into a row.
   if (sub?.id === "vocabulary") return <VocabularyScreen profile={profile} onClose={closeSub} />
+
+  // A provider's form: the key this bot holds for it and the address it dials, opened from the
+  // profile's provider section and from the sheet that adds one (ADR 0256). From 1024px it is a card
+  // over the profile, so the tab a reader pressed stays behind it; below it, the screen the address
+  // pushes and the body it takes over.
+  const overCard = provider !== undefined && large
+  if (provider !== undefined && !large)
+    return <ProviderScreen profile={profile} speech={speech} target={provider} onClose={closeSub} />
+  // The tab draws as if nothing stood over it, since what does is a card over the body rather than a
+  // sub-screen the body holds.
+  const bodySub = overCard ? undefined : sub
 
   // A capability's page stands over the profile, in the drawer it was opened from: its own bar, its
   // own body, and no address of its own, since moving the address would take the chat behind it away
@@ -327,7 +391,7 @@ export function BotProfile({
             profile={profile}
             tab={page.tab}
             sub={open}
-            onSub={(name) => onPage({ tab: page.tab, sub: name })}
+            onSub={(sub) => onPage({ tab: page.tab, sub })}
           />
         </Screen>
       </div>
@@ -374,12 +438,28 @@ export function BotProfile({
           the face, so a reader who lands on any of the five tabs is told it before reading that tab. The
           bar's own foot is the only gap above it; the space below keeps it off the face. The words
           are short for a reason: a phone's banner column holds 300px, and a sentence that spends it
-          wraps into two rows, so the update is asked for in the one line that fits. */}
-      {!profile.disabled && pluginOutdated(profile.pluginVersion) && (
-        <div className={cn(PAGE_BODY, "pb-4")}>
-          <Banner tone="warning">
-            {`Update this bot's plugin to ${MIN_PLUGIN_VERSION} or newer.`}
-          </Banner>
+          wraps into two rows, so the update is asked for in the one line that fits.
+
+          A speech read the host refused is said in the same slot, for the same reason: it is the
+          page's answer about the bot, and the group that draws the settings is no place for it. */}
+      {(outdated || polling || speech.readProblem) && (
+        <div data-profile-alerts className={cn(PAGE_BODY, "flex flex-col gap-3 pb-4")}>
+          {outdated && (
+            <Banner tone="warning">
+              {`Update this bot's plugin to ${MIN_PLUGIN_VERSION} or newer.`}
+            </Banner>
+          )}
+          {/* What polling costs, under the update that would end it: a reader who meets a bot whose
+              changes arrive on a timer is told why they lag, and the Connection row on Advanced says
+              which of the three reasons it is (ADR 0259). */}
+          {polling && (
+            <Banner tone="warning">This bot is polling, so its changes may arrive late.</Banner>
+          )}
+          {speech.readProblem && (
+            <Banner tone="error" action={speech.retry && <Retry onRetry={speech.retry} />}>
+              {speech.readProblem}
+            </Banner>
+          )}
         </div>
       )}
 
@@ -394,7 +474,7 @@ export function BotProfile({
           {/* The face keeps its size, with a ring of room around it so the circle reads as the
               bot's own rather than as the page's edge. */}
           <span className="flex size-28 items-center justify-center rounded-full bg-muted/60 p-2">
-            <Bot id={profile.botId} label={label} className="size-24 rounded-full" />
+            <Bot id={profile.botId} label={name} className="size-24 rounded-full" />
           </span>
           <span className="absolute right-1 bottom-1 flex size-6 items-center justify-center rounded-full bg-card text-foreground ring-1 ring-foreground/10">
             <PencilIcon className="size-3" />
@@ -462,7 +542,7 @@ export function BotProfile({
           <div className="mt-2 flex items-center justify-center gap-1">
             {canRename && <span aria-hidden className="size-11 shrink-0" />}
             <h1 className="text-2xl font-semibold tracking-tight" data-bot-profile-name>
-              {label}
+              {name}
             </h1>
             {canRename && (
               <Button
@@ -480,13 +560,19 @@ export function BotProfile({
           </div>
         )}
         <p className="text-sm text-muted-foreground" data-bot-profile-state>
+          {host && (
+            <>
+              <span data-bot-profile-host>{host}</span>
+              {" · "}
+            </>
+          )}
           {state}
         </p>
       </div>
 
       <div className={PAGE_BODY}>
         <nav
-          aria-label={`${label}'s profile`}
+          aria-label={`${name}'s profile`}
           // The screen is a phone's whatever the window (ADR 0219): the bar is never wider than the 412px
           // a phone is drawn at — Material 3's, which the app's list lanes keep — and never wider than the
           // lane's own column, whose 16px gutters it keeps like the cards under it. Within that it
@@ -580,13 +666,14 @@ export function BotProfile({
             if (asking) settle(asking)
           }}
         />
-        {sub ? (
-          <BotEditScreen profile={profile} sub={sub} close={closeSub} surface="screen" />
+        {bodySub ? (
+          <BotEditScreen profile={profile} sub={bodySub} close={closeSub} surface="screen" />
         ) : (
           <div className={cn(TAB_BODY, "flex min-h-0 flex-1 flex-col")}>
             <TabBody
               profile={profile}
               tab={tab}
+              speech={speech}
               onSub={onSub}
               onPage={onPage}
               press={press}
@@ -595,6 +682,9 @@ export function BotProfile({
           </div>
         )}
       </div>
+      {overCard && (
+        <ProviderScreen profile={profile} speech={speech} target={provider} onClose={closeSub} />
+      )}
     </div>
   )
 }
@@ -606,6 +696,7 @@ export function BotProfile({
 function TabBody({
   profile,
   tab,
+  speech,
   onSub,
   onPage,
   press,
@@ -613,11 +704,13 @@ function TabBody({
 }: {
   profile: Profile
   tab: ProfileTab
+  /** The page's own speech read, handed to the group that draws it (ADR 0255). */
+  speech: ReturnType<typeof useSpeech>
   /** What a sub-screen press does where the profile is a drawer: opens it in place. */
   onSub?: (id: string | undefined) => void
   /** What a capability's press does in the drawer: the page, in the profile's own place. */
   onPage?: (page: BotPageOpen | undefined) => void
-  press: (target: { tab?: ProfileTab; sub?: string; to?: string }) => void
+  press: (target: PressTarget) => void
   askFirst: (target: { tab?: ProfileTab; sub?: string }) => boolean
 }) {
   if (tab === "threads") return <ThreadsTab profile={profile} />
@@ -628,6 +721,7 @@ function TabBody({
     return (
       <ProfileTab
         profile={profile}
+        speech={speech}
         onSub={onSub}
         onPage={onPage}
         press={press}
@@ -645,16 +739,22 @@ function TabBody({
  */
 function ProfileTab({
   profile,
+  speech,
   onSub,
   onPage,
   press,
   askFirst,
 }: {
   profile: Profile
+  /**
+   * The page's own speech read, the one both sections draw — the providers this bot has been given,
+   * and the dictation they sit above — and the page says what it refused (ADR 0255).
+   */
+  speech: ReturnType<typeof useSpeech>
   onSub?: (id: string | undefined) => void
   /** The drawer's own page: the capability rows open it in place rather than leaving the chat. */
   onPage?: (page: BotPageOpen | undefined) => void
-  press: (target: { tab?: ProfileTab; sub?: string; to?: string }) => void
+  press: (target: PressTarget) => void
   askFirst: (target: { tab?: ProfileTab; sub?: string }) => boolean
 }) {
   const { files, failed } = useProfileFilesRead(profile)
@@ -702,10 +802,21 @@ function ProfileTab({
           )
         })}
       </div>
+      {/* The providers this bot has been given, above the model it thinks with: what a reader came
+          to look at when they came here to connect one (ADR 0256). */}
+      <ProfileProviders
+        profile={profile}
+        speech={speech}
+        onOpen={(target) => press({ sub: "provider", item: target })}
+      />
       <ProfileBrain profile={profile} />
       {/* What it hears with, and the words it leans towards: the settings its host's `stt` tab
           cannot hold, since none of them is a `config.yaml` key (ADR 0234). */}
-      <ProfileDictation profile={profile} onVocabulary={() => press({ sub: "vocabulary" })} />
+      <ProfileDictation
+        profile={profile}
+        speech={speech}
+        onVocabulary={() => press({ sub: "vocabulary" })}
+      />
       {/* What the bot reaches for: the servers it works with, and the skills it can load. */}
       <Caption>Capabilities</Caption>
       <Group>
@@ -800,7 +911,7 @@ function ProfileFileLink({
   /** The host refused the read: the tile stands, and its press is a toast. */
   refused: boolean
   onSub?: (id: string | undefined) => void
-  press: (target: { tab?: ProfileTab; sub?: string; to?: string }) => void
+  press: (target: PressTarget) => void
   askFirst: (target: { tab?: ProfileTab; sub?: string }) => boolean
   children: ReactNode
 }) {
@@ -911,7 +1022,6 @@ function ThreadsTab({ profile }: { profile: Profile }) {
   const runs = useAllLiveRuns()
   const navigate = useNavigate()
   const now = useNow()
-  const labels = useBotLabels()
   if (!answer || !sessions) return null
   const chats: ThreadRow[] = answer.rows.map((row) => ({
     kind: "chat",
@@ -955,7 +1065,7 @@ function ThreadsTab({ profile }: { profile: Profile }) {
         className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center"
       >
         <p className="text-sm text-muted-foreground">
-          {`No threads with ${labelOf(labels, profile)} yet.`}
+          {`No threads with ${botName(profile)} yet.`}
         </p>
         <Button onClick={() => void actions.newChat(false)}>New thread</Button>
       </div>

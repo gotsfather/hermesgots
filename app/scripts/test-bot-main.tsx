@@ -127,6 +127,35 @@ const answered = async () => words() === NO_CHAT
  * reader pressed a bot on their way into a conversation, so a settings page is not where they land —
  * and nothing is written, since a chat of the app's own would not be the bot's chat.
  */
+test("a bot's own bar names it, where a list of bots says which host it is", async () => {
+  const bot = botProfile("namesake", {
+    id: "bot-one",
+    botId: "crumb",
+    name: "Hermes",
+    baseUrl: "https://hermes.one.test/v1",
+    createdAt: 1,
+  })
+  await device(bot)
+  // The other host's bot, wearing the same name: both read `Hermes`, and the list says the host once.
+  await db.profiles.put(
+    botProfile("elsewhere", {
+      id: "bot-two",
+      name: "Hermes",
+      baseUrl: "https://hermes.two.test/v1",
+      createdAt: 2,
+    }),
+  )
+  globalThis.fetch = host(() => ({}))
+  await mount(doorway(bot), async () => {
+    await until(answered, "the bot's chat, drawn without one")
+    assert.equal(
+      find("[data-slot='header-title']")?.textContent?.trim(),
+      "Hermes",
+      "the name its host gave it, with no host: this bar is the bot's own screen (ADR 0253)",
+    )
+  })
+})
+
 test("a Mainless bot's door draws its chat, saying why there is none", async () => {
   const bot = botProfile("mainless", {
     id: "bot-none",

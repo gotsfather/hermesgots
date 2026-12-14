@@ -13,11 +13,12 @@ import { ProjectItem } from "@/components/project-row"
 import { SearchField } from "@/components/search-field"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
-import { botLabels } from "@/lib/bot-name"
+import { namesOf } from "@/lib/bot-name"
 import { PROJECTS_PATH } from "@/lib/chat-layout"
 import { connectionKey, hostTargets } from "@/lib/connection"
 import { listEnabledProfiles, saveChatFilter } from "@/lib/db"
 import { PAGE_BODY } from "@/lib/layout"
+import { useListScroll } from "@/lib/list-scroll"
 import { useAllLive, useAnyChange } from "@/lib/live"
 import { useXLarge } from "@/lib/media"
 import { itemToOpen, useProjectsPane, type FeaturePane } from "@/lib/pane"
@@ -78,6 +79,8 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
   const [settled, setSettled] = useState(false)
   // The list's own beat: the bar holds no refresh of its own.
   const refresh = useCallback(() => setTick((n) => n + 1), [])
+  // The list's place, so a project opened from it leaves the reader where they were (ADR 0257).
+  const scroller = useListScroll("projects")
 
   // The connections, so a sync rewriting a profile row doesn't build the servers again and read
   // them again: only a bot's address or key changing is a change to what is asked.
@@ -121,11 +124,11 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [profilesKey, lists],
   )
-  // The labels the search reads a project by its bot with: a project's row draws no bot name (ADR
+  // The names the search reads a project by its bot with: a project's row draws no bot name (ADR
   // 0182), so the word a project is found by only exists where the screen hands the map over — built on
-  // the fields a label reads, since a sync rewriting a profile row is no change to what it is called.
-  const labels = useMemo(
-    () => botLabels(profiles ?? []),
+  // the fields a name reads, since a sync rewriting a profile row is no change to what it is called.
+  const names = useMemo(
+    () => namesOf(profiles ?? []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [profilesKey],
   )
@@ -134,7 +137,7 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
   const kept = filterProjectRows(all, filter)
   // A band narrowed to nothing by a press the reader made, so Show all has something to undo.
   const filtering = query.trim() !== "" || filter !== "all"
-  const shown = projectList(kept, query, labels)
+  const shown = projectList(kept, query, names)
   // Show all is the one press that undoes both narrowings: the words and the pill, so a miss never
   // leaves the reader one press from the rows the words hid.
   const showAll = () => {
@@ -203,7 +206,7 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
   }, [waiting, waited])
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+    <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       <ChatHeader
         pinned
         heading

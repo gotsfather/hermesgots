@@ -38,7 +38,7 @@ import { BotTitle } from "@/components/chat/bot-title"
 import { ChatList } from "@/components/chat/chat-list"
 import { RoutinesButton } from "@/components/chat/routines-button"
 import { RowList } from "@/components/item-list"
-import { labelOf } from "@/lib/bot-name"
+import { botName } from "@/lib/bot-name"
 import { botChatsPath, botMainPath } from "@/lib/bot-tabs"
 import { useBotRows } from "@/lib/chat-rows"
 import { CHAT_FILTERS, shownSideChats, sideChats, type BotListRow } from "@/lib/chat-list"
@@ -49,7 +49,6 @@ import { useBotChatsPane, useSplit, type BotPane } from "@/lib/pane"
 import { useReadPoint } from "@/lib/read-point"
 import { quietly } from "@/lib/report"
 import { useNow } from "@/lib/threads"
-import { useBotLabels } from "@/lib/use-bot-labels"
 import { useAllLiveRuns } from "@/lib/waiting"
 import { ChatPage } from "@/routes/chat"
 
@@ -93,7 +92,6 @@ function SideChatsList({
   beside?: boolean
 }) {
   const filter = useChatFilter(profileId, PILLS)
-  const labels = useBotLabels()
   const answer = useBotRows([profileId], filter)
   const navigate = useNavigate()
   const split = useSplit()
@@ -123,6 +121,7 @@ function SideChatsList({
   const mainBeside = split ? main : undefined
   return (
     <ChatList
+      scroll={`chats:${bot.id}`}
       leading={
         main && !mainBeside ? (
           <BackButton label="Back to Main" onClick={ontoMain} floating />
@@ -130,7 +129,7 @@ function SideChatsList({
       }
       title={
         mainBeside ? (
-          <BotTitle botId={bot.id} face={bot.botId} label={labelOf(labels, bot)} />
+          <BotTitle botId={bot.id} face={bot.botId} label={botName(bot)} />
         ) : (
           "Sidechats"
         )
@@ -139,7 +138,7 @@ function SideChatsList({
         mainBeside
           ? undefined
           : {
-              words: `${labelOf(labels, bot)} · ${count} ${count === 1 ? "side chat" : "side chats"}`,
+              words: `${botName(bot)} · ${count} ${count === 1 ? "side chat" : "side chats"}`,
             }
       }
       actions={<RoutinesButton profileId={bot.id} />}

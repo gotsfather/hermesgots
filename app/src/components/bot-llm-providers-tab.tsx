@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type ComponentProps } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useLocation, useNavigate } from "react-router"
-import { ChevronDownIcon, EyeIcon, EyeOffIcon, PlusIcon } from "lucide-react"
+import { ChevronDownIcon, PlusIcon } from "lucide-react"
 
 import { Banner, Retry } from "@/components/banner"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { ProviderMark } from "@/components/provider-marks"
+import { Field, KeyField } from "@/components/settings-fields"
 import {
   Caption,
   FormActions,
@@ -13,7 +14,6 @@ import {
   PickList,
   PickSurface,
   ValueRow,
-  fieldInnerClass,
   fieldInputClass,
   fieldLabelClass,
   formColumnClass,
@@ -22,13 +22,6 @@ import {
 } from "@/components/settings-chrome"
 import { Button } from "@/components/ui/button"
 import { HEADER_BUTTON } from "@/lib/layout"
-import { Input } from "@/components/ui/input"
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from "@/components/ui/input-group"
 import { Spinner } from "@/components/ui/spinner"
 import { botSubPath, type BotSub } from "@/lib/bot-subs"
 import { botTabPath } from "@/lib/bot-tabs"
@@ -66,6 +59,7 @@ import {
   type LlmEndpointFields,
   type LlmProviders,
 } from "@/lib/llm-providers"
+import { API_KEY_LABEL, BASE_URL_LABEL, keyHint } from "@/lib/providers"
 import { cn } from "@/lib/utils"
 
 /**
@@ -76,12 +70,6 @@ import { cn } from "@/lib/utils"
 const UNREAD_ANSWER =
   "This host's answer couldn't be read, so nothing here can say the write landed."
 
-/**
- * What a key field says where the row it belongs to holds none: there is no mask to show as what is
- * there, so the field is a field with a hint and nothing more. The host's mask is the placeholder
- * wherever there is one (`llm_providers.py` hands this page the mask and never the key).
- */
-const NO_KEY_HINT = "Paste the key"
 
 /**
  * The LLM Providers page: the API-key providers this bot's Hermes knows and the custom endpoints it
@@ -90,7 +78,7 @@ const NO_KEY_HINT = "Paste the key"
  * string that arrived, and an empty one is the *Not set* `ValueRow` already draws.
  *
  * A row opens one form for its whole slot. A provider's form holds the key alone and takes the row's
- * mask as its **placeholder**, so an empty field writes nothing and only a typed key replaces one. A
+ * mask as its hint, so an empty field writes nothing and only a typed key replaces one. A
  * custom endpoint's form holds every setting its row does — the name, the base URL and model, the
  * transport, the session-affinity header, and the key — filled with what the host holds, and it
  * posts only what changed. In both, the actions stand at the screen's foot: Delete on the left where
@@ -236,11 +224,11 @@ function ProvidersPage({ profile }: { profile: Profile }) {
  * an endpoint's form is — the key the mask stands in for, and a URL drawn whole, since an address is
  * not a secret — and one Save writes whichever of them changed.
  *
- * The mask the row drew is the key field's **placeholder**: what is there is what the field says, so
- * an empty field writes no key at all and only something typed over it replaces one. The address is
- * the opposite — the host's own value is filled in, so a reader edits or clears the address that is
- * set rather than typing one they can't see. Clearing it takes the override out again and leaves the
- * provider dialling its own address.
+ * The mask the row drew is the key field's hint while the key is set, and the variable it is written
+ * to is the hint while it is not: an empty field writes no key at all and only something typed over it
+ * replaces one. The address is the opposite — the host's own value is filled in, so a reader edits or
+ * clears the address that is set rather than typing one they can't see. Clearing it takes the override
+ * out again and leaves the provider dialling its own address.
  *
  * Save is dead until `saveableProviderEdit` says the form holds something worth writing — a key
  * `submittableKey` accepts, or an address that differs from the row's — and the answer to a write is
@@ -398,7 +386,7 @@ export function LlmProviderScreen({
         </Banner>
       )}
       {/* One form for the slot, the way an endpoint's is: the key field carries what every secret in
-          Settings carries — a show/hide toggle, and the mask as its placeholder — and the address
+          Settings carries — a show/hide toggle, and the mask as its hint — and the address
           stands under it where the provider has one, filled with what the host holds. The actions
           sit on the screen's floor, and the bar's left action is the key's removal where the host
           holds one — a slot with nothing to delete leads with Cancel instead. */}
@@ -412,11 +400,13 @@ export function LlmProviderScreen({
         }}
       >
         <div className="flex flex-col gap-4">
+          {/* The field is named for what it holds, and its hint says which key it writes: the
+              variable while none is set, the mask once one is (ADR 0265). */}
           <KeyField
             id="llm-provider-key"
-            label={provider.env || "API_KEY"}
+            label={API_KEY_LABEL}
             attribute="data-llm-provider-key"
-            placeholder={masked ?? NO_KEY_HINT}
+            placeholder={keyHint(masked, provider.env)}
             value={typedKey}
             onChange={setTypedKey}
           />
@@ -424,14 +414,14 @@ export function LlmProviderScreen({
             <Field
               prefix="llm-provider"
               name="base-url"
-              label={provider.base_url_env}
+              label={BASE_URL_LABEL}
               type="url"
               inputMode="url"
               autoComplete="off"
               autoCapitalize="off"
               autoCorrect="off"
               spellCheck={false}
-              placeholder="The provider's own address"
+              placeholder={provider.base_url_env}
               value={draftUrl}
               onChange={(event) => setTypedUrl(event.target.value)}
             />
@@ -484,7 +474,7 @@ export function LlmProviderScreen({
  * with it; a row that has gone from the host since the address was written says so rather than
  * drawing a form whose write the host would refuse. The form itself is remounted on the block each
  * write answers, so the fields it then holds are the host's, and the key field is empty with the new
- * mask as its placeholder.
+ * mask as its hint, or the variable where the bot holds none.
  */
 export function LlmEndpointScreen({
   profile,
@@ -701,9 +691,9 @@ function EndpointForm({
           />
           <KeyField
             id="llm-endpoint-key"
-            label={endpoint.key_env || "API_KEY"}
+            label={API_KEY_LABEL}
             attribute="data-llm-endpoint-key"
-            placeholder={masked ?? NO_KEY_HINT}
+            placeholder={keyHint(masked, endpoint.key_env)}
             value={key}
             onChange={setKey}
           />
@@ -861,9 +851,9 @@ export function LlmEndpointAddScreen({
             />
             <KeyField
               id="llm-endpoint-key"
-              label={customKeyEnv(draft.name)}
+              label={API_KEY_LABEL}
               attribute="data-llm-endpoint-key"
-              placeholder="The endpoint's API key"
+              placeholder={customKeyEnv(draft.name)}
               value={draft.key}
               onChange={set("key")}
             />
@@ -874,95 +864,6 @@ export function LlmEndpointAddScreen({
         </form>
       </div>
     </>
-  )
-}
-
-/**
- * One labelled field of a form: the label above, and the filled pill a thumb can find. `name` is
- * both the label's target and the mark the field is read by (`data-llm-endpoint-model`), so a test
- * names the setting rather than a position, and a name a setting grows later is a field here and
- * nowhere else. `prefix` is whose form it is — an endpoint's, whose fields are marked
- * `llm-endpoint-…`, or a provider's, marked `llm-provider-…` — so the two forms on one page never
- * answer to the same name.
- */
-function Field({
-  name,
-  label,
-  prefix = "llm-endpoint",
-  ...input
-}: { name: string; label: string; prefix?: string } & Omit<
-  ComponentProps<typeof Input>,
-  "className" | "id"
->) {
-  const id = `${prefix}-${name}`
-  return (
-    <div className="flex flex-col gap-2">
-      <label htmlFor={id} className={fieldLabelClass}>
-        {label}
-      </label>
-      <Input
-        id={id}
-        className={fieldInputClass}
-        {...{ [`data-${prefix}-${name}`]: name }}
-        {...input}
-      />
-    </div>
-  )
-}
-
-/**
- * The key field an endpoint's form holds: filled, typed into at 16px, and masked behind a show toggle
- * — the same field a provider's key is typed into. The mask the row drew is its placeholder, so an
- * empty field keeps the key that is there and only a typed key replaces one.
- */
-function KeyField({
-  id,
-  label,
-  attribute,
-  placeholder,
-  value,
-  onChange,
-}: {
-  id: string
-  label: string
-  /** The mark the field is read by: the endpoint's form and the add form name it the same. */
-  attribute: string
-  placeholder: string
-  value: string
-  onChange: (value: string) => void
-}) {
-  const [shown, setShown] = useState(false)
-  return (
-    <div className="flex flex-col gap-2">
-      <label htmlFor={id} className={fieldLabelClass}>
-        {label}
-      </label>
-      <InputGroup className="h-12 rounded-full bg-muted">
-        <InputGroupInput
-          id={id}
-          className={fieldInnerClass}
-          autoComplete="off"
-          autoCapitalize="off"
-          autoCorrect="off"
-          spellCheck={false}
-          type={shown ? "text" : "password"}
-          placeholder={placeholder}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          {...{ [attribute]: true }}
-        />
-        <InputGroupAddon align="inline-end">
-          <InputGroupButton
-            size="icon-sm"
-            className="mr-1 size-10 rounded-full"
-            aria-label={shown ? "Hide key" : "Show key"}
-            onClick={() => setShown((open) => !open)}
-          >
-            {shown ? <EyeOffIcon /> : <EyeIcon />}
-          </InputGroupButton>
-        </InputGroupAddon>
-      </InputGroup>
-    </div>
   )
 }
 

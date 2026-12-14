@@ -697,10 +697,11 @@ test("a run an older plugin published is no row of the list", async () => {
 
 /**
  * A row draws no bot name, so the name it *announces* is the one word left for a screen reader — and
- * it has to be the label this device gives the bot, the one the search and the pickers use (ADR
- * 0149), not the bare name its host sealed. Two hosts seal "Hermes", so both read with their host.
+ * it has to be the name this device calls the bot, the one the search and the pickers use (ADR 0258).
+ * Two hosts seal "Hermes", and both read "Hermes": the host a list says is its heading's, never a
+ * row's.
  */
-test("a row announces the label the app gives its bot, not the name its host sealed", async () => {
+test("a row announces the bot's own name, not a host beside it", async () => {
   const hostA = botProfile("host-a", {
     id: "bot-a",
     botId: "crumb",
@@ -768,13 +769,13 @@ test("a row announces the label the app gives its bot, not the name its host sea
     await until(async () => rowIds().length === 2, "both bots' chats")
     assert.equal(
       cornerLabel("rest"),
-      "Hermes (host-a)",
-      "the face on a quiet row's corner announces the label the app says for that bot",
+      "Hermes",
+      "the face on a quiet row's corner announces the name the app says for that bot",
     )
     assert.equal(
       cornerLabel("waits"),
-      "Hermes (host-b)",
-      "and so does the face a state leaves on the corner",
+      "Hermes",
+      "and so does the face a state leaves on the corner: two namesakes read alike",
     )
   })
 })
@@ -914,9 +915,9 @@ const startScreen = () => (
 const newMenu = () => find("[data-new-menu]")
 const pick = (label: string) => find(`[data-picks] [aria-label="${label}"]`)
 
-/** The sheet that asks which bot, and the bots it offers. */
-const chooser = () => find("[data-bot-chooser]")
-const choices = () => findAll("[data-bot-chooser] [data-bot]")
+/** The dropdown that asks which bot, and the bots it offers. */
+const chooser = () => find("[data-bot-picker]")
+const choices = () => findAll("[data-bot-picker] [data-bot]")
 const choiceNamed = (name: string) =>
   choices()
     .find((row) => wordsOf(row) === name)
@@ -945,12 +946,12 @@ test("New chat opens the new chat screen", async () => {
     await click(pick("New chat"))
     await until(async () => path() === NEW_CHAT_PATH, "the New chat screen")
     assert.equal(nav(), `PUSH:${NEW_CHAT_PATH}`, "a push: the Chat list stays the rung behind it")
-    assert.ok(missing("[data-bot-chooser]"), "and no bot is asked for before it opens")
+    assert.ok(missing("[data-bot-picker]"), "and no bot is asked for before it opens")
     assert.equal(await db.conversations.count(), before, "the press writes nothing")
   })
 })
 
-test("New room asks which bot before it starts one", async () => {
+test("New room asks which bot before it starts one, from the foot's own dropdown", async () => {
   await seed(device())
   // The two bots on a host of this case's own: a plugin's answer is remembered per connection for the
   // page, and the device the other cases seed answers without rooms — so this host is what lets the
@@ -973,15 +974,15 @@ test("New room asks which bot before it starts one", async () => {
     )
     assert.deepEqual(choiceFaces(), ["Crumb", "Bubble"], "each wearing its own bot's face")
     assert.ok(
-      missing(`[data-bot-chooser] [data-bot="${gamma.id}"]`),
+      missing(`[data-bot-picker] [data-bot="${gamma.id}"]`),
       "and the bot turned off is offered nowhere",
     )
-    // Asking is not starting: the sheet is drawn over a device that still holds what it held.
+    // Asking is not starting: the pick is drawn over a device that still holds what it held.
     assert.equal(await db.conversations.count(), held, "and opening the pick makes nothing")
 
-    // Dismissing it starts nothing either: the sheet shuts and the list is where it was.
+    // Dismissing it starts nothing either: the pick shuts and the list is where it was.
     await shutSheet(chooser)
-    assert.ok(missing("[data-bot-chooser]"), "the sheet shut")
+    assert.ok(missing("[data-bot-picker]"), "the pick shut")
     assert.equal(path(), "/chat", "the list stays where it was")
     assert.equal(await db.conversations.count(), held, "and nothing is started")
 

@@ -45,3 +45,7 @@ reticle.local.js
 .scratch/
 
 storybook-static
+
+# Core dumps: a browser test on a host without a browser can leave these behind at the root,
+# 28 MB each, and `git add -A` must not be able to pick one up — a commit once carried 29 of them.
+/core.*

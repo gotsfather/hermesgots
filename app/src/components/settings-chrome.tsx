@@ -7,6 +7,7 @@ import {
   useState,
   type ComponentProps,
   type ReactNode,
+  type Ref,
 } from "react"
 
 import { ChevronRightIcon, EyeIcon, EyeOffIcon, Trash2Icon, type LucideIcon } from "lucide-react"
@@ -72,6 +73,7 @@ export function Screen({
   leading,
   action,
   className,
+  scroller,
   children,
 }: {
   title: string
@@ -84,6 +86,12 @@ export function Screen({
   /** A control at the header's right edge, after the title: the screen's own action. */
   action?: ReactNode
   className?: string
+  /**
+   * The ref a list-shaped page's scroller takes, handed down by the screen that keeps its place
+   * (ADR 0257). A page that is not a list of things to open hands none, and this chrome reads no
+   * router of its own: it draws pages inside pop-ups as well as routes.
+   */
+  scroller?: Ref<HTMLDivElement>
   children: ReactNode
 }) {
   const [page, setPage] = useState<{ key: string; draw: () => ReactNode } | null>(null)
@@ -95,7 +103,7 @@ export function Screen({
   }, [])
   const shown = action ?? page?.draw() ?? null
   return (
-    <div className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto", className)}>
+    <div ref={scroller} className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto", className)}>
       <header
         className={cn(
           "sticky top-0 z-10 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 backdrop-blur",
@@ -497,6 +505,7 @@ export function ValueRow({
   leading,
   purpose,
   value,
+  tone,
   muted,
   onClick,
   disabled,
@@ -518,6 +527,11 @@ export function ValueRow({
   purpose?: string
   /** The value the setting holds; left off where the row holds something other than a value. */
   value?: string | null
+  /**
+   * The value's own tone, where the fact it reports has a state a colour says faster than the words: a
+   * `warning` while what it reports is degraded. Left off, the value is the accent colour a value is.
+   */
+  tone?: "warning"
   /** The value is not this row's to claim as written here — the host's own default, a copy this
    * device cached, or a setting that is unavailable — so it reads muted rather than accented. */
   muted?: boolean
@@ -570,7 +584,11 @@ export function ValueRow({
         <span
           className={cn(
             "min-w-0 truncate text-sm",
-            holds && !muted ? "text-primary" : "text-muted-foreground",
+            tone === "warning"
+              ? "text-warning"
+              : holds && !muted
+                ? "text-primary"
+                : "text-muted-foreground",
             text,
           )}
         >
@@ -634,16 +652,21 @@ export const formColumnClass = "flex min-h-[calc(100dvh-7rem)] flex-1 flex-col g
 
 /**
  * A screen-form's foot: the actions pinned to the bottom of the screen, so a form taller than a phone
- * keeps its Save within a thumb's reach while the fields scroll under it. It takes the safe area as
- * its own (`DESIGN.md`: the foot of the screen belongs to the phone), and cancels the screen column's
- * own bottom padding so the bar sits on the floor rather than above it. Only ever a screen's — a card
- * is closed, not committed, and its actions stand under its last field.
+ * keeps its Save within a thumb's reach while the fields scroll under it.
+ *
+ * The bar stands on the page's own floor, not a composer's: `DESIGN.md` gives the 0.75rem floor to a
+ * composer, a sheet's last row and a toast, and a form's actions are none of those — they are the last
+ * row of a page, so they stop where a page's content stops. The foot cancels the screen column's own
+ * bottom padding and adds that same floor back, so the pill keeps its band of air under it and the
+ * safe area is the floor where a phone's is deeper. It holds its height whatever the form is short of
+ * (`shrink-0`): a squeezed foot is a bar sitting on the screen's very edge. Only ever a screen's — a
+ * card is closed, not committed, and its actions stand under its last field (ADR 0266).
  */
 export function FormFoot({ children }: { children: ReactNode }) {
   return (
     <div
       data-form-foot
-      className="sticky bottom-0 z-10 mt-auto -mb-[max(2rem,env(safe-area-inset-bottom))] flex flex-col bg-gradient-to-t from-background from-40% via-background/95 to-transparent px-1 pt-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+      className="sticky bottom-0 z-10 mt-auto -mb-[max(2rem,env(safe-area-inset-bottom))] flex shrink-0 flex-col bg-gradient-to-t from-background from-40% via-background/95 to-transparent px-1 pt-4 pb-[max(2rem,env(safe-area-inset-bottom))]"
     >
       {children}
     </div>

@@ -10,6 +10,7 @@ import { followEvents, getPluginFeatures, HermesError, type HermesConfig } from 
 import { reconcileHistory } from "@/lib/history"
 import { markResume } from "@/lib/resume-trace"
 import { takeHostTitle } from "@/lib/title"
+import { readReads } from "@/lib/read-host"
 import { syncChatsOf } from "@/lib/sync"
 
 /**
@@ -41,7 +42,7 @@ export type Kind = (typeof KINDS)[number]
 
 /** Whether a frame's name is a kind this build knows; anything else is a newer plugin's news. */
 const isKind = (name: string): name is Kind => (KINDS as readonly string[]).includes(name)
-type Connection = Pick<HermesConfig, "baseUrl" | "apiKey">
+type Connection = Pick<HermesConfig, "baseUrl" | "apiKey"> & { disabled?: boolean }
 
 export { connectionKey }
 
@@ -104,12 +105,32 @@ export function holdLive(profile: Connection) {
   return () => setLive(key, false)
 }
 
+/**
+ * Holds a server's stream as one being opened, for a component test: the status a bot carries while its
+ * stream is on its way, or while a proxy buffers it and no frame ever lands.
+ */
+export function holdOpening(profile: Connection) {
+  const key = connectionKey(profile)
+  const controller = new AbortController()
+  streams.set(key, { controller })
+  notify()
+  return () => {
+    if (streams.get(key)?.controller === controller) streams.delete(key)
+    notify()
+  }
+}
+
 /** How a bot hears about changes: `push` is an open stream, `connecting` one not yet answering,
  * `unsupported` a plugin without it, `off` none wanted (hidden page, offline, disabled, no key). */
 export type LiveStatus = "push" | "connecting" | "unsupported" | "off"
 
 function statusOf(profile?: Connection | null): LiveStatus {
   if (!profile) return "off"
+  // A bot no stream was opened for has no connection to report, whatever this device is hearing for
+  // the host it shares a key with: it is turned off, or has no key and address to call with, and the
+  // cooldown of a stream that failed for a sibling's key is not its own (`reconcileStreams` skips the
+  // same three).
+  if (profile.disabled || !profile.apiKey || !profile.baseUrl.trim()) return "off"
   const key = connectionKey(profile)
   if (live.has(key)) return "push"
   if (unsupported.cooling(key)) return "unsupported"
@@ -118,6 +139,19 @@ function statusOf(profile?: Connection | null): LiveStatus {
 
 export function useLiveStatus(profile?: Connection | null) {
   return useSyncExternalStore(subscribe, () => statusOf(profile))
+}
+
+/**
+ * What each status is called on a screen, and the line saying what it means. A bot's own page reports
+ * both under *Connection*: one table, so the word a reader meets there is the app's, not one screen's.
+ * `off` is `Off` rather than `Polling`, because no stream is wanted at all — the bot is turned off, has
+ * no key to call with, or this device is away — and nothing polls on its behalf.
+ */
+export const CONNECTION_LABELS: Record<LiveStatus, { label: string; detail: string }> = {
+  push: { label: "Push", detail: "Stream open" },
+  connecting: { label: "Polling", detail: "Stream connecting" },
+  unsupported: { label: "Polling", detail: "Plugin has no stream" },
+  off: { label: "Off", detail: "No stream open" },
 }
 
 /** Whether the bot's server is telling this device about changes right now. */
@@ -290,6 +324,11 @@ function onEvent(key: string, event: string, data: Record<string, unknown>) {
       break
     case "chats":
       void syncChatsOf(botsOf(key).map((bot) => bot.id))
+      break
+    case "reads":
+      // A read made on another device: the host holds it beside the item, and adopting it here is
+      // what clears this device's dot — no pass, no Netlify request (ADR 0254).
+      for (const bot of botsOf(key)) void readReads(bot)
       break
     case "runs":
       bumpRunsSoon(key)

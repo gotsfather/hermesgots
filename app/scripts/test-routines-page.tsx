@@ -328,3 +328,31 @@ test("a routine page on a bot without the plugin says so, and a gone routine say
     assert.ok(!find('[data-slot="routines-plugin"]'))
   })
 })
+
+/**
+ * The foot's one action is the bot dropdown, since a routine belongs to a bot and a bot is picked from
+ * one dropdown (ADR 0258). The foot's box refuses a press — its picks fan over the rows — so the pick
+ * standing where the button stood has to give the press back, or the control is drawn and dead.
+ */
+test("the foot's New routine is the bot dropdown, and the press reaches it", async () => {
+  await seed()
+  await mount(screens(), async () => {
+    await until(async () => groups().length === 3, "the list")
+    const pill = find('[data-slot="list-foot"] button[aria-label="New routine"]')
+    assert.ok(pill, "the foot's one action is the pick")
+    assert.ok(
+      pill.closest(".pointer-events-auto"),
+      "and it stands in a box that takes a press, which the foot's own box does not",
+    )
+    await click(pill)
+    await until(
+      () => findAll("[data-bot-picker] [data-bot]").length === 2,
+      "the bots a routine can belong to",
+    )
+    assert.deepEqual(
+      findAll("[data-bot-picker] [data-bot]").map((row) => wordsOf(row)),
+      ["Aurora", "Bramble"],
+      "a row a bot, by the name it is called",
+    )
+  })
+})

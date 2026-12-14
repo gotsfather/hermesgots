@@ -10,6 +10,7 @@ import { BOTS } from "@/components/bots"
 import { db, type Conversation, type Profile } from "@/lib/db"
 import type { HermesProject } from "@/lib/hermes"
 import { projectsCacheKey } from "@/lib/projects"
+import { holdLive, holdOpening } from "@/lib/live"
 import { SettingsPage } from "@/routes/settings"
 import {
   PHONE_AND_TABLET_IN_BOTH_MODES,
@@ -69,6 +70,50 @@ test("a bot's address is its profile: its face, its name and its state over its 
     assert.equal(wordsOf(find("[data-bot-profile-name]")), "A bot", "its name under its face")
     assert.equal(wordsOf(find("[data-bot-profile-state]")), "Online", "and its state under that")
     absent("[data-bot-settings-list]", "no list of settings over it")
+  })
+})
+
+test("the page names its bot bare, and says a host only where a namesake needs one", async () => {
+  await seedSettings({ activeProfileId: "bot-1" })
+  await db.profiles.clear()
+  await db.profiles.bulkPut([
+    botProfile("profile-namesake", {
+      id: "bot-1",
+      name: "Hermes",
+      baseUrl: "https://hermes.domain.com/v1",
+      seenAt: Date.now(),
+    }),
+    botProfile("profile-elsewhere", {
+      id: "bot-2",
+      name: "Hermes",
+      baseUrl: "https://hermes.example.com/v1",
+      createdAt: 2,
+    }),
+  ])
+  await mount(settings("/settings/bots/bot-1"), async () => {
+    assert.equal(
+      wordsOf(find("[data-bot-profile-name]")),
+      "Hermes",
+      "the name its host sealed, with nothing appended to it",
+    )
+    assert.equal(
+      wordsOf(find("[data-bot-profile-host]")),
+      "domain",
+      "and the host that tells it from its namesake, under the name rather than in it",
+    )
+    assert.equal(
+      wordsOf(find("[data-bot-profile-state]")),
+      "domain · Online",
+      "the two read as one line, the host first and the state after it",
+    )
+  })
+})
+
+test("a bot nobody shares a name with carries no host under its name", async () => {
+  await seed("one-of-a-name")
+  await mount(settings("/settings/bots/bot-1"), async () => {
+    assert.equal(wordsOf(find("[data-bot-profile-name]")), "A bot")
+    absent("[data-bot-profile-host]", "nothing to tell this bot from, so nothing is said")
   })
 })
 
@@ -777,4 +822,67 @@ test("a bot that is off wears no banner for the update it would need", async () 
       "a bot nobody is running is not asked to update",
     )
   })
+})
+
+/** The page's own warning that its changes arrive on a timer, as a reader meets it. */
+const pollingBanner = () =>
+  findAll('[data-profile-alerts] [role="alert"]').find((one) => /polling/i.test(wordsOf(one))) ??
+  null
+
+test("a bot whose changes arrive on a timer says so on its profile", async () => {
+  await seed("polling-banner")
+  // A stream on its way: what a bot carries while its stream opens, or while one never lands.
+  const settling = holdOpening(botProfile("polling-banner"))
+  try {
+    await mount(settings("/settings/bots/bot-1/profile"), async () => {
+      await until(async () => Boolean(find('[data-setting="brain-model"]')), "the tab")
+      // The stream is given its moment first: a page that warned on its first frame would flash the
+      // warning on every healthy bot as it opened.
+      assert.equal(pollingBanner(), null, "nothing is said while the stream may still open")
+      await until(
+        async () => Boolean(pollingBanner()),
+        "the warning that changes may arrive late",
+        8_000,
+      )
+      assert.equal(
+        wordsOf(pollingBanner()),
+        "This bot is polling, so its changes may arrive late.",
+        "it says what polling costs",
+      )
+    })
+  } finally {
+    settling()
+  }
+})
+
+test("a bot this device hears live is not told it is polling", async () => {
+  await seed("polling-live")
+  const release = holdLive(botProfile("polling-live"))
+  try {
+    await mount(settings("/settings/bots/bot-1/profile"), async () => {
+      await until(async () => Boolean(find('[data-setting="brain-model"]')), "the tab")
+      // Past the settle the warning would have drawn by now, so its absence is the stream's answer.
+      await new Promise((resolve) => setTimeout(resolve, 3_500))
+      assert.equal(pollingBanner(), null, "a bot heard as it changes is not warned")
+    })
+  } finally {
+    release()
+  }
+})
+
+test("a bot that is off is not told it is polling", async () => {
+  await seed("polling-off", { disabled: true })
+  // The stream this device holds for the same host and key is not this bot's: nothing was opened for
+  // a bot that is turned off, so no warning stands on its page.
+  const sibling = holdLive(botProfile("polling-off"))
+  try {
+    await mount(settings("/settings/bots/bot-1/profile"), async () => {
+      await until(async () => Boolean(find('[data-setting="brain-model"]')), "the tab")
+      // A bot nobody runs is idle rather than on a timer, so the page says nothing at all.
+      await new Promise((resolve) => setTimeout(resolve, 3_500))
+      assert.equal(pollingBanner(), null, "a bot nobody is running is not polling")
+    })
+  } finally {
+    sibling()
+  }
 })

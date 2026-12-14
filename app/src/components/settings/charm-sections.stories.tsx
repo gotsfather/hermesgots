@@ -12,7 +12,7 @@ import type { CharmFirmwareFacts, PairedCharm } from "@/lib/charm"
 import { CharmUpdateState } from "@/lib/charm-protocol"
 import { bot } from "@/stories/device"
 
-const meta = { title: "UI/Charm page" } satisfies Meta
+const meta = { title: "App/Charm/Page" } satisfies Meta
 
 export default meta
 type Story = StoryObj<typeof meta>
@@ -32,7 +32,6 @@ const CHARM: PairedCharm = {
 const BOT = bot({ id: "bot-pocket", name: "Pocket", botId: "bot-pocket" })
 
 /** What this phone calls each bot, against every other one. */
-const LABELS = new Map([["bot-pocket", "Pocket"]])
 
 /** The firmware facts the row draws: the build the charm runs, and the one its host publishes. */
 const firmwareFacts = (published: string, running = "0.2.0"): CharmFirmwareFacts => ({
@@ -55,7 +54,6 @@ function Page({ firmware }: { firmware: CharmFirmwareFacts }) {
           charm={CHARM}
           firmware={firmware}
           takeBot={BOT}
-          labels={LABELS}
           busy={null}
           progress={null}
           wake={{ doubleTap: true, quietSeconds: 15 }}

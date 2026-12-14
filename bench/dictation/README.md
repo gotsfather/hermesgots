@@ -49,7 +49,6 @@ reporting a pass.
 | `--cut device\|long-floor\|whole` | where a Piece's cut falls (default `device`, the rule the app runs today; `long-floor` is the rule it ran before #771) |
 | `--level none\|light\|medium\|high` | the bot's Cleanup level (default `none`, which makes no call) |
 | `--model`, `--compute-type`, `--language`, `--beam-size`, `--threads` | the decoder; all named in the record |
-| `--no-hearing` | send each Piece with no prompt. On by default, because the Hearing prompt is what carries a Vocabulary to the decoder (ADR 0067) |
 | `--no-pace` | upload every Piece at once instead of at the pace it was said, leaving the worker no time to overlap a decode — the worst case at Stop |
 | `--no-vocabulary` | drop the fixtures' Vocabulary; the names case is meant to fail without it |
 | `--fixture NAME` | hear one fixture (repeatable) |
@@ -110,7 +109,8 @@ calls it made, whether the words changed), `confirm_ms`, `heard`, `landed`, `ref
 `at`, `subset`, `totals` and `fixtures.heard`. A Cleanup nothing was asked of records `ms: null`
 rather than a zero, so no column can read "free" for a cost nobody measured. The header names the machine, the
 decoder (backend, model, compute type, language, beam, threads, temperature, whether a VAD ran), the
-Cleanup level, the cut policy's every number, whether the Hearing prompt rode along, whether a
+Cleanup level, the cut policy's every number, whether the Hearing prompt rode along (it always does
+now — ADR 0255 — so a baseline recorded before that answers incomparable), whether a
 Vocabulary was sent, the pace, whether the host's own hallucination filter was in the path, and the
 fixture set's hash. The pace is in the header and not in the comparison: it decides how long the host
 had to keep up, never which words came back.

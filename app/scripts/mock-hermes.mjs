@@ -3745,10 +3745,9 @@ const SPEECH_DENIED =
 const speech = {
   model: "small",
   cleanup: null,
-  // plugin/speech.py keeps the level a take is tidied at and whether its decode is prompted beside
-  // the cleanup model (ADR 0066, ADR 0067); a bot that never picked cleans at light, unprompted.
+  // plugin/speech.py keeps the level a take is tidied at beside the cleanup model (ADR 0066); a bot
+  // that never picked cleans at light.
   level: "light",
-  hearing: false,
   downloaded: new Set(["tiny", "base", "small"]),
   probe: null,
 }
@@ -3805,6 +3804,24 @@ const STT_WRITABLE = [...STT_CHOICES, "local_command"]
 // The key a provider needs on the host, and the providers that have one here: the page asks only
 // whether a key is set, so this is the whole of what it can learn about a secret.
 const STT_KEYS_SET = new Set(["groq", "elevenlabs"])
+// The variable a provider's key lives in, as `credentials.KEY_ENV` names it: a provider's screen
+// labels its key field with it (ADR 0256).
+const STT_KEY_ENV = {
+  groq: "GROQ_API_KEY",
+  openai: "OPENAI_API_KEY",
+  mistral: "MISTRAL_API_KEY",
+  xai: "XAI_API_KEY",
+  elevenlabs: "ELEVENLABS_API_KEY",
+  deepinfra: "DEEPINFRA_API_KEY",
+}
+// The addresses this host holds for the providers whose runtime reads one out of their own
+// `stt.<name>` block — `plugin/speech.py`'s `BASE_URL_PROVIDERS`. groq's address is a module
+// constant and mistral's is its SDK's, so neither takes one and neither is offered a field.
+const STT_BASE_URL_PROVIDERS = ["openai", "elevenlabs", "xai", "deepinfra"]
+const sttBaseUrls = new Map()
+// The keys behind the two providers above, as `mask_secret` makes them: the only form of one a
+// screen is ever handed.
+const STT_SEEDED = { groq: "gsk-mock-whisper-0d8a", elevenlabs: "el-mock-scribe-4f21" }
 const STT_CATALOGUES = {
   local: SPEECH_MODELS.map((entry) => entry.name),
   groq: ["whisper-large-v3-turbo", "whisper-large-v3"],
@@ -3819,6 +3836,15 @@ function sttEntries(names) {
   return names.map((name) => ({
     name,
     ...(STT_PROVIDERS.includes(name) ? { key_set: STT_KEYS_SET.has(name) } : {}),
+    // What a bot's profile draws (ADR 0256): the key as this host's own mask, the variable it lives
+    // in, and the address the bot holds where the runtime reads one for that provider.
+    ...(STT_KEY_ENV[name] ? { env: STT_KEY_ENV[name] } : {}),
+    ...(STT_KEYS_SET.has(name) && STT_SEEDED[name]
+      ? { masked: maskSecret(STT_SEEDED[name]) }
+      : {}),
+    ...(STT_BASE_URL_PROVIDERS.includes(name)
+      ? { base_url: sttBaseUrls.get(name) ?? "" }
+      : {}),
   }))
 }
 const stt = { values: {} }
@@ -3872,7 +3898,6 @@ function speechReading() {
       reason: RESEARCH_WRITERS ? null : SPEECH_DENIED,
       level: speech.level,
     },
-    hearing: { sent: speech.hearing },
     provider: heardBy(),
     stt: sttReading(),
   }
@@ -5235,7 +5260,6 @@ http
           "speech_model",
           "speech_probe",
           "cleanup_level",
-          "hearing_prompt",
           "stt_settings",
           "stt_keys",
           "afk",
@@ -7456,6 +7480,16 @@ http
         resolved: true,
       })
     }
+    // The plugin settles an approval a Bot Chat's turn waits on (`plugin/bot_chat.py`, ADR 0253): a
+    // delivered run has no admission for Hermes's own route, so the app falls through to this one.
+    // The mock runs no Bot Chat, so nothing is ever held here and the answer is the refusal a gone
+    // approval gets.
+    const approvalRoute = /^\/api\/plugins\/gots\/runs\/([^/]+)\/approval$/.exec(url.pathname)
+    if (PLUGIN && !profile && req.method === "POST" && approvalRoute) {
+      return json(res, 409, {
+        error: { message: `That approval isn't waiting any more: ${approvalRoute[1]}` },
+      })
+    }
     // The plugin holds a call's answers and gives each to Hermes the moment its prompt opens
     // (`plugin/clarify_answers.py`), whether or not any app is open: a prompt whose question isn't
     // the next held one, a run that ended or an answer taken elsewhere stops the hold.
@@ -7552,10 +7586,10 @@ http
       const ms = held.order.reduce((total, index) => total + (held.pieces.get(index)?.ms ?? 0), 0)
       const heard = dictationWords(held)
       const route = heardBy()
-      // ADR 0082: Cleanup runs only for a take this host heard. A take whose audio left for a vendor
-      // is transcribed once and those words are what land, answered at the host's None whatever the
-      // bot's stored level is — the level is kept for the moment the route is Local again.
-      const level = route.cloud ? "none" : speech.level
+      // Every take is tidied at the bot's stored level, a vendor's included (ADR 0263): the Confirm
+      // runs the Cleanup on the words whichever route heard them, and `none` is the level that names
+      // the words as they came.
+      const level = speech.level
       if (DICTATION === "fail")
         return json(res, 502, {
           error: { message: "Local transcription failed: the model ran out of memory." },
@@ -7564,7 +7598,7 @@ http
       await new Promise((resolve) => setTimeout(resolve, dictationConfirmMs))
       // A cleanup that fails or finds nothing to change lands the words as they were heard; the
       // level is still named, and `cleaned` says which of the two happened (ADR 0074).
-      const cleaned = !route.cloud && DICTATION_TIDY === "ok" && level !== "none" && Boolean(heard)
+      const cleaned = DICTATION_TIDY === "ok" && level !== "none" && Boolean(heard)
       const text = cleaned ? tidyWhole(heard) : heard
       dictationTakes.delete(take)
       const answer = {
@@ -7599,6 +7633,26 @@ http
         STT_KEYS_SET.add(name)
       } else if (req.method === "DELETE") STT_KEYS_SET.delete(name)
       else return json(res, 405, {})
+      return json(res, 200, { object: "gots.stt", stt: sttReading() })
+    }
+    // A speech provider's address (plugin/speech.py's `write_base_url`, ADR 0256): the `base_url` in
+    // the provider's own `stt.<name>` block, for the four whose runtime reads one. An empty address
+    // takes the key out again, and a provider outside those four is refused in a sentence.
+    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/stt/base-url") {
+      if (req.method !== "POST") return json(res, 405, {})
+      const body = await readBody(req).catch(() => ({}))
+      const name = typeof body?.provider === "string" ? body.provider.trim() : ""
+      if (!STT_BASE_URL_PROVIDERS.includes(name))
+        return json(res, 400, {
+          error: { message: `${name || "That provider"} takes its address from Hermes itself.` },
+        })
+      if (typeof body?.base_url !== "string")
+        return json(res, 400, { error: { message: "Body needs a provider and a base URL." } })
+      const url = body.base_url.trim()
+      if (url && !/^[a-z][a-z0-9+.-]*:\/\/[^/\s]+/i.test(url) && !url.includes("{"))
+        return json(res, 400, { error: { message: "base_url must include scheme and host" } })
+      if (url) sttBaseUrls.set(name, url)
+      else sttBaseUrls.delete(name)
       return json(res, 200, { object: "gots.stt", stt: sttReading() })
     }
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/stt") {
@@ -7650,14 +7704,9 @@ http
         return json(res, 200, { object: "gots.speech", speech: speechReading() })
       if (req.method === "POST") {
         const body = await readBody(req).catch(() => ({}))
-        if (
-          !("model" in body) &&
-          !("cleanup_model" in body) &&
-          !("cleanup_level" in body) &&
-          !("hearing_prompt" in body)
-        )
+        if (!("model" in body) && !("cleanup_model" in body) && !("cleanup_level" in body))
           return json(res, 400, {
-            error: { message: "Body needs a model, a cleanup_model, a cleanup_level or a hearing_prompt." },
+            error: { message: "Body needs a model, a cleanup_model or a cleanup_level." },
           })
         if ("model" in body) {
           const name = typeof body.model === "string" ? body.model.trim().toLowerCase() : ""
@@ -7692,11 +7741,6 @@ http
               error: { message: "cleanup_level must be one of none, light, medium, high" },
             })
           speech.level = level
-        }
-        if ("hearing_prompt" in body) {
-          if (typeof body.hearing_prompt !== "boolean")
-            return json(res, 400, { error: { message: "hearing_prompt must be true or false" } })
-          speech.hearing = body.hearing_prompt
         }
         return json(res, 200, { object: "gots.speech", speech: speechReading() })
       }

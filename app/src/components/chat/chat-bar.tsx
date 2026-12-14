@@ -17,7 +17,7 @@ import { SideChatsButton } from "@/components/chat/side-chats-button"
 import { ContextRing } from "@/components/chat/usage-sheet"
 import { barLine, type BarLine, type ThreadLine } from "@/lib/bar-line"
 import { botPath } from "@/lib/bot-tabs"
-import { useBotLabel } from "@/lib/use-bot-labels"
+import { useBotName } from "@/lib/use-bot"
 
 /**
  * Main's title block, as the press onto the page a bot is configured on (ADR 0182): the bot itself, not a
@@ -131,8 +131,8 @@ export function useChatBar({
   head: ReactNode
 } {
   const navigate = useNavigate()
-  // The bot whose bar this is, as this device names it: the picture's door says whose profile it is.
-  const named = useBotLabel(botId)
+  // The bot whose bar this is: the picture's door says whose profile it is, by the bot's own name.
+  const named = useBotName(botId)
   // The one line under the title, from the one rule (ADR 0196): away, the thread's word, then rest.
   // The bar draws it; this answers the object and the seed its rotating word turns from.
   const decided = useMemo(

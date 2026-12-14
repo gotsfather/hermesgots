@@ -8,11 +8,16 @@
  * with a chat list's but the shape they are read in; `className` and `variant` are the one difference
  * the bars really have — a menu standing over a page wears the plain pill rather than the frosted
  * `HEADER_BUTTON` — so a bar keeps the look it had while sharing the wiring.
+ *
+ * `busy` is a row the caller pressed that is still working: the glyph becomes the app's one spinner
+ * and the trigger takes no press until the caller says it is done, which is the only thing a bar can
+ * say about a write that outlives the menu it started in.
  */
 import { EllipsisIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
 import { Button, buttonVariants } from "@/components/ui/button"
+import { Spinner } from "@/components/ui/spinner"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -45,6 +50,7 @@ export function HeaderMenu({
   variant = "ghost",
   className = HEADER_MENU_BARE,
   contentClassName = "min-w-48",
+  busy = false,
 }: {
   /** What its options are for, in words: `Project options`. */
   label: string
@@ -56,15 +62,24 @@ export function HeaderMenu({
   className?: string
   /** Layout only: the menu's own width. */
   contentClassName?: string
+  /** A row that is still working: the glyph spins and the menu takes no press until it is done. */
+  busy?: boolean
 }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
+        disabled={busy}
         render={
-          <Button variant={variant} size="icon-lg" className={className} aria-label={label} />
+          <Button
+            variant={variant}
+            size="icon-lg"
+            className={className}
+            aria-label={label}
+            aria-busy={busy || undefined}
+          />
         }
       >
-        <EllipsisIcon />
+        {busy ? <Spinner /> : <EllipsisIcon />}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className={contentClassName}>
         {children}

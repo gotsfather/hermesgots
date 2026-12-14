@@ -78,7 +78,6 @@ export const speech = (patch: Record<string, unknown> = {}) => ({
     at: "2026-11-02T09:00:00Z",
   },
   cleanup: { model: null, allowed: true, reason: null, level: "light" },
-  hearing: { sent: false },
   ...patch,
 })
 
@@ -426,17 +425,45 @@ export const chevrons = () =>
     (svg.getAttribute("class") ?? "").includes("chevron"),
   )
 
-/** The sheet the Speech model row opens, and the options it lists. */
-export const speechSheet = () => find('[data-pick-list="Speech models"]')
-export const speechOptions = () => findAll('[data-pick-list="Speech models"] li > button')
+/** The sheet the Speech model row opens. */
+export const speechSheet = () => find('ul[aria-label="Providers"]')
+/** The providers the speech pick offers, in the order it draws them. */
+export const speechProviders = () => {
+  const list = findAll("ul").find((one) => one.getAttribute("aria-label") === "Providers")
+  // A row that takes no press carries a second button at its end, the one that says why: the row's
+  // own button is the first in its `li`.
+  return list
+    ? [...list.querySelectorAll("li")]
+        .map((one) => one.querySelector("button"))
+        .filter((one): one is HTMLButtonElement => one !== null)
+    : []
+}
+/** One provider's row, by the name it starts with. */
+export const speechProvider = (label: string) =>
+  speechProviders().find((one) => (one.textContent ?? "").trim().startsWith(label)) ?? null
+/** The models one provider's list offers: the rows of the list named after it. */
+export const speechOptions = (provider = "Local") => {
+  const list = findAll("ul").find((one) => one.getAttribute("aria-label") === provider)
+  // A model row is one button; a row that takes no press carries a second, the one that says why.
+  return list
+    ? [...list.querySelectorAll("li")]
+        .map((one) => one.querySelector("button"))
+        .filter((one): one is HTMLButtonElement => one !== null)
+    : []
+}
 /** The option wearing the tick: the model the host has in play. */
 export const speechInPlay = () =>
   speechOptions().find((option) => option.querySelector("svg")) ?? null
-export const speechOption = (name: string) =>
-  speechOptions().find((option) => (option.textContent ?? "").trim().startsWith(name)) ?? null
+export const speechOption = (name: string, provider = "Local") =>
+  speechOptions(provider).find((one) => titleOf(one) === name) ??
+  speechOptions(provider).find((one) => titleOf(one).startsWith(name)) ??
+  null
 export const openSpeech = async () => {
   await click(row("speech-model"))
-  await until(async () => speechOptions().length > 0, "the host's speech models")
+  await until(
+    async () => speechProviders().length > 0 || speechOptions().length > 0,
+    "the host's speech providers",
+  )
 }
 
 /** A row the cleanup pick's own picker draws, by the name it starts with. */
@@ -478,7 +505,7 @@ export async function seed(
 }
 
 /** The page's writes, whichever route they went to: its `calls` record its reads beside them. */
-export const writes = (calls: { method: string }[]) =>
+export const writes = <T extends { method: string }>(calls: T[]) =>
   calls.filter((call) => call.method === "POST")
 
 /** The page's own speech reads: the read a retry asks again, once per ask. */

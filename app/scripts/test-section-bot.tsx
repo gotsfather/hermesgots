@@ -69,17 +69,21 @@ const research = (
   </MemoryRouter>
 )
 
-const pressed = () =>
-  findAll('[role="group"][aria-label="Bot"] button[aria-pressed="true"]').map((one) =>
-    one.textContent?.trim(),
-  )
-const card = (name: string) =>
-  findAll('[role="group"][aria-label="Bot"] button').find((one) => one.textContent?.trim() === name)
+/** The bot the sheet's pick stands on, as its pill says it: the section's picker is one dropdown. */
+const chosen = () => pill()?.getAttribute("aria-label")?.replace(/^Bot: /, "") ?? null
+const offered = () => findAll("[data-bot-picker] [data-bot] button")
+
+/** The sheet's pick is the app's one dropdown (ADR 0258): open it, press the bot's row. */
+async function pickBot(name: string) {
+  await click(pill())
+  await until(() => offered().length === 3, "the picker's bots")
+  await click(offered().find((one) => wordsOf(one).includes(name)) ?? null)
+}
 
 async function openSheet() {
   await until(async () => Boolean(findText("button", "New meeting")), "the list's button")
   await click(findText("button", "New meeting"))
-  await until(async () => pressed().length === 1, "the sheet's bot cards")
+  await until(async () => Boolean(pill()), "the sheet's bot pick")
 }
 
 async function closeSheet() {
@@ -98,12 +102,12 @@ for (const { width, dark, said } of PHONE_AND_TABLET_IN_BOTH_MODES) {
       await seed()
       await mount(meetings, async () => {
         await openSheet()
-        assert.deepEqual(pressed(), ["Ava"], "the first bot listed, not the active or first linked")
-        await click(card("Mia"))
-        await until(async () => pressed()[0] === "Mia", "the pick lands")
+        assert.equal(chosen(), "Ava", "the first bot listed, not the active or first linked")
+        await pickBot("Mia")
+        await until(async () => chosen() === "Mia", "the pick lands")
         await closeSheet()
         await openSheet()
-        assert.deepEqual(pressed(), ["Mia"], "the section's own pick, kept")
+        assert.equal(chosen(), "Mia", "the section's own pick, kept")
       })
       const settings = await getSettings()
       assert.equal(settings.sectionBots?.meetings, "bot-m")
@@ -112,7 +116,7 @@ for (const { width, dark, said } of PHONE_AND_TABLET_IN_BOTH_MODES) {
       await db.profiles.update("bot-m", { disabled: true })
       await mount(meetings, async () => {
         await openSheet()
-        assert.deepEqual(pressed(), ["Ava"], "a pick turned off falls back to the first listed")
+        assert.equal(chosen(), "Ava", "a pick turned off falls back to the first listed")
       })
     })
   })
@@ -141,7 +145,7 @@ test("Research keeps a pick of its own, apart from Meetings' and from the active
     })
     await mount(meetings, async () => {
       await openSheet()
-      assert.deepEqual(pressed(), ["Ava"], "Research's pick is not Meetings'")
+      assert.equal(chosen(), "Ava", "Research's pick is not Meetings'")
     })
   })
 })

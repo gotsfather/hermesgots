@@ -66,3 +66,45 @@ test("a block only ever reads the scalars a file can hold", () => {
     "a block or a list is no value a key holds",
   )
 })
+
+test("a provider's key and address are read as the host lists them", () => {
+  const block = readStt({
+    ...BLOCK,
+    providers: [
+      { name: "groq", key_set: false },
+      { name: "openai", key_set: true, masked: "sk-o...c123", base_url: "http://box:8000/v1" },
+    ],
+  })
+  assert.ok(block, "the block is there")
+  assert.deepEqual(
+    block.providers.map((one) => one.name),
+    ["groq", "openai"],
+    "in the host's own order",
+  )
+  assert.deepEqual(block.providers[0], { name: "groq", masked: null, keySet: false })
+  assert.deepEqual(block.providers[1], {
+    name: "openai",
+    masked: "sk-o...c123",
+    baseUrl: "http://box:8000/v1",
+    keySet: true,
+  })
+})
+
+test("a provider the host names no address for carries none, so no field is drawn", () => {
+  const block = readStt({ ...BLOCK, providers: [{ name: "groq", key_set: true }] })
+  assert.ok(block, "the block is there")
+  assert.equal(
+    "baseUrl" in block.providers[0],
+    false,
+    "absent rather than empty: the provider dials Hermes's own address",
+  )
+})
+
+test("a provider row with no name is no row, and a host with none reads as an empty list", () => {
+  const block = readStt({ ...BLOCK, providers: [{ key_set: true }, { name: "" }, 7] })
+  assert.ok(block, "the block is there")
+  assert.deepEqual(block.providers, [], "a row the app cannot address is no row")
+  const bare = readStt({ values: BLOCK.values, defaults: BLOCK.defaults })
+  assert.ok(bare, "a host from before the read is still a block")
+  assert.deepEqual(bare.providers, [])
+})

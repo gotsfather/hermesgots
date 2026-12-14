@@ -114,6 +114,7 @@ export function BarMenu({
   danger = [],
   variant = "outline",
   className = cn(HEADER_BUTTON, "shrink-0 text-muted-foreground"),
+  busy = false,
 }: {
   /** What the menu's options are for, in words: `Chat options`. */
   label: string
@@ -127,6 +128,8 @@ export function BarMenu({
   variant?: "outline" | "ghost"
   /** The trigger's whole class where a bar holds its own measure — a meeting's round control. */
   className?: string
+  /** A row the reader pressed that is still working: the glyph spins until the caller is done. */
+  busy?: boolean
 }) {
   // A group holding nothing is absent, and the rule is drawn wherever two groups are left meeting
   // — so a menu with no marks still separates what stands above it from what ends it.
@@ -135,7 +138,7 @@ export function BarMenu({
   )
 
   return (
-    <HeaderMenu label={label} variant={variant} className={className}>
+    <HeaderMenu label={label} variant={variant} className={className} busy={busy}>
       {groups.map((group, index) => (
         <Fragment key={index}>
           {index > 0 && <DropdownMenuSeparator />}

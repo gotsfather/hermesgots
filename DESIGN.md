@@ -361,7 +361,9 @@ drawer.
   where the words inside them stand one line tall.
 - **The foot of the screen belongs to the phone.** A composer, a sheet's last row and a toast stand
   at `max(0.75rem, env(safe-area-inset-bottom))`, and the app reads `env(safe-area-inset-*)` rather
-  than guessing at a bar's height.
+  than guessing at a bar's height. An edit form's action bar is a page's last row rather than one of
+  those three, so it stands on the page's own floor — `max(2rem, env(safe-area-inset-bottom))` — and
+  keeps its height whatever the form is short of (`FormFoot`, ADR 0266).
 - **One page, one column of groups.** A settings screen is a centred column of cards, and a pop-up
   is a sheet full width on a phone and 640px at most on a tablet.
 
@@ -435,7 +437,7 @@ The unread marker is the second kind: 8px in `{colors.info}`, with a soft halo a
 dot, worn at the end of each of the sidebar's four news rows — Chat, Code, Research and Meetings —
 and of the Routines row, whose mark is a state rather than news, and on the leading icon's corner in
 the rail. The flat variant drops the halo, and that is the variant a reader who asked for reduced
-motion gets; Storybook draws both states under `Components/UnreadDot`, **Glowing** and
+motion gets; Storybook draws both states under `Atoms/UnreadDot`, **Glowing** and
 **NotGlowing**. A project's token use is four dots, `{colors.usage-input}` through
 `{colors.usage-cache-read}`. Code is `{typography.code}` on the muted block a tool card draws, in
 the six syntax colours. A chart draws its series from `chart-series-1` upward, never reordering

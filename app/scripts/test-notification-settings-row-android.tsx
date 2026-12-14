@@ -107,7 +107,7 @@ test("with the app's switch off, the row still shows", async () => {
   })
 })
 
-test("on ntfy with the switch off, the pick and the bots stay", async () => {
+test("on ntfy with the switch off, the pick stays and the bots keep a card", async () => {
   await seedSettings({
     fcm: { device: "device-1", on: false },
     pushTransport: "ntfy",
@@ -120,10 +120,13 @@ test("on ntfy with the switch off, the pick and the bots stay", async () => {
     await mount(row(), async () => {
       await until(async () => Boolean(find("[data-ntfy]")), "the bot's row")
       assert.equal(find("[data-transport]")?.getAttribute("data-transport"), "ntfy")
-      assert.ok(
-        find("[data-transport]")?.closest("[data-settings-group]") ===
-          find("[data-ntfy]")?.closest("[data-settings-group]"),
-        "the pick and the bots are one group",
+      const picked = find("[data-transport]")?.closest("[data-settings-group]")
+      const bots = find("[data-ntfy]")?.closest("[data-settings-group]")
+      assert.ok(picked && bots, "the pick and the bots each stand in a card")
+      assert.notEqual(
+        bots,
+        picked,
+        "the bots are a card of their own, so a second host can caption it (ADR 0258)",
       )
       assert.ok(missing("[data-notification-types]"), "the types wait for the switch")
     })

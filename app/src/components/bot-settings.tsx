@@ -23,8 +23,7 @@ import {
 import { Link, useNavigate } from "react-router"
 
 import { Banner, Retry } from "@/components/banner"
-import { labelOf } from "@/lib/bot-name"
-import { useBotLabels } from "@/lib/use-bot-labels"
+import { botName } from "@/lib/bot-name"
 import { AGENTS_FEATURE, BotAgentsTab } from "@/components/bot-agents-tab"
 import { CodingTab } from "@/components/bot-coding-tab"
 import { LlmProvidersTab } from "@/components/bot-llm-providers-tab"
@@ -76,6 +75,8 @@ import { useDelegationModel } from "@/lib/delegation"
 import { MAX_FALLBACKS } from "@/lib/fallback-list"
 import { useFallbackModels } from "@/lib/fallbacks"
 import { usePluginFeatureAnswers, usePluginFeatureOn, usePluginVersion } from "@/lib/features"
+import { CONNECTION_LABELS, useLiveStatus } from "@/lib/live"
+import { useAfkShown } from "@/lib/use-afk-shown"
 import { isDefaultProfile, PROFILE_FEATURES, profileSlugOf } from "@/lib/bot-profiles"
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from "@/lib/freshness"
 import {
@@ -226,14 +227,13 @@ function DeleteBotDialog({
   onDeleted?: () => void
 }) {
   const linked = Boolean(profile.hostId)
-  const labels = useBotLabels()
   const hostSupportsDelete = usePluginFeatureOn(profile, PROFILE_FEATURES.delete)
   const deleteOnHost = hostSupportsDelete && !isDefaultProfile(profile)
 
   return (
     <ConfirmDestructive
       open={open}
-      title={`Delete ${labelOf(labels, profile)}?`}
+      title={`Delete ${botName(profile)}?`}
       description={
         deleteOnHost
           ? "Deletes this profile and its data on your Hermes host. This can't be undone."
@@ -331,10 +331,15 @@ export function BotSettingsList({
 }) {
   const answers = usePluginFeatureAnswers(profile, PAGE_FEATURES)
   const navigate = useNavigate()
+  // AFK's own page goes with AFK's switch (`afk-mode.ts`, ADR 0254): a host that advertises
+  // `afk_picks` still draws no Coding row while Developer Settings' AFK switch is off. A switch not
+  // read yet draws no row either — a row that arrives a frame late is better than one that vanishes.
+  const afk = useAfkShown()
   // A row the host says it hasn't got is not drawn; a row whose answer hasn't come back yet is, so
   // the card fills in rather than appearing a row at a time.
   const pages = (segments: BotTab[]) =>
     SETTING_PAGES.filter((page) => segments.includes(page.segment)).map((page) => {
+      if (page.segment === "coding" && afk !== true) return null
       if (gated(page.segment) && answers[page.segment] === "no") return null
       return <PageRow key={page.segment} page={page} botId={profile.id} replace={replace} />
     })
@@ -599,9 +604,14 @@ export function BotSettingsPage({
 }) {
   const answers = usePluginFeatureAnswers(profile, PAGE_FEATURES)
   const gate = gated(tab) ? answers[tab] : undefined
+  const withheld = gate !== undefined && gate !== "yes"
+  // AFK's Coding page is withheld while its switch is off, and answered as a page the host hasn't
+  // got: the bot's own page takes the address rather than a page nothing draws (ADR 0254).
+  const afk = useAfkShown()
+  const afkOff = tab === "coding" && afk === false
   // Where a withheld page lands: the bot's own page, which is always there — a page gated on its own
   // availability cannot land on itself, and General is now one of those.
-  const shown: BotTab = gate !== undefined && gate !== "yes" ? "bot" : tab
+  const shown: BotTab = withheld || afkOff ? "bot" : tab
   const large = useLarge()
   const navigate = useNavigate()
   // Only the page on screen owns its sub: an address into a page this bot doesn't have draws the
@@ -613,8 +623,8 @@ export function BotSettingsPage({
   // answer of "no" sends anyone anywhere — a Host still reading keeps the address and draws the
   // bot's page meanwhile.
   useEffect(() => {
-    if (gate === "no") void navigate(botPath(profile.id), { replace: true })
-  }, [gate, navigate, profile.id])
+    if (gate === "no" || afkOff) void navigate(botPath(profile.id), { replace: true })
+  }, [gate, afkOff, navigate, profile.id])
 
   // A sub of the bot's own page closes back onto that page's address, not onto a segment of its own.
   const close = useCallback(
@@ -622,6 +632,9 @@ export function BotSettingsPage({
     [navigate, profile.id, shown],
   )
 
+  // Nothing is drawn until the switch has been read: drawing the page would fire its host read, and
+  // a redirect there would bounce a visit the device may answer with the page (`Gated`'s shape).
+  if (tab === "coding" && !withheld && afk === undefined) return null
   return PAGE_BODIES[shown]({ profile, sub: own, close, large, onSub })
 }
 
@@ -1165,6 +1178,8 @@ export function BotRows({ profile, onOpen }: { profile: Profile; onOpen: (id: st
   // The version the bot's host runs, off the `info` read the page already makes for its gates.
   const plugin = usePluginVersion(profile)
   const reported = plugin && (plugin.version ?? "No plugin")
+  // Whether this device hears the bot's changes as they happen, or asks for them on a timer.
+  const status = useLiveStatus(profile)
 
   // What this device keeps follows the Host's own answer, never the copy it cached from an earlier
   // open (ADR 0132), and only when the version moved: the banner and the Settings menu's tag read
@@ -1203,6 +1218,20 @@ export function BotRows({ profile, onOpen }: { profile: Profile; onOpen: (id: st
         value={reported}
         muted={!plugin?.version}
         data-setting="plugin"
+      />
+      {/* How this device hears the bot's changes, under the plugin it hears them from: the plugin's
+          version says whether its stream exists, and this says whether one is open. The status and the
+          reason that explains it stand on one line — `Push (Stream open)` — so a reader who wants to
+          know why reads it there rather than on a second line, and the line wears the colour the state
+          earns: the accent for a stream open, the warning tone for one the bot has not got, and muted
+          for a bot nothing is heard for. It reports, as the row above it does, so it opens nothing
+          (ADR 0143). */}
+      <ValueRow
+        title="Connection"
+        value={`${CONNECTION_LABELS[status].label} (${CONNECTION_LABELS[status].detail})`}
+        tone={status === "connecting" || status === "unsupported" ? "warning" : undefined}
+        muted={status === "off"}
+        data-setting="connection"
       />
     </>
   )

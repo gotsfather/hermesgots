@@ -1,14 +1,22 @@
 import { useMemo, useRef, useState } from "react"
 import { BrainIcon, EyeIcon, type LucideIcon } from "lucide-react"
-import { ArrowLeftIcon, ChevronDownIcon, PlusIcon, RefreshCwIcon, XIcon } from "lucide-react"
+import { ChevronDownIcon, PlusIcon, RefreshCwIcon, XIcon } from "lucide-react"
 
 import { MODEL_SORTS, sortByFacts, type ModelSort } from "@/components/chat/model-sort"
 import { SortMenu } from "@/components/sort-menu"
 import { defaultSort, type Sort } from "@/lib/sort"
 import { PickGroup, PickRow } from "@/components/pick-row"
 import { ProviderMark } from "@/components/provider-marks"
+import {
+  ModelRows,
+  PICKER_HEIGHT,
+  PickerHeader,
+  ProviderRows,
+  ProviderSheet,
+  ProviderStack,
+} from "@/components/provider-pick"
 import { SearchField } from "@/components/search-field"
-import { CentredTitle, Popup, PopupContent, PopupHeader } from "@/components/popup"
+import { Popup, PopupContent } from "@/components/popup"
 import { usePopupForm } from "@/lib/popup-form"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
@@ -181,50 +189,45 @@ export function ModelPicker({
           </PickGroup>
         )}
         {top && recentOffered.length > 0 && (
-          <PickGroup mode="choose" surface="plate" heading="Recent">
-            {recentOffered.map((m) => (
-              <PickRow
-                key={fullModel(m)}
-                leading={<ProviderMark slug={m.provider} className="size-5" />}
-                title={fullModel(m)}
-                line={modelDetail(catalog, rankings, m)}
-                selected={isChosen(m)}
-                onPick={() => onChoose(m)}
-              />
-            ))}
-          </PickGroup>
+          <ModelRows
+            heading="Recent"
+            label="Recent"
+            rows={recentOffered.map((m) => ({
+              id: fullModel(m),
+              leading: <ProviderMark slug={m.provider} className="size-5" />,
+              title: fullModel(m),
+              line: modelDetail(catalog, rankings, m),
+              selected: isChosen(m),
+            }))}
+            onPick={(id) => {
+              const one = recentOffered.find((m) => fullModel(m) === id)
+              if (one) onChoose(one)
+            }}
+          />
         )}
         {top && !drilled ? (
-          <PickGroup mode="open" surface="plate" heading="Providers">
-            {sorted.map((p) => (
-              <PickRow
-                key={p.slug}
-                leading={<ProviderMark slug={p.slug} name={p.name} className="size-5" />}
-                title={p.name}
-                line={`${p.models.length} ${p.models.length === 1 ? "model" : "models"}`}
-                onPick={() => setOpenSlug(p.slug)}
-              />
-            ))}
-          </PickGroup>
+          <ProviderRows
+            providers={sorted.map((p) => ({
+              slug: p.slug,
+              name: p.name,
+              count: p.models.length,
+            }))}
+            onPick={setOpenSlug}
+          />
         ) : (
           groups.map((p) => (
-            <PickGroup
+            <ModelRows
               key={p.slug}
-              mode="choose"
-              surface="plate"
               heading={drilled ? undefined : p.name}
               label={p.name}
-            >
-              {p.models.map((m) => (
-                <PickRow
-                  key={m}
-                  title={m}
-                  line={modelDetail(catalog, rankings, { provider: p.slug, model: m })}
-                  selected={isChosen({ provider: p.slug, model: m })}
-                  onPick={() => onChoose({ provider: p.slug, model: m })}
-                />
-              ))}
-            </PickGroup>
+              rows={p.models.map((m) => ({
+                id: m,
+                title: m,
+                line: modelDetail(catalog, rankings, { provider: p.slug, model: m }),
+                selected: isChosen({ provider: p.slug, model: m }),
+              }))}
+              onPick={(model) => onChoose({ provider: p.slug, model })}
+            />
           ))
         )}
         {query && !groups.length && (
@@ -237,8 +240,7 @@ export function ModelPicker({
       {/* A provider the reader opened shows its models as a sheet stacked on this one, dismissed
           back to it; it renders inside this sheet's tree so Base UI registers the nesting. */}
       {opened && form !== "menu" && (
-        <Popup open onOpenChange={(next) => !next && setOpenSlug(undefined)}>
-          <PopupContent initialFocus={false} fixedHeight={PICKER_HEIGHT}>
+        <ProviderStack open onOpenChange={(next) => !next && setOpenSlug(undefined)}>
             <ProviderModels
               provider={opened}
               catalog={catalog}
@@ -247,8 +249,7 @@ export function ModelPicker({
               onChoose={onChoose}
               refresh={ask}
             />
-          </PopupContent>
-        </Popup>
+        </ProviderStack>
       )}
     </>
   )
@@ -290,9 +291,7 @@ function ProviderModels({
     )
   }, [provider, query, sort, catalog])
   return (
-    <>
-      <PickerHeader title={provider.name} onBack={onBack} />
-      <div className="flex flex-col gap-5 px-6 pt-2 text-[15px]">
+    <ProviderSheet title={provider.name} onBack={onBack}>
         <div className="flex items-center gap-2">
           <SearchField
             value={query}
@@ -318,8 +317,7 @@ function ProviderModels({
           <p className="px-1 text-sm text-muted-foreground">No models match.</p>
         )}
         <RefreshModels refresh={refresh} />
-      </div>
-    </>
+    </ProviderSheet>
   )
 }
 
@@ -353,38 +351,6 @@ function RefreshModels({ refresh }: { refresh?: Refresh }) {
       {refresh.busy ? <Spinner /> : <RefreshCwIcon />}
       Refresh Models
     </Button>
-  )
-}
-
-/**
- * A sheet header the picker and a provider's own models both draw: the name over the middle of the
- * row, with a back control before it where there is one. The header keeps the padding its form
- * gives it, so a drawer's own close button at its right keeps the room it was given — `pr-14`,
- * which a class here would override.
- */
-function PickerHeader({ title, onBack }: { title: string; onBack?: () => void }) {
-  return (
-    <PopupHeader className="flex-row items-center gap-2 pl-2">
-      {onBack ? (
-        <Button
-          variant="ghost"
-          size="icon-lg"
-          className="size-11 shrink-0"
-          aria-label="All providers"
-          onClick={onBack}
-        >
-          <ArrowLeftIcon />
-        </Button>
-      ) : (
-        // The room a back control takes, so the header keeps its height with none.
-        <span className="size-11 shrink-0" aria-hidden />
-      )}
-      {/* The name is laid over the middle of the header rather than in the row of controls beside
-          it: a drawer's close button takes 44px at the right and a back control the same at the
-          left, but the padding either side of them is not the same, so a name left in that row
-          sits off centre however it is padded. */}
-      <CentredTitle>{title}</CentredTitle>
-    </PopupHeader>
   )
 }
 
@@ -503,8 +469,8 @@ function modelDetail(
   )
 }
 
-// A fixed height, so the sheet doesn't grow and shrink between the lists.
-export const PICKER_HEIGHT = "h-[min(36rem,85dvh)]"
+// The pick's sheet height is the shared one, so every picker holds the same place (provider-pick).
+export { PICKER_HEIGHT } from "@/components/provider-pick"
 
 /**
  * The composer's model pill: what this chat runs on, opening the host's models. A pick holds for

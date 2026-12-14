@@ -16,7 +16,6 @@
  * lane asking for a chat, and the lane claims a row by its record rather than by the tag a press
  * carried (`useChatsPane`).
  */
-import { useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { MessageCircleIcon } from "lucide-react"
 import { useNavigate } from "react-router"
@@ -24,7 +23,7 @@ import { useNavigate } from "react-router"
 import { BotStrip } from "@/components/bot-strip"
 import { BarMenu } from "@/components/chat/bar-menu"
 import type { ChatRowPress } from "@/components/chat/bot-chat-row"
-import { BotChooser } from "@/components/chat/bot-picker"
+import { BotPicker } from "@/components/chat/bot-picker"
 import { ChatList } from "@/components/chat/chat-list"
 import { useCreateBot } from "@/components/create-bot"
 import { useLinkHost } from "@/components/link-bots"
@@ -89,7 +88,6 @@ function NoChatOpen() {
 function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }) {
   const filter = useChatFilter(FILTER_KEY, PILLS)
   const navigate = useNavigate()
-  const [asking, setAsking] = useState(false)
   const { item: linkItem, sheet: linkSheet } = useLinkHost()
   const { item: createBotItem, sheet: createBotSheet } = useCreateBot()
   // The bots this device holds and shows. A bot turned off here draws no rows — it is hidden from
@@ -114,6 +112,7 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
   return (
     <>
       <ChatList
+        scroll="chats"
         title="Chat"
         actions={
           <BarMenu
@@ -134,20 +133,16 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
         // from the bots themselves, drawn only where there are rows to stand under it.
         group="Threads"
         onNewChat={() => navigate(NEW_CHAT_PATH, { state: { from: CHATS_PATH } })}
-        onNewRoom={() => setAsking(true)}
+        roomPicker={
+          <BotPicker
+            label="New room"
+            title="New room"
+            onPick={(bot) => navigate(NEW_ROOM_PATH, { state: { bot: bot.id } })}
+          />
+        }
         rows={answer.rows}
         selected={selected}
         beside={beside}
-      />
-      <BotChooser
-        open={asking}
-        onOpenChange={(open) => {
-          if (!open) setAsking(false)
-        }}
-        onPick={(bot) => {
-          setAsking(false)
-          navigate(NEW_ROOM_PATH, { state: { bot: bot.id } })
-        }}
       />
       {linkSheet}
       {createBotSheet}

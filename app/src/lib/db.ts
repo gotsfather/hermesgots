@@ -5,7 +5,7 @@ import type { Queued } from "@/chat-next/api"
 import type { Part, Row, Turn } from "@/chat-next/fold"
 import { BOTS, LEGACY_BOT_IDS, botIdOf } from "@/components/bots"
 import { carriesPart } from "@/lib/attachment-caps"
-import { botLabels, botsByLabel } from "@/lib/bot-name"
+import { botsByName } from "@/lib/bot-name"
 import type { Canvas, CanvasRecord } from "@/lib/canvases"
 import type { CanvasPill } from "@/lib/canvas-list"
 import type { CanvasDoc } from "@/lib/canvas-bridge"
@@ -83,7 +83,6 @@ export interface Settings {
    * Sync's fingerprint reads this rather than the statuses, so a read asks for a pass without the
    * whole status store being read and compared on each one.
    */
-  readsAt?: number
   /** Shows the Developer section in Settings (tapping the version five times). */
   developer?: boolean
   /**
@@ -121,6 +120,23 @@ export interface Settings {
    * and a laptop answer the switch separately.
    */
   composerModelPicker?: boolean
+  /**
+   * Draws AFK — a project's options row and its pop-up, Code's AFK pill and a bot's Coding page
+   * (`afk-mode.ts`, ADR 0254). Developer, local, **off by default** — AFK is hidden for now, and a
+   * device draws none of it until a developer turns the switch on — and never in
+   * `APPEARANCE_FIELDS`: whether AFK is drawn is this device's own answer, so a phone and a laptop
+   * answer the switch separately. A project already left to work is untouched by it.
+   */
+  afk?: boolean
+  /**
+   * Whether a reply types its words out word by word (`reveal.ts`, ADR 0203). Developer, local, **on
+   * by default** — off, every reply stands whole on the render it arrives, which is the experience a
+   * developer tries out before deciding anything about the pace (`typing-animation.ts`, ADR 0262) —
+   * and never in `APPEARANCE_FIELDS`: how a reply arrives is this device's own answer, so a phone and
+   * a laptop answer the switch separately. It decides the pace alone: every word is drawn either way,
+   * and the cards a reply puts around its words wait for them only while they are being paced.
+   */
+  typingAnimation?: boolean
   /** Whether all linked Hermes hosts are automatically added to each other as Hermes peers. */
   syncHostPeers?: boolean
   /**
@@ -2373,7 +2389,7 @@ export async function saveAppearance(patch: Partial<Appearance>) {
 }
 
 /** The settings row's clocks: fields whose whole job is to move so sync's fingerprint sees a change. */
-type SettingsClock = "appearanceAt" | "promptsAt" | "readsAt"
+type SettingsClock = "appearanceAt" | "promptsAt"
 
 /**
  * Moves one of the settings row's clocks, and never back: the moment it is handed, or past the clock
@@ -2512,21 +2528,17 @@ export async function getActiveProfile(): Promise<Profile | undefined> {
 
 /**
  * The bot a new chat opens on: the stored active bot while this device still offers it, else the
- * first enabled bot in the picker's order — by label, with namesakes told apart the way every list
- * tells them (ADR 0149). `getActiveProfile` is left as it is: its oldest-record fallback is what the
- * screens that ask it want, while a new chat opens on the first one a reader would see.
+ * first enabled bot in the picker's order — by name, as every list of bots runs (ADR 0258).
+ * `getActiveProfile` is left as it is: its oldest-record fallback is what the screens that ask it
+ * want, while a new chat opens on the first one a reader would see.
  */
 export async function getOpeningBot(): Promise<Profile | undefined> {
   const { activeProfileId } = await getSettings()
   const profiles = await listProfiles()
   const active = activeProfileId ? profiles.find((one) => one.id === activeProfileId) : undefined
   if (active && !active.disabled) return active
-  // Labelled against every bot on the device, as `useBotOptions` labels them, so a bot whose
-  // namesake is turned off still reads — and orders — the way the picker draws it.
-  return botsByLabel(
-    profiles.filter((profile) => !profile.disabled),
-    botLabels(profiles),
-  )[0]
+  // Ordered as `useBotOptions` orders them, so a new chat opens on the bot the picker draws first.
+  return botsByName(profiles.filter((profile) => !profile.disabled))[0]
 }
 
 /** The Bubble's own bot; the selected bot answers until one is pinned or when the pinned one is gone. */

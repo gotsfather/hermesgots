@@ -1,24 +1,23 @@
 /**
  * A bot's speech settings — the model its dictation is heard on, the model and level a finished
- * dictation's cleanup runs at, whether a take is heard with a Hearing prompt (ADR 0066, ADR 0067),
- * and the host's own measurement of how fast its models hear (ADR 0075) — are one record on the
- * host, so one read and one write carry them: `GET speech` and `POST speech` with only the fields
- * that moved, and `POST speech/probe` for the measurement. `host-speech.ts` makes those calls; this
- * file is the shape, the four levels' cards and the words a row is read with, so the unit tier can
- * pin them without a host.
+ * dictation's cleanup runs at (ADR 0066), and the host's own measurement of how fast its models hear
+ * (ADR 0075) — are one record on the host, so one read and one write carry them: `GET speech` and
+ * `POST speech` with only the fields that moved, and `POST speech/probe` for the measurement.
+ * `host-speech.ts` makes those calls; this file is the shape, the four levels' cards and the words a
+ * row is read with, so the unit tier can pin them without a host.
+ *
+ * A take is always heard with its Hearing prompt (ADR 0067, ADR 0255), so nothing here reads or
+ * writes whether it is.
  */
 
 import { providerModelKey, readStt, type SttSettings } from "./stt-settings.ts"
-import { rowValue } from "./settings-values.ts"
+import { effective, rowValue } from "./settings-values.ts"
 
 /** The feature a host advertises when it has the host speech settings at all. */
 export const SPEECH_MODEL = "speech_model"
 
 /** The feature a host advertises when it takes a cleanup level (ADR 0066). */
 export const CLEANUP_LEVELS_FEATURE = "cleanup_level"
-
-/** The feature a host advertises when a take's decode may be given a Hearing prompt (ADR 0067). */
-export const HEARING_PROMPT_FEATURE = "hearing_prompt"
 
 /** The feature a host advertises when it times its own hearing and states that on the picker's rows. */
 export const SPEECH_PROBE_FEATURE = "speech_probe"
@@ -28,7 +27,6 @@ export type SpeechPatch = {
   model?: string
   cleanup_model?: SpeechPick | null
   cleanup_level?: CleanupLevel
-  hearing_prompt?: boolean
 }
 
 /** One model's measurement on this host: the factor it heard at, and when the host took it. */
@@ -156,8 +154,6 @@ export interface SpeechSettings {
   models: SpeechModel[]
   /** The cleanup's model and level, and whether the host lets Gots pick the model at all. */
   cleanup: SpeechCleanup
-  /** Whether a take is heard with a Hearing prompt (ADR 0067). */
-  hearing: { sent: boolean }
   /** Every other speech setting the host carries, where it advertises them (ADR 0063). */
   stt?: SttSettings
   /** Who hears this bot's takes, where the host answers it (ADR 0069). */
@@ -174,6 +170,133 @@ export function namedLevel(raw: unknown): CleanupLevel | undefined {
 /** A host's level as one of the four, reading the default where it names none (ADR 0066). */
 export function cleanupLevel(raw: unknown): CleanupLevel {
   return CLEANUP_LEVELS.includes(raw as CleanupLevel) ? (raw as CleanupLevel) : "light"
+}
+
+/**
+ * Whether a host hears a take at all: its `stt.enabled`, as the file writes it or as Hermes defaults
+ * behind it. Null where the host carries no `stt` block, which is a host with no switch to draw.
+ *
+ * The key is a switch in Hermes's own schema, and a file that spells one as a word is read the way
+ * the plugin reads it — `false`, `no`, `off` and `0` are off — rather than as a truthy string.
+ */
+export function dictationOn(settings?: SpeechSettings): boolean | null {
+  if (!settings?.stt) return null
+  const value = effective(settings.stt, "stt.enabled")
+  if (value === null) return null
+  if (typeof value === "string") {
+    return !["false", "no", "off", "0", ""].includes(value.trim().toLowerCase())
+  }
+  return Boolean(value)
+}
+
+/** What a provider's row reads: the vendors as they spell themselves, and the host's own. */
+const PROVIDER_LABELS: Record<string, string> = {
+  local: "Local",
+  local_command: "Whisper CLI",
+  openai: "OpenAI",
+  groq: "Groq",
+  mistral: "Mistral",
+  xai: "xAI",
+  elevenlabs: "ElevenLabs",
+  deepinfra: "DeepInfra",
+}
+
+/**
+ * What a speech provider's row reads: the vendor as it spells itself where the app knows it —
+ * `ElevenLabs`, `xAI`, `Whisper CLI` — and otherwise the host's own name with its first letter
+ * raised, because a name from a host's section is a slug (`elevenlabs`) rather than a label. Every
+ * screen that lists a voice reads it here, so the pick and a bot's providers spell one provider one
+ * way.
+ */
+export function speechProviderLabel(name: string): string {
+  return PROVIDER_LABELS[name] ?? capitalised(name)
+}
+
+/** One model a provider offers, as the pick's second list draws it. */
+export interface SpeechModelRow {
+  name: string
+  /** The muted line under the name: the download and this host's measurement, where it has them. */
+  detail: string
+  /** The word beside the name: what a tick cannot say — in use, too slow, recommended. */
+  badge?: string
+}
+
+/** One provider the speech pick offers: who hears a take, and the models it can be heard on. */
+export interface SpeechProviderPick {
+  /** The provider as Hermes spells it: `local`, `groq`, … */
+  name: string
+  /** What the row reads: `Local`, `Groq`, `OpenAI`, … */
+  label: string
+  /** The models the host lists for it, in its own order. */
+  models: SpeechModelRow[]
+  /** The model this provider holds, or "" where the host names none. */
+  inUse: string
+  /** Whether this provider is the one hearing the bot's takes now. */
+  chosen: boolean
+  /** The host holds no key for it, so it can't hear a take until one is written on the host. */
+  keyless: boolean
+}
+
+/**
+ * Who can hear a take, and on what: the providers the host's own `stt` section offers, `local` first,
+ * each with the models its catalogue names. The local list is the plugin's own — the download each
+ * model costs and the factor this host measured — because that is the only one with a measurement;
+ * a vendor's is Hermes's catalogue of names (ADR 0075, ADR 0255).
+ *
+ * A host that carries no `stt` block still names the model it hears on, so it is offered as the one
+ * local provider rather than an empty pick.
+ */
+export function speechProviders(settings?: SpeechSettings): SpeechProviderPick[] {
+  if (!settings) return []
+  const stt = settings.stt
+  const choices = stt?.choices.length ? stt.choices : [{ name: "local" }]
+  return choices.map((choice) => {
+    const local = choice.name === "local"
+    const chosen = stt?.provider.name === choice.name
+    const inUse = local
+      ? settings.model
+      : stt
+        ? String(rowValue(stt, providerModelKey(choice.name)) ?? "")
+        : ""
+    return {
+      name: choice.name,
+      label: speechProviderLabel(choice.name),
+      models: local ? localRows(settings, chosen) : vendorRows(stt, choice.name),
+      inUse,
+      chosen,
+      keyless: choice.keySet === false,
+    }
+  })
+}
+
+/** The local provider's models: the plugin's catalogue, with what each costs and how it was timed. */
+function localRows(settings: SpeechSettings, chosen: boolean): SpeechModelRow[] {
+  if (!settings.models.length)
+    return (settings.stt?.models.local ?? []).map((name) => ({ name, detail: "" }))
+  return settings.models.map((row) => {
+    const badge = [
+      // A row is only "in use" where this provider is the one hearing: the host's own flag follows
+      // `stt.local.model` whatever provider it resolves to.
+      chosen ? marked(row) : null,
+      row.recommended && !row.inUse ? "Recommended" : null,
+    ]
+      .filter(Boolean)
+      .join(" · ")
+    return {
+      name: row.name,
+      detail: [modelSize(row.sizeMb), measuredLine(row)].filter(Boolean).join(" · "),
+      ...(badge ? { badge } : {}),
+    }
+  })
+}
+
+/** A vendor's models: Hermes's catalogue of names, which carries no measurement of its own. */
+function vendorRows(stt: SttSettings | undefined, provider: string): SpeechModelRow[] {
+  return (stt?.models[provider] ?? []).map((name) => ({ name, detail: "" }))
+}
+
+function capitalised(name: string): string {
+  return name.charAt(0).toUpperCase() + name.slice(1)
 }
 
 function choice(raw: unknown): SpeechPick | null {
@@ -228,7 +351,6 @@ function probeOf(raw: unknown): SpeechProbe | undefined {
 export function readSpeech(raw: unknown): SpeechSettings {
   const speech = (raw ?? {}) as Record<string, unknown>
   const cleanup = (speech.cleanup ?? {}) as Record<string, unknown>
-  const hearing = (speech.hearing ?? {}) as Record<string, unknown>
   // The rest of the `stt` section only where the host sends it: a plugin without the feature
   // leaves the field out rather than promising settings it never described (ADR 0063).
   const stt = readStt(speech.stt)
@@ -252,7 +374,6 @@ export function readSpeech(raw: unknown): SpeechSettings {
       reason: typeof cleanup.reason === "string" ? cleanup.reason : null,
       level: cleanupLevel(cleanup.level),
     },
-    hearing: { sent: hearing.sent === true },
     ...(stt ? { stt } : {}),
     ...(provider ? { provider } : {}),
     ...(probe ? { probe } : {}),

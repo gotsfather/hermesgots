@@ -394,6 +394,30 @@ export async function respondToApproval(
   })
 }
 
+/**
+ * Answers an approval Hermes's own route could not: a bot's **Main** is its Bot Chat, a turn Hermes
+ * delivers to that session rather than running on the request, so the run holds no admission for
+ * `POST /v1/runs/{id}/approval` to answer and the plugin settles the prompt where it lives instead
+ * (`plugin/bot_chat.py`, ADR 0253). False where this host's plugin doesn't hold it either — an older
+ * plugin, or an approval that really has gone.
+ */
+export async function respondToApprovalWithPlugin(
+  config: HermesConfig,
+  runId: string,
+  choice: ApprovalChoice,
+): Promise<boolean> {
+  try {
+    await request(`${pluginRoot(config.baseUrl)}/runs/${encodeURIComponent(runId)}/approval`, {
+      method: "POST",
+      headers: headers(config),
+      body: JSON.stringify({ choice }),
+    })
+    return true
+  } catch {
+    return false
+  }
+}
+
 export type SkillOrigin = "builtin" | "hub" | "yours" | "plugin"
 
 export interface Skill {
@@ -1817,6 +1841,27 @@ export async function removeSttKey(config: HermesConfig, provider: string, signa
     `${pluginRoot(config.baseUrl)}/stt/key/${encodeURIComponent(provider)}`,
     { method: "DELETE", headers: headers(config), signal },
   )
+  return readStt(((await response.json())?.stt ?? null) as unknown)
+}
+
+/**
+ * Points one speech provider at another address — or back at its own, where `baseUrl` is empty — and
+ * answers the fresh `stt` block, in which that provider's `base_url` is what the host now holds. The
+ * host refuses a provider whose runtime reads no address of its own, and a URL it couldn't dial, in
+ * its own words.
+ */
+export async function setSttBaseUrl(
+  config: HermesConfig,
+  provider: string,
+  baseUrl: string,
+  signal?: AbortSignal,
+) {
+  const response = await request(`${pluginRoot(config.baseUrl)}/stt/base-url`, {
+    method: "POST",
+    headers: headers(config),
+    body: JSON.stringify({ provider, base_url: baseUrl }),
+    signal,
+  })
   return readStt(((await response.json())?.stt ?? null) as unknown)
 }
 
@@ -4498,6 +4543,58 @@ export async function mergeChatList<T>(
   const body = await response.json()
   if (!body?.chats || typeof body.chats !== "object") throw new Error("Unexpected chat list")
   return body.chats
+}
+
+/**
+ * Merges this device's read statuses into the ones the item's host keeps, and answers every status
+ * that host holds — so one request both writes a read and learns the reads made on the account's
+ * other devices (`plugin/reads.py`, ADR 0254). `keepalive`, because the read is a press: a reader
+ * who closes the app the moment a row opens still has it delivered.
+ */
+export async function mergeReads(
+  config: HermesConfig,
+  reads: Record<string, number>,
+  signal?: AbortSignal,
+): Promise<Record<string, number>> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/reads`, {
+    method: "POST",
+    headers: headers(config),
+    body: JSON.stringify({ reads }),
+    keepalive: true,
+    signal: signal ?? AbortSignal.timeout(WRITE_TIMEOUT_MS),
+  })
+  const body = await response.json()
+  if (!body?.reads || typeof body.reads !== "object" || Array.isArray(body.reads))
+    throw new Error("Unexpected read statuses")
+  return momentsOf(body.reads)
+}
+
+/** Every read status that host keeps: what a device reads when the stream says one moved. */
+export async function pullReads(
+  config: HermesConfig,
+  signal?: AbortSignal,
+): Promise<Record<string, number>> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/reads`, {
+    method: "GET",
+    headers: headers(config),
+    signal: signal ?? AbortSignal.timeout(READ_TIMEOUT_MS),
+  })
+  const body = await response.json()
+  if (!body?.reads || typeof body.reads !== "object" || Array.isArray(body.reads))
+    throw new Error("Unexpected read statuses")
+  return momentsOf(body.reads)
+}
+
+/**
+ * Only the moments an answer really names: a host from before this row, or one answering something
+ * else, must not write a status this device would then draw a dot from. The map is `{id: moment}`.
+ */
+function momentsOf(raw: Record<string, unknown>) {
+  const moments: Record<string, number> = {}
+  for (const [id, at] of Object.entries(raw)) {
+    if (typeof at === "number" && at > 0) moments[id] = at
+  }
+  return moments
 }
 
 /**

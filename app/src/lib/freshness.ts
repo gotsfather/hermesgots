@@ -178,6 +178,12 @@ export const LIST_MS = 60_000
 /** Whether the host can dictate. */
 export const DICTATION_INFO_MS = 5 * 60_000
 /**
+ * How long a bot's providers are trusted before a section that draws them asks again: a key changes
+ * when a reader writes one, and every write answers the block it made, so this is only the net under
+ * a key written somewhere else — the app's own pages, or a hand on the host's `.env`.
+ */
+export const PROVIDERS_MS = 60_000
+/**
  * The life a URL the host signed is not trusted with: a load that starts in the last of its
  * signature would outlive it, so the app mints another instead (ADR 0075).
  */

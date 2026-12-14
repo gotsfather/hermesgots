@@ -15,7 +15,7 @@ const options = <Button variant="outline" size="icon-lg" aria-label="Chat option
 const back = <Button variant="outline" size="icon-lg" aria-label="Back to Code" />
 
 const meta = {
-  title: "Components/Bar",
+  title: "Molecules/Bar",
   component: ChatHeader,
   args: { title: "Trip to Lisbon", line: { words: "Working" } },
   decorators: [

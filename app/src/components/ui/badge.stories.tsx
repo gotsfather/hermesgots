@@ -4,7 +4,7 @@ import { LabBadge } from "@/components/lab-badge"
 import { Badge } from "@/components/ui/badge"
 
 const meta = {
-  title: "Components/Badge",
+  title: "Atoms/Badge",
   component: Badge,
   args: { children: "Badge" },
   argTypes: {
