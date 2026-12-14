@@ -28,8 +28,8 @@ import {
   sweptWhole,
 } from "@/lib/canvas-docs"
 import { drainCanvas, enqueueWrite, holdWriteCooldown } from "@/lib/canvas-outbox"
-import { sweepCanvas } from "@/lib/canvas-sweep"
-import { refreshCanvases, writeCanvasData } from "@/lib/canvases"
+import { onSwept, sweepCanvas, type Swept } from "@/lib/canvas-sweep"
+import { refreshCanvas, refreshCanvases, writeCanvasData } from "@/lib/canvases"
 import { db, canvasDocBytes, canvasDocKey, type Profile } from "@/lib/db"
 import { connectionKey } from "@/lib/connection"
 import { CanvasView } from "@/routes/canvas"
@@ -39,6 +39,7 @@ import {
   botProfile,
   find,
   json,
+  missing,
   mount,
   seedSettings,
   settle,
@@ -233,12 +234,21 @@ test(
     const docs = Array.from({ length: 5000 }, (_, n) => doc(n))
     const host: PagedHost = { docs, rows: 200, asked: [] }
     servePaged(host)
+    // The first whole sweep draws the page again, since it drew before any row was here: the page
+    // asked below is the one drawn after it.
+    let first = false
+    const stop = onSwept((one) => {
+      first ||= one.first
+    })
     await mount(screen, async () => {
       await until(() => drawn().includes("<h1>Reading</h1>"), "the canvas to draw")
       await until(
         async () => Boolean((await sweepMark(bot, CANVAS.id))?.completeAt),
         "the sweep to complete",
       )
+      await until(() => first, "the screen to hear the first sweep")
+      stop()
+      await settle()
       const pages = host.asked.filter((path) => path.includes("/data/items"))
       assert.equal(pages.length, 25, "the sweep read the collection twenty-five pages deep")
       assert.equal(
@@ -916,3 +926,129 @@ test("a sweep cut on the phone resumes where it stopped", async () => {
   assert.ok((await sweepMark(bot, CANVAS.id))?.completeAt, "so the sweep completed")
   assert.equal((await sweepMark(bot, CANVAS.id))?.cursor, undefined, "and the place it was at is gone")
 })
+
+test("a completed sweep says which collections it changed, and whether it was the first", async () => {
+  // The screen tells a listening page from this: a sweep that wrote or pruned nothing is no news, and
+  // the first whole sweep is the one a page drawn from no rows at all was waiting for.
+  const bot = await seed("sweep-says")
+  const host: PagedHost = { docs: [doc(0), doc(1)], rows: 200, asked: [] }
+  servePaged(host)
+  const heard: Swept[] = []
+  const stop = onSwept((one) => heard.push(one))
+  try {
+    await sweepCanvas(bot, CANVAS.id)
+    await sweepCanvas(bot, CANVAS.id)
+    host.docs = [doc(0)]
+    await sweepCanvas(bot, CANVAS.id)
+    host.docs = [doc(0, 9)]
+    await sweepCanvas(bot, CANVAS.id)
+  } finally {
+    stop()
+  }
+  assert.deepEqual(
+    heard.map(({ collections, first }) => ({ collections, first })),
+    [
+      { collections: ["items"], first: true },
+      { collections: [], first: false },
+      { collections: ["items"], first: false },
+      { collections: ["items"], first: false },
+    ],
+    "a first read, a read of nothing new, a prune, and a document that moved",
+  )
+  assert.ok(heard.every((one) => one.id === CANVAS.id && one.profileId === bot.id))
+})
+
+test("a change heard while a sweep runs is owed one more sweep, and only one", async () => {
+  // A write the host noted may have landed after the pages a running sweep already read: joining that
+  // sweep would leave the page without it until something else swept. Two changes during one sweep
+  // are still one more read, not two.
+  const bot = await seed("sweep-owed")
+  const host: PagedHost = { docs: [doc(0)], rows: 200, asked: [] }
+  servePaged(host)
+  const running = sweepCanvas(bot, CANVAS.id)
+  assert.equal(sweepCanvas(bot, CANVAS.id), running, "a plain ask joins the sweep under way")
+  const owed = sweepCanvas(bot, CANVAS.id, true)
+  assert.notEqual(owed, running, "a change is owed a sweep of its own")
+  assert.equal(sweepCanvas(bot, CANVAS.id, true), owed, "and a second change shares it")
+  host.docs = [doc(0), doc(1)]
+  await owed
+  const catalogues = host.asked.filter((path) => /\/data$/.test(new URL(path, "http://x").pathname))
+  assert.equal(catalogues.length, 2, "two sweeps in all")
+  assert.equal((await cachedDocs(bot, CANVAS.id)).length, 2, "and the second saw the write")
+})
+
+test(
+  "a page that listens is told its data changed, and one that doesn't is offered a reload",
+  atWidth(390, async () => {
+    const bot = await seed("sweep-tells-page")
+    const host: PagedHost = { docs: [doc(0)], rows: 200, asked: [] }
+    servePaged(host)
+    await mount(screen, async () => {
+      await until(() => drawn().includes("<h1>Reading</h1>"), "the canvas to draw")
+      await until(
+        async () => Boolean((await sweepMark(bot, CANVAS.id))?.completeAt),
+        "the first sweep to complete",
+      )
+      await settle()
+
+      // A page that never asked to hear about its data: a sweep that changed its rows leaves the page
+      // as the reader has it, and offers the reload.
+      host.docs = [doc(0), doc(1)]
+      await act(async () => {
+        await sweepCanvas(bot, CANVAS.id)
+      })
+      await until(() => Boolean(find("[data-canvas-stale]")), "the new-data bar")
+      const before = drawn()
+      const reload = [...document.querySelectorAll("[data-canvas-stale] button")].find(
+        (button) => button.textContent === "Reload",
+      ) as HTMLButtonElement
+      await act(async () => reload.click())
+      await until(() => !find("[data-canvas-stale]"), "the bar to go with the reload")
+      assert.ok(drawn().includes("<h1>Reading</h1>"), "the same page is drawn again")
+      assert.ok(before, "it was drawn before")
+
+      // A page that listens is told, under the epoch it asked with, and no bar is offered.
+      const posted: { type?: string; event?: string; epoch?: string; collections?: string[] }[] = []
+      const say = speak(posted as never)
+      await say({ type: BRIDGE_MESSAGE, epoch: "page-1", watch: true })
+      host.docs = [doc(0), doc(1), doc(2)]
+      await act(async () => {
+        await sweepCanvas(bot, CANVAS.id)
+      })
+      await until(() => posted.some((one) => one.event === "changed"), "the page to be told")
+      assert.deepEqual(
+        posted.filter((one) => one.event === "changed"),
+        [{ type: BRIDGE_MESSAGE, epoch: "page-1", event: "changed", collections: ["items"] }],
+      )
+      assert.ok(missing("[data-canvas-stale]"), "a page that listens needs no reload")
+    })
+  }),
+)
+
+test(
+  "an open canvas is swept again when its own read says its documents moved",
+  atWidth(390, async () => {
+    // A phone shows no list beside an open canvas, so the list's poll never sweeps it: the screen's
+    // own read of the record is what says a bot wrote to its data, and that read sweeps it.
+    const bot = await seed("sweep-open-moved")
+    const host: PagedHost = { docs: [doc(0)], rows: 200, asked: [] }
+    servePaged(host)
+    await mount(screen, async () => {
+      await until(() => drawn().includes("<h1>Reading</h1>"), "the canvas to draw")
+      await until(
+        async () => Boolean((await sweepMark(bot, CANVAS.id))?.completeAt),
+        "the open's sweep to complete",
+      )
+      await settle()
+      host.docs = [doc(0), doc(1, 50)]
+      await act(async () => {
+        await refreshCanvas(CANVAS.id)
+      })
+      await until(
+        async () => (await cachedDocs(bot, CANVAS.id)).length === 2,
+        "the screen's read to sweep the document the bot wrote",
+      )
+      assert.equal((await sweepMark(bot, CANVAS.id))?.docsAt, 50, "swept to the record's clock")
+    })
+  }),
+)

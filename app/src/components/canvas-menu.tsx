@@ -1,8 +1,8 @@
 /**
- * A canvas's actions, drawn once for every head that carries them (ADR 0130, ADR 0234): Add to Home
- * where the phone can pin one, Add Widget to Home where the canvas has a widget, and Export where
- * the host saves one, over Pin and Archive, and Delete under a rule — with the question the delete
- * opens and the sentence its answer leaves.
+ * A canvas's actions, drawn once for every head that carries them (ADR 0130, ADR 0234): Sync now on
+ * the page's head, Add to Home where the phone can pin one, Add Widget to Home where the canvas has a
+ * widget, and Export where the host saves one, over Pin and Archive, and Delete under a rule — with
+ * the question the delete opens and the sentence its answer leaves.
  *
  * The title beside it stays the canvas's options door, so a head holds one door to the sheet and one
  * to the actions rather than two of either. Both of the canvas's screens draw this — the page's head
@@ -15,7 +15,13 @@
  * sentence is said only once the write landed. Export is offered only where the host advertises
  * `canvas_transfer` and the canvas has a page to save, since a file of nothing is no file.
  */
-import { DownloadIcon, HousePlusIcon, LayoutGridIcon, Trash2Icon } from "lucide-react"
+import {
+  DownloadIcon,
+  HousePlusIcon,
+  LayoutGridIcon,
+  RefreshCwIcon,
+  Trash2Icon,
+} from "lucide-react"
 import { useState } from "react"
 
 import { CanvasExport } from "@/components/canvas-export"
@@ -38,6 +44,7 @@ export function CanvasMenu({
   widgetable = false,
   onUpdate,
   onRemove,
+  onSync,
 }: {
   canvas: Canvas
   /** Bot profile owning this canvas, needed when pinning a live Android widget. */
@@ -52,6 +59,11 @@ export function CanvasMenu({
   onUpdate: (changes: CanvasChanges) => Promise<void>
   /** Deletes the canvas and takes the reader to the list. */
   onRemove: () => Promise<unknown>
+  /**
+   * Reads the canvas and its data from the host now: the page's head offers it, where the rows a page
+   * draws from are what the reader is looking at. The edit chat's head draws no page, so has none.
+   */
+  onSync?: () => void
 }) {
   const [deleting, setDeleting] = useState(false)
   const [exporting, setExporting] = useState(false)
@@ -78,6 +90,7 @@ export function CanvasMenu({
   }
   const canWidget = canPinCanvasWidget() && widgetable && Boolean(canvas.widget && profile)
   const above: BarMenuItem[] = [
+    ...(onSync ? [{ id: "sync", label: "Sync now", icon: RefreshCwIcon, onSelect: onSync }] : []),
     ...(canPinCanvas()
       ? [
           {

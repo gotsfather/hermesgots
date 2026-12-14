@@ -137,6 +137,7 @@ export async function keepDocs(
   canvasId: string,
   docs: CanvasDoc[],
   generation?: number,
+  moved?: Set<string>,
 ): Promise<string[]> {
   if (!docs.length) return []
   const connection = connectionKey(profile)
@@ -159,13 +160,18 @@ export async function keepDocs(
       if (removing.has(`${one.collection}\n${one.id}`)) {
         // A document whose removal is still queued: the row goes if it somehow came back, since the
         // read that names it is the host's copy of a document this device is taking out.
-        if (kept) stale.push(keys[at])
+        if (kept) {
+          stale.push(keys[at])
+          moved?.add(one.collection)
+        }
         return
       }
       if (!kept || kept.at < one.at) rows.push(rowOf(profile, canvasId, one, under, false))
     })
     if (rows.length) await db.canvasDocs.bulkPut(rows)
     if (stale.length) await db.canvasDocs.bulkDelete(stale)
+    // The collections whose rows this page changed: what a sweep tells the page on screen moved.
+    for (const row of rows) moved?.add(row.collection)
   })
   return keys
 }
@@ -398,14 +404,20 @@ export async function pruneDocs(
   canvasId: string,
   generation: number,
   swept: Iterable<string>,
-) {
+): Promise<string[]> {
   const seen = new Set(swept)
+  const gone: string[] = []
   const stale = await db.canvasDocs
     .where("key")
     .startsWith(`${canvasSweepKey(profile, canvasId)}\n`)
-    .filter((row) => row.generation !== generation && !row.pending && !seen.has(row.key))
+    .filter((row) => {
+      const out = row.generation !== generation && !row.pending && !seen.has(row.key)
+      if (out) gone.push(row.collection)
+      return out
+    })
     .primaryKeys()
   if (stale.length) await db.canvasDocs.bulkDelete(stale)
+  return gone
 }
 
 /**
@@ -513,6 +525,9 @@ export async function noteOpened(profile: Profile, canvasId: string) {
  * canvas is nothing a sweep has an opinion about. The place a cut sweep left is not carried: a mark
  * that says a copy is whole has no walk to carry on, so the canvas's next sweep starts at its first
  * page.
+ *
+ * Answers the collection of each row it pruned, or null for a sweep that was overtaken and completed
+ * nothing.
  */
 export async function completeSweep(
   profile: Profile,
@@ -520,8 +535,8 @@ export async function completeSweep(
   generation: number,
   docsAt: number,
   swept: Iterable<string>,
-) {
-  let completed = false
+): Promise<string[] | null> {
+  let pruned: string[] | null = null
   await db.transaction("rw", db.canvasDocs, db.canvasSweeps, async () => {
     const key = canvasSweepKey(profile, canvasId)
     const held = await db.canvasSweeps.get(key)
@@ -535,14 +550,14 @@ export async function completeSweep(
       docsAt,
       ...(held.openedAt ? { openedAt: held.openedAt } : {}),
     })
-    await pruneDocs(profile, canvasId, generation, swept)
-    completed = true
+    pruned = await pruneDocs(profile, canvasId, generation, swept)
   })
-  if (!completed) return
+  if (!pruned) return null
   // The rows have just grown by everything the sweep read, which is one of the two moments this
   // device's total moves up: what it holds past its budget goes now — once, here, where the sweep has
   // settled, rather than on every page it wrote.
   await enforceBudget()
+  return pruned
 }
 
 /** What a canvas's sweeps left, or nothing for a canvas this device has never swept. */

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 
 import { wireContent } from "@/lib/attachments"
@@ -36,6 +36,7 @@ import {
   noteOpened,
   pageDocs,
   sweptWhole,
+  sweepMark,
   sweepMarks,
 } from "@/lib/canvas-docs"
 import { syncCanvasWidgetCatalog, syncCanvasWidgetConfig } from "@/lib/canvas-widget-native"
@@ -51,7 +52,7 @@ import {
   startCooldown,
 } from "@/lib/canvas-outbox"
 import { sweepCanvas } from "@/lib/canvas-sweep"
-import { hostTargets, serverConfig } from "@/lib/connection"
+import { connectionKey, hostTargets, serverConfig } from "@/lib/connection"
 import { hasPluginFeature } from "@/lib/hermes"
 import {
   db,
@@ -93,7 +94,7 @@ import {
   type CanvasExportSummary,
   type CanvasFile,
 } from "@/lib/hermes"
-import { useAllLive, useAnyChange, useChanges, useLive } from "@/lib/live"
+import { onChanges, useAllLive, useAnyChange, useChanges, useLive } from "@/lib/live"
 import { onlineNow } from "@/lib/online"
 import { usePoll } from "@/lib/poll"
 import { quietly } from "@/lib/report"
@@ -480,6 +481,34 @@ function showMark(id: string, marked: boolean) {
   else delete reading[id]
   markWrites += 1
   store.set({ ...state, reading })
+}
+
+/** How long a canvas's documents must sit still after a noted write before its screen sweeps them. */
+const DOCS_SETTLE_MS = 500
+
+/**
+ * Sweeps the documents of a canvas on screen, marked in its head as any read of it is: a sweep of a
+ * big canvas is pages of reads, and the reader is owed the same "syncing" a slow GET shows them.
+ */
+function sweepShown(profile: Profile, id: string, again = false) {
+  markReading(id, true)
+  return sweepCanvas(profile, id, again)
+    .catch(quietly("Sweeping a canvas's documents"))
+    .finally(() => markReading(id, false))
+}
+
+/**
+ * Sweeps a canvas on screen whose record says its documents moved since this device last swept them:
+ * a screen's own read never carries documents, so without this an open canvas on a phone — which shows
+ * no list to sweep it — kept the rows it opened with until it was opened again.
+ */
+async function sweepIfMoved(profile: Profile, id: string, docsAt: number | undefined) {
+  // A host whose record carries no `docs_at` says nothing about its documents: the open, a change and
+  // a return to the app sweep it, and a screen's poll must not turn into a whole read each time.
+  if (docsAt === undefined) return
+  const mark = await sweepMark(profile, id)
+  if (mark?.completeAt && (mark.docsAt ?? 0) === docsAt) return
+  await sweepShown(profile, id)
 }
 
 function clearAway(id: string) {
@@ -1056,8 +1085,11 @@ async function readInto(
       throw failure
     }
     // A host that answered and named no canvas still answered, so the away words go either way.
-    if (raw) put(profile, toCanvas(raw, profileId))
-    else clearAway(id)
+    if (raw) {
+      const canvas = toCanvas(raw, profileId)
+      put(profile, canvas)
+      void sweepIfMoved(profile, id, canvas.docsAt).catch(quietly("Sweeping a canvas's documents"))
+    } else clearAway(id)
   } finally {
     markReading(id, false)
   }
@@ -1511,9 +1543,35 @@ export function useCanvas(id: string) {
   useEffect(() => {
     if (!profile) return
     void noteOpened(profile, id).catch(quietly("Noting a canvas's open"))
-    void sweepCanvas(profile, id).catch(quietly("Sweeping a canvas's documents"))
+    void sweepShown(profile, id)
     void drainCanvas(profile, id).catch(quietly("Sending a canvas's saved writes"))
   }, [profile, id])
+  // A change the host noted for this canvas's session is a write that may have landed after the pages a
+  // running sweep already read, so one more is owed. The host's remove leaves no clock behind, so the
+  // record's `docs_at` cannot say a document went: the change is what does. One with no session is this
+  // device having missed what the server said, so anything may have moved.
+  // A run of writes is one sweep, a moment after the last.
+  const sessionId = canvas?.sessionId
+  useEffect(() => {
+    if (!profile) return
+    const connection = connectionKey(profile)
+    let due: number | undefined
+    const stop = onChanges("canvas_docs", (key, session) => {
+      if (key !== connection) return
+      if (session && sessionId && session !== sessionId) return
+      window.clearTimeout(due)
+      due = window.setTimeout(() => void sweepShown(profile, id, Boolean(session)), DOCS_SETTLE_MS)
+    })
+    return () => {
+      stop()
+      window.clearTimeout(due)
+    }
+  }, [profile, id, sessionId])
+  // Coming back to the app is the other moment the rows may be behind: whatever moved while the
+  // device slept was heard by no stream, and removes leave nothing a record shows.
+  usePoll(() => void (profile && sweepShown(profile, id)), false, [profile, id], {
+    immediate: false,
+  })
   const live = useLive(profile)
   const changes = useChanges("canvas", profile)
   usePoll(() => void refreshCanvas(id).catch(() => undefined), canvasPaces(live).idleMs, [
@@ -1522,6 +1580,11 @@ export function useCanvas(id: string) {
     live,
   ])
   const away = useMissesAway(state.misses[id] ?? 0, live, () => refreshCanvas(id))
+  /** Reads the canvas and sweeps its documents now, for a reader who asked. */
+  const sync = useCallback(() => {
+    void refreshCanvas(id).catch(() => undefined)
+    if (profile) void sweepShown(profile, id, true)
+  }, [profile, id])
   return {
     canvas,
     /** The bot holding it, read here so neither screen reads the same profile a second time. */
@@ -1530,6 +1593,7 @@ export function useCanvas(id: string) {
     /** What is drawn is this device's copy and nothing can be saved (`missesAway` says when). */
     away,
     loaded: state.loaded || Boolean(canvas),
+    sync,
   }
 }
 

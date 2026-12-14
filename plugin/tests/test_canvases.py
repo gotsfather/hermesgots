@@ -1524,6 +1524,25 @@ class DataTest(unittest.TestCase):
             self.assertEqual([row["id"] for row in canvases.data(self.path, canvas_id)], ["a"])
             self.assertTrue(canvases.remove_doc(self.path, canvas_id, "notes", "a")["removed"])
 
+    def test_a_data_write_tells_every_device_its_canvas_moved(self) -> None:
+        # A device sweeps an open canvas's documents when the host notes them moved, so a write a bot
+        # made from a chat reaches an open page without the person leaving it. Forced, so the last of
+        # a quick run of writes is never dropped inside the throttle; a write that changed nothing
+        # notes nothing.
+        canvas_id = self.canvas["id"]
+        noted = []
+        with mock.patch.object(
+            canvases.events, "note", lambda kind, *a, **kw: noted.append((kind, a))
+        ):
+            canvases.put_doc(self.path, canvas_id, "notes", "a", {"text": "one"})
+            canvases.put_docs(self.path, canvas_id, [("notes", "b", json.dumps({"text": "two"}))])
+            canvases.put_docs(self.path, canvas_id, [])
+            canvases.remove_doc(self.path, canvas_id, "notes", "a")
+            canvases.remove_doc(self.path, canvas_id, "notes", "missing")
+        self.assertEqual(
+            noted, [("canvas_docs", (self.canvas["session_id"], self.path, True))] * 3
+        )
+
     def test_data_writes_win_by_host_clock_survive_an_undo_and_stop_at_the_cap(self) -> None:
         canvas_id = self.canvas["id"]
         # A document is answered as it was stored, stamped with the host's clock.
