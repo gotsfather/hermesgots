@@ -27,6 +27,10 @@ export const KEEP_MS = 10 * 60 * 1000
 /** The key one session's page is kept under, as the worker spells it. */
 export const prefetchKey = (session: string) => `/gots-prefetch/${encodeURIComponent(session)}`
 
+/** Whether this environment keeps pages at all: a browser does, a native build and `node --test`
+ * do not, and a read with no store is the read it always was, with no await in its path. */
+export const prefetches = () => typeof caches !== "undefined"
+
 /** What the worker keeps: the page, its own limit, and when it was read. */
 interface KeptPage {
   at: number
@@ -47,7 +51,7 @@ export async function takePrefetchedPage(
   limit: number,
   now = Date.now(),
 ): Promise<Row[] | undefined> {
-  if (typeof caches === "undefined") return undefined
+  if (!prefetches()) return undefined
   try {
     const cache = await caches.open(CACHE)
     const key = prefetchKey(session)

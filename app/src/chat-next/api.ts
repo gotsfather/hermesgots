@@ -3,7 +3,7 @@ import { READ_TIMEOUT_MS, RUN_STREAM_IDLE_MS } from "../lib/freshness.ts"
 import { ask, sawFrame, sawWords, sent, sentFrom } from "../lib/net-watch.ts"
 import { SKIPPED } from "../lib/clarify.ts"
 import { promptOf } from "../lib/run-prompt.ts"
-import { takePrefetchedPage } from "../lib/push-prefetch.ts"
+import { prefetches, takePrefetchedPage } from "../lib/push-prefetch.ts"
 
 import type { Agent } from "./agents"
 import type { Row } from "./fold"
@@ -212,7 +212,9 @@ export async function readNewest(
   // open — if the host's newest row is still the page's newest. A row written since makes the page
   // older than the transcript, and a page that is not the newest cannot be walked on from: the page
   // it is newer than would be skipped, and the thread would draw a hole.
-  const kept = await keptNewest(connection, session, signal)
+  // No store at all (a native build, `node --test`): the read is the one it always was, and nothing
+  // waits on a store this device does not keep.
+  const kept = prefetches() ? await keptNewest(connection, session, signal) : undefined
   if (kept) {
     const read = newestRead([kept], held)
     if (read) return read

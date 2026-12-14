@@ -129,8 +129,12 @@ async function moveClocks(
   if (!chats.length) return answer
   await database.transaction("rw", table, async () => {
     for (const chat of chats) {
+      const at = when.get(chat.hermesSessionId ?? "") ?? 0
       answer.moved.add(chat.hermesSessionId ?? "")
-      await table.update(chat.id, { newsAt: when.get(chat.hermesSessionId ?? "") ?? 0 })
+      // One write of two facts: `newsAt` is the dot's own moment for a chat's row, and `updatedAt`
+      // is the activity a coding session's row is read by (`lastActivityAt`, ADR 0046) — a run that
+      // ended is that session's news too, and nothing else here may move it.
+      await table.update(chat.id, { newsAt: at, updatedAt: Math.max(chat.updatedAt, at) })
     }
   })
   return answer

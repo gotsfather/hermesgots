@@ -19,10 +19,11 @@ host's own answer, not the notice.
 
 **The dot reads `newsAt`, a field of its own.** It used to read `Conversation.updatedAt`, which every
 send moves — this device's and another device's — so the row was dotted for text whoever wrote it. The
-activity clock stays what orders and ages a row; `newsAt` is local, never merged, and `chat-news.ts` is
-its only writer: the host's ends (`runs/live`'s `ended`), a wait that just landed, and a notice that
-arrived while the app was shut. A chat made before this build carries none and is bare until its next
-run stops.
+activity clock stays what orders and ages a row, and a run that stopped lifts it too, since that is
+the session's news on the Code list's own row (ADR 0046); `newsAt` is local, never merged, and
+`chat-news.ts` is its only writer: the host's ends (`runs/live`'s `ended`), a wait that just landed,
+and a notice that arrived while the app was shut. A chat made before this build carries none and is
+bare until its next run stops.
 
 Words are gone from that list: `noteSaid` and the writer in `chat-next/store.ts` that called it are
 deleted. A run that is working says so in its row's disc, which is a state rather than news.

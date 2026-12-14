@@ -237,8 +237,10 @@ test("a project session's run that ends leaves the bot's row to Code's list (ADR
     // A session is no thread of the bot's: its news is Code's row's, which reads the same clock
     // this move writes. Dotting the bot row for it would send the reader to Main for news Main
     // cannot draw, and tapping the row would not clear it (ADR 0110).
+    // The news is dated by the record's own `newsAt`, which is the clock this move writes and the
+    // one a dot reads (ADR 0263).
     await until(
-      async () => (await db.conversations.get("session-run"))!.updatedAt > 4,
+      async () => (await db.conversations.get("session-run"))!.newsAt! > 4,
       "the clock moved",
     )
     assert.ok(
