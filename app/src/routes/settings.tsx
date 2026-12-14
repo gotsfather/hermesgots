@@ -123,6 +123,7 @@ import { sendTestAlert, useCharmEnabled, usePairedCharm, type TestAlertReason } 
 import { CHARM, charmSubtitle } from "@/lib/charm-words"
 import { useLarge } from "@/lib/media"
 import { openNotificationSettings, setBackGuard, siteUrl } from "@/lib/native"
+import { useListScroll } from "@/lib/list-scroll"
 import { useNav } from "@/lib/nav"
 import {
   disablePush,
@@ -224,11 +225,12 @@ export function SettingsPage() {
   const advanced = tab === ADVANCED_SEGMENT
   // The bot's profile: its own address is its first tab, so a bot with no third segment opens on its
   // threads rather than on a list of its attributes.
-  // A bot's own page is its profile, so the page's own sub-screens — its files, and how it connects —
-  // are the profile's, drawn under its fifth tab. The `bot` segment itself is `Advanced`'s page for
-  // what the bot runs and how it connects; under it, only a detail (a file) is the profile's, since
-  // a file is read as the document it is rather than as a field of a page.
-  const ownSub = tab === "bot" && sub ? botSubOf("bot", sub) : undefined
+  // A bot's own page is its profile, so the page's own sub-screens — its files, its providers, and how
+  // it connects — are the profile's, drawn under its fifth tab. The `bot` segment itself is
+  // `Advanced`'s page for what the bot runs and how it connects; under it, only a detail (a file, a
+  // provider) is the profile's, since it is read as the document or the screen it is rather than as a
+  // field of a page. The leaf is read here because a provider's screen is one of a list's items.
+  const ownSub = tab === "bot" && sub ? botSubOf("bot", sub, leaf) : undefined
   const profileTab =
     tab === "bot"
       ? ownSub?.kind === "detail"
@@ -521,11 +523,15 @@ function MenuScreen({ className }: { className?: string }) {
     [],
   )
   const { theme } = useTheme()
+  // The menu is a list the reader drills into, so a section pressed from it leaves it where it was
+  // (ADR 0257).
+  const scroller = useListScroll("settings")
 
   return (
     <Screen
       title="Settings"
       className={className}
+      scroller={scroller}
       leading={<SidebarButton className="md:hidden" />}
     >
       <AccountRow />

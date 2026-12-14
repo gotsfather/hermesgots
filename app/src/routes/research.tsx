@@ -80,6 +80,7 @@ import { useModelInfo } from "@/lib/model-info"
 import { setBackGuard } from "@/lib/native"
 import { useReadPoint } from "@/lib/read-point"
 import { hasNews, type ReadPoint } from "@/lib/session-work"
+import { useListScroll } from "@/lib/list-scroll"
 import { useNav } from "@/lib/nav"
 import { itemToOpen, useRememberOpened, useResearchPane, type FeaturePane } from "@/lib/pane"
 import { useDismissPushes } from "@/lib/push"
@@ -260,6 +261,10 @@ export function ResearchPane({ pane }: { pane: FeaturePane }) {
 
 function ResearchHome({ ask, list }: { ask?: boolean; list?: FeaturePane }) {
   const navigate = useNavigate()
+  // The list's place, so a mission opened from it leaves the reader where they were (ADR 0257). The
+  // ask form is the item lane beside that list from the laptop width up, drawn under the same entry,
+  // so it is a scroller and not a list: two places of one name would overwrite each other.
+  const scroller = useListScroll(ask ? undefined : "research")
   const { missions, unsupported } = useMissions()
   const { profile, pick } = useSectionBot("research")
   const [type, setType] = useState<MissionType>("learn")
@@ -291,7 +296,7 @@ function ResearchHome({ ask, list }: { ask?: boolean; list?: FeaturePane }) {
   const groups = missionGroups(shown, now)
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+    <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       {!ask && (
         <ChatHeader
           pinned
