@@ -37,8 +37,9 @@ that is what the section behind draws.**
   before, since the section's copy of the block only moved on a fresh read.
 - **A retry still asks the host.** The cache never answers a tap on *Try again*: a reader who says
   the answer is wrong is not handed the same one.
-- **Nothing else changes.** The form is the same form, the bar is the same bar, and the section draws
-  the same rows; what moved is where the answers come from.
+- **Nothing else changes.** The form is the same form and the section draws the same rows; what moved
+  is where the answers come from. (The bar's own floor moved separately, in ADR 0266's change to
+  `FormFoot` — a different decision about every edit screen.)
 
 ## What this costs, said plainly
 

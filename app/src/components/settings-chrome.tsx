@@ -660,7 +660,7 @@ export const formColumnClass = "flex min-h-[calc(100dvh-7rem)] flex-1 flex-col g
  * bottom padding and adds that same floor back, so the pill keeps its band of air under it and the
  * safe area is the floor where a phone's is deeper. It holds its height whatever the form is short of
  * (`shrink-0`): a squeezed foot is a bar sitting on the screen's very edge. Only ever a screen's — a
- * card is closed, not committed, and its actions stand under its last field.
+ * card is closed, not committed, and its actions stand under its last field (ADR 0266).
  */
 export function FormFoot({ children }: { children: ReactNode }) {
   return (
