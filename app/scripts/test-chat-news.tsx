@@ -140,6 +140,19 @@ test("a send of the reader's is not news, so the row stays bare", async () => {
   })
 })
 
+test("a send does not keep a run's end out of the dot", async () => {
+  await seed()
+  // The reader typed here a moment after the host's end, so the record's activity clock is ahead of
+  // it: the news is compared with the chat's own news clock, which is where the end is later than.
+  const end = Date.now()
+  await db.conversations.update(CHAT, { updatedAt: end + 60_000, newsAt: 500 })
+  await mount(screen(), async () => {
+    await until(async () => Boolean(rowOf(CHAT)), "the chat's row")
+    await noteRunNews(undefined, answer({ ended: { [SESSION]: end } }))
+    await until(dotted, "the dot the end earns, whatever the activity clock says")
+  })
+})
+
 test("a closed chat is left alone: nothing it says is news any more", async () => {
   await seedChats([{ id: CHAT, title: "Done", at: 500 }], { bots: [bot] })
   await db.conversations.update(CHAT, { createdAt: 100, newsAt: 400 })

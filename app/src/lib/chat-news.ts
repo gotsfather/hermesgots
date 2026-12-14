@@ -122,7 +122,9 @@ async function moveClocks(
         (!bots || bots.has(chat.profileId)) &&
         !closedSession(chat) &&
         !chatOnScreen(chat.id) &&
-        chat.updatedAt < (when.get(chat.hermesSessionId ?? "") ?? 0),
+        // The news clock is the one compared: the record's activity clock says nothing about whether
+        // this news is newer than what the chat already holds, and a send of the reader's moves it.
+        (chat.newsAt ?? 0) < (when.get(chat.hermesSessionId ?? "") ?? 0),
     )
   if (!chats.length) return answer
   await database.transaction("rw", table, async () => {
