@@ -8,9 +8,10 @@ import { act, useEffect } from "react"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 
 import { AppShell } from "@/components/app-shell"
+import { useOpenDrawer } from "@/components/drawer-context"
 import { db } from "@/lib/db"
 import { useNav } from "@/lib/nav"
-import { answerBackPress, pressBack, setBackGuard, setMenuOpener } from "@/lib/native"
+import { answerBackPress, pressBack, setBackGuard } from "@/lib/native"
 import { NewStartScreen } from "@/components/new-start-screen"
 import { SideChatsPage } from "@/routes/side-chats"
 import { ChatPage } from "@/routes/chat"
@@ -22,6 +23,7 @@ import {
   atDepth,
   atWidth,
   botProfile,
+  click,
   find,
   findAll,
   findText,
@@ -64,7 +66,7 @@ test("a screen a list pushed steps up to the list behind it", async () => {
   }
 })
 
-test("a screen the menu opened leaves the press to the app", async () => {
+test("a screen at the app's first entry has no step to take", async () => {
   const history = atDepth(0)
   try {
     await mount(
@@ -72,7 +74,7 @@ test("a screen the menu opened leaves the press to the app", async () => {
         <Stepping />
       </MemoryRouter>,
       async () => {
-        assert.equal(pressBack(), "app", "the press is the app's, which leaves it")
+        assert.equal(pressBack(), "app", "the press is the app's to answer")
         assert.deepEqual(history.backs, [], "nothing goes up")
       },
     )
@@ -158,19 +160,6 @@ function disarm() {
   for (let press = 0; press < 2; press += 1) if (answerBackPress() === "leave") return
 }
 
-test("the first press at the root opens the menu, and the second leaves", async () => {
-  let opened = 0
-  const done = setMenuOpener(() => void (opened += 1))
-  try {
-    assert.equal(answerBackPress(), "armed", "the first press at the root arms the exit")
-    assert.equal(opened, 1, "and offers the app's menu with it")
-    assert.equal(answerBackPress(), "leave", "the press inside the window leaves")
-  } finally {
-    disarm()
-    done()
-  }
-})
-
 test("an armed press leaves with a sheet open", async () => {
   assert.equal(answerBackPress(), "armed", "the first press arms the exit")
   const sheet = document.createElement("div")
@@ -249,21 +238,59 @@ const sideListAt = () => (
 
 const DRAWER_DIALOG = '[role="dialog"][data-open] [data-slot="sheet-title"]'
 
+/** A screen's own way into the drawer, which is the only press that opens it now (ADR 0260). */
+function MenuDoor() {
+  const openDrawer = useOpenDrawer()
+  return (
+    <button type="button" data-menu-door onClick={openDrawer}>
+      Open conversations
+    </button>
+  )
+}
+
+/** The app's shell at an address: the tree, and a place the press can come back from. */
+const shellAt = (address: string) => (
+  <MemoryRouter initialEntries={[address]}>
+    <Path />
+    <Routes>
+      <Route element={<AppShell />}>
+        <Route
+          index
+          element={
+            <>
+              <p data-home />
+              <MenuDoor />
+            </>
+          }
+        />
+        <Route path="settings" element={<p data-settings />} />
+      </Route>
+    </Routes>
+  </MemoryRouter>
+)
+
 test(
-  "a tablet offers no drawer over the sidebar the press already has",
-  atWidth(1024, async () => {
-    await seedMainOfBot()
+  "a press at a screen returns Home, and the press at Home arms the exit with no menu",
+  atWidth(390, async () => {
+    await seedSettings()
     const history = atDepth(0)
     try {
-      await mount(chatAt(MAIN), async () => {
-        await until(
-          async () => Boolean(document.querySelector('[data-slot="header-title"]')),
-          "the bot's Main",
-        )
-        await act(async () => {
-          assert.equal(answerBackPress(), "armed", "the press still arms the exit")
-        })
-        absent(DRAWER_DIALOG, "and offers no drawer over the sidebar already on screen")
+      await mount(shellAt("/settings"), async () => {
+        await until(async () => Boolean(find("[data-settings]")), "the screen")
+        assert.equal(answerBackPress(), "home", "the press goes Home rather than leaving the app")
+        await until(async () => path() === "/", "the tree in the screen's place")
+        assert.ok(find("[data-home]"), "the tree, drawn")
+        absent(DRAWER_DIALOG, "with no menu opened by the press")
+        // The drawer is a screen's own control now: it opens from that press, and the press that
+        // meets it closes it rather than returning anywhere.
+        await click(find("[data-menu-door]"))
+        await until(async () => find(DRAWER_DIALOG) !== null, "the drawer over the tree")
+        assert.equal(answerBackPress(), "popup", "the press closes the drawer it meets")
+        await until(async () => find(DRAWER_DIALOG) === null, "the drawer shut")
+        assert.equal(path(), "/", "with the tree still the address")
+        assert.equal(answerBackPress(), "armed", "and the press at the tree arms the exit")
+        absent(DRAWER_DIALOG, "with no menu offered for it either")
+        assert.equal(answerBackPress(), "leave", "the press the toast promised leaves")
       })
     } finally {
       disarm()
@@ -388,7 +415,63 @@ test(
 )
 
 test(
-  "the press at the root draws the drawer the shell registered",
+  "the browser's back closes the drawer, and the tree is still the address",
+  atWidth(390, async () => {
+    await seedSettings()
+    const before = window.history.state
+    try {
+      await mount(shellAt("/"), async () => {
+        await until(async () => Boolean(find("[data-menu-door]")), "the tree")
+        await click(find("[data-menu-door]"))
+        await until(async () => find(DRAWER_DIALOG) !== null, "the drawer")
+        assert.equal(
+          (window.history.state as { gotsDrawer?: boolean } | null)?.gotsDrawer,
+          true,
+          "the drawer took an entry of its own",
+        )
+        window.history.back()
+        await until(async () => find(DRAWER_DIALOG) === null, "the drawer shut by the back")
+        assert.equal(path(), "/", "with the tree still the address")
+        assert.equal(
+          (window.history.state as { gotsDrawer?: boolean } | null)?.gotsDrawer,
+          undefined,
+          "and the entry gone with it",
+        )
+      })
+    } finally {
+      window.history.replaceState(before, "")
+    }
+  }),
+)
+
+test(
+  "the drawer's own way out steps off the entry it took",
+  atWidth(390, async () => {
+    await seedSettings()
+    const before = window.history.state
+    try {
+      await mount(shellAt("/"), async () => {
+        await until(async () => Boolean(find("[data-menu-door]")), "the tree")
+        await click(find("[data-menu-door]"))
+        await until(async () => find(DRAWER_DIALOG) !== null, "the drawer")
+        assert.equal(answerBackPress(), "popup", "the press closes the drawer it meets")
+        await until(async () => find(DRAWER_DIALOG) === null, "the drawer shut")
+        await until(
+          async () =>
+            (window.history.state as { gotsDrawer?: boolean } | null)?.gotsDrawer === undefined,
+          "the entry the drawer took, gone",
+        )
+        assert.equal(path(), "/", "and the tree still the address")
+      })
+    } finally {
+      disarm()
+      window.history.replaceState(before, "")
+    }
+  }),
+)
+
+test(
+  "Bot Chat v1's Main is the app's edge: the press arms the exit, then leaves",
   atWidth(390, async () => {
     await seedMainOfBot()
     const history = atDepth(0)
@@ -398,18 +481,14 @@ test(
           async () => Boolean(document.querySelector('[data-slot="header-title"]')),
           "the bot's Main",
         )
-        await act(async () => {
-          assert.equal(answerBackPress(), "armed", "the press at the root arms the exit")
-        })
-        await until(async () => find(DRAWER_DIALOG) !== null, "the drawer's dialog over Main")
-        assert.equal(
-          find(DRAWER_DIALOG)?.textContent,
-          "Conversations",
-          "the app's own menu, drawn by the shell",
-        )
+        assert.equal(pressBack(), "app", "nothing stands behind Main, so no screen takes it")
+        assert.equal(answerBackPress(), "armed", "the app's own toast, the press after it leaving")
+        assert.equal(path(), `/c/${MAIN}`, "the layout has no Home tree to return to")
+        absent(DRAWER_DIALOG, "and no menu stands over it")
         assert.equal(answerBackPress(), "leave", "and the press the toast promised leaves")
       })
     } finally {
+      disarm()
       history.restore()
     }
   }),
@@ -449,23 +528,6 @@ test(
     }
   }),
 )
-
-test("Main is the app's edge: the press there arms the exit and then leaves", async () => {
-  await seedMainOfBot()
-  try {
-    await mount(chatAt(MAIN), async () => {
-      await until(
-        async () => Boolean(document.querySelector('[data-slot="header-title"]')),
-        "the bot's Main",
-      )
-      assert.equal(pressBack(), "app", "nothing stands behind Main, so no screen takes it")
-      assert.equal(answerBackPress(), "armed", "the app's own toast, the press after it leaving")
-      assert.equal(answerBackPress(), "leave", "and the press the toast promised leaves")
-    })
-  } finally {
-    disarm()
-  }
-})
 
 test(
   "a start opened from Code answers the press with Code's list, never the app's leave",

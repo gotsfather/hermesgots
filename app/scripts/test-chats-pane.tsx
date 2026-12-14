@@ -403,7 +403,7 @@ test(
         "the bot's door in the item lane",
       )
       assert.equal(
-        missing(`${ITEM} [data-slot="header-leading"] a[aria-label="Back to Chat"]`),
+        missing(`${ITEM} [data-slot="header-leading"] [aria-label="Back to Chat"]`),
         true,
         "and no way back to a list that is already on screen",
       )
@@ -431,7 +431,7 @@ test(
         "the new chat screen in the item lane",
       )
       assert.equal(
-        missing(`${ITEM} [data-slot="header-leading"] a[aria-label="Back to Chat"]`),
+        missing(`${ITEM} [data-slot="header-leading"] [aria-label="Back to Chat"]`),
         true,
         "and no way back to a list that is already on screen",
       )
@@ -443,7 +443,7 @@ test(
         "the new room screen in the item lane",
       )
       assert.equal(
-        missing(`${ITEM} [data-slot="header-leading"] a[aria-label="Back to Chat"]`),
+        missing(`${ITEM} [data-slot="header-leading"] [aria-label="Back to Chat"]`),
         true,
         "and no way back to a list that is already on screen",
       )
@@ -455,7 +455,7 @@ test(
         "the one start screen in the item lane, opened on a chat",
       )
       assert.equal(
-        missing(`${ITEM} [data-slot="header-leading"] a[aria-label="Back to Code"]`),
+        missing(`${ITEM} [data-slot="header-leading"] [aria-label="Back to Code"]`),
         true,
         "and no way back to a list that is already on screen",
       )
@@ -525,7 +525,7 @@ test(
         "with the new room screen in the item lane",
       )
       assert.equal(
-        missing(`${ITEM} [data-slot="header-leading"] a[aria-label="Back to Alpha"]`),
+        missing(`${ITEM} [data-slot="header-leading"] [aria-label="Back to Alpha"]`),
         true,
         "and no way back to a list that is already on screen",
       )
