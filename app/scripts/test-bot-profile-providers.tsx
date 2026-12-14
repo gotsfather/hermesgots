@@ -578,3 +578,60 @@ test("a host that lists neither kind draws no section at all", async () => {
     assert.ok(missing("[data-profile-providers]"), "no section, and so no row that adds one")
   })
 })
+
+test("a voice reads the vendor's name, not the slug its host files it under", async () => {
+  await seed("names")
+  await mount(settings("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(providerRow("stt:elevenlabs")), "the voice's row")
+    assert.equal(
+      providerRow("stt:elevenlabs")?.textContent?.startsWith("ElevenLabs"),
+      true,
+      "`elevenlabs` is the host's slug for a vendor that spells itself ElevenLabs",
+    )
+  })
+})
+
+test("a reader stepping in and out of providers asks the host once for each list", async () => {
+  const host = await seed("cached")
+  const reads = (tail: string) =>
+    host.asks.filter((one) => one.method === "GET" && one.path.endsWith(tail)).length
+  const speechReads = () => reads("/plugins/gots/speech")
+  const llmReads = () => reads("/plugins/gots/llm-providers")
+  await mount(settings("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(providerRow("stt:elevenlabs")), "the voice's row")
+    assert.equal(speechReads(), 1, "the profile asks for the speech block once")
+    assert.equal(llmReads(), 1, "and for the model providers once")
+    await click(providerRow("stt:elevenlabs"))
+    await until(async () => Boolean(screen("stt:elevenlabs")), "the voice's screen")
+    await click(back())
+    await until(async () => Boolean(profile()), "the profile again")
+    await click(providerRow("llm:openai"))
+    await until(async () => Boolean(screen("llm:openai")), "the model provider's screen")
+    assert.equal(speechReads(), 1, "a form draws the answer the profile already holds")
+    assert.equal(llmReads(), 1, "and the catalog is not read again for it")
+  })
+})
+
+test("a voice's key written on its screen reaches the row the profile draws", async () => {
+  await seed("voice-lands")
+  await mount(settings("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(providerRow("stt:elevenlabs")), "the voice's row")
+    await click(providerRow("stt:elevenlabs"))
+    await until(async () => Boolean(screen("stt:elevenlabs")), "its screen")
+    // The mask the host answers with is what the section behind draws, and the write is the only
+    // thing that moved it: nothing between the screen and the row read the route again.
+    await type(keyField(), "el-a-whole-new-key")
+    await click(save())
+    await until(
+      async () => keyField()?.getAttribute("placeholder") === "el-a...-key",
+      "the mask the host made of the key",
+    )
+    await click(back())
+    await until(async () => Boolean(profile()), "the profile again")
+    assert.equal(
+      providerRow("stt:elevenlabs")?.textContent?.includes("el-a...-key"),
+      true,
+      "the section draws the key the form just wrote",
+    )
+  })
+})

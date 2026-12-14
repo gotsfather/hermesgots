@@ -1,5 +1,11 @@
 # A bot's profile lists the providers it has been given, both kinds, and its last row adds one
 
+**Superseded on one point by [ADR 0259](0259-a-bots-providers-are-kept-not-asked-for-again.md)**:
+the form no longer reads again when it opens. A bot's model providers are kept for a minute and every
+write lands the block it answered, and the speech block is the profile's own read handed to the form —
+so a reader opening a provider and stepping back asks their host nothing. Everything else here — the
+one card, what *configured* means, the sheet, the two writes and their refusal rules — stands.
+
 The LLM Providers page holds every provider a bot can be given a key for, and it is a page under
 *Advanced*: a reader who has just linked a bot and wants it working has to know that a settings page
 three steps away is where `OPENAI_API_KEY` lives, and the speech providers were not there at all —
