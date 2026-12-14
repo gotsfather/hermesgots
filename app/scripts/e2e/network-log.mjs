@@ -89,7 +89,8 @@ const run = async ({ page, send, lastReply, seed, until, shot }) => {
   // One pick stands over the table (ADR 0258): it reads All bots until a bot's row is pressed, then
   // says whose log is drawn, and its own row that picks no bot takes it back.
   const filter = page.locator('button[aria-label="All bots"], button[aria-label^="Bot: "]')
-  assert.equal(await filter.count(), 1, "the log's filter is one pick")
+  // The bots the log heard from are a live query of their own, so the pick arrives with them.
+  await until(async () => (await filter.count()) === 1, 10_000, "the log's one pick")
   assert.equal(await filter.getAttribute("aria-label"), "All bots", "reading All bots to start")
   await shot("log")
 
@@ -110,7 +111,9 @@ const run = async ({ page, send, lastReply, seed, until, shot }) => {
     5_000,
     "All bots again",
   )
-  await until(async () => (await table.count()) === rowsAll, 5_000, "every bot's rows again")
+  // Both bots answer one host, so a bot's rows are every bot's: the table never narrows, it keeps
+  // growing as the log does.
+  await until(async () => (await table.count()) >= rowsAll, 5_000, "every bot's rows again")
 
   // Clear empties the log, and the screen says how to fill it again.
   await page.getByRole("button", { name: "Clear the network log" }).click()
