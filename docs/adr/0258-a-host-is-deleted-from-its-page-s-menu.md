@@ -5,9 +5,11 @@
 hosts, and a host's page lists and switches its bots.
 
 ADR 0248 gave a host one page and one header control, the ask that runs the plugin's check-in pass. A
-reader who wanted a host gone had no way to take it away: uninstalling the mention of it meant
-deleting its bots one page each, and a linked host's link to the account stayed behind. The page now
-has two actions, which is the condition `AGENTS.md` sets for a page to earn an overflow menu.
+reader who wanted a host gone had only the bots' own pages: *Delete bot* on a host that can delete a
+profile deletes that profile and leaves the host linked, and on one that cannot it unlinks the whole
+host and every bot with it — the same outcome this page offers, reached one bot at a time, from a
+screen that says nothing about the host. The page now has two actions, which is the condition
+`AGENTS.md` sets for a page to earn an overflow menu.
 
 **The decision: the host page's header trails a `…` holding Sync now above and Delete host under a
 rule.**
@@ -43,6 +45,9 @@ rule.**
 
 - A registry that refuses leaves the question open with its words and deletes nothing here, since the
   bots go only after the link did.
-- The page's one icon became a `…`: a reader looking for the refresh glyph now finds the word.
-- `deleteHost` is the one rule that takes a host away (`lib/hosts.ts`), so a second caller cannot word
-  or order the same two writes differently.
+- The page's one icon became a `…`: a reader looking for the refresh glyph now finds the word, and the
+  `…` spins while the ask is out, since the menu that opened it is gone by then.
+- `deleteHost` is the host's own rule (`lib/hosts.ts`), so the page's phone and laptop layouts cannot
+  word or order its two writes differently. The bot page's *Delete bot* still unlinks a host itself
+  (`bot-settings.tsx`), which is the same call in another place: that page removes one bot, and folding
+  the two into one caller is a later change.

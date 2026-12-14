@@ -410,6 +410,32 @@ test("a linked host's Delete host unlinks it at the registry and takes its bots"
   })
 })
 
+test("Sync now spins the host's `…` while the pass it asked for is read", async () => {
+  await seedTwoHosts()
+  // A pass the host queued keeps `syncHostNow` waiting on its two registry re-reads, so the state the
+  // page says that with is on screen long enough to read.
+  serve((ask) =>
+    ask.url.endsWith("/link/sync") ? json({ queued: true }, 202) : json({ bots: {} }),
+  )
+  await atMode(390, false, async () => {
+    await mount(screen("/settings/hosts/h-one"), async () => {
+      await until(async () => Boolean(find('button[aria-label="Host options"]')), "the host's `…`")
+      await click(find('button[aria-label="Host options"]'))
+      await until(async () => Boolean(find('[data-bar-menu-item="sync"]')), "Sync now")
+      await click(find('[data-bar-menu-item="sync"]'))
+      // The menu closed on the press, so the control it came from is what says the ask is still out.
+      await until(
+        async () => find('button[aria-label="Host options"]')?.getAttribute("aria-busy") === "true",
+        "the `…` spinning while it waits",
+      )
+      assert.ok(
+        find('button[aria-label="Host options"]')?.hasAttribute("disabled"),
+        "and taking no second press",
+      )
+    })
+  })
+})
+
 test("Keep it closes the host's question and deletes nothing", async () => {
   await seedTwoHosts()
   const asked = serve(() => json({ bots: {} }))
@@ -427,6 +453,40 @@ test("Keep it closes the host's question and deletes nothing", async () => {
         asked.filter((one) => one.method === "DELETE").length,
         0,
         "and the registry told nothing",
+      )
+    })
+  })
+})
+
+test("a host added by hand deletes its bots from its own page", async () => {
+  await seed()
+  const asked = serve(() => json({}))
+  await atMode(390, false, async () => {
+    await mount(screen("/settings/hosts/menu.test"), async () => {
+      await until(async () => Boolean(find('button[aria-label="Host options"]')), "the host's `…`")
+      await click(find('button[aria-label="Host options"]'))
+      await until(async () => Boolean(find('[data-bar-menu-item="delete"]')), "Delete host")
+      await click(find('[data-bar-menu-item="delete"]'))
+      await until(async () => Boolean(find('[role="alertdialog"]')), "the question")
+      assert.match(
+        wordsOf(find('[role="alertdialog"]')),
+        /What they hold on your server stays\./,
+        "a host with no link says only what leaves this device",
+      )
+      await click(findText('[role="alertdialog"] button', "Delete"))
+      await until(
+        async () => !(await db.profiles.get("bot-1")) && !(await db.profiles.get("bot-2")),
+        "both of the host's bots gone",
+      )
+      await until(
+        async () => Boolean(findText("h1", "Settings")),
+        "back on the Settings menu, where the host no longer stands",
+      )
+      absent('a[href="/settings/hosts/menu.test"]', "and the host gone from the group")
+      assert.equal(
+        asked.filter((one) => one.method === "DELETE").length,
+        0,
+        "the registry told nothing: there was no link to take away",
       )
     })
   })

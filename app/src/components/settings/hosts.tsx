@@ -142,8 +142,8 @@ export function HostMenu({
     leaving.current = controller
     return () => controller.abort()
   }, [])
-  // The menu closes on the press, so a second one is the only thing to guard against here; what
-  // became of the ask is said as a toast, which is where the app answers an action.
+  // The menu closes on the press, so the page's own `…` is what says the ask is still out — it spins
+  // until the registry re-reads land, which is up to the two waits `syncHostNow` makes.
   const sync = async () => {
     if (syncing) return
     setSyncing(true)
@@ -161,6 +161,7 @@ export function HostMenu({
     <>
       <BarMenu
         label="Host options"
+        busy={syncing}
         above={
           group.linked
             ? [{ id: "sync", label: "Sync now", icon: RefreshCwIcon, onSelect: () => void sync() }]
