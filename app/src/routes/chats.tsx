@@ -7,8 +7,8 @@
  * Over the rows stands a strip of the bots the pill keeps, as doors (`components/bot-strip.tsx`), each
  * tile a link into that bot's address — its doorway opens the bot's Main, and nothing else (ADR 0211).
  * Its foot starts both: New chat opens the New chat screen, where the bot is picked above the composer
- * and the first send makes the chat (ADR 0186), and New room asks which bot first, since this list has
- * no bot to start the room of. A bot's **Main** is no row of it (ADR 0182), and the order is flat: pins
+ * and the first send makes the chat (ADR 0186), and New room opens the room screen, whose seats pick
+ * the bots. A bot's **Main** is no row of it (ADR 0182), and the order is flat: pins
  * on top in the order they were made, then by when each chat last moved at all (ADR 0182).
  *
  * A routine's run is no row of it, or of any list: the routines section is where runs are read
@@ -23,7 +23,6 @@ import { useNavigate } from "react-router"
 import { BotStrip } from "@/components/bot-strip"
 import { BarMenu } from "@/components/chat/bar-menu"
 import type { ChatRowPress } from "@/components/chat/bot-chat-row"
-import { BotPicker } from "@/components/chat/bot-picker"
 import { ChatList } from "@/components/chat/chat-list"
 import { useCreateBot } from "@/components/create-bot"
 import { useLinkHost } from "@/components/link-bots"
@@ -133,13 +132,7 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
         // from the bots themselves, drawn only where there are rows to stand under it.
         group="Threads"
         onNewChat={() => navigate(NEW_CHAT_PATH, { state: { from: CHATS_PATH } })}
-        roomPicker={
-          <BotPicker
-            label="New room"
-            title="New room"
-            onPick={(bot) => navigate(NEW_ROOM_PATH, { state: { bot: bot.id } })}
-          />
-        }
+        onNewRoom={() => navigate(NEW_ROOM_PATH)}
         rows={answer.rows}
         selected={selected}
         beside={beside}

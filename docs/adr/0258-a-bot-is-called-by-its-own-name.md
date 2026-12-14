@@ -25,10 +25,12 @@ it stands in:**
   as it did.
 - **Every bot pick is one dropdown** — `PickMenu` (`components/pick-menu.tsx`), the control and the
   pick surface in one component, standing as a pill in a row or as the full-width box a form field
-  holds; `BotPicker` is it with the bots as its rows. New room, New routine, New project's Bot field,
-  Meetings' bot field and the Network log's filter all open it, and `BotChooser` and the New project
-  card strip (`components/bot-cards.tsx`) are deleted. A control that can stand on no bot — the log's
-  *All bots* — offers one row above the bots that picks none of them.
+  holds; `BotPicker` is it with the bots as its rows. New routine, New project's Bot field, Meetings'
+  bot field and the Network log's filter all open it, and `BotChooser` and the New project card strip
+  (`components/bot-cards.tsx`) are deleted. New room is the exception a list's foot keeps plain: its
+  New room pill opens the room screen, whose own seats pick the bots (`BotHostGroups`), so the list
+  asks no bot first. A control that can stand on no bot — the log's *All bots* — offers one row above
+  the bots that picks none of them.
 - **A bot's own page keeps the host under its name** where a namesake makes it worth saying (ADR
   0253): that is a line under the name, not the name.
 
@@ -52,5 +54,8 @@ it stands in:**
   and draws no heading, since the tile a namesake makes ambiguous is told apart by its face.
 - The Host field of Create bot names a host by the ladder's name for its address, not by the bot that
   answers there: it picks a host, and two hosts' sealed defaults are both Hermes.
+- New room's CTA on Home and Chat asks no bot: it opens the room screen, where the seats choose the
+  bots, and a list that holds one bot (a bot's own chat list) still carries that bot in the address's
+  state for the way back.
 - `scripts/test-bot-name.mjs` proves the name rule and the ladder, `scripts/test-bot-groups.mjs` the
   grouping, and each screen's own spec the list it draws.
