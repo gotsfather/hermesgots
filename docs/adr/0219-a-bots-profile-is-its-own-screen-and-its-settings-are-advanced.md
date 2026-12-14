@@ -7,7 +7,7 @@ the bot's coding sessions beside its chats and rooms.
 the profile's bar alone, and the profile's MCP and Skills pages stand inside that drawer rather than
 leaving for their `Advanced` addresses.
 
-**Amended by [ADR 0257](0257-a-bots-connection-is-a-row-and-a-warning.md):** *Gots* also carries how
+**Amended by [ADR 0258](0258-a-bots-connection-is-a-row-and-a-warning.md):** *Gots* also carries how
 the bot is heard — a `Connection` row under the plugin its host runs — and the profile itself warns
 while that answer is a timer rather than a stream.
 
