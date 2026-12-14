@@ -59,7 +59,6 @@ export function ListFoot({
   onQueryChange,
   onNewChat,
   onNewRoom,
-  roomPicker,
   onNewProject,
   newPicker,
   onNew,
@@ -76,14 +75,8 @@ export function ListFoot({
   query: string
   onQueryChange: (query: string) => void
   onNewChat?: () => void
-  /** New room, where the list already knows the bot it would start on — a bot's own chats is that bot. */
+  /** New room, where the Host can make one: the room screen picks its bots on its own seats. */
   onNewRoom?: () => void
-  /**
-   * New room's own pick, where the list holds many bots: the foot draws it as the pick it fans out,
-   * since a bot is picked from one dropdown wherever it is picked (ADR 0258). A screen that names the
-   * bot instead hands `onNewRoom`.
-   */
-  roomPicker?: ReactNode
   /**
    * The foot's third pick, above New room where a screen offers one: Home starts a project from its
    * tree, which is the one list that stands for everything the app makes. The screen opens the sheet,
@@ -123,7 +116,7 @@ export function ListFoot({
   // over a search that already has its own circle; where the bar holds the field there is nothing
   // left for the button to be at all.
   const starts = Boolean(
-    newPicker || onNew || onNewChat || ((roomPicker || onNewRoom) && canMakeRoom) || onNewProject,
+    newPicker || onNew || onNewChat || (onNewRoom && canMakeRoom) || onNewProject,
   )
   const open = surface === "picks" && !onNew && !newPicker && starts
   const searching = searchable && (surface === "search" || query.trim() !== "")
@@ -237,21 +230,20 @@ export function ListFoot({
                   New project
                 </button>
               )}
-              {canMakeRoom &&
-                (roomPicker ?? (
-                  <button
-                    type="button"
-                    aria-label="New room"
-                    onClick={() => {
-                      closePicks()
-                      onNewRoom?.()
-                    }}
-                    className={cn(PILL, "t-stagger-line--2")}
-                  >
-                    <UsersIcon aria-hidden className="size-5 text-muted-foreground" />
-                    New room
-                  </button>
-                ))}
+              {canMakeRoom && (
+                <button
+                  type="button"
+                  aria-label="New room"
+                  onClick={() => {
+                    closePicks()
+                    onNewRoom?.()
+                  }}
+                  className={cn(PILL, "t-stagger-line--2")}
+                >
+                  <UsersIcon aria-hidden className="size-5 text-muted-foreground" />
+                  New room
+                </button>
+              )}
               <button
                 type="button"
                 aria-label="New chat"

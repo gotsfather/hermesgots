@@ -12,7 +12,6 @@ import { MessageCircleIcon } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 import { Navigate, useLocation, useNavigate } from "react-router"
 
-import { BotPicker } from "@/components/chat/bot-picker"
 import { BotChatRow } from "@/components/chat/bot-chat-row"
 import { BarMenu, selectItem } from "@/components/chat/bar-menu"
 import { ChatHeader } from "@/components/chat/chat-header"
@@ -322,13 +321,7 @@ function HomeList() {
           query={query}
           onQueryChange={setQuery}
           onNewChat={() => navigate("/new", { state: HOME_STATE })}
-          roomPicker={
-            <BotPicker
-              label="New room"
-              title="New room"
-              onPick={(bot) => navigate("/new-room", { state: { bot: bot.id, home: true } })}
-            />
-          }
+          onNewRoom={() => navigate("/new-room", { state: HOME_STATE })}
           onNewProject={() => setStartingProject(true)}
           searchLabel="Search home"
         />

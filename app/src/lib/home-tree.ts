@@ -196,13 +196,14 @@ export function homeAge(at: number, now: number): string {
 
 /** Whether a chat's row wears the unread dot: the one rule every list's dot asks (`chat-news.ts`). */
 export function threadUnread(row: BotListRow, readPoint: ReadPoint): boolean {
-  return hasNews(row.newsAt ?? row.at, readPoint(row.id))
+  return hasNews(row.newsAt ?? 0, readPoint(row.id))
 }
 
 /**
- * Whether a session's row wears the dot: a run has **finished** in it since the point it was read
- * to. The record's own news clock moves for the bot's words and a run's end, and for nothing else —
- * a pull request that moved, a rename or a close is no run to catch up on, so the dot stays off.
+ * Whether a session's row wears the dot: the record's own clock is later than the point it was read
+ * to. A coding session's clock is its activity (ADR 0046) — the Code list's own row reads
+ * `lastActivityAt`, a pull request's move included — and a chat's dot is its own `newsAt`
+ * (`threadUnread` above, ADR 0267).
  */
 export function sessionUnread(row: HomeSession, readPoint: ReadPoint): boolean {
   return hasNews(row.c.updatedAt, readPoint(row.c.id))

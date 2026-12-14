@@ -77,14 +77,20 @@ export function useChatLead({
   const listPath =
     bot && screensHidden !== undefined ? landingOf(listPathOf(layout, bot), screensHidden) : undefined
   // A row pressed in Home carries Home in the address: its list is the tree, not the Chat list the
-  // row's record belongs to, so the way back lands where the press came from.
-  const fromHome = Boolean((useLocation().state as { home?: boolean } | null)?.home)
+  // row's record belongs to, so the way back lands where the press came from. A screen a list starts
+  // that names no bot — New room on the Chat list — carries the list it came from (`from`), as New
+  // chat does; a bot's own list still names its bot.
+  const state = useLocation().state as { home?: boolean; from?: string } | null
+  const fromHome = Boolean(state?.home)
+  const fromList =
+    state?.from && screensHidden !== undefined ? landingOf(state.from, screensHidden) : undefined
   const homePane = useHomePane()
   const list = fromHome
     ? "/"
-    : screensHidden === undefined
-      ? undefined
-      : landingOf(backPathOf(layout, bot, main), screensHidden)
+    : (fromList ??
+      (screensHidden === undefined
+        ? undefined
+        : landingOf(backPathOf(layout, bot, main), screensHidden)))
   // Which list stands beside this screen is the pane's to say: under Bot Chat v1 the bot's list names
   // its own address, so a chat asks whether its list is the one held rather than whether the lane
   // belongs to the same bot; under the new UX the Chat list's lane is the one, and it holds every
@@ -130,7 +136,7 @@ export function useChatLead({
   // `chats` it is the app's one Chat list, which is no bot's and cannot be named as one. A device that
   // hides the list screens names the tree those ways back land on (ADR 0240).
   const words =
-    fromHome || listPath === "/"
+    fromHome || list === "/" || listPath === "/"
       ? "Back to Home"
       : layout === "chats"
         ? "Back to Chat"

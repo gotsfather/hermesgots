@@ -21,7 +21,7 @@ const NONE = "\u0000none"
  * `name` is what the control is called — the field's label, and the surface's title — and, with a
  * `value` in it, the words a screen reader hears: `Bot: Hermes`. A control holding nothing yet says
  * the words it reads — its `placeholder` where it has one (a log's *All bots*), its name otherwise
- * (New room).
+ * (New routine).
  *
  * The two shapes are the two places a pick stands: `pill` in a row of controls, and `field` in a
  * form, which takes the field's own border and its full width (New project's Bot, Meetings' bot). A

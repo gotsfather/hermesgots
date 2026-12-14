@@ -1,5 +1,9 @@
 # A bot's providers are kept, not asked for again
 
+**Extended to speech by [ADR 0268](0268-a-bots-speech-answer-is-kept-not-asked-for-again.md)**: the
+speech answer is kept in the same cache for the same minute, so `useSpeech` skips its read inside
+the minute and a retry still asks the host. Everything here stands.
+
 A bot's profile draws the providers it has been given, and every row opens the form that holds that
 provider's key and its address. ADR 0256 built that as a section that reads and a form that reads
 again, and it said so in as many words: *the form reads again when it opens*, because a reader who

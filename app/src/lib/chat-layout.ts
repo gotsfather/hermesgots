@@ -38,9 +38,10 @@ export { CHATS_PATH, CODE_PATH, PROJECTS_PATH }
 export const NEW_CHAT_PATH = "/new"
 
 /**
- * New room: the address the room screen is opened at, with the bot it starts in its state — the
- * screen a pick on a list's New room lands on (`components/room/new-room-screen.tsx`). A pick asks
- * which bot first, so the bot travels in the state rather than in the address.
+ * New room: the address the room screen is opened at (`components/room/new-room-screen.tsx`). A list
+ * that holds many bots carries the list it came from in the state (`from`, as New chat does) so the
+ * way back lands there; a bot's own chat list carries its bot; and the screen's own seats pick the
+ * bots, so no bot is named to start a room.
  */
 export const NEW_ROOM_PATH = "/new-room"
 

@@ -27,11 +27,11 @@ class Notice(dict):
 
     The notice *is* that mapping, so a transport spreads it onto its own payload unchanged rather than
     picking fields out of it, and a field with no value is left out rather than sent empty — a device
-    reads a missing title as ``Gots``. ``actions`` are the buttons a tray may draw: they are not in the
-    mapping, since a button is not a word, so a transport spreads ``payload()`` instead.
-    ``conversation`` is what only the Android tray can draw — the chat a notice is about and the
-    buttons that act on it — so it is in neither: the relay to Android is the one transport that
-    spreads it, and Web Push and ntfy never see it.
+    reads a missing title as ``Gots``. ``actions`` and the chat's id are not in the mapping, since only
+    a word is, so a transport spreads ``payload()`` instead. ``conversation`` is what only the Android
+    tray can draw — a reply link and a Mark as read — so the relay to Android is the one transport
+    that spreads it whole; every transport carries the chat's id, which a device that holds the chat
+    needs to find it and which no tray draws a word from.
     """
 
     def __init__(
@@ -49,13 +49,18 @@ class Notice(dict):
         self.conversation: Dict[str, Any] = dict(conversation or {})
 
     def payload(self) -> Dict[str, Any]:
-        """The notice as a transport carries it: its fields, and its buttons where it has any.
+        """The notice as a transport carries it: its fields, its buttons and its chat where it has them.
 
-        ``actions`` is the one field that is not in the mapping, since a button is the one part of a
-        notice that is not a word — so what a transport spreads is this, and a notice with no buttons
-        carries no key at all rather than an empty list.
+        ``actions`` and ``chat`` are the two fields that are not in the mapping: a button is not a
+        word, and the chat is an id rather than something a tray draws. So what a transport spreads is
+        this, and a notice with neither carries no key at all rather than an empty list — the chat's
+        id being the one part of ``conversation`` every transport holds: a phone keys its conversation
+        entry by it, and a browser's worker warms that chat from it.
         """
         carried: Dict[str, Any] = dict(self)
+        chat = self.conversation.get("chat")
+        if isinstance(chat, str) and chat:
+            carried["chat"] = chat
         if self.actions:
             carried["actions"] = actions_wire(self.actions)
         return carried
