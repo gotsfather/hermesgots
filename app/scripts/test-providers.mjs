@@ -144,10 +144,27 @@ test("a voice whose key lives in a model provider's variable says which kind it 
   assert.equal("sharedWith" in alone, false, "a variable of its own is nobody else's key")
 })
 
-test("a voice the catalog doesn't know keeps the host's own name for it", () => {
+test("a voice the catalog doesn't know is titled from its own name, spelled as the app spells it", () => {
   const rows = sttRows([{ name: "my-voice", masked: null }], LLM)
-  assert.equal(rows[0].title, "my-voice")
+  assert.equal(rows[0].title, "My-voice", "the host's own name, with its first letter raised")
   assert.equal(rows[0].keyLabel, "API key", "no variable named is a field called what it is")
+})
+
+test("a voice is named the vendor's own way: `elevenlabs` reads ElevenLabs, `xai` reads xAI", () => {
+  // A voice's name arrives as its host's slug, and the model catalog may not list the same vendor —
+  // the speech pick names these rows too, so a row says the vendor's own spelling rather than a slug.
+  const rows = sttRows(
+    [
+      { name: "elevenlabs", masked: "el-...4f21" },
+      { name: "xai", masked: null },
+      { name: "deepinfra", masked: null },
+    ],
+    undefined,
+  )
+  assert.deepEqual(
+    rows.map((row) => row.title),
+    ["DeepInfra", "ElevenLabs", "xAI"],
+  )
 })
 
 test("a host that can only say a key is set still holds one, and its row says Set", () => {

@@ -10,6 +10,7 @@
  */
 
 import type { LlmProviders } from "@/lib/llm-providers"
+import { speechProviderLabel } from "./speech.ts"
 import type { SttProvider } from "@/lib/stt-settings"
 
 /** The two kinds of provider the section draws: what a bot thinks with, and what it hears with. */
@@ -122,9 +123,11 @@ export function sttAddressLabel(name: string): string {
  *
  * A provider is titled as the model providers' own catalog titles it, where that catalog names the
  * same vendor: `groq` and `Groq` are one provider read twice, and a sheet that spelled them two ways
- * would read as two. A voice the catalog doesn't know keeps the host's own name for it, and one whose
- * key lives in the same variable a model provider's does says which kind it is, since the two rows
- * would otherwise read as the same provider twice and one key would answer both.
+ * would read as two. A voice the catalog doesn't know is titled from the host's own name, spelled the
+ * way the speech pick spells it (`ElevenLabs`, not `elevenlabs`) — the row a reader presses to
+ * configure a provider and the row that picks it are one provider, and one name. A voice whose key
+ * lives in the same variable a model provider's does says which kind it is, since the two rows would
+ * otherwise read as the same provider twice and one key would answer both.
  *
  * A provider is configured once it holds a key or an address of its own. A host too old to say what
  * that key is — one whose entries carry `key_set` and no mask — still counts as holding one, and its
@@ -132,7 +135,7 @@ export function sttAddressLabel(name: string): string {
  */
 export function sttRows(providers: SttProvider[], llm?: LlmProviders): ProviderRow[] {
   const labelled = (name: string) =>
-    llm?.providers.find((provider) => provider.slug === name)?.label ?? name
+    llm?.providers.find((provider) => provider.slug === name)?.label ?? speechProviderLabel(name)
   // The variables the model providers' keys live in: a voice whose own key lives in one of those
   // holds the same credential, so its row says which kind it is and its screen says so too.
   const held = new Set((llm?.providers ?? []).map((provider) => provider.env).filter(Boolean))
