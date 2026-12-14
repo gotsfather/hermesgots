@@ -7,6 +7,7 @@ import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"
 
 import { db } from "@/lib/db"
+import { holdLive, holdOpening } from "@/lib/live"
 import { MIN_PLUGIN_VERSION } from "@/lib/plugin-version"
 import { SettingsPage } from "@/routes/settings"
 import {
@@ -137,8 +138,8 @@ test("Advanced is two sections: what the app owns, and what Hermes serves", asyn
       findAll("[data-bot-settings-list] [data-setting]").map((one) =>
         one.getAttribute("data-setting"),
       ),
-      ["base-url", "server-key", "plugin"],
-      "and the bot's own address, key and plugin lead it, under Gots",
+      ["base-url", "server-key", "plugin", "connection"],
+      "and the bot's own address, key, plugin and connection lead it, under Gots",
     )
     assert.deepEqual(
       findAll("[data-bot-page]").map((one) => one.textContent),
@@ -157,6 +158,71 @@ test("Advanced is two sections: what the app owns, and what Hermes serves", asyn
     )
     assert.deepEqual(headings(), [], "and no headings: a caption names a card, and none is a heading")
   })
+})
+
+test("a bot's own rows say how it is heard, under the plugin it is heard from", async () => {
+  await seed("connection-row", ALL)
+  /** The row's own words: its title, its word for the status, and the line under that word. */
+  const heard = () => wordsOf(find('[data-setting="connection"]'))
+  // A bot with no stream open and none on its way has no connection to report, and is not called
+  // polling: nothing polls on its behalf.
+  await mount(settings("/settings/bots/bot-1/advanced"), async () => {
+    const row = find('[data-setting="connection"]')
+    assert.equal(
+      row?.previousElementSibling?.getAttribute("data-setting"),
+      "plugin",
+      "drawn directly under the plugin its host runs",
+    )
+    assert.ok(heard().startsWith("Connection"), "named for what it reports")
+    assert.ok(heard().includes("Off (No stream open)"), "the status and its reason on one line")
+    assert.ok(
+      find('[data-setting="connection"] .text-muted-foreground'),
+      "and a bot nothing is heard for reads muted",
+    )
+  })
+  // A stream on its way is what polling reads as, in the warning tone: a colour says it before the
+  // words do.
+  const settling = holdOpening(botProfile("connection-row"))
+  try {
+    await mount(settings("/settings/bots/bot-1/advanced"), async () => {
+      assert.ok(heard().includes("Polling (Stream connecting)"), "a stream still opening is polling")
+      assert.ok(
+        find('[data-setting="connection"] .text-warning'),
+        "and wears the warning tone while its stream is missing",
+      )
+    })
+  } finally {
+    settling()
+  }
+  // With the stream held open the same row says push: it reports the store rather than guessing.
+  const release = holdLive(botProfile("connection-row"))
+  try {
+    await mount(settings("/settings/bots/bot-1/bot"), async () => {
+      assert.ok(heard().includes("Push (Stream open)"), "an open stream is what the row says")
+      assert.ok(find('[data-setting="connection"] .text-primary'), "in the accent a value is")
+      assert.equal(
+        Boolean(find('[data-setting="connection"] .text-warning')),
+        false,
+        "and nothing of the warning's tone",
+      )
+      assert.equal(heard().includes("Polling"), false, "and nothing of the timer's word")
+    })
+  } finally {
+    release()
+  }
+  // A bot turned off is the same answer as one with no key: there is no connection, and no timer —
+  // even while this device holds a stream open for the host it shares a key with.
+  await seed("connection-off", ALL, { disabled: true })
+  const sibling = holdLive(botProfile("connection-off"))
+  try {
+    await mount(settings("/settings/bots/bot-1/bot"), async () => {
+      assert.ok(heard().includes("Off (No stream open)"), "a bot turned off has no connection")
+      assert.equal(heard().includes("Polling"), false, "and is not described as polling")
+      assert.equal(heard().includes("Push"), false, "nor as a stream it does not have")
+    })
+  } finally {
+    sibling()
+  }
 })
 
 /** The page each feature gates, and the row that page would have drawn. */

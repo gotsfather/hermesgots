@@ -78,7 +78,15 @@ def resolve(run_id: str, choice: str) -> int:
     answered from a notification's button, or for a session just switched to Auto — have to say so
     themselves, or every client keeps showing the approval waiting. Raises ``ImportError`` where this
     Hermes has no queue to resolve.
+
+    A turn the Bot Chat's owner runs holds its approval in the session rather than in a queue keyed by
+    the run (``bot_chat.py``), so a press meant for it is settled there first. The run's clients hear
+    of it from the same module's sweep, which publishes the prompt's settlement.
     """
+    from . import bot_chat
+
+    if bot_chat.answer_soon(run_id, choice):
+        return 1
     from tools.approval import resolve_gateway_approval
 
     count = resolve_gateway_approval(run_id, choice, resolve_all=True)

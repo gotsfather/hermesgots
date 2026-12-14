@@ -267,6 +267,12 @@ async def step(held: Hold) -> str:
         logger.debug("gots: couldn't read run %s", held.run_id, exc_info=True)
         return RETRY
     if not isinstance(projection, dict):
+        # A turn the Bot Chat's owner runs has no admission of its own, so the store answers nothing
+        # for it; the plugin's own projection of that turn is where its prompt is (bot_chat.py).
+        from . import bot_chat
+
+        projection = bot_chat.projection_of(held.run_id)
+    if not isinstance(projection, dict):
         await _end(held, STOPPED, "The run is gone.")
         return STOP
     held.session_id = projection.get("session_id") or held.session_id
@@ -302,7 +308,14 @@ async def _answer(held: Hold, prompt: Dict[str, Any], answer: str) -> "tuple[int
     ``status`` for an answer taken), and its words. Status 0 is a request that never landed."""
     import aiohttp
 
-    from . import outbox
+    from . import bot_chat, outbox
+
+    # A turn the Bot Chat's owner runs has no route of its own to answer on: the plugin settles its
+    # prompt in this process, where the session lives (bot_chat.py).
+    if adapter is not None and await bot_chat.answer(
+        adapter, held.run_id, str(prompt["prompt_id"]), answer
+    ):
+        return 200, None, None
 
     authorization = held.authorization
     if not authorization:

@@ -157,7 +157,7 @@ const message = (error: unknown) =>
  * Browser tab (ADR 0226): a page opened for the wrong bot would hold and drive somebody else's.
  */
 export function BrowserPage({ botId, chrome = null }: { botId: string; chrome?: string | null }) {
-  const { root } = useNav()
+  const { up } = useNav()
   const profile = useLiveQuery(() => db.profiles.get(botId), [botId])
   const config = serverConfig(profile)
   /** Whose page this is: the user's Chrome where the address names it (`chrome=`), else the bot's. */
@@ -351,7 +351,9 @@ export function BrowserPage({ botId, chrome = null }: { botId: string; chrome?: 
     [bot, source], // eslint-disable-line react-hooks/exhaustive-deps
   )
 
-  const close = () => root(botProfileTabPath(botId, "browser"))
+  // The bar's control makes the step the platform's press would: back to the profile's tab, or that
+  // tab in this page's place where nothing opened it.
+  const close = () => up(botProfileTabPath(botId, "browser"))
 
   /** Where the page's pixels are inside the card, which is the picture's own box at any zoom. */
   const drawn = () => {

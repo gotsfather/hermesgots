@@ -180,6 +180,19 @@ test("every row is the app's 44px, and the group that ends things wears the dest
   )
 })
 
+test("a menu whose row is still working spins its glyph and takes no press", async () => {
+  await mount(
+    <BarMenu label="Some options" busy danger={[item("delete", "Delete", Trash2Icon)]} />,
+    async () => {
+      const trigger = find('button[aria-label="Some options"]')
+      assert.ok(trigger?.hasAttribute("disabled"), "a press nothing could answer yet")
+      assert.equal(trigger?.getAttribute("aria-busy"), "true", "and it says it is working")
+      assert.ok(trigger?.querySelector('[data-slot="spinner"]'), "the glyph is the one spinner")
+      assert.deepEqual(rows(), [], "and no menu opens over a row that is still out")
+    },
+  )
+})
+
 test("a chat's bar trails a menu whose items read Pin, Archive, then Delete", async () => {
   await seed()
   globalThis.fetch = async () => json({})

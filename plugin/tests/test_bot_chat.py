@@ -1,0 +1,473 @@
+"""A turn the Bot Chat's owner runs, published onto the run the app follows.
+
+Run: python3 -m unittest plugin.tests.test_bot_chat -v
+"""
+
+from __future__ import annotations
+
+import asyncio
+import threading
+import unittest
+from unittest import mock
+
+from plugin import bot_chat as bc
+
+
+def setUpModule() -> None:
+    """Plants the host contract this module imports lazily, as CI runs with no Hermes checkout.
+
+    ``bot_chat._respond`` imports ``gateway.session_contract`` when it answers a prompt, and a test
+    machine that has the host on its path imports the real classes instead (the harness's own rule:
+    plant a lazily imported host module before calling the function that imports it).
+    """
+    try:
+        import gateway.session_contract  # noqa: F401
+    except ImportError:
+        import sys
+        from collections import namedtuple
+
+        contract = mock.MagicMock()
+        contract.SessionActor = namedtuple(
+            "SessionActor", "subject profile_id capabilities transport_id")
+        contract.SessionRef = namedtuple("SessionRef", "profile_id session_id")
+        gateway = sys.modules.get("gateway") or mock.MagicMock()
+        gateway.session_contract = contract
+        sys.modules["gateway"] = gateway
+        sys.modules["gateway.session_contract"] = contract
+
+
+class Stream:
+    """One run's event stream, as the API server keeps it: `put_nowait` is the whole contract."""
+
+    def __init__(self) -> None:
+        self.events: list = []
+
+    def put_nowait(self, event) -> None:
+        self.events.append(event)
+
+    def named(self, name: str) -> list:
+        return [event for event in self.events if event.get("event") == name]
+
+
+class Loop:
+    """The event loop's one verb this module uses, run inline so a test reads as one pass."""
+
+    def call_soon_threadsafe(self, callback, *args) -> None:
+        callback(*args)
+
+
+class Controls:
+    """The live session's pending prompts, in the shape ``PendingControls`` holds them."""
+
+    def __init__(self) -> None:
+        self.pending: dict = {}
+
+    def add(self, prompt: dict, route: str = "agent:main:local:dm:local-1") -> None:
+        self.pending[prompt["prompt_id"]] = (route, prompt)
+
+    def drop(self, prompt_id: str) -> None:
+        self.pending.pop(prompt_id, None)
+
+    def snapshot(self, session_id: str, generation: int):
+        return tuple(prompt for _, prompt in self.pending.values())
+
+
+class Events:
+    """The live session's event stream: observers are handed every frame under the lock."""
+
+    def __init__(self) -> None:
+        self.lock = threading.RLock()
+        self.observers: set = set()
+
+    def publish(self, event_type: str, payload: dict, generation: int = 3) -> None:
+        frame = {"params": {"type": event_type, "payload": payload,
+                            "execution_generation": generation}}
+        with self.lock:
+            for observe in list(self.observers):
+                observe(frame)
+
+
+class Live:
+    def __init__(self) -> None:
+        self.execution_generation = 3
+        self.execution_state = "running"
+        self.controls = Controls()
+        self.event_stream = Events()
+        # The owner a local session belongs to, which is the subject an answer acts as.
+        self.source = mock.Mock(user_id="uid:1000")
+
+
+class Authority:
+    """The session authority, as far as an answer goes: attach, respond, detach."""
+
+    profile_id = "default"
+
+    def __init__(self, live: Live, session_id: str = "s_1") -> None:
+        self.sessions = {session_id: live}
+        self.answered: list = []
+        self.attached: list = []
+
+    async def attach(self, actor, ref, history=True):
+        self.attached.append((actor, ref))
+        self.actor = actor
+        return mock.Mock(subscription_id="sub-1")
+
+    async def detach(self, actor, subscription_id):
+        return None
+
+    async def respond(self, actor, ref, generation, prompt_id, response, *, kind="approval"):
+        self.answered.append({"prompt_id": prompt_id, "response": response, "kind": kind,
+                              "generation": generation})
+
+
+class Adapter:
+    """The API server adapter: the run tables this module reads and writes."""
+
+    def __init__(self, run_id: str = "run_1", session_id: str = "s_1") -> None:
+        self._loop = Loop()
+        self._run_statuses = {
+            run_id: {"status": "running", "session_id": session_id, "delivery_id": "dlv-1"}
+        }
+        self._run_streams = {run_id: Stream()}
+        self._run_approval_sessions = {run_id: run_id}
+
+    def _set_run_status(self, run_id, status, **fields):
+        statuses = self._run_statuses
+        current = statuses.get(run_id, {})
+        current.update({"status": status, **fields})
+        if status != "waiting_for_approval":
+            current.pop("approval", None)
+        statuses[run_id] = current
+        return current
+
+    @property
+    def status(self):
+        return next(iter(self._run_statuses.values()))
+
+    @property
+    def stream(self):
+        return next(iter(self._run_streams.values()))
+
+
+def approval(prompt_id: str = "req-1", command: str = "rm -rf /tmp/x") -> dict:
+    return {
+        "kind": "approval",
+        "prompt_id": prompt_id,
+        "execution_generation": 3,
+        "command": command,
+        "description": "Delete the old logs",
+        "choices": ["once", "session", "always", "deny"],
+    }
+
+
+def question(prompt_id: str = "cl-1", text: str = "Which logs count as old?") -> dict:
+    return {
+        "kind": "clarify",
+        "prompt_id": prompt_id,
+        "execution_generation": 3,
+        "question": text,
+        "choices": ["Older than 90 days", "Older than a year"],
+    }
+
+
+class ProjectionTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.live = Live()
+        self.authority = Authority(self.live)
+        self.adapter = Adapter()
+        patcher = mock.patch.object(bc, "serving", lambda adapter, session: (self.authority, self.live))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(self.clean)
+
+    def clean(self) -> None:
+        with bc._lock:
+            held = list(bc._live.values())
+        for projection in held:
+            bc._release(projection)
+        with bc._lock:
+            bc._live.clear()
+            bc._failed.clear()
+
+    def test_a_delivered_approval_rides_the_run_and_is_answered_through_it(self) -> None:
+        self.live.controls.add(approval())
+        bc.sweep(self.adapter)
+
+        [event] = self.adapter.stream.named("approval.request")
+        self.assertEqual(event["run_id"], "run_1")
+        self.assertEqual(event["command"], "rm -rf /tmp/x")
+        self.assertEqual(event["description"], "Delete the old logs")
+        self.assertEqual(event["choices"], ["once", "session", "always", "deny"])
+        self.assertIn("timestamp", event)
+        self.assertEqual(self.adapter.status["status"], "waiting_for_approval")
+
+    def test_a_delivered_question_rides_the_run_as_one_question(self) -> None:
+        self.live.controls.add(question())
+        bc.sweep(self.adapter)
+
+        [event] = self.adapter.stream.named("clarify.request")
+        self.assertEqual(event["clarify_id"], "cl-1")
+        [one] = event["questions"]
+        self.assertEqual(one["id"], "cl-1")
+        self.assertEqual(one["question"], "Which logs count as old?")
+        self.assertEqual(one["choices"], ["Older than 90 days", "Older than a year"])
+
+    def test_a_prompt_is_published_once_however_often_the_sweep_runs(self) -> None:
+        self.live.controls.add(approval())
+        for _ in range(3):
+            bc.sweep(self.adapter)
+        self.assertEqual(len(self.adapter.stream.named("approval.request")), 1)
+
+    def test_a_settled_prompt_leaves_the_run_working_again(self) -> None:
+        self.live.controls.add(approval())
+        bc.sweep(self.adapter)
+        self.live.controls.drop("req-1")
+        bc.sweep(self.adapter)
+
+        self.assertEqual(len(self.adapter.stream.named("approval.responded")), 1)
+        self.assertEqual(self.adapter.status["status"], "running")
+        self.assertNotIn("approval", self.adapter.status)
+
+    def test_a_settled_question_clears_its_own_field(self) -> None:
+        self.live.controls.add(question())
+        bc.sweep(self.adapter)
+        self.assertEqual(self.adapter.status["clarify"]["clarify_id"], "cl-1")
+        self.live.controls.drop("cl-1")
+        bc.sweep(self.adapter)
+        self.assertEqual(len(self.adapter.stream.named("clarify.responded")), 1)
+        self.assertIsNone(self.adapter.status.get("clarify"))
+
+    def test_a_delivered_turns_writing_and_calls_ride_its_run(self) -> None:
+        # The turn claimed before the projection attached (the sweep is up to a tick behind): its
+        # frames must still ride the run.
+        bc.sweep(self.adapter)
+        self.live.event_stream.publish("message.delta", {"text": "Looking at the logs"})
+        self.live.event_stream.publish("message.interim", {"text": "Two files"})
+        self.live.event_stream.publish("tool.start", {"name": "terminal", "context": "ls /var/log"})
+        self.live.event_stream.publish("tool.complete", {"name": "terminal", "result": "ok",
+                                                         "is_error": False})
+
+        self.assertEqual(self.adapter.stream.named("message.delta")[0]["delta"], "Looking at the logs")
+        self.assertEqual(self.adapter.stream.named("message.interim")[0]["text"], "Two files")
+        self.assertEqual(self.adapter.stream.named("tool.started")[0]["tool"], "terminal")
+        self.assertEqual(self.adapter.stream.named("tool.started")[0]["preview"], "ls /var/log")
+        self.assertEqual(self.adapter.stream.named("tool.completed")[0]["preview"], "ok")
+
+    def test_a_session_frame_no_run_carries_reaches_no_run(self) -> None:
+        bc.sweep(self.adapter)
+        self.live.event_stream.publish("todo.updated", {"todos": [], "revision": 1})
+        self.live.event_stream.publish("message.complete", {"text": "done"})
+        self.assertEqual(self.adapter.stream.events, [])
+
+    def test_an_older_turns_writing_reaches_no_run(self) -> None:
+        # A frame of a turn the chat has already drawn is not this reply's.
+        bc.sweep(self.adapter)
+        self.live.event_stream.publish("message.start", {"row": 1}, generation=4)
+        self.live.event_stream.publish("message.delta", {"text": "the turn before"}, generation=3)
+        self.live.event_stream.publish("message.delta", {"text": "this turn's"}, generation=4)
+        self.assertEqual([event["delta"] for event in self.adapter.stream.named("message.delta")],
+                         ["this turn's"])
+
+    def test_a_turn_that_opens_after_the_projection_is_the_one_it_follows(self) -> None:
+        self.live.execution_state = "idle"
+        bc.sweep(self.adapter)
+        self.live.event_stream.publish("message.start", {"row": 1}, generation=7)
+        self.live.event_stream.publish("message.delta", {"text": "fresh"}, generation=7)
+        self.assertEqual(self.adapter.stream.named("message.delta")[0]["delta"], "fresh")
+
+    def test_a_run_that_ended_is_let_go_of(self) -> None:
+        bc.sweep(self.adapter)
+        self.assertEqual(len(self.live.event_stream.observers), 1)
+        self.adapter._run_statuses["run_1"] = {"status": "completed", "session_id": "s_1",
+                                               "delivery_id": "dlv-1"}
+        bc.sweep(self.adapter)
+        self.assertEqual(self.live.event_stream.observers, set())
+        self.assertEqual(bc._live, {})
+
+    def test_an_ordinary_api_runs_own_stream_is_left_alone(self) -> None:
+        self.adapter._run_statuses["run_1"] = {"status": "running", "session_id": "gots-1"}
+        self.live.controls.add(approval())
+        bc.sweep(self.adapter)
+        self.assertEqual(self.adapter.stream.events, [])
+        self.assertEqual(bc._live, {})
+
+    def test_a_session_nothing_serves_is_left_alone(self) -> None:
+        with mock.patch.object(bc, "serving", lambda adapter, session: None):
+            bc.sweep(self.adapter)
+        self.assertEqual(self.adapter.stream.events, [])
+        self.assertEqual(bc._live, {})
+
+    def test_a_finished_runs_status_is_never_put_back_to_work(self) -> None:
+        # The projection can settle a prompt a moment after the receipt ended the run: the host's
+        # ending is what stands.
+        self.adapter._set_run_status("run_1", "completed", output="done")
+        bc._set_status(self.adapter, "run_1", "running", clarify=None)
+        self.assertEqual(self.adapter.status["status"], "completed")
+
+    def test_the_list_reads_the_wait_it_reports(self) -> None:
+        self.live.controls.add(approval())
+        bc.sweep(self.adapter)
+        self.assertEqual(bc.prompts("s_1"), {"kind": "approval", "command": "rm -rf /tmp/x"})
+        self.assertIsNone(bc.prompts("another-session"))
+
+    def test_the_projection_answers_a_prompt_its_run_holds(self) -> None:
+        self.live.controls.add(question())
+        bc.sweep(self.adapter)
+        found = bc.projection_of("run_1")
+        self.assertIsNotNone(found)
+        assert found is not None
+        self.assertEqual(found["status"], "waiting_for_approval")
+        self.assertEqual([prompt["prompt_id"] for prompt in found["pending_controls"]], ["cl-1"])
+        self.assertIsNone(bc.projection_of("run_2"))
+
+
+class ApprovalAnswerTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.live = Live()
+        self.authority = Authority(self.live)
+        self.adapter = Adapter()
+        self.live.controls.add(approval())
+        with mock.patch.object(bc, "serving", lambda adapter, session: (self.authority, self.live)):
+            bc.sweep(self.adapter)
+        self.addCleanup(self.clean)
+
+    def clean(self) -> None:
+        with bc._lock:
+            held = list(bc._live.values())
+        for projection in held:
+            bc._release(projection)
+        with bc._lock:
+            bc._live.clear()
+
+    def test_an_approval_is_answered_as_the_sessions_owner(self) -> None:
+        # A Bot Chat is a local session: the authority refuses a write from anyone but its owner.
+        self.assertTrue(asyncio.run(bc.answer_approval("run_1", "once")))
+        [given] = self.authority.answered
+        self.assertEqual(given["kind"], "approval")
+        self.assertEqual(given["response"], {"choice": "once"})
+        self.assertEqual(self.authority.actor.subject, "uid:1000")
+        self.assertNotIn("session:operator", self.authority.actor.capabilities,
+                         "an owner needs no operator grant")
+
+    def test_an_owner_a_host_does_not_name_writes_as_an_operator(self) -> None:
+        self.live.source = None
+
+        async def body():
+            return await bc.answer_approval("run_1", "deny")
+
+        with mock.patch.object(bc, "_owner", lambda projection: None):
+            self.assertTrue(asyncio.run(body()))
+        self.assertEqual(self.authority.actor.subject, "api")
+        self.assertIn("session:operator", self.authority.actor.capabilities)
+
+    def test_a_choice_hermes_does_not_take_answers_nothing(self) -> None:
+        self.assertFalse(asyncio.run(bc.answer_approval("run_1", "sometimes")))
+        self.assertEqual(self.authority.answered, [])
+
+    def test_a_run_this_module_does_not_hold_answers_nothing(self) -> None:
+        self.assertFalse(asyncio.run(bc.answer_approval("run_9", "once")))
+
+    def test_an_answered_approval_settles_as_its_choice(self) -> None:
+        self.assertTrue(asyncio.run(bc.answer_approval("run_1", "once")))
+        self.live.controls.drop("req-1")
+        bc.sweep(self.adapter)
+        self.assertEqual(self.adapter.stream.named("approval.responded")[0]["choice"], "once")
+
+    def test_an_approval_nobody_answered_settles_as_expired(self) -> None:
+        self.live.controls.drop("req-1")
+        bc.sweep(self.adapter)
+        self.assertEqual(self.adapter.stream.named("approval.responded")[0]["choice"], "expired")
+
+    def test_the_trays_press_falls_through_with_no_loop(self) -> None:
+        with mock.patch.object(bc, "_loop", None):
+            self.assertFalse(bc.answer_soon("run_1", "once"))
+
+
+class AnswerTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.live = Live()
+        self.authority = Authority(self.live)
+        self.adapter = Adapter()
+        self.live.controls.add(question(), route="unused")
+        with mock.patch.object(bc, "serving", lambda adapter, session: (self.authority, self.live)):
+            bc.sweep(self.adapter)
+        self.addCleanup(self.clean)
+
+    def clean(self) -> None:
+        with bc._lock:
+            held = list(bc._live.values())
+        for projection in held:
+            bc._release(projection)
+        with bc._lock:
+            bc._live.clear()
+
+    def test_an_answer_reaches_the_prompt_through_the_authority(self) -> None:
+        async def body():
+            return await bc.answer(self.adapter, "run_1", "cl-1", "Older than 90 days")
+
+        self.assertTrue(asyncio.run(body()))
+        [given] = self.authority.answered
+        self.assertEqual(given["kind"], "clarify")
+        self.assertEqual(given["prompt_id"], "cl-1")
+        self.assertEqual(given["response"], {"answer": "Older than 90 days"})
+        self.assertEqual(given["generation"], 3, "the prompt is answered in the generation it opened in")
+        self.assertTrue(self.authority.attached, "an answer is a viewer's, so the actor subscribes first")
+
+    def test_an_answer_for_a_prompt_this_module_does_not_hold_falls_through(self) -> None:
+        async def body():
+            return await bc.answer(self.adapter, "run_1", "someone-elses", "x")
+
+        self.assertFalse(asyncio.run(body()))
+        self.assertEqual(self.authority.answered, [])
+
+    def test_the_forms_answer_is_taken_for_the_open_question(self) -> None:
+        async def body():
+            return await bc.answer_body(self.adapter, "run_1", "cl-1",
+                                        {"cl-1": "Older than 90 days"}, "submitted")
+
+        self.assertEqual(asyncio.run(body()), "cl-1")
+        self.assertEqual(self.authority.answered[0]["response"], {"answer": "Older than 90 days"})
+
+    def test_a_multi_select_answer_goes_as_one_string(self) -> None:
+        async def body():
+            return await bc.answer_body(self.adapter, "run_1", "cl-1",
+                                        {"cl-1": ["Older than 90 days", "Older than a year"]}, "submitted")
+
+        self.assertEqual(asyncio.run(body()), "cl-1")
+        self.assertEqual(self.authority.answered[0]["response"],
+                         {"answer": "Older than 90 days, Older than a year"})
+
+    def test_a_cancelled_form_sends_hermes_own_skip(self) -> None:
+        async def body():
+            return await bc.answer_body(self.adapter, "run_1", "cl-1", {}, "cancelled")
+
+        self.assertEqual(asyncio.run(body()), "cl-1")
+        self.assertEqual(self.authority.answered[0]["response"], {"answer": bc.SKIPPED})
+
+    def test_an_answered_question_settles_with_its_answer(self) -> None:
+        asyncio.run(bc.answer_body(self.adapter, "run_1", "cl-1",
+                                  {"cl-1": "Older than 90 days"}, "submitted"))
+        self.live.controls.drop("cl-1")
+        bc.sweep(self.adapter)
+        [event] = self.adapter.stream.named("clarify.responded")
+        self.assertEqual(event["answers"], {"cl-1": "Older than 90 days"})
+        self.assertEqual(event["outcome"], "submitted")
+
+    def test_a_form_for_another_question_answers_nothing(self) -> None:
+        async def body():
+            return await bc.answer_body(self.adapter, "run_1", "cl-9", {"cl-1": "x"}, "submitted")
+
+        self.assertIsNone(asyncio.run(body()))
+        self.assertEqual(self.authority.answered, [])
+
+
+class HookTest(unittest.TestCase):
+    def test_the_hooks_and_the_sweep_never_raise(self) -> None:
+        # Both run inside Hermes's own machinery: a hook's failure is not the host's to meet.
+        bc.on_prompt(session_id="s_1")
+        bc.on_prompt(session_id="s_1", kind="clarify")
+        bc.wake()
+
+
+if __name__ == "__main__":
+    unittest.main()

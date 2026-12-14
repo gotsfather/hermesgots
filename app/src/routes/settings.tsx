@@ -76,7 +76,7 @@ import { BotProfile } from "@/components/bot-profile"
 import { AppearanceSettings } from "@/components/settings/appearance"
 import { CharmSettings } from "@/components/settings/charm"
 import { DictationSettings } from "@/components/settings/dictation"
-import { HostSettings, HostsGroup, SyncNowButton } from "@/components/settings/hosts"
+import { HostMenu, HostSettings, HostsGroup } from "@/components/settings/hosts"
 import { GenUISwitch, MeetingsSwitch } from "@/components/settings/lab-rows"
 import { ModelTimeoutRow } from "@/components/settings/model-timeout"
 import {
@@ -111,7 +111,6 @@ import {
 } from "@/lib/db"
 import { wordsLabel } from "@/lib/dictation-log"
 import { useDictationTotals } from "@/lib/dictations"
-import { useLiveStatus, type LiveStatus } from "@/lib/live"
 import { sendTestAlert, useCharmEnabled, usePairedCharm, type TestAlertReason } from "@/lib/charm"
 import { CHARM, charmSubtitle } from "@/lib/charm-words"
 import { useLarge } from "@/lib/media"
@@ -274,13 +273,15 @@ export function SettingsPage() {
     const group = hostGroups(profiles).find((g) => g.key === hostKey)
     if (!group) return <Navigate to="/settings" replace />
     const subject = `host:${group.key}`
+    // A host deleted here is gone from the menu behind it, so the page it opened returns there.
+    const action = <HostMenu group={group} onDeleted={() => up("/settings")} />
     return large ? (
       <MenuBeside active={hostSegment(group.key)}>
         <Screen
           key={group.key}
           subject={subject}
           title={group.label}
-          action={<SyncNowButton group={group} />}
+          action={action}
           className={PANE_IN}
         >
           <HostSettings group={group} />
@@ -291,7 +292,7 @@ export function SettingsPage() {
         subject={subject}
         title={group.label}
         leading={<BackButton label="Back" onClick={() => up("/settings")} />}
-        action={<SyncNowButton group={group} />}
+        action={action}
       >
         <HostSettings group={group} />
       </Screen>
@@ -839,13 +840,6 @@ function VersionLabel({ developer }: { developer: boolean }) {
   )
 }
 
-const LIVE_LABELS: Record<LiveStatus, { label: string; detail: string }> = {
-  push: { label: "Push", detail: "Stream open" },
-  connecting: { label: "Polling", detail: "Stream connecting" },
-  unsupported: { label: "Polling", detail: "Plugin has no stream" },
-  off: { label: "Polling", detail: "No stream open" },
-}
-
 export function DeveloperSettings() {
   const bots = useLiveQuery(listProfiles, [])
   // One sort for the two cards below, which read the same list.
@@ -963,10 +957,7 @@ export function DeveloperSettings() {
           />
         )}
       </Group>
-      <BotHostGroups
-        bots={listed}
-        row={(bot) => <LiveRow key={bot.id} bot={bot} title={botName(bot)} />}
-      />
+      {/* A bot's connection is a row on its own page now (ADR 0259): the page keeps the timeout. */}
       <BotHostGroups
         bots={listed}
         row={(bot) => <ModelTimeoutRow key={bot.id} bot={bot} title={botName(bot)} />}
@@ -1101,21 +1092,6 @@ function SyncServerRow() {
   return (
     <div className={rowClass}>
       <RowText title="Sync server" subtitle={siteUrl() || "Not set"} />
-    </div>
-  )
-}
-
-function LiveRow({ bot, title }: { bot: Profile; title: string }) {
-  const status = useLiveStatus(bot)
-  const { label, detail } = LIVE_LABELS[status]
-  return (
-    <div className={rowClass}>
-      <RowText title={title} subtitle={detail} />
-      <span
-        className={cn("text-sm", status === "push" ? "text-foreground" : "text-muted-foreground")}
-      >
-        {label}
-      </span>
     </div>
   )
 }

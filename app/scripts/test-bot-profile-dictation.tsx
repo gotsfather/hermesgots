@@ -838,10 +838,15 @@ test("a failed read leaves the cached copy muted, under the host's own sentence"
   )
   await seedCache()
   await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
-    const notice = '[data-profile-alerts] [role="alert"]'
-    await until(async () => Boolean(find(notice)), "the sentence")
+    // The slot carries the plugin's own asks too — an update, and a bot whose changes arrive on a
+    // timer — so the refusal is read by its words rather than by being the slot's first alert.
+    const notice = () =>
+      findAll('[data-profile-alerts] [role="alert"]').find((one) =>
+        /turned off on this host/.test(one.textContent ?? ""),
+      ) ?? null
+    await until(async () => Boolean(notice()), "the sentence")
     assert.match(
-      find(notice)?.textContent ?? "",
+      notice()?.textContent ?? "",
       /turned off on this host/,
       "the reason the copy may be old",
     )
@@ -859,10 +864,14 @@ test("a read the host refused says so, with a way to ask again, and the tap draw
     { speech: speech(), speechRefusals: 1 },
   )
   await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
-    const notice = '[data-profile-alerts] [role="alert"]'
-    await until(async () => Boolean(find(notice)), "the refusal to be said")
+    // Read by its words, as above: the slot may also carry the update ask and the polling warning.
+    const notice = () =>
+      findAll('[data-profile-alerts] [role="alert"]').find((one) =>
+        /turned off on this host/.test(one.textContent ?? ""),
+      ) ?? null
+    await until(async () => Boolean(notice()), "the refusal to be said")
     assert.equal(
-      find(notice)?.textContent?.trim(),
+      notice()?.textContent?.trim(),
       "Speech-to-text is turned off on this host.",
       "the notice holds the host's own sentence",
     )
@@ -882,7 +891,7 @@ test("a read the host refused says so, with a way to ask again, and the tap draw
       0,
       "and the group draws none of its own",
     )
-    const retry = findAll(`${notice} button`)[0] ?? null
+    const retry = notice()?.querySelector("button") ?? null
     assert.ok(retry, "and one control offering to ask the same read again")
     assert.equal(speechReads(calls).length, 1, "the group asked its speech read once, and was refused")
 
@@ -890,7 +899,7 @@ test("a read the host refused says so, with a way to ask again, and the tap draw
     await until(async () => Boolean(row("cleanup-level")), "the host's own answer")
 
     assert.equal(speechReads(calls).length, 2, "the tap asked the same route again, once")
-    assert.ok(missing(notice), "the notice goes with it")
+    assert.equal(notice(), null, "the notice goes with it")
   })
 })
 

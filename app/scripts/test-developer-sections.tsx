@@ -87,6 +87,21 @@ test("the Developer screen offers no AFK Workflows row", async () => {
   })
 })
 
+test("the Developer page lists no bot by how it is heard", async () => {
+  await seedSettings({ developer: true })
+  await db.profiles.clear()
+  await db.profiles.put(botProfile("developer-connection"))
+  await mount(at("/settings/developer"), async () => {
+    await settle()
+    assert.equal(
+      Boolean(find('[data-setting="connection"]')),
+      false,
+      "a bot's connection is its own page's row now, not the Developer page's",
+    )
+    assert.doesNotMatch(text(), /Polling/, "and no bot is listed by how it hears")
+  })
+})
+
 test("/settings/developer with the switch on draws it, and the layout's own switch", async () => {
   await seedSettings({ developer: true })
   await mount(at("/settings/developer"), async () => {
@@ -306,7 +321,8 @@ test("an appearance write moves the clock, and a write that changed nothing leav
 /**
  * The page's per-bot cards say which host serves a bot once, as every list of bots does (ADR 0258):
  * two hosts' sealed defaults are both Hermes, so each host's card is captioned by it and its rows read
- * the name alone.
+ * the name alone. The page keeps the model timeout; a bot's connection is a row on its own page now
+ * (ADR 0259).
  */
 test("the per-bot cards head their bots by host, and a row reads the name alone", async () => {
   await seedSettings({ developer: true })
@@ -330,7 +346,7 @@ test("the per-bot cards head their bots by host, and a row reads the name alone"
   await mount(developerPage, async () => {
     await settle()
     const sections = findAll('[data-slot="bot-host"]')
-    assert.equal(sections.length, 4, "the live card and the model-timeout card, one per host")
+    assert.equal(sections.length, 2, "the model-timeout card, one per host")
     assert.deepEqual(
       [...new Set(sections.map((section) => section.querySelector("p")?.textContent))],
       ["one", "two"],
