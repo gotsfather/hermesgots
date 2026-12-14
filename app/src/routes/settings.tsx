@@ -33,6 +33,7 @@ import {
   TrophyIcon,
   TelescopeIcon,
   TimerIcon,
+  TypeIcon,
   UserIcon,
   UsersIcon,
   WatchIcon,
@@ -47,6 +48,7 @@ import { BotSettingsList, BotSettingsPage } from "@/components/bot-settings"
 import { botName, botsByName, byBotName } from "@/lib/bot-name"
 import { hostGroups } from "@/lib/host-peers-pure"
 import { afkShown } from "@/lib/afk-mode"
+import { typingShown } from "@/lib/typing-animation"
 import { chatLayout } from "@/lib/chat-layout"
 import { hidesListScreens } from "@/lib/list-screens"
 import type { BotSub } from "@/lib/bot-subs"
@@ -922,6 +924,20 @@ export function DeveloperSettings() {
           subtitle="A project works its own ready tasks while you are away"
           checked={afkShown(settings)}
           onCheckedChange={(checked) => saveSettings({ afk: checked })}
+        />
+        {/*
+          Whether a reply's words are paced out word by word, or stand whole the render they arrive
+          (`typing-animation.ts`, ADR 0262). On by default, so this is the app as it ships until a
+          developer turns it off to feel it without the pacing; local, like the switches above it, and
+          it decides the pace alone — every word is drawn either way.
+        */}
+        <SwitchRow
+          id="typing-animation"
+          icon={TypeIcon}
+          title="Typing animation"
+          subtitle="Replies type out a word at a time"
+          checked={typingShown(settings)}
+          onCheckedChange={(checked) => saveSettings({ typingAnimation: checked })}
         />
       </Group>
       <TestPushRow />
