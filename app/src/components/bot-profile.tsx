@@ -149,17 +149,16 @@ const TAB_BODY = cn(PAGE_BODY, "pt-4")
 const POLLING_SETTLE_MS = 3_000
 
 /**
- * Whether this bot's changes arrive on a timer rather than as they happen. `off` and `connecting` are
- * the states a healthy bot holds for the first moments of a page opening, so the answer waits for the
- * status to settle: a warning drawn from them alone would flash in and vanish. A bot that could not
- * stream at all — turned off, or with no key and address to call — is not polling but idle, and
- * answers no (ADR 0258).
+ * Whether this bot's changes arrive on a timer rather than as they happen. Only a stream that is being
+ * opened, or one the plugin has not got, is a bot polling: `off` is a bot nothing is heard for at all
+ * — turned off, with no key and address to call, or a device that is away — which is idle rather than
+ * degraded. `connecting` is also what a healthy bot holds for the first moments of a page opening, so
+ * the answer waits for the status to settle: a warning drawn from it alone would flash in and vanish
+ * (ADR 0258).
  */
 function usePolling(profile: Profile) {
   const status = useLiveStatus(profile)
-  const couldStream =
-    !profile.disabled && Boolean(profile.apiKey) && Boolean(profile.baseUrl.trim())
-  const polling = couldStream && status !== "push"
+  const polling = status === "connecting" || status === "unsupported"
   const [settled, setSettled] = useState(false)
   useEffect(() => {
     if (!polling) return

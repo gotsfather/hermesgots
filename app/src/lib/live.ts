@@ -105,6 +105,21 @@ export function holdLive(profile: Connection) {
   return () => setLive(key, false)
 }
 
+/**
+ * Holds a server's stream as one being opened, for a component test: the status a bot carries while its
+ * stream is on its way, or while a proxy buffers it and no frame ever lands.
+ */
+export function holdOpening(profile: Connection) {
+  const key = connectionKey(profile)
+  const controller = new AbortController()
+  streams.set(key, { controller })
+  notify()
+  return () => {
+    if (streams.get(key)?.controller === controller) streams.delete(key)
+    notify()
+  }
+}
+
 /** How a bot hears about changes: `push` is an open stream, `connecting` one not yet answering,
  * `unsupported` a plugin without it, `off` none wanted (hidden page, offline, disabled, no key). */
 export type LiveStatus = "push" | "connecting" | "unsupported" | "off"
@@ -124,12 +139,14 @@ export function useLiveStatus(profile?: Connection | null) {
 /**
  * What each status is called on a screen, and the line saying what it means. A bot's own page reports
  * both under *Connection*: one table, so the word a reader meets there is the app's, not one screen's.
+ * `off` is `Off` rather than `Polling`, because no stream is wanted at all — the bot is turned off, has
+ * no key to call with, or this device is away — and nothing polls on its behalf.
  */
 export const CONNECTION_LABELS: Record<LiveStatus, { label: string; detail: string }> = {
   push: { label: "Push", detail: "Stream open" },
   connecting: { label: "Polling", detail: "Stream connecting" },
   unsupported: { label: "Polling", detail: "Plugin has no stream" },
-  off: { label: "Polling", detail: "No stream open" },
+  off: { label: "Off", detail: "No stream open" },
 }
 
 /** Whether the bot's server is telling this device about changes right now. */

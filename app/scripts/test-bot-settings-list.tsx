@@ -7,7 +7,7 @@ import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"
 
 import { db } from "@/lib/db"
-import { holdLive } from "@/lib/live"
+import { holdLive, holdOpening } from "@/lib/live"
 import { MIN_PLUGIN_VERSION } from "@/lib/plugin-version"
 import { SettingsPage } from "@/routes/settings"
 import {
@@ -164,8 +164,8 @@ test("a bot's own rows say how it is heard, under the plugin it is heard from", 
   await seed("connection-row", ALL)
   /** The row's own words: its title, its word for the status, and the line under that word. */
   const heard = () => wordsOf(find('[data-setting="connection"]'))
-  // No stream is open, which is what a device that has not opened one reads: the row reports polling,
-  // and the line under it says which of the three reasons it is.
+  // A bot with no stream open and none on its way has no connection to report, and is not called
+  // polling: nothing polls on its behalf.
   await mount(settings("/settings/bots/bot-1/advanced"), async () => {
     const row = find('[data-setting="connection"]')
     assert.equal(
@@ -174,9 +174,19 @@ test("a bot's own rows say how it is heard, under the plugin it is heard from", 
       "drawn directly under the plugin its host runs",
     )
     assert.ok(heard().startsWith("Connection"), "named for what it reports")
-    assert.ok(heard().includes("Polling"), "and says the bot is heard on a timer")
-    assert.ok(heard().includes("No stream open"), "and why")
+    assert.ok(heard().includes("Off"), "a bot nothing is heard for is not polling")
+    assert.ok(heard().includes("No stream open"), "and the line says why")
   })
+  // A stream on its way is what polling reads as, and the line says which way.
+  const settling = holdOpening(botProfile("connection-row"))
+  try {
+    await mount(settings("/settings/bots/bot-1/advanced"), async () => {
+      assert.ok(heard().includes("Polling"), "a stream still opening is polling")
+      assert.ok(heard().includes("Stream connecting"), "with the line naming it")
+    })
+  } finally {
+    settling()
+  }
   // With the stream held open the same row says push: it reports the store rather than guessing.
   const release = holdLive(botProfile("connection-row"))
   try {
@@ -188,6 +198,12 @@ test("a bot's own rows say how it is heard, under the plugin it is heard from", 
   } finally {
     release()
   }
+  // A bot turned off is the same answer as one with no key: there is no connection, and no timer.
+  await seed("connection-off", ALL, { disabled: true })
+  await mount(settings("/settings/bots/bot-1/bot"), async () => {
+    assert.ok(heard().includes("Off"), "a bot turned off has no connection")
+    assert.equal(heard().includes("Polling"), false, "and is not described as polling")
+  })
 })
 
 /** The page each feature gates, and the row that page would have drawn. */

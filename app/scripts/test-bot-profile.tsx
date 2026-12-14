@@ -10,7 +10,7 @@ import { BOTS } from "@/components/bots"
 import { db, type Conversation, type Profile } from "@/lib/db"
 import type { HermesProject } from "@/lib/hermes"
 import { projectsCacheKey } from "@/lib/projects"
-import { holdLive } from "@/lib/live"
+import { holdLive, holdOpening } from "@/lib/live"
 import { SettingsPage } from "@/routes/settings"
 import {
   PHONE_AND_TABLET_IN_BOTH_MODES,
@@ -831,14 +831,24 @@ const pollingBanner = () =>
 
 test("a bot whose changes arrive on a timer says so on its profile", async () => {
   await seed("polling-banner")
-  await mount(settings("/settings/bots/bot-1/profile"), async () => {
-    await until(async () => Boolean(find('[data-setting="brain-model"]')), "the tab")
-    // The stream is given its moment first: a page that warned on its first frame would flash the
-    // warning on every healthy bot as it opened.
-    assert.equal(pollingBanner(), null, "nothing is said while the stream may still open")
-    await until(async () => Boolean(pollingBanner()), "the warning that changes arrive late", 8_000)
-    assert.match(wordsOf(pollingBanner()), /changes arrive late/, "it says what polling costs")
-  })
+  // A stream on its way: what a bot carries while its stream opens, or while one never lands.
+  const settling = holdOpening(botProfile("polling-banner"))
+  try {
+    await mount(settings("/settings/bots/bot-1/profile"), async () => {
+      await until(async () => Boolean(find('[data-setting="brain-model"]')), "the tab")
+      // The stream is given its moment first: a page that warned on its first frame would flash the
+      // warning on every healthy bot as it opened.
+      assert.equal(pollingBanner(), null, "nothing is said while the stream may still open")
+      await until(
+        async () => Boolean(pollingBanner()),
+        "the warning that changes arrive late",
+        8_000,
+      )
+      assert.match(wordsOf(pollingBanner()), /changes arrive late/, "it says what polling costs")
+    })
+  } finally {
+    settling()
+  }
 })
 
 test("a bot this device hears live is not told it is polling", async () => {
