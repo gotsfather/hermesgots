@@ -31,7 +31,7 @@ import test from "node:test"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 
 import { AppRoutes } from "@/App"
-import { NEW_CHAT_PATH, NEW_ROOM_PATH } from "@/lib/chat-layout"
+import { CHATS_PATH, NEW_CHAT_PATH, NEW_ROOM_PATH } from "@/lib/chat-layout"
 import { readBotChats, readBotsChats } from "@/lib/chat-rows"
 import { db, type Conversation } from "@/lib/db"
 import { acknowledgeRead } from "@/lib/read-state"
@@ -953,7 +953,11 @@ test("New room opens the room screen, with no bot asked for from the foot", asyn
     assert.equal(nav(), `PUSH:${NEW_ROOM_PATH}`, "a push: the Chat list stays the rung behind it")
     assert.ok(missing("[data-bot-picker]"), "and no bot is asked for from the foot")
     assert.equal(await db.conversations.count(), held, "a room is made by that screen, not here")
-    assert.deepEqual(landed(), null, "and the screen picks its own bots")
+    assert.deepEqual(
+      landed(),
+      { from: CHATS_PATH },
+      "and the list it came from rides the state, so the way back lands on Chat",
+    )
   })
 })
 

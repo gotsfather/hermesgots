@@ -132,7 +132,7 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
         // from the bots themselves, drawn only where there are rows to stand under it.
         group="Threads"
         onNewChat={() => navigate(NEW_CHAT_PATH, { state: { from: CHATS_PATH } })}
-        onNewRoom={() => navigate(NEW_ROOM_PATH)}
+        onNewRoom={() => navigate(NEW_ROOM_PATH, { state: { from: CHATS_PATH } })}
         rows={answer.rows}
         selected={selected}
         beside={beside}

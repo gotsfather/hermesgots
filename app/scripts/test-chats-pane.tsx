@@ -26,6 +26,7 @@ import {
   botProfile,
   click,
   composerField,
+  connection,
   find,
   findAll,
   json,
@@ -436,7 +437,7 @@ test(
         "and no way back to a list that is already on screen",
       )
     })
-    await mount(app({ pathname: "/new-room", state: { bot: alpha.id } }), async () => {
+    await mount(app({ pathname: "/new-room", state: { from: "/chat" } }), async () => {
       await until(async () => laneTitle() === "Chat", "the Chat list standing beside New room")
       await until(
         async () => wordsOf(find(`${ITEM} [data-slot="header-title"]`)) === "New room",
@@ -464,6 +465,46 @@ test(
 )
 
 /**
+ * New room opened from the Chat list keeps its way back at one pane: the foot asks no bot, so the
+ * room screen carries the list the press came from in its state, and the bar leads back to Chat
+ * rather than falling to the drawer's door.
+ */
+test(
+  "New room from the Chat list keeps its way back on a phone",
+  atWidth(390, async () => {
+    localStorage.clear()
+    await seed()
+    // A host of this case's own: the plugin's answer is remembered per connection for the page, and
+    // the device the other cases seed answers without rooms — so this host is what offers New room.
+    const host = connection("new-room-back")
+    await db.profiles.bulkPut([
+      { ...alpha, ...host },
+      { ...beta, ...host },
+    ])
+    globalThis.fetch = async (input: RequestInfo | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname.endsWith("/plugins/gots/info"))
+        return json({ name: "gots", features: ["chats", "rooms", "rooms_write"] })
+      return json({})
+    }
+    await mount(app("/chat"), async () => {
+      await until(async () => Boolean(find("[data-new-menu]")), "the foot")
+      await click(find("[data-new-menu]"))
+      await until(async () => Boolean(find("[data-picks]:not([inert])")), "the picks")
+      await click(find('[data-picks] button[aria-label="New room"]'))
+      await until(
+        async () => wordsOf(find('[data-slot="header-title"]')) === "New room",
+        "New room at one pane",
+      )
+      await until(
+        async () => Boolean(find('[data-slot="header-leading"] [aria-label="Back to Chat"]')),
+        "the bar leading back to the Chat list that opened it",
+      )
+    })
+  }),
+)
+
+/**
  * A screen a reader starts something on stands its title at the list's step (ADR 0230). New chat,
  * New room and New session are their list's item rather than a page one rung down, so the step their
  * title is drawn at is the list's own, and the tag is what a DOM without layout can hold of it: the
@@ -476,7 +517,7 @@ test(
     await seed()
     const started = [
       { entry: { pathname: "/new", state: { from: "/chat" } }, words: "New chat" },
-      { entry: { pathname: "/new-room", state: { bot: alpha.id } }, words: "New room" },
+      { entry: { pathname: "/new-room", state: { from: "/chat" } }, words: "New room" },
     ]
     for (const { entry, words } of started) {
       await mount(app(entry), async () => {

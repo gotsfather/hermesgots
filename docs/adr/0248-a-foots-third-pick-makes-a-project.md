@@ -30,7 +30,7 @@ server. A pick that disappears is a feature the reader never learns exists; a pi
 sentence is one they can act on.
 
 **The screen opens the sheet, not the bar.** The foot reports which pick was pressed and nothing more,
-as it does for New room's bot chooser, which Home already holds. Which bots can make a project is
+as it does for New room, whose screen picks its own bots rather than asking first (ADR 0258). Which bots can make a project is
 asked in one place (`useProjectMakers`), since the Projects list asks the same question about the same
 Hosts.
 

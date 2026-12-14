@@ -55,7 +55,7 @@ it stands in:**
 - The Host field of Create bot names a host by the ladder's name for its address, not by the bot that
   answers there: it picks a host, and two hosts' sealed defaults are both Hermes.
 - New room's CTA on Home and Chat asks no bot: it opens the room screen, where the seats choose the
-  bots, and a list that holds one bot (a bot's own chat list) still carries that bot in the address's
-  state for the way back.
+  bots. A bot's own list still carries its bot in the address's state for the way back, and the Chat
+  list carries itself (`from`, as New chat does).
 - `scripts/test-bot-name.mjs` proves the name rule and the ladder, `scripts/test-bot-groups.mjs` the
   grouping, and each screen's own spec the list it draws.
