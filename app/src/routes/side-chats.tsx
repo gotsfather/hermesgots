@@ -121,6 +121,7 @@ function SideChatsList({
   const mainBeside = split ? main : undefined
   return (
     <ChatList
+      scroll={`chats:${bot.id}`}
       leading={
         main && !mainBeside ? (
           <BackButton label="Back to Main" onClick={ontoMain} floating />
