@@ -442,7 +442,7 @@ export function BotProfile({
               changes arrive on a timer is told why they lag, and the Connection row on Advanced says
               which of the three reasons it is (ADR 0258). */}
           {polling && (
-            <Banner tone="warning">This bot is polling, so its changes arrive late.</Banner>
+            <Banner tone="warning">This bot is polling, so its changes may arrive late.</Banner>
           )}
           {speech.readProblem && (
             <Banner tone="error" action={speech.retry && <Retry onRetry={speech.retry} />}>

@@ -17,11 +17,12 @@ switches.
 profile says so when the answer is the timer.**
 
 - **The row is `Connection`, on the bot's own card under *Gots* on its `Advanced` list, directly under
-  `Plugin version`.** Its value is the status's word — *Push*, *Polling*, or *Off* where no stream is
-  wanted — and the line under it is the reason: *Stream open*, *Stream connecting*, *Plugin has no
-  stream*, *No stream open*. The plugin row says whether the stream exists; this row says whether one
-  is open, so the two stand together and in that order. Both report a fact rather than hold a setting,
-  so neither opens anything (ADR 0143). The words come from one table in `lib/live.ts`
+  `Plugin version`.** Its value is the status and its reason on one line — *Push (Stream open)*,
+  *Polling (Stream connecting)*, *Polling (Plugin has no stream)*, *Off (No stream open)* — so a reader
+  who wants to know why the bot polls reads the answer where the word is, rather than a line below it,
+  and the card keeps one line a row. The plugin row says whether the stream exists; this row says
+  whether one is open, so the two stand together and in that order. Both report a fact rather than hold
+  a setting, so neither opens anything (ADR 0143). The words come from one table in `lib/live.ts`
   (`CONNECTION_LABELS`), beside the status they name, so no screen invents a second word for the same
   state. *Off* is the word for a bot with no stream wanted at all, and never *Polling*: nothing polls
   on behalf of a bot that is turned off, or one with no key and address to call, and a word claiming
@@ -31,7 +32,7 @@ profile says so when the answer is the timer.**
   what a device draws. Its model-timeout rows stay, since a timeout is a developer's dial.
 - **A bot's profile warns while its changes arrive on a timer.** The page's alert slot — the slot the
   plugin update banner and a refused speech read already stand in, under the bar and over the face —
-  gains *This bot is polling, so its changes arrive late.*, under the update banner: a plugin older
+  gains *This bot is polling, so its changes may arrive late.*, under the update banner: a plugin older
   than the app is the usual cause, and the sentence saying the cost reads second.
 - **The warning waits for the status to settle, and only a bot that is polling is warned.** `connecting`
   is what a healthy bot holds for the first moments of a page opening, so the page gives the stream

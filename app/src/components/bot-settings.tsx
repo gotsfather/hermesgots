@@ -1212,15 +1212,15 @@ export function BotRows({ profile, onOpen }: { profile: Profile; onOpen: (id: st
         data-setting="plugin"
       />
       {/* How this device hears the bot's changes, under the plugin it hears them from: the plugin's
-          version says whether its stream exists, and this says whether one is open. It reports, as
-          the row above it does, so it opens nothing (ADR 0143). */}
+          version says whether its stream exists, and this says whether one is open. The status and the
+          reason that explains it stand on one line — `Push (Stream open)` — so a reader who wants to
+          know why reads it there rather than on a second line. It reports, as the row above it does,
+          so it opens nothing (ADR 0143). */}
       <ValueRow
         title="Connection"
-        value={CONNECTION_LABELS[status].label}
+        value={`${CONNECTION_LABELS[status].label} (${CONNECTION_LABELS[status].detail})`}
         data-setting="connection"
-      >
-        <span className="text-sm text-muted-foreground">{CONNECTION_LABELS[status].detail}</span>
-      </ValueRow>
+      />
     </>
   )
 }

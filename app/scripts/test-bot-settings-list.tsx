@@ -174,15 +174,13 @@ test("a bot's own rows say how it is heard, under the plugin it is heard from", 
       "drawn directly under the plugin its host runs",
     )
     assert.ok(heard().startsWith("Connection"), "named for what it reports")
-    assert.ok(heard().includes("Off"), "a bot nothing is heard for is not polling")
-    assert.ok(heard().includes("No stream open"), "and the line says why")
+    assert.ok(heard().includes("Off (No stream open)"), "the status and its reason on one line")
   })
   // A stream on its way is what polling reads as, and the line says which way.
   const settling = holdOpening(botProfile("connection-row"))
   try {
     await mount(settings("/settings/bots/bot-1/advanced"), async () => {
-      assert.ok(heard().includes("Polling"), "a stream still opening is polling")
-      assert.ok(heard().includes("Stream connecting"), "with the line naming it")
+      assert.ok(heard().includes("Polling (Stream connecting)"), "a stream still opening is polling")
     })
   } finally {
     settling()
@@ -191,8 +189,7 @@ test("a bot's own rows say how it is heard, under the plugin it is heard from", 
   const release = holdLive(botProfile("connection-row"))
   try {
     await mount(settings("/settings/bots/bot-1/bot"), async () => {
-      assert.ok(heard().includes("Push"), "a stream this device holds open is what the row says")
-      assert.ok(heard().includes("Stream open"), "with the line naming it")
+      assert.ok(heard().includes("Push (Stream open)"), "an open stream is what the row says")
       assert.equal(heard().includes("Polling"), false, "and nothing of the timer's word")
     })
   } finally {
@@ -201,7 +198,7 @@ test("a bot's own rows say how it is heard, under the plugin it is heard from", 
   // A bot turned off is the same answer as one with no key: there is no connection, and no timer.
   await seed("connection-off", ALL, { disabled: true })
   await mount(settings("/settings/bots/bot-1/bot"), async () => {
-    assert.ok(heard().includes("Off"), "a bot turned off has no connection")
+    assert.ok(heard().includes("Off (No stream open)"), "a bot turned off has no connection")
     assert.equal(heard().includes("Polling"), false, "and is not described as polling")
   })
 })

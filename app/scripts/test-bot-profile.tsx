@@ -841,10 +841,14 @@ test("a bot whose changes arrive on a timer says so on its profile", async () =>
       assert.equal(pollingBanner(), null, "nothing is said while the stream may still open")
       await until(
         async () => Boolean(pollingBanner()),
-        "the warning that changes arrive late",
+        "the warning that changes may arrive late",
         8_000,
       )
-      assert.match(wordsOf(pollingBanner()), /changes arrive late/, "it says what polling costs")
+      assert.equal(
+        wordsOf(pollingBanner()),
+        "This bot is polling, so its changes may arrive late.",
+        "it says what polling costs",
+      )
     })
   } finally {
     settling()
