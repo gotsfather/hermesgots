@@ -652,16 +652,21 @@ export const formColumnClass = "flex min-h-[calc(100dvh-7rem)] flex-1 flex-col g
 
 /**
  * A screen-form's foot: the actions pinned to the bottom of the screen, so a form taller than a phone
- * keeps its Save within a thumb's reach while the fields scroll under it. It takes the safe area as
- * its own (`DESIGN.md`: the foot of the screen belongs to the phone), and cancels the screen column's
- * own bottom padding so the bar sits on the floor rather than above it. Only ever a screen's — a card
- * is closed, not committed, and its actions stand under its last field.
+ * keeps its Save within a thumb's reach while the fields scroll under it.
+ *
+ * The bar stands on the page's own floor, not a composer's: `DESIGN.md` gives the 0.75rem floor to a
+ * composer, a sheet's last row and a toast, and a form's actions are none of those — they are the last
+ * row of a page, so they stop where a page's content stops. The foot cancels the screen column's own
+ * bottom padding and adds that same floor back, so the pill keeps its band of air under it and the
+ * safe area is the floor where a phone's is deeper. It holds its height whatever the form is short of
+ * (`shrink-0`): a squeezed foot is a bar sitting on the screen's very edge. Only ever a screen's — a
+ * card is closed, not committed, and its actions stand under its last field.
  */
 export function FormFoot({ children }: { children: ReactNode }) {
   return (
     <div
       data-form-foot
-      className="sticky bottom-0 z-10 mt-auto -mb-[max(2rem,env(safe-area-inset-bottom))] flex flex-col bg-gradient-to-t from-background from-40% via-background/95 to-transparent px-1 pt-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+      className="sticky bottom-0 z-10 mt-auto -mb-[max(2rem,env(safe-area-inset-bottom))] flex shrink-0 flex-col bg-gradient-to-t from-background from-40% via-background/95 to-transparent px-1 pt-4 pb-[max(2rem,env(safe-area-inset-bottom))]"
     >
       {children}
     </div>

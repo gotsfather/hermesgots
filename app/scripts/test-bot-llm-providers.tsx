@@ -1096,6 +1096,15 @@ test("the actions stand in the form's foot, which fills the screen above them", 
       foot.className.includes("sticky") && foot.className.includes("bottom-0"),
       "stuck to the bottom of the screen the form is scrolled in",
     )
+    const floor = foot?.className ?? ""
+    assert.ok(
+      floor.includes("pb-[max(2rem,env(safe-area-inset-bottom))]"),
+      "with the page's own floor under the bar — 2rem, not the 0.75rem a composer stands on",
+    )
+    assert.ok(
+      floor.includes("shrink-0"),
+      "and a height it keeps, so a short form can't squeeze the bar onto the screen's edge",
+    )
     assert.ok(
       form.className.includes("min-h-[calc(100dvh"),
       "and the form takes the screen's height, so the foot lands on its floor",
