@@ -61,20 +61,7 @@ bar: `env(safe-area-inset-bottom)`.
 
 The guide's *Its data* section is the contract: `canvas.data`'s eight calls, the shapes they answer
 and the 64 MB / 256 KB caps. Nothing here changes them — read it before writing a page that stores
-anything.
-
-A page that shows data someone else can change — you from a chat or a routine, or the same canvas
-open on another device — listens for it, so the reader never has to leave and come back:
-
-```js
-canvas.data.onChange(async ({ collections }) => {
-  if (collections.includes("tasks")) render(await canvas.data.list("tasks"))
-})
-```
-
-`onChange` is called once the device's copy has the new documents, with the collections that moved,
-and returns a function that stops listening. Read again in it; it carries no documents. A page that
-doesn't listen is offered a reload instead, which loses whatever the reader was doing.
+anything, and `data.md` before one that shows data others change.
 
 ## The host, from the page
 
