@@ -122,6 +122,7 @@ import { sendTestAlert, useCharmEnabled, usePairedCharm, type TestAlertReason } 
 import { CHARM, charmSubtitle } from "@/lib/charm-words"
 import { useLarge } from "@/lib/media"
 import { openNotificationSettings, setBackGuard, siteUrl } from "@/lib/native"
+import { useListScroll } from "@/lib/list-scroll"
 import { useNav } from "@/lib/nav"
 import {
   disablePush,
@@ -521,11 +522,15 @@ function MenuScreen({ className }: { className?: string }) {
     [],
   )
   const { theme } = useTheme()
+  // The menu is a list the reader drills into, so a section pressed from it leaves it where it was
+  // (ADR 0257).
+  const scroller = useListScroll("settings")
 
   return (
     <Screen
       title="Settings"
       className={className}
+      scroller={scroller}
       leading={<SidebarButton className="md:hidden" />}
     >
       <AccountRow />

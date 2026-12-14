@@ -141,6 +141,11 @@ export const FLOWS = {
     about:
       "Home's selection: a finger held on a chat starting one and never opening it, the selection taking the screen's own bar with the count where the title stood, a code session picked beside it greying Resolve out while Archive and Delete stand, Archive taking the whole pick off the tree and putting the mode away, Select in the bar's menu as the way in where there is no finger, and a bulk Delete asking once in the kinds it holds — at 390px with a touchscreen in both modes and at 768 and 1024px by the menu",
   },
+  "list-scroll": {
+    script: "e2e/list-scroll.mjs",
+    about:
+      "A list keeps its place (ADR 0257): on a phone, Home scrolled to a project row, the project opened and back landing the tree where it was left; the Chat list scrolled to a chat, the chat opened and back landing the list where it was left; Code scrolled to a session, the session opened and back landing the list where it was left; and at a laptop's width the Chat list's lane scrolled again while a chat stands beside it, back leaving the lane where the reader moved it rather than putting back the place from before they scrolled it",
+  },
   "approval-missed": {
     script: "e2e/approval-missed.mjs",
     about: "An approval the host timed out, or refuses to take an answer for, leaves the composer",

@@ -55,6 +55,7 @@ import { PAGE, PAGE_BODY } from "@/lib/layout"
 import { useChanges } from "@/lib/live"
 import { useXLarge } from "@/lib/media"
 import { setBackGuard } from "@/lib/native"
+import { useListScroll } from "@/lib/list-scroll"
 import { useNav } from "@/lib/nav"
 import { itemToOpen, useRememberOpened, useRoutinesPane, type FeaturePane } from "@/lib/pane"
 import { usePoll } from "@/lib/poll"
@@ -218,6 +219,8 @@ function PluginMissing({ label }: { label: string }) {
 
 function RoutinesList({ pane }: { pane?: FeaturePane }) {
   const navigate = useNavigate()
+  // The list's place, so a routine opened from it leaves the reader where they were (ADR 0257).
+  const scroller = useListScroll("routines")
   const location = useLocation()
   const wide = useXLarge()
   const now = useNow()
@@ -265,7 +268,7 @@ function RoutinesList({ pane }: { pane?: FeaturePane }) {
   )
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+    <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       {bots.map((bot) => (
         <CronHeard key={bot.id} profile={bot} />
       ))}

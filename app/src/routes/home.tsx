@@ -42,6 +42,7 @@ import {
 import { readLastOpen } from "@/lib/last-open"
 import { useAllLiveRuns } from "@/lib/waiting"
 import { PAGE_BODY } from "@/lib/layout"
+import { useListScroll } from "@/lib/list-scroll"
 import { useXLarge } from "@/lib/media"
 import { setBackGuard } from "@/lib/native"
 import { useNav } from "@/lib/nav"
@@ -121,6 +122,8 @@ export function HomePane({ pane: _pane }: { pane: FeaturePane }) {
 
 function HomeList() {
   const navigate = useNavigate()
+  // The tree's place, so a project or a chat opened from it leaves the reader where they were.
+  const scroller = useListScroll("home")
   const { back } = useNav()
   const bots = useLiveQuery(async () => listEnabledProfiles(), [])
   // A bot's own Main is no chat row — the agent's row opens it — but the id is what that press
@@ -252,7 +255,7 @@ function HomeList() {
   if (!bots || !answer) return null
   return (
     <>
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         {selection.picking ? (
           <SelectionBar ids={selection.ids} onClear={selection.clear} />
         ) : (
