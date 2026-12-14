@@ -8,7 +8,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 
-const meta = { title: "UI/Select", component: Select } satisfies Meta<typeof Select>
+const meta = { title: "Molecules/Select", component: Select } satisfies Meta<typeof Select>
 
 export default meta
 type Story = StoryObj<typeof meta>

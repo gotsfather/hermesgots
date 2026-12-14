@@ -4,7 +4,7 @@ import { Trash2Icon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 
 const meta = {
-  title: "Components/Button",
+  title: "Atoms/Button",
   component: Button,
   args: { children: "Button", size: "lg" },
   argTypes: {

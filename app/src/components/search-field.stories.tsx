@@ -3,7 +3,7 @@ import { useState } from "react"
 
 import { SearchField } from "@/components/search-field"
 
-const meta = { title: "Components/SearchField", component: SearchField } satisfies Meta<
+const meta = { title: "Molecules/SearchField", component: SearchField } satisfies Meta<
   typeof SearchField
 >
 

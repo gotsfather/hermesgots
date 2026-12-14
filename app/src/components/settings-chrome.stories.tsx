@@ -5,7 +5,7 @@ import { MemoryRouter } from "react-router"
 
 import { Group, LinkRow, RowText, SwitchRow, rowClass } from "@/components/settings-chrome"
 
-const meta = { title: "Components/Settings group", component: Group } satisfies Meta<typeof Group>
+const meta = { title: "Molecules/Settings group", component: Group } satisfies Meta<typeof Group>
 
 export default meta
 type Story = StoryObj<typeof meta>

@@ -15,7 +15,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 
-const meta = { title: "UI/DropdownMenu", component: DropdownMenu } satisfies Meta<
+const meta = { title: "Molecules/DropdownMenu", component: DropdownMenu } satisfies Meta<
   typeof DropdownMenu
 >
 

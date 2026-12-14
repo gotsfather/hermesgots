@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 
-const meta = { title: "Components/Card", component: Card } satisfies Meta<typeof Card>
+const meta = { title: "Molecules/Card", component: Card } satisfies Meta<typeof Card>
 
 export default meta
 type Story = StoryObj<typeof meta>

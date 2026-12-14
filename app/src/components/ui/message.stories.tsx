@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 import { Message, MessageContent } from "@/components/ui/message"
 import { UserBubble } from "@/components/chat/user-bubble"
 
-const meta = { title: "UI/Message", component: Message } satisfies Meta<typeof Message>
+const meta = { title: "Molecules/Message", component: Message } satisfies Meta<typeof Message>
 
 export default meta
 type Story = StoryObj<typeof meta>

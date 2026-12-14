@@ -6,8 +6,9 @@ app can't reach, so the audio comes here instead.
 The app uploads audio and nothing else, stamped with the Take id it minted and each Piece's index in
 the take. The host holds the take under that id, hears each Piece as it lands, and answers the one
 call that carries words — the Confirm — with the take whole: its tidied text, the words as heard, how
-long it took to say, and what tidied it (ADR 0074). A take that left the host is transcribed once and
-those words are what land: it is not tidied at all (ADR 0082). A take lands whole or not at all.
+long it took to say, and what tidied it (ADR 0074). Every take is tidied at its bot's level, whichever
+route heard it: one a vendor decoded is tidied at the Confirm like one this host heard (ADR 0263). A
+take lands whole or not at all.
 
 Every Hermes internal here is read with ``getattr``: one that moves only means dictation is off.
 """
@@ -225,14 +226,14 @@ def wait_ms(level: Optional[str] = None, *, cloud: bool = False) -> int:
     """The longest a Confirm can take from arriving to answering: the queue, the Cleanup and any upload.
 
     Derived where all three live, so a fifth level, a slower provider or a cloud take's upload moves
-    the app's bar without an app release (ADR 0074). A cloud take runs no Cleanup (ADR 0082), so its
-    bound carries the queue and the upload and the level moves a local host's bar alone.
+    the app's bar without an app release (ADR 0074). Every take runs the Cleanup at its bot's level,
+    local or cloud, so the level moves either bar; a cloud take's bound carries its whole upload of
+    300 s on top (ADR 0263).
     """
     from . import dictation_cleanup
 
-    if cloud:
-        return int(round((QUEUE_SECONDS + CLOUD_SECONDS) * 1000))
-    return int(round((QUEUE_SECONDS + dictation_cleanup.deadline_of(level)) * 1000))
+    upload = CLOUD_SECONDS if cloud else 0.0
+    return int(round((QUEUE_SECONDS + upload + dictation_cleanup.deadline_of(level)) * 1000))
 
 
 def info(level: Optional[str] = None) -> Dict[str, Any]:
@@ -848,8 +849,9 @@ def confirm(
 
     ``count`` is how many Pieces the app sent; a host holding fewer refuses with ``MissingPieces``
     and exactly the indexes it is missing, so a dropped upload cannot land a short take. A complete
-    take is drained, tidied at the bot's level where this host heard it, and answered once; the
-    entry goes as it is answered. A take that left the host is not tidied at all (ADR 0082).
+    take is drained, tidied at the bot's level, and answered once; the entry goes as it is answered.
+    The tidying runs whatever route heard the take: one this host decoded, and one it uploaded to a
+    vendor, are both tidied here (ADR 0263).
     """
     from . import dictation_cleanup
 
@@ -869,19 +871,12 @@ def confirm(
         raise MissingPieces(missing)
     try:
         heard = _upload_whole(take) if take.cloud else _drain(take)
-        # Cleanup runs only for a take this host heard: a cloud take's words are what lands, and the
-        # level is the host's None whatever the app passed (ADR 0082). The bot's stored level is not
-        # read, cleared or rewritten here — it is kept for the moment its route is Local again.
-        answer = (
-            dictation_cleanup.untidied(heard)
-            if take.cloud
-            else dictation_cleanup.finish(
-                heard,
-                take.vocabulary,
-                hint=take.hint,
-                prompt=dictation_cleanup.DictationCleanupPrompt.ForLevel(level).Build(),
-                model=model,
-            )
+        answer = dictation_cleanup.finish(
+            heard,
+            take.vocabulary,
+            hint=take.hint,
+            prompt=dictation_cleanup.DictationCleanupPrompt.ForLevel(level).Build(),
+            model=model,
         )
     except BaseException:
         # A take that could not be answered ends here too: the app's Retry starts another under a
