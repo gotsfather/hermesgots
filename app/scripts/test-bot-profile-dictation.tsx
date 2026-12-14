@@ -62,7 +62,7 @@ const pressed = (level: string) =>
  */
 const sheetTitle = () => wordsOf(findAll('[data-slot="sheet-title"]').at(-1) ?? null) || undefined
 
-test("the profile's Settings tab ends with an AI Dictation group: the switch, the model, then the words", async () => {
+test("the profile's Settings tab carries an AI Dictation group: the switch, the model, then the words", async () => {
   await seed(
     "group",
     ["dictation", "speech_model", "cleanup_level", "stt_settings"],
