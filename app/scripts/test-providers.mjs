@@ -90,10 +90,14 @@ test("the model providers' rows are A to Z, and say what each holds", () => {
   assert.equal(openai.configured, false)
   assert.deepEqual(
     openai.address,
-    { label: "OPENAI_BASE_URL", value: "" },
+    { variable: "OPENAI_BASE_URL", value: "" },
     "the host names a variable for the address, so the screen draws the field",
   )
-  assert.equal(openai.keyLabel, "OPENAI_API_KEY", "the key's field is labelled with its variable")
+  assert.equal(
+    openai.keyVariable,
+    "OPENAI_API_KEY",
+    "and the key's field is hinted at with the variable it is written to",
+  )
 })
 
 test("a provider with no address variable of its own draws no address field", () => {
@@ -122,7 +126,7 @@ test("the speech providers' rows say what each voice holds, and take their names
   assert.equal(openai.mask, "sk-o...c123", "the mask the host made, drawn as it arrived")
   assert.equal(openai.line, "sk-o...c123", "and the row draws it")
   assert.equal(openai.configured, true)
-  assert.deepEqual(openai.address, { label: "stt.openai.base_url", value: "" })
+  assert.deepEqual(openai.address, { variable: "stt.openai.base_url", value: "" })
   const groq = rows.find((row) => row.target === "stt:groq")
   assert.equal("address" in groq, false, "groq dials Hermes's own address, so no field")
   assert.equal(groq.configured, false)
@@ -144,10 +148,27 @@ test("a voice whose key lives in a model provider's variable says which kind it 
   assert.equal("sharedWith" in alone, false, "a variable of its own is nobody else's key")
 })
 
-test("a voice the catalog doesn't know keeps the host's own name for it", () => {
+test("a voice the catalog doesn't know is titled from its own name, spelled as the app spells it", () => {
   const rows = sttRows([{ name: "my-voice", masked: null }], LLM)
-  assert.equal(rows[0].title, "my-voice")
-  assert.equal(rows[0].keyLabel, "API key", "no variable named is a field called what it is")
+  assert.equal(rows[0].title, "My-voice", "the host's own name, with its first letter raised")
+  assert.equal("keyVariable" in rows[0], false, "no variable named is no hint to give")
+})
+
+test("a voice is named the vendor's own way: `elevenlabs` reads ElevenLabs, `xai` reads xAI", () => {
+  // A voice's name arrives as its host's slug, and the model catalog may not list the same vendor —
+  // the speech pick names these rows too, so a row says the vendor's own spelling rather than a slug.
+  const rows = sttRows(
+    [
+      { name: "elevenlabs", masked: "el-...4f21" },
+      { name: "xai", masked: null },
+      { name: "deepinfra", masked: null },
+    ],
+    undefined,
+  )
+  assert.deepEqual(
+    rows.map((row) => row.title),
+    ["DeepInfra", "ElevenLabs", "xAI"],
+  )
 })
 
 test("a host that can only say a key is set still holds one, and its row says Set", () => {
@@ -177,7 +198,7 @@ test("the row a target names comes out of either list, and nothing comes of a na
   assert.equal(rowOf(LLM, STT, "nonsense"), undefined)
 })
 
-test("a speech provider's address field is labelled with the path it is written to", () => {
+test("a speech provider's address field is hinted at with the path it is written to", () => {
   assert.equal(sttAddressLabel("openai"), "stt.openai.base_url")
 })
 

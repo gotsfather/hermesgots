@@ -44,7 +44,7 @@ import {
   setSttBaseUrl,
   setSttKey,
 } from "@/lib/hermes"
-import { useSpeech, type SpeechRead } from "@/lib/host-speech"
+import type { SpeechRead } from "@/lib/host-speech"
 import { useLarge } from "@/lib/media"
 import {
   LLM_PROVIDERS,
@@ -53,7 +53,16 @@ import {
   type LlmProviders,
 } from "@/lib/llm-providers"
 import {
+  cachedLlmProviders,
+  hearLlmProviders,
+  keepLlmProviders,
+  llmProvidersVersion,
+} from "@/lib/provider-cache"
+import {
+  API_KEY_LABEL,
+  BASE_URL_LABEL,
   configuredRows,
+  keyHint,
   llmRows,
   readTarget,
   rowOf,
@@ -63,33 +72,23 @@ import {
 import type { SttProvider, SttSettings } from "@/lib/stt-settings"
 import { useUnsavedChanges } from "@/lib/unsaved"
 
-/** What a key field says where the row it belongs to holds none: there is no mask to show. */
-const NO_KEY_HINT = "Paste the key"
 
 /** What a write whose answer carried no block is answered with: it can't say the write landed. */
 const UNREAD_ANSWER =
   "This host's answer couldn't be read, so nothing here can say the write landed."
 
 /**
- * A provider this bot was given or lost, counted so the section behind the form hears it: from 1024px
- * the profile stays mounted under the card, so nothing remounts to read again when the card closes.
+ * One bot's model providers as a section draws them: the block, the connection it belongs to, and
+ * whether the host has answered at all — a failure is an answer too, so a section says so rather than
+ * drawing a loader for a question already answered.
  */
-let writes = 0
-const listeners = new Set<() => void>()
-
-const hearWrites = (listen: () => void) => {
-  listeners.add(listen)
-  return () => {
-    listeners.delete(listen)
-  }
-}
-
-const countWrites = () => writes
-
-/** Says a write landed, so every read standing over the profile asks its host again. */
-function wroteProvider() {
-  writes += 1
-  for (const listen of listeners) listen()
+interface ProviderAnswer {
+  /** The connection the block belongs to, so a profile that moved to another bot draws none of it. */
+  key: string
+  /** The block, where one has landed. */
+  llm?: LlmProviders
+  /** Whether the host has answered — with a block, with nothing, or with a refusal. */
+  answered: boolean
 }
 
 /**
@@ -99,47 +98,77 @@ function wroteProvider() {
  * The two halves are read by the paths the app already has — `getLlmProviders` for the catalog, and
  * the speech read the profile tab hands in for the `stt` block — and each is asked only where the host
  * advertises it, so a bot on an older plugin asks nothing and draws nothing.
+ *
+ * The model providers' half is kept for a minute once it lands (`provider-cache.ts`): the section and
+ * the form a row opens draw one answer, so a reader who opens a provider, comes back and opens the
+ * next one asks their host once rather than once a press (ADR 0264).
  */
 function useProviderBlocks(profile: Profile, speech: SpeechRead) {
   const llmOn = usePluginFeatureOn(profile, LLM_PROVIDERS)
   const connection = connectionKey(profile)
-  const [llm, setLlm] = useState<LlmProviders>()
-  const [problem, setProblem] = useState<string>()
-  // Whether the model providers' read has answered at all — a failure is an answer too, and the
-  // screen says so rather than drawing a loader for a question already answered.
-  const [answered, setAnswered] = useState(false)
-
   // Whether the answer is owed again: a retry asks both halves, since a screen that failed to read
   // one of them has no way to know the other answered.
   const [attempt, setAttempt] = useState(0)
-  // A write the form made lands in a block this read already answered: asking again is what makes a
-  // provider appear the moment it is given a key, and a removed key leave its row, without leaving
-  // the profile the card stands over.
-  const wrote = useSyncExternalStore(hearWrites, countWrites)
-  const heard = useRef(wrote)
+  // The answer drawn, whether one has answered at all — a failure is an answer too, and the screen
+  // says so rather than drawing a loader for a question already answered — and the connection it
+  // belongs to: a profile that moved to another bot draws nothing of the one it left.
+  const [answer, setAnswer] = useState<ProviderAnswer>(() => {
+    const kept = llmOn ? cachedLlmProviders(connection) : undefined
+    return { key: connection, llm: kept, answered: kept !== undefined }
+  })
+  const [problem, setProblem] = useState<string>()
+  // Another bot's answer is not this one's to draw, so a connection that changed starts unanswered.
+  const drawn =
+    answer.key === connection ? answer : { key: connection, llm: undefined, answered: false }
+
+  // A write lands the block the host now holds, and every section over this bot draws that one: the
+  // profile behind a card, and the card itself, without either of them reading a second time.
+  const version = useSyncExternalStore(hearLlmProviders, llmProvidersVersion)
+  const heard = useRef(version)
   useEffect(() => {
-    if (heard.current === wrote) return
-    heard.current = wrote
-    setAttempt((n) => n + 1)
-    void speech.retry?.()
-  }, [wrote, speech])
+    if (heard.current === version) return
+    heard.current = version
+    const kept = llmOn ? cachedLlmProviders(connection, { trusted: false }) : undefined
+    if (!kept) return
+    setAnswer((now) =>
+      now.key === connection && now.llm === kept
+        ? now
+        : { key: connection, llm: kept, answered: true },
+    )
+    setProblem(undefined)
+  }, [version, connection, llmOn])
 
   useEffect(() => {
     if (!llmOn) return
+    // Nothing has moved since this host answered: the cache is the answer, and asking again would put
+    // a loader over a list that is already right. A retry asks the host whatever is held.
+    const kept = attempt === 0 ? cachedLlmProviders(connection) : undefined
+    if (kept) {
+      setAnswer({ key: connection, llm: kept, answered: true })
+      return
+    }
     let cancelled = false
     void getLlmProviders(profile, AbortSignal.timeout(READ_TIMEOUT_MS))
       .then((next) => {
         if (cancelled) return
         setProblem(next ? undefined : "This host doesn't list its LLM providers.")
-        if (next) setLlm(next)
-        setAnswered(true)
+        if (next) keepLlmProviders(connection, next)
+        setAnswer((now) => ({
+          key: connection,
+          llm: next ?? (now.key === connection ? now.llm : undefined),
+          answered: true,
+        }))
       })
       .catch((error: unknown) => {
         if (cancelled) return
         setProblem(
           error instanceof Error ? error.message : "Couldn't read this bot's LLM providers.",
         )
-        setAnswered(true)
+        setAnswer((now) => ({
+          key: connection,
+          llm: now.key === connection ? now.llm : undefined,
+          answered: true,
+        }))
       })
     return () => {
       cancelled = true
@@ -156,7 +185,7 @@ function useProviderBlocks(profile: Profile, speech: SpeechRead) {
     llmOn,
     speechOn,
     /** The model providers' block, where the host lists one. */
-    llm,
+    llm: drawn.llm,
     /** The speech providers the host declares, in its own order, where a key can be written at all. */
     stt: speechOn ? (speech.settings?.stt?.providers ?? ([] as SttProvider[])) : [],
     /** Asks both reads again, for a screen that answered with the host's own refusal. */
@@ -165,7 +194,7 @@ function useProviderBlocks(profile: Profile, speech: SpeechRead) {
       await speech.retry?.()
     },
     /** Whether a read is still owed, so a screen can say it is reading rather than draw nothing. */
-    reading: (llmOn && !answered) || (speechOn && speech.loading),
+    reading: (llmOn && !drawn.answered) || (speechOn && speech.loading),
     /** The read's own sentence, where one failed. */
     problem: problem ?? speech.readProblem ?? undefined,
   }
@@ -324,42 +353,47 @@ function ProviderPickRow({ row, onPick }: { row: ProviderRow; onPick: (target: s
  * One provider's screen: the key this bot holds for it and, where the host reads an address for that
  * provider, the address it dials.
  *
- * The mask the row drew is the key field's **placeholder**: what is there is what the field says, so
- * an empty field writes no key and only something typed over it replaces one. The address is the
- * opposite — the host's value is filled in, so a reader edits or clears the address that is set
- * rather than typing one they can't see; clearing it takes the override out and leaves the provider
- * dialling its own.
+ * The mask the row drew is the key field's hint while a key is set, and the variable it is written to
+ * is the hint while none is: an empty field writes no key at all and only something typed over it
+ * replaces one. The address is the opposite — the host's value is filled in, so a reader edits or
+ * clears the address that is set rather than typing one they can't see; clearing it takes the override
+ * out and leaves the provider dialling its own.
  *
  * Save writes whichever of the two changed, the key first: a refused key is the one refusal a retry
  * from this screen can fix, and it leaves the address where the reader typed it. The bar's left
  * action is the key's removal where the host holds one — behind a question — and Cancel where it
  * holds none.
+ *
+ * The speech read is the profile's, handed in as the section's is: one bot's `GET speech` is asked
+ * once by the page the form stands on, so opening a provider's screen and stepping back asks the host
+ * nothing (ADR 0264).
  */
 export function ProviderScreen({
   profile,
+  speech,
   target,
   onClose,
 }: {
   profile: Profile
+  /** The profile's own speech read, the one the section behind this form draws. */
+  speech: SpeechRead
   /** The provider this address names: `llm:<slug>` or `stt:<name>`. */
   target: string
   /** The way back: the profile tab the row stands on. */
   onClose: () => void
 }) {
-  // The screen replaces the profile while it stands, so it takes the read its own: one host asked
-  // once by the screen that is on, and the answer is the same route the section read a moment ago.
-  const blocks = useProviderBlocks(profile, useSpeech(profile))
+  const blocks = useProviderBlocks(profile, speech)
+  const connection = connectionKey(profile)
   const named = readTarget(target)
-  // A write's answer, which is fresher than any read: the form is drawn from it once it lands.
-  const [fresh, setFresh] = useState<ProviderRow>()
   const [key, setKey] = useState("")
   const [typedAddress, setTypedAddress] = useState<string>()
   const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<string>()
   const [asking, setAsking] = useState(false)
   const [removing, setRemoving] = useState(false)
-  const held = rowOf(blocks.llm, blocks.stt, target)
-  const row = fresh ?? held
+  // What the host answered last is what the form draws: a write lands its block in the cache the
+  // section behind reads, so one answer serves both rather than the form keeping a copy of its own.
+  const row = rowOf(blocks.llm, blocks.stt, target)
   const draftAddress = typedAddress ?? row?.address?.value ?? ""
   const ready = row
     ? saveableProviderEdit(row.address?.value ?? "", draftAddress, key, row.mask)
@@ -376,12 +410,11 @@ export function ProviderScreen({
   // rather than committed, and the app's own rule says a pop-up takes no guard with it.
   useUnsavedChanges(surface === "screen" && changed)
 
-  // The row a write answered, as the form draws it: the same rule the section reads by, so a write
-  // that lands shows the mask and the address the host now holds rather than the app's guess.
-  const keepLlm = (next: LlmProviders) =>
-    setFresh(llmRows(next).find((one) => one.target === target))
-  const keepStt = (next: SttSettings) =>
-    setFresh(sttRows(next.providers, blocks.llm).find((one) => one.target === target))
+  // A write's answer is landed where every section draws from — the cache for a model provider, the
+  // page's own speech read for a voice — so the form shows the mask and the address the host now
+  // holds, and the section behind it draws them too, rather than either keeping a copy of its own.
+  const keepLlm = (next: LlmProviders) => keepLlmProviders(connection, next)
+  const keepStt = (next: SttSettings) => speech.land(next)
 
   const submit = async () => {
     if (!row || !named || !ready || saving) return
@@ -407,7 +440,6 @@ export function ProviderScreen({
         if (llm) keepLlm(answer as LlmProviders)
         else keepStt(answer as SttSettings)
         setKey("")
-        wroteProvider()
       }
       const address = draftAddress.trim()
       if (address !== (row.address?.value ?? "").trim()) {
@@ -421,7 +453,6 @@ export function ProviderScreen({
         if (llm) keepLlm(answer as LlmProviders)
         else keepStt(answer as SttSettings)
         setTypedAddress(undefined)
-        wroteProvider()
       }
     } catch (error: unknown) {
       // Said where it was read: the host's own sentence, with the form kept so a retry is a tap.
@@ -448,7 +479,6 @@ export function ProviderScreen({
       }
       if (llm) keepLlm(answer as LlmProviders)
       else keepStt(answer as SttSettings)
-      wroteProvider()
       setAsking(false)
     } catch (error: unknown) {
       setRefusal(error instanceof Error ? error.message : "Couldn't remove that key.")
@@ -542,31 +572,28 @@ export function ProviderScreen({
         }}
       >
         <div className="flex flex-col gap-4">
+          {/* The field is named for what it holds, and its hint says which key it writes: the
+              variable while none is set, the mask once one is (ADR 0265). */}
           <KeyField
             id="provider-key"
-            label={row.keyLabel}
+            label={API_KEY_LABEL}
             attribute="data-provider-key"
-            placeholder={row.mask || NO_KEY_HINT}
+            placeholder={keyHint(row.mask, row.keyVariable)}
             value={key}
             onChange={setKey}
           />
-          {row.sharedWith && (
-            <p className="text-sm text-muted-foreground" data-provider-shared-key>
-              {`${row.keyLabel} is the key ${row.sharedWith} thinks with: a new one replaces it for both.`}
-            </p>
-          )}
           {row.address && (
             <Field
               prefix="provider"
               name="base-url"
-              label={row.address.label}
+              label={BASE_URL_LABEL}
               type="url"
               inputMode="url"
               autoComplete="off"
               autoCapitalize="off"
               autoCorrect="off"
               spellCheck={false}
-              placeholder="The provider's own address"
+              placeholder={row.address.variable}
               value={draftAddress}
               onChange={(event) => setTypedAddress(event.target.value)}
             />
@@ -574,11 +601,7 @@ export function ProviderScreen({
         </div>
         {/* The bar's own ground is the page's, which is the screen's colour and not a card's: inside
             the card the actions stand on the card, as `EditForm` already draws them. */}
-        {surface === "screen" ? (
-          <FormFoot>{actions}</FormFoot>
-        ) : (
-          actions
-        )}
+        {surface === "screen" ? <FormFoot>{actions}</FormFoot> : actions}
       </form>
     </>
   )
@@ -595,7 +618,7 @@ export function ProviderScreen({
           refusal ? (
             <span role="alert">{refusal}</span>
           ) : row.sharedWith ? (
-            `${row.keyLabel} is the key ${row.sharedWith} thinks with, so removing it takes it from both.`
+            `This is the key ${row.sharedWith} thinks with, so removing it takes it from both.`
           ) : (
             "Anything using it stops working until a new key is set."
           )
