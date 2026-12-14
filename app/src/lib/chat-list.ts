@@ -169,7 +169,7 @@ export interface ChatListRow {
   latest?: number
   /**
    * The record's own moment of **news**: the run of this chat that last stopped, either way, which
-   * `chat-news.ts` is the only writer of (ADR 0262). The dot reads this and the read point, and a
+   * `chat-news.ts` is the only writer of (ADR 0263). The dot reads this and the read point, and a
    * chat with no news since it was made carries none — `at` only orders and ages the row, since a
    * reply's own moment is when its turn began and a send is not news.
    */

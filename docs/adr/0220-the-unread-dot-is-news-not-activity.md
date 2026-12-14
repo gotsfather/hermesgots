@@ -1,6 +1,6 @@
 # The unread dot is news, not activity
 
-**Amended by [ADR 0262](0262-a-dot-is-a-run-stopping.md)** (2026-12-14): the dot is a run stopping —
+**Amended by [ADR 0263](0263-a-dot-is-a-run-stopping.md)** (2026-12-14): the dot is a run stopping —
 the bot's streamed words are no longer news, and its clock is the record's own `newsAt` rather than
 `updatedAt`.
 
@@ -71,11 +71,11 @@ not when there was something to read.
 - `ChatListRow` carries `newsAt` for a chat the new screen draws: the record's clock, which the dot
   reads. `at` stays the row's ordering and age.
 - A chat the older chat screen draws — a bot whose host cannot answer its own chat route — kept its
-  old rule here, the newest reply's arrival. **[ADR 0262](0262-a-dot-is-a-run-stopping.md)** ends
+  old rule here, the newest reply's arrival. **[ADR 0263](0263-a-dot-is-a-run-stopping.md)** ends
   that: the dot is one field every row reads, so that screen's chats wear none until a run of theirs
   stops, which a bot no host answers cannot do.
 - ~~The **words arm reaches the thread that writes them**: `noteSaid` runs where a chat's stream is
-  read.~~ Struck by [ADR 0262](0262-a-dot-is-a-run-stopping.md): a run's streamed words are no news,
+  read.~~ Struck by [ADR 0263](0263-a-dot-is-a-run-stopping.md): a run's streamed words are no news,
   and the writer that noted them is deleted.
 - A **code session** is the same record as a chat (`SessionActivity` is a `Conversation`), so the same
   clock is what its row's dot reads and the ends and waits move it too. A pull request's own stamp

@@ -54,7 +54,7 @@ async function seed(rows = true) {
     hermesSessionId: `gots-${CHAT}`,
     createdAt: 10,
     updatedAt: 500,
-    // The run that said "Earlier." stopped at that moment: what a dot is dated by (ADR 0262).
+    // The run that said "Earlier." stopped at that moment: what a dot is dated by (ADR 0263).
     newsAt: 500,
     changedAt: 10,
   })
@@ -133,7 +133,7 @@ test("a reply that lands after the press dots the row once its run's end is repo
   await mount(list, async () => {
     await until(async () => Boolean(listRow()), "the chat's row")
     // A turn ran after the notice was answered: its reply lands here, and its words are no dot — the
-    // run that said them is what the row waits for (`noteRunNews`, ADR 0262).
+    // run that said them is what the row waits for (`noteRunNews`, ADR 0263).
     await sync(NOTICE + 2_000)
     await new Promise((resolve) => setTimeout(resolve, 300))
     assert.equal(dotted(listRow()), false, "a reply is no run stopping")
@@ -153,7 +153,7 @@ test("a record that moved is no news, and the run that stopped after the press i
   await mount(list, async () => {
     await until(async () => Boolean(listRow()), "the chat's row")
     // The reply the notice covered syncs after the press with clocks newer than it, and the record
-    // with them: neither is a run that stopped, so the row stays bare (ADR 0262).
+    // with them: neither is a run that stopped, so the row stays bare (ADR 0263).
     await sync(NOTICE - 1_000)
     await until(async () => !dotted(listRow()), "the notice's own reply to stay read")
     // An hour on, another device's run stops: its record lands before any of the turn's rows.

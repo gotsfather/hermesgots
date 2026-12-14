@@ -530,7 +530,7 @@ export interface SeededChat {
   at?: number
   /**
    * The moment the chat's news is dated by, for a case about a dot: absent is a chat whose run never
-   * stopped since this fixture was made, which wears no dot at all (`chat-news.ts`, ADR 0262).
+   * stopped since this fixture was made, which wears no dot at all (`chat-news.ts`, ADR 0263).
    */
   newsAt?: number
   messages?: (string | { id?: string; content: string; at?: number; role?: "user" | "assistant" })[]

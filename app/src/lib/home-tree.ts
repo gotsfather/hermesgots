@@ -203,7 +203,7 @@ export function threadUnread(row: BotListRow, readPoint: ReadPoint): boolean {
  * Whether a session's row wears the dot: the record's own clock is later than the point it was read
  * to. A coding session's clock is its activity (ADR 0046) — the Code list's own row reads
  * `lastActivityAt`, a pull request's move included — and a chat's dot is its own `newsAt`
- * (`threadUnread` above, ADR 0262).
+ * (`threadUnread` above, ADR 0263).
  */
 export function sessionUnread(row: HomeSession, readPoint: ReadPoint): boolean {
   return hasNews(row.c.updatedAt, readPoint(row.c.id))

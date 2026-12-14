@@ -1,6 +1,6 @@
 /**
  * A chat's dot says one thing: a run of this chat stopped — it ended, successfully or not, or it
- * stopped to ask the reader something (ADR 0262). Its clock is the record's own `newsAt`, which only
+ * stopped to ask the reader something (ADR 0263). Its clock is the record's own `newsAt`, which only
  * `chat-news.ts` writes, so a run's streamed words and the reader's own send are no news at all. A
  * session leaving `runs/live` is not an end either: the host's own answer says when one landed
  * (`runs/live`'s `ended`).
