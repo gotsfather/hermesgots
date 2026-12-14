@@ -7,9 +7,7 @@
  * me, and what does the press do — and answered them separately until this module. What a screen still
  * decides for itself is which bot carries it (a chat's own, a room's `state.bot`); the words its
  * control wears come from here, named for the list it lands on, so four screens cannot word one move
- * four ways. Which list stands beside it is the pane's answer, not a bot id compared here: the pane
- * names the list in its lane, and this module asks whether that list is the one the screen's row
- * stands in.
+ * four ways. Which list stands beside it is the pane's answer, not a bot id compared here.
  *
  * A bot's **Main** is a chat like any other, so it stands one rung off its list and draws the same
  * way back the rest of the bot's chats do.
@@ -23,7 +21,7 @@ import { landingOf } from "@/lib/list-screens"
 import { useListScreensHidden } from "@/lib/use-list-screens-hidden"
 import { useNav } from "@/lib/nav"
 import { setBackGuard } from "@/lib/native"
-import { useBotChatsPane, useChatsPane, useHomePane } from "@/lib/pane"
+import { useChatsPane, useHomePane } from "@/lib/pane"
 import { useBotName } from "@/lib/use-bot"
 
 export function useChatLead({
@@ -41,9 +39,8 @@ export function useChatLead({
   /** Where that control goes; the session's own way out of Code. */
   leave?: () => void
 }) {
-  const pane = useBotChatsPane()
-  // The other list a chat can stand beside: under the new UX the app's one Chat list holds every
-  // bot's chats, and a bot's own list is no screen of that layout — so exactly one of the two answers.
+  // The other list a chat can stand beside: the app's one Chat list holds every bot's chats and the
+  // Home tree holds what Home opened.
   const chats = useChatsPane()
   const layout = useChatLayout()
   // Developer's **Hide Chat, Projects and Code** (`list-screens.ts`): where this device hides a list
@@ -51,10 +48,9 @@ export function useChatLead({
   const screensHidden = useListScreensHidden()
   const { up, root } = useNav()
   const named = useBotName(bot)
-  // The list this screen's row stands in. The layout decides where that list is: a bot's Side Chat
-  // List under `v1`, the app's one Chat list under `chats` (ADR 0182) — and until it has answered,
-  // there is no list to name and no control onto one, since a control drawn on a guess would land a
-  // reader on a list this device may not draw.
+  // The list this screen's row stands in: the app's one Chat list under either layout — and until the
+  // list screens have answered, there is no list to name and no control onto one, since a control
+  // drawn on a guess would land a reader on a list this device may not draw.
   const listPath =
     bot && screensHidden !== undefined
       ? landingOf(listPathOf(layout, bot), screensHidden)
@@ -62,7 +58,7 @@ export function useChatLead({
   // A row pressed in Home carries Home in the address: its list is the tree, not the Chat list the
   // row's record belongs to, so the way back lands where the press came from. A screen a list starts
   // that names no bot — New room on the Chat list — carries the list it came from (`from`), as New
-  // chat does; a bot's own list still names its bot.
+  // chat does; a New room a bot's press opens still names its bot.
   const state = useLocation().state as { home?: boolean; from?: string } | null
   const fromHome = Boolean(state?.home)
   const fromList =
@@ -74,14 +70,9 @@ export function useChatLead({
       (screensHidden === undefined
         ? undefined
         : landingOf(backPathOf(layout, bot, false), screensHidden)))
-  // Which list stands beside this screen is the pane's to say: under Bot Chat v1 the bot's list names
-  // its own address, so a chat asks whether its list is the one held rather than whether the lane
-  // belongs to the same bot; under the new UX the Chat list's lane is the one, and it holds every
-  // bot's chats.
-  const besideHeld =
-    layout === "v1"
-      ? Boolean(pane?.open && listPath && pane.screen === listPath)
-      : Boolean(chats?.open) || Boolean(homePane?.open)
+  // Which list stands beside this screen is the pane's to say: the Chat list's lane and Home's tree
+  // each hold every chat that list or tree draws.
+  const besideHeld = Boolean(chats?.open) || Boolean(homePane?.open)
   const besideList = (beside ?? besideHeld) && Boolean(list)
   const ontoList = useCallback(() => {
     if (list) up(list)
@@ -116,8 +107,8 @@ export function useChatLead({
   // stands in; every other screen of a bot leads back to the list its row stands in. A session begun
   // from Home is the tree's item, so its way out leads back to the tree (ADR 0236). The words name
   // that list: under `v1` it is the bot's own, so it names the bot the way this device does; under
-  // `chats` it is the app's one Chat list, which is no bot's and cannot be named as one. A device that
-  // hides the list screens names the tree those ways back land on (ADR 0240).
+  // `chats` it is the app's one Chat list, which is no bot's and cannot be named as one. A device
+  // that hides the list screens names the tree those ways back land on (ADR 0240).
   const words =
     fromHome || list === "/" || listPath === "/"
       ? "Back to Home"

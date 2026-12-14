@@ -77,17 +77,14 @@ export function ChatList({
   /** The pill this list is drawn under, and the way the reader presses another. */
   filter: ChatFilter
   onFilter: (filter: ChatFilter) => void
-  /**
-   * What the screen draws above its rows, under the pills: the Chat list's strip of bots, the Side Chat
-   * List's Main.
-   */
+  /** What the screen draws above its rows, under the pills: the Chat list's strip of bots. */
   above?: ReactNode
   /** The heading its rows stand under, in Code's group style; a list that has none draws them bare. */
   group?: string
   /**
    * The clock the rows are ordered by (`ChatClock`). A bot's list is as old as the last thing it was
-   * told, so the default is that received clock; the Side Chat List and the app's one list ask for
-   * `latest`, since the chat the reader has just written in is the one they are in.
+   * told, so the default is that received clock; the app's one list asks for `latest`, since the chat
+   * the reader has just written in is the one they are in.
    */
   clock?: ChatClock
   /**
@@ -98,8 +95,8 @@ export function ChatList({
   listPath: string
   /**
    * What the platform's back press is where this list is the screen: the step behind it, where the
-   * screen has none to name. A list whose way back is a named screen — the Side Chat List's is Main —
-   * hands its own move here, so the control and the press cannot disagree.
+   * screen has none to name. A list whose way back is a named screen hands its own move here, so the
+   * control and the press cannot disagree.
    */
   onBack?: () => boolean
   /**
@@ -120,8 +117,8 @@ export function ChatList({
   /** Whether the list stands beside a chat, which is what its rows' presses turn on. */
   beside?: boolean
   /**
-   * The name this list's place is kept under (ADR 0257): one list of chats is the app's, and a
-   * bot's is that bot's, so the two never come back to each other's scroll.
+   * The name this list's place is kept under (ADR 0257): one list of chats is the app's, so it never
+   * comes back to another list's scroll.
    */
   scroll: string
 }) {

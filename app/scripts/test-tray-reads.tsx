@@ -1,6 +1,6 @@
 /**
- * Mark as read, pressed in the Android tray, as the app's own unread dot answers it: the Side Chat
- * List's row and the sidebar's bot row — Bot Chat v1's sidebar, the only one that carries bot rows
+ * Mark as read, pressed in the Android tray, as the app's own unread dot answers it: the Chat list's
+ * row and the sidebar's bot row — Bot Chat v1's sidebar, the only one that carries bot rows
  * (ADR 0182) — both lose their dot once the press is taken, even where the
  * reply it covered synced after the press with clocks newer than it, and a reply the host wrote after
  * the notice keeps its dot.
@@ -14,7 +14,7 @@ import { db, type Message } from "@/lib/db"
 import { forgetRead } from "@/lib/read-marks"
 import { acknowledgeRead, forgetReadState } from "@/lib/read-state"
 import { followHeldReads, releaseHeld, takeTrayReads } from "@/lib/tray-marks"
-import { SideChatsPage } from "@/routes/side-chats"
+import { ChatsPage } from "@/routes/chats"
 import { botProfile, find, json, mount, seedSettings, until } from "./component-kit.tsx"
 
 const bot = botProfile("tray-reads", { id: "bot-1", name: "Tray" })
@@ -77,9 +77,9 @@ const botRow = () => find(`a[href="/b/${bot.id}"]`)
 const dotted = (row: Element | null) => Boolean(row?.querySelector("[data-unread]"))
 
 const list = (
-  <MemoryRouter initialEntries={[`/b/${bot.id}/sidechats`]}>
+  <MemoryRouter initialEntries={["/chat"]}>
     <Routes>
-      <Route path="b/:profileId/sidechats" element={<SideChatsPage />} />
+      <Route path="chat" element={<ChatsPage />} />
       <Route path="c/:id" element={<p data-chat />} />
     </Routes>
   </MemoryRouter>

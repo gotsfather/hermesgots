@@ -4,9 +4,8 @@
  * The app's one list of every bot's chats (G3) is a list like any other, so where the width holds two
  * panes it stands in the list's 412px lane and the item lane says what is missing — "Pick a chat" —
  * until a row is opened. A row's press is tagged with the list it came from (`state.chats`), which is
- * how the Chat lane claims it: a chat of either bot opens beside *this* list and not the one bot's
- * own, and a second press takes the place of the first rather than stacking above it, so a step back
- * from it is still the list.
+ * how the Chat lane claims it: a chat of either bot opens beside *this* list, and a second press takes
+ * the place of the first rather than stacking above it, so a step back from it is still the list.
  *
  * A code session is a chat's address too, which is why the last case opens one: the pane is Code's,
  * asked before the Chat lane, and the list beside the session is Code's rather than every bot's chats.
@@ -264,8 +263,7 @@ test(
 
 /**
  * A room opened at split width: the app's one Chat list holds it as a row, so that list stands in the
- * lane beside it — and a screen whose list is already on screen keeps no way back to it. The bot's own
- * list is no screen of this layout, so asking only for that pane answers nothing here.
+ * lane beside it — and a screen whose list is already on screen keeps no way back to it.
  */
 test(
   "a room beside the Chat list draws no back control",
@@ -332,18 +330,16 @@ test(
 )
 
 /**
- * A bot's list address belongs to one layout (G9, ADR 0182): `/b/<bot>/sidechats` is the **Side Chat
- * List** under Bot Chat v1, and under the new UX — which has no such screen — it lands the app's one
- * Chat list. The bot's own entry lands its **Main** under either layout, and a bot this device holds
- * no Main for opens on its chat drawn without one, at the door's own address, whichever layout draws
- * it (ADR 0221).
+ * `/b/<bot>/sidechats` was a bot's own list address; the app draws one Chat list now, so the old
+ * address lands it — or the tree where this device hides the list screens, whatever layout a stored
+ * key names.
  */
 test(
-  "a bot's side-chat address exists only under Bot Chat v1",
+  "a bot's list address lands the Chat list, or Home when the list screens are hidden",
   atWidth(390, async () => {
     localStorage.clear()
     await seed()
-    // The new UX: the bot's list address is no screen of this layout, so it lands the Chat list.
+    await seedSettings({ activeProfileId: alpha.id, botChatV1: true })
     await mount(app(`/b/${alpha.id}/sidechats`), async () => {
       await until(async () => path() === "/chat", "the Chat list the address lands")
       assert.equal(
@@ -351,14 +347,23 @@ test(
         "REPLACE:/chat",
         "stepped onto it, so back is not the bot's address again",
       )
-      assert.equal(
-        missing('[data-slot="side-chats-button"]'),
-        true,
-        "and no Side Chat List is drawn",
-      )
     })
-    // A bot with no Main at all opens on the chat it could not make: the door stays where it is,
-    // saying why, rather than leaving for a settings page (ADR 0221).
+    // With no bot on the device Home stays the tree's address on the stored v1 key too.
+    await db.profiles.clear()
+    await seedSettings({ activeProfileId: undefined, botChatV1: true, hideListScreens: true })
+    await mount(app(`/b/${alpha.id}/sidechats`), async () => {
+      await until(async () => path() === "/", "Home")
+      assert.equal(nav(), "REPLACE:/", "one replace, straight to the tree")
+    })
+  }),
+)
+
+/** A bot with no Main at all opens on the chat it could not make: the door stays where it is. */
+test(
+  "a bot with no Main at all opens on the door at its own address",
+  atWidth(390, async () => {
+    localStorage.clear()
+    await seed()
     await mount(app(`/b/${beta.id}`), async () => {
       await until(
         async () => Boolean(find("[data-slot='bot-door']")),
@@ -369,18 +374,6 @@ test(
         `/b/${beta.id}`,
         "at the bot's own address rather than a settings page",
       )
-    })
-    // Bot Chat v1: the same address is the Side Chat List, and the bot's entry its Main.
-    await seedSettings({ activeProfileId: alpha.id, botChatV1: true })
-    await mount(app(`/b/${alpha.id}/sidechats`), async () => {
-      await until(async () => path() === `/b/${alpha.id}/sidechats`, "the Side Chat List, kept")
-      await until(
-        async () => wordsOf(find('[data-slot="header-title"]')) === "Sidechats",
-        "the list's own bar",
-      )
-    })
-    await mount(app(`/b/${alpha.id}`), async () => {
-      await until(async () => path() === "/c/main-a", "the bot's Main under v1 too")
     })
   }),
 )
@@ -547,29 +540,6 @@ test(
       await until(async () => Boolean(composerField()), "the chat's composer")
       assert.equal(path(), "/c/c-a", "the chat keeps the address it was opened at")
       assert.equal(missing(LANE), true, "and no list lane is drawn beside it")
-    })
-  }),
-)
-
-test(
-  "Bot Chat v1's list keeps its lane beside New room",
-  laptop(async () => {
-    localStorage.clear()
-    await seed()
-    await seedSettings({ activeProfileId: alpha.id, botChatV1: true })
-    await mount(app({ pathname: "/new-room", state: { bot: alpha.id } }), async () => {
-      // Beside a bot's Main the list wears Main's own bar, so it names the bot rather than the list.
-      await until(async () => laneTitle().includes("Alpha"), "the Side Chat List beside New room")
-      assert.equal(
-        wordsOf(find(`${ITEM} [data-slot="header-title"]`)),
-        "New room",
-        "with the new room screen in the item lane",
-      )
-      assert.equal(
-        missing(`${ITEM} [data-slot="header-leading"] [aria-label="Back to Alpha"]`),
-        true,
-        "and no way back to a list that is already on screen",
-      )
     })
   }),
 )

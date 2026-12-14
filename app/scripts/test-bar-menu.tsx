@@ -81,7 +81,6 @@ const screen = (id = CHAT) => (
     <Path />
     <Routes>
       <Route path="/c/:id" element={<ChatPage slot="route" />} />
-      <Route path="/b/:botId/sidechats" element={<p data-list />} />
       <Route path="/" element={<Path />} />
     </Routes>
   </MemoryRouter>
@@ -243,7 +242,7 @@ test("a chat nothing was said in is offered no Archive", async () => {
   })
 })
 
-test("Main draws no menu, only the way to its bot's side chats", async () => {
+test("Main draws no menu", async () => {
   await seed({ id: "main-1", title: "Bot Chat", main: true, hermesSessionId: "s-main" })
   globalThis.fetch = async () => json({})
   await mount(screen("main-1"), async () => {

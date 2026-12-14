@@ -254,7 +254,7 @@ const openedFrom = (bot: Profile) => (
     <Path />
     <Routes>
       <Route path="/new-room" element={<NewRoomScreen slot="route" />} />
-      <Route path="/b/:profileId/sidechats" element={<p data-list />} />
+      <Route path="/chat" element={<p data-list />} />
     </Routes>
   </MemoryRouter>
 )
@@ -349,8 +349,8 @@ test("a room whose create seated a profile says so once, above its first message
 
 test("a blank room opened from a bot's list leads back to it", async () => {
   const bots = await freshSeats()
-  // A bot's list is where a room starts from, and this is the picker its foot opens — Bot Chat v1's
-  // screen, since the new UX's foot starts a room from the app's one Chat list (ADR 0182).
+  // A room the press names a bot for still leads back to the app's one Chat list, with the bot's own
+  // button wording while a stored layout names it.
   await seedSettings({ onboarded: true, botChatV1: true })
   await mount(openedFrom(bots[0]), async () => {
     await until(async () => Boolean(find('[data-slot="seats-pill"]')), "the blank room")
@@ -366,7 +366,7 @@ test("a blank room opened from a bot's list leads back to it", async () => {
       "and draws no drawer beside a bar that leads back",
     )
     await click(back)
-    await until(async () => where() === `/b/${bots[0].id}/sidechats`, "the bot's list")
+    await until(async () => where() === "/chat", "the Chat list")
     assert.ok(find("[data-list]"), "and the picker is what was left")
   })
 })

@@ -126,8 +126,6 @@ const screen = (entry: string, also?: { to: string }) => (
       <Route path="c/:id" element={<ChatPage slot="route" />} />
       {/* The app's own Routines screen, which the sidebar's row leads to (ADR 0198). */}
       <Route path="routines" element={<p data-routines-screen />} />
-      {/* A chat's way back lands the Side Chat List its row stands in. */}
-      <Route path="b/:profileId/sidechats" element={<p data-list />} />
     </Routes>
   </MemoryRouter>
 )

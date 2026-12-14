@@ -47,13 +47,13 @@ const working: DeviceChat[] = [
   },
 ]
 
-// A bot's list has an address of its own: the bot's own address lands on its Main (and, with no Main
-// in this device, lands the bot's settings instead, ADR 0213).
-export const List: Story = screen("/b/bot-cubby/sidechats", { chats })
-export const ListLaptop: Story = screen("/b/bot-cubby/sidechats", { chats }, LAPTOP)
-export const ListEmpty: Story = screen("/b/bot-cubby/sidechats", { chats: [] })
-export const ListHostAway: Story = screen("/b/bot-cubby/sidechats", { chats, host: "away" })
-export const OneBotOnly: Story = screen("/b/bot-cubby/sidechats", { bots: [BOTS[0]], chats })
+// The app's one Chat list stands at `/chat`; its stories show the list itself, whatever a device's
+// stored layout key names.
+export const List: Story = screen("/chat", { chats })
+export const ListLaptop: Story = screen("/chat", { chats }, LAPTOP)
+export const ListEmpty: Story = screen("/chat", { chats: [] })
+export const ListHostAway: Story = screen("/chat", { chats, host: "away" })
+export const OneBotOnly: Story = screen("/chat", { bots: [BOTS[0]], chats })
 export const Open: Story = screen("/c/c1", { chats })
 export const OpenLaptop: Story = screen("/c/c1", { chats }, LAPTOP)
 export const OpenWithTools: Story = screen("/c/w1", { chats: working })

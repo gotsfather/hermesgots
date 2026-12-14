@@ -1,9 +1,9 @@
 /**
  * A bot's entry, and where it lands: `/b/<bot>` is a doorway onto the bot's **Main** chat — one
  * permanent conversation per bot, published by the plugin as the record carrying `main` — so Home and
- * the sidebar's row land a reader in a conversation rather than on a list to choose from. The list
- * keeps an address of its own (`/b/<bot>/sidechats`), which is what a chat of the bot's leads back to,
- * and a bot this device holds no Main for draws its chat without one where its address stands.
+ * the sidebar's row land a reader in a conversation rather than on a list to choose from. Its old
+ * list address (`/b/<bot>/sidechats`) lands the app's one Chat list, and a bot this device holds no
+ * Main for draws its chat without one where its address stands.
  *
  * Main is a chat like the others (G3, G13): its bar keeps the context ring every chat draws, and its
  * title names the bot and leads to its settings page rather than opening an Edit sheet. The last
@@ -120,9 +120,6 @@ const app = (at: string) => (
   </MemoryRouter>
 )
 
-/** The chats a list draws, by the address each row leads to. */
-const rowIds = () => findAll('ul a[href^="/c/"]').map((row) => row.getAttribute("href") ?? "")
-
 test("a bot's address is its Main chat, in place of the entry it opened", async () => {
   await seed([mainRow(), sideRow()])
   globalThis.fetch = async () => json({})
@@ -194,35 +191,20 @@ test("a bot with no Main yet draws its chat, without one, where its address stan
   })
 })
 
-test("the bot's list keeps an address of its own", async () => {
-  await seed([mainRow(), sideRow()])
-  globalThis.fetch = async () => json({})
-  await mount(app(`/b/${bot.id}/sidechats`), async () => {
-    await until(async () => rowIds().includes(`/c/${SIDE}`), "the bot's chats")
-    assert.equal(path(), `/b/${bot.id}/sidechats`, "the list at its own address, Main known or not")
-    // Main is the screen this list is of, not a row of it: `test-side-chats.tsx` holds the row it is
-    // given at the split width, where it is the chat drawn beside the list.
-    assert.ok(
-      findText('[data-slot="header-title"]', "Sidechats"),
-      "the Side Chat List, not the entry's screen",
-    )
-  })
-})
-
-test("a chat leads back to its own layout's list", async () => {
+test("a chat leads back to the list its layout draws", async () => {
   // The control is worded by the list it lands on: under Bot Chat v1 that list is the bot's, so it
   // names the bot; under the new UX it is the app's one Chat list, which belongs to no bot.
   const back = (label: string) => find(`button[aria-label="${label}"]`)
-  // Bot Chat v1: the bot's Side Chat List, at its own address.
+  // Bot Chat v1: the app's one Chat list, at its own address.
   await seed([mainRow(), sideRow()])
   globalThis.fetch = async () => json({})
   await mount(app(`/c/${SIDE}`), async () => {
     await until(async () => Boolean(back("Back to Mainly")), "the chat's way back")
     await click(back("Back to Mainly"))
-    await until(async () => path() === `/b/${bot.id}/sidechats`, "the list the chat stands in")
+    await until(async () => path() === "/chat", "the list the chat stands in")
     assert.equal(
       nav(),
-      `REPLACE:/b/${bot.id}/sidechats`,
+      "REPLACE:/chat",
       "stepped onto where nothing opened the chat, rather than leaving the app",
     )
   })
@@ -243,9 +225,8 @@ test("a chat leads back to its own layout's list", async () => {
 })
 
 test("the way back lands on the list its layout draws, and nowhere until it answers", async () => {
-  // Which list the control lands on is the layout's answer — the bot's own under Bot Chat v1, the
-  // app's one under the new UX — so a control drawn before that answer would name a list the device
-  // may not have. Main names no list at all, in either layout (`drawsMain`).
+  // Which list the control lands on is the layout's answer — one Chat list now — so a control drawn
+  // before that answer would name a list the device may not have. Main names no list under v1.
   assert.equal(
     backPathOf(undefined, bot.id, false),
     undefined,
@@ -254,8 +235,8 @@ test("the way back lands on the list its layout draws, and nowhere until it answ
   assert.equal(backPathOf("chats", bot.id, false), "/chat", "the app's one Chat list under chats")
   assert.equal(
     backPathOf("v1", bot.id, false),
-    `/b/${bot.id}/sidechats`,
-    "the bot's own Side Chat List under v1",
+    "/chat",
+    "and the app's one Chat list under v1 too, since no bot has a list of its own",
   )
   assert.equal(backPathOf("v1", bot.id, true), undefined, "and Main is no rung of a list")
   assert.equal(
@@ -266,22 +247,15 @@ test("the way back lands on the list its layout draws, and nowhere until it answ
   assert.equal(backPathOf("chats", undefined, false), undefined, "a screen of no bot names none")
 })
 
-test("a Main draws as a chat, with the way back to its bot's list", async () => {
+test("a Main draws as a chat, with the way back to its list", async () => {
   await seed([mainRow(), sideRow()])
   globalThis.fetch = async () => json({})
   await mount(app(`/c/${MAIN}`), async () => {
     const back = () => find('button[aria-label="Back to Mainly"]')
     await until(async () => Boolean(back()), "Main's way back")
     await click(back() as Element)
-    await until(
-      async () => path() === `/b/${bot.id}/sidechats`,
-      "the bot's list the chat stands in",
-    )
-    assert.equal(
-      nav(),
-      `REPLACE:/b/${bot.id}/sidechats`,
-      "stepped onto the list its way back names",
-    )
+    await until(async () => path() === "/chat", "the Chat list the chat stands in")
+    assert.equal(nav(), "REPLACE:/chat", "stepped onto the list its way back names")
   })
 })
 
@@ -679,9 +653,9 @@ test("a chat's way back reads Back to Home and lands there while the list screen
   })
 })
 
-test("a bot's side chat list lands Home while the list screens are hidden", async () => {
-  // `/b/<bot>/sidechats` is the old address that lands the app's Chat list under the new UX: hidden,
-  // it lands the tree rather than the screen this device refuses.
+test("a bot's old list address lands Home while the list screens are hidden", async () => {
+  // `/b/<bot>/sidechats` is the old address that lands the app's Chat list: hidden, it lands the
+  // tree rather than the screen this device refuses.
   await seed([mainRow(), sideRow()], { hideListScreens: true, layout: "chats" })
   globalThis.fetch = async () => json({})
   await mount(app(`/b/${bot.id}/sidechats`), async () => {

@@ -129,7 +129,7 @@ async function fresh(host: string) {
   })
   // Every list draws the Archived pill, since it is the only way back to an archived row, so the
   // sheet a room's row opens offers Archive wherever a chat's sheet does.
-  // A room's own bar and the list it steps back onto are Bot Chat v1's screens (ADR 0182).
+  // A room's own bar and the list it steps back onto are the app's screens.
   await seedSettings({ onboarded: true, botChatV1: true })
   await db.profiles.clear()
   await db.profiles.bulkPut([bot])
@@ -153,8 +153,8 @@ const screen = () => (
     <Path />
     <Routes>
       <Route path="/c/:id" element={<RoomChat id={ROOM} slot="route" />} />
-      {/* The list an archive steps back onto: the bot's own, at the address the sides layout gives it. */}
-      <Route path="/b/:botId/sidechats" element={<p data-list />} />
+      {/* The list an archive steps back onto: the app's one Chat list. */}
+      <Route path="/chat" element={<p data-list />} />
     </Routes>
   </MemoryRouter>
 )
@@ -311,8 +311,8 @@ test("the room's Archive puts it away and steps back onto the list", async () =>
     )
     assert.equal(posted.length, 0, "and nothing posted: the mark is this device's own")
     await until(
-      async () => path() === `/b/${bot.id}/sidechats`,
-      "the bot's list, the step the bar's back control takes",
+      async () => path() === "/chat",
+      "the Chat list, the step the bar's back control takes",
     )
   })
 })
