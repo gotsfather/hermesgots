@@ -629,7 +629,7 @@ const BUDGET = 2_600
 /** One canvas this device has swept whole: its rows, and the mark a completed sweep leaves. */
 async function swept(bot: Profile, id: string, docs: CanvasDoc[]) {
   const generation = await beginSweep(bot, id)
-  const keys = await keepDocs(bot, id, docs, generation)
+  const { keys } = await keepDocs(bot, id, docs, generation)
   await completeSweep(
     bot,
     id,
@@ -734,7 +734,7 @@ test("an eviction during a sweep leaves the canvas unswept", async () => {
     await openedAt(bot, screen, 3_000)
     // The coldest canvas begins a sweep and one of its pages lands.
     const generation = await beginSweep(bot, inFlight)
-    const landed = await keepDocs(bot, inFlight, [bulky(0, 1)], generation)
+    const { keys: landed } = await keepDocs(bot, inFlight, [bulky(0, 1)], generation)
     // Another canvas's sweep carries the device past its budget, and the one under way is the coldest.
     await swept(bot, screen, [bulky(0, 1), bulky(1, 2)])
     assert.deepEqual(await cachedDocs(bot, inFlight), [], "the evicted canvas's rows went")
@@ -822,7 +822,7 @@ test("the budget weighs the rows it is given, not their documents again", async 
   await swept(bot, "c-one", docs)
   await swept(bot, "c-two", docs)
   const generation = await beginSweep(bot, "c-three")
-  const keys = await keepDocs(bot, "c-three", docs, generation)
+  const { keys } = await keepDocs(bot, "c-three", docs, generation)
 
   const real = JSON.stringify
   let weighed = 0
@@ -999,9 +999,8 @@ test(
       })
       await until(() => Boolean(find("[data-canvas-stale]")), "the new-data bar")
       const before = drawn()
-      const reload = [...document.querySelectorAll("[data-canvas-stale] button")].find(
-        (button) => button.textContent === "Reload",
-      ) as HTMLButtonElement
+      const reload = find("[data-canvas-reload]") as HTMLButtonElement
+      assert.equal(reload.textContent, "Reload")
       await act(async () => reload.click())
       await until(() => !find("[data-canvas-stale]"), "the bar to go with the reload")
       assert.ok(drawn().includes("<h1>Reading</h1>"), "the same page is drawn again")

@@ -1549,7 +1549,7 @@ export function useCanvas(id: string) {
   // A change the host noted for this canvas's session is a write that may have landed after the pages a
   // running sweep already read, so one more is owed. The host's remove leaves no clock behind, so the
   // record's `docs_at` cannot say a document went: the change is what does. One with no session is this
-  // device having missed what the server said, so anything may have moved.
+  // device having missed what the server said, so anything may have moved, and one more is owed too.
   // A run of writes is one sweep, a moment after the last.
   const sessionId = canvas?.sessionId
   useEffect(() => {
@@ -1560,7 +1560,7 @@ export function useCanvas(id: string) {
       if (key !== connection) return
       if (session && sessionId && session !== sessionId) return
       window.clearTimeout(due)
-      due = window.setTimeout(() => void sweepShown(profile, id, Boolean(session)), DOCS_SETTLE_MS)
+      due = window.setTimeout(() => void sweepShown(profile, id, true), DOCS_SETTLE_MS)
     })
     return () => {
       stop()
@@ -1569,7 +1569,7 @@ export function useCanvas(id: string) {
   }, [profile, id, sessionId])
   // Coming back to the app is the other moment the rows may be behind: whatever moved while the
   // device slept was heard by no stream, and removes leave nothing a record shows.
-  usePoll(() => void (profile && sweepShown(profile, id)), false, [profile, id], {
+  usePoll(() => void (profile && sweepShown(profile, id, true)), false, [profile, id], {
     immediate: false,
   })
   const live = useLive(profile)

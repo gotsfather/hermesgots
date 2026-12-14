@@ -85,7 +85,10 @@ export function sweepCanvas(profile: Profile, id: string, again = false): Promis
 }
 
 async function run(profile: Profile, id: string) {
-  const first = !(await sweepMark(profile, id))?.completeAt
+  // First only where this device held no row: a first sweep that was cut left a place, and the rows
+  // it wrote before the cut are ones a page on screen may already be showing.
+  const mark = await sweepMark(profile, id)
+  const first = !mark?.completeAt && !mark?.cursor
   const moved = new Set<string>()
   const pruned = await walk(profile, id, moved)
   if (!pruned) return
@@ -157,8 +160,9 @@ async function sweepCollection(
     const page = await dataPage(profile, id, collection, after, PAGE_ROWS)
     // Every document the page named is one this sweep saw — including the ones `storedDocs` drops as
     // unreadable, since a row this device holds for one is not a document the host stopped naming.
-    for (const key of await keepDocs(profile, id, storedDocs(page.documents), generation, moved))
-      swept.add(key)
+    const kept = await keepDocs(profile, id, storedDocs(page.documents), generation)
+    for (const key of kept.keys) swept.add(key)
+    for (const collection of kept.moved) moved.add(collection)
     for (const key of docKeys(profile, id, page.documents)) swept.add(key)
     // The walk's place, written as each page lands: the next page's start is the last id this one
     // finished on, so a sweep cut here resumes with the page it did not read.
@@ -188,7 +192,9 @@ async function sweepWhole(
 ) {
   const raw = await getCanvas(profile, id, { docs: true })
   const docs = storedDocs(raw?.data)
-  for (const key of await keepDocs(profile, id, docs, generation, moved)) swept.add(key)
+  const kept = await keepDocs(profile, id, docs, generation)
+  for (const key of kept.keys) swept.add(key)
+  for (const collection of kept.moved) moved.add(collection)
   return completeSweep(
     profile,
     id,

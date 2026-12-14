@@ -19,7 +19,6 @@ import {
   PanelRightCloseIcon,
   PanelRightOpenIcon,
   PencilIcon,
-  RefreshCwIcon,
 } from "lucide-react"
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router"
 
@@ -37,7 +36,7 @@ import { CanvasMenu } from "@/components/canvas-menu"
 import { importNote } from "@/lib/canvas-transfer"
 import { CanvasMark } from "@/components/canvas-mark"
 import { EmptyPane } from "@/components/empty-pane"
-import { Refusal } from "@/components/banner"
+import { Banner, Refusal } from "@/components/banner"
 import { CanvasPointsProvider, type CanvasPoints } from "@/components/chat/canvas-points"
 import { BarMenu } from "@/components/chat/bar-menu"
 import { ChatHeader } from "@/components/chat/chat-header"
@@ -985,13 +984,18 @@ function CanvasPagePane({
         </PageBar>
       ) : null}
       {stale && !missing && drawn?.document ? (
-        <PageBar data-canvas-stale>
-          <RefreshCwIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="flex-1">New data</span>
-          <Button variant="ghost" size="sm" className={BAR_BUTTON} onClick={onReload}>
-            Reload
-          </Button>
-        </PageBar>
+        <Banner
+          tone="info"
+          className="mb-2"
+          actionKind="button"
+          action={
+            <Button variant="outline" size="sm" type="button" data-canvas-reload onClick={onReload}>
+              Reload
+            </Button>
+          }
+        >
+          <span data-canvas-stale>New data</span>
+        </Banner>
       ) : null}
       {canvas?.foreign && !missing ? (
         <ForeignBanner canvas={canvas} hold={trustHold} onTrust={onTrust} />
@@ -1348,6 +1352,8 @@ export function CanvasView() {
     const document = documentAt(scrollOf(id))?.document ?? ""
     if (!document) return
     loads.current = { document, count: 0 }
+    // An escape's redraw would otherwise stay in front of the reload, drawn from where it was taken.
+    setRedrawn(null)
     setReloaded((held) => ({ key: frameKey, document, count: (held?.count ?? 0) + 1 }))
     setStale(false)
   }
@@ -1358,10 +1364,12 @@ export function CanvasView() {
   // A sweep that changed this canvas's rows: a page listening is told which collections, a page drawn
   // before this device held any row is drawn again (it read nothing, so the reader loses nothing), and
   // any other page gets the bar — redrawing it under the reader would throw away what they were doing.
+  // Two bots may hold canvases by one id, so the sweep has to be this bot's.
+  const profileId = profile?.id
   useEffect(
     () =>
       onSwept((swept) => {
-        if (swept.id !== id || !swept.collections.length) return
+        if (swept.id !== id || swept.profileId !== profileId || !swept.collections.length) return
         const listener = watching.current
         const page = frame.current?.contentWindow
         if (listener && listener.frame === shownFrame.current && page) {
@@ -1371,7 +1379,7 @@ export function CanvasView() {
         if (swept.first) reloadRef.current()
         else setStale(true)
       }),
-    [id],
+    [id, profileId],
   )
 
   // The page's own data and its calls through the app: a data read this device can answer is the

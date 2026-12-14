@@ -117,7 +117,8 @@ async function generationOf(profile: Profile, canvasId: string) {
 /**
  * Keeps documents as rows — one page of a sweep, or the one a write's answer carried — in one
  * transaction, under the generation given or the one the canvas is already under, and answers the keys
- * it saw: the swept set a completed sweep prunes against.
+ * it saw — the swept set a completed sweep prunes against — and the collections whose rows it changed,
+ * which a sweep tells the page on screen moved.
  *
  * A row only ever moves forward on the host's clock: a page the host answered before a write's answer
  * landed must not put the row back on the document that write replaced, so the held row wins where it
@@ -137,13 +138,13 @@ export async function keepDocs(
   canvasId: string,
   docs: CanvasDoc[],
   generation?: number,
-  moved?: Set<string>,
-): Promise<string[]> {
-  if (!docs.length) return []
+): Promise<{ keys: string[]; moved: string[] }> {
+  if (!docs.length) return { keys: [], moved: [] }
   const connection = connectionKey(profile)
   // Every key the page named, whether a row was written for it or not: what a sweep saw is what its
   // completion may prune against.
   const keys = docs.map((one) => canvasDocKey(connection, canvasId, one.collection, one.id))
+  const moved = new Set<string>()
   await db.transaction("rw", db.canvasDocs, db.canvasSweeps, db.canvasOutbox, async () => {
     const under = generation ?? (await generationOf(profile, canvasId))
     const removing = new Set(
@@ -162,7 +163,7 @@ export async function keepDocs(
         // read that names it is the host's copy of a document this device is taking out.
         if (kept) {
           stale.push(keys[at])
-          moved?.add(one.collection)
+          moved.add(one.collection)
         }
         return
       }
@@ -170,10 +171,9 @@ export async function keepDocs(
     })
     if (rows.length) await db.canvasDocs.bulkPut(rows)
     if (stale.length) await db.canvasDocs.bulkDelete(stale)
-    // The collections whose rows this page changed: what a sweep tells the page on screen moved.
-    for (const row of rows) moved?.add(row.collection)
+    for (const row of rows) moved.add(row.collection)
   })
-  return keys
+  return { keys, moved: [...moved] }
 }
 
 /**
