@@ -3,6 +3,7 @@ import { READ_TIMEOUT_MS, RUN_STREAM_IDLE_MS } from "../lib/freshness.ts"
 import { ask, sawFrame, sawWords, sent, sentFrom } from "../lib/net-watch.ts"
 import { SKIPPED } from "../lib/clarify.ts"
 import { promptOf } from "../lib/run-prompt.ts"
+import { prefetches, takePrefetchedPage } from "../lib/push-prefetch.ts"
 
 import type { Agent } from "./agents"
 import type { Row } from "./fold"
@@ -122,11 +123,12 @@ export async function readPage(
   offset: number,
   signal?: AbortSignal,
   archived = false,
+  limit = PAGE,
 ): Promise<Row[]> {
   let response: Response
   try {
     response = await ask(
-      `${root(connection)}/api/sessions/${encodeURIComponent(session)}/messages?order=latest&limit=${PAGE}&offset=${offset}&inline_images=false${archived ? "&include_compacted=true" : ""}`,
+      `${root(connection)}/api/sessions/${encodeURIComponent(session)}/messages?order=latest&limit=${limit}&offset=${offset}&inline_images=false${archived ? "&include_compacted=true" : ""}`,
       { headers: headers(connection), signal: within(signal) },
     )
   } catch {
@@ -140,6 +142,31 @@ export async function readPage(
   const { data } = (await response.json()) as { data?: Row[] }
   if (!Array.isArray(data)) throw new HostNoPage("The host answered no page.")
   return data
+}
+
+/**
+ * The page a run's push kept for this session, when the host's own newest row is still the page's
+ * newest — the one answer that says a kept page may be read as the transcript's newest page. It is
+ * asked with one row, so a phone that has moved on spends a row rather than a page.
+ *
+ * Undefined when nothing is kept, when the kept page is too old or too narrow (`push-prefetch.ts`
+ * decides that), or when the host has written a row since.
+ */
+async function keptNewest(
+  connection: Connection,
+  session: string,
+  signal?: AbortSignal,
+): Promise<Row[] | undefined> {
+  const kept = await takePrefetchedPage(session, PAGE)
+  if (!kept?.length) return undefined
+  try {
+    const [newest] = await readPage(connection, session, 0, signal, false, 1)
+    // A page is oldest first, so the row it ends on is its newest.
+    return newest?.id === kept[kept.length - 1]?.id ? kept : undefined
+  } catch {
+    // A host that will not answer the probe is a host the read has to make anyway.
+    return undefined
+  }
 }
 
 /**
@@ -181,6 +208,18 @@ export async function readNewest(
   signal?: AbortSignal,
   held?: Row[],
 ): Promise<{ rows: Row[]; more: boolean | undefined; joined: boolean }> {
+  // The page a run's push read while the phone was still in a tray (`push-prefetch.ts`) answers this
+  // open — if the host's newest row is still the page's newest. A row written since makes the page
+  // older than the transcript, and a page that is not the newest cannot be walked on from: the page
+  // it is newer than would be skipped, and the thread would draw a hole.
+  // No store at all (a native build, `node --test`): the read is the one it always was, and nothing
+  // waits on a store this device does not keep.
+  const kept = prefetches() ? await keptNewest(connection, session, signal) : undefined
+  if (kept) {
+    const read = newestRead([kept], held)
+    if (read) return read
+  }
+  // A kept page that did not answer this read is no page of it: the transcript is read as it is.
   const pages: Row[][] = []
   for (let offset = 0; ; offset += PAGE) {
     let page: Row[]

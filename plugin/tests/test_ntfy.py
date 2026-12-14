@@ -353,17 +353,22 @@ class BothTransports(Env):
                 run()
         return web, published, relayed
 
-    def test_a_sessions_notice_names_its_chat_on_the_relay_and_nowhere_else(self):
-        """The phone keys its conversation entry by the chat, and only the phone draws one: the chat's
-        id rides the relay to Android, found through the chat list the title is read from."""
+    def test_a_sessions_notice_names_its_chat_on_every_transport(self):
+        """A device that holds the chat is told which one the news is about, found through the chat
+        list the title is read from: the phone keys its conversation entry and its shortcut by it,
+        and a browser's worker finds the chat to warm from it. Only the id travels beyond Android — a
+        reply link, a Mark as read and the words of one stay the tray's alone."""
         chats.merge(self.path, {"chat-1": {"at": 1, "value": {"title": "Trip", "hermesSessionId": "gots-1"}}})
         web, published, relayed = self.each_transport(
             run=lambda: push._run(self.path, "run_done", "gots-1", body="Booked.")
         )
         self.assertEqual(relayed[0]["chat"], "chat-1", "the relay names the chat the news is about")
         self.assertEqual(relayed[0]["title"], "Trip")
-        self.assertNotIn("chat", web[0], "Web Push draws no conversation")
-        self.assertNotIn("chat-1", json.dumps(published), "nor does ntfy, in its JSON or its headers")
+        self.assertEqual(web[0]["chat"], "chat-1", "and so does the browser's push")
+        self.assertNotIn("read", web[0], "a Mark as read is still the Android tray's alone")
+        # ntfy's message is the phone's own: it carries words and a link, and the app opens that
+        # link, so nothing there reads a chat's id.
+        self.assertNotIn("chat-1", json.dumps(published), "ntfy is handed no id it has no use for")
 
     def test_a_session_whose_chat_is_not_known_names_no_chat(self):
         _, _, relayed = self.each_transport(
@@ -371,14 +376,14 @@ class BothTransports(Env):
         )
         self.assertNotIn("chat", relayed[0], "a notice with no chat keeps today's entry")
 
-    def test_web_push_and_ntfy_carry_exactly_what_they_carried_before(self):
-        """The conversation part is the Android tray's alone: neither Web Push nor ntfy can draw a
-        reply or a read button, so a link minted for them would be a credential nobody can press."""
+    def test_web_push_and_ntfy_carry_the_chat_and_nothing_else_of_the_conversation(self):
+        """A tray that can draw no reply and no read button is handed neither: only the chat the news
+        is about rides every transport, since a worker warms that chat from its id alone."""
         words = dict(title="Trip", body="Booked.", bot="nova", actions=(Action("Open", ONCE),))
         before = self.each_transport(Notice(**words))
         after = self.each_transport(Notice(**words, conversation={"chat": "chat-1", "read": True}))
-        self.assertEqual(after[0], before[0], "Web Push carries no conversation part")
-        self.assertEqual(after[1], before[1], "nor does ntfy, in its JSON or its headers")
+        self.assertEqual(after[0][0], {**before[0][0], "chat": "chat-1"}, "Web Push carries the chat's id")
+        self.assertEqual(after[1], before[1], "and ntfy neither a reply nor a read button")
         self.assertEqual(
             after[2][0], {**before[2][0], "chat": "chat-1", "read": True}, "the relay to Android does"
         )

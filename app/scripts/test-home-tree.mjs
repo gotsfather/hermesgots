@@ -211,7 +211,7 @@ test("an agent counts what needs the reader and what it has not read", () => {
     rows: [
       row("quiet", alpha, { at: 10, latest: 10 }),
       row("news", alpha, { at: 20, latest: 20, newsAt: 20 }),
-      row("asks", alpha, { at: 30, latest: 30, needs: "Approve a command" }),
+      row("asks", alpha, { at: 30, latest: 30, newsAt: 30, needs: "Approve a command" }),
     ],
     readPoint: (id) => (id === "news" || id === "asks" ? 1 : undefined),
   })

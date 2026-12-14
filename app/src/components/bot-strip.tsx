@@ -77,7 +77,7 @@ export function BotStrip({
             to={main ? `/c/${main.id}` : botMainPath(bot.id)}
             botId={bot.botId}
             name={botName(bot)}
-            news={Boolean(main && hasNews(main.updatedAt, readPoint(main.id)))}
+            news={Boolean(main && hasNews(main.newsAt ?? 0, readPoint(main.id)))}
             size="lg"
             // Three to a page on a phone and four from the tablet step: a tile is its page's share of the
             // column less its share of the gaps between them — two gaps at three, three at four — so the
