@@ -2,12 +2,7 @@
 import { syncHostLink } from "@/lib/hermes"
 import { multiplexedProfile } from "@/lib/host-url"
 import type { HostGroup } from "@/lib/host-peers-pure"
-import {
-  deleteProfile,
-  getActiveProfile,
-  setActiveProfile,
-  type Profile,
-} from "@/lib/db"
+import { deleteProfile, getActiveProfile, setActiveProfile, type Profile } from "@/lib/db"
 import { removeHost, syncRegistry } from "@/lib/registry"
 
 export const SYNC_REREADS_MS = [3000, 5000] as const
@@ -60,7 +55,7 @@ export async function syncHostNow(
 }
 
 /**
- * Deletes a host: it unlinks, and its bots leave this device (ADR 0257). A linked host is deleted at
+ * Deletes a host: it unlinks, and its bots leave this device (ADR 0258). A linked host is deleted at
  * the registry, so every device drops it; a host whose bots were added by hand has nothing to tell
  * and only this device to leave. Nothing on the server is destroyed — a Hermes profile is deleted on
  * its own bot's page — which is what the question that opens this says.
