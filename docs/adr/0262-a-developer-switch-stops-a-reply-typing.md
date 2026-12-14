@@ -31,8 +31,8 @@ app's routes and hands the answer to `useReveal` through the `TypingAnimation` c
 `reveal.ts`, as `show-thoughts-provider.tsx` does for the thoughts and for the same reason (ADR 0206):
 a live query inside each of a thread's hundreds of rows would re-render every one of them the moment
 the settings row answered — in the middle of the pacing it is deciding. A switch not yet read, and a
-reply mounted with no provider at all (a share preview, a component test), types: the pacing is what
-ships, so the unread answer is the app's own.
+reply mounted with no provider at all (a component test mounts a reply that way), types: the pacing is
+what ships, so the unread answer is the app's own.
 
 **Why a switch rather than a withdrawal.** A reader asked to feel the app without the pacing before
 anything is decided about the pacing itself, so the switch is a developer's own view of that

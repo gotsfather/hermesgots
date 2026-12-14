@@ -17,7 +17,7 @@ const CAP_FRAMES = 45
  * so every reply stands whole on the render it arrives (ADR 0262). `undefined` is the settings row not
  * having answered yet, which types — the app ships typing, so the switch is a preview of the app
  * without it rather than a change to what happens by default. Where nothing provides a value at all —
- * a reply mounted on its own, a share preview — the typing reads as on, as it ships.
+ * a reply mounted on its own, as a component test mounts it — the typing reads as on, as it ships.
  *
  * Read once for the app by `typing-animation-provider.tsx`, and carried to every row here, because a
  * live query in each of a thread's hundreds of rows is what ADR 0206 refused for thoughts.
