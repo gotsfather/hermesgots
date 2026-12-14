@@ -50,6 +50,7 @@ export const TIERS: Record<string, Section> = {
   alert: "Molecules",
   "alert-dialog": "Molecules",
   banner: "Molecules",
+  "bot-host-groups": "Molecules",
   card: "Molecules",
   "chat-header": "Molecules",
   collapsible: "Molecules",
