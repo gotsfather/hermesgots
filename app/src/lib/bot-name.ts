@@ -98,6 +98,9 @@ export function botName(bot: NamedBot): string {
 /**
  * What tells `bot` from its namesakes: its host, and the hosts of the peers wearing the same name that
  * answer somewhere else. `undefined` where the bot has no host to draw at all.
+ *
+ * Namesakes, and not every peer: a page's line says a host only where a name repeats (`botHost`). A
+ * list's heading is measured against every other host, which is `hostAgainstPeers`.
  */
 function rivalsOf(bot: NamedBot, peers: NamedBot[]) {
   const host = hostOf(bot.baseUrl)
@@ -109,6 +112,23 @@ function rivalsOf(bot: NamedBot, peers: NamedBot[]) {
     // A peer with no server has no host to draw, so it is no namesake a page has to answer for.
     .filter((other) => other && other !== host)
   return { host, rivals }
+}
+
+/**
+ * The ladder's name for the host a bot answers at, measured against every other host the peer set
+ * holds — the heading a list of bots says once over its rows (ADR 0258). `undefined` where the bot has
+ * no address to draw.
+ */
+export function hostAgainstPeers(
+  baseUrl: string,
+  peers: readonly { baseUrl: string }[],
+): string | undefined {
+  const host = hostOf(baseUrl)
+  if (!host) return undefined
+  const rivals = [...new Set(peers.map((peer) => hostOf(peer.baseUrl)))].filter(
+    (other) => other && other !== host,
+  )
+  return hostAgainst(host, rivals)
 }
 
 /**
@@ -132,4 +152,12 @@ export function byBotName(one: NamedBot, other: NamedBot) {
 /** A list of bots in that order — a copy, so no query's own array is the one sorted. */
 export function botsByName<T extends NamedBot>(bots: readonly T[]) {
   return [...bots].sort(byBotName)
+}
+
+/**
+ * What each bot is called, by its id: the word a list searches a row by when the row draws no bot name
+ * (a chat's, a project's).
+ */
+export function namesOf(bots: readonly NamedBot[]): Map<string, string> {
+  return new Map(bots.map((bot) => [bot.id, botName(bot)]))
 }

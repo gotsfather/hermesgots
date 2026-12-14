@@ -131,8 +131,8 @@ await flow("chat", async ({ page, until, shot }) => {
     [`/c/${PINNED.id}`, `/c/${SECOND.id}`, `/c/e2e-chat-twin-chat`, `/c/${FIRST.id}`],
     "pins on top, then by when each chat last moved at all",
   )
-  // Two bots, two faces: the list is every bot's, not one bot's, and each face announces the device's
-  // label for its bot, so two bots of one name are still told apart (ADR 0149, ADR 0182).
+  // Two bots, two faces: the list is every bot's, not one bot's, and each face announces the name this
+  // device calls its bot (ADR 0258, ADR 0182).
   assert.ok((await page.locator(FACES).count()) >= 4, "each row wears a face")
   const faceOf = (id) =>
     page
@@ -141,7 +141,7 @@ await flow("chat", async ({ page, until, shot }) => {
       .getAttribute("aria-label")
   const firstFace = await faceOf(FIRST.id)
   const twinFace = await faceOf("e2e-chat-twin-chat")
-  assert.equal(twinFace, "Second bot", `the second bot's row says its label (${twinFace})`)
+  assert.equal(twinFace, "Second bot", `the second bot's row says its own name (${twinFace})`)
   assert.ok(firstFace && firstFace !== twinFace, `and the first bot's its own (${firstFace})`)
 
   // The bots stand over the list as doors (ADR 0205): one tile a bot, each a link to that bot's address,

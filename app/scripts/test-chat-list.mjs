@@ -450,10 +450,10 @@ test("a search never re-orders the rows it keeps", () => {
 
 test("a search naming the bot finds its chats", () => {
   // A row draws no bot name: the face is its identity and the title is the chat's own word (G4), so a
-  // reader looking for "the chats of Hermes" has nothing on the row to type. The bot's label — the one
-  // this device gives it, `labelOf`'s answer — is what the search reads instead, and it reaches the row
-  // where the rows are composed (`chat-rows.ts`), since this rule imports no React. A row built here
-  // carries it the same way the query hands it over.
+  // reader looking for "the chats of Hermes" has nothing on the row to type. The bot's name, as this
+  // device calls it, is what the search reads instead, and it reaches the row where the rows are
+  // composed (`chat-rows.ts`), since this rule imports no React. A row built here carries it the same
+  // way the query hands it over.
   const rows = [
     botRow("plan", 300, HERMES, { title: "Dinner Friday" }, "the flights are booked"),
     botRow("deploy", 200, HERMES, { title: "Deploy notes" }, "the build is green"),

@@ -45,6 +45,8 @@ export function PickMenu({
   loading,
   empty,
   data,
+  id,
+  initialOpen,
   onPick,
 }: {
   /** What the control is called: the field's label, the surface's title, and half the spoken name. */
@@ -63,8 +65,11 @@ export function PickMenu({
   options?: PickOption[]
   /** The same rows under headings, for a list that says what tells its rows apart (ADR 0258). */
   groups?: { label?: string; options: PickOption[] }[]
+  /** The row that is picked, ticked in the list; the control's words are the caller's `value`. */
   selected?: string
+  /** Whether the list carries a search; left out, it does once there are more than six rows. */
   searchable?: boolean
+  /** Whether there is nothing to pick yet: the control stands shut, and says so. */
   disabled?: boolean
   /** Which side of the trigger the menu opens on; a control at a screen's foot opens upward. */
   side?: MenuSide
@@ -76,10 +81,14 @@ export function PickMenu({
   empty?: ReactNode
   /** A `data-` attribute for a flow to read the surface by. */
   data?: Record<string, string>
+  /** The trigger's own id, so a field's `<label>` points at the control that opens the list. */
+  id?: string
+  /** Whether the list is open when it is first drawn: a story's, since a screen opens it on a press. */
+  initialOpen?: boolean
   onPick: (id: string) => void
 }) {
   const trigger = useRef<HTMLButtonElement>(null)
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(Boolean(initialOpen))
   // One shape for the list whatever the caller handed over: the rows under no heading where they
   // stand in one list, and the row that picks nothing above them.
   const listed = useMemo(() => {
@@ -98,6 +107,7 @@ export function PickMenu({
     <>
       <Button
         ref={trigger}
+        id={id}
         type="button"
         variant={variant === "pill" ? "secondary" : "outline"}
         disabled={disabled}

@@ -14,11 +14,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
-import {
-  hostRepresentatives,
-  PROFILE_FEATURES,
-  profileBaseUrl,
-} from "@/lib/bot-profiles"
+import { hostRepresentatives, PROFILE_FEATURES, profileBaseUrl } from "@/lib/bot-profiles"
 import { connectionKey } from "@/lib/connection"
 import { addProfile, listEnabledProfiles, type Profile } from "@/lib/db"
 import { usePluginFeatureByServer } from "@/lib/features"
@@ -27,15 +23,9 @@ import { serverRoot } from "@/lib/host-url"
 import { spoken } from "@/lib/words"
 import { refreshBots } from "@/lib/sync"
 import { tell } from "@/lib/tell"
-import { botName, hostAgainst, hostOf } from "@/lib/bot-name"
+import { botName, hostAgainstPeers } from "@/lib/bot-name"
 
-function CreateBotForm({
-  hosts,
-  onCreated,
-}: {
-  hosts: Profile[]
-  onCreated: () => void
-}) {
+function CreateBotForm({ hosts, onCreated }: { hosts: Profile[]; onCreated: () => void }) {
   const [hostId, setHostId] = useState(hosts[0]?.id ?? "")
   const [name, setName] = useState("")
   const [description, setDescription] = useState("")
@@ -45,14 +35,7 @@ function CreateBotForm({
   const host = hosts.find((one) => one.id === hostId) ?? hosts[0]
   // A field that picks a Host names the host, not the bot that answers there: two hosts' sealed
   // default profiles are both "Hermes", so the ladder's name is the only word that tells them apart.
-  const hostName = (one: Profile) => {
-    const address = hostOf(one.baseUrl)
-    const rivals = hosts
-      .filter((other) => other.id !== one.id)
-      .map((other) => hostOf(other.baseUrl))
-      .filter(Boolean)
-    return address ? hostAgainst(address, rivals) : botName(one)
-  }
+  const hostName = (one: Profile) => hostAgainstPeers(one.baseUrl, hosts) ?? botName(one)
   const trimmed = name.trim()
 
   async function submit(event: React.FormEvent) {

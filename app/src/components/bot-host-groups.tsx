@@ -12,15 +12,21 @@ import type { Profile } from "@/lib/db"
 export function BotHostGroups<T extends Profile>({
   bots,
   row,
+  caption,
 }: {
   bots: readonly T[]
   row: (bot: T) => ReactNode
+  /**
+   * How a host is captioned; a settings page's `Caption` where it is left out. A sheet draws its own,
+   * since its gutter is the sheet's rather than a page's (the room's seat picker).
+   */
+  caption?: (label: string) => ReactNode
 }) {
   return (
     <>
       {botGroups(bots).map((group) => (
         <section key={group.key || "none"} data-slot="bot-host" className="flex flex-col gap-2">
-          {group.label && <Caption>{group.label}</Caption>}
+          {group.label && (caption ? caption(group.label) : <Caption>{group.label}</Caption>)}
           <Group>{group.bots.map(row)}</Group>
         </section>
       ))}

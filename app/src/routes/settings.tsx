@@ -842,7 +842,7 @@ function VersionLabel({ developer }: { developer: boolean }) {
 
 export function DeveloperSettings() {
   const bots = useLiveQuery(listProfiles, [])
-  // One sort for the two cards below, which read the same list.
+  // One sort for the card below.
   const listed = botsByName(bots ?? [])
   const settings = useLiveQuery(getSettings, [])
   // The charm's own rows ask the rule its screens ask — this app, and the switch on — since a row
@@ -957,7 +957,7 @@ export function DeveloperSettings() {
           />
         )}
       </Group>
-      {/* A bot's connection is a row on its own page now (ADR 0259): the page keeps the timeout. */}
+      {/* The connection row lives on the bot's page now (ADR 0259); this page keeps the timeout. */}
       <BotHostGroups
         bots={listed}
         row={(bot) => <ModelTimeoutRow key={bot.id} bot={bot} title={botName(bot)} />}

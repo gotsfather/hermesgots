@@ -7,7 +7,7 @@ import { Group, useHeaderAction } from "@/components/settings-chrome"
 import { Button } from "@/components/ui/button"
 import { HEADER_BUTTON } from "@/lib/layout"
 import { copyText } from "@/lib/copied"
-import { botName, botsByName } from "@/lib/bot-name"
+import { botsByName, namesOf } from "@/lib/bot-name"
 import { db, listProfiles, type NetRequest } from "@/lib/db"
 import { clockText, DRAWN, endingLabel, figuresOf, formatNetLog, waitText } from "@/lib/net-log"
 import { clearNetLog } from "@/lib/net-recorder"
@@ -32,7 +32,7 @@ export function NetworkLogScreen() {
   // A pick only holds while its bot is still in the log: a cleared log leaves no filter to get stuck in.
   const picked = chosen && heard.some((bot) => bot.id === chosen) ? chosen : undefined
   const shown = picked ? all.filter((row) => row.bots.includes(picked)) : all
-  const names = new Map(heard.map((bot) => [bot.id, botName(bot)]))
+  const names = namesOf(heard)
   // One object for the pick's row that stands on no bot: a fresh one each render would rebuild the
   // list it is drawn from.
   const clear = useMemo(() => ({ label: "All bots", onPick: () => setChosen(undefined) }), [])

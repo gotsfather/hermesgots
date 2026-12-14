@@ -13,7 +13,7 @@ import { ProjectItem } from "@/components/project-row"
 import { SearchField } from "@/components/search-field"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
-import { botName } from "@/lib/bot-name"
+import { namesOf } from "@/lib/bot-name"
 import { PROJECTS_PATH } from "@/lib/chat-layout"
 import { connectionKey, hostTargets } from "@/lib/connection"
 import { listEnabledProfiles, saveChatFilter } from "@/lib/db"
@@ -128,7 +128,7 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
   // 0182), so the word a project is found by only exists where the screen hands the map over — built on
   // the fields a name reads, since a sync rewriting a profile row is no change to what it is called.
   const names = useMemo(
-    () => new Map((profiles ?? []).map((profile) => [profile.id, botName(profile)])),
+    () => namesOf(profiles ?? []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [profilesKey],
   )

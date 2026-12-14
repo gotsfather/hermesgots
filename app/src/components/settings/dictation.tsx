@@ -10,7 +10,7 @@ import { CheckIcon, CopyIcon, Trash2Icon } from "lucide-react"
 import { Bot } from "@/components/bot"
 import { BotHostGroups } from "@/components/bot-host-groups"
 import { botName, botsByName } from "@/lib/bot-name"
-import { botGroups } from "@/lib/bot-groups"
+import { botPickGroups } from "@/lib/bot-groups"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import {
@@ -626,16 +626,13 @@ function BubbleCards() {
           // The same order and the same host headings the Bots tab draws (ADR 0258), and each row the
           // bot's own picture with the model it answers with: a name alone said nothing about which
           // bot a take would be heard by.
-          groups={botGroups(botsByName(bots ?? [])).map((group) => ({
-            ...(group.label ? { label: group.label } : {}),
-            options: group.bots.map((profile) => ({
-              id: profile.id,
-              label: botName(profile),
-              // What hears the take, not what answers a chat: this list decides the bot the Bubble
-              // dictates with, and its speech model is the one that matters here.
-              detail: heardLine(heard?.get(connectionKey(profile))),
-              leading: <Bot id={profile.botId} className="size-8 shrink-0" />,
-            })),
+          groups={botPickGroups(botsByName(bots ?? []), (profile) => ({
+            id: profile.id,
+            label: botName(profile),
+            // What hears the take, not what answers a chat: this list decides the bot the Bubble
+            // dictates with, and its speech model is the one that matters here.
+            detail: heardLine(heard?.get(connectionKey(profile))),
+            leading: <Bot id={profile.botId} className="size-8 shrink-0" />,
           }))}
           onPick={(id) => {
             setPicking(false)

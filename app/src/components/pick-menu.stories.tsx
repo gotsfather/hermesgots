@@ -63,6 +63,7 @@ function Menu({
   empty,
   disabled,
   selected,
+  open = true,
 }: {
   side?: "top" | "bottom"
   variant?: "pill" | "field"
@@ -75,6 +76,8 @@ function Menu({
   empty?: string
   disabled?: boolean
   selected?: string
+  /** Whether the story draws the list open, which is the picture its name is about. */
+  open?: boolean
 }) {
   const rows = options ?? groups?.flatMap((group) => group.options) ?? []
   const [pick, setPick] = useState<string | undefined>(selected ?? rows[0]?.id)
@@ -101,6 +104,8 @@ function Menu({
         {...(empty ? { empty } : {})}
         {...(disabled === undefined ? {} : { disabled })}
         side={side}
+        // A story is about the surface: it stands open, as a press would leave it.
+        {...(open ? { initialOpen: true } : {})}
         onPick={setPick}
       />
     </div>
@@ -164,7 +169,7 @@ export const Empty: Story = {
 
 /** A control with nothing to pick yet stands disabled, and says so to a screen reader. */
 export const Disabled: Story = {
-  render: () => <Menu disabled />,
+  render: () => <Menu disabled open={false} />,
 }
 
 /** At a phone's width the same pick is the bottom sheet, whatever shape opened it. */

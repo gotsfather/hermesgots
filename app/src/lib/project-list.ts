@@ -10,7 +10,6 @@
  */
 import type { Profile } from "./db.ts"
 import type { HermesProject, HermesProjectFolder } from "./hermes.ts"
-
 import { keptBy } from "./chat-list.ts"
 import { connectionKey, hostTargets } from "./connection.ts"
 import { filterByFuzzy } from "./fuzzy.ts"

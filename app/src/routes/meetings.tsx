@@ -598,8 +598,8 @@ function DropZone({
 
 /** The bot and project a new meeting goes to, shared by the upload and the recorder. */
 function useTarget() {
-  // Meetings keeps a bot of its own: the one last picked here, else the first the cards list. A tap
-  // on a card is a settings write on this device, so the pick is still there the next time.
+  // Meetings keeps a bot of its own: the one last picked here, else the first the hook lists. A pick
+  // is a settings write on this device, so it is still there the next time.
   const { bots, profile, pick: pickBot } = useSectionBot("meetings")
   const projects = useMeetingProjects(profile)
   const noAudio = useNoAudio(profile)
@@ -614,21 +614,22 @@ function TargetFields({ target }: { target: Target }) {
   // A list of bots like any other: their own names, in the order every list runs in (ADR 0258),
   // which is the order the hook already hands them back in.
   const { bots, profile, pickBot, setProjectId } = target
+  if (bots.length < 2) return null
   return (
-    <>
-      {bots.length > 1 && (
-        <BotPicker
-          variant="field"
-          profile={profile}
-          options={bots}
-          label="Bot"
-          onPick={(option) => {
-            pickBot(option.id)
-            setProjectId(NO_PROJECT)
-          }}
-        />
-      )}
-    </>
+    <Field>
+      <FieldLabel htmlFor="meeting-bot">Bot</FieldLabel>
+      <BotPicker
+        id="meeting-bot"
+        variant="field"
+        profile={profile}
+        options={bots}
+        label="Bot"
+        onPick={(option) => {
+          pickBot(option.id)
+          setProjectId(NO_PROJECT)
+        }}
+      />
+    </Field>
   )
 }
 

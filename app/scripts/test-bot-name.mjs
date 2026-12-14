@@ -1,6 +1,6 @@
 /**
  * What a bot is called, and how its list runs: its own name, with no host beside it (ADR 0258) — the
- * host a list says once, as a heading over its rows, is `bot-groups.test`'s rule.
+ * host a list says once, as a heading over its rows, is `scripts/test-bot-groups.mjs`'s rule.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -42,11 +42,7 @@ test("a host is read off a bot's address, whatever scheme, path or port it carri
 })
 
 test("a heading names its host by its first label, and by more where two wear one", () => {
-  assert.equal(
-    hostAgainst("alpha.example.com", []),
-    "alpha",
-    "nobody to tell it from, so its name",
-  )
+  assert.equal(hostAgainst("alpha.example.com", []), "alpha", "nobody to tell it from, so its name")
   assert.deepEqual(
     [
       hostAgainst("hermes.domain.co.uk", ["hermes.domain.com"]),

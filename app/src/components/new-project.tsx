@@ -253,8 +253,9 @@ function BotFields({
       <fieldset className="flex min-w-0 flex-col gap-5 lg:min-h-0 lg:flex-1" disabled={creating}>
         {profiles.length > 1 && (
           <Field>
-            <FieldLabel>Bot</FieldLabel>
+            <FieldLabel htmlFor="project-bot">Bot</FieldLabel>
             <BotPicker
+              id="project-bot"
               variant="field"
               profile={profiles.find((one) => one.id === currentId)}
               options={profiles}

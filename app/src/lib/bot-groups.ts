@@ -6,7 +6,7 @@
  * disagree about which host a bot answers at. One host is no heading at all: the list draws as it
  * always did, and a device with one host sees nothing new.
  */
-import { hostAgainst, hostOf, type NamedBot } from "./bot-name.ts"
+import { hostAgainstPeers, hostOf, type NamedBot } from "./bot-name.ts"
 import { byName } from "./compare.ts"
 import { hostKeys, type HostBot } from "./host-peers-pure.ts"
 
@@ -32,11 +32,12 @@ export function botGroups<T extends HostBot & NamedBot>(
   { peers = bots }: { peers?: readonly HostBot[] } = {},
 ): BotGroup<T>[] {
   const keys = hostKeys(peers)
+  // One address a host: the first of its bots that has one, so a group is headed by its host even when
+  // the bot drawn first in it answers nowhere.
   const addresses = new Map<string, string>()
   for (const bot of peers) {
     const key = keys.get(bot.id)
-    const address = hostOf(bot.baseUrl)
-    if (key && address && !addresses.has(key)) addresses.set(key, address)
+    if (key && hostOf(bot.baseUrl) && !addresses.has(key)) addresses.set(key, bot.baseUrl)
   }
   const hosts = new Set([...keys.values()].filter(Boolean)).size
   if (hosts <= 1) return bots.length ? [{ key: "", bots: [...bots] }] : []
@@ -46,8 +47,8 @@ export function botGroups<T extends HostBot & NamedBot>(
     let group = groups.get(key)
     if (!group) {
       const address = addresses.get(key)
-      const rivals = [...addresses].filter(([other]) => other !== key).map(([, host]) => host)
-      group = { key, ...(address ? { label: hostAgainst(address, rivals) } : {}), bots: [] }
+      const label = address ? hostAgainstPeers(address, peers) : undefined
+      group = { key, ...(label ? { label } : {}), bots: [] }
       groups.set(key, group)
     }
     group.bots.push(bot)
@@ -57,4 +58,19 @@ export function botGroups<T extends HostBot & NamedBot>(
     (one, other) =>
       Number(!one.label) - Number(!other.label) || byName(one.label ?? "", other.label ?? ""),
   )
+}
+
+/**
+ * `botGroups` as the groups a pick's list draws: each row is the caller's own — a bot's face and
+ * name, a seat, a speech line — and a group with no host is headed by nothing rather than by an empty
+ * word. One rule for the three lists of bots the app picks from (ADR 0258).
+ */
+export function botPickGroups<
+  T extends HostBot & NamedBot,
+  R extends { id: string; label: string },
+>(bots: readonly T[], toRow: (bot: T) => R): { label?: string; options: R[] }[] {
+  return botGroups(bots).map((group) => ({
+    ...(group.label ? { label: group.label } : {}),
+    options: group.bots.map(toRow),
+  }))
 }
