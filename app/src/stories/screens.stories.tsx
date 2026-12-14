@@ -14,7 +14,7 @@ interface ScreenArgs {
 }
 
 const meta = {
-  title: "Screens",
+  title: "App/Screens",
   parameters: { layout: "fullscreen" },
   decorators: [
     (Story) => (

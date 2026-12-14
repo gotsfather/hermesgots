@@ -19,7 +19,7 @@ import { StatusLine } from "@/components/chat/status-line"
 import type { Message, PrChecks, PrState } from "@/lib/db"
 
 const meta = {
-  title: "Thread",
+  title: "App/Thread",
   decorators: [
     (Story) => (
       <MemoryRouter>

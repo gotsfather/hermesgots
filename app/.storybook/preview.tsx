@@ -37,6 +37,13 @@ const preview: Preview = {
     layout: "fullscreen",
     backgrounds: { disable: true },
     controls: { matchers: { color: /(background|color)$/i, date: /Date$/i } },
+    // The sidebar reads as a design system: the ladder first, then the app's own pieces. Storybook
+    // parses this list out of the source, so it cannot be imported from `src/stories/taxonomy.ts`,
+    // which says which tier each story file sits in; `scripts/test-storybook-taxonomy.mjs` holds the
+    // two together.
+    options: {
+      storySort: { order: ["Foundations", "Atoms", "Molecules", "App"] },
+    },
   },
 }
 

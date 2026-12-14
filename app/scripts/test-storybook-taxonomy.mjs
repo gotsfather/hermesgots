@@ -1,6 +1,8 @@
 /**
- * Storybook's sidebar as a design system's layers (`src/stories/taxonomy.ts`): every story is told
- * where it sits, so a new story cannot open a section of its own and a retitled one cannot drift back
+ * Storybook's sidebar as a design system's layers: `src/stories/taxonomy.ts` says which tier each
+ * story file sits in, and `.storybook/preview.tsx` sorts the sidebar into those sections. Storybook
+ * reads that order out of the source, so the two files cannot share one constant — this test keeps
+ * them agreeing, so a new story cannot open a section of its own and a retitled one cannot drift back
  * to the ad-hoc `UI/` and `Components/` prefixes the taxonomy replaced.
  */
 import assert from "node:assert/strict"
@@ -9,9 +11,10 @@ import { basename, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import test from "node:test"
 
-import { SECTIONS, TIERS } from "../src/stories/taxonomy.ts"
+import { TIERS } from "../src/stories/taxonomy.ts"
 
 const SRC = fileURLToPath(new URL("../src/", import.meta.url))
+const PREVIEW = fileURLToPath(new URL("../.storybook/preview.tsx", import.meta.url))
 
 /** Every story file under `src/`, which is where a story sits beside its component. */
 const files = readdirSync(SRC, { recursive: true })
@@ -25,6 +28,16 @@ function titleOf(path) {
   const found = /title:\s*"([^"]+)"/.exec(meta)
   assert.ok(found, `${path} declares no title in its meta`)
   return found[1]
+}
+
+/** The sections the sidebar draws, in the order `preview.tsx` sorts them. */
+function sidebar() {
+  const found = /storySort:\s*\{\s*order:\s*\[([^\]]*)\]/.exec(readFileSync(PREVIEW, "utf8"))
+  assert.ok(found, "preview.tsx declares no storySort order")
+  return found[1]
+    .split(",")
+    .map((one) => one.trim().replace(/^"|"$/g, ""))
+    .filter(Boolean)
 }
 
 test("every story is titled under the tier the taxonomy gives its file", () => {
@@ -41,9 +54,10 @@ test("every story is titled under the tier the taxonomy gives its file", () => {
   }
 })
 
-test("every tier names a section and a story file that exists", () => {
+test("every tier names a story file that exists and a section the sidebar draws", () => {
+  const sections = sidebar()
   for (const [name, tier] of Object.entries(TIERS)) {
-    assert.ok(SECTIONS.includes(tier), `${name} is filed under ${tier}, which is not a section`)
+    assert.ok(sections.includes(tier), `${name} is filed under ${tier}, which the sidebar does not draw`)
     assert.ok(
       files.some((path) => basename(path, ".stories.tsx") === name),
       `${name}.stories.tsx is filed in the taxonomy but is not in the tree`,
@@ -51,14 +65,7 @@ test("every tier names a section and a story file that exists", () => {
   }
 })
 
-test("the sections are the ladder, then the app's own pieces", () => {
-  assert.deepEqual([...SECTIONS], [
-    "Foundations",
-    "Atoms",
-    "Molecules",
-    "Characters",
-    "Charm",
-    "Screens",
-    "Thread",
-  ])
+test("the ladder comes before the app's own pieces", () => {
+  const sections = sidebar()
+  assert.deepEqual(sections, ["Foundations", "Atoms", "Molecules", "App"])
 })

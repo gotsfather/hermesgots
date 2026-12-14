@@ -1,25 +1,16 @@
 /**
  * Storybook's sidebar as a design system's own layers — Foundations, Atoms, Molecules — and the app's
- * pieces above a single component, after them. `.storybook/preview.tsx` sorts by `SECTIONS`, so this
- * file's order is the order a reader meets them in, and `scripts/test-storybook-taxonomy.mjs` holds
- * every story file to the tier `TIERS` gives it.
+ * own pieces above a single component, under one root of their own.
  *
  * An atom draws one element with no parts: a button, a badge, a switch. A molecule composes atoms, or
  * draws a trigger and the surface it opens: a field is a label and a control, a sheet is a trigger and
  * a panel. A story that is not one component — a screen, a thread's states, the bot gallery, the Charm
- * page — keeps a section of its own rather than stretching the word "molecule" to hold it.
+ * page — is neither, so it sits under `App` rather than stretching the word "molecule" to hold it.
+ *
+ * The sidebar's order is `.storybook/preview.tsx`'s `storySort`, which Storybook reads out of the
+ * source and so cannot import from here; `scripts/test-storybook-taxonomy.mjs` holds the two together.
  */
-export const SECTIONS = [
-  "Foundations",
-  "Atoms",
-  "Molecules",
-  "Characters",
-  "Charm",
-  "Screens",
-  "Thread",
-] as const
-
-export type Section = (typeof SECTIONS)[number]
+export type Section = "Foundations" | "Atoms" | "Molecules" | "App"
 
 /** The tier each story file belongs to, by its file name without `.stories.tsx`. */
 export const TIERS: Record<string, Section> = {
@@ -65,9 +56,9 @@ export const TIERS: Record<string, Section> = {
   tooltip: "Molecules",
 
   // The app's own pieces, above one component.
-  bot: "Characters",
-  "charm-update": "Charm",
-  "charm-sections": "Charm",
-  screens: "Screens",
-  "thread-states": "Thread",
+  bot: "App",
+  "charm-sections": "App",
+  "charm-update": "App",
+  screens: "App",
+  "thread-states": "App",
 }
