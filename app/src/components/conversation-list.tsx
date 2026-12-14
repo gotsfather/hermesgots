@@ -33,7 +33,7 @@ import { updateCanvas, usePinnedCanvases, type Canvas } from "@/lib/canvases"
 import { chatOwner } from "@/lib/chat-owner"
 import { useChatsUnread } from "@/lib/chat-rows"
 import { useCharmEnabled, usePairedCharm } from "@/lib/charm"
-import { useChatLayout, useListScreensHidden } from "@/lib/chat-layout"
+import { useChatLayout } from "@/lib/chat-layout"
 import { useCodeUnread } from "@/lib/code"
 import { db } from "@/lib/db"
 import { formatRelative } from "@/lib/format"
@@ -42,6 +42,7 @@ import { MODE_MS } from "@/lib/motion"
 import { plainPress, pressOpeningRoot, useNav } from "@/lib/nav"
 import { useResearchUnread } from "@/lib/research"
 import { ROUTINE_FAILING, useRoutineDot } from "@/lib/routine-dot"
+import { useListScreensHidden } from "@/lib/use-list-screens-hidden"
 import {
   DEFAULT_SIDEBAR_LAYOUT,
   move,

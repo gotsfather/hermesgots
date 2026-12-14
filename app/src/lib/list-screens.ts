@@ -1,6 +1,7 @@
 /**
- * The app's three **list screens** — Chat, Projects and Code — as one rule: the addresses they answer
- * at, whether this device hides them, and where a visit to one lands instead.
+ * The app's screen addresses and its three **list screens** — Chat, Projects and Code — as one
+ * rule: where each screen answers, whether this device hides the three lists, and where a visit to
+ * one lands instead.
  *
  * A list screen is one of the three screens the app draws as a list of what a bot works in: its one
  * list of every bot's chats and rooms (`/chat`), its projects (`/projects`) and its coding sessions
@@ -8,10 +9,8 @@
  * everything that would land one — the sidebar's rows, the three routes, a chat's way back, a
  * session's or a project's leave — asks this module, so none of them can disagree about it.
  *
- * The addresses are named here and re-exported by `chat-layout.ts` rather than declared there: the
- * landing rule has to know them while the layout imports this module for its own paths, and a rule
- * that imports nothing is what `scripts/test-list-screens.mjs` reads at the unit tier, as
- * `charm-feature.ts` is read.
+ * The addresses are named here rather than in `chat-layout.ts`, and the rule imports nothing, which
+ * is what `scripts/test-list-screens.mjs` reads at the unit tier, as `charm-feature.ts` is read.
  */
 
 /** Chat's list: every bot's chats and rooms, and the layout's front door under `chats` (ADR 0182). */
@@ -28,6 +27,22 @@ export const CODE_PATH = "/code"
 
 /** Where a visit to a hidden list screen lands: the app's tree of rooms, agents and work (ADR 0236). */
 export const HOME_PATH = "/"
+
+/**
+ * New chat: the address one start screen is opened at, where the bot is picked above the composer,
+ * **Chat** is the default, and picking a project makes the first send a session instead
+ * (`components/new-start-screen.tsx`, ADR 0237). A screen of its own rather than a sheet over the
+ * list, so a reader can reload it and back is the list it came from.
+ */
+export const NEW_CHAT_PATH = "/new"
+
+/**
+ * New room: the address the room screen is opened at (`components/room/new-room-screen.tsx`). A list
+ * that holds many bots carries the list it came from in the state (`from`, as New chat does) so the
+ * way back lands there; a bot's own chat list carries its bot; and the screen's own seats pick the
+ * bots, so no bot is named to start a room.
+ */
+export const NEW_ROOM_PATH = "/new-room"
 
 /**
  * Whether this device hides the three list screens. **On by default**: a device whose settings row

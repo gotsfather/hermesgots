@@ -12,7 +12,7 @@ import { SearchField } from "@/components/search-field"
 import { SelectionBar } from "@/components/selection-bar"
 import { SessionItem } from "@/components/session-row"
 import { Button } from "@/components/ui/button"
-import { CODE_PATH, NEW_CHAT_PATH } from "@/lib/chat-layout"
+import { CODE_PATH, NEW_CHAT_PATH } from "@/lib/list-screens"
 import {
   useCloseReports,
   useProjectSessions,

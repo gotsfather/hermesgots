@@ -15,35 +15,9 @@ import { useLiveQuery } from "dexie-react-hooks"
 
 import { botChatsPath } from "@/lib/bot-tabs"
 import { getSettings, type Settings } from "@/lib/db"
-import { CHATS_PATH, CODE_PATH, PROJECTS_PATH, hidesListScreens } from "@/lib/list-screens"
+import { CHATS_PATH } from "@/lib/list-screens"
 
 export type ChatLayout = "chats" | "v1"
-
-/**
- * The three list screens' addresses — Chat's, Projects' and Code's — are named in `list-screens.ts`,
- * with the rule that hides them, and re-exported here so the layout, the panes and every stored key
- * keep naming one string. `CHATS_PATH` is the address the Chat row opens and the screen a chat's way
- * back lands on under `chats`; the other two are where each list keeps its pill (`saveChatFilter`,
- * ADR 0193), so the string a screen names in a stored key is the same string the pane matches and a
- * link opens.
- */
-export { CHATS_PATH, CODE_PATH, PROJECTS_PATH }
-
-/**
- * New chat: the address one start screen is opened at, where the bot is picked above the composer,
- * **Chat** is the default, and picking a project makes the first send a session instead
- * (`components/new-start-screen.tsx`, ADR 0237). A screen of its own rather than a sheet over the
- * list, so a reader can reload it and back is the list it came from.
- */
-export const NEW_CHAT_PATH = "/new"
-
-/**
- * New room: the address the room screen is opened at (`components/room/new-room-screen.tsx`). A list
- * that holds many bots carries the list it came from in the state (`from`, as New chat does) so the
- * way back lands there; a bot's own chat list carries its bot; and the screen's own seats pick the
- * bots, so no bot is named to start a room.
- */
-export const NEW_ROOM_PATH = "/new-room"
 
 export function chatLayout(settings: Pick<Settings, "botChatV1"> | undefined): ChatLayout {
   return settings?.botChatV1 ? "v1" : "chats"
@@ -70,16 +44,6 @@ export function drawsMain(layout: ChatLayout | undefined, main: boolean | undefi
 /** `chatLayout`, kept live from the settings row. `undefined` until settings answer. */
 export function useChatLayout(): ChatLayout | undefined {
   return useLiveQuery(async () => chatLayout(await getSettings()), [])
-}
-
-/**
- * Whether this device hides the three list screens, kept live from the settings row —
- * `hidesListScreens`'s answer, `undefined` until the row has been read. It stands beside
- * `useChatLayout` because both are a layout the device draws, both read the same row, and a screen
- * that asks one usually asks the other.
- */
-export function useListScreensHidden(): boolean | undefined {
-  return useLiveQuery(async () => hidesListScreens(await getSettings()), [])
 }
 
 /**

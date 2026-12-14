@@ -8,7 +8,7 @@
 import type { NavigateFunction } from "react-router"
 
 import type { ChatRowPress } from "@/components/chat/bot-chat-row"
-import { NEW_ROOM_PATH } from "@/lib/chat-layout"
+import { NEW_ROOM_PATH } from "@/lib/list-screens"
 import type { BotListRow } from "@/lib/chat-list"
 import { beginChat } from "@/lib/threads"
 

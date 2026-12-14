@@ -19,14 +19,9 @@ import { useCallback, useEffect, useRef } from "react"
 import { useLocation } from "react-router"
 
 import { BackButton } from "@/components/back-button"
-import {
-  backPathOf,
-  drawsMain,
-  listPathOf,
-  useChatLayout,
-  useListScreensHidden,
-} from "@/lib/chat-layout"
+import { backPathOf, drawsMain, listPathOf, useChatLayout } from "@/lib/chat-layout"
 import { landingOf } from "@/lib/list-screens"
+import { useListScreensHidden } from "@/lib/use-list-screens-hidden"
 import { useNav } from "@/lib/nav"
 import { setBackGuard } from "@/lib/native"
 import { useBotChatsPane, useChatsPane, useHomePane } from "@/lib/pane"

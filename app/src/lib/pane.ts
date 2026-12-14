@@ -5,19 +5,18 @@ import { matchPath, useLocation } from "react-router"
 import { botChatsPath, botMainPath } from "@/lib/bot-tabs"
 import { CANVAS_NEW_PATH, CANVAS_PATH } from "@/lib/canvas-list"
 import { standsAlone } from "@/lib/canvas-shortcut"
+import { listPathOf, useChatLayout } from "@/lib/chat-layout"
+import { useBotMain } from "@/lib/chat-rows"
+import { db } from "@/lib/db"
 import {
   CHATS_PATH,
   CODE_PATH,
-  listPathOf,
   NEW_CHAT_PATH,
   NEW_ROOM_PATH,
   PROJECTS_PATH,
-  useChatLayout,
-  useListScreensHidden,
-} from "@/lib/chat-layout"
-import { useBotMain } from "@/lib/chat-rows"
-import { db } from "@/lib/db"
+} from "@/lib/list-screens"
 import { listsAsChat } from "@/lib/lists-as-chat"
+import { useListScreensHidden } from "@/lib/use-list-screens-hidden"
 import { useHuge, useLarge, useXLarge, useXXLarge } from "@/lib/media"
 import { ROUTINES_PATH } from "@/lib/routine-run"
 import { useSidebarCollapsed } from "@/lib/sidebar"
