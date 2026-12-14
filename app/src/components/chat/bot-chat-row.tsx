@@ -119,7 +119,7 @@ export function BotChatRow({
       botId={row.room || !face ? undefined : row.bot.botId}
       botName={row.room || !face ? undefined : row.botName}
       tone={row.room ? undefined : row.needs ? "warning" : "muted"}
-      unread={hasNews(row.newsAt ?? row.at, readPoint)}
+      unread={hasNews(row.newsAt ?? 0, readPoint)}
       selected={selected}
       title={row.title}
       badge={badge}

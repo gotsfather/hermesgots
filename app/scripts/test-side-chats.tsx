@@ -91,6 +91,7 @@ async function seed(chats: Seed[]) {
       hermesSessionId: `gots-${one.id}`,
       createdAt: one.createdAt ?? one.at,
       updatedAt: one.at,
+      newsAt: one.at,
       changedAt: one.at,
     })),
   )

@@ -54,6 +54,8 @@ async function seed(rows = true) {
     hermesSessionId: `gots-${CHAT}`,
     createdAt: 10,
     updatedAt: 500,
+    // The run that said "Earlier." stopped at that moment: what a dot is dated by (ADR 0267).
+    newsAt: 500,
     changedAt: 10,
   })
   // chat-next keeps a thread's rows in its own tables and writes no `db.messages`, so a list on it
@@ -124,14 +126,19 @@ test("a mark pressed before the reply synced clears the list row's and the sideb
   })
 })
 
-test("a reply newer than the notice keeps its dot", async () => {
+test("a reply that lands after the press dots the row once its run's end is reported", async () => {
   await seed()
   stop = followHeldReads()
   await press(NOTICE)
   await mount(list, async () => {
     await until(async () => Boolean(listRow()), "the chat's row")
+    // A turn ran after the notice was answered: its reply lands here, and its words are no dot — the
+    // run that said them is what the row waits for (`noteRunNews`, ADR 0267).
     await sync(NOTICE + 2_000)
-    await until(async () => dotted(listRow()), "a reply the host wrote after the notice to be news")
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    assert.equal(dotted(listRow()), false, "a reply is no run stopping")
+    await db.conversations.update(CHAT, { newsAt: NOTICE + 3_600_000 })
+    await until(async () => dotted(listRow()), "and the run's end is news")
   })
   await seedSidebar()
   await mount(sidebar, async () => {
@@ -139,17 +146,19 @@ test("a reply newer than the notice keeps its dot", async () => {
   })
 })
 
-test("a newer turn whose record synced before its reply keeps its dot", async () => {
+test("a record that moved is no news, and the run that stopped after the press is", async () => {
   await seed()
   stop = followHeldReads()
   await press(NOTICE)
   await mount(list, async () => {
     await until(async () => Boolean(listRow()), "the chat's row")
+    // The reply the notice covered syncs after the press with clocks newer than it, and the record
+    // with them: neither is a run that stopped, so the row stays bare (ADR 0267).
     await sync(NOTICE - 1_000)
     await until(async () => !dotted(listRow()), "the notice's own reply to stay read")
-    // An hour on, another device sends again: its record lands before any of the turn's rows.
-    await db.conversations.update(CHAT, { updatedAt: NOTICE + 3_600_000 })
-    await until(async () => dotted(listRow()), "the newer turn to be news")
+    // An hour on, another device's run stops: its record lands before any of the turn's rows.
+    await db.conversations.update(CHAT, { updatedAt: NOTICE + 3_600_000, newsAt: NOTICE + 3_600_000 })
+    await until(async () => dotted(listRow()), "the newer run's end to be news")
   })
   await seedSidebar()
   await mount(sidebar, async () => {
@@ -158,6 +167,7 @@ test("a newer turn whose record synced before its reply keeps its dot", async ()
 })
 
 test("with no rows on the device, the notice's own turn landing later stays read", async () => {
+  // The record's own clock moving is not news: only the run's end is, and the notice carried it.
   await seed(false)
   stop = followHeldReads()
   await press(NOTICE)
@@ -176,14 +186,14 @@ test("with no rows on the device, the notice's own turn landing later stays read
   })
 })
 
-test("with no rows on the device, a newer turn keeps its dot", async () => {
+test("with no rows on the device, a newer run's end keeps its dot", async () => {
   await seed(false)
   stop = followHeldReads()
   await press(NOTICE)
   await mount(list, async () => {
     await until(async () => Boolean(listRow()), "the chat's row")
-    await db.conversations.update(CHAT, { updatedAt: NOTICE + 3_600_000 })
-    await until(async () => dotted(listRow()), "a turn an hour after the notice to be news")
+    await db.conversations.update(CHAT, { updatedAt: NOTICE + 3_600_000, newsAt: NOTICE + 3_600_000 })
+    await until(async () => dotted(listRow()), "a run that stopped an hour after the notice to be news")
   })
   await seedSidebar()
   await mount(sidebar, async () => {

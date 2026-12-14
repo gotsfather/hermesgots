@@ -289,8 +289,15 @@ class Scope(unittest.TestCase):
         self.assertTrue(answer, "the chat started it, so its question is the chat's news")
         self.assertEqual(
             sent,
-            [{"kind": "question", "session_id": "sess_de1e", "title": "Refactor the parser"}],
-            "the child's id, under the chat's own title",
+            [
+                {
+                    "kind": "question",
+                    "session_id": "sess_de1e",
+                    "title": "Refactor the parser",
+                    "chat": "chat-1",
+                }
+            ],
+            "the child's id and the chat it belongs to, under the chat's own title",
         )
 
     def test_a_subagents_session_of_another_surface_is_not_pushed(self):
@@ -482,7 +489,6 @@ class Messages(unittest.TestCase):
 
 class Turns(unittest.TestCase):
     def setUp(self):
-        alerts._started.clear()
         alerts._held.clear()
         self.told = []
         self.patches = [
@@ -509,24 +515,23 @@ class Turns(unittest.TestCase):
         self.end(completed=False, failed=True, interrupted=True)
         self.assertEqual(self.told, [])
 
-    def test_a_short_turn_that_finished_is_not_news(self):
-        alerts.turn_started(session_id="gots-1", platform="api_server")
-        self.end(completed=True, failed=False, interrupted=False)
-        self.assertEqual(self.told, [])
+    def test_a_turn_that_finished_is_news_however_short_it_was(self):
+        """A chat's own quick turn is news like any other: its end is the run's end.
 
-    def test_a_long_turn_that_finished_is(self):
-        alerts._started["gots-1"] = time.monotonic() - alerts.RUN_DONE_MIN_S - 1
+        The 60-second floor this used to keep said nothing for a run short enough that the reader
+        was most likely still watching, which left the one moment a dot and a notification both
+        answer to a clock rather than to the run. The end is the news, whatever it took.
+        """
+        alerts.turn_started(session_id="gots-1", platform="api_server")
         self.end(completed=True, failed=False, interrupted=False)
         self.assertEqual(self.told, [("run_done", "gots-1")])
 
     def test_a_turn_whose_subagents_still_work_is_not_finished_yet(self):
-        alerts._started["gots-1"] = time.monotonic() - alerts.RUN_DONE_MIN_S - 1
         with mock.patch.object(delegation, "live_sessions", lambda home: {"gots-1": 1}):
             self.end(completed=True, failed=False, interrupted=False)
         self.assertEqual(self.told, [])
 
     def test_that_turn_is_told_once_its_subagents_are_gone(self):
-        alerts._started["gots-1"] = time.monotonic() - alerts.RUN_DONE_MIN_S - 1
         with mock.patch.object(delegation, "live_sessions", lambda home: {"gots-1": 1}):
             self.end(completed=True, failed=False, interrupted=False)
             self.assertEqual(self.told, [], "the news waits while the run still has work")
@@ -535,7 +540,6 @@ class Turns(unittest.TestCase):
         self.assertEqual(self.told, [("run_done", "gots-1")])
 
     def test_a_turn_held_for_its_subagents_is_told_only_once(self):
-        alerts._started["gots-1"] = time.monotonic() - alerts.RUN_DONE_MIN_S - 1
         with mock.patch.object(delegation, "live_sessions", lambda home: {"gots-1": 1}):
             self.end(completed=True, failed=False, interrupted=False)
         with mock.patch.object(delegation, "live_sessions", lambda home: {}):
@@ -544,13 +548,11 @@ class Turns(unittest.TestCase):
         self.assertEqual(self.told, [("run_done", "gots-1")])
 
     def test_a_failure_is_told_at_once_whatever_its_subagents_do(self):
-        alerts._started["gots-1"] = time.monotonic() - alerts.RUN_DONE_MIN_S - 1
         with mock.patch.object(delegation, "live_sessions", lambda home: {"gots-1": 1}):
             self.end(completed=False, failed=True, interrupted=False)
         self.assertEqual(self.told, [("run_failed", "gots-1")])
 
     def test_a_session_of_another_surface_is_ignored(self):
-        alerts._started["telegram-9"] = time.monotonic() - 1000
         self.end(session="telegram-9", completed=True, failed=False, interrupted=False)
         self.assertEqual(self.told, [])
 
@@ -580,6 +582,47 @@ class Turns(unittest.TestCase):
         ):
             self.end(session="sess_de1e", completed=False, failed=True, interrupted=False)
         self.assertEqual(self.told, [("run_failed", "sess_de1e")])
+
+    def test_a_finished_delegated_childs_turn_is_not_the_runs_end(self):
+        """A fork that finishes is the chat's work, not the chat's news: the chat's own turn says it.
+
+        The run's news is the end of the run, and a subagent finishing is a step of it — a notice
+        here would say the whole run was over while the chat's turn that dispatched it still runs.
+        """
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        home = Path(tmp.name)
+        conn = sqlite3.connect(home / "state.db")
+        conn.execute(
+            "CREATE TABLE sessions (id TEXT PRIMARY KEY, parent_session_id TEXT, end_reason TEXT,"
+            " model_config TEXT, source TEXT)"
+        )
+        conn.executemany(
+            "INSERT INTO sessions (id, parent_session_id, end_reason, model_config, source)"
+            " VALUES (?, ?, ?, ?, ?)",
+            [
+                ("gots-1", None, "compression", None, None),
+                # A continuation of the chat itself: compression moved the chat on, so its turn is
+                # the chat's, and its end is the run's.
+                ("sess_cont", "gots-1", None, None, None),
+                ("sess_de1e", "gots-1", None, '{"_delegate_from": "gots-1"}', "subagent"),
+            ],
+        )
+        conn.commit()
+        conn.close()
+        with mock.patch.object(
+            alerts.sessions, "_paths", lambda: (Path("/nonexistent/m.db"), home)
+        ), mock.patch.object(delegation, "live_sessions", lambda path: {}), mock.patch.object(
+            delegation, "waking_sessions", lambda path: {}
+        ):
+            self.end(session="sess_de1e", completed=True, failed=False, interrupted=False)
+            self.assertEqual(self.told, [], "a finished fork tells nothing")
+            self.end(session="sess_cont", completed=True, failed=False, interrupted=False)
+        self.assertEqual(
+            self.told,
+            [("run_done", "sess_cont")],
+            "and the chat's own continuation, which compression wrote, is the run's news",
+        )
 
 
 class Routines(unittest.TestCase):
