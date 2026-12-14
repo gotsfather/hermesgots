@@ -10,6 +10,7 @@ import { BOTS } from "@/components/bots"
 import { db, type Conversation, type Profile } from "@/lib/db"
 import type { HermesProject } from "@/lib/hermes"
 import { projectsCacheKey } from "@/lib/projects"
+import { holdLive } from "@/lib/live"
 import { SettingsPage } from "@/routes/settings"
 import {
   PHONE_AND_TABLET_IN_BOTH_MODES,
@@ -820,5 +821,47 @@ test("a bot that is off wears no banner for the update it would need", async () 
       /Update this bot's plugin/,
       "a bot nobody is running is not asked to update",
     )
+  })
+})
+
+/** The page's own warning that its changes arrive on a timer, as a reader meets it. */
+const pollingBanner = () =>
+  findAll('[data-profile-alerts] [role="alert"]').find((one) => /polling/i.test(wordsOf(one))) ??
+  null
+
+test("a bot whose changes arrive on a timer says so on its profile", async () => {
+  await seed("polling-banner")
+  await mount(settings("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(find('[data-setting="brain-model"]')), "the tab")
+    // The stream is given its moment first: a page that warned on its first frame would flash the
+    // warning on every healthy bot as it opened.
+    assert.equal(pollingBanner(), null, "nothing is said while the stream may still open")
+    await until(async () => Boolean(pollingBanner()), "the warning that changes arrive late", 8_000)
+    assert.match(wordsOf(pollingBanner()), /changes arrive late/, "it says what polling costs")
+  })
+})
+
+test("a bot this device hears live is not told it is polling", async () => {
+  await seed("polling-live")
+  const release = holdLive(botProfile("polling-live"))
+  try {
+    await mount(settings("/settings/bots/bot-1/profile"), async () => {
+      await until(async () => Boolean(find('[data-setting="brain-model"]')), "the tab")
+      // Past the settle the warning would have drawn by now, so its absence is the stream's answer.
+      await new Promise((resolve) => setTimeout(resolve, 3_500))
+      assert.equal(pollingBanner(), null, "a bot heard as it changes is not warned")
+    })
+  } finally {
+    release()
+  }
+})
+
+test("a bot that is off is not told it is polling", async () => {
+  await seed("polling-off", { disabled: true })
+  await mount(settings("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(find('[data-setting="brain-model"]')), "the tab")
+    // A bot nobody runs is idle rather than on a timer, so the page says nothing at all.
+    await new Promise((resolve) => setTimeout(resolve, 3_500))
+    assert.equal(pollingBanner(), null, "a bot nobody is running is not polling")
   })
 })

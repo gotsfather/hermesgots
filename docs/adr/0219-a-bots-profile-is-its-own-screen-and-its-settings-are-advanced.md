@@ -7,6 +7,10 @@ the bot's coding sessions beside its chats and rooms.
 the profile's bar alone, and the profile's MCP and Skills pages stand inside that drawer rather than
 leaving for their `Advanced` addresses.
 
+**Amended by [ADR 0257](0257-a-bots-connection-is-a-row-and-a-warning.md):** *Gots* also carries how
+the bot is heard — a `Connection` row under the plugin its host runs — and the profile itself warns
+while that answer is a timer rather than a stream.
+
 [ADR 0106](0106-a-bots-page-is-what-the-bot-is-then-its-settings.md) made a bot's page the bot
 itself — its switches, its picture, how it connects — under the caption *Bot*, with every settings
 page listed under it in one card. Living with it showed what the page had become: a settings menu
