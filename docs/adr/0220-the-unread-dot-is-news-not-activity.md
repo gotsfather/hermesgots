@@ -1,5 +1,9 @@
 # The unread dot is news, not activity
 
+**Amended by [ADR 0262](0262-a-dot-is-a-run-stopping.md)** (2026-12-14): the dot is a run stopping —
+the bot's streamed words are no longer news, and its clock is the record's own `newsAt` rather than
+`updatedAt`.
+
 The dot a list row wears says one thing: *there is something here you have not read*. It read that
 off a clock (`Conversation.updatedAt`) compared with the item's read point, and the clock moved for
 whatever happened — the reader's own send, a reply's first row, and an end the app *guessed*: a
