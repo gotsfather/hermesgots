@@ -8,7 +8,9 @@ import { readFileSync } from "node:fs"
 import test from "node:test"
 import vm from "node:vm"
 
+import { PAGE } from "../src/chat-next/pages.ts"
 import { aboutSubject, chatSubject, pushSubject } from "../src/lib/push-kinds.ts"
+import { KEEP_MS } from "../src/lib/push-prefetch.ts"
 import { body, read } from "./push-source.mjs"
 
 const route = (name) => readFileSync(new URL(`../src/routes/${name}.tsx`, import.meta.url), "utf8")
@@ -433,6 +435,20 @@ test("a push that is not a run's end reads nothing, and neither does a chat this
   const unamed = tray({ store: held, page: { data: ROWS } })
   await unamed.push({ kind: "run_done", session_id: "gots-abc" })
   assert.deepEqual(unamed.fetched, [], "and an older plugin names no chat at all")
+})
+
+test("the worker's page and its life are the screen's own numbers", () => {
+  // The worker cannot import the app's modules, so the two numbers a kept page is read by are copied
+  // into it — and a copy nothing checks is the one that drifts: a page fetched at a wider width than
+  // the screen reads is refused, the prefetch dies, and no case here would say so.
+  const worker = readFileSync(new URL("../public/push-sw.js", import.meta.url), "utf8")
+  const value = (name) => {
+    const found = worker.match(new RegExp(`const ${name} = ([^\\n]+)`))
+    assert.ok(found, `${name} is still in the worker`)
+    return Function(`return ${found[1]}`)()
+  }
+  assert.equal(value("PRELOAD_LIMIT"), PAGE, "the page is the width the screen reads at")
+  assert.equal(value("PRELOAD_KEEP_MS"), KEEP_MS, "and a page lives as long as the reader keeps it")
 })
 
 test("a page no tap opened in time is dropped by the next push", async () => {
