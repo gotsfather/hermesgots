@@ -1,6 +1,6 @@
 """Run: python3 -m unittest plugin.tests.test_headless -v
 
-The plugin's own headless Chromium (ADR 0264): what the probe answers, how one tab is driven over
+The plugin's own headless Chromium (ADR 0267): what the probe answers, how one tab is driven over
 CDP, and, where this machine has a Chromium, a real drawing of the harness page.
 """
 

@@ -82,7 +82,7 @@ class ProbeTest(unittest.TestCase):
         self.assertIn("Chromium", reason)
 
     def test_the_agents_browser_is_not_what_the_probe_reads(self) -> None:
-        # ADR 0264: Hermes's agent browser follows the agent's terminal into its sandbox, and on a
+        # ADR 0267: Hermes's agent browser follows the agent's terminal into its sandbox, and on a
         # cloud sandbox refuses outright. A host whose agent browser says no can still draw a
         # canvas, because the drawing is the plugin's own Chromium on the gateway.
         tools = ModuleType("tools")

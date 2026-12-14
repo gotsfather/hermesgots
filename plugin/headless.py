@@ -1,4 +1,4 @@
-"""The plugin's own headless Chromium for drawing canvas pages: checks and widgets (ADR 0264).
+"""The plugin's own headless Chromium for drawing canvas pages: checks and widgets (ADR 0267).
 
 A canvas's checks and its widget renders used to run through Hermes's agent browser
 (``tools.browser_use_cli.browser_exec``). That browser follows the agent: on a host whose terminal

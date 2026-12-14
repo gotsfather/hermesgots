@@ -1,4 +1,4 @@
-"""Whether this host can check a canvas's draft, and the check itself (ADR 0171, ADR 0264).
+"""Whether this host can check a canvas's draft, and the check itself (ADR 0171, ADR 0267).
 
 A canvas's write was checked by ``scan`` and ``warnings`` and nothing ran the page. A build's draft
 is now rendered by the plugin in its own headless Chromium on the gateway host (``headless``),
@@ -9,7 +9,7 @@ errors, and a screenshot at 390px and 768px in the reader's light and dark mode.
 
 The drawing used to go through Hermes's agent browser, which Hermes places wherever the agent's
 terminal runs: on a sandboxed terminal that meant a desktop image in the sandbox, and on a cloud
-sandbox no browser at all. ADR 0264 moves it to the gateway host, where the harness page lives.
+sandbox no browser at all. ADR 0267 moves it to the gateway host, where the harness page lives.
 
 ``available`` is the probe: a host with no Chromium publishes a build unchecked rather than failing
 to build, so a check that cannot run answers the reason instead of raising. The browser's own side

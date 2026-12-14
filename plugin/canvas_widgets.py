@@ -1,7 +1,7 @@
 """Host-side rendering and ETag caching for Canvas dynamic widgets.
 
 Renders a canvas's optional ``widget_html`` in the plugin's own headless Chromium on the gateway
-host (``headless``, ADR 0264) using the same sandboxed frame code the app draws
+host (``headless``, ADR 0267) using the same sandboxed frame code the app draws
 (``plugin/canvas/harness.html``), answering live read-only data queries, host reads, and
 already-granted MCP tools over an ephemeral loopback bridge scoped to a single render. The bridge
 listens on the gateway's own loopback, which is why the browser has to run there too: a browser in

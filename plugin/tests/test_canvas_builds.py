@@ -82,7 +82,7 @@ class Host:
 
     def __init__(self, case: unittest.TestCase, builds_on: bool = True) -> None:
         # No Chromium unless a case plants one: a machine that has a browser must not launch it
-        # into a test that is about the build, not the drawing (ADR 0264).
+        # into a test that is about the build, not the drawing (ADR 0267).
         no_browser = take_chromium_away()
         no_browser.start()
         case.addCleanup(no_browser.stop)
