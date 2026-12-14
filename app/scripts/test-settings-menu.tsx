@@ -4,6 +4,8 @@ import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"
 
 import { db } from "@/lib/db"
+import { hostGroups } from "@/lib/host-peers-pure"
+import { deleteHost } from "@/lib/hosts"
 import { SettingsPage } from "@/routes/settings"
 
 import {
@@ -82,7 +84,15 @@ test("a host's page switches its bots in place and opens each one's profile", as
     await mount(screen("/settings/hosts/menu.test"), async () => {
       await until(async () => findAll('[role="switch"]').length === 2, "a switch per bot")
       assert.ok(findText("h1", "menu.test"), "titled by the host")
-      absent('[aria-label="Sync now"]', "a host of bots added by hand has no plugin to sync")
+      await click(find('button[aria-label="Host options"]'))
+      await until(async () => Boolean(find('[data-bar-menu-item="delete"]')), "the host's `…`")
+      assert.deepEqual(
+        findAll('[role="menuitem"]').map(wordsOf),
+        ["Delete host"],
+        "a host of bots added by hand has no plugin to sync, so its delete stands alone",
+      )
+      await click(find('button[aria-label="Host options"]'))
+      await until(async () => !find('[data-bar-menu-item="delete"]'), "the menu to close")
       await click(find('[aria-label="Beta enabled"]'))
       await until(async () => Boolean((await db.profiles.get("bot-2"))?.disabled), "Beta off")
       const patch = asked.find((one) => one.method === "PATCH" && one.url.includes("route=bots"))
@@ -194,8 +204,10 @@ test("with two hosts, Connect all hands each host its share and Sync now asks th
       assert.equal((await db.settings.get("settings"))?.syncHostPeers, true, "kept on this device")
     })
     await mount(screen("/settings/hosts/h-one"), async () => {
-      await until(async () => Boolean(find('[aria-label="Sync now"]')), "a linked host's Sync now")
-      await click(find('[aria-label="Sync now"]'))
+      await until(async () => Boolean(find('[aria-label="Host options"]')), "a linked host's `…`")
+      await click(find('button[aria-label="Host options"]'))
+      await until(async () => Boolean(find('[data-bar-menu-item="sync"]')), "Sync now, in the menu")
+      await click(find('[data-bar-menu-item="sync"]'))
       await until(
         async () => asked.some((one) => one.url.endsWith("/link/sync") && one.method === "POST"),
         "the host asked for its pass",
@@ -338,8 +350,13 @@ test("Sync now says when the host could not be asked", async () => {
   await atMode(390, false, async () => {
     await withToasts(async (said) => {
       await mount(screen("/settings/hosts/h-one"), async () => {
-        await until(async () => Boolean(find('[aria-label="Sync now"]')), "Sync now")
-        await click(find('[aria-label="Sync now"]'))
+        await until(
+          async () => Boolean(find('button[aria-label="Host options"]')),
+          "the host's `…`",
+        )
+        await click(find('button[aria-label="Host options"]'))
+        await until(async () => Boolean(find('[data-bar-menu-item="sync"]')), "Sync now")
+        await click(find('[data-bar-menu-item="sync"]'))
         await until(
           async () => said.some((line) => line.includes("couldn't be asked to sync")),
           "the toast saying it only read the registry, not that it synced",
@@ -348,6 +365,150 @@ test("Sync now says when the host could not be asked", async () => {
       })
     })
   })
+})
+
+test("a linked host's Delete host unlinks it at the registry and takes its bots", async () => {
+  await seedTwoHosts()
+  const asked = serve(() => json({ bots: {} }))
+  await atMode(390, false, async () => {
+    await mount(screen("/settings/hosts/h-one"), async () => {
+      await until(async () => Boolean(find('button[aria-label="Host options"]')), "the host's `…`")
+      await click(find('button[aria-label="Host options"]'))
+      await until(async () => Boolean(find('[data-bar-menu-item="delete"]')), "the host's rows")
+      assert.deepEqual(
+        findAll('[role="menuitem"]').map(wordsOf),
+        ["Sync now", "Delete host"],
+        "what the host can be asked stands above what takes it away",
+      )
+      await click(find('[data-bar-menu-item="delete"]'))
+      await until(async () => Boolean(find('[role="alertdialog"]')), "the question")
+      assert.match(wordsOf(find('[role="alertdialog"]')), /Delete one\.test\?/, "naming the host")
+      assert.match(
+        wordsOf(find('[role="alertdialog"]')),
+        /Their chats stay on your server\./,
+        "and saying what the server keeps",
+      )
+      await click(findText('[role="alertdialog"] button', "Delete"))
+      await until(
+        async () =>
+          asked.some(
+            (one) =>
+              one.method === "DELETE" &&
+              one.url.includes("route=hosts") &&
+              one.url.includes("h-one"),
+          ),
+        "the registry told, so every device drops it",
+      )
+      await until(async () => !(await db.profiles.get("bot-1")), "the host's bot gone")
+      assert.ok(await db.profiles.get("bot-2"), "and the other host's bot left where it was")
+      await until(
+        async () => Boolean(find('a[href="/settings/hosts/h-two"]')),
+        "back on the Settings menu",
+      )
+      absent('a[href="/settings/hosts/h-one"]', "with the deleted host gone from the group")
+    })
+  })
+})
+
+test("Sync now spins the host's `…` while the pass it asked for is read", async () => {
+  await seedTwoHosts()
+  // A pass the host queued keeps `syncHostNow` waiting on its two registry re-reads, so the state the
+  // page says that with is on screen long enough to read.
+  serve((ask) =>
+    ask.url.endsWith("/link/sync") ? json({ queued: true }, 202) : json({ bots: {} }),
+  )
+  await atMode(390, false, async () => {
+    await mount(screen("/settings/hosts/h-one"), async () => {
+      await until(async () => Boolean(find('button[aria-label="Host options"]')), "the host's `…`")
+      await click(find('button[aria-label="Host options"]'))
+      await until(async () => Boolean(find('[data-bar-menu-item="sync"]')), "Sync now")
+      await click(find('[data-bar-menu-item="sync"]'))
+      // The menu closed on the press, so the control it came from is what says the ask is still out.
+      await until(
+        async () => find('button[aria-label="Host options"]')?.getAttribute("aria-busy") === "true",
+        "the `…` spinning while it waits",
+      )
+      assert.ok(
+        find('button[aria-label="Host options"]')?.hasAttribute("disabled"),
+        "and taking no second press",
+      )
+    })
+  })
+})
+
+test("Keep it closes the host's question and deletes nothing", async () => {
+  await seedTwoHosts()
+  const asked = serve(() => json({ bots: {} }))
+  await atMode(390, false, async () => {
+    await mount(screen("/settings/hosts/h-one"), async () => {
+      await until(async () => Boolean(find('button[aria-label="Host options"]')), "the host's `…`")
+      await click(find('button[aria-label="Host options"]'))
+      await until(async () => Boolean(find('[data-bar-menu-item="delete"]')), "Delete host")
+      await click(find('[data-bar-menu-item="delete"]'))
+      await until(async () => Boolean(find('[role="alertdialog"]')), "the question")
+      await click(findText('[role="alertdialog"] button', "Keep it"))
+      await until(async () => !find('[role="alertdialog"]'), "the question to close")
+      assert.ok(await db.profiles.get("bot-1"), "the host's bot still here")
+      assert.equal(
+        asked.filter((one) => one.method === "DELETE").length,
+        0,
+        "and the registry told nothing",
+      )
+    })
+  })
+})
+
+test("a host added by hand deletes its bots from its own page", async () => {
+  await seed()
+  const asked = serve(() => json({}))
+  await atMode(390, false, async () => {
+    await mount(screen("/settings/hosts/menu.test"), async () => {
+      await until(async () => Boolean(find('button[aria-label="Host options"]')), "the host's `…`")
+      await click(find('button[aria-label="Host options"]'))
+      await until(async () => Boolean(find('[data-bar-menu-item="delete"]')), "Delete host")
+      await click(find('[data-bar-menu-item="delete"]'))
+      await until(async () => Boolean(find('[role="alertdialog"]')), "the question")
+      assert.match(
+        wordsOf(find('[role="alertdialog"]')),
+        /What they hold on your server stays\./,
+        "a host with no link says only what leaves this device",
+      )
+      await click(findText('[role="alertdialog"] button', "Delete"))
+      await until(
+        async () => !(await db.profiles.get("bot-1")) && !(await db.profiles.get("bot-2")),
+        "both of the host's bots gone",
+      )
+      await until(
+        async () => Boolean(findText("h1", "Settings")),
+        "back on the Settings menu, where the host no longer stands",
+      )
+      absent('a[href="/settings/hosts/menu.test"]', "and the host gone from the group")
+      assert.equal(
+        asked.filter((one) => one.method === "DELETE").length,
+        0,
+        "the registry told nothing: there was no link to take away",
+      )
+    })
+  })
+})
+
+test("a host added by hand deletes its bots and asks the registry nothing", async () => {
+  await seed()
+  const asked = serve(() => json({}))
+  const group = hostGroups(await db.profiles.toArray()).find((one) => one.key === "menu.test")
+  assert.ok(group, "the host the two bots stand on")
+  await deleteHost(group)
+  const left = await db.profiles.toArray()
+  assert.equal(left.length, 1, "the device keeps one bot to open on")
+  assert.ok(
+    !group.bots.some((bot) => bot.id === left[0].id),
+    "and it is the fresh seed, not one of the host's",
+  )
+  assert.equal(
+    asked.filter((one) => one.url.includes("route=hosts")).length,
+    0,
+    "nothing told: a host added by hand has no link to take away",
+  )
 })
 
 test("a bot's profile still opens at its own address", async () => {
