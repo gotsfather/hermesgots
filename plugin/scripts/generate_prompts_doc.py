@@ -209,8 +209,8 @@ DICTATION_VARIANTS = [
         "parts are in one order and each is capped: the host's own `initial_prompt`, then the names "
         f"this clip may mention (up to {dictation.MAX_HINT} characters), then the bot's own "
         f"vocabulary (up to {dictation.MAX_VOCABULARY} words), then the text before this clip — the "
-        f"last {dictation.MAX_CONTEXT} characters — because its end matters most. A bot whose "
-        "Hearing prompt is not sent gives the model none of it, and the cleanup carries the names.",
+        f"last {dictation.MAX_CONTEXT} characters — because its end matters most. Every local take "
+        "is heard with it; a take a vendor transcribes is sent with no prompt at all (ADR 0255).",
         _speech_prompt(),
     ),
 ]

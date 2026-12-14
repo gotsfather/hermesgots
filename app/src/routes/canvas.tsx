@@ -50,6 +50,7 @@ import { useReadPoint } from "@/lib/read-point"
 import { hasNews } from "@/lib/session-work"
 import { exitOnSecondBack, setBackGuard } from "@/lib/native"
 import { plainPress, depth, useNav } from "@/lib/nav"
+import { useListScroll } from "@/lib/list-scroll"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
@@ -409,6 +410,8 @@ function CanvasStart({ beside }: { beside: boolean }) {
  */
 function CanvasList({ pane }: { pane?: FeaturePane }) {
   const navigate = useNavigate()
+  // The list's place, so a canvas opened from it leaves the reader where they were (ADR 0257).
+  const scroller = useListScroll("canvas")
   const { canvases, loaded, unsupported } = useCanvases()
   const { profile } = useSectionBot("canvas")
   const now = useNow()
@@ -469,7 +472,7 @@ function CanvasList({ pane }: { pane?: FeaturePane }) {
   }
 
   return (
-    <div data-canvas-list className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+    <div ref={scroller} data-canvas-list className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       <ChatHeader
         pinned
         heading
@@ -1054,8 +1057,8 @@ export function CanvasView() {
   // and, through the account's read status, the dot on every other device.
   const seenAt = canvas?.at
   useEffect(() => {
-    if (id && seenAt) acknowledgeRead(id, seenAt)
-  }, [id, seenAt])
+    if (id && seenAt) acknowledgeRead(id, seenAt, profile?.id)
+  }, [id, seenAt, profile?.id])
   const { awayNow, online } = useAway(away)
   // Whether this bot's host keeps a vault, which is what its options sheet offers the backup switch
   // on: a host from before it writes no notes, and a switch that writes nothing is a promise broken.
@@ -1512,8 +1515,8 @@ export function CanvasEdit() {
   // the page.
   const seenAt = canvas?.at
   useEffect(() => {
-    if (id && seenAt) acknowledgeRead(id, seenAt)
-  }, [id, seenAt])
+    if (id && seenAt) acknowledgeRead(id, seenAt, profile?.id)
+  }, [id, seenAt, profile?.id])
   const { awayNow, online } = useAway(away)
   // The same read the page makes: a canvas's options are the same sheet on both screens.
   const vaultable = usePluginFeatureOn(profile, "canvas_vault")

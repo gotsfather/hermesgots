@@ -49,6 +49,7 @@ import {
   type PullRequestRef,
 } from "@/lib/db"
 import { usePluginFeatureOn } from "@/lib/features"
+import { useAfkShown } from "@/lib/use-afk-shown"
 import { PAGE } from "@/lib/layout"
 import { prInWindow } from "@/lib/pull-state"
 import { cn } from "@/lib/utils"
@@ -190,8 +191,12 @@ function ProjectView({
   const [reads, setReads] = useState(0)
   const reload = () => setReads((n) => n + 1)
   const streaming = useLive(profile)
-  // AFK's own row exists only where the Bot's plugin can read a project's tasks.
-  const afk = usePluginFeatureOn(server, AFK_FEATURE)
+  // AFK's own row exists only where the Bot's plugin can read a project's tasks and Developer
+  // Settings' AFK switch is on (`afk-mode.ts`, ADR 0254): off, the menu and the pop-up are not drawn
+  // at all, so a project that could be left to work offers no way to.
+  const afkFeature = usePluginFeatureOn(server, AFK_FEATURE)
+  const afkOn = useAfkShown() === true
+  const afk = afkFeature && afkOn
   const projectChanges = useChanges("projects", profile)
   const changing = Boolean(project && makingProject(project))
 

@@ -10,6 +10,7 @@ import { followEvents, getPluginFeatures, HermesError, type HermesConfig } from 
 import { reconcileHistory } from "@/lib/history"
 import { markResume } from "@/lib/resume-trace"
 import { takeHostTitle } from "@/lib/title"
+import { readReads } from "@/lib/read-host"
 import { syncChatsOf } from "@/lib/sync"
 
 /**
@@ -290,6 +291,11 @@ function onEvent(key: string, event: string, data: Record<string, unknown>) {
       break
     case "chats":
       void syncChatsOf(botsOf(key).map((bot) => bot.id))
+      break
+    case "reads":
+      // A read made on another device: the host holds it beside the item, and adopting it here is
+      // what clears this device's dot — no pass, no Netlify request (ADR 0254).
+      for (const bot of botsOf(key)) void readReads(bot)
       break
     case "runs":
       bumpRunsSoon(key)

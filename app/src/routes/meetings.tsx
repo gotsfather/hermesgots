@@ -106,6 +106,7 @@ import {
 } from "@/lib/meetings"
 import { setBackGuard } from "@/lib/native"
 import { useAllProjects } from "@/lib/projects"
+import { useListScroll } from "@/lib/list-scroll"
 import { useNav } from "@/lib/nav"
 import { useDismissPushes } from "@/lib/push"
 import { acknowledgeRead } from "@/lib/read-state"
@@ -292,6 +293,8 @@ function Unfinished() {
 
 function MeetingsList({ pane }: { pane?: PaneState }) {
   const open = useSwap()
+  // The list's place, so a meeting opened from it leaves the reader where they were (ADR 0257).
+  const scroller = useListScroll("meetings")
   const { meetings, loaded, unsupported } = useMeetings()
   const [adding, setAdding] = useState(false)
   // A fresh form each time it opens.
@@ -324,7 +327,7 @@ function MeetingsList({ pane }: { pane?: PaneState }) {
   )
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+    <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       <ChatHeader pinned heading lab title="Meetings" />
 
       <div
@@ -997,8 +1000,8 @@ export function MeetingPage() {
 function useMeetingRead(id: string, meeting?: Meeting) {
   const seenAt = meeting?.updatedAt
   useEffect(() => {
-    if (id && seenAt) acknowledgeRead(id, seenAt)
-  }, [id, seenAt])
+    if (id && seenAt) acknowledgeRead(id, seenAt, meeting?.profileId)
+  }, [id, seenAt, meeting?.profileId])
 }
 
 function MeetingView() {

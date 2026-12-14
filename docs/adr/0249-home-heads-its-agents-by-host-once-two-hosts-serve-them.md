@@ -2,7 +2,11 @@
 
 **Amends [ADR 0148](0148-a-bot-is-named-in-a-list-by-the-host-it-lives-on.md)'s rejected option "Grouping
 the rows under host headings"** for Home only, and **amends [ADR 0149](0149-a-bot-is-named-in-a-list-by-its-own-name.md)**
-in the one place a list needs no host suffix. What both built — the host ladder and one peer set — stands.
+in the one place a list needs no host suffix.
+
+**Amended by [ADR 0253](0253-a-bots-page-names-it-and-says-its-host-under-it.md)**: the chat bar and a
+bot's settings read the bare name too, and a host's page names its rows bare as Home does. What stands
+here is the reasoning, and every list still says which host. What both built — the host ladder and one peer set — stands.
 
 0148 rejected host headings because "the label already splits the rows, and on a phone a heading
 restates the title above it". With the label now a suffix (0149), the cost shows on Home: a device with

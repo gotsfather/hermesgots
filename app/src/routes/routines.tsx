@@ -31,7 +31,7 @@ import { EmptyPane } from "@/components/empty-pane"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { labelOf } from "@/lib/bot-name"
+import { botName } from "@/lib/bot-name"
 import { botNewRoutinePath, botRoutinePath, openedByVisit } from "@/lib/bot-tabs"
 import { connectionKey } from "@/lib/connection"
 import {
@@ -55,6 +55,7 @@ import { PAGE, PAGE_BODY } from "@/lib/layout"
 import { useChanges } from "@/lib/live"
 import { useXLarge } from "@/lib/media"
 import { setBackGuard } from "@/lib/native"
+import { useListScroll } from "@/lib/list-scroll"
 import { useNav } from "@/lib/nav"
 import { itemToOpen, useRememberOpened, useRoutinesPane, type FeaturePane } from "@/lib/pane"
 import { usePoll } from "@/lib/poll"
@@ -72,7 +73,6 @@ import { clockWords, dayWords, durationWords, nextRunWords, statusWords } from "
 import { describeSchedule } from "@/lib/schedule"
 import { tell } from "@/lib/tell"
 import { useNow } from "@/lib/threads"
-import { useBotLabels } from "@/lib/use-bot-labels"
 import { useBotOptions } from "@/lib/use-bot-options"
 import { cn } from "@/lib/utils"
 
@@ -101,11 +101,10 @@ interface Item {
 function readsOf(
   bots: readonly Profile[],
   of: (profileId: string, connection: string) => RoutineRead | undefined,
-  labels: Map<string, string> | undefined,
 ) {
   return bots.map((bot) => ({
     bot,
-    label: labelOf(labels, bot),
+    label: botName(bot),
     read: of(bot.id, connectionKey(bot)),
   }))
 }
@@ -183,10 +182,9 @@ export function RoutinesPane({ pane }: { pane: FeaturePane }) {
 
 function OpenLastRoutine() {
   const bots = useBotOptions()
-  const labels = useBotLabels()
   const { of } = useRoutineReads()
   if (!bots) return null
-  const reads = readsOf(bots, of, labels)
+  const reads = readsOf(bots, of)
   const ordered = groupByStanding(itemsOf(reads)).flatMap((group) => group.items)
   const open = itemToOpen(
     "routines",
@@ -221,11 +219,12 @@ function PluginMissing({ label }: { label: string }) {
 
 function RoutinesList({ pane }: { pane?: FeaturePane }) {
   const navigate = useNavigate()
+  // The list's place, so a routine opened from it leaves the reader where they were (ADR 0257).
+  const scroller = useListScroll("routines")
   const location = useLocation()
   const wide = useXLarge()
   const now = useNow()
   const bots = useBotOptions()
-  const labels = useBotLabels()
   const { of } = useRoutineReads()
   useReadEveryBot(bots)
   const [query, setQuery] = useState("")
@@ -242,7 +241,7 @@ function RoutinesList({ pane }: { pane?: FeaturePane }) {
   }, [location.state, location.pathname, navigate])
   const [asking, setAsking] = useState(false)
 
-  const reads = useMemo(() => (bots ? readsOf(bots, of, labels) : []), [bots, of, labels])
+  const reads = useMemo(() => (bots ? readsOf(bots, of) : []), [bots, of])
   const items = useMemo(() => itemsOf(reads), [reads])
   const shown = useMemo(
     () =>
@@ -269,7 +268,7 @@ function RoutinesList({ pane }: { pane?: FeaturePane }) {
   )
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+    <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       {bots.map((bot) => (
         <CronHeard key={bot.id} profile={bot} />
       ))}
@@ -427,7 +426,6 @@ function RoutinesList({ pane }: { pane?: FeaturePane }) {
 export function RoutineScreen() {
   const { profileId = "", jobId = "" } = useParams()
   const bots = useBotOptions()
-  const labels = useBotLabels()
   const { of } = useRoutineReads()
   const bot = bots?.find((one) => one.id === profileId)
   const read = bot ? of(bot.id, connectionKey(bot)) : undefined
@@ -454,12 +452,12 @@ export function RoutineScreen() {
         <RoutineView
           key={`${profileId}/${jobId}`}
           bot={bot}
-          label={labelOf(labels, bot)}
+          label={botName(bot)}
           job={job}
           runs={read?.cron?.runs[job.id] ?? []}
         />
       ) : (
-        <Unreadable label={labelOf(labels, bot)} read={read} />
+        <Unreadable label={botName(bot)} read={read} />
       )}
     </>
   )

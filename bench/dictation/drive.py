@@ -52,7 +52,6 @@ class Settings:
     beam_size: int = 5
     cpu_threads: int = 4
     level: str = "none"
-    hearing: bool = True
     vocabulary: bool = True
     pace: bool = True
     cleanup_url: Optional[str] = None
@@ -362,7 +361,6 @@ def hear(
                 fixture.content_type,
                 hint=fixture.hint,
                 vocabulary=vocabulary,
-                hearing=settings.hearing,
                 ms=piece.ms,
             )
             # A Piece is sent when it closes, so the host hears the take while it is still being
@@ -448,7 +446,9 @@ def run(
         "decoder": host_of.decoder.stated(),
         "level": dictation_cleanup.level_of(settings.level),
         "cut": policy.stated(),
-        "hearing": bool(settings.hearing),
+        # A take is always heard with its Hearing prompt (ADR 0255): the field stays, because the
+        # baseline keys comparability on it, and a record from before that change says false.
+        "hearing": True,
         "vocabulary": bool(settings.vocabulary),
         "pace": "live" if settings.pace else "fast",
         "hallucinations": host_of.hallucinations,

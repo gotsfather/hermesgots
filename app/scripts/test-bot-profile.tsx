@@ -72,6 +72,50 @@ test("a bot's address is its profile: its face, its name and its state over its 
   })
 })
 
+test("the page names its bot bare, and says a host only where a namesake needs one", async () => {
+  await seedSettings({ activeProfileId: "bot-1" })
+  await db.profiles.clear()
+  await db.profiles.bulkPut([
+    botProfile("profile-namesake", {
+      id: "bot-1",
+      name: "Hermes",
+      baseUrl: "https://hermes.domain.com/v1",
+      seenAt: Date.now(),
+    }),
+    botProfile("profile-elsewhere", {
+      id: "bot-2",
+      name: "Hermes",
+      baseUrl: "https://hermes.example.com/v1",
+      createdAt: 2,
+    }),
+  ])
+  await mount(settings("/settings/bots/bot-1"), async () => {
+    assert.equal(
+      wordsOf(find("[data-bot-profile-name]")),
+      "Hermes",
+      "the name its host sealed, with nothing appended to it",
+    )
+    assert.equal(
+      wordsOf(find("[data-bot-profile-host]")),
+      "domain",
+      "and the host that tells it from its namesake, under the name rather than in it",
+    )
+    assert.equal(
+      wordsOf(find("[data-bot-profile-state]")),
+      "domain · Online",
+      "the two read as one line, the host first and the state after it",
+    )
+  })
+})
+
+test("a bot nobody shares a name with carries no host under its name", async () => {
+  await seed("one-of-a-name")
+  await mount(settings("/settings/bots/bot-1"), async () => {
+    assert.equal(wordsOf(find("[data-bot-profile-name]")), "A bot")
+    absent("[data-bot-profile-host]", "nothing to tell this bot from, so nothing is said")
+  })
+})
+
 test("each tab is an address of its own, and the bar says which one stands open", async () => {
   await seed("profile-tabs")
   await mount(settings("/settings/bots/bot-1"), async () => {
@@ -728,29 +772,6 @@ test("the profile and its file screen draw at 390 and 768, in light and in dark"
       })
     })
   }
-})
-
-test("an unwritten file offers the pencil's work as a button too", async () => {
-  await seedChats([], { bots: [botProfile("empty-file", { id: "bot-1" })] })
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    const url = new URL(String(input instanceof Request ? input.url : input))
-    if (url.pathname.includes("/plugins/gots/profile-files"))
-      return json({
-        files: [
-          { id: "soul", path: "SOUL.md", text: "# Soul", modified: 1 },
-          { id: "user", path: "memories/USER.md", text: "The reader is Jack.", modified: null },
-          { id: "memory", path: "memories/MEMORY.md", text: "", modified: null },
-        ],
-      })
-    return json({})
-  }) as typeof fetch
-  await mount(settings("/settings/bots/bot-1/bot/memory"), async () => {
-    await until(async () => /Nothing written here yet\./.test(text()), "the empty state")
-    const write = findAll("button").find((one) => wordsOf(one) === "Write it")
-    assert.ok(write, "one action, saying what would fill it")
-    await click(write!)
-    assert.ok(find("#profile-file-memory"), "and it opens the editor")
-  })
 })
 
 test("a plugin older than the app asks for is said on the profile, and only while the bot is on", async () => {

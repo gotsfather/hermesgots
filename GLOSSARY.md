@@ -461,7 +461,7 @@ The sheet a **Subagent count** opens: the session's subagent cards, grouped Runn
 _Avoid_: agent list, delegation sheet, subagent drawer
 
 **AFK**:
-A project being worked without its user present. On, Gots claims its ready tasks and works up to its pick count at a time, within its bot's **pick budget**, and stops picking up while the bot's account is over its usage threshold, until the switch is turned off. A task's whole work is one run told by the project's **prompt**.
+A project being worked without its user present. On, Gots claims its ready tasks and works up to its pick count at a time, within its bot's **pick budget**, and stops picking up while the bot's account is over its usage threshold, until the switch is turned off. A task's whole work is one run told by the project's **prompt**. Drawn only where Developer Settings' **AFK** switch is on — off by default, while AFK is hidden for now (`afk-mode.ts`, ADR 0254) — so off, a project offers no row to turn it on, Code no pill for its sessions and a bot no Coding page.
 _Avoid_: autopilot, unattended mode, auto mode, yolo
 
 **Host prompt**:
@@ -740,11 +740,11 @@ How much Cleanup may change in one bot's takes: **None**, **Light**, **Medium** 
 _Avoid_: cleanup tier, style, strength, aggressiveness, mode, preset
 
 **Vocabulary**:
-The words a bot's speech-to-text leans towards: names, product words, jargon. A short list, the bot's own, edited in its Speech-to-text settings; it is spelled as listed in the cleanup of every take, and it also biases what the host hears wherever the bot's **Hearing prompt** is sent.
+The words a bot's speech-to-text leans towards: names, product words, jargon. A short list, the bot's own, edited in its Speech-to-text settings; it is spelled as listed in the cleanup of every take, and it also biases what the host hears, since every local take is heard with the bot's **Hearing prompt**.
 _Avoid_: dictionary, custom words, hint, keyterms
 
 **Hearing prompt**:
-What a take's host speech model is given before it listens: the host's own initial prompt, a hint naming the bot, the chat and its repos, and the bot's **Vocabulary**. Sent, it steers spelling; not sent, the model hears the audio alone and the cleanup repairs the names instead. It never carries the take's text: every **Piece** is heard on its own, so a sentence cut at a pause is not carried across it. The bot's, kept on its host and fixed for a take when its first Piece lands, and offered on its Speech-to-text page only while Developer is on.
+What a take's host speech model is given before it listens: the host's own initial prompt, a hint naming the bot, the chat and its repos, and the bot's **Vocabulary**. It steers spelling, and every local take is heard with it. It never carries the take's text: every **Piece** is heard on its own, so a sentence cut at a pause is not carried across it. Built once, when the take's first Piece lands, so a whole take is heard the same way; a take a vendor transcribes is sent with no prompt at all, since it leaves the host.
 _Avoid_: whisper prompt, initial prompt, decoder prompt, context, hint
 
 **Host speech model**:
@@ -853,6 +853,10 @@ _Avoid_: key row, credential entry
 **Masked key**:
 A credential as Gots shows it: its first 4 and last 4 characters with the middle elided (`sk-o...c123`), or `***` for one shorter than twelve, which is Hermes's own masking rule. The mask is made on the bot's host and drawn as it arrives; the app never builds one, and a mask is never taken where a key is written.
 _Avoid_: redacted key, partial key, preview
+
+**Provider base URL**:
+The address a provider dials instead of its own, as the LLM Providers page sets it: the variable Hermes's catalog names for that provider (`OPENAI_BASE_URL`), drawn as a field on the provider's own screen beside its key and labelled with that variable. It is not a secret, so it is drawn whole rather than masked, and it is filled with the address the bot holds; clearing it writes the variable out again and the provider dials its own address. A provider whose catalog names no such variable has one address, and its screen draws no field (ADR 0253).
+_Avoid_: endpoint URL, custom URL, proxy address
 
 ## Routines
 

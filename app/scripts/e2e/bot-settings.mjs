@@ -31,10 +31,17 @@ const PACES = [
 ]
 
 /**
- * The profile's Settings tab carries an AI Dictation group: the settings its host's `stt` tab cannot
- * hold, since none of them is a `config.yaml` key (ADR 0234) — the cleanup pair, then the bot's words.
+ * The profile's Settings tab carries an AI Dictation group: its switch and the model a take is heard
+ * on, then the settings its host's `stt` tab cannot hold, since none of them is a `config.yaml` key
+ * (ADR 0234) — the cleanup pair, then the bot's words.
  */
-const DICTATION_SETTINGS = ["cleanup-model", "cleanup-level", "vocabulary"]
+const DICTATION_SETTINGS = [
+  "dictation-enabled",
+  "speech-model",
+  "cleanup-model",
+  "cleanup-level",
+  "vocabulary",
+]
 const assertDictation = async (page) => {
   const tab = page.locator("[data-profile-profile]")
   await tab.waitFor({ timeout: 15_000 })
@@ -44,14 +51,22 @@ const assertDictation = async (page) => {
     1,
     "the group is captioned AI Dictation",
   )
-  const rows = await tab
-    .locator("[data-setting]")
-    .evaluateAll((found) =>
-      found
-        .map((row) => row.getAttribute("data-setting"))
-        .filter((name) => name.startsWith("cleanup") || name === "vocabulary"),
-    )
-  assert.deepEqual(rows, DICTATION_SETTINGS, "the cleanup's rows, then the words")
+  const rows = (
+    await tab
+      .locator("[data-setting]")
+      .evaluateAll((found) => found.map((row) => row.getAttribute("data-setting")))
+  ).filter(
+    // A row this group does not expect fails here rather than slipping through: the cleanup's own
+    // rows and the three that stand beside them, and nothing else.
+    (name) =>
+      (name ?? "").startsWith("cleanup") ||
+      ["dictation-enabled", "speech-model", "vocabulary"].includes(name),
+  )
+  assert.deepEqual(
+    rows,
+    DICTATION_SETTINGS,
+    "the switch, the model, the cleanup's rows, then the words",
+  )
 }
 
 /** A Settings row of the menu, which the bot's own list takes the place of. */
@@ -541,6 +556,131 @@ const assertRoutineRows = async (page) => {
   )
 }
 
+/**
+ * A file nobody wrote yet, on a screen of its own: the empty state standing where its words would
+ * be, under the file's own mark, with the bar's pencil the only control that opens the editor — the
+ * second CTA the line used to carry under it repeated what the bar already holds. Back lands on the
+ * profile the card opened it from.
+ */
+const assertEmptyFile = async (page, profileId, shot) => {
+  await page.locator('[data-profile-file-card="memory"]').click()
+  await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}/bot/memory`, {
+    timeout: 15_000,
+  })
+  await settled(page)
+  const empty = page.locator("[data-slot='profile-file-empty']")
+  await empty.waitFor({ timeout: 15_000 })
+  assert.equal(
+    (await empty.innerText()).trim(),
+    "Nothing written here yet.",
+    "the empty file says what it lacks, in one line",
+  )
+  assert.equal(
+    await page.getByRole("button", { name: "Write it", exact: true }).count(),
+    0,
+    "the empty file offers no second way in beside the bar's pencil",
+  )
+  await page.mouse.move(0, 0)
+  await shot("file-empty")
+  await page.goBack()
+  await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}/profile`, {
+    timeout: 15_000,
+  })
+  await settled(page)
+}
+
+/**
+ * The providers this bot has been given (ADR 0256), on the top of its Settings tab: the model
+ * providers it holds a key for and the voices it holds one for, under a caption each and A to Z
+ * inside one, with the row that adds a provider last in a card of its own. That row opens the sheet
+ * of every provider the host knows, and a row opens the provider's own screen — the key field
+ * carrying the host's mask as its hint and the address the bot holds. Nothing is written: the sheet is
+ * opened, read and shut, and the screen is opened and left by its back.
+ */
+const assertProviders = async (page, profileId, shot) => {
+  const section = page.locator("[data-profile-providers]")
+  await section.waitFor({ timeout: 15_000 })
+  // The section's own read lands after the profile's, and its two halves land apart: the voices come
+  // from the copy this device cached and the model providers from a fresh read, so the row the host
+  // holds a key for is what the section is waited for — the last of them to be drawn. The same hold
+  // is taken on the way back, where the section mounts anew and would otherwise repaint under the
+  // assertion that follows it.
+  await section
+    .locator('[data-setting="provider-llm:openai"]')
+    .waitFor({ timeout: 15_000 })
+  const rows = await section
+    .locator("[data-setting^='provider-']")
+    .evaluateAll((all) => all.map((one) => one.getAttribute("data-setting") ?? ""))
+  assert.deepEqual(
+    rows,
+    ["provider-llm:openai", "provider-stt:elevenlabs", "provider-stt:groq", "provider-add"],
+    `the providers this bot holds, A to Z per kind, then the row that adds one (${rows.join(", ")})`,
+  )
+  const captions = await section
+    .locator(":scope > p")
+    .evaluateAll((all) => all.map((one) => (one.textContent ?? "").trim()))
+  assert.deepEqual(
+    captions,
+    ["Providers"],
+    `one caption over every provider the bot holds (${captions.join(", ")})`,
+  )
+  assert.equal(
+    await page.locator("[data-profile-providers] input").count(),
+    0,
+    "no text box sits inside a settings card",
+  )
+  await section.scrollIntoViewIfNeeded()
+  await page.mouse.move(0, 0)
+  await shot("profile-providers")
+
+  await page.locator('[data-setting="provider-add"]').click()
+  await page.locator('[data-provider-pick="llm:groq"]').waitFor({ timeout: 15_000 })
+  assert.ok(
+    await page.getByText("Add Provider", { exact: true }).first().isVisible(),
+    "the sheet names what it adds",
+  )
+  await page.mouse.move(0, 0)
+  await shot("profile-providers-sheet")
+  await page.keyboard.press("Escape")
+  await page
+    .locator('[data-provider-pick="llm:groq"]')
+    .waitFor({ state: "detached", timeout: 15_000 })
+
+  await page.locator('[data-setting="provider-llm:openai"]').click()
+  // At this width the form is a card over the profile a reader pressed, not an address of its own: the
+  // profile stays behind it, and shutting it leaves the reader where they were.
+  await page.locator('[data-provider-card="llm:openai"]').waitFor({ timeout: 15_000 })
+  assert.equal(
+    await page.locator("[data-profile-providers]").count(),
+    1,
+    "the card opens over the profile, which stands behind it",
+  )
+  assert.equal(
+    await page.locator("[data-provider-key]").getAttribute("placeholder"),
+    "sk-o...c123",
+    "the key field hints at the mask the host made, and holds nothing to write",
+  )
+  assert.equal(
+    await page.locator("[data-provider-key]").inputValue(),
+    "",
+    "the field is empty, so an empty Save keeps the key that is there",
+  )
+  await page.mouse.move(0, 0)
+  await shot("profile-provider")
+  await page.keyboard.press("Escape")
+  await page
+    .locator('[data-provider-card="llm:openai"]')
+    .waitFor({ state: "detached", timeout: 15_000 })
+  const returned = await page
+    .locator("[data-profile-providers] [data-setting^='provider-']")
+    .evaluateAll((all) => all.map((one) => one.getAttribute("data-setting") ?? ""))
+  assert.deepEqual(
+    returned,
+    ["provider-llm:openai", "provider-stt:elevenlabs", "provider-stt:groq", "provider-add"],
+    `the section is still the profile's after the card shuts (${returned.join(", ")})`,
+  )
+}
+
 /** ≥1024px: the menu's pane becomes the list, and a page swaps into the pane beside it. */
 const wide = async ({ page, profileId, shot }) => {
   const viewport = page.viewportSize()
@@ -708,6 +848,8 @@ const wide = async ({ page, profileId, shot }) => {
   // below are of the page as it reads, not of the row under the cursor.
   await page.mouse.move(0, 0)
   await shot("profile")
+  // A file nobody wrote yet, on a screen of its own: the empty state the pencil fills.
+  await assertEmptyFile(page, profileId, shot)
 
   // The profile's Settings tab carries the AI Dictation group: the settings the host's `stt` tab
   // cannot hold (ADR 0234), with the bot's words a screen further in.
@@ -746,6 +888,10 @@ const wide = async ({ page, profileId, shot }) => {
     timeout: 15_000,
   })
   await settled(page)
+
+  // The providers this bot has been given, and the two states a reader reaches from them. Last of the
+  // profile's own steps, since its shots scroll the tab and the drawer below is a fresh address.
+  await assertProviders(page, profileId, shot)
 
   // The profile over the bot's own chat, which is a drawer from this width (ADR 0219): one bar over
   // it, one close, and its capability pages stand inside it rather than leaving the chat (ADR 0221).
@@ -912,6 +1058,8 @@ const phone = async ({ page, profileId, shot }) => {
   // As on the laptop: a pointer left over a row is the row lit, and the shot is of the page.
   await page.mouse.move(0, 0)
   await shot("profile")
+  // A file nobody wrote yet, on a screen of its own: the empty state the pencil fills.
+  await assertEmptyFile(page, profileId, shot)
 
   // The AI Dictation group on a phone, and the words it opens a step further in.
   await assertDictation(page)
@@ -1086,5 +1234,5 @@ for (const dark of [false, true]) {
   })
 }
 pass(
-  "a bot's settings is a list of pages with no headings anywhere: the bot's own rows above one card holding every settings page, the cards separated by gaps under the page's bar, the out-of-date plugin's banner under that bar and over the bot's face, one line with its icon centred on it, and one Delete bot at the foot of the column under the last card with nothing below it, no delete control in the header, and a tap that opens the confirm a cancel leaves, whose refusal keeps the host's words and every line of them inside the dialog; at 1024px it takes the Settings menu's pane, General open in the pane beside it, and reaching Coding scrolls the list's pane and a tap swaps that pane to Coding with its scroll held while the same list element stays put at the same box; and the profile's Settings tab carries the AI Dictation group — cleanup model, cleanup level and the row counting the bot's words, which opens them on a screen of its own; on a 390px phone it opens from the Main chat's header, the profile's threads drawing no Main over it, its routines tab drawing each routine with no face on its row's corner and no name in its line — the rule the threads tab keeps — read on that phone and again on a 768px screen, the list pushes over that chat and a page over the list, both with a back control, and back returns to the list and then to the chat; and a page opened from AI Dictation's Bots tab comes back to AI Dictation, not to the menu, at 1024px; then at 1024px the bot's profile opens as a drawer over its own chat wearing one bar and one close, its bar's `…` drawing no fill of its own over the drawer's surface as it draws none over a phone's profile, the tab bar never past a phone's 412px and never past its lane's own column, centred in it — read in the 1024px drawer, and again in a 1440px one and on a 768px tablet's screen where the 412 is what sets it — MCP opens inside that drawer with the chat still the address behind it and back returning to the profile, its close lands the chat, and a bot whose host names no chat draws its door — the sentence where the thread would be, and no field — at 1024px and on a 390px phone, light and dark",
+  "a bot's settings is a list of pages with no headings anywhere: the bot's own rows above one card holding every settings page, the cards separated by gaps under the page's bar, the out-of-date plugin's banner under that bar and over the bot's face, one line with its icon centred on it, and one Delete bot at the foot of the column under the last card with nothing below it, no delete control in the header, and a tap that opens the confirm a cancel leaves, whose refusal keeps the host's words and every line of them inside the dialog; at 1024px it takes the Settings menu's pane, General open in the pane beside it, and reaching Coding scrolls the list's pane and a tap swaps that pane to Coding with its scroll held while the same list element stays put at the same box; and the profile's Settings tab opens with the providers this bot has been given — the model provider it holds a key for and the voices it holds one for in one card under the one caption Providers, each block A to Z, the row that adds a provider last in that same card, a sheet listing every provider the host knows that a press shuts again, and a row opening that provider's form as a card over the profile — the host's mask as its key field's hint, its address filled, the address never moving — that a press of Escape shuts with the section still behind it — and carries the AI Dictation group — its switch, the speech model a take is heard on, cleanup model, cleanup level and the row counting the bot's words, which opens them on a screen of its own; on a 390px phone it opens from the Main chat's header, the profile's threads drawing no Main over it, its routines tab drawing each routine with no face on its row's corner and no name in its line — the rule the threads tab keeps — read on that phone and again on a 768px screen, the list pushes over that chat and a page over the list, both with a back control, and back returns to the list and then to the chat; and a page opened from AI Dictation's Bots tab comes back to AI Dictation, not to the menu, at 1024px; then at 1024px the bot's profile opens as a drawer over its own chat wearing one bar and one close, its bar's `…` drawing no fill of its own over the drawer's surface as it draws none over a phone's profile, the tab bar never past a phone's 412px and never past its lane's own column, centred in it — read in the 1024px drawer, and again in a 1440px one and on a 768px tablet's screen where the 412 is what sets it — MCP opens inside that drawer with the chat still the address behind it and back returning to the profile, its close lands the chat, and a bot whose host names no chat draws its door — the sentence where the thread would be, and no field — at 1024px and on a 390px phone, light and dark; and a bot's file nobody wrote yet opens on a screen of its own as one empty state under that file's own mark, with the bar's pencil the only way in and no second control under the line",
 )

@@ -5,15 +5,28 @@
  *
  * A file is a document, not a setting: reading it is reading the bot's own writing, so the screen
  * renders it as the thread renders a reply. Editing shows the text the markdown was written in, since
- * that is what the host holds and what a writer is changing.
+ * that is what the host holds and what a writer is changing. A file nobody wrote yet reads as empty —
+ * the empty state standing where its words would — and the pencil is the whole of how it is filled.
  */
-import { CheckIcon, DownloadIcon, PencilIcon, Trash2Icon, XIcon } from "lucide-react"
+import {
+  CheckIcon,
+  CloudIcon,
+  DownloadIcon,
+  FileTextIcon,
+  HeartIcon,
+  PencilIcon,
+  Trash2Icon,
+  UserIcon,
+  XIcon,
+  type LucideIcon,
+} from "lucide-react"
 import { useEffect, useState } from "react"
 
 import { BackButton } from "@/components/back-button"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { Note } from "@/components/chat/note"
 import { ChatHeader } from "@/components/chat/chat-header"
+import { EmptyPane } from "@/components/empty-pane"
 import { HEADER_MENU_BARE, HeaderMenu } from "@/components/header-menu"
 import { Refusal } from "@/components/banner"
 import { saveBlob } from "@/lib/save-file"
@@ -39,6 +52,13 @@ export const FILE_TITLES: Record<string, string> = {
 
 /** The bot's files, in the order the plugin holds them and the profile draws their tiles. */
 export const FILE_IDS = ["soul", "user", "memory"] as const
+
+/** What each file wears where a reader meets it: on its card, and on its screen while it is empty. */
+export const FILE_ICONS: Record<string, LucideIcon> = {
+  soul: HeartIcon,
+  user: UserIcon,
+  memory: CloudIcon,
+}
 
 export function ProfileFileScreen({
   profile,
@@ -159,12 +179,11 @@ export function ProfileFileScreen({
         ) : held === undefined ? null : held.text.trim() ? (
           <Note text={held.text} />
         ) : (
-          <div className="flex flex-col items-start gap-3">
-            <p className="text-sm text-muted-foreground">Nothing written here yet.</p>
-            <Button variant="outline" onClick={() => setEditing(true)}>
-              Write it
-            </Button>
-          </div>
+          // A file nobody wrote yet reads as empty, and says so in the place the words would be: the
+          // bar's pencil is the one way in, so a second control under the line only repeated it.
+          <EmptyPane icon={FILE_ICONS[file] ?? FileTextIcon} slot="profile-file-empty">
+            Nothing written here yet.
+          </EmptyPane>
         )}
       </div>
 
