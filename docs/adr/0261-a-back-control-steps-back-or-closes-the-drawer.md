@@ -23,9 +23,9 @@ and no address a reader can reload onto (ADR 0221 draws the bot's own pages the 
 the drawer's own way out — the sheet's close, a sweep of the screen behind it, the phone's press — steps
 off that entry, so the reader's next back is the screen's and not a press that goes nowhere. A row's
 press leaves the entry alone: the row's own move is the one the reader asked for, and on this app's
-layout most of the drawer's rows replace the entry anyway (`root()`, ADR 0258).
+layout most of the drawer's rows replace the entry anyway (`root()`, ADR 0260).
 
-**The phone's press keeps the order it has** (ADR 0258): a pop-up standing in front takes the first
+**The phone's press keeps the order it has** (ADR 0260): a pop-up standing in front takes the first
 press, so a drawer that is open closes on it, and the press behind that returns to Home.
 
 ## Considered options

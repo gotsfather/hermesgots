@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils"
  * The round control a header leads back with. It always makes the same move as the platform's back
  * press on that screen — a step back to whatever opened it, and, where nothing did, the screen it names
  * put in its place (`lib/nav.ts`'s `up`) — so the control and the press cannot disagree, and no control
- * names a destination the reader never came from (ADR 0259). A screen whose way out is not a step gives
+ * names a destination the reader never came from (ADR 0261). A screen whose way out is not a step gives
  * it `onClick` of its own: a sheet's close, or a page's own way back to its parent.
  *
  * `floating` is a header's, for one that covers what it scrolls over. `icon` is what the control leads

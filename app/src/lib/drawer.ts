@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 /**
  * The entry the drawer takes in the browser's history, so the browser's own back — and the phone's,
  * where the drawer stands under it — closes the drawer rather than leaving the screen behind it
- * (ADR 0259). It rides beside the router's state rather than in the address, so opening the drawer is
+ * (ADR 0261). It rides beside the router's state rather than in the address, so opening the drawer is
  * no screen of its own and no address a reader can reload onto.
  */
 const ENTRY = "gotsDrawer"

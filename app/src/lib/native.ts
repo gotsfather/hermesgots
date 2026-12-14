@@ -168,7 +168,7 @@ export function setBackGuard(guard: () => boolean) {
 
 /**
  * The app's way home, registered by the shell: behind every screen of the app's own layout stands
- * the tree, so the press that nothing in front of it took goes back to it (ADR 0258). The handler
+ * the tree, so the press that nothing in front of it took goes back to it (ADR 0260). The handler
  * answers whether it took the press, and a press already at Home is left to the app, whose own answer
  * is the exit. Returns the cleanup, which leaves a handler a later mount registered alone.
  */
@@ -232,7 +232,7 @@ function armExit() {
  * The press the app answers itself. Home stands behind every screen of the app's own layout, so a
  * press nothing in front of it took goes back to the tree; a press already at Home is the app's own
  * and arms the exit — and it never opens the menu, because a reader asking to go back is asking for
- * the screen behind, not for a second one in front (ADR 0258). Leaving minimizes rather than exits,
+ * the screen behind, not for a second one in front (ADR 0260). Leaving minimizes rather than exits,
  * as Android's own back does from 12 on, so a reply keeps streaming and the screen stays.
  */
 export function answerBackPress(): BackAnswer {
@@ -257,7 +257,7 @@ export function answerBackPress(): BackAnswer {
  * The press a screen that stands on its own takes — a canvas opened from its home-screen shortcut
  * (ADR 0233): the first arms the exit and says so, and the press it promised leaves. The app's menu
  * is never opened, and there is no Home behind it to return to: the screen is the app while it is
- * open (ADR 0258). Registered as the screen's back guard, so it answers `true` whichever press it was.
+ * open (ADR 0260). Registered as the screen's back guard, so it answers `true` whichever press it was.
  */
 export function exitOnSecondBack(): boolean {
   if (!leavingOnSecondBack()) armExit()
