@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 import { Button } from "@/components/ui/button"
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card"
 
-const meta = { title: "UI/HoverCard", component: HoverCard } satisfies Meta<typeof HoverCard>
+const meta = { title: "Molecules/HoverCard", component: HoverCard } satisfies Meta<typeof HoverCard>
 
 export default meta
 type Story = StoryObj<typeof meta>

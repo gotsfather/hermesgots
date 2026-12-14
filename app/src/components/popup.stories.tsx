@@ -6,7 +6,7 @@ import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup
 import { Button } from "@/components/ui/button"
 
 const meta = {
-  title: "Components/Popup",
+  title: "Molecules/Popup",
   component: Popup,
   parameters: { layout: "fullscreen" },
 } satisfies Meta<typeof Popup>

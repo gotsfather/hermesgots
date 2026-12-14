@@ -13,7 +13,7 @@ import { resetCharmUpdateWalk, setWalk } from "@/lib/charm-update-walk"
 import { FIRMWARE_NOT_BACK, FIRMWARE_SENT } from "@/lib/charm-words"
 import type { CharmFirmware } from "@/lib/hermes"
 
-const meta = { title: "UI/Charm update" } satisfies Meta
+const meta = { title: "App/Charm/Update" } satisfies Meta
 
 export default meta
 type Story = StoryObj<typeof meta>

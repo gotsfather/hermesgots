@@ -3,7 +3,7 @@ import { CircleCheckIcon, MessageSquareIcon } from "lucide-react"
 
 import { ItemRow } from "@/components/item-list"
 
-const meta = { title: "Components/ItemRow", component: ItemRow } satisfies Meta<typeof ItemRow>
+const meta = { title: "Molecules/ItemRow", component: ItemRow } satisfies Meta<typeof ItemRow>
 
 export default meta
 type Story = StoryObj<typeof meta>
