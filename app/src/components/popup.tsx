@@ -291,6 +291,7 @@ export function PopupContent({
   className,
   fixedHeight,
   size,
+  matchAnchor,
   toastAbove,
   children,
   initialFocus,
@@ -307,6 +308,13 @@ export function PopupContent({
    * sheet keeps the 640px it may reach on a tablet and a menu is `md` — 320px — beside its button.
    */
   size?: PopupSize
+  /**
+   * Whether a menu takes the width of the button it was opened from, instead of its own size. A pick
+   * standing where a form's field stands is as wide as that field (ADR 0258), so the list under it
+   * lines up with the control rather than floating narrower than it. A sheet and a drawer keep their
+   * own widths: they are the screen's, not a button's.
+   */
+  matchAnchor?: boolean
   /** Raise the page's toasts above this sheet, for a toast that says something about the sheet
    * itself (`data-toast-above` in `src/lib/toast.ts`). A drawer needs it not: it leaves the foot of
    * the screen alone. */
@@ -390,7 +398,7 @@ export function PopupContent({
               initialFocus={focus}
               className={cn(
                 "flex max-h-[min(36rem,var(--available-height))] max-w-(--available-width) origin-(--transform-origin) flex-col overflow-hidden rounded-2xl bg-popover pb-3 text-sm text-popover-foreground shadow-2xl ring-1 ring-foreground/5 transition-[opacity,scale] duration-150 outline-none data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-none dark:ring-foreground/10",
-                MENU_SIZE[width],
+                matchAnchor ? "w-(--anchor-width)" : MENU_SIZE[width],
                 fixedHeight && "h-[min(30rem,var(--available-height))]",
                 className,
                 // A menu never runs past the room the screen has beside its button, whatever height

@@ -23,7 +23,7 @@ import {
   XIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Link, useNavigate } from "react-router"
 
 import { BackButton } from "@/components/back-button"
@@ -53,7 +53,7 @@ import { ChatHeader } from "@/components/chat/chat-header"
 import { HEADER_MENU_BARE, HeaderMenu } from "@/components/header-menu"
 import { GroupHeading, ItemRow, RowList } from "@/components/item-list"
 import { botName } from "@/lib/bot-name"
-import { useBotHost } from "@/lib/use-bot-labels"
+import { useBotHost } from "@/lib/use-bot"
 import {
   isDefaultProfile,
   PROFILE_FEATURES,
@@ -62,6 +62,7 @@ import {
 } from "@/lib/bot-profiles"
 import { botSubOf, botSubPath, botSubject } from "@/lib/bot-subs"
 import { usePluginFeatureOn } from "@/lib/features"
+import { useLiveStatus } from "@/lib/live"
 import { useSpeech } from "@/lib/host-speech"
 import { renameHostProfile } from "@/lib/hermes"
 import { serverRoot } from "@/lib/host-url"
@@ -144,6 +145,34 @@ const PROFILE_TAB_BAR: readonly Tab[] = [
  */
 const TAB_BODY = cn(PAGE_BODY, "pt-4")
 
+/** How long a stream is given to open before the page reports its absence: a healthy one opens at once. */
+const POLLING_SETTLE_MS = 3_000
+
+/**
+ * Whether this bot's changes arrive on a timer rather than as they happen. Only a stream that is being
+ * opened, or one the plugin has not got, is a bot polling: `off` is a bot nothing is heard for at all
+ * — turned off, with no key and address to call, or a device that is away — which is idle rather than
+ * degraded. `connecting` is also what a healthy bot holds for the first moments of a page opening, so
+ * the answer waits for the status to settle: a warning drawn from it alone would flash in and vanish
+ * (ADR 0259).
+ */
+function usePolling(profile: Profile) {
+  const status = useLiveStatus(profile)
+  const polling = status === "connecting" || status === "unsupported"
+  const [settled, setSettled] = useState(false)
+  useEffect(() => {
+    if (!polling) return
+    const timer = window.setTimeout(() => setSettled(true), POLLING_SETTLE_MS)
+    return () => {
+      window.clearTimeout(timer)
+      // The answer starts over with the next status: a stream that opens clears the warning, and one
+      // that drops gets its own moment before the page says so.
+      setSettled(false)
+    }
+  }, [polling, status])
+  return polling && settled
+}
+
 /**
  * A bot's profile. `onClose` leaves a profile that is a screen of its own, by a back (ADR 0248).
  *
@@ -202,6 +231,8 @@ export function BotProfile({
   // read whether or not this host advertises the switch that governs the second of them.
   const speech = useSpeech(tab === "profile" ? profile : null)
   const outdated = !profile.disabled && pluginOutdated(profile.pluginVersion)
+  // Whether this device hears the bot's changes as they happen, or asks for them on a timer.
+  const polling = usePolling(profile)
 
   const currentEditableName = isDefaultProfile(profile) ? profile.name : profileSlugOf(profile)
 
@@ -400,12 +431,18 @@ export function BotProfile({
 
           A speech read the host refused is said in the same slot, for the same reason: it is the
           page's answer about the bot, and the group that draws the settings is no place for it. */}
-      {(outdated || speech.readProblem) && (
+      {(outdated || polling || speech.readProblem) && (
         <div data-profile-alerts className={cn(PAGE_BODY, "flex flex-col gap-3 pb-4")}>
           {outdated && (
             <Banner tone="warning">
               {`Update this bot's plugin to ${MIN_PLUGIN_VERSION} or newer.`}
             </Banner>
+          )}
+          {/* What polling costs, under the update that would end it: a reader who meets a bot whose
+              changes arrive on a timer is told why they lag, and the Connection row on Advanced says
+              which of the three reasons it is (ADR 0259). */}
+          {polling && (
+            <Banner tone="warning">This bot is polling, so its changes may arrive late.</Banner>
           )}
           {speech.readProblem && (
             <Banner tone="error" action={speech.retry && <Retry onRetry={speech.retry} />}>

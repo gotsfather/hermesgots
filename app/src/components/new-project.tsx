@@ -2,7 +2,7 @@ import { SearchField } from "@/components/search-field"
 import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react"
 import { CheckIcon, CircleAlertIcon, LockIcon, PlusIcon, XIcon } from "lucide-react"
 
-import { BotCards } from "@/components/bot-cards"
+import { BotPicker } from "@/components/chat/bot-picker"
 import { CopyBlock } from "@/components/copy-block"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import { ScrollFrame } from "@/components/scroll-frame"
@@ -253,8 +253,14 @@ function BotFields({
       <fieldset className="flex min-w-0 flex-col gap-5 lg:min-h-0 lg:flex-1" disabled={creating}>
         {profiles.length > 1 && (
           <Field>
-            <FieldLabel>Bot</FieldLabel>
-            <BotCards profiles={profiles} value={currentId} onPick={pick} />
+            <FieldLabel htmlFor="project-bot">Bot</FieldLabel>
+            <BotPicker
+              id="project-bot"
+              variant="field"
+              profile={profiles.find((one) => one.id === currentId)}
+              options={profiles}
+              onPick={pick}
+            />
           </Field>
         )}
 

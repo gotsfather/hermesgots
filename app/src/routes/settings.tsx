@@ -1,12 +1,5 @@
 import { ConfirmDestructive } from "@/components/confirm-destructive"
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react"
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { useTheme } from "next-themes"
 import { Navigate, useParams } from "react-router"
@@ -40,6 +33,7 @@ import {
   TrophyIcon,
   TelescopeIcon,
   TimerIcon,
+  TypeIcon,
   UserIcon,
   UsersIcon,
   WatchIcon,
@@ -51,12 +45,12 @@ import { AccountSettings } from "@/components/account-settings"
 import { BackButton } from "@/components/back-button"
 import { CommunitySettings } from "@/components/community-settings"
 import { BotSettingsList, BotSettingsPage } from "@/components/bot-settings"
-import { botName, botsByLabel, byBotLabel, labelOf } from "@/lib/bot-name"
+import { botName, botsByName, byBotName } from "@/lib/bot-name"
 import { hostGroups } from "@/lib/host-peers-pure"
 import { afkShown } from "@/lib/afk-mode"
+import { typingShown } from "@/lib/typing-animation"
 import { chatLayout } from "@/lib/chat-layout"
 import { hidesListScreens } from "@/lib/list-screens"
-import { useBotLabels } from "@/lib/use-bot-labels"
 import type { BotSub } from "@/lib/bot-subs"
 import {
   ADVANCED_SEGMENT,
@@ -79,11 +73,12 @@ import { NetworkLogScreen } from "@/components/network-log"
 import { Gated } from "@/components/gated"
 import { DeveloperOnly } from "@/components/developer-only"
 import { Bot } from "@/components/bot"
+import { BotHostGroups } from "@/components/bot-host-groups"
 import { BotProfile } from "@/components/bot-profile"
 import { AppearanceSettings } from "@/components/settings/appearance"
 import { CharmSettings } from "@/components/settings/charm"
 import { DictationSettings } from "@/components/settings/dictation"
-import { HostSettings, HostsGroup, SyncNowButton } from "@/components/settings/hosts"
+import { HostMenu, HostSettings, HostsGroup } from "@/components/settings/hosts"
 import { GenUISwitch, MeetingsSwitch } from "@/components/settings/lab-rows"
 import { ModelTimeoutRow } from "@/components/settings/model-timeout"
 import {
@@ -118,7 +113,6 @@ import {
 } from "@/lib/db"
 import { wordsLabel } from "@/lib/dictation-log"
 import { useDictationTotals } from "@/lib/dictations"
-import { useLiveStatus, type LiveStatus } from "@/lib/live"
 import { sendTestAlert, useCharmEnabled, usePairedCharm, type TestAlertReason } from "@/lib/charm"
 import { CHARM, charmSubtitle } from "@/lib/charm-words"
 import { useLarge } from "@/lib/media"
@@ -281,13 +275,15 @@ export function SettingsPage() {
     const group = hostGroups(profiles).find((g) => g.key === hostKey)
     if (!group) return <Navigate to="/settings" replace />
     const subject = `host:${group.key}`
+    // A host deleted here is gone from the menu behind it, so the page it opened returns there.
+    const action = <HostMenu group={group} onDeleted={() => up("/settings")} />
     return large ? (
       <MenuBeside active={hostSegment(group.key)}>
         <Screen
           key={group.key}
           subject={subject}
           title={group.label}
-          action={<SyncNowButton group={group} />}
+          action={action}
           className={PANE_IN}
         >
           <HostSettings group={group} />
@@ -298,7 +294,7 @@ export function SettingsPage() {
         subject={subject}
         title={group.label}
         leading={<BackButton label="Back" onClick={() => up("/settings")} />}
-        action={<SyncNowButton group={group} />}
+        action={action}
       >
         <HostSettings group={group} />
       </Screen>
@@ -610,9 +606,9 @@ export function NotificationsSettings() {
       </Group>
       <Group>
         {offered.length > 1 && <TransportRow transport={info} offered={offered} />}
-        {id === "ntfy" && <NtfyBots />}
         {info.categories === "system" && <SystemNotificationSettingsRow />}
       </Group>
+      {id === "ntfy" && <NtfyBots />}
       {info.categories === "app" && on && <NotificationTypes />}
     </>
   )
@@ -687,29 +683,29 @@ function TransportRow({
 /**
  * ntfy is set per bot, so the screen lists the bots as Speech-to-text's Bots tab does — the Settings
  * menu's own row, the bot's picture, and a line saying what its host does — each opening the bot's
- * own Notifications page.
+ * own Notifications page. One card per host, captioned by it where two hosts serve them (ADR 0258).
  */
 function NtfyBots() {
   const targets = useNtfyTargets()
-  const labels = useBotLabels()
   if (!targets.length) return null
+  const states = new Map(targets.map((target) => [target.bot.id, target.state]))
+  const bots = targets.map((target) => target.bot).sort(byBotName)
   return (
-    <>
-      {[...targets]
-        .sort((a, b) => byBotLabel(labels)(a.bot, b.bot))
-        .map(({ bot, state }) => (
-          <LinkRow
-            key={bot.id}
-            to={botTabPath(bot.id, "notifications")}
-            data-ntfy={bot.id}
-            leading={
-              <Bot id={bot.botId} className={cn("size-8 shrink-0", bot.disabled && "opacity-40")} />
-            }
-            title={labelOf(labels, bot)}
-            subtitle={ntfyLine(state)}
-          />
-        ))}
-    </>
+    <BotHostGroups
+      bots={bots}
+      row={(bot) => (
+        <LinkRow
+          key={bot.id}
+          to={botTabPath(bot.id, "notifications")}
+          data-ntfy={bot.id}
+          leading={
+            <Bot id={bot.botId} className={cn("size-8 shrink-0", bot.disabled && "opacity-40")} />
+          }
+          title={botName(bot)}
+          subtitle={ntfyLine(states.get(bot.id))}
+        />
+      )}
+    />
   )
 }
 
@@ -846,16 +842,10 @@ function VersionLabel({ developer }: { developer: boolean }) {
   )
 }
 
-const LIVE_LABELS: Record<LiveStatus, { label: string; detail: string }> = {
-  push: { label: "Push", detail: "Stream open" },
-  connecting: { label: "Polling", detail: "Stream connecting" },
-  unsupported: { label: "Polling", detail: "Plugin has no stream" },
-  off: { label: "Polling", detail: "No stream open" },
-}
-
 export function DeveloperSettings() {
   const bots = useLiveQuery(listProfiles, [])
-  const labels = useBotLabels()
+  // One sort for the card below.
+  const listed = botsByName(bots ?? [])
   const settings = useLiveQuery(getSettings, [])
   // The charm's own rows ask the rule its screens ask — this app, and the switch on — since a row
   // that opened a screen the platform refuses is the one thing the switch exists to prevent.
@@ -935,6 +925,20 @@ export function DeveloperSettings() {
           checked={afkShown(settings)}
           onCheckedChange={(checked) => saveSettings({ afk: checked })}
         />
+        {/*
+          Whether a reply's words are paced out word by word, or stand whole the render they arrive
+          (`typing-animation.ts`, ADR 0262). On by default, so this is the app as it ships until a
+          developer turns it off to feel it without the pacing; local, like the switches above it, and
+          it decides the pace alone — every word is drawn either way.
+        */}
+        <SwitchRow
+          id="typing-animation"
+          icon={TypeIcon}
+          title="Typing animation"
+          subtitle="Replies type out a word at a time"
+          checked={typingShown(settings)}
+          onCheckedChange={(checked) => saveSettings({ typingAnimation: checked })}
+        />
       </Group>
       <TestPushRow />
       <Group>
@@ -968,15 +972,12 @@ export function DeveloperSettings() {
             subtitle="What the last press refused at, and the charm's own log"
           />
         )}
-        {botsByLabel(bots ?? [], labels).map((bot) => (
-          <LiveRow key={bot.id} bot={bot} title={labelOf(labels, bot)} />
-        ))}
       </Group>
-      <Group>
-        {botsByLabel(bots ?? [], labels).map((bot) => (
-          <ModelTimeoutRow key={bot.id} bot={bot} title={labelOf(labels, bot)} />
-        ))}
-      </Group>
+      {/* The connection row lives on the bot's page now (ADR 0259); this page keeps the timeout. */}
+      <BotHostGroups
+        bots={listed}
+        row={(bot) => <ModelTimeoutRow key={bot.id} bot={bot} title={botName(bot)} />}
+      />
       <Group>
         <LinkRow
           to="/docs/open-ui"
@@ -1027,10 +1028,9 @@ function CharmFeatureSwitch({ settings }: { settings: Settings | undefined }) {
  * bot before it can draw it.
  */
 function CharmTests({ bots }: { bots: Profile[] }) {
-  const labels = useBotLabels()
   const [busy, setBusy] = useState<TestAlertReason | null>(null)
   const refusal = useScreenRefusal()
-  const first = botsByLabel(bots, labels).filter((bot) => !bot.disabled)[0]
+  const first = botsByName(bots).filter((bot) => !bot.disabled)[0]
   const send = async (reason: TestAlertReason) => {
     if (!first) return
     setBusy(reason)
@@ -1108,21 +1108,6 @@ function SyncServerRow() {
   return (
     <div className={rowClass}>
       <RowText title="Sync server" subtitle={siteUrl() || "Not set"} />
-    </div>
-  )
-}
-
-function LiveRow({ bot, title }: { bot: Profile; title: string }) {
-  const status = useLiveStatus(bot)
-  const { label, detail } = LIVE_LABELS[status]
-  return (
-    <div className={rowClass}>
-      <RowText title={title} subtitle={detail} />
-      <span
-        className={cn("text-sm", status === "push" ? "text-foreground" : "text-muted-foreground")}
-      >
-        {label}
-      </span>
     </div>
   )
 }

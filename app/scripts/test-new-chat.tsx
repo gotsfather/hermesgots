@@ -111,11 +111,10 @@ test("a reloaded start screen leads back to Home", async () => {
   await seed([alpha, zeta], zeta.id)
   await mount(screen(), async () => {
     await until(async () => Boolean(picker()), "the start screen")
-    const back = find('a[aria-label="Back"]')
+    const back = find('button[aria-label="Back"]')
     assert.ok(back, "the bar carries a way back an address can be reloaded at")
-    assert.equal(back.getAttribute("href"), "/", "and it names Home")
     await click(back)
-    await until(async () => path() === "/", "Home the control lands")
+    await until(async () => path() === "/", "Home the control lands, with no step to take")
   })
 })
 

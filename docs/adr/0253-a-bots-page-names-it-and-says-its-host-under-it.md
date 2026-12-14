@@ -1,5 +1,9 @@
 # A bot's own page names it, and its host stands under the name
 
+**Amended by [ADR 0258](0258-a-bot-is-called-by-its-own-name.md)**: a bot is called by its own
+name on every surface, so the page's bare name is no exception and the line under it stands; the pill
+that opens a picker reads the name too, and there is one picker.
+
 **Amends [ADR 0149](0149-a-bot-is-named-in-a-list-by-its-own-name.md)** in what a *page* calls a bot,
 not what a list does: 0149's rule and its host ladder stand wherever a label is a row of a list.
 **Amended 2026-12:** the bot's own screens — its Main bar, the Sidechats bar beside it, its settings

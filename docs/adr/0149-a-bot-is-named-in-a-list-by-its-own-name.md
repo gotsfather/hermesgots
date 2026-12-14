@@ -1,5 +1,10 @@
 # A bot is named in a list by its own name, and its host only against a namesake
 
+**Superseded in what it appends by [ADR 0258](0258-a-bot-is-called-by-its-own-name.md)**: a bot is
+called by its own name everywhere, and every list of bots heads its rows by host, so no label carries a
+suffix. The host ladder, the namesake measurement and the one peer set this ADR built stand, and
+`botHost` still reads them.
+
 **Amended by [ADR 0249](0249-home-heads-its-agents-by-host-once-two-hosts-serve-them.md)**: Home heads its agents by host once two hosts serve them, and its rows read bare.
 
 **Amended by [ADR 0253](0253-a-bots-page-names-it-and-says-its-host-under-it.md)**: a bot's own page names it bare, with the host under the name where a namesake makes it worth saying. A list's label is untouched.

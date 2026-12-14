@@ -75,6 +75,7 @@ import { useDelegationModel } from "@/lib/delegation"
 import { MAX_FALLBACKS } from "@/lib/fallback-list"
 import { useFallbackModels } from "@/lib/fallbacks"
 import { usePluginFeatureAnswers, usePluginFeatureOn, usePluginVersion } from "@/lib/features"
+import { CONNECTION_LABELS, useLiveStatus } from "@/lib/live"
 import { useAfkShown } from "@/lib/use-afk-shown"
 import { isDefaultProfile, PROFILE_FEATURES, profileSlugOf } from "@/lib/bot-profiles"
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from "@/lib/freshness"
@@ -1169,6 +1170,8 @@ export function BotRows({ profile, onOpen }: { profile: Profile; onOpen: (id: st
   // The version the bot's host runs, off the `info` read the page already makes for its gates.
   const plugin = usePluginVersion(profile)
   const reported = plugin && (plugin.version ?? "No plugin")
+  // Whether this device hears the bot's changes as they happen, or asks for them on a timer.
+  const status = useLiveStatus(profile)
 
   // What this device keeps follows the Host's own answer, never the copy it cached from an earlier
   // open (ADR 0132), and only when the version moved: the banner and the Settings menu's tag read
@@ -1207,6 +1210,20 @@ export function BotRows({ profile, onOpen }: { profile: Profile; onOpen: (id: st
         value={reported}
         muted={!plugin?.version}
         data-setting="plugin"
+      />
+      {/* How this device hears the bot's changes, under the plugin it hears them from: the plugin's
+          version says whether its stream exists, and this says whether one is open. The status and the
+          reason that explains it stand on one line — `Push (Stream open)` — so a reader who wants to
+          know why reads it there rather than on a second line, and the line wears the colour the state
+          earns: the accent for a stream open, the warning tone for one the bot has not got, and muted
+          for a bot nothing is heard for. It reports, as the row above it does, so it opens nothing
+          (ADR 0143). */}
+      <ValueRow
+        title="Connection"
+        value={`${CONNECTION_LABELS[status].label} (${CONNECTION_LABELS[status].detail})`}
+        tone={status === "connecting" || status === "unsupported" ? "warning" : undefined}
+        muted={status === "off"}
+        data-setting="connection"
       />
     </>
   )

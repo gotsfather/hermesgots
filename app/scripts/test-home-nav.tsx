@@ -218,7 +218,7 @@ test(
       )
       assert.equal(
         missing(
-          '[data-slot="item-lane"] [data-slot="header-leading"] a[aria-label="Back to Chat"]',
+          '[data-slot="item-lane"] [data-slot="header-leading"] [aria-label="Back to Chat"]',
         ),
         true,
         "and the tree beside it draws no way back to a list that is already on screen",

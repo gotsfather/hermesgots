@@ -16,8 +16,7 @@ import { prepareIntake } from "@/lib/attachments"
 import { queueMessage, sendMessage } from "@/lib/chat"
 import type { Handover } from "@/chat-next/page"
 import { opensOnChatNext } from "@/chat-next/route"
-import { botsByLabel } from "@/lib/bot-name"
-import { useBotLabels } from "@/lib/use-bot-labels"
+import { botsByName } from "@/lib/bot-name"
 import { serverConfig } from "@/lib/connection"
 import {
   conversationsOf,
@@ -138,10 +137,9 @@ export function SharePage() {
   }
 
   const answering = useLiveQuery(listEnabledProfiles, [])
-  const labels = useBotLabels()
   // The bots in the order the picker draws them, and the first of them the sheet starts on: a share
   // has no bot of its own, so it must not open on a bot the picker draws second.
-  const bots = useMemo(() => botsByLabel(answering ?? [], labels), [answering, labels])
+  const bots = useMemo(() => botsByName(answering ?? []), [answering])
   const [picked, setPicked] = useState<string>()
   const profile = bots.find((bot) => bot.id === picked) ?? bots[0]
   const [showAll, setShowAll] = useState(false)

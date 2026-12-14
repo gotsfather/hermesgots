@@ -350,15 +350,19 @@ test("the Hermes card is the unlinked bot's own address and key, and a linked bo
   await mount(general("/settings/bots/bot-1/bot"), async () => {
     assert.ok(!row("base-url"), "a linked bot has no address of its own to set")
     assert.ok(!row("server-key"), "nor a key")
-    assert.ok(row("plugin"), "only the plugin it runs")
+    assert.deepEqual(
+      findAll("[data-bot-card] [data-setting]").map((one) => one.getAttribute("data-setting")),
+      ["plugin", "connection"],
+      "only the plugin it runs, and how this device hears it",
+    )
   })
 
   await seed("general-address", {}, [])
   await mount(general("/settings/bots/bot-1/bot"), async () => {
     assert.deepEqual(
       findAll("[data-bot-card] [data-setting]").map((one) => one.getAttribute("data-setting")),
-      ["base-url", "server-key", "plugin"],
-      "an unlinked bot's address, its key, then the plugin — in that order",
+      ["base-url", "server-key", "plugin", "connection"],
+      "an unlinked bot's address, its key, the plugin it runs and how it is heard — in that order",
     )
   })
 })

@@ -88,9 +88,9 @@ test("the screen draws the app's one form under a bar that names it", async () =
       await until(async () => Boolean(prompt()), "the prompt")
       assert.equal(find("h1")?.textContent, "New canvas", "the bar's title is the screen's heading")
       assert.equal(
-        find('a[aria-label="Back to Canvas"]')?.getAttribute("href"),
-        "/canvas",
-        "a phone's screen leads back to the list",
+        find('button[aria-label="Back to Canvas"]')?.getAttribute("aria-label"),
+        "Back to Canvas",
+        "a phone's screen leads back to the list, with the step the press makes",
       )
       // The field, the picker above it and Send are the ones a canvas's own chat has, in the same
       // places: starting a canvas and editing one are the same surface with different work to do.
@@ -109,7 +109,7 @@ test("beside the list it stands in the item lane with nothing leading back", asy
   await split(async () => {
     await mount(routes("/canvas/new"), async () => {
       await until(async () => Boolean(prompt()), "the prompt beside the list")
-      assert.ok(missing('a[aria-label="Back to Canvas"]'), "the list is already on screen")
+      assert.ok(missing('[aria-label="Back to Canvas"]'), "the list is already on screen")
     })
   })
 })

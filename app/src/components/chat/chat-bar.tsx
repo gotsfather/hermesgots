@@ -17,7 +17,7 @@ import { SideChatsButton } from "@/components/chat/side-chats-button"
 import { ContextRing } from "@/components/chat/usage-sheet"
 import { barLine, type BarLine, type ThreadLine } from "@/lib/bar-line"
 import { botPath } from "@/lib/bot-tabs"
-import { useBotName } from "@/lib/use-bot-labels"
+import { useBotName } from "@/lib/use-bot"
 
 /**
  * Main's title block, as the press onto the page a bot is configured on (ADR 0182): the bot itself, not a

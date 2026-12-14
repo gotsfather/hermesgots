@@ -18,7 +18,7 @@ import { PickSurface } from "@/components/pick-surface"
 import { SearchField } from "@/components/search-field"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
-import { labelOf } from "@/lib/bot-name"
+import { botName } from "@/lib/bot-name"
 import { startBlocked } from "@/lib/code"
 import { serverConfig } from "@/lib/connection"
 import type { Profile } from "@/lib/db"
@@ -27,7 +27,6 @@ import { useChanges } from "@/lib/live"
 import { projectKey, reposOf } from "@/lib/project-list"
 import { cloneLine, readProjects, useProjects } from "@/lib/projects"
 import { quietly } from "@/lib/report"
-import { useBotLabels } from "@/lib/use-bot-labels"
 
 export function ProjectSheet({
   open,
@@ -95,7 +94,6 @@ function Picks({
   // Only this host's changes: the picker lists one bot's projects, so another server's news is no
   // reason to read this one again.
   const changes = useChanges("projects", server)
-  const labels = useBotLabels()
   const [query, setQuery] = useState("")
 
   const refresh = () => void readProjects(server).catch(quietly("Reading projects"))
@@ -174,7 +172,7 @@ function Picks({
           {listed.length === 0 ? (
             <div className="flex flex-col items-start gap-3 px-1 py-2">
               <p className="text-sm text-muted-foreground">
-                No projects on {labelOf(labels, bot)}.
+                No projects on {botName(bot)}.
               </p>
               <Button variant="outline" className="h-11 rounded-full" onClick={onNewProject}>
                 <PlusIcon /> New project

@@ -117,7 +117,7 @@ export function BotChatRow({
       // A room has no one bot to stand on the corner, so its corner stays bare — and so does every
       // row of a list that is all one bot's (`face`).
       botId={row.room || !face ? undefined : row.bot.botId}
-      botName={row.room || !face ? undefined : row.botLabel}
+      botName={row.room || !face ? undefined : row.botName}
       tone={row.room ? undefined : row.needs ? "warning" : "muted"}
       unread={hasNews(row.newsAt ?? row.at, readPoint)}
       selected={selected}
