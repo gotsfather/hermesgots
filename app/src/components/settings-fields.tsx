@@ -57,7 +57,7 @@ export function Field({
  * It is called what it holds — *API key* — and its hint says which key is being written: the variable
  * the host keeps it in (`OPENAI_API_KEY`) while none is set, and the mask the host made of the one that
  * is (`sk-o...c123`) once one is. So the line says the one thing that is true of it — what to write,
- * or what is there — and nothing is said twice (ADR 0263).
+ * or what is there — and nothing is said twice (ADR 0265).
  */
 export function KeyField({
   id,

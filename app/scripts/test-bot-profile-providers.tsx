@@ -377,7 +377,7 @@ test("a row opens its provider's screen: its settings named, their variables hin
     await click(providerRow("llm:openai"))
     await until(async () => Boolean(screen("llm:openai")), "OpenAI's screen")
     // A field is called what it holds, and its hint says which key it writes: the mask while one is
-    // set, the variable where none is (ADR 0263).
+    // set, the variable where none is (ADR 0265).
     assert.equal(find("label[for='provider-key']")?.textContent, "API key")
     assert.equal(keyField()?.getAttribute("placeholder"), "sk-o...c123", "the key that is there")
     assert.equal(keyField()?.value, "", "and the field holds nothing to write")

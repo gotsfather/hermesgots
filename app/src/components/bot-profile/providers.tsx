@@ -88,7 +88,7 @@ const UNREAD_ANSWER =
  *
  * The model providers' half is kept for a minute once it lands (`provider-cache.ts`): the section and
  * the form a row opens draw one answer, so a reader who opens a provider, comes back and opens the
- * next one asks their host once rather than once a press (ADR 0262).
+ * next one asks their host once rather than once a press (ADR 0264).
  */
 function useProviderBlocks(profile: Profile, speech: SpeechRead) {
   const llmOn = usePluginFeatureOn(profile, LLM_PROVIDERS)
@@ -356,7 +356,7 @@ function ProviderPickRow({ row, onPick }: { row: ProviderRow; onPick: (target: s
  *
  * The speech read is the profile's, handed in as the section's is: one bot's `GET speech` is asked
  * once by the page the form stands on, so opening a provider's screen and stepping back asks the host
- * nothing (ADR 0262).
+ * nothing (ADR 0264).
  */
 export function ProviderScreen({
   profile,
@@ -563,7 +563,7 @@ export function ProviderScreen({
       >
         <div className="flex flex-col gap-4">
           {/* The field is named for what it holds, and its hint says which key it writes: the
-              variable while none is set, the mask once one is (ADR 0263). */}
+              variable while none is set, the mask once one is (ADR 0265). */}
           <KeyField
             id="provider-key"
             label={API_KEY_LABEL}

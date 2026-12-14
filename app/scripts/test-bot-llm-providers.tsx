@@ -7,7 +7,7 @@
  * A row opens one form for the whole slot. A provider's form holds its API key and, where the host's
  * catalog names a variable for one, the address it dials: the key field is named for its setting and
  * hints the mask the host made while a key is set and the variable it is written to while none is
- * (ADR 0263), so an empty field keeps the key that is there and only something typed over it is
+ * (ADR 0265), so an empty field keeps the key that is there and only something typed over it is
  * written, while the address is filled with the value the host holds — a URL is not a secret — and
  * clearing it takes the override out again. `Save` is dead until there is something to send, and the
  * key's write comes first where both changed. An endpoint's form holds every setting the host keeps
@@ -609,7 +609,7 @@ test("a provider's key field starts empty on its mask, and Save waits", async ()
       "the screen's heading carries the verb and names whose key it is",
     )
     // The mask is the hint while a key is set: what is there is what the field says, and typing over
-    // it is the only way to replace it (ADR 0263).
+    // it is the only way to replace it (ADR 0265).
     assert.equal(keyField()?.value, "", "the field starts empty")
     assert.equal(
       keyField()?.getAttribute("placeholder"),

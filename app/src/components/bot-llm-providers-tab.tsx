@@ -74,7 +74,7 @@ const UNREAD_ANSWER =
  * What a key field says where the row it belongs to holds none: there is no mask to show as what is
  * there, so the field is a field with a hint and nothing more. Its hint is the host's mask wherever
  * there is one (`llm_providers.py` hands this page the mask and never the key), and the variable the
- * key is written to where there is none (ADR 0263).
+ * key is written to where there is none (ADR 0265).
  */
 const NO_KEY_HINT = "Paste the key"
 
@@ -409,7 +409,7 @@ export function LlmProviderScreen({
       >
         <div className="flex flex-col gap-4">
           {/* The field is named for what it holds, and its hint says which key it writes: the
-              variable while none is set, the mask once one is (ADR 0263). */}
+              variable while none is set, the mask once one is (ADR 0265). */}
           <KeyField
             id="llm-provider-key"
             label={API_KEY_LABEL}
