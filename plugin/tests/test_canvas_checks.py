@@ -15,16 +15,16 @@ from unittest.mock import patch
 
 import plugin
 from plugin import canvas_checks
+from plugin import headless
 from plugin.tests._helpers import (
+    FakePage,
     FakeWeb,
     RouteAdapter,
-    plant_layer,
-    plant_layer_with_no_probe,
-    plant_layer_without_wrapper,
+    plant_chromium,
+    plant_pages,
     plant_runner,
-    plant_unreadable_layer,
     route,
-    take_layer_away,
+    take_chromium_away,
     temp_hermes_home,
     wire,
 )
@@ -71,59 +71,27 @@ def page_answer(request):
 
 
 class ProbeTest(unittest.TestCase):
-    def test_the_layer_in_reach_reads_ready(self) -> None:
-        with plant_layer():
+    def test_a_host_with_chromium_reads_ready(self) -> None:
+        with plant_chromium():
             self.assertIsNone(canvas_checks.available())
 
-    def test_no_layer_reads_not_ready_with_the_reason(self) -> None:
-        with take_layer_away():
+    def test_a_host_with_no_chromium_reads_not_ready_with_the_reason(self) -> None:
+        with take_chromium_away():
             reason = canvas_checks.available()
-        self.assertIsInstance(reason, str)
-        self.assertIn("browser", reason)
+        self.assertEqual(reason, canvas_checks.NO_CHROMIUM)
+        self.assertIn("Chromium", reason)
 
-    def test_a_layer_whose_engine_is_missing_reads_not_ready_with_the_reason(self) -> None:
-        with plant_layer(available=False):
-            reason = canvas_checks.available()
-        self.assertIsInstance(reason, str)
-        self.assertIn("hermes update", reason)
-
-    def test_a_layer_that_cant_be_read_answers_rather_than_raises(self) -> None:
-        with plant_unreadable_layer():
-            self.assertEqual(canvas_checks.UNREADABLE, canvas_checks.available())
-
-    def test_a_layer_with_no_wrapper_reads_the_engine_itself(self) -> None:
-        with plant_layer_without_wrapper():
-            self.assertIsNone(canvas_checks.available())
-
-    def test_a_layer_with_no_wrapper_and_no_engine_reads_not_ready(self) -> None:
-        with plant_layer_without_wrapper(engine=False):
-            self.assertEqual(canvas_checks.NO_ENGINE, canvas_checks.available())
-
-    def test_a_layer_exporting_neither_probe_name_reads_not_ready(self) -> None:
-        with plant_layer_with_no_probe():
-            self.assertEqual(canvas_checks.NO_ENTRY, canvas_checks.available())
-
-    def test_the_wrapper_answers_where_a_layer_holds_both(self) -> None:
-        # An install with two generations in reach could carry both names; the wrapper is the
-        # generation's own verdict, so its "no engine" is the answer even where the private
-        # check would find one.
+    def test_the_agents_browser_is_not_what_the_probe_reads(self) -> None:
+        # ADR 0264: Hermes's agent browser follows the agent's terminal into its sandbox, and on a
+        # cloud sandbox refuses outright. A host whose agent browser says no can still draw a
+        # canvas, because the drawing is the plugin's own Chromium on the gateway.
         tools = ModuleType("tools")
         cli = ModuleType("tools.browser_use_cli")
-        cli.browser_exec = lambda *args, **kwargs: None
+        cli.browser_exec = lambda *args, **kwargs: json.dumps({"error": "refused"})
         cli.browser_exec_available = lambda: False
-        cli._harness_site_dir = lambda: "/opt/hermes/.venv/lib/python3.14/site-packages"
         tools.browser_use_cli = cli
-        with patch.dict(sys.modules, {"tools": tools, "tools.browser_use_cli": cli}):
-            self.assertEqual(canvas_checks.NO_ENGINE, canvas_checks.available())
-
-    def test_a_layer_that_wont_import_reads_not_ready_with_the_reason(self) -> None:
-        class Exploding(ModuleType):
-            @property
-            def browser_use_cli(self) -> ModuleType:
-                raise RuntimeError("the layer won't import")
-
-        with patch.dict(sys.modules, {"tools": Exploding("tools")}):
-            self.assertEqual(canvas_checks.UNREADABLE, canvas_checks.available())
+        with patch.dict(sys.modules, {"tools": tools, "tools.browser_use_cli": cli}), plant_chromium():
+            self.assertIsNone(canvas_checks.available())
 
 
 class AdvertisedTest(unittest.TestCase):
@@ -146,7 +114,7 @@ class AdvertisedTest(unittest.TestCase):
 
 
 class CheckTest(unittest.TestCase):
-    """The runner over Hermes's browser layer: what it hands the page, and what it answers."""
+    """The runner over the plugin's own headless Chromium: what it hands the page, and what it answers."""
 
     def setUp(self) -> None:
         self.folder = Path(tempfile.mkdtemp())
@@ -193,78 +161,89 @@ class CheckTest(unittest.TestCase):
     def test_the_runner_hands_the_page_the_document_the_snapshot_and_the_tests(self) -> None:
         report, planted = self.run_check(page_answer)
         self.assertTrue(report.ran, report.reason)
-        # One program for the whole check, carrying the request once: the document, the snapshot and
-        # the tests, so a 256 KB page is not four copies in the program the layer runs.
-        self.assertEqual(len(planted.programs), 1)
-        program = planted.programs[0]
+        # One drawing for the whole check, in one browser, bounded by the check's own time.
+        self.assertEqual(len(planted.pages), 1)
+        page = planted.pages[0]
+        self.assertEqual(page.timeout_s, canvas_checks.CHECK_TIMEOUT_S)
+        # The harness page is opened as a local file, once.
+        self.assertEqual(page.calls[0], ("open", canvas_checks.HARNESS.as_uri()))
+        # The four drawings, each at its own size and mode, the request whole in the first and the
+        # tests left out of the other three, which are drawn only to be shot.
+        checks = page.requests("window.canvasHarness.check")
+        self.assertEqual([mode for _request, mode in checks], ["light", "dark", "light", "dark"])
         self.assertEqual(
-            program["request"], {"html": PAGE, "data": DATA, "tests": TESTS, "foreign": False}
+            checks[0][0], {"html": PAGE, "data": DATA, "tests": TESTS, "foreign": False}
         )
-        # The harness page is opened as a local file, and the four drawings are asked for by name.
-        self.assertIn(canvas_checks.HARNESS.as_uri(), program["code"])
-        for width, _height, mode in canvas_checks.DRAWINGS:
-            self.assertIn(mode, program["code"])
-        self.assertIn(str(390), program["code"])
-        self.assertIn(str(768), program["code"])
-        # One session and one bound, so a slow host's four renders are inside the layer's own timeout.
-        self.assertEqual(program["session"], canvas_checks.SESSION)
-        self.assertEqual(program["timeout_s"], canvas_checks.CHECK_TIMEOUT_S)
+        for request, _mode in checks[1:]:
+            self.assertEqual(request["tests"], [])
+            self.assertEqual(request["html"], PAGE)
+        self.assertEqual(
+            [one[1:] for one in page.calls if one[0] == "emulate"],
+            [(width, height, mode, 1) for width, height, mode in canvas_checks.DRAWINGS],
+        )
+        # And the harness is closed before the browser goes.
+        self.assertEqual(page.calls[-1], ("evaluate", "window.canvasHarness.close()"))
+
+    def test_a_widget_is_shot_at_twice_the_pixels_in_light_and_dark(self) -> None:
+        report, planted = self.run_check(page_answer, widget_html="<p>7</p>", widget_size="2x2")
+        self.assertTrue(report.ran, report.reason)
+        page = planted.pages[0]
+        widgets = page.requests("window.canvasHarness.renderWidget")
+        self.assertEqual(
+            widgets,
+            [
+                ({"html": "<p>7</p>", "data": DATA, "foreign": False, "size": "2x2"}, "light"),
+                ({"html": "<p>7</p>", "data": DATA, "foreign": False, "size": "2x2"}, "dark"),
+            ],
+        )
+        self.assertEqual([one for one in page.calls if one[0] == "emulate"][-1][4], 2)
+        self.assertEqual(
+            [(shot.label, shot.mode) for shot in report.shots[4:]], [("2x2", "light"), ("2x2", "dark")]
+        )
+        for shot in report.shots:
+            self.assertTrue(Path(shot.path).is_file(), f"{shot.path} was not written")
 
     def test_a_foreign_page_is_checked_under_the_foreign_policy(self) -> None:
         # The app draws a foreign page with no https images (ADR 0178); its check draws it the same
         # way, so a build is never judged on a page the reader will not see.
         report, planted = self.run_check(page_answer, foreign=True)
         self.assertTrue(report.ran, report.reason)
-        self.assertIs(planted.programs[0]["request"]["foreign"], True)
+        checks = planted.pages[0].requests("window.canvasHarness.check")
+        self.assertTrue(all(request["foreign"] is True for request, _mode in checks))
 
     def test_a_host_with_no_browser_answers_the_reason_and_no_shots(self) -> None:
-        with take_layer_away():
+        with take_chromium_away():
             report = canvas_checks.check(PAGE, DATA, TESTS, self.folder)
         self.assertFalse(report.ran)
-        self.assertIn("browser", report.reason)
-        self.assertEqual(report.shots, [])
-
-    def test_a_host_whose_engine_is_missing_answers_the_reason(self) -> None:
-        with plant_layer(available=False):
-            report = canvas_checks.check(PAGE, DATA, TESTS, self.folder)
-        self.assertEqual(report.reason, canvas_checks.NO_ENGINE)
+        self.assertEqual(report.reason, canvas_checks.NO_CHROMIUM)
         self.assertEqual(report.shots, [])
 
     def test_a_plugin_with_no_harness_answers_the_reason(self) -> None:
-        with plant_layer(), patch.object(canvas_checks, "HARNESS", self.folder / "gone.html"):
+        with plant_chromium(), patch.object(canvas_checks, "HARNESS", self.folder / "gone.html"):
             report = canvas_checks.check(PAGE, DATA, TESTS, self.folder)
         self.assertEqual(report.reason, canvas_checks.NO_HARNESS)
         self.assertEqual(report.shots, [])
 
-    def test_a_layer_that_refuses_is_answered_rather_than_raised(self) -> None:
-        def refusing(code, session="", timeout_s=0, **kwargs):
-            return json.dumps({"error": "browser-harness is missing from Hermes's Python environment."})
-
-        with plant_runner(), plant_layer():
-            with patch.object(canvas_checks, "_layer", lambda: refusing):
-                report = canvas_checks.check(PAGE, DATA, TESTS, self.folder)
-        self.assertEqual(
-            report.reason,
-            "browser-harness is missing from Hermes's Python environment.",
-        )
+    def test_a_page_that_throws_is_answered_rather_than_raised(self) -> None:
+        thrown = FakePage(raises=headless.HeadlessError("The page threw: ReferenceError: x"))
+        with plant_pages(thrown):
+            report = canvas_checks.check(PAGE, DATA, TESTS, self.folder)
+        self.assertEqual(report.reason, "The page threw: ReferenceError: x")
         self.assertEqual(report.shots, [])
 
-    def test_a_layer_that_raises_is_answered_rather_than_raised(self) -> None:
-        def exploding(code, session="", timeout_s=0, **kwargs):
-            raise OSError("the daemon is gone")
+    def test_a_drawing_out_of_time_answers_the_reason(self) -> None:
+        with plant_pages(FakePage(raises=headless.HeadlessTimeout("late"))):
+            report = canvas_checks.check(PAGE, DATA, TESTS, self.folder)
+        self.assertEqual(report.reason, canvas_checks.TIMED_OUT)
 
-        with plant_layer():
-            with patch.object(canvas_checks, "_layer", lambda: exploding):
-                report = canvas_checks.check(PAGE, DATA, TESTS, self.folder)
+    def test_a_browser_that_raises_anything_else_is_answered_rather_than_raised(self) -> None:
+        with plant_pages(FakePage(raises=OSError("the browser is gone"))):
+            report = canvas_checks.check(PAGE, DATA, TESTS, self.folder)
         self.assertEqual(report.reason, canvas_checks.FAILED)
 
-    def test_a_check_that_prints_nothing_readable_answers_the_reason(self) -> None:
-        def silent(code, session="", timeout_s=0, **kwargs):
-            return json.dumps({"success": True, "exit_code": 0, "output": "not json at all"})
-
-        with plant_layer():
-            with patch.object(canvas_checks, "_layer", lambda: silent):
-                report = canvas_checks.check(PAGE, DATA, TESTS, self.folder)
+    def test_a_check_the_harness_answers_unreadably_answers_the_reason(self) -> None:
+        with plant_pages(FakePage(lambda request: "not a report")):
+            report = canvas_checks.check(PAGE, DATA, TESTS, self.folder)
         self.assertEqual(report.reason, canvas_checks.NO_ANSWER)
 
 

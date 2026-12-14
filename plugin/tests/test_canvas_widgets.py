@@ -5,12 +5,10 @@ Run: python3 -m unittest plugin.tests.test_canvas_widgets -v
 
 from __future__ import annotations
 
-import ast
 import asyncio
 import contextvars
 import hashlib
 import json
-import re
 import sqlite3
 import threading
 import time
@@ -29,9 +27,11 @@ from plugin.tests._helpers import (
     FakeWeb,
     RouteAdapter,
     bot_scope,
-    plant_layer,
+    FakePage,
+    plant_chromium,
+    plant_pages,
     route,
-    take_layer_away,
+    take_chromium_away,
     temp_hermes_home,
     wire,
 )
@@ -77,10 +77,6 @@ WIDGET_HTML_V2 = WIDGET_HTML.replace(">Ready<", ">Updated<")
 PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDRfake-png-payload-bytes"
 PNG_BYTES_V2 = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDRsecond-png-payload"
 
-REQUEST_LINE = re.compile(r"^REQUEST = (.*)$", re.M)
-MODE_LINE = re.compile(r"^MODE = (.*)$", re.M)
-OUTPUT_LINE = re.compile(r"^OUTPUT = (.*)$", re.M)
-METRICS_LINE = re.compile(r'width=(\d+), height=(\d+), deviceScaleFactor=(\d+)')
 
 
 def _store(case: unittest.TestCase) -> tuple[Path, Path]:
@@ -747,56 +743,43 @@ class WidgetRenderAndRouteTest(unittest.TestCase):
         png_data: bytes = PNG_BYTES,
         *,
         on_request=None,
-        fail_result: dict | None = None,
+        fail_result: BaseException | None = None,
     ) -> tuple[list[dict], mock._patch]:
         calls: list[dict] = []
 
-        def fake_exec(code: str, session: str = "", timeout_s: int = 0, **kwargs):
-            req_match = REQUEST_LINE.search(code)
-            mode_match = MODE_LINE.search(code)
-            out_match = OUTPUT_LINE.search(code)
-            metrics_match = METRICS_LINE.search(code)
-            assert req_match and mode_match and out_match and metrics_match
-            req_obj = json.loads(req_match.group(1))
-            mode_val = json.loads(mode_match.group(1))
-            out_path = Path(ast.literal_eval(out_match.group(1)))
+        def fake_draw(harness_url, request, output_path, width, height, mode, timeout_s,
+                      scale=canvas_widgets.WIDGET_SCALE):
             calls.append(
                 {
-                    "code": code,
-                    "session": session,
+                    "harness_url": harness_url,
                     "timeout_s": timeout_s,
-                    "request": req_obj,
-                    "mode": mode_val,
-                    "width": int(metrics_match.group(1)),
-                    "height": int(metrics_match.group(2)),
-                    "scale": int(metrics_match.group(3)),
-                    "output": out_path,
+                    "request": request,
+                    "mode": mode,
+                    "width": width,
+                    "height": height,
+                    "scale": scale,
+                    "output": Path(output_path),
                 }
             )
             if on_request is not None:
-                on_request(req_obj)
+                on_request(request)
             if fail_result is not None:
-                return json.dumps(fail_result)
-            out_path.parent.mkdir(parents=True, exist_ok=True)
-            out_path.write_bytes(png_data)
-            return json.dumps(
-                {
-                    "success": True,
-                    "output": json.dumps({"ready": True, "console": [], "path": str(out_path)}),
-                }
-            )
+                raise fail_result
+            Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+            Path(output_path).write_bytes(png_data)
+            return {"ready": True, "path": str(output_path)}
 
-        return calls, mock.patch.object(canvas_widgets, "_layer", return_value=fake_exec)
+        return calls, mock.patch.object(canvas_widgets, "_draw", fake_draw)
 
     def test_info_feature_and_widget_reason_follow_availability(self) -> None:
-        with plant_layer(available=True), mock.patch.object(
+        with plant_chromium(), mock.patch.object(
             canvas_checks, "HARNESS", self.harness_file
         ):
             payload = self._call("/info")["payload"]
             self.assertIn(canvas_widgets.FEATURE, payload["features"])
             self.assertIsNone(payload["widget_reason"])
 
-        with take_layer_away(), mock.patch.object(
+        with take_chromium_away(), mock.patch.object(
             canvas_checks, "HARNESS", self.harness_file
         ):
             payload = self._call("/info")["payload"]
@@ -805,7 +788,7 @@ class WidgetRenderAndRouteTest(unittest.TestCase):
             self.assertTrue(payload["widget_reason"])
 
         missing_harness = self.home / "no-such-harness.html"
-        with plant_layer(available=True), mock.patch.object(
+        with plant_chromium(), mock.patch.object(
             canvas_checks, "HARNESS", missing_harness
         ):
             payload = self._call("/info")["payload"]
@@ -835,7 +818,7 @@ class WidgetRenderAndRouteTest(unittest.TestCase):
         expected_etag = hashlib.sha256(PNG_BYTES).hexdigest()[:16]
 
         with (
-            plant_layer(available=True),
+            plant_chromium(),
             mock.patch.object(canvas_checks, "HARNESS", self.harness_file),
             mock.patch.object(chats, "summaries", return_value=[{"id": "c1", "title": "Main"}]),
             layer_patch,
@@ -855,7 +838,9 @@ class WidgetRenderAndRouteTest(unittest.TestCase):
             self.assertTrue(resp.headers["X-Widget-Rendered-At"].isdigit())
 
             self.assertEqual(len(exec_calls), 1)
-            self.assertEqual(exec_calls[0]["session"], canvas_widgets.SESSION)
+            self.assertTrue(exec_calls[0]["harness_url"].startswith("http://127.0.0.1:"))
+            self.assertTrue(exec_calls[0]["harness_url"].endswith("/harness.html"))
+            self.assertLessEqual(exec_calls[0]["timeout_s"], canvas_widgets.RENDER_TIMEOUT_S)
             self.assertEqual(exec_calls[0]["mode"], "dark")
             self.assertEqual((exec_calls[0]["width"], exec_calls[0]["height"]), (170, 170))
             self.assertEqual(exec_calls[0]["scale"], canvas_widgets.WIDGET_SCALE)
@@ -977,7 +962,7 @@ class WidgetRenderAndRouteTest(unittest.TestCase):
         )
         exec_calls, layer_patch = self._plant_widget_exec(PNG_BYTES)
         with (
-            plant_layer(available=True),
+            plant_chromium(),
             mock.patch.object(canvas_checks, "HARNESS", self.harness_file),
             layer_patch,
         ):
@@ -998,7 +983,7 @@ class WidgetRenderAndRouteTest(unittest.TestCase):
     def test_rate_limit_guard_and_cache_path_containment(self) -> None:
         exec_calls, layer_patch = self._plant_widget_exec(PNG_BYTES)
         with (
-            plant_layer(available=True),
+            plant_chromium(),
             mock.patch.object(canvas_checks, "HARNESS", self.harness_file),
             layer_patch,
         ):
@@ -1065,20 +1050,14 @@ class WidgetRenderAndRouteTest(unittest.TestCase):
         release = threading.Event()
         exec_count = 0
 
-        def slow_exec(code: str, session: str = "", timeout_s: int = 0, **kwargs):
+        def slow_draw(harness_url, request, output_path, width, height, mode, timeout_s, scale=2):
             nonlocal exec_count
             exec_count += 1
-            out_path = Path(ast.literal_eval(OUTPUT_LINE.search(code).group(1)))
             entered.set()
             self.assertTrue(release.wait(timeout=5))
-            out_path.parent.mkdir(parents=True, exist_ok=True)
-            out_path.write_bytes(PNG_BYTES)
-            return json.dumps(
-                {
-                    "success": True,
-                    "output": json.dumps({"ready": True, "console": [], "path": str(out_path)}),
-                }
-            )
+            Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+            Path(output_path).write_bytes(PNG_BYTES)
+            return {"ready": True, "path": str(output_path)}
 
         async def run() -> list[canvas_widgets.RenderResult]:
             t1 = asyncio.create_task(canvas_widgets.render(self.path, self.home, self.canvas_id))
@@ -1089,9 +1068,9 @@ class WidgetRenderAndRouteTest(unittest.TestCase):
             return await asyncio.gather(t1, t2, t3)
 
         with (
-            plant_layer(available=True),
+            plant_chromium(),
             mock.patch.object(canvas_checks, "HARNESS", self.harness_file),
-            mock.patch.object(canvas_widgets, "_layer", return_value=slow_exec),
+            mock.patch.object(canvas_widgets, "_draw", slow_draw),
         ):
             results = asyncio.run(run())
 
@@ -1146,7 +1125,7 @@ class WidgetRenderAndRouteTest(unittest.TestCase):
         self.assertEqual(res_non_obj["status"], 400)
 
         # 503 when Chromium or harness missing
-        with take_layer_away(), mock.patch.object(
+        with take_chromium_away(), mock.patch.object(
             canvas_checks, "HARNESS", self.harness_file
         ):
             res_unavail = self._call(
@@ -1158,16 +1137,16 @@ class WidgetRenderAndRouteTest(unittest.TestCase):
         # First render succeeds so cache row exists, then a forced refresh fails -> records last_error
         _, ok_patch = self._plant_widget_exec(PNG_BYTES)
         with (
-            plant_layer(available=True),
+            plant_chromium(),
             mock.patch.object(canvas_checks, "HARNESS", self.harness_file),
             ok_patch,
         ):
             ok_resp = self._call("/canvases/{canvas_id}/widget/render", canvas_id=self.canvas_id)
             self.assertEqual(ok_resp.status, 200)
 
-        _, fail_patch = self._plant_widget_exec(fail_result={"error": "browser crashed"})
+        _, fail_patch = self._plant_widget_exec(fail_result=RuntimeError("browser crashed"))
         with (
-            plant_layer(available=True),
+            plant_chromium(),
             mock.patch.object(canvas_checks, "HARNESS", self.harness_file),
             fail_patch,
         ):
@@ -1194,7 +1173,7 @@ class WidgetRenderAndRouteTest(unittest.TestCase):
         # Non-PNG output is refused 502
         _, corrupt_patch = self._plant_widget_exec(b"not-a-png-file")
         with (
-            plant_layer(available=True),
+            plant_chromium(),
             mock.patch.object(canvas_checks, "HARNESS", self.harness_file),
             corrupt_patch,
         ):
@@ -1411,26 +1390,11 @@ class WidgetAuthoringToolsTest(unittest.TestCase):
 
         harness_file = self.home / "harness.html"
         harness_file.write_text("<!doctype html><title>H</title>", encoding="utf-8")
-        seen_programs: list[str] = []
-
-        def fake_exec(code: str, session: str = "", timeout_s: int = 0, **kwargs):
-            seen_programs.append(code)
-            shots = [
-                {"width": 390, "mode": "light", "path": str(self.home / "390-light.png")},
-                {"width": 170, "mode": "light", "path": str(self.home / "widget-2x2-light.png"), "label": "2x2"},
-                {"width": 170, "mode": "dark", "path": str(self.home / "widget-2x2-dark.png"), "label": "2x2"},
-            ]
-            return json.dumps(
-                {
-                    "success": True,
-                    "output": json.dumps({"tests": [], "console": [], "shots": shots}),
-                }
-            )
+        page = FakePage()
 
         with (
-            plant_layer(available=True),
+            plant_pages(page),
             mock.patch.object(canvas_checks, "HARNESS", harness_file),
-            mock.patch.object(canvas_checks, "_layer", return_value=fake_exec),
         ):
             report = canvas_checks.check(
                 PAGE,
@@ -1441,10 +1405,11 @@ class WidgetAuthoringToolsTest(unittest.TestCase):
                 widget_size="2x2",
             )
 
-        self.assertTrue(report.ran)
-        self.assertEqual(len(seen_programs), 1)
-        self.assertIn("WIDGET_REQUEST =", seen_programs[0])
-        self.assertIn("renderWidget(", seen_programs[0])
+        self.assertTrue(report.ran, report.reason)
+        widgets = page.requests("window.canvasHarness.renderWidget")
+        self.assertEqual([mode for _request, mode in widgets], ["light", "dark"])
+        self.assertEqual(widgets[0][0]["html"], WIDGET_HTML)
+        self.assertEqual(widgets[0][0]["size"], "2x2")
         words = builds._report_words(report, images=True)
         self.assertIn("- 390px, light:", words)
         self.assertIn("- widget 2x2, light:", words)

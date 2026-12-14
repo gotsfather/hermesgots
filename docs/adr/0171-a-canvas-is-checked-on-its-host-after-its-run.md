@@ -1,5 +1,9 @@
 # A canvas is checked on its host, drawn the way the app draws it, after its run ends
 
+**Reversed in part by [ADR 0264](0264-a-canvas-is-drawn-in-the-plugins-own-headless-chromium.md)** (2026-12-14):
+the draft is drawn in the plugin's own headless Chromium on the gateway host, not through Hermes's
+agent browser, so a sandboxed terminal no longer needs the desktop image for it.
+
 (2026-11-19; not built yet.)
 
 A canvas's write was checked by `scan` and `warnings` and nothing ran the page. **A build's draft is
