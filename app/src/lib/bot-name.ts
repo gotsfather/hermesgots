@@ -1,5 +1,5 @@
 /**
- * What a bot is called: the name its host gave it, and nothing else (ADR 0256).
+ * What a bot is called: the name its host gave it, and nothing else (ADR 0258).
  *
  * A host seals its default profile "Hermes" (`plugin/link.py`), so two linked hosts answer to one
  * name. That is the name each of them is called by, on every screen and in every list: a bot is not

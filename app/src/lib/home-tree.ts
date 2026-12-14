@@ -309,7 +309,7 @@ export function servesTwoHosts(bots: readonly HostBot[]): boolean {
  * with agents keeping their own order and any bot with no host in a trailing "Agents".
  * `bots` decides whether to group and `agents` is what is drawn (ADR 0249).
  *
- * A heading is measured against every other host, so it always names its host (ADR 0249, ADR 0256):
+ * A heading is measured against every other host, so it always names its host (ADR 0249, ADR 0258):
  * the heading is the one place a list says which host a bot answers at, since a row is its own name.
  */
 export function homeHosts(bots: readonly HostBot[], agents: readonly HomeAgent[]): HomeHost[] {

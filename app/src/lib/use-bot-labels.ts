@@ -15,7 +15,7 @@ export function useBotHost(id: string | undefined): string | undefined {
 }
 
 /**
- * The name a bot is called by, with no host beside it (ADR 0256): a bar, a pane or a row that names
+ * The name a bot is called by, with no host beside it (ADR 0258): a bar, a pane or a row that names
  * one bot reads the name its host gave it, as every list does. Read from the one profile rather than
  * the whole table, since a screen naming one bot needs one.
  */

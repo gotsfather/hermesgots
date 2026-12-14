@@ -2519,7 +2519,7 @@ export async function getActiveProfile(): Promise<Profile | undefined> {
 
 /**
  * The bot a new chat opens on: the stored active bot while this device still offers it, else the
- * first enabled bot in the picker's order — by name, as every list of bots runs (ADR 0256).
+ * first enabled bot in the picker's order — by name, as every list of bots runs (ADR 0258).
  * `getActiveProfile` is left as it is: its oldest-record fallback is what the screens that ask it
  * want, while a new chat opens on the first one a reader would see.
  */

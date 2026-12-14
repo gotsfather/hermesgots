@@ -2,7 +2,7 @@ import { useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { CopyIcon, Trash2Icon } from "lucide-react"
 
-import { Chip, ChipRow } from "@/components/chip"
+import { BotPicker } from "@/components/chat/bot-picker"
 import { Group, useHeaderAction } from "@/components/settings-chrome"
 import { Button } from "@/components/ui/button"
 import { HEADER_BUTTON } from "@/lib/layout"
@@ -26,7 +26,9 @@ export function NetworkLogScreen() {
   const [chosen, setChosen] = useState<string>()
 
   const all = rows ?? []
-  const heard = botsByName((bots ?? []).filter((bot) => all.some((row) => row.bots.includes(bot.id))))
+  const heard = botsByName(
+    (bots ?? []).filter((bot) => all.some((row) => row.bots.includes(bot.id))),
+  )
   // A pick only holds while its bot is still in the log: a cleared log leaves no filter to get stuck in.
   const picked = chosen && heard.some((bot) => bot.id === chosen) ? chosen : undefined
   const shown = picked ? all.filter((row) => row.bots.includes(picked)) : all
@@ -75,20 +77,17 @@ export function NetworkLogScreen() {
   return (
     <>
       {heard.length > 1 && (
-        <ChipRow label="Bots">
-          <Chip active={!picked} onClick={() => setChosen(undefined)}>
-            All
-          </Chip>
-          {heard.map((bot) => (
-            <Chip
-              key={bot.id}
-              active={picked === bot.id}
-              onClick={() => setChosen(picked === bot.id ? undefined : bot.id)}
-            >
-              {botName(bot)}
-            </Chip>
-          ))}
-        </ChipRow>
+        <div className="px-5">
+          <BotPicker
+            profile={heard.find((bot) => bot.id === picked)}
+            options={heard}
+            label="All bots"
+            title="Bots"
+            // A log holds every bot that answered, so the filter can stand on none of them.
+            clear={{ label: "All bots", onPick: () => setChosen(undefined) }}
+            onPick={(bot) => setChosen(bot.id)}
+          />
+        </div>
       )}
 
       <Group>

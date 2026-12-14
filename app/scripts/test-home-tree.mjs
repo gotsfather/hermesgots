@@ -437,6 +437,6 @@ test("a bot reads by its own name, whatever host serves it", () => {
   assert.deepEqual(
     tree().agents.map((agent) => agent.label),
     ["Hermes", "Hermes"],
-    "both read alike: the host a list says is its heading's, never a row's (ADR 0256)",
+    "both read alike: the host a list says is its heading's, never a row's (ADR 0258)",
   )
 })

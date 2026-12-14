@@ -6,7 +6,6 @@ import {
   PauseIcon,
   PencilIcon,
   PlayIcon,
-  PlusIcon,
   RefreshCwIcon,
   Trash2Icon,
   XIcon,
@@ -16,7 +15,7 @@ import { BackButton } from "@/components/back-button"
 import { Banner } from "@/components/banner"
 import { Bot } from "@/components/bot"
 import { BarMenu } from "@/components/chat/bar-menu"
-import { BotChooser } from "@/components/chat/bot-picker"
+import { BotPicker } from "@/components/chat/bot-picker"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { Chip, ChipRow } from "@/components/chip"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
@@ -239,7 +238,6 @@ function RoutinesList({ pane }: { pane?: FeaturePane }) {
     if (!openedByVisit(location.state)) return
     navigate(location.pathname, { replace: true, state: null })
   }, [location.state, location.pathname, navigate])
-  const [asking, setAsking] = useState(false)
 
   const reads = useMemo(() => (bots ? readsOf(bots, of) : []), [bots, of])
   const items = useMemo(() => itemsOf(reads), [reads])
@@ -360,14 +358,11 @@ function RoutinesList({ pane }: { pane?: FeaturePane }) {
             <div className="flex flex-col items-center gap-3 py-8 text-center">
               <p className="text-sm text-muted-foreground">{emptyRoutines("all")}</p>
               {bots.length > 0 && (
-                <Button
-                  variant="outline"
-                  className="h-11 rounded-full"
-                  onClick={() => setAsking(true)}
-                >
-                  <PlusIcon data-icon="inline-start" />
-                  New routine
-                </Button>
+                <BotPicker
+                  label="New routine"
+                  title="New routine"
+                  onPick={(bot) => navigate(botNewRoutinePath(bot.id))}
+                />
               )}
             </div>
           ) : (
@@ -405,18 +400,14 @@ function RoutinesList({ pane }: { pane?: FeaturePane }) {
         searchable={!wide}
         query={query}
         onQueryChange={setQuery}
-        onNew={() => setAsking(true)}
-        newLabel="New routine"
+        newPicker={
+          <BotPicker
+            label="New routine"
+            title="New routine"
+            onPick={(bot) => navigate(botNewRoutinePath(bot.id))}
+          />
+        }
         searchLabel="Search routines"
-      />
-      <BotChooser
-        open={asking}
-        onOpenChange={(next) => !next && setAsking(false)}
-        title="New routine"
-        onPick={(bot) => {
-          setAsking(false)
-          navigate(botNewRoutinePath(bot.id))
-        }}
       />
     </div>
   )

@@ -30,6 +30,7 @@ import { BarMenu } from "@/components/chat/bar-menu"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { Bot } from "@/components/bot"
+import { BotPicker } from "@/components/chat/bot-picker"
 import { ItemGroup, ItemRow, ItemSearch } from "@/components/item-list"
 import { itemGroups } from "@/lib/item-groups"
 import { FullscreenPopup, Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
@@ -55,7 +56,6 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { createConversation, db } from "@/lib/db"
-import { botName } from "@/lib/bot-name"
 import { startBlocked } from "@/lib/code"
 import { usePluginFeatureOn } from "@/lib/features"
 import { canRecord } from "@/lib/dictation"
@@ -611,39 +611,21 @@ function useTarget() {
 type Target = ReturnType<typeof useTarget>
 
 function TargetFields({ target }: { target: Target }) {
-  // A list of bots like any other: their own names, in the order every list runs in (ADR 0256),
+  // A list of bots like any other: their own names, in the order every list runs in (ADR 0258),
   // which is the order the hook already hands them back in.
   const { bots, profile, pickBot, setProjectId } = target
   return (
     <>
       {bots.length > 1 && (
-        <div
-          className="-mx-6 no-scrollbar flex gap-2 overflow-x-auto px-6"
-          role="group"
-          aria-label="Bot"
-        >
-          {bots.map((option) => {
-            const on = option.id === profile?.id
-            return (
-              <button
-                key={option.id}
-                type="button"
-                aria-pressed={on}
-                onClick={() => {
-                  pickBot(option.id)
-                  setProjectId(NO_PROJECT)
-                }}
-                className={cn(
-                  "flex min-h-11 w-20 shrink-0 flex-col items-center gap-1 rounded-3xl border px-2 py-2 text-xs font-medium transition-colors",
-                  on ? "border-primary bg-primary/10" : "hover:bg-muted",
-                )}
-              >
-                <Bot id={option.botId} className="size-10" />
-                <span className="w-full truncate text-center">{botName(option)}</span>
-              </button>
-            )
-          })}
-        </div>
+        <BotPicker
+          profile={profile}
+          options={bots}
+          label="Bot"
+          onPick={(option) => {
+            pickBot(option.id)
+            setProjectId(NO_PROJECT)
+          }}
+        />
       )}
     </>
   )

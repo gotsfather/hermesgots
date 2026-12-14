@@ -12,7 +12,7 @@ import { MessageCircleIcon } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 import { Navigate, useLocation, useNavigate } from "react-router"
 
-import { BotChooser } from "@/components/chat/bot-picker"
+import { BotPicker } from "@/components/chat/bot-picker"
 import { BotChatRow } from "@/components/chat/bot-chat-row"
 import { BarMenu, selectItem } from "@/components/chat/bar-menu"
 import { ChatHeader } from "@/components/chat/chat-header"
@@ -150,7 +150,6 @@ function HomeList() {
   const canMakeRoom = useCanMakeRoom()
   // The bots whose Host can make a project, and whether they have answered: the sheet's own list.
   const makers = useProjectMakers()
-  const [asking, setAsking] = useState(false)
   const { item: createBotItem, sheet: createBotSheet } = useCreateBot()
   const [startingProject, setStartingProject] = useState(false)
   const [query, setQuery] = useState("")
@@ -173,7 +172,7 @@ function HomeList() {
   )
   const lists = useProjectsCopy(servers)
   const projects = useMemo(() => (bots ? rowsOf(bots, lists) : []), [bots, lists])
-  // Under host headings every agent reads by its own name (ADR 0256): the heading is the one place
+  // Under host headings every agent reads by its own name (ADR 0258): the heading is the one place
   // this screen says which host a bot answers at.
   const tree = useMemo(
     () =>
@@ -323,19 +322,17 @@ function HomeList() {
           query={query}
           onQueryChange={setQuery}
           onNewChat={() => navigate("/new", { state: HOME_STATE })}
-          onNewRoom={() => setAsking(true)}
+          roomPicker={
+            <BotPicker
+              label="New room"
+              title="New room"
+              onPick={(bot) => navigate("/new-room", { state: { bot: bot.id, home: true } })}
+            />
+          }
           onNewProject={() => setStartingProject(true)}
           searchLabel="Search home"
         />
       </div>
-      <BotChooser
-        open={asking}
-        onOpenChange={setAsking}
-        onPick={(bot) => {
-          setAsking(false)
-          navigate("/new-room", { state: { bot: bot.id, home: true } })
-        }}
-      />
       {createBotSheet}
       <NewProjectPopup
         open={startingProject}

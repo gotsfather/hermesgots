@@ -15,7 +15,7 @@ import { sectionBot, type BotSection } from "@/lib/section-bot"
  * lists every bot that isn't turned off, and a section opening on a bot it doesn't show would be the
  * misleading pick this rule exists to end. A bot with no server says so on the screen it opens.
  *
- * `bots` comes back in the order every list of bots runs in (ADR 0256), so a caller drawing its own
+ * `bots` comes back in the order every list of bots runs in (ADR 0258), so a caller drawing its own
  * list reads the same rows the rule chose from.
  */
 export function useSectionBot(section: BotSection) {

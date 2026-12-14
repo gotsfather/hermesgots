@@ -45,7 +45,7 @@ function points(record = {}) {
 /** The newest message this device holds for a chat. */
 const said = (text, at, patch = {}) => ({ content: text, createdAt: at, ...patch })
 
-/** Two bots this device holds, and the names it calls them by (ADR 0256). */
+/** Two bots this device holds, and the names it calls them by (ADR 0258). */
 const HERMES = { id: "hermes", name: "Hermes", baseUrl: "https://hermes.test" }
 const STUDIO = { id: "studio", name: "Studio", baseUrl: "https://studio.test" }
 

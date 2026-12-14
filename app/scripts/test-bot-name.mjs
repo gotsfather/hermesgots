@@ -1,5 +1,5 @@
 /**
- * What a bot is called, and how its list runs: its own name, with no host beside it (ADR 0256) — the
+ * What a bot is called, and how its list runs: its own name, with no host beside it (ADR 0258) — the
  * host a list says once, as a heading over its rows, is `bot-groups.test`'s rule.
  */
 import assert from "node:assert/strict"

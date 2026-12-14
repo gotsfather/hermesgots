@@ -509,7 +509,7 @@ await flow("chat", async ({ page, until, shot }) => {
   await page.getByRole("button", { name: "New", exact: true }).click()
   await page.getByRole("button", { name: "New room", exact: true }).click()
   // This list is no bot's, so a room asks which bot to start in before it opens.
-  await page.locator("[data-bot-chooser] [data-bot] button").first().click()
+  await page.locator("[data-bot-picker] [data-bot] button").first().click()
   await until(async () => new URL(page.url()).pathname === "/new-room", 20_000, "New room")
   await until(
     async () => (await itemTitle(page)) === "New room",
