@@ -175,12 +175,21 @@ test("a bot's own rows say how it is heard, under the plugin it is heard from", 
     )
     assert.ok(heard().startsWith("Connection"), "named for what it reports")
     assert.ok(heard().includes("Off (No stream open)"), "the status and its reason on one line")
+    assert.ok(
+      find('[data-setting="connection"] .text-muted-foreground'),
+      "and a bot nothing is heard for reads muted",
+    )
   })
-  // A stream on its way is what polling reads as, and the line says which way.
+  // A stream on its way is what polling reads as, in the warning tone: a colour says it before the
+  // words do.
   const settling = holdOpening(botProfile("connection-row"))
   try {
     await mount(settings("/settings/bots/bot-1/advanced"), async () => {
       assert.ok(heard().includes("Polling (Stream connecting)"), "a stream still opening is polling")
+      assert.ok(
+        find('[data-setting="connection"] .text-warning'),
+        "and wears the warning tone while its stream is missing",
+      )
     })
   } finally {
     settling()
@@ -190,6 +199,12 @@ test("a bot's own rows say how it is heard, under the plugin it is heard from", 
   try {
     await mount(settings("/settings/bots/bot-1/bot"), async () => {
       assert.ok(heard().includes("Push (Stream open)"), "an open stream is what the row says")
+      assert.ok(find('[data-setting="connection"] .text-primary'), "in the accent a value is")
+      assert.equal(
+        Boolean(find('[data-setting="connection"] .text-warning')),
+        false,
+        "and nothing of the warning's tone",
+      )
       assert.equal(heard().includes("Polling"), false, "and nothing of the timer's word")
     })
   } finally {

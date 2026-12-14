@@ -20,7 +20,10 @@ profile says so when the answer is the timer.**
   `Plugin version`.** Its value is the status and its reason on one line — *Push (Stream open)*,
   *Polling (Stream connecting)*, *Polling (Plugin has no stream)*, *Off (No stream open)* — so a reader
   who wants to know why the bot polls reads the answer where the word is, rather than a line below it,
-  and the card keeps one line a row. The plugin row says whether the stream exists; this row says
+  and the card keeps one line a row. The line wears the colour the state earns: the accent a value is
+  for a stream open, the warning tone for one the bot has not got, and muted for a bot nothing is heard
+  for — a colour says *degraded* before the words are read. The plugin row says whether the stream
+  exists; this row says
   whether one is open, so the two stand together and in that order. Both report a fact rather than hold
   a setting, so neither opens anything (ADR 0143). The words come from one table in `lib/live.ts`
   (`CONNECTION_LABELS`), beside the status they name, so no screen invents a second word for the same

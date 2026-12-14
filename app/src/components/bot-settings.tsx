@@ -1214,11 +1214,15 @@ export function BotRows({ profile, onOpen }: { profile: Profile; onOpen: (id: st
       {/* How this device hears the bot's changes, under the plugin it hears them from: the plugin's
           version says whether its stream exists, and this says whether one is open. The status and the
           reason that explains it stand on one line — `Push (Stream open)` — so a reader who wants to
-          know why reads it there rather than on a second line. It reports, as the row above it does,
-          so it opens nothing (ADR 0143). */}
+          know why reads it there rather than on a second line, and the line wears the colour the state
+          earns: the accent for a stream open, the warning tone for one the bot has not got, and muted
+          for a bot nothing is heard for. It reports, as the row above it does, so it opens nothing
+          (ADR 0143). */}
       <ValueRow
         title="Connection"
         value={`${CONNECTION_LABELS[status].label} (${CONNECTION_LABELS[status].detail})`}
+        tone={status === "connecting" || status === "unsupported" ? "warning" : undefined}
+        muted={status === "off"}
         data-setting="connection"
       />
     </>
