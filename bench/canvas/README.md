@@ -31,15 +31,15 @@ first build on a fresh canvas's session, and a follow-up is posted to that sessi
 `/v1/runs`. Nothing is simulated on that path — the host's model answers, or the prompt grades as
 having produced nothing.
 
-The grading is the plugin's own runner, called in process the way the plugin reaches Hermes's
-browser layer — `tools.browser_use_cli`. That layer exists only inside a Hermes process, so the
-bench runs on the Hermes host itself, from the repository root:
+The grading is the plugin's own runner, called in process: it draws each page in the plugin's own
+headless Chromium (`plugin/headless.py`, ADR 0267), the one the Gots browser installs. So the bench
+runs on the Hermes host, where that Chromium is, from the repository root:
 
 ```bash
 python3 -m bench.canvas --base http://localhost:8642 --key <the bot's key>
 ```
 
-A host whose browser layer isn't in reach still runs: every page grades `unchecked` with the
+A host with no Chromium (or no `websockets` client) still runs: every page grades `unchecked` with the
 plugin's own reason, and the record says so (ADR 0171: a build never stalls on its checks).
 
 ## The flags
@@ -155,8 +155,8 @@ It is a job of its own and never a case in the plugin's unit tests: a run costs 
 grade is a report rather than a pass, so **no CI gate reads it**. `--self-check` is the piece that
 runs anywhere: the prompt set's rules, the canned fixture's claims, the client's addresses, the
 reading of a run against a baseline, and the whole run loop against a stub of the host's contract —
-the client's bodies, its wait and its clean-up — with a browser layer planted the way the plugin's
-own tests plant one.
+the client's bodies, its wait and its clean-up — with a stand-in for the plugin's headless browser
+planted the way the plugin's own tests plant one.
 
 ```bash
 python3 -m bench.canvas --self-check

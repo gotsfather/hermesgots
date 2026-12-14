@@ -23,6 +23,7 @@ import logging
 import os
 import secrets
 import shutil
+import signal
 import subprocess
 import threading
 import time
@@ -49,7 +50,7 @@ ACT_TIMEOUT_S = 10.0
 
 # Why each: no first-run tab or default-browser bar, no field-trial or update pings, no component
 # downloads, nothing installed behind the agent's back, and no keyring prompt on an unattended host.
-_FLAGS: Tuple[str, ...] = (
+FLAGS: Tuple[str, ...] = (
     "--headless=new",
     "--remote-debugging-port=0",
     "--no-first-run",
@@ -61,6 +62,8 @@ _FLAGS: Tuple[str, ...] = (
     "--disable-features=Translate",
     "--disable-dev-shm-usage",
 )
+# What a kernel that refuses Chromium's own sandbox is launched with the second time.
+SANDBOX_BYPASS: Tuple[str, ...] = ("--no-sandbox", "--disable-dev-shm-usage")
 
 
 class BrowserError(RuntimeError):
@@ -108,6 +111,8 @@ _install_lock = threading.Lock()
 # One ask per process: Hermes's own launcher keeps the same flag, and a host that cannot install
 # (no launcher, no network) would otherwise pay for the attempt on every read.
 _install_tried = False
+# Whether ``start_install`` has started that ask's thread, so a burst of reads starts one.
+_install_started = False
 
 
 def install_chromium() -> Optional[str]:
@@ -143,6 +148,22 @@ def install_chromium() -> Optional[str]:
     return found
 
 
+def start_install(name: str = "gots-chromium") -> Optional[threading.Thread]:
+    """Begin ``install_chromium`` off the thread that asks, unless this process already asked.
+
+    A download takes minutes, and every caller is a read that must not wait on it: the answer that
+    starts it still says no Chromium, and the first read after it lands is the yes.
+    """
+    global _install_started
+    with _install_lock:
+        if _install_started or _install_tried:
+            return None
+        _install_started = True
+    thread = threading.Thread(target=install_chromium, name=name, daemon=True)
+    thread.start()
+    return thread
+
+
 def _launcher_install() -> Optional[Callable[[], Any]]:
     """Hermes's own ``chromium_ready``, wherever this Hermes keeps its launcher.
 
@@ -160,12 +181,23 @@ def _launcher_install() -> Optional[Callable[[], Any]]:
     return None
 
 
-def _devtools_endpoint(profile: Path, proc: subprocess.Popen) -> Tuple[int, str]:
+class LaunchTimeout(BrowserError):
+    """A launch that never answered in the time it was given."""
+
+
+def devtools_endpoint(
+    profile: Path, proc: subprocess.Popen, deadline: Optional[float] = None
+) -> Tuple[int, str]:
     """The port and path Chromium wrote once it was listening; Chromium picks the port itself, so a
-    fixed port can never race another browser on the host."""
+    fixed port can never race another browser on the host.
+
+    It waits ``LAUNCH_TIMEOUT_S`` at most, and no later than ``deadline`` (a ``time.monotonic``
+    instant) where the caller has one of its own.
+    """
     port_file = profile / "DevToolsActivePort"
-    deadline = time.monotonic() + LAUNCH_TIMEOUT_S
-    while time.monotonic() < deadline:
+    started = time.monotonic()
+    limit = started + LAUNCH_TIMEOUT_S if deadline is None else min(started + LAUNCH_TIMEOUT_S, deadline)
+    while time.monotonic() < limit:
         if proc.poll() is not None:
             raise BrowserError(f"The browser stopped as it started (exit {proc.returncode}).")
         try:
@@ -175,17 +207,46 @@ def _devtools_endpoint(profile: Path, proc: subprocess.Popen) -> Tuple[int, str]
         if len(lines) >= 2 and lines[0].isdigit():
             return int(lines[0]), lines[1].strip()
         time.sleep(0.1)
-    raise BrowserError(f"The browser never answered in {int(LAUNCH_TIMEOUT_S)} seconds.")
+    raise LaunchTimeout(f"The browser never answered in {max(1, round(limit - started))} seconds.")
 
 
-def _launch(profile: Path) -> Tuple[subprocess.Popen, str]:
-    """Start a Chromium on ``profile`` and answer it with its CDP address.
+def launch(
+    executable: str,
+    profile: Path,
+    *,
+    flags: Tuple[str, ...] = FLAGS,
+    window: Tuple[int, int] = (WIDTH, HEIGHT),
+    deadline: Optional[float] = None,
+    grace_s: float = 5.0,
+) -> Tuple[subprocess.Popen, str]:
+    """Start ``executable`` on ``profile`` and answer it with its browser-level CDP address.
 
     A host whose kernel refuses Chromium's own sandbox (a container, Ubuntu 23.10+) dies at launch,
     saying ``No usable sandbox`` or ``Failed to move to new namespace``: the launch is tried once more
     with the bypass Hermes uses there — a browser that would sandbox its pages keeps doing so, since
-    the plain launch is the one always tried first.
+    the plain launch is the one always tried first. A browser still running that never answered is
+    not retried: the bypass is for one that died.
     """
+    log = profile / "chromium.log"
+    for bypass in ((), SANDBOX_BYPASS):
+        if deadline is not None and time.monotonic() >= deadline:
+            raise LaunchTimeout("The browser never answered in time.")
+        (profile / "DevToolsActivePort").unlink(missing_ok=True)
+        proc = _spawn(executable, profile, (*flags, *bypass), window, log)
+        try:
+            port, path = devtools_endpoint(profile, proc, deadline)
+            return proc, f"ws://127.0.0.1:{port}{path}"
+        except BrowserError:
+            died = proc.poll() is not None
+            terminate(proc, grace_s)
+            if bypass or not died:
+                logger.debug("gots: Chromium said %s", tail(log))
+                raise
+    raise BrowserError("The browser would not start.")
+
+
+def _launch(profile: Path) -> Tuple[subprocess.Popen, str]:
+    """Start the Gots browser's Chromium on ``profile`` and answer it with its CDP address."""
     executable = chromium_executable()
     if not executable:
         raise BrowserError(
@@ -198,30 +259,19 @@ def _launch(profile: Path) -> Tuple[subprocess.Popen, str]:
     # browser the idle sweep stopped is started again on this same profile.
     for stale in ("SingletonLock", "SingletonSocket", "SingletonCookie"):
         (profile / stale).unlink(missing_ok=True)
-    log = profile / "chromium.log"
-    for bypass in ((), ("--no-sandbox", "--disable-dev-shm-usage")):
-        (profile / "DevToolsActivePort").unlink(missing_ok=True)
-        proc = _spawn(executable, profile, bypass, log)
-        try:
-            port, path = _devtools_endpoint(profile, proc)
-            return proc, f"ws://127.0.0.1:{port}{path}"
-        except BrowserError:
-            _terminate(proc)
-            # A browser still running answered nothing in time; the bypass is for one that died.
-            if bypass or proc.poll() is None:
-                raise
-    raise BrowserError("The browser would not start.")
+    return launch(executable, profile)
 
 
-def _spawn(executable: str, profile: Path, extra: Tuple[str, ...], log: Path) -> subprocess.Popen:
+def _spawn(
+    executable: str, profile: Path, flags: Tuple[str, ...], window: Tuple[int, int], log: Path
+) -> subprocess.Popen:
     with open(log, "ab") as handle:
         return subprocess.Popen(  # noqa: S603 -- the host's own browser binary, resolved above
             [
                 executable,
-                *_FLAGS,
-                *extra,
+                *flags,
                 f"--user-data-dir={profile}",
-                f"--window-size={WIDTH},{HEIGHT}",
+                f"--window-size={window[0]},{window[1]}",
                 "about:blank",
             ],
             stdout=handle,
@@ -231,7 +281,7 @@ def _spawn(executable: str, profile: Path, extra: Tuple[str, ...], log: Path) ->
         )
 
 
-def _tail(log: Path, chars: int = 2000) -> str:
+def tail(log: Path, chars: int = 2000) -> str:
     try:
         with open(log, "rb") as handle:
             handle.seek(0, os.SEEK_END)
@@ -241,24 +291,51 @@ def _tail(log: Path, chars: int = 2000) -> str:
         return ""
 
 
-def _terminate(proc: subprocess.Popen) -> None:
+def _signal_group(proc: subprocess.Popen, sig: int) -> None:
+    """``sig`` to the browser and every process it started: it was launched in a session of its own,
+    so its crash reporter and helpers go with it rather than outliving it."""
+    try:
+        os.killpg(proc.pid, sig)
+    except (OSError, AttributeError):
+        try:
+            proc.send_signal(sig)
+        except OSError:  # health: already gone
+            pass
+
+
+def terminate(proc: subprocess.Popen, grace_s: float = 5.0) -> None:
     """Stop a browser, waiting for it to be gone however it goes.
 
     The wait after the kill is the point: a killed process is still writing into its profile for a
     moment, and a caller that moves on — a test removing its temp home, an emergency cleanup — would
-    race it. Chromium's own children exit with it, so the launch is what is waited for.
+    race it. ``grace_s`` is how long a polite stop is given before the kill.
     """
     if proc.poll() is not None:
         return
-    proc.terminate()
+    _signal_group(proc, signal.SIGTERM)
+    try:
+        proc.wait(timeout=grace_s)
+        return
+    except subprocess.TimeoutExpired:
+        pass
+    _signal_group(proc, signal.SIGKILL)
     try:
         proc.wait(timeout=5)
-    except subprocess.TimeoutExpired:
-        proc.kill()
-        try:
-            proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:  # health: a process that will not die is the OS's
-            logger.warning("gots: a killed Chromium did not exit")
+    except subprocess.TimeoutExpired:  # health: a process that will not die is the OS's
+        logger.warning("gots: a killed Chromium did not exit")
+
+
+def connect_cdp(cdp_url: str, open_timeout: float = 10.0, close_timeout: Optional[float] = 10.0) -> Any:
+    """A websockets sync connection to ``cdp_url``, never through a proxy."""
+    from websockets.sync.client import connect
+
+    try:
+        # Loopback must never be dialled through a proxy the host set for the internet.
+        return connect(
+            cdp_url, open_timeout=open_timeout, close_timeout=close_timeout, max_size=None, proxy=None
+        )
+    except TypeError:  # a websockets older than the proxy argument
+        return connect(cdp_url, open_timeout=open_timeout, close_timeout=close_timeout, max_size=None)
 
 
 class Browser:
@@ -333,7 +410,7 @@ class Browser:
         if thread is not None and thread is not threading.current_thread():
             thread.join(timeout=3)
         if proc is not None:
-            _terminate(proc)
+            terminate(proc)
 
     def _live(self) -> bool:
         return self._proc is not None and self._proc.poll() is None and self._ws is not None
@@ -472,13 +549,7 @@ class Browser:
     # ── CDP ────────────────────────────────────────────────────────────────────────────────────
 
     def _connect(self, cdp_url: str) -> Any:
-        from websockets.sync.client import connect
-
-        try:
-            # Loopback must never be dialled through a proxy the host set for the internet.
-            return connect(cdp_url, open_timeout=10, max_size=None, proxy=None)
-        except TypeError:  # a websockets older than the proxy argument
-            return connect(cdp_url, open_timeout=10, max_size=None)
+        return connect_cdp(cdp_url)
 
     def _send(self, method: str, params: Optional[Dict[str, Any]] = None, purpose: str = "",
               session: Optional[str] = None) -> int:

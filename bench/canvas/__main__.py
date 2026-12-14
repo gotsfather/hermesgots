@@ -11,8 +11,8 @@ the published page with the step 3 runner, and prints the record beside the mach
 the path. It is then read against the baseline: agreed, moved, or refused as incomparable. No CI
 gate reads it (G11): a run costs model calls, and a grade is a report and never a pass.
 
-The bench runs where the host's browser layer is in reach, the way the plugin reaches it — on the
-Hermes host itself. ``--dry`` needs no host at all: it prints a record from the canned page, which
+The bench runs where the plugin's own headless Chromium is (``plugin/headless.py``, ADR 0267) — on
+the Hermes host itself. ``--dry`` needs no host at all: it prints a record from the canned page, which
 is the check the plan gives this step.
 """
 
@@ -528,71 +528,82 @@ def _baseline_problems() -> List[str]:
 
 
 class _Planted:
-    """Hermes's browser layer as a host that has it stands, answering the runner's program.
+    """A browser in place of the plugin's own headless Chromium, answering the runner's calls.
 
-    The same stand-in the plugin's own tests plant (``plugin/tests/test_canvas_checks.py``): it
-    reads the request out of the program the runner generated — which is what proves the document,
-    the snapshot and the tests were serialised — answers the first test as passing and the rest as
-    the page breaking them, writes the four screenshots the program takes, and keeps the requests
-    it was handed so the check can read them back.
+    The same shape the plugin's own tests plant (``plugin/tests/_helpers.py``): it stands in for
+    ``plugin.headless.page``, reads back each request the runner handed the harness — which is what
+    proves the document, the snapshot and the tests were sent — answers the first test as passing
+    and the rest as the page breaking them, writes each screenshot it is asked for, and keeps the
+    requests so the check can read them back.
     """
 
     def __init__(self) -> None:
         self.requests: List[Dict[str, Any]] = []
-        self.programs = 0
+        self.pages = 0
 
     def __enter__(self) -> "_Planted":
-        import re
-        from types import ModuleType
+        from contextlib import contextmanager
         from unittest.mock import patch
 
-        from plugin import canvas_checks
+        from plugin import canvas_checks, headless
 
         outer = self
 
-        def browser_exec(code: str, session: str = "", timeout_s: int = 0, **kwargs):
-            outer.programs += 1
-            found = re.search(r"^REQUEST = (.*)$", code, re.M)
-            folder = Path(re.search(r"^FOLDER = (.*)$", code, re.M).group(1).strip("'\""))
-            request = json.loads(found.group(1))
-            outer.requests.append(request)
-            tests = [
-                {
-                    "name": one["name"],
-                    "ok": index == 0,
-                    "error": None if index == 0 else "the stub broke it",
-                }
-                for index, one in enumerate(request["tests"])
-            ]
-            shots = []
-            for width, _height, mode in canvas_checks.DRAWINGS:
-                path = folder / f"{width}-{mode}.png"
-                path.write_bytes(b"\x89PNG\r\n\x1a\n")
-                shots.append({"width": width, "mode": mode, "path": str(path)})
-            return json.dumps(
-                {
-                    "success": True,
-                    "exit_code": 0,
-                    "output": json.dumps(
-                        {"tests": tests, "console": ["error: the stub's page said something"],
-                         "shots": shots}
-                    ),
-                }
-            )
+        class Page:
+            def __init__(self) -> None:
+                self.kept: Dict[str, Any] = {}
 
-        tools = ModuleType("tools")
-        cli = ModuleType("tools.browser_use_cli")
-        cli.browser_exec = browser_exec
-        cli.browser_exec_available = lambda: True
-        tools.browser_use_cli = cli
-        self._patch = patch.dict(
-            sys.modules, {"tools": tools, "tools.browser_use_cli": cli}
-        )
-        self._patch.start()
+            def open(self, url: str) -> None:
+                pass
+
+            def emulate(self, width: int, height: int, mode: str, scale: float) -> None:
+                pass
+
+            def keep(self, name: str, value: Any) -> headless.Kept:
+                self.kept[name] = value
+                outer.requests.append(value)
+                return headless.Kept(name)
+
+            def call(self, function: str, *arguments: Any) -> Any:
+                resolved = [
+                    {**self.kept[one.name], **one.extra} if isinstance(one, headless.Kept) else one
+                    for one in arguments
+                ]
+                if function != "window.canvasHarness.check":
+                    return {"ready": True}
+                request = resolved[0]
+                tests = [
+                    {
+                        "name": one["name"],
+                        "ok": index == 0,
+                        "error": None if index == 0 else "the stub broke it",
+                    }
+                    for index, one in enumerate(request["tests"])
+                ]
+                return {"tests": tests, "console": ["error: the stub's page said something"]}
+
+            def evaluate(self, expression: str) -> Any:
+                return None
+
+            def screenshot(self, path: Path) -> None:
+                Path(path).write_bytes(b"\x89PNG\r\n\x1a\n")
+
+        @contextmanager
+        def page(timeout_s: float, allow: Any = ()):
+            outer.pages += 1
+            yield Page()
+
+        self._patches = [
+            patch.object(headless, "page", page),
+            patch.object(canvas_checks, "available", lambda: None),
+        ]
+        for one in self._patches:
+            one.start()
         return self
 
     def __exit__(self, *args: Any) -> None:
-        self._patch.stop()
+        for one in reversed(self._patches):
+            one.stop()
 
 
 def _drive_problems() -> List[str]:

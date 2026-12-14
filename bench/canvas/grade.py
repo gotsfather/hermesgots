@@ -9,7 +9,7 @@ told as well as what the page answered.
 
 Both are the plugin's own code, called in process the way the dictation bench calls the plugin's
 take functions. The browser's own side — a Chromium drawing the harness page — is the one thing a
-host without a browser layer can't do, and a check that can't run answers its reason rather than
+host without a Chromium can't do, and a check that can't run answers its reason rather than
 raising: the record carries it, and a page nobody could draw is never a page that passed.
 """
 
@@ -58,7 +58,7 @@ def grade(
 
     ``html`` is the published document, ``data`` the read-only snapshot of the canvas's data the
     check is answered from, and ``folder`` where the four screenshots are kept for a person. A
-    host with no browser layer answers the reason and takes no screenshots: the record carries it,
+    host with no Chromium answers the reason and takes no screenshots: the record carries it,
     and a page nobody could draw is never a page that passed.
     """
     said = page_warnings(html)

@@ -152,9 +152,7 @@ def _start_install() -> Optional[threading.Thread]:
         if _installing:
             return None
         _installing = True
-    thread = threading.Thread(target=browsers.install_chromium, name="gots-chromium", daemon=True)
-    thread.start()
-    return thread
+    return browsers.start_install()
 
 
 def gate() -> Optional[str]:

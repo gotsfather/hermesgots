@@ -112,11 +112,15 @@ class GateTest(unittest.TestCase):
 
     def setUp(self) -> None:
         browser_gots._installing = False
+        browsers._install_tried = False
+        browsers._install_started = False
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
 
     def tearDown(self) -> None:
         browser_gots._installing = False
+        browsers._install_tried = False
+        browsers._install_started = False
 
     def test_a_sandboxed_host_never_downloads_a_browser(self) -> None:
         asked, patched = launcher()

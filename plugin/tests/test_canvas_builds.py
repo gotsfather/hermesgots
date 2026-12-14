@@ -27,7 +27,7 @@ from plugin.tests._helpers import (
     plant_runner,
     route,
     subscribed,
-    take_layer_away,
+    take_chromium_away,
     temp_hermes_home,
     wire,
 )
@@ -81,6 +81,11 @@ class Host:
     """
 
     def __init__(self, case: unittest.TestCase, builds_on: bool = True) -> None:
+        # No Chromium unless a case plants one: a machine that has a browser must not launch it
+        # into a test that is about the build, not the drawing (ADR 0267).
+        no_browser = take_chromium_away()
+        no_browser.start()
+        case.addCleanup(no_browser.stop)
         self.home = temp_hermes_home(case)
         self.app = wire(case, RouteAdapter())
         self.path = db_path(self.home)
@@ -196,7 +201,7 @@ class Host:
 class ABuildPublishesOnceTest(unittest.TestCase):
     """The plan's first check: a small tweak builds, checks and publishes one version.
 
-    The checks are stubbed absent here — a test host has no browser layer, which is step 10's own
+    The checks are stubbed absent here — the host is given no Chromium, which is step 10's own
     ground — so what is proved is the build itself: the request opens a build on a session of its
     own, the agent's writes land in the draft, and the run's end publishes exactly one version
     carrying the request and the reply as its summary.
@@ -840,7 +845,7 @@ class CheckedBeforePublishTest(unittest.TestCase):
             self.assertEqual(self.host.newest()["rounds"], 3)
 
     def test_a_build_on_a_host_with_no_browser_publishes_unchecked(self) -> None:
-        with take_layer_away():
+        with take_chromium_away():
             build = self.build(checks=[{"name": "the heading is split", "script": "return 1"}])
             session = build["session_id"]
             self.host.adapter.run("run_1", session, "completed", 3)
@@ -1037,7 +1042,7 @@ class WhereABuildIsTest(unittest.TestCase):
             self.host.adapter.run("run_2", session, "completed", 4)
             self.host.write(session, DOCUMENT.replace("<h1>Tip</h1>", "<h1>Split it</h1>"))
 
-        with take_layer_away():
+        with take_chromium_away():
             self.host.adapter.run("run_3", session, "completed", 5)
             self.host.end(session, completed=True)
 
