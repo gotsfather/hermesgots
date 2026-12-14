@@ -19,9 +19,12 @@ why the app's config tabs already title their rows from the key's own name
 what is true of that setting now: the variable it is written to while nothing is set, and the mask the
 host made of the key once one is.**
 
-- **The label is the setting's name**, one word each: *API key* on every provider form and every
-  endpoint's key, *Base URL* on every address field. The screen's own title names the provider (*Edit
-  ElevenLabs*, *Edit OpenAI (speech-to-text)*), so the field never repeats it.
+- **The label is the setting's name**, one word each: *API key* on a provider's key — the profile's
+  form, the Advanced page's provider slot, and an endpoint's key — and *Base URL* on a provider's
+  address field. A custom endpoint's own settings keep theirs (`NAME`, `API`, `DEFAULT_MODEL`,
+  `SESSION_AFFINITY_HEADER`): that form is a whole endpoint rather than a provider's slot, and its
+  naming is a decision this one does not reach (see the costs below). The screen's own title names the
+  provider (*Edit ElevenLabs*, *Edit OpenAI (speech-to-text)*), so the field never repeats it.
 - **The hint is the fact of the moment.** Nothing set, and it reads `OPENAI_API_KEY` — the variable a
   reader may need to match against the host's `config.yaml` or `.env`, and the one thing a label could
   not carry without becoming a machine name again. Something set, and it reads the mask the host made
@@ -36,10 +39,9 @@ host made of the key once one is.**
   screen and an empty field writes no key at all (ADR 0253's rule). A mask filled into the field would
   be a string a reader could edit one character of and write back as a key.
 - **Both screens, one rule.** `lib/providers.ts` hands the profile's rows their `keyVariable` and
-  `address.variable`, and exports the two labels (`API_KEY_LABEL`, `BASE_URL_LABEL`); the Advanced
-  page's provider and endpoint slots read the same names and pass the same hints. The fields
-  themselves stay `settings-fields.tsx`'s two, so the two screens cannot spell a provider's key
-  differently.
+  `address.variable`, and exports the two labels (`API_KEY_LABEL`, `BASE_URL_LABEL`) and the one hint
+  (`keyHint`); the Advanced page's provider and endpoint slots read the same three, so the two screens
+  cannot spell a provider's key differently. The fields themselves stay `settings-fields.tsx`'s two.
 
 ## What this costs, said plainly
 
