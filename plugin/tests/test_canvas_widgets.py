@@ -747,17 +747,16 @@ class WidgetRenderAndRouteTest(unittest.TestCase):
     ) -> tuple[list[dict], mock._patch]:
         calls: list[dict] = []
 
-        def fake_draw(harness_url, request, output_path, width, height, mode, timeout_s,
-                      scale=canvas_widgets.WIDGET_SCALE):
+        def fake_draw(harness_url, request, output_path, key, timeout_s):
+            width, height = canvases.WIDGET_VIEWPORTS[key.size]
             calls.append(
                 {
                     "harness_url": harness_url,
                     "timeout_s": timeout_s,
                     "request": request,
-                    "mode": mode,
+                    "mode": key.mode,
                     "width": width,
                     "height": height,
-                    "scale": scale,
                     "output": Path(output_path),
                 }
             )
@@ -767,7 +766,6 @@ class WidgetRenderAndRouteTest(unittest.TestCase):
                 raise fail_result
             Path(output_path).parent.mkdir(parents=True, exist_ok=True)
             Path(output_path).write_bytes(png_data)
-            return {"ready": True, "path": str(output_path)}
 
         return calls, mock.patch.object(canvas_widgets, "_draw", fake_draw)
 
@@ -843,7 +841,6 @@ class WidgetRenderAndRouteTest(unittest.TestCase):
             self.assertLessEqual(exec_calls[0]["timeout_s"], canvas_widgets.RENDER_TIMEOUT_S)
             self.assertEqual(exec_calls[0]["mode"], "dark")
             self.assertEqual((exec_calls[0]["width"], exec_calls[0]["height"]), (170, 170))
-            self.assertEqual(exec_calls[0]["scale"], canvas_widgets.WIDGET_SCALE)
             self.assertEqual(bridge_answers[0][0], 200)
             self.assertEqual(bridge_answers[0][1]["result"]["documents"][0]["id"], "i1")
             self.assertEqual(bridge_answers[1][0], 200)
@@ -1050,14 +1047,13 @@ class WidgetRenderAndRouteTest(unittest.TestCase):
         release = threading.Event()
         exec_count = 0
 
-        def slow_draw(harness_url, request, output_path, width, height, mode, timeout_s, scale=2):
+        def slow_draw(harness_url, request, output_path, key, timeout_s):
             nonlocal exec_count
             exec_count += 1
             entered.set()
             self.assertTrue(release.wait(timeout=5))
             Path(output_path).parent.mkdir(parents=True, exist_ok=True)
             Path(output_path).write_bytes(PNG_BYTES)
-            return {"ready": True, "path": str(output_path)}
 
         async def run() -> list[canvas_widgets.RenderResult]:
             t1 = asyncio.create_task(canvas_widgets.render(self.path, self.home, self.canvas_id))

@@ -34,9 +34,17 @@ class FakePage:
 
     def __init__(self, check=None, widget=None, *, raises: Optional[BaseException] = None) -> None:
         self.calls: List[Tuple[Any, ...]] = []
+        self.kept: Dict[str, Any] = {}
         self._check = check
         self._widget = widget
         self._raises = raises
+
+    def keep(self, name: str, value: Dict[str, Any]) -> Any:
+        from plugin import headless
+
+        self.calls.append(("keep", name))
+        self.kept[name] = json.loads(json.dumps(value))
+        return headless.Kept(name)
 
     def open(self, url: str) -> None:
         self.calls.append(("open", url))
@@ -45,6 +53,14 @@ class FakePage:
         self.calls.append(("emulate", width, height, mode, scale))
 
     def call(self, function: str, *args: Any) -> Any:
+        """Kept values are handed on as the page would see them: what was kept, with the call's own
+        fields laid over it."""
+        from plugin import headless
+
+        args = tuple(
+            {**self.kept[one.name], **one.extra} if isinstance(one, headless.Kept) else one
+            for one in args
+        )
         self.calls.append(("call", function, *args))
         if self._raises is not None:
             raise self._raises
@@ -58,10 +74,9 @@ class FakePage:
         self.calls.append(("evaluate", expression))
         return None
 
-    def screenshot(self, path: Path) -> str:
+    def screenshot(self, path: Path) -> None:
         self.calls.append(("screenshot", str(path)))
         Path(path).write_bytes(PNG)
-        return str(path)
 
     def requests(self, function: str) -> List[Tuple[Any, ...]]:
         """The arguments each call of ``function`` was handed, in order."""
@@ -90,15 +105,18 @@ def plant_pages(*pages: "FakePage", timeouts: Optional[List[float]] = None) -> p
     from plugin import headless
 
     queue = list(pages)
+    allows: List[Tuple[str, ...]] = []
 
     @contextmanager
-    def page(timeout_s: float) -> Iterator[FakePage]:
+    def page(timeout_s: float, allow: Iterable[str] = ()) -> Iterator[FakePage]:
         if timeouts is not None:
             timeouts.append(timeout_s)
+        allows.append(tuple(allow))
         yield queue.pop(0) if len(queue) > 1 else queue[0]
 
     planted = patch.multiple(headless, page=page, available=lambda: None)
     planted.pages = list(pages)
+    planted.allows = allows
     return planted
 
 
@@ -158,7 +176,7 @@ def plant_runner(answer=None) -> patch:
     pages: List[FakePage] = []
 
     @contextmanager
-    def page(timeout_s: float) -> Iterator[FakePage]:
+    def page(timeout_s: float, allow: Any = ()) -> Iterator[FakePage]:
         drawn = FakePage(answer)
         drawn.timeout_s = timeout_s
         pages.append(drawn)
@@ -330,6 +348,11 @@ def wire(case: unittest.TestCase, adapter: Any) -> Any:
     install = patch.object(plugin.browser_gots, "_start_install", lambda: None)
     install.start()
     case.addCleanup(install.stop)
+    # `/info` also asks whether canvas pages can be drawn, which offers the same install whatever the
+    # terminal backend.
+    drawing_install = patch.object(plugin.browser, "start_install", lambda *args, **kwargs: None)
+    drawing_install.start()
+    case.addCleanup(drawing_install.stop)
     plugin.register(context)
     context.platforms["api_server"](app, adapter)
     return app

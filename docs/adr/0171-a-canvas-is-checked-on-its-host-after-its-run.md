@@ -22,7 +22,9 @@ still failing after the rounds publish the version flagged failing, and a host w
 publishes it marked unchecked: a build never stalls on its checks.
 
 That a plugin can call Hermes's browser layer at all is unverified, so a probe is built first, and
-the work stops for the user's word if no entry exists.
+the work stops for the user's word if no entry exists. (Superseded in part by
+[ADR 0267](0267-a-canvas-is-drawn-in-the-plugins-own-headless-chromium.md): the checks are drawn in
+the plugin's own headless Chromium, so no Hermes browser layer is probed.)
 
 ## Considered and rejected
 

@@ -110,11 +110,15 @@ class CheckReport:
         return PASSING if self.passing else FAILING
 
 
+class NoAnswer(Exception):
+    """The harness answered a drawing with something that isn't a report."""
+
+
 def _draw(
     request: Dict[str, Any],
     folder: Path,
     widget: Optional[Dict[str, Any]] = None,
-) -> Dict[str, Any]:
+) -> CheckReport:
     """Open the harness page, draw the draft four ways, and capture each drawing.
 
     The tests run in the first drawing (the plan's report answers one set of test results) and the
@@ -122,35 +126,32 @@ def _draw(
     When ``widget`` is given, the widget view is also shot at its size in light and dark, at twice
     the pixels, the way a phone's home screen draws it.
     """
-    report: Dict[str, Any] = {"tests": [], "console": [], "shots": []}
+    report = CheckReport()
+    tests = request["tests"]
     with headless.page(CHECK_TIMEOUT_S) as drawing:
         drawing.open(HARNESS.as_uri())
-        for width, height, mode in DRAWINGS:
+        page = drawing.keep("__gotsCheck", {key: value for key, value in request.items() if key != "tests"})
+        for index, (width, height, mode) in enumerate(DRAWINGS):
             drawing.emulate(width, height, mode, 1)
-            first = not report["shots"]
-            asked = dict(request, tests=request["tests"] if first else [])
+            asked = page.over(tests=tests if index == 0 else [])
             answer = drawing.call("window.canvasHarness.check", asked, mode)
             if not isinstance(answer, dict):
-                raise ValueError("the harness answered no report")
-            if first:
-                report["tests"] = answer.get("tests", [])
-                report["console"] = answer.get("console", [])
-            path = drawing.screenshot(folder / f"{width}-{mode}.png")
-            report["shots"].append({"width": width, "mode": mode, "path": path})
+                raise NoAnswer("the harness answered no report")
+            if index == 0:
+                report.tests = list(answer.get("tests") or [])
+                report.console = list(answer.get("console") or [])
+            path = folder / f"{width}-{mode}.png"
+            drawing.screenshot(path)
+            report.shots.append(Shot(width=width, mode=mode, path=str(path)))
         if widget is not None:
-            size = str(widget["size"])
-            asked = {
-                "html": widget["html"],
-                "data": request["data"],
-                "foreign": bool(request.get("foreign")),
-                "size": size,
-            }
+            asked = page.over(html=widget["html"], size=widget["size"])
             for mode in ("light", "dark"):
-                drawing.emulate(int(widget["width"]), int(widget["height"]), mode, 2)
+                drawing.emulate(widget["width"], widget["height"], mode, 2)
                 drawing.call("window.canvasHarness.renderWidget", asked, mode)
-                path = drawing.screenshot(folder / f"widget-{size}-{mode}.png")
-                report["shots"].append(
-                    {"width": int(widget["width"]), "mode": mode, "path": path, "label": size}
+                path = folder / f"widget-{widget['size']}-{mode}.png"
+                drawing.screenshot(path)
+                report.shots.append(
+                    Shot(width=widget["width"], mode=mode, path=str(path), label=widget["size"])
                 )
         drawing.evaluate("window.canvasHarness.close()")
     return report
@@ -188,21 +189,16 @@ def check(
         width, height = canvases.WIDGET_VIEWPORTS[size]
         widget = {"html": widget_html, "size": size, "width": width, "height": height}
     try:
-        report = _draw(request, folder, widget=widget)
+        return _draw(request, folder, widget=widget)
     except headless.HeadlessTimeout:
         logger.debug("gots: a canvas check ran out of time", exc_info=True)
         return CheckReport(reason=TIMED_OUT)
     except headless.HeadlessError as error:
         logger.debug("gots: the browser didn't finish a canvas check", exc_info=True)
         return CheckReport(reason=str(error) or FAILED)
-    except (KeyError, TypeError, ValueError):
+    except NoAnswer:
         logger.debug("gots: the harness answered a check unreadably", exc_info=True)
         return CheckReport(reason=NO_ANSWER)
     except Exception:
-        logger.debug("gots: a canvas check raised", exc_info=True)
+        logger.warning("gots: a canvas check raised", exc_info=True)
         return CheckReport(reason=FAILED)
-    return CheckReport(
-        tests=report["tests"],
-        console=report["console"],
-        shots=[Shot(**one) for one in report["shots"]],
-    )

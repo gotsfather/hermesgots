@@ -26,6 +26,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, List, NamedTuple, Optional, Tuple
+from urllib.parse import urlsplit
 
 from . import canvas_checks, canvases, headless, page_calls
 from .store import connect
@@ -359,36 +360,25 @@ class _LoopbackBridge:
         self.close()
 
 
-def _draw(
-    harness_url: str,
-    request: Dict[str, Any],
-    output_path: Path,
-    width: int,
-    height: int,
-    mode: str,
-    timeout_s: float,
-    scale: int = WIDGET_SCALE,
-) -> Dict[str, Any]:
-    """Draw one widget viewport in a Chromium of its own and screenshot it to ``output_path``."""
-    with headless.page(timeout_s) as drawing:
+def _draw(harness_url: str, request: Dict[str, Any], output_path: Path, key: RenderKey, timeout_s: float) -> None:
+    """Draw ``key``'s widget viewport in a Chromium of its own and screenshot it to ``output_path``.
+
+    The browser may reach the bridge the harness is served from, and nothing else.
+    """
+    width, height = canvases.WIDGET_VIEWPORTS[key.size]
+    bridge = urlsplit(harness_url)
+    allow = (bridge.netloc,) if bridge.scheme == "http" else ()
+    with headless.page(timeout_s, allow=allow) as drawing:
         drawing.open(harness_url)
-        drawing.emulate(width, height, mode, scale)
-        answer = drawing.call("window.canvasHarness.renderWidget", request, mode)
-        path = drawing.screenshot(output_path)
+        drawing.emulate(width, height, key.mode, WIDGET_SCALE)
+        drawing.call("window.canvasHarness.renderWidget", request, key.mode)
+        drawing.screenshot(output_path)
         drawing.evaluate("window.canvasHarness.close()")
-    ready = isinstance(answer, dict) and bool(answer.get("ready"))
-    return {"ready": ready, "path": path}
 
 
 def _exec_render(
-    harness_url: str,
-    request: Dict[str, Any],
-    output_path: Path,
-    width: int,
-    height: int,
-    mode: str,
-    deadline: float,
-) -> Dict[str, Any]:
+    harness_url: str, request: Dict[str, Any], output_path: Path, key: RenderKey, deadline: float
+) -> None:
     """Runs one widget drawing serialized by ``_render_lock`` within ``deadline``.
 
     One drawing at a time keeps a host with many widgets to one extra Chromium, whatever the phone
@@ -402,14 +392,15 @@ def _exec_render(
         if left <= 0:
             raise WidgetError("Widget render timed out.", 504, "widget_timeout")
         try:
-            return _draw(harness_url, request, output_path, width, height, mode, left)
+            _draw(harness_url, request, output_path, key, left)
         except headless.HeadlessTimeout:
             raise WidgetError("Widget render timed out.", 504, "widget_timeout") from None
+        except headless.HeadlessError as error:
+            logger.debug("gots: the browser didn't finish a widget render", exc_info=True)
+            raise WidgetError(str(error) or canvas_checks.FAILED, 502, "widget_render_failed") from None
         except Exception as error:
-            logger.debug("gots: the browser raised on a widget render", exc_info=True)
-            raise WidgetError(
-                str(error) or canvas_checks.FAILED, 502, "widget_render_failed"
-            ) from None
+            logger.warning("gots: a widget render raised", exc_info=True)
+            raise WidgetError(str(error) or canvas_checks.FAILED, 502, "widget_render_failed") from None
     finally:
         _render_lock.release()
 
@@ -514,7 +505,6 @@ async def _render_uncached(
     await asyncio.to_thread(widget_dir.mkdir, parents=True, exist_ok=True)
     tmp_path = widget_dir / f".{key.size}-{key.mode}.{secrets.token_hex(6)}.tmp.png"
     final_path = widget_dir / f"{key.size}-{key.mode}.png"
-    width, height = canvases.WIDGET_VIEWPORTS[key.size]
 
     bridge = _LoopbackBridge(
         harness_bytes,
@@ -535,34 +525,21 @@ async def _render_uncached(
         }
         deadline = time.monotonic() + RENDER_TIMEOUT_S
         try:
-            exec_out = await asyncio.to_thread(
-                _exec_render,
-                bridge.harness_url,
-                request,
-                tmp_path,
-                width,
-                height,
-                key.mode,
-                deadline,
-            )
-            raw_path = exec_out.get("path")
-            written_path = Path(raw_path) if isinstance(raw_path, str) and raw_path else tmp_path
-            resolved_dir = widget_dir.resolve()
-            resolved_written = written_path.resolve()
-            if not resolved_written.is_relative_to(resolved_dir) or not resolved_written.is_file():
+            await asyncio.to_thread(_exec_render, bridge.harness_url, request, tmp_path, key, deadline)
+            if not tmp_path.is_file():
                 raise WidgetError(
                     "Widget render did not write a screenshot inside the widget folder.",
                     502,
                     "widget_render_failed",
                 )
-            png = await asyncio.to_thread(resolved_written.read_bytes)
+            png = await asyncio.to_thread(tmp_path.read_bytes)
             if len(png) <= len(PNG_MAGIC) or not png.startswith(PNG_MAGIC):
                 raise WidgetError(
                     "Widget render did not produce a valid PNG.",
                     502,
                     "widget_render_failed",
                 )
-            await asyncio.to_thread(os.replace, resolved_written, final_path)
+            await asyncio.to_thread(os.replace, tmp_path, final_path)
         except WidgetError as error:
             await asyncio.to_thread(_record_error, key, str(error))
             raise

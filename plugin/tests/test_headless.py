@@ -7,22 +7,32 @@ CDP, and, where this machine has a Chromium, a real drawing of the harness page.
 from __future__ import annotations
 
 import base64
-import importlib.util
+import http.server
 import inspect
 import json
+import shutil
 import struct
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
-from typing import Any, Callable, Dict, List
+from typing import Any, Callable, Dict, List, Tuple
 from unittest.mock import patch
 
 from plugin import canvas_checks, canvas_widgets, headless
 from plugin import browser as browsers
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 8
+WEBSOCKETS = headless._has_websockets()
+
+
+def scratch(case: unittest.TestCase) -> Path:
+    """A folder of the test's own, gone after it."""
+    folder = Path(tempfile.mkdtemp())
+    case.addCleanup(shutil.rmtree, folder, True)
+    return folder
 
 
 class FakeSocket:
@@ -77,9 +87,10 @@ def browser_like(message: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 class ProbeTest(unittest.TestCase):
     def setUp(self) -> None:
-        patcher = patch.object(headless, "_install_started", False)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        for name in ("_install_started", "_install_tried"):
+            patcher = patch.object(browsers, name, False)
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def test_a_host_with_chromium_and_websockets_can_draw(self) -> None:
         with patch.object(headless, "_has_websockets", return_value=True), patch.object(
@@ -87,21 +98,39 @@ class ProbeTest(unittest.TestCase):
         ):
             self.assertIsNone(headless.available())
 
-    def test_a_host_with_no_chromium_says_so_and_asks_hermes_for_one_once(self) -> None:
-        with patch.object(headless, "_has_websockets", return_value=True), patch.object(
+    def asked_for_chromium(self, websockets: bool) -> Tuple[List[str], int]:
+        with patch.object(headless, "_has_websockets", return_value=websockets), patch.object(
             headless, "executable", return_value=None
         ), patch.object(browsers, "install_chromium") as install:
-            self.assertEqual(headless.available(), headless.NO_CHROMIUM)
-            self.assertEqual(headless.available(), headless.NO_CHROMIUM)
+            said = [headless.available(), headless.available()]
             deadline = time.monotonic() + 5
             while not install.called and time.monotonic() < deadline:
                 time.sleep(0.01)
+            return said, install.call_count
+
+    def test_a_host_with_no_chromium_says_so_and_asks_hermes_for_one_once(self) -> None:
+        said, asked = self.asked_for_chromium(websockets=True)
+        self.assertEqual(said, [headless.NO_CHROMIUM, headless.NO_CHROMIUM])
         # The install runs off the reading thread, once a process, whatever the terminal backend.
-        self.assertEqual(install.call_count, 1)
+        self.assertEqual(asked, 1)
+
+    def test_a_host_with_neither_names_websockets_and_still_asks_for_chromium(self) -> None:
+        said, asked = self.asked_for_chromium(websockets=False)
+        self.assertEqual(said, [headless.NO_WEBSOCKETS, headless.NO_WEBSOCKETS])
+        self.assertEqual(asked, 1)
 
     def test_a_host_with_no_websockets_says_so(self) -> None:
-        with patch.object(headless, "_has_websockets", return_value=False):
+        with patch.object(headless, "_has_websockets", return_value=False), patch.object(
+            headless, "executable", return_value="/usr/bin/chromium"
+        ):
             self.assertEqual(headless.available(), headless.NO_WEBSOCKETS)
+
+    def test_the_network_is_proxied_away_but_for_the_origins_a_drawing_names(self) -> None:
+        self.assertEqual(headless.network_flags(), (
+            f"--proxy-server=http://{headless.NOWHERE}", "--proxy-bypass-list=<-loopback>",
+        ))
+        self.assertEqual(headless.network_flags(["127.0.0.1:4100"])[1],
+                         "--proxy-bypass-list=<-loopback>;127.0.0.1:4100")
 
 
 class PageTest(unittest.TestCase):
@@ -169,10 +198,31 @@ class PageTest(unittest.TestCase):
 
     def test_a_screenshot_lands_where_it_was_asked_for(self) -> None:
         page, _ = self.page()
-        folder = Path(tempfile.mkdtemp())
-        self.addCleanup(lambda: __import__("shutil").rmtree(folder, ignore_errors=True))
-        written = page.screenshot(folder / "shot.png")
-        self.assertEqual(Path(written).read_bytes(), PNG)
+        target = scratch(self) / "shot.png"
+        page.screenshot(target)
+        self.assertEqual(target.read_bytes(), PNG)
+
+    def test_a_kept_value_is_sent_once_and_named_after(self) -> None:
+        page, socket = self.page()
+        kept = page.keep("__gotsCheck", {"html": "<p>big</p>", "data": {}})
+        page.call("window.canvasHarness.check", kept.over(tests=[]), "light")
+        handed, called = (one["params"]["expression"] for one in socket.sent[-2:])
+        self.assertEqual(handed, 'globalThis["__gotsCheck"] = {"html": "<p>big</p>", "data": {}}; undefined')
+        self.assertEqual(
+            called,
+            'window.canvasHarness.check(Object.assign({}, globalThis["__gotsCheck"], {"tests": []}), "light")',
+        )
+        self.assertNotIn("big", called)
+
+    def test_a_frame_that_isnt_cdp_is_an_error_not_a_wait(self) -> None:
+        page, socket = self.page()
+        socket._answer = lambda message: []
+        socket.inbox.append("not json")
+        started = time.monotonic()
+        with self.assertRaisesRegex(headless.HeadlessError, "isn't CDP") as raised:
+            page.evaluate("1")
+        self.assertNotIsInstance(raised.exception, headless.HeadlessTimeout)
+        self.assertLess(time.monotonic() - started, 1)
 
     def test_a_browser_that_never_answers_runs_out_of_time(self) -> None:
         page, socket = self.page()
@@ -191,61 +241,83 @@ class PageTest(unittest.TestCase):
 class WidgetDrawTest(unittest.TestCase):
     """``canvas_widgets._draw`` over a planted page: the harness the bridge serves, one viewport."""
 
+    KEY = canvas_widgets.RenderKey(Path("canvases.db"), "c1", "2x2", "dark")
+
     def test_a_widget_is_drawn_from_the_bridges_harness_at_its_size_and_closed(self) -> None:
         from plugin.tests._helpers import FakePage, plant_pages
 
         page = FakePage()
         timeouts: List[float] = []
-        folder = Path(tempfile.mkdtemp())
-        self.addCleanup(lambda: __import__("shutil").rmtree(folder, ignore_errors=True))
+        target = scratch(self) / "w.png"
         request = {"html": "<p>7</p>", "data": {}, "size": "2x2", "callUrl": "u", "callToken": "t"}
-        with plant_pages(page, timeouts=timeouts):
-            said = canvas_widgets._draw(
-                "http://127.0.0.1:9/token/harness.html", request, folder / "w.png", 170, 170, "dark", 42
-            )
+        width, height = canvas_widgets.canvases.WIDGET_VIEWPORTS["2x2"]
+        planted = plant_pages(page, timeouts=timeouts)
+        with planted:
+            canvas_widgets._draw("http://127.0.0.1:4100/token/harness.html", request, target, self.KEY, 42)
         self.assertEqual(timeouts, [42])
-        self.assertEqual(said, {"ready": True, "path": str(folder / "w.png")})
+        # The bridge is the one origin the drawing's browser may reach.
+        self.assertEqual(planted.allows, [("127.0.0.1:4100",)])
         self.assertEqual(page.calls, [
-            ("open", "http://127.0.0.1:9/token/harness.html"),
-            ("emulate", 170, 170, "dark", canvas_widgets.WIDGET_SCALE),
+            ("open", "http://127.0.0.1:4100/token/harness.html"),
+            ("emulate", width, height, "dark", canvas_widgets.WIDGET_SCALE),
             ("call", "window.canvasHarness.renderWidget", request, "dark"),
-            ("screenshot", str(folder / "w.png")),
+            ("screenshot", str(target)),
             ("evaluate", "window.canvasHarness.close()"),
         ])
 
+    def render(self, raised: BaseException) -> canvas_widgets.WidgetError:
+        with patch.object(canvas_widgets, "_draw", side_effect=raised):
+            with self.assertRaises(canvas_widgets.WidgetError) as caught:
+                canvas_widgets._exec_render("u", {}, Path("x.png"), self.KEY, time.monotonic() + 5)
+        return caught.exception
+
     def test_a_drawing_out_of_time_is_a_widget_timeout(self) -> None:
-        with patch.object(canvas_widgets, "_draw", side_effect=headless.HeadlessTimeout("late")):
-            with self.assertRaises(canvas_widgets.WidgetError) as raised:
-                canvas_widgets._exec_render("u", {}, Path("x.png"), 1, 1, "light", time.monotonic() + 5)
-        self.assertEqual((raised.exception.status, raised.exception.code), (504, "widget_timeout"))
+        error = self.render(headless.HeadlessTimeout("late"))
+        self.assertEqual((error.status, error.code), (504, "widget_timeout"))
 
     def test_a_drawing_that_fails_is_a_render_failure_with_its_words(self) -> None:
-        with patch.object(canvas_widgets, "_draw", side_effect=headless.HeadlessError("The page threw: x")):
-            with self.assertRaises(canvas_widgets.WidgetError) as raised:
-                canvas_widgets._exec_render("u", {}, Path("x.png"), 1, 1, "light", time.monotonic() + 5)
-        self.assertEqual((raised.exception.status, raised.exception.code), (502, "widget_render_failed"))
-        self.assertEqual(str(raised.exception), "The page threw: x")
+        error = self.render(headless.HeadlessError("The page threw: x"))
+        self.assertEqual((error.status, error.code), (502, "widget_render_failed"))
+        self.assertEqual(str(error), "The page threw: x")
 
 
 # A stand-in for Chromium: a process that takes Chromium's flags, writes the DevTools port file into
 # its profile the way Chromium does, and answers CDP over a real websocket with ``browser_like``.
-# It proves the launch, the socket and the clean-up without a browser on the machine.
+# It proves the launch, the socket and the clean-up without a browser on the machine. ``behaviour``
+# is how it misbehaves: never listening, listening without a handshake, or hanging on a page that
+# asks it to and shrugging off a polite stop.
 STAND_IN = """
-import base64, json, sys
+import base64, json, signal, socket, sys, time
 from pathlib import Path
 from typing import Any, Dict, List
 from websockets.sync.server import serve
 
 PNG = {png!r}
+BEHAVIOUR = {behaviour!r}
 {answer}
 
 profile = Path(next(arg.split("=", 1)[1] for arg in sys.argv if arg.startswith("--user-data-dir=")))
+(profile / "argv.json").write_text(json.dumps(sys.argv))
 if {refuse_sandbox!r} and "--no-sandbox" not in sys.argv:
     sys.exit("No usable sandbox!")
+if BEHAVIOUR == "silent":
+    time.sleep(600)
+if BEHAVIOUR == "no_handshake":
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen()
+    (profile / "DevToolsActivePort").write_text(f"{{listener.getsockname()[1]}}\\n/devtools/browser/fake\\n")
+    held = [listener.accept() for _ in range(3)]
+    time.sleep(600)
+if BEHAVIOUR == "hang":
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
 
 def answer(socket):
     for raw in socket:
-        for one in browser_like(json.loads(raw)):
+        message = json.loads(raw)
+        if BEHAVIOUR == "hang" and "hang" in message.get("params", {{}}).get("expression", ""):
+            time.sleep(600)
+        for one in browser_like(message):
             socket.send(json.dumps(one))
 
 with serve(answer, "127.0.0.1", 0) as server:
@@ -255,50 +327,58 @@ with serve(answer, "127.0.0.1", 0) as server:
 """
 
 
-@unittest.skipUnless(importlib.util.find_spec("websockets") is not None, "no websockets on this machine")
+@unittest.skipUnless(WEBSOCKETS, "no websockets sync client on this machine")
 class LaunchTest(unittest.TestCase):
     """``headless.page`` end to end over a real socket, with a stand-in for the browser."""
 
-    def stand_in(self, refuse_sandbox: bool = False) -> str:
-        folder = Path(tempfile.mkdtemp())
-        self.addCleanup(lambda: __import__("shutil").rmtree(folder, ignore_errors=True))
-        script = folder / "chromium"
-        answer = inspect.getsource(browser_like)
-        script.write_text(
-            f"#!{sys.executable}\n"
-            + STAND_IN.format(png=PNG, answer=answer, refuse_sandbox=refuse_sandbox),
-            encoding="utf-8",
-        )
-        script.chmod(0o755)
-        return str(script)
-
-    def test_a_drawing_launches_draws_and_leaves_nothing_behind(self) -> None:
-        folder = Path(tempfile.mkdtemp())
-        self.addCleanup(lambda: __import__("shutil").rmtree(folder, ignore_errors=True))
-        profiles: List[Path] = []
+    def setUp(self) -> None:
+        self.profiles: List[Path] = []
         made = tempfile.mkdtemp
 
         def recorded(*args: Any, **kwargs: Any) -> str:
             found = made(*args, **kwargs)
-            profiles.append(Path(found))
+            self.profiles.append(Path(found))
             return found
 
-        with patch.object(headless, "executable", return_value=self.stand_in()), patch.object(
-            headless.tempfile, "mkdtemp", side_effect=recorded
-        ):
-            with headless.page(20) as drawing:
+        patcher = patch.object(headless.tempfile, "mkdtemp", side_effect=recorded)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def stand_in(self, refuse_sandbox: bool = False, behaviour: str = "") -> Any:
+        script = scratch(self) / "chromium"
+        answer = inspect.getsource(browser_like)
+        script.write_text(
+            f"#!{sys.executable}\n"
+            + STAND_IN.format(png=PNG, answer=answer, refuse_sandbox=refuse_sandbox, behaviour=behaviour),
+            encoding="utf-8",
+        )
+        script.chmod(0o755)
+        return patch.object(headless, "executable", return_value=str(script))
+
+    def browser_profiles(self) -> List[Path]:
+        return [one for one in self.profiles if one.name.startswith("gots-render-")]
+
+    def assertGone(self) -> None:
+        self.assertEqual(len(self.browser_profiles()), 1)
+        self.assertFalse(self.browser_profiles()[0].exists())
+
+    def test_a_drawing_launches_draws_and_leaves_nothing_behind(self) -> None:
+        target = scratch(self) / "w.png"
+        with self.stand_in():
+            with headless.page(20, allow=["127.0.0.1:4100"]) as drawing:
+                argv = json.loads((self.browser_profiles()[0] / "argv.json").read_text())
                 drawing.open("http://127.0.0.1:1/token/harness.html")
                 drawing.emulate(170, 170, "light", 2)
                 self.assertEqual(drawing.call("window.go", {"a": 1}), {"echo": 'window.go({"a": 1})'})
-                written = drawing.screenshot(folder / "w.png")
-        self.assertEqual(Path(written).read_bytes(), PNG)
-        # The profile is the drawing's own, and it is gone with the browser.
-        self.assertEqual(len(profiles), 1)
-        self.assertTrue(profiles[0].name.startswith("gots-render-"))
-        self.assertFalse(profiles[0].exists())
+                drawing.screenshot(target)
+        self.assertEqual(target.read_bytes(), PNG)
+        # The browser is launched off the network, but for the origin the drawing named.
+        for flag in headless.network_flags(["127.0.0.1:4100"]):
+            self.assertIn(flag, argv)
+        self.assertGone()
 
     def test_a_kernel_that_refuses_the_sandbox_gets_the_bypass(self) -> None:
-        with patch.object(headless, "executable", return_value=self.stand_in(refuse_sandbox=True)):
+        with self.stand_in(refuse_sandbox=True):
             with headless.page(20) as drawing:
                 self.assertEqual(drawing.evaluate("1"), {"echo": "1"})
 
@@ -308,9 +388,27 @@ class LaunchTest(unittest.TestCase):
                 with headless.page(5):
                     pass
 
+    def assertRunsOutOfTime(self, behaviour: str, inside: Callable[[headless.Page], Any] = lambda page: None) -> None:
+        started = time.monotonic()
+        with self.stand_in(behaviour=behaviour):
+            with self.assertRaises(headless.HeadlessTimeout):
+                with headless.page(1) as drawing:
+                    inside(drawing)
+        # A second over the drawing's own time at most: the stop is a kill, not a wait.
+        self.assertLess(time.monotonic() - started, 1 + headless.STOP_GRACE_S + 1.5)
+        self.assertGone()
+
+    def test_a_browser_that_never_listens_runs_out_of_the_drawings_time(self) -> None:
+        self.assertRunsOutOfTime("silent")
+
+    def test_a_browser_that_never_finishes_the_handshake_runs_out_of_time(self) -> None:
+        self.assertRunsOutOfTime("no_handshake")
+
+    def test_a_hung_page_is_stopped_without_waiting_on_the_browser(self) -> None:
+        self.assertRunsOutOfTime("hang", lambda drawing: drawing.evaluate("hang()"))
+
 
 CHROMIUM = browsers.chromium_executable()
-WEBSOCKETS = importlib.util.find_spec("websockets") is not None
 
 
 def png_size(path: Path) -> tuple[int, int]:
@@ -319,41 +417,118 @@ def png_size(path: Path) -> tuple[int, int]:
     return struct.unpack(">II", head[16:24])
 
 
+class Counted(http.server.ThreadingHTTPServer):
+    """A loopback server that answers every path with ``page`` and counts each path it was asked."""
+
+    def __init__(self, page: str = "<!DOCTYPE html><title>ok</title>") -> None:
+        self.hits: List[str] = []
+        served = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                served.hits.append(self.path)
+                body = page.encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args: Any) -> None:
+                pass
+
+        super().__init__(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.serve_forever, daemon=True).start()
+
+    @property
+    def origin(self) -> str:
+        return f"127.0.0.1:{self.server_address[1]}"
+
+    def stop(self) -> None:
+        self.shutdown()
+        self.server_close()
+
+
+def canvas(body: str, before_head: str = "") -> str:
+    """A whole canvas document, as the harness draws only those: ``before_head`` lands ahead of its
+    ``<head>``, where the frame's policy has not been parsed yet."""
+    return f"<!DOCTYPE html>{before_head}<html><head><title>c</title></head><body>{body}</body></html>"
+
+
+READY = "<script>window.canvas.widgetReady()</script>"
+
+
 @unittest.skipUnless(CHROMIUM and WEBSOCKETS, "no Chromium (or no websockets) on this machine")
 class RealChromiumTest(unittest.TestCase):
     """The real thing: the checked-in harness page drawn by a real Chromium, with no Hermes at all."""
 
     def setUp(self) -> None:
-        self.folder = Path(tempfile.mkdtemp())
-        self.addCleanup(lambda: __import__("shutil").rmtree(self.folder, ignore_errors=True))
+        self.folder = scratch(self)
 
-    def test_a_widget_draws_at_twice_its_size_from_the_harness(self) -> None:
+    def served(self, page: str = "<!DOCTYPE html><title>ok</title>") -> Counted:
+        server = Counted(page)
+        self.addCleanup(server.stop)
+        return server
+
+    def settle(self, server: Counted, at_least: int = 0) -> List[str]:
+        """What ``server`` was asked once its page's requests had their chance to land."""
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline and len(server.hits) < max(at_least, 1):
+            time.sleep(0.05)
+        return list(server.hits)
+
+    def test_a_widget_draws_at_twice_its_size_from_the_harness_and_says_ready(self) -> None:
         size = "2x2"
         width, height = canvas_widgets.canvases.WIDGET_VIEWPORTS[size]
-        # The harness draws whole canvas documents only (one with no <head> is refused), and a widget
-        # counts as ready only once its page says so.
-        html = ("<!DOCTYPE html><html><head><title>Tasks</title></head>"
-                "<body><div style='font:32px sans-serif'>7 tasks</div>"
-                "<script>window.canvas.widgetReady()</script></body></html>")
-        request = {"html": html, "data": {},
-                   "partial": False, "foreign": False, "size": size}
-        said = canvas_widgets._draw(
-            canvas_checks.HARNESS.as_uri(), request, self.folder / "w.png", width, height, "dark", 60
-        )
-        self.assertTrue(said["ready"], said)
+        request = {"html": canvas("<div style='font:32px sans-serif'>7 tasks</div>" + READY),
+                   "data": {}, "partial": False, "foreign": False, "size": size}
+        key = canvas_widgets.RenderKey(self.folder / "canvases.db", "c1", size, "dark")
+        canvas_widgets._draw(canvas_checks.HARNESS.as_uri(), request, self.folder / "w.png", key, 60)
         self.assertEqual(png_size(self.folder / "w.png"), (width * 2, height * 2))
+        with headless.page(60) as drawing:
+            drawing.open(canvas_checks.HARNESS.as_uri())
+            answer = drawing.call("window.canvasHarness.renderWidget", request, "dark")
+        self.assertTrue(answer["ready"], answer)
 
     def test_a_check_runs_the_tests_and_shoots_four_ways(self) -> None:
         tests = [
             {"name": "passes", "script": "return 1"},
             {"name": "throws", "script": "throw new Error('nope')"},
         ]
-        html = "<!DOCTYPE html><html><head><title>Hi</title></head><body><p>hi</p></body></html>"
-        report = canvas_checks.check(html, {}, tests, self.folder)
+        report = canvas_checks.check(canvas("<p>hi</p>"), {}, tests, self.folder)
         self.assertTrue(report.ran, report.reason)
         self.assertEqual([one["ok"] for one in report.tests], [True, False])
-        self.assertEqual(len(report.shots), 4)
-        self.assertEqual(png_size(Path(report.shots[0].path)), (390, 844))
+        self.assertEqual(
+            [(shot.width, shot.mode) for shot in report.shots],
+            [(width, mode) for width, _height, mode in canvas_checks.DRAWINGS],
+        )
+        for shot, (width, height, _mode) in zip(report.shots, canvas_checks.DRAWINGS):
+            self.assertEqual(png_size(Path(shot.path)), (width, height))
+
+    def test_a_script_ahead_of_the_head_reaches_nothing_on_the_host(self) -> None:
+        # The frame's own policy is parsed with its <head>, so this script runs before it: what keeps
+        # it in is the browser being off the network. Drawn first with the network let through, to
+        # prove the probe would be heard.
+        host = self.served()
+        reach = (f"<script>fetch('http://{host.origin}/fetch');"
+                 f"new Image().src = 'http://{host.origin}/image'</script>")
+        with patch.object(headless, "network_flags", lambda allow=(): ()):
+            canvas_checks.check(canvas("<p>hi</p>", before_head=reach), {}, [], self.folder / "open")
+        self.assertTrue(self.settle(host), "with the network let through, the probe is heard")
+        host.hits.clear()
+        report = canvas_checks.check(canvas("<p>hi</p>", before_head=reach), {}, [], self.folder / "shut")
+        self.assertTrue(report.ran, report.reason)
+        self.assertEqual(self.settle(host), [])
+
+    def test_a_drawing_reaches_the_origin_it_names_and_nothing_else(self) -> None:
+        other = self.served()
+        named = self.served(
+            f"<!DOCTYPE html><script>fetch('/named'); fetch('http://{other.origin}/other')</script>"
+        )
+        with headless.page(30, allow=[named.origin]) as drawing:
+            drawing.open(f"http://{named.origin}/page")
+            self.assertIn("/named", self.settle(named, at_least=2))
+        self.assertEqual(self.settle(other), [])
 
 
 if __name__ == "__main__":

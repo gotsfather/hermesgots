@@ -6,12 +6,17 @@ runs in a Docker or SSH sandbox, Hermes launches it inside the sandbox, on the d
 ``hermes-sandbox:desktop`` image carries, and refuses it on Modal, Daytona or Vercel. A widget is a
 picture of the plugin's own harness page, so none of that applies to it: this draws the page in a
 short-lived headless Chromium on the gateway host itself, the same binary ``browser.py`` finds for
-the Gots browser, driven over CDP with a throwaway profile.
+the Gots browser, launched and connected the way that browser is, with a throwaway profile.
 
 One drawing is one launch: ``page`` starts a Chromium, opens one tab, and stops the browser and
 removes its profile when the caller is done. A widget is drawn at most once a minute per size and
 mode, and a check four times in one launch, so the second it costs to start is the price of never
 holding a browser open between renders and never sharing one with the agent's.
+
+A canvas's own script runs in this browser, on the gateway host, and the policy the harness gives
+its frame is parsed only once the page's ``<head>`` is: a script placed before it runs first. So the
+browser itself reaches no network: every request goes to a proxy that is not there, but for the one
+origin a drawing names (the widget's loopback bridge, which answers only its render's token).
 
 Run: python3 -m unittest plugin.tests.test_headless -v
 """
@@ -19,17 +24,17 @@ Run: python3 -m unittest plugin.tests.test_headless -v
 from __future__ import annotations
 
 import base64
+import functools
 import importlib.util
 import json
 import logging
 import shutil
 import subprocess
 import tempfile
-import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional, Tuple
+from typing import Any, Dict, Iterable, Iterator, List, Optional, Tuple
 
 from . import browser as browsers
 
@@ -40,27 +45,29 @@ NO_CHROMIUM = (
     "browser, or set browser.executable_path."
 )
 NO_WEBSOCKETS = "Hermes's Python environment has no websockets package. Run `hermes update`."
+NOT_IN_TIME = "The page was not drawn in time."
 
-# Why each, beyond the Gots browser's own flags: no scrollbar painted into a widget's picture, no
-# sound from a page nobody hears, one colour profile so a widget looks the same on every host, and
-# no GPU a server rarely has.
-_FLAGS: Tuple[str, ...] = (
-    "--headless=new",
-    "--remote-debugging-port=0",
-    "--no-first-run",
-    "--no-default-browser-check",
-    "--disable-background-networking",
-    "--disable-component-update",
-    "--disable-default-apps",
-    "--disable-sync",
+# Beyond the Gots browser's own flags: no extension, no scrollbar painted into a widget's picture,
+# no sound from a page nobody hears, no GPU a server rarely has, one colour profile so a widget looks
+# the same on every host, and no WebRTC traffic around the proxy below.
+FLAGS: Tuple[str, ...] = (
+    *browsers.FLAGS,
     "--disable-extensions",
-    "--disable-features=Translate",
-    "--disable-dev-shm-usage",
     "--hide-scrollbars",
     "--mute-audio",
     "--disable-gpu",
     "--force-color-profile=srgb",
+    "--webrtc-ip-handling-policy=disable_non_proxied_udp",
+    "--force-webrtc-ip-handling-policy",
 )
+WINDOW = (1024, 1024)
+
+# Where every request a drawing makes is sent: the discard port on loopback, which no proxy answers.
+NOWHERE = "127.0.0.1:9"
+
+# How long a drawing's browser is given to stop politely once the drawing is done, and its
+# connection to close: a browser that hangs is killed rather than waited on.
+STOP_GRACE_S = 1.0
 
 
 class HeadlessError(RuntimeError):
@@ -71,90 +78,91 @@ class HeadlessTimeout(HeadlessError):
     """A drawing that ran out of the time it was given."""
 
 
+class Kept:
+    """A value ``Page.keep`` handed to the page once, named in later calls rather than sent again,
+    with ``extra``'s fields laid over it for the one call."""
+
+    def __init__(self, name: str, extra: Optional[Dict[str, Any]] = None) -> None:
+        self.name = name
+        self.extra = dict(extra or {})
+
+    def over(self, **extra: Any) -> "Kept":
+        return Kept(self.name, {**self.extra, **extra})
+
+    def expression(self) -> str:
+        return f"Object.assign({{}}, globalThis[{json.dumps(self.name)}], {json.dumps(self.extra)})"
+
+
 def executable() -> Optional[str]:
     """The Chromium a drawing launches: the one the Gots browser uses."""
     return browsers.chromium_executable()
 
 
-def _has_websockets() -> bool:
+@functools.lru_cache(maxsize=1)
+def _websockets_found() -> bool:
     try:
         return importlib.util.find_spec("websockets.sync.client") is not None
     except (ImportError, ValueError):
         return False
 
 
-_install_lock = threading.Lock()
-_install_started = False
-
-
-def _start_install() -> None:
-    """Ask Hermes for a Chromium off the thread that asked, once a process.
-
-    Unlike the Gots browser this is asked whatever the terminal backend: the drawing runs on the
-    gateway host, so a sandboxed terminal is no reason to go without one.
-    """
-    global _install_started
-    with _install_lock:
-        if _install_started:
-            return
-        _install_started = True
-    threading.Thread(target=browsers.install_chromium, name="gots-render-chromium", daemon=True).start()
+def _has_websockets() -> bool:
+    return _websockets_found()
 
 
 def available() -> Optional[str]:
     """Why this host can't draw a canvas page, or None when it can.
 
-    A host with no Chromium starts Hermes's own install in the background, so the answer that says
-    no is followed by a yes once the download lands.
+    A host with no Chromium starts Hermes's own install in the background, whatever the terminal
+    backend (the drawing runs on the gateway), so the answer that says no is followed by a yes once
+    the download lands.
     """
+    found = executable()
+    if found is None:
+        browsers.start_install("gots-render-chromium")
     if not _has_websockets():
         return NO_WEBSOCKETS
-    if executable() is None:
-        _start_install()
-        return NO_CHROMIUM
-    return None
+    return NO_CHROMIUM if found is None else None
 
 
-def _launch(profile: Path, deadline: float) -> Tuple[subprocess.Popen, str]:
-    """Start a Chromium on ``profile`` and answer it with its browser-level CDP address.
+def network_flags(allow: Iterable[str] = ()) -> Tuple[str, ...]:
+    """The flags that keep a drawing's browser off the network but for the ``host:port`` origins in
+    ``allow``. Loopback is proxied too (``<-loopback>``), so the gateway's own services are out of a
+    canvas's reach as much as the internet is."""
+    bypass = ";".join(("<-loopback>", *allow))
+    return (f"--proxy-server=http://{NOWHERE}", f"--proxy-bypass-list={bypass}")
 
-    Like the Gots browser, a kernel that refuses Chromium's own sandbox (a container, Ubuntu 23.10+)
-    kills the first launch, and the second is made with the bypass Hermes uses there.
-    """
+
+def _launch(profile: Path, deadline: float, allow: Iterable[str]) -> Tuple[subprocess.Popen, str]:
     found = executable()
     if not found:
         raise HeadlessError(NO_CHROMIUM)
-    log = profile / "chromium.log"
-    for bypass in ((), ("--no-sandbox",)):
-        if time.monotonic() >= deadline:
-            raise HeadlessTimeout("The page was not drawn in time.")
-        (profile / "DevToolsActivePort").unlink(missing_ok=True)
-        with open(log, "ab") as handle:
-            proc = subprocess.Popen(  # noqa: S603 -- the host's own browser binary, resolved above
-                [
-                    found,
-                    *_FLAGS,
-                    *bypass,
-                    f"--user-data-dir={profile}",
-                    "--window-size=1024,1024",
-                    "about:blank",
-                ],
-                stdout=handle,
-                stderr=handle,
-                stdin=subprocess.DEVNULL,
-                start_new_session=True,
-            )
-        try:
-            port, path = browsers._devtools_endpoint(profile, proc)
-            return proc, f"ws://127.0.0.1:{port}{path}"
-        except browsers.BrowserError as error:
-            died = proc.poll() is not None
-            browsers._terminate(proc)
-            # A browser still running answered nothing in time; the bypass is for one that died.
-            if bypass or not died:
-                logger.debug("gots: render Chromium said %s", browsers._tail(log))
-                raise HeadlessError(str(error)) from None
-    raise HeadlessError("The browser would not start.")
+    try:
+        return browsers.launch(
+            found,
+            profile,
+            flags=(*FLAGS, *network_flags(allow)),
+            window=WINDOW,
+            deadline=deadline,
+            grace_s=STOP_GRACE_S,
+        )
+    except browsers.LaunchTimeout:
+        raise HeadlessTimeout(NOT_IN_TIME) from None
+    except browsers.BrowserError as error:
+        raise HeadlessError(str(error)) from None
+
+
+def _connection_closed() -> type:
+    """The error websockets raises on a connection that closed, or one nothing raises without it."""
+    try:
+        from websockets.exceptions import ConnectionClosed
+    except ImportError:
+        return _NeverRaised
+    return ConnectionClosed
+
+
+class _NeverRaised(Exception):
+    pass
 
 
 class Page:
@@ -167,6 +175,7 @@ class Page:
 
     def __init__(self, ws: Any, deadline: float) -> None:
         self._ws = ws
+        self._closed = _connection_closed()
         self._deadline = deadline
         self._next_id = 0
         self._events: List[Dict[str, Any]] = []
@@ -175,7 +184,7 @@ class Page:
     def _left(self) -> float:
         left = self._deadline - time.monotonic()
         if left <= 0:
-            raise HeadlessTimeout("The page was not drawn in time.")
+            raise HeadlessTimeout(NOT_IN_TIME)
         return left
 
     def _recv(self) -> Dict[str, Any]:
@@ -183,14 +192,16 @@ class Page:
         try:
             raw = self._ws.recv(timeout=left)
         except TimeoutError:
-            raise HeadlessTimeout("The page was not drawn in time.") from None
-        except Exception as error:  # a closed socket is a browser that is gone
+            raise HeadlessTimeout(NOT_IN_TIME) from None
+        except (self._closed, OSError) as error:
             raise HeadlessError(f"The browser stopped answering ({error}).") from None
         try:
             said = json.loads(raw)
         except (TypeError, ValueError):
-            return {}
-        return said if isinstance(said, dict) else {}
+            raise HeadlessError("The browser answered something that isn't CDP.") from None
+        if not isinstance(said, dict):
+            raise HeadlessError("The browser answered something that isn't CDP.")
+        return said
 
     def send(self, method: str, params: Optional[Dict[str, Any]] = None, *, page: bool = True) -> Dict[str, Any]:
         """One CDP command, answered with its result; an error answer raises."""
@@ -201,7 +212,7 @@ class Page:
             message["sessionId"] = self._session
         try:
             self._ws.send(json.dumps(message))
-        except Exception as error:
+        except (self._closed, OSError) as error:
             raise HeadlessError(f"The browser stopped answering ({error}).") from None
         while True:
             said = self._recv()
@@ -258,53 +269,67 @@ class Page:
             raise HeadlessError(f"The page threw: {detail or 'an error'}")
         return (answer.get("result") or {}).get("value")
 
-    def call(self, function: str, *args: Any) -> Any:
-        """``function(...args)`` in the page, each argument handed over as the JSON it is."""
-        return self.evaluate(f"{function}({', '.join(json.dumps(one) for one in args)})")
+    def keep(self, name: str, value: Dict[str, Any]) -> Kept:
+        """Hand ``value`` to the page once, as ``globalThis[name]``, for calls to name rather than
+        send again: a canvas's document and data snapshot can run to a megabyte."""
+        self.evaluate(f"globalThis[{json.dumps(name)}] = {json.dumps(value)}; undefined")
+        return Kept(name)
 
-    def screenshot(self, path: Path) -> str:
-        """Write what the page draws now to ``path`` as a PNG, answering where it landed."""
+    def call(self, function: str, *args: Any) -> Any:
+        """``function(...args)`` in the page, each argument handed over as the JSON it is, or as the
+        kept value it names when it is a ``Kept``."""
+        written = (one.expression() if isinstance(one, Kept) else json.dumps(one) for one in args)
+        return self.evaluate(f"{function}({', '.join(written)})")
+
+    def screenshot(self, path: Path) -> None:
+        """Write what the page draws now to ``path`` as a PNG."""
         answer = self.send("Page.captureScreenshot", {"format": "png", "fromSurface": True})
         try:
             png = base64.b64decode(answer["data"])
         except (KeyError, TypeError, ValueError):
             raise HeadlessError("The browser answered no screenshot.") from None
         Path(path).write_bytes(png)
-        return str(path)
 
 
-def _connect(cdp_url: str, left: float) -> Any:
-    from websockets.sync.client import connect
-
+def _connect(cdp_url: str, deadline: float) -> Any:
+    left = deadline - time.monotonic()
+    if left <= 0:
+        raise HeadlessTimeout(NOT_IN_TIME)
     try:
-        # Loopback must never be dialled through a proxy the host set for the internet.
-        return connect(cdp_url, open_timeout=min(10.0, left), max_size=None, proxy=None)
-    except TypeError:  # a websockets older than the proxy argument
-        return connect(cdp_url, open_timeout=min(10.0, left), max_size=None)
+        return browsers.connect_cdp(cdp_url, open_timeout=min(10.0, left), close_timeout=STOP_GRACE_S)
+    except TimeoutError:
+        raise HeadlessTimeout(NOT_IN_TIME) from None
+    except Exception as error:
+        raise HeadlessError(f"The browser didn't take a connection ({error}).") from None
 
 
 @contextmanager
-def page(timeout_s: float) -> Iterator[Page]:
+def page(timeout_s: float, allow: Iterable[str] = ()) -> Iterator[Page]:
     """A fresh tab in a Chromium of its own, gone with its profile once the caller is done.
 
-    Everything inside the block, the launch included, shares ``timeout_s``.
+    Everything inside the block, the launch included, shares ``timeout_s``; stopping the browser
+    afterwards waits on it no more than ``STOP_GRACE_S``. ``allow`` names the ``host:port`` origins
+    the page may reach, and nothing else is.
     """
     deadline = time.monotonic() + float(timeout_s)
     profile = Path(tempfile.mkdtemp(prefix="gots-render-"))
     proc: Optional[subprocess.Popen] = None
-    try:
-        proc, cdp_url = _launch(profile, deadline)
-        try:
-            socket = _connect(cdp_url, max(0.1, deadline - time.monotonic()))
-        except Exception as error:
-            raise HeadlessError(f"The browser didn't take a connection ({error}).") from None
-        # The connection as a context, which is how websockets 17 asks to be held and closes it on
-        # the way out whatever the drawing did.
-        with socket as ws:
-            drawing = Page(ws, deadline)
-            drawing.attach()
-            yield drawing
-    finally:
+
+    def stop() -> None:
         if proc is not None:
-            browsers._terminate(proc)
+            browsers.terminate(proc, max(0.0, min(STOP_GRACE_S, deadline - time.monotonic())))
+
+    try:
+        proc, cdp_url = _launch(profile, deadline, allow)
+        # The connection as a context, which is how websockets 17 asks to be held; the browser is
+        # stopped before it closes, so the close never waits on a browser that hung.
+        with _connect(cdp_url, deadline) as ws:
+            try:
+                drawing = Page(ws, deadline)
+                drawing.attach()
+                yield drawing
+            finally:
+                stop()
+    finally:
+        stop()
         shutil.rmtree(profile, ignore_errors=True)
