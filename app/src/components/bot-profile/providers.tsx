@@ -59,6 +59,8 @@ import {
   llmProvidersVersion,
 } from "@/lib/provider-cache"
 import {
+  API_KEY_LABEL,
+  BASE_URL_LABEL,
   configuredRows,
   llmRows,
   readTarget,
@@ -86,7 +88,7 @@ const UNREAD_ANSWER =
  *
  * The model providers' half is kept for a minute once it lands (`provider-cache.ts`): the section and
  * the form a row opens draw one answer, so a reader who opens a provider, comes back and opens the
- * next one asks their host once rather than once a press (ADR 0259).
+ * next one asks their host once rather than once a press (ADR 0262).
  */
 function useProviderBlocks(profile: Profile, speech: SpeechRead) {
   const llmOn = usePluginFeatureOn(profile, LLM_PROVIDERS)
@@ -340,8 +342,9 @@ function ProviderPickRow({ row, onPick }: { row: ProviderRow; onPick: (target: s
  * One provider's screen: the key this bot holds for it and, where the host reads an address for that
  * provider, the address it dials.
  *
- * The mask the row drew is the key field's **placeholder**: what is there is what the field says, so
- * an empty field writes no key and only something typed over it replaces one. The address is the
+ * The mask the row drew is the key field's hint while a key is set, and the variable it is written to
+ * is the hint while none is: an empty field writes no key at all and only something typed over it
+ * replaces one. The address is
  * opposite — the host's value is filled in, so a reader edits or clears the address that is set
  * rather than typing one they can't see; clearing it takes the override out and leaves the provider
  * dialling its own.
@@ -353,7 +356,7 @@ function ProviderPickRow({ row, onPick }: { row: ProviderRow; onPick: (target: s
  *
  * The speech read is the profile's, handed in as the section's is: one bot's `GET speech` is asked
  * once by the page the form stands on, so opening a provider's screen and stepping back asks the host
- * nothing (ADR 0259).
+ * nothing (ADR 0262).
  */
 export function ProviderScreen({
   profile,
@@ -559,11 +562,13 @@ export function ProviderScreen({
         }}
       >
         <div className="flex flex-col gap-4">
+          {/* The field is named for what it holds, and its hint says which key it writes: the
+              variable while none is set, the mask once one is (ADR 0263). */}
           <KeyField
             id="provider-key"
-            label={row.keyLabel}
+            label={API_KEY_LABEL}
             attribute="data-provider-key"
-            placeholder={row.mask || NO_KEY_HINT}
+            placeholder={row.mask || row.keyVariable || NO_KEY_HINT}
             value={key}
             onChange={setKey}
           />
@@ -571,14 +576,14 @@ export function ProviderScreen({
             <Field
               prefix="provider"
               name="base-url"
-              label={row.address.label}
+              label={BASE_URL_LABEL}
               type="url"
               inputMode="url"
               autoComplete="off"
               autoCapitalize="off"
               autoCorrect="off"
               spellCheck={false}
-              placeholder="The provider's own address"
+              placeholder={row.address.variable}
               value={draftAddress}
               onChange={(event) => setTypedAddress(event.target.value)}
             />
@@ -603,7 +608,7 @@ export function ProviderScreen({
           refusal ? (
             <span role="alert">{refusal}</span>
           ) : row.sharedWith ? (
-            `${row.keyLabel} is the key ${row.sharedWith} thinks with, so removing it takes it from both.`
+            `This is the key ${row.sharedWith} thinks with, so removing it takes it from both.`
           ) : (
             "Anything using it stops working until a new key is set."
           )

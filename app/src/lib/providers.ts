@@ -41,15 +41,25 @@ export interface ProviderRow {
   sharedWith?: string
   /** Whether this bot holds anything for the provider: a key, or an address of its own. */
   configured: boolean
-  /** What the screen's key field is called: the variable the key lives in, or *API key*. */
-  keyLabel: string
   /**
-   * The address field, where the host reads an address for this provider: its label — the variable
-   * or the `stt.<name>.base_url` path the value is written to — and what the bot holds there. Absent
-   * where the provider dials an address of the host's own, and the screen draws no field for it.
+   * The variable a key is written to, where the host names one (`OPENAI_API_KEY`). The screen's key
+   * field is labelled with what it holds, and hints with this variable while it holds no key — the one
+   * fact a reader may need to match against the host's own file — and with the mask once it does.
    */
-  address?: { label: string; value: string }
+  keyVariable?: string
+  /**
+   * The address field, where the host reads an address for this provider: the variable or the
+   * `stt.<name>.base_url` path the value is written to — the hint an empty field carries — and what
+   * the bot holds there. Absent where the provider dials an address of the host's own, and the screen
+   * draws no field for it.
+   */
+  address?: { variable: string; value: string }
 }
+
+/** What a provider's two settings are called: the setting, not the variable it lives in. */
+export const API_KEY_LABEL = "API key"
+/** The address field's own name, on both screens that draw one. */
+export const BASE_URL_LABEL = "Base URL"
 
 /** The prefix a target spells a kind with, so a slug and a provider's name can never be confused. */
 const TARGET_SEPARATOR = ":"
@@ -101,9 +111,9 @@ export function llmRows(block: LlmProviders | undefined): ProviderRow[] {
       mask: provider.masked ?? "",
       line: provider.masked ?? provider.base_url.trim(),
       configured: Boolean(provider.masked) || Boolean(provider.base_url.trim()),
-      keyLabel: provider.env || "API key",
+      ...(provider.env ? { keyVariable: provider.env } : {}),
       ...(provider.base_url_env
-        ? { address: { label: provider.base_url_env, value: provider.base_url } }
+        ? { address: { variable: provider.base_url_env, value: provider.base_url } }
         : {}),
     })),
   )
@@ -112,7 +122,7 @@ export function llmRows(block: LlmProviders | undefined): ProviderRow[] {
 /** What a row's value reads where the host can say a key is set and not what it is. */
 export const SET = "Set"
 
-/** The address a speech provider's field is labelled with: the path it is written to. */
+/** The address a speech provider's field is hinted at: the path it is written to. */
 export function sttAddressLabel(name: string): string {
   return `stt.${name}.base_url`
 }
@@ -152,10 +162,10 @@ export function sttRows(providers: SttProvider[], llm?: LlmProviders): ProviderR
         line: mask || provider.baseUrl?.trim() || "",
         configured:
           Boolean(provider.masked) || Boolean(provider.keySet) || Boolean(provider.baseUrl?.trim()),
-        keyLabel: provider.env || "API key",
+        ...(provider.env ? { keyVariable: provider.env } : {}),
         ...(sharedWith ? { sharedWith } : {}),
         ...(provider.baseUrl !== undefined
-          ? { address: { label: sttAddressLabel(provider.name), value: provider.baseUrl } }
+          ? { address: { variable: sttAddressLabel(provider.name), value: provider.baseUrl } }
           : {}),
       }
     }),

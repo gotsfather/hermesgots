@@ -1,6 +1,6 @@
 # A bot's profile lists the providers it has been given, both kinds, and its last row adds one
 
-**Superseded on one point by [ADR 0259](0259-a-bots-providers-are-kept-not-asked-for-again.md)**:
+**Superseded on one point by [ADR 0262](0262-a-bots-providers-are-kept-not-asked-for-again.md)**:
 the form no longer reads again when it opens. A bot's model providers are kept for a minute and every
 write lands the block it answered, and the speech block is the profile's own read handed to the form —
 so a reader opening a provider and stepping back asks their host nothing. Everything else here — the

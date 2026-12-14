@@ -403,7 +403,7 @@ export function useSpeech(profile?: Server | null) {
     /**
      * A `stt` block the host answered, landed on the read this page holds: a provider's key or address
      * written from the form a row opens is the block the host now has, so the section behind draws it
-     * without asking the route again (ADR 0259).
+     * without asking the route again (ADR 0262).
      */
     land: landStt,
   }

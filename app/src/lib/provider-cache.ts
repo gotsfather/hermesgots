@@ -1,6 +1,6 @@
 /**
  * What a bot's model providers answered, kept on this device for a minute and handed back to every
- * screen that draws them (ADR 0259): the profile's *Providers* section and the form a row opens are
+ * screen that draws them (ADR 0262): the profile's *Providers* section and the form a row opens are
  * one flow, and a reader stepping in and out of a provider's screen asks their host nothing.
  *
  * An answer arrives two ways, and both land here: a read's (`keepLlmProviders` from the section that

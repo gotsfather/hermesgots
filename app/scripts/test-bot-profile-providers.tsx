@@ -298,7 +298,7 @@ test("at 1440px a row opens the form as a card over the profile, not a screen of
       assert.equal(
         keyField()?.getAttribute("placeholder"),
         "sk-o...c123",
-        "and the card holds the form, the mask as its hint",
+        "and the card holds the form, the mask the host made as its hint",
       )
       assert.equal(
         path(),
@@ -370,12 +370,15 @@ test("a voice holding a model provider's key says so on its row, and asks before
   })
 })
 
-test("a row opens its provider's screen: the mask as the key's hint, and the address filled in", async () => {
+test("a row opens its provider's screen: its settings named, their variables hinted", async () => {
   await seed("opens")
   await mount(settings("/settings/bots/bot-1/profile"), async () => {
     await until(async () => Boolean(providerRow("llm:openai")), "the model provider's row")
     await click(providerRow("llm:openai"))
     await until(async () => Boolean(screen("llm:openai")), "OpenAI's screen")
+    // A field is called what it holds, and its hint says which key it writes: the mask while one is
+    // set, the variable where none is (ADR 0263).
+    assert.equal(find("label[for='provider-key']")?.textContent, "API key")
     assert.equal(keyField()?.getAttribute("placeholder"), "sk-o...c123", "the key that is there")
     assert.equal(keyField()?.value, "", "and the field holds nothing to write")
     assert.equal(
@@ -386,8 +389,13 @@ test("a row opens its provider's screen: the mask as the key's hint, and the add
     assert.equal(addressField()?.value, "", "filled with what the bot holds")
     assert.equal(
       find("label[for='provider-base-url']")?.textContent,
+      "Base URL",
+      "named for the setting rather than the variable",
+    )
+    assert.equal(
+      addressField()?.getAttribute("placeholder"),
       "OPENAI_BASE_URL",
-      "labelled with the variable it is written to",
+      "which is the hint the address field carries",
     )
     await click(back())
     await until(async () => Boolean(profile()), "the profile again")
@@ -395,9 +403,9 @@ test("a row opens its provider's screen: the mask as the key's hint, and the add
     await until(async () => Boolean(screen("stt:elevenlabs")), "the voice's screen")
     assert.equal(addressField()?.value, "http://mine:9000", "the address this bot holds")
     assert.equal(
-      find("label[for='provider-base-url']")?.textContent,
+      addressField()?.getAttribute("placeholder"),
       "stt.elevenlabs.base_url",
-      "a voice's address is labelled with its own path",
+      "a voice's address is hinted at with its own path",
     )
   })
 })
@@ -535,8 +543,8 @@ test("Delete asks first, and a key removed takes its row off the profile", async
     await until(async () => Boolean(dialog()), "the question again")
     await click(inDialog("Remove"))
     await until(
-      async () => keyField()?.getAttribute("placeholder") === "Paste the key",
-      "the answered block, where the provider holds no key",
+      async () => keyField()?.getAttribute("placeholder") === "OPENAI_API_KEY",
+      "the answered block, where the hint is the variable again",
     )
     await click(back())
     await until(async () => Boolean(profile()), "the profile again")

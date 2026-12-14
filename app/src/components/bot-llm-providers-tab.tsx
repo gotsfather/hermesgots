@@ -59,6 +59,7 @@ import {
   type LlmEndpointFields,
   type LlmProviders,
 } from "@/lib/llm-providers"
+import { API_KEY_LABEL, BASE_URL_LABEL } from "@/lib/providers"
 import { cn } from "@/lib/utils"
 
 /**
@@ -71,8 +72,9 @@ const UNREAD_ANSWER =
 
 /**
  * What a key field says where the row it belongs to holds none: there is no mask to show as what is
- * there, so the field is a field with a hint and nothing more. The host's mask is the placeholder
- * wherever there is one (`llm_providers.py` hands this page the mask and never the key).
+ * there, so the field is a field with a hint and nothing more. Its hint is the host's mask wherever
+ * there is one (`llm_providers.py` hands this page the mask and never the key), and the variable the
+ * key is written to where there is none (ADR 0263).
  */
 const NO_KEY_HINT = "Paste the key"
 
@@ -83,7 +85,7 @@ const NO_KEY_HINT = "Paste the key"
  * string that arrived, and an empty one is the *Not set* `ValueRow` already draws.
  *
  * A row opens one form for its whole slot. A provider's form holds the key alone and takes the row's
- * mask as its **placeholder**, so an empty field writes nothing and only a typed key replaces one. A
+ * mask as its hint, so an empty field writes nothing and only a typed key replaces one. A
  * custom endpoint's form holds every setting its row does — the name, the base URL and model, the
  * transport, the session-affinity header, and the key — filled with what the host holds, and it
  * posts only what changed. In both, the actions stand at the screen's foot: Delete on the left where
@@ -229,8 +231,9 @@ function ProvidersPage({ profile }: { profile: Profile }) {
  * an endpoint's form is — the key the mask stands in for, and a URL drawn whole, since an address is
  * not a secret — and one Save writes whichever of them changed.
  *
- * The mask the row drew is the key field's **placeholder**: what is there is what the field says, so
- * an empty field writes no key at all and only something typed over it replaces one. The address is
+ * The mask the row drew is the key field's hint while the key is set, and the variable it is written
+ * to is the hint while it is not: an empty field writes no key at all and only something typed over it
+ * replaces one. The address is
  * the opposite — the host's own value is filled in, so a reader edits or clears the address that is
  * set rather than typing one they can't see. Clearing it takes the override out again and leaves the
  * provider dialling its own address.
@@ -391,7 +394,7 @@ export function LlmProviderScreen({
         </Banner>
       )}
       {/* One form for the slot, the way an endpoint's is: the key field carries what every secret in
-          Settings carries — a show/hide toggle, and the mask as its placeholder — and the address
+          Settings carries — a show/hide toggle, and the mask as its hint — and the address
           stands under it where the provider has one, filled with what the host holds. The actions
           sit on the screen's floor, and the bar's left action is the key's removal where the host
           holds one — a slot with nothing to delete leads with Cancel instead. */}
@@ -405,11 +408,13 @@ export function LlmProviderScreen({
         }}
       >
         <div className="flex flex-col gap-4">
+          {/* The field is named for what it holds, and its hint says which key it writes: the
+              variable while none is set, the mask once one is (ADR 0263). */}
           <KeyField
             id="llm-provider-key"
-            label={provider.env || "API_KEY"}
+            label={API_KEY_LABEL}
             attribute="data-llm-provider-key"
-            placeholder={masked ?? NO_KEY_HINT}
+            placeholder={masked ?? provider.env ?? NO_KEY_HINT}
             value={typedKey}
             onChange={setTypedKey}
           />
@@ -417,14 +422,14 @@ export function LlmProviderScreen({
             <Field
               prefix="llm-provider"
               name="base-url"
-              label={provider.base_url_env}
+              label={BASE_URL_LABEL}
               type="url"
               inputMode="url"
               autoComplete="off"
               autoCapitalize="off"
               autoCorrect="off"
               spellCheck={false}
-              placeholder="The provider's own address"
+              placeholder={provider.base_url_env}
               value={draftUrl}
               onChange={(event) => setTypedUrl(event.target.value)}
             />
@@ -477,7 +482,7 @@ export function LlmProviderScreen({
  * with it; a row that has gone from the host since the address was written says so rather than
  * drawing a form whose write the host would refuse. The form itself is remounted on the block each
  * write answers, so the fields it then holds are the host's, and the key field is empty with the new
- * mask as its placeholder.
+ * mask as its hint, or the variable where the bot holds none.
  */
 export function LlmEndpointScreen({
   profile,
@@ -694,9 +699,9 @@ function EndpointForm({
           />
           <KeyField
             id="llm-endpoint-key"
-            label={endpoint.key_env || "API_KEY"}
+            label={API_KEY_LABEL}
             attribute="data-llm-endpoint-key"
-            placeholder={masked ?? NO_KEY_HINT}
+            placeholder={masked ?? endpoint.key_env ?? NO_KEY_HINT}
             value={key}
             onChange={setKey}
           />
@@ -854,9 +859,9 @@ export function LlmEndpointAddScreen({
             />
             <KeyField
               id="llm-endpoint-key"
-              label={customKeyEnv(draft.name)}
+              label={API_KEY_LABEL}
               attribute="data-llm-endpoint-key"
-              placeholder="The endpoint's API key"
+              placeholder={customKeyEnv(draft.name)}
               value={draft.key}
               onChange={set("key")}
             />

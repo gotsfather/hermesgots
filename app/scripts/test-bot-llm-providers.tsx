@@ -5,8 +5,9 @@
  * `sk-o...c123` and draws it as it arrived, so nothing here derives, reveals or compares a key.
  *
  * A row opens one form for the whole slot. A provider's form holds its API key and, where the host's
- * catalog names a variable for one, the address it dials: the mask the row drew is the key field's
- * **placeholder**, so an empty field keeps the key that is there and only something typed over it is
+ * catalog names a variable for one, the address it dials: the key field is named for its setting and
+ * hints the mask the host made while a key is set and the variable it is written to while none is
+ * (ADR 0263), so an empty field keeps the key that is there and only something typed over it is
  * written, while the address is filled with the value the host holds — a URL is not a secret — and
  * clearing it takes the override out again. `Save` is dead until there is something to send, and the
  * key's write comes first where both changed. An endpoint's form holds every setting the host keeps
@@ -607,18 +608,18 @@ test("a provider's key field starts empty on its mask, and Save waits", async ()
       "Edit OpenAI",
       "the screen's heading carries the verb and names whose key it is",
     )
-    // The mask is the field's own placeholder: what is there is what the field says, and typing
-    // over it is the only way to replace it.
+    // The mask is the hint while a key is set: what is there is what the field says, and typing over
+    // it is the only way to replace it (ADR 0263).
     assert.equal(keyField()?.value, "", "the field starts empty")
     assert.equal(
       keyField()?.getAttribute("placeholder"),
       "sk-o...c123",
-      "and its placeholder is the key the host holds, masked",
+      "and its hint is the key the host holds, masked",
     )
     assert.equal(
       find("[data-llm-provider-slot] label")?.textContent?.trim(),
-      "OPENAI_API_KEY",
-      "the field is labelled with the variable the key is written to",
+      "API key",
+      "the field is named for the setting, not the variable",
     )
     assert.equal(saveButton()?.disabled, true, "Save is dead until something is typed over it")
     // The same secret field every key in Settings is typed into: a show/hide toggle beside it.
@@ -675,14 +676,14 @@ test("a provider's form holds the address its catalog names a variable for", asy
     assert.ok(providerUrl(), "the field the host's variable names")
     assert.equal(
       find('label[for="llm-provider-base-url"]')?.textContent?.trim(),
-      "OPENAI_BASE_URL",
-      "labelled with the variable the address is written to, as the key's is",
+      "Base URL",
+      "named for the setting, as the key's field is",
     )
     assert.equal(providerUrl()?.value, "", "empty: this bot holds no address of its own")
     assert.equal(
       providerUrl()?.getAttribute("placeholder"),
-      "The provider's own address",
-      "and the empty field says what it means",
+      "OPENAI_BASE_URL",
+      "and hinted at with the variable it is written to",
     )
     assert.equal(saveButton()?.disabled, true, "Save waits for an address or a key")
 
@@ -767,8 +768,8 @@ test("an address the host holds is drawn, and clearing it takes the override out
     await until(async () => providerUrl()?.value === "", "the field to read the block that answered")
     assert.equal(
       providerUrl()?.getAttribute("placeholder"),
-      "The provider's own address",
-      "and the provider dials its own address again",
+      "OPENAI_BASE_URL",
+      "and the variable it would be written to is the empty field's hint again",
     )
   })
 })
@@ -793,7 +794,7 @@ test("an address the host refuses is said in its own words, and the field keeps 
     await until(async () => text().includes("scheme and host"), "the host's sentence")
 
     assert.equal(providerUrl()?.value, typed, "the address is still the one that was typed")
-    assert.equal(providerUrl()?.getAttribute("placeholder"), "The provider's own address")
+    assert.equal(providerUrl()?.getAttribute("placeholder"), "OPENAI_BASE_URL")
     assert.equal(
       host.asks.filter((one) => one.path.endsWith("/llm-providers/base-url")).length,
       1,
@@ -908,7 +909,7 @@ test("an endpoint's form holds every setting with the values the row does", asyn
     assert.equal(
       field("key")?.getAttribute("placeholder"),
       "llam...0a1f",
-      "and its placeholder is the mask the host holds",
+      "and its hint is the key the host holds, masked",
     )
     assert.equal(saveButton()?.disabled, true, "Save is dead until one of them changes")
 
@@ -1023,8 +1024,8 @@ test("Delete stands where the slot holds something to delete, and asks before it
     await until(async () => Boolean(dialog()), "the question again")
     await click(inDialog("Remove"))
     await until(
-      async () => keyField()?.getAttribute("placeholder") === "Paste the key",
-      "the answered block, where the row holds no key",
+      async () => keyField()?.getAttribute("placeholder") === "OPENAI_API_KEY",
+      "the answered block, where the variable is the hint again",
     )
     const deletes = host.asks.filter((one) => one.method === "DELETE")
     assert.equal(deletes.length, 1, "exactly one removal")
