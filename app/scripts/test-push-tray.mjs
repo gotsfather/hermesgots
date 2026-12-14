@@ -155,17 +155,65 @@ const plain = (value) => JSON.parse(JSON.stringify(value))
  * the tray, and the two things a press can reach — a link it can post to, and a window it can open.
  * No client is listed, so the worker reads the app as being away, which is when a tray entry stays.
  */
-function tray() {
+function tray({ store = {}, page = { data: [] } } = {}) {
   const listeners = []
   const shown = []
   const posted = []
   const opened = []
   const closed = []
+  // The reads the worker made for itself: the page a run's push keeps (ADR 0262).
+  const fetched = []
+  // The worker's cache storage, as the browser hands it one cache per name.
+  const cachesHeld = new Map()
+  const caches = {
+    open: async (name) => {
+      if (!cachesHeld.has(name)) cachesHeld.set(name, new Map())
+      const held = cachesHeld.get(name)
+      return {
+        // A cache reads the body as it stores it and keeps a copy, so the caller may still read
+        // what it put — and the worker reads its own page back when it prunes.
+        put: async (key, response) => held.set(key, response.clone()),
+        // A match hands back a fresh body every time, as the browser does: the worker reads one
+        // page twice — to prune it, and to open it.
+        match: async (key) => held.get(key)?.clone(),
+        delete: async (key) => held.delete(key),
+        keys: async () => [...held.keys()],
+      }
+    },
+  }
+  // The app's own store, as much of it as a worker reads: one record by key, no schema, no write.
+  const indexedDB = {
+    open: () => {
+      const opening = {
+        result: {
+          objectStoreNames: { contains: (name) => name in store },
+          transaction: (name) => ({
+            objectStore: () => ({
+              get: (key) => {
+                const found = { result: store[name]?.[key] }
+                queueMicrotask(() => found.onsuccess?.())
+                return found
+              },
+            }),
+          }),
+        },
+      }
+      queueMicrotask(() => opening.onsuccess?.())
+      return opening
+    },
+  }
   // The tray as the browser holds it: what was shown and not yet closed, each closing itself.
   const entries = []
   const scope = {
     setTimeout,
+    Response,
+    indexedDB,
+    caches,
     fetch: async (url, init) => {
+      if (String(url).includes("/api/sessions/")) {
+        fetched.push({ url: String(url), init })
+        return { ok: true, json: async () => page }
+      }
       posted.push({ url, init })
       return {}
     },
@@ -203,6 +251,8 @@ function tray() {
     opened,
     closed,
     entries,
+    fetched,
+    caches: cachesHeld,
     push: (data) => fire("push", { data: { json: () => data } }),
     press: (event) => fire("notificationclick", event),
   }
@@ -336,4 +386,66 @@ test("a tap on a screen that names its subject needs no link of its own", async 
     notification: { data: plain(entry.options.data), close: () => worker.closed.push(true) },
   })
   assert.deepEqual(worker.opened, ["/s/gots-1"], "the session route syncs and its screen answers")
+})
+
+/**
+ * The page a run's push keeps (ADR 0262): the chat the notice names, the bot that owns it, and the
+ * newest page of its session — so the tap opens the chat on the rows the run left, not on the ones
+ * the device happened to keep.
+ */
+const ROWS = [{ id: 2, role: "assistant", content: "Done." }]
+const held = {
+  conversations: {
+    "chat-1": { id: "chat-1", profileId: "bot-1", hermesSessionId: "gots-abc" },
+  },
+  profiles: { "bot-1": { id: "bot-1", baseUrl: "https://bot.example/v1", apiKey: "secret" } },
+}
+
+test("a run's push keeps the page a tap opens on", async () => {
+  const worker = tray({ store: held, page: { data: ROWS } })
+  await worker.push({ kind: "run_done", session_id: "gots-abc", chat: "chat-1", body: "Done." })
+  assert.equal(worker.fetched.length, 1, "the worker read the chat's newest page itself")
+  const { url, init } = worker.fetched[0]
+  assert.equal(
+    url,
+    "https://bot.example/api/sessions/gots-abc/messages" +
+      "?order=latest&limit=50&offset=0&inline_images=false",
+    "the page the screen's own read would have made, at its own width",
+  )
+  assert.equal(init.headers.Authorization, "Bearer secret", "with the bot's own key")
+  const shipped = worker.caches.get("gots-prefetch")
+  assert.deepEqual([...(shipped?.keys() ?? [])], ["/gots-prefetch/gots-abc"])
+  const kept = JSON.parse(await (await shipped.get("/gots-prefetch/gots-abc")).text())
+  assert.deepEqual(plain(kept.rows), ROWS, "the run's own rows")
+  assert.equal(kept.limit, 50, "and the width it was read at, which the screen checks")
+  assert.ok(typeof kept.at === "number" && kept.at > 0, "dated, so an old page is dropped")
+})
+
+test("a push that is not a run's end reads nothing, and neither does a chat this device lacks", async () => {
+  const waiting = tray({ store: held, page: { data: ROWS } })
+  await waiting.push({ kind: "approval", session_id: "gots-abc", chat: "chat-1" })
+  assert.deepEqual(waiting.fetched, [], "a run that stopped to ask has said nothing final yet")
+
+  const unknown = tray({ store: {}, page: { data: ROWS } })
+  await unknown.push({ kind: "run_done", session_id: "gots-abc", chat: "chat-9" })
+  assert.deepEqual(unknown.fetched, [], "a chat this device does not hold has no session to read")
+
+  const unamed = tray({ store: held, page: { data: ROWS } })
+  await unamed.push({ kind: "run_done", session_id: "gots-abc" })
+  assert.deepEqual(unamed.fetched, [], "and an older plugin names no chat at all")
+})
+
+test("a page no tap opened in time is dropped by the next push", async () => {
+  const worker = tray({ store: held, page: { data: ROWS } })
+  const pages = new Map([
+    [
+      "/gots-prefetch/gots-old",
+      new Response(
+        JSON.stringify({ at: Date.now() - 11 * 60 * 1000, limit: 50, rows: ROWS }),
+      ),
+    ],
+  ])
+  worker.caches.set("gots-prefetch", pages)
+  await worker.push({ kind: "run_done", session_id: "gots-abc", chat: "chat-1" })
+  assert.deepEqual([...pages.keys()], ["/gots-prefetch/gots-abc"], "the page nobody opened went")
 })

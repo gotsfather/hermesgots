@@ -3,6 +3,7 @@ import { READ_TIMEOUT_MS, RUN_STREAM_IDLE_MS } from "../lib/freshness.ts"
 import { ask, sawFrame, sawWords, sent, sentFrom } from "../lib/net-watch.ts"
 import { SKIPPED } from "../lib/clarify.ts"
 import { promptOf } from "../lib/run-prompt.ts"
+import { takePrefetchedPage } from "../lib/push-prefetch.ts"
 
 import type { Agent } from "./agents"
 import type { Row } from "./fold"
@@ -123,6 +124,12 @@ export async function readPage(
   signal?: AbortSignal,
   archived = false,
 ): Promise<Row[]> {
+  // The page a run's push already read (`push-prefetch.ts`): the newest page only, and never the
+  // archived one, whose rows are a different set.
+  if (offset === 0 && !archived) {
+    const kept = await takePrefetchedPage(session, PAGE)
+    if (kept) return kept
+  }
   let response: Response
   try {
     response = await ask(
