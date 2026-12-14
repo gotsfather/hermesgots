@@ -20,8 +20,8 @@
 // The head is the last thing it reads, and only a browser can: how tight its line sits under its
 // title's words, against a code session's head drawn in the same browser, and that the title stands
 // at that head's floating step rather than a list's; the way back to the list leading a phone's page
-// at any history, the browser's own entry included; and the app's back press at that entry arming
-// its exit, with the press after it leaving.
+// at any history, the browser's own entry included; and the app's back press at that entry returning
+// Home, with the presses at the tree arming the exit and then leaving.
 
 // A browser is the tier that holds it: the page is a sandboxed `srcdoc` document with an opaque
 // origin of its own, the refusal of an outside navigation is the browser's own policy, the outline
@@ -718,8 +718,8 @@ await flow(
 
     // Which control leads the head, and no DOM without layout can say which one a screen drew. A phone
     // draws the page a rung below the list, so its head leads back there even where the address was
-    // the app's own entry — and because nothing stands behind it, the back press arms the app's exit,
-    // the press after it leaving rather than stepping onto a screen that isn't there.
+    // the app's own entry — and the app's press at that entry returns Home, which stands behind every
+    // screen, the presses at the tree arming the exit and then leaving (ADR 0260).
     await page.goto(`${app}/canvas/${many.id}`)
     await page.locator(FRAME).waitFor({ timeout: 20_000 })
     await settled(page)
@@ -735,17 +735,23 @@ await flow(
       { drawer: false, back: "Back to Canvas", idx: 0 },
       "a phone's page leads back to the list, with nothing behind it",
     )
-    const presses = await page.evaluate(async () => {
+    await shot("head-entry")
+    const entryPress = await page.evaluate(async () => {
+      const { answerBackPress } = await import("/src/lib/native.ts")
+      return answerBackPress()
+    })
+    assert.equal(entryPress, "home", "a back press at the entry returns Home rather than leaving")
+    await page.waitForURL((url) => url.pathname === "/", { timeout: 10_000 })
+    const homePresses = await page.evaluate(async () => {
       const { answerBackPress } = await import("/src/lib/native.ts")
       return [answerBackPress(), answerBackPress()]
     })
     assert.deepEqual(
-      presses,
+      homePresses,
       ["armed", "leave"],
-      "a back press at the entry arms the app's exit, and the one after it leaves",
+      "and the presses at Home arm the app's exit and leave",
     )
-    await shot("head-entry")
-    pass("the page screen: a phone's page leads to the list, and back arms the exit")
+    pass("the page screen: a phone's page leads to the list, and back returns Home")
 
     // A canvas opened from its home-screen shortcut stands as an app of its own (ADR 0233, amended
     // 2026-12-09): no head over the page, nothing of the app's drawn round it, the page to the

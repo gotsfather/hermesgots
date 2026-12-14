@@ -310,7 +310,7 @@ export function CanvasNew() {
         heading
         listStep
         leading={
-          beside ? undefined : <BackButton label="Back to Canvas" to={CANVAS_PATH} floating />
+          beside ? undefined : <BackButton label="Back to Canvas" onClick={step} floating />
         }
       />
       <CanvasStart beside={beside} />

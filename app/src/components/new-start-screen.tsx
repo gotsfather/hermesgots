@@ -130,7 +130,7 @@ export function NewStartScreen({ slot }: { slot: HoldSlot }) {
         // A start is its list's item rather than a page one rung down: a heading at the list's step.
         heading
         listStep
-        leading={beside ? undefined : <BackButton label="Back" to={from} floating />}
+        leading={beside ? undefined : <BackButton label="Back" onClick={step} floating />}
       />
       <EmptyChatState
         key={bot.id}

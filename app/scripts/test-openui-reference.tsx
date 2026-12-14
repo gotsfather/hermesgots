@@ -302,7 +302,7 @@ test("Developer offers the reference, and its back link goes to Developer", asyn
       await click(find('a[href="/docs/open-ui"]'))
       assert.equal(path(), "/docs/open-ui", "the row opens the reference")
       assert.ok(find("[data-reference-playground]"), "and the screen draws")
-      await click(find('a[aria-label="Back to Developer"]'))
+      await click(find('button[aria-label="Back to Developer"]'))
       assert.equal(path(), "/settings/developer", "and Back returns to Developer")
     },
   )
