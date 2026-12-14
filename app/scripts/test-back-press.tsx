@@ -254,7 +254,7 @@ const shellAt = (address: string) => (
 test(
   "a press at a screen returns Home, and the press at Home arms the exit with no menu",
   atWidth(390, async () => {
-    await seedSettings()
+    await seedSettings({ botChatV1: true })
     const history = atDepth(0)
     try {
       await mount(shellAt("/settings"), async () => {

@@ -147,12 +147,17 @@ test("the app opens on Home, not in a bot's chat", async () => {
   })
 })
 
-test("Home lands on the bot's Main chat", async () => {
+test("Home draws the tree while the app holds the retired key", async () => {
   await seed([mainRow(), sideRow()])
   globalThis.fetch = async () => json({})
   await mount(app("/"), async () => {
-    await until(async () => path() === `/c/${MAIN}`, "the active bot's Main")
-    assert.equal(nav(), `REPLACE:/c/${MAIN}`, "and `/` is replaced by it rather than left behind")
+    await until(
+      async () => path() !== "/" || Boolean(find('[data-slot="home-agents"]')),
+      "the screen `/` lands on",
+    )
+    assert.equal(path(), "/", "the retired key does not send Home to the active bot's Main")
+    assert.ok(find('[data-slot="home-agents"]'), "Home draws its tree")
+    assert.equal(await db.conversations.count(), 2, "and no chat is made on the way")
   })
 })
 

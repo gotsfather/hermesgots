@@ -19,7 +19,6 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
 import { useBubbleMirror, useBubbleTakeaways } from "@/lib/bubble"
 import { useForgetOpenCanvas } from "@/lib/canvas-open"
 import { standsAlone } from "@/lib/canvas-shortcut"
-import { useChatLayout } from "@/lib/chat-layout"
 import { CHATS_PATH } from "@/lib/list-screens"
 import { useDrawer } from "@/lib/drawer"
 import { prefersReducedMotion, useLarge, useWide } from "@/lib/media"
@@ -213,9 +212,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
   const { pathname, search } = useLocation()
   // Home is behind every screen of the app's own layout: the press that nothing in front of it took
   // returns to the tree, and only the press already there is the app's own exit — it never opens the
-  // menu (ADR 0260). Bot Chat v1 draws no tree, its `/` being the doorway onto a bot's Main, so its
-  // press keeps the app's own answer rather than returning to a redirect.
-  const layout = useChatLayout()
+  // menu (ADR 0260).
   const { root } = useNav()
   // Read at the press rather than closed over: a press that lands the moment the tree has drawn is
   // answered by the address now on screen, not the one it just left.
@@ -228,10 +225,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
     root("/")
     return true
   }, [root])
-  useEffect(
-    () => (layout === "chats" ? setHomeReturn(returnHome) : undefined),
-    [layout, returnHome],
-  )
+  useEffect(() => setHomeReturn(returnHome), [returnHome])
   // A canvas opened from its own home-screen shortcut stands as an app of its own: the docked sidebar
   // is the app's own chrome, and it draws none of it (ADR 0233, amended 2026-12-09).
   const alone = standsAlone(new URLSearchParams(search))

@@ -5,8 +5,7 @@ import { Navigate, Route, Routes, useParams, useSearchParams } from "react-route
 
 import { AppShell } from "@/components/app-shell"
 import { Gated } from "@/components/gated"
-import { botMainPath, botProfileTabPath, routinesVisit } from "@/lib/bot-tabs"
-import { useChatLayout } from "@/lib/chat-layout"
+import { botProfileTabPath, routinesVisit } from "@/lib/bot-tabs"
 import { CHATS_PATH, landingOf } from "@/lib/list-screens"
 import { useListScreensHidden } from "@/lib/use-list-screens-hidden"
 import { useBotMain } from "@/lib/chat-rows"
@@ -112,23 +111,12 @@ function ThemeColor() {
 }
 
 export function Home() {
-  const layout = useChatLayout()
-  if (!layout) return null
-  // Under the new UX the app lands on its tree of rooms, agents, projects and chats (ADR 0236);
-  // under Bot Chat v1, whose sidebar carries the bots, it keeps the door to the active bot's Main.
-  if (layout === "chats")
-    return (
-      <Suspense fallback={null}>
-        <HomePage />
-      </Suspense>
-    )
-  return <BotHome />
-}
-
-function BotHome() {
-  const active = useLiveQuery(async () => (await getActiveProfile()) ?? null, [])
-  if (active === undefined) return null
-  return active ? <Navigate to={botMainPath(active.id)} replace /> : <ChatPage slot="route" />
+  // The app lands on its tree of rooms, agents, projects and chats (ADR 0236).
+  return (
+    <Suspense fallback={null}>
+      <HomePage />
+    </Suspense>
+  )
 }
 
 /**
