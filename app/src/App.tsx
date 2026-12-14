@@ -11,6 +11,7 @@ import { landingOf } from "@/lib/list-screens"
 import { useBotMain } from "@/lib/chat-rows"
 import { db, getActiveProfile } from "@/lib/db"
 import { ShowThoughtsProvider } from "@/lib/show-thoughts-provider"
+import { TypingAnimationProvider } from "@/lib/typing-animation-provider"
 import { RETURN_PATH } from "@/lib/mcp-access"
 import { warmCatalog } from "@/lib/models"
 import { useShareReceiver } from "@/lib/share"
@@ -418,7 +419,9 @@ export default function App() {
           element={
             <SetupGate>
               <ShowThoughtsProvider>
-                <AppRoutes />
+                <TypingAnimationProvider>
+                  <AppRoutes />
+                </TypingAnimationProvider>
               </ShowThoughtsProvider>
             </SetupGate>
           }
