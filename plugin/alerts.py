@@ -244,10 +244,12 @@ def turn_finished(**kwargs: Any) -> None:
         # A turn's end is where an earlier held run can have finished: its subagents may be gone.
         tell_finished(path, home)
         # The run's end, for the app's unread dot, whatever this turn is told as: a short turn and a
-        # plan waiting on review say nothing, but the run is over all the same. A run that still
-        # has subagents at work has not ended, and its end is noted when they are gone.
+        # plan waiting on review say nothing, but the run is over all the same. A run that still has
+        # subagents at work has not ended, and its end is noted when they are gone — and a run the
+        # reader stopped is not news to anyone: what it said is where they left it, and the dot is
+        # for work that came back unasked.
         working = _working(home, session_id)
-        if not working:
+        if not working and not stopped.interrupted:
             _note_end(session_id, home)
         if stopped.failed:
             # A subagent's failure is the chat's news however the fork is judged: a batch whose

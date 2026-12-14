@@ -11,11 +11,12 @@ shown anyway, a moment before the run it belonged to had finished. The notificat
 never like that — it waits for a run to end, or for one to stop and ask — so the two answers to "is
 there anything here for me" disagreed, and the dot was the one that lied.
 
-**The decision: a chat's dot is one moment — one of its runs stopped.** A run stops when it ends,
-finished or failed, or when it stops to ask the reader something: a question, an approval, a plan. It
-is the same set the pushes cover (`plugin/notice.py`'s `KINDS`), so a dot and a notification now
-answer the same question, and a phone with notifications turned off loses nothing: the dot reads the
-host's own answer, not the notice.
+**The decision: a chat's dot is one moment — a run of it came back to the reader.** That is a run
+that ended, finished or failed, or one that stopped to ask something: a question, an approval, a plan.
+A run the reader stopped themselves is not that, and is neither a dot nor a notice — they stopped it,
+and what it had said is where they left it. It is the same set the pushes cover
+(`plugin/notice.py`'s `KINDS`), so a dot and a notification now answer the same question, and a phone
+with notifications turned off loses nothing: the dot reads the host's own answer, not the notice.
 
 **The dot reads `newsAt`, a field of its own.** It used to read `Conversation.updatedAt`, which every
 send moves — this device's and another device's — so the row was dotted for text whoever wrote it. The
@@ -33,11 +34,11 @@ half of the same disagreement: a chat could dot for a run the phone never heard 
 turn quiet on the guess that the reader was still looking, and a wake turn was already exempt. The
 floor and the two pieces of state that fed it (`alerts._started`, `alerts._resumed`) go, so every
 finished run is news to the dot and to the notice alike; a device still picks whether it wants the
-kind. A stopped turn asks for no notice — nobody needs waking for work they stopped — but it is still
-a run that ended, so it dots the chat, and that is the one place the dot is wider than the pushes. A
-failure is told at once, a plan waiting for review is told as a plan, and a finished subagent's own
-turn is told by nobody: its fork is a step of the chat's run, and the chat's own turn is the one whose
-end is the news.
+kind. A stopped turn is neither: it asks for no notice and leaves no dot, since nobody needs news of
+work they stopped — what the run said is where they left it. The dot and the notices therefore cover
+exactly the same runs. A failure is told at once, a plan waiting for review is told as a plan, and a
+finished subagent's own turn is told by nobody: its fork is a step of the chat's run, and the chat's
+own turn is the one whose end is the news.
 
 **The run's push reads the page a tap opens on.** A phone with the app closed holds nothing of what
 the run said, so the chat opened on the rows the device kept and filled in a beat later — nothing to
@@ -98,5 +99,5 @@ there can write the WebView's storage. The prefetch is the PWA's alone.
 - A chat the older chat screen draws wears no dot: that screen's chats belong to a bot whose host
   cannot answer its own chat route, so no run of theirs stops and no read point is worth comparing.
   Its transcript is still what the reader opens, and the rows are there.
-- A stopped turn dots the chat and is never pushed. It is the one place the dot is wider than the
-  notices, and it is right: the run ended, and nobody needs waking for work they stopped.
+- A stopped turn neither dots nor pushes: `alerts.turn_finished` records no end for one, so the chat
+  is left as the reader left it, on this device and every other.

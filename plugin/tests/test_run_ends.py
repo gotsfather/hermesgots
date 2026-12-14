@@ -130,6 +130,18 @@ class EndedTest(unittest.TestCase):
             self.end(completed=False, failed=True)
         self.assertEqual(list(alerts.ended_runs()), ["gots-1"])
 
+    def test_a_turn_the_reader_stopped_records_no_end(self) -> None:
+        """A run the reader stopped is not news: nothing came back that they did not ask to stop.
+
+        The dot is for work that finished while they were away, and a stop is the one end they
+        caused — so it is never dated, and never dots a chat, on this device or another.
+        """
+        self.start()
+        at_rest, waking = self.at_rest()
+        with at_rest, waking:
+            self.end(completed=False, failed=True, interrupted=True)
+        self.assertEqual(list(alerts.ended_runs()), [], "a stopped run leaves no end to dot")
+
     def test_an_end_is_kept_under_the_session_the_chat_began_as(self) -> None:
         # Compression moves a chat on to a child session; the app only knows the id it began with.
         state_db(self.home, [("gots-1", None, "compression"), ("c1", "gots-1", None)])
