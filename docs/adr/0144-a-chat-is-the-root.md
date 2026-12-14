@@ -1,6 +1,6 @@
 # A chat is the root, and a bot's list is a screen it opens
 
-**Superseded in part by [ADR 0256](0256-home-stands-behind-every-screen.md)** (2026-12-13): the app's
+**Superseded in part by [ADR 0258](0258-home-stands-behind-every-screen.md)** (2026-12-13): the app's
 back press at a top-level screen returns Home rather than arming the exit, and the press that arms the
 exit no longer opens the drawer. What this record says about a chat's address being the root, and a
 picked row being the app's only entry, stands.
@@ -59,7 +59,7 @@ that arm promised leaves even with that drawer standing in front of it — the t
 leave, and a promise an open sheet can cancel is not one — while a press a screen or a pop-up takes
 steps back and clears the arm, as a press at another address does. It is the Android app's alone:
 there is no exit toast in a browser, so nothing of this reaches one. **Amended by
-[ADR 0256](0256-home-stands-behind-every-screen.md): the press at a top-level screen returns Home, and
+[ADR 0258](0258-home-stands-behind-every-screen.md): the press at a top-level screen returns Home, and
 neither that press nor the one at Home opens the drawer.**
 
 **A bot with nothing to open draws its list as the root.** No chat remembered for the bot, or a

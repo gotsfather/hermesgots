@@ -46,7 +46,7 @@ export const pressOpeningRoot =
  * conversation opened cold at its own address — is the first entry, and each entry after it is a child
  * of the one before. So back from a deeper screen returns to its parent — a conversation picked from a
  * bot's list steps back onto that list — and a press that reaches a top-level screen goes back to Home,
- * which stands behind every one of them (ADR 0256).
+ * which stands behind every one of them (ADR 0258).
  */
 export const depth = () => (window.history.state as { idx?: number } | null)?.idx ?? 0
 
@@ -86,7 +86,7 @@ export function useNav() {
    * The guard a screen gives the back button where the menu and a list both open it: whatever
    * opened it stands behind it, so the press steps back to that; a screen at the app's first entry
    * has nothing behind it, so the press is left to the app — which returns to Home from every screen
-   * of the app's own layout, and leaves only from Home itself (ADR 0256).
+   * of the app's own layout, and leaves only from Home itself (ADR 0258).
    */
   const back = useCallback(
     () => () => {

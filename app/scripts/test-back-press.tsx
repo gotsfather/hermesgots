@@ -238,7 +238,7 @@ const sideListAt = () => (
 
 const DRAWER_DIALOG = '[role="dialog"][data-open] [data-slot="sheet-title"]'
 
-/** A screen's own way into the drawer, which is the only press that opens it now (ADR 0256). */
+/** A screen's own way into the drawer, which is the only press that opens it now (ADR 0258). */
 function MenuDoor() {
   const openDrawer = useOpenDrawer()
   return (

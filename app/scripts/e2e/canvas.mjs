@@ -719,7 +719,7 @@ await flow(
     // Which control leads the head, and no DOM without layout can say which one a screen drew. A phone
     // draws the page a rung below the list, so its head leads back there even where the address was
     // the app's own entry — and the app's press at that entry returns Home, which stands behind every
-    // screen, the presses at the tree arming the exit and then leaving (ADR 0256).
+    // screen, the presses at the tree arming the exit and then leaving (ADR 0258).
     await page.goto(`${app}/canvas/${many.id}`)
     await page.locator(FRAME).waitFor({ timeout: 20_000 })
     await settled(page)

@@ -217,7 +217,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
   const { pathname, search } = useLocation()
   // Home is behind every screen of the app's own layout: the press that nothing in front of it took
   // returns to the tree, and only the press already there is the app's own exit — it never opens the
-  // menu (ADR 0256). Bot Chat v1 draws no tree, its `/` being the doorway onto a bot's Main, so its
+  // menu (ADR 0258). Bot Chat v1 draws no tree, its `/` being the doorway onto a bot's Main, so its
   // press keeps the app's own answer rather than returning to a redirect.
   const layout = useChatLayout()
   const { root } = useNav()
