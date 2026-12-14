@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { CopyIcon, Trash2Icon } from "lucide-react"
 
@@ -33,6 +33,9 @@ export function NetworkLogScreen() {
   const picked = chosen && heard.some((bot) => bot.id === chosen) ? chosen : undefined
   const shown = picked ? all.filter((row) => row.bots.includes(picked)) : all
   const names = new Map(heard.map((bot) => [bot.id, botName(bot)]))
+  // One object for the pick's row that stands on no bot: a fresh one each render would rebuild the
+  // list it is drawn from.
+  const clear = useMemo(() => ({ label: "All bots", onPick: () => setChosen(undefined) }), [])
   const drawn = shown.slice(0, DRAWN)
   const figures = figuresOf(shown)
 
@@ -84,7 +87,7 @@ export function NetworkLogScreen() {
             label="All bots"
             title="Bots"
             // A log holds every bot that answered, so the filter can stand on none of them.
-            clear={{ label: "All bots", onPick: () => setChosen(undefined) }}
+            clear={clear}
             onPick={(bot) => setChosen(bot.id)}
           />
         </div>

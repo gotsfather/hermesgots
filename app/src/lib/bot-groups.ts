@@ -1,9 +1,10 @@
 /**
- * A list of bots under the hosts that serve them (ADR 0249's rule, for a list that picks one).
+ * A list of bots under the hosts that serve them (ADR 0249's rule, for every list — ADR 0258).
  *
- * Home heads its agents by host once two hosts serve them, so its rows read bare; a picker asks the
- * same question of the same bots, and answers it the same way. One host is no heading at all: the
- * list draws as it always did, and a device with one host sees nothing new (ADR 0253).
+ * Home heads its agents by host once two hosts serve them, a picker asks the same question of the
+ * same bots, and a settings page draws its per-bot cards the same way: one rule, so no two lists can
+ * disagree about which host a bot answers at. One host is no heading at all: the list draws as it
+ * always did, and a device with one host sees nothing new.
  */
 import { hostAgainst, hostOf, type NamedBot } from "./bot-name.ts"
 import { byName } from "./compare.ts"
@@ -21,11 +22,18 @@ export interface BotGroup<T> {
  * `bots` under their hosts: one group with no heading where one host serves them all, else one group
  * per host, ordered by the host's name, and the bots no host is known for in a trailing group. Each
  * group keeps the order its bots came in.
+ *
+ * `peers` is what decides whether to group and what a heading is measured against, where that is more
+ * than the rows drawn: Home's tree groups by every bot the device holds, so a search that leaves one
+ * host's agent still draws that host's heading (ADR 0249).
  */
-export function botGroups<T extends HostBot & NamedBot>(bots: readonly T[]): BotGroup<T>[] {
-  const keys = hostKeys(bots)
+export function botGroups<T extends HostBot & NamedBot>(
+  bots: readonly T[],
+  { peers = bots }: { peers?: readonly HostBot[] } = {},
+): BotGroup<T>[] {
+  const keys = hostKeys(peers)
   const addresses = new Map<string, string>()
-  for (const bot of bots) {
+  for (const bot of peers) {
     const key = keys.get(bot.id)
     const address = hostOf(bot.baseUrl)
     if (key && address && !addresses.has(key)) addresses.set(key, address)

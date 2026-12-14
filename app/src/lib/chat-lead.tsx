@@ -30,7 +30,7 @@ import { landingOf } from "@/lib/list-screens"
 import { useNav } from "@/lib/nav"
 import { setBackGuard } from "@/lib/native"
 import { useBotChatsPane, useChatsPane, useHomePane } from "@/lib/pane"
-import { useBotName } from "@/lib/use-bot-labels"
+import { useBotName } from "@/lib/use-bot"
 
 /** What the control says where this device cannot name the bot whose list it lands. */
 export const UNNAMED = "Back to chats"

@@ -848,6 +848,8 @@ const LIVE_LABELS: Record<LiveStatus, { label: string; detail: string }> = {
 
 export function DeveloperSettings() {
   const bots = useLiveQuery(listProfiles, [])
+  // One sort for the two cards below, which read the same list.
+  const listed = botsByName(bots ?? [])
   const settings = useLiveQuery(getSettings, [])
   // The charm's own rows ask the rule its screens ask — this app, and the switch on — since a row
   // that opened a screen the platform refuses is the one thing the switch exists to prevent.
@@ -962,11 +964,11 @@ export function DeveloperSettings() {
         )}
       </Group>
       <BotHostGroups
-        bots={botsByName(bots ?? [])}
+        bots={listed}
         row={(bot) => <LiveRow key={bot.id} bot={bot} title={botName(bot)} />}
       />
       <BotHostGroups
-        bots={botsByName(bots ?? [])}
+        bots={listed}
         row={(bot) => <ModelTimeoutRow key={bot.id} bot={bot} title={botName(bot)} />}
       />
       <Group>

@@ -239,6 +239,15 @@ function RoutinesList({ pane }: { pane?: FeaturePane }) {
     navigate(location.pathname, { replace: true, state: null })
   }, [location.state, location.pathname, navigate])
 
+  // The bot a routine belongs to, picked from the one dropdown (ADR 0258): the empty state offers it
+  // and so does the foot, since either is where a reader starts one.
+  const newRoutine = (
+    <BotPicker
+      label="New routine"
+      title="New routine"
+      onPick={(bot) => navigate(botNewRoutinePath(bot.id))}
+    />
+  )
   const reads = useMemo(() => (bots ? readsOf(bots, of) : []), [bots, of])
   const items = useMemo(() => itemsOf(reads), [reads])
   const shown = useMemo(
@@ -357,13 +366,7 @@ function RoutinesList({ pane }: { pane?: FeaturePane }) {
           (settled ? (
             <div className="flex flex-col items-center gap-3 py-8 text-center">
               <p className="text-sm text-muted-foreground">{emptyRoutines("all")}</p>
-              {bots.length > 0 && (
-                <BotPicker
-                  label="New routine"
-                  title="New routine"
-                  onPick={(bot) => navigate(botNewRoutinePath(bot.id))}
-                />
-              )}
+              {bots.length > 0 && newRoutine}
             </div>
           ) : (
             <p className="flex items-center gap-2 px-1 py-2 text-sm text-muted-foreground">
@@ -400,13 +403,7 @@ function RoutinesList({ pane }: { pane?: FeaturePane }) {
         searchable={!wide}
         query={query}
         onQueryChange={setQuery}
-        newPicker={
-          <BotPicker
-            label="New routine"
-            title="New routine"
-            onPick={(bot) => navigate(botNewRoutinePath(bot.id))}
-          />
-        }
+        newPicker={newRoutine}
         searchLabel="Search routines"
       />
     </div>

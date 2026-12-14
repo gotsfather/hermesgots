@@ -231,7 +231,7 @@ for (const width of [390, 1024]) {
           `the pill stands on the form's own gutter at ${look} (${Math.round(fieldBoxes.left)} left, ${Math.round(fieldBoxes.right)} right)`,
         )
         assert.ok(
-          boxes.over <= 0,
+          fieldBoxes.over <= 0,
           `and its words stay on one line at ${look} (${fieldBoxes.over}px over)`,
         )
 

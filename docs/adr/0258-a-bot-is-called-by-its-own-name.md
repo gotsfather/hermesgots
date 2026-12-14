@@ -20,7 +20,7 @@ it stands in:**
   `byBotLabel` and `botsByLabel` are gone; `botName` is the name, and `byBotName`/`botsByName` order a
   list the way it reads (`src/lib/bot-name.ts`).
 - **A list of bots heads its rows by host** — `botGroups`, ADR 0249's rule, now every list's and not
-  Home's alone: a heading per host where two hosts serve the bots, ordered by the host's ladder name,
+  Home's alone (Home's tree draws it through `homeHosts`, which is `botGroups` with its own agent row): a heading per host where two hosts serve the bots, ordered by the host's ladder name,
   and the bots no host is known for last. One host draws no heading, so a device with one host reads
   as it did.
 - **Every bot pick is one dropdown**, the pill New session draws (`components/chat/bot-picker.tsx`):
@@ -51,5 +51,5 @@ it stands in:**
   and draws no heading, since the tile a namesake makes ambiguous is told apart by its face.
 - The Host field of Create bot names a host by the ladder's name for its address, not by the bot that
   answers there: it picks a host, and two hosts' sealed defaults are both Hermes.
-- `scripts/test-bot-name.mjs` proves the name rule and the ladder, `bot-groups.test` the grouping, and
-  each screen's own spec the list it draws.
+- `scripts/test-bot-name.mjs` proves the name rule and the ladder, `scripts/test-bot-groups.mjs` the
+  grouping, and each screen's own spec the list it draws.

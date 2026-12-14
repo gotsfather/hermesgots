@@ -60,8 +60,7 @@ export function BotPicker({
   // One heading per host where two hosts serve the bots, and bare names under them (ADR 0249's rule,
   // ADR 0258). `clear` stands above every group, since it is no host's bot.
   const groups = useMemo(() => {
-    if (!profiles) return undefined
-    const hosts = botGroups(profiles).map((group) => ({
+    const hosts = botGroups(profiles ?? []).map((group) => ({
       ...(group.label ? { label: group.label } : {}),
       options: group.bots.map((option) => ({
         id: option.id,
@@ -113,7 +112,7 @@ export function BotPicker({
           <PickList
             label={title}
             selected={profile?.id}
-            {...(groups ? { groups } : { options: [] })}
+            groups={groups}
             onPick={(id) => {
               setOpen(false)
               if (id === NO_BOT) {

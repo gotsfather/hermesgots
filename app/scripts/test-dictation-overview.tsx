@@ -223,7 +223,7 @@ test("the bot list draws each bot's picture and speech model, in the order the B
   await seed()
   // The answer this bot's host gave about its speech: the list names who hears a take, which is not
   // the model that answers a chat.
-  // The bot the list draws first: the rows run by name, and this one's is first.
+  // The bot whose speech this host answered for: the rows are headed per host, so it is found by name.
   const first = await db.profiles.get("bot-2")
   assert.ok(first)
   await db.speechCache.put({
@@ -238,23 +238,24 @@ test("the bot list draws each bot's picture and speech model, in the order the B
     await until(async () => Boolean(find('[data-pick-list="Bots"]')), "the picker")
     const drawn = () =>
       Array.from(find('[data-pick-list="Bots"]')?.querySelectorAll("button") ?? [])
+    const named = (name: string) => drawn().find((one) => one.textContent?.includes(name)) ?? null
     await until(
-      async () => drawn()[0]?.textContent?.includes("local/whisper-1") === true,
+      async () => named("A bot")?.textContent?.includes("local/whisper-1") === true,
       "the speech line under the bot",
     )
     assert.equal(drawn().length, 2, "one row per bot")
-    assert.ok(drawn()[0].querySelector("img"), "the picture is the bot's own")
+    assert.ok(named("A bot")?.querySelector("img"), "the picture is the bot's own")
     assert.deepEqual(
       drawn().map((one) => one.textContent?.match(/A bot|Z bot/)?.[0]),
-      ["A bot", "Z bot"],
-      "the order the Bots tab draws its rows in, which is their names'",
+      ["Z bot", "A bot"],
+      "one heading per host, so the rows run as the Bots tab draws them (ADR 0258)",
     )
   })
 })
 
 test("the bot list names the model the provider hears with, not the host's local one", async () => {
   await seed()
-  // The bot the list draws first: the rows run by name, and this one's is first.
+  // The bot whose speech this host answered for: the rows are headed per host, so it is found by name.
   const first = await db.profiles.get("bot-2")
   assert.ok(first)
   // A bot whose host sends every take to a vendor: the host's `model` is still the local model it
@@ -286,11 +287,16 @@ test("the bot list names the model the provider hears with, not the host's local
     const drawn = () =>
       Array.from(find('[data-pick-list="Bots"]')?.querySelectorAll("button") ?? [])
     await until(
-      async () => drawn()[0]?.textContent?.includes("groq/whisper-large-v3") === true,
+      async () =>
+        (drawn().find((one) => one.textContent?.includes("A bot"))?.textContent ?? "").includes(
+          "groq/whisper-large-v3",
+        ) === true,
       "the provider's own model beside its name",
     )
     assert.ok(
-      !drawn()[0]?.textContent?.includes("small"),
+      !(drawn().find((one) => one.textContent?.includes("A bot"))?.textContent ?? "").includes(
+        "small",
+      ),
       "and never the local model a cloud provider would not hear with",
     )
   })
@@ -298,7 +304,7 @@ test("the bot list names the model the provider hears with, not the host's local
 
 test("a local bot's line says local, whatever the resolver names it", async () => {
   await seed()
-  // The bot the list draws first: the rows run by name, and this one's is first.
+  // The bot whose speech this host answered for: the rows are headed per host, so it is found by name.
   const first = await db.profiles.get("bot-2")
   assert.ok(first)
   // Hermes answers `none` when it can name no provider; the local model is what hears the take.
@@ -314,11 +320,12 @@ test("a local bot's line says local, whatever the resolver names it", async () =
     await until(async () => Boolean(find('[data-pick-list="Bots"]')), "the picker")
     const drawn = () =>
       Array.from(find('[data-pick-list="Bots"]')?.querySelectorAll("button") ?? [])
+    const line = () => drawn().find((one) => one.textContent?.includes("A bot"))?.textContent ?? ""
     await until(
-      async () => drawn()[0]?.textContent?.includes("local/base") === true,
+      async () => line().includes("local/base") === true,
       "local, with the model that hears it",
     )
-    assert.ok(!drawn()[0]?.textContent?.includes("none/"), "never the resolver's own word")
+    assert.ok(!line().includes("none/"), "never the resolver's own word")
   })
 })
 
