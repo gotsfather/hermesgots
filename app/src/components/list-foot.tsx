@@ -193,7 +193,8 @@ export function ListFoot({
             fieldId={CHATS_SEARCH_FIELD_ID}
           />
         )}
-        {searching && !starts && <FootSearchClose onClose={closeSearch} />}
+        {/* A pick has no plus to turn into the search's way out, so the circle stands beside it. */}
+        {searching && (!starts || Boolean(newPicker)) && <FootSearchClose onClose={closeSearch} />}
 
         <div className="relative flex shrink-0 flex-col items-end">
           {/*
@@ -265,7 +266,11 @@ export function ListFoot({
               </button>
             </div>
           )}
-          {newPicker}
+          {newPicker && (
+            // The foot's own box takes no press (its picks fan over the rows), so the pick it stands
+            // in place of the button gives the press back.
+            <div className="pointer-events-auto">{newPicker}</div>
+          )}
           {!newPicker && starts && (
             <Button
               ref={newToggle}
