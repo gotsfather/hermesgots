@@ -316,10 +316,9 @@ def _ask_model(
 def untidied(text: str) -> Dict[str, Any]:
     """A take nothing tidied: the words as they were heard, at the level that changes nothing.
 
-    The one shape a take's answer has when no cleanup ran — a Confirm of a take that left the host,
-    whose audio a vendor decoded (ADR 0082), and the record ``finish`` answers for a bot whose level
-    is ``NONE``. Written here rather than at each caller, so a field added to a take's answer lands
-    on every take instead of the local ones alone.
+    The record ``finish`` answers for a level of ``none`` — the words as the host or its vendor heard
+    them, with the level said rather than left out, so a field added to a take's answer lands on every
+    take instead of the tidied ones alone.
     """
     return {"text": text, "cleaned": False, "ms": 0, "level": NONE}
 

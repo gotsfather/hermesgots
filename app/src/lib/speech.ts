@@ -201,6 +201,17 @@ const PROVIDER_LABELS: Record<string, string> = {
   deepinfra: "DeepInfra",
 }
 
+/**
+ * What a speech provider's row reads: the vendor as it spells itself where the app knows it —
+ * `ElevenLabs`, `xAI`, `Whisper CLI` — and otherwise the host's own name with its first letter
+ * raised, because a name from a host's section is a slug (`elevenlabs`) rather than a label. Every
+ * screen that lists a voice reads it here, so the pick and a bot's providers spell one provider one
+ * way.
+ */
+export function speechProviderLabel(name: string): string {
+  return PROVIDER_LABELS[name] ?? capitalised(name)
+}
+
 /** One model a provider offers, as the pick's second list draws it. */
 export interface SpeechModelRow {
   name: string
@@ -249,7 +260,7 @@ export function speechProviders(settings?: SpeechSettings): SpeechProviderPick[]
         : ""
     return {
       name: choice.name,
-      label: PROVIDER_LABELS[choice.name] ?? capitalised(choice.name),
+      label: speechProviderLabel(choice.name),
       models: local ? localRows(settings, chosen) : vendorRows(stt, choice.name),
       inUse,
       chosen,

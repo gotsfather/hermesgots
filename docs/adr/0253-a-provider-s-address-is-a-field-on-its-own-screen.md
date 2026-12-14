@@ -1,5 +1,11 @@
 # A provider's address is a field on its own screen, and its row reads A to Z under its own mark
 
+**Amended by [ADR 0265](0265-a-provider-s-field-is-named-for-its-setting.md)**: a provider's fields are
+named for their settings — *API key*, *Base URL* — and hint the variable while nothing is set and the
+mask once something is, so the sentences below that have a field *labelled with its variable* read as
+the hints they became. Everything else here — the address on its own screen, one Save, the write's
+rules, and the mask never riding a write — stands.
+
 The LLM Providers page drew the host's answer in the host's order — `nous`, `fireworks`,
 `openrouter`, `moa` — with no mark on a row and a slot that held one setting: a key. Three costs came
 with it. A reader looking for one provider scanned fifty rows. Two rows an inch apart differed only

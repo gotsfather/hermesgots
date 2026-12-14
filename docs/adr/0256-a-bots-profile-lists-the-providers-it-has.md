@@ -1,5 +1,11 @@
 # A bot's profile lists the providers it has been given, both kinds, and its last row adds one
 
+**Superseded on one point by [ADR 0264](0264-a-bots-providers-are-kept-not-asked-for-again.md)**:
+the form no longer reads again when it opens. A bot's model providers are kept for a minute and every
+write lands the block it answered, and the speech block is the profile's own read handed to the form —
+so a reader opening a provider and stepping back asks their host nothing. Everything else here — the
+one card, what *configured* means, the sheet, the two writes and their refusal rules — stands.
+
 The LLM Providers page holds every provider a bot can be given a key for, and it is a page under
 *Advanced*: a reader who has just linked a bot and wants it working has to know that a settings page
 three steps away is where `OPENAI_API_KEY` lives, and the speech providers were not there at all —
@@ -75,10 +81,10 @@ every provider the host knows.**
   one, *Set* where the host can only say a key is there, and the address where the provider is held by
   its address alone — a provider that dials a gateway of its own is one the bot was given, and a row
   reading *Not set* over it contradicts the list it stands in. And because a voice and a model provider
-  of one vendor read one variable, their rows name their kind (*Groq (speech-to-text)*) and the voice's
-  form says whose key it is writing: a key written there is the model provider's key, and a removal takes
-  it from both. Folding the voice into the model provider's row would be truer still, and it is what a
-  later change should do; it needs a form that edits one key under two names, which this one does not have.
+  of one vendor read one variable, their rows name their kind (*Groq (speech-to-text)*), and a removal
+  says whose key it would take — it takes it from both. Folding the voice into the model provider's row
+  would be truer still, and it is what a later change should do; it needs a form that edits one key under
+  two names, which this one does not have.
 - **A card takes no unsaved-changes guard.** The app's rule for an edit drawn as a card is that a
   pop-up is closed rather than committed, so a typed key Escape takes with it and only the pushed
   screen asks before it goes.
