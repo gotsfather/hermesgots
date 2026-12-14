@@ -11,12 +11,19 @@ import test from "node:test"
 import { PROVIDERS_MS } from "../src/lib/freshness.ts"
 import {
   cachedLlmProviders,
+  cachedSpeechSettings,
   hearLlmProviders,
   keepLlmProviders,
+  keepSpeechSettings,
   llmProvidersVersion,
 } from "../src/lib/provider-cache.ts"
 
 const block = (label) => ({ providers: [{ slug: "openai", label }], endpoints: [] })
+const speech = (label) => ({
+  model: label,
+  models: [],
+  cleanup: { model: null, allowed: true, reason: null, level: "light" },
+})
 
 /** The clock the cache reads, moved by the test rather than waited on. */
 const at = (t, iso) => {
@@ -82,4 +89,38 @@ test("a landing is heard by every section standing over the bot", () => {
   stop()
   keepLlmProviders("bot-hears", block("Third"))
   assert.equal(heard, 2, "and one that stopped hears nothing more")
+})
+
+test("the speech answer is kept per connection for the same minute", (t) => {
+  const landed = Date.parse("2026-12-14T09:00:00.000Z")
+  at(t, "2026-12-14T09:00:00.000Z")
+  keepSpeechSettings("bot-speech", speech("First"))
+  assert.equal(cachedSpeechSettings("bot-speech").model, "First")
+  keepSpeechSettings("bot-speech", speech("Second"))
+  assert.equal(
+    cachedSpeechSettings("bot-speech").model,
+    "Second",
+    "the answer that landed last is the one drawn",
+  )
+  keepSpeechSettings("bot-speech-other", speech("Other"))
+  assert.equal(cachedSpeechSettings("bot-speech-other").model, "Other")
+  assert.equal(
+    cachedSpeechSettings("bot-never"),
+    undefined,
+    "a host that never answered holds nothing",
+  )
+  assert.equal(cachedSpeechSettings(""), undefined, "and neither does no host at all")
+  t.mock.timers.setTime(landed + PROVIDERS_MS - 1)
+  assert.ok(cachedSpeechSettings("bot-speech"), "inside the minute the answer stands")
+  t.mock.timers.setTime(landed + PROVIDERS_MS)
+  assert.equal(
+    cachedSpeechSettings("bot-speech"),
+    undefined,
+    "and at the minute it is worth asking again",
+  )
+  assert.equal(
+    cachedSpeechSettings("bot-speech", { trusted: false })?.model,
+    "Second",
+    "a caller that only wants what is held still gets it",
+  )
 })
