@@ -10,10 +10,11 @@
  */
 import assert from "node:assert/strict"
 import test from "node:test"
-import { act, useEffect, useState } from "react"
+import { act, useEffect, useState, type ReactNode } from "react"
 
 import { MessageItem } from "@/components/chat/message-item"
 import type { Message, ToolEvent } from "@/lib/db"
+import { TypingAnimationProvider } from "@/lib/typing-animation-provider"
 import { json, missing, mount, seedSettings } from "./component-kit.tsx"
 
 const BEFORE = "I read the parser first, then its blocks and the rows they are placed in. "
@@ -100,13 +101,17 @@ async function pumpUntil(done: () => boolean, cap = 400) {
 /** Writes `message` into the reply, as a run's next words. */
 const write = (message: Message) => act(async () => say(message))
 
-async function draw(body: () => Promise<void>) {
+async function draw(
+  body: () => Promise<void>,
+  /** Whatever the case wants around the reply: a provider of its own, for a switch it seeds. */
+  around?: (reply: ReactNode) => ReactNode,
+) {
   const frame = globalThis.requestAnimationFrame
   const cancel = globalThis.cancelAnimationFrame
   globalThis.requestAnimationFrame = (callback) => pending.push(callback)
   globalThis.cancelAnimationFrame = () => {}
   try {
-    await mount(<Reply />, body)
+    await mount(around ? around(<Reply />) : <Reply />, body)
   } finally {
     globalThis.requestAnimationFrame = frame
     globalThis.cancelAnimationFrame = cancel
@@ -277,4 +282,36 @@ test("a long paragraph types out in about a second and a half, so a card never w
     await pump(45)
     assert.equal(markdown()[0]?.text, long, "the whole paragraph is typed within 45 frames")
   })
+})
+
+/**
+ * Developer Settings' **Typing animation** switch, off (ADR 0262): the whole reply stands on the render
+ * it arrives, and what it leads into takes its place in that same render — so the pacing that holds a
+ * card back is not there to hold anything. Last in the file, because it seeds the switch and the cases
+ * above it read the app as it ships.
+ */
+test("with the typing switch off, the words stand whole the frame they arrive", async () => {
+  await seedSettings({ typingAnimation: false })
+  await draw(
+    async () => {
+      await write(reply({ content: REPLY, tools: [call] }))
+      // The switch is read from the settings row, so it answers a beat after the reply mounts.
+      await act(async () => {})
+
+      assert.deepEqual(
+        kinds(),
+        ["markdown", "tool-group", "markdown"],
+        "the whole reply stands on the render it arrived, with no frame run at all",
+      )
+      assert.equal(markdown()[0]?.text, BEFORE.trim(), "its first paragraph whole")
+      assert.equal(
+        markdown()[1]?.text,
+        AFTER.trim(),
+        "and the words after the call, which the pacing would still be typing",
+      )
+    },
+    (one) => <TypingAnimationProvider>{one}</TypingAnimationProvider>,
+  )
+  // Back to the state every other case here expects: this device ships with the typing on.
+  await seedSettings({})
 })
