@@ -27,6 +27,7 @@ import { syncedAppearance } from "@/lib/sync"
 import { DeveloperSettings, SettingsPage } from "@/routes/settings"
 import {
   Path,
+  botProfile,
   click,
   find,
   findAll,
@@ -183,7 +184,11 @@ test("the AFK switch sits under the lab switches, off until a developer turns it
       /A project works its own ready tasks while you are away/,
       "and says what turning it on draws",
     )
-    assert.equal(switchOf("AFK")?.getAttribute("aria-checked"), "false", "off until it is turned on")
+    assert.equal(
+      switchOf("AFK")?.getAttribute("aria-checked"),
+      "false",
+      "off until it is turned on",
+    )
     await click(switchOf("AFK"))
     assert.equal(switchOf("AFK")?.getAttribute("aria-checked"), "true", "on once it is pressed")
   })
@@ -192,7 +197,11 @@ test("the AFK switch sits under the lab switches, off until a developer turns it
   // A fresh mount reads the row back, so the write reached the store rather than one page's state.
   await mount(at("/settings/developer"), async () => {
     await settle()
-    assert.equal(switchOf("AFK")?.getAttribute("aria-checked"), "true", "on where the page opens again")
+    assert.equal(
+      switchOf("AFK")?.getAttribute("aria-checked"),
+      "true",
+      "on where the page opens again",
+    )
   })
 })
 
@@ -280,7 +289,11 @@ test("an appearance write moves the clock, and a write that changed nothing leav
   // skipped — which is what holds the sidebar's Reset where the record is today's list already
   // (`sidebar-edit.tsx`).
   await saveSettings({ steerByDefault: false })
-  assert.equal((await getSettings()).appearanceAt, 1, "a write that changed nothing leaves the clock")
+  assert.equal(
+    (await getSettings()).appearanceAt,
+    1,
+    "a write that changed nothing leaves the clock",
+  )
   await saveAppearance({ steerByDefault: true })
   const saved = await getSettings()
   assert.equal(saved.steerByDefault, true, "a switch the account carries is written")
@@ -288,4 +301,44 @@ test("an appearance write moves the clock, and a write that changed nothing leav
     (saved.appearanceAt ?? 0) > 1,
     "and the clock moves with it, which is the one thing sync reads the change from",
   )
+})
+
+/**
+ * The page's per-bot cards say which host serves a bot once, as every list of bots does (ADR 0258):
+ * two hosts' sealed defaults are both Hermes, so each host's card is captioned by it and its rows read
+ * the name alone.
+ */
+test("the per-bot cards head their bots by host, and a row reads the name alone", async () => {
+  await seedSettings({ developer: true })
+  await db.profiles.clear()
+  await db.profiles.bulkPut([
+    botProfile("one", {
+      id: "bot-one",
+      name: "Hermes",
+      baseUrl: "https://hermes.one.test/v1",
+      hostId: "h-one",
+      createdAt: 1,
+    }),
+    botProfile("two", {
+      id: "bot-two",
+      name: "Hermes",
+      baseUrl: "https://hermes.two.test/v1",
+      hostId: "h-two",
+      createdAt: 2,
+    }),
+  ])
+  await mount(developerPage, async () => {
+    await settle()
+    const sections = findAll('[data-slot="bot-host"]')
+    assert.equal(sections.length, 4, "the live card and the model-timeout card, one per host")
+    assert.deepEqual(
+      [...new Set(sections.map((section) => section.querySelector("p")?.textContent))],
+      ["one", "two"],
+      "each card is captioned by its host, by the name that tells the two apart",
+    )
+    assert.ok(
+      sections.every((section) => !(section.textContent ?? "").includes("Hermes (")),
+      "and no row glues a host to the name it says",
+    )
+  })
 })

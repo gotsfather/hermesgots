@@ -22,6 +22,7 @@ import {
   rowClass,
 } from "@/components/settings-chrome"
 import { botName, botsByName } from "@/lib/bot-name"
+import { botGroups } from "@/lib/bot-groups"
 import {
   charmAvailable,
   charmBot,
@@ -509,9 +510,12 @@ export function CharmSettings() {
               label="The bot on your charm"
               searchable={false}
               selected={takeBot?.id}
-              options={bots.map((profile) => ({
-                id: profile.id,
-                label: botName(profile),
+              groups={botGroups(bots).map((group) => ({
+                ...(group.label ? { label: group.label } : {}),
+                options: group.bots.map((profile) => ({
+                  id: profile.id,
+                  label: botName(profile),
+                })),
               }))}
               onPick={(id) => {
                 setPickingTake(false)

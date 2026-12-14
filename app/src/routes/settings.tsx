@@ -1,12 +1,5 @@
 import { ConfirmDestructive } from "@/components/confirm-destructive"
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react"
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { useTheme } from "next-themes"
 import { Navigate, useParams } from "react-router"
@@ -78,6 +71,7 @@ import { NetworkLogScreen } from "@/components/network-log"
 import { Gated } from "@/components/gated"
 import { DeveloperOnly } from "@/components/developer-only"
 import { Bot } from "@/components/bot"
+import { BotHostGroups } from "@/components/bot-host-groups"
 import { BotProfile } from "@/components/bot-profile"
 import { AppearanceSettings } from "@/components/settings/appearance"
 import { CharmSettings } from "@/components/settings/charm"
@@ -609,9 +603,9 @@ export function NotificationsSettings() {
       </Group>
       <Group>
         {offered.length > 1 && <TransportRow transport={info} offered={offered} />}
-        {id === "ntfy" && <NtfyBots />}
         {info.categories === "system" && <SystemNotificationSettingsRow />}
       </Group>
+      {id === "ntfy" && <NtfyBots />}
       {info.categories === "app" && on && <NotificationTypes />}
     </>
   )
@@ -686,28 +680,29 @@ function TransportRow({
 /**
  * ntfy is set per bot, so the screen lists the bots as Speech-to-text's Bots tab does — the Settings
  * menu's own row, the bot's picture, and a line saying what its host does — each opening the bot's
- * own Notifications page.
+ * own Notifications page. One card per host, captioned by it where two hosts serve them (ADR 0258).
  */
 function NtfyBots() {
   const targets = useNtfyTargets()
   if (!targets.length) return null
+  const states = new Map(targets.map((target) => [target.bot.id, target.state]))
+  const bots = targets.map((target) => target.bot).sort(byBotName)
   return (
-    <>
-      {[...targets]
-        .sort((a, b) => byBotName(a.bot, b.bot))
-        .map(({ bot, state }) => (
-          <LinkRow
-            key={bot.id}
-            to={botTabPath(bot.id, "notifications")}
-            data-ntfy={bot.id}
-            leading={
-              <Bot id={bot.botId} className={cn("size-8 shrink-0", bot.disabled && "opacity-40")} />
-            }
-            title={botName(bot)}
-            subtitle={ntfyLine(state)}
-          />
-        ))}
-    </>
+    <BotHostGroups
+      bots={bots}
+      row={(bot) => (
+        <LinkRow
+          key={bot.id}
+          to={botTabPath(bot.id, "notifications")}
+          data-ntfy={bot.id}
+          leading={
+            <Bot id={bot.botId} className={cn("size-8 shrink-0", bot.disabled && "opacity-40")} />
+          }
+          title={botName(bot)}
+          subtitle={ntfyLine(states.get(bot.id))}
+        />
+      )}
+    />
   )
 }
 
@@ -965,15 +960,15 @@ export function DeveloperSettings() {
             subtitle="What the last press refused at, and the charm's own log"
           />
         )}
-        {botsByName(bots ?? []).map((bot) => (
-          <LiveRow key={bot.id} bot={bot} title={botName(bot)} />
-        ))}
       </Group>
-      <Group>
-        {botsByName(bots ?? []).map((bot) => (
-          <ModelTimeoutRow key={bot.id} bot={bot} title={botName(bot)} />
-        ))}
-      </Group>
+      <BotHostGroups
+        bots={botsByName(bots ?? [])}
+        row={(bot) => <LiveRow key={bot.id} bot={bot} title={botName(bot)} />}
+      />
+      <BotHostGroups
+        bots={botsByName(bots ?? [])}
+        row={(bot) => <ModelTimeoutRow key={bot.id} bot={bot} title={botName(bot)} />}
+      />
       <Group>
         <LinkRow
           to="/docs/open-ui"

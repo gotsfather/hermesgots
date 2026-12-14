@@ -8,6 +8,7 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { CheckIcon, CopyIcon, Trash2Icon } from "lucide-react"
 
 import { Bot } from "@/components/bot"
+import { BotHostGroups } from "@/components/bot-host-groups"
 import { botName, botsByName } from "@/lib/bot-name"
 import { botGroups } from "@/lib/bot-groups"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
@@ -355,28 +356,16 @@ function EntrySheet({
 
 /**
  * One row per bot: the Settings menu's own row, into that bot's speech settings. Under a heading per
- * host where two hosts serve them, and bare names there (ADR 0253): the heading says the host once.
+ * host where two hosts serve them (ADR 0258): the heading says the host once, and a row is its name.
  */
 function BotsTab({ profiles }: { profiles: Profile[] }) {
   if (!profiles.length)
     return <p className="px-5 py-6 text-sm text-muted-foreground">No bots yet.</p>
   return (
-    <>
-      {botGroups(botsByName(profiles)).map((group) => (
-        <section key={group.key} className="flex flex-col gap-2">
-          {group.label && (
-            <h3 className="px-5 text-sm text-muted-foreground" data-dictation-host>
-              {group.label}
-            </h3>
-          )}
-          <Group>
-            {group.bots.map((profile) => (
-              <BotRow key={profile.id} profile={profile} label={botName(profile)} />
-            ))}
-          </Group>
-        </section>
-      ))}
-    </>
+    <BotHostGroups
+      bots={botsByName(profiles)}
+      row={(profile) => <BotRow key={profile.id} profile={profile} label={botName(profile)} />}
+    />
   )
 }
 
@@ -634,15 +623,19 @@ function BubbleCards() {
           selected={bubbleBot?.id}
           // Only the bots the selection can land on: a disabled bot is resolved away on the next
           // read, so offering it would move the row and the phone to a bot nobody picked.
-          // The same order the Bots tab draws, and each row the bot's own picture with the model it
-          // answers with: a name alone said nothing about which bot a take would be heard by.
-          options={botsByName(bots ?? []).map((profile) => ({
-            id: profile.id,
-            label: botName(profile),
-            // What hears the take, not what answers a chat: this list decides the bot the Bubble
-            // dictates with, and its speech model is the one that matters here.
-            detail: heardLine(heard?.get(connectionKey(profile))),
-            leading: <Bot id={profile.botId} className="size-8 shrink-0" />,
+          // The same order and the same host headings the Bots tab draws (ADR 0258), and each row the
+          // bot's own picture with the model it answers with: a name alone said nothing about which
+          // bot a take would be heard by.
+          groups={botGroups(botsByName(bots ?? [])).map((group) => ({
+            ...(group.label ? { label: group.label } : {}),
+            options: group.bots.map((profile) => ({
+              id: profile.id,
+              label: botName(profile),
+              // What hears the take, not what answers a chat: this list decides the bot the Bubble
+              // dictates with, and its speech model is the one that matters here.
+              detail: heardLine(heard?.get(connectionKey(profile))),
+              leading: <Bot id={profile.botId} className="size-8 shrink-0" />,
+            })),
           }))}
           onPick={(id) => {
             setPicking(false)
