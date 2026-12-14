@@ -16,38 +16,108 @@ from typing import Any, Dict, Iterable, Iterator, List, Optional, Tuple
 from unittest.mock import MagicMock, patch
 
 import plugin
-from plugin import canvas_checks, dictation_cleanup
+from plugin import dictation_cleanup
 from plugin.store import connect
 from plugin.tasks import READY_LABEL
 
-# The two lines a canvas check's program hands the page its request on, and where it puts its
-# screenshots: the shapes are the runner's own, so a test holds them rather than reading them out of
-# the module it is checking.
-REQUEST_LINE = re.compile(r"^REQUEST = (.*)$", re.M)
-FOLDER_LINE = re.compile(r"^FOLDER = (.*)$", re.M)
+PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 8
 
 
-def plant_layer(available: bool = True) -> patch:
-    """Hermes's browser layer as a host that has it stands in ``sys.modules``.
+class FakePage:
+    """A tab in the plugin's own headless Chromium, as the harness page answers it.
 
-    ``tools.browser_use_cli`` is imported lazily by the probe, the way the plugin reaches every
-    other Hermes module, so a test hands it one: the entry point (``browser_exec``) and the
-    availability check (``browser_exec_available``). That is the generation whose wrapper answers
-    for it; ``plant_layer_without_wrapper`` holds the other, which the probe reads by the engine
-    check the wrapper itself calls.
+    The browser's own side, a Chromium drawing the harness, is what most plugin tests cannot run
+    (``test_headless`` draws a real one where the machine has it). This stands in for ``headless.Page``:
+    it keeps every call in order, answers the harness's two entry points with what the test hands it,
+    and writes a PNG for every screenshot, so a caller's own reading of the drawing is what is tested.
     """
-    tools = ModuleType("tools")
-    cli = ModuleType("tools.browser_use_cli")
-    cli.browser_exec = lambda *args, **kwargs: None
-    cli.browser_exec_available = lambda: available
-    tools.browser_use_cli = cli
-    return patch.dict(sys.modules, {"tools": tools, "tools.browser_use_cli": cli})
+
+    def __init__(self, check=None, widget=None, *, raises: Optional[BaseException] = None) -> None:
+        self.calls: List[Tuple[Any, ...]] = []
+        self.kept: Dict[str, Any] = {}
+        self._check = check
+        self._widget = widget
+        self._raises = raises
+
+    def keep(self, name: str, value: Dict[str, Any]) -> Any:
+        from plugin import headless
+
+        self.calls.append(("keep", name))
+        self.kept[name] = json.loads(json.dumps(value))
+        return headless.Kept(name)
+
+    def open(self, url: str) -> None:
+        self.calls.append(("open", url))
+
+    def emulate(self, width: int, height: int, mode: str, scale: float = 1) -> None:
+        self.calls.append(("emulate", width, height, mode, scale))
+
+    def call(self, function: str, *args: Any) -> Any:
+        """Kept values are handed on as the page would see them: what was kept, with the call's own
+        fields laid over it."""
+        from plugin import headless
+
+        args = tuple(
+            {**self.kept[one.name], **one.extra} if isinstance(one, headless.Kept) else one
+            for one in args
+        )
+        self.calls.append(("call", function, *args))
+        if self._raises is not None:
+            raise self._raises
+        if function.endswith(".check"):
+            return self._check(args[0]) if self._check else {"tests": [], "console": []}
+        if function.endswith(".renderWidget"):
+            return self._widget(*args) if self._widget else {"ready": True, "console": []}
+        return None
+
+    def evaluate(self, expression: str) -> Any:
+        self.calls.append(("evaluate", expression))
+        return None
+
+    def screenshot(self, path: Path) -> None:
+        self.calls.append(("screenshot", str(path)))
+        Path(path).write_bytes(PNG)
+
+    def requests(self, function: str) -> List[Tuple[Any, ...]]:
+        """The arguments each call of ``function`` was handed, in order."""
+        return [one[2:] for one in self.calls if one[0] == "call" and one[1] == function]
 
 
-def take_layer_away() -> patch:
-    """A host with no browser layer in reach: both names held as ``None`` in ``sys.modules``, so
-    the probe's import of them is halted."""
-    return patch.dict(sys.modules, {"tools": None, "tools.browser_use_cli": None})
+def plant_chromium(found: bool = True) -> patch:
+    """A host with a Chromium to draw canvas pages with, or (``found=False``) one without.
+
+    ``headless.available`` is what both the check and the widget probe read, so this is where a
+    test says whether the host has a browser; nothing is launched either way.
+    """
+    from plugin import headless
+
+    return patch.object(headless, "available", return_value=None if found else headless.NO_CHROMIUM)
+
+
+def take_chromium_away() -> patch:
+    """A host with no Chromium in reach: both the check and the widget answer the reason."""
+    return plant_chromium(found=False)
+
+
+def plant_pages(*pages: "FakePage", timeouts: Optional[List[float]] = None) -> patch:
+    """``headless.page`` answering the given fake pages in turn (the last one again once spent),
+    with a Chromium on the host; each drawing's ``timeout_s`` is appended to ``timeouts``."""
+    from plugin import headless
+
+    queue = list(pages)
+    allows: List[Tuple[str, ...]] = []
+
+    @contextmanager
+    def page(timeout_s: float, allow: Iterable[str] = ()) -> Iterator[FakePage]:
+        if timeouts is not None:
+            timeouts.append(timeout_s)
+        allows.append(tuple(allow))
+        yield queue.pop(0) if len(queue) > 1 else queue[0]
+
+    planted = patch.multiple(headless, page=page, available=lambda: None)
+    planted.pages = list(pages)
+    planted.allows = allows
+    return planted
 
 
 # Where core keeps its live-subagent registry, in the order the plugin reads them: Hermes main's
@@ -94,87 +164,26 @@ def plant_subagent_registry(
     return patch.dict(sys.modules, planted)
 
 
-def plant_layer_without_wrapper(engine: bool = True) -> patch:
-    """Hermes's browser layer as the generation with no availability wrapper stands: the entry
-    point and the engine's own import check (``_harness_site_dir``), which the wrapper only calls.
-
-    An install can carry two generations at once — the tree the gateway imports and a release
-    cache beside it — so the probe has to read this shape as well as the one ``plant_layer`` holds.
-    """
-    tools = ModuleType("tools")
-    cli = ModuleType("tools.browser_use_cli")
-    cli.browser_exec = lambda *args, **kwargs: None
-    cli._harness_site_dir = lambda: (
-        "/opt/hermes/.venv/lib/python3.14/site-packages" if engine else None
-    )
-    tools.browser_use_cli = cli
-    return patch.dict(sys.modules, {"tools": tools, "tools.browser_use_cli": cli})
-
-
-def plant_layer_with_no_probe() -> patch:
-    """A layer that answers ``browser_exec`` and nothing else: no wrapper, no engine check, so
-    nothing this plugin can read to say whether a check would run."""
-    tools = ModuleType("tools")
-    cli = ModuleType("tools.browser_use_cli")
-    cli.browser_exec = lambda *args, **kwargs: None
-    tools.browser_use_cli = cli
-    return patch.dict(sys.modules, {"tools": tools, "tools.browser_use_cli": cli})
-
-def plant_unreadable_layer() -> patch:
-    """A layer whose availability check can't be read: the entry is there, the read raises."""
-
-    def unreadable() -> bool:
-        raise OSError("the layer won't answer")
-
-    tools = ModuleType("tools")
-    cli = ModuleType("tools.browser_use_cli")
-    cli.browser_exec = lambda *args, **kwargs: None
-    cli.browser_exec_available = unreadable
-    tools.browser_use_cli = cli
-    return patch.dict(sys.modules, {"tools": tools, "tools.browser_use_cli": cli})
-
-
 def plant_runner(answer=None) -> patch:
-    """Hermes's browser layer as a host that has it stands, with the runner's program answered.
+    """A host with a Chromium, its drawings answered the way the harness page answers a check.
 
-    ``browser_exec`` answers a JSON string (``tool_result`` in ``tools/registry.py``), so this does
-    too: it reads the request out of the program the runner generated — which is what proves the
-    runner serialised the document, the snapshot and the tests — and answers the report ``answer``
-    builds from it, the way the harness page would. The four screenshots are the program's own: it
-    takes them with the layer's ``capture_screenshot``, so this writes a file per drawing and names
-    it the way the program does. The browser's own side, a Chromium drawing that page, is what a
-    plugin test cannot run; a probe on a real host is what verifies it.
+    ``answer`` builds the page's report from the request the runner handed it (the tests it carries,
+    the one whose script throws answered failing), and each screenshot is a file the fake writes
+    where the runner asked for it. ``planted.pages`` is every page a check drew, in order.
     """
-    programs = []
+    from plugin import headless
 
-    def browser_exec(code: str, session: str = "", timeout_s: int = 0, **kwargs):
-        found = REQUEST_LINE.search(code)
-        folder = Path(FOLDER_LINE.search(code).group(1).strip("'\""))
-        programs.append(
-            {
-                "code": code,
-                "session": session,
-                "timeout_s": timeout_s,
-                "request": json.loads(found.group(1)) if found else None,
-            }
-        )
-        said = answer(json.loads(found.group(1))) if found and answer else {"tests": [], "console": []}
-        shots = []
-        for width, _height, mode in canvas_checks.DRAWINGS:
-            path = folder / f"{width}-{mode}.png"
-            path.write_bytes(b"\x89PNG\r\n\x1a\n")
-            shots.append({"width": width, "mode": mode, "path": str(path)})
-        return json.dumps(
-            {"success": True, "exit_code": 0, "output": json.dumps({**said, "shots": shots})}
-        )
+    pages: List[FakePage] = []
 
-    tools = ModuleType("tools")
-    cli = ModuleType("tools.browser_use_cli")
-    cli.browser_exec = browser_exec
-    cli.browser_exec_available = lambda: True
-    tools.browser_use_cli = cli
-    planted = patch.dict(sys.modules, {"tools": tools, "tools.browser_use_cli": cli})
-    planted.programs = programs
+    @contextmanager
+    def page(timeout_s: float, allow: Any = ()) -> Iterator[FakePage]:
+        drawn = FakePage(answer)
+        drawn.timeout_s = timeout_s
+        pages.append(drawn)
+        yield drawn
+
+    planted = patch.multiple(headless, page=page, available=lambda: None)
+    planted.pages = pages
     return planted
 
 # Stands in for the host's own profile scope: `HERMES_HOME_OVERRIDE` and the secret scope are context
@@ -339,6 +348,11 @@ def wire(case: unittest.TestCase, adapter: Any) -> Any:
     install = patch.object(plugin.browser_gots, "_start_install", lambda: None)
     install.start()
     case.addCleanup(install.stop)
+    # `/info` also asks whether canvas pages can be drawn, which offers the same install whatever the
+    # terminal backend.
+    drawing_install = patch.object(plugin.browser, "start_install", lambda *args, **kwargs: None)
+    drawing_install.start()
+    case.addCleanup(drawing_install.stop)
     plugin.register(context)
     context.platforms["api_server"](app, adapter)
     return app

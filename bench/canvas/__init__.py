@@ -12,8 +12,8 @@ report, never a pass.
     python3 -m bench.canvas --self-check    # the bench's own rules and its host client, on a stub
     python3 -m bench.canvas --base URL --key KEY   # the prompts on a real host, read against the baseline
 
-It runs where the host's browser layer is in reach (``tools.browser_use_cli``), the way the plugin
-reaches it: on the Hermes host itself. The dictation bench (``bench/dictation/``, ADR 0075) is the
+It runs where the plugin's own headless Chromium is (``plugin/headless.py``, ADR 0267): on the
+Hermes host itself. The dictation bench (``bench/dictation/``, ADR 0075) is the
 shape this one follows.
 """
 

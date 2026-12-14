@@ -906,8 +906,8 @@ def _checked(
     """One check round: the draft drawn the way the app draws it, and what to do with the answer.
 
     A check that ran posts its report as the build's next turn and leaves the build open; a check
-    that couldn't run — no browser, no harness, a layer that refused, a data snapshot past its
-    read's bound — stamps ``unchecked`` and publishes, because a build never stalls on its checks.
+    that couldn't run — no Chromium, no harness, a browser that failed or ran out of time, a data
+    snapshot past its read's bound — stamps ``unchecked`` and publishes, because a build never stalls on its checks.
     """
     number = build["rounds"] + 1
     visit = _place(path, build["id"], CHECKING)
