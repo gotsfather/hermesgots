@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 const meta = {
-  title: "Components/PickMenu",
+  title: "Molecules/PickMenu",
   parameters: { layout: "fullscreen" },
   globals: { viewport: { value: "desktop", isRotated: false } },
 } satisfies Meta

@@ -3,7 +3,7 @@ import { useState } from "react"
 
 import { PickGroup, PickRow } from "@/components/pick-row"
 
-const meta = { title: "Components/PickRow", component: PickRow } satisfies Meta<typeof PickRow>
+const meta = { title: "Molecules/PickRow", component: PickRow } satisfies Meta<typeof PickRow>
 
 export default meta
 type Story = StoryObj<typeof meta>

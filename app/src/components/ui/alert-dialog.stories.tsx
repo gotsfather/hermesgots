@@ -11,7 +11,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 
-const meta = { title: "UI/AlertDialog", component: AlertDialog } satisfies Meta<typeof AlertDialog>
+const meta = { title: "Molecules/AlertDialog", component: AlertDialog } satisfies Meta<typeof AlertDialog>
 
 export default meta
 type Story = StoryObj<typeof meta>

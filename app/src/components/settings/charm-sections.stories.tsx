@@ -12,7 +12,7 @@ import type { CharmFirmwareFacts, PairedCharm } from "@/lib/charm"
 import { CharmUpdateState } from "@/lib/charm-protocol"
 import { bot } from "@/stories/device"
 
-const meta = { title: "UI/Charm page" } satisfies Meta
+const meta = { title: "Charm/Page" } satisfies Meta
 
 export default meta
 type Story = StoryObj<typeof meta>

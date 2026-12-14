@@ -29,7 +29,7 @@ const BOTS = [
 ]
 
 const meta = {
-  title: "Components/Bot cards",
+  title: "Molecules/Bot cards",
   component: BotCards,
   args: { profiles: BOTS, value: "bot-nova", onPick: () => {} },
   parameters: { layout: "fullscreen" },

@@ -1,0 +1,73 @@
+/**
+ * Storybook's sidebar as a design system's own layers — Foundations, Atoms, Molecules — and the app's
+ * pieces above a single component, after them. `.storybook/preview.tsx` sorts by `SECTIONS`, so this
+ * file's order is the order a reader meets them in, and `scripts/test-storybook-taxonomy.mjs` holds
+ * every story file to the tier `TIERS` gives it.
+ *
+ * An atom draws one element with no parts: a button, a badge, a switch. A molecule composes atoms, or
+ * draws a trigger and the surface it opens: a field is a label and a control, a sheet is a trigger and
+ * a panel. A story that is not one component — a screen, a thread's states, the bot gallery, the Charm
+ * page — keeps a section of its own rather than stretching the word "molecule" to hold it.
+ */
+export const SECTIONS = [
+  "Foundations",
+  "Atoms",
+  "Molecules",
+  "Characters",
+  "Charm",
+  "Screens",
+  "Thread",
+] as const
+
+export type Section = (typeof SECTIONS)[number]
+
+/** The tier each story file belongs to, by its file name without `.stories.tsx`. */
+export const TIERS: Record<string, Section> = {
+  // DESIGN.md's tokens, drawn: colour, type, radii, measures.
+  foundations: "Foundations",
+
+  // One element, no parts.
+  badge: "Atoms",
+  button: "Atoms",
+  chip: "Atoms",
+  input: "Atoms",
+  loading: "Atoms",
+  separator: "Atoms",
+  switch: "Atoms",
+  toggle: "Atoms",
+  "unread-dot": "Atoms",
+
+  // The atoms composed, or a trigger and the surface it opens.
+  alert: "Molecules",
+  "alert-dialog": "Molecules",
+  banner: "Molecules",
+  "bot-cards": "Molecules",
+  card: "Molecules",
+  "chat-header": "Molecules",
+  collapsible: "Molecules",
+  dialog: "Molecules",
+  "dropdown-menu": "Molecules",
+  field: "Molecules",
+  "hover-card": "Molecules",
+  "input-group": "Molecules",
+  "item-list": "Molecules",
+  message: "Molecules",
+  "pick-menu": "Molecules",
+  "pick-row": "Molecules",
+  popover: "Molecules",
+  popup: "Molecules",
+  "search-field": "Molecules",
+  segmented: "Molecules",
+  select: "Molecules",
+  "settings-chrome": "Molecules",
+  sheet: "Molecules",
+  tabs: "Molecules",
+  tooltip: "Molecules",
+
+  // The app's own pieces, above one component.
+  bot: "Characters",
+  "charm-update": "Charm",
+  "charm-sections": "Charm",
+  screens: "Screens",
+  "thread-states": "Thread",
+}
