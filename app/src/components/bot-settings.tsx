@@ -75,6 +75,7 @@ import { useDelegationModel } from "@/lib/delegation"
 import { MAX_FALLBACKS } from "@/lib/fallback-list"
 import { useFallbackModels } from "@/lib/fallbacks"
 import { usePluginFeatureAnswers, usePluginFeatureOn, usePluginVersion } from "@/lib/features"
+import { CONNECTION_LABELS, useLiveStatus } from "@/lib/live"
 import { useAfkShown } from "@/lib/use-afk-shown"
 import { isDefaultProfile, PROFILE_FEATURES, profileSlugOf } from "@/lib/bot-profiles"
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from "@/lib/freshness"
@@ -1169,6 +1170,8 @@ export function BotRows({ profile, onOpen }: { profile: Profile; onOpen: (id: st
   // The version the bot's host runs, off the `info` read the page already makes for its gates.
   const plugin = usePluginVersion(profile)
   const reported = plugin && (plugin.version ?? "No plugin")
+  // Whether this device hears the bot's changes as they happen, or asks for them on a timer.
+  const status = useLiveStatus(profile)
 
   // What this device keeps follows the Host's own answer, never the copy it cached from an earlier
   // open (ADR 0132), and only when the version moved: the banner and the Settings menu's tag read
@@ -1208,6 +1211,16 @@ export function BotRows({ profile, onOpen }: { profile: Profile; onOpen: (id: st
         muted={!plugin?.version}
         data-setting="plugin"
       />
+      {/* How this device hears the bot's changes, under the plugin it hears them from: the plugin's
+          version says whether its stream exists, and this says whether one is open. It reports, as
+          the row above it does, so it opens nothing (ADR 0143). */}
+      <ValueRow
+        title="Connection"
+        value={CONNECTION_LABELS[status].label}
+        data-setting="connection"
+      >
+        <span className="text-sm text-muted-foreground">{CONNECTION_LABELS[status].detail}</span>
+      </ValueRow>
     </>
   )
 }

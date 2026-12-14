@@ -7,6 +7,7 @@ import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"
 
 import { db } from "@/lib/db"
+import { holdLive } from "@/lib/live"
 import { MIN_PLUGIN_VERSION } from "@/lib/plugin-version"
 import { SettingsPage } from "@/routes/settings"
 import {
@@ -137,8 +138,8 @@ test("Advanced is two sections: what the app owns, and what Hermes serves", asyn
       findAll("[data-bot-settings-list] [data-setting]").map((one) =>
         one.getAttribute("data-setting"),
       ),
-      ["base-url", "server-key", "plugin"],
-      "and the bot's own address, key and plugin lead it, under Gots",
+      ["base-url", "server-key", "plugin", "connection"],
+      "and the bot's own address, key, plugin and connection lead it, under Gots",
     )
     assert.deepEqual(
       findAll("[data-bot-page]").map((one) => one.textContent),
@@ -157,6 +158,36 @@ test("Advanced is two sections: what the app owns, and what Hermes serves", asyn
     )
     assert.deepEqual(headings(), [], "and no headings: a caption names a card, and none is a heading")
   })
+})
+
+test("a bot's own rows say how it is heard, under the plugin it is heard from", async () => {
+  await seed("connection-row", ALL)
+  /** The row's own words: its title, its word for the status, and the line under that word. */
+  const heard = () => wordsOf(find('[data-setting="connection"]'))
+  // No stream is open, which is what a device that has not opened one reads: the row reports polling,
+  // and the line under it says which of the three reasons it is.
+  await mount(settings("/settings/bots/bot-1/advanced"), async () => {
+    const row = find('[data-setting="connection"]')
+    assert.equal(
+      row?.previousElementSibling?.getAttribute("data-setting"),
+      "plugin",
+      "drawn directly under the plugin its host runs",
+    )
+    assert.ok(heard().startsWith("Connection"), "named for what it reports")
+    assert.ok(heard().includes("Polling"), "and says the bot is heard on a timer")
+    assert.ok(heard().includes("No stream open"), "and why")
+  })
+  // With the stream held open the same row says push: it reports the store rather than guessing.
+  const release = holdLive(botProfile("connection-row"))
+  try {
+    await mount(settings("/settings/bots/bot-1/bot"), async () => {
+      assert.ok(heard().includes("Push"), "a stream this device holds open is what the row says")
+      assert.ok(heard().includes("Stream open"), "with the line naming it")
+      assert.equal(heard().includes("Polling"), false, "and nothing of the timer's word")
+    })
+  } finally {
+    release()
+  }
 })
 
 /** The page each feature gates, and the row that page would have drawn. */

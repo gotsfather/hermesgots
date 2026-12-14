@@ -121,6 +121,17 @@ export function useLiveStatus(profile?: Connection | null) {
   return useSyncExternalStore(subscribe, () => statusOf(profile))
 }
 
+/**
+ * What each status is called on a screen, and the line saying what it means. A bot's own page reports
+ * both under *Connection*: one table, so the word a reader meets there is the app's, not one screen's.
+ */
+export const CONNECTION_LABELS: Record<LiveStatus, { label: string; detail: string }> = {
+  push: { label: "Push", detail: "Stream open" },
+  connecting: { label: "Polling", detail: "Stream connecting" },
+  unsupported: { label: "Polling", detail: "Plugin has no stream" },
+  off: { label: "Polling", detail: "No stream open" },
+}
+
 /** Whether the bot's server is telling this device about changes right now. */
 export function isLive(profile?: Connection | null) {
   return Boolean(profile && live.has(connectionKey(profile)))
