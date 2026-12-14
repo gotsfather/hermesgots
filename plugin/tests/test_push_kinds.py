@@ -289,8 +289,15 @@ class Scope(unittest.TestCase):
         self.assertTrue(answer, "the chat started it, so its question is the chat's news")
         self.assertEqual(
             sent,
-            [{"kind": "question", "session_id": "sess_de1e", "title": "Refactor the parser"}],
-            "the child's id, under the chat's own title",
+            [
+                {
+                    "kind": "question",
+                    "session_id": "sess_de1e",
+                    "title": "Refactor the parser",
+                    "chat": "chat-1",
+                }
+            ],
+            "the child's id and the chat it belongs to, under the chat's own title",
         )
 
     def test_a_subagents_session_of_another_surface_is_not_pushed(self):
