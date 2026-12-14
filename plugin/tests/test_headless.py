@@ -330,9 +330,11 @@ class RealChromiumTest(unittest.TestCase):
     def test_a_widget_draws_at_twice_its_size_from_the_harness(self) -> None:
         size = "2x2"
         width, height = canvas_widgets.canvases.WIDGET_VIEWPORTS[size]
-        # The harness draws whole canvas documents only: one with no <head> is refused.
+        # The harness draws whole canvas documents only (one with no <head> is refused), and a widget
+        # counts as ready only once its page says so.
         html = ("<!DOCTYPE html><html><head><title>Tasks</title></head>"
-                "<body><div style='font:32px sans-serif'>7 tasks</div></body></html>")
+                "<body><div style='font:32px sans-serif'>7 tasks</div>"
+                "<script>window.canvas.widgetReady()</script></body></html>")
         request = {"html": html, "data": {},
                    "partial": False, "foreign": False, "size": size}
         said = canvas_widgets._draw(
