@@ -53,8 +53,11 @@ export function Field({
 
 /**
  * The key field a provider's form holds: filled, typed into at 16px, and masked behind a show toggle.
- * The mask the row drew is its placeholder, so an empty field keeps the key that is there and only a
- * typed key replaces one.
+ *
+ * It is called what it holds — *API key* — and its hint says which key is being written: the variable
+ * the host keeps it in (`OPENAI_API_KEY`) while none is set, and the mask the host made of the one that
+ * is (`sk-o...c123`) once one is. So the line says the one thing that is true of it — what to write,
+ * or what is there — and nothing is said twice (ADR 0265).
  */
 export function KeyField({
   id,
@@ -68,6 +71,7 @@ export function KeyField({
   label: string
   /** The mark the field is read by: a page's form and the profile's name it the same way. */
   attribute: string
+  /** What the host holds, masked, or the variable it is written to where it holds none. */
   placeholder: string
   value: string
   onChange: (value: string) => void

@@ -10,6 +10,7 @@
  */
 
 import type { LlmProviders } from "@/lib/llm-providers"
+import { speechProviderLabel } from "./speech.ts"
 import type { SttProvider } from "@/lib/stt-settings"
 
 /** The two kinds of provider the section draws: what a bot thinks with, and what it hears with. */
@@ -40,14 +41,39 @@ export interface ProviderRow {
   sharedWith?: string
   /** Whether this bot holds anything for the provider: a key, or an address of its own. */
   configured: boolean
-  /** What the screen's key field is called: the variable the key lives in, or *API key*. */
-  keyLabel: string
   /**
-   * The address field, where the host reads an address for this provider: its label — the variable
-   * or the `stt.<name>.base_url` path the value is written to — and what the bot holds there. Absent
-   * where the provider dials an address of the host's own, and the screen draws no field for it.
+   * The variable a key is written to, where the host names one (`OPENAI_API_KEY`). The screen's key
+   * field is labelled with what it holds, and hints with this variable while it holds no key — the one
+   * fact a reader may need to match against the host's own file — and with the mask once it does.
    */
-  address?: { label: string; value: string }
+  keyVariable?: string
+  /**
+   * The address field, where the host reads an address for this provider: the variable or the
+   * `stt.<name>.base_url` path the value is written to — the hint an empty field carries — and what
+   * the bot holds there. Absent where the provider dials an address of the host's own, and the screen
+   * draws no field for it.
+   */
+  address?: { variable: string; value: string }
+}
+
+/** What a provider's two settings are called: the setting, not the variable it lives in. */
+export const API_KEY_LABEL = "API key"
+/** The address field's own name, on both screens that draw one. */
+export const BASE_URL_LABEL = "Base URL"
+
+/** What a key field says where the host holds no key and names no variable for one. */
+export const KEY_HINT = "Paste the key"
+
+/**
+ * What a key field hints at: the mask the host made of the key it holds, or — where it holds none —
+ * the variable the key is written to. Both screens read it here, so a provider's key field cannot hint
+ * one thing on the profile and another on the Advanced page (ADR 0265).
+ */
+export function keyHint(
+  mask: string | null | undefined,
+  variable: string | null | undefined,
+): string {
+  return mask || variable || KEY_HINT
 }
 
 /** The prefix a target spells a kind with, so a slug and a provider's name can never be confused. */
@@ -100,9 +126,9 @@ export function llmRows(block: LlmProviders | undefined): ProviderRow[] {
       mask: provider.masked ?? "",
       line: provider.masked ?? provider.base_url.trim(),
       configured: Boolean(provider.masked) || Boolean(provider.base_url.trim()),
-      keyLabel: provider.env || "API key",
+      ...(provider.env ? { keyVariable: provider.env } : {}),
       ...(provider.base_url_env
-        ? { address: { label: provider.base_url_env, value: provider.base_url } }
+        ? { address: { variable: provider.base_url_env, value: provider.base_url } }
         : {}),
     })),
   )
@@ -111,7 +137,7 @@ export function llmRows(block: LlmProviders | undefined): ProviderRow[] {
 /** What a row's value reads where the host can say a key is set and not what it is. */
 export const SET = "Set"
 
-/** The address a speech provider's field is labelled with: the path it is written to. */
+/** The address a speech provider's field is hinted at: the path it is written to. */
 export function sttAddressLabel(name: string): string {
   return `stt.${name}.base_url`
 }
@@ -122,9 +148,11 @@ export function sttAddressLabel(name: string): string {
  *
  * A provider is titled as the model providers' own catalog titles it, where that catalog names the
  * same vendor: `groq` and `Groq` are one provider read twice, and a sheet that spelled them two ways
- * would read as two. A voice the catalog doesn't know keeps the host's own name for it, and one whose
- * key lives in the same variable a model provider's does says which kind it is, since the two rows
- * would otherwise read as the same provider twice and one key would answer both.
+ * would read as two. A voice the catalog doesn't know is titled from the host's own name, spelled the
+ * way the speech pick spells it (`ElevenLabs`, not `elevenlabs`) — the row a reader presses to
+ * configure a provider and the row that picks it are one provider, and one name. A voice whose key
+ * lives in the same variable a model provider's does says which kind it is, since the two rows would
+ * otherwise read as the same provider twice and one key would answer both.
  *
  * A provider is configured once it holds a key or an address of its own. A host too old to say what
  * that key is — one whose entries carry `key_set` and no mask — still counts as holding one, and its
@@ -132,7 +160,7 @@ export function sttAddressLabel(name: string): string {
  */
 export function sttRows(providers: SttProvider[], llm?: LlmProviders): ProviderRow[] {
   const labelled = (name: string) =>
-    llm?.providers.find((provider) => provider.slug === name)?.label ?? name
+    llm?.providers.find((provider) => provider.slug === name)?.label ?? speechProviderLabel(name)
   // The variables the model providers' keys live in: a voice whose own key lives in one of those
   // holds the same credential, so its row says which kind it is and its screen says so too.
   const held = new Set((llm?.providers ?? []).map((provider) => provider.env).filter(Boolean))
@@ -149,10 +177,10 @@ export function sttRows(providers: SttProvider[], llm?: LlmProviders): ProviderR
         line: mask || provider.baseUrl?.trim() || "",
         configured:
           Boolean(provider.masked) || Boolean(provider.keySet) || Boolean(provider.baseUrl?.trim()),
-        keyLabel: provider.env || "API key",
+        ...(provider.env ? { keyVariable: provider.env } : {}),
         ...(sharedWith ? { sharedWith } : {}),
         ...(provider.baseUrl !== undefined
-          ? { address: { label: sttAddressLabel(provider.name), value: provider.baseUrl } }
+          ? { address: { variable: sttAddressLabel(provider.name), value: provider.baseUrl } }
           : {}),
       }
     }),

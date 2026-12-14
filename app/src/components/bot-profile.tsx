@@ -216,6 +216,9 @@ export function BotProfile({
   const name = botName(profile)
   const host = useBotHost(profile.id)
   const tab = asked ?? "threads"
+  // The provider form the address names, where it names one: below 1024px it takes the profile's
+  // place, and from there it stands as a card over the tab (ADR 0256).
+  const provider = sub?.id === "provider" && sub.item ? sub.item : undefined
   const navigate = useNavigate()
   const [picking, setPicking] = useState(false)
   const [renaming, setRenaming] = useState(false)
@@ -228,8 +231,10 @@ export function BotProfile({
   // the top of the page beside the plugin's own alert, rather than halfway down it under the group's
   // caption. Only the Profile tab draws the two sections that read it — the providers this bot has
   // been given and the dictation group — so the other four ask the host nothing, and the two are
-  // read whether or not this host advertises the switch that governs the second of them.
-  const speech = useSpeech(tab === "profile" ? profile : null)
+  // read whether or not this host advertises the switch that governs the second of them. A provider's
+  // form draws those same providers, so it is handed this read rather than taking one of its own: the
+  // page asks a host once, and opening a form and stepping back asks nothing (ADR 0259).
+  const speech = useSpeech(tab === "profile" || provider !== undefined ? profile : null)
   const outdated = !profile.disabled && pluginOutdated(profile.pluginVersion)
   // Whether this device hears the bot's changes as they happen, or asks for them on a timer.
   const polling = usePolling(profile)
@@ -349,10 +354,9 @@ export function BotProfile({
   // profile's provider section and from the sheet that adds one (ADR 0256). From 1024px it is a card
   // over the profile, so the tab a reader pressed stays behind it; below it, the screen the address
   // pushes and the body it takes over.
-  const provider = sub?.id === "provider" && sub.item ? sub.item : undefined
   const overCard = provider !== undefined && large
   if (provider !== undefined && !large)
-    return <ProviderScreen profile={profile} target={provider} onClose={closeSub} />
+    return <ProviderScreen profile={profile} speech={speech} target={provider} onClose={closeSub} />
   // The tab draws as if nothing stood over it, since what does is a card over the body rather than a
   // sub-screen the body holds.
   const bodySub = overCard ? undefined : sub
@@ -672,7 +676,7 @@ export function BotProfile({
         )}
       </div>
       {overCard && (
-        <ProviderScreen profile={profile} target={provider} onClose={closeSub} />
+        <ProviderScreen profile={profile} speech={speech} target={provider} onClose={closeSub} />
       )}
     </div>
   )

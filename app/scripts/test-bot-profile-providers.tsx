@@ -298,7 +298,7 @@ test("at 1440px a row opens the form as a card over the profile, not a screen of
       assert.equal(
         keyField()?.getAttribute("placeholder"),
         "sk-o...c123",
-        "and the card holds the form, the mask as its hint",
+        "and the card holds the form, the mask the host made as its hint",
       )
       assert.equal(
         path(),
@@ -343,7 +343,7 @@ test("at 1440px a key saved in the card reaches the section it stands over", asy
   )
 })
 
-test("a voice holding a model provider's key says so, on its row and on its screen", async () => {
+test("a voice holding a model provider's key says so on its row, and asks before taking it", async () => {
   await seed("shares")
   await mount(settings("/settings/bots/bot-1/profile"), async () => {
     await until(async () => Boolean(providerRow("stt:openai")), "the voice's row")
@@ -354,27 +354,31 @@ test("a voice holding a model provider's key says so, on its row and on its scre
     )
     await click(providerRow("stt:openai"))
     await until(async () => Boolean(screen("stt:openai")), "the voice's screen")
-    assert.equal(
-      find("[data-provider-shared-key]")?.textContent,
-      "OPENAI_API_KEY is the key OpenAI thinks with: a new one replaces it for both.",
-      "and the form says whose key it is",
+    // The mask in the field is the key, and the label says which variable it lives in: a sentence
+    // under it saying so again is the explanatory copy the app does not carry.
+    assert.ok(
+      missing("[data-provider-shared-key]"),
+      "the form says nothing of it — the mask and the label are already the whole of it",
     )
     await click(findText("[data-form-actions] button", "Delete"))
     await until(async () => Boolean(dialog()), "the question that removes it")
     assert.equal(
       dialog()?.textContent?.includes("removing it takes it from both"),
       true,
-      "as does the question, which would otherwise promise less than it does",
+      "and the removal still says whose key it would take, since that is what the press costs",
     )
   })
 })
 
-test("a row opens its provider's screen: the mask as the key's hint, and the address filled in", async () => {
+test("a row opens its provider's screen: its settings named, their variables hinted", async () => {
   await seed("opens")
   await mount(settings("/settings/bots/bot-1/profile"), async () => {
     await until(async () => Boolean(providerRow("llm:openai")), "the model provider's row")
     await click(providerRow("llm:openai"))
     await until(async () => Boolean(screen("llm:openai")), "OpenAI's screen")
+    // A field is called what it holds, and its hint says which key it writes: the mask while one is
+    // set, the variable where none is (ADR 0265).
+    assert.equal(find("label[for='provider-key']")?.textContent, "API key")
     assert.equal(keyField()?.getAttribute("placeholder"), "sk-o...c123", "the key that is there")
     assert.equal(keyField()?.value, "", "and the field holds nothing to write")
     assert.equal(
@@ -385,8 +389,13 @@ test("a row opens its provider's screen: the mask as the key's hint, and the add
     assert.equal(addressField()?.value, "", "filled with what the bot holds")
     assert.equal(
       find("label[for='provider-base-url']")?.textContent,
+      "Base URL",
+      "named for the setting rather than the variable",
+    )
+    assert.equal(
+      addressField()?.getAttribute("placeholder"),
       "OPENAI_BASE_URL",
-      "labelled with the variable it is written to",
+      "which is the hint the address field carries",
     )
     await click(back())
     await until(async () => Boolean(profile()), "the profile again")
@@ -394,9 +403,9 @@ test("a row opens its provider's screen: the mask as the key's hint, and the add
     await until(async () => Boolean(screen("stt:elevenlabs")), "the voice's screen")
     assert.equal(addressField()?.value, "http://mine:9000", "the address this bot holds")
     assert.equal(
-      find("label[for='provider-base-url']")?.textContent,
+      addressField()?.getAttribute("placeholder"),
       "stt.elevenlabs.base_url",
-      "a voice's address is labelled with its own path",
+      "a voice's address is hinted at with its own path",
     )
   })
 })
@@ -534,8 +543,8 @@ test("Delete asks first, and a key removed takes its row off the profile", async
     await until(async () => Boolean(dialog()), "the question again")
     await click(inDialog("Remove"))
     await until(
-      async () => keyField()?.getAttribute("placeholder") === "Paste the key",
-      "the answered block, where the provider holds no key",
+      async () => keyField()?.getAttribute("placeholder") === "OPENAI_API_KEY",
+      "the answered block, where the hint is the variable again",
     )
     await click(back())
     await until(async () => Boolean(profile()), "the profile again")
@@ -576,5 +585,62 @@ test("a host that lists neither kind draws no section at all", async () => {
   await mount(settings("/settings/bots/bot-1/profile"), async () => {
     await until(async () => Boolean(profile()), "the profile")
     assert.ok(missing("[data-profile-providers]"), "no section, and so no row that adds one")
+  })
+})
+
+test("a voice reads the vendor's name, not the slug its host files it under", async () => {
+  await seed("names")
+  await mount(settings("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(providerRow("stt:elevenlabs")), "the voice's row")
+    assert.equal(
+      providerRow("stt:elevenlabs")?.textContent?.startsWith("ElevenLabs"),
+      true,
+      "`elevenlabs` is the host's slug for a vendor that spells itself ElevenLabs",
+    )
+  })
+})
+
+test("a reader stepping in and out of providers asks the host once for each list", async () => {
+  const host = await seed("cached")
+  const reads = (tail: string) =>
+    host.asks.filter((one) => one.method === "GET" && one.path.endsWith(tail)).length
+  const speechReads = () => reads("/plugins/gots/speech")
+  const llmReads = () => reads("/plugins/gots/llm-providers")
+  await mount(settings("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(providerRow("stt:elevenlabs")), "the voice's row")
+    assert.equal(speechReads(), 1, "the profile asks for the speech block once")
+    assert.equal(llmReads(), 1, "and for the model providers once")
+    await click(providerRow("stt:elevenlabs"))
+    await until(async () => Boolean(screen("stt:elevenlabs")), "the voice's screen")
+    await click(back())
+    await until(async () => Boolean(profile()), "the profile again")
+    await click(providerRow("llm:openai"))
+    await until(async () => Boolean(screen("llm:openai")), "the model provider's screen")
+    assert.equal(speechReads(), 1, "a form draws the answer the profile already holds")
+    assert.equal(llmReads(), 1, "and the catalog is not read again for it")
+  })
+})
+
+test("a voice's key written on its screen reaches the row the profile draws", async () => {
+  await seed("voice-lands")
+  await mount(settings("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(providerRow("stt:elevenlabs")), "the voice's row")
+    await click(providerRow("stt:elevenlabs"))
+    await until(async () => Boolean(screen("stt:elevenlabs")), "its screen")
+    // The mask the host answers with is what the section behind draws, and the write is the only
+    // thing that moved it: nothing between the screen and the row read the route again.
+    await type(keyField(), "el-a-whole-new-key")
+    await click(save())
+    await until(
+      async () => keyField()?.getAttribute("placeholder") === "el-a...-key",
+      "the mask the host made of the key",
+    )
+    await click(back())
+    await until(async () => Boolean(profile()), "the profile again")
+    assert.equal(
+      providerRow("stt:elevenlabs")?.textContent?.includes("el-a...-key"),
+      true,
+      "the section draws the key the form just wrote",
+    )
   })
 })
