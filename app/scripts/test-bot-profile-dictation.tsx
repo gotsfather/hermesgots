@@ -741,7 +741,7 @@ test("a host too old to take a level offers the cleanup model alone", async () =
   })
 })
 
-test("a bot whose takes leave the host greys the cleanup's rows and says nothing about it", async () => {
+test("a bot whose takes leave the host keeps the cleanup live", async () => {
   const calls = await seed(
     "cleanup-cloud",
     ["dictation", "speech_model", "cleanup_level", "stt_settings"],
@@ -750,34 +750,28 @@ test("a bot whose takes leave the host greys the cleanup's rows and says nothing
       speech: speech({
         stt: STT({ provider: { name: "groq", explicit: "groq", reason: null } }),
         provider: { name: "groq", backend: null, cloud: true },
+        cleanup: { model: null, allowed: true, reason: null, level: "high" },
       }),
     },
   )
   await mount(routedEditor("/settings/bots/bot-1/profile"), async () => {
     await until(async () => Boolean(row("cleanup-level")), "the cleanup's rows")
     for (const name of ["cleanup-level", "cleanup-model"])
-      assert.equal(off(row(name)), true, `the rows are drawn as shut, ${name} takes no taps`)
-    const card = row("cleanup-level")?.closest("[data-settings-group]")
-    assert.equal(
-      /only available|local models/i.test(card?.textContent ?? ""),
-      false,
-      "and no sentence explains the greying",
+      assert.equal(off(row(name)), false, `a take a vendor heard is tidied here too, ${name} takes a press`)
+    assert.deepEqual(
+      groupRows(),
+      ["dictation-enabled", "speech-model", "cleanup-model", "cleanup-level", "vocabulary"],
+      "and the group draws the same rows a local bot's does",
     )
     await click(row("cleanup-level"))
-    assert.equal(findAll("[data-cleanup-levels]").length, 0, "so nothing opens under it")
-    assert.deepEqual(writes(calls), [], "and the row's value is not written")
-    // The switch and the pick are not shut with them: turning dictation off, and moving the bot
-    // back to a provider this host hears on, are what a cloud-heard bot needs to do (ADR 0254).
-    assert.ok(row("dictation-enabled"), "the switch is drawn: the host carries its stt block")
-    assert.equal(off(row("dictation-enabled")), false, "and still takes a press")
-    assert.equal(off(row("speech-model")), false, "and so does the pick")
-    assert.equal(
-      switchIn("dictation-enabled")?.getAttribute("aria-checked"),
-      "true",
-      "which says the host hears takes now",
+    await until(async () => levelCards().length === 4, "the level's own cards")
+    assert.equal(pressed("high"), "true", "the level the bot holds is the one marked")
+    await click(find('[data-cleanup-level="medium"]'))
+    assert.deepEqual(
+      writes(calls)[0]?.body,
+      { cleanup_level: "medium" },
+      "and the pick is written to the host",
     )
-    await click(row("speech-model"))
-    assert.ok(speechProviders().length, "and a press opens the providers")
   })
 })
 

@@ -88,15 +88,11 @@ export function ProfileDictation({
   const info = useModelInfo(profile)
   const own = botModel(profile, info)
   const [pick, setPick] = useState<"cleanup" | "level" | "model">()
-  // The take leaves the host: Cleanup never runs on one a vendor transcribed (ADR 0082). A host that
-  // carries no level is not shut for it, since it could not explain what it is holding.
-  const unavailable = Boolean(settings?.provider?.cloud) && speech.levels
   // A write is out, or the answer drawn is this device's copy: no row can be written from it.
   const busy = speech.saving || muted
-  // The cleanup rows are shut for that and for one more reason — the tidying cannot run on a take
-  // that left the host. The switch and the pick are not: turning dictation off, and moving a bot
-  // back to a provider this host hears on, are exactly what a cloud-heard bot needs to do.
-  const shut = busy || unavailable
+  // The cleanup rows are shut for that alone. A take a vendor heard is tidied here like any other, so
+  // its route is no reason to withhold the level or the model (ADR 0262).
+  const shut = busy
 
   // A host that hasn't answered yet draws no row of its own, rather than a card that flashes blank;
   // a host that answered "no" draws none at all.
@@ -399,7 +395,7 @@ function CleanupRow({
   onClick,
 }: {
   settings: SpeechSettings | undefined
-  /** The row is shut: a write is out, the answer is this device's copy, or the take leaves the host. */
+  /** The row is shut: a write is out, or the answer drawn is this device's copy. */
   shut: boolean
   onClick: () => void
 }) {
