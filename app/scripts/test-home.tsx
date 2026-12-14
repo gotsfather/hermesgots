@@ -7,7 +7,7 @@
  */
 import assert from "node:assert/strict"
 import test from "node:test"
-import { MemoryRouter, Route, Routes, useParams } from "react-router"
+import { MemoryRouter, Route, Routes, useLocation, useParams } from "react-router"
 
 import { HomePage } from "@/routes/home"
 import { db } from "@/lib/db"
@@ -64,11 +64,18 @@ const screen = () => (
   <MemoryRouter initialEntries={["/"]}>
     <Routes>
       <Route path="/" element={<HomePage />} />
+      {/* The room screen a foot's New room opens: the address and the state it was handed. */}
+      <Route path="/new-room" element={<RoomProbe />} />
       {/* The project a press opens: the address is what these cases read, not the page's own work. */}
       <Route path="/projects/:profileId/:projectId" element={<ProjectProbe />} />
     </Routes>
   </MemoryRouter>
 )
+
+/** The New room screen, drawn by the address and read for the state it was handed. */
+function RoomProbe() {
+  return <p data-slot="new-room-probe">{JSON.stringify(useLocation().state)}</p>
+}
 
 /** A project's page, drawn by its address alone — the assertion a made project is opened by. */
 function ProjectProbe() {
@@ -565,7 +572,7 @@ const picks = () =>
 
 /**
  * Home's foot is the tree's pick (ADR 0141): New project stands above New room above New chat, and the
- * sheet its press opens is the screen's, as New room's chooser is.
+ * sheet its press opens is the screen's.
  */
 test("Home's foot offers New project above New room, and opens the project sheet", async () => {
   const shop = botProfile("foot-shop", {
@@ -583,6 +590,33 @@ test("Home's foot offers New project above New room, and opens the project sheet
     await click(find('[data-picks] button[aria-label="New project"]'))
     await until(async () => Boolean(find("#project-name")), "the New project sheet")
     assert.ok(missing("[data-picks]:not([inert])"), "and the picks put away behind it")
+  })
+})
+
+/**
+ * New room is a plain pill that opens the room screen, where the seats pick the bots: Home asks no bot
+ * of its own, and the tree stays the rung behind the press.
+ */
+test("Home's New room opens the room screen, with no bot asked for", async () => {
+  const shop = botProfile("foot-shop", {
+    id: "bot-shop",
+    botId: "shop",
+    name: "Shop",
+    hermesProfile: true,
+  })
+  await footDevice(shop, ["rooms_write"])
+  await mount(screen(), async () => {
+    await until(async () => agents().length === 1, "the tree")
+    await click(find('[data-slot="list-foot"] [data-new-menu]'))
+    await until(async () => Boolean(find("[data-picks]:not([inert])")), "the picks")
+    await click(find('[data-picks] button[aria-label="New room"]'))
+    await until(async () => Boolean(find('[data-slot="new-room-probe"]')), "the room screen")
+    assert.ok(missing("[data-bot-picker]"), "no bot is asked for on Home")
+    assert.equal(
+      JSON.parse(find('[data-slot="new-room-probe"]')?.textContent ?? "null")?.home,
+      true,
+      "and the room opens with Home's lane",
+    )
   })
 })
 

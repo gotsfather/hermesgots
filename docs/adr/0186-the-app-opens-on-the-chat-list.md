@@ -5,7 +5,7 @@ anything", which now holds of New room alone.**
 
 ADR 0182 gave the app one Chat list and left two things unsaid: where the app opens, and how a chat is
 started from a list that has no bot. The launch was the last informal door — `/` still handed over to
-the active bot's Main — and New chat still asked which bot first, as New room does. This record closes
+the active bot's Main — and New chat still asked which bot first, as New room did then. This record closes
 both.
 
 **Under the new UX the app opens on the Chat list.** `/` is replaced by `/chat`, so the first thing a
@@ -30,8 +30,8 @@ as a reader who opens New room and leaves already does.
 
 **The foot asks of New room alone.** New room still opens the bot sheet over the list and carries the
 pick to the room screen, which is what makes the room. That sheet has one thing to ask about now, so it
-says New room and `BotChooser` no longer takes a title. (2026-12: `BotChooser` is gone — New room is the
-`BotPicker` dropdown, ADR 0258.)
+says New room and `BotChooser` no longer takes a title. (2026-12: `BotChooser` is gone — New room opens
+the room screen, whose seats pick the bots, ADR 0258.)
 
 **What this costs, said plainly.** New chat used to land a chat, empty; it now lands a screen, and a
 reader who types and leaves leaves a draft rather than a row. `/new-chat` takes the whole width at the

@@ -379,9 +379,9 @@ export function useBotChatsPane(): BotPane | undefined {
     if (!atList) return held(profileId, true)
     return main ? held(profileId, true, main) : held(profileId, false)
   }
-  // New room is the one screen this list starts something on: the bot it opens in travels in the
+  // New room is the one screen this list starts something on: a bot's own list carries its bot in the
   // state rather than the address, so the list the reader picked it from is the one that keeps its
-  // lane — and the address reached cold, with no bot in its state, names no list to keep.
+  // lane — and Home's names the tree (`home`), while the Chat list's names itself (`from`).
   const from = (state as { bot?: string } | null)?.bot
   if (matchPath(NEW_ROOM_PATH, pathname)) return from ? held(from, true) : undefined
   if (!id) return undefined

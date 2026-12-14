@@ -11,7 +11,7 @@ import { useBotOptions } from "@/lib/use-bot-options"
 interface BotPickProps {
   /** The bot the control is of, where it has one: the control reads its face and its name. */
   profile?: Profile
-  /** What the control is called where no bot stands in it yet — an action's own name, like New room. */
+  /** What the control is called where no bot stands in it yet — an action's own name, like New routine. */
   label?: string
   /** What the control reads while it holds no bot but stands for one: a log's *All bots*. */
   placeholder?: string
@@ -33,7 +33,7 @@ interface BotPickProps {
  * which host a bot answers at once and a row is its own name.
  *
  * The control reads the bot it is of — its face and its name — and, where the control is an action
- * with no bot yet (New room, New routine), the words its caller gives it; it stands as a pill in a row
+ * with no bot yet (New routine), the words its caller gives it; it stands as a pill in a row
  * of controls or as the full-width box a form field holds (`variant="field"`, as New project's Bot
  * does). A control that can stand on no bot at all (a log's *All bots*) says so with `clear`, one row
  * above the bots.
@@ -41,8 +41,8 @@ interface BotPickProps {
  * `onPick` hands the choice to the caller instead of making it the account's active bot: the share
  * sheet sends into the bot it picked, and switches the active one only when the note goes; a section
  * with a bot of its own (Research, Canvas, Meetings) keeps the pick as that section's
- * (`use-section-bot.ts`); a list's New room carries it to the room screen, which begins it on its own
- * first send. A picker without one makes the bot the account's, which is what a new chat's pill does.
+ * (`use-section-bot.ts`). A picker without one makes the bot the account's, which is what a new
+ * chat's pill does.
  */
 export function BotPicker({ options, ...rest }: BotPickProps & { options?: Profile[] }) {
   // A picker handed its bots is the picker: no read of the device stands behind a list the caller
