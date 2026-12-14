@@ -136,7 +136,7 @@ async function open(
   }) => Promise<void>,
 ) {
   const bot = await seed(name)
-  const keys = await keepDocs(bot, CANVAS.id, rows)
+  const { keys } = await keepDocs(bot, CANVAS.id, rows)
   serveNothing()
   await mount(screen, async () => {
     await until(() => drawn().includes("<h1>Reading</h1>"), "the canvas to draw")
@@ -449,7 +449,7 @@ test("a page reads its own bot's rows when two bots name one canvas", async () =
     await completeSweep(bot, CANVAS.id, 0, 5, keys)
     const other = botProfile("page-two-bots-other", { id: "bot-2", botId: "bot-2" })
     await db.profiles.put(other)
-    await completeSweep(other, CANVAS.id, 0, 6, await keepDocs(other, CANVAS.id, theirs))
+    await completeSweep(other, CANVAS.id, 0, 6, (await keepDocs(other, CANVAS.id, theirs)).keys)
 
     // Theirs interleave with ours, so a page that read the index alone would answer one of theirs in
     // place of one of ours and count six.

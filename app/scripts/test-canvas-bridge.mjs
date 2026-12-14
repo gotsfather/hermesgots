@@ -18,6 +18,7 @@ import {
   answerRead,
   applyWrite,
   bridgeHandler,
+  dataChanged,
   foreignOpen,
   grantWords,
   hostGrant,
@@ -1326,4 +1327,61 @@ test("widgetReady posts WIDGET_READY_MESSAGE carrying the page's epoch", () => {
   assert.equal(typeof readyMsg.epoch, "string")
   assert.ok(readyMsg.epoch.length > 0)
   assert.equal(readyMsg.epoch, callMsg.epoch)
+})
+
+test("a page that listens for its data is told once it changed, under its own epoch only", () => {
+  const { context, posted, reply } = pageHarness()
+  const heard = []
+  const stop = context.window.canvas.data.onChange((moved) => heard.push(plain(moved)))
+  context.window.canvas.data.onChange(() => {
+    throw new Error("a listener's own failure is the page's")
+  })
+  context.window.canvas.data.onChange((moved) => heard.push(["second", plain(moved).collections]))
+
+  // Three listeners, one ask: the app needs to hear only that this page listens.
+  const asks = bridgeCalls(posted).filter((message) => message.watch === true)
+  assert.equal(asks.length, 1)
+  const { epoch } = asks[0]
+  assert.equal(typeof epoch, "string")
+  assert.equal(asks[0].call, undefined, "a watch is no call: nothing waits on an answer")
+
+  reply(dataChanged(epoch, ["items", "notes"]))
+  assert.deepEqual(heard, [{ collections: ["items", "notes"] }, ["second", ["items", "notes"]]])
+
+  // A change posted for the page drawn before this one is not this page's news.
+  reply(dataChanged("another", ["items"]))
+  assert.equal(heard.length, 2)
+
+  stop()
+  reply(dataChanged(epoch, ["items"]))
+  assert.deepEqual(heard.at(-1), ["second", ["items"]])
+  assert.equal(heard.length, 3)
+
+  // A listener that is no function is refused quietly, and its unsubscribe does nothing.
+  assert.equal(typeof context.window.canvas.data.onChange("nope"), "function")
+})
+
+test("the app hears a watch only from its own frame, and answers none", async () => {
+  const frame = fakeFrame()
+  const other = fakeFrame()
+  const watched = []
+  const hear = bridgeHandler({
+    mayOpen: () => true,
+    frame: () => frame,
+    read: async (call) => answerRead(call, copyOf(COPY)),
+    write: async () => undefined,
+    watch: (epoch) => watched.push(epoch),
+  })
+  hear({ source: other, data: { type: BRIDGE_MESSAGE, epoch: "theirs", watch: true } })
+  hear({ source: frame, data: { type: BRIDGE_MESSAGE, epoch: "", watch: true } })
+  hear({ source: frame, data: { type: BRIDGE_MESSAGE, epoch: "page-1", watch: true } })
+  await settled()
+  assert.deepEqual(watched, ["page-1"])
+  assert.deepEqual(frame.posted, [], "a watch is answered with nothing")
+  assert.deepEqual(dataChanged("page-1", ["items"]), {
+    type: BRIDGE_MESSAGE,
+    epoch: "page-1",
+    event: "changed",
+    collections: ["items"],
+  })
 })

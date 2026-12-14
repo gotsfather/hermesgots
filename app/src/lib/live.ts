@@ -35,6 +35,7 @@ export const KINDS = [
   "meetings",
   "closes",
   "canvas",
+  "canvas_docs",
   "room",
   "settings",
 ] as const
@@ -60,7 +61,7 @@ let live = new Set<string>()
 /** Changes heard per connection and kind, for screens to refresh on. */
 let ticks: Record<string, number> = {}
 const listeners = new Set<() => void>()
-const changeListeners = new Map<Kind, Set<(key: string) => void>>()
+const changeListeners = new Map<Kind, Set<(key: string, session?: string) => void>>()
 /** Chats on screen, which catch up as soon as their session moves. */
 const openChats = new Set<string>()
 let profiles: Profile[] = []
@@ -88,11 +89,11 @@ const tickKey = (key: string, kind: Kind) => `${kind}\n${key}`
  * The one place a change is noted: a server's frame comes through here, and so does a component test
  * that stands in for a frame, so what a screen hears is the same news either way.
  */
-export function noteChange(key: string, kind: Kind) {
+export function noteChange(key: string, kind: Kind, session?: string) {
   const id = tickKey(key, kind)
   ticks = { ...ticks, [id]: (ticks[id] ?? 0) + 1 }
   notify()
-  changeListeners.get(kind)?.forEach((listener) => listener(key))
+  changeListeners.get(kind)?.forEach((listener) => listener(key, session))
 }
 
 /**
@@ -197,8 +198,11 @@ export function useChanges(kind: Kind, profile?: Connection | null) {
   )
 }
 
-/** The same for code outside React; the listener gets the connection key that changed. */
-export function onChanges(kind: Kind, listener: (key: string) => void) {
+/**
+ * The same for code outside React; the listener gets the connection key that changed, and the session
+ * the host named with it — none where this device missed what the server said, so anything may have.
+ */
+export function onChanges(kind: Kind, listener: (key: string, session?: string) => void) {
   const set = changeListeners.get(kind) ?? new Set()
   set.add(listener)
   changeListeners.set(kind, set)
@@ -336,7 +340,8 @@ function onEvent(key: string, event: string, data: Record<string, unknown>) {
     default:
       // Every other kind is a screen's own: the frame names it and its listeners refresh. A kind
       // added to `KINDS` bumps here without being listed again; a newer plugin's news is ignored.
-      if (isKind(event)) noteChange(key, event)
+      if (isKind(event))
+        noteChange(key, event, typeof data.session_id === "string" ? data.session_id : undefined)
       break
   }
 }

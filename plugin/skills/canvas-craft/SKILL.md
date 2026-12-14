@@ -61,7 +61,7 @@ bar: `env(safe-area-inset-bottom)`.
 
 The guide's *Its data* section is the contract: `canvas.data`'s eight calls, the shapes they answer
 and the 64 MB / 256 KB caps. Nothing here changes them — read it before writing a page that stores
-anything.
+anything, and `data.md` before one that shows data others change.
 
 ## The host, from the page
 

@@ -682,6 +682,15 @@ export function applyWrite(
 }
 
 /**
+ * What a page that called `canvas.data.onChange` is told when this device's rows for its canvas moved:
+ * the collections a sweep wrote or took out, posted under the epoch the page asked with, so a page
+ * drawn since is never told about a change it already read.
+ */
+export function dataChanged(epoch: string, collections: string[]) {
+  return { type: BRIDGE_MESSAGE, epoch, event: "changed" as const, collections }
+}
+
+/**
  * What the app tells a page about pointing: whether a tap names an element right now. A page that is
  * let go stops highlighting and stops answering, and a tap is a tap again.
  */
@@ -833,7 +842,7 @@ export const BRIDGE_SCRIPT =
   BRIDGE_MESSAGE +
   `";var READY_TYPE="` +
   WIDGET_READY_MESSAGE +
-  `";var EPOCH=Math.random().toString(36).slice(2);var waiting={};var calls=0;var ask=function(fields){var call=++calls;return new Promise(function(resolve,reject){waiting[call]={resolve:resolve,reject:reject};var message={type:TYPE,epoch:EPOCH,call:call};for(var key in fields){if(Object.prototype.hasOwnProperty.call(fields,key)){message[key]=fields[key]}}try{parent.postMessage(message,"*")}catch(e){delete waiting[call];reject(new Error("The canvas is not on the app's page."))}})};addEventListener("message",function(event){var data=event.data;if(!data||typeof data!=="object"||data.type!==TYPE||data.epoch!==EPOCH){return}var call=waiting[data.reply];if(!call){return}delete waiting[data.reply];if(data.ok){call.resolve(data.value)}else{var said=new Error(typeof data.error==="string"&&data.error?data.error:"The canvas's request didn't answer.");if(typeof data.code==="string"&&data.code){said.code=data.code}call.reject(said)}});var web=function(url){try{var protocol=new URL(String(url==null?"":url)).protocol;return protocol==="http:"||protocol==="https:"}catch(e){return false}};var asked={};var anchor=function(node){while(node){if(String(node.tagName||"").toUpperCase()==="A"&&node.getAttribute&&node.getAttribute("href")){return node}node=node.parentNode}return null};var hrefOf=function(link){var raw="";try{raw=String(link.getAttribute("href")||"")}catch(e){raw=""}if(!web(raw)){return ""}var href="";try{href=link.href||""}catch(e){href=""}return web(href)?link.href:raw};var openAsk=function(url){ask({method:"open",url:url}).catch(function(){})};addEventListener("click",function(event){if(!event||event.isTrusted!==true||event.defaultPrevented||!event.target){return}var link=anchor(event.target);if(!link){return}var url=hrefOf(link);if(!url){return}event.preventDefault();if(asked[url]){return}openAsk(url)},false);window.open=function(url,target){var href=String(url==null?"":url);var name=String(target==null?"":target).toLowerCase();if(name==="_self"||!web(href)){return null}openAsk(href);asked[href]=true;setTimeout(function(){delete asked[href]},0);return {closed:false,opener:null,focus:function(){},blur:function(){},close:function(){},postMessage:function(){}}};window.canvas={data:{list:function(collection){return ask({method:"list",collection:collection})},get:function(collection,id){return ask({method:"get",collection:collection,id:id})},page:function(collection,options){var opts=options||{};return ask({method:"page",collection:collection,after:opts.after==null?null:opts.after,limit:opts.limit})},count:function(collection){return ask({method:"count",collection:collection})},partial:function(collection){return ask({method:"partial",collection:collection})},query:function(spec){var held=spec||{};return ask({method:"query",collection:held.collection,where:held.where,order:held.order,limit:held.limit,offset:held.offset})},put:function(collection,id,doc){return ask({method:"put",collection:collection,id:id,doc:doc})},remove:function(collection,id){return ask({method:"remove",collection:collection,id:id})}},read:function(shape,args){return ask({method:"read",shape:shape,args:args||{}})},tool:{call:function(name,args){return ask({method:"tool",tool:name,args:args||{}})}},widgetReady:function(){try{parent.postMessage({type:READY_TYPE,epoch:EPOCH},"*")}catch(e){}}}})()` +
+  `";var EPOCH=Math.random().toString(36).slice(2);var waiting={};var calls=0;var heard=[];var watched=false;var ask=function(fields){var call=++calls;return new Promise(function(resolve,reject){waiting[call]={resolve:resolve,reject:reject};var message={type:TYPE,epoch:EPOCH,call:call};for(var key in fields){if(Object.prototype.hasOwnProperty.call(fields,key)){message[key]=fields[key]}}try{parent.postMessage(message,"*")}catch(e){delete waiting[call];reject(new Error("The canvas is not on the app's page."))}})};addEventListener("message",function(event){var data=event.data;if(!data||typeof data!=="object"||data.type!==TYPE||data.epoch!==EPOCH){return}if(data.event==="changed"){var moved={collections:Array.isArray(data.collections)?data.collections.slice():[]};var now=heard.slice();for(var at=0;at<now.length;at++){try{now[at](moved)}catch(e){}}return}var call=waiting[data.reply];if(!call){return}delete waiting[data.reply];if(data.ok){call.resolve(data.value)}else{var said=new Error(typeof data.error==="string"&&data.error?data.error:"The canvas's request didn't answer.");if(typeof data.code==="string"&&data.code){said.code=data.code}call.reject(said)}});var web=function(url){try{var protocol=new URL(String(url==null?"":url)).protocol;return protocol==="http:"||protocol==="https:"}catch(e){return false}};var asked={};var anchor=function(node){while(node){if(String(node.tagName||"").toUpperCase()==="A"&&node.getAttribute&&node.getAttribute("href")){return node}node=node.parentNode}return null};var hrefOf=function(link){var raw="";try{raw=String(link.getAttribute("href")||"")}catch(e){raw=""}if(!web(raw)){return ""}var href="";try{href=link.href||""}catch(e){href=""}return web(href)?link.href:raw};var openAsk=function(url){ask({method:"open",url:url}).catch(function(){})};addEventListener("click",function(event){if(!event||event.isTrusted!==true||event.defaultPrevented||!event.target){return}var link=anchor(event.target);if(!link){return}var url=hrefOf(link);if(!url){return}event.preventDefault();if(asked[url]){return}openAsk(url)},false);window.open=function(url,target){var href=String(url==null?"":url);var name=String(target==null?"":target).toLowerCase();if(name==="_self"||!web(href)){return null}openAsk(href);asked[href]=true;setTimeout(function(){delete asked[href]},0);return {closed:false,opener:null,focus:function(){},blur:function(){},close:function(){},postMessage:function(){}}};window.canvas={data:{list:function(collection){return ask({method:"list",collection:collection})},get:function(collection,id){return ask({method:"get",collection:collection,id:id})},page:function(collection,options){var opts=options||{};return ask({method:"page",collection:collection,after:opts.after==null?null:opts.after,limit:opts.limit})},count:function(collection){return ask({method:"count",collection:collection})},partial:function(collection){return ask({method:"partial",collection:collection})},query:function(spec){var held=spec||{};return ask({method:"query",collection:held.collection,where:held.where,order:held.order,limit:held.limit,offset:held.offset})},put:function(collection,id,doc){return ask({method:"put",collection:collection,id:id,doc:doc})},remove:function(collection,id){return ask({method:"remove",collection:collection,id:id})},onChange:function(listener){if(typeof listener!=="function"){return function(){}}heard.push(listener);if(!watched){watched=true;try{parent.postMessage({type:TYPE,epoch:EPOCH,watch:true},"*")}catch(e){}}return function(){var at=heard.indexOf(listener);if(at>=0){heard.splice(at,1)}}}},read:function(shape,args){return ask({method:"read",shape:shape,args:args||{}})},tool:{call:function(name,args){return ask({method:"tool",tool:name,args:args||{}})}},widgetReady:function(){try{parent.postMessage({type:READY_TYPE,epoch:EPOCH},"*")}catch(e){}}}})()` +
   ";" +
   POINT_SCRIPT
 
@@ -860,6 +869,8 @@ export interface BridgeHost {
   point?(point: CanvasPoint): void
   /** A page that has just run its half of the bridge, and can be armed now. */
   ready?(): void
+  /** A page listening for its data to change, under the epoch a change is posted to it with. */
+  watch?(epoch: string): void
 }
 
 function wordsOf(error: unknown): string {
@@ -948,6 +959,11 @@ export function bridgeHandler(host: BridgeHost): (event: MessageEvent) => void {
       return
     }
     if (raw.type !== BRIDGE_MESSAGE) return
+    // A page asking to hear its data change is no call: nothing waits on an answer.
+    if (raw.watch === true) {
+      if (typeof raw.epoch === "string" && raw.epoch) host.watch?.(raw.epoch)
+      return
+    }
     const reply = (call: number, ok: boolean, payload: Record<string, unknown>) =>
       frame.postMessage(
         {

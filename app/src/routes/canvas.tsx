@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -35,7 +36,7 @@ import { CanvasMenu } from "@/components/canvas-menu"
 import { importNote } from "@/lib/canvas-transfer"
 import { CanvasMark } from "@/components/canvas-mark"
 import { EmptyPane } from "@/components/empty-pane"
-import { Refusal } from "@/components/banner"
+import { Banner, Refusal } from "@/components/banner"
 import { CanvasPointsProvider, type CanvasPoints } from "@/components/chat/canvas-points"
 import { BarMenu } from "@/components/chat/bar-menu"
 import { ChatHeader } from "@/components/chat/chat-header"
@@ -62,7 +63,8 @@ import { useSectionBot } from "@/lib/use-section-bot"
 import { awayLine } from "@/lib/away"
 import { barLine } from "@/lib/bar-line"
 import { hostAnswered } from "@/lib/hermes"
-import { bridgeHandler, foreignOpen, pointWatch } from "@/lib/canvas-bridge"
+import { bridgeHandler, dataChanged, foreignOpen, pointWatch } from "@/lib/canvas-bridge"
+import { onSwept } from "@/lib/canvas-sweep"
 import { openCanvas, useCanvasOpened } from "@/lib/canvas-open"
 import { STANDALONE, standsAlone } from "@/lib/canvas-shortcut"
 import { canvasCss, canvasCssKey } from "@/lib/canvas-css"
@@ -923,6 +925,8 @@ function CanvasPagePane({
   trustHold,
   gallery,
   standalone,
+  stale,
+  onReload,
 }: {
   canvas: Canvas | undefined
   drawn: DrawnPage
@@ -950,6 +954,10 @@ function CanvasPagePane({
    * The page is then the whole screen: no inset of the app's, no border and no corner (ADR 0233).
    */
   standalone: boolean
+  /** This device's rows moved under a page that doesn't listen for its data changing. */
+  stale: boolean
+  /** Draws the page again where the reader is, from the rows as they are now. */
+  onReload: () => void
 }) {
   // The page that isn't there yet says which of the three it is: the bot has not written the first
   // version — the only state in which a canvas has no page at all — this screen is still reading the
@@ -974,6 +982,20 @@ function CanvasPagePane({
             Cancel
           </Button>
         </PageBar>
+      ) : null}
+      {stale && !missing && drawn?.document ? (
+        <Banner
+          tone="info"
+          className="mb-2"
+          actionKind="button"
+          action={
+            <Button variant="outline" size="sm" type="button" data-canvas-reload onClick={onReload}>
+              Reload
+            </Button>
+          }
+        >
+          <span data-canvas-stale>New data</span>
+        </Banner>
       ) : null}
       {canvas?.foreign && !missing ? (
         <ForeignBanner canvas={canvas} hold={trustHold} onTrust={onTrust} />
@@ -1051,7 +1073,7 @@ export function CanvasView() {
   // Whether the Canvas list stands beside this page: where it does, the list is the head's left, and a
   // control back to it would be the list answering itself. On a phone it is the one thing that leads.
   const pane = useCanvasPane()
-  const { canvas, profile, missing, elsewhere, loaded, away, reading } = useCanvas(id)
+  const { canvas, profile, missing, elsewhere, loaded, away, reading, sync } = useCanvas(id)
   useLeftElsewhere(id, canvas, elsewhere)
   // The canvas has been read here as of the record's own clock, which is what clears its row's dot —
   // and, through the account's read status, the dot on every other device.
@@ -1277,13 +1299,29 @@ export function CanvasView() {
   // page that leaves on every load is not redrawn at the frame's pace for ever.
   const frameKey = `${canvas?.id}:${canvas?.version}:${mode}:${foreign}`
   const [redrawn, setRedrawn] = useState<{ key: string; document: string } | null>(null)
+  // A reload the reader asked for, or that a first sweep owed a page drawn from no rows: the same
+  // version again at their position, its count in the frame's key so an identical document still
+  // makes a new frame.
+  const [reloaded, setReloaded] = useState<{ key: string; document: string; count: number } | null>(
+    null,
+  )
+  // This device's rows moved under a page that doesn't listen for them (below).
+  const [stale, setStale] = useState(false)
   const loads = useRef({ document: "", count: 0 })
   const drawnDocument = drawn?.document ?? ""
-  const shownDocument = redrawn?.key === frameKey ? redrawn.document : drawnDocument
+  const shownDocument =
+    redrawn?.key === frameKey
+      ? redrawn.document
+      : reloaded?.key === frameKey
+        ? reloaded.document
+        : drawnDocument
+  const drawKey = reloaded?.key === frameKey ? `${frameKey}:${reloaded.count}` : frameKey
   // The document, not the key, is what starts the redraw and the give-up words afresh: a host may
   // reuse a version number, and the same document drawn again is not a page that left.
   useEffect(() => {
     setRedrawn(null)
+    setReloaded(null)
+    setStale(false)
     setEscapedFor("")
   }, [drawnDocument])
   const escaped = escapedFor === frameKey
@@ -1300,6 +1338,49 @@ export function CanvasView() {
     loads.current = { document, count: 0 }
     setRedrawn({ key: frameKey, document })
   }
+
+  // Whether the page on screen listens for its data changing (`canvas.data.onChange`): the epoch it
+  // asked under, held against the frame it was drawn in, so a page drawn since that never asked is not
+  // taken for one that did. The frame's token is written as it commits, before its script can run.
+  const frameToken = useMemo(() => ({ drawKey, shownDocument }), [drawKey, shownDocument])
+  const shownFrame = useRef(frameToken)
+  useLayoutEffect(() => {
+    shownFrame.current = frameToken
+  }, [frameToken])
+  const watching = useRef<{ epoch: string; frame: typeof frameToken } | null>(null)
+  const reload = () => {
+    const document = documentAt(scrollOf(id))?.document ?? ""
+    if (!document) return
+    loads.current = { document, count: 0 }
+    // An escape's redraw would otherwise stay in front of the reload, drawn from where it was taken.
+    setRedrawn(null)
+    setReloaded((held) => ({ key: frameKey, document, count: (held?.count ?? 0) + 1 }))
+    setStale(false)
+  }
+  const reloadRef = useRef(reload)
+  useEffect(() => {
+    reloadRef.current = reload
+  })
+  // A sweep that changed this canvas's rows: a page listening is told which collections, a page drawn
+  // before this device held any row is drawn again (it read nothing, so the reader loses nothing), and
+  // any other page gets the bar — redrawing it under the reader would throw away what they were doing.
+  // Two bots may hold canvases by one id, so the sweep has to be this bot's.
+  const profileId = profile?.id
+  useEffect(
+    () =>
+      onSwept((swept) => {
+        if (swept.id !== id || swept.profileId !== profileId || !swept.collections.length) return
+        const listener = watching.current
+        const page = frame.current?.contentWindow
+        if (listener && listener.frame === shownFrame.current && page) {
+          page.postMessage(dataChanged(listener.epoch, swept.collections), "*")
+          return
+        }
+        if (swept.first) reloadRef.current()
+        else setStale(true)
+      }),
+    [id, profileId],
+  )
 
   // The page's own data and its calls through the app: a data read this device can answer is the
   // reader's, which answers from the copy it holds — a `query` is the one it hands to the host — and a
@@ -1318,6 +1399,9 @@ export function CanvasView() {
       mayOpen: foreign ? () => foreignOpen(frame.current) : () => true,
       point: (point) => points.answer(point),
       ready,
+      watch: (epoch) => {
+        watching.current = { epoch, frame: shownFrame.current }
+      },
     })
     window.addEventListener("message", hear)
     return () => window.removeEventListener("message", hear)
@@ -1398,6 +1482,7 @@ export function CanvasView() {
                   widgetable={widgetable}
                   onUpdate={update}
                   onRemove={remove}
+                  onSync={sync}
                 />
               ) : null}
             </>
@@ -1415,7 +1500,7 @@ export function CanvasView() {
           awayNow={awayNow}
           loaded={loaded}
           html={html}
-          frameKey={frameKey}
+          frameKey={drawKey}
           frameAgain={redrawn?.key === frameKey}
           shownDocument={shownDocument}
           frame={frame}
@@ -1425,6 +1510,8 @@ export function CanvasView() {
           trustHold={refusal}
           gallery={{ updates: updatable, plugin: hostPlugin }}
           standalone={standalone}
+          stale={stale}
+          onReload={reload}
         />
 
         {wide && !chatHidden && (

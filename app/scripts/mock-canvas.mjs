@@ -310,6 +310,9 @@ export function createCanvasStore(host) {
     builds: Boolean(c.builds),
     // A page from outside this bot (canvases.py `foreign`): its reads of the bot's own ask first.
     foreign: Boolean(c.foreign),
+    // The newest clock among its documents, null with none, as the plugin's record answers it: what a
+    // device compares its last sweep against.
+    docs_at: c.docs.length ? Math.max(...c.docs.map((row) => row.at ?? 0)) : null,
     ...(c.source ? { source: c.source } : {}),
     ...(c.build ? { build: c.build } : {}),
   })
@@ -877,6 +880,8 @@ export async function handleCanvas(
       canvas.docs = canvas.docs.filter(
         (row) => row.collection !== collection.name || row.id !== id.name,
       )
+      // Every device with this canvas open sweeps it again, as the plugin notes a write that moved a row.
+      if (removed) noteEvent("canvas_docs", canvas.session_id)
       json(res, 200, {
         object: "gots.canvas.call",
         result: { collection: collection.name, id: id.name, removed },
@@ -918,6 +923,7 @@ export async function handleCanvas(
       ...canvas.docs.filter((row) => row.collection !== collection.name || row.id !== id.name),
       result,
     ]
+    noteEvent("canvas_docs", canvas.session_id)
     json(res, 200, { object: "gots.canvas.call", result })
     return true
   }

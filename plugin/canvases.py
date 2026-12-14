@@ -759,6 +759,16 @@ def _record(conn: sqlite3.Connection, canvas_id: str) -> Optional[Dict[str, Any]
     return _row(row) if row else None
 
 
+def _session_of(conn: sqlite3.Connection, canvas_id: str) -> Optional[str]:
+    """The canvas's session, or None for a canvas this store doesn't have.
+
+    What a data write needs of the record and nothing more: whether the canvas is there, and the
+    session its change is noted under (``_noted``). One column, for the reason ``_exists`` reads none.
+    """
+    row = conn.execute("SELECT session_id FROM canvases WHERE id = ?", (canvas_id,)).fetchone()
+    return row[0] if row is not None else None
+
+
 def _exists(conn: sqlite3.Connection, canvas_id: str) -> bool:
     """Whether this store has that canvas, without its record — and so without its picture.
 
@@ -2474,6 +2484,19 @@ def _moved() -> None:
     canvas_vault.wake()
 
 
+def _noted(path: Path, session_id: str) -> None:
+    """A canvas's data has moved, so every device with the canvas open hears it at once.
+
+    A data write noted nothing, so a document a bot wrote from a chat or a routine reached an open
+    page only when the device next read its lists. Its own kind, ``canvas_docs``, and not ``canvas``:
+    a device reads a canvas's record and page again on every ``canvas`` change, and a page that saves
+    as it is used would have every device fetching its whole page for each write. An app from before
+    the kind ignores it. Forced past the throttle, as the record's own changes are: a write dropped
+    inside the window could be the last one, and the device would sweep before it and never again.
+    """
+    events.note("canvas_docs", session_id, path, True)
+
+
 def put_doc(path: Path, canvas_id: str, collection: Any, doc_id: Any, doc: Any) -> Dict[str, Any]:
     """Stores one document as the canvas's own, and answers it as it now is.
 
@@ -2488,7 +2511,8 @@ def put_doc(path: Path, canvas_id: str, collection: Any, doc_id: Any, doc: Any) 
     doc_id = _name(doc_id, "id")
     value = _json(doc)
     with _writing(path) as conn:
-        if not _exists(conn, canvas_id):
+        session_id = _session_of(conn, canvas_id)
+        if session_id is None:
             raise CanvasError("There is no such canvas.", 404)
         # The clock is read under the lock, so `at` follows the order the writes landed in: two
         # racing writers can't store the later stamp first and be read as the older one.
@@ -2516,6 +2540,7 @@ def put_doc(path: Path, canvas_id: str, collection: Any, doc_id: Any, doc: Any) 
     # The answer is the stored document read back, not the caller's object: what a page reads next
     # is exactly this, whatever it sent.
     _moved()
+    _noted(path, session_id)
     return canvas_docs.stored(collection, doc_id, value, now)
 
 
@@ -2528,7 +2553,8 @@ def put_docs(path: Path, canvas_id: str, docs: List[tuple]) -> int:
     the last, so a batch past either is refused whole and leaves the canvas as it was.
     """
     with _writing(path) as conn:
-        if not _exists(conn, canvas_id):
+        session_id = _session_of(conn, canvas_id)
+        if session_id is None:
             raise CanvasError("There is no such canvas.", 404)
         now = int(time.time() * 1000)
         for collection, doc_id, value in docs:
@@ -2558,6 +2584,7 @@ def put_docs(path: Path, canvas_id: str, docs: List[tuple]) -> int:
             mark_widgets_stale(conn, canvas_id)
     if docs:
         _moved()
+        _noted(path, session_id)
     return len(docs)
 
 
@@ -2598,7 +2625,8 @@ def remove_doc(path: Path, canvas_id: str, collection: Any, doc_id: Any) -> Dict
     collection = _name(collection, "collection")
     doc_id = _name(doc_id, "id")
     with _writing(path) as conn:
-        if not _exists(conn, canvas_id):
+        session_id = _session_of(conn, canvas_id)
+        if session_id is None:
             raise CanvasError("There is no such canvas.", 404)
         removed = conn.execute(
             "DELETE FROM canvas_docs WHERE canvas_id = ? AND collection = ? AND id = ?",
@@ -2610,6 +2638,7 @@ def remove_doc(path: Path, canvas_id: str, collection: Any, doc_id: Any) -> Dict
     # again for a remove whose answer came slowly would otherwise be a write every time it asks.
     if removed:
         _moved()
+        _noted(path, session_id)
     return {"collection": collection, "id": doc_id, "removed": removed > 0}
 
 
