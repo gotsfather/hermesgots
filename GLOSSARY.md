@@ -277,7 +277,7 @@ _Avoid_: heartbeat, online status, availability
 **Chat**:
 A bot's own conversation with you, and one of the conversations that bot has. A bot's address opens on
 its **Main**, and every other conversation of the bot's — its chats and the rooms its roster seats —
-stands on its **Side chat list**, one press away, which a chat's bar leads back to. A room and a
+stands in the app's one **Chat** list, which holds every bot's chats and rooms. A room and a
 routine's run are not chats: one is shared with the bot's other members, and the other is the
 routines page's row.
 _Avoid_: thread, bot chat, "the bot's screen"
@@ -287,16 +287,16 @@ The one permanent conversation a bot has, and what its address opens on. The bot
 own **Bot Chat**, and the plugin publishes that session as the bot's one record flagged Main, minting
 one through the bot's gateway, as the host's owner, where the host has none and following the host's
 again if it names another (ADR 0252). It is never renamable, archivable, deletable or muted as a chat; its bar is titled with the
-bot's name and its title is a press onto the bot's settings page under either layout (ADR 0213), and
-under Bot Chat v1 it also reads no context usage. Every other chat of the bot's is a **Side chat**;
-the app draws "Main" over whatever title the host gave it where a list needs a word for it. It is no
-row of **Chat**, the app's one list of every bot's chats and rooms (ADR 0182): a Main is reached from
-the strip of bots that stands over that list, each tile a door to the bot's own address, and under the
-new UX it is drawn as a chat with Chat standing beside it (ADR 0205).
+bot's name and its title is a press onto the bot's settings page (ADR 0213); it draws the context
+ring and menu every chat keeps, and opens no Edit sheet. Every other chat of the bot's is a
+**Side chat**; the app draws "Main" over whatever title the host gave it where a list needs a word
+for it. It is no row of **Chat**, the app's one list of every bot's chats and rooms (ADR 0182): a
+Main is reached from the strip of bots that stands over that list, each tile a door to the bot's own
+address, and it is drawn as a chat with Chat standing beside it (ADR 0205).
 _Avoid_: bot chat, home chat, default chat, root conversation
 
 **Home**:
-The app's landing screen and the first row of the sidebar under the new UX: every enabled bot's rooms,
+The app's landing screen and the first row of the sidebar: every enabled bot's rooms,
 chats, projects and open sessions as one tree, a Rooms section above an Agents section, and each header
 drawn only where it holds something (ADR 0236). An agent's row opens its Main; its arrow expands that
 bot's projects, alphabetical, then its chats by recent activity; a project's row opens the project, and
@@ -311,20 +311,9 @@ bot, and an agent in the code is a **Subagent**.
 _Avoid_: agent (for a subagent outside Home), bot row
 
 **Side chat**:
-A chat or a room of a bot's that is neither its **Main** nor a routine's run. It is what the **Side
-chat list** holds, and all Main's control counts when any of them is unread. A project session is
+A chat or a room of a bot's that is neither its **Main** nor a routine's run. A project session is
 Code's and never a side chat, and a run is the routines page's row.
 _Avoid_: thread, conversation, sub-chat, secondary chat
-
-**Side chat list**:
-The screen of a bot's side chats under **Bot Chat v1**, one press from Main at `/b/<bot>/sidechats`:
-the way back to Main leading it, the bot and how many side chats it has under the title "Sidechats",
-the routines control trailing, and five pills — All, Unread, Archived, Chats and Rooms. It orders by
-when each chat last moved at all, so the one the reader has just written in is the one they are in. At
-the two-pane width it stands in the lane with Main beside it, Main's row above the rest under a Home
-glyph; at one pane it is the whole screen. Under the new UX the address lands **Chat**, which is the
-list that holds those chats (ADR 0182).
-_Avoid_: chat list, index, sidebar list, bot chats
 
 **Blank chat**:
 A chat-next chat with no record yet: the bot's face, an empty thread and the composer, whose first send makes the chat and hands the message to the thread that draws it (ADR 0111). A New chat press opens one on its own screen, with the bot picked above the composer, and its first send makes the chat (ADR 0186).
@@ -398,7 +387,7 @@ A row's own pin and archive together, as the reader left them, and the clock the
 _Avoid_: flags, state, settings
 
 **Archived**:
-A row the reader has put away: it keeps its record and its words, and it is kept by no pill but **Archived**, which stands straight after Unread in a bot's list. It leaves the search with the other pills, the sidebar's preview and unread count, and the legacy layout's bands. A conversation that has not happened cannot be put away — a chat nothing has been said in is offered no Archive — and a row that is archived is never judged unstarted, so one that somehow carries both marks is still a row under the pill, which is the only way back to what it kept. Nothing else changes about it: it is not deleted, nothing is swept early, and a chat that answers while archived says nothing anywhere. Archiving clears a pin in the same write, since a pin behind the pill could not be turned off from any list. A chat's and a routine's run's archive is **Hermes's own** — the `sessions.archived` flag the plugin writes through the chat's live session and reads back into every list answer — so the same conversation leaves `hermes sessions list`, `/resume` and the Dashboard, and one archived there is out of this list until it is unarchived (ADR 0159); a room has no session, so a room's archive is the reader's own mark on its record (ADR 0157). It is not a compaction's **Archived row**, which is a message the live transcript dropped and only a reach back draws: this mark is the reader's, and that row is the chat's.
+A row the reader has put away: it keeps its record and its words, and it is kept by no pill but **Archived**, which stands straight after Unread in a bot's list. It leaves the search with the other pills, and the sidebar's preview and unread count. A conversation that has not happened cannot be put away — a chat nothing has been said in is offered no Archive — and a row that is archived is never judged unstarted, so one that somehow carries both marks is still a row under the pill, which is the only way back to what it kept. Nothing else changes about it: it is not deleted, nothing is swept early, and a chat that answers while archived says nothing anywhere. Archiving clears a pin in the same write, since a pin behind the pill could not be turned off from any list. A chat's and a routine's run's archive is **Hermes's own** — the `sessions.archived` flag the plugin writes through the chat's live session and reads back into every list answer — so the same conversation leaves `hermes sessions list`, `/resume` and the Dashboard, and one archived there is out of this list until it is unarchived (ADR 0159); a room has no session, so a room's archive is the reader's own mark on its record (ADR 0157). It is not a compaction's **Archived row**, which is a message the live transcript dropped and only a reach back draws: this mark is the reader's, and that row is the chat's.
 _Avoid_: hidden, deleted, muted, put away, snoozed
 
 **Model change**:
@@ -542,7 +531,7 @@ The mark Gots leaves on a task it has claimed.
 _Avoid_: claimed, in-progress, assigned, taken
 
 **Bar**:
-A child screen's top bar: the leading control, the head (a bot's 40px picture, a door onto that bot's profile, drawn at every width on a chat's and a code session's bar — ADR 0228), the title, the line under it, the actions and the slot a screen pins with it, drawn by one component in two forms — floating over a thread, pinned in a list's scroll flow, and read from the left on every screen. Its line is one rule's answer (ADR 0196): the away sentence alone, else the words the thread's own row is showing, else the bot's presence — and a session's repositories, which take no live word. Its leading control is the app's menu only on a bot's **Main**, which is where the app is; every screen opened off it — a **Side chat list**, and a chat, a room, a routine's run, the routines page and a new room's picker one rung further down — leads with its way back to the list that holds its row, which is the bot's Side chat list, and a project session with "Back to Code". Main is no rung of a list, so nothing leads back from it — in the new UX's layout. The flat chat list holds Main's row as one more chat, so there Main is drawn as that chat is, with the ring, the same way back the rest of its rows keep, and its title pressing onto the bot's settings rather than an Edit sheet (ADR 0162, ADR 0213). One slot, one of the two, never both. Every icon control on it is a borderless frosted disc (ADR 0189). Every feature screen — Projects, Chat, Code, Canvas, Research and Meetings — draws this one Bar, its title at the list's step (`heading`), and a lab feature's bar wears its **Labs** mark, which the Bar itself draws rather than the screen (ADR 0187) — a label naming a feature still being built and never a switch: no lab feature is gated by it, Canvas runs always, and GenUI's and Meetings' own switches stand in Developer Settings (ADR 0198). The screens a reader starts something on — New chat, New room and New session — stand at that same step, since they are their list's item rather than a page one rung down (ADR 0230).
+A child screen's top bar: the leading control, the head (a bot's 40px picture, a door onto that bot's profile, drawn at every width on a chat's and a code session's bar — ADR 0228), the title, the line under it, the actions and the slot a screen pins with it, drawn by one component in two forms — floating over a thread, pinned in a list's scroll flow, and read from the left on every screen. Its line is one rule's answer (ADR 0196): the away sentence alone, else the words the thread's own row is showing, else the bot's presence — and a session's repositories, which take no live word. A chat's bar leads with its way back to the list that holds its row — the app's **Chat** list, or **Code** for a project session — and a screen a list starts leads with its way back to that list. A bot's **Main** is no row of **Chat**: it opens from the bot's own address, draws as a chat with **Chat** standing beside it, keeps the ring and menu every chat keeps, and its title presses onto the bot's settings rather than an Edit sheet (ADR 0182, ADR 0205, ADR 0213). One slot, one of the two, never both. Every icon control on it is a borderless frosted disc (ADR 0189). Every feature screen — Projects, Chat, Code, Canvas, Research and Meetings — draws this one Bar, its title at the list's step (`heading`), and a lab feature's bar wears its **Labs** mark, which the Bar itself draws rather than the screen (ADR 0187) — a label naming a feature still being built and never a switch: no lab feature is gated by it, Canvas runs always, and GenUI's and Meetings' own switches stand in Developer Settings (ADR 0198). The screens a reader starts something on — New chat, New room and New session — stand at that same step, since they are their list's item rather than a page one rung down (ADR 0230).
 _Avoid_: topbar, navbar, toolbar, app bar, header
 
 **Foot**:
@@ -550,7 +539,7 @@ The bar of floating controls a list keeps at the foot of its scroll, above the s
 _Avoid_: bottom bar, FAB row, dock
 
 **Filter**:
-One of the pills that narrow a list. A bot's list wears them in the **bar** under its title row — under the search where there is one — and the one pressed is remembered on this device, with All what a device that never chose opens on; Chats is a row that is neither a room nor a routine's run, Unread keeps the items a dot would mark, on the same rule — the item's read point — and Archived is the one pill a row the reader put away is kept by, so All's own list is the rows nobody archived. The **Side chat list** wears All, Unread, Archived, Chats and Rooms — a run is no side chat, so the Routines pill would draw what that screen has already left out — while the **flat chat list** wears all six. A bot's **Skills tab** wears All and its **skill categories** instead, drawn in the tab's own flow rather than pinned to a header, forgotten when the tab is left, and each one holding at least one skill by construction — so the tab's only "nothing here" is the search's. Either way a filter only narrows and never re-orders.
+One of the pills that narrow a list. A bot's list wears them in the **bar** under its title row — under the search where there is one — and the one pressed is remembered on this device, with All what a device that never chose opens on; Chats is a row that is neither a room nor a routine's run, Unread keeps the items a dot would mark, on the same rule — the item's read point — and Archived is the one pill a row the reader put away is kept by, so All's own list is the rows nobody archived. The app's one **Chat** list wears all six. A bot's **Skills tab** wears All and its **skill categories** instead, drawn in the tab's own flow rather than pinned to a header, forgotten when the tab is left, and each one holding at least one skill by construction — so the tab's only "nothing here" is the search's. Either way a filter only narrows and never re-orders.
 _Avoid_: tab, segment, tag
 
 **Tell**:
@@ -781,20 +770,12 @@ wearing its bot's face, the routine runs among the rows behind a switch on its b
 All, Unread, Archived, Chats and Rooms. Its bar trails a `…` whose one row, `Link a host`, links a host
 (ADR 0213, ADR 0246). Over the rows stands a strip of every enabled bot, each tile a
 door into that bot's **Main** (ADR 0205), and the chats under it wear the heading **Threads**. It is the
-app's front door while it draws, so the sidebar has no Bots section then, and a bot's **Main** is no row
+app's front door, so the sidebar has no Bots section, and a bot's **Main** is no row
 of it: a Main is reached at the bot's own address, which the strip's tile opens.
 A room appears once however many bots its roster seats, and the list's search finds a chat by its bot's
 name, which no row draws. At the split width the list keeps the lane and the item lane asks for a chat
 until one is picked.
 _Avoid_: chats list, all chats, merged list, inbox, global chat list
-
-**Bot Chat v1**:
-Developer Settings' switch, off by default, that draws the app as it stood before **Chat**: the
-sidebar's Bots section, a bot's address opening on its **Main**, and its other chats on the **Side chat
-list** one press away. It is the layout a device draws, local like every other Developer switch, and
-`chat-layout.ts` names the two — `v1` and `chats` — so a third is a compile error rather than a silent
-inversion. Off, `/b/<bot>/sidechats` lands `/chat`.
-_Avoid_: old UX, legacy layout, classic mode, sides layout, flat chat list
 
 **List screen**:
 One of the three screens the app draws as a list of what a bot works in: **Chat** (`/chat`),
