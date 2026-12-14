@@ -280,14 +280,9 @@ class Bodies(unittest.TestCase):
     wrote. A delegation is stubbed rather than built: what a finished run waits for is its map.
     """
 
-    # A turn this long is news, not something the user was still watching.
-    LONG_AGO = alerts.RUN_DONE_MIN_S + 1
-
     def setUp(self) -> None:
-        alerts._started.clear()
         alerts._held.clear()
         alerts._replies.clear()
-        alerts._resumed.clear()
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.home = Path(self.tmp.name)
@@ -306,9 +301,8 @@ class Bodies(unittest.TestCase):
             self.addCleanup(patcher.stop)
 
     def start(self, session: str = "gots-1") -> None:
-        """A turn of the session that began long enough ago to be news."""
+        """A turn of the session beginning: its end is the run's news."""
         alerts.turn_started(session_id=session, platform="api_server")
-        alerts._started[session] = time.monotonic() - self.LONG_AGO
 
     def said(self, text: str, session: str = "gots-1") -> None:
         """The reply the model gave, as ``post_llm_call`` hands it over."""
@@ -425,7 +419,6 @@ class Bodies(unittest.TestCase):
         self.assertEqual(self.told, [], "a run that started again announces nothing of the turn before")
         # The restarted run's own end is the thing that speaks.
         self.said("Done — the migration is in and the tests pass.")
-        alerts._started["gots-1"] = time.monotonic() - self.LONG_AGO
         at_rest, waking = self.at_rest()
         with at_rest, waking:
             self.end(completed=True, failed=False, interrupted=False)
@@ -439,9 +432,8 @@ class Bodies(unittest.TestCase):
         """A wake is seconds long, and its end is the run's only news.
 
         The turn that ended over a live subagent parked its words; the wake drops them because the
-        run went on. That run's end is then everything the user has not heard, so the short-run
-        floor — which keeps a chat's own quick turn quiet — cannot swallow it. Nothing is backdated
-        here: the wake's own start is the clock its end is judged against.
+        run went on. That run's end is then everything the user has not heard, and a wake turn
+        lasting seconds is the run's end like any other.
         """
         self.start()
         self.said("Half of it is done; the rest is with the subagent.")
@@ -459,12 +451,12 @@ class Bodies(unittest.TestCase):
             [("run_done", "gots-1", "Done — the migration is in and the tests pass.")],
             "the run resumed, so its own end is news however short that turn was",
         )
-        # The floor still holds for a run that resumed nothing: a chat's own quick turn is quiet.
+        # Another chat's own quick turn is news as well: its end is its run's end.
         alerts.turn_started(session_id="gots-2", platform="api_server")
         self.said("ok", session="gots-2")
         with at_rest, waking:
             self.end(session="gots-2", completed=True, failed=False, interrupted=False)
-        self.assertEqual(len(self.told), 1, "a short turn that held nothing is still not news")
+        self.assertEqual(len(self.told), 2, "every finished run is news, however short")
 
 
 if __name__ == "__main__":

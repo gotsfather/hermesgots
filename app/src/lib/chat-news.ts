@@ -1,14 +1,17 @@
 /**
  * The news a chat's unread dot stands for — and the one clock that dot reads.
  *
- * A chat's dot means *there is something to read or answer since you last looked*: the bot's words,
- * a question or approval it asks, or its run's end. So the record's clock (`updatedAt`, which every
- * dot and every sidebar badge compares against a read point) may move for those three, and for
- * nothing else. A run that is still working over tool calls has no words to read yet, which is why
- * the app no longer infers an end from a session leaving `runs/live`: a single answer that misses a
- * session imitates one, and an end that lands while the app is closed is never seen at all. The host
- * answers the ends it judged (`runs/live`'s `ended`, `plugin/alerts.py`), and this file turns each
- * one into its chat's clock exactly once, on the device.
+ * A chat's dot says one thing: *a run of this chat stopped since you last looked*. A run stops when
+ * it ends — finished or failed — or when it stops to ask the reader something: a question, an
+ * approval, a plan. A run working through its calls has not stopped, so its streamed words are not
+ * news: the row already says it is working, and the reader is told when the run is over.
+ *
+ * The dot's own field is `newsAt` on the record, and this file is its only writer. It is not
+ * `updatedAt`, which every send moves — this device's and another's — so a chat cannot be dotted for
+ * text. It is local and never merged: the host answers the ends it judged (`runs/live`'s `ended`,
+ * `plugin/alerts.py`), and a notice that landed while the app was closed is this device's own record
+ * of the same fact, kept so a host that has restarted since still leaves the dot standing. A phone
+ * with notifications off reads the host's answer alone, which is why the dot needs none.
  *
  * The clock is written straight to the row and never through `updateConversation`: that stamps
  * `changedAt`, which would push this record into the chat-list merge at a clock the device just
@@ -79,15 +82,15 @@ async function botsOn(database: Dexie, key: string): Promise<Set<string> | undef
 }
 
 /**
- * These chats hold news as of their moments: their clocks move, unless a thread is on screen (the
- * open screen marks it read as the clock moves) or the chat is closed — a resolved or archived
- * session has nothing more to say, and its row is not one a dot should lift. One transaction for the
- * batch, so an answer carrying a restart's worth of ends is one write rather than one each.
+ * These chats hold news as of their moments: their `newsAt` moves, unless a thread is on screen
+ * (the open screen marks it read as it goes) or the chat is closed — a resolved or archived session
+ * has nothing more to say, and its row is not one a dot should lift. One transaction for the batch,
+ * so an answer carrying a restart's worth of ends is one write rather than one each.
  *
  * Where `key` names a server, only that server's bots move: a session id is one host's, and a second
  * host holding the same id is another bot's row — a poll of one must not lift the other's.
  *
- * Answers the sessions whose clock moved, and the ones a chat here holds under another server, so a
+ * Answers the sessions whose news moved, and the ones a chat here holds under another server, so a
  * caller keeping a record of what it has noted knows which of its news this device could take.
  */
 async function moveClocks(
@@ -119,32 +122,29 @@ async function moveClocks(
         (!bots || bots.has(chat.profileId)) &&
         !closedSession(chat) &&
         !chatOnScreen(chat.id) &&
-        chat.updatedAt < (when.get(chat.hermesSessionId ?? "") ?? 0),
+        // The news clock is the one compared: the record's activity clock says nothing about whether
+        // this news is newer than what the chat already holds, and a send of the reader's moves it.
+        (chat.newsAt ?? 0) < (when.get(chat.hermesSessionId ?? "") ?? 0),
     )
   if (!chats.length) return answer
   await database.transaction("rw", table, async () => {
     for (const chat of chats) {
+      const at = when.get(chat.hermesSessionId ?? "") ?? 0
       answer.moved.add(chat.hermesSessionId ?? "")
-      await table.update(chat.id, { updatedAt: when.get(chat.hermesSessionId ?? "") ?? 0 })
+      // One write of two facts: `newsAt` is the dot's own moment for a chat's row, and `updatedAt`
+      // is the activity a coding session's row is read by (`lastActivityAt`, ADR 0046) — a run that
+      // ended is that session's news too, and nothing else here may move it.
+      await table.update(chat.id, { newsAt: at, updatedAt: Math.max(chat.updatedAt, at) })
     }
   })
   return answer
 }
 
-/** One chat holds news as of `at`, for a writer that has the session and not a poll's answer. */
-export async function noteChatNews(
-  session: string,
-  at = Date.now(),
-  database: Dexie = db,
-): Promise<void> {
-  await moveClocks(database, [{ session, at }])
-}
-
 /**
  * The notices a phone received while the app was closed are news as well, as of the moment they
  * landed (`tray-reads.ts`'s `newsArrivals`). This is the one source nothing can take away: the phone
- * wrote it when the run ended, so a host that has restarted since — and answers no end for it — still
- * leaves the dot standing.
+ * wrote it when the run stopped, so a host that has restarted since — and answers no end for it —
+ * still leaves the dot standing.
  */
 export async function noteArrivals(
   arrivals: readonly Arrival[],
@@ -189,8 +189,8 @@ export async function noteRunNews(
   const answer = moves.length
     ? await moveClocks(database, moves, key)
     : { moved: new Set<string>(), known: new Set<string>() }
-  // Kept once the clocks have moved, and only for the ends this device could take: an end whose chat
-  // is another server's is that server's to note, and one no chat here holds yet is kept so the chat
+  // Kept once the news has moved, and only for the ends this device could take: an end whose chat is
+  // another server's is that server's to note, and one no chat here holds yet is kept so the chat
   // that arrives later is not news for a run it missed. A write that throws must not make the same
   // end news twice, which is why the record is written after the move and not before it.
   if (news.length) {
@@ -201,13 +201,4 @@ export async function noteRunNews(
     }
     keepEnds(newEnds(held, {}, KEEP_ENDS).kept)
   }
-}
-
-/**
- * The turn in this chat has said its first words: something to read, before the run is over. Called
- * once per turn by the thread's writer (`chat-next/store.ts`, `chat.ts`), so a chat working away on
- * tool calls alone stays quiet and one that says something is dotted there and then.
- */
-export function noteSaid(session: string, at = Date.now(), database: Dexie = db): Promise<void> {
-  return noteChatNews(session, at, database)
 }

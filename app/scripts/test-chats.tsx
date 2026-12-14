@@ -140,6 +140,8 @@ async function seed(chats: Seed[]) {
       hermesSessionId: `gots-${one.id}`,
       createdAt: one.at,
       updatedAt: one.at,
+      // A seeded chat settled as of its last moment: the run that said its last row stopped here.
+      newsAt: one.at,
       changedAt: one.at,
       ...(one.routine ? { routine: true, line: one.routine } : {}),
       // The mark is stamped at the record's own clock, so the list does not read the room's page for

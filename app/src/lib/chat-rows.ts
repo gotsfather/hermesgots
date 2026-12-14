@@ -203,21 +203,14 @@ async function rowOfChat(
     // A session holding no row is a chat this device has never opened on that screen — but its record
     // may have been written by the other screen before its bot could be called, so the message store
     // is still asked, and the newest words the device holds are the ones the row says.
-    if (said !== undefined)
-      return { ...chatRowOf(chat), bot, line: lineOf(said), newsAt: chat.updatedAt }
+    if (said !== undefined) return { ...chatRowOf(chat), bot, line: lineOf(said) }
   }
   const newest = await newestMessage(chat.id)
   // The row says what the bot last said, and a question or an approval sits on a reply: a read of the
   // newest message that already is one answers both, and one that is the reader's own asks for the
   // reply above it.
   const reply = !newest || isReply(newest) ? newest : await newestReplyOf(chat.id)
-  return {
-    ...chatRowOf(chat, newest, reply),
-    bot,
-    // The chat's record is the clock its dot reads, on the screen whose record is the only one that
-    // news moves (`chat-news.ts`); a chat on the older screen keeps reading its reply, as it always has.
-    ...(next ? { newsAt: chat.updatedAt } : {}),
-  }
+  return { ...chatRowOf(chat, newest, reply), bot }
 }
 
 /**
@@ -254,13 +247,13 @@ export function useBotMain(profileId: string): string | null | undefined {
   }, [profileId])
 }
 
-/** What a badge counts of one chat's record: the side-chat marks, and the clock an arrival moves. */
+/** What a badge counts of one chat's record: the side-chat marks, and the moment its news is dated by. */
 function badgeMarkOf(chat: Conversation) {
   return {
     id: chat.id,
     main: chat.main,
     archived: chat.archived,
-    at: chat.updatedAt,
+    at: chat.newsAt ?? 0,
   }
 }
 
@@ -271,10 +264,9 @@ function badgeMarkOf(chat: Conversation) {
  * A query of its own, and not the list's rows (`useBotRows`): the control stands in Main's bar while a
  * reply streams into the thread under it, and every flush writes `db.messages` — a badge that read the
  * rows would re-run one index read per tailed chat on each of those writes, for a dot. So it reads the
- * bot's chat records and each item's read point, and compares the record's own `updatedAt`, which is
- * the clock an arrival moves (the reply flush updates the record) and the one a read is written
- * against when the thread is read. No `messages`, no rooms poller, no row: a room's news is not a
- * chat's, and the list is where its rows are read.
+ * bot's chat records and each item's read point, and compares the record's own `newsAt`, the one
+ * moment a dot may be read from (`chat-news.ts`). No `messages`, no rooms poller, no row: a room's
+ * news is not a chat's, and the list is where its rows are read.
  */
 export function useSideChatsUnread(profileId: string): boolean {
   const readPoint = useReadPoint()
@@ -295,11 +287,11 @@ export function useSideChatsUnread(profileId: string): boolean {
  * less a chat nothing has been said in (`isListed`, ADR 0158) and a row the reader archived (no pill
  * but Archived draws it) and less every Main (no row of the list at all).
  *
- * The clock is the one every dot is read by: the record's own `updatedAt`, which is the clock an
- * arrival moves, against the item's read point (`newsOf`) — so a chat read up to its newest turn
+ * The moment is the one every dot is read by: the record's own `newsAt`, the run of that chat that
+ * last stopped, against the item's read point (`newsOf`) — so a chat read up to its newest news
  * clears the row, here and on every device the account has carried the status to, and one read
  * nowhere holds nothing to be past. No tail is read and no poller is started: a badge is a comparison
- * of clocks over the records the device already holds, which is what makes it cheap enough to stand
+ * of moments over the records the device already holds, which is what makes it cheap enough to stand
  * on every screen.
  */
 export function useChatsUnread(): boolean {

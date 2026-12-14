@@ -361,7 +361,9 @@ drawer.
   where the words inside them stand one line tall.
 - **The foot of the screen belongs to the phone.** A composer, a sheet's last row and a toast stand
   at `max(0.75rem, env(safe-area-inset-bottom))`, and the app reads `env(safe-area-inset-*)` rather
-  than guessing at a bar's height.
+  than guessing at a bar's height. An edit form's action bar is a page's last row rather than one of
+  those three, so it stands on the page's own floor — `max(2rem, env(safe-area-inset-bottom))` — and
+  keeps its height whatever the form is short of (`FormFoot`, ADR 0266).
 - **One page, one column of groups.** A settings screen is a centred column of cards, and a pop-up
   is a sheet full width on a phone and 640px at most on a tablet.
 
