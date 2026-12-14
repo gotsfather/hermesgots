@@ -255,6 +255,7 @@ function BotFields({
           <Field>
             <FieldLabel>Bot</FieldLabel>
             <BotPicker
+              variant="field"
               profile={profiles.find((one) => one.id === currentId)}
               options={profiles}
               onPick={pick}

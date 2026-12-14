@@ -1,17 +1,17 @@
 /**
- * The app's menu variations, drawn as a pill opens them: below the button, above it, and with the
- * search a long list carries (ADR 0142, ADR 0237).
+ * The app's menus, drawn by `PickMenu` — the one control that opens the app's one pick surface
+ * (ADR 0237): a pill below or above the button it was opened from, the search a long list carries,
+ * and the full-width box a form field holds.
  *
- * Every one of these is the same surface — `PickSurface` — so a story cannot drift from the screen it
- * describes: the width decides the form, and a phone's viewport draws the bottom sheet instead of the
- * menu. The stories pin the laptop's width, since the menu is what they are about.
+ * Every story draws the component the screens draw, so a story cannot drift from what it describes:
+ * the width decides the surface, and a phone's viewport draws the bottom sheet instead of the menu.
+ * The stories pin the laptop's width, since the menu is what they are about.
  */
-import { useRef, useState, type ReactNode } from "react"
+import { useState } from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { FolderGit2Icon, MessageCircleIcon } from "lucide-react"
 
-import { PickList, PickSurface } from "@/components/pick-surface"
-import { Button } from "@/components/ui/button"
+import { PickMenu } from "@/components/pick-menu"
 import { cn } from "@/lib/utils"
 
 const meta = {
@@ -30,50 +30,36 @@ const CHOICES = [
   { id: "home", label: "Smart Home", leading: <FolderGit2Icon /> },
 ]
 
-/** A pill on a page that opens a pick above or below itself. */
+/** A pick on a page that opens above or below itself, as the same control does on both. */
 function Menu({
   side,
+  variant = "pill",
   options,
 }: {
   side: "top" | "bottom"
-  options: { id: string; label: string; leading?: ReactNode }[]
+  variant?: "pill" | "field"
+  options: { id: string; label: string; leading?: React.ReactNode }[]
 }) {
-  const pill = useRef<HTMLButtonElement>(null)
-  const [open, setOpen] = useState(true)
   const [pick, setPick] = useState(options[0].id)
+  const chosen = options.find((option) => option.id === pick)
   return (
     <div
       className={cn(
         "flex h-dvh flex-col p-4",
         side === "bottom" ? "justify-start" : "justify-end",
+        variant === "field" && "w-full max-w-sm",
       )}
     >
-      <Button
-        ref={pill}
-        type="button"
-        variant="secondary"
-        className="h-11 gap-2 self-start rounded-full px-4"
-        onClick={() => setOpen(true)}
-      >
-        {options.find((option) => option.id === pick)?.label ?? "Start with"}
-      </Button>
-      <PickSurface
-        open={open}
-        onOpenChange={setOpen}
-        anchor={pill}
+      <PickMenu
+        name="Start with"
+        variant={variant}
+        value={chosen?.label}
+        {...(chosen?.leading ? { leading: chosen.leading } : {})}
+        options={options}
+        selected={pick}
         side={side}
-        title="Start with"
-      >
-        <PickList
-          label="Choices"
-          options={options}
-          selected={pick}
-          onPick={(id) => {
-            setPick(id)
-            setOpen(false)
-          }}
-        />
-      </PickSurface>
+        onPick={setPick}
+      />
     </div>
   )
 }
@@ -104,4 +90,10 @@ export const MenuWithSearch: Story = {
       ]}
     />
   ),
+}
+
+/** The box a form field holds: full width, the field's own border, and a chevron where a text input
+ * would have nothing — New project's Bot and Meetings' bot are this shape (ADR 0258). */
+export const Field: Story = {
+  render: () => <Menu side="bottom" variant="field" options={CHOICES} />,
 }

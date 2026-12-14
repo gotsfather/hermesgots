@@ -618,6 +618,7 @@ function TargetFields({ target }: { target: Target }) {
     <>
       {bots.length > 1 && (
         <BotPicker
+          variant="field"
           profile={profile}
           options={bots}
           label="Bot"

@@ -137,8 +137,8 @@ test("All draws every bot and a bot's pick shows only its own", async () => {
     )
 
     await click(pill())
-    await until(() => Boolean(find("[data-bot-clear]")), "the row that picks no bot")
-    await click(find("[data-bot-clear] button") ?? find("[data-bot-clear]"))
+    await until(() => Boolean(find("[data-pick-clear]")), "the row that picks no bot")
+    await click(find("[data-pick-clear] button") ?? find("[data-pick-clear]"))
     assert.equal(findAll("tbody tr").length, 3, "All again is every bot")
   })
 })

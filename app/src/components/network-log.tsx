@@ -84,7 +84,8 @@ export function NetworkLogScreen() {
           <BotPicker
             profile={heard.find((bot) => bot.id === picked)}
             options={heard}
-            label="All bots"
+            label="Bot"
+            placeholder="All bots"
             title="Bots"
             // A log holds every bot that answered, so the filter can stand on none of them.
             clear={clear}

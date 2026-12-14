@@ -23,11 +23,12 @@ it stands in:**
   Home's alone (Home's tree draws it through `homeHosts`, which is `botGroups` with its own agent row): a heading per host where two hosts serve the bots, ordered by the host's ladder name,
   and the bots no host is known for last. One host draws no heading, so a device with one host reads
   as it did.
-- **Every bot pick is one dropdown**, the pill New session draws (`components/chat/bot-picker.tsx`):
-  New room, New routine, New project's Bot field, Meetings' Bot field and the Network log's filter all
-  open it, and `BotChooser` and the New project card strip (`components/bot-cards.tsx`) are deleted. A
-  control that can stand on no bot — the log's *All bots* — offers one row above the bots that picks
-  none of them.
+- **Every bot pick is one dropdown** — `PickMenu` (`components/pick-menu.tsx`), the control and the
+  pick surface in one component, standing as a pill in a row or as the full-width box a form field
+  holds; `BotPicker` is it with the bots as its rows. New room, New routine, New project's Bot field,
+  Meetings' bot field and the Network log's filter all open it, and `BotChooser` and the New project
+  card strip (`components/bot-cards.tsx`) are deleted. A control that can stand on no bot — the log's
+  *All bots* — offers one row above the bots that picks none of them.
 - **A bot's own page keeps the host under its name** where a namesake makes it worth saying (ADR
   0253): that is a line under the name, not the name.
 
