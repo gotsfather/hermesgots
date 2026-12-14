@@ -128,6 +128,15 @@ export interface Settings {
    * answer the switch separately. A project already left to work is untouched by it.
    */
   afk?: boolean
+  /**
+   * Whether a reply types its words out word by word (`reveal.ts`, ADR 0203). Developer, local, **on
+   * by default** — off, every reply stands whole on the render it arrives, which is the experience a
+   * developer tries out before deciding anything about the pace (`typing-animation.ts`, ADR 0262) —
+   * and never in `APPEARANCE_FIELDS`: how a reply arrives is this device's own answer, so a phone and
+   * a laptop answer the switch separately. It decides the pace alone: every word is drawn either way,
+   * and the cards a reply puts around its words wait for them only while they are being paced.
+   */
+  typingAnimation?: boolean
   /** Whether all linked Hermes hosts are automatically added to each other as Hermes peers. */
   syncHostPeers?: boolean
   /**

@@ -45,6 +45,11 @@ Considered: holding the words whole up to the last card and typing only the tail
 record replaced before it merged). It made cards appear at once, and it cut the words short when a
 call landed mid-paragraph — which reads worse than a card arriving a second late.
 
+**Amended by [ADR 0262](0262-a-developer-switch-stops-a-reply-typing.md)**: Developer Settings'
+**Typing animation** switch, turned off on a device, stops the pacing this record decides — every
+reply then stands whole on the render it arrives and nothing waits for words that are not being
+typed. The rule above is what every device draws while the pacing is on, which is what ships.
+
 ## Considered options
 
 - **Words type, and what follows them waits.** This is the decision above.

@@ -220,6 +220,46 @@ test("the AFK switch sits under the lab switches, off until a developer turns it
   })
 })
 
+test("the Typing animation switch sits under AFK, on until a developer turns it off", async () => {
+  await seedSettings({ developer: true })
+  await mount(at("/settings/developer"), async () => {
+    await settle()
+    const row = rowOf("Typing animation")
+    assert.ok(row, "the Developer page offers the switch")
+    assert.equal(rowOf("AFK")?.nextElementSibling, row, "drawn directly under AFK's own row")
+    assert.match(wordsOf(row), /Typing animation/, "the row names what it paces")
+    assert.match(
+      wordsOf(row),
+      /Replies type out a word at a time/,
+      "and says what turning it on draws",
+    )
+    assert.equal(
+      switchOf("Typing animation")?.getAttribute("aria-checked"),
+      "true",
+      "on until it is turned off: the pacing is what ships",
+    )
+    await click(switchOf("Typing animation"))
+    assert.equal(
+      switchOf("Typing animation")?.getAttribute("aria-checked"),
+      "false",
+      "off once it is pressed",
+    )
+  })
+  const stored = await db.settings.get("settings")
+  assert.equal(stored?.typingAnimation, false, "and the press wrote the switch's own key")
+  // A fresh mount reads the row back, so the write reached the store rather than one page's state.
+  await mount(at("/settings/developer"), async () => {
+    await settle()
+    assert.equal(
+      switchOf("Typing animation")?.getAttribute("aria-checked"),
+      "false",
+      "off where the page opens again",
+    )
+  })
+  // Back to the app as it ships, which is what the cases after this one read it as.
+  await seedSettings({})
+})
+
 test("Hide developer settings writes developer and netLog alone", async () => {
   await seedSettings({ developer: true, netLog: true })
   // A device that turned the flat list on under an older build keeps the dead key in its row.
