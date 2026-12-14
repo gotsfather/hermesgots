@@ -132,6 +132,8 @@ export function PickMenu({
         onOpenChange={setOpen}
         title={title}
         anchor={trigger}
+        // A field's menu is the field's width, so the list lines up with the box it came out of.
+        {...(variant === "field" ? { matchAnchor: true } : {})}
         {...(side ? { side } : {})}
         {...(data ? { data } : {})}
       >

@@ -240,6 +240,23 @@ for (const width of [390, 1024]) {
         const rows = page.locator("[data-bot-picker] [data-bot] button")
         await until(async () => (await rows.count()) === 5, 15_000, "a row per bot")
         await settled(page)
+        if (width === 1024) {
+          // The menu a field opens is the field's width, so the list lines up with the box it came
+          // out of rather than floating narrower than it (ADR 0258).
+          const widths = await page.evaluate(() => {
+            const field = document.querySelector('[role="dialog"] button[aria-label^="Bot: "]')
+            const menu = document.querySelector('[data-popup-form="menu"]')
+            if (!field || !menu) throw new Error("the sheet draws no Bot field or no menu")
+            return {
+              field: Math.round(field.getBoundingClientRect().width),
+              menu: Math.round(menu.getBoundingClientRect().width),
+            }
+          })
+          assert.ok(
+            Math.abs(widths.menu - widths.field) <= 1,
+            `the Bot field's menu is the field's width at ${look} (${widths.menu} against ${widths.field})`,
+          )
+        }
         await shot("new-project-bots")
         await page.keyboard.press("Escape")
         await until(
