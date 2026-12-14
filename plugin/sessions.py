@@ -1506,7 +1506,13 @@ def prompts(adapter: Any, run_ids: Dict[str, str]) -> Dict[str, Dict[str, Any]]:
         try:
             projection = run_projection(adapter, run_id)
         except Exception:
-            continue
+            projection = None
+        if projection is None:
+            # A turn the Bot Chat's owner runs holds no admission of its own; the plugin publishes its
+            # prompts where it reads them (bot_chat.py), which is the same shape from here.
+            from . import bot_chat
+
+            projection = bot_chat.projection_of(run_id)
         controls = (projection or {}).get("pending_controls")
         for prompt in controls if isinstance(controls, list) else []:
             kind = prompt.get("kind") if isinstance(prompt, dict) else None
