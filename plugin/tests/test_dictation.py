@@ -599,14 +599,21 @@ class ConfirmTest(TakeCase):
             answer = dictation.confirm("p", "take-1", 1, level="none")
         self.assertEqual(answer["text"], "Done.")
 
-    def test_a_cloud_takes_bound_carries_the_upload_its_confirm_makes(self) -> None:
+    def test_a_cloud_takes_bound_carries_the_upload_and_the_cleanup(self) -> None:
         _, patch = hermes(_get_provider=lambda cfg: "groq")
         with patch:
             state = dictation.info("light")
         self.assertEqual(
             state["wait_ms"],
-            int((dictation.QUEUE_SECONDS + dictation.CLOUD_SECONDS) * 1000),
-            "a cloud take uploads the whole of it and runs no Cleanup to wait for",
+            int(
+                (
+                    dictation.QUEUE_SECONDS
+                    + dictation.CLOUD_SECONDS
+                    + dictation_cleanup.deadline_of("light")
+                )
+                * 1000
+            ),
+            "a cloud take uploads the whole of it and then runs its Cleanup",
         )
 
     def test_a_confirm_naming_more_pieces_than_a_take_can_hold_is_refused(self) -> None:
@@ -626,15 +633,22 @@ class ConfirmTest(TakeCase):
                     f"a local host's {level} level carries its own Cleanup's deadline",
                 )
 
-    def test_a_cloud_hosts_bound_drops_the_cleanup_term_at_every_level(self) -> None:
+    def test_a_cloud_hosts_bound_carries_the_cleanup_term_at_every_level(self) -> None:
         _, patch = hermes(_get_provider=lambda cfg: "groq")
         with patch:
             for level in dictation_cleanup.LEVELS:
                 state = dictation.info(level)
                 self.assertEqual(
                     state["wait_ms"],
-                    int((dictation.QUEUE_SECONDS + dictation.CLOUD_SECONDS) * 1000),
-                    f"no Cleanup runs on a cloud take, so {level} moves no bar",
+                    int(
+                        (
+                            dictation.QUEUE_SECONDS
+                            + dictation.CLOUD_SECONDS
+                            + dictation_cleanup.deadline_of(level)
+                        )
+                        * 1000
+                    ),
+                    f"a cloud take runs its Cleanup too, so {level} moves its bar",
                 )
 
 

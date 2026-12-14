@@ -226,14 +226,14 @@ def wait_ms(level: Optional[str] = None, *, cloud: bool = False) -> int:
     """The longest a Confirm can take from arriving to answering: the queue, the Cleanup and any upload.
 
     Derived where all three live, so a fifth level, a slower provider or a cloud take's upload moves
-    the app's bar without an app release (ADR 0074). A cloud take runs no Cleanup (ADR 0082), so its
-    bound carries the queue and the upload and the level moves a local host's bar alone.
+    the app's bar without an app release (ADR 0074). Every take runs the Cleanup at its bot's level,
+    local or cloud, so the level moves either bar; a cloud take's bound carries its whole upload of
+    300 s on top (ADR 0262).
     """
     from . import dictation_cleanup
 
-    if cloud:
-        return int(round((QUEUE_SECONDS + CLOUD_SECONDS) * 1000))
-    return int(round((QUEUE_SECONDS + dictation_cleanup.deadline_of(level)) * 1000))
+    upload = CLOUD_SECONDS if cloud else 0.0
+    return int(round((QUEUE_SECONDS + upload + dictation_cleanup.deadline_of(level)) * 1000))
 
 
 def info(level: Optional[str] = None) -> Dict[str, Any]:
