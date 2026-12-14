@@ -740,8 +740,8 @@ function ProfileTab({
 }: {
   profile: Profile
   /**
-   * The page's own speech read, the one both sections draw — the providers this bot has been given,
-   * and the dictation they sit above — and the page says what it refused (ADR 0255).
+   * The page's own speech read, the one both sections draw — the dictation settings and the
+   * providers section at the end of the tab — and the page says what it refused (ADR 0255).
    */
   speech: ReturnType<typeof useSpeech>
   onSub?: (id: string | undefined) => void
@@ -795,13 +795,6 @@ function ProfileTab({
           )
         })}
       </div>
-      {/* The providers this bot has been given, above the model it thinks with: what a reader came
-          to look at when they came here to connect one (ADR 0256). */}
-      <ProfileProviders
-        profile={profile}
-        speech={speech}
-        onOpen={(target) => press({ sub: "provider", item: target })}
-      />
       <ProfileBrain profile={profile} />
       {/* What it hears with, and the words it leans towards: the settings its host's `stt` tab
           cannot hold, since none of them is a `config.yaml` key (ADR 0234). */}
@@ -820,6 +813,13 @@ function ProfileTab({
           onOpen={onPage ? (tab) => onPage({ tab }) : undefined}
         />
       </Group>
+      {/* The providers this bot has been given: last of the tab's own sections, above the way out,
+          since the request puts them at the end (ADR 0256). */}
+      <ProfileProviders
+        profile={profile}
+        speech={speech}
+        onOpen={(target) => press({ sub: "provider", item: target })}
+      />
       <DeleteBot profile={profile} onDeleted={() => root("/settings")} />
     </div>
   )

@@ -29,9 +29,6 @@ from plugin import alerts, chats, delegation, push, sessions
 from plugin.store import connect, db_path
 from plugin.tests._helpers import FakeWeb, RouteAdapter, route, wire
 
-A_WHILE = alerts.RUN_DONE_MIN_S + 1
-
-
 def state_db(home: Path, rows: list) -> None:
     """A Hermes ``state.db`` with these sessions: ``(id, parent, end_reason, source)``."""
     with closing(sqlite3.connect(home / "state.db")) as conn:
@@ -82,10 +79,8 @@ class EndedTest(unittest.TestCase):
     """The moment a run finished, kept where ``runs/live`` can answer it."""
 
     def setUp(self) -> None:
-        alerts._started.clear()
         alerts._held.clear()
         alerts._replies.clear()
-        alerts._resumed.clear()
         alerts._ended.clear()
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -106,7 +101,6 @@ class EndedTest(unittest.TestCase):
 
     def start(self, session: str = "gots-1") -> None:
         alerts.turn_started(session_id=session, platform="api_server")
-        alerts._started[session] = time.monotonic() - A_WHILE
 
     def end(self, session: str = "gots-1", **flags: bool) -> None:
         alerts.turn_finished(session_id=session, platform="api_server", **flags)
@@ -135,6 +129,18 @@ class EndedTest(unittest.TestCase):
         with at_rest, waking:
             self.end(completed=False, failed=True)
         self.assertEqual(list(alerts.ended_runs()), ["gots-1"])
+
+    def test_a_turn_the_reader_stopped_records_no_end(self) -> None:
+        """A run the reader stopped is not news: nothing came back that they did not ask to stop.
+
+        The dot is for work that finished while they were away, and a stop is the one end they
+        caused — so it is never dated, and never dots a chat, on this device or another.
+        """
+        self.start()
+        at_rest, waking = self.at_rest()
+        with at_rest, waking:
+            self.end(completed=False, failed=True, interrupted=True)
+        self.assertEqual(list(alerts.ended_runs()), [], "a stopped run leaves no end to dot")
 
     def test_an_end_is_kept_under_the_session_the_chat_began_as(self) -> None:
         # Compression moves a chat on to a child session; the app only knows the id it began with.

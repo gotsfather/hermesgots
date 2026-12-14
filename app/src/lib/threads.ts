@@ -142,7 +142,7 @@ export function useBotSummaries(): BotSummary[] | undefined {
         // rule its row draws too (ADR 0115) — and one the reader archived counts for nothing, since no
         // list this row leads to draws it.
         unread:
-          chats.filter((chat) => hasNews(chat.updatedAt, readPoint(chat.id))).length +
+          chats.filter((chat) => hasNews(chat.newsAt ?? 0, readPoint(chat.id))).length +
           (rooms ?? []).filter(
             (room) =>
               room.seated.includes(bot.id) &&

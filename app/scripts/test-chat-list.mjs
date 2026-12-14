@@ -34,6 +34,9 @@ const chat = (id, at, patch = {}) => ({
   id,
   title: `Chat ${id}`,
   updatedAt: at,
+  // A row's dot is the run that stopped (`newsAt`); a rule's fixture says one stopped when the chat
+  // was last active, unless the case is about the two clocks differing.
+  newsAt: at,
   ...patch,
 })
 
@@ -719,8 +722,22 @@ test("a pill keeps the bots whose rows it keeps, and All keeps every bot", () =>
     { ...roomRow("den", 200), bot: STUDIO, botName: botName(STUDIO) },
   ]
   const mains = [
-    { id: "main-hermes", profileId: HERMES.id, title: "Bot Chat", main: true, updatedAt: 400 },
-    { id: "main-studio", profileId: STUDIO.id, title: "Bot Chat", main: true, updatedAt: 50 },
+    {
+      id: "main-hermes",
+      profileId: HERMES.id,
+      title: "Bot Chat",
+      main: true,
+      updatedAt: 400,
+      newsAt: 400,
+    },
+    {
+      id: "main-studio",
+      profileId: STUDIO.id,
+      title: "Bot Chat",
+      main: true,
+      updatedAt: 50,
+      newsAt: 50,
+    },
   ]
   const kept = (key, marks) => keptBots(bots, rows, mains, key, points(marks)).map((bot) => bot.id)
 

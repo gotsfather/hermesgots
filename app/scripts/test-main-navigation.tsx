@@ -74,6 +74,7 @@ const mainRow = () => ({
   hermesSessionId: `gots-${MAIN}`,
   createdAt: 10,
   updatedAt: 10,
+  newsAt: 10,
   changedAt: 0,
 })
 
@@ -85,6 +86,7 @@ const sideRow = () => ({
   hermesSessionId: `gots-${SIDE}`,
   createdAt: 20,
   updatedAt: 30,
+  newsAt: 30,
   changedAt: 30,
 })
 
@@ -669,7 +671,8 @@ const saidIn = async (id: string, at: number) => {
     status: "done",
     createdAt: at,
   })
-  await db.conversations.update(id, { updatedAt: at })
+  // A word said in it, whose run has stopped: the moment the row's dot is dated by (ADR 0267).
+  await db.conversations.update(id, { updatedAt: at, newsAt: at })
 }
 
 /** Main's control in the bar's actions — the place every other chat keeps its context ring in. */

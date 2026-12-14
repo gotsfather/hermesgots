@@ -68,6 +68,105 @@ async function keepArrival(data) {
   }
 }
 
+// The kinds whose push means a run stopped — the same two `chat-news.ts` reads an end from. A run
+// that stopped has left everything it said in the transcript, so the page is read here, while the
+// phone is still in a tray, and the tap opens on it (ADR 0267).
+const STOPPED = ["run_done", "run_failed"]
+// Where that page waits for the page: the same name src/lib/push-prefetch.ts reads it under.
+const PRELOAD = "gots-prefetch"
+// The screen's own page width (src/chat-next/pages.ts's PAGE): a page fetched narrower is short,
+// and a short page is what ends the screen's walk through the transcript.
+const PRELOAD_LIMIT = 50
+// A page older than this is no news: a tap after it reads the host as it always did.
+const PRELOAD_KEEP_MS = 10 * 60 * 1000
+// A chat id as the app mints one.
+const CHAT_ID = /^[A-Za-z0-9_-]{1,64}$/
+
+/** One record of the app's own store, read without its code: no Dexie, no schema, no write. */
+function readStore(store, key) {
+  return new Promise((resolve) => {
+    let opening
+    try {
+      opening = indexedDB.open("gots")
+    } catch {
+      resolve(undefined)
+      return
+    }
+    opening.onerror = () => resolve(undefined)
+    opening.onsuccess = () => {
+      const database = opening.result
+      try {
+        if (!database.objectStoreNames.contains(store)) {
+          resolve(undefined)
+          return
+        }
+        const found = database.transaction(store).objectStore(store).get(key)
+        found.onsuccess = () => resolve(found.result)
+        found.onerror = () => resolve(undefined)
+      } catch {
+        resolve(undefined)
+      }
+    }
+  })
+}
+
+/** A bot's server root, as src/lib/host-url.ts reads it: no query, no trailing slash, no `/v1`. */
+const serverRoot = (base) =>
+  String(base).trim().replace(/[?#].*$/, "").replace(/\/+$/, "").replace(/\/v1$/, "")
+
+/**
+ * Keeps the newest page of the chat a run's push is about, so a tap opens the chat final instead of
+ * filling in: the page the screen's own read would have made, with the limit it was made at.
+ *
+ * The push names the chat; the app's store says which session that chat answers at and which bot it
+ * belongs to, and the bot's own address and key are what the read is made with. Nothing here is news
+ * of its own: a phone with no store, no cache or no network reads the host on the tap, as before.
+ */
+async function prefetch(data) {
+  if (!STOPPED.includes(data.kind)) return
+  const chatId = typeof data.chat === "string" && CHAT_ID.test(data.chat) ? data.chat : ""
+  if (!chatId) return
+  const chat = await readStore("conversations", chatId)
+  const session = chat && typeof chat.hermesSessionId === "string" ? chat.hermesSessionId : ""
+  const profileId = chat && typeof chat.profileId === "string" ? chat.profileId : ""
+  if (!session || !profileId) return
+  const bot = await readStore("profiles", profileId)
+  const root = bot && typeof bot.baseUrl === "string" ? serverRoot(bot.baseUrl) : ""
+  if (!root) return
+  const headers = { "Content-Type": "application/json" }
+  if (typeof bot.apiKey === "string" && bot.apiKey) headers.Authorization = `Bearer ${bot.apiKey}`
+  const query = `order=latest&limit=${PRELOAD_LIMIT}&offset=0&inline_images=false`
+  const url = `${root}/api/sessions/${encodeURIComponent(session)}/messages?${query}`
+  const answer = await fetch(url, { headers })
+  if (!answer || !answer.ok) return
+  const body = await answer.json()
+  const rows = Array.isArray(body && body.data)
+    ? body.data.filter((row) => row && typeof row.id === "number")
+    : []
+  if (!rows.length) return
+  const cache = await caches.open(PRELOAD)
+  await cache.put(
+    `/gots-prefetch/${encodeURIComponent(session)}`,
+    new Response(JSON.stringify({ at: Date.now(), limit: PRELOAD_LIMIT, rows })),
+  )
+  await prune(cache)
+}
+
+/** Drops the pages a tap has waited too long for, so one worker's cache cannot grow for months. */
+async function prune(cache) {
+  const now = Date.now()
+  for (const request of await cache.keys()) {
+    let stale = true
+    try {
+      const kept = await (await cache.match(request)).json()
+      stale = !kept || typeof kept.at !== "number" || now - kept.at > PRELOAD_KEEP_MS
+    } catch {
+      // A body this worker cannot read is one it wrote badly: let it go.
+    }
+    if (stale) await cache.delete(request)
+  }
+}
+
 // Where a tap lands: a screen of its own, a room's row, or the screen the push's id names. The same
 // answer as `pushPath` in src/lib/push-kinds.ts, so the two move together.
 function screenFor(kind, sessionId) {
@@ -95,7 +194,9 @@ self.addEventListener("push", (event) => {
   // silent entry it closes at once — the dance a push landing with the app open already does, since
   // Safari revokes a subscription whose pushes never show anything.
   event.waitUntil(
-    data.kind === "clear" ? clear(data.session_id) : Promise.all([keepArrival(data), show(data)]),
+    data.kind === "clear"
+      ? clear(data.session_id)
+      : Promise.all([keepArrival(data), show(data), prefetch(data)]),
   )
 })
 
