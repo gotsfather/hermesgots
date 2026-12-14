@@ -117,6 +117,40 @@ class StepTest(unittest.TestCase):
             self.assertEqual(asyncio.run(ca.step(held)), ca.STOP)
         self.assertEqual(held.state, ca.STOPPED)
 
+    def test_a_turn_the_bot_chats_owner_runs_is_read_from_the_plugin_projection(self) -> None:
+        # The store answers nothing for a delivered turn (it holds no admission), so the plugin's own
+        # projection of that turn is where its prompt is (bot_chat.py).
+        held = _hold(("Which city?", "Lisbon"))
+        host = Host(["Which city?"])
+        found = _run("waiting_for_approval", [_prompt("Which city?", "p0")])
+
+        async def nothing(run_id):
+            return None
+
+        from plugin import bot_chat as bc
+
+        with mock.patch.object(ca, "_projection", nothing), mock.patch.object(
+            bc, "projection_of", lambda run_id: found
+        ), mock.patch.object(ca, "_answer", host.answer):
+            asyncio.run(ca.step(held))
+        self.assertEqual(held.state, ca.DONE)
+        self.assertEqual(host.posted, [("p0", "Lisbon")])
+
+    def test_an_answer_to_a_delivered_turn_goes_through_the_projection(self) -> None:
+        from plugin import bot_chat as bc
+
+        held = _hold(("Which city?", "Lisbon"))
+        taken: list = []
+
+        async def answered(adapter, run_id, prompt_id, value):
+            taken.append((run_id, prompt_id, value))
+            return True
+
+        with mock.patch.object(ca, "adapter", object()), mock.patch.object(bc, "answer", answered):
+            result = asyncio.run(ca._answer(held, _prompt("Which city?", "p0"), "Lisbon"))
+        self.assertEqual(result, (200, None, None))
+        self.assertEqual(taken, [("run_1", "p0", "Lisbon")])
+
     def test_an_answer_given_elsewhere_stops_the_hold(self) -> None:
         held = _hold(("Which city?", "Lisbon"))
         self.drive(held, Host(["Which city?"], refuse=(200, "already_resolved", None)))

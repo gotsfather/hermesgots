@@ -34,6 +34,7 @@ from . import (
     answers,
     approvals,
     attachments,
+    bot_chat,
     builds,
     browser_gots,
     browser_routes,
@@ -615,6 +616,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             asyncio.ensure_future(rooms.run(adapter)),
             # A stopped turn takes the subagents it started with it; see delegation.py.
             asyncio.ensure_future(delegation.watch_stops(adapter)),
+            # A turn the Bot Chat's owner runs is published onto the run the app follows, so a Main
+            # shows its writing, its calls and what it waits on; see bot_chat.py.
+            asyncio.ensure_future(bot_chat.run(adapter)),
         ]
         if failed:
             # A store another writer held at boot: try again rather than leave those chats dead.
@@ -3840,9 +3844,39 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         run_id = request.match_info["run_id"]
         clarify_id = clarify.resolve(run_id, body.get("clarify_id"), body.get("answers"), body.get("outcome"))
         if clarify_id is None:
+            # A turn the Bot Chat's owner runs has no plugin-side hold and no admission Hermes's own
+            # route can answer: this module answers its prompt where the session lives (bot_chat.py).
+            try:
+                clarify_id = await bot_chat.answer_body(
+                    adapter, run_id, body.get("clarify_id"), body.get("answers"), body.get("outcome")
+                )
+            except Exception:
+                logger.debug("gots: couldn't answer a delivered question", exc_info=True)
+                clarify_id = None
+        if clarify_id is None:
             return _error(web, f"Run has no pending question: {run_id}", 409)
         return web.json_response(
             {"object": "gots.clarify_response", "run_id": run_id, "clarify_id": clarify_id, "resolved": True}
+        )
+
+    async def answer_approval(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        body = await json_body(request)
+        if body is None:
+            return _error(web, "Body must be a JSON object", 400)
+        run_id = request.match_info["run_id"]
+        choice = body.get("choice")
+        try:
+            answered = await bot_chat.answer_approval(run_id, choice)
+        except Exception:
+            logger.debug("gots: couldn't answer a delivered approval", exc_info=True)
+            answered = False
+        if not answered:
+            return _error(web, f"That approval isn't waiting any more: {run_id}", 409)
+        return web.json_response(
+            {"object": "gots.approval_response", "run_id": run_id, "choice": choice, "resolved": True}
         )
 
     async def hold_answers(request: "web.Request") -> "web.Response":
@@ -4125,6 +4159,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     # A reply typed in the tray: the same kind of link, redeemed only as a reply.
     app.router.add_post(f"{PREFIX}/push/reply/{{token}}", push_reply)
     app.router.add_post(f"{PREFIX}/runs/{{run_id}}/clarify", answer_clarify)
+    # An approval a turn the Bot Chat's owner runs waits on: Hermes's own run route cannot answer it
+    # (a delivered turn has no admission), so the plugin settles it where the session lives.
+    app.router.add_post(f"{PREFIX}/runs/{{run_id}}/approval", answer_approval)
     app.router.add_post(f"{PREFIX}/runs/{{run_id}}/answers", hold_answers)
     app.router.add_get(f"{PREFIX}/runs/{{run_id}}/answers", read_answers)
     async def get_speech(request: "web.Request") -> "web.Response":
@@ -6192,6 +6229,13 @@ def register(ctx) -> None:
             register_hook("on_session_prompt", clarify_answers.on_prompt)
         except Exception:
             logger.debug("gots: this Hermes has no on_session_prompt hook", exc_info=True)
+        # A prompt of a turn the Bot Chat's owner runs is published onto the run the app follows, so
+        # a Main shows what it waits on; see bot_chat.py. Its own hook only makes that a tick faster.
+        try:
+            register_hook("on_session_prompt", bot_chat.on_prompt)
+            register_hook("on_session_prompt_settled", bot_chat.on_prompt)
+        except Exception:
+            logger.debug("gots: this Hermes has no session-prompt hooks", exc_info=True)
         register_hook("on_session_end", events.on_turn_end)
         # The run is over, so a queued message can go now rather than at the next tick.
         register_hook("on_session_end", lambda **_kwargs: outbox.wake())

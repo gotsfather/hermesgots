@@ -50,6 +50,7 @@ import { useReadPoint } from "@/lib/read-point"
 import { hasNews } from "@/lib/session-work"
 import { exitOnSecondBack, setBackGuard } from "@/lib/native"
 import { plainPress, depth, useNav } from "@/lib/nav"
+import { useListScroll } from "@/lib/list-scroll"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
@@ -409,6 +410,8 @@ function CanvasStart({ beside }: { beside: boolean }) {
  */
 function CanvasList({ pane }: { pane?: FeaturePane }) {
   const navigate = useNavigate()
+  // The list's place, so a canvas opened from it leaves the reader where they were (ADR 0257).
+  const scroller = useListScroll("canvas")
   const { canvases, loaded, unsupported } = useCanvases()
   const { profile } = useSectionBot("canvas")
   const now = useNow()
@@ -469,7 +472,7 @@ function CanvasList({ pane }: { pane?: FeaturePane }) {
   }
 
   return (
-    <div data-canvas-list className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+    <div ref={scroller} data-canvas-list className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       <ChatHeader
         pinned
         heading

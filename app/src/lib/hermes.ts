@@ -394,6 +394,30 @@ export async function respondToApproval(
   })
 }
 
+/**
+ * Answers an approval Hermes's own route could not: a bot's **Main** is its Bot Chat, a turn Hermes
+ * delivers to that session rather than running on the request, so the run holds no admission for
+ * `POST /v1/runs/{id}/approval` to answer and the plugin settles the prompt where it lives instead
+ * (`plugin/bot_chat.py`, ADR 0253). False where this host's plugin doesn't hold it either — an older
+ * plugin, or an approval that really has gone.
+ */
+export async function respondToApprovalWithPlugin(
+  config: HermesConfig,
+  runId: string,
+  choice: ApprovalChoice,
+): Promise<boolean> {
+  try {
+    await request(`${pluginRoot(config.baseUrl)}/runs/${encodeURIComponent(runId)}/approval`, {
+      method: "POST",
+      headers: headers(config),
+      body: JSON.stringify({ choice }),
+    })
+    return true
+  } catch {
+    return false
+  }
+}
+
 export type SkillOrigin = "builtin" | "hub" | "yours" | "plugin"
 
 export interface Skill {
