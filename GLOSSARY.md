@@ -97,7 +97,7 @@ The most recent event a session has seen — a turn ending, its pull request mov
 _Avoid_: updated at, updatedAt, last update
 
 **News**:
-A run that stopped and the reader has not looked since: it ended — finished or failed — or it stopped to ask something (a question, an approval, a plan waiting for review), in a chat, a coding session, a mission or a meeting. It is what the app's dot wears and what the sidebar's feature rows count, and it is the same set a phone's notifications cover, so a chat's dot and its push answer one question. A run working over its calls is **not** news, however much it has said: the row already says it is working, and the end lands when the run does (`chat-news.ts`, ADR 0262; a coding session's pull request checks are its own news too, ADR 0046).
+A run that stopped and the reader has not looked since: it ended — finished or failed — or it stopped to ask something (a question, an approval, a plan waiting for review), in a chat, a coding session, a mission or a meeting. It is what the app's dot wears and what the sidebar's feature rows count, and it is the set a phone's notifications cover, less the one they do not: a run the reader stopped dots the chat and is never pushed, since nobody needs waking for work they stopped (ADR 0262). A run working over its calls is **not** news, however much it has said: the row already says it is working, and the end lands when the run does (`chat-news.ts`, ADR 0262; a coding session's pull request checks are its own news too, ADR 0046).
 _Avoid_: activity, unread events, new content
 
 **Read mark**:

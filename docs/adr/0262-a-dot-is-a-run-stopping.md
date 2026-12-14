@@ -32,22 +32,34 @@ half of the same disagreement: a chat could dot for a run the phone never heard 
 turn quiet on the guess that the reader was still looking, and a wake turn was already exempt. The
 floor and the two pieces of state that fed it (`alerts._started`, `alerts._resumed`) go, so every
 finished run is news to the dot and to the notice alike; a device still picks whether it wants the
-kind. A stopped turn is no news, a failure is told at once, and a plan waiting for review is told as a
-plan.
+kind. A stopped turn asks for no notice — nobody needs waking for work they stopped — but it is still
+a run that ended, so it dots the chat, and that is the one place the dot is wider than the pushes. A
+failure is told at once, a plan waiting for review is told as a plan, and a finished subagent's own
+turn is told by nobody: its fork is a step of the chat's run, and the chat's own turn is the one whose
+end is the news.
 
 **The run's push reads the page a tap opens on.** A phone with the app closed holds nothing of what
-the run said, so the chat opened on the rows the device kept and filled in a beat later — no news to
+the run said, so the chat opened on the rows the device kept and filled in a beat later — nothing to
 read for a second or two, which is the one moment the reader is looking. A notice about a chat now
-carries that chat's id on every transport (`Notice.payload()`), and a browser's worker uses it to read
-the newest page of its transcript while the notice is still in the tray: the same page, at the same
-width (`src/chat-next/pages.ts`'s `PAGE`), with the bot's own address and key from the device's store.
-The screen's read takes it and asks the host for nothing it holds.
+carries that chat's id (`Notice.payload()`, which Web Push spreads and the relay to Android already
+holds in its conversation part; ntfy's message is the phone's own and takes only words and a link),
+and a browser's worker uses it to read the newest page of its transcript while the notice is still in
+the tray: the same page the screen's own read would make, at the same width
+(`src/chat-next/pages.ts`'s `PAGE`), with the bot's own address and key from the device's store.
 
-It is kept in Cache Storage for ten minutes, never in the app's schema: a raw page the read consumes,
+**The page is read as the transcript's newest only when the host says it still is.** A screen that
+opens asks the host for one row — not a page — and takes the kept page when that row is the page's
+newest; when the host has written a row since, the page is older than the transcript and the screen
+reads the host's own page. That probe is what makes the page safe to walk on from, since a read that
+takes a page as the newest and then asks the next offset of a transcript that has moved on skips the
+rows in between and draws a hole. The tap therefore costs one row on the wire instead of a turn's page
+of tool calls — the bytes, not the round trip.
+
+It is kept in Cache Storage for ten minutes, never in the app's schema: a raw page a read consumes,
 not data the app owns. A page narrower than the read asks for is refused, since a short page is what
-ends a walk through the transcript, and a page nobody opened in time is dropped by the next one. A
-turn another device sends inside those ten minutes is not in the page, so the first paint can be one
-turn old and the next catch-up brings it.
+ends a walk through the transcript; a page nobody opened in time is dropped by the next one; and the
+whole-transcript read a turn's end makes never consults it, since that read is taken because the
+transcript just moved.
 
 Android keeps its own way: its push is drawn in Kotlin from a data-only Firebase message, and nothing
 there can write the WebView's storage. The prefetch is the PWA's alone.
@@ -80,5 +92,10 @@ there can write the WebView's storage. The prefetch is the PWA's alone.
   pull request's checks moving is that session's news, which is not a chat's text.
 - `run_done` now fires for every finished run. A device that turns the kind on hears about a turn that
   lasted a second between two others, which is what a run's end is.
-- A notice's payload carries `chat` on every transport. ntfy's message is the phone's own and reads
-  none of it; Web Push's worker is what does.
+- A notice's payload carries `chat` wherever a notice is spread whole: Web Push, and the Android
+  relay's conversation part. ntfy's message is built field by field and takes none of it.
+- A chat the older chat screen draws wears no dot: that screen's chats belong to a bot whose host
+  cannot answer its own chat route, so no run of theirs stops and no read point is worth comparing.
+  Its transcript is still what the reader opens, and the rows are there.
+- A stopped turn dots the chat and is never pushed. It is the one place the dot is wider than the
+  notices, and it is right: the run ended, and nobody needs waking for work they stopped.
