@@ -86,26 +86,31 @@ const run = async ({ page, send, lastReply, seed, until, shot }) => {
     "and the stream the answer arrived on, its id collapsed",
   )
   assert.doesNotMatch(drawn, /http:\/\/|apiKey|sk-/, "no address or key is drawn")
-  assert.ok(
-    (await page.getByRole("button", { name: "All", exact: true }).count()) === 1,
-    "All is one of the pills",
-  )
+  // One pick stands over the table (ADR 0258): it reads All bots until a bot's row is pressed, then
+  // says whose log is drawn, and its own row that picks no bot takes it back.
+  const filter = page.locator('button[aria-label="All bots"], button[aria-label^="Bot: "]')
+  assert.equal(await filter.count(), 1, "the log's filter is one pick")
+  assert.equal(await filter.getAttribute("aria-label"), "All bots", "reading All bots to start")
   await shot("log")
 
-  // A pill is a pick, not a filter: it marks itself pressed, draws that bot's rows — here all of them,
-  // since both bots answer one server — and All takes the pick back.
   const rowsAll = await table.count()
-  const ada = page.getByRole("button", { name: "Ada", exact: true })
-  assert.equal(await ada.count(), 1, "each bot the log heard from has a pill")
-  await ada.click()
+  await filter.click()
+  const picked = page.locator("[data-bot-picker] [data-bot] button").filter({ hasText: "Ada" })
+  await picked.first().click()
   await until(
-    async () => (await ada.getAttribute("aria-pressed")) === "true",
+    async () => (await filter.getAttribute("aria-label")) === "Bot: Ada",
     5_000,
-    "the pill to be the pick",
+    "the pick to say whose log is drawn",
   )
   assert.ok((await table.count()) > 0, "the bot's own requests are still drawn")
-  await page.getByRole("button", { name: "All", exact: true }).click()
-  await until(async () => (await table.count()) === rowsAll, 5_000, "All again")
+  await filter.click()
+  await page.locator("[data-pick-clear] button").first().click()
+  await until(
+    async () => (await filter.getAttribute("aria-label")) === "All bots",
+    5_000,
+    "All bots again",
+  )
+  await until(async () => (await table.count()) === rowsAll, 5_000, "every bot's rows again")
 
   // Clear empties the log, and the screen says how to fill it again.
   await page.getByRole("button", { name: "Clear the network log" }).click()
