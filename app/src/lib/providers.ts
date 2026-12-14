@@ -61,6 +61,21 @@ export const API_KEY_LABEL = "API key"
 /** The address field's own name, on both screens that draw one. */
 export const BASE_URL_LABEL = "Base URL"
 
+/** What a key field says where the host holds no key and names no variable for one. */
+export const KEY_HINT = "Paste the key"
+
+/**
+ * What a key field hints at: the mask the host made of the key it holds, or — where it holds none —
+ * the variable the key is written to. Both screens read it here, so a provider's key field cannot hint
+ * one thing on the profile and another on the Advanced page (ADR 0265).
+ */
+export function keyHint(
+  mask: string | null | undefined,
+  variable: string | null | undefined,
+): string {
+  return mask || variable || KEY_HINT
+}
+
 /** The prefix a target spells a kind with, so a slug and a provider's name can never be confused. */
 const TARGET_SEPARATOR = ":"
 

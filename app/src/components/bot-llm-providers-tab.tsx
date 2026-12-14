@@ -59,7 +59,7 @@ import {
   type LlmEndpointFields,
   type LlmProviders,
 } from "@/lib/llm-providers"
-import { API_KEY_LABEL, BASE_URL_LABEL } from "@/lib/providers"
+import { API_KEY_LABEL, BASE_URL_LABEL, keyHint } from "@/lib/providers"
 import { cn } from "@/lib/utils"
 
 /**
@@ -70,13 +70,6 @@ import { cn } from "@/lib/utils"
 const UNREAD_ANSWER =
   "This host's answer couldn't be read, so nothing here can say the write landed."
 
-/**
- * What a key field says where the row it belongs to holds none: there is no mask to show as what is
- * there, so the field is a field with a hint and nothing more. Its hint is the host's mask wherever
- * there is one (`llm_providers.py` hands this page the mask and never the key), and the variable the
- * key is written to where there is none (ADR 0265).
- */
-const NO_KEY_HINT = "Paste the key"
 
 /**
  * The LLM Providers page: the API-key providers this bot's Hermes knows and the custom endpoints it
@@ -233,10 +226,9 @@ function ProvidersPage({ profile }: { profile: Profile }) {
  *
  * The mask the row drew is the key field's hint while the key is set, and the variable it is written
  * to is the hint while it is not: an empty field writes no key at all and only something typed over it
- * replaces one. The address is
- * the opposite — the host's own value is filled in, so a reader edits or clears the address that is
- * set rather than typing one they can't see. Clearing it takes the override out again and leaves the
- * provider dialling its own address.
+ * replaces one. The address is the opposite — the host's own value is filled in, so a reader edits or
+ * clears the address that is set rather than typing one they can't see. Clearing it takes the override
+ * out again and leaves the provider dialling its own address.
  *
  * Save is dead until `saveableProviderEdit` says the form holds something worth writing — a key
  * `submittableKey` accepts, or an address that differs from the row's — and the answer to a write is
@@ -414,7 +406,7 @@ export function LlmProviderScreen({
             id="llm-provider-key"
             label={API_KEY_LABEL}
             attribute="data-llm-provider-key"
-            placeholder={masked ?? provider.env ?? NO_KEY_HINT}
+            placeholder={keyHint(masked, provider.env)}
             value={typedKey}
             onChange={setTypedKey}
           />
@@ -701,7 +693,7 @@ function EndpointForm({
             id="llm-endpoint-key"
             label={API_KEY_LABEL}
             attribute="data-llm-endpoint-key"
-            placeholder={masked ?? endpoint.key_env ?? NO_KEY_HINT}
+            placeholder={keyHint(masked, endpoint.key_env)}
             value={key}
             onChange={setKey}
           />

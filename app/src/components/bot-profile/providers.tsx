@@ -62,6 +62,7 @@ import {
   API_KEY_LABEL,
   BASE_URL_LABEL,
   configuredRows,
+  keyHint,
   llmRows,
   readTarget,
   rowOf,
@@ -71,12 +72,24 @@ import {
 import type { SttProvider, SttSettings } from "@/lib/stt-settings"
 import { useUnsavedChanges } from "@/lib/unsaved"
 
-/** What a key field says where the row it belongs to holds none: there is no mask to show. */
-const NO_KEY_HINT = "Paste the key"
 
 /** What a write whose answer carried no block is answered with: it can't say the write landed. */
 const UNREAD_ANSWER =
   "This host's answer couldn't be read, so nothing here can say the write landed."
+
+/**
+ * One bot's model providers as a section draws them: the block, the connection it belongs to, and
+ * whether the host has answered at all — a failure is an answer too, so a section says so rather than
+ * drawing a loader for a question already answered.
+ */
+interface ProviderAnswer {
+  /** The connection the block belongs to, so a profile that moved to another bot draws none of it. */
+  key: string
+  /** The block, where one has landed. */
+  llm?: LlmProviders
+  /** Whether the host has answered — with a block, with nothing, or with a refusal. */
+  answered: boolean
+}
 
 /**
  * What the section and its screen read: the model providers' block, the speech providers the host
@@ -99,12 +112,10 @@ function useProviderBlocks(profile: Profile, speech: SpeechRead) {
   // The answer drawn, whether one has answered at all — a failure is an answer too, and the screen
   // says so rather than drawing a loader for a question already answered — and the connection it
   // belongs to: a profile that moved to another bot draws nothing of the one it left.
-  const [answer, setAnswer] = useState<{ key: string; llm?: LlmProviders; answered: boolean }>(
-    () => {
-      const kept = llmOn ? cachedLlmProviders(connection) : undefined
-      return { key: connection, llm: kept, answered: kept !== undefined }
-    },
-  )
+  const [answer, setAnswer] = useState<ProviderAnswer>(() => {
+    const kept = llmOn ? cachedLlmProviders(connection) : undefined
+    return { key: connection, llm: kept, answered: kept !== undefined }
+  })
   const [problem, setProblem] = useState<string>()
   // Another bot's answer is not this one's to draw, so a connection that changed starts unanswered.
   const drawn =
@@ -344,10 +355,9 @@ function ProviderPickRow({ row, onPick }: { row: ProviderRow; onPick: (target: s
  *
  * The mask the row drew is the key field's hint while a key is set, and the variable it is written to
  * is the hint while none is: an empty field writes no key at all and only something typed over it
- * replaces one. The address is
- * opposite — the host's value is filled in, so a reader edits or clears the address that is set
- * rather than typing one they can't see; clearing it takes the override out and leaves the provider
- * dialling its own.
+ * replaces one. The address is the opposite — the host's value is filled in, so a reader edits or
+ * clears the address that is set rather than typing one they can't see; clearing it takes the override
+ * out and leaves the provider dialling its own.
  *
  * Save writes whichever of the two changed, the key first: a refused key is the one refusal a retry
  * from this screen can fix, and it leaves the address where the reader typed it. The bar's left
@@ -568,7 +578,7 @@ export function ProviderScreen({
             id="provider-key"
             label={API_KEY_LABEL}
             attribute="data-provider-key"
-            placeholder={row.mask || row.keyVariable || NO_KEY_HINT}
+            placeholder={keyHint(row.mask, row.keyVariable)}
             value={key}
             onChange={setKey}
           />

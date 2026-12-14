@@ -1,5 +1,5 @@
 /**
- * What a bot's providers are kept for (ADR 0259): an answer a section drew, the one a write landed
+ * What a bot's providers are kept for (ADR 0264): an answer a section drew, the one a write landed
  * over it, and the minute after which a host is asked again.
  *
  * Two hosts' answers never meet — the cache is keyed by connection — and every landing moves the
@@ -11,13 +11,18 @@ import test from "node:test"
 import { PROVIDERS_MS } from "../src/lib/freshness.ts"
 import {
   cachedLlmProviders,
-  forgetLlmProviders,
   hearLlmProviders,
   keepLlmProviders,
   llmProvidersVersion,
 } from "../src/lib/provider-cache.ts"
 
 const block = (label) => ({ providers: [{ slug: "openai", label }], endpoints: [] })
+
+/** The clock the cache reads, moved by the test rather than waited on. */
+const at = (t, iso) => {
+  t.mock.timers.enable({ apis: ["Date"] })
+  t.mock.timers.setTime(Date.parse(iso))
+}
 
 test("an answer is handed back to the section that asks for it again", () => {
   keepLlmProviders("bot-1", block("First"))
@@ -39,15 +44,15 @@ test("one host's providers are never another's", () => {
   assert.equal(cachedLlmProviders(""), undefined, "and neither does no host at all")
 })
 
-test("an answer past its life is asked for again, and one that landed is not", () => {
-  const landed = Date.now()
-  keepLlmProviders("bot-age", block("Aged"), landed)
-  assert.ok(
-    cachedLlmProviders("bot-age", { now: landed + PROVIDERS_MS - 1 }),
-    "inside the minute the answer stands",
-  )
+test("an answer past its life is asked for again, and one that landed is not", (t) => {
+  const landed = Date.parse("2026-12-14T09:00:00.000Z")
+  at(t, "2026-12-14T09:00:00.000Z")
+  keepLlmProviders("bot-age", block("Aged"))
+  t.mock.timers.setTime(landed + PROVIDERS_MS - 1)
+  assert.ok(cachedLlmProviders("bot-age"), "inside the minute the answer stands")
+  t.mock.timers.setTime(landed + PROVIDERS_MS)
   assert.equal(
-    cachedLlmProviders("bot-age", { now: landed + PROVIDERS_MS }),
+    cachedLlmProviders("bot-age"),
     undefined,
     "and at the minute it is worth asking again",
   )
@@ -77,10 +82,4 @@ test("a landing is heard by every section standing over the bot", () => {
   stop()
   keepLlmProviders("bot-hears", block("Third"))
   assert.equal(heard, 2, "and one that stopped hears nothing more")
-})
-
-test("a bot forgotten holds nothing, so its next screen reads the host", () => {
-  keepLlmProviders("bot-gone", block("Gone"))
-  forgetLlmProviders("bot-gone")
-  assert.equal(cachedLlmProviders("bot-gone"), undefined)
 })

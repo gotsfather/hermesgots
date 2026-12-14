@@ -32,19 +32,19 @@ const listeners = new Set<() => void>()
  */
 export function cachedLlmProviders(
   key: string,
-  { trusted = true, now = Date.now() }: { trusted?: boolean; now?: number } = {},
+  { trusted = true }: { trusted?: boolean } = {},
 ): LlmProviders | undefined {
   if (!key) return undefined
   const answer = held.get(key)
   if (!answer) return undefined
-  if (trusted && now - answer.at >= PROVIDERS_MS) return undefined
+  if (trusted && Date.now() - answer.at >= PROVIDERS_MS) return undefined
   return answer.llm
 }
 
 /** Keeps an answer — a read's or a write's — for every section that draws it. */
-export function keepLlmProviders(key: string, llm: LlmProviders, now = Date.now()) {
+export function keepLlmProviders(key: string, llm: LlmProviders) {
   if (!key) return
-  held.set(key, { llm, at: now })
+  held.set(key, { llm, at: Date.now() })
   version += 1
   for (const listen of listeners) listen()
 }
@@ -60,7 +60,3 @@ export const hearLlmProviders = (listen: () => void) => {
   }
 }
 
-/** Drops one connection's answer: a bot deleted or relinked is not one this device holds a key for. */
-export function forgetLlmProviders(key: string) {
-  held.delete(key)
-}
