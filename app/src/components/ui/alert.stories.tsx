@@ -3,7 +3,7 @@ import { InfoIcon } from "lucide-react"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 
-const meta = { title: "UI/Alert", component: Alert } satisfies Meta<typeof Alert>
+const meta = { title: "Molecules/Alert", component: Alert } satisfies Meta<typeof Alert>
 
 export default meta
 type Story = StoryObj<typeof meta>

@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 
-const meta = { title: "UI/Input", component: Input } satisfies Meta<typeof Input>
+const meta = { title: "Atoms/Input", component: Input } satisfies Meta<typeof Input>
 
 export default meta
 type Story = StoryObj<typeof meta>

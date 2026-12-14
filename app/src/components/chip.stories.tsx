@@ -3,7 +3,7 @@ import { useState } from "react"
 
 import { Chip } from "@/components/chip"
 
-const meta = { title: "Components/Chip", component: Chip } satisfies Meta<typeof Chip>
+const meta = { title: "Atoms/Chip", component: Chip } satisfies Meta<typeof Chip>
 
 export default meta
 type Story = StoryObj<typeof meta>

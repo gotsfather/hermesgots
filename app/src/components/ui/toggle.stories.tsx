@@ -4,7 +4,7 @@ import { BoldIcon, ItalicIcon } from "lucide-react"
 import { Toggle } from "@/components/ui/toggle"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
-const meta = { title: "UI/Toggle", component: Toggle } satisfies Meta<typeof Toggle>
+const meta = { title: "Atoms/Toggle", component: Toggle } satisfies Meta<typeof Toggle>
 
 export default meta
 type Story = StoryObj<typeof meta>

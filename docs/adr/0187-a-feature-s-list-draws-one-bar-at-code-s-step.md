@@ -61,5 +61,5 @@ page, a canvas's page — keeps the smaller step, because its bar is not a list'
   and the check that fails if a screen ever drops back to the smaller step.
 - `scripts/test-chat-header.tsx` holds the mark to the component: a bar with `lab` draws it, a bar
   without carries none.
-- Storybook gains `Components/Bar`, drawing both forms, both arrangements, the list step and the lab
+- Storybook gains `Molecules/Bar`, drawing both forms, both arrangements, the list step and the lab
   feature's mark, so the shared header has a reference a reader can open.

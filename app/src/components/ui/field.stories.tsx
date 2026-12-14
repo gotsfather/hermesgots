@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 
-const meta = { title: "UI/Field", component: Field } satisfies Meta<typeof Field>
+const meta = { title: "Molecules/Field", component: Field } satisfies Meta<typeof Field>
 
 export default meta
 type Story = StoryObj<typeof meta>

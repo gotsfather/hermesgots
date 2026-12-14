@@ -3,7 +3,7 @@ import { useState } from "react"
 
 import { Segmented } from "@/components/segmented"
 
-const meta = { title: "Components/Segmented", component: Segmented } satisfies Meta<
+const meta = { title: "Molecules/Segmented", component: Segmented } satisfies Meta<
   typeof Segmented
 >
 
