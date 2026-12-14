@@ -239,10 +239,6 @@ _Avoid_: alert, limit banner, usage warning
 One Hermes profile the user has linked to Gots: its own agent, skills and settings, reached at the host it runs on.
 _Avoid_: profile, agent, assistant
 
-**Bot card**:
-One bot drawn as a card — its picture over its name — in the strip a bot is picked from on New project. It is not a **Pick row**: a card leads with the bot's face, and its strip scrolls sideways until the screen has room to lay the cards out as a grid.
-_Avoid_: bot chip, bot tile, bot avatar
-
 **Character**:
 The face and voice a bot wears: its picture, how it moves, who it is and the five lines it says on an empty chat. One of nine, chosen in the bot's settings under Image. It has a picture per **mood** and changes between them in a poof (ADR 0155); an id a device kept for a retired character is the one that replaced it. Its full profile is in Storybook's Characters, not in the app.
 _Avoid_: avatar, skin, bot (which is the Hermes profile)
@@ -250,13 +246,12 @@ _Avoid_: avatar, skin, bot (which is the Hermes profile)
 **Mood**:
 What a posed character feels, shown by its pose and its idle motion: happy, waving, excited, loved, curious or sleepy. The screen that draws the character chooses it; it is never stored and carries no colour.
 
-**Bot's label**:
-What a list calls a bot: the name its host gave it, and the host it answers at only where another bot of that
-name answers somewhere else — `Hermes (domain)` and `Hermes (example)` for two hosts' sealed defaults, `Studio`
-for a name nobody shares, and two bots of one name on one host drawn bare, since no host tells those two apart.
-Read at render, never stored, and never written by the app: the name is the one the link took from the host
-(ADR 0149).
-_Avoid_: display name, nickname, handle
+**Bot's name**:
+What every screen calls a bot: the name its host gave it, and nothing else — no host beside it, on a row, a bar
+or a pill (ADR 0258). A list of bots says which host a bot answers at once, in a heading per host over its rows,
+and that heading is where the host lives. Read at render, never stored, and never written by the app: the name is
+the one the link took from the host (ADR 0149, ADR 0249).
+_Avoid_: display name, nickname, handle, label, bot chip
 
 **Presence**:
 Whether a bot's host answered this device's last chat-list pass, and when this device last heard it: the
