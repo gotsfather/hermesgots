@@ -14,7 +14,7 @@ import threading
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, Optional, Set
+from typing import Any, Dict, Optional
 
 from . import failures, notice, push, sessions
 from .store import db_path
@@ -22,32 +22,23 @@ from .store import db_path
 logger = logging.getLogger(__name__)
 
 INTERVAL_S = 300
-# A run shorter than this finished while the user was most likely still looking.
-RUN_DONE_MIN_S = 60
 # A routine run that failed longer ago than this is history, not news (the first pass after an
 # update would otherwise push every old failure).
 ROUTINE_FRESH_S = 30 * 60
 
 _lock = threading.Lock()
-_started: Dict[str, float] = {}
 # The reply each session's run last gave, kept from `post_llm_call` until the run's news is told or
-# held: the words a finished run's notification carries. Like `_started`, in memory and bounded.
+# held: the words a finished run's notification carries. In memory and bounded.
 _replies: Dict[str, str] = {}
 # A finished run whose session still had subagents at work, kept until they are gone: session id ->
 # the words its turn ended on, or None for a turn that ended without any. In memory, like
-# `_started`: a restart loses this and the turn clock the same turn was judged against, so neither
-# half outlives the process alone.
+# `_replies`: a restart loses this, and the held news with it.
 _held: Dict[str, Optional[str]] = {}
-# A session whose next turn is a run resuming itself: a subagent's wake restarted the conversation,
-# so the turn before's news was dropped rather than told. The resumed turn's end is then the whole
-# run's news, however short it is — the short-run floor keeps a chat's own quick turn quiet, not the
-# wake that finishes the work. The mark goes as the end is judged, so one drop widens one turn.
-_resumed: Set[str] = set()
 # When each chat's run last really finished, by the session a chat began as: what ``runs/live``
 # answers so the app's unread dot can mean "the run ended" without guessing one. The app used to
 # read an end off a session leaving its run map, which a single missing answer imitates and which it
 # never sees at all when the app is closed; the run's real end is this, the moment nothing of it
-# still works. In memory like `_started`, and bounded: a day's ends, and no more.
+# still works. In memory like `_replies`, and bounded: a day's ends, and no more.
 _ended: Dict[str, int] = {}
 ENDED_KEEP_MS = 24 * 3600 * 1000
 ENDED_MAX = 256
@@ -98,23 +89,14 @@ def turn_started(**kwargs: Any) -> None:
     A turn that starts on a session whose news is still held is that run going on, not ending: a
     subagent's wake resumes the conversation, and a user who writes again is looking at the chat.
     The hold is dropped rather than told — the run that is now running will say what it did when it
-    ends — so nothing announces a run that is working again. The session is marked resumed as it is
-    dropped: the turn that drop widened is the one whose end is the whole run's news, and
-    ``turn_finished`` counts that turn as news however short the wake was.
+    ends, however short that turn is.
     """
     session_id = _text(kwargs.get("session_id"))
     if not session_id or kwargs.get("platform") != "api_server":
         return
     with _lock:
-        if len(_started) > 512:
-            _started.clear()
-        _started.setdefault(session_id, time.monotonic())
         dropped = session_id in _held
         _held.pop(session_id, None)
-        if dropped:
-            if len(_resumed) > 512:
-                _resumed.clear()
-            _resumed.add(session_id)
     if dropped:
         logger.debug("gots: %s started again, so its held news is the turn before's", session_id)
 
@@ -226,11 +208,6 @@ def turn_finished(**kwargs: Any) -> None:
         if not session_id or kwargs.get("platform") not in (None, "api_server"):
             return
         with _lock:
-            started = _started.pop(session_id, None)
-            # Taken as the end is judged: one dropped hold widens one turn, and a mark left behind
-            # would make the session's next short turn news for a reason that has gone.
-            resumed = session_id in _resumed
-            _resumed.discard(session_id)
             # Released here whichever way the turn went: a reply is only ever news of the run it
             # was said in, and one kept past its own end would be the next turn's lie.
             words = _replies.pop(session_id, None)
@@ -253,9 +230,6 @@ def turn_finished(**kwargs: Any) -> None:
             push.notify("run_failed", session_id, path, body=_failed_body(path, session_id))
         elif (
             stopped.finished
-            # A run that resumed is a run whose work the user has not heard the end of, so its end
-            # is news whatever the clock says — a wake turn is seconds long by nature.
-            and (resumed or (started is not None and time.monotonic() - started >= RUN_DONE_MIN_S))
             # A plan waiting for review is told as such.
             and not (record and record["mode"] == "plan")
         ):
