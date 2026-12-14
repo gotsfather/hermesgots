@@ -1,5 +1,9 @@
 # Home heads its agents by host once two hosts serve them
 
+**Widened by [ADR 0258](0258-a-bot-is-called-by-its-own-name.md)**: every list of bots groups
+its rows this way — the pickers, a settings page's per-bot cards, Home — since no label carries a host
+any more. What stands here is the reasoning and the rule; "Home only" is what 0258 replaced.
+
 **Amends [ADR 0148](0148-a-bot-is-named-in-a-list-by-the-host-it-lives-on.md)'s rejected option "Grouping
 the rows under host headings"** for Home only, and **amends [ADR 0149](0149-a-bot-is-named-in-a-list-by-its-own-name.md)**
 in the one place a list needs no host suffix.
@@ -39,5 +43,7 @@ room the suffix was spending.
 
 - Home's row label has one rule per grouping: `bareLabels` where grouped, `botLabel` where not, chosen
   once when the tree is built, so `HomeAgent.label` means one thing and a search matches what is drawn.
+  (2026-12: both helpers are gone with ADR 0258 — the label is the bot's own name everywhere, and the
+  tree reads it from `botName`.)
 - `data-slot="home-agents"` names every agent `<ul>` (one per host); `data-slot="home-hosts"` is the one
   wrapper around them, which is what a gate asking whether the tree stands asks for.

@@ -5,7 +5,7 @@
  * someone made. Import-free but for `bot-name.ts`, so `scripts/test-section-bot.mjs` runs it as a
  * pure rule.
  */
-import { botsByLabel, type NamedBot } from "./bot-name.ts"
+import { botsByName, type NamedBot } from "./bot-name.ts"
 
 /** The surfaces that keep a bot of their own, each under its own key in `Settings.sectionBots`. */
 export type BotSection = "research" | "meetings" | "canvas"
@@ -17,7 +17,6 @@ export type BotSection = "research" | "meetings" | "canvas"
 export function sectionBot<T extends NamedBot>(
   remembered: string | undefined,
   bots: readonly T[],
-  labels?: Map<string, string>,
 ): T | undefined {
-  return bots.find((bot) => bot.id === remembered) ?? botsByLabel(bots, labels)[0]
+  return bots.find((bot) => bot.id === remembered) ?? botsByName(bots)[0]
 }

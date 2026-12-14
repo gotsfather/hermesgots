@@ -11,12 +11,22 @@ import { db, type NetRequest } from "@/lib/db"
 import { KEPT } from "@/lib/net-log"
 import { clearNetLog, trimNetLog } from "@/lib/net-recorder"
 import { DeveloperSettings } from "@/routes/settings"
-import { botProfile, click, find, findAll, missing, mount, seedSettings, text } from "./component-kit.tsx"
+import {
+  botProfile,
+  click,
+  find,
+  findAll,
+  missing,
+  mount,
+  seedSettings,
+  text,
+  until,
+} from "./component-kit.tsx"
 
-// Two bots whose names run against the order the store hands them back in, so a pill's order is
-// the rule's and not the query's (ADR 0149).
-const zed = botProfile("network-ada", { id: "bot-1", name: "Zed" })
-const ada = botProfile("network-grace", { id: "bot-2", name: "Ada" })
+// Two bots on one host, whose names run against the order the store hands them back in: the pick's
+// order is the rule's and not the query's (ADR 0258).
+const zed = botProfile("network", { id: "bot-1", name: "Zed" })
+const ada = botProfile("network", { id: "bot-2", name: "Ada" })
 
 const request = (patch: Partial<NetRequest> & { id: string; at: number }): NetRequest => ({
   bots: [zed.id],
@@ -98,24 +108,37 @@ test("the screen reads the log a bot's requests filled", async () => {
   })
 })
 
-test("All draws every bot and a bot's pill shows only its own", async () => {
+test("All draws every bot and a bot's pick shows only its own", async () => {
   await seedLog()
   await mount(<NetworkLogScreen />, async () => {
     assert.equal(findAll("tbody tr").length, 3, "All is every bot")
-    assert.deepEqual(
-      findAll("button")
-        .map((button) => button.textContent)
-        .filter((words) => words === "Ada" || words === "Zed"),
-      ["Ada", "Zed"],
-      "the pills run A to Z, though the store hands Zed back first",
+    const pill = () => find('button[aria-label="All bots"], button[aria-label^="Bot: "]')
+    assert.ok(pill(), "the filter is one picker")
+    assert.equal(pill().getAttribute("aria-label"), "All bots", "and it starts on every bot")
+
+    await click(pill())
+    await until(
+      () => findAll("[data-bot-picker] [data-bot] button").length === 2,
+      "a row per bot the log heard",
     )
-    const pill = findAll("button").find((button) => button.textContent === "Ada")
-    assert.ok(pill, "each bot the log heard from has a pill")
-    await click(pill)
+    assert.deepEqual(
+      findAll("[data-bot-picker] [data-bot] button").map((row) => row.textContent),
+      ["Ada", "Zed"],
+      "the rows run A to Z, though the store hands Zed back first",
+    )
+    await click(findAll("[data-bot-picker] [data-bot] button")[0])
     assert.equal(findAll("tbody tr").length, 1, "Ada's own request")
     assert.match(text(), /0 of 1|1 of 1/, "the strip counts the selection")
     assert.doesNotMatch(text(), /POST chat\/completions/, "Zed's send is not in Ada's log")
-    await click(findAll("button").find((button) => button.textContent === "All"))
+    assert.equal(
+      pill().getAttribute("aria-label"),
+      "Bot: Ada",
+      "and the picker says whose log it is",
+    )
+
+    await click(pill())
+    await until(() => Boolean(find("[data-pick-clear]")), "the row that picks no bot")
+    await click(find("[data-pick-clear] button") ?? find("[data-pick-clear]"))
     assert.equal(findAll("tbody tr").length, 3, "All again is every bot")
   })
 })

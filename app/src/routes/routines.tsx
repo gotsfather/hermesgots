@@ -6,7 +6,6 @@ import {
   PauseIcon,
   PencilIcon,
   PlayIcon,
-  PlusIcon,
   RefreshCwIcon,
   Trash2Icon,
   XIcon,
@@ -16,7 +15,7 @@ import { BackButton } from "@/components/back-button"
 import { Banner } from "@/components/banner"
 import { Bot } from "@/components/bot"
 import { BarMenu } from "@/components/chat/bar-menu"
-import { BotChooser } from "@/components/chat/bot-picker"
+import { BotPicker } from "@/components/chat/bot-picker"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { Chip, ChipRow } from "@/components/chip"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
@@ -239,8 +238,16 @@ function RoutinesList({ pane }: { pane?: FeaturePane }) {
     if (!openedByVisit(location.state)) return
     navigate(location.pathname, { replace: true, state: null })
   }, [location.state, location.pathname, navigate])
-  const [asking, setAsking] = useState(false)
 
+  // The bot a routine belongs to, picked from the one dropdown (ADR 0258): the empty state offers it
+  // and so does the foot, since either is where a reader starts one.
+  const newRoutine = (
+    <BotPicker
+      label="New routine"
+      title="New routine"
+      onPick={(bot) => navigate(botNewRoutinePath(bot.id))}
+    />
+  )
   const reads = useMemo(() => (bots ? readsOf(bots, of) : []), [bots, of])
   const items = useMemo(() => itemsOf(reads), [reads])
   const shown = useMemo(
@@ -359,16 +366,7 @@ function RoutinesList({ pane }: { pane?: FeaturePane }) {
           (settled ? (
             <div className="flex flex-col items-center gap-3 py-8 text-center">
               <p className="text-sm text-muted-foreground">{emptyRoutines("all")}</p>
-              {bots.length > 0 && (
-                <Button
-                  variant="outline"
-                  className="h-11 rounded-full"
-                  onClick={() => setAsking(true)}
-                >
-                  <PlusIcon data-icon="inline-start" />
-                  New routine
-                </Button>
-              )}
+              {bots.length > 0 && newRoutine}
             </div>
           ) : (
             <p className="flex items-center gap-2 px-1 py-2 text-sm text-muted-foreground">
@@ -405,18 +403,8 @@ function RoutinesList({ pane }: { pane?: FeaturePane }) {
         searchable={!wide}
         query={query}
         onQueryChange={setQuery}
-        onNew={() => setAsking(true)}
-        newLabel="New routine"
+        newPicker={newRoutine}
         searchLabel="Search routines"
-      />
-      <BotChooser
-        open={asking}
-        onOpenChange={(next) => !next && setAsking(false)}
-        title="New routine"
-        onPick={(bot) => {
-          setAsking(false)
-          navigate(botNewRoutinePath(bot.id))
-        }}
       />
     </div>
   )

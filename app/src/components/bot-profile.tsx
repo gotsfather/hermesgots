@@ -53,7 +53,7 @@ import { ChatHeader } from "@/components/chat/chat-header"
 import { HEADER_MENU_BARE, HeaderMenu } from "@/components/header-menu"
 import { GroupHeading, ItemRow, RowList } from "@/components/item-list"
 import { botName } from "@/lib/bot-name"
-import { useBotHost } from "@/lib/use-bot-labels"
+import { useBotHost } from "@/lib/use-bot"
 import {
   isDefaultProfile,
   PROFILE_FEATURES,

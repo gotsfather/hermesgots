@@ -1,9 +1,8 @@
 import { useLiveQuery } from "dexie-react-hooks"
 import { useMemo } from "react"
 
-import { botsByLabel } from "@/lib/bot-name"
+import { botsByName } from "@/lib/bot-name"
 import { listEnabledProfiles, type Profile } from "@/lib/db"
-import { useBotLabels } from "@/lib/use-bot-labels"
 
 /**
  * The bots a pick may offer: this device's enabled ones, in the order their names run, and nothing
@@ -14,9 +13,8 @@ import { useBotLabels } from "@/lib/use-bot-labels"
  */
 export function useBotOptions(): Profile[] | undefined {
   const answering = useLiveQuery(listEnabledProfiles, [])
-  const labels = useBotLabels()
   return useMemo(
-    () => (answering === undefined ? undefined : botsByLabel(answering, labels)),
-    [answering, labels],
+    () => (answering === undefined ? undefined : botsByName(answering)),
+    [answering],
   )
 }

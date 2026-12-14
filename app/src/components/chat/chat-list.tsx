@@ -60,6 +60,7 @@ export function ChatList({
   press,
   onNewChat,
   onNewRoom,
+  roomPicker,
   rows,
   selected,
   beside,
@@ -113,8 +114,10 @@ export function ChatList({
    * composer and the first send makes the chat; a bot's own list mints a chat itself.
    */
   onNewChat?: (replace: boolean) => void
-  /** The foot's New room, which opens over the list rather than in the place of anything in it. */
+  /** New room, where the list is one bot's: its own bot is the one a room starts on. */
   onNewRoom?: () => void
+  /** New room's pick, where the list holds many bots: a dropdown, since that is how a bot is picked. */
+  roomPicker?: ReactNode
   rows: readonly BotListRow[]
   selected?: string
   /** Whether the list stands beside a chat, which is what its rows' presses turn on. */
@@ -242,6 +245,7 @@ export function ChatList({
         onQueryChange={setQuery}
         onNewChat={onNewChat ? () => void onNewChat(replace) : undefined}
         onNewRoom={onNewRoom}
+        roomPicker={roomPicker}
       />
     </div>
   )

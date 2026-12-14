@@ -6,7 +6,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { botLabels } from "../src/lib/bot-name.ts"
+import { botName } from "../src/lib/bot-name.ts"
 import { connectionKey } from "../src/lib/connection.ts"
 import {
   folderName,
@@ -140,17 +140,21 @@ test("the search finds a row by its name, its description, a repo or its bot", (
     ),
   )
   const found = (query) =>
-    projectList(rows, query, botLabels([STUDIO])).map((row) => row.project.id)
+    projectList(
+      rows,
+      query,
+      new Map([[STUDIO.id, botName(STUDIO)]]),
+    ).map((row) => row.project.id)
 
   assert.deepEqual(found("Apollo"), ["apollo"], "the project's name")
   assert.deepEqual(found("sign in"), ["apollo"], "its description")
   assert.deepEqual(found("web console"), ["apollo"], "the name of a repo its row names")
-  assert.deepEqual(found("Studio"), ["apollo"], "the bot's label, which the row itself never draws")
+  assert.deepEqual(found("Studio"), ["apollo"], "the bot's name, which the row itself never draws")
   assert.deepEqual(found("quasar"), [], "a word nobody carries finds nothing")
   assert.deepEqual(
     projectList(rows, "Studio").map((row) => row.project.id),
     [],
-    "a search handed no labels finds the project's own facts only",
+    "a search handed no names finds the project's own facts only",
   )
 })
 

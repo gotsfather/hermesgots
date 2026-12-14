@@ -158,7 +158,7 @@ import { setArchived } from "@/lib/chat-marks"
 import { CODE_PATH, drawsMain, useChatLayout, useListScreensHidden } from "@/lib/chat-layout"
 import { landingOf } from "@/lib/list-screens"
 import { useChatLead } from "@/lib/chat-lead"
-import { useBotName } from "@/lib/use-bot-labels"
+import { useBotName } from "@/lib/use-bot"
 
 export { SETUP_COPY } from "@/components/chat/empty-states"
 import { dictationHint } from "@/lib/dictation-hint"

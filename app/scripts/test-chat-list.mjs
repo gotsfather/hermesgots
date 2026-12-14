@@ -23,7 +23,7 @@ import {
   pinsOf,
   sideChats,
 } from "../src/lib/chat-list.ts"
-import { botLabels, labelOf } from "../src/lib/bot-name.ts"
+import { botName } from "../src/lib/bot-name.ts"
 import { roomRowOf } from "../src/lib/rooms.ts"
 
 const HOUR = 3_600_000
@@ -45,20 +45,19 @@ function points(record = {}) {
 /** The newest message this device holds for a chat. */
 const said = (text, at, patch = {}) => ({ content: text, createdAt: at, ...patch })
 
-/** Two bots this device holds, and the labels it names them by (ADR 0149). */
+/** Two bots this device holds, and the names it calls them by (ADR 0258). */
 const HERMES = { id: "hermes", name: "Hermes", baseUrl: "https://hermes.test" }
 const STUDIO = { id: "studio", name: "Studio", baseUrl: "https://studio.test" }
-const LABELS = botLabels([HERMES, STUDIO])
 
 /**
- * A row as the app's list draws one: a chat's row and the bot it is a chat of, labelled where the
- * rows are composed (`chat-rows.ts`). The one list draws rows of many bots, and the label rides the
+ * A row as the app's list draws one: a chat's row and the bot it is a chat of, named where the
+ * rows are composed (`chat-rows.ts`). The one list draws rows of many bots, and the name rides the
  * row because the row draws no bot name at all (G4).
  */
 const botRow = (id, at, bot, patch = {}, line = "") => ({
   ...chatRowOf(chat(id, at, patch), line ? said(line, at) : undefined),
   bot,
-  botLabel: labelOf(LABELS, bot),
+  botName: botName(bot),
 })
 
 test("a row's line is the bot's last word, and its time the chat's newest message", () => {
@@ -451,10 +450,10 @@ test("a search never re-orders the rows it keeps", () => {
 
 test("a search naming the bot finds its chats", () => {
   // A row draws no bot name: the face is its identity and the title is the chat's own word (G4), so a
-  // reader looking for "the chats of Hermes" has nothing on the row to type. The bot's label — the one
-  // this device gives it, `labelOf`'s answer — is what the search reads instead, and it reaches the row
-  // where the rows are composed (`chat-rows.ts`), since this rule imports no React. A row built here
-  // carries it the same way the query hands it over.
+  // reader looking for "the chats of Hermes" has nothing on the row to type. The bot's name, as this
+  // device calls it, is what the search reads instead, and it reaches the row where the rows are
+  // composed (`chat-rows.ts`), since this rule imports no React. A row built here carries it the same
+  // way the query hands it over.
   const rows = [
     botRow("plan", 300, HERMES, { title: "Dinner Friday" }, "the flights are booked"),
     botRow("deploy", 200, HERMES, { title: "Deploy notes" }, "the build is green"),
@@ -717,7 +716,7 @@ test("a pill keeps the bots whose rows it keeps, and All keeps every bot", () =>
   const rows = [
     botRow("trip", 300, HERMES, {}, "Booked the flights"),
     botRow("packed", 250, STUDIO, { archived: true }),
-    { ...roomRow("den", 200), bot: STUDIO, botLabel: labelOf(LABELS, STUDIO) },
+    { ...roomRow("den", 200), bot: STUDIO, botName: botName(STUDIO) },
   ]
   const mains = [
     { id: "main-hermes", profileId: HERMES.id, title: "Bot Chat", main: true, updatedAt: 400 },
