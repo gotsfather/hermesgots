@@ -30,7 +30,7 @@ import { landingOf } from "@/lib/list-screens"
 import { useNav } from "@/lib/nav"
 import { setBackGuard } from "@/lib/native"
 import { useBotChatsPane, useChatsPane, useHomePane } from "@/lib/pane"
-import { useBotLabel } from "@/lib/use-bot-labels"
+import { useBotName } from "@/lib/use-bot-labels"
 
 /** What the control says where this device cannot name the bot whose list it lands. */
 export const UNNAMED = "Back to chats"
@@ -65,7 +65,7 @@ export function useChatLead({
   // screen, the way back names and lands the tree instead.
   const screensHidden = useListScreensHidden()
   const { up, root } = useNav()
-  const named = useBotLabel(bot)
+  const named = useBotName(bot)
   // Main is no rung of a list: it is the bot's entry, so the control leads back like any other chat's
   // only where the screen is not a Main (`drawsMain`) — and it is a Main under Bot Chat v1 alone.
   const onMain = drawsMain(layout, main)

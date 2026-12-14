@@ -317,8 +317,8 @@ test("the bot picker lists the bots by name and starts on the first, whatever wa
 
 test("the sheet starts on the bot its picker draws first, where two bots share a name", async () => {
   const now = Date.now()
-  // One name on two hosts: the label says which is which, and the order by label is not the order
-  // the bots were linked in — the mistake a comparator read off the raw name makes (ADR 0149).
+  // One name on two hosts: the names tie, so the order falls to the id — alpha before zeta — and not
+  // to the order the bots were linked in, which is what a list reading its own array would draw.
   const zeta = botProfile("hermes.zeta", {
     id: "bot-z",
     name: "Hermes",
@@ -351,8 +351,8 @@ test("the sheet starts on the bot its picker draws first, where two bots share a
       await until(async () => Boolean(pill()), "the sheet's bot picker")
       assert.equal(
         pill()!.getAttribute("aria-label"),
-        "Bot: Hermes (alpha)",
-        "the row the picker draws first, not the one linked first and not the active bot",
+        "Bot: Hermes",
+        "the first bot the picker draws, not the one linked first and not the active bot",
       )
       await until(async () => row("Alpha's own chat") !== null, "that bot's rows")
       assert.equal(row("Zeta's own chat"), null, "and no row of the other bot of that name")

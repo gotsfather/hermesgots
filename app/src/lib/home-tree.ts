@@ -12,7 +12,7 @@ import { hasNews, lastActivityAt, type ReadPoint } from "./session-work.ts"
 import { closedAs } from "./code-filter.ts"
 import { bandRank, sessionBand } from "./item-groups.ts"
 import { chatBand, compareChatOrder, pinnedBand, type BotListRow } from "./chat-list.ts"
-import { hostAgainst, hostOf, labelOf } from "./bot-name.ts"
+import { botName, hostAgainst, hostOf } from "./bot-name.ts"
 import { connectionKey } from "./connection.ts"
 import { byName } from "./compare.ts"
 import { hostKeys, type HostBot } from "./host-peers-pure.ts"
@@ -64,7 +64,6 @@ export function homeTree({
   rows,
   projects,
   sessions,
-  labels,
   readPoint,
   sort = BOT_SORTS[0] as Sort<BotSort>,
   runs = {},
@@ -73,8 +72,6 @@ export function homeTree({
   rows: readonly BotListRow[]
   projects: readonly ProjectRow[]
   sessions: readonly HomeSession[]
-  /** What this device calls each bot (`useBotLabels`), keyed by the bot's id. */
-  labels: Map<string, string>
   readPoint: ReadPoint
   sort?: Sort<BotSort>
   /** What the host says of each run, by the session a chat answers at: one read for the tree. */
@@ -102,7 +99,7 @@ export function homeTree({
       const unread = mine.filter((row) => threadUnread(row, readPoint)).length
       return {
         bot,
-        label: labelOf(labels, bot),
+        label: botName(bot),
         threads,
         projects: folders,
         waiting: mine.filter((row) => Boolean(row.needs)).length,
@@ -266,7 +263,7 @@ export function narrowHome(tree: HomeTree, query: string): { tree: HomeTree; rev
   if (!words) return { tree, reveal: { agents: [], projects: [] } }
   const hit = (...fields: (string | undefined)[]) => matchRank(words, fields) > 0
   const reveal: HomeReveal = { agents: [], projects: [] }
-  const rooms = tree.rooms.filter((row) => hit(row.title, row.line, row.botLabel, row.room?.names))
+  const rooms = tree.rooms.filter((row) => hit(row.title, row.line, row.botName, row.room?.names))
   const agents = tree.agents.flatMap((agent): HomeAgent[] => {
     const botHit = hit(agent.label)
     const threads = botHit ? agent.threads : agent.threads.filter((row) => hit(row.title, row.line))
@@ -312,9 +309,8 @@ export function servesTwoHosts(bots: readonly HostBot[]): boolean {
  * with agents keeping their own order and any bot with no host in a trailing "Agents".
  * `bots` decides whether to group and `agents` is what is drawn (ADR 0249).
  *
- * A heading is measured against every other host, so it always names its host; a row's suffix
- * (`botLabel`) is measured against namesakes only, so it names one only where a name repeats.
- * Where a third host shares a short name the heading can read longer than the suffix would.
+ * A heading is measured against every other host, so it always names its host (ADR 0249, ADR 0256):
+ * the heading is the one place a list says which host a bot answers at, since a row is its own name.
  */
 export function homeHosts(bots: readonly HostBot[], agents: readonly HomeAgent[]): HomeHost[] {
   if (!agents.length) return []

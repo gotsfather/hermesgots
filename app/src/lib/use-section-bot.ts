@@ -1,7 +1,7 @@
 import { useLiveQuery } from "dexie-react-hooks"
 import { useCallback, useMemo } from "react"
 
-import { botLabels, botsByLabel } from "@/lib/bot-name"
+import { botsByName } from "@/lib/bot-name"
 import { listProfiles, saveSectionBot, sectionBotOf, type Profile } from "@/lib/db"
 import { quietly } from "@/lib/report"
 import { sectionBot, type BotSection } from "@/lib/section-bot"
@@ -15,8 +15,8 @@ import { sectionBot, type BotSection } from "@/lib/section-bot"
  * lists every bot that isn't turned off, and a section opening on a bot it doesn't show would be the
  * misleading pick this rule exists to end. A bot with no server says so on the screen it opens.
  *
- * `bots` comes back in the picker's order, labelled against every bot on the device (ADR 0149), so a
- * caller drawing its own list reads the same rows the rule chose from.
+ * `bots` comes back in the order every list of bots runs in (ADR 0256), so a caller drawing its own
+ * list reads the same rows the rule chose from.
  */
 export function useSectionBot(section: BotSection) {
   // One read, so the bot is known the moment the device answers: two queries landed apart, and a
@@ -27,19 +27,14 @@ export function useSectionBot(section: BotSection) {
     [section],
   )
   const every = read?.every
-  const labels = useMemo(() => botLabels(every ?? []), [every])
   const bots = useMemo(
-    () =>
-      botsByLabel(
-        (every ?? []).filter((one) => !one.disabled),
-        labels,
-      ),
-    [every, labels],
+    () => botsByName((every ?? []).filter((one) => !one.disabled)),
+    [every],
   )
-  const profile: Profile | undefined = read ? sectionBot(read.remembered, bots, labels) : undefined
+  const profile: Profile | undefined = read ? sectionBot(read.remembered, bots) : undefined
   const pick = useCallback(
     (id: string) => void saveSectionBot(section, id).catch(quietly("Saving the section's bot")),
     [section],
   )
-  return { profile, bots, labels, pick }
+  return { profile, bots, pick }
 }

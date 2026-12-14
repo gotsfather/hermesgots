@@ -11,7 +11,7 @@ import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup
 import { RoomFaces } from "@/components/room/room-faces"
 import { Group, linkRowClass, RowText } from "@/components/settings-chrome"
 import { Button } from "@/components/ui/button"
-import { botName, botsByLabel } from "@/lib/bot-name"
+import { botName, botsByName } from "@/lib/bot-name"
 import { botGroups } from "@/lib/bot-groups"
 import { useChatLead } from "@/lib/chat-lead"
 import { connectionKey, hostKey, serverConfig } from "@/lib/connection"
@@ -30,7 +30,6 @@ import { FACES, ROOM_NAME, roomSeats } from "@/lib/rooms"
 import { makerOf, seatedByAny } from "@/lib/room-seats"
 import { startRoom } from "@/lib/room-writes"
 import { tell } from "@/lib/tell"
-import { useBotLabels } from "@/lib/use-bot-labels"
 import { cn, randomId } from "@/lib/utils"
 
 /**
@@ -72,18 +71,16 @@ export function NewRoomScreen({ slot }: { slot?: string }) {
   const fromHome = Boolean(address?.home)
   const lead = useChatLead({ bot: startedFrom })
   const bots = useLiveQuery(() => db.profiles.toArray(), []) ?? []
-  const labels = useBotLabels()
   const sendOnEnter = useLiveQuery(
     async () => (await getSettings()).sendOnEnter ?? DEFAULT_SETTINGS.sendOnEnter,
     [],
   )
   const { features, seats: rosters } = usePluginAnswersByServer(bots)
   const writes = features("rooms_write")
-  const writers = botsByLabel(
+  const writers = botsByName(
     bots.filter(
       (bot) => bot.hermesProfile && !bot.disabled && writes[connectionKey(bot)] === "yes",
     ),
-    labels,
   )
   const [picked, setPicked] = useState<string[]>([])
   const [picking, setPicking] = useState(false)

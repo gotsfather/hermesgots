@@ -6,10 +6,9 @@ import { PickList, PickSurface } from "@/components/pick-surface"
 import { PILL } from "@/components/chat/pill"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
-import { botName, labelOf } from "@/lib/bot-name"
+import { botName } from "@/lib/bot-name"
 import { botGroups } from "@/lib/bot-groups"
 import { setActiveProfile, type Profile } from "@/lib/db"
-import { useBotLabels } from "@/lib/use-bot-labels"
 import { useBotOptions } from "@/lib/use-bot-options"
 import { cn } from "@/lib/utils"
 
@@ -27,6 +26,9 @@ const NEW_ROOM = "New room"
  * `onPick` hands the choice to the caller instead of making it the account's active bot: the share
  * sheet sends into the bot it picked, and switches the active one only when the note goes; a section
  * with a bot of its own (Research, Canvas) keeps the pick as that section's (`use-section-bot.ts`).
+ *
+ * The pill reads the bot's own name, and the list under it reads bare names under a heading per host
+ * (ADR 0256): the heading is what says which host a bot answers at, on every width.
  */
 export function BotPicker({
   profile,
@@ -39,7 +41,6 @@ export function BotPicker({
 }) {
   const read = useBotOptions()
   const profiles = options ?? read
-  const labels = useBotLabels()
   const pill = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   // One heading per host where two hosts serve the bots, and bare names under them (ADR 0253): the
@@ -66,7 +67,7 @@ export function BotPicker({
         type="button"
         variant="secondary"
         className={cn(PILL, "pr-2.5 pl-2")}
-        aria-label={`Bot: ${labelOf(labels, profile)}`}
+        aria-label={`Bot: ${botName(profile)}`}
         // What the pill opens, as every pop-up trigger in the app says it: this was a menu trigger,
         // which announced the pair for it, and a bare button would announce nothing.
         aria-haspopup="dialog"
@@ -74,7 +75,7 @@ export function BotPicker({
         onClick={() => setOpen(true)}
       >
         <Bot id={profile.botId} className="size-7" />
-        <span className="max-w-48 truncate">{labelOf(labels, profile)}</span>
+        <span className="max-w-48 truncate">{botName(profile)}</span>
         <ChevronDownIcon className="text-muted-foreground" />
       </Button>
       <PickSurface

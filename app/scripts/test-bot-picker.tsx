@@ -86,8 +86,8 @@ test("two hosts head their own rows, and the rows read the bot's own name", asyn
     await until(async () => Boolean(pill()), "the picker's pill")
     assert.equal(
       pill()!.getAttribute("aria-label"),
-      "Bot: Hermes (domain)",
-      "the pill names the bot, and the host that tells it from its namesake: it is a picker (ADR 0149)",
+      "Bot: Hermes",
+      "the pill names the bot, and the host is the list's heading rather than the pill's (ADR 0256)",
     )
     await click(pill())
     await until(async () => offered().length === 3, "the picker's three bots")

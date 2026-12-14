@@ -697,10 +697,11 @@ test("a run an older plugin published is no row of the list", async () => {
 
 /**
  * A row draws no bot name, so the name it *announces* is the one word left for a screen reader — and
- * it has to be the label this device gives the bot, the one the search and the pickers use (ADR
- * 0149), not the bare name its host sealed. Two hosts seal "Hermes", so both read with their host.
+ * it has to be the name this device calls the bot, the one the search and the pickers use (ADR 0256).
+ * Two hosts seal "Hermes", and both read "Hermes": the host a list says is its heading's, never a
+ * row's.
  */
-test("a row announces the label the app gives its bot, not the name its host sealed", async () => {
+test("a row announces the bot's own name, not a host beside it", async () => {
   const hostA = botProfile("host-a", {
     id: "bot-a",
     botId: "crumb",
@@ -768,13 +769,13 @@ test("a row announces the label the app gives its bot, not the name its host sea
     await until(async () => rowIds().length === 2, "both bots' chats")
     assert.equal(
       cornerLabel("rest"),
-      "Hermes (host-a)",
-      "the face on a quiet row's corner announces the label the app says for that bot",
+      "Hermes",
+      "the face on a quiet row's corner announces the name the app says for that bot",
     )
     assert.equal(
       cornerLabel("waits"),
-      "Hermes (host-b)",
-      "and so does the face a state leaves on the corner",
+      "Hermes",
+      "and so does the face a state leaves on the corner: two namesakes read alike",
     )
   })
 })

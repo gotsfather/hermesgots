@@ -684,7 +684,7 @@ test("two hosts head their agents by host, and one host keeps the single Agents 
   await mount(screen(), async () => {
     await until(async () => agents().length === 2, "the agents")
     assert.deepEqual(headings(), ["alpha", "zeta"])
-    // Rows of one name would read `Hermes (alpha)` and `Hermes (zeta)` anywhere but under a heading.
+    // Two rows of one name read alike: the host stands over them as a heading (ADR 0249, ADR 0256).
     await db.profiles.bulkUpdate([
       { key: alpha.id, changes: { name: "Hermes" } },
       { key: zeta.id, changes: { name: "Hermes" } },

@@ -51,12 +51,11 @@ import { AccountSettings } from "@/components/account-settings"
 import { BackButton } from "@/components/back-button"
 import { CommunitySettings } from "@/components/community-settings"
 import { BotSettingsList, BotSettingsPage } from "@/components/bot-settings"
-import { botName, botsByLabel, byBotLabel, labelOf } from "@/lib/bot-name"
+import { botName, botsByName, byBotName } from "@/lib/bot-name"
 import { hostGroups } from "@/lib/host-peers-pure"
 import { afkShown } from "@/lib/afk-mode"
 import { chatLayout } from "@/lib/chat-layout"
 import { hidesListScreens } from "@/lib/list-screens"
-import { useBotLabels } from "@/lib/use-bot-labels"
 import type { BotSub } from "@/lib/bot-subs"
 import {
   ADVANCED_SEGMENT,
@@ -686,12 +685,11 @@ function TransportRow({
  */
 function NtfyBots() {
   const targets = useNtfyTargets()
-  const labels = useBotLabels()
   if (!targets.length) return null
   return (
     <>
       {[...targets]
-        .sort((a, b) => byBotLabel(labels)(a.bot, b.bot))
+        .sort((a, b) => byBotName(a.bot, b.bot))
         .map(({ bot, state }) => (
           <LinkRow
             key={bot.id}
@@ -700,7 +698,7 @@ function NtfyBots() {
             leading={
               <Bot id={bot.botId} className={cn("size-8 shrink-0", bot.disabled && "opacity-40")} />
             }
-            title={labelOf(labels, bot)}
+            title={botName(bot)}
             subtitle={ntfyLine(state)}
           />
         ))}
@@ -850,7 +848,6 @@ const LIVE_LABELS: Record<LiveStatus, { label: string; detail: string }> = {
 
 export function DeveloperSettings() {
   const bots = useLiveQuery(listProfiles, [])
-  const labels = useBotLabels()
   const settings = useLiveQuery(getSettings, [])
   // The charm's own rows ask the rule its screens ask — this app, and the switch on — since a row
   // that opened a screen the platform refuses is the one thing the switch exists to prevent.
@@ -963,13 +960,13 @@ export function DeveloperSettings() {
             subtitle="What the last press refused at, and the charm's own log"
           />
         )}
-        {botsByLabel(bots ?? [], labels).map((bot) => (
-          <LiveRow key={bot.id} bot={bot} title={labelOf(labels, bot)} />
+        {botsByName(bots ?? []).map((bot) => (
+          <LiveRow key={bot.id} bot={bot} title={botName(bot)} />
         ))}
       </Group>
       <Group>
-        {botsByLabel(bots ?? [], labels).map((bot) => (
-          <ModelTimeoutRow key={bot.id} bot={bot} title={labelOf(labels, bot)} />
+        {botsByName(bots ?? []).map((bot) => (
+          <ModelTimeoutRow key={bot.id} bot={bot} title={botName(bot)} />
         ))}
       </Group>
       <Group>
@@ -1022,10 +1019,9 @@ function CharmFeatureSwitch({ settings }: { settings: Settings | undefined }) {
  * bot before it can draw it.
  */
 function CharmTests({ bots }: { bots: Profile[] }) {
-  const labels = useBotLabels()
   const [busy, setBusy] = useState<TestAlertReason | null>(null)
   const refusal = useScreenRefusal()
-  const first = botsByLabel(bots, labels).filter((bot) => !bot.disabled)[0]
+  const first = botsByName(bots).filter((bot) => !bot.disabled)[0]
   const send = async (reason: TestAlertReason) => {
     if (!first) return
     setBusy(reason)

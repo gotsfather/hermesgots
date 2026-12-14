@@ -10,7 +10,7 @@
  */
 import type { Profile } from "./db.ts"
 import type { HermesProject, HermesProjectFolder } from "./hermes.ts"
-import { labelOf } from "./bot-name.ts"
+
 import { keptBy } from "./chat-list.ts"
 import { connectionKey, hostTargets } from "./connection.ts"
 import { filterByFuzzy } from "./fuzzy.ts"
@@ -116,25 +116,25 @@ export function emptyProjects(filter: ProjectFilter) {
 
 /**
  * A row's words, as the search reads them: the project's name, its description, the repos its own line
- * names — the git ones, else every folder — and, where the screen drew a map of them, the bot's label,
- * which the row says nowhere and so is the only way to find a project by the bot that holds it
+ * names — the git ones, else every folder — and, where the screen handed them over, the name of the bot
+ * that holds it, which the row says nowhere and so is the only way to find a project by its bot
  * (`chat-rows.ts` says the same of a chat).
  */
-function wordsIn(row: ProjectRow, labels: Map<string, string> | undefined) {
+function wordsIn(row: ProjectRow, names: Map<string, string> | undefined) {
   const { folders } = foldersOn(row.project)
   return [
     row.project.name,
     row.project.description ?? "",
     ...folders.map(folderName),
-    labels ? labelOf(labels, row.profile) : undefined,
+    names?.get(row.profile.id),
   ]
 }
 
 /**
  * The band narrowed by the reader's words (G1), in the band's own order: `filterByFuzzy` over what each
- * row says — its name, its description, its repos and, where `labels` is passed, its bot — so a project
- * is found by any of them. A caller with no labels to hand searches the project's own facts only,
- * which is what a row composed without a peer set can honestly be found by.
+ * row says — its name, its description, its repos and, where `names` is passed, its bot — so a project
+ * is found by any of them. A caller with no names to hand searches the project's own facts only,
+ * which is what a row composed without a bot read can honestly be found by.
  *
  * It narrows the band it is handed and never re-orders it: the screen has already put it in order, and
  * the ranks `filterByFuzzy` answers with are folded back onto that one (ADR 0097's matcher, this

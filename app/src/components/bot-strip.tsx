@@ -32,11 +32,10 @@
 import { BotCard } from "@/components/bot-card"
 import { ChipRow } from "@/components/chip"
 import { botMainPath } from "@/lib/bot-tabs"
-import { botsByLabel, labelOf } from "@/lib/bot-name"
+import { botName, botsByName } from "@/lib/bot-name"
 import type { Conversation, Profile } from "@/lib/db"
 import { useReadPoint } from "@/lib/read-point"
 import { hasNews } from "@/lib/session-work"
-import { useBotLabels } from "@/lib/use-bot-labels"
 
 export function BotStrip({
   bots,
@@ -47,12 +46,11 @@ export function BotStrip({
   /** Their Mains: one conversation a bot, where the bot has one. */
   mains: readonly Conversation[]
 }) {
-  const labels = useBotLabels()
   const readPoint = useReadPoint()
   // Neither the order nor the lookup is memoised: the screen hands a fresh array of bots on every
   // render (it is the pill's own answer), so a memo would be rebuilt anyway, and a handful of bots is
   // cheaper to sort than it is to keep apart from what it was sorted from.
-  const sorted = botsByLabel(bots, labels)
+  const sorted = botsByName(bots)
   const byBot = new Map<string, Conversation>()
   for (const main of mains) byBot.set(main.profileId, main)
   // No bot the pill keeps is no strip at all: an empty group of doors says nothing, and the list's
@@ -78,7 +76,7 @@ export function BotStrip({
             // a row does (ADR 0222). A bot with no Main here is still its door's.
             to={main ? `/c/${main.id}` : botMainPath(bot.id)}
             botId={bot.botId}
-            name={labelOf(labels, bot)}
+            name={botName(bot)}
             news={Boolean(main && hasNews(main.updatedAt, readPoint(main.id)))}
             size="lg"
             // Three to a page on a phone and four from the tablet step: a tile is its page's share of the

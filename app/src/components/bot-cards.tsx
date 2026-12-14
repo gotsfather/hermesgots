@@ -2,9 +2,8 @@ import { useMemo, type KeyboardEvent as ReactKeyboardEvent } from "react"
 
 import { BotCard } from "@/components/bot-card"
 import { ChipRow } from "@/components/chip"
-import { botsByLabel, labelOf } from "@/lib/bot-name"
+import { botName, botsByName } from "@/lib/bot-name"
 import type { Profile } from "@/lib/db"
-import { useBotLabels } from "@/lib/use-bot-labels"
 
 /**
  * Which bot a project is made on, as a strip of faces: each bot's picture over its name, scrolling
@@ -28,10 +27,9 @@ export function BotCards({
   value: string
   onPick: (bot: Profile) => void
 }) {
-  const labels = useBotLabels()
   // Sorted once per set of bots or names, not once per render: a keystroke in the project's name
   // re-renders the sheet, and the strip must not re-sort under the reader for it.
-  const sorted = useMemo(() => botsByLabel(profiles, labels), [profiles, labels])
+  const sorted = useMemo(() => botsByName(profiles), [profiles])
   // Where the checked card stands. The roving tab stop is that card, or the first while the value
   // names none of these bots, so the group is never a tab stop with nothing in it.
   const checkedAt = sorted.findIndex((option) => option.id === value)
@@ -99,7 +97,7 @@ export function BotCards({
             key={option.id}
             role="radio"
             botId={option.botId}
-            name={labelOf(labels, option)}
+            name={botName(option)}
             selected={option.id === value}
             tabIndex={index === tabStop ? 0 : -1}
             onClick={() => onPick(option)}

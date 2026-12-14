@@ -146,7 +146,7 @@ await flow("chat", async ({ page, until, shot }) => {
 
   // The bots stand over the list as doors (ADR 0205): one tile a bot, each a link to that bot's address,
   // where the door opens its **Main** and nothing else (ADR 0211), in the order the app's own rule puts
-  // them — `botsByLabel`, read here rather than sorted again with the browser's collation, which would
+  // them — `botsByName`, read here rather than sorted again with the browser's collation, which would
   // pin a second ordering rule and redden on a correct list. Above the heading that names the chats
   // under them, which only a browser can say.
   const TILE = `${LANE} [aria-label="Bots"] [data-slot="bot-tile"]`
@@ -154,8 +154,8 @@ await flow("chat", async ({ page, until, shot }) => {
   assert.ok(tiles.length >= 2, `every bot has a tile over the list (${tiles.length})`)
   const expected = await page.evaluate(async () => {
     const { db } = await import("/src/lib/db.ts")
-    const { botsByLabel } = await import("/src/lib/bot-name.ts")
-    return botsByLabel(await db.profiles.toArray()).map((bot) => bot.name)
+    const { botsByName } = await import("/src/lib/bot-name.ts")
+    return botsByName(await db.profiles.toArray()).map((bot) => bot.name)
   })
   assert.deepEqual(
     tiles,

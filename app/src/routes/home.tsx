@@ -29,8 +29,7 @@ import { useBotMain, useBotRows } from "@/lib/chat-rows"
 import { useSessionRows } from "@/lib/code"
 import { connectionKey, hostTargets } from "@/lib/connection"
 import { db, getOpeningBot, listEnabledProfiles } from "@/lib/db"
-import { bareLabels } from "@/lib/bot-name"
-import { homeHosts, homeTree, servesTwoHosts, narrowHome, type HomeAgent } from "@/lib/home-tree"
+import { homeHosts, homeTree, narrowHome, type HomeAgent } from "@/lib/home-tree"
 import {
   isOpen,
   openBranch,
@@ -50,7 +49,6 @@ import { syncProjects, useProjectMakers, useProjectsCopy } from "@/lib/projects"
 import { useCanMakeRoom } from "@/lib/room"
 import { tell } from "@/lib/tell"
 import { useBotSort, useNow } from "@/lib/threads"
-import { useBotLabels } from "@/lib/use-bot-labels"
 import { useReadPoint } from "@/lib/read-point"
 import { useSelection } from "@/lib/use-selection"
 import { cn } from "@/lib/utils"
@@ -131,7 +129,6 @@ function HomeList() {
   )
   // Code's read: every project session this device holds, and the projects it names them with.
   const sessions = useSessionRows()
-  const flatLabels = useBotLabels()
   // The host's answer for every chat's run, read once for the tree: a run started on another device
   // is in flight here too, and the row says so.
   const runs = useAllLiveRuns()
@@ -173,13 +170,8 @@ function HomeList() {
   )
   const lists = useProjectsCopy(servers)
   const projects = useMemo(() => (bots ? rowsOf(bots, lists) : []), [bots, lists])
-  // Under host headings a bot reads by its bare name, since the heading says what the suffix
-  // would, so the tree is built with those labels: a row's label is one rule however it is grouped.
-  const grouped = servesTwoHosts(bots ?? [])
-  const labels = useMemo(
-    () => (grouped ? bareLabels(bots ?? []) : flatLabels),
-    [grouped, bots, flatLabels],
-  )
+  // Under host headings every agent reads by its own name (ADR 0256): the heading is the one place
+  // this screen says which host a bot answers at.
   const tree = useMemo(
     () =>
       homeTree({
@@ -187,12 +179,11 @@ function HomeList() {
         rows: answer?.rows ?? [],
         projects,
         sessions: sessions?.rows ?? [],
-        labels,
         readPoint,
         sort,
         runs,
       }),
-    [bots, answer, projects, sessions, labels, readPoint, sort, runs],
+    [bots, answer, projects, sessions, readPoint, sort, runs],
   )
   const searching = query.trim() !== ""
   const { tree: shown, reveal } = useMemo(() => narrowHome(tree, query), [tree, query])

@@ -21,7 +21,7 @@ import {
   ValueRow,
   rowClass,
 } from "@/components/settings-chrome"
-import { botsByLabel, labelOf } from "@/lib/bot-name"
+import { botName, botsByName } from "@/lib/bot-name"
 import {
   charmAvailable,
   charmBot,
@@ -68,7 +68,6 @@ import { takeBotOf } from "@/lib/takes"
 import { quietly } from "@/lib/report"
 import { spoken } from "@/lib/words"
 import { tell } from "@/lib/tell"
-import { useBotLabels } from "@/lib/use-bot-labels"
 
 /**
  * The Firmware row: the build the charm says it runs beside the one the package publishes, in the
@@ -185,8 +184,6 @@ interface CharmFacts {
   firmware: CharmFirmwareFacts
   /** The one bot the charm holds, as the rule picks it: the one named, else the one in focus. */
   takeBot?: Profile
-  /** What this phone calls each bot, labelled against every other one. */
-  labels: Map<string, string>
 }
 
 /**
@@ -224,13 +221,12 @@ export function CharmLinkGroup({
 export function CharmBotGroup({
   charm,
   takeBot,
-  labels,
   busy,
   progress,
   onSync,
   onTogglePet,
   onPickTakeBot,
-}: Pick<CharmFacts, "charm" | "takeBot" | "labels"> & {
+}: Pick<CharmFacts, "charm" | "takeBot"> & {
   busy: CharmBusy
   /** How far the running send has got, or null while none runs. */
   progress: SyncProgress | null
@@ -241,7 +237,7 @@ export function CharmBotGroup({
 }) {
   const pet = charm.pet
   /** The charm's one bot, and what this phone calls it: the pet is that same bot. */
-  const botName = takeBot ? labelOf(labels, takeBot) : undefined
+  const takeName = takeBot ? botName(takeBot) : undefined
   const petOn = Boolean(pet?.enabled && takeBot && pet.botId === takeBot.id)
   return (
     <Group>
@@ -256,7 +252,7 @@ export function CharmBotGroup({
         id="charm-pet-mode"
         icon={PawPrintIcon}
         title="Pet mode"
-        subtitle={petSubtitle(petOn, botName)}
+        subtitle={petSubtitle(petOn, takeName)}
         checked={petOn}
         disabled={busy !== null || !takeBot}
         onCheckedChange={onTogglePet}
@@ -264,8 +260,8 @@ export function CharmBotGroup({
       <ValueRow
         title={TAKES_TITLE}
         purpose="The bot on your charm"
-        value={botName}
-        muted={!botName}
+        value={takeName}
+        muted={!takeName}
         onClick={onPickTakeBot}
         disabled={busy !== null || !takeBot}
       />
@@ -290,7 +286,6 @@ export function CharmSections({
   charm,
   firmware,
   takeBot,
-  labels,
   busy,
   progress,
   wake,
@@ -325,7 +320,6 @@ export function CharmSections({
       <CharmBotGroup
         charm={charm}
         takeBot={takeBot}
-        labels={labels}
         busy={busy}
         progress={progress}
         onSync={onSync}
@@ -350,7 +344,6 @@ export function CharmSettings() {
   const profiles = useLiveQuery(listProfiles, [])
   /** The bot whose host publishes the firmware: the row's own read of it is that host's record. */
   const profile = useLiveQuery(getActiveProfile, [])
-  const labels = useBotLabels()
   const [busy, setBusy] = useState<CharmBusy>(null)
   /**
    * The firmware's facts, read here rather than beside the row that draws them: one poll on the
@@ -420,7 +413,7 @@ export function CharmSettings() {
   }
 
   // The charm's own order, so the picker lists bots as every other list does.
-  const bots = botsByLabel(profiles ?? [], labels).filter((p) => !p.disabled)
+  const bots = botsByName(profiles ?? []).filter((p) => !p.disabled)
   const pet = charm?.pet
 
   // `choice` is what the sheet has just written, for the sends that follow a tap: the store the
@@ -435,7 +428,7 @@ export function CharmSettings() {
     setProgress(null)
     try {
       if (!bot) throw new Error("Add a bot first: the charm holds one, and this phone has none.")
-      const one = await charmBot(bot, labels)
+      const one = await charmBot(bot)
       const settings = petSettingsFrom(choice ?? pet, [bot.id])
       // Pictures are the character's, so the pet's are drawn from its profile's botId.
       const poses = settings.enabled ? await charmPoses(bot.botId) : []
@@ -501,7 +494,6 @@ export function CharmSettings() {
             charm={charm}
             firmware={firmware}
             takeBot={takeBot}
-            labels={labels}
             busy={busy}
             progress={progress}
             wake={wake}
@@ -519,7 +511,7 @@ export function CharmSettings() {
               selected={takeBot?.id}
               options={bots.map((profile) => ({
                 id: profile.id,
-                label: labelOf(labels, profile),
+                label: botName(profile),
               }))}
               onPick={(id) => {
                 setPickingTake(false)

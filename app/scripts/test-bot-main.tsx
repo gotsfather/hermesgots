@@ -136,7 +136,7 @@ test("a bot's own bar names it, where a list of bots says which host it is", asy
     createdAt: 1,
   })
   await device(bot)
-  // The other host's bot, wearing the same name: a list draws them `Hermes (one)`, `Hermes (two)`.
+  // The other host's bot, wearing the same name: both read `Hermes`, and the list says the host once.
   await db.profiles.put(
     botProfile("elsewhere", {
       id: "bot-two",

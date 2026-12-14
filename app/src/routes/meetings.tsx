@@ -55,7 +55,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { createConversation, db } from "@/lib/db"
-import { labelOf } from "@/lib/bot-name"
+import { botName } from "@/lib/bot-name"
 import { startBlocked } from "@/lib/code"
 import { usePluginFeatureOn } from "@/lib/features"
 import { canRecord } from "@/lib/dictation"
@@ -597,20 +597,20 @@ function DropZone({
 function useTarget() {
   // Meetings keeps a bot of its own: the one last picked here, else the first the cards list. A tap
   // on a card is a settings write on this device, so the pick is still there the next time.
-  const { bots, labels, profile, pick: pickBot } = useSectionBot("meetings")
+  const { bots, profile, pick: pickBot } = useSectionBot("meetings")
   const projects = useMeetingProjects(profile)
   const noAudio = useNoAudio(profile)
   const [projectId, setProjectId] = useState(NO_PROJECT)
   const project = projects.some((p) => p.id === projectId) ? projectId : undefined
-  return { bots, labels, profile, projects, noAudio, projectId, project, pickBot, setProjectId }
+  return { bots, profile, projects, noAudio, projectId, project, pickBot, setProjectId }
 }
 
 type Target = ReturnType<typeof useTarget>
 
 function TargetFields({ target }: { target: Target }) {
-  // A list of bots like any other: their own names, in the order every list runs in (ADR 0149),
+  // A list of bots like any other: their own names, in the order every list runs in (ADR 0256),
   // which is the order the hook already hands them back in.
-  const { bots, labels, profile, pickBot, setProjectId } = target
+  const { bots, profile, pickBot, setProjectId } = target
   return (
     <>
       {bots.length > 1 && (
@@ -636,7 +636,7 @@ function TargetFields({ target }: { target: Target }) {
                 )}
               >
                 <Bot id={option.botId} className="size-10" />
-                <span className="w-full truncate text-center">{labelOf(labels, option)}</span>
+                <span className="w-full truncate text-center">{botName(option)}</span>
               </button>
             )
           })}

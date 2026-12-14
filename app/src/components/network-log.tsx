@@ -7,9 +7,8 @@ import { Group, useHeaderAction } from "@/components/settings-chrome"
 import { Button } from "@/components/ui/button"
 import { HEADER_BUTTON } from "@/lib/layout"
 import { copyText } from "@/lib/copied"
-import { botsByLabel, labelOf } from "@/lib/bot-name"
+import { botName, botsByName } from "@/lib/bot-name"
 import { db, listProfiles, type NetRequest } from "@/lib/db"
-import { useBotLabels } from "@/lib/use-bot-labels"
 import { clockText, DRAWN, endingLabel, figuresOf, formatNetLog, waitText } from "@/lib/net-log"
 import { clearNetLog } from "@/lib/net-recorder"
 import { tell } from "@/lib/tell"
@@ -26,15 +25,12 @@ export function NetworkLogScreen() {
   const bots = useLiveQuery(listProfiles, [])
   const [chosen, setChosen] = useState<string>()
 
-  const labels = useBotLabels()
   const all = rows ?? []
-  const heard = botsByLabel(
-    (bots ?? []).filter((bot) => all.some((row) => row.bots.includes(bot.id))),
-    labels,
-  )
+  const heard = botsByName((bots ?? []).filter((bot) => all.some((row) => row.bots.includes(bot.id))))
   // A pick only holds while its bot is still in the log: a cleared log leaves no filter to get stuck in.
   const picked = chosen && heard.some((bot) => bot.id === chosen) ? chosen : undefined
   const shown = picked ? all.filter((row) => row.bots.includes(picked)) : all
+  const names = new Map(heard.map((bot) => [bot.id, botName(bot)]))
   const drawn = shown.slice(0, DRAWN)
   const figures = figuresOf(shown)
 
@@ -89,7 +85,7 @@ export function NetworkLogScreen() {
               active={picked === bot.id}
               onClick={() => setChosen(picked === bot.id ? undefined : bot.id)}
             >
-              {labelOf(labels, bot)}
+              {botName(bot)}
             </Chip>
           ))}
         </ChipRow>
@@ -121,7 +117,7 @@ export function NetworkLogScreen() {
         )}
       </Group>
 
-      <NetTable rows={drawn} names={labels} />
+      <NetTable rows={drawn} names={names} />
 
       {shown.length > drawn.length && (
         <p className="text-center text-xs text-muted-foreground">
