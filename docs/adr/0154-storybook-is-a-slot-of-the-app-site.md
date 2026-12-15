@@ -21,8 +21,10 @@ builds it in GitHub Actions and deploys it as a branch deploy aliased `storybook
 `storybook--<site name>.netlify.app` beside the app's `candidate` (ADR 0003). It reuses the app's
 `NETLIFY_AUTH_TOKEN` and `NETLIFY_SITE_ID`, so there is no second site and no new secret. A branch deploy
 costs no credits, and the workflow never passes `--prod`, because on this site that would publish
-Storybook over the app: the alias is the only place Storybook goes. A pull request builds Storybook
-without deploying, so a story that stops compiling fails the PR.
+Storybook over the app: the alias is the only place Storybook goes. A pull request builds Storybook,
+so a story that stops compiling fails the PR. A pull request from this repository also deploys it as a
+preview under an alias of its own, `storybook-pr-<number>`, so a change to the stories can be looked at
+before it merges without replacing `storybook`; a fork's pull request has no secrets and only builds.
 
 ## Considered options
 

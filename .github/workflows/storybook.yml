@@ -2,7 +2,8 @@ name: Storybook
 
 # Storybook is a slot of the app's own Netlify site, not a site of its own (docs/adr/0154-storybook-is-a-slot-of-the-app-site.md): a branch
 # deploy aliased `storybook`, served at storybook--<site>.netlify.app beside `candidate`. A pull
-# request builds it, so a story that stops compiling fails the PR; a merge to main deploys it. It is
+# request builds it, so a story that stops compiling fails the PR, and one from this repository
+# deploys a preview at storybook-pr-<number>--<site>.netlify.app; a merge to main deploys it. It is
 # always an alias deploy: `--prod` is deliberately never passed, because on this site that would
 # publish Storybook over the app. Branch deploys cost no credits (ADR 0003).
 on:
@@ -63,19 +64,23 @@ jobs:
         # is harmless here: Storybook has an index.html of its own and every file it serves is real.
         # --no-build: without it the CLI runs netlify.toml's `pnpm build` over app/dist before
         # uploading the folder built above — a build that writes a folder this deploy never sends.
-        if: github.event_name != 'pull_request'
+        # A pull request from this repository deploys a preview under an alias of its own,
+        # `storybook-pr-<number>`, so a change to the stories can be looked at before it merges
+        # without replacing `storybook`. A fork's pull request has no secrets, so it only builds.
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         run: |
           npx --yes netlify-cli@27.12.0 deploy \
             --dir=app/storybook-static \
             --no-build \
-            --alias storybook \
-            --message "storybook ${{ github.sha }} $(git log -1 --format='%s')"
+            --alias "$ALIAS" \
+            --message "$ALIAS ${{ github.sha }} $(git log -1 --format='%s')"
         env:
+          ALIAS: ${{ github.event_name == 'pull_request' && format('storybook-pr-{0}', github.event.pull_request.number) || 'storybook' }}
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
 
       - name: Where it is
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         run: |
           site=$(npx --yes netlify-cli@27.12.0 api getSite --data "{\"site_id\":\"$NETLIFY_SITE_ID\"}" 2>/dev/null || true)
           name=$(printf '%s' "$site" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("name",""))' 2>/dev/null || true)
@@ -83,13 +88,14 @@ jobs:
             echo "### Storybook deployed"
             echo
             if [ -n "$name" ]; then
-              echo "https://storybook--${name}.netlify.app"
+              echo "https://${ALIAS}--${name}.netlify.app"
             else
-              echo "The site name could not be read from the Netlify API; the URL is storybook--SITE.netlify.app."
+              echo "The site name could not be read from the Netlify API; the URL is ${ALIAS}--SITE.netlify.app."
             fi
             echo
-            echo "An unpublished branch deploy aliased storybook; the app's own deploys are untouched."
+            echo "An unpublished branch deploy aliased ${ALIAS}; the app's own deploys are untouched."
           } >> "$GITHUB_STEP_SUMMARY"
         env:
+          ALIAS: ${{ github.event_name == 'pull_request' && format('storybook-pr-{0}', github.event.pull_request.number) || 'storybook' }}
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
