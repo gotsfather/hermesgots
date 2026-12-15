@@ -311,8 +311,9 @@ bot, and an agent in the code is a **Subagent**.
 _Avoid_: agent (for a subagent outside Home), bot row
 
 **Side chat**:
-A chat or a room of a bot's that is neither its **Main** nor a routine's run. A project session is
-Code's and never a side chat, and a run is the routines page's row.
+A chat or a room of a bot's that is neither its **Main** nor a routine's run; every side chat is a
+row of the app's one **Chat** list. A project session is Code's and never a side chat, and a run is
+the routines page's row.
 _Avoid_: thread, conversation, sub-chat, secondary chat
 
 **Blank chat**:
@@ -387,7 +388,7 @@ A row's own pin and archive together, as the reader left them, and the clock the
 _Avoid_: flags, state, settings
 
 **Archived**:
-A row the reader has put away: it keeps its record and its words, and it is kept by no pill but **Archived**, which stands straight after Unread in a bot's list. It leaves the search with the other pills, and the sidebar's preview and unread count. A conversation that has not happened cannot be put away — a chat nothing has been said in is offered no Archive — and a row that is archived is never judged unstarted, so one that somehow carries both marks is still a row under the pill, which is the only way back to what it kept. Nothing else changes about it: it is not deleted, nothing is swept early, and a chat that answers while archived says nothing anywhere. Archiving clears a pin in the same write, since a pin behind the pill could not be turned off from any list. A chat's and a routine's run's archive is **Hermes's own** — the `sessions.archived` flag the plugin writes through the chat's live session and reads back into every list answer — so the same conversation leaves `hermes sessions list`, `/resume` and the Dashboard, and one archived there is out of this list until it is unarchived (ADR 0159); a room has no session, so a room's archive is the reader's own mark on its record (ADR 0157). It is not a compaction's **Archived row**, which is a message the live transcript dropped and only a reach back draws: this mark is the reader's, and that row is the chat's.
+A row the reader has put away: it keeps its record and its words, and it is kept by no pill but **Archived**, which stands straight after Unread in a bot's list. It leaves the search with the other pills, Home's tree and the Chat row's unread dot. A conversation that has not happened cannot be put away — a chat nothing has been said in is offered no Archive — and a row that is archived is never judged unstarted, so one that somehow carries both marks is still a row under the pill, which is the only way back to what it kept. Nothing else changes about it: it is not deleted, nothing is swept early, and a chat that answers while archived says nothing anywhere. Archiving clears a pin in the same write, since a pin behind the pill could not be turned off from any list. A chat's and a routine's run's archive is **Hermes's own** — the `sessions.archived` flag the plugin writes through the chat's live session and reads back into every list answer — so the same conversation leaves `hermes sessions list`, `/resume` and the Dashboard, and one archived there is out of this list until it is unarchived (ADR 0159); a room has no session, so a room's archive is the reader's own mark on its record (ADR 0157). It is not a compaction's **Archived row**, which is a message the live transcript dropped and only a reach back draws: this mark is the reader's, and that row is the chat's.
 _Avoid_: hidden, deleted, muted, put away, snoozed
 
 **Model change**:
@@ -539,7 +540,7 @@ The bar of floating controls a list keeps at the foot of its scroll, above the s
 _Avoid_: bottom bar, FAB row, dock
 
 **Filter**:
-One of the pills that narrow a list. A bot's list wears them in the **bar** under its title row — under the search where there is one — and the one pressed is remembered on this device, with All what a device that never chose opens on; Chats is a row that is neither a room nor a routine's run, Unread keeps the items a dot would mark, on the same rule — the item's read point — and Archived is the one pill a row the reader put away is kept by, so All's own list is the rows nobody archived. The app's one **Chat** list wears all six. A bot's **Skills tab** wears All and its **skill categories** instead, drawn in the tab's own flow rather than pinned to a header, forgotten when the tab is left, and each one holding at least one skill by construction — so the tab's only "nothing here" is the search's. Either way a filter only narrows and never re-orders.
+One of the pills that narrow a list. A list wears them in the **bar** under its title row — under the search where there is one — and the one pressed is remembered on this device, with All what a device that never chose opens on; Chats is a row that is not a room, Unread keeps the items a dot would mark, on the same rule — the item's read point — and Archived is the one pill a row the reader put away is kept by, so All's own list is the rows nobody archived. The app's one **Chat** list wears all five. A bot's **Skills tab** wears All and its **skill categories** instead, drawn in the tab's own flow rather than pinned to a header, forgotten when the tab is left, and each one holding at least one skill by construction — so the tab's only "nothing here" is the search's. Either way a filter only narrows and never re-orders.
 _Avoid_: tab, segment, tag
 
 **Tell**:
@@ -766,12 +767,11 @@ _Avoid_: app setting, local setting, device setting
 **Chat**:
 The app's one list of every bot's chats and rooms, at `/chat` and the screen the sidebar's **Chat** row
 opens: one flat band, the pins on top and the rest by when each chat last moved at all, each row
-wearing its bot's face, the routine runs among the rows behind a switch on its bar, and five pills —
-All, Unread, Archived, Chats and Rooms. Its bar trails a `…` whose one row, `Link a host`, links a host
+wearing its bot's face, and five pills — All, Unread, Archived, Chats and Rooms. Its bar trails a `…` whose one row, `Link a host`, links a host
 (ADR 0213, ADR 0246). Over the rows stands a strip of every enabled bot, each tile a
 door into that bot's **Main** (ADR 0205), and the chats under it wear the heading **Threads**. It is the
-app's front door, so the sidebar has no Bots section, and a bot's **Main** is no row
-of it: a Main is reached at the bot's own address, which the strip's tile opens.
+app's front door, and a bot's **Main** is no row of it: a Main is reached at the bot's own address,
+which the strip's tile opens.
 A room appears once however many bots its roster seats, and the list's search finds a chat by its bot's
 name, which no row draws. At the split width the list keeps the lane and the item lane asks for a chat
 until one is picked.
