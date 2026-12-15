@@ -345,7 +345,7 @@ export function runsOf(r: Routine, n = 24, ranNow = false): RunRecord[] {
   for (let t = NOW, i = 0; past.length < n && i < 60000; i++, t--) if (fits(r.schedule, t)) past.push(t)
   past.reverse()
   const fails = ranNow ? [] : r.fails
-  const list = past.map((t, i) => ({
+  const list: RunRecord[] = past.map((t, i) => ({
     t,
     ok: !fails.includes(past.length - 1 - i),
     dur: 18 + ((i * 7 + r.name.length) % 42),
