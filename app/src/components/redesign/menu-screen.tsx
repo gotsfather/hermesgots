@@ -1,0 +1,242 @@
+/**
+ * The menu and sidebar, as Detail 5 draws them. A phone keeps today's drawer button and gets the
+ * sidebar minus the places, which live in the row under its composer. A desktop docks the full
+ * sidebar at 320 px beside the chat; a tablet starts on today's 80 px rail with its peek cards.
+ * The bot card on top opens Roster, so the sidebar never lists bots.
+ */
+import {
+  BellIcon,
+  ChevronRightIcon,
+  CircleUserRoundIcon,
+  MicIcon,
+  PaletteIcon,
+  ServerIcon,
+} from "lucide-react"
+import { useState } from "react"
+
+import { BOTS, botById, type Bot } from "./bots"
+import { chatSeed } from "./chat-seed"
+import { ChatLog } from "./chat-screen"
+import { Composer } from "./composer"
+import { HubScope } from "./hub-scope"
+import { ALL, AWAY, AWAY_LINES, PLACE_LINES, TODAY } from "./menu-data"
+import { PhoneHub } from "./phone-hub"
+import type { Place } from "./places"
+import { RosterRow } from "./roster"
+import {
+  BehindTheScenes,
+  BotCard,
+  PlaceList,
+  Rail,
+  SearchAnywhere,
+  ThreadGroups,
+  ViewSwitch,
+  YouRow,
+} from "./sidebar"
+
+export type MenuStart =
+  | "closed"
+  | "open"
+  | "settings"
+  | "full"
+  | "all"
+  | "backstage"
+  | "offline"
+  | "others"
+  | "roster"
+  | "rail"
+  | "peek"
+  | "desktop-super"
+  | "phone-super"
+
+const hermes = BOTS[0]
+
+/** The chat behind every frame, so the menu is seen over the place it opens from. */
+function ChatColumn({ bot }: { bot: Bot }) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <main className="min-h-0 flex-1 overflow-y-auto px-6 pt-6">
+        <div className="mx-auto max-w-[672px]">
+          <ChatLog items={chatSeed("talk", bot.name).items} botName={bot.name} />
+        </div>
+      </main>
+      <div className="mx-auto w-full max-w-[704px] pb-4">
+        <Composer botName={bot.name} value="" />
+      </div>
+    </div>
+  )
+}
+
+export function MenuScreen({ start = "full" }: { start?: MenuStart }) {
+  if (start === "closed" || start === "open" || start === "settings" || start === "phone-super")
+    return <PhoneMenu start={start} />
+  if (start === "rail" || start === "peek") return <TabletRail peek={start === "peek"} />
+  return <DesktopSidebar start={start} />
+}
+
+function PhoneMenu({ start }: { start: "closed" | "open" | "settings" | "phone-super" }) {
+  const [open, setOpen] = useState(start !== "closed")
+  const superAgent = start === "phone-super"
+  return (
+    <PhoneHub
+      bot={hermes}
+      others={1}
+      onMenu={() => setOpen(true)}
+      dock={<Composer botName={hermes.name} value="" />}
+      over={
+        open && (
+          <div className="absolute inset-0 z-30 flex">
+            <aside
+              aria-label="Menu"
+              className="flex h-full w-[324px] flex-col gap-3 overflow-y-auto bg-sidebar px-3 pt-14 pb-4 shadow-xl"
+            >
+              {start === "settings" ? (
+                <SettingsList />
+              ) : (
+                <>
+                  <BotCard bot={hermes} others={1} superAgent={superAgent} />
+                  <SearchAnywhere bot={hermes} phone />
+                  <ThreadGroups
+                    groups={[
+                      { name: "Pinned and recent", rows: TODAY.flatMap((g) => g.rows).slice(0, 5) },
+                    ]}
+                    superAgent={superAgent}
+                  />
+                  <BehindTheScenes defaultOpen long />
+                  <div className="mt-auto">
+                    <YouRow />
+                  </div>
+                </>
+              )}
+            </aside>
+            <button
+              type="button"
+              aria-label="Close the menu"
+              onClick={() => setOpen(false)}
+              className="flex-1 bg-black/40"
+            />
+          </div>
+        )
+      }
+    >
+      <ChatLog items={chatSeed("talk", hermes.name).items} botName={hermes.name} />
+    </PhoneHub>
+  )
+}
+
+function SettingsList() {
+  const rows = [
+    { icon: CircleUserRoundIcon, title: "Account" },
+    { icon: ServerIcon, title: "Hosts", sub: "2 hosts, 3 bots" },
+    { icon: PaletteIcon, title: "Appearance" },
+    { icon: MicIcon, title: "AI Dictation" },
+    { icon: BellIcon, title: "Notifications" },
+  ]
+  return (
+    <section aria-label="Settings" className="flex flex-col">
+      <h2 className="px-2 pb-2 text-lg font-semibold">Settings</h2>
+      {rows.map((r) => (
+        <button
+          key={r.title}
+          type="button"
+          className="flex min-h-14 items-center gap-3 rounded-xl px-2 text-left hover:bg-accent"
+        >
+          <r.icon className="size-5 text-muted-foreground" aria-hidden />
+          <span className="flex-1">
+            <span className="block">{r.title}</span>
+            {r.sub && <span className="block text-xs text-muted-foreground">{r.sub}</span>}
+          </span>
+          <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden />
+        </button>
+      ))}
+    </section>
+  )
+}
+
+function DesktopSidebar({ start }: { start: MenuStart }) {
+  const offline = start === "offline"
+  const bot: Bot = offline ? { ...hermes, presence: "offline" } : hermes
+  const superAgent = start === "desktop-super"
+  const [view, setView] = useState<"today" | "all">(start === "all" ? "all" : "today")
+  const [place, setPlace] = useState<Place>("chat")
+  const [roster, setRoster] = useState(start === "roster")
+  const others = start === "others" ? 2 : 0
+  const groups = offline ? AWAY : view === "all" ? ALL : TODAY
+  return (
+    <HubScope bot={bot} away={offline} className="flex size-full bg-background text-foreground">
+      <aside
+        aria-label="Sidebar"
+        className="relative flex h-full w-80 shrink-0 flex-col gap-3 overflow-y-auto border-r border-border bg-sidebar p-3"
+      >
+        <BotCard
+          bot={bot}
+          others={others}
+          superAgent={superAgent}
+          open={roster}
+          onClick={() => setRoster(!roster)}
+        />
+        {roster && <CardRoster current={bot} />}
+        <SearchAnywhere bot={bot} />
+        <PlaceList current={place} lines={offline ? AWAY_LINES : PLACE_LINES} onGo={setPlace} />
+        <ViewSwitch view={view} onView={setView} />
+        <ThreadGroups groups={groups} superAgent={superAgent} />
+        <BehindTheScenes defaultOpen={start === "backstage"} />
+        <div className="mt-auto">
+          <YouRow collapse />
+        </div>
+      </aside>
+      <ChatColumn bot={bot} />
+    </HubScope>
+  )
+}
+
+/** Roster as the desktop card opens it: this bot's profile first, who needs you, then recent bots. */
+function CardRoster({ current }: { current: Bot }) {
+  const waiting = ["chef", "ledger"].map(botById).filter((b) => b.id !== current.id)
+  const recent = ["scout", "courier", "atlas"].map(botById)
+  return (
+    <div
+      role="dialog"
+      aria-label="Switch bot"
+      className="absolute top-[72px] right-3 left-3 z-20 rounded-3xl bg-popover p-2 shadow-xl ring-1 ring-border"
+    >
+      <button
+        type="button"
+        className="flex h-11 w-full items-center justify-between rounded-xl px-3 text-sm font-medium hover:bg-accent"
+      >
+        {current.name}’s profile
+        <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden />
+      </button>
+      <h3 className="px-3 pt-2 text-xs font-semibold text-info">Need you</h3>
+      {waiting.map((b) => (
+        <RosterRow key={b.id} bot={b} />
+      ))}
+      <h3 className="px-3 pt-2 text-xs font-semibold text-muted-foreground">Recent</h3>
+      {recent.map((b, i) => (
+        <div key={b.id} className="flex items-center">
+          <div className="min-w-0 flex-1">
+            <RosterRow bot={b} />
+          </div>
+          <kbd className="mr-2 rounded-md bg-muted px-1.5 font-mono text-[11px] text-muted-foreground">
+            Alt {i + 1}
+          </kbd>
+        </div>
+      ))}
+      <button
+        type="button"
+        className="mt-1 flex h-11 w-full items-center justify-between rounded-xl px-3 text-sm font-medium hover:bg-accent"
+      >
+        All bots <span className="text-muted-foreground">{BOTS.length}</span>
+      </button>
+    </div>
+  )
+}
+
+function TabletRail({ peek }: { peek: boolean }) {
+  return (
+    <HubScope bot={hermes} className="flex size-full bg-background text-foreground">
+      <Rail bot={hermes} current="chat" lines={PLACE_LINES} peek={peek ? "threads" : undefined} />
+      <ChatColumn bot={hermes} />
+    </HubScope>
+  )
+}

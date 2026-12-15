@@ -10,7 +10,14 @@
  * The sidebar's order is `.storybook/preview.tsx`'s `storySort`, which Storybook reads out of the
  * source and so cannot import from here; `scripts/test-storybook-taxonomy.mjs` holds the two together.
  */
-export type Section = "Foundations" | "Atoms" | "Molecules" | "App"
+export type Section = "Foundations" | "Atoms" | "Molecules" | "App" | "Redesign"
+
+/**
+ * The redesign's own ladder, under `Redesign`: the round of design boards built as components beside
+ * the app's, so they can be compared before any of it replaces a screen. It keeps the same layers,
+ * with `Screens` in place of `App` because each story there is one frame of a board.
+ */
+export const REDESIGN_TIERS = ["Foundation", "Atoms", "Molecules", "Screens"]
 
 /**
  * The features `App` holds in the sidebar. Most are one story file (`app-chat`, `app-settings`); a
@@ -86,4 +93,27 @@ export const TIERS: Record<string, Section> = {
   "charm-sections": "App",
   "charm-update": "App",
   "thread-states": "App",
+
+  // The redesign, under its own root: `Redesign/Foundation`, `Redesign/Atoms/…`,
+  // `Redesign/Molecules/…` and `Redesign/Screens/…`, one screen file per design board.
+  "redesign-foundation": "Redesign",
+  "redesign-coin-face": "Redesign",
+  "redesign-fact-tag": "Redesign",
+  "redesign-float-button": "Redesign",
+  "redesign-hold-ring": "Redesign",
+  "redesign-status-marks": "Redesign",
+  "redesign-chat-parts": "Redesign",
+  "redesign-composer": "Redesign",
+  "redesign-docked-cards": "Redesign",
+  "redesign-header": "Redesign",
+  "redesign-profile-parts": "Redesign",
+  "redesign-roster": "Redesign",
+  "redesign-sheets": "Redesign",
+  "redesign-sidebar": "Redesign",
+  "redesign-thread-row": "Redesign",
+  "redesign-screen-chat": "Redesign",
+  "redesign-screen-header": "Redesign",
+  "redesign-screen-menu": "Redesign",
+  "redesign-screen-profile": "Redesign",
+  "redesign-screen-threads": "Redesign",
 }

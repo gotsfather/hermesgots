@@ -44,7 +44,14 @@ const preview: Preview = {
     options: {
       storySort: {
         method: "alphabetical",
-        order: ["Foundations", "Atoms", "Molecules", "App"],
+        order: [
+          "Foundations",
+          "Atoms",
+          "Molecules",
+          "App",
+          "Redesign",
+          ["Foundation", "Atoms", "Molecules", "Screens"],
+        ],
       },
     },
   },

@@ -1,0 +1,426 @@
+/**
+ * The sidebar, rebuilt around one bot. The bot card on top opens Roster, so the sidebar never lists
+ * bots and stays one length whether you have 3 or 30. Under it: search, the five places with a live
+ * line each, this bot's threads by what you do next, and Behind the scenes folded to one row. A phone
+ * gets the same thing minus the places, which live in the row under its composer.
+ */
+import {
+  AudioLinesIcon,
+  ChevronDownIcon,
+  ChevronsUpDownIcon,
+  FrameIcon,
+  LayersIcon,
+  LoaderCircleIcon,
+  MessageCircleIcon,
+  PanelLeftCloseIcon,
+  SearchIcon,
+  SettingsIcon,
+  TelescopeIcon,
+} from "lucide-react"
+import { useState } from "react"
+
+import { cn } from "@/lib/utils"
+import { THREE, botById, faceState, type Bot } from "./bots"
+import { CoinFace } from "./coin-face"
+import { BACKSTAGE, TONE_CLASS, type PlaceLine, type SideGroup } from "./menu-data"
+import { PLACES, type Place } from "./places"
+import { CountBadge, StatusDot } from "./status-marks"
+
+interface BotCardProps {
+  bot: Bot
+  others?: number
+  superAgent?: boolean
+  open?: boolean
+  onClick?: () => void
+}
+
+export function BotCard({ bot, others = 0, superAgent, open, onClick }: BotCardProps) {
+  const away = bot.presence === "offline"
+  return (
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      aria-expanded={!!open}
+      onClick={onClick}
+      aria-label={
+        superAgent
+          ? "Everyone. Switch bot"
+          : `${bot.name}, ${away ? "offline" : "online"}. ${others ? `${others} other bots need you. ` : ""}Switch bot`
+      }
+      className={cn(
+        "flex h-14 w-full items-center gap-3 rounded-2xl px-2 text-left hover:bg-accent",
+        open && "bg-accent",
+      )}
+    >
+      <span className="relative">
+        <CoinFace
+          coin={bot}
+          state={faceState(bot)}
+          size={44}
+          members={superAgent ? THREE : undefined}
+        />
+        {!superAgent && (
+          <StatusDot presence={bot.presence} size={10} className="absolute right-0 bottom-0" />
+        )}
+        <CountBadge count={others} className="absolute -top-1 -right-1.5" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-semibold">{superAgent ? "Everyone" : bot.name}</span>
+        <span className="block truncate text-xs text-muted-foreground">
+          {superAgent
+            ? "Hermes, Scout and Courier together"
+            : `${bot.host} · ${away ? "offline" : "online"}`}
+        </span>
+      </span>
+      <ChevronsUpDownIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+    </button>
+  )
+}
+
+/** Search in this bot's hub on a phone; anywhere, with Ctrl K, on a wider screen. */
+export function SearchAnywhere({ bot, phone }: { bot: Bot; phone?: boolean }) {
+  return (
+    <button
+      type="button"
+      className="flex h-11 w-full items-center gap-2 rounded-full bg-muted px-3 text-sm text-muted-foreground hover:bg-accent"
+    >
+      <SearchIcon className="size-4" aria-hidden />
+      <span className="flex-1 text-left">
+        {phone ? `Search ${bot.name}’s hub` : "Search or go anywhere"}
+      </span>
+      {!phone && (
+        <kbd className="rounded-md bg-background px-1.5 font-mono text-[11px]">Ctrl K</kbd>
+      )}
+    </button>
+  )
+}
+
+const PLACE_ICON = {
+  chat: MessageCircleIcon,
+  threads: LayersIcon,
+  canvas: FrameIcon,
+  research: TelescopeIcon,
+  meetings: AudioLinesIcon,
+}
+
+export function PlaceList({
+  current,
+  lines,
+  onGo,
+}: {
+  current: Place
+  lines: Record<Place, PlaceLine>
+  onGo?: (p: Place) => void
+}) {
+  return (
+    <nav aria-label="Places" className="flex flex-col">
+      {PLACES.map(({ id, name }) => {
+        const Icon = PLACE_ICON[id]
+        const on = id === current
+        const L = lines[id]
+        return (
+          <button
+            key={id}
+            type="button"
+            aria-current={on ? "page" : undefined}
+            onClick={() => onGo?.(id)}
+            className={cn(
+              "flex h-11 items-center gap-3 rounded-xl px-3 text-left text-sm",
+              on ? "bg-(--hub-soft) font-semibold text-(--hub-fg)" : "font-medium hover:bg-accent",
+            )}
+          >
+            <span className="relative">
+              <Icon className="size-[18px]" aria-hidden />
+              {L.ring && (
+                <span
+                  aria-hidden
+                  className="absolute -inset-1.5 rounded-full border-2 border-(--hub)/30 border-t-(--hub) motion-safe:animate-spin motion-safe:[animation-duration:2s]"
+                />
+              )}
+            </span>
+            <span className="flex-1">{name}</span>
+            {L.dot && <span aria-hidden className="size-2 rounded-full bg-info" />}
+            {L.line && (
+              <span className={cn("text-xs font-medium", TONE_CLASS[L.tone ?? "muted"])}>
+                {L.line}
+              </span>
+            )}
+          </button>
+        )
+      })}
+    </nav>
+  )
+}
+
+/** Today or All, the switch under the places. */
+export function ViewSwitch({
+  view,
+  onView,
+}: {
+  view: "today" | "all"
+  onView?: (v: "today" | "all") => void
+}) {
+  return (
+    <div
+      role="tablist"
+      aria-label="Threads"
+      className="grid h-9 grid-cols-2 rounded-full bg-muted p-0.5 text-sm"
+    >
+      {(["today", "all"] as const).map((v) => (
+        <button
+          key={v}
+          type="button"
+          role="tab"
+          aria-selected={view === v}
+          onClick={() => onView?.(v)}
+          className={cn(
+            "rounded-full",
+            view === v
+              ? "bg-background font-semibold shadow-sm"
+              : "font-medium text-muted-foreground",
+          )}
+        >
+          {v === "today" ? "Today" : "All threads"}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function ThreadGroups({
+  groups,
+  superAgent,
+}: {
+  groups: SideGroup[]
+  superAgent?: boolean
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      {groups.map((g) => (
+        <section key={g.name} aria-label={g.name}>
+          <h3
+            className={cn(
+              "flex justify-between px-3 pt-2 pb-1 text-[13px] font-semibold",
+              g.urgent ? "text-info" : "text-muted-foreground",
+            )}
+          >
+            {g.name}
+            {g.note && <span className="font-normal">{g.note}</span>}
+          </h3>
+          {g.rows.map((r) => (
+            <button
+              key={r.title}
+              type="button"
+              className={cn(
+                "flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-accent",
+                r.done && "opacity-60",
+              )}
+            >
+              {superAgent && r.bot ? (
+                <CoinFace coin={botById(r.bot)} size={28} />
+              ) : (
+                <span
+                  className={cn(
+                    "inline-flex size-7 shrink-0 items-center justify-center rounded-lg",
+                    r.tone === "info"
+                      ? "bg-info/12 text-info"
+                      : r.working
+                        ? "bg-(--hub-soft) text-(--hub-fg)"
+                        : "bg-muted text-muted-foreground",
+                  )}
+                >
+                  <r.icon className="size-3.5" aria-hidden />
+                </span>
+              )}
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium">{r.title}</span>
+                <span className={cn("block truncate text-xs", TONE_CLASS[r.tone ?? "muted"])}>
+                  {r.line}
+                </span>
+              </span>
+              {r.working && (
+                <LoaderCircleIcon
+                  aria-label="Working"
+                  className="size-4 shrink-0 text-(--hub) motion-safe:animate-spin"
+                />
+              )}
+            </button>
+          ))}
+        </section>
+      ))}
+    </div>
+  )
+}
+
+/** Projects, Code, Routines and Rooms, folded to one row until it is opened. */
+export function BehindTheScenes({ defaultOpen, long }: { defaultOpen?: boolean; long?: boolean }) {
+  const [open, setOpen] = useState(!!defaultOpen)
+  const failing = BACKSTAGE.some((b) => b.tone === "danger")
+  return (
+    <section aria-label="Behind the scenes">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="flex h-11 w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-semibold text-muted-foreground hover:bg-accent"
+      >
+        <span className="flex-1">Behind the scenes</span>
+        {failing && !open && (
+          <span aria-label="A routine is failing" className="size-2 rounded-full bg-destructive" />
+        )}
+        <ChevronDownIcon
+          aria-hidden
+          className={cn(
+            "size-4 transition-transform motion-reduce:transition-none",
+            open && "rotate-180",
+          )}
+        />
+      </button>
+      {open &&
+        BACKSTAGE.map((b) => (
+          <button
+            key={b.name}
+            type="button"
+            className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm hover:bg-accent"
+          >
+            <b.icon className="size-[18px] text-muted-foreground" aria-hidden />
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium">{b.name}</span>
+              {long && (
+                <span className={cn("block truncate text-xs", TONE_CLASS[b.tone ?? "muted"])}>
+                  {b.long}
+                </span>
+              )}
+            </span>
+            {!long && (
+              <span className={cn("text-xs font-medium", TONE_CLASS[b.tone ?? "muted"])}>
+                {b.line}
+              </span>
+            )}
+          </button>
+        ))}
+    </section>
+  )
+}
+
+/** You, at the bottom: your account, Settings, and on a wide screen the button that folds the sidebar. */
+export function YouRow({ collapse }: { collapse?: boolean }) {
+  return (
+    <div className="flex items-center gap-2 px-2">
+      <span
+        aria-hidden
+        className="inline-flex size-9 items-center justify-center rounded-full bg-muted text-sm font-semibold"
+      >
+        Y
+      </span>
+      <span className="flex-1 text-sm font-medium">You</span>
+      <button
+        type="button"
+        aria-label="Settings"
+        className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+      >
+        <SettingsIcon className="size-5" />
+      </button>
+      {collapse && (
+        <button
+          type="button"
+          aria-label="Fold the sidebar"
+          className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+        >
+          <PanelLeftCloseIcon className="size-5" />
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** The tablet's 80 px rail: the face, then the places named under their icons. */
+export function Rail({
+  bot,
+  current,
+  lines,
+  peek,
+}: {
+  bot: Bot
+  current: Place
+  lines: Record<Place, PlaceLine>
+  peek?: Place
+}) {
+  return (
+    <nav
+      aria-label="Places"
+      className="relative flex h-full w-20 flex-col items-center gap-2 border-r border-border bg-sidebar py-3"
+    >
+      <span className="mb-2">
+        <CoinFace coin={bot} state={faceState(bot)} size={44} label={bot.name} />
+      </span>
+      {PLACES.map(({ id, name }) => {
+        const Icon = PLACE_ICON[id]
+        const on = id === current
+        return (
+          <button
+            key={id}
+            type="button"
+            aria-current={on ? "page" : undefined}
+            className={cn(
+              "relative flex h-14 w-16 flex-col items-center justify-center gap-1 rounded-2xl text-[11px]",
+              on
+                ? "bg-(--hub-soft) font-semibold text-(--hub-fg)"
+                : "font-medium text-muted-foreground hover:bg-accent",
+            )}
+          >
+            <Icon className="size-5" aria-hidden />
+            {name}
+            {lines[id].dot && (
+              <span aria-hidden className="absolute top-2 right-3 size-2 rounded-full bg-info" />
+            )}
+          </button>
+        )
+      })}
+      {peek && (
+        <Peek
+          place={peek}
+          line={lines[peek]}
+          top={78 + PLACES.findIndex((p) => p.id === peek) * 64 - 4}
+        />
+      )}
+    </nav>
+  )
+}
+
+const PEEK_ROWS: Record<Place, string[]> = {
+  chat: ["Thursday plumber", "Morning check-in"],
+  threads: [
+    "Heat pump quotes, needs you",
+    "Fix the router’s DNS, step 3 of 5",
+    "Smoother drawer in Gots, checks running",
+  ],
+  canvas: ["Family calendar", "Energy use", "Holiday packing"],
+  research: ["Best e-bike for city trips, reading 14 sources"],
+  meetings: ["Weekly team sync, 3 actions for you", "Tap Record to start"],
+}
+
+function Peek({ place, line, top }: { place: Place; line: PlaceLine; top: number }) {
+  const name = PLACES.find((p) => p.id === place)?.name
+  return (
+    <div
+      role="tooltip"
+      className="absolute left-[88px] z-10 w-64 rounded-2xl bg-popover p-3 shadow-lg ring-1 ring-border"
+      style={{ top }}
+    >
+      <p className="flex justify-between text-sm font-semibold">
+        {name}
+        {line.line && (
+          <span className={cn("text-xs font-medium", TONE_CLASS[line.tone ?? "muted"])}>
+            {line.line}
+          </span>
+        )}
+      </p>
+      <ul className="mt-2 flex flex-col gap-1.5 text-sm text-muted-foreground">
+        {PEEK_ROWS[place].map((t) => (
+          <li key={t}>{t}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}

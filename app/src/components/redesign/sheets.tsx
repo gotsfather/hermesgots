@@ -1,0 +1,153 @@
+/**
+ * The sheets a phone screen raises from its bottom edge: the + button's, a held message's, a held
+ * thread's. Each sits over a dimmed screen in a 28 px cornered panel, and is drawn inside the frame it
+ * belongs to rather than over the whole page, so a story can show it in place.
+ */
+import {
+  AtSignIcon,
+  CameraIcon,
+  CopyIcon,
+  FileIcon,
+  ImageIcon,
+  LayersIcon,
+  SlashIcon,
+  Volume2Icon,
+  type LucideIcon,
+} from "lucide-react"
+import type { ReactNode } from "react"
+
+import { cn } from "@/lib/utils"
+
+interface SheetProps {
+  label: string
+  children: ReactNode
+  onClose?: () => void
+  className?: string
+}
+
+export function BottomSheet({ label, children, onClose, className }: SheetProps) {
+  return (
+    <div
+      className="absolute inset-0 z-30 flex flex-col justify-end"
+      onKeyDown={(e) => e.key === "Escape" && onClose?.()}
+    >
+      <div aria-hidden className="absolute inset-0 bg-foreground/25" onClick={onClose} />
+      <section
+        role="dialog"
+        aria-label={label}
+        className={cn(
+          "relative flex flex-col gap-2 rounded-t-[28px] bg-popover px-4 pt-2 pb-6 shadow-xl",
+          className,
+        )}
+      >
+        <span aria-hidden className="mx-auto mb-2 h-1 w-9 rounded-full bg-border" />
+        {children}
+      </section>
+    </div>
+  )
+}
+
+/** A row of a sheet or a menu: icon, words, and whatever it ends with. */
+export function SheetRow({
+  icon: Icon,
+  title,
+  sub,
+  end,
+  danger,
+  onClick,
+}: {
+  icon: LucideIcon
+  title: string
+  sub?: string
+  end?: ReactNode
+  danger?: boolean
+  onClick?: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "flex min-h-12 w-full items-center gap-3 rounded-2xl px-2 text-left hover:bg-accent",
+        danger && "text-destructive-ink",
+      )}
+    >
+      <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted">
+        <Icon className="size-4" aria-hidden />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium">{title}</span>
+        {sub && <span className="block text-xs text-muted-foreground">{sub}</span>}
+      </span>
+      {end}
+    </button>
+  )
+}
+
+/** The + button: camera, photos and files, then skills (/) and pointing at a thread or a bot (@). */
+export function PlusSheet({ botName, onClose }: { botName: string; onClose?: () => void }) {
+  return (
+    <BottomSheet label="Add to your message" onClose={onClose}>
+      <div className="grid grid-cols-3 gap-2">
+        {[
+          ["Photos", ImageIcon],
+          ["Camera", CameraIcon],
+          ["Files", FileIcon],
+        ].map(([t, I]) => {
+          const Icon = I as LucideIcon
+          return (
+            <button
+              key={t as string}
+              type="button"
+              className="flex h-20 flex-col items-center justify-center gap-1.5 rounded-2xl bg-muted text-sm font-medium hover:bg-accent"
+            >
+              <Icon className="size-5" aria-hidden /> {t as string}
+            </button>
+          )
+        })}
+      </div>
+      <SheetRow
+        icon={SlashIcon}
+        title="Skills and commands"
+        sub={`Things ${botName} knows how to do`}
+        end={<Key k="/" />}
+      />
+      <SheetRow
+        icon={AtSignIcon}
+        title="Point at a thread or a bot"
+        sub={`So ${botName} knows what you mean`}
+        end={<Key k="@" />}
+      />
+    </BottomSheet>
+  )
+}
+
+function Key({ k }: { k: string }) {
+  return (
+    <kbd className="rounded-md bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground">
+      {k}
+    </kbd>
+  )
+}
+
+/** A held message: copy it, hear it, or start a thread from it (new, app only). */
+export function MessageActions({ quote, onClose }: { quote: string; onClose?: () => void }) {
+  return (
+    <BottomSheet label="Message actions" onClose={onClose}>
+      <p className="mb-1 line-clamp-2 rounded-2xl bg-muted px-3 py-2 text-sm text-muted-foreground">
+        {quote}
+      </p>
+      <SheetRow icon={CopyIcon} title="Copy" />
+      <SheetRow icon={Volume2Icon} title="Read it aloud" />
+      <SheetRow
+        icon={LayersIcon}
+        title="Make it a thread"
+        end={
+          <span className="rounded-full bg-info/12 px-2 py-0.5 text-xs font-semibold text-info">
+            New
+          </span>
+        }
+      />
+    </BottomSheet>
+  )
+}
