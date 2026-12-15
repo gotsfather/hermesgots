@@ -1,0 +1,421 @@
+/**
+ * Settings, as today's app has it: the account, then how this device is notified. Hosts,
+ * Appearance and Dictation come with the bot's profile and settings; until then the list holds the
+ * rows this build has. On a phone the gear turns the menu into this list, as the menu board draws
+ * it; on a wider screen the list is a page of the hub. Each row opens its own page.
+ */
+import {
+  ArrowLeftIcon,
+  BellIcon,
+  BellRingIcon,
+  CheckIcon,
+  CircleAlertIcon,
+  CircleCheckIcon,
+  CircleUserRoundIcon,
+  ClipboardCheckIcon,
+  BookOpenCheckIcon,
+  CalendarXIcon,
+  CodeXmlIcon,
+  FolderXIcon,
+  LogOutIcon,
+  MessageCircleQuestionIcon,
+  MessageSquareTextIcon,
+  MessagesSquareIcon,
+  AudioLinesIcon,
+  RotateCcwClockIcon,
+  SendIcon,
+  SlidersHorizontalIcon,
+  TelescopeIcon,
+  UsersIcon,
+  type LucideIcon,
+} from "lucide-react"
+import { useState } from "react"
+
+import { FloatButton } from "@/components/float-button"
+import { BackButton, HomeTitle } from "@/components/page-frame"
+import { SettingsRow, SettingsSection } from "@/components/profile-parts"
+import { Presence } from "@/components/presence"
+import { useDevice } from "@/components/responsive"
+import { BottomSheet, SheetRow } from "@/components/sheets"
+import { openNotificationSettings } from "@/lib/native"
+import {
+  disablePush,
+  enablePush,
+  pushAvailable,
+  sendTestPush,
+  setPushCategory,
+  setPushFeature,
+  setPushTransport,
+  useNtfyTargets,
+  usePush,
+  usePushFeatures,
+  usePushTransport,
+} from "@/lib/push"
+import type { PushCategory, PushFeature } from "@/lib/push-kinds"
+import type { NtfyState, PushTransportId, PushTransportInfo } from "@/lib/push-transport"
+import { signOut, useSyncState } from "@/lib/sync"
+import type { SettingsSectionId } from "@/lib/settings-sections"
+import { tell } from "@/lib/tell"
+
+const TITLES: Record<SettingsSectionId, string> = {
+  account: "Account",
+  notifications: "Notifications",
+}
+
+/** What a withheld permission is called, by whose it is; ntfy's is the ntfy app's, not this one's. */
+const BLOCKED: Record<PushTransportInfo["permission"], string | undefined> = {
+  browser: "Blocked in browser settings",
+  phone: "Blocked in system settings",
+  none: undefined,
+}
+
+/** The rows of Settings, each opening its page: plain in the phone's menu, as a card on a page. */
+export function SettingsList({
+  onOpen,
+  plain,
+}: {
+  onOpen: (id: SettingsSectionId) => void
+  plain?: boolean
+}) {
+  const { permission, on } = usePush()
+  const { info, offered } = usePushTransport()
+  const user = useUser()
+  const blocked = permission === "denied" && info ? BLOCKED[info.permission] : undefined
+  const state = on ? (offered.length > 1 && info ? `On · ${info.title}` : "On") : "Off"
+  const rows = [
+    {
+      id: "account" as const,
+      icon: CircleUserRoundIcon,
+      title: "Account",
+      sub: user ?? "Signed in",
+    },
+    ...(pushAvailable() && info
+      ? [
+          {
+            id: "notifications" as const,
+            icon: BellIcon,
+            title: "Notifications",
+            sub: blocked ?? state,
+          },
+        ]
+      : []),
+  ]
+  if (plain)
+    return (
+      <section aria-label="Settings" className="flex flex-col">
+        {rows.map((r) => (
+          <button
+            key={r.id}
+            type="button"
+            onClick={() => onOpen(r.id)}
+            className="flex min-h-14 items-center gap-3 rounded-xl px-2 text-left hover:bg-accent"
+          >
+            <r.icon className="size-5 text-muted-foreground" aria-hidden />
+            <span className="min-w-0 flex-1">
+              <span className="block">{r.title}</span>
+              <span className="block truncate text-xs text-muted-foreground">{r.sub}</span>
+            </span>
+          </button>
+        ))}
+      </section>
+    )
+  return (
+    <section aria-label="Settings" className="flex flex-col">
+      <SettingsSection title="This device">
+        {rows.map((r) => (
+          <SettingsRow
+            key={r.id}
+            icon={r.icon}
+            title={r.title}
+            sub={r.sub}
+            onClick={() => onOpen(r.id)}
+          />
+        ))}
+      </SettingsSection>
+    </section>
+  )
+}
+
+function useUser() {
+  const { account } = useSyncState()
+  const user = account.status === "signed-in" ? account.user : undefined
+  return user?.email || user?.name?.trim() || undefined
+}
+
+/** Settings as a page of the hub: the list, or one of its pages with the way back to it. */
+export function SettingsPage({
+  section,
+  onOpen,
+  onBack,
+}: {
+  section?: SettingsSectionId
+  onOpen: (id: SettingsSectionId) => void
+  onBack: () => void
+}) {
+  const wide = useDevice() !== "phone"
+  return (
+    <div className="mx-auto flex w-full max-w-[640px] flex-col gap-6 pb-8">
+      <div className="flex items-center gap-2">
+        {wide ? (
+          <BackButton to={section ? "Settings" : "Back"} wide onClick={onBack} />
+        ) : (
+          <FloatButton aria-label="Back" onClick={onBack}>
+            <ArrowLeftIcon />
+          </FloatButton>
+        )}
+      </div>
+      <HomeTitle title={section ? TITLES[section] : "Settings"} />
+      {section === "notifications" ? (
+        <NotificationsSettings />
+      ) : section === "account" ? (
+        <AccountSettings />
+      ) : (
+        <SettingsList onOpen={onOpen} />
+      )}
+    </div>
+  )
+}
+
+function AccountSettings() {
+  const user = useUser()
+  return (
+    <SettingsSection
+      title="Signed in"
+      note="Signing out removes your bots and threads from this device. They stay in your vault."
+    >
+      <SettingsRow icon={CircleUserRoundIcon} title={user ?? "Signed in"} />
+      <SettingsRow icon={LogOutIcon} title="Sign out" danger onClick={() => void signOut()} />
+    </SettingsSection>
+  )
+}
+
+/** Says why a step didn't go through, in its own words where it has some. */
+function said(error: unknown, fallback: string) {
+  const words = error instanceof Error ? error.message.trim() : ""
+  tell.error(words || fallback)
+}
+
+/**
+ * The switch, how notices are delivered, and their kinds. A transport whose kinds are the phone's
+ * channels gets the row that opens the phone's own settings, shown while notifications are off too,
+ * since that screen is where they are turned back on; one with no channels gets the app's own list.
+ */
+function NotificationsSettings() {
+  const { on } = usePush()
+  const { id, info, offered, ready } = usePushTransport()
+  if (!pushAvailable() || !ready || !info) return null
+  return (
+    <>
+      <SettingsSection title="This device">
+        <NotificationsSwitch transport={info} />
+        {offered.length > 1 && <DeliveryRow transport={info} offered={offered} />}
+        {info.categories === "system" && <SystemSettingsRow />}
+        {id === "firebase" && <TestRow on={on} />}
+      </SettingsSection>
+      {id === "ntfy" && <NtfyBots />}
+      {info.categories === "app" && on && <NotificationKinds />}
+    </>
+  )
+}
+
+function NotificationsSwitch({ transport }: { transport: PushTransportInfo }) {
+  const { permission, on } = usePush()
+  const [busy, setBusy] = useState(false)
+  const blocked = BLOCKED[transport.permission]
+  const toggle = async (checked: boolean) => {
+    setBusy(true)
+    try {
+      if (!checked) await disablePush()
+      else if ((await enablePush()) === "denied")
+        tell.error(
+          transport.permission === "phone"
+            ? "Notifications are blocked in system settings"
+            : "Notifications are blocked in your browser",
+        )
+    } catch (error) {
+      said(error, checked ? "Couldn't turn on notifications" : "Couldn't turn off notifications")
+    }
+    setBusy(false)
+  }
+  return (
+    <SettingsRow
+      icon={BellIcon}
+      title="Notifications"
+      sub={permission === "denied" && blocked ? blocked : "When a thread needs you or finishes"}
+      checked={on}
+      disabled={busy}
+      onCheckedChange={(checked) => void toggle(checked)}
+    />
+  )
+}
+
+/** How this phone is notified, where the build offers a choice: the value, and a sheet to pick. */
+function DeliveryRow({
+  transport,
+  offered,
+}: {
+  transport: PushTransportInfo
+  offered: PushTransportInfo[]
+}) {
+  const [open, setOpen] = useState(false)
+  const pick = (id: PushTransportId) => {
+    setOpen(false)
+    setPushTransport(id).catch((error: unknown) => said(error, "Couldn't change that"))
+  }
+  return (
+    <>
+      <SettingsRow
+        icon={SendIcon}
+        title="Delivery"
+        value={transport.title}
+        onClick={() => setOpen(true)}
+      />
+      <Presence>
+        {open && (
+          <BottomSheet label="Delivery" onClose={() => setOpen(false)}>
+            <p className="px-2 pb-1 text-sm font-semibold">Delivery</p>
+            {offered.map((one) => (
+              <SheetRow
+                key={one.id}
+                icon={one.id === "ntfy" ? SendIcon : BellIcon}
+                title={one.title}
+                sub={one.detail}
+                end={
+                  one.id === transport.id ? (
+                    <CheckIcon aria-label="Chosen" className="size-5 text-(--hub-fg)" />
+                  ) : undefined
+                }
+                onClick={() => pick(one.id)}
+              />
+            ))}
+          </BottomSheet>
+        )}
+      </Presence>
+    </>
+  )
+}
+
+/** Firebase: the phone's own screen for this app, where each kind of notice is a channel. */
+function SystemSettingsRow() {
+  const open = async () => {
+    try {
+      const words = await openNotificationSettings()
+      if (words) tell.error(words)
+    } catch (error) {
+      said(error, "Couldn't open notification settings")
+    }
+  }
+  return (
+    <SettingsRow
+      icon={SlidersHorizontalIcon}
+      title="Kinds of notification"
+      sub="In your phone's settings"
+      onClick={() => void open()}
+    />
+  )
+}
+
+/** The registry's own send, so Firebase's alone; the toast is the only sign it went. */
+function TestRow({ on }: { on: boolean }) {
+  const [busy, setBusy] = useState(false)
+  const send = async () => {
+    setBusy(true)
+    try {
+      await sendTestPush()
+      tell("Test notification sent")
+    } catch (error) {
+      said(error, "Couldn't send the test notification")
+    }
+    setBusy(false)
+  }
+  return (
+    <SettingsRow
+      icon={BellRingIcon}
+      title="Send a test notification"
+      sub={on ? undefined : "Turn on Notifications first"}
+      disabled={!on || busy}
+      onClick={() => void send()}
+    />
+  )
+}
+
+/** ntfy is each bot's own target, held by its host: whether each one publishes to this phone. */
+function NtfyBots() {
+  const targets = useNtfyTargets()
+  if (!targets.length) return null
+  return (
+    <SettingsSection title="Bots on ntfy">
+      {targets.map(({ bot, state }) => (
+        <SettingsRow key={bot.id} icon={SendIcon} title={bot.name} sub={ntfyLine(state)} />
+      ))}
+    </SettingsSection>
+  )
+}
+
+function ntfyLine(state: NtfyState | null | undefined) {
+  if (state === undefined) return "Checking…"
+  if (state === null) return "Couldn't check"
+  return state.configured ? "On" : "No target set"
+}
+
+const CATEGORY_ICONS: Record<PushCategory, LucideIcon> = {
+  chat_input: MessageCircleQuestionIcon,
+  chat_run_failed: CircleAlertIcon,
+  chat_run_done: CircleCheckIcon,
+  code_input: MessageCircleQuestionIcon,
+  code_run_failed: CircleAlertIcon,
+  code_run_done: CircleCheckIcon,
+  code_setup_failed: FolderXIcon,
+  routine_failed: CalendarXIcon,
+  routine_message: MessageSquareTextIcon,
+  research_input: ClipboardCheckIcon,
+  research_done: BookOpenCheckIcon,
+  research_failed: CircleAlertIcon,
+  meeting_done: CircleCheckIcon,
+  meeting_failed: CircleAlertIcon,
+  room_input: UsersIcon,
+}
+
+const FEATURE_ICONS: Record<PushFeature, LucideIcon> = {
+  chats: MessagesSquareIcon,
+  code: CodeXmlIcon,
+  routines: RotateCcwClockIcon,
+  research: TelescopeIcon,
+  meetings: AudioLinesIcon,
+}
+
+/** Which notices this device gets, where the transport has no channels: a switch per kind. */
+function NotificationKinds() {
+  const features = usePushFeatures()
+  const change = (task: Promise<unknown>) =>
+    task.catch((error: unknown) => said(error, "Couldn't change that"))
+  return features.map((feature) => {
+    const single = feature.categories.length === 1
+    return (
+      <SettingsSection
+        key={feature.id}
+        title={feature.id === "chats" ? "Threads" : feature.title}
+        aside={single ? undefined : `${feature.on} of ${feature.categories.length} on`}
+      >
+        {single ? (
+          <SettingsRow
+            icon={FEATURE_ICONS[feature.id]}
+            title={feature.categories[0].title}
+            checked={feature.on > 0}
+            onCheckedChange={(checked) => void change(setPushFeature(feature.id, checked))}
+          />
+        ) : (
+          feature.categories.map((category) => (
+            <SettingsRow
+              key={category.id}
+              icon={CATEGORY_ICONS[category.id]}
+              title={category.title}
+              checked={category.checked}
+              onCheckedChange={(checked) => void change(setPushCategory(category.id, checked))}
+            />
+          ))
+        )}
+      </SettingsSection>
+    )
+  })
+}

@@ -111,3 +111,11 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Needs plugin work: nothing in this detail.
 - Future: a super agent that joins bots’ hubs. The host can’t do that yet.
 - No new plugin route is needed for anything shown here.
+
+### Settings, notifications and shares in this build
+
+- The gear turns the phone's menu into Settings; on a wider screen it opens Settings as a page.
+- Settings has Account (sign out) and Notifications. Hosts, Appearance and Dictation come with the bot's profile and settings.
+- Notifications is today's page: the switch, Delivery where the phone offers Firebase and ntfy, the phone's own settings for Firebase, a test notification, and a switch per kind on the web and ntfy.
+- A notification's tap, a tray button and today's links (`/c/…`, `/s/…`, `/routines/…`) open the matching screen of the bot's hub.
+- A share from another app opens Share with: the bots, then a new thread with the shared words and files ready to send. No board draws it yet.

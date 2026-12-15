@@ -1,4 +1,5 @@
 import { App } from "@capacitor/app"
+import { Capacitor, registerPlugin } from "@capacitor/core"
 
 import { readLocal, writeLocal } from "@/lib/local"
 import { isNative } from "@/lib/platform"
@@ -7,6 +8,26 @@ import { isNative } from "@/lib/platform"
  * The Android app's ties to the device that sign-in needs: which site it talks to and the `gots://` links that hand a sign-in back. The back button and the tray's
  * links join it in later milestones.
  */
+
+const NOTIFICATION_SETTINGS_PLUGIN = "NotificationSettings"
+
+const NotificationSettings = registerPlugin<{ open(): Promise<void> }>(NOTIFICATION_SETTINGS_PLUGIN)
+
+/**
+ * Opens the phone's own notification screen for this app, where each kind of notice is its own
+ * channel. Answers the words to show where the phone refused; an APK without the plugin says nothing.
+ */
+export async function openNotificationSettings(): Promise<string | undefined> {
+  if (!isNative() || !Capacitor.isPluginAvailable(NOTIFICATION_SETTINGS_PLUGIN)) return
+  try {
+    await NotificationSettings.open()
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error ?? "")
+    return reason
+      ? `Couldn't open notification settings: ${reason}`
+      : "Couldn't open notification settings"
+  }
+}
 
 /** The Netlify deploy the app signs in and syncs through, baked in by `pnpm build:android`. */
 export const SITE_URL = (import.meta.env.VITE_SITE_URL ?? "").replace(/\/+$/, "")

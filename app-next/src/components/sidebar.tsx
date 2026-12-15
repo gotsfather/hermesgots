@@ -514,6 +514,7 @@ export function YouRow({
   name = "You",
   line,
   action,
+  onSettings,
   collapse,
   onCollapse,
 }: {
@@ -522,6 +523,7 @@ export function YouRow({
   line?: string
   /** Drawn in place of the Settings button. */
   action?: ReactNode
+  onSettings?: () => void
   collapse?: boolean
   onCollapse?: () => void
 }) {
@@ -541,6 +543,7 @@ export function YouRow({
         <button
           type="button"
           aria-label="Settings"
+          onClick={onSettings}
           className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
         >
           <SettingsIcon className="size-5" />

@@ -194,6 +194,8 @@ interface SettingsRowProps {
   /** A switch at the row's end. */
   checked?: boolean
   onCheckedChange?: (on: boolean) => void
+  /** A switch held while its change is under way. */
+  disabled?: boolean
   onClick?: () => void
   danger?: boolean
   accent?: boolean
@@ -206,6 +208,7 @@ export function SettingsRow({
   value,
   checked,
   onCheckedChange,
+  disabled,
   onClick,
   danger,
   accent,
@@ -256,6 +259,7 @@ export function SettingsRow({
         <Switch
           checked={checked}
           onCheckedChange={onCheckedChange}
+          disabled={disabled}
           aria-label={title}
           className="data-checked:bg-(--hub)"
         />
@@ -265,7 +269,8 @@ export function SettingsRow({
     <button
       type="button"
       onClick={onClick}
-      className="flex min-h-[60px] w-full items-center gap-3 px-4 py-2 text-left hover:bg-accent"
+      disabled={disabled}
+      className="flex min-h-[60px] w-full items-center gap-3 px-4 py-2 text-left hover:bg-accent disabled:opacity-50 disabled:hover:bg-transparent"
     >
       {body}
     </button>

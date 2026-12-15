@@ -10,6 +10,7 @@ import { handBackNativeSignIn } from "@/lib/native"
 import { markNativeScrollbars } from "@/lib/platform"
 import "@/index.css"
 import { startChatSync } from "@/lib/chat-sync"
+import { startPush } from "@/lib/push"
 import { startSync } from "@/lib/sync"
 
 markNativeScrollbars()
@@ -19,6 +20,7 @@ markNativeScrollbars()
 if (!handBackNativeSignIn()) {
   void startSync()
   startChatSync()
+  startPush()
   render()
 }
 

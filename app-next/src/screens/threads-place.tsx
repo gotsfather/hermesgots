@@ -11,6 +11,7 @@ import type { LaterRow, Thread } from "@/components/threads-data"
 import { useThreadsList } from "@/components/threads-screen"
 import { db, type Profile } from "@/lib/db"
 import { NO_RUNS, useLiveRuns } from "@/lib/live-runs"
+import { endedWith, useNoticeNews } from "@/lib/notice-news"
 import { useLaterToday } from "@/lib/routines-today"
 import { tell } from "@/lib/tell"
 import { fillLines } from "@/lib/thread-lines"
@@ -55,7 +56,10 @@ export function useThreadsPlace(
     [bot.id],
   )
   const watched = useMemo(() => (profile ? [profile] : NO_PROFILES), [profile])
-  const runs = useLiveRuns(watched).get(bot.id) ?? NO_RUNS
+  const live = useLiveRuns(watched).get(bot.id) ?? NO_RUNS
+  // A notice that landed with the app closed is an end too, though the host may answer none for it.
+  const news = useNoticeNews()
+  const runs = useMemo(() => ({ ...live, ended: endedWith(live.ended, news) }), [live, news])
   const later = useLaterToday(profile)
   const now = useMinute()
   const rows = useMemo(() => {

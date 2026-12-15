@@ -9,7 +9,6 @@
  * built yet says so (`unbuilt-page.tsx`). Its lines and dots stay quiet until something reads them.
  * The threads list, the profile, Manage and Settings stay out until their milestone.
  */
-import { LogOutIcon } from "lucide-react"
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react"
 import { ArrowLeftIcon } from "lucide-react"
 import { Navigate, useLocation, useNavigate, useParams } from "react-router"
@@ -28,17 +27,24 @@ import { QUIET_WORKSHOP, type WorkshopId, type WorkshopProps } from "@/component
 import { openingBot, useHubBots, useRecentBots, visitBot } from "@/lib/hub-bots"
 import { readLocal, writeLocal } from "@/lib/local"
 import { slidePage, useClosing } from "@/lib/motion"
-import { signOut, useSyncState } from "@/lib/sync"
+import { useSyncState } from "@/lib/sync"
 import { tell } from "@/lib/tell"
+import { isSettingsSection, type SettingsSectionId } from "@/lib/settings-sections"
 import { markRead, reopenThread } from "@/lib/thread-marks"
 import { useChatPlace } from "./chat-place"
 import { NewBotSheet } from "./new-bot-sheet"
+import { SettingsList, SettingsPage } from "./settings-place"
 import { useThreadsPlace } from "./threads-place"
 import { UnbuiltPage } from "./unbuilt-page"
 
 /** Every page of a bot's hub, in the order a slide between them reads: places, Workshop, search. */
-type Page = Place | WorkshopId | "search"
-const PAGES: Page[] = [...PLACES.map((p) => p.id), ...WORKSHOP.map((w) => w.id), "search"]
+type Page = Place | WorkshopId | "search" | "settings"
+const PAGES: Page[] = [
+  ...PLACES.map((p) => p.id),
+  ...WORKSHOP.map((w) => w.id),
+  "search",
+  "settings",
+]
 const isPlace = (page: Page): page is Place => PLACES.some((p) => p.id === page)
 const isWorkshop = (page: Page): page is WorkshopId => WORKSHOP.some((w) => w.id === page)
 
@@ -50,6 +56,8 @@ const threadPath = (id: string, thread: string) =>
 interface NewThread {
   quote?: string
   send?: string
+  /** A share's files, staged beside its words. */
+  files?: File[]
 }
 
 /** `/`, and any address that isn't a bot's: the bot this device was in last. */
@@ -104,9 +112,11 @@ function BotHub() {
   const [head, sub, more] = (rest ?? "").split("/")
   const page = PAGES.find((p) => p === head)
   // An address with no page, or one this build doesn't have: the bot's chat. Only Threads opens a
-  // thread under it (`threads/<chat>`, or `threads/new` for one not started).
-  if (!page || more !== undefined || (sub !== undefined && page !== "threads"))
-    return <Navigate to={botPath(bot.id)} replace />
+  // thread under it (`threads/<chat>`, or `threads/new` for one not started), and Settings a page
+  // of its own (`settings/notifications`).
+  const under =
+    sub === undefined || (page === "threads" ? true : page === "settings" && isSettingsSection(sub))
+  if (!page || more !== undefined || !under) return <Navigate to={botPath(bot.id)} replace />
   return <BotHubFor bot={bot} bots={bots} recent={recent} page={page} thread={sub || undefined} />
 }
 
@@ -133,6 +143,8 @@ function BotHubFor({
   const [sliding, setSliding] = useState<string>()
   const slidBot = sliding ? bots.find((b) => b.id === sliding) : undefined
   const [drawer, setDrawer] = useState(false)
+  /** The phone's menu turned into Settings by the gear at its foot, as the menu board draws it. */
+  const [drawerSettings, setDrawerSettings] = useState(false)
   /** New bot's sheet, with the name a search that found nothing offered. */
   const [newBot, setNewBot] = useState<{ name?: string }>()
   const [folded, setFolded] = useState(readFolded)
@@ -151,6 +163,7 @@ function BotHubFor({
   const chat = useChatPlace(bot, {
     opens,
     start: starting?.quote,
+    startFiles: starting?.files,
     sendNow: starting?.send,
     onThread: (quote) => openThread("new", { quote: quoted(quote) }),
     // The new thread has its chat now: the address names it, so back and a reload find it.
@@ -309,7 +322,36 @@ function BotHubFor({
     onOpen: go,
   }
   const toggleRoster = () => (rosterOpen ? closeRoster() : setRosterOpen(true))
-  const you = <You collapse={device !== "phone"} onCollapse={() => fold(true)} />
+  const section = page === "settings" && isSettingsSection(thread) ? thread : undefined
+  /** One of Settings' own pages, pushed over the page it was opened from. */
+  const openSettings = (id: SettingsSectionId) => {
+    setDrawer(false)
+    const push = page !== "settings"
+    if (page === "chat") overChat.current = true
+    slidePage(
+      () => void navigate(`${botPath(bot.id, "settings")}/${id}`, { replace: !push && !section }),
+      1,
+    )
+  }
+  /** Back from Settings: on a phone to the menu it opened from, on a wider screen to its list. */
+  const leaveSettings = () => {
+    if (section && device !== "phone") {
+      slidePage(() => void navigate(botPath(bot.id, "settings"), { replace: true }), -1)
+      return
+    }
+    go("chat")
+    if (section) {
+      setDrawerSettings(true)
+      setDrawer(true)
+    }
+  }
+  const you = (
+    <You
+      collapse={device !== "phone"}
+      onCollapse={() => fold(true)}
+      onSettings={() => (device === "phone" ? setDrawerSettings(true) : go("settings"))}
+    />
+  )
 
   return (
     <Hub
@@ -339,8 +381,8 @@ function BotHubFor({
         onOpen: (t) => (t.kind === "room" ? go("rooms") : openThread(t.id)),
         onLater: () => go("routines"),
       }}
-      bare={device === "phone" && (isWorkshop(page) || opens !== undefined)}
-      noRow={isWorkshop(page)}
+      bare={device === "phone" && (isWorkshop(page) || page === "settings" || opens !== undefined)}
+      noRow={isWorkshop(page) || page === "settings"}
       workshop={workshop}
       you={you}
       collapsed={device === "phone" ? undefined : (folded[device] ?? device === "tablet")}
@@ -403,6 +445,7 @@ function BotHubFor({
               <Drawer
                 bot={bot}
                 others={others}
+                settings={drawerSettings && <SettingsList plain onOpen={openSettings} />}
                 threads={
                   <ThreadSideList
                     rows={threads.rows}
@@ -419,7 +462,10 @@ function BotHubFor({
                   setRosterOpen(true)
                 }}
                 onSearch={() => go("search")}
-                onClose={() => setDrawer(false)}
+                onClose={() => {
+                  setDrawer(false)
+                  setDrawerSettings(false)
+                }}
               />
             )}
           </Presence>
@@ -456,6 +502,8 @@ function BotHubFor({
         </>
       ) : page === "threads" ? (
         threads.body
+      ) : page === "settings" ? (
+        <SettingsPage section={section} onOpen={openSettings} onBack={leaveSettings} />
       ) : (
         <UnbuiltPage page={page} onMenu={() => setDrawer(true)} onSearch={() => go("search")} />
       )}
@@ -488,6 +536,7 @@ function readFolded(): Partial<Record<Device, boolean>> {
 function Drawer({
   bot,
   others,
+  settings,
   threads,
   you,
   workshop,
@@ -497,6 +546,8 @@ function Drawer({
 }: {
   bot: Bot
   others: number
+  /** Settings in place of the menu, once the gear at its foot was tapped. */
+  settings?: ReactNode
   /** Pinned and recent threads, under search. */
   threads: ReactNode
   you: ReactNode
@@ -518,19 +569,36 @@ function Drawer({
         aria-label="Menu"
         className="m-drawer relative flex h-full w-[85%] max-w-80 flex-col bg-sidebar pt-[var(--safe-top)] pb-[var(--safe-bottom)] shadow-xl"
       >
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
-          <BotCard bot={bot} others={others} onClick={onBot} />
-          <SearchAnywhere bot={bot} phone onClick={onSearch} />
-          {threads}
-        </div>
-        <SidebarFoot workshop={workshop} you={you} />
+        {settings ? (
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-3">
+            <h2 className="px-2 pb-2 text-lg font-semibold">Settings</h2>
+            {settings}
+          </div>
+        ) : (
+          <>
+            <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+              <BotCard bot={bot} others={others} onClick={onBot} />
+              <SearchAnywhere bot={bot} phone onClick={onSearch} />
+              {threads}
+            </div>
+            <SidebarFoot workshop={workshop} you={you} />
+          </>
+        )}
       </aside>
     </div>
   )
 }
 
-/** You, at the foot: the account this device is signed in with, and signing out. */
-function You({ collapse, onCollapse }: { collapse?: boolean; onCollapse?: () => void }) {
+/** You, at the foot: the account this device is signed in with, and Settings. */
+function You({
+  collapse,
+  onCollapse,
+  onSettings,
+}: {
+  collapse?: boolean
+  onCollapse?: () => void
+  onSettings: () => void
+}) {
   const sync = useSyncState()
   const user = sync.account.status === "signed-in" ? sync.account.user : undefined
   const name = user?.name?.trim() || user?.email || "You"
@@ -540,16 +608,7 @@ function You({ collapse, onCollapse }: { collapse?: boolean; onCollapse?: () => 
       line="Signed in"
       collapse={collapse}
       onCollapse={onCollapse}
-      action={
-        <button
-          type="button"
-          aria-label="Sign out"
-          onClick={() => void signOut()}
-          className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-        >
-          <LogOutIcon aria-hidden className="size-5" />
-        </button>
-      }
+      onSettings={onSettings}
     />
   )
 }
