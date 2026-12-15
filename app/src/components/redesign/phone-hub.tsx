@@ -72,7 +72,7 @@ export function PhoneHub({
         {children}
       </main>
       {dock && <div className="pb-2">{dock}</div>}
-      <PlacesRow current={place} waiting={waiting} className="mb-2" />
+      <PlacesRow current={place} waiting={waiting} className="mt-3 mb-2" />
       {over}
     </HubScope>
   )
