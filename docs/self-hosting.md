@@ -162,11 +162,12 @@ looks like a code bug — a candidate deploy with no `SHARE_CANDIDATE_URL` refus
 | Name | Kind | Read by | What it is, and what an unset one costs |
 | --- | --- | --- | --- |
 | `NETLIFY_AUTH_TOKEN` | secret | every deploy job | the Netlify CLI's token. Unset, no run deploys anything. |
-| `NETLIFY_SITE_ID` | secret | `deploy.yml` | the app site's own id: a merge's `candidate` and a promotion both deploy there. Unset, the app isn't deployed. |
+| `NETLIFY_SITE_ID` | secret | `deploy.yml`, `deploy-next.yml` | the app site's own id: a merge's `candidate`, the new app's `candidate-next` and a promotion all deploy there. Unset, the app isn't deployed. |
 | `NETLIFY_SHARE_SITE_ID` | secret | `deploy.yml` | the share page's own site. Unset, no run can publish or stage that page, so a new link opens nowhere. |
 | `NETLIFY_WEBSITE_SITE_ID` | secret | `deploy-website.yml` | the website's own site. Unset, the website isn't deployed; the app is unaffected. |
 | `MEMENTO_SITE_URL` | variable | `tests.yml`, `deploy.yml`, `android-release.yml` | production's app address. The share page proxies `/api/share` to it and a release APK points at it. Unset, the app gates fail: the share page's build needs it. |
 | `MEMENTO_CANDIDATE_URL` | variable | `deploy.yml`, `android.yml` | the app's `candidate` alias, `https://candidate--<app site>.netlify.app`. The staging share page proxies to it and a merge's test APK signs in through it. Unset, a merge stages no share page — the run stays green and says what it skipped. |
+| `MEMENTO_CANDIDATE_NEXT_URL` | variable | `android.yml` | the new app's `candidate-next` alias, `https://candidate-next--<app site>.netlify.app`, which `deploy-next.yml` deploys while the new app is built. A hand-run test APK of the new app signs in through it. Unset, that APK uses `MEMENTO_CANDIDATE_URL` instead. |
 | `SHARE_URL` | variable | `tests.yml`, `deploy.yml` | production's share address, baked into the app as `VITE_SHARE_URL`. Unset, the app gates fail and production has no page to link to. |
 | `SHARE_CANDIDATE_URL` | variable | `tests.yml`, `deploy.yml` | the share page's `candidate` alias, `https://candidate--<share site>.netlify.app`, baked in as `VITE_SHARE_CANDIDATE_URL`. Unset, a candidate deploy stages no page and makes no links: sharing there says *"This build of Gots has no share site to make a link on."* |
 | `PUBLIC_COMMUNITY_URL` | variable | `tests.yml`, `deploy-website.yml` | the app deployment's base URL, which the website's leaderboard reads. Unset, the leaderboard ships its marked sample data. |
