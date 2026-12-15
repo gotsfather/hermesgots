@@ -1,0 +1,113 @@
+# Code, rethought as a workbench
+
+Code is where your bot writes software for you. Home sorts every coding session by what it needs from you: answer it, watch it, merge it, or let it rest. Commands to allow and questions can be answered right from the list. Inside a session, the chat sits next to the work: its steps, changed files, helpers and pull request. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.
+
+- **Screen:** `CodeScreen` in `src/components/code-screen.tsx`
+- **Stories:** `Redesign/Screens/Code` in `src/components/redesign-screen-code.stories.tsx`
+
+The rules every screen shares are in [DESIGN.md](../../DESIGN.md). This file holds what is
+particular to this screen.
+
+## Moments
+
+Each moment is one Screens story. A line reads: the story's name in bold, the screen's
+`start`, the moment's tag, then the bots it draws and the device it was drawn on where they
+matter (no device means a phone). The note under it is what the moment shows.
+`scripts/test-redesign-screens.tsx` reads this list, so a story named, tagged or started
+unlike its line here fails the tests.
+
+### On a phone
+
+- **Code** · `home` · New in the app · phone
+  Four bands: Needs you, Working, Ready to merge and Resting. A command to allow or a question gets its answer buttons right on the card.
+- **A command to allow** · `approval` · Works today · phone
+  Today’s Once, This session, Always and Deny, in the box’s place. The command shows in full, in the code font.
+- **The work sheet** · `work` · New in the app · phone
+  The strip above the box opens the work: steps from the bot’s own to-do list, files changed, helpers and what it made.
+- **A plan to read** · `plan` · Works today · phone
+  Today’s plan card: Start on Auto, Start with Accept edits, or Keep planning.
+
+### On a desktop
+
+- **Code** · `home` · New in the app · desktop
+  Bands across the page. Working tiles show a ring for steps done, the step it’s on now, helpers, and lines added and removed so far.
+- **A session at work** · `session` · New in the app · desktop
+  The chat on the left and the work on the right. Tap a file to see what changed in it. The ring and the steps come from the to-do list the plugin already keeps.
+
+### When a session waits on you
+
+- **A question** · `question` · Works today · desktop
+  Today’s question card, with its choices as buttons. You can also type an answer of your own.
+- **A command, after a failed check** · `approval` · Works today · desktop
+  Hermes asks to run the tests again. The pull request pill is red because a check failed, and opens it on GitHub, as today. The work panel says which check.
+
+### On a tablet
+
+- **The work beside the chat** · `session` · New in the app · tablet
+  The same work panel, 300 px wide, next to the 80 px rail.
+- **Ready to merge** · `ready` · Needs plugin work · tablet
+  A session whose pull request passed its checks offers Merge. The app and plugin can’t merge yet. Closing the session after a merge works today.
+
+### Starting and finishing
+
+- **Start from the home** · `started` · New in the app · desktop
+  Pick a project on the pill, say what to build, and a new tile rises into Working. Today the same start lives on its own New session screen.
+- **Finish** · `finish` · Works today · desktop
+  Resolve keeps the branch and pull request. Discard closes the pull request, deletes the branch and removes the copies, and keeps a copy with unpushed work. Both work today.
+
+### Empty, and later
+
+- **No sessions yet** · `empty` · New in the app · desktop
+  One plain sentence on what a session is, and the box to start one.
+- **A super agent** · `super` · Future · desktop
+  Every bot’s coding sessions in one place, each tile wearing the face of the bot doing it. The host can’t join bots’ chats yet.
+
+## Rules
+
+The board's own measures and rules for this screen, as the canvas wrote them.
+
+### Sizes
+
+- Bands: 1 column on a phone, 2 on a tablet, 3 on a desktop, 12 px apart.
+- Needs you cards: 24 px corners and a blue edge. Answer buttons are 36 px pills.
+- Working tiles: a 52 px ring for the steps, the step it’s on, then small pills.
+- Work panel: 340 px on a desktop, 300 px on a tablet, a sheet on a phone.
+- Code text, commands, branches and line counts use JetBrains Mono.
+
+### A session, top to bottom
+
+- Header: back to Code, the bot’s face, the title, project and branch, then Finish.
+- The chat: what you asked, what the bot says, and each tool call with its lines added and removed.
+- The box: mode, the pull request pill, and Send, which turns into Stop while it works.
+- In the box’s place, when it waits: the plan, the command to allow, or the question.
+- Beside it: Steps, Changes, Helpers, Pull request and Made.
+
+### What’s already in the app or plugin
+
+- Sessions across projects with Waiting, Running, Idle, Pinned and Resolved. Archive, Resolve and Delete.
+- Plan, Accept edits and Auto. The plan card, the approval card and the question card.
+- The bot’s to-do list with its progress, helpers that can be stopped, and Stop for the whole turn.
+- Lines added and removed per tool call. The pull request pill with its checks. Outputs it made.
+- Discard closes the pull request, deletes the branch and keeps unpushed work. A session closes when its pull request merges.
+
+### What changes
+
+- The Code list is hidden by default behind a Developer switch. Here it’s a place of its own.
+- Sections become four bands, and the list answers commands and questions in place.
+- Working tiles show the step it’s on, read from the to-do list, not only a spinner.
+- The to-do list, helpers, changes and pull request move out of popups into one work panel.
+- The New session screen folds into the box at the bottom of the home.
+
+### Where tasks fit
+
+- Steps is your idea of seeing the bot’s current to-do in a chat. The plugin already keeps that list.
+- It shows on the tile as a ring and the step it’s on, and in full in the work panel.
+- Tasks from meeting recordings live in each project’s To do lane, as in the Projects design.
+- A tasks place across every project and chat stays for later, as you said.
+
+### What this needs, honestly
+
+- Works today: modes, the plan, approval and question cards, stop, helpers, the pull request pill, Resolve and Discard.
+- New in the app: the bands, answering from the list, the step on each tile, the work panel, starting from the home.
+- Needs plugin work: Merge, and the whole diff of a branch against main.
+- Future: a super agent that shows every bot’s sessions together.

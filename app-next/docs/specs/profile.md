@@ -1,0 +1,102 @@
+# The bot profile, in full
+
+Where one bot is set up: its face and name, its three files, the models it thinks and hears with, what it can use, how it reaches you, and everything else the app offers for it. Three labelled tabs: Profile, Upcoming and Browser. Today’s Threads and Approvals tabs move to the Threads place, where Today’s “Needs you” group holds every approval. Each frame is the live prototype at a different moment; its tag says whether it works today, is new in the app, needs plugin work, or is a future idea.
+
+- **Screen:** `ProfileScreen` in `src/components/profile-screen.tsx`
+- **Stories:** `Redesign/Screens/Bot profile` in `src/components/redesign-screen-profile.stories.tsx`
+
+The rules every screen shares are in [DESIGN.md](../../DESIGN.md). This file holds what is
+particular to this screen.
+
+## Moments
+
+Each moment is one Screens story. A line reads: the story's name in bold, the screen's
+`start`, the moment's tag, then the bots it draws and the device it was drawn on where they
+matter (no device means a phone). The note under it is what the moment shows.
+`scripts/test-redesign-screens.tsx` reads this list, so a story named, tagged or started
+unlike its line here fails the tests.
+
+### Who the bot is
+
+- **The top** · `top` · New in the app
+  Today’s face, name, host and presence line. New: labelled tabs in place of five icons, and three “Right now” tiles that open Threads.
+- **Its picture** · `picture` · New in the app
+  Today the pencil picks from a fixed set of pictures. New: make its Coin, a colour and one of 24 signs, or shuffle.
+- **Rename** · `rename` · Works today
+  Inline, with Cancel and Save and a “Renamed” toast, as today. The pencil shows only where the host offers renaming.
+- **When something’s off** · `outdated` · Works today
+  Today’s own banners under the top bar: an old plugin, and a bot that is polling instead of streaming.
+
+### What it runs on
+
+- **Skills, voice and keys** · `middle` · Works today
+  What it can use, Dictation and Providers: today’s rows, in plainer words. A row the host hasn’t got stays hidden.
+- **Notifications and the rest** · `bottom` · New in the app
+  New: Mute sits in the list, not only behind ⋯, and the Show in Gots switch from Settings › Hosts is here too.
+- **Advanced settings** · `advanced` · Works today
+  Every Gots and Hermes page the app has today, with its own subtitle. Coding shows only with the Developer switch on.
+- **Delete, asked once** · `delete` · Works today
+  Today’s confirm, “Delete Hermes?”, with the sentence for a bot on a Hermes host.
+
+### Its other tabs
+
+- **Upcoming** · `upcoming` · New in the app
+  Its enabled routines in today’s Daily, Weekly and Monthly groups. New: the count on the tab.
+- **Browser** · `browser` · New in the app
+  One row per time it opened the browser, newest first, as today. New: the button that opens its browser.
+- **No browser on this host** · `nobrowser` · Works today
+  Today’s sentence when the host can’t show a browser. The host’s other answers have their own sentences too.
+- **One of its files** · `file` · Works today
+  Soul, User and Memory open as today. Leaving an edit unsaved asks “Discard changes?” first.
+
+## Rules
+
+The board's own measures and rules for this screen, as the canvas wrote them.
+
+### Sizes
+
+- Face: 120 px circle on the bot’s pale colour, the Coin 104 px inside, a 32 px pencil badge.
+- Name 26 px semibold, host line 14 px with an 8 px presence dot.
+- Tabs: one 48 px pill with three labelled 15 px choices and a sliding white thumb.
+- Rows at least 60 px in 20 px cards, 36 px icon tiles, 16 px titles and 13 px purposes.
+- Scrolled down, the top bar shows the bot’s 32 px face and name between Back and ⋯.
+
+### What moved where
+
+- Threads tab: now the Threads place, one tap from anywhere in the bot.
+- Approvals tab: now Threads Today’s “Needs you” group, with the same wait text. The “Right now” tile counts them here.
+- Mute notifications: still in ⋯, and now also a switch in Notifications.
+- Show in Gots: the same switch as Settings › Hosts, now also on the profile. Off reads “Hidden in Gots”.
+- Picture: the fixed set of pictures becomes the Coin maker.
+
+### The Profile tab, top to bottom
+
+- Right now: needs you, working now and routines later today, each opening Threads (new).
+- Who it is: Soul, User and Memory, each with “Not written yet” or the date it changed.
+- Models: Model and Fallback model, through today’s model picker.
+- What it can use, Dictation and Providers, with today’s rows.
+- Notifications, then Everything else: Advanced settings, Show in Gots and Delete.
+
+### The Coin maker
+
+- The same Coin as every other board: a lobed disc in the bot’s colour with a white sign.
+- 12 colours and 24 signs, each a 44 px or larger target with a radio role and a name.
+- Shuffle also changes the coin’s edge, so two bots with one colour still look different.
+- The choice is saved where the app keeps the picture today, on the bot’s profile in the app.
+- The old pictures can stay as a choice for anyone who likes theirs.
+
+### Asking first
+
+- Delete asks once. A bot on a Hermes host says its data there is deleted too, and it can’t be undone.
+- A linked host says it unlinks with the bots it linked. A local bot says its chats go, its sessions stay.
+- Hiding a bot asks nothing, since it is one tap back. The toast says its host keeps running it.
+- Leaving an unsaved file asks “Discard changes?” with Discard and Keep editing.
+- Renaming with the same name changes nothing and says so.
+
+### What this needs, honestly
+
+- Works today: every row, page, banner, empty sentence and confirm shown here.
+- New in the app: the labelled tabs, the Right now tiles, the Coin maker, Mute and Show in Gots in the list, the browser button and the Upcoming count.
+- Needs plugin work: nothing in this detail.
+- Future: a super agent’s profile, with one list of what each member bot can use. It would need the host to say which bots it joins.
+- No new plugin route is needed for anything shown here.

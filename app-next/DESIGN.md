@@ -1,0 +1,740 @@
+---
+version: alpha
+name: Gots (new app)
+description: The redesigned app's surfaces, inks, type, measures, shapes and motion, as CSS tokens.
+colors:
+  background: "oklch(1 0 0)"
+  foreground: "oklch(0.145 0 0)"
+  card: "oklch(1 0 0)"
+  card-foreground: "oklch(0.145 0 0)"
+  popover: "oklch(1 0 0)"
+  popover-foreground: "oklch(0.145 0 0)"
+  primary: "oklch(0.527 0.154 150.069)"
+  primary-foreground: "oklch(0.982 0.018 155.826)"
+  secondary: "oklch(0.967 0.001 286.375)"
+  secondary-foreground: "oklch(0.21 0.006 285.885)"
+  muted: "oklch(0.97 0 0)"
+  muted-foreground: "oklch(0.556 0 0)"
+  accent: "oklch(0.97 0 0)"
+  accent-foreground: "oklch(0.205 0 0)"
+  destructive: "oklch(0.577 0.245 27.325)"
+  destructive-ink: "oklch(0.52 0.22 27)"
+  border: "oklch(0.922 0 0)"
+  input: "oklch(0.922 0 0)"
+  ring: "oklch(0.708 0 0)"
+  sidebar: "oklch(0.985 0 0)"
+  sidebar-foreground: "oklch(0.145 0 0)"
+  sidebar-primary: "oklch(0.627 0.194 149.214)"
+  sidebar-accent: "oklch(0.97 0 0)"
+  sidebar-accent-foreground: "oklch(0.205 0 0)"
+  sidebar-border: "oklch(0.922 0 0)"
+  warning: "oklch(0.7 0.17 55)"
+  warning-ink: "oklch(0.52 0.15 55)"
+  success: "oklch(0.65 0.17 152)"
+  success-ink: "oklch(0.45 0.13 150)"
+  info: "oklch(0.55 0.17 255)"
+  info-ink: "oklch(0.45 0.15 255)"
+  merged: "oklch(0.55 0.2 300)"
+  band-hello: "oklch(0.96 0.03 150)"
+  band-vault: "oklch(0.96 0.02 150)"
+  band-board: "oklch(0.96 0.02 255)"
+  band-link: "oklch(0.95 0.01 150)"
+  terminal: "oklch(0.205 0 0)"
+  terminal-foreground: "oklch(0.92 0 0)"
+  terminal-muted: "oklch(0.7 0 0)"
+  terminal-prompt: "oklch(0.72 0.15 150)"
+  usage-input: "oklch(0.6 0.17 255)"
+  usage-output: "oklch(0.64 0.19 40)"
+  usage-cache-write: "oklch(0.62 0.14 165)"
+  usage-cache-read: "oklch(0.7 0.15 75)"
+  syntax-keyword: "oklch(0.55 0.2 15)"
+  syntax-string: "oklch(0.5 0.13 150)"
+  syntax-number: "oklch(0.5 0.15 250)"
+  syntax-title: "oklch(0.5 0.17 300)"
+  syntax-attr: "oklch(0.55 0.13 60)"
+  syntax-comment: "oklch(0.556 0 0)"
+  chart-1: "oklch(0.55 0.15 150)"
+  chart-2: "oklch(0.62 0.16 55)"
+  chart-3: "oklch(0.52 0.14 255)"
+  chart-4: "oklch(0.58 0.16 310)"
+  chart-5: "oklch(0.62 0.12 195)"
+typography:
+  display:
+    fontFamily: Figtree Variable
+    fontSize: 26px
+    fontWeight: 600
+    lineHeight: 1.15
+    letterSpacing: "-0.025em"
+  headline-md:
+    fontFamily: Figtree Variable
+    fontSize: 20px
+    fontWeight: 600
+    lineHeight: 1.25
+    letterSpacing: "-0.025em"
+  title-md:
+    fontFamily: Figtree Variable
+    fontSize: 17px
+    fontWeight: 600
+    lineHeight: 1.3
+  body-lg:
+    fontFamily: Figtree Variable
+    fontSize: 16px
+    fontWeight: 400
+    lineHeight: 1.6
+  body-md:
+    fontFamily: Figtree Variable
+    fontSize: 15px
+    fontWeight: 400
+    lineHeight: 1.5
+  body-sm:
+    fontFamily: Figtree Variable
+    fontSize: 14px
+    fontWeight: 400
+    lineHeight: 1.45
+  label-md:
+    fontFamily: Figtree Variable
+    fontSize: 14px
+    fontWeight: 500
+    lineHeight: 1.4
+  caption:
+    fontFamily: Figtree Variable
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 1.4
+  label-sm:
+    fontFamily: Figtree Variable
+    fontSize: 12px
+    fontWeight: 500
+    lineHeight: 1.33
+  label-xs:
+    fontFamily: Figtree Variable
+    fontSize: 11px
+    fontWeight: 600
+    lineHeight: 1.3
+  code:
+    fontFamily: JetBrains Mono Variable
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 1.6
+rounded:
+  sm: 6px
+  md: 8px
+  lg: 10px
+  xl: 14px
+  2xl: 16px
+  tile: 18px
+  bubble: 22px
+  3xl: 24px
+  card-lg: 26px
+  sheet: 28px
+  full: 9999px
+spacing:
+  base: 4px
+  xs: 8px
+  sm: 12px
+  md: 16px
+  lg: 24px
+  xl: 32px
+  gutter: 16px
+  column: 672px
+  touch: 44px
+  field: 48px
+  float: 48px
+  face-button: 56px
+  row: 56px
+  header-fade: 92px
+  rail: 80px
+  sidebar: 320px
+  roster: 342px
+  bubble-max: 290px
+  phone: 390px
+  tablet: 1024px
+  desktop: 1280px
+motion:
+  hold:
+    duration: 450ms
+    timingFunction: linear
+  roster-grow:
+    duration: 200ms
+    timingFunction: ease-out
+  roster-row-stagger:
+    duration: 24ms
+    timingFunction: ease-out
+  row-lift:
+    duration: 140ms
+    timingFunction: ease-out
+  rail-peek:
+    duration: 75ms
+    delay: 350ms
+    timingFunction: ease-out
+  coin-blink:
+    duration: 5200ms
+    timingFunction: ease-in-out
+  coin-ponder:
+    duration: 3200ms
+    timingFunction: ease-in-out
+  coin-arc:
+    duration: 1600ms
+    timingFunction: linear
+components:
+  screen:
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.foreground}"
+    typography: "{typography.body-lg}"
+  screen-title:
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.foreground}"
+    typography: "{typography.display}"
+  card:
+    backgroundColor: "{colors.card}"
+    textColor: "{colors.card-foreground}"
+    rounded: "{rounded.3xl}"
+    padding: "{spacing.md}"
+  card-heading:
+    backgroundColor: "{colors.card}"
+    textColor: "{colors.card-foreground}"
+    typography: "{typography.title-md}"
+  separator:
+    backgroundColor: "{colors.border}"
+    height: 1px
+  row:
+    backgroundColor: "{colors.card}"
+    textColor: "{colors.card-foreground}"
+    typography: "{typography.body-lg}"
+    height: "{spacing.row}"
+    padding: "{spacing.md}"
+  row-current:
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.accent-foreground}"
+    typography: "{typography.body-lg}"
+    height: "{spacing.row}"
+    padding: "{spacing.md}"
+  caption:
+    backgroundColor: "{colors.card}"
+    textColor: "{colors.muted-foreground}"
+    typography: "{typography.caption}"
+  sheet:
+    backgroundColor: "{colors.popover}"
+    textColor: "{colors.popover-foreground}"
+    typography: "{typography.body-sm}"
+    rounded: "{rounded.sheet}"
+    padding: "{spacing.md}"
+  sheet-heading:
+    backgroundColor: "{colors.popover}"
+    textColor: "{colors.popover-foreground}"
+    typography: "{typography.headline-md}"
+  roster:
+    backgroundColor: "{colors.popover}"
+    textColor: "{colors.popover-foreground}"
+    typography: "{typography.body-md}"
+    rounded: "{rounded.3xl}"
+    width: "{spacing.roster}"
+  float-button:
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.foreground}"
+    rounded: "{rounded.full}"
+    size: "{spacing.float}"
+  face-button:
+    backgroundColor: "{colors.background}"
+    rounded: "{rounded.full}"
+    size: "{spacing.face-button}"
+  float-edge:
+    backgroundColor: "{colors.border}"
+    height: 1px
+  sidebar:
+    backgroundColor: "{colors.sidebar}"
+    textColor: "{colors.sidebar-foreground}"
+    typography: "{typography.body-md}"
+    width: "{spacing.sidebar}"
+  sidebar-row-current:
+    backgroundColor: "{colors.sidebar-accent}"
+    textColor: "{colors.sidebar-accent-foreground}"
+    typography: "{typography.body-md}"
+    height: "{spacing.touch}"
+  sidebar-edge:
+    backgroundColor: "{colors.sidebar-border}"
+    width: 1px
+  sidebar-live-dot:
+    backgroundColor: "{colors.sidebar-primary}"
+    rounded: "{rounded.full}"
+    size: 8px
+  rail:
+    backgroundColor: "{colors.sidebar}"
+    textColor: "{colors.sidebar-foreground}"
+    width: "{spacing.rail}"
+  workshop-tile:
+    backgroundColor: "{colors.sidebar-accent}"
+    textColor: "{colors.sidebar-accent-foreground}"
+    typography: "{typography.label-sm}"
+    rounded: "{rounded.tile}"
+  bubble-mine:
+    backgroundColor: "{colors.muted}"
+    textColor: "{colors.foreground}"
+    typography: "{typography.body-lg}"
+    rounded: "{rounded.bubble}"
+    width: "{spacing.bubble-max}"
+  composer:
+    backgroundColor: "{colors.muted}"
+    textColor: "{colors.foreground}"
+    typography: "{typography.body-lg}"
+    rounded: "{rounded.full}"
+    height: 52px
+    padding: "{spacing.md}"
+  work-line:
+    backgroundColor: "{colors.card}"
+    textColor: "{colors.muted-foreground}"
+    typography: "{typography.caption}"
+    rounded: "{rounded.2xl}"
+    height: "{spacing.field}"
+  field:
+    backgroundColor: "{colors.muted}"
+    textColor: "{colors.foreground}"
+    typography: "{typography.body-lg}"
+    rounded: "{rounded.full}"
+    height: "{spacing.field}"
+    padding: "{spacing.md}"
+  field-edge:
+    backgroundColor: "{colors.input}"
+    height: 1px
+  focus-ring:
+    backgroundColor: "{colors.ring}"
+    height: 3px
+    rounded: "{rounded.full}"
+  button-primary:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.primary-foreground}"
+    typography: "{typography.label-md}"
+    rounded: "{rounded.full}"
+    height: "{spacing.touch}"
+    padding: "{spacing.md}"
+  button-secondary:
+    backgroundColor: "{colors.secondary}"
+    textColor: "{colors.secondary-foreground}"
+    typography: "{typography.label-md}"
+    rounded: "{rounded.full}"
+    height: "{spacing.touch}"
+    padding: "{spacing.md}"
+  button-destructive:
+    backgroundColor: "{colors.card}"
+    textColor: "{colors.destructive-ink}"
+    typography: "{typography.label-md}"
+    rounded: "{rounded.full}"
+    height: "{spacing.touch}"
+    padding: "{spacing.md}"
+  fact-tag:
+    backgroundColor: "{colors.card}"
+    textColor: "{colors.muted-foreground}"
+    typography: "{typography.label-sm}"
+    rounded: "{rounded.full}"
+    height: 24px
+  warning-plate:
+    backgroundColor: "{colors.warning}"
+    rounded: "{rounded.sm}"
+  warning-line:
+    backgroundColor: "{colors.card}"
+    textColor: "{colors.warning-ink}"
+    typography: "{typography.body-sm}"
+  destructive-plate:
+    backgroundColor: "{colors.destructive}"
+    rounded: "{rounded.sm}"
+  destructive-line:
+    backgroundColor: "{colors.card}"
+    textColor: "{colors.destructive-ink}"
+    typography: "{typography.body-sm}"
+  success-line:
+    backgroundColor: "{colors.card}"
+    textColor: "{colors.success-ink}"
+    typography: "{typography.body-sm}"
+  info-line:
+    backgroundColor: "{colors.card}"
+    textColor: "{colors.info-ink}"
+    typography: "{typography.body-sm}"
+  needs-you-dot:
+    backgroundColor: "{colors.info}"
+    rounded: "{rounded.full}"
+    size: 8px
+  running-dot:
+    backgroundColor: "{colors.success}"
+    rounded: "{rounded.full}"
+    size: 8px
+  merged-dot:
+    backgroundColor: "{colors.merged}"
+    rounded: "{rounded.full}"
+    size: 8px
+  warning-dot:
+    backgroundColor: "{colors.warning}"
+    rounded: "{rounded.full}"
+    size: 8px
+  band-hello:
+    backgroundColor: "{colors.band-hello}"
+    textColor: "{colors.foreground}"
+    typography: "{typography.body-sm}"
+  band-vault:
+    backgroundColor: "{colors.band-vault}"
+    textColor: "{colors.foreground}"
+    typography: "{typography.body-sm}"
+  band-board:
+    backgroundColor: "{colors.band-board}"
+    textColor: "{colors.foreground}"
+    typography: "{typography.body-sm}"
+  band-link:
+    backgroundColor: "{colors.band-link}"
+    textColor: "{colors.foreground}"
+    typography: "{typography.body-sm}"
+  terminal:
+    backgroundColor: "{colors.terminal}"
+    textColor: "{colors.terminal-foreground}"
+    typography: "{typography.code}"
+    rounded: "{rounded.xl}"
+  terminal-muted:
+    backgroundColor: "{colors.terminal}"
+    textColor: "{colors.terminal-muted}"
+    typography: "{typography.code}"
+  terminal-prompt:
+    backgroundColor: "{colors.terminal}"
+    textColor: "{colors.terminal-prompt}"
+    typography: "{typography.code}"
+  usage-input-dot:
+    backgroundColor: "{colors.usage-input}"
+    rounded: "{rounded.full}"
+  usage-output-dot:
+    backgroundColor: "{colors.usage-output}"
+    rounded: "{rounded.full}"
+  usage-cache-write-dot:
+    backgroundColor: "{colors.usage-cache-write}"
+    rounded: "{rounded.full}"
+  usage-cache-read-dot:
+    backgroundColor: "{colors.usage-cache-read}"
+    rounded: "{rounded.full}"
+  code-keyword:
+    textColor: "{colors.syntax-keyword}"
+    typography: "{typography.code}"
+  code-string:
+    textColor: "{colors.syntax-string}"
+    typography: "{typography.code}"
+  code-number:
+    textColor: "{colors.syntax-number}"
+    typography: "{typography.code}"
+  code-title:
+    textColor: "{colors.syntax-title}"
+    typography: "{typography.code}"
+  code-attr:
+    textColor: "{colors.syntax-attr}"
+    typography: "{typography.code}"
+  code-comment:
+    textColor: "{colors.syntax-comment}"
+    typography: "{typography.code}"
+  chart-series-1:
+    backgroundColor: "{colors.chart-1}"
+    rounded: "{rounded.sm}"
+  chart-series-2:
+    backgroundColor: "{colors.chart-2}"
+    rounded: "{rounded.sm}"
+  chart-series-3:
+    backgroundColor: "{colors.chart-3}"
+    rounded: "{rounded.sm}"
+  chart-series-4:
+    backgroundColor: "{colors.chart-4}"
+    rounded: "{rounded.sm}"
+  chart-series-5:
+    backgroundColor: "{colors.chart-5}"
+    rounded: "{rounded.sm}"
+---
+
+# Gots (new app)
+
+This is the design of the new Gots app in `app-next/`: the redesign, built from scratch for the web
+and Android over the current Hermes plugin. It replaces the root `DESIGN.md` for anything under
+`app-next/`. The root file still describes the app that ships today, and the plugin's canvas copies
+it, so it stays as it is until the new app takes over.
+
+Read this file before you design or build a screen, then read that screen's spec in
+[`docs/specs/`](docs/specs/README.md). This file holds the rules every screen shares. A spec holds
+one screen's moments and its own measures. Where the two disagree, the spec is about its own screen
+and this file is about everything else; fix whichever is wrong rather than picking one.
+
+## Overview
+
+Gots is a chat with your Hermes bots, held in one hand. The current bot's face floats at the top,
+the places you go sit in a sidebar, and the screen speaks only where it has something to say.
+
+The look is quiet and a little playful. Surfaces are white or near-white, one green accent marks the
+thing to press, and each bot brings its own colour as a **coin with eyes**. Nothing is decorated to
+look busy.
+
+Three rules carry most of it.
+
+- **Colour answers "can I press this".** One accent marks the action a screen exists for: the
+  current bot's own colour on that bot's surfaces (its send button, a selected place), and
+  `{colors.primary}` everywhere else.
+- **Motion answers "is something happening".** A bot's coin moves with what the bot is doing and
+  keeps still when it is idle. Nothing else animates for show.
+- **Words answer "what is this".** A title, at most one muted line, and no copy that explains the
+  interface.
+
+### Rules from the owner
+
+These are Haseeb's own rules for this app, in his words. They outrank anything else here.
+
+1. Designs must be "factually correct as well in terms of what's possible or not + what the plugin
+   currently supports or not". Every moment carries one of the four tags under **Fact tags**, and a
+   design never shows something the app or the plugin can't do without saying so.
+2. Copy must not be "too wordy, too verbose". See **Voice & Content Strategy**.
+3. No "button text splitting on 2 lines". Button words stay on one line. Where they don't fit, the
+   button becomes an icon button with an accessible label.
+4. Restructures, "especially at this stage, are good enough to do". Prefer the right structure over
+   a small patch.
+5. Don't reuse existing app code that a reviewer suggests "unless it aligns with the new design".
+
+### Fact tags
+
+Every moment in a spec, and every story in Storybook, carries exactly one tag. The tag says what it
+takes to make the moment real, so nobody mistakes a drawing for a promise.
+
+- **Works today** (`works-today`): the current app and plugin already do this.
+- **New in the app** (`new-in-the-app`): the plugin already has what it needs; only the app is new.
+- **Needs plugin work** (`needs-plugin-work`): the plugin has to grow a route, an event or a field
+  first. Say which one in the spec.
+- **Future** (`future`): neither side can do it yet, and it is not planned for this build.
+
+The tags live in `src/components/facts.ts`, and `FactTag` draws them.
+
+## Colors
+
+The palette is neutral, with one green accent and the bots' own colours. **Light and dark use the
+same token names**: a screen reads `{colors.background}`, `{colors.card}`, `{colors.foreground}` and
+the rest, and the mode swaps the values in `src/index.css`. The values listed above are the light
+ones. A colour written as a literal instead of a token is a bug that shows only in the dark.
+
+- **Background, card and popover:** the page, what is grouped on it, and what opens over both. Each
+  has its own ink (`{colors.card-foreground}`, `{colors.popover-foreground}`), so text never borrows
+  a colour from the surface under it.
+- **Primary:** the app's green, spent on one action per screen and on a current value.
+- **Muted and accent:** the plate of a field, a bubble you sent and a row at rest
+  (`{colors.muted}`), and the fill of the row that is open (`{colors.accent}`).
+- **Sidebar:** the sidebar and the tablet rail have their own set, a step off the page
+  (`{colors.sidebar}`), with their own current row and hairline.
+- **Border, input and ring:** hairlines. `{colors.border}` divides cards and edges the floating
+  buttons, `{colors.input}` edges a field, and `{colors.ring}` is the 3px focus ring.
+- **Tones and their inks:** `{colors.warning}`, `{colors.destructive}`, `{colors.success}` and
+  `{colors.info}` are plates and dots. Text in a tone uses its ink (`{colors.warning-ink}`,
+  `{colors.destructive-ink}`, `{colors.success-ink}`, `{colors.info-ink}`), because a tone read as
+  text on white falls below 4.5:1.
+- **What the dots mean:** blue (`{colors.info}`) is "needs you", green (`{colors.success}`) is
+  "running", red (`{colors.destructive}`) is "failing" or "stopped". A dot carries no words.
+- **Bands, terminal, usage, syntax and charts:** the tinted strips some cards open with, the dark
+  block a code session's output is read in, the four usage bars, the six syntax inks, and five chart
+  series used in order.
+
+### Bot colours
+
+A bot's colour is the one colour that sits outside the tokens. It comes from its coin's hue: the
+main colour is `oklch(0.56 C h)`, with chroma 0.12 for hues 70 to 130 and 0.15 for the rest, so
+yellows and greens don't glare. `hubStyle` and `HUB_CLASS` in `src/components/coin.ts` set the
+variables on a bot's surfaces, for both modes: `--hub` is the bot's main colour (rings, the send
+button, a selected place), `--hub-fg` its text on the page, `--hub-soft` the wash behind a selected
+row, and `--coin-*` the coin's own fills. A bot whose host is away is drawn in greys of its own hue.
+Read a bot's colour from those variables, never from a literal. The app mark keeps its colour sweep;
+a bot is always one colour.
+
+## Typography
+
+Two variable families. **Figtree** is everything the app says. **JetBrains Mono** is code, terminal
+output and anything that has to line up.
+
+- **Display** is 26px semibold, for a screen's own title (a bot's name on its profile, a list
+  screen's heading).
+- **Headline** is 20px semibold, for a sheet's heading. **Title** is 17px semibold, for a card's
+  heading.
+- **Body** is 16px on 1.6 lines for a bot's reply, a row's title and anything typed. 15px is the
+  sidebar and Roster rows, 14px the line under a title.
+- **Caption** is 13px, for a muted line and the work line in a chat. **Labels** are 12px and 11px at
+  weight 500 to 600, for a tag, a badge or a count.
+- **Code** is JetBrains Mono at 13px.
+- **Typed text is 16px**, always: anything smaller makes a phone zoom the page.
+
+## Layout
+
+The app is laid out for a **390px phone** first. **1024px** is its one real breakpoint, where the
+phone layout becomes the tablet one. **1280px** is where a tablet becomes a desktop, a split the
+redesign adds. `deviceFor` in `src/components/responsive.tsx` picks the layout from the width, and
+`DeviceProvider` lets a story or a test pin one.
+
+- **Phone:** the chat fills the screen. The sidebar is a drawer, 320px wide and never more than 85%
+  of the screen, sliding over a dimmed chat.
+- **Tablet:** the sidebar starts as an 80px rail. It peeks open after 350ms of hover or focus.
+- **Desktop:** the sidebar starts docked open at 320px.
+- **The header floats.** There is no top bar. The current bot's face and the side buttons float 8px
+  below the safe area and 12px from the sides, over a 92px fade of the page colour, so content never
+  runs under them. A chat starts 80px down.
+- **The reading column is 672px**, with 16px gutters outside it, and centres in a wider pane.
+- **Anything tappable is at least 44px.** Rows are 56px, sidebar places 44px, thread rows 48px.
+- **The foot of the screen belongs to the phone.** The composer and a sheet's last row stand clear
+  of `env(safe-area-inset-bottom)`.
+- **Nothing scrolls sideways**, and no gesture swipes sideways on the face, because that edge is the
+  system back gesture on both phones.
+
+### The sidebar, top to bottom
+
+1. The bot card: the current bot's coin and name, 56px with a 44px coin. Click or tap it for Roster.
+2. Search or go anywhere (Ctrl K). On a phone it searches only this bot.
+3. The five places, each with one live line: Chat, Threads, Canvas, Research and Meetings (`PLACES`
+   in `src/components/places.ts`). On a phone they stay in the row under the composer.
+4. Today or All threads, grouped by what you do next. On a phone, threads live in their own screen.
+5. **Workshop**, pinned at the bottom: Projects, Code, Routines and Rooms, as four tiles with a dot
+   each (blue needs you, green running, red failing).
+6. You (the account row) and the collapse button.
+
+The sidebar never lists bots, so 3 bots or 30 keep it the same length; Roster lists them. On the
+tablet rail, Workshop is one square at the foot showing its loudest dot, and it opens the four as a
+menu. `SidebarFoot` and `workshop.tsx` draw it.
+
+## Elevation & Depth
+
+Depth is the order of surfaces: `{colors.background}`, then `{colors.card}` with a `{colors.border}`
+hairline, then `{colors.popover}` for a sheet, a drawer, a menu or Roster. A card never floats and
+never takes a shadow.
+
+Two things float and carry a soft shadow, because they sit over a page that keeps working beneath
+them:
+
+- **Pop-ups:** a sheet, a drawer, a menu and Roster, with a scrim behind a sheet or a drawer.
+- **Floating buttons:** the header's buttons and any button that stands over content. Each is the
+  page colour at 85 to 86%, a 12px backdrop blur, a hairline ring in `{colors.border}` and a small
+  shadow (`FloatButton` in `src/components/float-button.tsx`).
+
+## Shapes
+
+One base radius, `0.625rem`, and the steps the redesign uses:
+
+- `{rounded.full}` for buttons, fields, the composer, chips, fact tags, floating buttons and dots.
+- `{rounded.3xl}` 24px for a card, Roster and a docked card in the chat.
+- `{rounded.sheet}` 28px for a bottom sheet's top corners; `{rounded.card-lg}` 26px for the large
+  cards some screens lead with.
+- `{rounded.bubble}` 22px for a message you sent; `{rounded.tile}` 18px for a Workshop tile;
+  `{rounded.2xl}` 16px for the work line and a menu.
+- A bot's coin is a circle, or a scalloped disc with 5 to 9 lobes. Its shape is part of the bot's
+  look, not a radius token.
+
+## Motion & Micro-interaction
+
+Motion says something is happening, and only that.
+
+- **Hold is 450ms** (`HOLD_MS` in `src/lib/press-hold.ts`). Hold the face for Roster; hold a message
+  for its menu. A ring sweeps linearly while you hold.
+- **Roster grows** from the face in 200ms, rows following 24ms apart. The row under a sliding finger
+  lifts to 102% in 140ms.
+- **The rail peeks** in after 350ms and takes 75ms to appear.
+- **Coins move with their bot's state:** a blink every 5.2s, a 3.2s ponder while thinking, a 1.6s
+  scan while writing, a glance while working, a hum while a tool runs, a nod and a pulsing ring when
+  the bot needs you, a hop when it's done, and a breath while listening. A turning arc marks work in
+  progress. The motion is in `src/index.css` under `.bc-*`.
+- **Reduced motion stops all of it.** No ring sweep, no grow, Roster just appears, coins keep still.
+- Haptics (a tick when Roster opens, a firmer one on a switch) need `@capacitor/haptics`, which the
+  app doesn't have yet. Tag designs that use them as New in the app.
+
+## Voice & Content Strategy
+
+The copy was rewritten across the redesign with impeccable's clarify skill. Keep to it.
+
+- **Say it once.** A title, at most one muted line, and no copy explaining why a screen exists.
+- **Short.** Buttons are a verb and an object ("Try again", "New bot"). Empty states say what would
+  fill them in a few words. Errors say what failed and what to try.
+- **One word per thing**, the same everywhere: bot, host, offline, to-do, Needs you, Try again,
+  Dictation, Workshop.
+- **Plain, not cute.** The bots have faces; the words don't need jokes. A bot's rotating "thinking"
+  words (Untangling, Weighing) are the one playful line.
+- **Honest.** Where the app can't do something yet, the screen says what it does today rather than
+  pretending.
+- **Accessible names.** Every icon button has an `aria-label`. The face reads as one button with its
+  state, for example "Hermes. 1 other bot needs you. Tap for its profile. Hold, or press the menu
+  key, to switch bots."
+
+## Components
+
+### Bot coins
+
+Every bot is a coin with eyes, drawn by `BotCoin` (`src/components/bot-coin.tsx`) from a `Face`
+(`src/lib/face.ts`). There is no symbol inside a coin, and no orbs, blobs or mascots.
+
+- **A face is:** a hue; one of seven eye types (pill, dot, square, oval, diamond, line, visor); one
+  of six finishes (matte, chalk, glass, clay, metal, neon); a shape (a circle, or 5 to 9 lobes); a
+  tone (solid or light); and a turn. That is more than a thousand looks.
+- **Ten ready faces** (Ember, Copper, Marigold, Pickle, Pine, Lagoon, Sky, Cobalt, Plum, Blush) are
+  the ones onboarding offers. A bot with no face gets one from its id.
+- **A new bot gets a look no other bot has.** The maker warns when you pick a twin.
+- **A list always shows the name beside the coin.** A coin is never the only label.
+- **States:** ready, thinking, writing, tool, working, needs you, done, stopped, listening and
+  offline, each with its own pose and motion. The plugin reports idle, running, waiting, ended
+  unread and host offline for every bot, which the app reads today. Thinking, writing and tool exist
+  only for the chat that is open. Showing those for other bots, say in the switcher, needs plugin
+  work.
+- **Sizes** run from 20px to 104px. At 44px and under, an idle coin keeps still; under 24px the eyes
+  hold still; under 28px chalk and clay draw plain.
+- **The look is kept in the bot's profile** and synced with the account.
+- `GlyphCoin`, the older coin with a sign on a disc, is still drawn for the super agent and for the
+  profile's coin maker until both are redrawn with eyes. Don't use it anywhere new.
+
+### Header, face button and Roster
+
+The header is three floating buttons: the face (56px with a 48px coin) in the middle, the menu and
+search (48px) at the sides. Tap the face for the bot's profile. Hold it, or press the menu key, for
+**Roster**: 342px wide, 24px corners, at most 650px tall, rows 56px with 40px coins. Roster lists
+the profile, Needs you, three recent bots with their Alt keys, then all bots with search. A blue
+number on the face counts the other bots that need you, and goes at zero. See
+[`docs/specs/header.md`](docs/specs/header.md).
+
+### Floating buttons
+
+`FloatButton` is round, 48px, icon only, with a label for screen readers. Use it for anything that
+stands over content. Don't put words in a floating button.
+
+### Chat
+
+Bot text runs in the column at 16px. Your messages are bubbles in `{colors.muted}`, at most 290px
+wide with 22px corners. The composer is a 52px pill, 16px from the sides, with a 40px send button
+that becomes Stop when the box is empty and the bot is working. Each job a bot runs is one work
+line, 48px with 16px corners and a hairline instead of a fill. Approvals and questions dock in the
+composer's place. See [`docs/specs/chat.md`](docs/specs/chat.md).
+
+### Rows, cards, sheets and fields
+
+A row is 56px of `{colors.card}` with 16px padding, a title at 16px and at most one muted line; the
+open row takes `{colors.accent}`. Cards are `{rounded.3xl}`. Below 1024px a pop-up is a bottom
+sheet; from 1024px it is a drawer or a menu beside its button. Fields are filled, not outlined: 48px
+of `{colors.muted}`, `{rounded.full}`, 16px of typed text.
+
+### Buttons
+
+A primary action is a `{colors.primary}` pill, 44px tall. A secondary one is `{colors.secondary}`. A
+destructive one is `{colors.destructive-ink}` text on the surface, never a red plate. **Button words
+never wrap**: a button keeps its text on one line with `whitespace-nowrap` or `truncate`, and where
+it can't fit it becomes an icon button. The screens test checks every moment at every width for
+this.
+
+### Fact tags
+
+`FactTag` draws a moment's tag as a 24px pill with 12px semibold words, on a light tint of its own
+tone: green for Works today, blue for New in the app, amber (with the warning ink) for Needs plugin
+work, grey for Future. Use it in design boards, and in the app only where a screen shows something
+that isn't real yet, as Roster does for the super agent.
+
+## Do's and Don'ts
+
+- Do tag every moment as Works today, New in the app, Needs plugin work or Future, and say which
+  plugin change a Needs plugin work moment waits on.
+- Do read colours from tokens, and a bot's colour from its hub variables.
+- Do spend the accent (the bot's `--hub`, or `{colors.primary}`) on one action per screen.
+- Do keep every target 44px, every typed field 16px, and button words on one line.
+- Do give every icon button an accessible label, and every coin a name beside it in lists.
+- Do stop all motion under reduced motion.
+- Do add a moment to its spec in `docs/specs/` and its story in Storybook together; the tests keep
+  them in step.
+- Don't write a colour as a literal. It breaks in the dark.
+- Don't explain the interface, and don't say a thing twice.
+- Don't draw a bot as anything but its coin, and don't put a symbol inside a coin.
+- Don't add a sideways swipe on the face or near the screen's edge.
+- Don't show the switcher with live thinking or writing for other bots as if it works today. It
+  needs plugin work.
+- Don't put a shadow on a card. Only floating buttons and pop-ups carry one.
+- Don't copy code from the current app because a reviewer points at it, unless it fits this design.

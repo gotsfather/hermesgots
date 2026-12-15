@@ -2,7 +2,6 @@ import type { Decorator, Preview } from "@storybook/react-vite"
 import { useEffect } from "react"
 
 import "../src/index.css"
-import { withNotes } from "../src/components/screen-story"
 
 /**
  * The app's two modes are one class on the root, as next-themes sets it. A Screens story fills the
@@ -27,7 +26,7 @@ const withMode: Decorator = function WithMode(Story, context) {
 }
 
 const preview: Preview = {
-  decorators: [withMode, withNotes],
+  decorators: [withMode],
   globalTypes: {
     mode: {
       description: "Colour mode",
@@ -41,21 +40,8 @@ const preview: Preview = {
         dynamicTitle: true,
       },
     },
-    // What a board wrote beside each frame, laid over the screen on demand (`screen-story.tsx`).
-    notes: {
-      description: "The board's notes for this moment",
-      toolbar: {
-        title: "Notes",
-        icon: "info",
-        items: [
-          { value: "hide", title: "Hide notes" },
-          { value: "show", title: "Show notes" },
-        ],
-        dynamicTitle: true,
-      },
-    },
   },
-  initialGlobals: { mode: "light", notes: "hide" },
+  initialGlobals: { mode: "light" },
   parameters: {
     layout: "fullscreen",
     backgrounds: { disable: true },

@@ -1,18 +1,17 @@
 /**
- * Every frame on the redesign's boards draws its own moment, and every moment has one Screens story.
- * A Screens story is the live screen started at a moment's `start`, laid out for whatever width
- * Storybook's Viewport toolbar sets, so a start that no longer seeds its screen (a renamed thread, a
- * seed emptied by mistake) would leave a story that falls back to the screen's default, or throws, in
- * Storybook and nowhere else.
+ * Every moment in the screen specs (`docs/specs/*.md`) draws its own state, and every moment has one
+ * Screens story. A Screens story is the live screen started at a moment's `start`, laid out for
+ * whatever width Storybook's Viewport toolbar sets, so a start that no longer seeds its screen (a
+ * renamed thread, a seed emptied by mistake) would leave a story that falls back to the screen's
+ * default, or throws, in Storybook and nowhere else.
  *
- * Five checks catch that. Each board's frames are typed against its screen's own start union
- * (`Detail<ChatStart>` …), so `tsc` refuses an unknown start. Each frame, drawn on the device the board
- * drew it on, must draw something no other frame on its board draws, so a seed that falls back to
- * another frame's state fails. The frames that exist to show particular words must say them. Each
- * moment must also draw at the widths the board never drew it at, since the Viewport toolbar can set
- * any. And each board's moments and its Screens stories must be the same set, each story named and
- * tagged as its moment: a moment with no story, a story whose moment is gone, a story that notes one
- * moment and starts its screen at another, or a tag that says the wrong thing all fail here.
+ * Four checks catch that. Each frame a spec lists, drawn on the device it names, must draw something
+ * no other frame of its screen draws, so a seed that falls back to another frame's state fails. The
+ * frames that exist to show particular words must say them. Each moment must also draw at the widths
+ * its spec never drew it at, since the Viewport toolbar can set any. And each spec's moments and its
+ * screen's stories must be the same set, each story named and tagged as its moment's line: a moment
+ * with no story, a story whose moment is gone, or a tag that says the wrong thing all fail here. A
+ * story's `start` is typed by its screen, so `tsc` refuses a start the screen does not know.
  *
  * Every moment at every width also keeps its button text on one line. A button of a set height (a
  * pill, a tab, a tile) that let its words wrap would spill out of itself, so each one's words must be
@@ -24,22 +23,6 @@ import type { ReactNode } from "react"
 
 import { ChatScreen } from "@/components/chat-screen"
 import { CodeScreen } from "@/components/code-screen"
-import {
-  CHAT,
-  CODE,
-  HEADER,
-  MEETINGS,
-  MENU,
-  PROFILE,
-  PROJECTS,
-  RESEARCH,
-  ROUTINES,
-  THREADS,
-  deviceOf,
-  momentsOf,
-  type Detail,
-  type Moment,
-} from "@/components/details"
 import { FACT_TAG } from "@/components/facts"
 import { HeaderRosterScreen } from "@/components/header-roster-screen"
 import { MeetingsScreen } from "@/components/meetings-screen"
@@ -68,39 +51,51 @@ import * as routinesStories from "@/components/redesign-screen-routines.stories"
 import * as threadsStories from "@/components/redesign-screen-threads.stories"
 
 import { absent, click, missing, mount, pressDown } from "./component-kit.tsx"
+import { screenSpecs, type Moment, type ScreenSpec } from "./screen-specs.ts"
 
 const DEVICES: Device[] = ["phone", "tablet", "desktop"]
 
 interface Board {
-  detail: Detail
+  spec: ScreenSpec
   draw: (start: string, bots?: number) => ReactNode
   stories: Record<string, unknown>
 }
 
-/** Pairs a board with its screen, keeping the start's type the screen's own until it is stored. */
+const SPECS = screenSpecs()
+
+/** Pairs a screen's spec with its screen and its stories. */
 const board = <S extends string>(
-  detail: Detail<S>,
+  name: string,
   draw: (start: S, bots?: number) => ReactNode,
   stories: Record<string, unknown>,
-): Board => ({ detail, draw: draw as Board["draw"], stories })
+): Board => {
+  const spec = SPECS.get(name)
+  assert.ok(spec, `docs/specs/${name}.md is missing`)
+  return { spec, draw: draw as Board["draw"], stories }
+}
 
 const BOARDS: Board[] = [
-  board(HEADER, (start, bots) => <HeaderRosterScreen start={start} bots={bots} />, headerStories),
-  board(CHAT, (start) => <ChatScreen start={start} />, chatStories),
-  board(THREADS, (start) => <ThreadsScreen start={start} />, threadsStories),
-  board(PROFILE, (start) => <ProfileScreen start={start} />, profileStories),
-  board(MENU, (start) => <MenuScreen start={start} />, menuStories),
-  board(PROJECTS, (start) => <ProjectsScreen start={start} />, projectsStories),
-  board(CODE, (start) => <CodeScreen start={start} />, codeStories),
-  board(ROUTINES, (start) => <RoutinesScreen start={start} />, routinesStories),
-  board(MEETINGS, (start) => <MeetingsScreen start={start} />, meetingsStories),
-  board(RESEARCH, (start) => <ResearchScreen start={start} />, researchStories),
+  board("header", (start, bots) => <HeaderRosterScreen start={start} bots={bots} />, headerStories),
+  board("chat", (start) => <ChatScreen start={start} />, chatStories),
+  board("threads", (start) => <ThreadsScreen start={start} />, threadsStories),
+  board("profile", (start) => <ProfileScreen start={start} />, profileStories),
+  board("menu", (start) => <MenuScreen start={start} />, menuStories),
+  board("projects", (start) => <ProjectsScreen start={start} />, projectsStories),
+  board("code", (start) => <CodeScreen start={start} />, codeStories),
+  board("routines", (start) => <RoutinesScreen start={start} />, routinesStories),
+  board("meetings", (start) => <MeetingsScreen start={start} />, meetingsStories),
+  board("research", (start) => <ResearchScreen start={start} />, researchStories),
 ]
 
+test("every screen spec belongs to a screen these tests draw", () => {
+  const drawn = BOARDS.map((b) => b.spec.name)
+  assert.deepEqual([...SPECS.keys()].filter((name) => !drawn.includes(name)), [])
+})
+
 /** The words a few frames exist to show, as the boards write them, by board and start. */
-const SAYS = new Map<Detail, Record<string, string>>([
+const SAYS = new Map<string, Record<string, string>>([
   [
-    THREADS,
+    "threads",
     {
       empty: "No threads with Hermes yet",
       readonly: "This session is read-only.",
@@ -111,7 +106,7 @@ const SAYS = new Map<Detail, Record<string, string>>([
     },
   ],
   [
-    PROFILE,
+    "profile",
     {
       nobrowser: "Hermes’s host can’t show a browser.",
       delete: "Delete Hermes?",
@@ -121,7 +116,7 @@ const SAYS = new Map<Detail, Record<string, string>>([
     },
   ],
   [
-    PROJECTS,
+    "projects",
     {
       empty: "Give Hermes something to build",
       cloning: "Cloning 1 of 2 repositories",
@@ -129,7 +124,7 @@ const SAYS = new Map<Detail, Record<string, string>>([
     },
   ],
   [
-    CODE,
+    "code",
     {
       approval: "Allow this command?",
       plan: "The plan is ready",
@@ -138,7 +133,7 @@ const SAYS = new Map<Detail, Record<string, string>>([
     },
   ],
   [
-    ROUTINES,
+    "routines",
     {
       failing: "Connection refused",
       empty: "Nothing runs on its own yet",
@@ -148,7 +143,7 @@ const SAYS = new Map<Detail, Record<string, string>>([
     },
   ],
   [
-    MEETINGS,
+    "meetings",
     {
       home: "7 to-dos from your meetings. 1 stopped, 1 being written up.",
       failed: "the speech model ran out of memory",
@@ -159,7 +154,7 @@ const SAYS = new Map<Detail, Record<string, string>>([
     },
   ],
   [
-    RESEARCH,
+    "research",
     {
       empty: "No finished research yet",
       brief: "Nothing is read until you confirm it.",
@@ -224,32 +219,31 @@ const at = (device: Device, screen: ReactNode) => (
   <DeviceProvider device={device}>{screen}</DeviceProvider>
 )
 
-BOARDS.forEach(({ detail, draw }) => {
+BOARDS.forEach(({ spec, draw }) => {
   const seen = new Map<string, string>()
-  for (const row of detail.rows)
-    for (const frame of row.frames) {
-      const device = deviceOf(frame)
-      const name = `${frame.start} on a ${device}`
-      test(`${detail.title}: ${frame.label} on a ${device} draws its own moment`, async () => {
-        await mount(at(device, draw(frame.start, frame.bots)), async () => {
-          const text = document.body.textContent ?? ""
-          assert.ok(text.length > 0, `${name} drew nothing`)
-          const words = SAYS.get(detail)?.[frame.start]
-          if (words) assert.ok(text.includes(words), `${name} does not say “${words}”`)
-          assert.deepEqual(wrapping(), [], `${name} lets button text wrap`)
-          const html = drawn()
-          const twin = seen.get(html)
-          assert.equal(twin, undefined, `${name} draws exactly what ${twin} draws`)
-          seen.set(html, name)
-        })
+  for (const frame of spec.frames) {
+    const { device } = frame
+    const name = `${frame.start} on a ${device}`
+    test(`${spec.title}: ${frame.label} on a ${device} draws its own moment`, async () => {
+      await mount(at(device, draw(frame.start, frame.bots)), async () => {
+        const text = document.body.textContent ?? ""
+        assert.ok(text.length > 0, `${name} drew nothing`)
+        const words = SAYS.get(spec.name)?.[frame.start]
+        if (words) assert.ok(text.includes(words), `${name} does not say “${words}”`)
+        assert.deepEqual(wrapping(), [], `${name} lets button text wrap`)
+        const html = drawn()
+        const twin = seen.get(html)
+        assert.equal(twin, undefined, `${name} draws exactly what ${twin} draws`)
+        seen.set(html, name)
       })
-    }
+    })
+  }
 })
 
-BOARDS.forEach(({ detail, draw }) => {
-  test(`${detail.title}: every moment draws at every width`, async () => {
-    for (const moment of momentsOf(detail)) {
-      const drawnOn = moment.drawn.map(deviceOf)
+BOARDS.forEach(({ spec, draw }) => {
+  test(`${spec.title}: every moment draws at every width`, async () => {
+    for (const moment of spec.moments) {
+      const drawnOn = moment.drawn.map((frame) => frame.device)
       for (const device of DEVICES.filter((d) => !drawnOn.includes(d)))
         await mount(at(device, draw(moment.start, moment.bots)), async () => {
           const text = document.body.textContent ?? ""
@@ -260,11 +254,6 @@ BOARDS.forEach(({ detail, draw }) => {
   })
 })
 
-interface ScreenProps {
-  moment?: Moment
-  children?: ReactNode
-}
-
 interface StoryShape {
   name?: string
   tags?: string[]
@@ -273,37 +262,33 @@ interface StoryShape {
 
 /**
  * The moment one story draws, after checking the story is named and tagged as that moment and starts
- * its screen there with the moment's bots. Null for a story that draws no moment, like Spec.
+ * its screen there with the moment's bots. Null for a story that draws no screen.
  */
-const momentOfStory = (key: string, story: unknown): Moment | null => {
+const momentOfStory = (spec: ScreenSpec, key: string, story: unknown): Moment | null => {
   if (typeof story !== "object" || story === null) return null
   const { name, tags, render } = story as StoryShape
   if (typeof render !== "function") return null
   const element: unknown = render()
-  assert.ok(isValidElement<ScreenProps>(element), `${key} renders no element`)
+  assert.ok(isValidElement<{ children?: ReactNode }>(element), `${key} renders no element`)
   if (element.type !== Screen) return null
-  const { moment, children } = element.props
-  assert.ok(moment, `${key} draws a screen with no moment`)
+  const { children } = element.props
   assert.ok(isValidElement<{ start?: string; bots?: number }>(children), `${key} draws no screen`)
   const screen = children.props
-  assert.equal(
-    screen.start,
-    moment.start,
-    `${key} notes ${moment.start} but starts ${screen.start}`,
-  )
+  const moment = spec.moments.find((m) => m.start === screen.start)
+  assert.ok(moment, `${key} starts at ${screen.start}, a moment docs/specs/${spec.name}.md lacks`)
   assert.equal(screen.bots, moment.bots, `${key} draws ${screen.bots} bots, not ${moment.bots}`)
   assert.equal(name, moment.label, `${key} is not named as its moment`)
   assert.deepEqual(tags, [FACT_TAG[moment.fact]], `${key} is not tagged as its moment`)
   return moment
 }
 
-BOARDS.forEach(({ detail, stories }) => {
-  test(`${detail.title}: every moment has one Screens story, and every story one moment`, () => {
-    const moments = momentsOf(detail).map((m) => m.start)
+BOARDS.forEach(({ spec, stories }) => {
+  test(`${spec.title}: every moment has one Screens story, and every story one moment`, () => {
+    const moments = spec.moments.map((m) => m.start)
     const storied: string[] = []
     for (const [key, story] of Object.entries(stories)) {
       if (key === "default") continue
-      const moment = momentOfStory(key, story)
+      const moment = momentOfStory(spec, key, story)
       if (moment) storied.push(moment.start)
     }
     const twice = storied.filter((start, i) => storied.indexOf(start) !== i)
@@ -311,12 +296,7 @@ BOARDS.forEach(({ detail, stories }) => {
     assert.deepEqual(
       moments.filter((start) => !storied.includes(start)),
       [],
-      "moments on the board with no story",
-    )
-    assert.deepEqual(
-      storied.filter((start) => !moments.includes(start)),
-      [],
-      "stories with no moment on the board",
+      "moments in the spec with no story",
     )
   })
 })
