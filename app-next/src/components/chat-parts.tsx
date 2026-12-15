@@ -44,10 +44,15 @@ export function MyBubble({
   text,
   state = "sent",
   botName,
+  onAgain,
+  onRemove,
 }: {
   text: string
   state?: SendState
   botName: string
+  /** Try again on a failed one, Send now on a queued one. */
+  onAgain?: () => void
+  onRemove?: () => void
 }) {
   const queued = state === "queued"
   const failed = state === "failed"
@@ -55,7 +60,7 @@ export function MyBubble({
     <div className="flex flex-col items-end gap-1">
       <p
         className={cn(
-          "max-w-[290px] rounded-[22px] px-4 py-2.5 text-base",
+          "max-w-[290px] rounded-[22px] px-4 py-2.5 text-base break-words whitespace-pre-wrap",
           queued ? "bg-background ring-[1.5px] ring-border ring-inset" : "bg-muted",
           failed && "ring-[1.5px] ring-destructive/50 ring-inset",
           queued && "opacity-85",
@@ -70,12 +75,14 @@ export function MyBubble({
           </span>
           <button
             type="button"
+            onClick={onAgain}
             className="h-11 rounded-full bg-muted px-3 font-medium whitespace-nowrap hover:bg-accent"
           >
             {failed ? "Try again" : "Send now"}
           </button>
           <button
             type="button"
+            onClick={onRemove}
             className="h-11 rounded-full px-3 text-muted-foreground hover:bg-accent"
           >
             Remove
@@ -105,7 +112,12 @@ export function BotText({
           <CoinFace coin={by} size={20} /> {by.name}
         </span>
       )}
-      <p className={cn("text-base leading-relaxed", stopped && "text-muted-foreground")}>
+      <p
+        className={cn(
+          "text-base leading-relaxed break-words whitespace-pre-wrap",
+          stopped && "text-muted-foreground",
+        )}
+      >
         {text}
         {stopped && " …"}
         {caret && (

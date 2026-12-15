@@ -3,7 +3,7 @@
  * the bot's chat in the middle. The app opens on the bot this device was in last. Switching bots
  * goes through the address, so back and forward step between bots.
  *
- * Built so far is Chat alone. Every other place, search, the threads list, Workshop's tiles, the
+ * Built so far is Chat, which talks to the bot (`chat-place.tsx`). Every other place, search, the threads list, Workshop's tiles, the
  * profile and Settings stay out until their milestone, so nothing here is a button that does nothing.
  */
 import { LogOutIcon } from "lucide-react"
@@ -11,7 +11,6 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState, type ReactNod
 import { Navigate, useNavigate, useParams } from "react-router"
 import { toast } from "sonner"
 
-import { BotCoin } from "@/components/bot-coin"
 import type { Bot } from "@/components/bots"
 import { Hub } from "@/components/hub"
 import { Mark } from "@/components/mark"
@@ -22,6 +21,7 @@ import { BotCard, SidebarFoot, YouRow } from "@/components/sidebar"
 import { openingBot, useHubBots, useRecentBots, visitBot } from "@/lib/hub-bots"
 import { readLocal, writeLocal } from "@/lib/local"
 import { signOut, useSyncState } from "@/lib/sync"
+import { useChatPlace } from "./chat-place"
 import { NewBotSheet } from "./new-bot-sheet"
 
 /** The places built so far. */
@@ -78,6 +78,7 @@ function BotHubFor({ bot, bots, recent }: { bot: Bot; bots: Bot[]; recent: strin
   const [newBot, setNewBot] = useState(false)
   const [folded, setFolded] = useState(readFolded)
   const pointerDown = useRef(false)
+  const chat = useChatPlace(bot)
 
   const closeRoster = () => {
     setRosterOpen(false)
@@ -183,7 +184,7 @@ function BotHubFor({ bot, bots, recent }: { bot: Bot; bots: Bot[]; recent: strin
 
   return (
     <Hub
-      bot={bot}
+      bot={chat.bot}
       others={others}
       place="chat"
       places={BUILT}
@@ -196,6 +197,7 @@ function BotHubFor({ bot, bots, recent }: { bot: Bot; bots: Bot[]; recent: strin
       collapsed={device === "phone" ? undefined : (folded[device] ?? device === "tablet")}
       onCollapse={() => fold(true)}
       onExpand={() => fold(false)}
+      dock={chat.dock}
       rosterOpen={rosterOpen}
       onFaceTap={toggleRoster}
       onFaceHold={() => {
@@ -256,7 +258,7 @@ function BotHubFor({ bot, bots, recent }: { bot: Bot; bots: Bot[]; recent: strin
         </>
       }
     >
-      <ChatEmpty key={bot.id} bot={bot} />
+      {chat.log}
     </Hub>
   )
 }
@@ -328,25 +330,5 @@ function You({ collapse, onCollapse }: { collapse?: boolean; onCollapse?: () => 
         </button>
       }
     />
-  )
-}
-
-/** Chat before it can talk: the bot, where it runs, and whether its host answers. */
-function ChatEmpty({ bot }: { bot: Bot }) {
-  const away = bot.presence === "offline"
-  return (
-    <div className="flex min-h-full flex-col items-center justify-center gap-3 py-16 text-center motion-safe:animate-in motion-safe:duration-300 motion-safe:fade-in">
-      <span style={{ opacity: away ? 0.55 : 1 }}>
-        <BotCoin face={bot.face} label={bot.name} size={72} state={away ? "offline" : "ready"} />
-      </span>
-      <h1 className="m-0 text-[22px] font-bold tracking-[-0.01em]">{bot.name}</h1>
-      <p
-        className={
-          away ? "m-0 text-[15px] text-warning-ink" : "m-0 text-[15px] text-muted-foreground"
-        }
-      >
-        {away ? `${bot.name} is offline` : bot.host}
-      </p>
-    </div>
   )
 }

@@ -120,3 +120,23 @@ export async function renameHostProfile(
   })
   return (await response.json()) as HostProfileRenamed
 }
+
+/** A message part in the OpenAI vision shape, which both `/v1/runs` and chat completions take. */
+export type ContentPart =
+  { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }
+/** A session the agent delegated to with `delegate_task`, from Hermes's store via the plugin. */
+export interface DelegatedAgent {
+  id: string
+  goal: string
+  model: string | null
+  /** Unix seconds. */
+  startedAt: number | null
+  endedAt: number | null
+  toolCalls: number
+  status: "running" | "done" | "stopped"
+  /**
+   * Why a stop this device asked for didn't happen, in the host's words. Kept on the device, from
+   * the answer to that press: the host's own row says nothing about a stop it refused.
+   */
+  stopReason?: string
+}

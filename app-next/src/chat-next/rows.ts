@@ -1,0 +1,205 @@
+/**
+ * A thread's turns as the rows the redesign's chat draws: your message, the work it set off as one
+ * line per stretch of calls, the bot's words, and a card for each helper it set to work. Pure, so
+ * the same turns always draw the same rows, and the ids hold from one read to the next.
+ */
+import type { ToolEvent, Unsent } from "../lib/db.ts"
+import { thinkingLabel } from "../lib/thinking.ts"
+import { kindOf, phrases, todoTarget, type Kind } from "../lib/tools.ts"
+import { TODO_TOOLS } from "../lib/tool-preview.ts"
+import { readEnvelope } from "../lib/json-envelope.ts"
+import { oneLine } from "../lib/words.ts"
+
+import { cardsByPart, type Card } from "./agents.ts"
+import { drawsRequest, type Turn } from "./fold.ts"
+import { toolOf } from "./messages.ts"
+
+/** One step of a work line: plain words, and the call behind it for "Show the technical bits". */
+export interface Step {
+  t: string
+  d?: string
+}
+
+export type ChatRow =
+  | { k: "day"; id: string; t: string }
+  | { k: "me"; id: string; t: string }
+  /** A message that never reached the host, with its row so it can be sent again or removed. */
+  | { k: "unsent"; id: string; t: string; row: Unsent }
+  | { k: "bot"; id: string; t: string; caret?: boolean; stopped?: boolean }
+  | { k: "work"; id: string; title: string; steps: Step[]; done: boolean; stopped?: boolean }
+  | { k: "helper"; id: string; t: string; sub: string }
+  /** The host gave up on the turn: its words, and the request to ask again. */
+  | { k: "failed"; id: string; t: string; request: string }
+
+export interface RowsInput {
+  turns: Turn[]
+  /** The helper cards of each turn, as `cardsOf` matched them. */
+  cards?: Card[][]
+  /** Messages a send could not get to the host, drawn at the end. */
+  unsent?: Unsent[]
+  /** The last turn is still being written. */
+  running?: boolean
+  /** Turns you stopped, by their place in the thread. */
+  stopped?: ReadonlySet<number>
+  /** Where the first turn stands, so ids hold while older turns are read in above. */
+  origin?: number
+  /** Today, for the day lines. */
+  now?: number
+}
+
+const DAY = 86_400_000
+
+/** "Today", "Yesterday", else the date. */
+export function dayLabel(at: number, now: number): string {
+  const day = (ms: number) => {
+    const d = new Date(ms)
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  }
+  const gap = Math.round((day(now) - day(at)) / DAY)
+  if (gap <= 0) return "Today"
+  if (gap === 1) return "Yesterday"
+  return new Date(at).toLocaleDateString(undefined, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    ...(new Date(at).getFullYear() === new Date(now).getFullYear() ? {} : { year: "numeric" }),
+  })
+}
+
+const FILE_TOOLS = new Set(["read_file", "write_file", "patch"])
+
+/** A file's name, without the folders before it. */
+const fileName = (path: string) => path.split("/").filter(Boolean).at(-1) ?? path
+
+/** What a call ran on, as a step names it: a file's name, a todo call's count, else nothing. */
+function targetOf(tool: ToolEvent, kind: Kind) {
+  if (TODO_TOOLS.has(tool.tool)) return todoTarget(tool)
+  const label = (tool.label ?? "").trim()
+  if (!label || label === tool.tool || readEnvelope(label)) return ""
+  return FILE_TOOLS.has(tool.tool) && kind.id !== "ran" ? fileName(label) : ""
+}
+
+/** One call as a step: "Read backup.log", "Ran a command", with the call itself as the detail. */
+export function stepOf(tool: ToolEvent): Step {
+  const kind = kindOf(tool)
+  const target = targetOf(tool, kind)
+  const t = target
+    ? `${tool.status === "running" ? kind.doing : kind.verb} ${target}`
+    : (phrases([tool])[0] ?? tool.tool)
+  const d = (tool.label ?? "").trim()
+  return d && d !== tool.tool ? { t, d } : { t }
+}
+
+/** "Ran 2 commands, read a file": the stretch's calls, each kind once. */
+export function titleOf(tools: ToolEvent[]): string {
+  const said = phrases(tools)
+  if (!said.length) return "Working"
+  const line = said.join(", ").toLowerCase()
+  return line.charAt(0).toUpperCase() + line.slice(1)
+}
+
+const HELPER_SUB: Record<Card["status"], string> = {
+  starting: "Helper starting",
+  running: "Helper at work",
+  done: "Helper finished",
+  stopped: "Helper stopped",
+}
+
+export function chatRows({
+  turns,
+  cards = [],
+  unsent = [],
+  running = false,
+  stopped = new Set(),
+  origin = 0,
+  now = Date.now(),
+}: RowsInput): ChatRow[] {
+  const rows: ChatRow[] = []
+  let lastDay: string | undefined
+  const day = (at: number | undefined, id: string) => {
+    if (at === undefined) return
+    const t = dayLabel(at, now)
+    if (t !== lastDay) rows.push({ k: "day", id: `${id}-day`, t })
+    lastDay = t
+  }
+  turns.forEach((turn, at) => {
+    const id = `t${origin + at}`
+    const tail = at === turns.length - 1
+    const live = tail && running && !turn.done
+    // A turn you stopped that never finished: its last stretch of work and its words stopped there.
+    const halted = stopped.has(origin + at) && !turn.done
+    const lastTools = turn.parts.findLastIndex((part) => part.kind === "tools")
+    const lastText = turn.parts.findLastIndex((part) => part.kind === "text")
+    day(turn.at, id)
+    if (drawsRequest(turn)) rows.push({ k: "me", id: `${id}-me`, t: turn.user })
+    const turnCards = cardsByPart(turn, cards[at] ?? [])
+    const turnAt = turn.at ?? 0
+    let text = 0
+    turn.parts.forEach((part, index) => {
+      const key = `${id}-${index}`
+      const last = index === turn.parts.length - 1
+      if (part.kind === "text") {
+        if (part.thought?.trim())
+          rows.push({
+            k: "work",
+            id: `${key}-thought`,
+            title: thinkingLabel({ thinking: false, spanMs: part.thoughtSpanMs }),
+            steps: thoughtSteps(part.thought),
+            done: true,
+          })
+        text += part.text.length
+        if (part.text.trim())
+          rows.push({
+            k: "bot",
+            id: key,
+            t: part.text,
+            ...(live && last ? { caret: true } : {}),
+            ...(halted && index === lastText ? { stopped: true } : {}),
+          })
+      } else if (part.kind === "tools") {
+        const tools = part.calls.map((call) => toolOf(call, text, turnAt, { running: live, tail }))
+        const steps: Step[] = []
+        part.calls.forEach((call, i) => {
+          if (call.thought?.trim())
+            steps.push({
+              t: thinkingLabel({ thinking: false, spanMs: call.thoughtSpanMs }),
+              d: call.thought.trim(),
+            })
+          steps.push(stepOf(tools[i]))
+        })
+        const busy = tools.some((tool) => tool.status === "running")
+        const cut = halted && index === lastTools
+        rows.push({
+          k: "work",
+          id: key,
+          title: cut ? "Stopped" : titleOf(tools),
+          steps,
+          done: !busy || cut,
+          ...(cut ? { stopped: true } : {}),
+        })
+        for (const [i, card] of (turnCards[index] ?? []).entries())
+          rows.push({
+            k: "helper",
+            id: `${key}-h${i}`,
+            t: oneLine(card.goal, 80) ?? card.goal,
+            sub: HELPER_SUB[card.status],
+          })
+      } else if (part.kind === "steer" && part.text.trim()) {
+        rows.push({ k: "me", id: key, t: part.text })
+      }
+    })
+    if (turn.failed)
+      rows.push({ k: "failed", id: `${id}-failed`, t: turn.failed.text, request: turn.user })
+  })
+  for (const row of unsent) {
+    day(row.at, row.id)
+    rows.push({ k: "unsent", id: row.id, t: row.text, row })
+  }
+  return rows
+}
+
+/** A stretch of thinking as steps: its first line to read, and the whole of it behind the toggle. */
+function thoughtSteps(thought: string): Step[] {
+  const first = oneLine(thought, 90) ?? "Thought it through"
+  return [{ t: first, d: thought.trim() }]
+}

@@ -1,0 +1,151 @@
+/**
+ * Chat with a bot whose host this test plays: a message goes out as a run, the reply streams in
+ * with the caret, and the host's transcript is what the turn is once the run ends. A send the host
+ * can't take stays in the thread as not sent, and Try again sends it.
+ */
+import assert from "node:assert/strict"
+import test from "node:test"
+import { act } from "react"
+import { MemoryRouter, Route, Routes } from "react-router"
+
+import { db, type Profile } from "@/lib/db"
+import { BotHubScreen } from "@/screens/bot-hub"
+import { click, find, mount, settle } from "./component-kit"
+
+const HOST = "https://h.invalid"
+const profile: Profile = {
+  id: "p1",
+  name: "Hermes",
+  baseUrl: `${HOST}/v1`,
+  apiKey: "k",
+  model: "",
+  botId: "p1",
+  createdAt: 1,
+  updatedAt: 1,
+}
+
+/** The host: answers the reads, takes a run, and streams it when the test says. */
+function host({ refuse = false } = {}) {
+  const seen: string[] = []
+  let rows: unknown[] = []
+  let push: ((line: string) => void) | undefined
+  let end: (() => void) | undefined
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    const method = init?.method ?? "GET"
+    seen.push(`${method} ${url.replace(HOST, "")}`)
+    if (url.includes("/messages?")) return json({ data: rows })
+    if (url.endsWith("/runs/live")) return json({ run_ids: {} })
+    if (url.endsWith("/agents")) return json({ agents: [] })
+    if (url.endsWith("/todos")) return json({ todos: [] })
+    if (method === "POST" && url.endsWith("/v1/runs")) {
+      if (refuse) throw new TypeError("Failed to fetch")
+      return json({ run_id: "r1" })
+    }
+    if (url.endsWith("/v1/runs/r1/events")) {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          const bytes = new TextEncoder()
+          push = (line) => controller.enqueue(bytes.encode(`data: ${line}\n\n`))
+          end = () => controller.close()
+        },
+      })
+      return new Response(body, { headers: { "Content-Type": "text/event-stream" } })
+    }
+    return json({}, 404)
+  }) as typeof fetch
+  return {
+    seen,
+    setRows: (next: unknown[]) => (rows = next),
+    event: async (event: Record<string, unknown>) => {
+      await act(async () => push?.(JSON.stringify({ run_id: "r1", ...event })))
+      await settle()
+    },
+    end: async () => {
+      await act(async () => end?.())
+      await settle()
+    },
+  }
+}
+
+/** Types into the composer as a person would, so React hears it. */
+async function type(text: string) {
+  const input = find("form input") as HTMLInputElement
+  await act(async () => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+    set?.call(input, text)
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+}
+
+async function submit() {
+  const form = find("form") as HTMLFormElement
+  await act(async () => {
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+  })
+  await settle()
+}
+
+const screen = (
+  <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+    <Routes>
+      <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+    </Routes>
+  </MemoryRouter>
+)
+
+const log = () => find('[role="log"]')?.textContent ?? ""
+
+test("sends a message, streams the reply, and settles on the host's transcript", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  await mount(screen, async () => {
+    await settle()
+    assert.equal(find("h1")?.textContent?.startsWith("Good "), true, "an empty chat greets you")
+    await type("Is the backup done?")
+    await submit()
+    assert.ok(fake.seen.includes("POST /v1/runs"), "the message went out as a run")
+    assert.match(log(), /Is the backup done\?/)
+    assert.ok(find('[aria-label="Stop Hermes"]'), "the button stops it while it works")
+    await fake.event({ event: "message.delta", seq: 0, delta: "Yes, at 3:12." })
+    assert.match(log(), /Yes, at 3:12\./, "the reply streams in")
+    assert.ok(find('[role="status"]'), "the status line shows while it works")
+    fake.setRows([
+      { id: 1, role: "user", content: "Is the backup done?", timestamp: 1 },
+      { id: 2, role: "assistant", content: "Yes, at 3:12.", finish_reason: "stop", timestamp: 2 },
+    ])
+    await fake.event({ event: "run.completed", seq: 1 })
+    await fake.end()
+    assert.equal(find('[role="status"]'), null, "the status line goes when the turn ends")
+    assert.match(log(), /Yes, at 3:12\./)
+    const chats = await db.conversations.where("profileId").equals("p1").toArray()
+    assert.equal(chats.length, 1, "the first message made the bot's chat")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("a message the host can't take stays as not sent, and Try again sends it", async () => {
+  await db.profiles.put(profile)
+  const fake = host({ refuse: true })
+  await mount(screen, async () => {
+    await settle()
+    await type("Turn the heating down")
+    await submit()
+    assert.match(log(), /Turn the heating down/)
+    assert.match(log(), /Not sent/)
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      fake.seen.push(`${init?.method ?? "GET"} ${String(input).replace(HOST, "")}`)
+      return new Promise(() => undefined)
+    }) as typeof fetch
+    const again = [...document.querySelectorAll("button")].find(
+      (b) => b.textContent === "Try again",
+    )
+    await click(again ?? null)
+    assert.equal(fake.seen.filter((line) => line === "POST /v1/runs").length, 2)
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})

@@ -1,0 +1,255 @@
+/**
+ * The log of a real chat: Detail 2's rows (your bubbles, the work line, the bot's words, a card for
+ * each helper), the status line with its rotating word while the bot works, the empty chat's
+ * greeting and starters, and the to-do pill on the composer's edge.
+ */
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { ListChecksIcon } from "lucide-react"
+
+import type { Bot } from "@/components/bots"
+import {
+  BotText,
+  DayLine,
+  MyBubble,
+  StatusLine,
+  ThreadCard,
+  WorkRow,
+} from "@/components/chat-parts"
+import { STARTERS } from "@/components/chat-seed"
+import { CoinFace } from "@/components/coin-face"
+import { cardsOf } from "@/chat-next/agents"
+import type { ChatSnapshot } from "@/chat-next/driver"
+import { chatRows, type ChatRow } from "@/chat-next/rows"
+import { progressOf } from "@/chat-next/todos"
+import { cn } from "@/lib/utils"
+
+/** The canvas's rotating words: while the bot works, then while it writes. */
+const MOOD = ["Untangling", "Weighing", "Squinting", "Plotting", "Mapping"]
+const WRITE = ["Stitching", "Drafting", "Kneading", "Composing"]
+
+/** What the empty chat says under the greeting. */
+const LINE = "Ask me to look into something, or tell me what to keep an eye on."
+
+export function ChatLog({
+  bot,
+  snap,
+  onStart,
+  onOlder,
+  onRetry,
+  onResend,
+  onRemove,
+}: {
+  bot: Bot
+  snap: ChatSnapshot
+  onStart: (words: string) => void
+  onOlder: () => void
+  onRetry: (request: string) => void
+  onResend: (row: Extract<ChatRow, { k: "unsent" }>) => void
+  onRemove: (id: string) => void
+}) {
+  const { thread, turns, busy, stopped } = snap
+  const rows = useMemo(
+    () =>
+      chatRows({
+        turns,
+        cards: thread.agents ? cardsOf(turns, thread.agents) : undefined,
+        unsent: thread.unsent,
+        running: busy,
+        stopped,
+      }),
+    [turns, thread.agents, thread.unsent, busy, stopped],
+  )
+  const word = useRotatingWord(busy, writing(turns))
+  const end = useRef<HTMLDivElement>(null)
+  const top = useRef<HTMLDivElement>(null)
+  const last = rows.at(-1)
+  const tail = `${rows.length}:${last?.k === "bot" ? last.t.length : ""}:${busy}`
+
+  // Follows the newest words while you're at the bottom; scrolled up, it leaves you where you are.
+  const pinned = useRef(true)
+  useLayoutEffect(() => {
+    const scroller = end.current?.closest("main")
+    if (!scroller) return
+    const onScroll = () => {
+      pinned.current = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80
+    }
+    scroller.addEventListener("scroll", onScroll, { passive: true })
+    return () => scroller.removeEventListener("scroll", onScroll)
+  }, [])
+  useLayoutEffect(() => {
+    if (pinned.current) end.current?.scrollIntoView?.({ block: "end" })
+  }, [tail])
+
+  // Reads older rows in when the top of the log comes into view.
+  const partial = Boolean(thread.partial)
+  useEffect(() => {
+    const mark = top.current
+    if (!mark || !partial || typeof IntersectionObserver === "undefined") return
+    const watcher = new IntersectionObserver((seen) => {
+      if (seen.some((one) => one.isIntersecting)) onOlder()
+    })
+    watcher.observe(mark)
+    return () => watcher.disconnect()
+  }, [partial, onOlder])
+
+  if (!rows.length) return <Empty bot={bot} onStart={onStart} failed={thread.error} />
+
+  return (
+    <div role="log" aria-live="polite" className="mx-auto flex max-w-[672px] flex-col gap-4">
+      <div ref={top} aria-hidden className="h-px" />
+      {rows.map((row) => {
+        switch (row.k) {
+          case "day":
+            return <DayLine key={row.id} label={row.t} />
+          case "me":
+            return <MyBubble key={row.id} text={row.t} botName={bot.name} />
+          case "unsent":
+            return (
+              <MyBubble
+                key={row.id}
+                text={row.t}
+                state="failed"
+                botName={bot.name}
+                onAgain={busy ? undefined : () => onResend(row)}
+                onRemove={() => onRemove(row.id)}
+              />
+            )
+          case "bot":
+            return <BotText key={row.id} text={row.t} caret={row.caret} stopped={row.stopped} />
+          case "work":
+            return (
+              <WorkRow
+                key={row.id}
+                title={row.title}
+                steps={row.steps}
+                done={row.done}
+                stopped={row.stopped}
+              />
+            )
+          case "helper":
+            return <ThreadCard key={row.id} title={row.t} sub={row.sub} />
+          case "failed":
+            return (
+              <Failed
+                key={row.id}
+                text={row.t}
+                onRetry={busy || !row.request ? undefined : () => onRetry(row.request)}
+              />
+            )
+        }
+      })}
+      {busy && <StatusLine bot={bot} word={word} />}
+      <div ref={end} aria-hidden />
+    </div>
+  )
+}
+
+/** The host gave up on a turn: its words, and the request asked again in a tap. */
+function Failed({ text, onRetry }: { text: string; onRetry?: () => void }) {
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <p className="text-sm text-destructive-ink">{text}</p>
+      {onRetry && (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="h-11 rounded-full bg-muted px-3 text-xs font-medium whitespace-nowrap hover:bg-accent"
+        >
+          Try again
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** The first open: the bot's face, a greeting, and three starters that send in a tap. */
+function Empty({
+  bot,
+  onStart,
+  failed,
+}: {
+  bot: Bot
+  onStart: (t: string) => void
+  failed?: string
+}) {
+  return (
+    <div className="mx-auto flex min-h-full max-w-[672px] flex-col items-center justify-center gap-4 py-8 text-center motion-safe:animate-in motion-safe:duration-300 motion-safe:fade-in">
+      <CoinFace coin={bot} size={96} />
+      <div className="flex flex-col items-center gap-1">
+        <h1 className="m-0 text-2xl font-semibold tracking-[-0.02em]">{greeting()}</h1>
+        <p className="m-0 max-w-[290px] text-base text-muted-foreground">{failed ?? LINE}</p>
+      </div>
+      <div className="mt-2 flex w-full flex-col gap-2">
+        {STARTERS.map((t) => (
+          <button
+            key={t}
+            type="button"
+            onClick={() => onStart(t)}
+            className="h-12 min-w-0 truncate rounded-2xl bg-muted px-4 text-left text-sm font-medium hover:bg-accent"
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function greeting(hour = new Date().getHours()) {
+  if (hour < 12) return "Good morning"
+  if (hour < 18) return "Good afternoon"
+  return "Good evening"
+}
+
+/** The bot is writing words, rather than working: its last part is text and no call runs. */
+function writing(turns: ChatSnapshot["turns"]) {
+  const last = turns.at(-1)?.parts.at(-1)
+  return last?.kind === "text" && last.text.length > 0
+}
+
+/** One of the canvas's words, moving on every few seconds while the bot works. */
+function useRotatingWord(busy: boolean, writes: boolean) {
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    if (!busy) return
+    const timer = setInterval(() => setTick((n) => n + 1), 3200)
+    return () => clearInterval(timer)
+  }, [busy])
+  const words = writes ? WRITE : MOOD
+  return words[tick % words.length]
+}
+
+/** The agent's to-do list: how far along it is, and the list a tap away. */
+export function TodoPill({ todos }: { todos: NonNullable<ChatSnapshot["todos"]> }) {
+  const [open, setOpen] = useState(false)
+  const { done, total } = progressOf(todos)
+  return (
+    <div className="flex flex-col gap-2">
+      {open && (
+        <ul className="flex max-h-56 flex-col gap-1 overflow-y-auto rounded-2xl bg-muted/60 p-3 text-sm">
+          {todos.items.map((item) => (
+            <li
+              key={item.id}
+              style={{ paddingInlineStart: `${item.depth * 1}rem` }}
+              className={cn(
+                item.status === "completed" && "text-muted-foreground line-through",
+                item.status === "cancelled" && "text-muted-foreground",
+                item.status === "in_progress" && "font-medium",
+              )}
+            >
+              {item.content}
+            </li>
+          ))}
+        </ul>
+      )}
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="inline-flex h-11 items-center gap-1.5 self-start rounded-full bg-muted px-3 text-xs font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
+      >
+        <ListChecksIcon aria-hidden className="size-3.5" /> {done} of {total} to-dos done
+      </button>
+    </div>
+  )
+}
