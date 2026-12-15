@@ -18,6 +18,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
+import { Markdown } from "./markdown"
 
 /** Where the day changes, and where the news since you last looked starts. */
 export function DayLine({ label, news }: { label: string; news?: boolean }) {
@@ -112,21 +113,11 @@ export function BotText({
           <CoinFace coin={by} size={20} /> {by.name}
         </span>
       )}
-      <p
-        className={cn(
-          "text-base leading-relaxed break-words whitespace-pre-wrap",
-          stopped && "text-muted-foreground",
-        )}
-      >
-        {text}
-        {stopped && " …"}
-        {caret && (
-          <span
-            aria-hidden
-            className="ml-0.5 inline-block h-4 w-0.5 translate-y-0.5 bg-foreground motion-safe:animate-pulse"
-          />
-        )}
-      </p>
+      <Markdown
+        text={text}
+        end={caret ? "caret" : stopped ? "stopped" : undefined}
+        className={cn("text-base leading-relaxed", stopped && "text-muted-foreground")}
+      />
     </div>
   )
 }
