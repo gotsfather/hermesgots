@@ -2,7 +2,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { chatRows, dayLabel, stepOf, titleOf } from "../src/chat-next/rows.ts"
+import { chatRows, dayLabel, titleOf, wordsOf } from "../src/chat-next/rows.ts"
 
 const NOW = new Date(2026, 11, 15, 12).getTime()
 const turn = (fields) => ({ user: "", parts: [], done: true, delivered: [], ...fields })
@@ -22,7 +22,7 @@ test("a question and its answer draw a bubble, a day line and the bot's words", 
   )
 })
 
-test("a stretch of calls is one work line, titled by its kinds and stepped by its calls", () => {
+test("a stretch of calls is one work block, titled by its kinds, each call showing what it ran", () => {
   const rows = chatRows({
     turns: [
       turn({
@@ -54,8 +54,8 @@ test("a stretch of calls is one work line, titled by its kinds and stepped by it
   assert.equal(work.title, "Ran a command, read a file")
   assert.equal(work.done, true)
   assert.deepEqual(work.steps, [
-    { t: "Ran a command", d: "tail -n 40 app.log" },
-    { t: "Read app.log", d: "/var/log/app.log" },
+    { kind: "command", t: "Ran a command", input: "tail -n 40 app.log", output: ["ok"], exit: 0 },
+    { kind: "read", t: "Read app.log", input: "/var/log/app.log" },
   ])
 })
 
@@ -99,7 +99,7 @@ test("the words being written carry the caret; a stopped turn's are marked stopp
   assert.equal(stopped.at(-1).stopped, true)
 })
 
-test("thinking draws as a work line of its own, with the thought behind the toggle", () => {
+test("thinking with no calls is a block of its own, the thought in its own words", () => {
   const rows = chatRows({
     turns: [
       turn({
@@ -112,7 +112,7 @@ test("thinking draws as a work line of its own, with the thought behind the togg
   })
   const work = rows.find((row) => row.k === "work")
   assert.equal(work.title, "Thought for 4s")
-  assert.equal(work.steps[0].d, "Let me see.\nMore.")
+  assert.deepEqual(work.steps, [{ kind: "thought", t: "Let me see.\nMore." }])
 })
 
 test("a failed turn says why and keeps its request to ask again", () => {
@@ -161,15 +161,15 @@ test("days read as today, yesterday, then the date", () => {
 
 test("a stretch with nothing to name is still a title", () => {
   assert.equal(titleOf([]), "Working")
-  assert.deepEqual(
-    stepOf({
+  assert.equal(
+    wordsOf({
       tool: "web_search",
       label: "heat pumps",
       status: "completed",
       toolCallId: "1",
       startedAt: 0,
-    }).d,
-    "heat pumps",
+    }),
+    "Searched the web",
   )
 })
 
@@ -239,7 +239,7 @@ test("helpers no call claims still get their cards at the end of the turn", () =
   })
 })
 
-test("thinking before a call is a work line of its own, ahead of the call's", () => {
+test("thinking before a call joins the call's block, and the folded line says how long it took", () => {
   const rows = chatRows({
     turns: [
       turn({
@@ -264,9 +264,13 @@ test("thinking before a call is a work line of its own, ahead of the call's", ()
   const work = rows.filter((row) => row.k === "work")
   assert.deepEqual(
     work.map((row) => row.title),
-    ["Thought for 2s", "Ran a command"],
+    ["Ran a command"],
   )
-  assert.equal(work[1].steps.length, 1)
+  assert.deepEqual(
+    work[0].steps.map((step) => step.kind),
+    ["thought", "command"],
+  )
+  assert.equal(work[0].sub, "Thought for 2s")
 })
 
 test("a watched thought keeps its measured span once the transcript has replaced the stream", () => {
@@ -282,4 +286,181 @@ test("a watched thought keeps its measured span once the transcript has replaced
     now: NOW,
   })
   assert.equal(rows.find((row) => row.k === "work")?.title, "Thought for 1s")
+})
+
+const call = (id, name, args, result) => ({
+  id,
+  name,
+  arguments: JSON.stringify(args),
+  ...(result === undefined
+    ? {}
+    : { result: typeof result === "string" ? result : JSON.stringify(result) }),
+})
+
+test("thinking and calls between the bot's words are one block; words end it", () => {
+  const rows = chatRows({
+    turns: [
+      turn({
+        user: "Why slow?",
+        parts: [
+          { kind: "text", text: "", thought: "Check the link first.", thoughtSpanMs: 3000 },
+          {
+            kind: "tools",
+            calls: [
+              call(
+                "1",
+                "terminal",
+                { command: "iperf3 -c nas" },
+                { output: "97 Mbits/sec", exit_code: 0 },
+              ),
+            ],
+          },
+          {
+            kind: "text",
+            text: "The link is fine.",
+            thought: "So it's the script.",
+            thoughtSpanMs: 2000,
+          },
+          {
+            kind: "tools",
+            calls: [call("2", "read_file", { path: "/srv/backup.sh" }, "{}")],
+          },
+          { kind: "text", text: "Found it." },
+        ],
+      }),
+    ],
+  })
+  assert.deepEqual(
+    rows.map((row) => [
+      row.k,
+      row.k === "work" ? row.steps.map((step) => step.kind).join("+") : row.t,
+    ]),
+    [
+      ["me", "Why slow?"],
+      ["work", "thought+command+thought"],
+      ["bot", "The link is fine."],
+      ["work", "read"],
+      ["bot", "Found it."],
+    ],
+  )
+  assert.equal(rows[1].id, "t0-0-thought")
+  assert.equal(rows[1].sub, "Thought for 5s")
+})
+
+test("the block at the end of a reply being written is at work, even between calls", () => {
+  const rows = chatRows({
+    turns: [
+      turn({
+        user: "Go",
+        done: false,
+        parts: [
+          {
+            kind: "tools",
+            calls: [call("1", "terminal", { command: "ls" }, { output: "a", exit_code: 0 })],
+          },
+        ],
+      }),
+    ],
+    running: true,
+  })
+  const work = rows.find((row) => row.k === "work")
+  assert.equal(work.done, false)
+  assert.equal(work.title, "Ran a command")
+})
+
+test("reads and searches in a row fold into one step that lists them", () => {
+  const rows = chatRows({
+    turns: [
+      turn({
+        user: "Fix the test",
+        parts: [
+          {
+            kind: "tools",
+            calls: [
+              call("1", "read_file", { path: "/app/auth.ts" }, "{}"),
+              call("2", "read_file", { path: "/app/cookies.ts" }, "{}"),
+              call("3", "search_files", { pattern: "setCookie" }, "{}"),
+              call(
+                "4",
+                "terminal",
+                { command: "pnpm test" },
+                { output: "Tests: 1 failed", exit_code: 1 },
+              ),
+            ],
+          },
+          { kind: "text", text: "One fails." },
+        ],
+      }),
+    ],
+  })
+  const work = rows.find((row) => row.k === "work")
+  assert.equal(work.steps.length, 2)
+  assert.deepEqual(work.steps[0], {
+    kind: "read",
+    t: "Read 2 files, searched code",
+    items: ["auth.ts", "cookies.ts", "“setCookie”"],
+  })
+  assert.equal(work.steps[1].failed, true)
+  assert.equal(work.steps[1].exit, 1)
+  assert.equal(work.sub, "1 failed")
+})
+
+test("an edit shows its diff, and the folded line counts the lines it changed", () => {
+  const rows = chatRows({
+    turns: [
+      turn({
+        user: "Lift the cap",
+        parts: [
+          {
+            kind: "tools",
+            calls: [
+              call(
+                "1",
+                "patch",
+                { path: "/srv/backup.sh", old_string: "a --limit", new_string: "a" },
+                {
+                  success: true,
+                  diff: "--- a/srv/backup.sh\n+++ b/srv/backup.sh\n@@ -1,2 +1,2 @@\n export X=1\n-a --limit\n+a\n",
+                },
+              ),
+            ],
+          },
+          { kind: "text", text: "Done." },
+        ],
+      }),
+    ],
+  })
+  const work = rows.find((row) => row.k === "work")
+  assert.equal(work.title, "Edited a file")
+  assert.equal(work.sub, "+1 −1")
+  assert.deepEqual(work.steps[0].diff, [
+    { k: "ctx", t: "export X=1" },
+    { k: "del", t: "a --limit" },
+    { k: "add", t: "a" },
+  ])
+})
+
+test("a helper card ends the block, so the work after it is a block of its own", () => {
+  const rows = chatRows({
+    turns: [
+      turn({
+        user: "Get quotes",
+        parts: [
+          {
+            kind: "tools",
+            calls: [call("1", "delegate_task", { goal: "Heat pump quotes" })],
+          },
+          {
+            kind: "tools",
+            calls: [call("2", "terminal", { command: "ls" }, { output: "", exit_code: 0 })],
+          },
+        ],
+      }),
+    ],
+    cards: [[{ goal: "Heat pump quotes", status: "running" }]],
+  })
+  assert.deepEqual(
+    rows.map((row) => row.k),
+    ["me", "work", "helper", "work"],
+  )
 })

@@ -8,7 +8,7 @@ export type ChatItem =
   | { k: "day"; t: string; news?: boolean }
   | { k: "me"; t: string; st?: SendState }
   | { k: "bot"; t: string; by?: string; caret?: boolean }
-  | { k: "work"; title: string; steps: Step[]; done?: boolean; open?: boolean; tech?: boolean }
+  | { k: "work"; title: string; sub?: string; steps: Step[]; done?: boolean; open?: boolean }
   | { k: "thread"; t: string; sub: string }
   | { k: "handoff"; bot: string; t: string; sub: string }
   | { k: "wait"; t: string }
@@ -60,17 +60,75 @@ const news: ChatItem[] = [
 
 const ask: ChatItem = { k: "me", t: "Why is the photo backup slow?" }
 
-const work = (open = false): ChatItem => ({
+const thought: Step = {
+  kind: "thought",
+  t: "The log shows uploads stalling near 2 MB/s. I’ll test the link before blaming the disk.",
+}
+
+/** The bot at work: it has thought, read the log, and is measuring the link. */
+const work: ChatItem = {
   k: "work",
-  title: "Checking the photo backup",
-  open,
-  tech: open,
+  title: "Read a file, running a command",
   steps: [
-    { t: "Read the backup log", d: "tail -n 40 /var/log/restic/photos.log" },
-    { t: "Measured the upload speed", d: "iperf3 -c nas.local -t 5" },
-    { t: "Looking at the new files", d: "du -sh ~/Pictures/2026-12" },
+    thought,
+    { kind: "read", t: "Read photos.log", input: "/var/log/restic/photos.log" },
+    { kind: "command", t: "Running a command", running: true, input: "iperf3 -c nas.local -t 5" },
   ],
-})
+}
+
+/** The same work once the bot has written: folded to one line. */
+const looked: ChatItem = {
+  k: "work",
+  title: "Read a file, ran a command",
+  sub: "Thought for 6s",
+  done: true,
+  steps: [
+    thought,
+    { kind: "read", t: "Read photos.log", input: "/var/log/restic/photos.log" },
+    {
+      kind: "command",
+      t: "Ran a command",
+      input: "iperf3 -c nas.local -t 5",
+      output: ["[  5]   0.00-5.00   sec  58.2 MBytes  97.6 Mbits/sec", "iperf Done."],
+      exit: 0,
+    },
+    {
+      kind: "thought",
+      t: "The link is fine, so the cap is in the script: it runs with --limit-upload 2048.",
+    },
+  ],
+}
+
+/** The fix, opened: the edit as its diff and the check that followed. */
+const fixed: ChatItem = {
+  k: "work",
+  title: "Edited a file, ran a command",
+  sub: "+1 −1",
+  done: true,
+  open: true,
+  steps: [
+    {
+      kind: "edit",
+      t: "Edited backup.sh",
+      input: "/home/hermes/bin/backup.sh",
+      added: 1,
+      removed: 1,
+      diff: [
+        { k: "ctx", t: "export RESTIC_REPOSITORY=/mnt/backup/photos" },
+        { k: "del", t: "restic backup ~/Pictures --limit-upload 2048" },
+        { k: "add", t: "restic backup ~/Pictures" },
+        { k: "ctx", t: 'notify-send "Backup done"' },
+      ],
+    },
+    {
+      kind: "command",
+      t: "Ran a command",
+      input: "bash -n backup.sh && echo ok",
+      output: ["ok"],
+      exit: 0,
+    },
+  ],
+}
 
 export const STARTERS = [
   "Did last night’s backup finish?",
@@ -86,16 +144,25 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
       return { items: [...past, ...news], made: "2 files" }
     case "working":
       return {
-        items: [...past, ...news, ask, work()],
+        items: [...past, ...news, ask, work],
         busy: true,
         word: "Weighing",
         made: "2 files",
       }
     case "steps":
       return {
-        items: [...past, ...news, ask, work(true)],
-        busy: true,
-        word: "Squinting",
+        items: [
+          ...news,
+          ask,
+          looked,
+          {
+            k: "bot",
+            t: "backup.sh caps uploads at 2 MB/s. Your link does 97 Mbit/s, so lifting the cap should make it about five times faster.",
+          },
+          { k: "me", t: "Lift it" },
+          fixed,
+          { k: "bot", t: "Done. Tonight’s run will use the full link." },
+        ],
         made: "2 files",
       }
     case "plus":
@@ -108,7 +175,7 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
           ...past,
           ...news,
           ask,
-          work(),
+          work,
           { k: "me", t: "And mail me a summary when it’s done", st: "queued" },
         ],
         busy: true,
@@ -123,10 +190,24 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
           { k: "me", t: "The app won’t build. Can you fix it?" },
           {
             k: "work",
-            title: "Fixing the build",
+            title: "Ran a command",
+            sub: "1 failed",
             steps: [
-              { t: "Ran the build and read the error", d: "pnpm build" },
-              { t: "Found a broken package folder" },
+              {
+                kind: "command",
+                t: "Ran a command",
+                input: "pnpm build",
+                output: [
+                  "ERR_PNPM_MODULES_BROKEN  node_modules is damaged",
+                  "Run pnpm install to repair it.",
+                ],
+                exit: 1,
+                failed: true,
+              },
+              {
+                kind: "thought",
+                t: "The package folder is broken. Reinstalling it needs your OK.",
+              },
             ],
           },
           { k: "wait", t: `${name} needs your OK below` },
@@ -140,10 +221,29 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
           { k: "me", t: "Open a pull request for the login fix" },
           {
             k: "work",
-            title: "Getting the pull request ready",
+            title: "Ran a command, edited 2 files",
             steps: [
-              { t: "Made a branch from main", d: "git switch -c fix/login" },
-              { t: "Wrote the fix in 2 files" },
+              {
+                kind: "command",
+                t: "Ran a command",
+                input: "git switch -c fix/login",
+                output: ["Switched to a new branch 'fix/login'"],
+                exit: 0,
+              },
+              {
+                kind: "edit",
+                t: "Edited cookies.ts",
+                input: "src/server/cookies.ts",
+                added: 1,
+                removed: 0,
+              },
+              {
+                kind: "edit",
+                t: "Edited login.test.ts",
+                input: "src/login.test.ts",
+                added: 8,
+                removed: 0,
+              },
             ],
           },
           { k: "wait", t: `${name} has a question for you below` },
@@ -173,8 +273,12 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
             title: "Split it between two bots",
             done: true,
             steps: [
-              { t: "Asked Chef for the shopping list", d: "agent_ask chef" },
-              { t: "Asked Garage to book the car service", d: "agent_ask garage" },
+              { kind: "other", t: "Asked Chef for the shopping list", input: "agent_ask chef" },
+              {
+                kind: "other",
+                t: "Asked Garage to book the car service",
+                input: "agent_ask garage",
+              },
             ],
           },
           {

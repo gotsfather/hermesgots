@@ -1,6 +1,6 @@
 # Chat, in full
 
-Everything today’s chat does stays: work rows, approvals, questions, queueing and steering, retries, the queue after a restart. What changes is how it reads: one line says what the bot is doing, plain steps sit one tap under it, the technical bits one tap under those. Anything that needs you docks under your thumb. Each frame is the live prototype at a different moment; the one beside this board starts empty, so you can type and watch a whole reply.
+Everything today’s chat does stays: work rows, approvals, questions, queueing and steering, retries, the queue after a restart. What changes is how it reads: what the bot does between its words is one block, open while it works and folded to one line after, and one tap shows every step as it happened: thoughts in their own words, commands with their output, edits as diffs. Anything that needs you docks under your thumb. Each frame is the live prototype at a different moment; the one beside this board starts empty, so you can type and watch a whole reply.
 
 - **Screen:** `ChatScreen` in `src/components/chat-screen.tsx`
 - **Stories:** `Redesign/Screens/Chat` in `src/components/redesign-screen-chat.stories.tsx`
@@ -23,9 +23,9 @@ unlike its line here fails the tests.
 - **Coming back** · `talk` · New in the app
   A long job runs as a helper (today’s subagent), shown as a card you can open. New: a chip on the box counts the files this chat holds.
 - **Working** · `working` · New in the app
-  Today’s work row and status line, with the app’s own rotating words. The sticker under your message is the only new part.
-- **Tap for the steps** · `steps` · Needs plugin work
-  Today the row lists each call by its tool. Plain sentences for each step need the host to describe its calls, which the plugin doesn’t do yet.
+  The work block stays open while the bot works: its thought, the log it read, and the command still running. A running command shows what it runs but not its output, which the host sends only when it ends.
+- **Open the steps** · `steps` · New in the app
+  Once the bot writes, its work folds to one line. One tap opens it: the edit as its diff, the command with what it printed. Both come from the transcript Hermes keeps.
 
 ### When Hermes needs you, or you need Hermes
 
@@ -58,16 +58,20 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Chat column: 16 px from each side, bot text 16 px on 1.6 lines, your bubbles at most 290 px wide with 22 px corners.
 - Composer: 52 px tall, 16 px from the sides, 8 px above the places row. The send button is 40 px; everything you tap is at least 44 px.
 - Mic, as today: a tap swaps the box for the voice bar (Cancel, the level, the time, Stop, Send); Stop puts the words in the box and Send sends them. Hold the mic to talk until you let go; slide off it first to drop the take.
-- Work line: 48 px tall, 16 px corners, a hairline instead of a fill so it reads as quieter than the answer.
+- Work block: a 48 px line, 16 px corners, a hairline instead of a fill so it reads as quieter than the answer. Open, steps sit 14 px apart with a 20 px icon column.
+- A command's output and an edit's diff show 8 lines on a phone and 12 on a wide screen, then Show all. Long lines wrap; nothing scrolls sideways.
 - Docked cards: 12 px from the sides, 24 px corners, 48 px buttons, with the main choice twice as wide as Don’t allow.
 - The header from Detail 1 floats over the top with its 92 px fade; the chat starts 80 px down.
 
 ### A reply, start to finish
 
 - Send, and the bot’s sticker appears under your message with one of the app’s rotating words (Untangling, Weighing…).
-- Each job becomes one line: spinner while it runs, a tick when it’s done, and a summary like “2 steps · tap to see them”.
+- Everything the bot does between its words is one work block: its thinking and its calls together. Words, a helper card or your steer end the block.
+- While it works the block is open, showing its last 4 steps with the earlier ones a tap above. When words come or the reply ends, it folds to one line: what it did (“Edited a file, ran a command”), then how long it thought, the lines it changed and anything that failed. Your own tap to open or close it wins.
+- Open, each step shows what it did. A thought is quiet text with a bulb, three lines then More. A command is “$ command” with the end of its output and, when it failed, its exit code. An edit is its file, its +/− and its diff. Reads and searches in a row fold into one step that lists them.
+- A failed step turns red, and the block’s tick becomes a red cross. An output Hermes trimmed to save room says so.
 - Words stream in with a caret. The face in the header turns its ring the whole time, so you see it’s working from any place.
-- Plain-word steps (“Read the backup log”) need the plugin to describe calls. Until then the row names calls as today: “Ran 2 commands, read 1 file”.
+- Steps name calls as today (“Ran a command”, “Read app.log”). Diffs, commands and their output come from the transcript, so a finished reply shows them all. Output while a command runs, and the whole diff before the reply ends, need plugin work: the host sends a call’s result only when it ends, cut at 500 characters while the reply streams.
 - A big job runs as a helper (a subagent): a card here, its own sub-thread behind it, and a count on the status line.
 
 ### Talking while it works

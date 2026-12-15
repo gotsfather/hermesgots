@@ -557,7 +557,7 @@ output and anything that has to line up.
   sidebar and Roster rows, 14px the line under a title.
 - **Caption** is 13px, for a muted line and the work line in a chat. **Labels** are 12px and 11px at
   weight 500 to 600, for a tag, a badge or a count.
-- **Code** is JetBrains Mono at 13px.
+- **Code** is JetBrains Mono at 13px, and 12px inside a command's output or a diff.
 - **Typed text is 16px**, always: anything smaller makes a phone zoom the page.
 
 ## Layout
@@ -712,9 +712,13 @@ stands over content. Don't put words in a floating button.
 
 Bot text runs in the column at 16px. Your messages are bubbles in `{colors.muted}`, at most 290px
 wide with 22px corners. The composer is a 52px pill, 16px from the sides, with a 40px send button
-that becomes Stop when the box is empty and the bot is working. Each job a bot runs is one work
-line, 48px with 16px corners and a hairline instead of a fill. Approvals and questions dock in the
-composer's place. See [`docs/specs/chat.md`](docs/specs/chat.md).
+that becomes Stop when the box is empty and the bot is working. Everything a reply does between its
+words, thinking and calls alike, is one work block: a 48px line with 16px corners and a hairline
+instead of a fill. It is open while the bot works and folds to that line once words come. Open, each
+step shows what it did in one tap: a thought as quiet 14px text, a command with its output on
+`{colors.terminal}`, an edit as its diff with additions on `{colors.success}` and removals on
+`{colors.destructive}` at a tenth of their strength. Approvals and questions dock in the composer's
+place. See [`docs/specs/chat.md`](docs/specs/chat.md).
 
 ### Rows, cards, sheets and fields
 

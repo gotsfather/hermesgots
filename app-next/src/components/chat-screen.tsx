@@ -66,10 +66,10 @@ export function ChatLog({ items, botName = "Hermes" }: { items: ChatItem[]; botN
               <WorkRow
                 key={i}
                 title={x.title}
+                sub={x.sub}
                 steps={x.steps}
                 done={x.done}
                 defaultOpen={x.open}
-                defaultTech={x.tech}
               />
             )
           case "thread":
