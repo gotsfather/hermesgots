@@ -14,11 +14,13 @@ on:
       - ".github/workflows/dev-image.yml"
       # The probe the publish step runs: a change to it changes what publishing proves.
       - ".github/scripts/ghcr-public.sh"
-      # The image's second-heaviest layer is the pnpm store, warmed from these four: a dependency
+      # The image's second-heaviest layer is the pnpm store, warmed from these six: a dependency
       # bump changes what the image carries, so it has to rebuild. Whether that is worth verifying is
       # the recipe's business rather than the lockfile's — see the verify step's condition.
       - "app/package.json"
       - "app/pnpm-lock.yaml"
+      - "app-next/package.json"
+      - "app-next/pnpm-lock.yaml"
       - "website/package.json"
       - "website/pnpm-lock.yaml"
   pull_request:
@@ -29,6 +31,8 @@ on:
       - ".github/scripts/ghcr-public.sh"
       - "app/package.json"
       - "app/pnpm-lock.yaml"
+      - "app-next/package.json"
+      - "app-next/pnpm-lock.yaml"
       - "website/package.json"
       - "website/pnpm-lock.yaml"
   workflow_dispatch:

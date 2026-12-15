@@ -11,6 +11,8 @@ on:
     branches: [main]
     paths:
       - "plugin/**"
+      # The new app has no deploy on main while it is built, so its merges are gated here.
+      - "app-next/**"
       - ".github/**"
       - "!.github/workflows/deploy.yml"
       - "!.github/workflows/deploy-website.yml"

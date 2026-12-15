@@ -31,8 +31,8 @@ import java.net.URL
  * A push to the Android app arrives as a data-only message (`message` in `app/netlify/lib/fcm.ts`),
  * because a `notification` payload is drawn by Android itself, with no code of ours running, and
  * Android's own drawing has no room for a button — an approval could only be answered by opening
- * Gots. So this service draws the entry: the notice's title and the body under it, the bot's plain
- * face (`happy.png`, or the copy `app/scripts/build-badges.mjs` ships), the channel the app makes for
+ * Gots. So this service draws the entry: the notice's title and the body under it, the bot's picture
+ * when the push carries one, the channel the app makes for
  * the category, the tag a newer notice about the same thing replaces, and the two buttons an
  * approval carries, each posting its own link through [NoticeAnswerReceiver] with the app closed, and
  * a chat's Reply, typed inline and posted to its own one-shot link the same way, and its Mark as
@@ -200,7 +200,7 @@ class GotsMessagingService : FirebaseMessagingService() {
 
     /**
      * What a tap opens: the app, told the kind and the id and never a route, so the screen is decided
-     * there (`linkedPush` in `src/lib/push-kinds.ts`) — the same link ntfy's notification carries.
+     * there (`linkedPush` in today's `app/src/lib/push-kinds.ts`) — the same link ntfy's notification carries.
      */
     private fun openIntent(kind: String, id: String, tag: String): PendingIntent =
         PendingIntent.getActivity(this, tag.hashCode(), openLink(kind, id), pendingFlags())
@@ -345,7 +345,7 @@ class GotsMessagingService : FirebaseMessagingService() {
 
         /**
          * The categories that wait on the user, and so may peek: the same list Settings reads, where
-         * every one of them is at importance 4 (`PUSH_CATEGORIES` in `src/lib/push-kinds.ts`).
+         * every one of them is at importance 4 (`PUSH_CATEGORIES` in today's `app/src/lib/push-kinds.ts`).
          */
         private val WAITS = setOf("chat_input", "code_input", "room_input", "research_input")
     }

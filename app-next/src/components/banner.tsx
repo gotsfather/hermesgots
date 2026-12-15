@@ -73,10 +73,7 @@ export function Refusal({
   hold,
   className,
 }: {
-  /**
-   * The words a surface holds, and the way the reader asks for them to go: the hold's own type, so a
-   * field renamed there is a compile error here rather than a notice that quietly draws nothing.
-   */
+  /** The words a surface holds, and the way the reader asks for them to go. */
   hold: { words: string | undefined; dismiss: () => void }
   className?: string
 }) {
