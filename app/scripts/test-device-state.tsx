@@ -71,6 +71,7 @@ test("the device state names a bot's chats and its host's answers, with no secre
   globalThis.fetch = async () => json({ version: "0.99.0", features: ["queue", "pending"] })
   const device = await readDeviceDiagnostics()
   assert.equal(device.developer, true)
+  assert.equal("layout" in device, false, "the dump names no layout")
   const found = device.bots.find((one) => one.id === bot.id)
   assert.ok(found, "the bot is in the dump")
   assert.deepEqual(
@@ -94,6 +95,7 @@ test("the sheet shows the state as a copy block, with no message text or key in 
     )
     const text = document.querySelector("pre")?.textContent ?? ""
     assert.ok(text.includes("main-bot-1"), "the chat is named on screen")
+    assert.ok(!text.includes('"layout"'), "and the sheet names no layout")
     assert.ok(!text.includes(bot.apiKey), "the key is never shown")
     assert.ok(!text.includes("device-state.test"), "the server address is never shown")
     assert.ok(!text.includes("private thoughts"), "no message text is shown")
