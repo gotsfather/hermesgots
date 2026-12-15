@@ -270,12 +270,15 @@ export function botRow(id: string, entry: Entry<BotValue>, current: Profile | un
   return { ...entry.value, ...local, id, updatedAt: entry.at } as Profile
 }
 
+const botTombstones = () => db.tombstones.where("id").startsWith("bot:").toArray()
+
 async function localBots(): Promise<Doc<BotValue>> {
   const doc: Doc<BotValue> = {}
   for (const profile of await db.profiles.toArray()) {
     doc[profile.id] = { at: profile.updatedAt, value: botValue(profile) }
   }
-  for (const tombstone of await db.tombstones.toArray()) {
+  // Only a bot's own tombstone is a bot removal: a chat's names the bot it belonged to.
+  for (const tombstone of await botTombstones()) {
     doc[tombstone.profileId] = { at: tombstone.deletedAt, deleted: true }
   }
   return doc
@@ -295,7 +298,7 @@ async function syncBots(key: CryptoKey) {
     }
   })
   // Pushed removals live on in the merged document; the row that says so can go.
-  for (const tombstone of await db.tombstones.toArray()) {
+  for (const tombstone of await botTombstones()) {
     if (merged[tombstone.profileId]?.at === tombstone.deletedAt)
       await db.tombstones.delete(tombstone.id)
   }
