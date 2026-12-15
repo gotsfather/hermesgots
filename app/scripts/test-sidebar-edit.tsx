@@ -103,8 +103,8 @@ test("the header's button is the mode's switch", async () => {
   await seed()
   await mount(sidebar(), async () => {
     await until(async () => Boolean(find('a[href="/projects"]')), "the nav")
-    // With nothing waiting and no Bots, nothing follows the features, so nothing divides the list:
-    // the rule belongs to a section, and this sidebar composes none after Chat.
+    // With nothing waiting, nothing follows the features, so nothing divides the list: the rule
+    // belongs to a section, and this sidebar composes none after the features.
     assert.equal(
       find('nav[aria-label="Main"]')?.nextElementSibling,
       null,
@@ -260,26 +260,6 @@ test("the mode hides the collapse control, and leaving it brings the control bac
       assert.ok(missing('button[aria-label="Edit sidebar"]'), "and the rail keeps no switch")
     },
   )
-})
-
-test("a section that stands keeps its own rule, and Waiting takes none from it", async () => {
-  await seed()
-  // Bot Chat v1 draws the Bots section under the features; that section's rule is its own, so it
-  // stands whether or not a session waits above it.
-  await seedSettings({ activeProfileId: bot.id, meetings: true, botChatV1: true })
-  await mount(sidebar(), async () => {
-    await until(async () => Boolean(find('nav[aria-labelledby="bots-heading"]')), "the bots section")
-    assert.equal(
-      find('nav[aria-labelledby="bots-heading"]')?.previousElementSibling?.getAttribute("data-slot"),
-      "separator",
-      "the section's own rule, with nothing waiting above it",
-    )
-    assert.equal(
-      findAll('[data-slot="separator"]').length,
-      1,
-      "and the only rule the sidebar draws",
-    )
-  })
 })
 
 /**
@@ -587,8 +567,7 @@ async function seedWaitingSession() {
  */
 test("the column belongs to the mode, and grows out of the resting row's geometry", async () => {
   await seed()
-  // The row below the boundary is a bot's, and Bots are Bot Chat v1's section (ADR 0182).
-  await seedSettings({ activeProfileId: bot.id, meetings: true, appearanceAt: 0, botChatV1: true })
+  await seedSettings({ activeProfileId: bot.id, meetings: true, appearanceAt: 0 })
   serveWaiting()
   await seedWaitingSession()
   await mount(sidebar(), async () => {
@@ -596,7 +575,6 @@ test("the column belongs to the mode, and grows out of the resting row's geometr
       async () => Boolean(find('nav[aria-labelledby="waiting-heading"] a')),
       "the waiting row",
     )
-    await until(async () => Boolean(find('nav[aria-labelledby="bots-heading"] a')), "the bot's row")
 
     // The rule under the features is the waiting section's: it draws only where a row waits, and it
     // stands above the section's heading rather than at the foot of a list with nothing after it.
@@ -619,13 +597,13 @@ test("the column belongs to the mode, and grows out of the resting row's geometr
     const column = () => find('[data-sidebar-row="projects"] [data-sidebar-gutter]')
 
     // One on each row the mode arranges, and none on the rows it does not.
-    assert.equal(findAll("[data-sidebar-gutter]").length, 7, "one on each row the mode arranges")
+    assert.equal(findAll("[data-sidebar-gutter]").length, 9, "one on each row the mode arranges")
     assert.ok(
       find('[data-sidebar-row="canvas:p1"] [data-sidebar-gutter]'),
       "the pinned canvas's too",
     )
     assert.equal(
-      find('nav[aria-labelledby="bots-heading"] a')?.querySelector("[data-sidebar-gutter]"),
+      find('nav[aria-labelledby="waiting-heading"] a')?.querySelector("[data-sidebar-gutter]"),
       null,
       "and none below the boundary, where nothing is arranged",
     )

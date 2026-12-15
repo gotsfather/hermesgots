@@ -140,8 +140,8 @@ export function GroupHeading({
  * and the rows are its `<ul>`, so a screen whose group is not rows can draw the heading alone.
  *
  * `listSlot` names the `<ul>` for a screen whose rows are read without the heading — a list that
- * draws its heading only where it divides something (the Side Chat List), so a reader of the DOM
- * finds the rows at every width.
+ * draws its heading only where it divides something — so a reader of the DOM finds the rows at every
+ * width.
  */
 export function ItemGroup({
   group,

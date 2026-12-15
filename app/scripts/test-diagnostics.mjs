@@ -111,6 +111,10 @@ const device = () => ({
   bots: [],
 })
 
+test("the device dump carries no layout field", () => {
+  assert.equal("layout" in JSON.parse(formatDiagnostics(device())), false, "the dump names no layout")
+})
+
 test("the resume block names stages and offsets, and nothing can ride along", () => {
   const clean = diagResume({
     at: 1_000,
