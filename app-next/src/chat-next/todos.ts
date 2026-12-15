@@ -1,13 +1,8 @@
 /**
  * The agent's to-do list for a chat, which the Gots plugin reads from the transcript
- * (`GET sessions/{id}/todos`). Parsed as today's app parses it.
+ * (`GET sessions/{id}/todos`, read by `api.ts`). Parsed as today's app parses it.
  */
 import { MAX_TODO_DEPTH, type Todo, type TodoProgress } from "../lib/chat-records.ts"
-import { READ_TIMEOUT_MS } from "../lib/freshness.ts"
-import { pluginRoot } from "../lib/host-url.ts"
-import { ask } from "../lib/net-watch.ts"
-
-import type { Connection } from "./api"
 
 export interface SessionTodos {
   revision: number
@@ -60,29 +55,5 @@ export function progressOf(todos: Pick<SessionTodos, "items" | "progress">): Tod
   return {
     done: counted.filter((item) => item.status === "completed").length,
     total: counted.length,
-  }
-}
-
-/** The chat's list; null where the agent wrote none, undefined where the plugin didn't answer. */
-export async function readTodos(
-  connection: Connection,
-  session: string,
-  signal?: AbortSignal,
-): Promise<SessionTodos | null | undefined> {
-  try {
-    const response = await ask(
-      `${pluginRoot(connection.server)}/sessions/${encodeURIComponent(session)}/todos`,
-      {
-        headers: { Authorization: `Bearer ${connection.key}` },
-        signal: AbortSignal.any([
-          ...(signal ? [signal] : []),
-          AbortSignal.timeout(READ_TIMEOUT_MS),
-        ]),
-      },
-    )
-    if (!response.ok) return undefined
-    return parseTodos(await response.json())
-  } catch {
-    return undefined
   }
 }

@@ -3,7 +3,7 @@
  * each helper), the status line with its rotating word while the bot works, the empty chat's
  * greeting and starters, and the to-do pill on the composer's edge.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { ListChecksIcon } from "lucide-react"
 
 import type { Bot } from "@/components/bots"
@@ -47,7 +47,7 @@ export function ChatLog({
   onResend: (row: Extract<ChatRow, { k: "unsent" }>) => void
   onRemove: (id: string) => void
 }) {
-  const { thread, turns, busy, stopped } = snap
+  const { thread, turns, busy, stopped, origin } = snap
   const rows = useMemo(
     () =>
       chatRows({
@@ -56,8 +56,9 @@ export function ChatLog({
         unsent: thread.unsent,
         running: busy,
         stopped,
+        origin,
       }),
-    [turns, thread.agents, thread.unsent, busy, stopped],
+    [turns, thread.agents, thread.unsent, busy, stopped, origin],
   )
   const word = useRotatingWord(busy, writing(turns))
   const end = useRef<HTMLDivElement>(null)
@@ -66,31 +67,36 @@ export function ChatLog({
   const tail = `${rows.length}:${last?.k === "bot" ? last.t.length : ""}:${busy}`
 
   // Follows the newest words while you're at the bottom; scrolled up, it leaves you where you are.
+  // An empty chat draws no log, so the listener goes on once the first row is there.
   const pinned = useRef(true)
+  const drawn = rows.length > 0
   useLayoutEffect(() => {
     const scroller = end.current?.closest("main")
-    if (!scroller) return
+    if (!drawn || !scroller) return
     const onScroll = () => {
       pinned.current = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80
     }
     scroller.addEventListener("scroll", onScroll, { passive: true })
     return () => scroller.removeEventListener("scroll", onScroll)
-  }, [])
+  }, [drawn])
   useLayoutEffect(() => {
     if (pinned.current) end.current?.scrollIntoView?.({ block: "end" })
   }, [tail])
 
   // Reads older rows in when the top of the log comes into view.
+  // One watcher for as long as there is more: a read that failed is asked again only once the top
+  // leaves view and comes back, never in a loop against a host that isn't answering.
   const partial = Boolean(thread.partial)
+  const older = useEffectEvent(onOlder)
   useEffect(() => {
     const mark = top.current
-    if (!mark || !partial || typeof IntersectionObserver === "undefined") return
+    if (!drawn || !mark || !partial || typeof IntersectionObserver === "undefined") return
     const watcher = new IntersectionObserver((seen) => {
-      if (seen.some((one) => one.isIntersecting)) onOlder()
+      if (seen.some((one) => one.isIntersecting)) older()
     })
     watcher.observe(mark)
     return () => watcher.disconnect()
-  }, [partial, onOlder])
+  }, [drawn, partial])
 
   if (!rows.length) return <Empty bot={bot} onStart={onStart} failed={thread.error} />
 

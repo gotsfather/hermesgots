@@ -105,6 +105,10 @@ db.version(2).stores({
   vault: "id",
   tombstones: "id",
 })
+// A bot's newest chat is the last of its range, read through the index rather than sorted.
+db.version(3).stores({
+  conversations: "id, profileId, hermesSessionId, [profileId+updatedAt]",
+})
 
 /** Today's app's default bot fields, so a record this app writes still reads there. */
 export const DEFAULT_PROFILE = {

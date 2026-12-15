@@ -8,6 +8,7 @@ import { prefetches, takePrefetchedPage } from "../lib/push-prefetch.ts"
 import type { Agent } from "./agents"
 import type { Row } from "./fold"
 import { isLast, newestRead, PAGE, repeats, uniq } from "./pages.ts"
+import { parseTodos, type SessionTodos } from "./todos.ts"
 import type { Waiting } from "./state"
 
 /** A bot's server, as its base URL (`/v1` or not, `/p/<profile>` or not) and key. */
@@ -367,6 +368,24 @@ export async function readSessionFailure(
     if (typeof text !== "string" || !text.trim()) return undefined
     // The host's clock, in ms: a reason older than the turn it would explain is another failure's.
     return { text, ...(typeof at === "number" && at > 0 ? { at: at * 1000 } : {}) }
+  } catch {
+    return undefined
+  }
+}
+
+/** The chat's to-do list; null where the agent wrote none, undefined where the plugin didn't answer. */
+export async function readTodos(
+  connection: Connection,
+  session: string,
+  signal?: AbortSignal,
+): Promise<SessionTodos | null | undefined> {
+  try {
+    const response = await ask(
+      `${plugin(connection)}/sessions/${encodeURIComponent(session)}/todos`,
+      { headers: headers(connection), signal: within(signal) },
+    )
+    if (!response.ok) return undefined
+    return parseTodos(await response.json())
   } catch {
     return undefined
   }

@@ -40,7 +40,10 @@ export function useChatPlace(bot: Bot): ChatPlace {
   }, [driver])
   const snap = useSyncExternalStore(driver?.subscribe ?? noSubscribe, driver?.get ?? noSnapshot)
   const online = useOnline()
-  const [text, setText] = useState("")
+  // The draft belongs to the bot it was typed for: switching bots never carries it to another.
+  const [draft, setDraft] = useState({ bot: bot.id, text: "" })
+  const text = draft.bot === bot.id ? draft.text : ""
+  const setText = (next: string) => setDraft({ bot: bot.id, text: next })
 
   const away = !online || bot.presence === "offline" || Boolean(snap?.away)
   const busy = Boolean(snap?.busy)

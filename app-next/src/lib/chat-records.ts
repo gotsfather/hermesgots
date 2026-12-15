@@ -251,11 +251,6 @@ export interface Message {
   queuePaused?: boolean
 }
 
-/**
- * A message a send could not get to the host (ADR 0071): the words, the files that went with them,
- * and when they were first sent — which is where it stands in the thread. It belongs to this
- * device: never written to the host's transcript, and never synced.
- */
 /** A steer this device sent, as the reply draws it: the send it settles by is always named. */
 export type SentSteer = Extract<Part, { kind: "steer" }> & {
   send: string
@@ -263,6 +258,11 @@ export type SentSteer = Extract<Part, { kind: "steer" }> & {
   reached?: { chars: number; calls: number }
 }
 
+/**
+ * A message a send could not get to the host (ADR 0071): the words, the files that went with them,
+ * and when they were first sent — which is where it stands in the thread. It belongs to this
+ * device: never written to the host's transcript, and never synced.
+ */
 export interface Unsent {
   id: string
   text: string

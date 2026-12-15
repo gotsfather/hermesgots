@@ -7,6 +7,7 @@
 import { createChat, newestChat, touchChat } from "@/lib/chats"
 import type { Todo, TodoProgress, Unsent } from "@/lib/db"
 import { retryText } from "@/lib/retry-message"
+import { TODO_TOOLS } from "@/lib/tool-preview"
 import { randomId } from "@/lib/utils"
 import { spoken } from "@/lib/words"
 
@@ -18,6 +19,8 @@ import {
   readLiveRun,
   readNewest,
   readPage,
+  readSessionFailure,
+  readTodos,
   readTranscript,
   RunGone,
   RunStalled,
@@ -26,9 +29,9 @@ import {
   type Connection,
 } from "./api"
 import type { Turn } from "./fold"
-import { PAGE } from "./pages"
+import { originOf, PAGE } from "./pages"
+import { sendOf, startSend } from "./sends"
 import { initial, reduce, threadTurns, type ThreadEvent, type ThreadState } from "./state"
-import { readTodos } from "./todos"
 
 /** What a screen draws from: the thread, and what this page knows beside it. */
 export interface ChatSnapshot {
@@ -38,15 +41,21 @@ export interface ChatSnapshot {
   busy: boolean
   /** Older rows are being read in above. */
   older: boolean
-  /** Turns you stopped, by their place in the thread. */
+  /** Turns you stopped, by their place in the thread (`origin` plus their index in `turns`). */
   stopped: ReadonlySet<number>
+  /** The place of the first of `turns`, which moves as older turns are read in above it. */
+  origin: number
   /** The host could not be reached on the last try. */
   away: boolean
   todos?: { items: Todo[]; progress?: TodoProgress }
 }
 
-/** What a host said when nothing answered a send: today's words. */
-const NOT_TAKEN = "The host didn't answer."
+/** A send the host never took, in today's words (`app/src/lib/format.ts`). */
+const NOT_TAKEN = "This host didn't take the message."
+/** A run whose stream broke off with no words of its own. */
+const LOST = "The host didn't answer."
+/** When the plugin is asked for the to-do list again after a todo call: Hermes writes it late. */
+const TODO_READS = [1500, 5000]
 
 export class ChatDriver {
   private snap: ChatSnapshot
@@ -56,6 +65,7 @@ export class ChatDriver {
   private starting = false
   private session?: string
   private chatId?: string
+  private todoTimers: number[] = []
 
   private readonly profileId: string
   private readonly connection: Connection
@@ -77,12 +87,20 @@ export class ChatDriver {
     const base = this.snap ?? {
       older: false,
       stopped: new Set<number>(),
+      origin: 0,
       away: false,
     }
     const next = { ...base, ...patch, thread }
+    const same = thread === base.thread && base.turns
+    const turns = same ? base.turns : threadTurns(thread)
+    // A turn keeps its place when older ones land above it, so its row ids and stop mark hold.
+    const origin = same
+      ? next.origin
+      : originOf({ turns: base.turns ?? [], origin: next.origin }, turns)
     return {
       ...next,
-      turns: thread === base.thread && base.turns ? base.turns : threadTurns(thread),
+      turns,
+      origin,
       busy: thread.running || Boolean(this.following) || this.starting,
     }
   }
@@ -120,7 +138,11 @@ export class ChatDriver {
       return
     }
     void this.readBeside()
-    const run = await readLiveRun(this.connection, this.session, signal)
+    void this.readFailure()
+    // A send this device started from a page that closed may still be on its way: its run is the one
+    // to follow, since the host has no sign of it yet.
+    const sending = sendOf(this.session)
+    const run = sending ? await sending : await readLiveRun(this.connection, this.session, signal)
     if (run && !signal.aborted && !this.following) {
       this.apply({ type: "attach", run })
       void this.follow(run)
@@ -130,6 +152,8 @@ export class ChatDriver {
   /** Lets go of the host: a page that leaves follows nothing. */
   close() {
     this.alive.abort()
+    for (const timer of this.todoTimers) window.clearTimeout(timer)
+    this.todoTimers = []
   }
 
   /** Reads the page of rows above the ones held, when the chat has more. */
@@ -169,10 +193,14 @@ export class ChatDriver {
     if (!resend) this.apply(drawn)
     else this.set({})
     let run: string
+    let settle: ((run?: string) => void) | undefined
     try {
       const session = await this.ensureSession()
+      settle = startSend(session)
       run = await startRun(this.connection, session, retry ? retryText(words) : words, id)
+      settle(run)
     } catch (error) {
+      settle?.()
       this.starting = false
       if (this.alive.signal.aborted) return
       this.set({ away: error instanceof HostAway })
@@ -209,14 +237,20 @@ export class ChatDriver {
   async stop(): Promise<boolean> {
     const run = this.following ?? this.snap.thread.run
     if (!run) return false
-    const at = this.snap.turns.length - 1
-    if (at >= 0) this.set({ stopped: new Set([...this.snap.stopped, at]) })
+    const place = this.snap.origin + this.snap.turns.length - 1
+    // The turn is drawn stopped only once the host has let go of the run.
+    const mark = () => {
+      if (this.snap.turns.length) this.set({ stopped: new Set([...this.snap.stopped, place]) })
+    }
     try {
       await stopRun(this.connection, run)
+      mark()
       return true
     } catch (error) {
       // A run the host already let go of is stopped all the same.
-      return error instanceof RunGone
+      if (!(error instanceof RunGone)) return false
+      mark()
+      return true
     }
   }
 
@@ -240,8 +274,8 @@ export class ChatDriver {
         run,
         (event) => {
           this.apply({ type: "run", event, at: Date.now() })
-          if (event.event === "tool.completed" && /todo/.test(event.tool ?? ""))
-            void this.readBeside()
+          if (event.event === "tool.completed" && TODO_TOOLS.has(event.tool ?? ""))
+            this.readTodosSoon()
         },
         signal,
       )
@@ -249,7 +283,7 @@ export class ChatDriver {
       if (signal.aborted) return
       const quiet =
         error instanceof RunGone || error instanceof RunStalled || error instanceof TypeError
-      if (!quiet) this.apply({ type: "failed", error: spoken(error, NOT_TAKEN) })
+      if (!quiet) this.apply({ type: "failed", error: spoken(error, LOST) })
     } finally {
       if (this.following === run) this.following = undefined
       if (!signal.aborted) this.apply({ type: "ended" })
@@ -263,6 +297,33 @@ export class ChatDriver {
       if (!signal.aborted) this.apply({ type: "read-failed" })
     }
     void this.readBeside()
+    void this.readFailure()
+  }
+
+  /** The host's own words for a run that failed, which the transcript's notice doesn't carry. */
+  private async readFailure() {
+    const session = this.session
+    if (!session) return
+    const { signal } = this.alive
+    const failure = await readSessionFailure(this.connection, session, signal)
+    if (failure && !signal.aborted) this.apply({ type: "host-failure", ...failure })
+  }
+
+  /**
+   * Asks for the to-do list again a little after a todo call, since Hermes writes the row the plugin
+   * reads only after the tool round; a burst of calls asks once, after the last.
+   */
+  private readTodosSoon() {
+    for (const timer of this.todoTimers) window.clearTimeout(timer)
+    this.todoTimers = TODO_READS.map((ms) => window.setTimeout(() => void this.readList(), ms))
+  }
+
+  private async readList() {
+    const session = this.session
+    if (!session) return
+    const { signal } = this.alive
+    const todos = await readTodos(this.connection, session, signal)
+    if (!signal.aborted && todos !== undefined) this.set({ todos: todos ?? undefined })
   }
 
   /** The helpers the chat set to work, and its to-do list, which the plugin keeps. */

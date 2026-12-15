@@ -1240,17 +1240,20 @@ class ReportOpeningTest(unittest.TestCase):
     """The app draws a check's report as its own card by the line it opens on, so the two agree."""
 
     def test_the_app_knows_the_report_by_the_plugins_own_opening(self) -> None:
-        source = (Path(__file__).resolve().parents[2] / "app" / "src" / "lib" / "check-report.ts").read_text(encoding="utf-8")
-        self.assertEqual(js_constant(source, "CHECK_OPENING"), builds.REPORT_OPENING)
-        # Every heading the app reads a section by: a renamed one would drop its section silently.
-        for app_name, ours in (
-            ("CHECK_TESTS", builds.REPORT_TESTS),
-            ("CHECK_NO_TESTS", builds.REPORT_NO_TESTS),
-            ("CHECK_CONSOLE", builds.REPORT_CONSOLE),
-            ("CHECK_SHOTS", builds.REPORT_SHOTS),
-            ("CHECK_CLOSING", builds.REPORT_CLOSING),
-        ):
-            self.assertEqual(js_constant(source, app_name), ours, app_name)
+        root = Path(__file__).resolve().parents[2]
+        # Today's app and the new one (`app-next`) each keep a copy; both must read the plugin's words.
+        for app in ("app", "app-next"):
+            source = (root / app / "src" / "lib" / "check-report.ts").read_text(encoding="utf-8")
+            self.assertEqual(js_constant(source, "CHECK_OPENING"), builds.REPORT_OPENING, app)
+            # Every heading the app reads a section by: a renamed one would drop its section silently.
+            for app_name, ours in (
+                ("CHECK_TESTS", builds.REPORT_TESTS),
+                ("CHECK_NO_TESTS", builds.REPORT_NO_TESTS),
+                ("CHECK_CONSOLE", builds.REPORT_CONSOLE),
+                ("CHECK_SHOTS", builds.REPORT_SHOTS),
+                ("CHECK_CLOSING", builds.REPORT_CLOSING),
+            ):
+                self.assertEqual(js_constant(source, app_name), ours, f"{app} {app_name}")
         mock = (Path(__file__).resolve().parents[2] / "app" / "scripts" / "mock-canvas.mjs").read_text(
             encoding="utf-8"
         )
