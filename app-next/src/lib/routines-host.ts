@@ -7,7 +7,7 @@
 import { foldTurns } from "@/chat-next/fold"
 import { toolOf } from "@/chat-next/messages"
 import { readNewest, readTranscript, type Connection } from "@/chat-next/api"
-import { stepOf } from "@/chat-next/rows"
+import { wordsOf } from "@/chat-next/rows"
 import type { ToolRow } from "@/components/code-data"
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from "@/lib/freshness"
 import { serverRoot } from "@/lib/host-url"
@@ -133,8 +133,8 @@ export async function readRunTranscript(
       if (part.kind === "text" && part.text.trim()) said = part.text.trim()
       if (part.kind !== "tools") continue
       part.calls.forEach((call, i) => {
-        const step = stepOf(toolOf(call, i, turn.at ?? 0, { running: false, tail: false }))
-        tools.push({ verb: step.t, what: "", term: TERMINAL.test(call.name) })
+        const verb = wordsOf(toolOf(call, i, turn.at ?? 0, { running: false, tail: false }))
+        tools.push({ verb, what: "", term: TERMINAL.test(call.name) })
       })
     }
   }
