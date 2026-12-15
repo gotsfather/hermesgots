@@ -116,4 +116,12 @@ export const TIERS: Record<string, Section> = {
   "redesign-screen-menu": "Redesign",
   "redesign-screen-profile": "Redesign",
   "redesign-screen-threads": "Redesign",
+  "redesign-work-marks": "Redesign",
+  "redesign-backstage": "Redesign",
+  "redesign-project-parts": "Redesign",
+  "redesign-code-parts": "Redesign",
+  "redesign-routine-parts": "Redesign",
+  "redesign-screen-projects": "Redesign",
+  "redesign-screen-code": "Redesign",
+  "redesign-screen-routines": "Redesign",
 }

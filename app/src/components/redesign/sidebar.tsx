@@ -11,7 +11,7 @@ import {
   SearchIcon,
   SettingsIcon,
 } from "lucide-react"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
@@ -95,7 +95,8 @@ export function PlaceList({
   lines,
   onGo,
 }: {
-  current: Place
+  /** The place open now; none while a Behind the scenes screen is open. */
+  current?: Place
   lines: Record<Place, PlaceLine>
   onGo?: (p: Place) => void
 }) {
@@ -260,7 +261,7 @@ export function BehindTheScenes({ defaultOpen, long }: { defaultOpen?: boolean; 
       {open &&
         BACKSTAGE.map((b) => (
           <button
-            key={b.name}
+            key={b.id}
             type="button"
             className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm hover:bg-accent"
           >
@@ -285,6 +286,24 @@ export function BehindTheScenes({ defaultOpen, long }: { defaultOpen?: boolean; 
 }
 
 /** You, at the bottom: your account, Settings, and on a wide screen the button that folds the sidebar. */
+/**
+ * The desktop's 320 px sidebar: whatever a screen lists in it, top to bottom, with you and the
+ * collapse button at its foot. The menu and every Behind the scenes screen draw it the same way.
+ */
+export function SidebarFrame({ children }: { children: ReactNode }) {
+  return (
+    <aside
+      aria-label="Sidebar"
+      className="relative flex h-full w-80 shrink-0 flex-col gap-3 overflow-y-auto border-r border-border bg-sidebar p-3"
+    >
+      {children}
+      <div className="mt-auto">
+        <YouRow collapse />
+      </div>
+    </aside>
+  )
+}
+
 export function YouRow({ collapse }: { collapse?: boolean }) {
   return (
     <div className="flex items-center gap-2 px-2">
@@ -315,17 +334,25 @@ export function YouRow({ collapse }: { collapse?: boolean }) {
   )
 }
 
-/** The tablet's 80 px rail: the face, then the places named under their icons. */
+/**
+ * The tablet's 80 px rail: the face, then the places named under their icons. A Behind the scenes
+ * screen adds its own icons under them, as `children`.
+ */
 export function Rail({
   bot,
   current,
   lines,
   peek,
+  face,
+  children,
 }: {
   bot: Bot
-  current: Place
+  current?: Place
   lines: Record<Place, PlaceLine>
   peek?: Place
+  /** Drawn in place of the bot's face, as a super agent's joined Coin is. */
+  face?: ReactNode
+  children?: ReactNode
 }) {
   return (
     <nav
@@ -333,7 +360,7 @@ export function Rail({
       className="relative flex h-full w-20 flex-col items-center gap-2 border-r border-border bg-sidebar py-3"
     >
       <span className="mb-2">
-        <CoinFace coin={bot} state={faceState(bot)} size={44} label={bot.name} />
+        {face ?? <CoinFace coin={bot} state={faceState(bot)} size={44} label={bot.name} />}
       </span>
       {PLACES.map(({ id, name, icon: Icon }) => {
         const on = id === current
@@ -357,6 +384,7 @@ export function Rail({
           </button>
         )
       })}
+      {children}
       {peek && (
         <Peek
           place={peek}

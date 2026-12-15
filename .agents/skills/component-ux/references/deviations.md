@@ -38,6 +38,10 @@ text-center` around `size-16 … rounded-full bg-primary/10 text-primary`.
 it in the three; `components/chat/empty-states.tsx` keeps the thread's own two states, which are a
 different thing (a blank chat, a bot's face) and are allowed to differ.
 
+Progress: the redesign's `EmptyState` (`components/redesign/work-marks.tsx`) is that extraction, and
+the redesign's Projects, Code and Routines screens use it. The audit's C8 hit on `work-marks.tsx` is
+the component's own disc, not a copy. The three routes move to it when the redesign replaces them.
+
 ### N3 — Sixteen page columns
 
 `mx-auto flex w-full max-w-2xl …` is typed 16 times across `routes/research.tsx` (3),

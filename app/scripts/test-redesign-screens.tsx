@@ -16,10 +16,24 @@ import test from "node:test"
 import type { ReactNode } from "react"
 
 import { ChatScreen } from "@/components/redesign/chat-screen"
-import { CHAT, HEADER, MENU, PROFILE, THREADS, type Detail } from "@/components/redesign/details"
+import { CodeScreen } from "@/components/redesign/code-screen"
+import {
+  CHAT,
+  CODE,
+  HEADER,
+  MENU,
+  PROFILE,
+  PROJECTS,
+  ROUTINES,
+  THREADS,
+  type Detail,
+  type FrameSpec,
+} from "@/components/redesign/details"
 import { HeaderRosterScreen } from "@/components/redesign/header-roster-screen"
 import { MenuScreen } from "@/components/redesign/menu-screen"
 import { ProfileScreen } from "@/components/redesign/profile-screen"
+import { ProjectsScreen } from "@/components/redesign/projects-screen"
+import { RoutinesScreen } from "@/components/redesign/routines-screen"
 import { ThreadsScreen } from "@/components/redesign/threads-screen"
 import { BOTS } from "@/components/redesign/bots"
 import { FaceButton } from "@/components/redesign/face-button"
@@ -27,23 +41,28 @@ import { HOLD_MS } from "@/lib/press-hold"
 import { act, isValidElement } from "react"
 
 import * as chatStories from "@/components/redesign/redesign-screen-chat.stories"
+import * as codeStories from "@/components/redesign/redesign-screen-code.stories"
 import * as headerStories from "@/components/redesign/redesign-screen-header.stories"
 import * as menuStories from "@/components/redesign/redesign-screen-menu.stories"
 import * as profileStories from "@/components/redesign/redesign-screen-profile.stories"
+import * as projectsStories from "@/components/redesign/redesign-screen-projects.stories"
+import * as routinesStories from "@/components/redesign/redesign-screen-routines.stories"
 import * as threadsStories from "@/components/redesign/redesign-screen-threads.stories"
 
 import { absent, click, missing, mount, pressDown } from "./component-kit.tsx"
 
+type Device = FrameSpec["device"]
+
 interface Board {
   detail: Detail
-  draw: (start: string, bots?: number) => ReactNode
+  draw: (start: string, bots?: number, device?: Device) => ReactNode
   stories: Record<string, unknown>
 }
 
 /** Pairs a board with its screen, keeping the start's type the screen's own until it is stored. */
 const board = <S extends string>(
   detail: Detail<S>,
-  draw: (start: S, bots?: number) => ReactNode,
+  draw: (start: S, bots?: number, device?: Device) => ReactNode,
   stories: Record<string, unknown>,
 ): Board => ({ detail, draw: draw as Board["draw"], stories })
 
@@ -53,22 +72,65 @@ const BOARDS: Board[] = [
   board(THREADS, (start) => <ThreadsScreen start={start} />, threadsStories),
   board(PROFILE, (start) => <ProfileScreen start={start} />, profileStories),
   board(MENU, (start) => <MenuScreen start={start} />, menuStories),
+  board(PROJECTS, (start, _, device) => <ProjectsScreen start={start} device={device} />, projectsStories),
+  board(CODE, (start, _, device) => <CodeScreen start={start} device={device} />, codeStories),
+  board(ROUTINES, (start, _, device) => <RoutinesScreen start={start} device={device} />, routinesStories),
 ]
 
-/** The words a few frames exist to show, as the boards write them. */
-const SAYS: Record<string, string> = {
-  "Detail 3 empty": "No threads with Hermes yet.",
-  "Detail 3 readonly": "This session is read-only.",
-  "Detail 3 resolved": "This session is resolved.",
-  "Detail 3 pinfull": "Five pins is the most the app holds.",
-  "Detail 3 select": "2 selected",
-  "Detail 3 archived": "Visa photos",
-  "Detail 4 nobrowser": "This bot’s host can’t show a browser.",
-  "Detail 4 delete": "Delete Hermes?",
-  "Detail 4 file": "Bins go out on Tuesday evenings.",
-  "Detail 4 upcoming": "Tuesdays at 19:30",
-  "Detail 4 advanced": "Model settings",
-}
+/** The words a few frames exist to show, as the boards write them, by board and start. */
+const SAYS = new Map<Detail, Record<string, string>>([
+  [
+    THREADS,
+    {
+      empty: "No threads with Hermes yet.",
+      readonly: "This session is read-only.",
+      resolved: "This session is resolved.",
+      pinfull: "Five pins is the most the app holds.",
+      select: "2 selected",
+      archived: "Visa photos",
+    },
+  ],
+  [
+    PROFILE,
+    {
+      nobrowser: "This bot’s host can’t show a browser.",
+      delete: "Delete Hermes?",
+      file: "Bins go out on Tuesday evenings.",
+      upcoming: "Tuesdays at 19:30",
+      advanced: "Model settings",
+    },
+  ],
+  [
+    PROJECTS,
+    {
+      empty: "Give Hermes something to build",
+      cloning: "Cloning 1 of 2 repositories",
+      merged: "Merged #212 just now",
+    },
+  ],
+  [
+    CODE,
+    {
+      approval: "Allow this command?",
+      plan: "The plan is ready",
+      empty: "Nothing is being built",
+      finish: "Discard",
+    },
+  ],
+  [
+    ROUTINES,
+    {
+      failing: "Connection refused",
+      empty: "Nothing runs on its own yet",
+      home: "Next up: Watch Lisbon fares at 09:00.",
+      delete: "Delete “Watch Lisbon fares”?",
+      super: "Everyone’s routines",
+    },
+  ],
+])
+
+/** " on a phone", or nothing for a board that draws each moment once. */
+const on = (device: Device) => (device ? ` on a ${device}` : "")
 
 /** The drawn screen with React's generated ids taken out, so two mounts of one state compare equal. */
 const drawn = () =>
@@ -77,30 +139,34 @@ const drawn = () =>
     .replace(/_r_[0-9a-z]+_/g, "")
     .replace(/:r[0-9a-z]+:/g, "")
 
-BOARDS.forEach(({ detail, draw }, i) => {
+BOARDS.forEach(({ detail, draw }) => {
   const seen = new Map<string, string>()
   for (const row of detail.rows)
     for (const frame of row.frames)
-      test(`${detail.title}: ${frame.label} draws its own moment`, async () => {
-        await mount(draw(frame.start, frame.bots), async () => {
+      test(`${detail.title}: ${frame.label}${on(frame.device)} draws its own moment`, async () => {
+        await mount(draw(frame.start, frame.bots, frame.device), async () => {
           const text = document.body.textContent ?? ""
-          assert.ok(text.length > 0, `${frame.start} drew nothing`)
-          const words = SAYS[`Detail ${i + 1} ${frame.start}`]
-          if (words) assert.ok(text.includes(words), `${frame.start} does not say “${words}”`)
+          const name = frame.start + on(frame.device)
+          assert.ok(text.length > 0, `${name} drew nothing`)
+          const words = SAYS.get(detail)?.[frame.start]
+          if (words) assert.ok(text.includes(words), `${name} does not say “${words}”`)
           const html = drawn()
           const twin = seen.get(html)
-          assert.equal(twin, undefined, `${frame.start} draws exactly what ${twin} draws`)
-          seen.set(html, frame.start)
+          assert.equal(twin, undefined, `${name} draws exactly what ${twin} draws`)
+          seen.set(html, name)
         })
       })
 })
 
 interface FramedProps {
-  frame?: { start: string; bots?: number }
+  frame?: { start: string; bots?: number; device?: Device }
   children?: ReactNode
 }
 
-/** The frame one story names, after checking its screen starts there with the frame's bots. */
+/**
+ * The frame one story names, as its start and any device, after checking its screen starts there
+ * with the frame's bots and, where the screen takes one, on the frame's device.
+ */
 const frameStartOf = (name: string, story: unknown): string | null => {
   if (typeof story !== "object" || story === null || !("render" in story)) return null
   if (typeof story.render !== "function") return null
@@ -108,7 +174,10 @@ const frameStartOf = (name: string, story: unknown): string | null => {
   assert.ok(isValidElement<FramedProps>(framed), `${name} renders no element`)
   const { frame, children } = framed.props
   if (!frame) return null
-  assert.ok(isValidElement<{ start?: string; bots?: number }>(children), `${name} frames no screen`)
+  assert.ok(
+    isValidElement<{ start?: string; bots?: number; device?: Device }>(children),
+    `${name} frames no screen`,
+  )
   const screen = children.props
   assert.equal(
     screen.start,
@@ -120,12 +189,16 @@ const frameStartOf = (name: string, story: unknown): string | null => {
     frame.bots,
     `${name} draws ${screen.bots} bots in a ${frame.bots} frame`,
   )
-  return frame.start
+  if ("device" in screen)
+    assert.equal(screen.device, frame.device, `${name} draws a ${screen.device} in a ${frame.device} frame`)
+  return frame.start + on(frame.device)
 }
 
 BOARDS.forEach(({ detail, stories }) => {
   test(`${detail.title}: every frame has one Screens story, and every story one frame`, () => {
-    const framed = detail.rows.flatMap((row) => row.frames.map((frame) => frame.start))
+    const framed = detail.rows.flatMap((row) =>
+      row.frames.map((frame) => frame.start + on(frame.device)),
+    )
     const storied: string[] = []
     for (const [name, story] of Object.entries(stories)) {
       if (name === "default") continue

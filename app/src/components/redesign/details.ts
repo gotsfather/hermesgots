@@ -1,13 +1,16 @@
 /**
- * The five detail boards, as the canvas wrote them: each frame with the moment it starts in, what it
+ * The detail boards, as the canvas wrote them: each frame with the moment it starts in, what it
  * shows and how true it is today, then the board's spec cards. The stories read their notes and tags
  * from here, so a frame cannot drift from what the board says about it.
  */
 import type { ChatStart } from "./chat-seed"
+import type { CodeStart } from "./code-screen"
 import type { Fact } from "./facts"
 import type { HeaderStart } from "./header-roster-screen"
 import type { MenuStart } from "./menu-screen"
 import type { ProfileStart } from "./profile-screen"
+import type { ProjectsStart } from "./projects-screen"
+import type { RoutinesStart } from "./routines-screen"
 import type { ThreadsStart } from "./threads-screen"
 
 export interface FrameSpec<S extends string = string> {
@@ -16,7 +19,7 @@ export interface FrameSpec<S extends string = string> {
   label: string
   note: string
   fact: Fact
-  /** The device, for the menu's frames. */
+  /** The device, for the menu's frames and Behind the scenes, whose boards draw one moment on more than one. */
   device?: "phone" | "tablet" | "desktop"
   /** The roster's frames: how many bots. */
   bots?: number
@@ -831,11 +834,625 @@ export const MENU: Detail<MenuStart> = {
   ],
 }
 
-/** One frame of a detail, by the moment it starts at. */
-export function frameOf<S extends string>(detail: Detail<S>, start: NoInfer<S>): FrameSpec<S> {
+/*
+ * Behind the scenes: the three boards that rethink Projects, Code and Routines. Each frame names its
+ * device, since a board draws the same moment on a phone and on a desktop.
+ */
+export const PROJECTS: Detail<ProjectsStart> = {
+  title: "Projects, rethought as one board",
+  intro: "A project is where your bot builds things for you. Home is a gallery that says which projects need you. Opening one shows a single board, from what needs you to what’s done, with the work that came out of meetings and GitHub waiting in To do. You ask for more in the box at the bottom, the way you’d ask a person. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.",
+  rows: [
+    {
+      title: "On a phone",
+      frames: [
+        {
+          start: "home",
+          label: "Projects",
+          note: "One card per project, with what needs you, what’s running and what’s left. Cards that need you get a blue edge. Pinned comes first, as today.",
+          fact: "app",
+          device: "phone",
+        },
+        {
+          start: "project",
+          label: "One project",
+          note: "Name, goal and repositories on top, then what it made lately, then the four lanes stacked. Tap the name to edit it.",
+          fact: "app",
+          device: "phone",
+        },
+        {
+          start: "todo",
+          label: "Just the To do lane",
+          note: "The chips under the hero show one lane at a time. To do holds meeting action items and GitHub issues marked ready for the bot.",
+          fact: "app",
+          device: "phone",
+        },
+        {
+          start: "new",
+          label: "New project",
+          note: "Today’s fields: name, goal and repositories from your GitHub. The line under the name says which server keeps it and who else sees it.",
+          fact: "today",
+          device: "phone",
+        },
+      ],
+    },
+    {
+      title: "On a desktop",
+      frames: [
+        {
+          start: "home",
+          label: "Projects",
+          note: "Three columns. The first line counts what needs you across every project, and the dashed card makes a new one.",
+          fact: "app",
+          device: "desktop",
+        },
+        {
+          start: "project",
+          label: "The board",
+          note: "Four lanes side by side: Needs you, Working, To do and Done. Each scrolls on its own. Today these are a Sessions, Library and Pull requests tab.",
+          fact: "app",
+          device: "desktop",
+        },
+      ],
+    },
+    {
+      title: "Moving work along",
+      frames: [
+        {
+          start: "merged",
+          label: "Merge from the board",
+          note: "After Merge on a card in Needs you: the card moves to Done as “Merged #212 just now”, and its session closes by itself. The app and plugin can’t merge yet. Closing the session after a merge works today.",
+          fact: "plugin",
+          device: "desktop",
+        },
+        {
+          start: "started",
+          label: "Start from To do",
+          note: "Start, or a message in the box, opens a session in this project and the card moves to Working. In Meetings today, an item’s Start a session opens a draft session in its project.",
+          fact: "app",
+          device: "desktop",
+        },
+      ],
+    },
+    {
+      title: "On a tablet",
+      frames: [
+        {
+          start: "project",
+          label: "The board on the rail",
+          note: "The same four lanes next to the 80 px rail.",
+          fact: "app",
+          device: "tablet",
+        },
+        {
+          start: "files",
+          label: "All files",
+          note: "Today’s Library as a sheet: what the bot filed, by piece of work, opened in the previewer. Code changes stay in their pull requests.",
+          fact: "today",
+          device: "tablet",
+        },
+      ],
+    },
+    {
+      title: "Making a project",
+      frames: [
+        {
+          start: "new",
+          label: "New project",
+          note: "Same fields as today’s New project, in a sheet over the gallery.",
+          fact: "today",
+          device: "desktop",
+        },
+        {
+          start: "cloning",
+          label: "While it clones",
+          note: "Today’s “Cloning 1 of 2” and Cancel, on the card itself. It opens once its repositories are in.",
+          fact: "today",
+          device: "desktop",
+        },
+      ],
+    },
+    {
+      title: "Settings and cost",
+      frames: [
+        {
+          start: "menu",
+          label: "The … menu",
+          note: "Today’s Usage, Edit, Pin, Archive and Delete. Delete still asks first.",
+          fact: "today",
+          device: "desktop",
+        },
+        {
+          start: "usage",
+          label: "Usage",
+          note: "Today’s totals, the input, output and cache split, and cost per session.",
+          fact: "today",
+          device: "desktop",
+        },
+      ],
+    },
+    {
+      title: "Empty, and later",
+      frames: [
+        {
+          start: "empty",
+          label: "No projects yet",
+          note: "One plain sentence on what a project is, and one button.",
+          fact: "app",
+          device: "desktop",
+        },
+        {
+          start: "super",
+          label: "A super agent",
+          note: "Every server’s projects, grouped by server, each card wearing the face of the bot that worked on it last. The host can’t join bots’ hubs yet.",
+          fact: "future",
+          device: "desktop",
+        },
+      ],
+    },
+  ],
+  specs: [
+    {
+      title: "Sizes",
+      lines: [
+        "Gallery: 1 column on a phone, 2 on a tablet, 3 on a desktop, 12 px apart.",
+        "Project card: 24 px corners, a 52 px letter Coin and up to three status pills.",
+        "Board: four 20 px-cornered lanes on a tablet or desktop. On a phone they stack, with lane chips.",
+        "Cards in a lane: 18 px corners. Buttons are 34 px pills. Ticks are 32 px.",
+        "The box at the bottom: 56 px high, at most 720 px wide.",
+      ],
+    },
+    {
+      title: "The board, top to bottom",
+      lines: [
+        "The project: name, goal and repositories. Tap it to edit.",
+        "Made lately: the last three files the bot filed, then All files.",
+        "Needs you: a plan to read, failed checks, a pull request ready to merge.",
+        "Working: what’s running and with how many helpers. Resting sessions fade.",
+        "To do, then Done for this week. The box starts a new session here.",
+      ],
+    },
+    {
+      title: "What’s already in the app or plugin",
+      lines: [
+        "Projects on a host, shared by the bots on that server. Pin, Archive, Delete and the All and Archived filters.",
+        "Cloning status with Cancel and Retry. Sessions sorted by Waiting for input, Running and Idle.",
+        "Pull requests with checks running, failing, draft, merged and closed. A session closes by itself when its pull request merges.",
+        "Library, Usage, and meeting action items with owner, time and Start a session.",
+        "GitHub issues marked ready-for-agent, picked up by themselves, behind the Developer switch.",
+      ],
+    },
+    {
+      title: "What changes",
+      lines: [
+        "The list becomes a gallery, and each card says what needs you.",
+        "Sessions, Library and Pull requests tabs become one board. All files keeps the Library.",
+        "Meeting action items and ready GitHub issues show in the project, not only in Meetings and AFK.",
+        "Picking up issues by itself moves out from the Developer switch to a switch on To do.",
+        "Today’s list mixes every server’s projects. Here the home shows one server, and says so.",
+      ],
+    },
+    {
+      title: "Where tasks fit",
+      lines: [
+        "The To do lane is your tasks idea, for one project: meeting action items and GitHub issues.",
+        "Ticking an item off works on this device only. Keeping it needs a done flag in the plugin.",
+        "A bot’s own to-do list in a chat is already in the plugin, from its todo_list tool.",
+        "A tasks place across every project and chat stays for later, as you said.",
+      ],
+    },
+    {
+      title: "What this needs, honestly",
+      lines: [
+        "Works today: projects, cloning, Library, Usage, pull request states, the … menu, action items, auto-closing on merge.",
+        "New in the app: the gallery, the board, Made lately, To do in the project, the box that starts a session.",
+        "Needs plugin work: Merge, a done flag for action items, and the live words (“Running the tests”) on board cards.",
+        "Future: a super agent that shows every server’s projects.",
+      ],
+    },
+  ],
+}
+
+export const CODE: Detail<CodeStart> = {
+  title: "Code, rethought as a workbench",
+  intro: "Code is where your bot writes software for you. Home sorts every coding session by what it needs from you: answer it, watch it, merge it, or let it rest. A command to allow or a question to answer can be settled right from the list. Inside a session, the chat sits next to the work itself: its steps, the files it changed, its helpers and its pull request. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.",
+  rows: [
+    {
+      title: "On a phone",
+      frames: [
+        {
+          start: "home",
+          label: "Code",
+          note: "Four bands: Needs you, Working, Ready to merge and Resting. A command to allow or a question gets its answer buttons right on the card.",
+          fact: "app",
+          device: "phone",
+        },
+        {
+          start: "approval",
+          label: "A command to allow",
+          note: "Today’s Once, This session, Always and Deny, in the box’s place. The command shows in full, in the code font.",
+          fact: "today",
+          device: "phone",
+        },
+        {
+          start: "work",
+          label: "The work sheet",
+          note: "The strip above the box opens the work: steps from the bot’s own to-do list, files changed, helpers and what it made.",
+          fact: "app",
+          device: "phone",
+        },
+        {
+          start: "plan",
+          label: "A plan to read",
+          note: "Today’s plan card: start it on Auto, start it asking before commands, or keep planning.",
+          fact: "today",
+          device: "phone",
+        },
+      ],
+    },
+    {
+      title: "On a desktop",
+      frames: [
+        {
+          start: "home",
+          label: "Code",
+          note: "Bands across the page. Working tiles show a ring for steps done, the step it’s on now, helpers, and lines added and removed so far.",
+          fact: "app",
+          device: "desktop",
+        },
+        {
+          start: "session",
+          label: "A session at work",
+          note: "The chat on the left and the work on the right. Tap a file to see what changed in it. The ring and the steps come from the to-do list the plugin already keeps.",
+          fact: "app",
+          device: "desktop",
+        },
+      ],
+    },
+    {
+      title: "When a session waits on you",
+      frames: [
+        {
+          start: "question",
+          label: "A question",
+          note: "Today’s question card, with its choices as buttons. You can also type an answer of your own.",
+          fact: "today",
+          device: "desktop",
+        },
+        {
+          start: "approval",
+          label: "A command, after a failed check",
+          note: "Hermes asks to run the tests again. The pull request pill is red because a check failed, and opens it on GitHub, as today. The work panel says which check.",
+          fact: "today",
+          device: "desktop",
+        },
+      ],
+    },
+    {
+      title: "On a tablet",
+      frames: [
+        {
+          start: "session",
+          label: "The work beside the chat",
+          note: "The same work panel, 300 px wide, next to the 80 px rail.",
+          fact: "app",
+          device: "tablet",
+        },
+        {
+          start: "ready",
+          label: "Ready to merge",
+          note: "A session whose pull request passed its checks offers Merge. The app and plugin can’t merge yet. Closing the session after a merge works today.",
+          fact: "plugin",
+          device: "tablet",
+        },
+      ],
+    },
+    {
+      title: "Starting and finishing",
+      frames: [
+        {
+          start: "started",
+          label: "Start from the home",
+          note: "Pick a project on the pill, say what to build, and a new tile rises into Working. Today the same start lives on its own New session screen.",
+          fact: "app",
+          device: "desktop",
+        },
+        {
+          start: "finish",
+          label: "Finish",
+          note: "Resolve keeps the branch and pull request. Discard closes the pull request, deletes the branch and removes the copies, and keeps a copy with unpushed work. Both work today.",
+          fact: "today",
+          device: "desktop",
+        },
+      ],
+    },
+    {
+      title: "Empty, and later",
+      frames: [
+        {
+          start: "empty",
+          label: "No sessions yet",
+          note: "One plain sentence on what a session is, and the box to start one.",
+          fact: "app",
+          device: "desktop",
+        },
+        {
+          start: "super",
+          label: "A super agent",
+          note: "Every bot’s coding sessions in one place, each tile wearing the face of the bot doing it. The host can’t join bots’ hubs yet.",
+          fact: "future",
+          device: "desktop",
+        },
+      ],
+    },
+  ],
+  specs: [
+    {
+      title: "Sizes",
+      lines: [
+        "Bands: 1 column on a phone, 2 on a tablet, 3 on a desktop, 12 px apart.",
+        "Needs you cards: 24 px corners and a blue edge. Answer buttons are 36 px pills.",
+        "Working tiles: a 52 px ring for the steps, the step it’s on, then small pills.",
+        "Work panel: 340 px on a desktop, 300 px on a tablet, a sheet on a phone.",
+        "Code text, commands, branches and line counts use JetBrains Mono.",
+      ],
+    },
+    {
+      title: "A session, top to bottom",
+      lines: [
+        "Header: back to Code, the bot’s face, the title, project and branch, then Finish.",
+        "The chat: what you asked, what the bot says, and each tool call with its lines added and removed.",
+        "The box: mode, the pull request pill, and Send, which turns into Stop while it works.",
+        "In the box’s place, when it waits: the plan, the command to allow, or the question.",
+        "Beside it: Steps, Changes, Helpers, Pull request and Made.",
+      ],
+    },
+    {
+      title: "What’s already in the app or plugin",
+      lines: [
+        "Sessions across projects with Waiting, Running, Idle, Pinned and Resolved. Archive, Resolve and Delete.",
+        "Plan, Accept edits and Auto. The plan card, the approval card and the question card.",
+        "The bot’s to-do list with its progress, helpers that can be stopped, and Stop for the whole turn.",
+        "Lines added and removed per tool call. The pull request pill with its checks. Outputs it made.",
+        "Discard closes the pull request, deletes the branch and keeps unpushed work. A session closes when its pull request merges.",
+      ],
+    },
+    {
+      title: "What changes",
+      lines: [
+        "The Code list is hidden by default behind a Developer switch. Here it’s a place of its own.",
+        "Sections become four bands, and the list answers commands and questions in place.",
+        "Working tiles show the step it’s on, read from the to-do list, not only a spinner.",
+        "The to-do list, helpers, changes and pull request move out of popups into one work panel.",
+        "The New session screen folds into the box at the bottom of the home.",
+      ],
+    },
+    {
+      title: "Where tasks fit",
+      lines: [
+        "Steps is your idea of seeing the bot’s current to-do in a chat. The plugin already keeps that list.",
+        "It shows on the tile as a ring and the step it’s on, and in full in the work panel.",
+        "Tasks from meeting recordings live in each project’s To do lane, as in the Projects design.",
+        "A tasks place across every project and chat stays for later, as you said.",
+      ],
+    },
+    {
+      title: "What this needs, honestly",
+      lines: [
+        "Works today: modes, the plan, approval and question cards, stop, helpers, the pull request pill, Resolve and Discard.",
+        "New in the app: the bands, answering from the list, the step on each tile, the work panel, starting from the home.",
+        "Needs plugin work: Merge, and the whole diff of a branch against main.",
+        "Future: a super agent that shows every bot’s sessions together.",
+      ],
+    },
+  ],
+}
+
+export const ROUTINES: Detail<RoutinesStart> = {
+  title: "Routines, rethought as a day planner",
+  intro: "Routines are what your bot does on its own, on a schedule. The home answers two questions first: is anything broken, and what runs next. A failing routine shows the server’s own error, with a way to ask the bot to fix it. The next one is shown big, with what it said last time. Everything else follows by when it runs. You can ask for a new routine in plain words, or fill the form yourself. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.",
+  rows: [
+    {
+      title: "On a phone",
+      frames: [
+        {
+          start: "home",
+          label: "Routines",
+          note: "Needs you first, then the next routine, big, with what it said last time. Then Running now, Later today, Coming up and Paused.",
+          fact: "app",
+          device: "phone",
+        },
+        {
+          start: "failing",
+          label: "A failing routine",
+          note: "The server’s own error in the code font, Ask Hermes to fix it, and Run again. Today shows the same error and failure count.",
+          fact: "app",
+          device: "phone",
+        },
+        {
+          start: "run",
+          label: "One run",
+          note: "The run read back as it happened: what it was asked, what it did, what it said. Read only, as today.",
+          fact: "today",
+          device: "phone",
+        },
+        {
+          start: "new",
+          label: "Set it up yourself",
+          note: "Today’s form with its five fields: name, what it does, when, where the answer lands, and skills. The schedule choices are today’s.",
+          fact: "today",
+          device: "phone",
+        },
+      ],
+    },
+    {
+      title: "On a desktop",
+      frames: [
+        {
+          start: "home",
+          label: "Routines",
+          note: "Fail cards in two columns, and the next routine as a wide card. Each row has its time on the left and its last 8 runs on the right.",
+          fact: "app",
+          device: "desktop",
+        },
+        {
+          start: "routine",
+          label: "One routine",
+          note: "What it said last time comes first. Then its runs, the next run, and what it does. Skip the next run needs the plugin.",
+          fact: "app",
+          device: "desktop",
+        },
+      ],
+    },
+    {
+      title: "While it runs, and when it breaks",
+      frames: [
+        {
+          start: "running",
+          label: "Running now",
+          note: "Run now and the running state work today. The answer lands in Hermes’s chats, as it does now.",
+          fact: "today",
+          device: "desktop",
+        },
+        {
+          start: "failing",
+          label: "Failed 3 times in a row",
+          note: "Today’s failure words and error. Ask Hermes to fix it opens a chat with the error already in your message.",
+          fact: "app",
+          device: "desktop",
+        },
+      ],
+    },
+    {
+      title: "On a tablet",
+      frames: [
+        {
+          start: "routine",
+          label: "One routine",
+          note: "Two columns next to the 80 px rail: what it said and its runs, then the next run and what it does.",
+          fact: "app",
+          device: "tablet",
+        },
+        {
+          start: "edit",
+          label: "Edit",
+          note: "The same form, filled in. Saving uses the plugin’s edit route, as today.",
+          fact: "today",
+          device: "tablet",
+        },
+      ],
+    },
+    {
+      title: "Asking for one, and taking one away",
+      frames: [
+        {
+          start: "started",
+          label: "Ask in plain words",
+          note: "Type what and when, and Hermes sets it up with the routine tool it already uses in chat. The row shows Setting up until it appears.",
+          fact: "app",
+          device: "desktop",
+        },
+        {
+          start: "delete",
+          label: "Delete",
+          note: "Today’s question: its run history goes with it.",
+          fact: "today",
+          device: "desktop",
+        },
+      ],
+    },
+    {
+      title: "Empty, and later",
+      frames: [
+        {
+          start: "empty",
+          label: "No routines yet",
+          note: "One plain sentence on what a routine is, and the box to ask for one.",
+          fact: "app",
+          device: "desktop",
+        },
+        {
+          start: "super",
+          label: "Everyone’s routines",
+          note: "Every bot’s routines in one list, each row named with its bot. Today’s list already merges every enabled bot. One box that picks the bot is for later.",
+          fact: "today",
+          device: "desktop",
+        },
+      ],
+    },
+  ],
+  specs: [
+    {
+      title: "Sizes",
+      lines: [
+        "Next up card: the time in 64 px type on a desktop and 56 px on a phone.",
+        "Fail cards: 24 px corners with a red edge. Buttons are 38 px pills.",
+        "Rows: a 76 px time column, then the title, schedule and the last 8 runs.",
+        "Run strip: the last 24 runs, green for done and red for failed. Tap one to open it.",
+        "Errors, skills and cron expressions use JetBrains Mono.",
+      ],
+    },
+    {
+      title: "One routine, top to bottom",
+      lines: [
+        "Header: back to Routines, the bot’s face, the name and schedule, Run now, and More.",
+        "If it’s failing: the error, Ask Hermes to fix it, and Run again.",
+        "Last time: what it said, and Open this run.",
+        "Runs: the 24 run strip, then the last six runs by day.",
+        "Beside it: Next run with Skip, then what it does, when, where it lands and skills.",
+      ],
+    },
+    {
+      title: "What’s already in the app or plugin",
+      lines: [
+        "Every enabled bot’s routines in one list, sorted as failing, up next and paused.",
+        "Run now, Pause, Resume, Edit and Delete. The five field form with today’s schedule choices.",
+        "The failure words, the server’s error, a 24 run history and each run’s transcript.",
+        "A push when a routine fails or runs, and a dot in the sidebar while one is failing.",
+        "Hermes can make and change routines in a chat with its routine tool.",
+      ],
+    },
+    {
+      title: "What changes",
+      lines: [
+        "Health groups and filters become a day plan: needs you, next up, later today, coming up, paused.",
+        "The next routine is shown big, with what it said last time, read from its last run.",
+        "Filters by health become chips by how often it runs, like the bot profile’s groups.",
+        "Ask Hermes to fix it hands the error to a chat, so you don’t copy it yourself.",
+        "A box on the home asks Hermes for a new routine in plain words. The form stays one tap away.",
+      ],
+    },
+    {
+      title: "Where tasks fit",
+      lines: [
+        "A routine is a task that repeats, so tasks from meetings could become routines later.",
+        "A failing routine could show up in a tasks place across chats, as something that needs you.",
+        "For now, Needs you is the routines part of that idea.",
+      ],
+    },
+    {
+      title: "What this needs, honestly",
+      lines: [
+        "Works today: the merged list, run now, pause, edit, delete, the form, runs and their transcripts, pushes.",
+        "New in the app: the day plan, the next up card with its last answer, Ask to fix it, asking for one from the box.",
+        "Needs plugin work: skip the next run. The plugin can pause and resume, but not skip one run.",
+        "Future: one box that picks the right bot for a new routine.",
+      ],
+    },
+  ],
+}
+
+/**
+ * One frame of a detail, by the moment it starts at. A board that draws one moment on more than one
+ * device (Projects' home on a phone and on a desktop) names the device too.
+ */
+export function frameOf<S extends string>(
+  detail: Detail<S>,
+  start: NoInfer<S>,
+  device?: FrameSpec["device"],
+): FrameSpec<S> {
   for (const row of detail.rows) {
-    const found = row.frames.find((f) => f.start === start)
+    const found = row.frames.find((f) => f.start === start && (!device || f.device === device))
     if (found) return found
   }
-  throw new Error(`${detail.title} has no frame that starts at ${start}`)
+  throw new Error(`${detail.title} has no frame that starts at ${start}${device ? ` on a ${device}` : ""}`)
 }
