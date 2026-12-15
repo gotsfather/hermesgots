@@ -1,5 +1,5 @@
 /**
- * The pages that open over a bot's profile: the Gots pages for what it can use (Skills, Tools) and its Providers, and the
+ * The pages that open over a bot's profile: the Gots pages for what it can use (Skills, Tools) its Providers and ntfy, and the
  * host's own Hermes settings pages from Advanced settings. Each has a segment in the address
  * (`profile/skills`, `profile/terminal`), a title for its bar and the plugin feature it needs.
  */
@@ -8,10 +8,14 @@ import { LLM_PROVIDERS } from "@/lib/llm-providers"
 import { MCP_FEATURES } from "@/lib/mcp-host"
 import { SKILL_FEATURES } from "@/lib/skills-host"
 
+/** The plugin feature a bot's ntfy page is offered on (`plugin/ntfy.py`). */
+export const NTFY_FEATURE = "push_ntfy"
+
 const OWN_PAGES = {
   skills: { segment: "skills", title: "Skills", feature: SKILL_FEATURES.list },
   tools: { segment: "tools", title: "Tools", feature: MCP_FEATURES.list },
   providers: { segment: "providers", title: "Providers", feature: LLM_PROVIDERS },
+  ntfy: { segment: "ntfy", title: "ntfy", feature: NTFY_FEATURE },
 } as const
 
 export type OwnPage = keyof typeof OWN_PAGES

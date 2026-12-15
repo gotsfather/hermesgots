@@ -761,3 +761,76 @@ test("Use Dictation on the profile is the host's own stt.enabled", async () => {
   globalThis.fetch = realFetch
   await db.profiles.clear()
 })
+
+test("ntfy opens from Advanced settings, says the token is set without showing it, and saves a topic", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://ntfy-page.invalid/v1", apiKey: "own" },
+  ])
+  let held: Record<string, unknown> = { configured: false, topic: null, token_set: true }
+  const wrote: unknown[] = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["push_ntfy"] }))
+    if (url.includes("/api/plugins/gots/push/ntfy")) {
+      if (init?.method === "POST") {
+        const body = JSON.parse(String(init.body))
+        wrote.push(body)
+        held = { ...held, ...body, configured: true }
+      }
+      return new Response(JSON.stringify(held))
+    }
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/profile"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      await click(
+        [...document.querySelectorAll("main button")].find(
+          (b) => b.textContent === "Advanced settings",
+        ) ?? null,
+      )
+      await click(
+        [...document.querySelectorAll('[role="dialog"] button')].find((b) =>
+          b.textContent?.startsWith("ntfy"),
+        ) ?? null,
+      )
+      await settle()
+      const main = () => find("main")?.textContent ?? ""
+      assert.match(main(), /Access tokenSet/)
+      assert.match(main(), /TopicNot set/)
+      assert.match(main(), /https:\/\/ntfy\.sh/)
+      await leave()
+      await click(
+        [...document.querySelectorAll("main button")].find((b) =>
+          b.textContent?.startsWith("Topic"),
+        ) ?? null,
+      )
+      const field = find('[role="dialog"] input[aria-label="Topic"]') as HTMLInputElement
+      assert.ok(field.value.length > 10, "a fresh topic is one nobody can guess")
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+          field,
+          "hermes-alerts",
+        )
+        field.dispatchEvent(new Event("input", { bubbles: true }))
+      })
+      await click(
+        [...document.querySelectorAll('[role="dialog"] button')].find(
+          (b) => b.textContent === "Save",
+        ) ?? null,
+      )
+      await settle()
+      assert.deepEqual(wrote[0], { topic: "hermes-alerts" })
+      assert.match(main(), /Topichermes-alerts/)
+    },
+  )
+  globalThis.fetch = realFetch
+  await db.profiles.clear()
+})

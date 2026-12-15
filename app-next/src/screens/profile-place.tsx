@@ -8,6 +8,7 @@
  */
 import {
   AudioLinesIcon,
+  BellRingIcon,
   BellOffIcon,
   BrainIcon,
   CpuIcon,
@@ -37,6 +38,7 @@ import type { Bot } from "@/components/bots"
 import { FaceMaker } from "@/components/face-maker"
 import { HostSettings } from "@/components/host-settings"
 import { McpPage } from "@/components/mcp-page"
+import { NtfyPage } from "@/components/ntfy-page"
 import { ProvidersPage } from "@/components/providers-page"
 import { SkillsPage } from "@/components/skills-page"
 import { ModelChooser } from "@/components/model-picker"
@@ -65,7 +67,12 @@ import {
   writeConfig,
   type ConfigTab,
 } from "@/lib/host-config"
-import { subpageFeature, subpageTitle, type ProfileSubpage } from "@/lib/profile-subpages"
+import {
+  NTFY_FEATURE,
+  subpageFeature,
+  subpageTitle,
+  type ProfileSubpage,
+} from "@/lib/profile-subpages"
 import { LLM_PROVIDERS, providerRows } from "@/lib/llm-providers"
 import { useProviders } from "@/lib/providers-host"
 import { rowOn } from "@/lib/settings-values"
@@ -262,6 +269,8 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   const deleting = deleteWords(profile, has("profiles_delete"))
   // The host's own settings pages, as many as its plugin carries.
   const pages = CONFIG_TAB_IDS.filter((one) => has(CONFIG_TABS[one].feature))
+  const ntfy = has(NTFY_FEATURE)
+  const advanced = pages.length > 0 || ntfy
   const remove = async () => {
     setSheet(undefined)
     if (!profile || !host || !deleting) return
@@ -296,6 +305,8 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
         <McpPage key={bot.id} name={name} host={host!} has={has} />
       ) : page === "providers" ? (
         <ProvidersPage key={bot.id} name={name} host={host!} />
+      ) : page === "ntfy" ? (
+        profile && <NtfyPage key={bot.id} name={name} profile={profile} />
       ) : (
         <HostSettings key={`${bot.id}:${page}`} name={name} host={host!} tab={page} />
       )}
@@ -418,9 +429,9 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
               onCheckedChange={(on) => void setBotMuted(bot.id, on)}
             />
           </SettingsSection>
-          {(deleting || pages.length > 0) && (
+          {(deleting || advanced) && (
             <SettingsSection title="Everything else">
-              {pages.length > 0 && (
+              {advanced && (
                 <SettingsRow
                   icon={SlidersHorizontalIcon}
                   title="Advanced settings"
@@ -539,7 +550,21 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
         {sheet?.kind === "advanced" && (
           <BottomSheet label="Advanced settings" onClose={close}>
             <p className="px-2 pb-1 font-semibold">Advanced settings</p>
-            <p className="px-2 text-sm text-muted-foreground">Hermes</p>
+            {ntfy && (
+              <>
+                <p className="px-2 text-sm text-muted-foreground">Gots</p>
+                <SheetRow
+                  icon={BellRingIcon}
+                  title="ntfy"
+                  sub="Where it publishes for phones on ntfy"
+                  onClick={() => {
+                    close()
+                    onSettings("ntfy")
+                  }}
+                />
+              </>
+            )}
+            {pages.length > 0 && <p className="px-2 text-sm text-muted-foreground">Hermes</p>}
             {pages.map((one) => (
               <SheetRow
                 key={one}
