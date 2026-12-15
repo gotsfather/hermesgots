@@ -6,7 +6,15 @@
  */
 import { createChat, newestChat, touchChat } from "@/lib/chats"
 import { clarifyUnwire } from "@/lib/clarify"
-import type { Todo, TodoProgress, Unsent } from "@/lib/db"
+import {
+  db,
+  updateProfile,
+  type ModelChoice,
+  type Todo,
+  type TodoProgress,
+  type Unsent,
+} from "@/lib/db"
+import { chosenOf, pickFields, storedPick, withRecent } from "@/lib/model-pick"
 import { retryText } from "@/lib/retry-message"
 import { randomId } from "@/lib/utils"
 import { spoken } from "@/lib/words"
@@ -62,6 +70,8 @@ export interface ChatSnapshot {
   /** The host could not be reached on the last try. */
   away: boolean
   todos?: { items: Todo[]; progress?: TodoProgress }
+  /** The model this chat picked; none means the bot's own. */
+  pick?: ModelChoice
   /** What you answered the bot's prompts with on this page, under the turn that asked. */
   answers: AnswerNote[]
 }
@@ -84,7 +94,7 @@ export class ChatDriver {
   private readonly profileId: string
   private readonly connection: Connection
   /** The model this chat's turns are sent with, where one is picked; else the bot's own. */
-  model?: { model: string; provider?: string }
+  private pick?: ModelChoice
 
   constructor(profileId: string, connection: Connection) {
     this.profileId = profileId
@@ -138,6 +148,8 @@ export class ChatDriver {
     if (!chat) return this.apply({ type: "transcript", rows: [], more: false })
     this.chatId = chat.id
     this.session = chat.hermesSessionId
+    this.pick = chosenOf(chat.modelChoice as ModelChoice | undefined)
+    this.set({ pick: this.pick })
     try {
       const read = await readNewest(this.connection, this.session, signal)
       if (signal.aborted) return
@@ -265,11 +277,27 @@ export class ChatDriver {
 
   /** A turn's `POST /v1/runs` body: the words, and the model this chat is on where one is picked. */
   private body(session: string, input: string): Record<string, unknown> {
-    return {
-      session_id: session,
-      input,
-      ...(this.model ? { model: this.model.model } : {}),
-      ...(this.model?.provider ? { provider: this.model.provider } : {}),
+    return { session_id: session, input, ...pickFields(this.pick) }
+  }
+
+  /**
+   * Puts this chat on a model, or back on the bot's own with none. A chat not made yet takes the pick
+   * when its first message makes it. The bot keeps its three most recent picks.
+   */
+  async choose(pick: ModelChoice | undefined) {
+    this.pick = pick
+    this.set({ pick })
+    if (this.chatId)
+      await db.conversations.update(this.chatId, {
+        modelChoice: storedPick(pick),
+        changedAt: Date.now(),
+      })
+    if (pick) {
+      const profile = await db.profiles.get(this.profileId)
+      if (profile)
+        await updateProfile(this.profileId, {
+          recentModels: withRecent(profile.recentModels, pick),
+        })
     }
   }
 
@@ -430,7 +458,7 @@ export class ChatDriver {
 
   private async ensureSession(): Promise<string> {
     if (this.session) return this.session
-    const chat = await createChat(this.profileId)
+    const chat = await createChat(this.profileId, this.pick && storedPick(this.pick))
     this.chatId = chat.id
     this.session = chat.hermesSessionId
     return this.session

@@ -750,3 +750,61 @@ export async function followRun(
     }
   }
 }
+
+/** One provider the bot's host is configured for, with the models it lists. */
+export interface ModelProvider {
+  slug: string
+  name: string
+  models: string[]
+}
+
+/** The bot's own model on its host, and every model it could run on instead. */
+export interface ModelMenu {
+  model?: string
+  provider?: string
+  /** The configured providers that list models, the bot's own first. */
+  providers: ModelProvider[]
+}
+
+/**
+ * Hermes's model options (`/api/model/options`). `refresh` has Hermes ask every custom endpoint
+ * again, which a plain read only does for the current one.
+ */
+export async function readModels(
+  connection: Connection,
+  { refresh = false, signal }: { refresh?: boolean; signal?: AbortSignal } = {},
+): Promise<ModelMenu> {
+  const response = await ask(
+    `${root(connection)}/api/model/options${refresh ? "?refresh=true" : ""}`,
+    {
+      headers: headers(connection),
+      signal: within(signal),
+    },
+  )
+  ensure(response)
+  const body = (await response.json()) as {
+    model?: unknown
+    provider?: unknown
+    providers?: unknown
+  }
+  const text = (value: unknown) => (typeof value === "string" && value ? value : undefined)
+  const provider = text(body?.provider)
+  const providers = (Array.isArray(body?.providers) ? body.providers : []).flatMap(
+    (row: { slug?: unknown; name?: unknown; models?: unknown; authenticated?: unknown }) => {
+      if (!row || typeof row !== "object" || row.authenticated === false) return []
+      const slug = text(row.slug)
+      const listed: unknown[] = Array.isArray(row.models) ? row.models : []
+      const models = [...new Set(listed.filter((m): m is string => typeof m === "string" && !!m))]
+      return slug && models.length ? [{ slug, name: text(row.name) ?? slug, models }] : []
+    },
+  )
+  const own = providers.findIndex((one: ModelProvider) => one.slug === provider)
+  return {
+    model: text(body?.model),
+    provider,
+    providers:
+      own > 0
+        ? [providers[own], ...providers.filter((_: unknown, i: number) => i !== own)]
+        : providers,
+  }
+}

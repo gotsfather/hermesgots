@@ -13,7 +13,13 @@ import { ChatLog, TodoPill } from "@/components/chat-log"
 import { Composer, EdgeNote, SendChoice } from "@/components/composer"
 import { PromptDock, type PromptAnswer } from "@/components/prompt-dock"
 import { PickMenu } from "@/components/pick-menu"
-import { PlusSheet } from "@/components/sheets"
+import { SheetFrame, PlusSheet } from "@/components/sheets"
+import { BotCoin } from "@/components/bot-coin"
+import { ModelChooser, ModelPill } from "@/components/model-picker"
+import { useDevice } from "@/components/responsive"
+import { readModels, type ModelMenu } from "@/chat-next/api"
+import { loadCatalog, type Catalog } from "@/lib/model-catalog"
+import type { ModelChoice } from "@/lib/db"
 import { stage, type Staged } from "@/chat-next/attach"
 import { ChatDriver, type ChatSnapshot } from "@/chat-next/driver"
 import { pickToken, withPick } from "@/chat-next/pick-token"
@@ -60,6 +66,24 @@ export function useChatPlace(bot: Bot): ChatPlace {
   const [staged, setStaged] = useState<Staged[]>([])
   /** The threads and bots picked from the @ menu: the message names those still in its words. */
   const [mentions, setMentions] = useState<Mention[]>([])
+  const phone = useDevice() === "phone"
+  const [modelOpen, setModelOpen] = useState(false)
+  /** The host's model options: undefined while read, null when they couldn't be. */
+  const [models, setModels] = useState<ModelMenu | null>()
+  const [catalog, setCatalog] = useState<Catalog>()
+  useEffect(() => {
+    if (server === undefined || key === undefined) return
+    const stop = new AbortController()
+    setModels(undefined)
+    readModels({ server, key }, { signal: stop.signal }).then(
+      (read) => !stop.signal.aborted && setModels(read),
+      () => !stop.signal.aborted && setModels(null),
+    )
+    return () => stop.abort()
+  }, [server, key])
+  useEffect(() => {
+    if (modelOpen && !catalog) void loadCatalog().then(setCatalog)
+  }, [modelOpen, catalog])
   const token = pickToken(text)
   const picks = usePicks(
     bot.id,
@@ -169,21 +193,71 @@ export function useChatPlace(bot: Bot): ChatPlace {
       />
     ) : null
 
+  const choose = (pick: ModelChoice | undefined) => {
+    setModelOpen(false)
+    if (!driver) return
+    void driver.choose(pick)
+    toast(pick ? `This chat now uses ${pick.model}` : `Back to ${bot.name}’s own model`)
+  }
+  const refreshModels = () => {
+    if (server === undefined || key === undefined) return
+    setModels(undefined)
+    readModels({ server, key }, { refresh: true }).then(
+      (read) => {
+        setModels(read)
+        toast(`Asked ${bot.name} for its models again`)
+      },
+      () => setModels(null),
+    )
+  }
+  const chooser = (
+    <ModelChooser
+      botName={bot.name}
+      face={<BotCoin face={bot.face} label={bot.name} size={32} still />}
+      menu={models}
+      catalog={catalog}
+      recent={profile?.recentModels ?? []}
+      chosen={snap?.pick}
+      onPick={choose}
+      onRefresh={refreshModels}
+      onClose={() => setModelOpen(false)}
+    />
+  )
+
   const note = !online ? (
     <EdgeNote>You’re offline</EdgeNote>
   ) : away ? (
     <EdgeNote>{bot.name} is offline</EdgeNote>
   ) : busy && text.trim() && !own ? (
     <SendChoice botName={bot.name} now={steer} onChange={setSteer} />
-  ) : snap?.todos?.items.length ? (
-    <TodoPill todos={snap.todos} />
   ) : null
+  const running = snap?.pick?.model ?? models?.model ?? profile?.hostModel?.model
+  const pill =
+    !own && !note ? (
+      <div className="relative flex flex-col gap-2">
+        {snap?.todos?.items.length ? <TodoPill todos={snap.todos} /> : null}
+        <ModelPill model={running} open={modelOpen} onClick={() => setModelOpen(!modelOpen)} />
+        {modelOpen && !phone && (
+          <>
+            <div aria-hidden className="fixed inset-0 z-20" onClick={() => setModelOpen(false)} />
+            <section
+              role="dialog"
+              aria-label="Choose a model"
+              className="absolute bottom-[52px] left-0 z-21 flex h-[560px] max-h-[70dvh] w-[420px] max-w-[calc(100vw-2rem)] flex-col rounded-3xl bg-popover px-2.5 pt-1.5 pb-2.5 shadow-xl ring-1 ring-black/5"
+            >
+              {chooser}
+            </section>
+          </>
+        )}
+      </div>
+    ) : null
   const edge =
-    menu || files || note ? (
+    menu || files || note || pill ? (
       <>
         {menu}
         {files}
         {note}
+        {pill}
       </>
     ) : null
 
@@ -249,17 +323,27 @@ export function useChatPlace(bot: Bot): ChatPlace {
           ready={staged.length > 0}
         />
       ),
-    sheet: plus ? (
-      <PlusSheet
-        botName={bot.name}
-        onClose={() => setPlus(false)}
-        onFiles={addFiles}
-        onKey={(sign) => {
-          setPlus(false)
-          setText(text && !/\s$/.test(text) ? `${text} ${sign}` : `${text}${sign}`)
-        }}
-      />
-    ) : null,
+    sheet:
+      modelOpen && phone ? (
+        <SheetFrame
+          label="Choose a model"
+          onClose={() => setModelOpen(false)}
+          className="h-[min(700px,88dvh)] gap-2 px-3 pt-2.5 pb-5"
+        >
+          <span aria-hidden className="mx-auto h-[5px] w-10 shrink-0 rounded-full bg-border" />
+          {chooser}
+        </SheetFrame>
+      ) : plus ? (
+        <PlusSheet
+          botName={bot.name}
+          onClose={() => setPlus(false)}
+          onFiles={addFiles}
+          onKey={(sign) => {
+            setPlus(false)
+            setText(text && !/\s$/.test(text) ? `${text} ${sign}` : `${text}${sign}`)
+          }}
+        />
+      ) : null,
   }
 }
 

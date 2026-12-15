@@ -38,6 +38,16 @@ function host({ refuse = false, refuseSteer = false } = {}) {
     const method = init?.method ?? "GET"
     seen.push(`${method} ${url.replace(HOST, "")}`)
     if (url.endsWith("/health")) return json({ status: "ok" })
+    if (url.includes("/api/model/options"))
+      return json({
+        model: "deepseek-v3.2",
+        provider: "deepseek",
+        providers: [
+          { slug: "anthropic", name: "Anthropic", models: ["claude-opus-4-5"] },
+          { slug: "deepseek", name: "DeepSeek", models: ["deepseek-v3.2"] },
+          { slug: "gone", name: "Gone", models: ["x"], authenticated: false },
+        ],
+      })
     if (url.endsWith("/skills"))
       return json({
         data: [
@@ -325,6 +335,44 @@ test("a file picked from + is saved on the host and named in the message", async
     assert.match(String(sent?.input), /Summarise this\n<attachment name="notes\.txt"/)
     assert.match(String(sent?.input), /path="\/uploads\/notes\.txt"/)
     assert.match(log(), /notes\.txt/, "your bubble names the file")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("the model pill shows the bot's own model and score, and a pick goes with the next message", async () => {
+  await db.profiles.put(profile)
+  host()
+  let sent: Record<string, unknown> | undefined
+  const answer = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method === "POST" && String(input).endsWith("/v1/runs"))
+      sent = JSON.parse(String(init.body))
+    return answer(input, init)
+  }) as typeof fetch
+  await mount(screen, async () => {
+    await settle()
+    const pill = find('[aria-label="Model: deepseek-v3.2, BenchLM score 50"]')
+    assert.ok(pill, "the pill names the bot's own model and its BenchLM score")
+    await click(pill)
+    const picker = find('[role="dialog"][aria-label="Choose a model"]')
+    assert.ok(picker, "the picker opens")
+    assert.match(picker?.textContent ?? "", /Hermes’s owndeepseek-v3\.2 · BenchLM 50/)
+    assert.match(picker?.textContent ?? "", /DDeepSeek1 model · best 50AAnthropic1 model · best 53/)
+    assert.doesNotMatch(picker?.textContent ?? "", /Gone/, "a provider not signed in isn't offered")
+    await click(button("AAnthropic1 model · best 53"))
+    await click(find('[aria-label="claude-opus-4-5, Anthropic, BenchLM score 53"]'))
+    assert.equal(find('[role="dialog"][aria-label="Choose a model"]'), null, "the picker closes")
+    assert.ok(find('[aria-label="Model: claude-opus-4-5, BenchLM score 53"]'))
+    await type("Hello")
+    await submit()
+    assert.equal(sent?.model, "claude-opus-4-5")
+    assert.equal(sent?.provider, "anthropic")
+    const chat = (await db.conversations.toArray())[0]
+    assert.deepEqual(chat?.modelChoice, { provider: "anthropic", model: "claude-opus-4-5" })
+    assert.deepEqual((await db.profiles.get("p1"))?.recentModels, [
+      { provider: "anthropic", model: "claude-opus-4-5" },
+    ])
   })
   await db.conversations.clear()
   await db.profiles.clear()
