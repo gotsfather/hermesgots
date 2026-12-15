@@ -39,6 +39,7 @@ import { FaceMaker } from "@/components/face-maker"
 import { HostSettings } from "@/components/host-settings"
 import { McpPage } from "@/components/mcp-page"
 import { NtfyPage } from "@/components/ntfy-page"
+import { WebBrowserPage } from "@/components/web-browser-page"
 import { ProvidersPage } from "@/components/providers-page"
 import { SkillsPage } from "@/components/skills-page"
 import { ModelChooser } from "@/components/model-picker"
@@ -77,6 +78,7 @@ import { LLM_PROVIDERS, providerRows } from "@/lib/llm-providers"
 import { useProviders } from "@/lib/providers-host"
 import { rowOn } from "@/lib/settings-values"
 import { useRead } from "@/lib/use-read"
+import { WEBBRIDGE_FEATURE } from "@/lib/webbridge"
 import { MCP_FEATURES } from "@/lib/mcp-host"
 import { SKILL_FEATURES } from "@/lib/skills-host"
 import { loadCatalog, type Catalog } from "@/lib/model-catalog"
@@ -303,6 +305,8 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
         <SkillsPage key={bot.id} name={name} host={host!} has={has} />
       ) : page === "tools" ? (
         <McpPage key={bot.id} name={name} host={host!} has={has} />
+      ) : page === "webBrowser" ? (
+        <WebBrowserPage key={bot.id} name={name} host={host!} />
       ) : page === "providers" ? (
         <ProvidersPage key={bot.id} name={name} host={host!} />
       ) : page === "ntfy" ? (
@@ -370,7 +374,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
               )}
             </SettingsSection>
           )}
-          {(has(SKILL_FEATURES.list) || has(MCP_FEATURES.list)) && (
+          {(has(SKILL_FEATURES.list) || has(MCP_FEATURES.list) || has(WEBBRIDGE_FEATURE)) && (
             <SettingsSection title="What it can use">
               {has(SKILL_FEATURES.list) && (
                 <SettingsRow
@@ -385,6 +389,14 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                   title="Tools"
                   sub="From its MCP servers"
                   onClick={() => onSettings("tools")}
+                />
+              )}
+              {has(WEBBRIDGE_FEATURE) && (
+                <SettingsRow
+                  icon={GlobeIcon}
+                  title="Browser"
+                  sub="It may open web pages"
+                  onClick={() => onSettings("webBrowser")}
                 />
               )}
             </SettingsSection>

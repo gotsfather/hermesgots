@@ -834,3 +834,59 @@ test("ntfy opens from Advanced settings, says the token is set without showing i
   globalThis.fetch = realFetch
   await db.profiles.clear()
 })
+
+test("Browser asks before handing the bot your Chrome, then shows WebBridge's rows", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://bridge.invalid/v1", apiKey: "own" },
+  ])
+  let held: Record<string, unknown> = { mode: "builtin", status: null }
+  const wrote: unknown[] = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["webbridge"] }))
+    if (url.endsWith("/api/plugins/gots/webbridge")) {
+      if (init?.method === "POST") {
+        const body = JSON.parse(String(init.body))
+        wrote.push(body)
+        held = { ...held, ...body, status: { state: "daemon_down" } }
+      }
+      return new Response(JSON.stringify(held))
+    }
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/profile/web-browser"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      const main = () => find("main")?.textContent ?? ""
+      assert.match(main(), /Browses withBuilt-in/)
+      assert.doesNotMatch(main(), /Kimi WebBridge/)
+      await click(
+        [...document.querySelectorAll("main button")].find((b) =>
+          b.textContent?.startsWith("Browses with"),
+        ) ?? null,
+      )
+      await click(find('[role="radio"][aria-checked="false"]'))
+      await settle()
+      assert.ok(find('[role="alertdialog"]'), "your Chrome is asked for first")
+      assert.deepEqual(wrote, [])
+      await click(
+        [...document.querySelectorAll('[role="alertdialog"] button')].find(
+          (b) => b.textContent === "Use Chrome",
+        ) ?? null,
+      )
+      await settle()
+      assert.deepEqual(wrote, [{ mode: "alongside" }])
+      assert.match(main(), /WebBridge isn’t running on your computer/)
+      assert.ok(find('[role="switch"][aria-label="Page scripts"]'))
+    },
+  )
+  globalThis.fetch = realFetch
+  await db.profiles.clear()
+})
