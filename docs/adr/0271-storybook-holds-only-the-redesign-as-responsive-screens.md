@@ -11,6 +11,13 @@ drew screens that the redesign replaces. The redesign also drew each board's mom
 as a 390 px phone, a 1024 px tablet or a 1280 px desktop inside the canvas (ADR 0270), so one moment
 could be two or three stories and Storybook's own Viewport toolbar did nothing to them.
 
+**What it supersedes.** [ADR 0154](0154-storybook-is-a-slot-of-the-app-site.md) said what Storybook covers: every `components/ui/`
+component, the app's own components in their states, the app's screens over a seeded device
+(`src/stories/device.ts`), and a Foundations page that drew `DESIGN.md` through
+`src/lib/design-spec.ts`. This record replaces those clauses, and ADR 0154 is amended to say so. Its
+other clauses (a slot of the app's Netlify site, its own Vite config, a preview alias per pull
+request) stand.
+
 **The decision: Storybook holds only the redesign, and each moment of a board is one story that lays
 itself out for the width it gets.**
 
@@ -22,7 +29,10 @@ itself out for the width it gets.**
   device to every screen below it: below 1024 px a phone, from 1024 px a tablet (the rail, cards in
   place of bottom sheets), from 1280 px a desktop (the docked sidebar). 1024 is the app's one
   breakpoint today (`DESIGN.md`); 1280 is where the boards first drew a docked sidebar and is the
-  redesign's proposal, not an app breakpoint yet. The Viewport toolbar offers a small phone, a phone,
+  redesign's proposal, not an app breakpoint yet. Both numbers are read from `WIDTHS` in
+  `src/lib/media.ts` (its `lg` and `xl`), so the redesign steps where the app's own width queries do.
+  Every part reads its device with `useDevice()` rather than taking it as a prop, and a story that
+  shows a part at a set device wraps it in `DeviceProvider`. The Viewport toolbar offers a small phone, a phone,
   an upright tablet (which gets the phone layout), a tablet, a desktop and a wide desktop.
 - What the boards wrote beside a frame moved off the canvas. The moment's name is the story's name.
   How true it is today is a Storybook tag (`works-today`, `new-in-the-app`, `needs-plugin-work`,

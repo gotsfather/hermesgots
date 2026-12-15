@@ -35,6 +35,7 @@ import {
   RESEARCH,
   ROUTINES,
   THREADS,
+  deviceOf,
   momentsOf,
   type Detail,
   type Moment,
@@ -46,7 +47,7 @@ import { MenuScreen } from "@/components/menu-screen"
 import { ProfileScreen } from "@/components/profile-screen"
 import { ProjectsScreen } from "@/components/projects-screen"
 import { ResearchScreen } from "@/components/research-screen"
-import { DeviceProvider, type Device } from "@/components/responsive"
+import { deviceFor, DeviceProvider, type Device } from "@/components/responsive"
 import { RoutinesScreen } from "@/components/routines-screen"
 import { Screen } from "@/components/screen-story"
 import { ThreadsScreen } from "@/components/threads-screen"
@@ -227,7 +228,7 @@ BOARDS.forEach(({ detail, draw }) => {
   const seen = new Map<string, string>()
   for (const row of detail.rows)
     for (const frame of row.frames) {
-      const device = frame.device ?? "phone"
+      const device = deviceOf(frame)
       const name = `${frame.start} on a ${device}`
       test(`${detail.title}: ${frame.label} on a ${device} draws its own moment`, async () => {
         await mount(at(device, draw(frame.start, frame.bots)), async () => {
@@ -248,7 +249,7 @@ BOARDS.forEach(({ detail, draw }) => {
 BOARDS.forEach(({ detail, draw }) => {
   test(`${detail.title}: every moment draws at every width`, async () => {
     for (const moment of momentsOf(detail)) {
-      const drawnOn = moment.drawn.map((d) => d.device ?? "phone")
+      const drawnOn = moment.drawn.map(deviceOf)
       for (const device of DEVICES.filter((d) => !drawnOn.includes(d)))
         await mount(at(device, draw(moment.start, moment.bots)), async () => {
           const text = document.body.textContent ?? ""
@@ -328,6 +329,11 @@ const button = (name: string) =>
   ) ?? null
 
 const says = (words: string) => (document.body.textContent ?? "").includes(words)
+
+test("a screen's width picks its layout: a tablet from 1024 px, a desktop from 1280 px", () => {
+  const at = [1023, 1024, 1279, 1280].map(deviceFor)
+  assert.deepEqual(at, ["phone", "tablet", "tablet", "desktop"])
+})
 
 test("a face that goes away mid-press never opens Roster afterwards", async () => {
   let held = 0

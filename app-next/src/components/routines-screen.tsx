@@ -23,7 +23,7 @@ import {
   SheetField,
 } from "./page-frame"
 import { ToolLine } from "./code-parts"
-import { useDevice, type Device } from "./responsive"
+import { useDevice } from "./responsive"
 import { Toast } from "./hub"
 import { FailCard, NextHero, RoutineFact, RoutineRow } from "./routine-parts"
 import { SheetRow } from "./sheets"
@@ -264,7 +264,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
   const home = (
     <div className={cn("flex flex-col gap-6", phone ? "px-4 pb-6" : "px-7 pt-7 pb-8")}>
       {phone && <PhoneTop search="Search routines" />}
-      <HomeTitle device={device} title={superAgent ? "Everyone’s routines" : "Routines"}>
+      <HomeTitle title={superAgent ? "Everyone’s routines" : "Routines"}>
         <LeadLine parts={lead} />
       </HomeTitle>
       {!empty && <FilterChips label="How often" items={CHIPS} value={chip} onChange={setChip} />}
@@ -309,7 +309,6 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
           const last = rs[rs.length - 1]
           return (
             <NextHero
-              device={device}
               name={hero.r.name}
               day={dayOf(hero.n)}
               clock={clockOf(hero.n)}
@@ -367,12 +366,11 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
   const over = (
     <>
       {r && sheet === "run" && (
-        <RunSheet device={device} routine={r} runs={runs(r)} idx={runIdx} onClose={() => setSheet("")} />
+        <RunSheet routine={r} runs={runs(r)} idx={runIdx} onClose={() => setSheet("")} />
       )}
       {(sheet === "new" || (sheet === "edit" && r)) && (
         <FormSheet
           key={sheet}
-          device={device}
           editing={sheet === "edit"}
           bot={sheet === "edit" && r ? botName(r) : "Hermes"}
           superAgent={superAgent}
@@ -403,7 +401,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
         />
       )}
       {r && sheet === "delete" && (
-        <PageSheet device={device} title={`Delete “${r.name}”?`} onClose={() => setSheet("")}>
+        <PageSheet title={`Delete “${r.name}”?`} onClose={() => setSheet("")}>
           <p className="text-muted-foreground">
             It stops running, and its run history goes with it.
           </p>
@@ -423,7 +421,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
         </PageSheet>
       )}
       {r && sheet === "menu" && (
-        <PageSheet device={device} title={r.name} onClose={() => setSheet("")}>
+        <PageSheet title={r.name} onClose={() => setSheet("")}>
           <div className="flex flex-col">
             <SheetRow icon={PencilIcon} title="Edit" onClick={() => setSheet("edit")} />
             {r.state === "paused" ? (
@@ -442,7 +440,6 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
   const nFail = routines.filter((x) => x.state === "fail").length
   return (
     <PageFrame
-      device={device}
       current="routines"
       bot={BOTS[0]}
       superAgent={superAgent}
@@ -452,7 +449,6 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
       foot={
         r ? undefined : (
           <RoutineAsk
-            device={device}
             superAgent={superAgent}
             onForm={() => setSheet("new")}
             onAsk={(t) => {
@@ -467,7 +463,6 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
     >
       {r ? (
         <RoutinePage
-          device={device}
           routine={r}
           runs={runs(r)}
           next={nextFor(r)}
@@ -498,21 +493,19 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
 
 /** The box at the home's foot: say what and when in plain words, or open the form. Its words stay here. */
 function RoutineAsk({
-  device,
   superAgent,
   onAsk,
   onForm,
 }: {
-  device: Device
   superAgent: boolean
   onAsk: (t: string) => void
   onForm: () => void
 }) {
+  const device = useDevice()
   const phone = device === "phone"
   const [text, setText] = useState("")
   return (
     <AskBox
-      device={device}
       label={phone ? "What, and when?" : superAgent ? "Which bot, what and when?" : "Every weekday at 8, sum up my unread mail"}
       value={text}
       onChange={setText}
@@ -552,7 +545,6 @@ function List<T>({
 }
 
 function RoutinePage({
-  device,
   routine: r,
   runs,
   next,
@@ -568,7 +560,6 @@ function RoutinePage({
   onUnskip,
   onResume,
 }: {
-  device: Device
   routine: Routine
   runs: ReturnType<typeof runsOf>
   next: number
@@ -585,6 +576,7 @@ function RoutinePage({
   onUnskip: () => void
   onResume: () => void
 }) {
+  const device = useDevice()
   const phone = device === "phone"
   const bot = botById(r.who)
   const last = runs[runs.length - 1]
@@ -794,13 +786,11 @@ function RoutinePage({
 
 /** One run, read back: what it was asked, the tools it used, and what it said or the error. */
 function RunSheet({
-  device,
   routine: r,
   runs,
   idx,
   onClose,
 }: {
-  device: Device
   routine: Routine
   runs: ReturnType<typeof runsOf>
   idx: number
@@ -809,7 +799,6 @@ function RunSheet({
   const run = runs[Math.max(0, Math.min(idx, runs.length - 1))]
   return (
     <PageSheet
-      device={device}
       title={r.name}
       sub={run ? `${run.now ? "Just now" : `${dayOf(run.t)} at ${clockOf(run.t)}`} · ${run.ok ? "Succeeded" : "Failed"}` : undefined}
       onClose={onClose}
@@ -835,7 +824,6 @@ function RunSheet({
 
 /** Today's routine form: name, what it does, when, where the answer lands and its skills. */
 function FormSheet({
-  device,
   editing,
   bot,
   superAgent,
@@ -843,7 +831,6 @@ function FormSheet({
   onClose,
   onSave,
 }: {
-  device: Device
   editing: boolean
   bot: string
   superAgent: boolean
@@ -857,7 +844,6 @@ function FormSheet({
   const can = f.name.trim() && f.prompt.trim()
   return (
     <PageSheet
-      device={device}
       title={editing ? "Edit routine" : "New routine"}
       sub={!editing && superAgent ? "Made on Hermes" : undefined}
       onClose={onClose}

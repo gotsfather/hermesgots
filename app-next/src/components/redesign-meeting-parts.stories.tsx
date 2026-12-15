@@ -14,6 +14,7 @@ import {
   WorkCard,
 } from "./meeting-parts"
 import { MEETINGS_SEED, lenWords } from "./meetings-data"
+import { DeviceProvider } from "./responsive"
 
 const meta = {
   title: "Redesign/Molecules/Meeting parts",
@@ -31,13 +32,19 @@ export const Record: Story = {
   render: () => (
     <div className="flex flex-col gap-4">
       <div className="w-[920px]">
-        <RecordCard device="desktop" bot="Hermes" project="Gots app" line={LINE} />
+        <DeviceProvider device="desktop">
+          <RecordCard bot="Hermes" project="Gots app" line={LINE} />
+        </DeviceProvider>
       </div>
       <div className="w-[700px]">
-        <RecordCard device="tablet" bot="Hermes" project="Gots app" line={LINE} />
+        <DeviceProvider device="tablet">
+          <RecordCard bot="Hermes" project="Gots app" line={LINE} />
+        </DeviceProvider>
       </div>
       <div className="w-[358px]">
-        <RecordCard device="phone" bot="Hermes" project="Gots app" line={LINE} />
+        <DeviceProvider device="phone">
+          <RecordCard bot="Hermes" project="Gots app" line={LINE} />
+        </DeviceProvider>
       </div>
     </div>
   ),
