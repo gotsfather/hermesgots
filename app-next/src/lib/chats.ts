@@ -3,7 +3,6 @@
  * bot makes it: the record keeps today's shape, and its session id is the one Hermes keys the
  * transcript by.
  */
-import Dexie from "dexie"
 
 import { db, type Conversation, type ModelChoice } from "@/lib/db"
 import { randomId } from "@/lib/utils"
@@ -11,12 +10,20 @@ import { randomId } from "@/lib/utils"
 /** What a chat is called until it has a title of its own: today's app's words. */
 export const NEW_CHAT_TITLE = "New chat"
 
-/** The chat a bot opens on: the one used last, or none yet. */
-export async function newestChat(profileId: string): Promise<Conversation | undefined> {
-  return db.conversations
-    .where("[profileId+updatedAt]")
-    .between([profileId, Dexie.minKey], [profileId, Dexie.maxKey])
-    .last()
+/**
+ * The chat a bot's Chat opens: its Main, the one record the plugin flags `main`. Before any list has
+ * come from the host there is none, so the bot's newest plain chat stands in, never a thread.
+ */
+export async function mainChat(profileId: string): Promise<Conversation | undefined> {
+  const chats = await db.conversations.where("profileId").equals(profileId).toArray()
+  const main = chats.find((chat) => chat.main)
+  if (main) return main
+  return chats
+    .filter(
+      (chat) => !chat.room && !chat.projectId && !chat.canvasId && !chat.routine && !chat.hidden,
+    )
+    .sort((a, b) => a.updatedAt - b.updatedAt)
+    .at(-1)
 }
 
 /** Makes a chat for a bot's first message. */

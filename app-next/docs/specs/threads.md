@@ -64,7 +64,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### What Today shows
 
 - Needs you: every thread with a live wait, worded by the app’s wait text (“Approve rm -rf node_modules”, “2 questions to answer”).
-- Working now: running threads with today’s spinner and status line, like “Running bash” or “2 helpers at work”.
+- Working now: running threads with today’s spinner and a status line, like “2 helpers at work”. Naming the tool a row is running (“Running bash”) needs plugin work: `runs/live` doesn’t say which tool is running.
 - Later today: the bot’s routines whose next run (the host’s next_run_at) falls before midnight. Tap one to open it in the profile’s Upcoming tab.
 - Done today: the rest of today’s threads, unread first in weight, newest on top.
 - The Threads label in the places row counts waits with a blue badge. All of this is new layout over data the host already gives.
@@ -88,6 +88,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Tidying up
 
 - Hold a row 450 ms, or right-click, to start selecting. Tap more rows to add them.
+- With one row picked, Options opens that row's actions (Pin, Rename, Mute notifications, Archive, Delete).
 - Archive, Resolve and Delete work on many at once through the plugin’s existing batch route.
 - Delete asks once and says it can’t be undone. A room says “Disband this room?” instead.
 - Archiving a chat moves it under the Archived pill and clears its pin. Unarchive brings it back.
@@ -97,6 +98,15 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - Works today: every row, wait text, pill, date group, row action, session card and the pin limit.
 - New in the app: the Today view, routines among threads, the Code pill, the pin band, selection in this list, the box at the bottom.
-- Needs plugin work: a hand-off by agent_ask leaves no thread in the other bot’s list today. Showing it there would need the host to record it.
+- Needs plugin work: naming the running tool on a list row. A hand-off by agent_ask leaves no thread in the other bot’s list today. Showing it there would need the host to record it.
 - Future: a super agent’s combined Threads. Today’s flat Chat list already mixes every bot’s threads, so that is the place to start.
 - No new plugin route is needed for anything tagged Works today or New in the app.
+
+### Not in this build yet
+
+These work today and are part of this design, but the new app doesn’t draw them yet. Each waits on a place that reads what it needs.
+
+- A session row’s project, its pull request’s state and the green ready tick: they come with Projects and Code, which read them.
+- Read-only: a session is read-only when a repository it works in left its project, which only Projects reads.
+- A room’s wait in Needs you and in the Threads count: it is read from the room’s own log, which comes with Rooms.
+- Opening a routine from Later today: until the profile’s Upcoming tab is built, it opens Routines.

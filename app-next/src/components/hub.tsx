@@ -22,6 +22,7 @@ import { HubScope } from "./hub-scope"
 import { ALL, AWAY, PLACE_LINES, TODAY, type PlaceLine } from "./menu-data"
 import { PlacesRow } from "./places-row"
 import type { Place } from "./places"
+import type { LaterRow, Thread } from "./threads-data"
 import { useDevice } from "./responsive"
 import type { WorkshopProps } from "./workshop"
 import {
@@ -31,6 +32,7 @@ import {
   SearchAnywhere,
   SidebarFrame,
   ThreadGroups,
+  ThreadSideList,
   ViewSwitch,
 } from "./sidebar"
 
@@ -57,6 +59,8 @@ interface FrameProps {
   noSearch?: boolean
   noThreads?: boolean
   noProfile?: boolean
+  /** A real bot's threads, for the sidebar's Today and All; the mock's lists without them. */
+  threads?: SideThreads
   /** The Workshop screen this is, if any; `false` while no Workshop screen is built. */
   workshop?: WorkshopProps | false
   /** Drawn in place of the you row's stand-in. */
@@ -78,6 +82,14 @@ interface PhoneProps {
   bare?: boolean
   /** Hides the row of places, for a screen one step off the hub. */
   noRow?: boolean
+}
+
+export interface SideThreads {
+  rows: Thread[]
+  later?: LaterRow[]
+  current?: string
+  onOpen: (t: Thread) => void
+  onLater?: (r: LaterRow) => void
 }
 
 type HubProps = FrameProps & PhoneProps
@@ -186,6 +198,7 @@ function WideHub({
   onSearch,
   noSearch,
   noThreads,
+  threads,
   workshop,
   you,
   onCollapse,
@@ -225,10 +238,21 @@ function WideHub({
           {!noThreads && (
             <>
               <ViewSwitch view={view} onView={setView} />
-              {/* A bot that is away has only its last day to show, whichever list is picked. */}
-              <ThreadGroups
-                groups={bot.presence === "offline" ? AWAY : view === "all" ? ALL : TODAY}
-              />
+              {threads ? (
+                <ThreadSideList
+                  rows={threads.rows}
+                  later={threads.later}
+                  view={view}
+                  current={threads.current}
+                  onOpen={threads.onOpen}
+                  onLater={threads.onLater}
+                />
+              ) : (
+                // A bot that is away has only its last day to show, whichever list is picked.
+                <ThreadGroups
+                  groups={bot.presence === "offline" ? AWAY : view === "all" ? ALL : TODAY}
+                />
+              )}
             </>
           )}
         </SidebarFrame>

@@ -1,0 +1,127 @@
+/**
+ * Threads with a real bot: its side chats, rooms and coding sessions from this device's copy of its
+ * chat list, their waits and runs from its host, and the routines it still runs today. The hub draws
+ * the list in its middle and the box or the selection bar in its dock, so this hands back each part.
+ */
+import { useLiveQuery } from "dexie-react-hooks"
+import { useEffect, useEffectEvent, useMemo } from "react"
+
+import type { Bot } from "@/components/bots"
+import type { LaterRow, Thread } from "@/components/threads-data"
+import { useThreadsList } from "@/components/threads-screen"
+import { db, type Profile } from "@/lib/db"
+import { NO_RUNS, useLiveRuns } from "@/lib/live-runs"
+import { useLaterToday } from "@/lib/routines-today"
+import { tell } from "@/lib/tell"
+import { fillLines, lineClock } from "@/lib/thread-lines"
+import {
+  archiveThreads,
+  removeThreads,
+  renameThread,
+  resolveThreads,
+  toggleMute,
+  togglePin,
+} from "@/lib/thread-marks"
+import { seatingBots } from "@/lib/rooms"
+import { isArchived, isThread, threadsOf } from "@/lib/threads"
+import { useMinute } from "@/lib/use-minute"
+
+const NO_PROFILES: Profile[] = []
+
+export function useThreadsPlace(
+  bot: Bot,
+  bots: Bot[],
+  {
+    onScreen,
+    onOpen,
+    onNew,
+    onLater,
+  }: {
+    /** Whether the list shows anywhere: off screen, its routines and lines aren't read. */
+    onScreen: boolean
+    onOpen: (t: Thread) => void
+    onNew: (text: string) => void
+    onLater: (r: LaterRow) => void
+  },
+) {
+  const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
+  // The bot's own chats, and every room its roster seats it in, whichever bot carried the record here,
+  // with the bots each room seats for its faces.
+  const read = useLiveQuery(async () => {
+    const own = await db.conversations.where("profileId").equals(bot.id).toArray()
+    const rooms = await db.conversations.filter((chat) => Boolean(chat.room)).toArray()
+    const profiles = rooms.length ? await db.profiles.toArray() : []
+    const seating = new Map<string, string[]>()
+    for (const room of rooms) {
+      const seated = seatingBots(room, profiles).map((seat) => seat.id)
+      if (seated.includes(bot.id)) seating.set(room.id, seated)
+    }
+    const chats = [
+      ...own.filter((chat) => !chat.room),
+      ...rooms.filter((room) => seating.has(room.id)),
+    ]
+    return { chats, seating }
+  }, [bot.id])
+  const chats = read?.chats
+  const seating = read?.seating
+  const watched = useMemo(() => (profile ? [profile] : NO_PROFILES), [profile])
+  const runs = useLiveRuns(watched).get(bot.id) ?? NO_RUNS
+  const later = useLaterToday(onScreen ? profile : undefined)
+  const now = useMinute()
+  const rows = useMemo(() => {
+    const threads = threadsOf(chats ?? [], runs, now)
+    // A room's members as the faces of the bots its roster seats on this device, in roster order.
+    return threads.map((t) =>
+      t.kind === "room"
+        ? {
+            ...t,
+            faces: (seating?.get(t.id) ?? []).flatMap((id) => {
+              const face = bots.find((b) => b.id === id)
+              return face ? [face] : []
+            }),
+          }
+        : t,
+    )
+  }, [chats, runs, now, bots, seating])
+
+  // The lines the shown rows lack, a few sessions at a time: only the rows a list shows, keyed by
+  // what makes one due, so a write elsewhere in the table doesn't start another pass.
+  const due = (chats ?? [])
+    .filter((chat) => isThread(chat) && !isArchived(chat) && !chat.resolvedAt)
+    .filter((chat) => ((chat.lineAt as number | undefined) ?? 0) < lineClock(chat, runs))
+  const dueKey = due.map((chat) => `${chat.id}:${lineClock(chat, runs)}`).join(",")
+  const fill = useEffectEvent(() => {
+    if (profile && due.length) void fillLines(profile, due, runs)
+  })
+  useEffect(() => {
+    if (onScreen && dueKey) fill()
+  }, [onScreen, dueKey])
+
+  const today = new Date(now).toLocaleDateString(undefined, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  })
+  const marks = {
+    pin: (t: Thread) => (profile ? togglePin(profile, t.id) : undefined),
+    mute: (t: Thread) => toggleMute(t.id),
+    rename: (t: Thread, title: string) =>
+      profile ? renameThread(profile, t.id, title) : undefined,
+    archive: (ids: string[], archived: boolean) =>
+      profile ? archiveThreads(profile, ids, archived) : undefined,
+    resolve: (ids: string[]) => resolveThreads(ids),
+    remove: (ids: string[]) => (profile ? removeThreads(profile, ids) : undefined),
+  }
+  const list = useThreadsList({
+    botName: bot.name,
+    rows,
+    later,
+    today,
+    marks,
+    onOpen,
+    onLater,
+    onNew,
+    say: (text) => tell(text),
+  })
+  return { ...list, rows, later }
+}

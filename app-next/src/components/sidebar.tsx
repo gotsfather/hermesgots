@@ -7,6 +7,7 @@
  */
 import {
   ChevronsUpDownIcon,
+  HistoryIcon,
   PanelLeftCloseIcon,
   PanelLeftOpenIcon,
   SearchIcon,
@@ -21,6 +22,7 @@ import { CoinFace } from "./coin-face"
 import { ALL, AWAY, NO_LINES, TODAY, TONE_CLASS, type PlaceLine, type SideGroup } from "./menu-data"
 import { PLACES, shownPlaces, type Place } from "./places"
 import { CountBadge, StatusDot } from "./status-marks"
+import { KIND_ICON, todayGroups, type LaterRow, type Thread } from "./threads-data"
 import { RailWorkshop, WorkshopPanel, type WorkshopProps } from "./workshop"
 
 interface BotCardProps {
@@ -251,6 +253,156 @@ export function ThreadGroups({
           ))}
         </section>
       ))}
+    </div>
+  )
+}
+
+/**
+ * A bot's real threads under the places: Today's waits, runs and finished rows, or All's pins and
+ * newest rows. Each opens its thread; the one open now is marked.
+ */
+export function ThreadSideList({
+  rows,
+  view,
+  current,
+  recent,
+  later = [],
+  onOpen,
+  onLater,
+}: {
+  rows: Thread[]
+  view: "today" | "all"
+  current?: string
+  /** The phone's menu: pins, then the newest few, with no groups by state. */
+  recent?: boolean
+  /** Today's routines still to run, listed under what is moving. */
+  later?: LaterRow[]
+  onOpen: (t: Thread) => void
+  onLater?: (r: LaterRow) => void
+}) {
+  const { live, need, working, done } = todayGroups(rows)
+  // Each group's place in the list: Later today, drawn on its own, sits between moving and done.
+  const groups: { id: string; name: string; urgent?: boolean; note?: string; rows: Thread[] }[] =
+    recent
+      ? [
+          {
+            id: "recent",
+            name: "Pinned and recent",
+            rows: [...live.filter((r) => r.pinned), ...live.filter((r) => !r.pinned).slice(0, 8)],
+          },
+        ]
+      : view === "today"
+        ? [
+            { id: "need", name: "Needs you", urgent: true, rows: need },
+            {
+              id: "working",
+              name: "Working now",
+              note: `${working.length} working`,
+              rows: working,
+            },
+            { id: "done", name: "Done today", rows: done },
+          ]
+        : [
+            { id: "pinned", name: "Pinned", rows: live.filter((r) => r.pinned) },
+            { id: "recent", name: "Recent", rows: live.filter((r) => !r.pinned).slice(0, 40) },
+          ]
+  const shown = groups.filter((g) => g.rows.length)
+  const laterShown = !recent && view === "today" ? later : []
+  if (!shown.length && !laterShown.length)
+    return <p className="px-3 py-2 text-sm text-muted-foreground">Nothing here yet</p>
+  return (
+    <div className="flex flex-col gap-2">
+      {shown.map((g) => (
+        <section key={g.id} aria-label={g.name} style={{ order: g.id === "done" ? 2 : 0 }}>
+          <h3
+            className={cn(
+              "flex justify-between px-3 pt-2 pb-1 text-[13px] font-semibold",
+              g.urgent ? "text-info-ink" : "text-muted-foreground",
+            )}
+          >
+            {g.name}
+            {g.note && <span className="font-normal">{g.note}</span>}
+          </h3>
+          {g.rows.map((r) => {
+            const waiting = r.state === "waiting"
+            const working = r.state === "working"
+            const Icon = KIND_ICON[r.kind]
+            return (
+              <button
+                key={r.id}
+                type="button"
+                aria-current={r.id === current ? "page" : undefined}
+                onClick={() => onOpen(r)}
+                className={cn(
+                  "flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-accent",
+                  r.id === current && "bg-accent",
+                )}
+              >
+                <span
+                  className={cn(
+                    "inline-flex size-7 shrink-0 items-center justify-center rounded-lg",
+                    waiting
+                      ? "bg-info/12 text-info-ink"
+                      : working
+                        ? "bg-(--hub-soft) text-(--hub-fg)"
+                        : "bg-muted text-muted-foreground",
+                  )}
+                >
+                  <Icon className="size-3.5" aria-hidden />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span
+                    className={cn(
+                      "block truncate text-sm",
+                      r.unread ? "font-semibold" : "font-medium",
+                    )}
+                  >
+                    {r.title}
+                  </span>
+                  <span
+                    className={cn(
+                      "block truncate text-xs",
+                      waiting ? "text-info-ink" : "text-muted-foreground",
+                    )}
+                  >
+                    {(waiting && r.reason) || r.line || r.when}
+                  </span>
+                </span>
+                {working && <Spinner aria-label="Working" className="shrink-0 text-(--hub)" />}
+                {!working && r.unread && (
+                  <span aria-label="Unread" className="size-2 shrink-0 rounded-full bg-info" />
+                )}
+              </button>
+            )
+          })}
+        </section>
+      ))}
+      {laterShown.length > 0 && (
+        <section aria-label="Later today" style={{ order: 1 }}>
+          <h3 className="flex justify-between px-3 pt-2 pb-1 text-[13px] font-semibold text-muted-foreground">
+            Later today
+            <span className="font-normal">{laterShown[0].time}</span>
+          </h3>
+          {laterShown.map((r) => (
+            <button
+              key={r.id}
+              type="button"
+              onClick={() => onLater?.(r)}
+              className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-accent"
+            >
+              <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                <HistoryIcon className="size-3.5" aria-hidden />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium">{r.title}</span>
+                <span className="block truncate text-xs text-muted-foreground">
+                  {r.time} · {r.line}
+                </span>
+              </span>
+            </button>
+          ))}
+        </section>
+      )}
     </div>
   )
 }

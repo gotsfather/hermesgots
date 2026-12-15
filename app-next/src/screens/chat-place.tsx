@@ -49,27 +49,64 @@ export interface ChatPlace {
   sheet: ReactNode
 }
 
-/** A bot's chat, for the hub to draw. Keyed by the bot, so switching bots starts afresh. */
-/** `onScreen` is whether Chat is the page shown: the hook stays mounted while another page shows. */
-export function useChatPlace(bot: Bot, onScreen: boolean): ChatPlace {
+export interface ChatPlaceOptions {
+  /** A thread by its id, `null` for a new one, or undefined for the bot's Chat (its Main). */
+  opens?: string | null
+  /** What a new thread's box starts with: the message Make it a thread quotes. */
+  start?: string
+  /** A new thread's first message, sent as soon as it opens: the Threads box's. */
+  sendNow?: string
+  /** Whether this chat is the page shown: the hook stays mounted while another page shows. */
+  onScreen?: boolean
+  /** Make it a thread, from a held reply. */
+  onThread?: (quote: string) => void
+  /** A new thread's first message made its chat. */
+  onStarted?: (chatId: string) => void
+}
+
+/** A bot's chat, for the hub to draw. Keyed by the bot and the chat, so a switch starts afresh. */
+export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlace {
+  const { opens, start, sendNow, onScreen = true, onThread, onStarted } = options
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
   const server = profile?.baseUrl
   const key = profile?.apiKey
+  // A new thread's driver keeps its thread once the first message makes the chat and the address
+  // names it: a fresh driver there would start from an empty transcript and drop the question while
+  // the reply streams. Any other move to or from a thread is a new driver.
+  const [handover, setHandover] = useState<string>()
+  const handed = handover !== undefined && handover === `${bot.id}:${opens}`
+  if (handover !== undefined && opens !== null && !handed) setHandover(undefined)
+  const driverFor = handed ? null : opens
   const driver = useMemo(
     () =>
       server !== undefined && key !== undefined
-        ? new ChatDriver(bot.id, { server, key })
+        ? new ChatDriver(bot.id, { server, key }, driverFor)
         : undefined,
-    [bot.id, server, key],
+    [bot.id, server, key, driverFor],
   )
   useEffect(() => {
     if (!driver) return
     void driver.open()
     return () => driver.close()
   }, [driver])
+  // The Threads box's message starts its thread here, once per thread.
+  const sentNow = useRef<ChatDriver>(undefined)
+  useEffect(() => {
+    if (!driver || opens !== null || !sendNow?.trim() || sentNow.current === driver) return
+    sentNow.current = driver
+    void driver.send(sendNow, { files: [], mentions: [] })
+  }, [driver, opens, sendNow])
   const snap = useSyncExternalStore(driver?.subscribe ?? noSubscribe, driver?.get ?? noSnapshot)
   const online = useOnline()
-  const [text, setText] = useState("")
+  const [text, setText] = useState(start ?? "")
+  // A new thread's first message made its chat: the address names it from then on.
+  const started = opens === null ? snap && driver?.chat_ : undefined
+  // This driver keeps the thread it made, from the moment it made it.
+  if (started && handover !== `${bot.id}:${started}`) setHandover(`${bot.id}:${started}`)
+  const tellStarted = useEffectEvent((id: string) => onStarted?.(id))
+  useEffect(() => {
+    if (started) tellStarted(started)
+  }, [started])
   /** The prompt you chose to answer in your own words: the composer comes back for it. */
   const [ownFor, setOwnFor] = useState<string>()
   /** While the bot works: Right now rather than Next. */
@@ -106,11 +143,13 @@ export function useChatPlace(bot: Bot, onScreen: boolean): ChatPlace {
     token,
     driver?.session_,
   )
-  // What was typed, picked or held belongs to the bot it was for: switching bots starts clean.
-  const [forBot, setForBot] = useState(bot.id)
-  if (forBot !== bot.id) {
-    setForBot(bot.id)
-    setText("")
+  // What was typed, picked or held belongs to the bot and the chat it was for: switching bots, or
+  // moving between Chat and a thread or from one thread to another, starts clean. A new thread
+  // taking its address is the same chat, so it keeps them.
+  const [forBot, setForBot] = useState(`${bot.id}:${driverFor}`)
+  if (forBot !== `${bot.id}:${driverFor}`) {
+    setForBot(`${bot.id}:${driverFor}`)
+    setText(start ?? "")
     setOwnFor(undefined)
     setSteer(false)
     setPlus(false)
@@ -468,6 +507,13 @@ export function useChatPlace(bot: Bot, onScreen: boolean): ChatPlace {
           setHeld(undefined)
           void readAloud(held)
         }}
+        onThread={
+          onThread &&
+          (() => {
+            setHeld(undefined)
+            onThread(held)
+          })
+        }
       />
     ) : plus ? (
       <PlusSheet
