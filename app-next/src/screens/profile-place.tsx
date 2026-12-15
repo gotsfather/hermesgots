@@ -66,6 +66,7 @@ import {
   setHostModel,
   writeProfileFile,
   type ProfileFile,
+  type ProfileFileId,
 } from "@/lib/profile-host"
 import { editedWhen, words } from "@/lib/profile-words"
 import { setBotMuted } from "@/lib/push"
@@ -84,7 +85,7 @@ const PAGE_ICONS: Record<ConfigTab, LucideIcon> = {
 }
 
 /** The three files, as the profile names them and in its order. */
-const FILES: { id: string; title: string; icon: LucideIcon }[] = [
+const FILES: { id: ProfileFileId; title: string; icon: LucideIcon }[] = [
   { id: "soul", title: "Soul", icon: HeartIcon },
   { id: "user", title: "User", icon: UserIcon },
   { id: "memory", title: "Memory", icon: BrainIcon },
@@ -158,6 +159,16 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   const outdated = pluginOutdated(profile?.pluginVersion)
   const name = bot.name
   const others = bots.filter((b) => b.id !== bot.id)
+  // Unlinking a host removes every bot it linked, so the hub can only move to a bot on another host.
+  const hostOf = useLiveQuery(
+    async () => new Map((await db.profiles.toArray()).map((one) => [one.id, one.hostId])),
+    [],
+  )
+  const deleting = deleteWords(profile, has("profiles_delete"))
+  const stays =
+    deleting?.kind === "unlink"
+      ? others.filter((b) => hostOf && hostOf.get(b.id) !== profile?.hostId)
+      : others
 
   const startRename = () => {
     setSheet(undefined)
@@ -197,8 +208,9 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   }
   const pickFallback = async (pick: ModelChoice | undefined) => {
     setSheet(undefined)
-    if (!host) return
-    const now = shownChain ?? []
+    // A chain not read yet is unknown, never empty: nothing is sent in its place.
+    if (!host || !shownChain) return
+    const now = shownChain
     // The row is the first fallback: a pick takes its place and the rest stay after it; none clears
     // the chain, so the bot then runs on its own model alone, as the row said.
     const next = pick ? [pick, ...now.slice(1).filter((one) => !samePick(one, pick))] : []
@@ -211,13 +223,12 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
     }
   }
 
-  const deleting = deleteWords(profile, has("profiles_delete"))
   // The host's own settings pages, as many as its plugin carries.
   const pages = CONFIG_TAB_IDS.filter((one) => has(CONFIG_TABS[one].feature))
   const remove = async () => {
     setSheet(undefined)
     if (!profile || !host || !deleting) return
-    const next = others[0]
+    const next = stays[0]
     if (!next) return
     try {
       if (deleting.kind === "host") await deleteHostProfile(host, profileSlugOf(profile))
@@ -269,12 +280,17 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                 </p>
               ) : (
                 <FileTiles
-                  files={FILES.map(({ id, title, icon }) => ({
-                    title,
-                    sub: title,
-                    icon,
-                    when: shownFiles ? editedWhen(shownFiles.find((f) => f.id === id)) : "…",
-                  }))}
+                  disabled={!shownFiles}
+                  files={FILES.map(({ id, title, icon }) => {
+                    const file = shownFiles?.find((f) => f.id === id)
+                    return {
+                      title,
+                      // The file's own name on the host, for the tile's spoken name.
+                      sub: file?.path || title,
+                      icon,
+                      when: shownFiles ? editedWhen(file) : "…",
+                    }
+                  })}
                   onOpen={(title) => {
                     const file = FILES.find((f) => f.title === title)
                     if (file && shownFiles) setSheet({ kind: "file", id: file.id })
@@ -298,6 +314,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                   icon={LifeBuoyIcon}
                   title="Fallback model"
                   value={chainWords(shownChain, fallbacks.failed)}
+                  disabled={!shownChain}
                   onClick={() => setSheet({ kind: "fallback" })}
                 />
               )}
@@ -325,9 +342,15 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                 <SettingsRow
                   icon={Trash2Icon}
                   title={`Delete ${name}`}
-                  sub={others.length ? undefined : "It’s your only bot"}
+                  sub={
+                    stays.length
+                      ? undefined
+                      : others.length
+                        ? "All your bots are on this host"
+                        : "It’s your only bot"
+                  }
                   danger
-                  disabled={!others.length}
+                  disabled={!stays.length}
                   onClick={() => setSheet({ kind: "delete" })}
                 />
               )}

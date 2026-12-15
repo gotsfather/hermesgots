@@ -15,17 +15,12 @@ import {
   ClipboardCheckIcon,
   BookOpenCheckIcon,
   CalendarXIcon,
-  CodeXmlIcon,
   FolderXIcon,
   LogOutIcon,
   MessageCircleQuestionIcon,
   MessageSquareTextIcon,
-  MessagesSquareIcon,
-  AudioLinesIcon,
-  RotateCcwClockIcon,
   SendIcon,
   SlidersHorizontalIcon,
-  TelescopeIcon,
   UsersIcon,
   type LucideIcon,
 } from "lucide-react"
@@ -44,14 +39,13 @@ import {
   pushAvailable,
   sendTestPush,
   setPushCategory,
-  setPushFeature,
   setPushTransport,
   useNtfyTargets,
   usePush,
   usePushFeatures,
   usePushTransport,
 } from "@/lib/push"
-import type { PushCategory, PushFeature } from "@/lib/push-kinds"
+import type { PushCategory } from "@/lib/push-kinds"
 import type { NtfyState, PushTransportId, PushTransportInfo } from "@/lib/push-transport"
 import { signOut, useSyncState } from "@/lib/sync"
 import type { SettingsSectionId } from "@/lib/settings-sections"
@@ -212,7 +206,7 @@ function NotificationsSettings() {
         {info.categories === "system" && <SystemSettingsRow />}
         {id === "firebase" && <TestRow on={on} />}
       </SettingsSection>
-      {id === "ntfy" && <NtfyBots />}
+      {id === "ntfy" && on && <NtfyBots />}
       {info.categories === "app" && on && <NotificationKinds />}
     </>
   )
@@ -339,7 +333,10 @@ function TestRow({ on }: { on: boolean }) {
   )
 }
 
-/** ntfy is each bot's own target, held by its host: whether each one publishes to this phone. */
+/**
+ * ntfy is each bot's own target, held by its host: whether each one publishes to this phone, by the
+ * host's word that this phone joined. Shown while notifications are on.
+ */
 function NtfyBots() {
   const targets = useNtfyTargets()
   if (!targets.length) return null
@@ -355,7 +352,8 @@ function NtfyBots() {
 function ntfyLine(state: NtfyState | null | undefined) {
   if (state === undefined) return "Checking…"
   if (state === null) return "Couldn't check"
-  return state.configured ? "On" : "No target set"
+  if (!state.configured) return "No target set"
+  return state.joined ? "On" : "Not on this phone"
 }
 
 const CATEGORY_ICONS: Record<PushCategory, LucideIcon> = {
@@ -376,46 +374,26 @@ const CATEGORY_ICONS: Record<PushCategory, LucideIcon> = {
   room_input: UsersIcon,
 }
 
-const FEATURE_ICONS: Record<PushFeature, LucideIcon> = {
-  chats: MessagesSquareIcon,
-  code: CodeXmlIcon,
-  routines: RotateCcwClockIcon,
-  research: TelescopeIcon,
-  meetings: AudioLinesIcon,
-}
-
 /** Which notices this device gets, where the transport has no channels: a switch per kind. */
 function NotificationKinds() {
   const features = usePushFeatures()
   const change = (task: Promise<unknown>) =>
     task.catch((error: unknown) => said(error, "Couldn't change that"))
-  return features.map((feature) => {
-    const single = feature.categories.length === 1
-    return (
-      <SettingsSection
-        key={feature.id}
-        title={feature.id === "chats" ? "Threads" : feature.title}
-        aside={single ? undefined : `${feature.on} of ${feature.categories.length} on`}
-      >
-        {single ? (
-          <SettingsRow
-            icon={FEATURE_ICONS[feature.id]}
-            title={feature.categories[0].title}
-            checked={feature.on > 0}
-            onCheckedChange={(checked) => void change(setPushFeature(feature.id, checked))}
-          />
-        ) : (
-          feature.categories.map((category) => (
-            <SettingsRow
-              key={category.id}
-              icon={CATEGORY_ICONS[category.id]}
-              title={category.title}
-              checked={category.checked}
-              onCheckedChange={(checked) => void change(setPushCategory(category.id, checked))}
-            />
-          ))
-        )}
-      </SettingsSection>
-    )
-  })
+  return features.map((feature) => (
+    <SettingsSection
+      key={feature.id}
+      title={feature.id === "chats" ? "Threads" : feature.title}
+      aside={`${feature.on} of ${feature.categories.length} on`}
+    >
+      {feature.categories.map((category) => (
+        <SettingsRow
+          key={category.id}
+          icon={CATEGORY_ICONS[category.id]}
+          title={category.title}
+          checked={category.checked}
+          onCheckedChange={(checked) => void change(setPushCategory(category.id, checked))}
+        />
+      ))}
+    </SettingsSection>
+  ))
 }

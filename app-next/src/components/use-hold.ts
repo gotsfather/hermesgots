@@ -4,9 +4,10 @@ import { HOLD_MS, HOLD_SLOP_PX } from "@/lib/press-hold"
 
 /**
  * A held message: a finger that rests `HOLD_MS` without drifting, a right-click, or the keyboard's
- * menu key. Answers the handlers to spread on the element; with no `onHold`, none.
+ * menu key. Answers the handlers to spread on the element; with no `onHold`, none. `onHold` hears
+ * which it was: only a finger's hold is followed by the click its lift makes.
  */
-export function useHold(onHold?: () => void) {
+export function useHold(onHold?: (by: "touch" | "menu") => void) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const start = useRef<{ x: number; y: number }>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
@@ -23,7 +24,7 @@ export function useHold(onHold?: () => void) {
       clearTimeout(timer.current)
       timer.current = setTimeout(() => {
         start.current = undefined
-        onHold()
+        onHold("touch")
       }, HOLD_MS)
     },
     onPointerMove: (e: PointerEvent) => {
@@ -35,12 +36,12 @@ export function useHold(onHold?: () => void) {
     onContextMenu: (e: { preventDefault: () => void }) => {
       e.preventDefault()
       clear()
-      onHold()
+      onHold("menu")
     },
     onKeyDown: (e: KeyboardEvent) => {
       if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
         e.preventDefault()
-        onHold()
+        onHold("menu")
       }
     },
   }
