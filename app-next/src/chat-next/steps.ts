@@ -19,6 +19,9 @@ export type StepKind = "thought" | "command" | "edit" | "read" | "search" | "web
 export interface DiffLine {
   k: "add" | "del" | "ctx" | "gap"
   t: string
+  /** Its line in the file: the old file's for a removed line, the new file's otherwise. A diff that
+   * holds no line numbers, as two strings matched against each other, leaves it out. */
+  n?: number
 }
 
 /** One step of a reply's work. */
@@ -82,15 +85,30 @@ const text = (value: unknown) => (typeof value === "string" ? value : undefined)
  */
 export function unifiedLines(diff: string): DiffLine[] {
   const out: DiffLine[] = []
+  // Where the hunk starts in each file, from its `@@ -a,b +c,d @@` head; none until one is read.
+  let old: number | undefined
+  let now: number | undefined
+  const at = (n: number | undefined) => (n === undefined ? {} : { n })
   for (const line of linesOf(diff)) {
     if (/^(diff --git |index |--- |\+\+\+ |\\ No newline)/.test(line)) continue
     if (line.startsWith("@@")) {
       if (out.length) out.push({ k: "gap", t: "" })
+      const head = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(line)
+      old = head ? Number(head[1]) : undefined
+      now = head ? Number(head[2]) : undefined
       continue
     }
-    if (line.startsWith("+")) out.push({ k: "add", t: line.slice(1) })
-    else if (line.startsWith("-")) out.push({ k: "del", t: line.slice(1) })
-    else out.push({ k: "ctx", t: line.startsWith(" ") ? line.slice(1) : line })
+    if (line.startsWith("+")) {
+      out.push({ k: "add", t: line.slice(1), ...at(now) })
+      if (now !== undefined) now++
+    } else if (line.startsWith("-")) {
+      out.push({ k: "del", t: line.slice(1), ...at(old) })
+      if (old !== undefined) old++
+    } else {
+      out.push({ k: "ctx", t: line.startsWith(" ") ? line.slice(1) : line, ...at(now) })
+      if (old !== undefined) old++
+      if (now !== undefined) now++
+    }
   }
   return out.slice(0, MAX_LINES)
 }
@@ -142,7 +160,7 @@ function editOf(call: ToolCall, args: Record<string, unknown> | undefined): Part
     return {
       diff: linesOf(content)
         .slice(0, MAX_LINES)
-        .map((t) => ({ k: "add" as const, t })),
+        .map((t, i) => ({ k: "add" as const, t, n: i + 1 })),
     }
   return {}
 }

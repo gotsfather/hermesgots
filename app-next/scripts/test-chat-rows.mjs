@@ -239,7 +239,7 @@ test("helpers no call claims still get their cards at the end of the turn", () =
   })
 })
 
-test("thinking before a call joins the call's block, and the folded line says how long it took", () => {
+test("thinking before a call joins the call's block, and the folded line counts its steps", () => {
   const rows = chatRows({
     turns: [
       turn({
@@ -270,7 +270,59 @@ test("thinking before a call joins the call's block, and the folded line says ho
     work[0].steps.map((step) => step.kind),
     ["thought", "command"],
   )
-  assert.equal(work[0].sub, "Thought for 2s")
+  assert.equal(work[0].sub, "2 steps")
+})
+
+test("a timed stretch says how long it worked: its thinking, then first call to last", () => {
+  const rows = chatRows({
+    turns: [
+      turn({
+        user: "Look",
+        parts: [
+          {
+            kind: "tools",
+            calls: [
+              {
+                id: "1",
+                name: "terminal",
+                label: "ls",
+                thought: "Where is it?",
+                thoughtSpanMs: 2000,
+                startedAt: 10_000,
+                endedAt: 13_000,
+              },
+              { id: "2", name: "terminal", label: "pwd", startedAt: 20_000, endedAt: 56_000 },
+            ],
+          },
+          { kind: "text", text: "Found it." },
+        ],
+      }),
+    ],
+  })
+  const work = rows.find((row) => row.k === "work")
+  assert.equal(work.title, "Worked for 48s")
+  assert.equal(work.sub, "3 steps")
+})
+
+test("a stretch with an untimed call keeps the title that names its calls", () => {
+  const rows = chatRows({
+    turns: [
+      turn({
+        user: "Look",
+        parts: [
+          {
+            kind: "tools",
+            calls: [
+              { id: "1", name: "terminal", label: "ls", startedAt: 10_000, endedAt: 13_000 },
+              { id: "2", name: "terminal", label: "pwd" },
+            ],
+          },
+          { kind: "text", text: "Found it." },
+        ],
+      }),
+    ],
+  })
+  assert.equal(rows.find((row) => row.k === "work").title, "Ran 2 commands")
 })
 
 test("a watched thought keeps its measured span once the transcript has replaced the stream", () => {
@@ -344,7 +396,7 @@ test("thinking and calls between the bot's words are one block; words end it", (
     ],
   )
   assert.equal(rows[1].id, "t0-0-thought")
-  assert.equal(rows[1].sub, "Thought for 5s")
+  assert.equal(rows[1].sub, "3 steps")
 })
 
 test("the block at the end of a reply being written is at work, even between calls", () => {
@@ -402,7 +454,7 @@ test("reads and searches in a row fold into one step that lists them", () => {
   })
   assert.equal(work.steps[1].failed, true)
   assert.equal(work.steps[1].exit, 1)
-  assert.equal(work.sub, "1 failed")
+  assert.equal(work.sub, "4 steps · 1 failed")
 })
 
 test("an edit shows its diff, and the folded line counts the lines it changed", () => {
@@ -432,11 +484,13 @@ test("an edit shows its diff, and the folded line counts the lines it changed", 
   })
   const work = rows.find((row) => row.k === "work")
   assert.equal(work.title, "Edited a file")
-  assert.equal(work.sub, "+1 −1")
+  assert.equal(work.sub, "1 step")
+  assert.equal(work.added, 1)
+  assert.equal(work.removed, 1)
   assert.deepEqual(work.steps[0].diff, [
-    { k: "ctx", t: "export X=1" },
-    { k: "del", t: "a --limit" },
-    { k: "add", t: "a" },
+    { k: "ctx", t: "export X=1", n: 1 },
+    { k: "del", t: "a --limit", n: 2 },
+    { k: "add", t: "a", n: 2 },
   ])
 })
 

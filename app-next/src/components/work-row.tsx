@@ -5,7 +5,6 @@
  * with what ran and what came back, an edit as its diff.
  */
 import {
-  CheckIcon,
   ChevronRightIcon,
   FilePenLineIcon,
   FileTextIcon,
@@ -15,7 +14,6 @@ import {
   SquareIcon,
   SquareTerminalIcon,
   WrenchIcon,
-  XIcon,
   type LucideIcon,
 } from "lucide-react"
 import { useState } from "react"
@@ -47,9 +45,13 @@ const ICON: Record<StepKind, LucideIcon> = {
 const steps = (n: number) => `${n} ${n === 1 ? "step" : "steps"}`
 
 interface WorkRowProps {
+  /** Done, how long it worked ("Worked for 48s") or what it did; at work, what it is doing. */
   title: string
-  /** The folded line under the title: how long it thought, the lines it changed, what failed. */
+  /** The folded line under the title: how many steps it took and how many failed. */
   sub?: string
+  /** The lines its edits added and removed, beside the title once it is done. */
+  added?: number
+  removed?: number
   steps: Step[]
   done?: boolean
   stopped?: boolean
@@ -57,13 +59,21 @@ interface WorkRowProps {
   defaultOpen?: boolean
 }
 
-export function WorkRow({ title, sub, steps: all, done, stopped, defaultOpen }: WorkRowProps) {
+export function WorkRow({
+  title,
+  sub,
+  added,
+  removed,
+  steps: all,
+  done,
+  stopped,
+  defaultOpen,
+}: WorkRowProps) {
   // Your own tap wins; until then it is open while at work and folds once the work is over.
   const [chosen, setChosen] = useState<boolean>()
   const open = chosen ?? (!!defaultOpen || !done)
   const [earlier, setEarlier] = useState(false)
   const n = all.length
-  const failed = all.some((step) => step.failed)
   const latest = all.at(-1)
   const line = stopped
     ? `You stopped it after ${steps(n)}`
@@ -74,26 +84,27 @@ export function WorkRow({ title, sub, steps: all, done, stopped, defaultOpen }: 
       : sub
   const hidden = !done && !earlier && n > LATEST ? n - LATEST : 0
   return (
-    <div className="rounded-2xl ring-1 ring-border">
+    <div className="flex flex-col gap-2.5">
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setChosen(!open)}
-        className="flex min-h-12 w-full items-center gap-3 px-3 py-1.5 text-left"
+        className="-mx-2 flex min-h-12 items-center gap-3 rounded-xl px-2 text-left hover:bg-accent/60"
       >
-        {stopped ? (
-          <SquareIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-        ) : !done ? (
-          <Spinner aria-hidden className="shrink-0 text-(--hub)" />
-        ) : failed ? (
-          <XIcon aria-hidden className="size-4 shrink-0 text-destructive-ink" />
-        ) : (
-          <CheckIcon aria-hidden className="size-4 shrink-0 text-(--hub-fg)" />
-        )}
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium">{title}</span>
-          {line && <span className="block truncate text-xs text-muted-foreground">{line}</span>}
+        <span aria-hidden className="flex w-10 shrink-0 justify-center">
+          <HeadMark done={!!done} stopped={!!stopped} last={latest} />
         </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[15px] leading-snug font-semibold">{title}</span>
+          {line && (
+            <span className="block truncate text-[13px] leading-snug text-muted-foreground">
+              {line}
+            </span>
+          )}
+        </span>
+        {done && (added || removed) ? (
+          <LineDiff add={added ?? 0} rem={removed ?? 0} className="shrink-0" />
+        ) : null}
         <ChevronRightIcon
           aria-hidden
           className={cn(
@@ -103,19 +114,19 @@ export function WorkRow({ title, sub, steps: all, done, stopped, defaultOpen }: 
         />
       </button>
       {open && n > 0 && (
-        <div className="flex flex-col gap-3.5 px-3 pb-3">
+        <div className="flex flex-col gap-3.5 pl-2">
           {hidden > 0 && (
             <button
               type="button"
               onClick={() => setEarlier(true)}
-              className="-my-2 h-11 self-start rounded-full px-2 text-xs font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
+              className="-my-2 ml-7 h-11 self-start rounded-full px-2 text-[13px] font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
             >
               Show {steps(hidden).replace("step", "earlier step")}
             </button>
           )}
           <ol className="m-0 flex list-none flex-col gap-3.5 p-0">
             {all.slice(hidden).map((step, i) => (
-              <StepItem key={hidden + i} step={step} />
+              <StepItem key={hidden + i} step={step} last={hidden + i === n - 1} />
             ))}
           </ol>
         </div>
@@ -124,26 +135,66 @@ export function WorkRow({ title, sub, steps: all, done, stopped, defaultOpen }: 
   )
 }
 
-function StepItem({ step }: { step: Step }) {
-  const Icon = ICON[step.kind]
+/** The mark beside the block's title: a spinner at work, a square once stopped, else the mark of
+ * its last step, so the folded block ends the way the open rail does. */
+function HeadMark({ done, stopped, last }: { done: boolean; stopped: boolean; last?: Step }) {
+  if (stopped) return <SquareIcon className="size-4 text-muted-foreground" />
+  if (!done) return <Spinner className="text-(--hub)" />
+  return last ? <Mark step={{ ...last, running: false }} /> : null
+}
+
+/** Where a step sits on the rail: its mark, and the line down to the next step unless it is the last. */
+function StepItem({ step, last }: { step: Step; last: boolean }) {
   return (
-    <li className="flex min-w-0 gap-2.5">
-      <span aria-hidden className="flex size-5 shrink-0 items-center justify-center">
-        {step.running ? (
-          <Spinner className="size-3.5 text-(--hub)" />
-        ) : (
-          <Icon
-            className={cn(
-              "size-3.5",
-              step.failed ? "text-destructive-ink" : "text-muted-foreground",
-            )}
-          />
-        )}
+    <li className="relative flex min-w-0 gap-3">
+      {!last && (
+        <span aria-hidden className="absolute top-[22px] -bottom-3.5 left-[11px] w-0.5 bg-border" />
+      )}
+      <span aria-hidden className="relative flex h-[22px] w-6 shrink-0 items-center justify-center">
+        <Mark step={step} />
       </span>
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
         <StepBody step={step} />
       </div>
     </li>
+  )
+}
+
+/** Each kind of step has its own mark: a hollow violet ring for a thought, a dot for a look, a dark
+ * square for a command (red once it fails), a green one for an edit, a pulse for the step at work. */
+function Mark({ step }: { step: Step }) {
+  if (step.running)
+    return (
+      <span className="size-[18px] animate-pulse rounded-full bg-(--hub) ring-4 ring-(--hub)/20 motion-reduce:animate-none" />
+    )
+  if (step.kind === "thought")
+    return <span className="size-2.5 rounded-full border-2 border-thought bg-background" />
+  if (step.kind === "command" || step.kind === "edit" || step.kind === "other") {
+    const Icon = ICON[step.kind]
+    return (
+      <span
+        className={cn(
+          "flex size-[18px] items-center justify-center rounded-md text-white",
+          step.failed
+            ? "bg-destructive-ink"
+            : step.kind === "edit"
+              ? "bg-success-ink"
+              : step.kind === "command"
+                ? "bg-terminal ring-1 ring-border"
+                : "bg-muted-foreground",
+        )}
+      >
+        <Icon className="size-[11px]" strokeWidth={2.5} />
+      </span>
+    )
+  }
+  return (
+    <span
+      className={cn(
+        "size-2 rounded-full",
+        step.failed ? "bg-destructive-ink" : "bg-muted-foreground/60",
+      )}
+    />
   )
 }
 
@@ -158,7 +209,7 @@ function StepBody({ step }: { step: Step }) {
     default:
       return (
         <>
-          <span className="text-sm break-words">{step.t}</span>
+          <span className="text-sm leading-[22px] break-words text-muted-foreground">{step.t}</span>
           {step.items?.length ? (
             <Items items={step.items} />
           ) : (
@@ -170,7 +221,7 @@ function StepBody({ step }: { step: Step }) {
   }
 }
 
-/** A thought, quiet and unboxed: three lines, then the rest a tap away. */
+/** A thought, in the bot's own words: violet italics, three lines, then the rest a tap away. */
 function Thought({ text }: { text: string }) {
   const [all, setAll] = useState(false)
   const long = text.length > 240 || text.split("\n").length > 3
@@ -178,7 +229,7 @@ function Thought({ text }: { text: string }) {
     <>
       <p
         className={cn(
-          "m-0 text-sm break-words whitespace-pre-wrap text-muted-foreground",
+          "m-0 text-[15px] leading-normal break-words whitespace-pre-wrap text-thought italic",
           long && !all && "line-clamp-3",
         )}
       >
@@ -189,7 +240,7 @@ function Thought({ text }: { text: string }) {
   )
 }
 
-/** What ran, its exit code when it failed, and the end of what it printed. */
+/** A dark card: what ran, its exit code when it failed, and the end of what it printed. */
 function Command({ step }: { step: Step }) {
   const [all, setAll] = useState(false)
   const out = step.output ?? []
@@ -199,23 +250,42 @@ function Command({ step }: { step: Step }) {
   const phoneHides = all ? 0 : Math.max(0, shown.length - PHONE_LINES)
   return (
     <>
-      <span className="flex min-w-0 items-baseline gap-2">
-        <Mono className="min-w-0 flex-1">{step.input ? `$ ${step.input}` : step.t}</Mono>
-        {bad && (
-          <span className="shrink-0 rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-destructive-ink">
-            Exit {step.exit}
+      <div className="overflow-hidden rounded-xl bg-terminal text-terminal-foreground">
+        <div
+          className={cn(
+            "flex min-w-0 items-center gap-2 px-3 pt-2.5",
+            shown.length > 0 ? "pb-0" : "pb-2.5",
+          )}
+        >
+          <span className="min-w-0 flex-1 font-mono text-[13px] leading-5 break-words">
+            {step.input ? (
+              <>
+                <span aria-hidden className="text-terminal-prompt">
+                  ${" "}
+                </span>
+                {step.input}
+              </>
+            ) : (
+              step.t
+            )}
           </span>
-        )}
-      </span>
-      {shown.length > 0 && (
-        <pre className="m-0 rounded-lg bg-terminal px-3 py-2 font-mono text-xs leading-5 break-words whitespace-pre-wrap text-terminal-foreground">
-          {shown.map((text, i) => (
-            <span key={i} className={cn("block", i < phoneHides && "max-md:hidden")}>
-              {text || " "}
+          {bad && (
+            <span className="shrink-0 rounded-full bg-destructive/30 px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-terminal-foreground">
+              Exit {step.exit}
             </span>
-          ))}
-        </pre>
-      )}
+          )}
+          {step.running && <Spinner aria-hidden className="size-3.5 shrink-0 text-terminal-prompt" />}
+        </div>
+        {shown.length > 0 && (
+          <pre className="m-0 px-3 pt-2 pb-3 font-mono text-xs leading-5 break-words whitespace-pre-wrap">
+            {shown.map((text, i) => (
+              <span key={i} className={cn("block", i < phoneHides && "max-md:hidden")}>
+                {text || " "}
+              </span>
+            ))}
+          </pre>
+        )}
+      </div>
       <ShowAll count={out.length} all={all} onClick={() => setAll(!all)} />
       <Notes step={step} />
     </>
@@ -223,51 +293,61 @@ function Command({ step }: { step: Step }) {
 }
 
 const LINE: Record<DiffLine["k"], string> = {
-  add: "bg-success/12 text-foreground",
-  del: "bg-destructive/10 text-foreground",
+  add: "bg-success/12 text-success-ink",
+  del: "bg-destructive/10 text-destructive-ink",
   ctx: "text-muted-foreground",
   gap: "text-muted-foreground",
 }
 const SIGN: Record<DiffLine["k"], string> = { add: "+", del: "−", ctx: " ", gap: "⋯" }
 
-/** The file, the lines it changed, and the start of its diff. */
+/** A card: the file and the lines it changed, then its diff with each line's number in the file. */
 function Edit({ step }: { step: Step }) {
   const [all, setAll] = useState(false)
   const diff = step.diff ?? []
   const shown = all ? diff : diff.slice(0, WIDE_LINES)
+  const numbered = diff.some((line) => line.n !== undefined)
   return (
     <>
-      <span className="flex min-w-0 items-baseline gap-2">
-        <Mono className="min-w-0 flex-1">{step.input ? fileNameOf(step.input) : step.t}</Mono>
-        {step.added !== undefined && (
-          <LineDiff add={step.added} rem={step.removed ?? 0} className="shrink-0" />
-        )}
-      </span>
-      {shown.length > 0 && (
+      <div className="overflow-hidden rounded-xl ring-1 ring-border">
         <div
-          role="group"
-          aria-label="Changes"
-          className="overflow-hidden rounded-lg font-mono text-xs leading-5 ring-1 ring-border"
+          className={cn(
+            "flex min-w-0 items-center gap-2 px-3 py-2",
+            shown.length > 0 && "border-b border-border",
+          )}
         >
-          {shown.map((line, i) => (
-            <span
-              key={i}
-              className={cn(
-                "flex gap-2 px-2",
-                LINE[line.k],
-                !all && i >= PHONE_LINES && "max-md:hidden",
-              )}
-            >
-              <span aria-hidden className="w-3 shrink-0 select-none">
-                {SIGN[line.k]}
-              </span>
-              <span className="min-w-0 flex-1 break-words whitespace-pre-wrap">
-                {line.k === "gap" ? "" : line.t || " "}
-              </span>
-            </span>
-          ))}
+          <Mono className="min-w-0 flex-1">{step.input ? fileNameOf(step.input) : step.t}</Mono>
+          {step.added !== undefined && (
+            <LineDiff add={step.added} rem={step.removed ?? 0} className="shrink-0" />
+          )}
+          {step.running && <Spinner aria-hidden className="size-3.5 shrink-0 text-(--hub)" />}
         </div>
-      )}
+        {shown.length > 0 && (
+          <div role="group" aria-label="Changes" className="py-2 font-mono text-xs leading-5">
+            {shown.map((line, i) => (
+              <span
+                key={i}
+                className={cn(
+                  "flex gap-2.5 px-2.5",
+                  LINE[line.k],
+                  !all && i >= PHONE_LINES && "max-md:hidden",
+                )}
+              >
+                {numbered && (
+                  <span aria-hidden className="w-7 shrink-0 text-right text-muted-foreground/70 select-none">
+                    {line.n ?? ""}
+                  </span>
+                )}
+                <span aria-hidden className="w-2 shrink-0 select-none">
+                  {SIGN[line.k]}
+                </span>
+                <span className="min-w-0 flex-1 break-words whitespace-pre-wrap">
+                  {line.k === "gap" ? "" : line.t || " "}
+                </span>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
       <ShowAll count={diff.length} all={all} onClick={() => setAll(!all)} />
       <Notes step={step} />
     </>

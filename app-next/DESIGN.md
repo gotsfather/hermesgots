@@ -35,6 +35,7 @@ colors:
   info: "oklch(0.55 0.17 255)"
   info-ink: "oklch(0.45 0.15 255)"
   merged: "oklch(0.55 0.2 300)"
+  thought: "oklch(0.48 0.17 290)"
   band-hello: "oklch(0.96 0.03 150)"
   band-vault: "oklch(0.96 0.02 150)"
   band-board: "oklch(0.96 0.02 255)"
@@ -713,11 +714,14 @@ stands over content. Don't put words in a floating button.
 Bot text runs in the column at 16px. Your messages are bubbles in `{colors.muted}`, at most 290px
 wide with 22px corners. The composer is a 52px pill, 16px from the sides, with a 40px send button
 that becomes Stop when the box is empty and the bot is working. Everything a reply does between its
-words, thinking and calls alike, is one work block: a 48px line with 16px corners and a hairline
-instead of a fill. It is open while the bot works and folds to that line once words come. Open, each
-step shows what it did in one tap: a thought as quiet 14px text, a command with its output on
-`{colors.terminal}`, an edit as its diff with additions on `{colors.success}` and removals on
-`{colors.destructive}` at a tenth of their strength. Approvals and questions dock in the composer's
+words, thinking and calls alike, is one work block. Folded, it is one unboxed line: the last
+step's mark, "Worked for 48s" at 15px, "6 steps · 1 failed" under it, the lines its edits changed
+and a chevron. It is open while the bot works and folds once words come. Open, its steps hang on a
+2px rail, each with its own mark: a thought is a hollow ring with its words in `{colors.thought}`
+italics, a read or search a small dot, a command a dark square with its card on
+`{colors.terminal}` ("$" prompt, output, exit code when it failed), an edit a green square with
+its diff and line numbers, additions on `{colors.success}` and removals on `{colors.destructive}`
+at a tenth of their strength. The step at work pulses. Approvals and questions dock in the composer's
 place. See [`docs/specs/chat.md`](docs/specs/chat.md).
 
 ### Rows, cards, sheets and fields

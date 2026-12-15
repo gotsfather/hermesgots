@@ -813,9 +813,8 @@ function ThreadPage({
           botName="Hermes"
         />
         <WorkRow
-          title={
-            mode === "waiting" ? "Ran a command, edited 2 files" : "Ran a command, searched the web"
-          }
+          title={mode === "waiting" ? "Editing 2 files" : "Worked for 6s"}
+          sub={mode === "waiting" ? undefined : "2 steps"}
           done={mode !== "waiting"}
           steps={
             mode === "waiting"

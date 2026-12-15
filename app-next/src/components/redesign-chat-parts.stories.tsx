@@ -80,8 +80,10 @@ export const Work: Story = {
         ]}
       />
       <WorkRow
-        title="Edited a file, ran a command"
-        sub="Thought for 4s · +1 −1"
+        title="Worked for 9s"
+        sub="3 steps"
+        added={1}
+        removed={1}
         done
         defaultOpen
         steps={[
@@ -93,8 +95,8 @@ export const Work: Story = {
             added: 1,
             removed: 1,
             diff: [
-              { k: "del", t: "restic backup ~/Pictures --limit-upload 2048" },
-              { k: "add", t: "restic backup ~/Pictures" },
+              { k: "del", t: "restic backup ~/Pictures --limit-upload 2048", n: 12 },
+              { k: "add", t: "restic backup ~/Pictures", n: 12 },
             ],
           },
           {
@@ -107,8 +109,8 @@ export const Work: Story = {
         ]}
       />
       <WorkRow
-        title="Ran 2 commands"
-        sub="1 failed"
+        title="Worked for 21s"
+        sub="2 steps · 1 failed"
         done
         defaultOpen
         steps={[
@@ -127,7 +129,8 @@ export const Work: Story = {
         ]}
       />
       <WorkRow
-        title="Read 3 files, searched code"
+        title="Worked for 3s"
+        sub="1 step"
         done
         steps={[
           {

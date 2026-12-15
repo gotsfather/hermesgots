@@ -8,7 +8,16 @@ export type ChatItem =
   | { k: "day"; t: string; news?: boolean }
   | { k: "me"; t: string; st?: SendState }
   | { k: "bot"; t: string; by?: string; caret?: boolean }
-  | { k: "work"; title: string; sub?: string; steps: Step[]; done?: boolean; open?: boolean }
+  | {
+      k: "work"
+      title: string
+      sub?: string
+      added?: number
+      removed?: number
+      steps: Step[]
+      done?: boolean
+      open?: boolean
+    }
   | { k: "thread"; t: string; sub: string }
   | { k: "handoff"; bot: string; t: string; sub: string }
   | { k: "wait"; t: string }
@@ -79,8 +88,8 @@ const work: ChatItem = {
 /** The same work once the bot has written: folded to one line. */
 const looked: ChatItem = {
   k: "work",
-  title: "Read a file, ran a command",
-  sub: "Thought for 6s",
+  title: "Worked for 14s",
+  sub: "4 steps",
   done: true,
   steps: [
     thought,
@@ -102,8 +111,10 @@ const looked: ChatItem = {
 /** The fix, opened: the edit as its diff and the check that followed. */
 const fixed: ChatItem = {
   k: "work",
-  title: "Edited a file, ran a command",
-  sub: "+1 −1",
+  title: "Worked for 9s",
+  sub: "2 steps",
+  added: 1,
+  removed: 1,
   done: true,
   open: true,
   steps: [
@@ -114,10 +125,10 @@ const fixed: ChatItem = {
       added: 1,
       removed: 1,
       diff: [
-        { k: "ctx", t: "export RESTIC_REPOSITORY=/mnt/backup/photos" },
-        { k: "del", t: "restic backup ~/Pictures --limit-upload 2048" },
-        { k: "add", t: "restic backup ~/Pictures" },
-        { k: "ctx", t: 'notify-send "Backup done"' },
+        { k: "ctx", t: "export RESTIC_REPOSITORY=/mnt/backup/photos", n: 11 },
+        { k: "del", t: "restic backup ~/Pictures --limit-upload 2048", n: 12 },
+        { k: "add", t: "restic backup ~/Pictures", n: 12 },
+        { k: "ctx", t: 'notify-send "Backup done"', n: 13 },
       ],
     },
     {
@@ -191,7 +202,7 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
           {
             k: "work",
             title: "Ran a command",
-            sub: "1 failed",
+            sub: "1 step · 1 failed",
             steps: [
               {
                 kind: "command",

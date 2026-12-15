@@ -76,7 +76,7 @@ test("a live result cut at 500 characters keeps what came and is marked partial"
     "Edited a.ts",
   )
   assert.equal(step.partial, true)
-  assert.deepEqual(step.diff, [{ k: "del", t: "a" }])
+  assert.deepEqual(step.diff, [{ k: "del", t: "a", n: 1 }])
 })
 
 test("an edit with no diff in its result is worked out from the strings it swapped", () => {
@@ -101,8 +101,8 @@ test("a new file's text is all added lines, and the counts come with it", () => 
   assert.equal(step.kind, "edit")
   assert.equal(step.input, "/x/n.md")
   assert.deepEqual(step.diff, [
-    { k: "add", t: "# Hi" },
-    { k: "add", t: "there" },
+    { k: "add", t: "# Hi", n: 1 },
+    { k: "add", t: "there", n: 2 },
   ])
   assert.equal(step.added, 2)
 })
@@ -122,18 +122,29 @@ test("a failed edit shows no diff, since nothing changed", () => {
   assert.equal(step.error, "no match")
 })
 
-test("a unified diff drops its headers and marks the gap between hunks", () => {
+test("a unified diff drops its headers, numbers its lines and marks the gap between hunks", () => {
   assert.deepEqual(
     unifiedLines(
-      "--- a/f\n+++ b/f\n@@ -1 +1 @@\n-a\n+b\n@@ -9 +9 @@\n c\n\\ No newline at end of file\n",
+      "--- a/f\n+++ b/f\n@@ -1 +1 @@\n-a\n+b\n@@ -9,3 +10,4 @@\n c\n-d\n+e\n+f\n g\n\\ No newline at end of file\n",
     ),
     [
-      { k: "del", t: "a" },
-      { k: "add", t: "b" },
+      { k: "del", t: "a", n: 1 },
+      { k: "add", t: "b", n: 1 },
       { k: "gap", t: "" },
-      { k: "ctx", t: "c" },
+      { k: "ctx", t: "c", n: 10 },
+      { k: "del", t: "d", n: 10 },
+      { k: "add", t: "e", n: 11 },
+      { k: "add", t: "f", n: 12 },
+      { k: "ctx", t: "g", n: 13 },
     ],
   )
+})
+
+test("a diff with no hunk head leaves its lines unnumbered", () => {
+  assert.deepEqual(unifiedLines("-a\n+b\n"), [
+    { k: "del", t: "a" },
+    { k: "add", t: "b" },
+  ])
 })
 
 test("a thought keeps its own words, and a folded read names the file", () => {

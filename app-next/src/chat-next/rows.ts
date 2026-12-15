@@ -27,14 +27,17 @@ export type ChatRow =
   | { k: "unsent"; id: string; t: string; row: Unsent }
   | { k: "bot"; id: string; t: string; caret?: boolean; stopped?: boolean }
   /**
-   * One stretch of thinking and calls between the bot's words. `sub` sums it up for the folded line:
-   * how long it thought, the lines its edits changed, how many steps failed.
+   * One stretch of thinking and calls between the bot's words. Done, `title` says how long it worked
+   * where every part of it was timed, `sub` how many steps it took and how many failed, and
+   * `added`/`removed` the lines its edits changed.
    */
   | {
       k: "work"
       id: string
       title: string
       sub?: string
+      added?: number
+      removed?: number
       steps: Step[]
       done: boolean
       stopped?: boolean
@@ -215,7 +218,12 @@ export function chatRows({
             })
           after = call.id
           const tool = toolOf(call, text, turnAt, { running: live, tail })
-          gather(key, { step: callStep(call, tool, wordsOf(tool)), tool })
+          gather(key, {
+            step: callStep(call, tool, wordsOf(tool)),
+            tool,
+            ...(call.startedAt !== undefined ? { start: call.startedAt } : {}),
+            ...(call.endedAt !== undefined ? { end: call.endedAt } : {}),
+          })
         })
         if (halted && index === lastTools && open.block) open.block.stopped = true
         const helpers = turnCards[index] ?? []
@@ -283,11 +291,13 @@ function helperRow(id: string, card: Card): ChatRow {
   return { k: "helper", id, t: oneLine(card.goal, 80) ?? card.goal, sub: HELPER_SUB[card.status] }
 }
 
-/** One step gathered into a stretch, with the call behind it or the time its thinking took. */
+/** One step gathered into a stretch, with the call behind it and when it ran, or the time its thinking took. */
 interface Entry {
   step: Step
   tool?: ToolEvent
   ms?: number
+  start?: number
+  end?: number
 }
 
 interface Block {
@@ -337,18 +347,21 @@ function workRow({ id, entries, stopped }: Block, working: boolean): ChatRow {
   const done = !busy || stopped
   const timed = thoughts.every((entry) => entry.ms !== undefined)
   const ms = thoughts.reduce((sum, entry) => sum + (entry.ms ?? 0), 0)
+  const worked = workedMs(entries)
   const title = stopped
     ? "Stopped"
-    : tools.length
-      ? titleOf(tools)
-      : thinkingLabel({ thinking: !done, spanMs: timed ? ms : undefined })
+    : done && worked !== undefined && tools.length
+      ? `Worked for ${formatThoughtSpan(worked)}`
+      : tools.length
+        ? titleOf(tools)
+        : thinkingLabel({ thinking: !done, spanMs: timed ? ms : undefined })
   const edits = entries.filter((entry) => entry.step.kind === "edit")
   const added = edits.reduce((sum, entry) => sum + (entry.step.added ?? 0), 0)
   const removed = edits.reduce((sum, entry) => sum + (entry.step.removed ?? 0), 0)
   const failed = entries.filter((entry) => entry.step.failed).length
+  const n = entries.length
   const sub = [
-    ...(tools.length && thoughts.length && timed ? [`Thought for ${formatThoughtSpan(ms)}`] : []),
-    ...(added || removed ? [`+${added} −${removed}`] : []),
+    ...(tools.length ? [`${n} ${n === 1 ? "step" : "steps"}`] : []),
     ...(failed ? [`${failed} failed`] : []),
   ].join(" · ")
   return {
@@ -356,8 +369,28 @@ function workRow({ id, entries, stopped }: Block, working: boolean): ChatRow {
     id,
     title,
     ...(sub ? { sub } : {}),
+    ...(added || removed ? { added, removed } : {}),
     steps: foldSteps(entries),
     done,
     ...(stopped ? { stopped: true } : {}),
   }
+}
+
+/**
+ * How long a stretch worked: from its first call's start to its last call's end, with the thinking
+ * before and after those calls added on. Unknown unless every call and that thinking were timed.
+ */
+function workedMs(entries: Entry[]): number | undefined {
+  const calls = entries.filter((entry) => entry.tool)
+  if (!calls.length || calls.some((entry) => entry.start === undefined || entry.end === undefined))
+    return undefined
+  const first = entries.indexOf(calls[0])
+  const last = entries.indexOf(calls[calls.length - 1])
+  const outside = entries.filter(
+    (entry, i) => entry.step.kind === "thought" && (i < first || i > last),
+  )
+  if (outside.some((entry) => entry.ms === undefined)) return undefined
+  const start = Math.min(...calls.map((entry) => entry.start ?? 0))
+  const end = Math.max(...calls.map((entry) => entry.end ?? 0))
+  return end - start + outside.reduce((sum, entry) => sum + (entry.ms ?? 0), 0)
 }

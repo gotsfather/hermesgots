@@ -58,7 +58,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Chat column: 16 px from each side, bot text 16 px on 1.6 lines, your bubbles at most 290 px wide with 22 px corners.
 - Composer: 52 px tall, 16 px from the sides, 8 px above the places row. The send button is 40 px; everything you tap is at least 44 px.
 - Mic, as today: a tap swaps the box for the voice bar (Cancel, the level, the time, Stop, Send); Stop puts the words in the box and Send sends them. Hold the mic to talk until you let go; slide off it first to drop the take.
-- Work block: a 48 px line, 16 px corners, a hairline instead of a fill so it reads as quieter than the answer. Open, steps sit 14 px apart with a 20 px icon column.
+- Work block: folded, an unboxed 48 px line with the last step’s mark in a 40 px column. Open, steps hang on a 2 px rail, 14 px apart, marks centred on it.
 - A command's output and an edit's diff show 8 lines on a phone and 12 on a wide screen, then Show all. Long lines wrap; nothing scrolls sideways.
 - Docked cards: 12 px from the sides, 24 px corners, 48 px buttons, with the main choice twice as wide as Don’t allow.
 - The header from Detail 1 floats over the top with its 92 px fade; the chat starts 80 px down.
@@ -67,8 +67,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - Send, and the bot’s sticker appears under your message with one of the app’s rotating words (Untangling, Weighing…).
 - Everything the bot does between its words is one work block: its thinking and its calls together. Words, a helper card or your steer end the block.
-- While it works the block is open, showing its last 4 steps with the earlier ones a tap above. When words come or the reply ends, it folds to one line: what it did (“Edited a file, ran a command”), then how long it thought, the lines it changed and anything that failed. Your own tap to open or close it wins.
-- Open, each step shows what it did. A thought is quiet text with a bulb, three lines then More. A command is “$ command” with the end of its output and, when it failed, its exit code. An edit is its file, its +/− and its diff. Reads and searches in a row fold into one step that lists them.
+- While it works the block is open, showing its last 4 steps with the earlier ones a tap above. When words come or the reply ends, it folds to one line: “Worked for 48s” when every call was timed (else what it did, “Ran 2 commands”), then “6 steps · 1 failed” and the lines its edits added and removed. Your own tap to open or close it wins.
+- Open, each step shows what it did, with its own mark on the rail. A thought is a hollow ring and violet italics, three lines then More. A command is a dark square and a dark card: “$ command”, the end of its output and, when it failed, its exit code. An edit is a green square and a card with its file, its +/− and its diff, numbered by the hunk’s line numbers. Reads and searches are small dots, and in a row they fold into one step that lists them. The step at work pulses.
 - A failed step turns red, and the block’s tick becomes a red cross. An output Hermes trimmed to save room says so.
 - Words stream in with a caret. The face in the header turns its ring the whole time, so you see it’s working from any place.
 - Steps name calls as today (“Ran a command”, “Read app.log”). Diffs, commands and their output come from the transcript, so a finished reply shows them all. Output while a command runs, and the whole diff before the reply ends, need plugin work: the host sends a call’s result only when it ends, cut at 500 characters while the reply streams.
