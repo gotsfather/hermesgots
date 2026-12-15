@@ -198,3 +198,63 @@ test("a prompt's answer sits under the turn that asked, with your own words abov
     ],
   )
 })
+
+test("a stopped turn stays drawn stopped once the next message has finished it", () => {
+  const turns = [
+    turn({
+      user: "Hi",
+      parts: [
+        { kind: "tools", calls: [{ id: "1", name: "terminal", label: "sleep 9" }] },
+        { kind: "text", text: "Hel" },
+      ],
+    }),
+    turn({ user: "Again", parts: [{ kind: "text", text: "Sure." }] }),
+  ]
+  const rows = chatRows({ turns, stopped: new Set([5]), origin: 5 })
+  assert.equal(rows.find((row) => row.k === "work").title, "Stopped")
+  assert.equal(rows.find((row) => row.k === "bot" && row.t === "Hel").stopped, true)
+  assert.equal(rows.find((row) => row.k === "bot" && row.t === "Sure.").stopped, undefined)
+})
+
+test("helpers no call claims still get their cards at the end of the turn", () => {
+  const rows = chatRows({
+    turns: [turn({ user: "", carried: true, parts: [{ kind: "text", text: "Picking up." }] })],
+    cards: [[{ goal: "Heat pump quotes", status: "done" }]],
+  })
+  assert.deepEqual(rows.at(-1), {
+    k: "helper",
+    id: "t0-o0",
+    t: "Heat pump quotes",
+    sub: "Helper finished",
+  })
+})
+
+test("thinking before a call is a work line of its own, ahead of the call's", () => {
+  const rows = chatRows({
+    turns: [
+      turn({
+        user: "Look",
+        parts: [
+          {
+            kind: "tools",
+            calls: [
+              {
+                id: "1",
+                name: "terminal",
+                label: "ls",
+                thought: "Where is it?",
+                thoughtSpanMs: 2000,
+              },
+            ],
+          },
+        ],
+      }),
+    ],
+  })
+  const work = rows.filter((row) => row.k === "work")
+  assert.deepEqual(
+    work.map((row) => row.title),
+    ["Thought for 2s", "Ran a command"],
+  )
+  assert.equal(work[1].steps.length, 1)
+})

@@ -105,6 +105,19 @@ export function useChatPlace(bot: Bot): ChatPlace {
     token,
     driver?.session_,
   )
+  // What was typed, picked or held belongs to the bot it was for: switching bots starts clean.
+  const [forBot, setForBot] = useState(bot.id)
+  if (forBot !== bot.id) {
+    setForBot(bot.id)
+    setText("")
+    setOwnFor(undefined)
+    setSteer(false)
+    setPlus(false)
+    setStaged([])
+    setMentions([])
+    setHeld(undefined)
+    setModelOpen(false)
+  }
 
   const away = !online || bot.presence === "offline" || Boolean(snap?.away)
   const busy = Boolean(snap?.busy)

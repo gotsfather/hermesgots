@@ -1,9 +1,13 @@
+import { CheckIcon } from "lucide-react"
+
 import { BotCoin } from "@/components/bot-coin"
+import { Spinner } from "@/components/ui/spinner"
 import type { Face } from "@/lib/face"
 
 /**
  * The art band of each setup step, as the onboarding board draws it: what the step does, shown
- * rather than said. Decorative, so every part is hidden from screen readers but the coins' names.
+ * rather than said. Decorative, so all of it, the coins too, is hidden from screen readers; the
+ * step's heading says what it shows.
  */
 
 const HERMES: Face = {
@@ -48,38 +52,16 @@ export function HelloArt() {
       <div className="setup-float3 absolute top-[150px] left-[236px]">
         <BotCoin face={COURIER} label="Courier" size={80} still />
       </div>
-      <Chip className="setup-float2 top-6 left-0 text-[oklch(0.45_0.15_255)] dark:text-[oklch(0.75_0.12_255)]">
-        <span className="size-2 rounded-full bg-[oklch(0.55_0.17_255)]" />
+      <Chip className="setup-float2 top-6 left-0 text-info-ink">
+        <span className="size-2 rounded-full bg-info" />
         Needs you
       </Chip>
       <Chip className="setup-float1 top-11 right-0 text-foreground/80">
-        <svg
-          className="setup-spin"
-          width="13"
-          height="13"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="3"
-          strokeLinecap="round"
-        >
-          <path d="M21 12a9 9 0 1 1-6.2-8.56" />
-        </svg>
+        <Spinner className="size-[13px]" />
         Reading sources
       </Chip>
-      <Chip className="setup-float3 bottom-0 left-24 text-[oklch(0.45_0.13_150)] dark:text-[oklch(0.75_0.13_150)]">
-        <svg
-          width="13"
-          height="13"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="3"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M20 6 9 17l-5-5" />
-        </svg>
+      <Chip className="setup-float3 bottom-0 left-24 text-success-ink">
+        <CheckIcon className="size-[13px]" strokeWidth={3} />
         Pull request ready
       </Chip>
     </div>
@@ -94,15 +76,15 @@ export function VaultArt({
   mode: "sync" | "code" | "check" | "unlock"
   wrong?: boolean
 }) {
-  const ink = wrong ? "oklch(0.55 0.2 27)" : "var(--primary)"
+  const ink = wrong ? "var(--destructive)" : "var(--primary)"
   const dot = (i: number) =>
     mode === "code" || mode === "check"
       ? i === 4 && mode === "check"
         ? "bg-primary"
-        : "bg-[oklch(0.75_0.08_150)] dark:bg-[oklch(0.45_0.08_150)]"
+        : "bg-primary/45"
       : mode === "unlock" && wrong
-        ? "bg-[oklch(0.85_0.06_27)] dark:bg-[oklch(0.45_0.1_27)]"
-        : "bg-[oklch(0.88_0.03_150)] dark:bg-[oklch(0.35_0.03_150)]"
+        ? "bg-destructive/30"
+        : "bg-primary/20"
   return (
     <div className="setup-fade flex flex-col items-center gap-[18px]" aria-hidden="true">
       <div className="relative flex size-[150px] items-center justify-center rounded-[44px] bg-background shadow-[0_16px_48px_oklch(0.4_0.1_150/0.18)]">
@@ -158,7 +140,7 @@ export function BoardArt({ on }: { on: boolean }) {
           </span>
           <span className="h-2.5 flex-1 rounded-full bg-muted">
             <span
-              className={`block h-2.5 rounded-full ${me ? (on ? "bg-primary" : "bg-border") : "bg-[oklch(0.8_0.05_255)] dark:bg-[oklch(0.45_0.06_255)]"}`}
+              className={`block h-2.5 rounded-full ${me ? (on ? "bg-primary" : "bg-border") : "bg-info/35"}`}
               style={{ width }}
             />
           </span>
@@ -169,29 +151,26 @@ export function BoardArt({ on }: { on: boolean }) {
 }
 
 /** A terminal running the link, then the bots that joined. */
-export function LinkArt({ bots, wide }: { bots: { face: Face; name: string }[]; wide: boolean }) {
+export function LinkArt({ bots }: { bots: { face: Face; name: string }[] }) {
   const linked = bots.length > 0
   return (
     <div className="setup-fade flex flex-col items-center gap-[22px]" aria-hidden="true">
-      <div
-        className="overflow-hidden rounded-[18px] bg-[oklch(0.205_0_0)] shadow-[0_16px_48px_oklch(0_0_0/0.2)]"
-        style={{ width: wide ? 420 : 320 }}
-      >
+      <div className="w-[320px] overflow-hidden rounded-[18px] bg-terminal shadow-[0_16px_48px_oklch(0_0_0/0.2)]">
         <div className="flex gap-1.5 px-3 py-2.5">
           {[0, 1, 2].map((i) => (
-            <span key={i} className="size-[9px] rounded-full bg-[oklch(0.45_0_0)]" />
+            <span key={i} className="size-[9px] rounded-full bg-terminal-foreground/30" />
           ))}
         </div>
-        <div className="px-4 pt-1 pb-4 font-mono text-xs leading-[1.7] text-[oklch(0.9_0_0)]">
+        <div className="px-4 pt-1 pb-4 font-mono text-xs leading-[1.7] text-terminal-foreground">
           <div>
-            <span className="text-[oklch(0.7_0.15_150)]">$</span> hermes gots link mk_…
+            <span className="text-terminal-prompt">$</span> hermes gots link mk_…
           </div>
           {linked ? (
-            <div className="setup-fade text-[oklch(0.75_0.15_150)]">
+            <div className="setup-fade text-terminal-prompt">
               ✓ Linked {bots.length} {bots.length === 1 ? "profile" : "profiles"}
             </div>
           ) : (
-            <div className="setup-pulse text-[oklch(0.7_0_0)]">▍</div>
+            <div className="setup-pulse text-terminal-muted">▍</div>
           )}
         </div>
       </div>
@@ -205,7 +184,7 @@ export function LinkArt({ bots, wide }: { bots: { face: Face; name: string }[]; 
           : [0, 1].map((i) => (
               <span
                 key={i}
-                className="setup-pulse size-16 rounded-full border-2 border-dashed border-[oklch(0.7_0.05_150)]"
+                className="setup-pulse size-16 rounded-full border-2 border-dashed border-primary/40"
               />
             ))}
       </div>
@@ -214,13 +193,11 @@ export function LinkArt({ bots, wide }: { bots: { face: Face; name: string }[]; 
 }
 
 /** The bot as it will look, big, with its name under it. */
-export function MeetArt({ face, name, wide }: { face: Face; name: string; wide: boolean }) {
+export function MeetArt({ face, name }: { face: Face; name: string }) {
   return (
-    <div className="setup-pop flex flex-col items-center gap-3.5">
-      <BotCoin face={face} label={name} size={wide ? 220 : 150} />
-      <span className="text-[22px] font-bold" aria-hidden="true">
-        {name}
-      </span>
+    <div className="setup-pop flex flex-col items-center gap-3.5" aria-hidden="true">
+      <BotCoin face={face} label={name} size={150} still />
+      <span className="text-[22px] font-bold">{name}</span>
     </div>
   )
 }

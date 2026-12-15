@@ -146,15 +146,17 @@ export function chatRows({
     const id = `t${origin + at}`
     const tail = at === turns.length - 1
     const live = tail && running && !turn.done
-    // A turn you stopped that never finished: its last stretch of work and its words stopped there.
-    const halted = stopped.has(origin + at) && !turn.done
+    // A turn you stopped: its last stretch of work and its words stopped there, also once the next
+    // message has made it a finished turn.
+    const halted = stopped.has(origin + at)
     const lastTools = turn.parts.findLastIndex((part) => part.kind === "tools")
     const lastText = turn.parts.findLastIndex((part) => part.kind === "text")
     day(turn.at, id)
     const files = turn.files?.filter((file) => !file.host).map((file) => file.name)
     if (drawsRequest(turn))
       rows.push({ k: "me", id: `${id}-me`, t: turn.user, ...(files?.length ? { files } : {}) })
-    const turnCards = cardsByPart(turn, cards[at] ?? [])
+    const own = cards[at] ?? []
+    const turnCards = cardsByPart(turn, own)
     const turnAt = turn.at ?? 0
     let text = 0
     turn.parts.forEach((part, index) => {
@@ -180,15 +182,18 @@ export function chatRows({
           })
       } else if (part.kind === "tools") {
         const tools = part.calls.map((call) => toolOf(call, text, turnAt, { running: live, tail }))
-        const steps: Step[] = []
+        // Thinking before a call is a work line of its own, "Thought for 4s", as it is before words.
         part.calls.forEach((call, i) => {
           if (call.thought?.trim())
-            steps.push({
-              t: thinkingLabel({ thinking: false, spanMs: call.thoughtSpanMs }),
-              d: call.thought.trim(),
+            rows.push({
+              k: "work",
+              id: `${key}-thought${i}`,
+              title: thinkingLabel({ thinking: false, spanMs: call.thoughtSpanMs }),
+              steps: thoughtSteps(call.thought),
+              done: true,
             })
-          steps.push(stepOf(tools[i]))
         })
+        const steps: Step[] = tools.map(stepOf)
         const busy = tools.some((tool) => tool.status === "running")
         const cut = halted && index === lastTools
         rows.push({
@@ -200,16 +205,15 @@ export function chatRows({
           ...(cut ? { stopped: true } : {}),
         })
         for (const [i, card] of (turnCards[index] ?? []).entries())
-          rows.push({
-            k: "helper",
-            id: `${key}-h${i}`,
-            t: oneLine(card.goal, 80) ?? card.goal,
-            sub: HELPER_SUB[card.status],
-          })
+          rows.push(helperRow(`${key}-h${i}`, card))
       } else if (part.kind === "steer" && part.text.trim()) {
         rows.push({ k: "me", id: key, t: part.text })
       }
     })
+    // Helpers no call in the turn claims (a compaction carried the turn, or the call that set them to
+    // work was refused) still get their cards, after the turn's own rows.
+    const claimed = turnCards.reduce((n, list) => n + list.length, 0)
+    for (const [i, card] of own.slice(claimed).entries()) rows.push(helperRow(`${id}-o${i}`, card))
     answers
       .filter((mark) => (mark.at !== undefined ? mark.at === turn.at : mark.turn === origin + at))
       .forEach((mark, n) => {
@@ -236,6 +240,10 @@ export function chatRows({
       ...(item.pending ? { pending: true } : {}),
     })
   return rows
+}
+
+function helperRow(id: string, card: Card): ChatRow {
+  return { k: "helper", id, t: oneLine(card.goal, 80) ?? card.goal, sub: HELPER_SUB[card.status] }
 }
 
 /** A stretch of thinking as steps: its first line to read, and the whole of it behind the toggle. */

@@ -14,7 +14,7 @@ import {
   Volume2Icon,
   type LucideIcon,
 } from "lucide-react"
-import type { ReactNode } from "react"
+import { useEffect, useRef, type ReactNode, type RefObject } from "react"
 
 import { cn } from "@/lib/utils"
 import { useDevice } from "./responsive"
@@ -34,8 +34,11 @@ export function SheetFrame({ label, children, onClose, className }: SheetProps) 
   // Below 1024 px a sheet rises from the bottom edge; from it, a sheet is a centred 520 px card. The
   // card is the redesign's own shape (E12, ADR 0270 and 0271), not DESIGN.md's side drawer.
   const card = useDevice() !== "phone"
+  const frame = useRef<HTMLDivElement>(null)
+  useModal(frame)
   return (
     <div
+      ref={frame}
       className={cn(
         "absolute inset-0 z-30 flex",
         card ? "items-start justify-center pt-14" : "flex-col justify-end",
@@ -45,7 +48,9 @@ export function SheetFrame({ label, children, onClose, className }: SheetProps) 
       <div aria-hidden className="absolute inset-0 bg-black/32" onClick={onClose} />
       <section
         role="dialog"
+        aria-modal="true"
         aria-label={label}
+        tabIndex={-1}
         className={cn(
           "relative flex flex-col bg-popover shadow-xl",
           card ? "w-[520px] rounded-3xl ring-1 ring-border" : "rounded-t-[28px]",
@@ -56,6 +61,37 @@ export function SheetFrame({ label, children, onClose, className }: SheetProps) 
       </section>
     </div>
   )
+}
+
+const FOCUSABLE =
+  'button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])'
+
+/**
+ * While a sheet is open, everything outside it is inert, so Tab and a screen reader stay inside;
+ * focus moves into the sheet, and back to where it was once the sheet closes.
+ */
+function useModal(frame: RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    const el = frame.current
+    if (!el) return
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const quieted: Element[] = []
+    for (let node: Element = el; node.parentElement && node !== document.body;) {
+      for (const sibling of node.parentElement.children) {
+        if (sibling === node || sibling.hasAttribute("inert") || sibling.tagName === "SCRIPT")
+          continue
+        sibling.setAttribute("inert", "")
+        quieted.push(sibling)
+      }
+      node = node.parentElement
+    }
+    const dialog = el.querySelector<HTMLElement>('[role="dialog"]')
+    ;(dialog?.querySelector<HTMLElement>(FOCUSABLE) ?? dialog)?.focus()
+    return () => {
+      for (const sibling of quieted) sibling.removeAttribute("inert")
+      if (before?.isConnected) before.focus()
+    }
+  }, [frame])
 }
 
 export function BottomSheet({ label, children, onClose, className }: SheetProps) {

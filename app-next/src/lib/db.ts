@@ -105,6 +105,10 @@ db.version(2).stores({
   vault: "id",
   tombstones: "id",
 })
+// A bot's newest chat is the last of its range, read through the index rather than sorted.
+db.version(3).stores({
+  conversations: "id, profileId, hermesSessionId, [profileId+updatedAt]",
+})
 
 /** Today's app's default bot fields, so a record this app writes still reads there. */
 export const DEFAULT_PROFILE = {
@@ -116,10 +120,6 @@ export const DEFAULT_PROFILE = {
 
 /** Today's app's default character, for records it reads. */
 export const DEFAULT_BOT_ID = "bubble"
-
-export async function readSetting<T>(key: string): Promise<T | undefined> {
-  return (await db.settings.get(key))?.value as T | undefined
-}
 
 export async function writeSetting(key: string, value: unknown) {
   await db.settings.put({ key, value })
