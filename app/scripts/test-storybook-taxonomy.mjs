@@ -13,7 +13,7 @@ import test from "node:test"
 
 import { getStorySortParameter } from "storybook/internal/csf-tools"
 
-import { FEATURES, TIERS } from "../src/stories/taxonomy.ts"
+import { FEATURES, REDESIGN_TIERS, TIERS } from "../src/stories/taxonomy.ts"
 
 const SRC = fileURLToPath(new URL("../src/", import.meta.url))
 const PREVIEW = fileURLToPath(new URL("../.storybook/preview.tsx", import.meta.url))
@@ -32,11 +32,19 @@ function titleOf(path) {
   return found[1]
 }
 
-/** The sections the sidebar draws, in the order Storybook's own parser reads them out of `preview.tsx`. */
-function sections() {
+/** The storySort order, as Storybook's own parser reads it out of `preview.tsx`. */
+function order() {
   const parameter = getStorySortParameter(readFileSync(PREVIEW, "utf8"))
   assert.ok(parameter, "preview.tsx declares no storySort parameter that Storybook can read")
   return parameter.order
+}
+
+/**
+ * The sections the sidebar draws. An array in the order sorts the children of the section before
+ * it, as `Redesign`'s own ladder does, so only the strings are sections.
+ */
+function sections() {
+  return order().filter((entry) => typeof entry === "string")
 }
 
 test("every story is titled under the tier the taxonomy gives its file", () => {
@@ -56,7 +64,10 @@ test("every story is titled under the tier the taxonomy gives its file", () => {
 test("every tier names a story file that exists and a section the sidebar draws", () => {
   const drawn = sections()
   for (const [name, tier] of Object.entries(TIERS)) {
-    assert.ok(drawn.includes(tier), `${name} is filed under ${tier}, which the sidebar does not draw`)
+    assert.ok(
+      drawn.includes(tier),
+      `${name} is filed under ${tier}, which the sidebar does not draw`,
+    )
     assert.ok(
       files.some((path) => basename(path, ".stories.tsx") === name),
       `${name}.stories.tsx is filed in the taxonomy but is not in the tree`,
@@ -65,7 +76,29 @@ test("every tier names a story file that exists and a section the sidebar draws"
 })
 
 test("the ladder comes before the app's own pieces", () => {
-  assert.deepEqual(sections(), ["Foundations", "Atoms", "Molecules", "App"])
+  assert.deepEqual(sections(), ["Foundations", "Atoms", "Molecules", "App", "Redesign"])
+})
+
+test("the redesign keeps a ladder of its own, and every redesign story sits on one of its rungs", () => {
+  const all = order()
+  const redesign = all.indexOf("Redesign")
+  assert.deepEqual(all[redesign + 1], REDESIGN_TIERS)
+  // Sections are read as the strings alone, so a stray nested order anywhere else would pass the
+  // test above unseen: the ladder after Redesign is the only array the order may hold.
+  const nested = all.flatMap((entry, i) => (Array.isArray(entry) && i !== redesign + 1 ? [i] : []))
+  assert.deepEqual(
+    nested,
+    [],
+    "preview.tsx's storySort order holds a nested order outside Redesign",
+  )
+  for (const path of files) {
+    if (TIERS[basename(path, ".stories.tsx")] !== "Redesign") continue
+    const rung = titleOf(path).split("/")[1]
+    assert.ok(
+      REDESIGN_TIERS.includes(rung),
+      `${basename(path)} is titled under Redesign/${rung}, which is not one of ${REDESIGN_TIERS.join(", ")}`,
+    )
+  }
 })
 
 test("the app's stories are grouped by the features the taxonomy declares", () => {

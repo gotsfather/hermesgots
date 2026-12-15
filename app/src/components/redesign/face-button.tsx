@@ -1,0 +1,96 @@
+/**
+ * The face at the top of every screen: tap it for the bot's profile, hold it 450 ms for Roster. It
+ * is one button, so a keyboard reaches both: Enter or Space for the profile, the down arrow, Shift+F10
+ * or the menu key for Roster. Nobody has to time a hold.
+ */
+import { useEffect, useRef, useState } from "react"
+
+import { cn } from "@/lib/utils"
+import { FACE_WORDS, faceState, type Bot } from "./bots"
+import { CoinFace } from "./coin-face"
+import { HOLD_MS, HoldRing } from "./hold-ring"
+import { CountBadge, StatusDot } from "./status-marks"
+
+interface FaceButtonProps {
+  bot: Bot
+  /** How many other bots wait on the reader or failed. */
+  others: number
+  open?: boolean
+  /** Draws the ring mid-fill, for a story of the moment before Roster opens. */
+  holding?: boolean
+  onTap?: () => void
+  onHold?: () => void
+  className?: string
+}
+
+export function FaceButton({
+  bot,
+  others,
+  open,
+  holding,
+  onTap,
+  onHold,
+  className,
+}: FaceButtonProps) {
+  const [pressed, setPressed] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const fired = useRef(false)
+  // A face that goes away mid-press must not open Roster afterwards.
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const stop = () => {
+    clearTimeout(timer.current)
+    setPressed(false)
+  }
+  const need = others === 1 ? "1 other bot needs you" : `${others} other bots need you`
+  const label = `${bot.name}, ${FACE_WORDS[bot.presence]}. ${others ? need + ". " : ""}Tap for its profile. Hold, or press the menu key, to switch bots.`
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-haspopup="dialog"
+      aria-expanded={!!open}
+      className={cn(
+        "relative inline-flex size-14 shrink-0 touch-none items-center justify-center rounded-full bg-background/85 shadow-sm ring-1 ring-border backdrop-blur-md transition-transform select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none",
+        open && "scale-105",
+        className,
+      )}
+      onPointerDown={() => {
+        fired.current = false
+        setPressed(true)
+        clearTimeout(timer.current)
+        timer.current = setTimeout(() => {
+          fired.current = true
+          setPressed(false)
+          onHold?.()
+        }, HOLD_MS)
+      }}
+      onPointerUp={stop}
+      onPointerLeave={stop}
+      onPointerCancel={stop}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        stop()
+        fired.current = true
+        onHold?.()
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowDown" || e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
+          e.preventDefault()
+          onHold?.()
+        }
+      }}
+      onClick={() => {
+        if (fired.current) {
+          fired.current = false
+          return
+        }
+        onTap?.()
+      }}
+    >
+      <CoinFace coin={bot} state={faceState(bot)} size={48} />
+      <HoldRing holding={pressed || !!holding} className="-inset-0.5" />
+      <StatusDot presence={bot.presence} className="absolute right-0.5 bottom-0.5" />
+      <CountBadge count={others} className="absolute -top-1 -right-1" />
+    </button>
+  )
+}

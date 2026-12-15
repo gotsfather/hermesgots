@@ -1,0 +1,249 @@
+/**
+ * Chat, as Detail 2 draws it: today's log, work line, docked approval and question, queue and
+ * steer, in the redesign's shape. Each `start` is one of the board's frames; from there the screen
+ * answers taps (open the steps, answer the OK, tick a choice, type while it works, stop it) so a
+ * reviewer can try the moment rather than only look at it.
+ */
+import { useState } from "react"
+
+import { BOTS, botById, type Bot } from "./bots"
+import {
+  AnswerLine,
+  BotText,
+  DayLine,
+  HandoffCard,
+  MyBubble,
+  StatusLine,
+  ThreadCard,
+  WaitLine,
+  WorkRow,
+} from "./chat-parts"
+import { chatSeed, STARTERS, type ChatItem, type ChatStart } from "./chat-seed"
+import { CoinFace } from "./coin-face"
+import { Composer, EdgeNote, MadeChip, SendChoice } from "./composer"
+import { ApprovalCard, QuestionCard } from "./docked-cards"
+import { PhoneHub, Toast } from "./phone-hub"
+import { MessageActions, PlusSheet } from "./sheets"
+
+/** The message the "Hold a message" frame holds: the overnight backup note. */
+const HELD =
+  "Tonight’s backup finished at 3:12 with no errors. The photo folder grew by 4 GB, so it took a little longer than usual."
+
+const SUPER: Bot = { ...BOTS[0], id: "super", name: "Super agent", hue: 255 }
+
+export function ChatLog({ items, botName = "Hermes" }: { items: ChatItem[]; botName?: string }) {
+  return (
+    <div role="log" aria-live="polite" className="mx-auto flex max-w-[672px] flex-col gap-4">
+      {items.map((x, i) => {
+        switch (x.k) {
+          case "day":
+            return <DayLine key={i} label={x.t} news={x.news} />
+          case "me":
+            return <MyBubble key={i} text={x.t} state={x.st} botName={botName} />
+          case "bot":
+            return (
+              <BotText key={i} text={x.t} by={x.by ? botById(x.by) : undefined} caret={x.caret} />
+            )
+          case "work":
+            return (
+              <WorkRow
+                key={i}
+                title={x.title}
+                steps={x.steps}
+                done={x.done}
+                defaultOpen={x.open}
+                defaultTech={x.tech}
+              />
+            )
+          case "thread":
+            return <ThreadCard key={i} title={x.t} sub={x.sub} />
+          case "handoff":
+            return <HandoffCard key={i} bot={botById(x.bot)} title={x.t} sub={x.sub} />
+          case "wait":
+            return <WaitLine key={i} text={x.t} />
+          case "answer":
+            return <AnswerLine key={i} text={x.t} deny={x.deny} />
+        }
+      })}
+    </div>
+  )
+}
+
+interface ChatScreenProps {
+  start?: ChatStart
+  bot?: Bot
+}
+
+export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
+  const seed = chatSeed(start, (given ?? BOTS[0]).name)
+  const base = given ?? BOTS[0]
+  const bot: Bot = seed.superAgent
+    ? SUPER
+    : {
+        ...base,
+        presence: seed.offline ? "offline" : seed.dock ? "waiting" : seed.busy ? "busy" : "idle",
+      }
+  const [items, setItems] = useState(seed.items)
+  const [busy, setBusy] = useState(!!seed.busy)
+  const [dock, setDock] = useState(seed.dock)
+  const [text, setText] = useState(seed.text ?? "")
+  const [now, setNow] = useState(false)
+  const [sheet, setSheet] = useState(seed.sheet)
+  const [picks, setPicks] = useState(["Lint", "Tests"])
+  const [page, setPage] = useState(1)
+  const [toast, setToast] = useState("")
+  const name = bot.name
+  const answered = (
+    t: string,
+    deny = false,
+    reply = "Fixed. The packages are reinstalled and the app builds again. Nothing else changed.",
+  ) => {
+    setItems((xs) => [
+      ...xs.filter((x) => x.k !== "wait"),
+      { k: "answer", t, deny },
+      {
+        k: "bot",
+        t: deny
+          ? "Okay, I won’t run it. I can try a gentler fix that only reinstalls the one broken package. Should I?"
+          : reply,
+      },
+    ])
+    setDock(undefined)
+  }
+  const send = () => {
+    const t = text.trim()
+    setText("")
+    if (seed.offline) return setItems((xs) => [...xs, { k: "me", t, st: "failed" }])
+    if (busy && now) {
+      setToast(`${name} heard you and carries on with it`)
+      return setItems((xs) => [...xs, { k: "me", t, st: "steer" }])
+    }
+    setItems((xs) => [...xs, { k: "me", t, st: busy ? "queued" : "sent" }])
+  }
+  const edge = seed.offline ? (
+    <EdgeNote>Host unreachable</EdgeNote>
+  ) : busy && text.trim() ? (
+    <SendChoice botName={name} now={now} onChange={setNow} />
+  ) : seed.made && !busy ? (
+    <MadeChip label={seed.made} />
+  ) : null
+  const docked =
+    dock === "approval" ? (
+      <ApprovalCard
+        botName={name}
+        plain="Delete the app’s packages and download them again"
+        command="rm -rf node_modules && pnpm install"
+        onAnswer={(a) =>
+          answered(
+            {
+              no: "You said no",
+              once: "You allowed it once",
+              chat: "You allowed it for this chat",
+              always: "You always allow this command",
+            }[a],
+            a === "no",
+          )
+        }
+      />
+    ) : dock === "question" ? (
+      page === 1 ? (
+        <QuestionCard
+          botName={name}
+          page={1}
+          pages={2}
+          question="Which checks should run on it?"
+          choices={["Lint", "Tests", "Build"]}
+          multi
+          picked={picks}
+          onPick={(c) => setPicks((p) => (p.includes(c) ? p.filter((x) => x !== c) : [...p, c]))}
+          onNext={() => setPage(2)}
+        />
+      ) : (
+        <QuestionCard
+          botName={name}
+          page={2}
+          pages={2}
+          question="Open it as a draft?"
+          choices={["Yes, as a draft", "No, ready for review"]}
+          onPick={(c) =>
+            answered(
+              `You picked ${picks.join(" and ").toLowerCase() || "no checks"}, ${c.startsWith("Yes") ? "as a draft" : "ready for review"}`,
+              false,
+              "Done. The pull request is open, and the checks you picked are running.",
+            )
+          }
+        />
+      )
+    ) : (
+      <Composer
+        botName={name}
+        value={text}
+        onChange={setText}
+        onSend={send}
+        onStop={() => {
+          setBusy(false)
+          setToast("Stopped. Your next message starts fresh.")
+        }}
+        onPlus={() => setSheet("plus")}
+        busy={busy}
+        edge={edge}
+      />
+    )
+  return (
+    <PhoneHub
+      bot={bot}
+      others={seed.superAgent ? 0 : 1}
+      waiting={dock ? 1 : 0}
+      dock={docked}
+      over={
+        <>
+          {sheet === "plus" && <PlusSheet botName={name} onClose={() => setSheet(undefined)} />}
+          {sheet === "actions" && (
+            <MessageActions quote={HELD} onClose={() => setSheet(undefined)} />
+          )}
+          {toast && <Toast>{toast}</Toast>}
+        </>
+      }
+    >
+      {items.length === 0 ? (
+        <Empty bot={bot} onStart={(t) => setItems([{ k: "me", t }])} />
+      ) : (
+        <>
+          <ChatLog items={items} botName={name} />
+          {busy && seed.word && (
+            <div className="mx-auto mt-4 max-w-[672px]">
+              <StatusLine bot={bot} word={seed.word} />
+            </div>
+          )}
+        </>
+      )}
+    </PhoneHub>
+  )
+}
+
+/** The first open: the bot's face, its own empty-chat line, and three starters that send in a tap. */
+function Empty({ bot, onStart }: { bot: Bot; onStart: (t: string) => void }) {
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-4 text-center">
+      <CoinFace coin={bot} size={72} />
+      <div>
+        <h2 className="text-xl font-semibold">Good morning</h2>
+        <p className="text-sm text-muted-foreground">
+          Ask me anything, or tell me what to keep an eye on at home.
+        </p>
+      </div>
+      <div className="flex w-full flex-col gap-2">
+        {STARTERS.map((t) => (
+          <button
+            key={t}
+            type="button"
+            onClick={() => onStart(t)}
+            className="h-12 rounded-2xl bg-muted px-4 text-left text-sm font-medium hover:bg-accent"
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}

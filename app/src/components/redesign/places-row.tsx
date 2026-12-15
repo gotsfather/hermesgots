@@ -1,0 +1,57 @@
+/**
+ * The five places of a bot's hub, in a row under the composer on a phone: Chat, Threads, Canvas,
+ * Research and Meetings. The current one sits on a pill in the bot's colour that slides between
+ * them; Threads carries a blue count while threads wait on you.
+ */
+import { cn } from "@/lib/utils"
+import { PLACES, type Place } from "./places"
+
+interface PlacesRowProps {
+  current: Place
+  /** Threads waiting on the reader, drawn as a blue count on Threads. */
+  waiting?: number
+  onGo?: (place: Place) => void
+  className?: string
+}
+
+export function PlacesRow({ current, waiting = 0, onGo, className }: PlacesRowProps) {
+  const at = PLACES.findIndex((p) => p.id === current)
+  return (
+    <nav aria-label="Places" className={cn("relative grid h-14 grid-cols-5 px-2", className)}>
+      <span
+        aria-hidden
+        className="absolute inset-y-1.5 left-2 w-[calc((100%-16px)/5)] rounded-full bg-(--hub-soft) transition-transform duration-200 motion-reduce:transition-none"
+        style={{ transform: `translateX(${at * 100}%)` }}
+      />
+      {PLACES.map(({ id, name, icon: Icon }) => {
+        const on = id === current
+        return (
+          <button
+            key={id}
+            type="button"
+            aria-current={on ? "page" : undefined}
+            aria-label={id === "threads" && waiting ? `${name}, ${waiting} need you` : name}
+            onClick={() => onGo?.(id)}
+            className={cn(
+              "relative flex min-w-11 flex-col items-center justify-center gap-0.5 rounded-full text-[11px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+              on ? "font-semibold text-(--hub-fg)" : "font-medium text-muted-foreground",
+            )}
+          >
+            <span className="relative">
+              <Icon className="size-5" aria-hidden />
+              {id === "threads" && waiting > 0 && (
+                <span
+                  aria-hidden
+                  className="absolute -top-1.5 -right-2.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-info px-1 text-[10px] font-semibold text-background"
+                >
+                  {waiting}
+                </span>
+              )}
+            </span>
+            {name}
+          </button>
+        )
+      })}
+    </nav>
+  )
+}
