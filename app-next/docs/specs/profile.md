@@ -34,9 +34,24 @@ unlike its line here fails the tests.
 - **Notifications and the rest** · `bottom` · New in the app
   New: Mute sits in the list, not only behind ⋯, and the Show in Gots switch from Settings › Hosts is here too.
 - **Advanced settings** · `advanced` · Works today
-  Every Gots and Hermes page the app has today, with its own subtitle. Coding shows only with the Developer switch on.
+  The host’s own Hermes pages, each with its subtitle. A page the host’s plugin hasn’t got stays hidden.
 - **Delete, asked once** · `delete` · Works today
   Today’s confirm, “Delete Hermes?”, with the sentence for a bot on a Hermes host.
+
+### Its Hermes settings
+
+- **A settings page** · `settings` · Works today
+  Delegation, drawn from the host’s own schema: a switch writes in place, anything else opens a sheet. It leads with the Subagent model, which the host keeps apart from the page’s keys and the model chooser sets.
+- **A long pick, searched** · `settingspick` · Works today
+  A choice opens the host’s options with Host default on top. A long list like Timezone gets a search field, and a key the host opens only at start says “Applies when its Hermes restarts.”
+- **Typing a value** · `settingsedit` · Works today
+  A number or text opens a field with the host’s default as its placeholder, and Use default where the file holds a value. A wrong number says so under the field.
+- **Reading it** · `settingsreading` · Works today
+  One line while the host answers.
+- **When it can’t be read** · `settingsfailed` · Works today
+  The host’s own reason in a banner, with Retry.
+- **A page the host doesn’t keep** · `settingsnone` · Works today
+  One sentence where the host answers without the page’s keys.
 
 ### Its other tabs
 

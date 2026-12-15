@@ -7,18 +7,16 @@
 import {
   ArrowLeftIcon,
   AudioLinesIcon,
-  BellIcon,
   BellOffIcon,
   BrainIcon,
   CalendarIcon,
-  CodeXmlIcon,
   CpuIcon,
   EllipsisIcon,
   EyeIcon,
   GlobeIcon,
   HeartIcon,
   KeyRoundIcon,
-  PuzzleIcon,
+  NetworkIcon,
   SlidersHorizontalIcon,
   SparklesIcon,
   Trash2Icon,
@@ -28,6 +26,10 @@ import {
 import { useState } from "react"
 
 import { Banner } from "@/components/banner"
+import { HostSettingsView, type HostSettingsRead } from "@/components/host-settings"
+import { ProfileFrame } from "@/components/profile-pages"
+import type { GeneralSettings } from "@/lib/general-settings"
+import { CONFIG_TAB_IDS, CONFIG_TABS } from "@/lib/host-config"
 import { BOTS, type Bot } from "./bots"
 import { FaceMaker } from "./face-maker"
 import { HubScope } from "./hub-scope"
@@ -58,6 +60,60 @@ export type ProfileStart =
   | "browser"
   | "nobrowser"
   | "file"
+  | SettingsStart
+
+/** The moments of one of the host's own settings pages, which Advanced settings opens. */
+type SettingsStart =
+  | "settings"
+  | "settingspick"
+  | "settingsedit"
+  | "settingsreading"
+  | "settingsfailed"
+  | "settingsnone"
+
+const SETTINGS_STARTS: string[] = [
+  "settings",
+  "settingspick",
+  "settingsedit",
+  "settingsreading",
+  "settingsfailed",
+  "settingsnone",
+] satisfies SettingsStart[]
+
+/** Delegation as a host answers it: its own keys, the subagent model drawn apart over them. */
+const DELEGATION: GeneralSettings = {
+  fields: [
+    { key: "delegation.max_iterations", kind: "number", section: "" },
+    { key: "delegation.child_timeout_seconds", kind: "number", section: "" },
+    { key: "delegation.orchestrator_enabled", kind: "switch", section: "" },
+    {
+      key: "delegation.reasoning_effort",
+      kind: "pick",
+      section: "",
+      options: ["", "low", "medium", "high"],
+    },
+  ],
+  values: { "delegation.max_iterations": 250, "delegation.orchestrator_enabled": true },
+  defaults: { "delegation.child_timeout_seconds": 0, "delegation.reasoning_effort": "" },
+}
+
+/** General, for its two keys the host opens only when it starts. */
+const GENERAL: GeneralSettings = {
+  fields: [
+    {
+      key: "timezone",
+      kind: "pick",
+      section: "",
+      searchable: true,
+      restart: true,
+      options: ["Europe/Amsterdam", "Europe/London", "America/New_York", "Asia/Karachi"],
+    },
+    { key: "max_concurrent_sessions", kind: "number", section: "", restart: true },
+    { key: "compression.enabled", kind: "switch", section: "compression" },
+  ],
+  values: { timezone: "Europe/Amsterdam", max_concurrent_sessions: 8, "compression.enabled": true },
+  defaults: { max_concurrent_sessions: 4 },
+}
 
 const FILES = [
   { title: "Soul", sub: "Who Hermes is", when: "Edited 2 days ago", icon: HeartIcon },
@@ -87,25 +143,14 @@ const VISITS = [
   { site: "gemeente.nl", why: "Checked the bin calendar", when: "12 Dec" },
 ]
 
-const ADVANCED = {
-  Gots: [
-    { title: "Appearance", sub: "Face, name and colour", icon: EyeIcon },
-    { title: "Notifications", sub: "What reaches you and when", icon: BellIcon },
-    { title: "Coding", sub: "Shown with the Developer switch on", icon: CodeXmlIcon },
-  ],
-  Hermes: [
-    {
-      title: "Model settings",
-      sub: "Reasoning, temperature and limits",
-      icon: SlidersHorizontalIcon,
-    },
-    { title: "Tools", sub: "Which tools it may call", icon: WrenchIcon },
-    { title: "Plugins", sub: "Installed on its host", icon: PuzzleIcon },
-  ],
-}
-
 export function ProfileScreen({ start = "top", bot: given }: { start?: ProfileStart; bot?: Bot }) {
   const bot = given ?? BOTS[0]
+  if (SETTINGS_STARTS.includes(start))
+    return <SettingsPage start={start as SettingsStart} bot={bot} />
+  return <ProfileBody start={start} bot={bot} />
+}
+
+function ProfileBody({ start, bot }: { start: ProfileStart; bot: Bot }) {
   const [tab, setTab] = useState<ProfileTab>(
     start === "upcoming"
       ? "upcoming"
@@ -315,13 +360,16 @@ export function ProfileScreen({ start = "top", bot: given }: { start?: ProfileSt
       )}
       {sheet === "advanced" && (
         <BottomSheet label="Advanced settings" onClose={() => setSheet("")}>
-          {Object.entries(ADVANCED).map(([group, rows]) => (
-            <SettingsSection key={group} title={group}>
-              {rows.map((r) => (
-                <SettingsRow key={r.title} icon={r.icon} title={r.title} sub={r.sub} />
-              ))}
-            </SettingsSection>
-          ))}
+          <SettingsSection title="Hermes">
+            {CONFIG_TAB_IDS.map((one) => (
+              <SettingsRow
+                key={one}
+                icon={one === "delegation" ? NetworkIcon : SlidersHorizontalIcon}
+                title={CONFIG_TABS[one].title}
+                sub={CONFIG_TABS[one].sub}
+              />
+            ))}
+          </SettingsSection>
         </BottomSheet>
       )}
       {sheet === "file" && (
@@ -361,6 +409,61 @@ export function ProfileScreen({ start = "top", bot: given }: { start?: ProfileSt
         />
       )}
       {toast && <Toast>{toast}</Toast>}
+    </HubScope>
+  )
+}
+
+/**
+ * One of the host's own settings pages over the profile: Delegation led by its subagent model, or
+ * General for a searched pick and a key the host opens only when it starts.
+ */
+function SettingsPage({ start, bot }: { start: SettingsStart; bot: Bot }) {
+  const general = start === "settingspick" || start === "settingsedit"
+  const [block, setBlock] = useState(general ? GENERAL : DELEGATION)
+  const title = general ? "General" : "Delegation"
+  const read: HostSettingsRead =
+    start === "settingsreading"
+      ? { state: "reading" }
+      : start === "settingsfailed"
+        ? { state: "failed", said: "Couldn’t reach Hermes’s host." }
+        : start === "settingsnone"
+          ? { state: "none" }
+          : { state: "read", block }
+  return (
+    <HubScope bot={bot} className="relative flex size-full flex-col bg-background text-foreground">
+      <main className="min-h-0 flex-1 overflow-y-auto px-4">
+        <ProfileFrame name={bot.name} back="Profile" title={title} onBack={() => undefined}>
+          <HostSettingsView
+            name={bot.name}
+            title={title}
+            read={read}
+            opened={
+              start === "settingspick"
+                ? "timezone"
+                : start === "settingsedit"
+                  ? "max_concurrent_sessions"
+                  : undefined
+            }
+            lead={
+              !general && (
+                <SettingsSection title="Subagents">
+                  <SettingsRow icon={NetworkIcon} title="Subagent model" value="Same as Model" />
+                </SettingsSection>
+              )
+            }
+            onWrite={async (key, value) => {
+              setBlock((now) => {
+                const values = { ...now.values }
+                if (value === null) delete values[key]
+                else values[key] = value as GeneralSettings["values"][string]
+                return { ...now, values }
+              })
+              return true
+            }}
+            onRetry={() => undefined}
+          />
+        </ProfileFrame>
+      </main>
     </HubScope>
   )
 }
