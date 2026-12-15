@@ -10,6 +10,7 @@ import { pluginCall, PluginRefused, type HostConnection } from "@/lib/plugin-inf
 import {
   closeIn,
   modeOf,
+  type SessionClose,
   workspaceIn,
   type SessionMode,
   type SessionWorkspace,
@@ -63,10 +64,43 @@ export async function readSessionLibrary(
 /**
  * Asks the host to close the session: its worktrees go, but for any with work not yet pushed, and
  * each open pull request is closed and its branch deleted on GitHub. The host answers at once and
- * finishes on its own.
+ * finishes on its own; `readClose` tells how it went.
  */
 export async function startClose(host: HostConnection, session: string) {
   return closeIn(await pluginCall(host, at(session, "/closes"), { body: {} }))
+}
+
+/** The session's close as the host recorded it. */
+export async function readClose(host: HostConnection, session: string, signal?: AbortSignal) {
+  return closeIn(await pluginCall(host, at(session, "/closes"), { signal }))
+}
+
+/** A plugin from before `closes`: the close runs in the request, which answers when it's done. */
+export async function closeNow(host: HostConnection, session: string) {
+  const body = (await pluginCall(host, at(session, "/close"), { body: {} })) as object
+  return closeIn({ ...body, state: "done" })
+}
+
+/** How often, and for how long, a close is read until the host says it's done. */
+const CLOSE_EVERY_MS = 2_000
+const CLOSE_FOR_MS = 5 * 60_000
+
+/**
+ * Waits for the host to finish a close it took, and answers how it ended; `closing` if it hadn't
+ * by the time the app stopped asking. A read that fails is asked again.
+ */
+export async function followClose(host: HostConnection, session: string): Promise<SessionClose> {
+  const until = Date.now() + CLOSE_FOR_MS
+  while (Date.now() < until) {
+    await new Promise((resolve) => setTimeout(resolve, CLOSE_EVERY_MS))
+    try {
+      const close = await readClose(host, session)
+      if (close.state !== "closing") return close
+    } catch {
+      // The host away for a moment: ask again.
+    }
+  }
+  return { state: "closing", kept: 0, error: null }
 }
 
 /** Keeps what the host answered on the chat's row, writing only what changed. */

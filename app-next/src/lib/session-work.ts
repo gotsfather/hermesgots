@@ -3,10 +3,11 @@
  * session's workspace (its branch, its mode, a plan waiting), a close's report, the files a chat's
  * edits changed, and the four bands Code sorts every session into.
  *
- * Import-free but for `project-board.ts`, so `scripts/test-session-work.mjs` runs it with
+ * Import-free but for `project-board.ts` and `tool-calls.ts`, so `scripts/test-session-work.mjs` runs it with
  * `node --experimental-strip-types`.
  */
 import { prFailed, prReady, type Day, type PullRequest } from "./project-board.ts"
+import { patchStats, writeStats } from "./tool-calls.ts"
 
 export type SessionMode = "plan" | "accept_edits" | "auto"
 
@@ -100,21 +101,26 @@ export function planApprovalMessage(planFile: string | null | undefined) {
 
 /** What a session's close ended with, as the plugin reports it. */
 export interface SessionClose {
+  /** Closing while the host works on it; done once it has, failed when it couldn't finish. */
   state: "closing" | "done" | "failed" | "none"
   /** Worktrees kept because they hold uncommitted or unpushed work. */
   kept: number
   error: string | null
 }
 
+/** A close as the host answers it. The host records a close that couldn't finish as done, with its error. */
 export function closeIn(body: unknown): SessionClose {
   const raw = obj(body)
+  const error = str(raw.error) || null
   const state =
-    raw.state === "closing" || raw.state === "done" || raw.state === "failed" ? raw.state : "none"
-  return {
-    state,
-    kept: Array.isArray(raw.kept) ? raw.kept.length : 0,
-    error: str(raw.error) || null,
-  }
+    raw.state === "closing" || raw.state === "failed"
+      ? raw.state
+      : raw.state === "done"
+        ? error
+          ? "failed"
+          : "done"
+        : "none"
+  return { state, kept: Array.isArray(raw.kept) ? raw.kept.length : 0, error }
 }
 
 /** A file a chat's edits changed, and the lines added and removed across them. */
@@ -138,26 +144,6 @@ const argsOf = (call: CallLike) => {
   }
 }
 
-const lines = (text: string) => (text ? text.split("\n").length - (text.endsWith("\n") ? 1 : 0) : 0)
-
-/** The lines a patch's unified diff added and removed. */
-function diffOf(result: string | undefined) {
-  let diff: unknown
-  try {
-    diff = obj(JSON.parse(result ?? "")).diff
-  } catch {
-    return undefined
-  }
-  if (typeof diff !== "string") return undefined
-  let add = 0
-  let rem = 0
-  for (const line of diff.split("\n")) {
-    if (line.startsWith("+") && !line.startsWith("+++")) add++
-    else if (line.startsWith("-") && !line.startsWith("---")) rem++
-  }
-  return { add, rem }
-}
-
 /**
  * The files this chat's edits touched, most changed first: a `write_file`'s new lines and a
  * `patch`'s diff, summed per path. Only what the chat holds: the branch's whole diff is the host's.
@@ -174,20 +160,16 @@ export function changesOf(
         const path = str(args.path)
         if (!path) continue
         const stats =
-          call.name === "write_file"
-            ? { add: lines(str(args.content)), rem: 0 }
-            : call.name === "patch"
-              ? diffOf(call.result)
-              : undefined
+          call.name === "patch" ? patchStats(call.result ?? "") : writeStats(call.name, args)
         if (!stats) continue
         const held = byPath.get(path) ?? { path, add: 0, rem: 0 }
-        byPath.set(path, { path, add: held.add + stats.add, rem: held.rem + stats.rem })
+        byPath.set(path, { path, add: held.add + stats.added, rem: held.rem + stats.removed })
       }
     }
   return [...byPath.values()].sort((a, b) => b.add + b.rem - (a.add + a.rem))
 }
 
-/** The part of a path a row shows: its file name, with its folder where two share a name. */
+/** The part of a path a row shows: its file name and the folder it sits in. */
 export function shortPath(path: string) {
   const parts = path.split("/").filter(Boolean)
   return parts.slice(-2).join("/")

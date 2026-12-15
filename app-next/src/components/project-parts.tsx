@@ -190,19 +190,16 @@ export function LaneCard({
           </button>
         )}
         <span className="min-w-0 flex-1">
-          {onOpen ? (
-            <button
-              type="button"
-              onClick={onOpen}
-              className="block text-left font-semibold hover:underline"
-            >
-              {card.title}
-            </button>
-          ) : (
-            <span className={cn("block font-semibold", ticked && "line-through")}>
-              {card.title}
-            </span>
-          )}
+          {(() => {
+            const title = cn("block text-left font-semibold", ticked && "line-through")
+            return onOpen ? (
+              <button type="button" onClick={onOpen} className={cn(title, "hover:underline")}>
+                {card.title}
+              </button>
+            ) : (
+              <span className={title}>{card.title}</span>
+            )
+          })()}
           <span className={cn("flex items-center gap-1.5 text-sm", toneText(card.tone))}>
             {card.spin && <WorkSpinner className="size-3.5" />}
             {card.sub}

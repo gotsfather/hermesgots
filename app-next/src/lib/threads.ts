@@ -6,6 +6,7 @@
 import type { Thread } from "@/components/threads-data"
 import type { Conversation } from "@/lib/db"
 import { NEW_CHAT_TITLE } from "@/lib/chats"
+import { daysBefore } from "@/lib/days"
 import { reasonText, type LiveRuns } from "@/lib/live-runs"
 
 /** The most threads the app pins, across every bot, as today's app has it. */
@@ -36,19 +37,6 @@ export function kindOf(chat: Conversation): Thread["kind"] {
 export function titleOf(chat: Conversation) {
   if (chat.titleEdited || chat.title !== NEW_CHAT_TITLE) return chat.title || NEW_CHAT_TITLE
   return (chat.hermesTitle as string | undefined) || NEW_CHAT_TITLE
-}
-
-const DAY_MS = 86_400_000
-
-function startOfDay(at: number) {
-  const day = new Date(at)
-  day.setHours(0, 0, 0, 0)
-  return day.getTime()
-}
-
-/** Whole days between two moments' calendar days. */
-export function daysBefore(at: number, now: number) {
-  return Math.max(0, Math.round((startOfDay(now) - startOfDay(at)) / DAY_MS))
 }
 
 /** When, as a row prints it: the time today, Yesterday, the weekday this week, else the date. */

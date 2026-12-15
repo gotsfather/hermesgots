@@ -22,6 +22,7 @@ import { ModePill, PrPill, SlotCard, WorkSection, type WorkRow } from "@/compone
 import { PageSheet, PillButton } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
+import { ReadOnlyCard } from "@/components/threads-screen"
 import { GREEN_SOFT, GREEN_TEXT, LineDiff } from "@/components/work-marks"
 import type { ChatPlace } from "@/screens/chat-place"
 import { db } from "@/lib/db"
@@ -37,6 +38,8 @@ import {
   readWorkspace,
   setWorkspaceMode,
   startClose,
+  closeNow,
+  followClose,
 } from "@/lib/session-host"
 import {
   MODE_WORDS,
@@ -46,13 +49,15 @@ import {
   prLine,
   sessionPr,
   shortPath,
+  type SessionClose,
   type SessionMode,
 } from "@/lib/session-work"
 import { tell } from "@/lib/tell"
 import { archiveThreads, resolveThreads } from "@/lib/thread-marks"
 import { titleOf } from "@/lib/threads"
 import { cn } from "@/lib/utils"
-import { useHostRead, useMinute, useProjectList, useSessionPrs } from "@/screens/host-reads"
+import { useHostRead, useProjectList, useSessionPrs } from "@/screens/host-reads"
+import { useMinute } from "@/lib/use-minute"
 
 /** The design's names for the plugin's modes. */
 const PILL_MODE = { plan: "plan", accept_edits: "edits", auto: "auto" } as const
@@ -160,7 +165,8 @@ export function useCodeSession(
     try {
       const workspace = has("sessions") ? await setWorkspaceMode(host, session, next) : null
       if (workspace) await keepWorkspace(row.id, workspace)
-      else await db.conversations.update(row.id, { mode: next })
+      // The host clears a waiting plan on any change of mode; an older plugin's row does the same.
+      else await db.conversations.update(row.id, { mode: next, planPending: false })
       return true
     } catch (error) {
       failure(error)
@@ -190,23 +196,32 @@ export function useCodeSession(
     onBack()
   }
 
+  /** What a finished close kept, in the toast's words. */
+  const closeWords = (close: SessionClose) =>
+    close.state === "failed"
+      ? `Couldn’t finish discarding “${title}”: ${close.error ?? "try again"}`
+      : close.kept
+        ? `Discarded “${title}”. ${close.kept === 1 ? "A copy" : `${close.kept} copies`} with unpushed work ${close.kept === 1 ? "was" : "were"} kept.`
+        : `Discarded “${title}”`
+
   const discard = async () => {
     if (!host || !profile || busy) return
     setBusy(true)
     try {
-      const close = await startClose(host, session)
-      if (close.state === "failed")
-        return void tell(close.error ?? "Couldn’t discard it. Try again.")
+      // A plugin with `closes` takes the close and finishes it on its own; an older one closes in the
+      // request.
+      const close = has("closes") ? await startClose(host, session) : await closeNow(host, session)
+      if (close.state === "failed") return void tell.error(closeWords(close))
       await archiveThreads(profile, [row.id], true)
       setSheet("")
-      tell(
-        close.kept
-          ? `Discarded. ${close.kept === 1 ? "A copy" : `${close.kept} copies`} with unpushed work ${close.kept === 1 ? "was" : "were"} kept.`
-          : close.state === "closing"
-            ? `Discarding. ${bot.name} removes its copies of the project.`
-            : "Discarded",
-      )
       onBack()
+      if (close.state !== "closing") return void tell(closeWords(close))
+      tell(`Discarding. ${bot.name} removes its copies of the project.`)
+      // What it kept, or why it couldn't finish, is told when the host is done, wherever the reader is.
+      void followClose(host, session).then((done) => {
+        if (done.state === "failed") tell.error(closeWords(done))
+        else if (done.state === "done") tell(closeWords(done))
+      })
     } catch (error) {
       failure(error)
     } finally {
@@ -229,7 +244,7 @@ export function useCodeSession(
         {where && <p className="truncate font-mono text-xs text-muted-foreground">{where}</p>}
       </div>
       {!resolved && (
-        <PillButton size={38} onClick={() => setSheet("finish")}>
+        <PillButton size={44} onClick={() => setSheet("finish")}>
           Finish
         </PillButton>
       )}
@@ -402,19 +417,33 @@ export function useCodeSession(
       tell(`Running the plan ${next === "auto" ? "on Auto" : "with Accept edits"}`)
       void chat.say(planApprovalMessage(planFile))
     })
-  const slot = planWaits && (
-    <div className="px-4">
-      <SlotCard
-        title="The plan is ready"
-        icon={MapIcon}
-        note={`On Auto, ${bot.name} makes changes and runs commands without asking. With Accept edits, it asks before running commands.`}
-        acts={[
-          { t: "Start on Auto", dark: true, go: () => start("auto") },
-          { t: "Start with Accept edits", go: () => start("accept_edits") },
-          { t: "Keep planning", go: () => setKeptPlanning(planFile || "plan") },
-        ]}
-      />
-    </div>
+  // A session the host won't take another turn in (its project or a repository went) says why in
+  // the box's place, once it's quiet.
+  const blocked = typeof row.blocked === "string" && row.blocked && !snap?.busy ? row.blocked : ""
+  const slot = blocked ? (
+    <ReadOnlyCard reason={blocked} />
+  ) : (
+    planWaits && (
+      <div className="px-4">
+        <SlotCard
+          title="The plan is ready"
+          icon={MapIcon}
+          note={`On Auto, ${bot.name} makes changes and runs commands without asking. With Accept edits, it asks before running commands.`}
+          acts={[
+            { t: "Start on Auto", dark: true, go: () => start("auto") },
+            { t: "Start with Accept edits", go: () => start("accept_edits") },
+            {
+              t: "Keep planning",
+              // Set aside here at once, and on the host, so the plan doesn't ask again anywhere.
+              go: () => {
+                setKeptPlanning(planFile || "plan")
+                void changeMode("plan")
+              },
+            },
+          ]}
+        />
+      </div>
+    )
   )
 
   const over = (
@@ -441,7 +470,7 @@ export function useCodeSession(
             }
             onClick={() => void resolve()}
           />
-          {has("sessions") && (
+          {(has("closes") || has("close")) && (
             <FinishChoice
               tone="danger"
               title="Discard"

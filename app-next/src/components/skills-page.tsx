@@ -3,18 +3,19 @@
  * with a switch where the host can switch it and a sheet with its SKILL.md where the host can show
  * it. A skill that doesn't load says why in the host's words.
  */
-import { SparklesIcon, XIcon } from "lucide-react"
+import { LayersIcon, SparklesIcon } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 
 import { Banner, Retry } from "@/components/banner"
 import { Presence } from "@/components/presence"
 import { SettingsSection } from "@/components/profile-parts"
 import { SearchField } from "@/components/search-field"
-import { AskOnce, BottomSheet } from "@/components/sheets"
+import { AskOnce, BottomSheet, SheetHead } from "@/components/sheets"
 import { UseRow } from "@/components/use-row"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import type { HostConnection } from "@/lib/plugin-info"
 import { words } from "@/lib/profile-words"
+import { useRead } from "@/lib/use-read"
 import {
   listSkills,
   readSkill,
@@ -30,9 +31,6 @@ import { tell } from "@/lib/tell"
 /** Past this many skills the page offers a search. */
 const SEARCH_FROM = 8
 
-type Read =
-  { state: "reading" } | { state: "failed"; said: string } | { state: "read"; skills: Skill[] }
-
 export function SkillsPage({
   name,
   host,
@@ -42,30 +40,17 @@ export function SkillsPage({
   host: HostConnection
   has: (feature: string) => boolean
 }) {
-  const [round, setRound] = useState(0)
-  const [answer, setAnswer] = useState<{ round: number; read: Read }>()
-  const read: Read = answer?.round === round ? answer.read : { state: "reading" }
+  const list = useRead(
+    (signal) => listSkills(host, signal),
+    `Couldn’t read ${name}’s skills.`,
+    `${host.baseUrl}\n${host.apiKey}`,
+  )
+  const read = list.read
   const [query, setQuery] = useState("")
   const [saving, setSaving] = useState<string>()
   const [open, setOpen] = useState<string>()
 
-  useEffect(() => {
-    const controller = new AbortController()
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(READ_TIMEOUT_MS)])
-    listSkills(host, signal).then(
-      (skills) =>
-        !controller.signal.aborted && setAnswer({ round, read: { state: "read", skills } }),
-      (error: unknown) =>
-        !controller.signal.aborted &&
-        setAnswer({
-          round,
-          read: { state: "failed", said: words(error, `Couldn’t read ${name}’s skills.`) },
-        }),
-    )
-    return () => controller.abort()
-  }, [host, name, round])
-
-  const skills = read.state === "read" ? read.skills : undefined
+  const skills = read.state === "read" ? read.value : undefined
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase()
     const shown = (skills ?? []).filter(
@@ -74,7 +59,27 @@ export function SkillsPage({
     return skillGroups(shown)
   }, [skills, query])
 
-  const keep = (next: Skill[]) => setAnswer({ round, read: { state: "read", skills: next } })
+  const keep = list.keep
+  // A category's own switch: on while any of its skills is on, and a tap moves every skill it can.
+  const toggleAll = async (title: string, items: Skill[], enabled: boolean) => {
+    const names = items
+      .filter((s) => s.switchable !== false && (s.enabled !== false) !== enabled)
+      .map((s) => s.name)
+    if (!names.length) return
+    setSaving(`group:${title}`)
+    let now = skills ?? []
+    try {
+      for (const skillName of names) {
+        const one = await setSkillEnabled(host, skillName, enabled)
+        now = now.map((s) => (s.name === one.name ? { ...s, ...one } : s))
+      }
+    } catch (error) {
+      tell.error(words(error, `Couldn’t switch every skill in ${title}.`))
+    } finally {
+      keep(now)
+      setSaving(undefined)
+    }
+  }
   const toggle = async (skill: Skill, enabled: boolean) => {
     setSaving(skill.name)
     try {
@@ -90,17 +95,15 @@ export function SkillsPage({
   if (read.state === "reading")
     return <p className="py-12 text-center text-muted-foreground">Reading {name}’s skills…</p>
   if (read.state === "failed")
-    return (
-      <Banner action={<Retry onRetry={async () => setRound((n) => n + 1)} />}>{read.said}</Banner>
-    )
-  if (!read.skills.length)
+    return <Banner action={<Retry onRetry={async () => list.again()} />}>{read.said}</Banner>
+  if (!read.value.length)
     return <p className="py-12 text-center text-muted-foreground">{name} has no skills yet.</p>
 
   const switches = has(SKILL_FEATURES.write)
   const opens = has(SKILL_FEATURES.view)
   return (
     <>
-      {read.skills.length >= SEARCH_FROM && (
+      {read.value.length >= SEARCH_FROM && (
         <SearchField value={query} onChange={setQuery} label={`Search ${name}’s skills`} />
       )}
       {!groups.length && (
@@ -108,6 +111,16 @@ export function SkillsPage({
       )}
       {groups.map((group) => (
         <SettingsSection key={group.title} title={group.title}>
+          {switches && !query.trim() && group.items.some((s) => s.switchable !== false) && (
+            <UseRow
+              icon={LayersIcon}
+              title={`All of ${group.title}`}
+              sub={`${group.items.filter((s) => s.enabled !== false).length} of ${group.items.length} on`}
+              checked={group.items.some((s) => s.enabled !== false)}
+              saving={saving === `group:${group.title}`}
+              onSwitch={(on) => void toggleAll(group.title, group.items, on)}
+            />
+          )}
           {group.items.map((skill) => (
             <UseRow
               key={skill.name}
@@ -182,20 +195,7 @@ function SkillSheet({
   return (
     <>
       <BottomSheet label={skill} onClose={onClose} className="max-h-[90dvh]">
-        <div className="flex items-center gap-2 px-1">
-          <div className="min-w-0 flex-1">
-            <p className="truncate font-semibold">{skill}</p>
-            <p className="truncate text-xs text-muted-foreground">SKILL.md</p>
-          </div>
-          <button
-            type="button"
-            aria-label="Close"
-            onClick={onClose}
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent"
-          >
-            <XIcon className="size-5" />
-          </button>
-        </div>
+        <SheetHead title={skill} sub="SKILL.md" onClose={onClose} />
         <pre className="min-h-40 flex-1 overflow-auto rounded-2xl bg-muted p-3 font-mono text-sm whitespace-pre-wrap">
           {failed ?? view?.content ?? "Reading…"}
         </pre>

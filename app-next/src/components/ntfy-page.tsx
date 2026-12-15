@@ -4,12 +4,12 @@
  * the two groups are captioned by who keeps them. Which phones hear it is each phone's own choice, in
  * Settings › Notifications. The token never comes back to the app; the page only says it's set.
  */
-import { GlobeIcon, HashIcon, KeyRoundIcon, XIcon } from "lucide-react"
+import { GlobeIcon, HashIcon, KeyRoundIcon } from "lucide-react"
 import { useState } from "react"
 
 import { Presence } from "@/components/presence"
 import { NOT_SET, SettingsRow, SettingsSection } from "@/components/profile-parts"
-import { AskOnce, BottomSheet } from "@/components/sheets"
+import { AskOnce, BottomSheet, SheetHead } from "@/components/sheets"
 import { Input } from "@/components/ui/input"
 import type { Profile } from "@/lib/db"
 import { words } from "@/lib/profile-words"
@@ -67,9 +67,6 @@ export function NtfyPage({ name, profile }: { name: string; profile: Profile }) 
         {row("server")}
         {row("token")}
       </SettingsSection>
-      <p className="px-4 text-sm text-muted-foreground">
-        Each phone chooses ntfy in Settings › Notifications.
-      </p>
       {state.topic && (
         <div className="flex px-1">
           <button
@@ -158,17 +155,7 @@ function FieldSheet({
   const title = FIELDS[field].title
   return (
     <BottomSheet label={title} onClose={onClose}>
-      <div className="flex items-center gap-2 px-1">
-        <p className="min-w-0 flex-1 truncate font-semibold">{title}</p>
-        <button
-          type="button"
-          aria-label="Close"
-          onClick={onClose}
-          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent"
-        >
-          <XIcon className="size-5" />
-        </button>
-      </div>
+      <SheetHead title={title} onClose={onClose} />
       <form
         className="flex flex-col gap-3"
         onSubmit={(event) => {
@@ -185,11 +172,6 @@ function FieldSheet({
           onChange={(event) => setDraft(event.target.value)}
           className="h-11"
         />
-        {field === "topic" && (
-          <p className="px-1 text-sm text-muted-foreground">
-            Anyone who knows the topic can read it, so keep it hard to guess.
-          </p>
-        )}
         <div className="flex items-center gap-2">
           {field === "server" && state.server_set && (
             <button

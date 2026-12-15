@@ -15,16 +15,6 @@ const CLONING_MS = 3_000
 const LIST_MS = 30_000
 const PRS_MS = 60_000
 
-/** The clock the board reads its days by, moved each minute. */
-export function useMinute() {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000)
-    return () => clearInterval(timer)
-  }, [])
-  return now
-}
-
 /** The server's projects, read again soon while one clones and now and then otherwise. */
 export function useProjectList(host: HostConnection | undefined, offered: boolean, key: string) {
   const [held, setHeld] = useState<{ key: string; projects?: HostProject[]; failed?: boolean }>()

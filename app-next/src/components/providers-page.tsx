@@ -6,16 +6,17 @@
  *
  * Adding and editing custom endpoints stays in today's app for now.
  */
-import { KeyRoundIcon, ServerIcon, XIcon } from "lucide-react"
+import { KeyRoundIcon, ServerIcon } from "lucide-react"
 import { useMemo, useState } from "react"
 
 import { Banner, Retry } from "@/components/banner"
 import { Presence } from "@/components/presence"
 import { NOT_SET, SettingsRow, SettingsSection } from "@/components/profile-parts"
 import { SearchField } from "@/components/search-field"
-import { AskOnce, BottomSheet } from "@/components/sheets"
+import { AskOnce, BottomSheet, SheetHead } from "@/components/sheets"
 import { Input } from "@/components/ui/input"
 import {
+  customTarget,
   endpointRows,
   providerRows,
   submittableKey,
@@ -57,7 +58,7 @@ export function ProvidersPage({ name, host }: { name: string; host: HostConnecti
 
   const block = read.value
   const provider = block.providers.find((p) => p.slug === open)
-  const endpoint = block.endpoints.find((e) => `custom:${e.id}` === open)
+  const endpoint = block.endpoints.find((e) => customTarget(e.id) === open)
   const row = [...providerRows(block), ...endpointRows(block)].find((r) => r.target === open)
   return (
     <>
@@ -167,22 +168,11 @@ function KeySheet({
   return (
     <>
       <BottomSheet label={row.title} onClose={onClose}>
-        <div className="flex items-center gap-2 px-1">
-          <div className="min-w-0 flex-1">
-            <p className="truncate font-semibold">{row.title}</p>
-            <p className="truncate text-xs text-muted-foreground">
-              {row.value ? `Key ${row.value}` : "No key yet"}
-            </p>
-          </div>
-          <button
-            type="button"
-            aria-label="Close"
-            onClick={onClose}
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent"
-          >
-            <XIcon className="size-5" />
-          </button>
-        </div>
+        <SheetHead
+          title={row.title}
+          sub={row.value ? `Key ${row.value}` : "No key yet"}
+          onClose={onClose}
+        />
         <form
           className="flex flex-col gap-3"
           onSubmit={(event) => {

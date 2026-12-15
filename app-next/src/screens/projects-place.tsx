@@ -71,8 +71,9 @@ import {
 } from "@/lib/projects-host"
 import { tell } from "@/lib/tell"
 import { isThread, titleOf } from "@/lib/threads"
-import { useHostRead, useMinute, useProjectList, useSessionPrs } from "@/screens/host-reads"
+import { useHostRead, useProjectList, useSessionPrs } from "@/screens/host-reads"
 import { cn } from "@/lib/utils"
+import { useMinute } from "@/lib/use-minute"
 
 const NO_PROFILES: Profile[] = []
 
@@ -494,7 +495,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
               <button
                 type="button"
                 onClick={() => setSheet("files")}
-                className="font-medium whitespace-nowrap text-info hover:underline"
+                className="-mr-2 inline-flex min-h-11 items-center px-2 font-medium whitespace-nowrap text-info-ink hover:underline"
               >
                 All {fileCount} {fileCount === 1 ? "file" : "files"}
               </button>
@@ -589,7 +590,27 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
     }
   }
 
-  const body = <>{open ? (boardBody ?? (phone ? top : null)) : gallery}</>
+  // A board opened by its address before the projects are read: the way back, and while the read
+  // fails, what failed and Try again, as the gallery says it.
+  const boardWait = (
+    <div className={cn("flex flex-col", phone ? "gap-4 pb-4" : "gap-5 px-7 pt-5")}>
+      <div className={cn("flex items-center", phone && "pt-1")}>
+        <BackButton to="Projects" wide={!phone} onClick={() => onOpen(undefined)} />
+      </div>
+      {list.failed && !projects && (
+        <>
+          <p className="text-[15px] text-muted-foreground">Couldn’t reach {bot.host}</p>
+          <div>
+            <PillButton size={44} onClick={list.reread}>
+              Try again
+            </PillButton>
+          </div>
+        </>
+      )}
+    </div>
+  )
+
+  const body = <>{open ? (boardBody ?? boardWait) : gallery}</>
 
   const dock =
     phone && !open && canMake && projects && !empty ? (

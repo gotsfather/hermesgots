@@ -3,7 +3,7 @@
  * host's own Hermes settings pages from Advanced settings. Each has a segment in the address
  * (`profile/skills`, `profile/terminal`), a title for its bar and the plugin feature it needs.
  */
-import { CONFIG_TAB_IDS, CONFIG_TABS, type ConfigTab } from "@/lib/host-config"
+import { CONFIG_TABS, configTabAt, type ConfigTab } from "@/lib/host-config"
 import { LLM_PROVIDERS } from "@/lib/llm-providers"
 import { MCP_FEATURES } from "@/lib/mcp-host"
 import { SKILL_FEATURES } from "@/lib/skills-host"
@@ -36,8 +36,5 @@ export const subpageFeature = (page: ProfileSubpage) => about(page).feature
 /** The page a segment of the address names, if any. */
 export function subpageAt(segment: string | undefined): ProfileSubpage | undefined {
   if (!segment) return undefined
-  return (
-    OWN_IDS.find((page) => OWN_PAGES[page].segment === segment) ??
-    CONFIG_TAB_IDS.find((tab) => CONFIG_TABS[tab].segment === segment)
-  )
+  return OWN_IDS.find((page) => OWN_PAGES[page].segment === segment) ?? configTabAt(segment)
 }

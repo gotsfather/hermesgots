@@ -140,6 +140,33 @@ test("Code sorts the sessions into bands, and a session opens with its own heade
   await db.profiles.clear()
 })
 
+test("Keep planning sets the plan aside on the host, so it doesn't ask again anywhere", async () => {
+  const wrote: { url: string; body: unknown }[] = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(FEATURES, PROJECTS, wrote)
+  try {
+    await db.conversations.clear()
+    await db.profiles.bulkPut([profile("plan")])
+    await db.conversations.bulkPut([session("plan", "Plan the drawer", { planPending: true })])
+    await onCode(async () => {
+      await settle()
+      await settle()
+      await click(button("Plan the drawer") ?? find('section[aria-label="Resting"] button'))
+      await settle()
+      assert.ok(button("Keep planning"), "the plan asks")
+      await click(button("Keep planning"))
+      await settle()
+      assert.deepEqual(wrote.at(-1), { url: "/sessions/s-plan/mode", body: { mode: "plan" } })
+      absent('button[aria-label="Keep planning"]', "and the card is gone")
+      assert.equal(button("Keep planning"), null)
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
 test("with no project ready, Code sends the reader to Projects", async () => {
   const realFetch = globalThis.fetch
   globalThis.fetch = host(FEATURES, [], [])
