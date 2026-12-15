@@ -307,13 +307,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
         ))
       ) : (
         <>
-          <Band
-            name="Needs you"
-            dot="bg-info"
-            tone="info"
-            count={board.needs.length}
-            empty="Nothing needs you. Questions, commands to allow and plans show here."
-          >
+          <Band name="Needs you" dot="bg-info" tone="info" count={board.needs.length}>
             <div className={cn("grid gap-3", cols)}>
               {board.needs.map((card) => {
                 const kind = card.wait?.kind ?? "failed"
@@ -333,13 +327,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
               })}
             </div>
           </Band>
-          <Band
-            name="Working"
-            dot={GREEN_FILL}
-            tone="green"
-            count={board.working.length}
-            empty="Nothing is running. Ask below to start a session."
-          >
+          <Band name="Working" dot={GREEN_FILL} tone="green" count={board.working.length}>
             <div className={cn("grid gap-3", cols)}>
               {board.working.map((card) => (
                 <WorkingView
@@ -354,13 +342,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
               ))}
             </div>
           </Band>
-          <Band
-            name="Ready to merge"
-            dot={GREEN_FILL}
-            tone="green"
-            count={board.ready.length}
-            empty="A pull request shows here once its checks pass"
-          >
+          <Band name="Ready to merge" dot={GREEN_FILL} tone="green" count={board.ready.length}>
             <div className="flex flex-col divide-y divide-border">
               {board.ready.map((card) => (
                 <SessionRow
@@ -379,12 +361,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
               ))}
             </div>
           </Band>
-          <Band
-            name="Resting"
-            dot="bg-muted-foreground/60"
-            count={board.resting.length}
-            empty="Sessions that stop without a pull request rest here"
-          >
+          <Band name="Resting" dot="bg-muted-foreground/60" count={board.resting.length}>
             <div className="flex flex-col divide-y divide-border">
               {board.resting.map((card) => (
                 <SessionRow
@@ -394,8 +371,12 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
                   onOpen={() => onThread(card.id)}
                 />
               ))}
-              {all &&
-                board.resolved.map((card) => (
+            </div>
+          </Band>
+          {all && (
+            <Band name="Resolved" dot="bg-muted-foreground/60" count={board.resolved.length}>
+              <div className="flex flex-col divide-y divide-border">
+                {board.resolved.map((card) => (
                   <SessionRow
                     key={card.id}
                     title={card.title}
@@ -403,8 +384,9 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
                     onOpen={() => onThread(card.id)}
                   />
                 ))}
-            </div>
-          </Band>
+              </div>
+            </Band>
+          )}
           {(all || board.resolved.length > 0 || hiddenCount(visible, board) > 0) && (
             <button
               type="button"
@@ -465,25 +447,25 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
   return { body, dock, wide: "scroll" as const, needs: board.needs.length }
 }
 
+/** One lane of the board. A lane with nothing in it is left out: the lead line already counts it. */
 function Band({
   name,
   dot,
   tone,
   count,
-  empty,
   children,
 }: {
   name: string
   dot: string
   tone?: Tone
   count: number
-  empty: string
   children: ReactNode
 }) {
+  if (!count) return null
   return (
     <section aria-label={name} className="flex flex-col gap-3">
       <SectionHead name={name} dot={dot} tone={tone} count={count} />
-      {count ? children : <p className="text-sm text-muted-foreground">{empty}</p>}
+      {children}
     </section>
   )
 }

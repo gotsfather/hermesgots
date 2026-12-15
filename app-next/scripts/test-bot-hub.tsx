@@ -10,6 +10,7 @@ import { MemoryRouter, Route, Routes, useNavigationType } from "react-router"
 
 import { db, type Profile } from "@/lib/db"
 import { hubBot } from "@/lib/hub-bots"
+import { PANEL_LABEL } from "@/components/workshop"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { absent, click, find, leave, mount, settle } from "./component-kit"
 
@@ -135,7 +136,7 @@ test("the phone's menu has search and Workshop, and a tile opens its page", asyn
       const menu = find('aside[aria-label="Menu"]')
       assert.ok(menu, "the menu opens")
       assert.match(menu?.textContent ?? "", /Search Hermes/)
-      const tiles = [...(menu?.querySelectorAll('[aria-label="Workshop"] button') ?? [])]
+      const tiles = [...(menu?.querySelectorAll(`[aria-label="${PANEL_LABEL}"] button`) ?? [])]
       assert.deepEqual(
         tiles.map((t) => t.getAttribute("aria-label")),
         ["Projects", "Code", "Routines", "Rooms"],
@@ -264,7 +265,7 @@ test("Threads lists the bot's side chats and sessions, without its Chat, and tid
     async () => {
       await settle()
       const main = () => find("main")?.textContent ?? ""
-      assert.match(main(), /Done today/, "Today opens first")
+      assert.match(main(), /needs? you · \d+ working/, "Today opens first")
       assert.match(main(), /Car insurance renewal/)
       assert.match(main(), /The cheaper quote leaves out cover\./, "with its last line")
       assert.doesNotMatch(main(), /Bot Chat/, "Chat is no thread")
@@ -322,7 +323,11 @@ test("a thread opened over Chat goes back to the list, and Chat is still a step 
       assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "PUSH", "pushed over Chat")
       await click(find('button[aria-label="Back to threads"]'))
       await settle()
-      assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "REPLACE", "the list takes its place")
+      assert.equal(
+        find("[data-nav]")?.getAttribute("data-nav"),
+        "REPLACE",
+        "the list takes its place",
+      )
       await click(find('nav[aria-label="Places"] button[aria-label="Chat"]'))
       await settle()
       assert.ok(find('input[aria-label="Message Hermes"]'), "Chat opens, not the thread")
@@ -331,6 +336,58 @@ test("a thread opened over Chat goes back to the list, and Chat is still a step 
     },
   )
   await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("the Threads box's + opens a new thread with its add sheet; Today leaves out empty groups", async () => {
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  await db.conversations.bulkPut([chat("car", { title: "Car insurance renewal" })])
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/threads"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      const main = () => find("main")?.textContent ?? ""
+      absent('section[aria-label="Needs you"]', "nothing needs you, so no group says so")
+      absent('section[aria-label="Working now"]', "nor is anything working")
+      assert.doesNotMatch(main(), /Later today|Done today/, "the Today tab doesn't say today again")
+      await click(find('button[aria-label="Add a photo, file or skill"]'))
+      await settle()
+      assert.match(find("h2")?.textContent ?? "", /New thread/, "a new thread opens")
+      assert.ok(find('[aria-label="Add to your message"]'), "with the add sheet up")
+      assert.ok(find("[data-thread-head] h2"), "under a bar that stays at the top")
+    },
+  )
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("a page opens at its top, not where the last page was scrolled to", async () => {
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      const scroller = find("main")!
+      let top = 600
+      Object.defineProperty(scroller, "scrollTop", {
+        configurable: true,
+        get: () => top,
+        set: (to: number) => void (top = to),
+      })
+      await click(find('[aria-label^="Hermes,"]'))
+      await settle()
+      assert.ok(find('[aria-label="Profile sections"]'), "the profile opens")
+      assert.equal(top, 0, "at its top")
+    },
+  )
   await db.profiles.clear()
 })
 
@@ -1063,5 +1120,44 @@ test("Delegation leads with the Subagent model, and a pick writes the host's del
     },
   )
   globalThis.fetch = realFetch
+  await db.profiles.clear()
+})
+
+test("with nothing for today, Threads opens on All with no switch; the header's search finds threads", async () => {
+  const lastWeek = Date.now() - 6 * 86_400_000
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  await db.conversations.bulkPut([
+    chat("trip", { title: "Trip to Lisbon", createdAt: lastWeek - 60_000, updatedAt: lastWeek }),
+  ])
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/threads"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      const main = () => find("main")?.textContent ?? ""
+      absent('[role="tablist"][aria-label="Which threads"]', "no Today and All switch")
+      assert.match(main(), /Trip to Lisbon/, "All is showing")
+      assert.ok(find('[role="tablist"][aria-label="Filter threads"]'), "with its pills")
+      absent('main input[type="search"]', "and no search box in the list")
+
+      await click(find('button[aria-label="Search Hermes"]'))
+      const box = find('input[aria-label="Search Hermes’s threads"]') as HTMLInputElement | null
+      assert.ok(box, "the header's magnifier opens a field over the list")
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+          box,
+          "lisbon",
+        )
+        box!.dispatchEvent(new Event("input", { bubbles: true }))
+      })
+      assert.ok(find('section[aria-label="Found"]'), "and finds the thread")
+      await click(find('button[aria-label="Close search"]'))
+      absent('input[aria-label="Search Hermes’s threads"]', "Close puts the list back")
+    },
+  )
+  await db.conversations.clear()
   await db.profiles.clear()
 })

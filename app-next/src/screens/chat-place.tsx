@@ -69,6 +69,8 @@ export interface ChatPlaceOptions {
   startFiles?: File[]
   /** A new thread's first message, sent as soon as it opens: the Threads box's. */
   sendNow?: string
+  /** A new thread opens with the add sheet up or the mic on: the Threads box's + or mic. */
+  opensWith?: "plus" | "talk"
   /** Whether this chat is the page shown: the hook stays mounted while another page shows. */
   onScreen?: boolean
   /** Make it a thread, from a held reply. */
@@ -81,7 +83,16 @@ export interface ChatPlaceOptions {
 
 /** A bot's chat, for the hub to draw. Keyed by the bot and the chat, so a switch starts afresh. */
 export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlace {
-  const { opens, start, startFiles, sendNow, onScreen = true, onThread, onStarted } = options
+  const {
+    opens,
+    start,
+    startFiles,
+    sendNow,
+    opensWith,
+    onScreen = true,
+    onThread,
+    onStarted,
+  } = options
   // Kept by its words, so a page that builds the object afresh each time keeps its driver.
   const freshStarts = opens === null && options.starts ? JSON.stringify(options.starts) : ""
   const [newStarts, setNewStarts] = useState(freshStarts)
@@ -318,6 +329,18 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   useEffect(() => {
     textNow.current = text
   }, [text])
+
+  // The Threads box's + or mic carries on here, once per new thread: the sheet opens, or the mic
+  // starts once the host can be asked whether it hears.
+  const openedWith = useRef<ChatDriver>(undefined)
+  const talkNow = useEffectEvent(() => void startTake())
+  useEffect(() => {
+    if (!driver || opens !== null || !opensWith || openedWith.current === driver) return
+    if (opensWith === "talk" && !connection) return
+    openedWith.current = driver
+    if (opensWith === "plus") setPlus(true)
+    else talkNow()
+  }, [driver, opens, opensWith, connection])
 
   /** A tap starts a take and the bar ends it; the mic as today's app has it. */
   const startTake = async () => {

@@ -101,7 +101,7 @@ export const TODAY: SideGroup[] = [
     ],
   },
   {
-    name: "Later today",
+    name: "Later",
     note: "20:00",
     rows: [
       {
@@ -113,7 +113,7 @@ export const TODAY: SideGroup[] = [
     ],
   },
   {
-    name: "Done today",
+    name: "Done",
     rows: [
       {
         title: "Morning brief",
@@ -185,7 +185,7 @@ export const AWAY: SideGroup[] = [
     ],
   },
   {
-    name: "Later today",
+    name: "Later",
     note: "20:00",
     rows: [{ title: "Bin reminder", line: "Runs if Hermes is back by then", icon: HistoryIcon }],
   },

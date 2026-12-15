@@ -36,16 +36,6 @@ export const Project: Story = {
   ),
 }
 
-export const Todo: Story = {
-  name: "Just the To do lane",
-  tags: ["new-in-the-app"],
-  render: () => (
-    <Screen>
-      <ProjectsScreen start="todo" />
-    </Screen>
-  ),
-}
-
 export const New: Story = {
   name: "New project",
   tags: ["works-today"],

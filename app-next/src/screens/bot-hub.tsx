@@ -10,7 +10,15 @@
  * there: the row of places, the sidebar's places, search and Workshop's tiles all open their page,
  * and a page not built yet says so (`unbuilt-page.tsx`). Manage stays out until its milestone.
  */
-import { useCallback, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react"
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react"
 import { ArrowLeftIcon } from "lucide-react"
 import { Navigate, useLocation, useNavigate, useParams } from "react-router"
 
@@ -77,6 +85,8 @@ interface NewThread {
   projectId?: string
   /** A share's files, staged beside its words. */
   files?: File[]
+  /** The Threads box's + or mic: the new thread opens with the sheet up or the mic on. */
+  with?: "plus" | "talk"
 }
 
 /** `/`, and any address that isn't a bot's: the bot this device was in last. */
@@ -167,6 +177,13 @@ function BotHubFor({
   const [sliding, setSliding] = useState<string>()
   const slidBot = sliding ? bots.find((b) => b.id === sliding) : undefined
   const [drawer, setDrawer] = useState(false)
+  /**
+   * Changes the page, sliding it unless the phone's menu covers the move. The sliding page is drawn
+   * over everything while it moves, so a menu sliding in or out at the same time showed the page
+   * through it: with the menu over it, the page just changes underneath.
+   */
+  const turnPage = (change: () => void, dir: 1 | -1, still = drawer) =>
+    still ? change() : slidePage(change, dir)
   /** The phone's menu turned into Settings by the gear at its foot, as the menu board draws it. */
   const [drawerSettings, setDrawerSettings] = useState(false)
   /** New bot's sheet, with the name a search that found nothing offered. */
@@ -202,6 +219,7 @@ function BotHubFor({
     start: starting?.quote,
     startFiles: starting?.files,
     sendNow: starting?.send,
+    opensWith: starting?.with,
     starts: starting?.projectId ? { projectId: starting.projectId } : undefined,
     onThread: (quote) => openThread("new", { quote: quoteText(quote) }),
     // The new thread has its chat now: the address names it, so back and a reload find it.
@@ -213,7 +231,7 @@ function BotHubFor({
     const to = threadPath(bot.id, id)
     // From Chat a thread is pushed over it, as any page is; from the list, it is a step in.
     if (page === "chat") overChat.current = true
-    slidePage(() => void navigate(to, { state, replace: page === "threads" && Boolean(thread) }), 1)
+    turnPage(() => void navigate(to, { state, replace: page === "threads" && Boolean(thread) }), 1)
   }
   // A room opens in Rooms; anything else in place. Every list of threads opens a row this way.
   const openRow = (t: Thread) => (t.kind === "room" ? go("rooms") : openThread(t.id))
@@ -226,6 +244,7 @@ function BotHubFor({
     onScreen: page === "threads" || page === "profile" || device !== "phone" || drawer,
     onOpen: openRow,
     onNew: (text) => openThread("new", { send: text }),
+    onStartWith: (how, text) => openThread("new", { with: how, quote: text || undefined }),
     onLater: openLater,
   })
   const openChat = opens ? threadsRow(threads.rows, opens) : undefined
@@ -344,7 +363,7 @@ function BotHubFor({
 
   /** Opens a page of this bot's hub, sliding it in from the side it sits on. */
   /** Goes to a page, or to one of its tabs (`profile/upcoming`). */
-  const go = (next: Page, tab?: ProfileTab) => {
+  const go = (next: Page, tab?: ProfileTab, still = drawer) => {
     setDrawer(false)
     closeRoster()
     const to = tab && tab !== "profile" ? `${botPath(bot.id, next)}/${tab}` : botPath(bot.id, next)
@@ -354,18 +373,22 @@ function BotHubFor({
       // Threads again from an open thread: back to the list. A thread pushed over Chat gives its
       // place to the list, which then sits over Chat as any page does, so Chat is still a step back.
       if (next === "threads" && thread)
-        slidePage(() => void navigate(botPath(bot.id, next), { replace: overChat.current }), -1)
+        turnPage(
+          () => void navigate(botPath(bot.id, next), { replace: overChat.current }),
+          -1,
+          still,
+        )
       return
     }
     const dir = PAGES.indexOf(next) < PAGES.indexOf(page) ? -1 : 1
     if (next === "chat" && overChat.current) {
       overChat.current = false
-      slidePage(goBack, dir)
+      turnPage(goBack, dir, still)
       return
     }
     const push = page === "chat"
     if (push) overChat.current = true
-    slidePage(() => void navigate(to, { replace: !push }), dir)
+    turnPage(() => void navigate(to, { replace: !push }), dir, still)
   }
 
   const openById = useEffectEvent((id: string) => {
@@ -470,7 +493,7 @@ function BotHubFor({
     setDrawer(false)
     const push = page !== "settings"
     if (page === "chat") overChat.current = true
-    slidePage(
+    turnPage(
       () => void navigate(`${botPath(bot.id, "settings")}/${id}`, { replace: !push && !section }),
       1,
     )
@@ -481,7 +504,8 @@ function BotHubFor({
       slidePage(() => void navigate(botPath(bot.id, "settings"), { replace: true }), -1)
       return
     }
-    go("chat")
+    // Back to the menu's Settings: the menu slides in over Chat, which is already there.
+    go("chat", undefined, Boolean(section))
     if (section) {
       setDrawerSettings(true)
       setDrawer(true)
@@ -513,7 +537,8 @@ function BotHubFor({
           : NO_LINES
       }
       onGo={go}
-      onSearch={() => go("search")}
+      // On the Threads list the magnifier searches its threads, in place; elsewhere it opens search.
+      onSearch={page === "threads" && opens === undefined ? threads.search : () => go("search")}
       waiting={threads.waiting}
       threads={{
         rows: threads.rows,
@@ -642,24 +667,29 @@ function BotHubFor({
         </>
       }
     >
+      <TopOnNewPage page={opens !== undefined ? `${page}:open` : location.pathname} />
       {page === "chat" ? (
         chat.log
       ) : opens !== undefined ? (
         codeSession.on ? (
           <>
-            {codeSession.header}
-            {codeSession.strip}
+            <StickyHead phone={device === "phone"}>
+              {codeSession.header}
+              {codeSession.strip}
+            </StickyHead>
             {chat.log}
           </>
         ) : (
           <>
-            <ThreadHeader
-              title={openChat?.title ?? (opens === null ? "New thread" : "")}
-              line={[openChat?.project, openChat?.state === "waiting" ? openChat.reason : null]
-                .filter(Boolean)
-                .join(" · ")}
-              onBack={leaveThread}
-            />
+            <StickyHead phone={device === "phone"}>
+              <ThreadHeader
+                title={openChat?.title ?? (opens === null ? "New thread" : "")}
+                line={[openChat?.project, openChat?.state === "waiting" ? openChat.reason : null]
+                  .filter(Boolean)
+                  .join(" · ")}
+                onBack={leaveThread}
+              />
+            </StickyHead>
             {chat.log}
           </>
         )
@@ -784,6 +814,38 @@ function You({
 
 function threadsRow(rows: Thread[], id: string) {
   return rows.find((row) => row.id === id)
+}
+
+/**
+ * Every page shares the one scrolling middle, so a page opens at its top rather than where the last
+ * one was left: Profile opened from a chat scrolled to its end opened partway down. A chat's log
+ * then takes itself to its end. Moving between threads keeps the log's own place.
+ */
+function TopOnNewPage({ page }: { page: string }) {
+  const mark = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const scroller = mark.current?.closest("main")
+    if (scroller) scroller.scrollTop = 0
+  }, [page])
+  return <span ref={mark} hidden />
+}
+
+/**
+ * An open thread's bar stays at the top while the log scrolls under it. It reaches up over the
+ * page's top padding (the camera's safe area on a phone), so nothing shows above it.
+ */
+function StickyHead({ phone, children }: { phone: boolean; children: ReactNode }) {
+  const pad = phone ? "calc(var(--safe-top) + 1rem)" : "1.5rem"
+  return (
+    <div
+      data-thread-head
+      className="sticky z-10 bg-background"
+      // A sticky bar stops at the page's padding; pulled up over it, it reaches the very top.
+      style={{ top: `calc(-1 * (${pad}))`, marginTop: `calc(-1 * (${pad}))`, paddingTop: pad }}
+    >
+      {children}
+    </div>
+  )
 }
 
 /** An open thread's own bar: back to the list, its title and what it waits on. */

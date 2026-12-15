@@ -592,13 +592,13 @@ redesign adds. `deviceFor` in `src/components/responsive.tsx` picks the layout f
 3. The five places, each with one live line: Chat, Threads, Canvas, Research and Meetings (`PLACES`
    in `src/components/places.ts`). On a phone they stay in the row under the composer.
 4. Today or All threads, grouped by what you do next. On a phone, threads live in their own screen.
-5. **Workshop**, pinned at the bottom: Projects, Code, Routines and Rooms, as four tiles with a dot
-   each (blue needs you, green running, red failing).
+5. Projects, Code, Routines and Rooms, pinned at the bottom as four tiles with no heading over
+   them, each with a dot (blue needs you, green running, red failing).
 6. You (the account row) and the collapse button.
 
 The sidebar never lists bots, so 3 bots or 30 keep it the same length; Roster lists them. On the
-tablet rail, Workshop is one square at the foot showing its loudest dot, and it opens the four as a
-menu. `SidebarFoot` and `workshop.tsx` draw it.
+tablet rail, the four are one square at the foot showing their loudest dot, and it opens them as a
+menu. The code calls the four Workshop; the screens never show that word. `SidebarFoot` and `workshop.tsx` draw it.
 
 ## Elevation & Depth
 
@@ -622,7 +622,7 @@ One base radius, `0.625rem`, and the steps the redesign uses:
 - `{rounded.3xl}` 24px for a card, Roster and a docked card in the chat.
 - `{rounded.sheet}` 28px for a bottom sheet's top corners; `{rounded.card-lg}` 26px for the large
   cards some screens lead with.
-- `{rounded.bubble}` 22px for a message you sent; `{rounded.tile}` 18px for a Workshop tile;
+- `{rounded.bubble}` 22px for a message you sent; `{rounded.tile}` 18px for a pinned tile;
   `{rounded.2xl}` 16px for the work line and a menu.
 - A bot's coin is a circle, or a scalloped disc with 5 to 9 lobes. Its shape is part of the bot's
   look, not a radius token.
@@ -641,9 +641,11 @@ Motion says something is happening, and only that.
   scale up from 96%. The phone's menu slides in from the left. Each goes the way it came. The motion
   is in `src/index.css` under `.m-*`, and `Presence` (`src/components/presence.tsx`) keeps a layer
   drawn while it leaves.
-- **Pages slide.** Opening a place, a Workshop screen or search slides the new page 8px in from the
+- **Pages slide.** Opening a place, Projects, Code, Routines, Rooms or search slides the new page 8px in from the
   side it sits on as the old one fades out (`slidePage` in `src/lib/motion.ts`); the header, the
-  row of places and the sidebar stay still. A WebView without view transitions just changes page.
+  row of places and the sidebar stay still. While the phone's menu is open or opening, the page
+  underneath changes without the slide, since the sliding page would be drawn over the menu
+  (`turnPage` in `src/screens/bot-hub.tsx`). A WebView without view transitions just changes page.
 - **Coins move with their bot's state:** a blink every 5.2s, a 3.2s ponder while thinking, a 1.6s
   scan while writing, a glance while working, a hum while a tool runs, a nod and a pulsing ring when
   the bot needs you, a hop when it's done, and a breath while listening. A turning arc marks work in
@@ -661,7 +663,7 @@ The copy was rewritten across the redesign with impeccable's clarify skill. Keep
 - **Short.** Buttons are a verb and an object ("Try again", "New bot"). Empty states say what would
   fill them in a few words. Errors say what failed and what to try.
 - **One word per thing**, the same everywhere: bot, host, offline, to-do, Needs you, Try again,
-  Dictation, Workshop.
+  Dictation.
 - **Plain, not cute.** The bots have faces; the words don't need jokes. A bot's rotating "thinking"
   words (Untangling, Weighing) are the one playful line.
 - **Honest.** Where the app can't do something yet, the screen says what it does today rather than

@@ -232,6 +232,7 @@ export function LaneColumn({
   head,
   more,
   scroll,
+  className,
   children,
 }: {
   name: string
@@ -243,6 +244,8 @@ export function LaneColumn({
   more?: ReactNode
   /** On a tablet or desktop each lane scrolls on its own. */
   scroll?: boolean
+  /** Its width where lanes sit in a row that scrolls sideways. */
+  className?: string
   children?: ReactNode
 }) {
   return (
@@ -251,6 +254,7 @@ export function LaneColumn({
       className={cn(
         "flex min-w-0 flex-col gap-2.5 rounded-[20px] bg-muted/60 p-3",
         scroll && "min-h-0 overflow-y-auto",
+        className,
       )}
     >
       <SectionHead name={name} count={count} dot={dot} tone={tone} className="px-1 pt-1" />
@@ -322,7 +326,7 @@ export function MadeTile({
 /** A repository chip in a project's hero: the repository and the branch it starts from. */
 export function RepoChip({ repo, branch }: { repo: string; branch?: string }) {
   return (
-    <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-muted px-3 text-sm">
+    <span className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-muted px-3 text-sm whitespace-nowrap">
       <GitBranchIcon aria-hidden className="size-3.5 text-muted-foreground" />
       <span className="font-mono text-xs">{repo}</span>
       {branch && <span className="font-mono text-xs text-muted-foreground">{branch}</span>}

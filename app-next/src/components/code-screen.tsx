@@ -121,8 +121,8 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
   const [sheet, setSheet] = useState<"" | "work" | "finish">(
     start === "work" ? "work" : start === "finish" ? "finish" : "",
   )
-  const [resolved, setResolved] = useState(RESOLVED_THIS_WEEK)
-  const [merged, setMerged] = useState(false)
+  const [done, setDone] = useState(RESOLVED_THIS_WEEK)
+  const [showDone, setShowDone] = useState(false)
   const [startIdx, setStartIdx] = useState(0)
   const [homeText, setHomeText] = useState("")
   const [text, setText] = useState("")
@@ -131,7 +131,11 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
   const say = setToast
   const set = (id: string, state: SessionState, more?: Partial<Session>) =>
     setSessions((all) => all.map((s) => (s.id === id ? { ...s, ...more, state } : s)))
-  const resolve = (id: string) => setSessions((all) => all.filter((s) => s.id !== id))
+  const resolve = (id: string) => {
+    const gone = sessions.find((s) => s.id === id)
+    if (gone) setDone([{ id: gone.id, title: gone.title, project: gone.project }, ...done])
+    setSessions((all) => all.filter((s) => s.id !== id))
+  }
   const add = (id: string, m: Said) => setExtra({ ...extra, [id]: [...(extra[id] ?? []), m] })
   const carryOn = (id: string, words: string, msg?: string) => {
     if (msg) add(id, { me: true, t: msg })
@@ -152,8 +156,6 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
   const answer = (id: string, a: string) => carryOn(id, `Answered “${a}”. Hermes carries on.`, a)
   const merge = (id: string) => {
     resolve(id)
-    setResolved(resolved + 1)
-    setMerged(true)
     setOpen(null)
     setSheet("")
     say("Merged #212. The session closes by itself.")
@@ -222,24 +224,21 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
         </EmptyState>
       ) : (
         <>
-          <Band name="Needs you" dot="bg-info" tone="info" count={needs.length}
-            empty="Nothing needs you. Questions, commands to allow and plans show here.">
+          <Band name="Needs you" dot="bg-info" tone="info" count={needs.length}>
             <div className={cn("grid gap-3", cols)}>
               {needs.map((s) => (
                 <NeedCard key={s.id} session={s} face={superAgent} acts={needActs(s)} onOpen={() => go(s.id)} />
               ))}
             </div>
           </Band>
-          <Band name="Working" dot={GREEN_FILL} tone="green" count={working.length}
-            empty="Nothing is running. Ask below to start a session.">
+          <Band name="Working" dot={GREEN_FILL} tone="green" count={working.length}>
             <div className={cn("grid gap-3", cols)}>
               {working.map((s) => (
                 <WorkingCard key={s.id} session={s} face={superAgent} fresh={fresh.includes(s.id)} onOpen={() => go(s.id)} />
               ))}
             </div>
           </Band>
-          <Band name="Ready to merge" dot={GREEN_FILL} tone="green" count={ready.length}
-            empty={merged ? "Merged. Nothing else is ready." : "A pull request shows here once its checks pass"}>
+          <Band name="Ready to merge" dot={GREEN_FILL} tone="green" count={ready.length}>
             {ready.map((s) => (
               <SessionRow
                 key={s.id}
@@ -254,20 +253,32 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
               />
             ))}
           </Band>
-          <Band name="Resting" dot="bg-muted-foreground/60" count={resting.length} empty="Sessions you stop, or that end without a pull request, rest here">
+          <Band name="Resting" dot="bg-muted-foreground/60" count={resting.length}>
             <div className="flex flex-col divide-y divide-border">
               {resting.map((s) => (
                 <SessionRow key={s.id} title={s.title} sub={`${s.since} · ${s.project}`} onOpen={() => go(s.id)} />
               ))}
             </div>
+          </Band>
+          {showDone && (
+            <Band name="Resolved" dot="bg-muted-foreground/60" count={done.length}>
+              <div className="flex flex-col divide-y divide-border">
+                {done.map((d) => (
+                  <SessionRow key={d.id} title={d.title} sub={`Resolved this week · ${d.project}`} onOpen={() => say(`Opens ${d.title}`)} />
+                ))}
+              </div>
+            </Band>
+          )}
+          {done.length > 0 && (
             <button
               type="button"
-              onClick={() => say("Opens the Resolved list")}
+              aria-expanded={showDone}
+              onClick={() => setShowDone(!showDone)}
               className="h-11 self-start rounded-full px-3 text-sm font-medium text-muted-foreground hover:bg-accent whitespace-nowrap"
             >
-              {resolved} resolved this week
+              {showDone ? "Show less" : `${done.length} resolved this week`}
             </button>
-          </Band>
+          )}
         </>
       )}
     </div>
@@ -456,7 +467,6 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
                 }
                 onClick={() => {
                   resolve(s.id)
-                  setResolved(resolved + 1)
                   setOpen(null)
                   setSheet("")
                   say(`Resolved ${s.title}`)
@@ -484,25 +494,25 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
   )
 }
 
+/** One lane of the board. A lane with nothing in it is left out: the lead line already counts it. */
 function Band({
   name,
   dot,
   tone,
   count,
-  empty,
   children,
 }: {
   name: string
   dot: string
   tone?: Tone
   count: number
-  empty: string
   children: ReactNode
 }) {
+  if (!count) return null
   return (
     <section aria-label={name} className="flex flex-col gap-3">
       <SectionHead name={name} dot={dot} tone={tone} count={count} />
-      {count ? children : <p className="text-sm text-muted-foreground">{empty}</p>}
+      {children}
     </section>
   )
 }

@@ -1,8 +1,9 @@
 /**
  * Threads, as Detail 3 draws it: one bot's side chats, rooms and coding sessions. Today groups them
  * by what they need from you and adds the routines still to run; All is today's list by date, with
- * today's pills plus Code and the pins in a band of their own. Hold a row to select, open one to see
- * a session waiting on you, resolved, or read-only.
+ * today's pills plus Code and the pins in a band of their own. With nothing for today the list opens on
+ * All with no switch. Finding a thread by its words is the header's search, not this list's. Hold a
+ * row to select, open one to see a session waiting on you, resolved, or read-only.
  */
 import {
   ArchiveIcon,
@@ -36,6 +37,7 @@ import {
   dateGroup,
   pillFilter,
   todayGroups,
+  todayIsEmpty,
   type LaterRow,
   type Pill,
   type Thread,
@@ -78,6 +80,8 @@ export interface ThreadsListProps {
   onLater?: (r: LaterRow) => void
   /** The box under the list: its first message starts a thread. */
   onNew: (text: string) => void
+  /** The box's + or mic: a new thread opens with what was typed, the sheet up or the mic on. */
+  onStartWith?: (how: "plus" | "talk", text: string) => void
   /** Says a sentence in passing; without it the list draws its own toast. */
   say?: (text: string) => void
   /** The moment a story opens on. */
@@ -94,6 +98,7 @@ export function useThreadsList({
   onOpen,
   onLater,
   onNew,
+  onStartWith,
   say,
   start = "today",
 }: ThreadsListProps) {
@@ -102,6 +107,8 @@ export function useThreadsList({
     start === "today" || start === "empty" || start === "sending" ? "today" : "all",
   )
   const [pill, setPill] = useState<Pill>(start === "archived" ? "Archived" : "All")
+  // Search opens from the header's magnifier, over the list, as the Threads board draws it.
+  const [searching, setSearching] = useState(start === "search")
   const [query, setQuery] = useState(start === "search" ? "quote" : "")
   const [picked, setPicked] = useState<string[]>(start === "select" ? ["dent", "school"] : [])
   const [menu, setMenu] = useState(start === "menu" ? "car" : start === "pinfull" ? "budget" : "")
@@ -115,6 +122,20 @@ export function useThreadsList({
   }
   // Rows another device removed leave the selection too.
   const live = picked.filter((id) => rows.some((r) => r.id === id))
+  // With nothing for today, the list opens on All and there's nothing to switch to.
+  const todayEmpty = todayIsEmpty(rows, later)
+  const shownView = todayEmpty ? "all" : view
+  const q = query.trim().toLowerCase()
+  const found = q
+    ? rows.filter(
+        (t) =>
+          !t.archived && (t.title.toLowerCase().includes(q) || t.line.toLowerCase().includes(q)),
+      )
+    : []
+  const closeSearch = () => {
+    setSearching(false)
+    setQuery("")
+  }
   const selecting = live.length > 0
   const tap = (t: Thread) =>
     selecting
@@ -173,6 +194,20 @@ export function useThreadsList({
         setText("")
       }}
       placeholder={`Start a new thread with ${botName}`}
+      onPlus={
+        onStartWith &&
+        (() => {
+          onStartWith("plus", text)
+          setText("")
+        })
+      }
+      onTalk={
+        onStartWith &&
+        (() => {
+          onStartWith("talk", text)
+          setText("")
+        })
+      }
     />
   )
   // A selection of rooms only is disbanded, as one room's Options asks; anything else is deleted.
@@ -294,60 +329,100 @@ export function useThreadsList({
   )
   const body = (
     <div className="mx-auto flex max-w-[672px] flex-col gap-3">
-      {!selecting && (
-        <div
-          role="tablist"
-          aria-label="Which threads"
-          className="relative grid h-13 grid-cols-2 rounded-full bg-muted p-1"
-        >
-          <span
-            aria-hidden
-            className="absolute inset-y-1 left-1 w-[calc((100%-8px)/2)] rounded-full bg-background shadow-sm transition-transform motion-reduce:transition-none"
-            style={{ transform: view === "all" ? "translateX(100%)" : undefined }}
+      {searching && !selecting && (
+        <div className="flex items-center gap-1">
+          <SearchField
+            value={query}
+            onChange={setQuery}
+            label={`Search ${botName}’s threads`}
+            autoFocus
+            onKeyDown={(e) => e.key === "Escape" && closeSearch()}
+            className="flex-1"
           />
-          {(["today", "all"] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              role="tab"
-              aria-selected={view === v}
-              onClick={() => setView(v)}
-              className={cn(
-                "relative rounded-full text-sm",
-                view === v ? "font-semibold" : "font-medium text-muted-foreground",
-              )}
-            >
-              {v === "today" ? "Today" : "All"}
-            </button>
-          ))}
+          <button
+            type="button"
+            aria-label="Close search"
+            onClick={closeSearch}
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent"
+          >
+            <XIcon className="size-5" />
+          </button>
         </div>
       )}
-      {rows.length === 0 ? (
-        <p className="py-16 text-center text-muted-foreground">No threads with {botName} yet</p>
-      ) : view === "today" ? (
-        <TodayView
-          rows={rows}
-          later={later}
-          today={today}
-          onOpen={tap}
-          onHold={hold}
-          onLater={onLater}
-          picked={live}
-          selecting={selecting}
-        />
+      {searching && q ? (
+        found.length ? (
+          <Group title="Found" count={found.length}>
+            {found.map((t) => (
+              <ThreadRow
+                key={t.id}
+                thread={t}
+                onOpen={tap}
+                onHold={hold}
+                selecting={selecting}
+                picked={live.includes(t.id)}
+              />
+            ))}
+          </Group>
+        ) : (
+          <p className="py-10 text-center text-muted-foreground">
+            No threads match “{query.trim()}”
+          </p>
+        )
       ) : (
-        <AllView
-          botName={botName}
-          rows={rows}
-          pill={pill}
-          onPill={setPill}
-          query={query}
-          onQuery={setQuery}
-          picked={live}
-          selecting={selecting}
-          onOpen={tap}
-          onHold={hold}
-        />
+        <>
+          {!selecting && !todayEmpty && (
+            <div
+              role="tablist"
+              aria-label="Which threads"
+              className="relative grid h-13 grid-cols-2 rounded-full bg-muted p-1"
+            >
+              <span
+                aria-hidden
+                className="absolute inset-y-1 left-1 w-[calc((100%-8px)/2)] rounded-full bg-background shadow-sm transition-transform motion-reduce:transition-none"
+                style={{ transform: shownView === "all" ? "translateX(100%)" : undefined }}
+              />
+              {(["today", "all"] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  role="tab"
+                  aria-selected={shownView === v}
+                  onClick={() => setView(v)}
+                  className={cn(
+                    "relative rounded-full text-sm",
+                    shownView === v ? "font-semibold" : "font-medium text-muted-foreground",
+                  )}
+                >
+                  {v === "today" ? "Today" : "All"}
+                </button>
+              ))}
+            </div>
+          )}
+          {rows.length === 0 ? (
+            <p className="py-16 text-center text-muted-foreground">No threads with {botName} yet</p>
+          ) : shownView === "today" ? (
+            <TodayView
+              rows={rows}
+              later={later}
+              today={today}
+              onOpen={tap}
+              onHold={hold}
+              onLater={onLater}
+              picked={live}
+              selecting={selecting}
+            />
+          ) : (
+            <AllView
+              rows={rows}
+              pill={pill}
+              onPill={setPill}
+              picked={live}
+              selecting={selecting}
+              onOpen={tap}
+              onHold={hold}
+            />
+          )}
+        </>
       )}
     </div>
   )
@@ -355,6 +430,11 @@ export function useThreadsList({
     body,
     dock,
     over,
+    /** The header's search, while this list shows: a field over it for this bot's threads. */
+    search: () => {
+      setPicked([])
+      setSearching(true)
+    },
     waiting: rows.filter((r) => r.state === "waiting" && !r.archived).length,
   }
 }
@@ -434,6 +514,7 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
       waiting={list.waiting}
       dock={list.dock}
       over={list.over}
+      onSearch={list.search}
     >
       {list.body}
     </Hub>
@@ -526,6 +607,8 @@ function Group({
   urgent?: boolean
   children: React.ReactNode
 }) {
+  // An empty group says nothing the summary line doesn't: it is left out.
+  if (count === 0) return null
   return (
     <section aria-label={title} className="flex flex-col">
       <h3
@@ -578,7 +661,7 @@ function TodayView({
         <p className="text-lg font-semibold">{today}</p>
         <p className="text-sm text-muted-foreground">
           {need.length} {need.length === 1 ? "needs" : "need"} you · {working.length} working ·{" "}
-          {later.length} later today
+          {later.length} later
         </p>
       </div>
       <Group title="Needs you" count={need.length} urgent>
@@ -587,7 +670,7 @@ function TodayView({
       <Group title="Working now" count={working.length}>
         {working.map(row)}
       </Group>
-      <Group title="Later today" count={later.length}>
+      <Group title="Later" count={later.length}>
         {later.map((r) => (
           <button
             key={r.id}
@@ -606,7 +689,7 @@ function TodayView({
           </button>
         ))}
       </Group>
-      <Group title="Done today" count={done.length}>
+      <Group title="Done" count={done.length}>
         {done.map(row)}
       </Group>
     </>
@@ -614,35 +697,18 @@ function TodayView({
 }
 
 interface AllViewProps {
-  botName: string
   rows: Thread[]
   pill: Pill
   onPill: (p: Pill) => void
-  query: string
-  onQuery: (q: string) => void
   picked: string[]
   selecting: boolean
   onOpen: (t: Thread) => void
   onHold: (t: Thread) => void
 }
 
-function AllView({
-  botName,
-  rows,
-  pill,
-  onPill,
-  query,
-  onQuery,
-  picked,
-  selecting,
-  onOpen,
-  onHold,
-}: AllViewProps) {
-  const q = query.trim().toLowerCase()
-  const shown = rows
-    .filter(pillFilter(pill))
-    .filter((t) => !q || t.title.toLowerCase().includes(q) || t.line.toLowerCase().includes(q))
-  const pins = q || pill !== "All" ? [] : shown.filter((t) => t.pinned)
+function AllView({ rows, pill, onPill, picked, selecting, onOpen, onHold }: AllViewProps) {
+  const shown = rows.filter(pillFilter(pill))
+  const pins = pill !== "All" ? [] : shown.filter((t) => t.pinned)
   const rest = shown.filter((t) => !pins.includes(t))
   const groupOf = (t: Thread) => t.group ?? dateGroup(t.day)
   const groups = [...new Set(rest.map(groupOf))]
@@ -658,32 +724,29 @@ function AllView({
   )
   return (
     <>
-      <SearchField value={query} onChange={onQuery} label={`Search ${botName}’s threads`} />
-      {!q && (
-        <div
-          role="tablist"
-          aria-label="Filter threads"
-          className="-mx-4 flex gap-2 overflow-x-auto px-4"
-        >
-          {PILLS.map((p) => (
-            <button
-              key={p}
-              type="button"
-              role="tab"
-              aria-selected={pill === p}
-              onClick={() => onPill(p)}
-              className={cn(
-                "h-11 shrink-0 rounded-full px-3.5 text-sm",
-                pill === p
-                  ? "bg-foreground font-semibold text-background"
-                  : "bg-muted font-medium text-muted-foreground",
-              )}
-            >
-              {p}
-            </button>
-          ))}
-        </div>
-      )}
+      <div
+        role="tablist"
+        aria-label="Filter threads"
+        className="-mx-4 flex gap-2 overflow-x-auto px-4"
+      >
+        {PILLS.map((p) => (
+          <button
+            key={p}
+            type="button"
+            role="tab"
+            aria-selected={pill === p}
+            onClick={() => onPill(p)}
+            className={cn(
+              "h-11 shrink-0 rounded-full px-3.5 text-sm",
+              pill === p
+                ? "bg-foreground font-semibold text-background"
+                : "bg-muted font-medium text-muted-foreground",
+            )}
+          >
+            {p}
+          </button>
+        ))}
+      </div>
       {pins.length > 0 && (
         <section aria-label="Pinned" className="rounded-[22px] bg-muted/50 p-1">
           <h3 className="flex items-center gap-1.5 px-2 pt-1.5 text-[13px] font-semibold text-muted-foreground">
@@ -696,7 +759,7 @@ function AllView({
         </section>
       )}
       {shown.length === 0 && (
-        <p className="py-10 text-center text-muted-foreground">No threads match “{query}”</p>
+        <p className="py-10 text-center text-muted-foreground">Nothing under {pill}</p>
       )}
       {groups.map((g) => (
         <Group key={g} title={g}>

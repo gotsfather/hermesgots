@@ -1,7 +1,8 @@
 /**
- * Workshop: Projects, Code, Routines and Rooms, the four screens one step off the bot's hub. It never
- * folds away and never scrolls with the threads. The sidebar and the phone's menu pin it at their
- * foot, above you, as four tiles with a dot each; the tablet's rail keeps one square button at its
+ * Workshop: Projects, Code, Routines and Rooms, the four screens one step off the bot's hub. The name
+ * is the code's only: the screens show the four with no heading. It never folds away and never
+ * scrolls with the threads. The sidebar and the phone's menu pin it at their foot, above you, as four
+ * tiles with a dot each; the tablet's rail keeps one square button at its
  * foot that opens the same four as a menu. On a Workshop screen the tile or button for it is marked.
  */
 import { LayoutGridIcon } from "lucide-react"
@@ -28,6 +29,9 @@ export interface WorkshopProps {
   /** Opens a Workshop screen. */
   onOpen?: (id: WorkshopId) => void
 }
+
+/** What a screen reader hears for the four: the sidebar shows them with no heading. */
+export const PANEL_LABEL = "Pinned: Projects, Code, Routines and Rooms"
 
 /** Every tile quiet: no line and no dot, while nothing reads what Workshop holds yet. */
 export const QUIET_WORKSHOP: WorkshopLines = {
@@ -68,10 +72,9 @@ export function WorkshopPanel({
   return (
     <div
       role="group"
-      aria-label="Workshop"
-      className={cn("shrink-0 rounded-[14px] bg-muted px-1 pt-1 pb-1.5", className)}
+      aria-label={PANEL_LABEL}
+      className={cn("shrink-0 rounded-[14px] bg-muted p-1", className)}
     >
-      <p className="px-2 pt-0.5 pb-1 text-xs font-semibold text-muted-foreground">Workshop</p>
       <div className="grid grid-cols-4 gap-1">
         {WORKSHOP.map(({ id, name, icon: Icon }) => {
           const on = id === current
@@ -129,7 +132,7 @@ export function RailWorkshop({
       {open && (
         <button
           type="button"
-          aria-label="Close Workshop"
+          aria-label="Close the menu"
           tabIndex={-1}
           onClick={() => setOpen(false)}
           className="absolute inset-y-0 left-0 z-20 w-[100vw] cursor-default"
@@ -138,7 +141,7 @@ export function RailWorkshop({
       <div className="relative">
         <button
           type="button"
-          aria-label="Workshop: projects, code, routines, rooms"
+          aria-label="Open Projects, Code, Routines or Rooms"
           aria-haspopup="menu"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
@@ -163,12 +166,9 @@ export function RailWorkshop({
         {open && (
           <div
             role="menu"
-            aria-label="Workshop"
+            aria-label={PANEL_LABEL}
             className="absolute bottom-0 left-[72px] z-30 w-[260px] rounded-2xl bg-popover p-1.5 shadow-xl ring-1 ring-border"
           >
-            <p className="px-2.5 pt-1 pb-1.5 text-xs font-semibold text-muted-foreground">
-              Workshop
-            </p>
             {WORKSHOP.map(({ id, name, icon: Icon }) => {
               const on = id === current
               const { line, tone } = workshopLine(id, lines)

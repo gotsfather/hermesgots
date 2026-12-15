@@ -69,6 +69,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Sizes
 
 - Bands: 1 column on a phone, 2 on a tablet, 3 on a desktop, 12 px apart.
+- A band with nothing in it is left out; the line under the title already counts it. “N resolved this week” opens a Resolved band under Resting.
 - Needs you cards: 24 px corners and a blue edge. Answer buttons are 36 px pills.
 - Working tiles: a 52 px ring for the steps, the step it’s on, then small pills.
 - Work panel: 340 px on a desktop, 300 px on a tablet, a sheet on a phone.
