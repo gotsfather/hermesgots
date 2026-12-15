@@ -32,7 +32,7 @@ export const Spec: Story = {
 }
 
 export const Rest: Story = {
-  name: at("rest").label,
+  name: "At rest",
   render: () => (
     <Framed frame={at("rest")}>
       <HeaderRosterScreen start="rest" bots={3} />
@@ -41,7 +41,7 @@ export const Rest: Story = {
 }
 
 export const Holding: Story = {
-  name: at("holding").label,
+  name: "Holding",
   render: () => (
     <Framed frame={at("holding")}>
       <HeaderRosterScreen start="holding" bots={3} />
@@ -50,7 +50,7 @@ export const Holding: Story = {
 }
 
 export const Open: Story = {
-  name: at("open").label,
+  name: "Roster opens",
   render: () => (
     <Framed frame={at("open")}>
       <HeaderRosterScreen start="open" bots={3} />
@@ -59,7 +59,7 @@ export const Open: Story = {
 }
 
 export const Slide: Story = {
-  name: at("slide").label,
+  name: "Sliding",
   render: () => (
     <Framed frame={at("slide")}>
       <HeaderRosterScreen start="slide" bots={3} />
@@ -68,7 +68,7 @@ export const Slide: Story = {
 }
 
 export const Grouped: Story = {
-  name: at("grouped").label,
+  name: "Grouped",
   render: () => (
     <Framed frame={at("grouped")}>
       <HeaderRosterScreen start="grouped" bots={20} />
@@ -77,7 +77,7 @@ export const Grouped: Story = {
 }
 
 export const Search: Story = {
-  name: at("search").label,
+  name: "Search",
   render: () => (
     <Framed frame={at("search")}>
       <HeaderRosterScreen start="search" bots={20} />
@@ -86,7 +86,7 @@ export const Search: Story = {
 }
 
 export const Nomatch: Story = {
-  name: at("nomatch").label,
+  name: "No match",
   render: () => (
     <Framed frame={at("nomatch")}>
       <HeaderRosterScreen start="nomatch" bots={20} />
@@ -95,7 +95,7 @@ export const Nomatch: Story = {
 }
 
 export const Super: Story = {
-  name: at("super").label,
+  name: "With the super agent",
   render: () => (
     <Framed frame={at("super")}>
       <HeaderRosterScreen start="super" bots={20} />

@@ -32,7 +32,7 @@ export const Spec: Story = {
 }
 
 export const Empty: Story = {
-  name: at("empty").label,
+  name: "First open",
   render: () => (
     <Framed frame={at("empty")}>
       <ChatScreen start="empty" />
@@ -41,7 +41,7 @@ export const Empty: Story = {
 }
 
 export const Talk: Story = {
-  name: at("talk").label,
+  name: "Coming back",
   render: () => (
     <Framed frame={at("talk")}>
       <ChatScreen start="talk" />
@@ -50,7 +50,7 @@ export const Talk: Story = {
 }
 
 export const Working: Story = {
-  name: at("working").label,
+  name: "Working",
   render: () => (
     <Framed frame={at("working")}>
       <ChatScreen start="working" />
@@ -59,7 +59,7 @@ export const Working: Story = {
 }
 
 export const Steps: Story = {
-  name: at("steps").label,
+  name: "Tap for the steps",
   render: () => (
     <Framed frame={at("steps")}>
       <ChatScreen start="steps" />
@@ -68,7 +68,7 @@ export const Steps: Story = {
 }
 
 export const Approval: Story = {
-  name: at("approval").label,
+  name: "Asking for an OK",
   render: () => (
     <Framed frame={at("approval")}>
       <ChatScreen start="approval" />
@@ -77,7 +77,7 @@ export const Approval: Story = {
 }
 
 export const Question: Story = {
-  name: at("question").label,
+  name: "Asking a question",
   render: () => (
     <Framed frame={at("question")}>
       <ChatScreen start="question" />
@@ -86,7 +86,7 @@ export const Question: Story = {
 }
 
 export const Busytype: Story = {
-  name: at("busytype").label,
+  name: "Talking while it works",
   render: () => (
     <Framed frame={at("busytype")}>
       <ChatScreen start="busytype" />
@@ -95,7 +95,7 @@ export const Busytype: Story = {
 }
 
 export const Plus: Story = {
-  name: at("plus").label,
+  name: "The + button",
   render: () => (
     <Framed frame={at("plus")}>
       <ChatScreen start="plus" />
@@ -104,7 +104,7 @@ export const Plus: Story = {
 }
 
 export const Failed: Story = {
-  name: at("failed").label,
+  name: "Didn’t send",
   render: () => (
     <Framed frame={at("failed")}>
       <ChatScreen start="failed" />
@@ -113,7 +113,7 @@ export const Failed: Story = {
 }
 
 export const Offline: Story = {
-  name: at("offline").label,
+  name: "Bot offline",
   render: () => (
     <Framed frame={at("offline")}>
       <ChatScreen start="offline" />
@@ -122,7 +122,7 @@ export const Offline: Story = {
 }
 
 export const Actions: Story = {
-  name: at("actions").label,
+  name: "Hold a message",
   render: () => (
     <Framed frame={at("actions")}>
       <ChatScreen start="actions" />
@@ -131,7 +131,7 @@ export const Actions: Story = {
 }
 
 export const Super: Story = {
-  name: at("super").label,
+  name: "The super agent",
   render: () => (
     <Framed frame={at("super")}>
       <ChatScreen start="super" />

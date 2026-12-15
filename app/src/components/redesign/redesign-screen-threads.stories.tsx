@@ -32,7 +32,7 @@ export const Spec: Story = {
 }
 
 export const Today: Story = {
-  name: at("today").label,
+  name: "Today",
   render: () => (
     <Framed frame={at("today")}>
       <ThreadsScreen start="today" />
@@ -41,7 +41,7 @@ export const Today: Story = {
 }
 
 export const All: Story = {
-  name: at("all").label,
+  name: "All",
   render: () => (
     <Framed frame={at("all")}>
       <ThreadsScreen start="all" />
@@ -50,7 +50,7 @@ export const All: Story = {
 }
 
 export const Archived: Story = {
-  name: at("archived").label,
+  name: "Archived",
   render: () => (
     <Framed frame={at("archived")}>
       <ThreadsScreen start="archived" />
@@ -59,7 +59,7 @@ export const Archived: Story = {
 }
 
 export const Search: Story = {
-  name: at("search").label,
+  name: "Search",
   render: () => (
     <Framed frame={at("search")}>
       <ThreadsScreen start="search" />
@@ -68,7 +68,7 @@ export const Search: Story = {
 }
 
 export const Select: Story = {
-  name: at("select").label,
+  name: "Hold to select",
   render: () => (
     <Framed frame={at("select")}>
       <ThreadsScreen start="select" />
@@ -77,7 +77,7 @@ export const Select: Story = {
 }
 
 export const Menu: Story = {
-  name: at("menu").label,
+  name: "One thread’s options",
   render: () => (
     <Framed frame={at("menu")}>
       <ThreadsScreen start="menu" />
@@ -86,7 +86,7 @@ export const Menu: Story = {
 }
 
 export const Pinfull: Story = {
-  name: at("pinfull").label,
+  name: "Five pins at most",
   render: () => (
     <Framed frame={at("pinfull")}>
       <ThreadsScreen start="pinfull" />
@@ -95,7 +95,7 @@ export const Pinfull: Story = {
 }
 
 export const Empty: Story = {
-  name: at("empty").label,
+  name: "No threads yet",
   render: () => (
     <Framed frame={at("empty")}>
       <ThreadsScreen start="empty" />
@@ -104,7 +104,7 @@ export const Empty: Story = {
 }
 
 export const Waiting: Story = {
-  name: at("waiting").label,
+  name: "Waiting on you",
   render: () => (
     <Framed frame={at("waiting")}>
       <ThreadsScreen start="waiting" />
@@ -113,7 +113,7 @@ export const Waiting: Story = {
 }
 
 export const Resolved: Story = {
-  name: at("resolved").label,
+  name: "Resolved",
   render: () => (
     <Framed frame={at("resolved")}>
       <ThreadsScreen start="resolved" />
@@ -122,7 +122,7 @@ export const Resolved: Story = {
 }
 
 export const Readonly: Story = {
-  name: at("readonly").label,
+  name: "Read-only",
   render: () => (
     <Framed frame={at("readonly")}>
       <ThreadsScreen start="readonly" />
@@ -131,7 +131,7 @@ export const Readonly: Story = {
 }
 
 export const Sending: Story = {
-  name: at("sending").label,
+  name: "Start one from the list",
   render: () => (
     <Framed frame={at("sending")}>
       <ThreadsScreen start="sending" />

@@ -32,7 +32,7 @@ export const Spec: Story = {
 }
 
 export const Closed: Story = {
-  name: at("closed").label,
+  name: "The menu button",
   render: () => (
     <Framed frame={at("closed")}>
       <MenuScreen start="closed" />
@@ -41,7 +41,7 @@ export const Closed: Story = {
 }
 
 export const Open: Story = {
-  name: at("open").label,
+  name: "The menu",
   render: () => (
     <Framed frame={at("open")}>
       <MenuScreen start="open" />
@@ -50,7 +50,7 @@ export const Open: Story = {
 }
 
 export const Settings: Story = {
-  name: at("settings").label,
+  name: "Settings",
   render: () => (
     <Framed frame={at("settings")}>
       <MenuScreen start="settings" />
@@ -59,7 +59,7 @@ export const Settings: Story = {
 }
 
 export const Full: Story = {
-  name: at("full").label,
+  name: "The sidebar",
   render: () => (
     <Framed frame={at("full")}>
       <MenuScreen start="full" />
@@ -68,7 +68,7 @@ export const Full: Story = {
 }
 
 export const All: Story = {
-  name: at("all").label,
+  name: "All threads",
   render: () => (
     <Framed frame={at("all")}>
       <MenuScreen start="all" />
@@ -77,7 +77,7 @@ export const All: Story = {
 }
 
 export const Backstage: Story = {
-  name: at("backstage").label,
+  name: "Behind the scenes, open",
   render: () => (
     <Framed frame={at("backstage")}>
       <MenuScreen start="backstage" />
@@ -86,7 +86,7 @@ export const Backstage: Story = {
 }
 
 export const Offline: Story = {
-  name: at("offline").label,
+  name: "The bot is offline",
   render: () => (
     <Framed frame={at("offline")}>
       <MenuScreen start="offline" />
@@ -95,7 +95,7 @@ export const Offline: Story = {
 }
 
 export const Others: Story = {
-  name: at("others").label,
+  name: "Other bots need you",
   render: () => (
     <Framed frame={at("others")}>
       <MenuScreen start="others" />
@@ -104,7 +104,7 @@ export const Others: Story = {
 }
 
 export const Roster: Story = {
-  name: at("roster").label,
+  name: "Roster from the card",
   render: () => (
     <Framed frame={at("roster")}>
       <MenuScreen start="roster" />
@@ -113,7 +113,7 @@ export const Roster: Story = {
 }
 
 export const Rail: Story = {
-  name: at("rail").label,
+  name: "The rail",
   render: () => (
     <Framed frame={at("rail")}>
       <MenuScreen start="rail" />
@@ -122,7 +122,7 @@ export const Rail: Story = {
 }
 
 export const Peek: Story = {
-  name: at("peek").label,
+  name: "Hover a place",
   render: () => (
     <Framed frame={at("peek")}>
       <MenuScreen start="peek" />
@@ -131,7 +131,7 @@ export const Peek: Story = {
 }
 
 export const DesktopSuper: Story = {
-  name: at("desktop-super").label,
+  name: "A super agent",
   render: () => (
     <Framed frame={at("desktop-super")}>
       <MenuScreen start="desktop-super" />
@@ -140,7 +140,7 @@ export const DesktopSuper: Story = {
 }
 
 export const PhoneSuper: Story = {
-  name: at("phone-super").label,
+  name: "The same, on a phone",
   render: () => (
     <Framed frame={at("phone-super")}>
       <MenuScreen start="phone-super" />

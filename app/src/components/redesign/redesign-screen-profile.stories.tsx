@@ -32,7 +32,7 @@ export const Spec: Story = {
 }
 
 export const Top: Story = {
-  name: at("top").label,
+  name: "The top",
   render: () => (
     <Framed frame={at("top")}>
       <ProfileScreen start="top" />
@@ -41,7 +41,7 @@ export const Top: Story = {
 }
 
 export const Picture: Story = {
-  name: at("picture").label,
+  name: "Its picture",
   render: () => (
     <Framed frame={at("picture")}>
       <ProfileScreen start="picture" />
@@ -50,7 +50,7 @@ export const Picture: Story = {
 }
 
 export const Rename: Story = {
-  name: at("rename").label,
+  name: "Rename",
   render: () => (
     <Framed frame={at("rename")}>
       <ProfileScreen start="rename" />
@@ -59,7 +59,7 @@ export const Rename: Story = {
 }
 
 export const Outdated: Story = {
-  name: at("outdated").label,
+  name: "When something’s off",
   render: () => (
     <Framed frame={at("outdated")}>
       <ProfileScreen start="outdated" />
@@ -68,7 +68,7 @@ export const Outdated: Story = {
 }
 
 export const Middle: Story = {
-  name: at("middle").label,
+  name: "Skills, voice and keys",
   render: () => (
     <Framed frame={at("middle")}>
       <ProfileScreen start="middle" />
@@ -77,7 +77,7 @@ export const Middle: Story = {
 }
 
 export const Bottom: Story = {
-  name: at("bottom").label,
+  name: "Notifications and the rest",
   render: () => (
     <Framed frame={at("bottom")}>
       <ProfileScreen start="bottom" />
@@ -86,7 +86,7 @@ export const Bottom: Story = {
 }
 
 export const Advanced: Story = {
-  name: at("advanced").label,
+  name: "Advanced settings",
   render: () => (
     <Framed frame={at("advanced")}>
       <ProfileScreen start="advanced" />
@@ -95,7 +95,7 @@ export const Advanced: Story = {
 }
 
 export const Delete: Story = {
-  name: at("delete").label,
+  name: "Delete, asked once",
   render: () => (
     <Framed frame={at("delete")}>
       <ProfileScreen start="delete" />
@@ -104,7 +104,7 @@ export const Delete: Story = {
 }
 
 export const Upcoming: Story = {
-  name: at("upcoming").label,
+  name: "Upcoming",
   render: () => (
     <Framed frame={at("upcoming")}>
       <ProfileScreen start="upcoming" />
@@ -113,7 +113,7 @@ export const Upcoming: Story = {
 }
 
 export const Browser: Story = {
-  name: at("browser").label,
+  name: "Browser",
   render: () => (
     <Framed frame={at("browser")}>
       <ProfileScreen start="browser" />
@@ -122,7 +122,7 @@ export const Browser: Story = {
 }
 
 export const Nobrowser: Story = {
-  name: at("nobrowser").label,
+  name: "No browser on this host",
   render: () => (
     <Framed frame={at("nobrowser")}>
       <ProfileScreen start="nobrowser" />
@@ -131,7 +131,7 @@ export const Nobrowser: Story = {
 }
 
 export const File: Story = {
-  name: at("file").label,
+  name: "One of its files",
   render: () => (
     <Framed frame={at("file")}>
       <ProfileScreen start="file" />
