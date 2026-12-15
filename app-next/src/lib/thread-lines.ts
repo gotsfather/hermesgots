@@ -16,9 +16,9 @@ const AT_ONCE = 3
 /** Rows read per session: enough to find the newest words past a run of tool rows. */
 const ROWS = 6
 
-/** The newest words in a page of rows, as one short line. */
+/** The newest words in a page of rows, as one short line. A page is oldest first, so it reads back. */
 export function lastLineOf(rows: Row[]): string | undefined {
-  for (const row of rows) {
+  for (const row of [...rows].reverse()) {
     if (row.role !== "assistant" && row.role !== "user") continue
     const text = rowText(row.content)
       .replace(/[*_`#>]+/g, "")

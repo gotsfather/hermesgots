@@ -6,13 +6,13 @@
  *
  * Unlike the bots document this needs no sync key: the list lives on the bot's own host.
  */
-import { useSyncExternalStore } from "react"
 
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { equal } from "@/lib/equal"
 import { CHATS_MERGE_WAIT_MS, LIST_MS, READ_TIMEOUT_MS } from "@/lib/freshness"
 import { mergeDocs, type Doc, type Entry } from "@/lib/merge"
 import { hasFeature, pluginCall } from "@/lib/plugin-info"
+import { seats } from "@/lib/rooms"
 
 /** The fields a chat's record carries: today's app's list, so neither app drops the other's. */
 export const CHAT_FIELDS = [
@@ -62,10 +62,12 @@ async function localChats(
 ) {
   const doc: Doc<Value> = {}
   // A room's marks travel as a record of their own, only to a plugin that lays them back over the room.
+  // Every bot the room's roster seats carries them, not only the bot whose list brought it here.
+  const bots = marks ? await db.profiles.toArray() : []
   if (marks)
     for (const room of await db.conversations.filter((chat) => Boolean(chat.room)).toArray()) {
       const marksAt = room.roomMarksAt as number | undefined
-      if (!marksAt || !seats(room, profileId)) continue
+      if (!marksAt || !seats(room, profileId, bots)) continue
       doc[room.id] = {
         at: marksAt,
         value: {
@@ -94,11 +96,6 @@ async function localChats(
     if (tombstone.profileId === profileId)
       doc[tombstone.id.slice("chat:".length)] = { at: tombstone.deletedAt, deleted: true }
   return doc
-}
-
-/** Whether a room's roster seats this bot, by its Hermes profile name or as the row's own bot. */
-function seats(room: Conversation, profileId: string) {
-  return room.profileId === profileId
 }
 
 async function applyChats(profileId: string, pull: [string, Entry<Value>][]) {
@@ -174,7 +171,8 @@ async function writeRoom(
     ...(await db.conversations.get(id)),
     ...patch,
     id,
-    // A room keeps the bot that first merged it, so it doesn't hop between bots on every pass.
+    // A room keeps the bot that first merged it, so it doesn't hop between bots on every pass. That
+    // bot only says which Host the room answers on: the roster decides whose lists it shows in.
     profileId: existing?.profileId ?? profileId,
     hermesSessionId: (existing?.hermesSessionId as string | undefined) ?? id,
     changedAt: entry.at,
@@ -212,20 +210,6 @@ async function mergeBot(profile: Profile): Promise<boolean> {
   return true
 }
 
-/** Which bots' hosts answered the last pass, for a screen that says a list may be old. */
-let heard: Record<string, boolean> = {}
-const listeners = new Set<() => void>()
-
-export function useChatListsHeard() {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
-    () => heard,
-  )
-}
-
 const running = new Map<string, Promise<boolean>>()
 
 /** Merges these bots' lists now (every bot's when none is named); waits at most a few seconds. */
@@ -238,11 +222,6 @@ export async function syncChats(ids?: string[]) {
     if (known) return known
     const pass = mergeBot(bot)
       .catch(() => false)
-      .then((answered) => {
-        heard = { ...heard, [bot.id]: answered }
-        for (const listener of listeners) listener()
-        return answered
-      })
       .finally(() => running.delete(bot.id))
     running.set(bot.id, pass)
     return pass
