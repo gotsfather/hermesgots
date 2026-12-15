@@ -1,0 +1,92 @@
+name: Deploy New App
+
+# The new app's deploy (`app-next/`), while it is built beside today's. It never touches today's app:
+# its build lands on its own Netlify branch deploy, aliased `candidate-next`, served at
+# candidate-next--<site>.netlify.app beside today's `candidate`. A branch deploy is unpublished and
+# costs none of the team's credits. It publishes nothing to production, from any branch: once the new
+# app replaces today's, Deploy App (`deploy.yml`) ships it and this workflow goes.
+# A merge to main that touches `app-next/` gates the new app and deploys it. Running this workflow by
+# hand deploys the branch it is pointed at instead, so a stacked branch can be tried at the same
+# address; the next merge (or hand-run) replaces it.
+# The functions stay in `app/` for both apps, as on `candidate`, and are bundled from source here.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app-next/**"
+      - ".github/workflows/deploy-next.yml"
+  workflow_dispatch:
+
+# One deploy at a time per kind of run, as Deploy App's: cancelling an older merge's run is what keeps
+# the alias current, and a hand-run gets a group of its own so a merge doesn't cancel it.
+concurrency:
+  group: deploy-next-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    # The new app's gates, which build the artifact the deploy downloads. A push to main that only
+    # touches `app-next/` is tested here and not by the Tests workflow's own push run.
+    name: Tests
+    uses: ./.github/workflows/tests.yml
+    with:
+      concurrency_suffix: -deploy-next
+      areas: app-next
+
+  deploy:
+    name: Deploy to Netlify
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      # The functions stay in app/ and are bundled from source at deploy time, so their dependencies
+      # have to be here.
+      - name: Install the functions' dependencies
+        working-directory: app
+        run: pnpm install --frozen-lockfile
+
+      - name: Download the tested build
+        # Same major as the upload in tests.yml.
+        uses: actions/download-artifact@v7
+        with:
+          name: app-next-dist
+          path: app-next/dist
+
+      - name: Deploy the new app's candidate
+        # --no-build for the reason Deploy App gives: these are the bytes the gates made. No --prod:
+        # this is a branch deploy, which Netlify doesn't meter.
+        run: |
+          test -f app-next/dist/index.html || {
+            echo "::error::app-next/dist has no index.html, so the tested build never arrived"
+            exit 1
+          }
+          npx --yes netlify-cli@27.12.0 deploy \
+            --dir=app-next/dist \
+            --functions=app/netlify/functions \
+            --no-build \
+            --alias candidate-next \
+            --message "app-next ${{ github.ref_name }} ${{ github.sha }} $(git log -1 --format='%s')"
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+
+      - name: What the run made
+        run: .github/scripts/deploy-summary.sh candidate-next
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}

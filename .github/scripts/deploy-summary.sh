@@ -2,7 +2,9 @@
 # What a Deploy run made, as the run's summary: the site the deploy went to, where to look at it, and
 # for a candidate why publishing it by hand is not how production moves here.
 #
-#   usage: deploy-summary.sh candidate|production     (from the repository root, in a Deploy run)
+#   usage: deploy-summary.sh candidate|candidate-next|production   (from the repository root, in a Deploy run)
+#
+# `candidate` is today's app's branch deploy, `candidate-next` the new app's (deploy-next.yml).
 #
 # The site comes from the Netlify API rather than a URL variable, because the site's primary URL is a
 # custom domain: no branch-deploy URL can be built from one, and the admin URL is only in the API. A
@@ -19,7 +21,7 @@ kind=${1:-}
   else
     echo "### Nothing published — this is a candidate"
     echo
-    echo "An unpublished Netlify branch deploy, aliased \`candidate\`: no credits, and neither the"
+    echo "An unpublished Netlify branch deploy, aliased \`${kind}\`: no credits, and neither the"
     echo "site's live version nor its published deploy moved."
   fi
   echo
@@ -43,7 +45,7 @@ print(site.get("name", ""), site.get("ssl_url") or site.get("url", ""), site.get
     if [ "$kind" = production ]; then
       echo "- Live at ${url}"
     else
-      echo "- Look at it: https://candidate--${name}.netlify.app"
+      echo "- Look at it: https://${kind}--${name}.netlify.app"
     fi
     echo "- Deploys: ${admin%/}/deploys"
     if [ "$kind" != production ]; then
