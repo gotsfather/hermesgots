@@ -19,12 +19,11 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
 import { useBubbleMirror, useBubbleTakeaways } from "@/lib/bubble"
 import { useForgetOpenCanvas } from "@/lib/canvas-open"
 import { standsAlone } from "@/lib/canvas-shortcut"
-import { CHATS_PATH, useChatLayout } from "@/lib/chat-layout"
+import { CHATS_PATH } from "@/lib/list-screens"
 import { useDrawer } from "@/lib/drawer"
 import { prefersReducedMotion, useLarge, useWide } from "@/lib/media"
 import { depth, useNav } from "@/lib/nav"
 import {
-  useBotChatsPane,
   useCanvasPane,
   useChatsPane,
   useCodePane,
@@ -43,9 +42,9 @@ import { onChatSwap, type HoldSlot } from "@/lib/chat-hold"
 import { PaneTransition } from "@/components/pane-transition"
 
 /**
- * A list kept on screen beside what it opened: the app's one Chat list beside the chat it opened, a
- * bot's chats beside the chat its own list opened, or Code's sessions, the projects, the meetings, or
- * research missions beside one (where `useSplit` says there is room). `screen` is the list's own path.
+ * A list kept on screen beside what it opened: the app's one Chat list beside the chat it opened,
+ * or Code's sessions, the projects, the meetings, or research missions beside one (where `useSplit`
+ * says there is room). `screen` is the list's own path.
  */
 interface ListPane {
   screen: string
@@ -79,9 +78,6 @@ const ResearchPane = lazy(() =>
 const CodePane = lazy(() => import("@/routes/code").then((m) => ({ default: m.CodePane })))
 const ProjectsPane = lazy(() =>
   import("@/routes/projects").then((m) => ({ default: m.ProjectsPane })),
-)
-const SideChatsPane = lazy(() =>
-  import("@/routes/side-chats").then((m) => ({ default: m.SideChatsPane })),
 )
 const ChatsPane = lazy(() => import("@/routes/chats").then((m) => ({ default: m.ChatsPane })))
 const HomePane = lazy(() => import("@/routes/home").then((m) => ({ default: m.HomePane })))
@@ -216,9 +212,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
   const { pathname, search } = useLocation()
   // Home is behind every screen of the app's own layout: the press that nothing in front of it took
   // returns to the tree, and only the press already there is the app's own exit — it never opens the
-  // menu (ADR 0260). Bot Chat v1 draws no tree, its `/` being the doorway onto a bot's Main, so its
-  // press keeps the app's own answer rather than returning to a redirect.
-  const layout = useChatLayout()
+  // menu (ADR 0260).
   const { root } = useNav()
   // Read at the press rather than closed over: a press that lands the moment the tree has drawn is
   // answered by the address now on screen, not the one it just left.
@@ -231,10 +225,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
     root("/")
     return true
   }, [root])
-  useEffect(
-    () => (layout === "chats" ? setHomeReturn(returnHome) : undefined),
-    [layout, returnHome],
-  )
+  useEffect(() => setHomeReturn(returnHome), [returnHome])
   // A canvas opened from its own home-screen shortcut stands as an app of its own: the docked sidebar
   // is the app's own chrome, and it draws none of it (ADR 0233, amended 2026-12-09).
   const alone = standsAlone(new URLSearchParams(search))
@@ -242,13 +233,10 @@ export function AppShell({ children }: { children?: ReactNode }) {
   const main = useRef<HTMLElement>(null)
   // Home is asked first: its presses carry `home`, and the tree the reader left is the lane that
   // stays beside what it opened rather than the list whose record happens to hold it (ADR 0236).
-  // A bot's own list is asked next, before Code's: a press from a bot's Threads tab names the bot, and
-  // only that list can say whether it stands, so it answers before Code's takes the session (ADR 0229).
-  // Code is asked after it: a session's address is a chat's too, and where no bot's list stands the
+  // Code is asked after it: a session's address is a chat's too, and where no other list stands the
   // pane it belongs to is Code's (ADR 0115). The Chat list is asked after that: a chat of its rows
   // opens beside the app's one list rather than the list of the bot that holds it.
   const home = useHomePane()
-  const bot = useBotChatsPane()
   const code = useCodePane()
   const chats = useChatsPane()
   const projects = useProjectsPane()
@@ -263,66 +251,56 @@ export function AppShell({ children }: { children?: ReactNode }) {
         itemKey: home.selected,
         node: <HomePane pane={home} />,
       }
-    : bot
+    : code
       ? {
-          // The pane names the list it holds and where that list stands, so the shell draws it without
-          // asking anything of its own (ADR 0161). A press that names a bot is that list's item before
-          // Code's: a session opened from the bot's Threads tab stays beside its own chats (ADR 0229).
-          screen: bot.screen,
-          open: bot.open,
-          itemKey: bot.selected,
-          node: <SideChatsPane pane={bot} />,
+          screen: "/code",
+          open: code.open,
+          itemKey: code.selected,
+          node: <CodePane pane={code} />,
         }
-      : code
+      : chats
         ? {
-            screen: "/code",
-            open: code.open,
-            itemKey: code.selected,
-            node: <CodePane pane={code} />,
+            screen: CHATS_PATH,
+            open: chats.open,
+            itemKey: chats.selected,
+            node: <ChatsPane pane={chats} />,
           }
-        : chats
+        : projects
           ? {
-              screen: CHATS_PATH,
-              open: chats.open,
-              itemKey: chats.selected,
-              node: <ChatsPane pane={chats} />,
+              screen: "/projects",
+              open: projects.open,
+              itemKey: projects.selected,
+              node: <ProjectsPane pane={projects} />,
             }
-          : projects
+          : meetings
             ? {
-                screen: "/projects",
-                open: projects.open,
-                itemKey: projects.selected,
-                node: <ProjectsPane pane={projects} />,
+                screen: "/meetings",
+                open: meetings.open,
+                itemKey: meetings.selected,
+                node: <MeetingsPane pane={meetings} />,
               }
-            : meetings
+            : research
               ? {
-                  screen: "/meetings",
-                  open: meetings.open,
-                  itemKey: meetings.selected,
-                  node: <MeetingsPane pane={meetings} />,
+                  screen: "/research",
+                  open: research.open,
+                  itemKey: research.selected,
+                  node: <ResearchPane pane={research} />,
                 }
-              : research
+              : routines
                 ? {
-                    screen: "/research",
-                    open: research.open,
-                    itemKey: research.selected,
-                    node: <ResearchPane pane={research} />,
+                    screen: "/routines",
+                    open: routines.open,
+                    itemKey: routines.selected,
+                    node: <RoutinesPane pane={routines} />,
                   }
-                : routines
-                  ? {
-                      screen: "/routines",
-                      open: routines.open,
-                      itemKey: routines.selected,
-                      node: <RoutinesPane pane={routines} />,
-                    }
-                  : canvas && {
-                      screen: "/canvas",
-                      open: canvas.open,
-                      // The page and the edit chat are two items of one lane, so switching between them
-                      // is a switch and not a step: the key names both.
-                      itemKey: canvas.selected ? `${canvas.selected}:${canvas.screen}` : undefined,
-                      node: <CanvasPane pane={canvas} />,
-                    }
+                : canvas && {
+                    screen: "/canvas",
+                    open: canvas.open,
+                    // The page and the edit chat are two items of one lane, so switching between them
+                    // is a switch and not a step: the key names both.
+                    itemKey: canvas.selected ? `${canvas.selected}:${canvas.screen}` : undefined,
+                    node: <CanvasPane pane={canvas} />,
+                  }
   usePageTransition(main, pane)
 
   return (

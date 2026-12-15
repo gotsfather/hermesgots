@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router"
 
 import { AppRoutes } from "@/App"
 import { SETUP_COPY } from "@/components/chat/empty-states"
-import { NEW_CHAT_PATH } from "@/lib/chat-layout"
+import { NEW_CHAT_PATH } from "@/lib/list-screens"
 import { db, getSettings, type Profile } from "@/lib/db"
 import { linesFor } from "@/lib/greeting"
 import { anySession } from "./chat-next-host.ts"

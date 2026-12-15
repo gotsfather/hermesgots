@@ -17,8 +17,8 @@ export const plainPress = (event: MouseEvent<HTMLAnchorElement>) =>
  * The `onClick` for a link that opens a top-level screen: the plain press opens it as the app's only
  * entry, and a press meant for a new tab or window — a modifier held, or a button other than the
  * left — is left to the link the browser already has. Private to the sidebar's rows, since only a
- * place is opened this way: a row of a bot's list pushes its conversation over that list instead of
- * taking its entry (ADR 0154).
+ * place is opened this way: a row of a list pushes its conversation over that list instead of taking
+ * its entry (ADR 0154).
  */
 const opensAsRoot = (open: () => void) => (event: MouseEvent<HTMLAnchorElement>) => {
   if (!plainPress(event)) return
@@ -42,10 +42,10 @@ export const pressOpeningRoot =
   }
 
 /**
- * History mirrors the screen hierarchy: a top-level screen — Home, a bot's list, Code, Settings, a
+ * History mirrors the screen hierarchy: a top-level screen — Home, the Chat list, Code, Settings, a
  * conversation opened cold at its own address — is the first entry, and each entry after it is a child
  * of the one before. So back from a deeper screen returns to its parent — a conversation picked from a
- * bot's list steps back onto that list — and a press that reaches a top-level screen goes back to Home,
+ * list steps back onto that list — and a press that reaches a top-level screen goes back to Home,
  * which stands behind every one of them (ADR 0260).
  */
 export const depth = () => (window.history.state as { idx?: number } | null)?.idx ?? 0

@@ -99,8 +99,8 @@ async function carry({ item, at, host }: { item: string; at: number; host?: Prof
 
 /**
  * The read a chat screen reports for the thread it draws: written when the thread renders and again
- * as the activity moves, because the sidebar's bot row reads the read point of the bot's own threads
- * (ADR 0110, 0185). Every chat screen reports one, not only a coding session's.
+ * as the activity moves, because a chat's row in every list reads the read point of the thread it
+ * stands for (ADR 0110, 0185). Every chat screen reports one, not only a coding session's.
  */
 export function useAcknowledgeActivity(itemId: string | undefined, at: number | undefined) {
   useEffect(() => {
