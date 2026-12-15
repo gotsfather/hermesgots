@@ -117,10 +117,6 @@ export const DEFAULT_PROFILE = {
 /** Today's app's default character, for records it reads. */
 export const DEFAULT_BOT_ID = "bubble"
 
-export async function readSetting<T>(key: string): Promise<T | undefined> {
-  return (await db.settings.get(key))?.value as T | undefined
-}
-
 export async function writeSetting(key: string, value: unknown) {
   await db.settings.put({ key, value })
 }

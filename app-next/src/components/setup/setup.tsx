@@ -1,8 +1,20 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useState, type ReactNode } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
+import {
+  CheckIcon,
+  ChevronLeftIcon,
+  CopyIcon,
+  FileDownIcon,
+  FingerprintIcon,
+  LockIcon,
+  ServerIcon,
+  ShareIcon,
+  type LucideIcon,
+} from "lucide-react"
 import { toast } from "sonner"
 
 import { BotCoin } from "@/components/bot-coin"
+import { Responsive } from "@/components/responsive"
 import {
   BoardArt,
   HelloArt,
@@ -11,17 +23,22 @@ import {
   RestoreArt,
   VaultArt,
 } from "@/components/setup/setup-art"
+import { BottomSheet } from "@/components/sheets"
+import { Spinner } from "@/components/ui/spinner"
+import { Switch } from "@/components/ui/switch"
 import { signIn, type Account, type Provider } from "@/lib/account"
-import { joinCommunity, leaveCommunity, useCommunity } from "@/lib/community"
+import { boardNeedsSend, joinCommunity, leaveCommunity, useCommunity } from "@/lib/community"
 import { db, updateProfile, writeSetting, type Profile } from "@/lib/db"
-import { READY_FACES, faceOf, sameFace, type Face } from "@/lib/face"
+import { READY_FACES, faceOf, readyFace, sameFace, type Face } from "@/lib/face"
 import { renameBot, useHostAnswers, hostLabel } from "@/lib/bots"
 import { isNative } from "@/lib/platform"
-import { linkCommands, mintLinkCode, type LinkCode } from "@/lib/registry"
+import { linkCodes } from "@/lib/link-codes"
+import { linkCommands, mintLinkCode } from "@/lib/registry"
 import {
   refreshBots,
   setUpSync,
   syncNow,
+  syncState,
   unlockSyncWithPasskey,
   unlockSyncWithRecoveryCode,
   useSyncState,
@@ -76,60 +93,21 @@ const GITHUB = (
   </svg>
 )
 
-function Icon({ d, size = 18 }: { d: string; size?: number }) {
-  return (
-    <svg
-      aria-hidden="true"
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d={d} />
-    </svg>
-  )
+const SPINNER = <Spinner className="size-[18px]" />
+
+/** The art band's tint for each step, from the theme's band tokens. */
+function band(step: Step) {
+  if (step === "board") return "var(--band-board)"
+  if (step === "link") return "var(--band-link)"
+  if (step === "welcome" || step === "found" || step === "restore") return "var(--band-hello)"
+  return "var(--band-vault)"
 }
 
-const I = {
-  copy: "M8 8h12v12H8zM4 16V4h12",
-  file: "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7ZM14 2v4a2 2 0 0 0 2 2h4M12 18v-6M9 15l3 3 3-3",
-  share: "M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 6l-4-4-4 4M12 2v13",
-  check: "M20 6 9 17l-5-5",
-  finger:
-    "M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4M14 13.12c0 2.38 0 6.38-1 8.88M17.29 21.02c.12-.6.43-2.3.5-3.02M2 12a10 10 0 0 1 18-6M2 16h.01M21.8 16c.2-2 .131-5.354 0-6M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2M8.65 22c.21-.66.45-1.32.57-2M9 6.8a6 6 0 0 1 9 5.2v2",
-  lock: "M7 11V7a5 5 0 0 1 10 0v4M5 11h14v10H5z",
-  server: "M4 3h16v7H4zM4 14h16v7H4zM8 6.5h.01M8 17.5h.01",
-  back: "m15 18-6-6 6-6",
-}
-
-const SPINNER = (
-  <svg
-    aria-hidden="true"
-    className="setup-spin"
-    width="18"
-    height="18"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="3"
-    strokeLinecap="round"
-  >
-    <path d="M21 12a9 9 0 1 1-6.2-8.56" />
-  </svg>
-)
-
-/** The art band's tint for each step, light and dark. */
-function tint(step: Step, hue = 150): [string, string] {
-  const h = step === "board" ? 255 : step === "meet" ? hue : 150
-  if (step === "link") return [`oklch(0.95 0.01 ${h})`, `oklch(0.22 0.01 ${h})`]
-  const c =
-    step === "welcome" || step === "found" || step === "meet" || step === "restore" ? 0.03 : 0.02
-  return [`oklch(0.96 ${c} ${h})`, `oklch(0.24 ${c} ${h})`]
-}
+/** The face step tints with the bot's own hue, part of the bots' fixed character palette. */
+const faceBand = (hue: number): [string, string] => [
+  `oklch(0.96 0.03 ${hue})`,
+  `oklch(0.24 0.03 ${hue})`,
+]
 
 function bandHeight(step: Step) {
   if (step === "welcome") return 420
@@ -143,8 +121,7 @@ const primary =
   "flex h-[52px] items-center justify-center gap-2 rounded-full bg-primary px-6 text-base font-semibold whitespace-nowrap text-primary-foreground transition-opacity disabled:bg-muted disabled:text-muted-foreground"
 const quiet =
   "h-11 rounded-full px-6 text-[15px] font-semibold whitespace-nowrap text-foreground/80 hover:bg-muted"
-const link =
-  "h-11 self-start text-sm font-semibold whitespace-nowrap text-[oklch(0.45_0.13_150)] dark:text-[oklch(0.75_0.13_150)]"
+const link = "h-11 self-start text-sm font-semibold whitespace-nowrap text-success-ink"
 
 interface BotView {
   id: string
@@ -154,7 +131,7 @@ interface BotView {
   answer: boolean | undefined
 }
 
-export function Setup({ onDone }: { onDone: () => void }) {
+export function Setup() {
   const sync = useSyncState()
   const profiles = useLiveQuery(() => db.profiles.toArray(), [])
   const bots = useMemo(
@@ -170,17 +147,13 @@ export function Setup({ onDone }: { onDone: () => void }) {
     answer: answers[p.id],
   }))
 
-  const [step, setStep] = useState<Step>(() => setupStep(sync, bots.length))
-  const [who, setWho] = useState<"new" | "back">(step === "unlock" ? "back" : "new")
+  // Until a button picks the next step, setup stands where this device's state puts it, so a
+  // sign-in that lands without a reload (Android) moves on from welcome by itself.
+  const [chosen, setStep] = useState<Step>()
+  const step = chosen ?? setupStep(sync, bots.length)
 
-  // A sign-in that lands without a reload (Android) moves the first step on by itself.
-  const derived = profiles === undefined ? undefined : setupStep(sync, bots.length)
-  if (step === "welcome" && derived && derived !== "welcome") {
-    setWho(derived === "unlock" ? "back" : "new")
-    setStep(derived)
-  }
-
-  const flow = who === "back" ? BACK : NEW
+  // Unlock and restore are a returning person's; every other step after welcome is a new one's.
+  const flow = BACK.includes(step) ? BACK : NEW
   const idx = flow.indexOf(step)
 
   const [pending, setPending] = useState<PendingSetup>()
@@ -193,20 +166,21 @@ export function Setup({ onDone }: { onDone: () => void }) {
   const [wrong, setWrong] = useState(false)
   const [lost, setLost] = useState(false)
   const [restored, setRestored] = useState(false)
+  const [restoreError, setRestoreError] = useState<string>()
   const [coin, setCoin] = useState<number>()
   const [nameDraft, setNameDraft] = useState<string>()
   const [renameError, setRenameError] = useState<string>()
-  const { me, setMe } = useCommunity()
+  const { me, read, setMe } = useCommunity(step === "board")
   const native = isNative()
+  const closeLost = () => setLost(false)
 
   const first = bots[0] as Profile | undefined
   const firstView = views[0]
-  const pickFace = coin === undefined ? firstView?.face : READY_FACES[coin]
+  const pickFace = coin === undefined ? firstView?.face : readyFace(coin)
   const botName = nameDraft ?? first?.name ?? "Hermes"
 
   const finish = async () => {
     await writeSetting("setupDone", true)
-    onDone()
   }
   const go = (next: Step) => setStep(next)
   const next = () => {
@@ -249,9 +223,7 @@ export function Setup({ onDone }: { onDone: () => void }) {
   const saveBoard = async () => {
     setBusy(true)
     try {
-      const joined = me?.joined === true
-      // A failed read (`null`) is compared as not joined, so the switch's position is what is sent.
-      if (me !== undefined && boardOn !== joined) {
+      if (boardNeedsSend(boardOn, me, read)) {
         setMe(boardOn ? await joinCommunity() : await leaveCommunity())
       }
       next()
@@ -270,12 +242,28 @@ export function Setup({ onDone }: { onDone: () => void }) {
       setWrong(false)
       setLost(false)
       go("restore")
-      await syncNow()
-      setRestored(true)
+      await bringBack()
     } catch (error) {
       if (withPasskey)
         toast.error(error instanceof Error ? error.message : "That passkey didn’t work.")
       else setWrong(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // A read that failed leaves the person on restore with the reason, never in a new person's link step.
+  const bringBack = async () => {
+    setRestoreError(undefined)
+    await syncNow()
+    const error = syncState().error
+    if (error) setRestoreError(error)
+    else setRestored(true)
+  }
+  const retryRestore = async () => {
+    setBusy(true)
+    try {
+      await bringBack()
     } finally {
       setBusy(false)
     }
@@ -299,8 +287,6 @@ export function Setup({ onDone }: { onDone: () => void }) {
       setBusy(false)
     }
   }
-
-  // Copy
 
   const name = firstName(sync.account)
   const hosts = [...new Set(views.map((v) => v.host))]
@@ -333,11 +319,11 @@ export function Setup({ onDone }: { onDone: () => void }) {
         : "Unlock this device to bring your bots back",
     },
     restore: restored
-      ? { h: "Your bots are back", s: `${ready} ${ready === 1 ? "bot" : "bots"} and their chats` }
-      : { h: "Bringing your bots back…", s: "From your vault and their hosts" },
+      ? { h: "Your bots are back", s: `${ready} ${ready === 1 ? "bot is" : "bots are"} ready` }
+      : restoreError
+        ? { h: "Couldn’t bring your bots back", s: restoreError }
+        : { h: "Bringing your bots back…", s: "From your vault and their hosts" },
   }
-
-  // Main and second buttons
 
   let main: { label: string; go: () => void; off?: boolean } | undefined
   let second: { label: string; go: () => void } | undefined
@@ -345,7 +331,7 @@ export function Setup({ onDone }: { onDone: () => void }) {
   if (step === "code")
     main = { label: saved ? "I’ve saved it" : "Save it to go on", go: next, off: !saved }
   if (step === "check") main = { label: "Continue", go: confirmVault, off: !checkOk }
-  if (step === "board") main = { label: "Continue", go: saveBoard, off: me === undefined }
+  if (step === "board") main = { label: "Continue", go: saveBoard }
   if (step === "link") {
     main = { label: "Start chatting", go: next, off: true }
     second = {
@@ -359,15 +345,14 @@ export function Setup({ onDone }: { onDone: () => void }) {
     second = { label: "Skip", go: next }
   }
   if (step === "unlock") main = { label: "Unlock", go: () => unlock(false), off: !codeVal.trim() }
+  // A vault with no bots in it goes on to link one, as a new person does.
+  const afterRestore = () => (views.length ? void finish() : go("link"))
   if (step === "restore") {
-    main = {
-      label: "Continue",
-      go: () => (views.length ? void finish() : (setWho("new"), go("link"))),
-      off: !restored,
-    }
+    main = restoreError
+      ? { label: "Try again", go: () => void retryRestore() }
+      : { label: "Continue", go: afterRestore, off: !restored }
   }
 
-  // Leaving the link step once a bot has joined.
   useEffect(() => {
     if (step === "link" && views.length > 0) {
       const timer = window.setTimeout(() => setStep("found"), 900)
@@ -382,16 +367,14 @@ export function Setup({ onDone }: { onDone: () => void }) {
     if (step === "link") go("board")
   }
 
-  // Art
-
   let art: ReactNode = null
   if (step === "welcome") art = <HelloArt />
   if (step === "sync" || step === "code" || step === "check" || step === "unlock")
     art = <VaultArt mode={step} wrong={step === "unlock" && wrong} />
   if (step === "board") art = <BoardArt on={boardOn} />
   if (step === "link" || step === "found")
-    art = <LinkArt bots={views.map((v) => ({ face: v.face, name: v.name }))} wide={false} />
-  if (step === "meet" && pickFace) art = <MeetArt face={pickFace} name={botName} wide={false} />
+    art = <LinkArt bots={views.map((v) => ({ face: v.face, name: v.name }))} />
+  if (step === "meet" && pickFace) art = <MeetArt face={pickFace} name={botName} />
   if (step === "restore")
     art = (
       <RestoreArt
@@ -402,13 +385,13 @@ export function Setup({ onDone }: { onDone: () => void }) {
         }))}
       />
     )
-  const [light, dark] = tint(step, step === "meet" ? pickFace?.hue : undefined)
+  const [light, dark] =
+    step === "meet" && pickFace ? faceBand(pickFace.hue) : [band(step), band(step)]
 
   return (
-    <div className="flex min-h-dvh flex-col bg-background text-foreground md:flex-row-reverse md:p-4 md:pl-0">
-      {/* The stage: art that shows what the step does. */}
+    <div className="flex min-h-dvh flex-col bg-background text-foreground lg:flex-row-reverse lg:p-4 lg:pl-0">
       <div
-        className="setup-band flex shrink-0 items-center justify-center overflow-hidden rounded-b-[32px] bg-[var(--band-light)] md:h-auto md:flex-1 md:rounded-[32px] dark:bg-[var(--band-dark)]"
+        className="flex h-(--band-h) shrink-0 items-center justify-center overflow-hidden rounded-b-[32px] bg-(--band-light) lg:h-auto lg:flex-1 lg:rounded-[32px] dark:bg-(--band-dark)"
         style={
           {
             "--band-light": light,
@@ -422,8 +405,7 @@ export function Setup({ onDone }: { onDone: () => void }) {
         </div>
       </div>
 
-      {/* The panel: words, the control, one green button. */}
-      <main className="flex flex-1 flex-col gap-[18px] px-6 pt-5 pb-[max(28px,env(safe-area-inset-bottom))] md:w-[480px] md:flex-none md:px-11 md:pt-12 md:pb-11 lg:w-[520px] lg:px-14 lg:pt-16 lg:pb-14">
+      <main className="flex flex-1 flex-col gap-[18px] px-6 pt-5 pb-[max(28px,env(safe-area-inset-bottom))] lg:w-[480px] lg:flex-none lg:px-11 lg:pt-12 lg:pb-11 xl:w-[520px] xl:px-14 xl:pt-16 xl:pb-14">
         {step !== "welcome" && (
           <div className="flex items-center gap-3">
             {canBack && (
@@ -433,7 +415,7 @@ export function Setup({ onDone }: { onDone: () => void }) {
                 aria-label="Back"
                 className="-ml-2.5 flex size-11 items-center justify-center rounded-full text-foreground/80 hover:bg-muted"
               >
-                <Icon d={I.back} size={20} />
+                <ChevronLeftIcon className="size-5" aria-hidden />
               </button>
             )}
             <div
@@ -455,7 +437,7 @@ export function Setup({ onDone }: { onDone: () => void }) {
         )}
 
         <div key={step} className="setup-rise flex flex-col gap-2">
-          <h1 className="m-0 text-[28px] leading-[1.15] font-bold tracking-[-0.02em] md:text-4xl">
+          <h1 className="m-0 text-[28px] leading-[1.15] font-bold tracking-[-0.02em] lg:text-4xl">
             {copy[step].h}
           </h1>
           <p className="m-0 text-base leading-[1.45] text-muted-foreground">{copy[step].s}</p>
@@ -467,14 +449,13 @@ export function Setup({ onDone }: { onDone: () => void }) {
           <div className={rowGroup}>
             {(
               [
-                [I.lock, "Bots and their keys", "Sealed", true],
-                [I.lock, "App settings", "Sealed", true],
-                [I.server, "Chats", "On your hosts", false],
+                [LockIcon, "Bots and their keys", "Sealed", true],
+                [ServerIcon, "Chats", "On your hosts", false],
               ] as const
-            ).map(([icon, t, where, sealed]) => (
+            ).map(([Glyph, t, where, sealed]) => (
               <div key={t} className={`flex min-h-[52px] items-center gap-3 px-4 ${rowLine}`}>
                 <span className={sealed ? "text-primary" : "text-muted-foreground"}>
-                  <Icon d={icon} />
+                  <Glyph className="size-[18px]" aria-hidden />
                 </span>
                 <span className="flex-1 text-[15px]">{t}</span>
                 <span className="text-[13px] text-muted-foreground">{where}</span>
@@ -521,21 +502,12 @@ export function Setup({ onDone }: { onDone: () => void }) {
                 className={`h-12 w-[104px] rounded-[14px] bg-muted px-3 font-mono text-lg tracking-[0.08em] text-foreground uppercase outline-none focus-visible:ring-2 focus-visible:ring-ring ${checkOk ? "ring-2 ring-primary" : ""}`}
               />
               {checkOk && (
-                <svg
-                  className="setup-pop text-primary"
+                <CheckIcon
+                  className="setup-pop size-[22px] text-primary"
+                  strokeWidth={3}
                   role="img"
                   aria-label="Matches"
-                  width="22"
-                  height="22"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d={I.check} />
-                </svg>
+                />
               )}
             </div>
             <button type="button" className={link} onClick={() => go("code")}>
@@ -545,29 +517,15 @@ export function Setup({ onDone }: { onDone: () => void }) {
         )}
 
         {step === "board" && (
-          <button
-            type="button"
-            role="switch"
-            aria-checked={boardOn}
-            onClick={() => setBoardOn(!boardOn)}
-            className="flex min-h-[60px] items-center gap-3 rounded-[18px] bg-muted px-4 text-left"
-          >
+          <label className="flex min-h-[60px] items-center gap-3 rounded-[18px] bg-muted px-4">
             <span className="flex flex-1 flex-col">
               <span className="text-base font-semibold">Show me on the board</span>
               <span className="text-[13px] text-muted-foreground">
                 {boardOn ? "On. You can leave any time." : "Off. Nobody sees your counts."}
               </span>
             </span>
-            <span
-              aria-hidden="true"
-              className={`relative h-[26px] w-11 rounded-full ${boardOn ? "bg-primary" : "bg-border"}`}
-            >
-              <span
-                className="absolute top-[3px] size-5 rounded-full bg-white shadow-[0_1px_3px_oklch(0_0_0/0.2)] transition-[left]"
-                style={{ left: boardOn ? 21 : 3 }}
-              />
-            </span>
-          </button>
+            <Switch checked={boardOn} onCheckedChange={setBoardOn} />
+          </label>
         )}
 
         {step === "link" && <LinkStep />}
@@ -575,12 +533,12 @@ export function Setup({ onDone }: { onDone: () => void }) {
         {(step === "found" || (step === "restore" && restored)) && views.length > 0 && (
           <div className={rowGroup}>
             {views.map((v) => (
-              <BotRow key={v.id} view={v} restore={step === "restore"} />
+              <BotRow key={v.id} view={v} />
             ))}
           </div>
         )}
 
-        {step === "restore" && !restored && (
+        {step === "restore" && !restored && !restoreError && (
           <div className="flex min-h-16 items-center gap-3 rounded-[20px] bg-muted px-4 text-muted-foreground">
             {SPINNER}
             <span className="text-[15px]">Unsealing…</span>
@@ -641,7 +599,7 @@ export function Setup({ onDone }: { onDone: () => void }) {
                   disabled={busy}
                   onClick={() => unlock(true)}
                 >
-                  <Icon d={I.finger} size={20} />
+                  <FingerprintIcon className="size-5" aria-hidden />
                   Unlock with passkey
                 </button>
                 <div className="flex items-center gap-2.5 text-[13px] text-muted-foreground">
@@ -664,7 +622,7 @@ export function Setup({ onDone }: { onDone: () => void }) {
                 autoCapitalize="characters"
                 spellCheck={false}
                 placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX"
-                className={`h-[52px] min-w-0 flex-1 rounded-2xl bg-muted px-4 font-mono text-sm tracking-[0.02em] text-foreground uppercase outline-none focus-visible:ring-2 focus-visible:ring-ring ${wrong ? "ring-2 ring-destructive" : ""}`}
+                className={`h-[52px] min-w-0 flex-1 rounded-2xl bg-muted px-4 font-mono text-base text-foreground uppercase outline-none focus-visible:ring-2 focus-visible:ring-ring ${wrong ? "ring-2 ring-destructive" : ""}`}
               />
               <button
                 type="button"
@@ -711,7 +669,7 @@ export function Setup({ onDone }: { onDone: () => void }) {
         <LostSheet
           passkey={!native && sync.passkeys && supportsPasskeys()}
           onPasskey={() => void unlock(true)}
-          onClose={() => setLost(false)}
+          onClose={closeLost}
         />
       )}
     </div>
@@ -739,7 +697,7 @@ function Welcome({ account }: { account: Account }) {
         <button
           type="button"
           onClick={() => signIn("github")}
-          className="flex h-[52px] items-center justify-center gap-2.5 rounded-full bg-[oklch(0.205_0_0)] text-base font-semibold whitespace-nowrap text-[oklch(0.985_0_0)] dark:bg-[oklch(0.985_0_0)] dark:text-[oklch(0.205_0_0)]"
+          className="flex h-[52px] items-center justify-center gap-2.5 rounded-full bg-foreground text-base font-semibold whitespace-nowrap text-background"
         >
           {GITHUB}
           Continue with GitHub
@@ -772,10 +730,10 @@ function CodeStep({
   onPasskey: () => void
 }) {
   const share = typeof navigator !== "undefined" && typeof navigator.share === "function"
-  const ways: { label: string; icon: string; go: () => Promise<void> }[] = [
+  const ways: { label: string; icon: LucideIcon; go: () => Promise<void> }[] = [
     {
       label: "Copy",
-      icon: I.copy,
+      icon: CopyIcon,
       go: async () => {
         await navigator.clipboard.writeText(code)
         onSaved()
@@ -786,7 +744,7 @@ function CodeStep({
   if (!native)
     ways.push({
       label: "Save file",
-      icon: I.file,
+      icon: FileDownIcon,
       go: async () => {
         const url = URL.createObjectURL(new Blob([`${code}\n`], { type: "text/plain" }))
         const a = document.createElement("a")
@@ -801,7 +759,7 @@ function CodeStep({
   if (share)
     ways.push({
       label: "Share",
-      icon: I.share,
+      icon: ShareIcon,
       go: async () => {
         try {
           await navigator.share({ text: code })
@@ -813,7 +771,7 @@ function CodeStep({
     })
   return (
     <div className="flex flex-col gap-3">
-      <div className="rounded-[20px] bg-muted px-3 py-[18px] text-center font-mono text-[19px] leading-[1.6] font-medium tracking-[0.04em] select-all md:text-[22px]">
+      <div className="rounded-[20px] bg-muted px-3 py-[18px] text-center font-mono text-[19px] leading-[1.6] font-medium tracking-[0.04em] select-all lg:text-[22px]">
         {code.split("-").join(" ")}
       </div>
       <div className="flex gap-2">
@@ -826,7 +784,7 @@ function CodeStep({
             }
             className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-full bg-muted text-sm font-semibold whitespace-nowrap"
           >
-            <Icon d={w.icon} size={16} />
+            <w.icon className="size-4" aria-hidden />
             {w.label}
           </button>
         ))}
@@ -838,7 +796,11 @@ function CodeStep({
           disabled={passkey}
           className="flex min-h-[52px] items-center gap-3 rounded-2xl px-4 text-left ring-1 ring-border"
         >
-          <Icon d={passkey ? I.check : I.finger} size={20} />
+          {passkey ? (
+            <CheckIcon className="size-5" aria-hidden />
+          ) : (
+            <FingerprintIcon className="size-5" aria-hidden />
+          )}
           <span className="flex flex-1 flex-col">
             <span className="text-[15px] font-semibold">
               {passkey ? "Passkey added" : "Add a passkey"}
@@ -853,22 +815,16 @@ function CodeStep({
   )
 }
 
-/** One code per app run until it expires, so stepping back and forth shows the same command. */
-let current: LinkCode | undefined
-let minting: Promise<LinkCode> | undefined
+const codes = linkCodes(mintLinkCode)
 
-function mint() {
-  minting ??= mintLinkCode().finally(() => {
-    minting = undefined
-  })
-  return minting
+function accountId() {
+  const account = syncState().account
+  return account.status === "signed-in" ? account.accountId : ""
 }
 
 /** The commands that link a host, then a wait for its bots; setup draws it, and so does New bot. */
 export function LinkStep() {
-  const [code, setCode] = useState(() =>
-    current && current.expiresAt - Date.now() > 60_000 ? current : undefined,
-  )
+  const [code, setCode] = useState(() => codes.held(accountId()))
   const [error, setError] = useState<string>()
   const [attempt, setAttempt] = useState(0)
 
@@ -881,11 +837,8 @@ export function LinkStep() {
       return () => window.clearTimeout(timer)
     }
     let cancelled = false
-    mint().then(
-      (minted) => {
-        current = minted
-        if (!cancelled) setCode(minted)
-      },
+    codes.mint(accountId()).then(
+      (minted) => !cancelled && setCode(minted),
       (reason) => !cancelled && setError(reason instanceof Error ? reason.message : String(reason)),
     )
     return () => {
@@ -921,7 +874,7 @@ export function LinkStep() {
           </button>
         </div>
       ) : (
-        <div className="relative rounded-[18px] bg-[oklch(0.205_0_0)] py-3.5 pr-[52px] pl-4 font-mono text-xs leading-[1.75] break-all text-[oklch(0.92_0_0)]">
+        <div className="relative rounded-[18px] bg-terminal py-3.5 pr-[52px] pl-4 font-mono text-xs leading-[1.75] break-all text-terminal-foreground">
           {code ? (
             commands.map((c) => <div key={c}>{c}</div>)
           ) : (
@@ -939,9 +892,9 @@ export function LinkStep() {
                 toast.error("Couldn’t copy them.")
               }
             }}
-            className="absolute top-1.5 right-1.5 flex size-11 items-center justify-center rounded-xl text-[oklch(0.85_0_0)] hover:bg-white/10"
+            className="absolute top-1.5 right-1.5 flex size-11 items-center justify-center rounded-xl text-terminal-foreground hover:bg-terminal-foreground/10"
           >
-            <Icon d={I.copy} />
+            <CopyIcon className="size-[18px]" aria-hidden />
           </button>
         </div>
       )}
@@ -956,14 +909,14 @@ export function LinkStep() {
   )
 }
 
-function BotRow({ view, restore }: { view: BotView; restore: boolean }) {
+function BotRow({ view }: { view: BotView }) {
   const away = view.answer === false
   const checking = view.answer === undefined
   const sub = away
     ? `${view.host} is offline. It’ll catch up.`
     : checking
       ? view.host
-      : `${view.host} · ${restore ? "Chats ready" : "Ready"}`
+      : `${view.host} · Ready`
   return (
     <div className={`setup-rise flex min-h-16 items-center gap-3 px-4 ${rowLine}`}>
       <span className="inline-flex" style={{ opacity: away ? 0.55 : 1 }}>
@@ -978,7 +931,7 @@ function BotRow({ view, restore }: { view: BotView; restore: boolean }) {
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-base font-semibold">{view.name}</span>
         <span
-          className={`text-[13px] ${away ? "text-warning-ink" : checking ? "text-muted-foreground" : "text-[oklch(0.45_0.13_150)] dark:text-[oklch(0.75_0.13_150)]"}`}
+          className={`text-[13px] ${away ? "text-warning-ink" : checking ? "text-muted-foreground" : "text-success-ink"}`}
         >
           {sub}
         </span>
@@ -986,27 +939,18 @@ function BotRow({ view, restore }: { view: BotView; restore: boolean }) {
       {checking ? (
         <span className="text-muted-foreground">{SPINNER}</span>
       ) : away ? null : (
-        <svg
+        <CheckIcon
+          className="size-5 text-primary"
+          strokeWidth={2.6}
           role="img"
           aria-label="Ready"
-          className="text-primary"
-          width="20"
-          height="20"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.6"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d={I.check} />
-        </svg>
+        />
       )}
     </div>
   )
 }
 
-/** Lost code: a sheet on a phone, a dialog on wider screens. Only what works today is offered. */
+/** Lost code: a sheet on a phone, a card from 1024 px. Only what works today is offered. */
 function LostSheet({
   passkey,
   onPasskey,
@@ -1016,49 +960,41 @@ function LostSheet({
   onPasskey: () => void
   onClose: () => void
 }) {
-  const closeRef = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    closeRef.current?.focus()
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose()
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  }, [onClose])
   return (
     <div className="fixed inset-0 z-50">
-      <div className="setup-fade absolute inset-0 bg-[oklch(0.15_0_0/0.45)]" onClick={onClose} />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Lost your code"
-        className="setup-rise absolute inset-x-0 bottom-0 flex flex-col gap-3.5 rounded-t-[28px] bg-background p-6 pb-[max(24px,env(safe-area-inset-bottom))] md:inset-auto md:top-1/2 md:left-1/2 md:w-[460px] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-[28px]"
-      >
-        <span className="text-[22px] font-bold tracking-[-0.02em]">No code, no passkey?</span>
-        <span className="text-[15px] leading-[1.45] text-muted-foreground">
-          Your vault opens only with keys you hold. Nobody, us included, can open it for you.
-        </span>
-        {passkey && (
-          <div className={rowGroup}>
-            <button
-              type="button"
-              onClick={onPasskey}
-              className="flex min-h-16 flex-col gap-0.5 px-4 py-2.5 text-left"
-            >
-              <span className="text-base font-semibold">Try a passkey</span>
-              <span className="text-[13px] leading-[1.4] text-muted-foreground">
-                If you added one in a browser, it may be synced to this one.
-              </span>
-            </button>
-          </div>
-        )}
-        <button
-          ref={closeRef}
-          type="button"
-          onClick={onClose}
-          className="h-12 rounded-full bg-muted text-base font-semibold"
+      <Responsive>
+        <BottomSheet
+          label="Lost your code"
+          onClose={onClose}
+          className="gap-3.5 px-6 pb-[max(24px,env(safe-area-inset-bottom))]"
         >
-          I’ll keep looking
-        </button>
-      </div>
+          <span className="text-[22px] font-bold tracking-[-0.02em]">No code, no passkey?</span>
+          <span className="text-[15px] leading-[1.45] text-muted-foreground">
+            Your vault opens only with keys you hold. Nobody, us included, can open it for you.
+          </span>
+          {passkey && (
+            <div className={rowGroup}>
+              <button
+                type="button"
+                onClick={onPasskey}
+                className="flex min-h-16 flex-col gap-0.5 px-4 py-2.5 text-left"
+              >
+                <span className="text-base font-semibold">Try a passkey</span>
+                <span className="text-[13px] leading-[1.4] text-muted-foreground">
+                  If you added one in a browser, it may be synced to this one.
+                </span>
+              </button>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-12 rounded-full bg-muted text-base font-semibold"
+          >
+            I’ll keep looking
+          </button>
+        </BottomSheet>
+      </Responsive>
     </div>
   )
 }

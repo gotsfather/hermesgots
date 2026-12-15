@@ -1,26 +1,12 @@
 import { App } from "@capacitor/app"
-import { Browser } from "@capacitor/browser"
 
+import { readLocal, writeLocal } from "@/lib/local"
 import { isNative } from "@/lib/platform"
 
 /**
- * The Android app's ties to the device that sign-in needs: which site it talks to, how a link opens
- * outside the app, and the `gots://` links that hand a sign-in back. The back button and the tray's
+ * The Android app's ties to the device that sign-in needs: which site it talks to and the `gots://` links that hand a sign-in back. The back button and the tray's
  * links join it in later milestones.
  */
-
-/**
- * A URL opened outside the app: the platform's browser in the Android app, a new tab on the web.
- * The tab gets no opener and no referrer: a canvas or a message is not the app, and nothing it opens
- * is told where it came from.
- */
-export function openExternal(url: string) {
-  if (isNative()) {
-    void Browser.open({ url })
-    return
-  }
-  window.open(url, "_blank", "noopener,noreferrer")
-}
 
 /** The Netlify deploy the app signs in and syncs through, baked in by `pnpm build:android`. */
 export const SITE_URL = (import.meta.env.VITE_SITE_URL ?? "").replace(/\/+$/, "")
@@ -35,7 +21,8 @@ export function siteUrl() {
   return SITE_URL || (typeof window === "undefined" ? "" : window.location.origin)
 }
 
-const NATIVE_AUTH = "gots-next:native-auth"
+/** Set by `public/auth/native.html` as `gots-next:native-auth` when it starts a sign-in. */
+const NATIVE_AUTH = "native-auth"
 
 /**
  * Identity returns to the page that started sign-in, `/auth/native.html`. If it lands on the site
@@ -43,13 +30,8 @@ const NATIVE_AUTH = "gots-next:native-auth"
  */
 export function handBackNativeSignIn() {
   if (isNative() || !location.hash.includes("access_token=")) return false
-  let started: number
-  try {
-    started = Number(localStorage.getItem(NATIVE_AUTH))
-    localStorage.removeItem(NATIVE_AUTH)
-  } catch {
-    return false
-  }
+  const started = Number(readLocal(NATIVE_AUTH))
+  writeLocal(NATIVE_AUTH, null)
   if (!started || Date.now() - started > 10 * 60_000) return false
   location.replace(`/auth/native.html${location.hash}`)
   return true

@@ -1,6 +1,7 @@
 import { useId, useMemo } from "react"
 import { useTheme } from "next-themes"
 
+import { chroma, coinPath } from "@/components/coin"
 import type { Face } from "@/lib/face"
 
 /**
@@ -63,20 +64,8 @@ const POSE: Record<CoinState, [number, number, number, number]> = {
 
 const r2 = (v: number) => Math.round(v * 100) / 100
 
-/** The coin's outline: 120 points on a circle whose radius swells `lobes` times. */
-export function coinPath(lobes: number, turn: number) {
-  const phase = turn * Math.PI * 2
-  const points: string[] = []
-  for (let i = 0; i < 120; i++) {
-    const t = (i / 120) * Math.PI * 2
-    const r = 17 * (1 + (lobes ? 0.075 : 0) * Math.sin(lobes * t + phase))
-    points.push(`${r2(24 + r * Math.sin(t))} ${r2(24 - r * Math.cos(t))}`)
-  }
-  return `M${points.join(" L")} Z`
-}
-
 function colours(h: number, dark: boolean, grey: boolean) {
-  const C = h >= 70 && h <= 130 ? 0.12 : 0.15
+  const C = chroma(h)
   if (grey)
     return {
       main: dark ? `oklch(0.5 0.01 ${h})` : `oklch(0.7 0.01 ${h})`,
@@ -161,7 +150,10 @@ export function BotCoin({
   const { resolvedTheme } = useTheme()
   const dark = resolvedTheme === "dark"
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "")
-  const d = useMemo(() => coinPath(face.lobes, face.turn), [face.lobes, face.turn])
+  const d = useMemo(
+    () => coinPath(face.lobes, face.turn, face.lobes ? 0.075 : 0),
+    [face.lobes, face.turn],
+  )
 
   const { hue, finish } = face
   const grey = state === "offline"
@@ -169,7 +161,7 @@ export function BotCoin({
   const light = face.tone === "light"
   // Chalk grain and clay shade need room to read: under 28px they draw plain.
   const fine = size >= 28
-  const C = hue >= 70 && hue <= 130 ? 0.12 : 0.15
+  const C = chroma(hue)
   const neonFill = grey
     ? dark
       ? "oklch(0.25 0 0)"
@@ -206,7 +198,7 @@ export function BotCoin({
 
   return (
     <svg
-      className={`bc bc-${state}${still ? "bc-still" : ""}${className ? ` ${className}` : ""}`}
+      className={`bc bc-${state}${still ? " bc-still" : ""}${className ? ` ${className}` : ""}`}
       width={size}
       height={size}
       viewBox="0 0 48 48"
