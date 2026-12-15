@@ -145,10 +145,10 @@ test("the phone's menu has search and Workshop, and a tile opens its page", asyn
         ["Projects", "Code", "Routines", "Rooms"],
         "four quiet tiles, with no counts made up",
       )
-      await click(tiles[2])
+      await click(tiles[3])
       await leave()
       absent('aside[aria-label="Menu"]', "the menu goes")
-      assert.match(find("main")?.textContent ?? "", /RoutinesNot in this build yet\./)
+      assert.match(find("main")?.textContent ?? "", /RoomsNot in this build yet\./)
       absent('nav[aria-label="Places"]', "a Workshop screen sits off the hub, with no row")
     },
   )

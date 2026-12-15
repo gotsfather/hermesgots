@@ -35,7 +35,13 @@ import { BotCard, SearchAnywhere, SidebarFoot, ThreadSideList, YouRow } from "@/
 import { todayCounts, type Thread } from "@/components/threads-data"
 import { ResolvedCard } from "@/components/threads-screen"
 import { quoteText } from "@/lib/words"
-import { QUIET_WORKSHOP, type WorkshopId, type WorkshopProps } from "@/components/workshop"
+import {
+  QUIET_WORKSHOP,
+  type WorkshopId,
+  type WorkshopLine,
+  type WorkshopProps,
+} from "@/components/workshop"
+import { isFailing, isPaused, routinesOf } from "@/lib/routine-plan"
 import { openingBot, useHubBots, useRecentBots, visitBot } from "@/lib/hub-bots"
 import { readLocal, writeLocal } from "@/lib/local"
 import { slidePage, useClosing } from "@/lib/motion"
@@ -48,6 +54,7 @@ import { NewBotSheet } from "./new-bot-sheet"
 import { useProfilePlace } from "./profile-place"
 import { useProjectsPlace } from "./projects-place"
 import { useCodePlace } from "./code-place"
+import { useRoutinesPlace } from "./routines-place"
 import { useCodeSession } from "./code-session"
 import { subpageAt, subpageSegment } from "@/lib/profile-subpages"
 import { SettingsList, SettingsPage } from "./settings-place"
@@ -142,11 +149,11 @@ function BotHub() {
   const page = PAGES.find((p) => p === head)
   // An address with no page, or one this build doesn't have: the bot's chat. Only Threads opens a
   // thread under it (`threads/<chat>`, or `threads/new` for one not started), Projects a project's
-  // board (`projects/<id>`), Settings a page of its own (`settings/notifications`) and the profile
+  // board (`projects/<id>`), Routines a routine's page (`routines/<id>`), Settings a page of its own (`settings/notifications`) and the profile
   // one of its tabs (`profile/upcoming`).
   const under =
     sub === undefined ||
-    (page === "threads" || (page === "projects" && Boolean(sub))
+    (page === "threads" || ((page === "projects" || page === "routines") && Boolean(sub))
       ? true
       : (page === "settings" && isSettingsSection(sub)) ||
         (page === "profile" && (isProfileTab(sub) || subpageAt(sub) !== undefined)))
@@ -203,10 +210,10 @@ function BotHubFor({
     })
   const opens = page === "threads" && thread ? (thread === "new" ? null : thread) : undefined
   /**
-   * The board a thread was opened from, Projects or Code, so its Back steps back there and names it.
+   * The board a thread was opened from, Projects, Code or Routines, so its Back steps back there and names it.
    * Good only while the step that left the board is the last one taken: any page but a thread clears it.
    */
-  const [fromBoard, setFromBoard] = useState<"Projects" | "Code" | null>(null)
+  const [fromBoard, setFromBoard] = useState<"Projects" | "Code" | "Routines" | null>(null)
   const [boardSeenOn, setBoardSeenOn] = useState(page)
   if (boardSeenOn !== page) {
     setBoardSeenOn(page)
@@ -293,6 +300,30 @@ function BotHubFor({
       openThread("new", { send: words, projectId })
     },
     onProjects: () => go("projects"),
+    onMenu: () => setDrawer(true),
+    onSearch: () => go("search"),
+  })
+  const routinesPath = botPath(bot.id, "routines")
+  const routinesPage = useRoutinesPlace(bot, {
+    onScreen: page === "routines",
+    open: page === "routines" ? thread : undefined,
+    onOpen: (id) => {
+      if (id) {
+        boardPushed.current = true
+        slidePage(() => void navigate(`${routinesPath}/${encodeURIComponent(id)}`), 1)
+      } else if (boardPushed.current) {
+        boardPushed.current = false
+        slidePage(goBack, -1)
+      } else slidePage(() => void navigate(routinesPath, { replace: true }), -1)
+    },
+    onThread: (id) => {
+      setFromBoard("Routines")
+      openThread(id)
+    },
+    onAsk: (words) => {
+      setFromBoard("Routines")
+      openThread("new", { quote: words })
+    },
     onMenu: () => setDrawer(true),
     onSearch: () => go("search"),
   })
@@ -475,7 +506,8 @@ function BotHubFor({
   // Back, or the phone's back gesture, onto Chat: the page under it was Chat all along.
   useEffect(() => {
     if (page === "chat") overChat.current = false
-    if (page !== "threads" && page !== "projects") boardPushed.current = false
+    if (page !== "threads" && page !== "projects" && page !== "routines")
+      boardPushed.current = false
     landed.current?.()
     landed.current = undefined
   }, [page])
@@ -484,7 +516,7 @@ function BotHubFor({
   const place = isPlace(page) ? page : null
   const workshop: WorkshopProps = {
     current: isWorkshop(page) ? page : undefined,
-    lines: QUIET_WORKSHOP,
+    lines: { ...QUIET_WORKSHOP, routines: routinesLine(threads.jobs) },
     onOpen: go,
   }
   const section = page === "settings" && isSettingsSection(thread) ? thread : undefined
@@ -552,7 +584,15 @@ function BotHubFor({
         (isWorkshop(page) || page === "settings" || page === "profile" || opens !== undefined)
       }
       noRow={isWorkshop(page) || page === "settings" || page === "profile"}
-      wide={page === "projects" ? projectsPage.wide : page === "code" ? codePage.wide : undefined}
+      wide={
+        page === "projects"
+          ? projectsPage.wide
+          : page === "code"
+            ? codePage.wide
+            : page === "routines"
+              ? routinesPage.wide
+              : undefined
+      }
       aside={opens !== undefined ? codeSession.aside : undefined}
       workshop={workshop}
       you={you}
@@ -574,6 +614,8 @@ function BotHubFor({
           projectsPage.dock
         ) : page === "code" ? (
           codePage.dock
+        ) : page === "routines" ? (
+          routinesPage.dock
         ) : undefined
       }
       rosterOpen={rosterOpen}
@@ -650,6 +692,7 @@ function BotHubFor({
           {page === "threads" && opens === undefined && threads.over}
           {page === "profile" && profilePage.over}
           {page === "projects" && projectsPage.over}
+          {page === "routines" && routinesPage.over}
           {opens !== undefined && codeSession.over}
           <Presence>
             {newBot && (
@@ -703,6 +746,8 @@ function BotHubFor({
         projectsPage.body
       ) : page === "code" ? (
         codePage.body
+      ) : page === "routines" ? (
+        routinesPage.body
       ) : (
         <UnbuiltPage page={page} onMenu={() => setDrawer(true)} onSearch={() => go("search")} />
       )}
@@ -874,4 +919,11 @@ function ThreadHeader({
       </div>
     </div>
   )
+}
+
+/** Routines' tile in Workshop: how many fail, read off the jobs the Threads list already asks for. */
+function routinesLine(jobs: unknown[] | undefined): WorkshopLine {
+  if (!jobs) return { line: "" }
+  const failing = routinesOf({ jobs }).filter((r) => isFailing(r) && !isPaused(r)).length
+  return failing ? { line: `${failing} failing`, tone: "danger" } : { line: "" }
 }

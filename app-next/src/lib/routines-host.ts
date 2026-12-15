@@ -1,0 +1,160 @@
+/**
+ * A bot's routines on its host: the official cron routes of Hermes's API server (`/api/jobs`), and
+ * the Gots plugin's run history (`/cron/runs`) and edit (`/cron/jobs/<id>`), since a browser can't
+ * send the server's own `PATCH`. A run's transcript is read from its session, as any chat's is.
+ * Every answer is read by `lib/routine-plan.ts`.
+ */
+import { foldTurns } from "@/chat-next/fold"
+import { toolOf } from "@/chat-next/messages"
+import { readNewest, readTranscript, type Connection } from "@/chat-next/api"
+import { stepOf } from "@/chat-next/rows"
+import type { ToolRow } from "@/components/code-data"
+import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from "@/lib/freshness"
+import { serverRoot } from "@/lib/host-url"
+import { ask } from "@/lib/net-watch"
+import { PluginRefused, pluginCall, type HostConnection } from "@/lib/plugin-info"
+import {
+  routineOf,
+  routinesOf,
+  runsByJob,
+  type HostRoutine,
+  type HostRun,
+  type RoutineBody,
+} from "@/lib/routine-plan"
+
+/** The features each part of Routines needs from the host's `/info`. */
+export const ROUTINE_FEATURES = {
+  /** Each routine's last runs: the strips, the run list and a run's transcript. */
+  runs: "cron_runs",
+  /** Editing a routine; making, pausing, running and deleting one need only the server. */
+  edit: "routine_edit",
+} as const
+
+/** How many runs of each routine the home and its page show. */
+export const RUNS_KEPT = 24
+
+const jobs = (host: HostConnection, route = "") => `${serverRoot(host.baseUrl)}/api/jobs${route}`
+const job = (host: HostConnection, id: string, route = "") =>
+  jobs(host, `/${encodeURIComponent(id)}${route}`)
+
+async function server(
+  host: HostConnection,
+  url: string,
+  { method, body, signal }: { method?: string; body?: unknown; signal?: AbortSignal } = {},
+) {
+  const response = await ask(url, {
+    method: method ?? (body === undefined ? "GET" : "POST"),
+    headers: {
+      ...(host.apiKey ? { Authorization: `Bearer ${host.apiKey}` } : {}),
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    signal:
+      signal ??
+      AbortSignal.timeout(method || body !== undefined ? WRITE_TIMEOUT_MS : READ_TIMEOUT_MS),
+  })
+  if (!response.ok) {
+    let said: string | undefined
+    try {
+      const answer = (await response.json()) as { error?: string | { message?: string } }
+      said = typeof answer.error === "string" ? answer.error : answer.error?.message
+    } catch {
+      // Not JSON.
+    }
+    throw new PluginRefused(said ?? `The host answered ${response.status}.`, response.status)
+  }
+  return response.json().catch(() => ({})) as Promise<unknown>
+}
+
+/** Every routine on the bot, paused ones too. */
+export async function listRoutines(host: HostConnection, signal?: AbortSignal) {
+  return routinesOf(await server(host, jobs(host, "?include_disabled=true"), { signal }))
+}
+
+/** Each routine's last runs, oldest first. */
+export async function readRuns(
+  host: HostConnection,
+  signal?: AbortSignal,
+): Promise<Record<string, HostRun[]>> {
+  return runsByJob(await pluginCall(host, `/cron/runs?per_job=${RUNS_KEPT}`, { signal }))
+}
+
+const jobIn = (body: unknown): HostRoutine | undefined =>
+  routineOf((body as { job?: unknown } | null)?.job) ?? undefined
+
+/** Pauses, resumes or runs a routine now; the host answers with the routine as it stands. */
+export async function controlRoutine(
+  host: HostConnection,
+  id: string,
+  action: "pause" | "resume" | "run",
+) {
+  return jobIn(await server(host, job(host, id, `/${action}`), { body: {} }))
+}
+
+export async function createRoutine(host: HostConnection, body: Required<RoutineBody>) {
+  return jobIn(await server(host, jobs(host), { body }))
+}
+
+/** Saves what the form changed, and nothing else. */
+export async function updateRoutine(host: HostConnection, id: string, patch: RoutineBody) {
+  return jobIn(await pluginCall(host, `/cron/jobs/${encodeURIComponent(id)}`, { body: patch }))
+}
+
+/** Takes a routine away with its run history. One already gone counts as done. */
+export async function deleteRoutine(host: HostConnection, id: string) {
+  try {
+    await server(host, job(host, id), { method: "DELETE" })
+  } catch (error) {
+    if (error instanceof PluginRefused && error.status === 404) return
+    throw error
+  }
+}
+
+/** One run read back: what it was asked, the tools it used, and what it said. */
+export interface RunRead {
+  prompt: string
+  tools: ToolRow[]
+  said: string
+}
+
+const TERMINAL = /terminal|shell|bash|exec|command|process/i
+
+/** A run's session, folded as a chat is: its first request, every call it made, and its last words. */
+export async function readRunTranscript(
+  connection: Connection,
+  session: string,
+  signal?: AbortSignal,
+): Promise<RunRead> {
+  const turns = foldTurns(await readTranscript(connection, session, signal))
+  const tools: ToolRow[] = []
+  let said = ""
+  for (const turn of turns) {
+    for (const part of turn.parts) {
+      if (part.kind === "text" && part.text.trim()) said = part.text.trim()
+      if (part.kind !== "tools") continue
+      part.calls.forEach((call, i) => {
+        const step = stepOf(toolOf(call, i, turn.at ?? 0, { running: false, tail: false }))
+        tools.push({ verb: step.t, what: "", term: TERMINAL.test(call.name) })
+      })
+    }
+  }
+  return { prompt: turns[0]?.user ?? "", tools, said }
+}
+
+/** What a run said last, read off the newest page of its session. */
+export async function readLastSaid(
+  connection: Connection,
+  session: string,
+  signal?: AbortSignal,
+): Promise<string> {
+  const { rows } = await readNewest(connection, session, signal)
+  const turns = foldTurns(rows, { partial: true })
+  for (let t = turns.length - 1; t >= 0; t--) {
+    const parts = turns[t].parts
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const part = parts[i]
+      if (part.kind === "text" && part.text.trim()) return part.text.trim()
+    }
+  }
+  return ""
+}

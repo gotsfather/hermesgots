@@ -92,11 +92,11 @@ export function NextHero({
         type="button"
         onClick={onOpen}
         className="flex shrink-0 flex-col items-start gap-1 text-left"
-        style={{ width: phone ? undefined : device === "tablet" ? 230 : 260 }}
+        style={{ minWidth: phone ? undefined : device === "tablet" ? 230 : 260 }}
       >
         <span className={cn("text-sm font-semibold", GREEN_TEXT)}>Next up · {day}</span>
         <span
-          className="leading-none font-semibold tracking-tight tabular-nums"
+          className="leading-none font-semibold tracking-tight whitespace-nowrap tabular-nums"
           style={{ fontSize: phone ? 56 : 64 }}
         >
           {clock}
@@ -154,7 +154,11 @@ export function RoutineRow({
         fresh && "motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2",
       )}
     >
-      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex min-w-0 flex-1 items-center gap-3 text-left"
+      >
         <span className="flex w-[76px] shrink-0 flex-col">
           {spin ? (
             <WorkSpinner tone={day === "Setting up" ? "info" : "green"} className="size-5" />
@@ -178,7 +182,15 @@ export function RoutineRow({
 }
 
 /** One fact about a routine on its page: what it is, its value and a line under it. */
-export function RoutineFact({ name, value, note }: { name: string; value: ReactNode; note?: string }) {
+export function RoutineFact({
+  name,
+  value,
+  note,
+}: {
+  name: string
+  value: ReactNode
+  note?: string
+}) {
   return (
     <div className="flex flex-col gap-0.5 py-2.5">
       <span className="text-xs font-medium text-muted-foreground">{name}</span>
