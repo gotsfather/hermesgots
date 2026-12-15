@@ -3,8 +3,8 @@
  * chat's recent picks, and every provider the host is configured for, each model with its BenchLM
  * overall score. A phone raises it as a sheet; a wider screen opens it as a popover over the pill.
  *
- * No screen uses it yet: the pill left the composer, and the owner chose to keep this, and the
- * BenchLM rankings it draws, for the bot profile's Models settings in milestone 7.
+ * The pill left the composer; the chooser is what the bot profile's Models rows open, to set the
+ * model the bot runs on and the one it falls back to, with the same BenchLM scores.
  */
 import {
   BarChart3Icon,
@@ -80,6 +80,13 @@ export interface ModelChooserProps {
   onPick: (pick: ModelChoice | undefined) => void
   onRefresh: () => void
   onClose: () => void
+  /** The heading; "Model" when left out. */
+  title?: string
+  /**
+   * The row above Recent that picks none: the bot's own model when left out, other words where
+   * none means something else, or `null` for no such row.
+   */
+  none?: { title: string; line: string } | null
 }
 
 /** The picker itself, the same inside the sheet and the popover. */
@@ -93,6 +100,8 @@ export function ModelChooser({
   onPick,
   onRefresh,
   onClose,
+  title = "Model",
+  none,
 }: ModelChooserProps) {
   const [drilled, setDrilled] = useState<string>()
   const [query, setQuery] = useState("")
@@ -160,7 +169,7 @@ export function ModelChooser({
             !provider && "pl-2",
           )}
         >
-          {provider ? provider.name : "Model"}
+          {provider ? provider.name : title}
         </h2>
         <IconButton label={`Ask ${botName} for its models again`} onClick={onRefresh}>
           <RefreshCwIcon className="size-[18px]" />
@@ -209,27 +218,36 @@ export function ModelChooser({
             <>
               {!flat && (
                 <>
-                  <button
-                    type="button"
-                    onClick={() => onPick(undefined)}
-                    className={cn(
-                      "flex min-h-15 items-center gap-3 rounded-2xl px-2.5 py-2 text-left",
-                      chosen ? "hover:bg-muted" : "bg-primary/10",
-                    )}
-                  >
-                    <span aria-hidden className="flex size-8 shrink-0 items-center justify-center">
-                      {face}
-                    </span>
-                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span className="text-base font-medium">{botName}’s own</span>
-                      <span className="truncate text-[13px] text-muted-foreground tabular-nums">
-                        {own
-                          ? `${own}${ownScore !== undefined ? ` · BenchLM ${ownScore}` : ""}`
-                          : "The model set on its host"}
+                  {none !== null && (
+                    <button
+                      type="button"
+                      onClick={() => onPick(undefined)}
+                      className={cn(
+                        "flex min-h-15 items-center gap-3 rounded-2xl px-2.5 py-2 text-left",
+                        chosen ? "hover:bg-muted" : "bg-primary/10",
+                      )}
+                    >
+                      <span
+                        aria-hidden
+                        className="flex size-8 shrink-0 items-center justify-center"
+                      >
+                        {face}
                       </span>
-                    </span>
-                    {!chosen && <Chosen />}
-                  </button>
+                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span className="text-base font-medium">
+                          {none ? none.title : `${botName}’s own`}
+                        </span>
+                        <span className="truncate text-[13px] text-muted-foreground tabular-nums">
+                          {none
+                            ? none.line
+                            : own
+                              ? `${own}${ownScore !== undefined ? ` · BenchLM ${ownScore}` : ""}`
+                              : "The model set on its host"}
+                        </span>
+                      </span>
+                      {!chosen && <Chosen />}
+                    </button>
+                  )}
                   {rows.length > 0 && <Head>Recent</Head>}
                 </>
               )}

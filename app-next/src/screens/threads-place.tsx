@@ -12,7 +12,7 @@ import { useThreadsList } from "@/components/threads-screen"
 import { db, type Profile } from "@/lib/db"
 import { NO_RUNS, useLiveRuns } from "@/lib/live-runs"
 import { endedWith, useNoticeNews } from "@/lib/notice-news"
-import { useLaterToday } from "@/lib/routines-today"
+import { laterToday, useHostJobs } from "@/lib/routines-today"
 import { tell } from "@/lib/tell"
 import { fillLines } from "@/lib/thread-lines"
 import {
@@ -60,7 +60,8 @@ export function useThreadsPlace(
   // A notice that landed with the app closed is an end too, though the host may answer none for it.
   const news = useNoticeNews()
   const runs = useMemo(() => ({ ...live, ended: endedWith(live.ended, news) }), [live, news])
-  const later = useLaterToday(profile)
+  const jobs = useHostJobs(profile)
+  const later = useMemo(() => laterToday(jobs ?? []), [jobs])
   const now = useMinute()
   const rows = useMemo(() => {
     const threads = threadsOf(chats ?? [], runs, now)
@@ -109,5 +110,5 @@ export function useThreadsPlace(
     onNew,
     say: (text) => tell(text),
   })
-  return { ...list, rows, later }
+  return { ...list, rows, later, jobs }
 }

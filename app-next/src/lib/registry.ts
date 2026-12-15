@@ -82,6 +82,14 @@ export async function adoptRegistryBot(botId: string, existingId: string) {
   await send("PATCH", "bots", botId, { adopts: existingId })
 }
 
+/** Unlinks the host that registered a bot, with every bot it registered, on every device. */
+export async function removeHost(hostId: string) {
+  await send("DELETE", "hosts", hostId)
+  for (const profile of await db.profiles.filter((p) => p.hostId === hostId).toArray()) {
+    await deleteProfile(profile.id)
+  }
+}
+
 /** The plugin hands over the server's URL; bots point at its `/v1`. */
 function apiUrl(baseUrl: string) {
   return `${serverRoot(baseUrl)}/v1`

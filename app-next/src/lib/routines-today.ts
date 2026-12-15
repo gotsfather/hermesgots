@@ -1,6 +1,6 @@
 /**
  * A bot's routines still to run today: its host's cron jobs (`GET /api/jobs`) whose next run falls
- * before midnight, read once a minute while Threads shows.
+ * before midnight, read once a minute while Threads or the profile shows.
  */
 import { useEffect, useState } from "react"
 
@@ -50,8 +50,12 @@ export function laterToday(jobs: unknown[], now = Date.now()): LaterRow[] {
     }))
 }
 
-export function useLaterToday(bot: Profile | undefined): LaterRow[] {
-  const [rows, setRows] = useState<LaterRow[]>([])
+/**
+ * The bot's cron jobs as its host last answered (`GET /api/jobs`, paused ones too), read once a
+ * minute while the page that asks is on screen: undefined until the first answer.
+ */
+export function useHostJobs(bot: Profile | undefined): unknown[] | undefined {
+  const [jobs, setJobs] = useState<{ server: string; jobs: unknown[] }>()
   const server = bot?.baseUrl
   const key = bot?.apiKey
   useEffect(() => {
@@ -66,7 +70,7 @@ export function useLaterToday(bot: Profile | undefined): LaterRow[] {
         })
         if (!response.ok) return
         const body = (await response.json()) as { jobs?: unknown }
-        if (!gone) setRows(laterToday(Array.isArray(body.jobs) ? body.jobs : []))
+        if (!gone) setJobs({ server, jobs: Array.isArray(body.jobs) ? body.jobs : [] })
       } catch {
         // The last answer stands while the host is away.
       }
@@ -78,5 +82,6 @@ export function useLaterToday(bot: Profile | undefined): LaterRow[] {
       clearInterval(timer)
     }
   }, [server, key])
-  return rows
+  // Another bot's answer is never this one's.
+  return jobs && jobs.server === server ? jobs.jobs : undefined
 }

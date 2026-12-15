@@ -265,6 +265,8 @@ export function SettingsRow({
         />
       </label>
     )
+  // A row that only says something isn't a button, so it reads and looks as text.
+  if (!onClick) return <div className="flex min-h-[60px] items-center gap-3 px-4 py-2">{body}</div>
   return (
     <button
       type="button"
@@ -277,15 +279,17 @@ export function SettingsRow({
   )
 }
 
-/** Three tiles that count what needs you, what is working and what runs later today. */
+/** Three tiles that count what needs you, what is working and what runs later today; each opens Threads. */
 export function RightNow({
   waiting,
   working,
   later,
+  onOpen,
 }: {
   waiting: number
   working: number
   later: number
+  onOpen?: () => void
 }) {
   const tiles = [
     [waiting, "Needs you", "text-info"],
@@ -298,6 +302,7 @@ export function RightNow({
         <button
           key={t}
           type="button"
+          onClick={onOpen}
           className="flex min-h-20 flex-col items-start justify-between rounded-2xl bg-card p-3 text-left ring-1 ring-border hover:bg-accent"
         >
           <span className={cn("text-2xl font-semibold", tone)}>{n}</span>
