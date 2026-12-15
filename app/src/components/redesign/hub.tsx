@@ -12,54 +12,52 @@
  *   card, search, the five places, Today or All, then Workshop pinned above you — and the same column. The card
  *   opens Roster beside the sidebar, where the phone's face opens it under the face.
  */
-import { useState, type ReactNode } from "react"
+import type { ReactNode } from "react"
 
+import { COLUMN, PAGE } from "@/lib/layout"
 import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
 import { FloatingHeader } from "./floating-header"
 import { HubScope } from "./hub-scope"
-import { ALL, PLACE_LINES, TODAY } from "./menu-data"
+import { PLACE_LINES } from "./menu-data"
 import { PlacesRow } from "./places-row"
 import type { Place } from "./places"
 import { useDevice } from "./responsive"
-import {
-  BotCard,
-  PlaceList,
-  Rail,
-  SearchAnywhere,
-  SidebarFrame,
-  ThreadGroups,
-  ViewSwitch,
-} from "./sidebar"
+import { DockedSidebar, Rail } from "./sidebar"
 
-interface HubProps {
+/** What the hub draws on every device. */
+interface FrameProps {
   bot: Bot
   others?: number
   place?: Place
-  waiting?: number
   /** Roster, or anything else that hangs from the face, or on a wider screen from the bot card. */
   roster?: ReactNode
   rosterOpen?: boolean
-  holding?: boolean
   onFaceHold?: () => void
   onFaceTap?: () => void
-  onMenu?: () => void
   dock?: ReactNode
   /** Sheets, toasts, a drawer: anything drawn over the whole hub. */
   over?: ReactNode
-  /** Hides the phone's floating header, for a screen with a bar of its own. */
-  bare?: boolean
   children: ReactNode
   className?: string
 }
 
+/** What only a phone's hub draws: the floating header's own states and the row of places' count. */
+interface PhoneProps {
+  waiting?: number
+  holding?: boolean
+  onMenu?: () => void
+  /** Hides the phone's floating header, for a screen with a bar of its own. */
+  bare?: boolean
+}
+
+type HubProps = FrameProps & PhoneProps
+
 export function Hub(props: HubProps) {
   const device = useDevice()
-  return device === "phone" ? (
-    <PhoneHub {...props} />
-  ) : (
-    <WideHub {...props} rail={device === "tablet"} />
-  )
+  if (device === "phone") return <PhoneHub {...props} />
+  // A wide hub draws no floating header and no row of places, so it reads none of the phone's props.
+  return <WideHub {...props} rail={device === "tablet"} />
 }
 
 function PhoneHub({
@@ -120,8 +118,7 @@ function WideHub({
   children,
   className,
   rail,
-}: HubProps & { rail: boolean }) {
-  const [view, setView] = useState<"today" | "all">("today")
+}: FrameProps & { rail: boolean }) {
   // A click on the card does what the phone's hold does, and with Roster open what its tap does.
   const card = rosterOpen ? (onFaceTap ?? onFaceHold) : (onFaceHold ?? onFaceTap)
   return (
@@ -130,28 +127,18 @@ function WideHub({
       className={cn("relative flex size-full bg-background text-foreground", className)}
     >
       {rail ? (
-        <Rail
-          bot={bot}
-          current={place}
-          lines={PLACE_LINES}
-          onFace={card}
-          faceOpen={rosterOpen}
-        />
+        <Rail bot={bot} current={place} lines={PLACE_LINES} onFace={card} faceOpen={rosterOpen} />
       ) : (
-        <SidebarFrame>
-          <BotCard bot={bot} others={others} open={rosterOpen} onClick={card} />
-          <SearchAnywhere bot={bot} />
-          <PlaceList current={place} lines={PLACE_LINES} />
-          <ViewSwitch view={view} onView={setView} />
-          <ThreadGroups groups={view === "all" ? ALL : TODAY} />
-        </SidebarFrame>
+        <DockedSidebar
+          bot={bot}
+          others={others}
+          open={rosterOpen}
+          onCard={card}
+          place={place}
+          lines={PLACE_LINES}
+        />
       )}
-      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-        <main className="min-h-0 flex-1 overflow-y-auto px-6 pt-6 pb-4">
-          <div className="mx-auto w-full max-w-[672px]">{children}</div>
-        </main>
-        {dock && <div className="mx-auto w-full max-w-[704px] pb-4">{dock}</div>}
-      </div>
+      <WideColumn dock={dock}>{children}</WideColumn>
       {roster && (
         <div className={cn("absolute top-3 z-30", rail ? "left-[92px]" : "left-[332px]")}>
           {roster}
@@ -159,6 +146,21 @@ function WideHub({
       )}
       {over}
     </HubScope>
+  )
+}
+
+/**
+ * A wide screen's column beside the rail or sidebar: the content scrolling in the app's 672 px column,
+ * and whatever docks under it in the same column with its gutters outside (`@/lib/layout`).
+ */
+export function WideColumn({ dock, children }: { dock?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+      <main className="min-h-0 flex-1 overflow-y-auto px-6 pt-6 pb-4">
+        <div className={COLUMN}>{children}</div>
+      </main>
+      {dock && <div className={cn(PAGE, "pb-4")}>{dock}</div>}
+    </div>
   )
 }
 

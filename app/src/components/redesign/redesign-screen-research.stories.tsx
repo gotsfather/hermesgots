@@ -19,7 +19,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Spec: Story = {
-  parameters: { layout: "padded", screen: false },
+  parameters: { layout: "padded" },
   render: () => <BoardSpec detail={RESEARCH} />,
 }
 

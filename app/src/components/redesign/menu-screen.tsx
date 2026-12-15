@@ -8,26 +8,18 @@
 import { BellIcon, CircleUserRoundIcon, MicIcon, PaletteIcon, ServerIcon } from "lucide-react"
 import { useState } from "react"
 
-import { BOTS, botById, needYou, type Bot } from "./bots"
+import { BOTS, THREE, botById, needYou, type Bot } from "./bots"
+import { CoinFace } from "./coin-face"
 import { chatSeed } from "./chat-seed"
 import { ChatLog } from "./chat-screen"
 import { Composer } from "./composer"
 import { HubScope } from "./hub-scope"
-import { ALL, AWAY, AWAY_LINES, PLACE_LINES, TODAY } from "./menu-data"
-import { Hub } from "./hub"
+import { AWAY_LINES, PLACE_LINES, TODAY } from "./menu-data"
+import { Hub, WideColumn } from "./hub"
 import type { Place } from "./places"
 import { useDevice, type Device } from "./responsive"
 import { RosterRow } from "./roster"
-import {
-  BotCard,
-  PlaceList,
-  Rail,
-  SearchAnywhere,
-  SidebarFoot,
-  SidebarFrame,
-  ThreadGroups,
-  ViewSwitch,
-} from "./sidebar"
+import { BotCard, DockedSidebar, Rail, SearchAnywhere, SidebarFoot, ThreadGroups } from "./sidebar"
 
 export type MenuStart =
   | "closed"
@@ -49,24 +41,18 @@ const hermes = BOTS[0]
 /** The chat behind every frame, so the menu is seen over the place it opens from. */
 function ChatColumn({ bot }: { bot: Bot }) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <main className="min-h-0 flex-1 overflow-y-auto px-6 pt-6">
-        <div className="mx-auto max-w-[672px]">
-          <ChatLog items={chatSeed("talk", bot.name).items} botName={bot.name} />
-        </div>
-      </main>
-      <div className="mx-auto w-full max-w-[704px] pb-4">
-        <Composer botName={bot.name} value="" />
-      </div>
-    </div>
+    <WideColumn dock={<Composer botName={bot.name} value="" />}>
+      <ChatLog items={chatSeed("talk", bot.name).items} botName={bot.name} />
+    </WideColumn>
   )
 }
 
 /**
  * The device each moment was drawn on. A story shows every moment at every width, so a moment drawn
- * on one device is shown on another as that device's nearest moment: the phone's open drawer is the
- * desktop's docked sidebar, the tablet's rail is a desktop with the sidebar collapsed to it, and a
- * desktop's sidebar moments open the phone's drawer. Workshop's menu on the rail shows on a phone as
+ * on one device is shown on another as that device's nearest moment: a tablet is always on the rail,
+ * with whatever of the moment the rail can show; the phone's open drawer is the desktop's docked
+ * sidebar, the tablet's rail is a desktop with the sidebar collapsed to it, and a desktop's sidebar
+ * moments open the phone's drawer. Workshop's menu on the rail shows on a phone as
  * the open drawer, where Workshop is pinned at the foot.
  */
 const DRAWN: Record<MenuStart, Device> = {
@@ -107,9 +93,9 @@ export function MenuScreen({ start = "full" }: { start?: MenuStart }) {
     const moment = ON_PHONE[start] ?? start
     return <PhoneMenu start={DRAWN[moment] === "phone" ? moment : "open"} />
   }
-  // A tablet at rest is on the rail; every other moment opens the sidebar over it.
-  if (DRAWN[start] === "tablet" || (device === "tablet" && start === "closed"))
-    return <TabletRail peek={start === "peek"} workshop={start === "workshop"} />
+  // A tablet is always on the rail. A desktop docks the sidebar, or shows the rail's own moments
+  // with the sidebar collapsed to it.
+  if (device === "tablet" || DRAWN[start] === "tablet") return <TabletRail start={start} />
   return <DesktopSidebar start={ON_WIDE[start] ?? start} />
 }
 
@@ -199,27 +185,23 @@ function DesktopSidebar({ start }: { start: MenuStart }) {
   const offline = start === "offline"
   const bot: Bot = offline ? { ...hermes, presence: "offline" } : hermes
   const superAgent = start === "desktop-super"
-  const [view, setView] = useState<"today" | "all">(start === "all" ? "all" : "today")
   const [place, setPlace] = useState<Place>("chat")
   const [roster, setRoster] = useState(start === "roster")
   const others = start === "others" ? needYou(BOTS, bot.id).length : 0
-  const groups = offline ? AWAY : view === "all" ? ALL : TODAY
   return (
     <HubScope bot={bot} away={offline} className="flex size-full bg-background text-foreground">
-      <SidebarFrame>
-        <BotCard
-          bot={bot}
-          others={others}
-          superAgent={superAgent}
-          open={roster}
-          onClick={() => setRoster(!roster)}
-        />
-        {roster && <CardRoster current={bot} />}
-        <SearchAnywhere bot={bot} />
-        <PlaceList current={place} lines={offline ? AWAY_LINES : PLACE_LINES} onGo={setPlace} />
-        <ViewSwitch view={view} onView={setView} />
-        <ThreadGroups groups={groups} superAgent={superAgent} />
-      </SidebarFrame>
+      <DockedSidebar
+        bot={bot}
+        others={others}
+        superAgent={superAgent}
+        open={roster}
+        onCard={() => setRoster(!roster)}
+        roster={roster && <CardRoster current={bot} />}
+        place={place}
+        lines={offline ? AWAY_LINES : PLACE_LINES}
+        onGo={setPlace}
+        view={start === "all" ? "all" : "today"}
+      />
       <ChatColumn bot={bot} />
     </HubScope>
   )
@@ -266,17 +248,26 @@ function CardRoster({ current }: { current: Bot }) {
   )
 }
 
-function TabletRail({ peek, workshop }: { peek: boolean; workshop: boolean }) {
+/** The rail, with the moment's own state where the rail can show it: away, the joined face, a peek. */
+function TabletRail({ start }: { start: MenuStart }) {
+  const offline = start === "offline"
+  const bot: Bot = offline ? { ...hermes, presence: "offline" } : hermes
+  const superAgent = start === "desktop-super" || start === "phone-super"
   return (
-    <HubScope bot={hermes} className="flex size-full bg-background text-foreground">
+    <HubScope bot={bot} away={offline} className="flex size-full bg-background text-foreground">
       <Rail
-        bot={hermes}
+        bot={bot}
         current="chat"
-        lines={PLACE_LINES}
-        peek={peek ? "threads" : undefined}
-        workshopOpen={workshop}
+        lines={offline ? AWAY_LINES : PLACE_LINES}
+        peek={start === "peek" ? "threads" : undefined}
+        workshopOpen={start === "workshop"}
+        face={
+          superAgent ? (
+            <CoinFace coin={bot} members={THREE} size={44} label="Everyone" />
+          ) : undefined
+        }
       />
-      <ChatColumn bot={hermes} />
+      <ChatColumn bot={bot} />
     </HubScope>
   )
 }

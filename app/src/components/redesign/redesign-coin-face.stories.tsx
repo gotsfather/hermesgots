@@ -5,6 +5,7 @@ import { CoinFace } from "./coin-face"
 
 const meta = {
   title: "Redesign/Atoms/Coin face",
+  parameters: { layout: "padded" },
   component: CoinFace,
   args: { coin: BOTS[0], size: 56, label: "Hermes" },
 } satisfies Meta<typeof CoinFace>

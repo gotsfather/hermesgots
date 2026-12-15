@@ -437,8 +437,7 @@ The unread marker is the second kind: 8px in `{colors.info}`, with a soft halo a
 dot, worn at the end of each of the sidebar's four news rows — Chat, Code, Research and Meetings —
 and of the Routines row, whose mark is a state rather than news, and on the leading icon's corner in
 the rail. The flat variant drops the halo, and that is the variant a reader who asked for reduced
-motion gets; Storybook draws both states under `Atoms/UnreadDot`, **Glowing** and
-**NotGlowing**. A project's token use is four dots, `{colors.usage-input}` through
+motion gets. A project's token use is four dots, `{colors.usage-input}` through
 `{colors.usage-cache-read}`. Code is `{typography.code}` on the muted block a tool card draws, in
 the six syntax colours. A chart draws its series from `chart-series-1` upward, never reordering
 them, and an interface's tables and lists reuse the row and card above rather than inventing a
