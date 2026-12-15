@@ -25,7 +25,6 @@ import { MemoryRouter, Route, Routes } from "react-router"
 import { AppRoutes } from "@/App"
 import { AppShell } from "@/components/app-shell"
 import { ConversationList } from "@/components/conversation-list"
-import { backPathOf } from "@/lib/chat-layout"
 import { db, type Settings } from "@/lib/db"
 import { LAST_OPEN_KEY, writeLastOpen } from "@/lib/last-open"
 import { ChatPage } from "@/routes/chat"
@@ -201,29 +200,6 @@ test("a chat's way back names the Chat list while the app holds the retired key"
       "stepped onto where nothing opened the chat, rather than leaving the app",
     )
   })
-})
-
-test("the way back lands on the list its layout draws, and nowhere until it answers", async () => {
-  // Which list the control lands on is the layout's answer — one Chat list now — so a control drawn
-  // before that answer would name a list the device may not have. Main names no list under v1.
-  assert.equal(
-    backPathOf(undefined, bot.id, false),
-    undefined,
-    "no list, and so no control, until the layout answers",
-  )
-  assert.equal(backPathOf("chats", bot.id, false), "/chat", "the app's one Chat list under chats")
-  assert.equal(
-    backPathOf("v1", bot.id, false),
-    "/chat",
-    "and the app's one Chat list under v1 too, since no bot has a list of its own",
-  )
-  assert.equal(backPathOf("v1", bot.id, true), undefined, "and Main is no rung of a list")
-  assert.equal(
-    backPathOf("chats", bot.id, true),
-    "/chat",
-    "while under chats a Main is a chat with the list beside it, as `drawsMain` says",
-  )
-  assert.equal(backPathOf("chats", undefined, false), undefined, "a screen of no bot names none")
 })
 
 test("a Main draws as a chat, with the way back to its list", async () => {

@@ -88,9 +88,9 @@ export interface Settings {
   /**
    * Today's UX frozen as **Bot Chat v1**: Bots in the sidebar, a bot opens on its **Main**, and its
    * other chats stand on a **Side Chat List** one press away — against the app's default, one **Chat**
-   * list of every bot's chats and rooms. Developer, local, off by default, read by `chatLayout` in
-   * `chat-layout.ts` (ADR 0182). Local and never in `APPEARANCE_FIELDS`: the layout a device draws has
-   * always been that device's, so a phone and a laptop answer the switch separately.
+   * list of every bot's chats and rooms. Developer, local, off by default (ADR 0182). Local and
+   * never in `APPEARANCE_FIELDS`: the layout a device draws has always been that device's, so a
+   * phone and a laptop answer the switch separately.
    */
   botChatV1?: boolean
   /**
@@ -98,8 +98,7 @@ export interface Settings {
    * from their addresses and from every way back or out that would land one: a visit to one lands
    * Home instead (`list-screens.ts`). Developer, local, **on by default** — the smaller app is what
    * a device draws until someone asks for the three lists — and never in `APPEARANCE_FIELDS`: a phone
-   * that wants one and a laptop that wants the other are two devices' answers, as the layout switch
-   * above them is.
+   * that wants one and a laptop that wants the other are two devices' answers.
    */
   hideListScreens?: boolean
   /**

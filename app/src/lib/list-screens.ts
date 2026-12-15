@@ -9,11 +9,11 @@
  * everything that would land one — the sidebar's rows, the three routes, a chat's way back, a
  * session's or a project's leave — asks this module, so none of them can disagree about it.
  *
- * The addresses are named here rather than in `chat-layout.ts`, and the rule imports nothing, which
- * is what `scripts/test-list-screens.mjs` reads at the unit tier, as `charm-feature.ts` is read.
+ * The addresses are named here, and the rule imports nothing, which is what
+ * `scripts/test-list-screens.mjs` reads at the unit tier, as `charm-feature.ts` is read.
  */
 
-/** Chat's list: every bot's chats and rooms, and the layout's front door under `chats` (ADR 0182). */
+/** Chat's list: every bot's chats and rooms (ADR 0182). */
 export const CHATS_PATH = "/chat"
 
 /**
