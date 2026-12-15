@@ -617,3 +617,100 @@ test("Tools lists its MCP servers, switches its own, and adds one from the Catal
   globalThis.fetch = realFetch
   await db.profiles.clear()
 })
+
+test("Providers shows the keys it holds on the profile, and its page replaces and removes one", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://keys.invalid/v1", apiKey: "own" },
+  ])
+  const llm = (anthropic: string | null) => ({
+    llm: {
+      providers: [
+        { slug: "anthropic", label: "Anthropic", env: "ANTHROPIC_API_KEY", masked: anthropic },
+        { slug: "openai", label: "OpenAI", env: "OPENAI_API_KEY", base_url_env: "OPENAI_BASE_URL" },
+      ],
+      endpoints: [],
+    },
+  })
+  const wrote: unknown[] = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["llm_providers"] }))
+    if (url.endsWith("/api/plugins/gots/llm-providers"))
+      return new Response(JSON.stringify(llm("sk-a...4f2a")))
+    if (url.endsWith("/api/plugins/gots/llm-providers/key")) {
+      wrote.push(JSON.parse(String(init?.body)))
+      return new Response(JSON.stringify(llm("sk-a...9b1c")))
+    }
+    if (url.endsWith("/api/plugins/gots/llm-providers/key/anthropic")) {
+      wrote.push(init?.method)
+      return new Response(JSON.stringify(llm(null)))
+    }
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/profile"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      const main = () => find("main")?.textContent ?? ""
+      assert.match(main(), /AnthropicKey sk-a\.\.\.4f2a/, "a key it holds shows as its mask")
+      assert.doesNotMatch(main(), /OpenAI/, "a provider with no key waits on the page")
+      const every = [...document.querySelectorAll("main button")].find((b) =>
+        b.textContent?.startsWith("Every provider"),
+      )
+      await click(every ?? null)
+      await settle()
+      assert.match(main(), /OpenAINot set/)
+      const anthropic = [...document.querySelectorAll("main button")].find((b) =>
+        b.textContent?.startsWith("Anthropic"),
+      )
+      await click(anthropic ?? null)
+      await settle()
+      const save = () =>
+        [...document.querySelectorAll('[role="dialog"] button')].find(
+          (b) => b.textContent === "Save",
+        ) as HTMLButtonElement | undefined
+      const field = find('[role="dialog"] input[type="password"]') as HTMLInputElement
+      const typeKey = async (text: string) =>
+        act(async () => {
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+            field,
+            text,
+          )
+          field.dispatchEvent(new Event("input", { bubbles: true }))
+        })
+      await typeKey("sk-a...4f2a")
+      assert.equal(save()?.disabled, true, "its own mask is never sent back")
+      await typeKey("sk-ant-new")
+      await click(save() ?? null)
+      await settle()
+      assert.match(main(), /Key sk-a\.\.\.9b1c/)
+      await leave()
+      await click(
+        [...document.querySelectorAll("main button")].find((b) =>
+          b.textContent?.startsWith("Anthropic"),
+        ) ?? null,
+      )
+      await click(
+        [...document.querySelectorAll('[role="dialog"] button')].find(
+          (b) => b.textContent === "Remove key",
+        ) ?? null,
+      )
+      await click(
+        [...document.querySelectorAll('[role="alertdialog"] button')].find(
+          (b) => b.textContent === "Remove",
+        ) ?? null,
+      )
+      await settle()
+      assert.deepEqual(wrote, [{ target: "anthropic", key: "sk-ant-new" }, "DELETE"])
+      assert.match(main(), /AnthropicNot set/)
+    },
+  )
+  globalThis.fetch = realFetch
+  await db.profiles.clear()
+})

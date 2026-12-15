@@ -23,6 +23,7 @@ import {
   UserIcon,
   Volume2Icon,
   type LucideIcon,
+  KeyRoundIcon,
   SparklesIcon,
   WrenchIcon,
 } from "lucide-react"
@@ -36,6 +37,7 @@ import type { Bot } from "@/components/bots"
 import { FaceMaker } from "@/components/face-maker"
 import { HostSettings } from "@/components/host-settings"
 import { McpPage } from "@/components/mcp-page"
+import { ProvidersPage } from "@/components/providers-page"
 import { SkillsPage } from "@/components/skills-page"
 import { ModelChooser } from "@/components/model-picker"
 import { Presence } from "@/components/presence"
@@ -58,6 +60,8 @@ import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import { isDefaultProfile, profileSlugOf } from "@/lib/hermes"
 import { CONFIG_TAB_IDS, CONFIG_TABS, type ConfigTab } from "@/lib/host-config"
 import { subpageFeature, subpageTitle, type ProfileSubpage } from "@/lib/profile-subpages"
+import { LLM_PROVIDERS, providerRows } from "@/lib/llm-providers"
+import { useProviders } from "@/lib/providers-host"
 import { MCP_FEATURES } from "@/lib/mcp-host"
 import { SKILL_FEATURES } from "@/lib/skills-host"
 import { loadCatalog, type Catalog } from "@/lib/model-catalog"
@@ -218,6 +222,10 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
     }
   }
 
+  const providers = useProviders(host, name, has(LLM_PROVIDERS) && !settings)
+  const keyed =
+    providers.read.state === "read" ? providerRows(providers.read.value).filter((r) => r.value) : []
+
   const deleting = deleteWords(profile, has("profiles_delete"))
   // The host's own settings pages, as many as its plugin carries.
   const pages = CONFIG_TAB_IDS.filter((one) => has(CONFIG_TABS[one].feature))
@@ -253,6 +261,8 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
         <SkillsPage key={bot.id} name={name} host={host!} has={has} />
       ) : page === "tools" ? (
         <McpPage key={bot.id} name={name} host={host!} has={has} />
+      ) : page === "providers" ? (
+        <ProvidersPage key={bot.id} name={name} host={host!} />
       ) : (
         <HostSettings key={`${bot.id}:${page}`} name={name} host={host!} tab={page} />
       )}
@@ -333,6 +343,25 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                   onClick={() => onSettings("tools")}
                 />
               )}
+            </SettingsSection>
+          )}
+          {has(LLM_PROVIDERS) && (
+            <SettingsSection title="Providers">
+              {keyed.map((one) => (
+                <SettingsRow
+                  key={one.target}
+                  icon={KeyRoundIcon}
+                  title={one.title}
+                  value={`Key ${one.value}`}
+                  onClick={() => onSettings("providers")}
+                />
+              ))}
+              <SettingsRow
+                icon={KeyRoundIcon}
+                title={keyed.length ? "Every provider" : "Add a key"}
+                sub={providers.read.state === "failed" ? "Couldn’t read its keys" : undefined}
+                onClick={() => onSettings("providers")}
+              />
             </SettingsSection>
           )}
           <SettingsSection title="Notifications">

@@ -1,15 +1,17 @@
 /**
- * The pages that open over a bot's profile: the Gots pages for what it can use (Skills, Tools), and the
+ * The pages that open over a bot's profile: the Gots pages for what it can use (Skills, Tools) and its Providers, and the
  * host's own Hermes settings pages from Advanced settings. Each has a segment in the address
  * (`profile/skills`, `profile/terminal`), a title for its bar and the plugin feature it needs.
  */
 import { CONFIG_TAB_IDS, CONFIG_TABS, type ConfigTab } from "@/lib/host-config"
+import { LLM_PROVIDERS } from "@/lib/llm-providers"
 import { MCP_FEATURES } from "@/lib/mcp-host"
 import { SKILL_FEATURES } from "@/lib/skills-host"
 
 const OWN_PAGES = {
   skills: { segment: "skills", title: "Skills", feature: SKILL_FEATURES.list },
   tools: { segment: "tools", title: "Tools", feature: MCP_FEATURES.list },
+  providers: { segment: "providers", title: "Providers", feature: LLM_PROVIDERS },
 } as const
 
 export type OwnPage = keyof typeof OWN_PAGES
