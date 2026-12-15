@@ -7,9 +7,12 @@ import { readPage, type Connection } from "@/chat-next/api"
 import type { Row } from "@/chat-next/fold"
 import { NEW_CHAT_TITLE } from "@/lib/chats"
 import { db, type Conversation, type Profile } from "@/lib/db"
-import { serverRoot } from "@/lib/host-url"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
+import { serverRoot } from "@/lib/host-url"
+import type { LiveRuns } from "@/lib/live-runs"
+import { ask } from "@/lib/net-watch"
 import { rowText } from "@/lib/row-text"
+import { oneLine, plainLine } from "@/lib/words"
 
 /** How many sessions are read at once, so a long list doesn't flood the host. */
 const AT_ONCE = 3
@@ -20,17 +23,14 @@ const ROWS = 6
 export function lastLineOf(rows: Row[]): string | undefined {
   for (const row of [...rows].reverse()) {
     if (row.role !== "assistant" && row.role !== "user") continue
-    const text = rowText(row.content)
-      .replace(/[*_`#>]+/g, "")
-      .replace(/\s+/g, " ")
-      .trim()
-    if (text) return text.length > 140 ? `${text.slice(0, 139)}…` : text
+    const text = plainLine(rowText(row.content))
+    if (text) return oneLine(text, 140)
   }
   return undefined
 }
 
 async function hermesTitle(connection: Connection, session: string) {
-  const response = await fetch(
+  const response = await ask(
     `${serverRoot(connection.server)}/api/sessions/${encodeURIComponent(session)}`,
     {
       headers: connection.key ? { Authorization: `Bearer ${connection.key}` } : {},
@@ -43,23 +43,35 @@ async function hermesTitle(connection: Connection, session: string) {
   return typeof title === "string" && title.trim() ? title.trim() : undefined
 }
 
-const asked = new Set<string>()
+/**
+ * The clock a row's line is read against: the chat's own, or later, the moment its last run ended on
+ * the host. A reply or Hermes's title lands after the send that moved the chat, so the run's end is
+ * what says there is something new to read.
+ */
+export function lineClock(chat: Conversation, runs: LiveRuns) {
+  return Math.max(chat.updatedAt, runs.ended[chat.hermesSessionId] ?? 0)
+}
 
-/** Whether a row's kept line is older than the chat. */
-function stale(chat: Conversation) {
-  return ((chat.lineAt as number | undefined) ?? 0) < chat.updatedAt
+/** Each chat's clock when it was last read, so one isn't read twice for the same moment. */
+const asked = new Map<string, number>()
+
+/** Whether a row's kept line is older than its clock, and not already being read for it. */
+function due(chat: Conversation, clock: number) {
+  if (((chat.lineAt as number | undefined) ?? 0) >= clock) return false
+  return (asked.get(chat.id) ?? 0) < clock
 }
 
 /** Reads the lines (and Hermes's titles) the rows shown still lack, a few sessions at a time. */
-export async function fillLines(bot: Profile, chats: Conversation[]) {
+export async function fillLines(bot: Profile, chats: Conversation[], runs: LiveRuns) {
   const connection = { server: bot.baseUrl, key: bot.apiKey }
-  const due = chats.filter(
-    (chat) => !chat.room && stale(chat) && !asked.has(`${chat.id}:${chat.updatedAt}`),
-  )
-  for (let i = 0; i < due.length; i += AT_ONCE)
+  const reading = chats
+    .filter((chat) => !chat.room)
+    .map((chat) => ({ chat, clock: lineClock(chat, runs) }))
+    .filter(({ chat, clock }) => due(chat, clock))
+  for (let i = 0; i < reading.length; i += AT_ONCE)
     await Promise.all(
-      due.slice(i, i + AT_ONCE).map(async (chat) => {
-        asked.add(`${chat.id}:${chat.updatedAt}`)
+      reading.slice(i, i + AT_ONCE).map(async ({ chat, clock }) => {
+        asked.set(chat.id, clock)
         try {
           const signal = AbortSignal.timeout(READ_TIMEOUT_MS)
           const [rows, title] = await Promise.all([
@@ -68,14 +80,17 @@ export async function fillLines(bot: Profile, chats: Conversation[]) {
               ? hermesTitle(connection, chat.hermesSessionId).catch(() => undefined)
               : undefined,
           ])
+          const line = lastLineOf(rows)
+          // Nothing to show yet: the run's end moves the clock and asks again.
+          if (!line && !title) return
           // Local fields only: the clock sync merges on stays where it was.
           await db.conversations.update(chat.id, {
-            lastLine: lastLineOf(rows) ?? "",
-            lineAt: chat.updatedAt,
+            ...(line ? { lastLine: line, lineAt: clock } : {}),
             ...(title ? { hermesTitle: title } : {}),
           })
         } catch {
-          // Asked again once the chat moves; an away host keeps the row's old line.
+          // An away host keeps the row's old line, and the next pass asks again.
+          asked.delete(chat.id)
         }
       }),
     )

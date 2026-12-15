@@ -1,0 +1,172 @@
+/** The pure rules behind a bot's Threads: which chats are rows, how each row reads, and its groups. */
+import assert from "node:assert/strict"
+import test from "node:test"
+
+import { pillFilter, todayGroups, type Thread } from "@/components/threads-data"
+import type { Conversation } from "@/lib/db"
+import { NO_RUNS, parseLiveRuns, reasonText, type LiveRuns } from "@/lib/live-runs"
+import { laterToday, runTime } from "@/lib/routines-today"
+import { groupOf, isArchived, isThread, threadOf, titleOf, whenOf } from "@/lib/threads"
+import { quoteText } from "@/lib/words"
+
+const NOW = new Date(2026, 11, 15, 14, 30).getTime()
+const HOUR = 3_600_000
+
+const chat = (extra: Partial<Conversation> = {}): Conversation => ({
+  id: "c1",
+  profileId: "p1",
+  hermesSessionId: "s1",
+  title: "Plumber",
+  createdAt: NOW - 2 * HOUR,
+  updatedAt: NOW - HOUR,
+  changedAt: NOW - HOUR,
+  ...extra,
+})
+
+const runs = (extra: Partial<LiveRuns>): LiveRuns => ({ ...NO_RUNS, ...extra })
+
+test("an unstarted New chat is no row, while a drafted one, a room and an archived chat are", () => {
+  const minted = chat({ title: "New chat", updatedAt: NOW - 2 * HOUR })
+  assert.equal(isThread(minted), false)
+  assert.equal(isThread({ ...minted, draftAt: NOW }), true)
+  assert.equal(isThread({ ...minted, room: { id: "r1" } }), true)
+  assert.equal(isThread({ ...minted, archived: true }), true)
+  assert.equal(isThread(chat({ main: true })), false)
+  assert.equal(isThread(chat({ routine: "r1" })), false)
+})
+
+test("a chat an older device discarded reads as archived", () => {
+  assert.equal(isArchived(chat({ discardedAt: NOW })), true)
+  const row = threadOf(chat({ discardedAt: NOW }), NO_RUNS, NOW)
+  assert.equal(row.archived, true)
+  assert.equal([row].filter(pillFilter("Archived")).length, 1)
+  assert.equal([row].filter(pillFilter("All")).length, 0)
+})
+
+test("a run held on an approval waits on the reader, and a waking session still works", () => {
+  const held = threadOf(chat(), parseLiveRuns({ sessions: { s1: "waiting_for_approval" } }), NOW)
+  assert.equal(held.state, "waiting")
+  assert.equal(held.reason, "Needs approval to run a command")
+  const waking = threadOf(chat(), parseLiveRuns({ waking: { s1: 1 } }), NOW)
+  assert.equal(waking.state, "working")
+  assert.equal(
+    threadOf(chat(), parseLiveRuns({ sessions: { s1: "running" } }), NOW).line,
+    "Working",
+  )
+  assert.equal(threadOf(chat(), runs({ subagents: { s1: 2 } }), NOW).line, "2 helpers at work")
+})
+
+test("the plugin's live answer keeps only what this build knows how to say", () => {
+  const read = parseLiveRuns({
+    sessions: { a: "running", b: "waiting_for_approval", c: "stopping" },
+    waiting: {
+      a: { kind: "question", count: 2, project: "p" },
+      b: { kind: "approval", command: "rm -rf node_modules\nmore" },
+      c: { kind: "nonsense" },
+    },
+    subagents: { a: 1, b: 0 },
+    waking: { c: 1, d: "x" },
+    ended: { a: 5 },
+  })
+  assert.deepEqual([...read.running], ["a"])
+  assert.deepEqual([...read.approval], ["b"])
+  assert.deepEqual(Object.keys(read.waiting), ["a", "b"])
+  assert.equal(read.waiting.a.project, "p")
+  assert.deepEqual(read.subagents, { a: 1 })
+  assert.deepEqual(read.waking, { c: 1 })
+  assert.equal(reasonText(read.waiting.a), "2 questions to answer")
+  assert.equal(reasonText(read.waiting.b), "Approve rm -rf node_modules")
+  assert.equal(reasonText({ kind: "question", count: 1 }), "Awaiting your answer")
+  assert.equal(reasonText({ kind: "plan" }), "Plan ready for review")
+})
+
+test("a row's title is the reader's, else Hermes's, else the placeholder", () => {
+  assert.equal(titleOf(chat({ title: "Mine" })), "Mine")
+  assert.equal(
+    titleOf(chat({ title: "New chat", hermesTitle: "Plumber search" })),
+    "Plumber search",
+  )
+  assert.equal(titleOf(chat({ title: "New chat" })), "New chat")
+  assert.equal(titleOf(chat({ title: "New chat", titleEdited: true })), "New chat")
+})
+
+test("dates read as the app's own groups, rolling over at midnight", () => {
+  const midnight = new Date(2026, 11, 15).getTime()
+  assert.equal(groupOf(midnight + 1, NOW), "Today")
+  assert.equal(groupOf(midnight - 1, NOW), "Yesterday")
+  assert.equal(groupOf(midnight - 3 * 24 * HOUR, NOW), "This week")
+  assert.equal(groupOf(new Date(2026, 11, 2).getTime(), NOW), "This month")
+  assert.equal(groupOf(new Date(2026, 10, 2).getTime(), NOW), "November")
+  assert.match(groupOf(new Date(2025, 10, 2).getTime(), NOW), /2025/)
+  assert.equal(whenOf(midnight - 1, NOW), "Yesterday")
+})
+
+test("resolved sessions leave every pill; archived ones are under Archived alone", () => {
+  const row = (extra: Partial<Thread>): Thread => ({
+    id: "t",
+    kind: "session",
+    title: "t",
+    line: "",
+    when: "",
+    day: 0,
+    ...extra,
+  })
+  const resolved = row({ state: "resolved" })
+  for (const pill of ["All", "Archived", "Code", "Unread"] as const)
+    assert.equal(pillFilter(pill)(resolved), false, pill)
+  assert.equal(pillFilter("Archived")(row({ archived: true })), true)
+  assert.equal(pillFilter("Code")(row({ archived: true })), false)
+})
+
+test("Today groups what needs you, what works, and the rest of today unread first", () => {
+  const rows: Thread[] = [
+    { id: "a", kind: "chat", title: "", line: "", when: "", day: 0 },
+    { id: "b", kind: "chat", title: "", line: "", when: "", day: 0, unread: true },
+    { id: "c", kind: "chat", title: "", line: "", when: "", day: 0, state: "waiting" },
+    { id: "d", kind: "chat", title: "", line: "", when: "", day: 0, state: "working" },
+    { id: "e", kind: "chat", title: "", line: "", when: "", day: 1 },
+    { id: "f", kind: "chat", title: "", line: "", when: "", day: 0, archived: true },
+  ]
+  const groups = todayGroups(rows)
+  assert.deepEqual(
+    groups.need.map((r) => r.id),
+    ["c"],
+  )
+  assert.deepEqual(
+    groups.working.map((r) => r.id),
+    ["d"],
+  )
+  assert.deepEqual(
+    groups.done.map((r) => r.id),
+    ["b", "a"],
+  )
+})
+
+test("later today is the jobs due before midnight, soonest first, in any time the host writes", () => {
+  assert.equal(runTime(1_765_000_000), 1_765_000_000_000)
+  assert.equal(runTime(1_765_000_000_000), 1_765_000_000_000)
+  assert.equal(runTime("2026-12-15T16:00:00"), new Date(2026, 11, 15, 16).getTime())
+  assert.equal(runTime("soon"), undefined)
+  const at = (h: number) => new Date(2026, 11, 15, h).toISOString()
+  const rows = laterToday(
+    [
+      { id: "late", name: "Bins", next_run_at: at(20), schedule_display: "Daily at 20:00" },
+      { id: "soon", next_run_at: at(16), schedule: { expr: "0 16 * * *" } },
+      { id: "off", next_run_at: at(17), enabled: false },
+      { id: "past", next_run_at: at(9) },
+      { id: "tomorrow", next_run_at: new Date(2026, 11, 16, 9).toISOString() },
+    ],
+    NOW,
+  )
+  assert.deepEqual(
+    rows.map((r) => [r.id, r.title, r.line]),
+    [
+      ["soon", "soon", "0 16 * * *"],
+      ["late", "Bins", "Daily at 20:00"],
+    ],
+  )
+})
+
+test("a reply quoted into a new thread reads as a Markdown quote", () => {
+  assert.equal(quoteText(" one\ntwo "), "> one\n> two\n\n")
+})
