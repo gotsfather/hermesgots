@@ -201,10 +201,20 @@ export const THREADS: Thread[] = [
 
 /** What the bot's host has scheduled for later today: its routines' next runs. */
 export const LATER_TODAY = [
-  { id: "bin", title: "Bin day reminder", time: "19:30", line: "Runs once" },
+  { id: "bin", title: "Bin day reminder", time: "19:30", line: "Every Tuesday" },
   { id: "plan", title: "Plan tomorrow", time: "21:00", line: "Every day" },
-  { id: "backup", title: "Backup check", time: "22:00", line: "Every day" },
+  { id: "backup", title: "Backup check", time: "22:00", line: "On the 15th of each month" },
 ]
+
+/** Today's threads as the Today view counts them, so the profile's Right now tiles agree with it. */
+export function todayCounts(rows: Thread[] = THREADS) {
+  const live = rows.filter((r) => !r.archived)
+  return {
+    waiting: live.filter((r) => r.state === "waiting").length,
+    working: live.filter((r) => r.state === "working").length,
+    later: LATER_TODAY.length,
+  }
+}
 
 /** The app's own date groups, Today to the month's name. */
 export function dateGroup(day: number): string {

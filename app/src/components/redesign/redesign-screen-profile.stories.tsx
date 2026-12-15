@@ -8,8 +8,9 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 import { ProfileScreen } from "./profile-screen"
 import { PROFILE, frameOf } from "./details"
 import { Framed, SpecCards } from "./device-frame"
+import type { ProfileStart } from "./profile-screen"
 
-const at = (start: string) => frameOf(PROFILE, start)
+const at = (start: ProfileStart) => frameOf(PROFILE, start)
 
 const meta = {
   title: "Redesign/Screens/Bot profile",

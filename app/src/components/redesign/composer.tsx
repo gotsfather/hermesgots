@@ -69,7 +69,7 @@ export function Composer({
           <button
             type="submit"
             aria-label={busy ? "Send next" : "Send"}
-            className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-(--hub) text-primary-foreground"
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-(--hub) text-primary-foreground"
           >
             <ArrowUpIcon className="size-5" />
           </button>
@@ -78,7 +78,7 @@ export function Composer({
             type="button"
             aria-label={`Stop ${botName}`}
             onClick={onStop}
-            className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-foreground text-background"
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-foreground text-background"
           >
             <SquareIcon className="size-3.5 fill-current" />
           </button>
@@ -86,7 +86,7 @@ export function Composer({
           <button
             type="button"
             aria-label="Talk"
-            className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
           >
             <MicIcon className="size-5" />
           </button>
@@ -124,7 +124,7 @@ export function SendChoice({
             aria-checked={now === value}
             onClick={() => onChange?.(value as boolean)}
             className={cn(
-              "h-9 rounded-full px-3 text-sm font-medium",
+              "h-11 rounded-full px-3 text-sm font-medium",
               now === value ? "bg-background shadow-sm" : "text-muted-foreground",
             )}
           >
@@ -150,7 +150,7 @@ export function MadeChip({ label }: { label: string }) {
   return (
     <button
       type="button"
-      className="inline-flex h-8 items-center gap-1.5 self-start rounded-full bg-muted px-3 text-xs font-medium text-muted-foreground hover:bg-accent"
+      className="inline-flex h-11 items-center gap-1.5 self-start rounded-full bg-muted px-3 text-xs font-medium text-muted-foreground hover:bg-accent"
     >
       <FileIcon className="size-3.5" /> {label}
     </button>

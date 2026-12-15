@@ -3,11 +3,16 @@
  * shows and how true it is today, then the board's spec cards. The stories read their notes and tags
  * from here, so a frame cannot drift from what the board says about it.
  */
+import type { ChatStart } from "./chat-seed"
 import type { Fact } from "./facts"
+import type { HeaderStart } from "./header-roster-screen"
+import type { MenuStart } from "./menu-screen"
+import type { ProfileStart } from "./profile-screen"
+import type { ThreadsStart } from "./threads-screen"
 
-export interface FrameSpec {
-  /** The moment the frame starts in: a story's name and the screen's `start`. */
-  start: string
+export interface FrameSpec<S extends string = string> {
+  /** The moment the frame starts in: a story's name and the screen's `start`, typed by its screen. */
+  start: S
   label: string
   note: string
   fact: Fact
@@ -22,14 +27,14 @@ export interface SpecCard {
   lines: string[]
 }
 
-export interface Detail {
+export interface Detail<S extends string = string> {
   title: string
   intro: string
-  rows: { title: string; frames: FrameSpec[] }[]
+  rows: { title: string; frames: FrameSpec<S>[] }[]
   specs: SpecCard[]
 }
 
-export const HEADER: Detail = {
+export const HEADER: Detail<HeaderStart> = {
   title: "The header and Roster, in full",
   intro:
     "Tap the face for the bot’s profile. Hold it and Roster grows out of the face; slide onto a bot and let go to switch. Every frame below is the live prototype, started in a different moment. The blue number on the face counts the other bots that need you, so you know when to look without leaving the bot you’re with.",
@@ -164,7 +169,7 @@ export const HEADER: Detail = {
   ],
 }
 
-export const CHAT: Detail = {
+export const CHAT: Detail<ChatStart> = {
   title: "Chat, in full",
   intro:
     "Everything today’s chat can do is still here: work rows, approvals, questions, queueing and steering, retries, the queue after a restart. What changes is how it reads. One line says what the bot is doing, plain steps sit one tap under it, and the technical bits one tap under those. Anything that needs you docks where your thumb already is. Every frame is the live prototype, started at a different moment; the one beside this board starts empty of tricks, so you can type and watch a whole reply.",
@@ -182,13 +187,13 @@ export const CHAT: Detail = {
           start: "talk",
           label: "Coming back",
           note: "A long job runs as a helper (today’s subagent), shown as a card you can open. New: a chip on the box counts the files this chat holds.",
-          fact: "today",
+          fact: "app",
         },
         {
           start: "working",
           label: "Working",
           note: "Today’s work row and status line, with the app’s own rotating words. The sticker under your message is the only new part.",
-          fact: "today",
+          fact: "app",
         },
         {
           start: "steps",
@@ -321,7 +326,7 @@ export const CHAT: Detail = {
   ],
 }
 
-export const THREADS: Detail = {
+export const THREADS: Detail<ThreadsStart> = {
   title: "Threads, in full",
   intro:
     "Threads is one bot’s list: its side chats, the rooms it sits in and its open coding sessions, exactly what the profile’s Threads tab holds today. Today opens on your day with that bot: what needs you, what’s running, what its routines will do later, and what finished. All is the full list by date, with today’s filters, pins, archive and search. Every frame is the live prototype, started at a different moment, and the tag on each says whether it works today, is new in the app, needs plugin work, or is a future idea.",
@@ -339,7 +344,7 @@ export const THREADS: Detail = {
           start: "all",
           label: "All",
           note: "Today’s groups by date, Today to the month’s name, and today’s pills. New: the Code pill, and pins drawn as their own band.",
-          fact: "today",
+          fact: "app",
         },
         {
           start: "archived",
@@ -351,7 +356,7 @@ export const THREADS: Detail = {
           start: "search",
           label: "Search",
           note: "Matches a thread’s title and last line, like today’s chat search. Search inside one bot’s list is the only new part.",
-          fact: "today",
+          fact: "app",
         },
       ],
     },
@@ -380,7 +385,7 @@ export const THREADS: Detail = {
           start: "empty",
           label: "No threads yet",
           note: "Today’s empty text, “No threads with Hermes yet.” New: the box under it starts the first one, in place of a button.",
-          fact: "today",
+          fact: "app",
         },
       ],
     },
@@ -478,7 +483,7 @@ export const THREADS: Detail = {
   ],
 }
 
-export const PROFILE: Detail = {
+export const PROFILE: Detail<ProfileStart> = {
   title: "The bot profile, in full",
   intro:
     "The profile is where one bot is set up: its face and name, its three files, the models it thinks and hears with, what it can use, how it reaches you, and everything else the app already offers for it. It keeps three labelled tabs, Profile, Upcoming and Browser. Today’s Threads and Approvals tabs move to the Threads place, where Today’s “Needs you” group holds every approval. Every frame is the live prototype, started at a different moment, and the tag on each says whether it works today, is new in the app, needs plugin work, or is a future idea.",
@@ -548,13 +553,13 @@ export const PROFILE: Detail = {
           start: "upcoming",
           label: "Upcoming",
           note: "Its enabled routines in today’s Daily, Weekly and Monthly groups. New: the count on the tab.",
-          fact: "today",
+          fact: "app",
         },
         {
           start: "browser",
           label: "Browser",
           note: "One row per time it opened the browser, newest first, as today. New: the button that opens its browser.",
-          fact: "today",
+          fact: "app",
         },
         {
           start: "nobrowser",
@@ -635,7 +640,7 @@ export const PROFILE: Detail = {
   ],
 }
 
-export const MENU: Detail = {
+export const MENU: Detail<MenuStart> = {
   title: "The menu and the sidebar, in full",
   intro:
     "Built on the Deck sidebar from the first round. On a tablet or desktop it opens on the bot card, search, the five places with what each is doing, then Today or All threads, Behind the scenes and you. On a phone the drawer is the same sidebar minus the five places, which stay in the row under the box. Every frame says what the app does today and what is new.",
@@ -827,7 +832,7 @@ export const MENU: Detail = {
 }
 
 /** One frame of a detail, by the moment it starts at. */
-export function frameOf(detail: Detail, start: string): FrameSpec {
+export function frameOf<S extends string>(detail: Detail<S>, start: NoInfer<S>): FrameSpec<S> {
   for (const row of detail.rows) {
     const found = row.frames.find((f) => f.start === start)
     if (found) return found

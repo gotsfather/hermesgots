@@ -10,10 +10,10 @@ import { useId } from "react"
 
 import { cn } from "@/lib/utils"
 import {
-  chroma,
   coinPath,
   GLYPHS,
   HUB_CLASS,
+  hubColor,
   hubStyle,
   type CoinSpec,
   type FaceState,
@@ -113,7 +113,7 @@ function SuperDisc({ members, clip, away }: { members: CoinSpec[]; clip: string;
         {members.map((m, i) => {
           const a0 = (i / n) * Math.PI * 2
           const a1 = ((i + 1) / n) * Math.PI * 2
-          const fill = away ? "var(--coin-main)" : `oklch(0.56 ${chroma(m.hue)} ${m.hue})`
+          const fill = away ? "var(--coin-main)" : hubColor(m.hue)
           return <path key={i} d={`M24 24 L${at(a0)} A26 26 0 0 1 ${at(a1)} Z`} fill={fill} />
         })}
       </g>

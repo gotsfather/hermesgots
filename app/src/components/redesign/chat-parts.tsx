@@ -9,12 +9,12 @@ import {
   CheckIcon,
   ChevronRightIcon,
   LayersIcon,
-  LoaderCircleIcon,
   SquareIcon,
   XIcon,
 } from "lucide-react"
 import { useState } from "react"
 
+import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
@@ -70,13 +70,13 @@ export function MyBubble({
           </span>
           <button
             type="button"
-            className="h-8 rounded-full bg-muted px-3 font-medium hover:bg-accent"
+            className="h-11 rounded-full bg-muted px-3 font-medium hover:bg-accent"
           >
             {failed ? "Retry" : "Send now"}
           </button>
           <button
             type="button"
-            className="h-8 rounded-full px-3 text-muted-foreground hover:bg-accent"
+            className="h-11 rounded-full px-3 text-muted-foreground hover:bg-accent"
           >
             Remove
           </button>
@@ -157,10 +157,7 @@ export function WorkRow({ title, steps, done, stopped, defaultOpen, defaultTech 
         ) : done ? (
           <CheckIcon aria-hidden className="size-4 shrink-0 text-(--hub-fg)" />
         ) : (
-          <LoaderCircleIcon
-            aria-hidden
-            className="size-4 shrink-0 text-(--hub) motion-safe:animate-spin"
-          />
+          <Spinner aria-hidden className="shrink-0 text-(--hub)" />
         )}
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium">{title}</span>
@@ -200,7 +197,7 @@ export function WorkRow({ title, steps, done, stopped, defaultOpen, defaultTech 
           <button
             type="button"
             onClick={() => setTech(!tech)}
-            className="h-9 self-start rounded-full px-2 text-xs font-medium text-muted-foreground hover:bg-accent"
+            className="h-11 self-start rounded-full px-2 text-xs font-medium text-muted-foreground hover:bg-accent"
           >
             {tech ? "Hide the technical bits" : "Show the technical bits"}
           </button>

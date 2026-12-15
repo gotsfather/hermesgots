@@ -8,8 +8,9 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 import { HeaderRosterScreen } from "./header-roster-screen"
 import { HEADER, frameOf } from "./details"
 import { Framed, SpecCards } from "./device-frame"
+import type { HeaderStart } from "./header-roster-screen"
 
-const at = (start: string) => frameOf(HEADER, start)
+const at = (start: HeaderStart) => frameOf(HEADER, start)
 
 const meta = {
   title: "Redesign/Screens/Header and Roster",

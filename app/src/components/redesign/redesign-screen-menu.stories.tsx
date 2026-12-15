@@ -8,8 +8,9 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 import { MenuScreen } from "./menu-screen"
 import { MENU, frameOf } from "./details"
 import { Framed, SpecCards } from "./device-frame"
+import type { MenuStart } from "./menu-screen"
 
-const at = (start: string) => frameOf(MENU, start)
+const at = (start: MenuStart) => frameOf(MENU, start)
 
 const meta = {
   title: "Redesign/Screens/Menu and sidebar",

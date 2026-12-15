@@ -31,7 +31,7 @@ export function BottomSheet({ label, children, onClose, className }: SheetProps)
       className="absolute inset-0 z-30 flex flex-col justify-end"
       onKeyDown={(e) => e.key === "Escape" && onClose?.()}
     >
-      <div aria-hidden className="absolute inset-0 bg-foreground/25" onClick={onClose} />
+      <div aria-hidden className="absolute inset-0 bg-black/32" onClick={onClose} />
       <section
         role="dialog"
         aria-label={label}
@@ -84,27 +84,26 @@ export function SheetRow({
   )
 }
 
+const ADD_FROM: [string, LucideIcon][] = [
+  ["Photos", ImageIcon],
+  ["Camera", CameraIcon],
+  ["Files", FileIcon],
+]
+
 /** The + button: camera, photos and files, then skills (/) and pointing at a thread or a bot (@). */
 export function PlusSheet({ botName, onClose }: { botName: string; onClose?: () => void }) {
   return (
     <BottomSheet label="Add to your message" onClose={onClose}>
       <div className="grid grid-cols-3 gap-2">
-        {[
-          ["Photos", ImageIcon],
-          ["Camera", CameraIcon],
-          ["Files", FileIcon],
-        ].map(([t, I]) => {
-          const Icon = I as LucideIcon
-          return (
-            <button
-              key={t as string}
-              type="button"
-              className="flex h-20 flex-col items-center justify-center gap-1.5 rounded-2xl bg-muted text-sm font-medium hover:bg-accent"
-            >
-              <Icon className="size-5" aria-hidden /> {t as string}
-            </button>
-          )
-        })}
+        {ADD_FROM.map(([t, Icon]) => (
+          <button
+            key={t}
+            type="button"
+            className="flex h-20 flex-col items-center justify-center gap-1.5 rounded-2xl bg-muted text-sm font-medium hover:bg-accent"
+          >
+            <Icon className="size-5" aria-hidden /> {t}
+          </button>
+        ))}
       </div>
       <SheetRow
         icon={SlashIcon}
@@ -149,5 +148,54 @@ export function MessageActions({ quote, onClose }: { quote: string; onClose?: ()
         }
       />
     </BottomSheet>
+  )
+}
+
+/**
+ * A yes-or-no question over the frame, the second button the one that acts. It stays inside the
+ * device frame, which `ConfirmDestructive`'s portal can't (see the deviations register).
+ */
+export function AskOnce({
+  title,
+  body,
+  yes,
+  no,
+  onYes,
+  onNo,
+}: {
+  title: string
+  body: string
+  yes: string
+  no: string
+  onYes: () => void
+  onNo: () => void
+}) {
+  return (
+    <div
+      role="alertdialog"
+      aria-label={title}
+      className="absolute inset-0 z-30 flex items-center justify-center bg-black/32 p-6"
+    >
+      <div className="w-full max-w-[320px] rounded-3xl bg-popover p-5 text-popover-foreground shadow-xl">
+        <p className="text-lg font-semibold">{title}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{body}</p>
+        <div className="mt-4 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onNo}
+            className="h-11 rounded-full px-4 font-medium hover:bg-accent"
+          >
+            {no}
+          </button>
+          <button
+            type="button"
+            onClick={onYes}
+            className="h-11 rounded-full bg-destructive/10 px-4 font-semibold text-destructive-ink hover:bg-destructive/20 dark:bg-destructive/20"
+          >
+            {yes}
+          </button>
+        </div>
+      </div>
+    </div>
   )
 }

@@ -115,6 +115,17 @@ export const chroma = (hue: number) => (hue >= 70 && hue <= 130 ? 0.12 : 0.15)
 
 const fix = (v: number) => v.toFixed(3)
 
+/** A bot's main colour: the hub's fill and the Coin's body, one formula for every place that paints it. */
+export const hubColor = (hue: number, alpha?: number) =>
+  `oklch(0.56 ${chroma(hue)} ${hue}${alpha === undefined ? "" : ` / ${alpha}`})`
+
+/**
+ * Every size a Coin face is drawn at: a member's signature 20, the working sticker 24, a sidebar
+ * thread 28, a room's pair 30, the helper card 32, Roster's rows 40, the bot card and rail 44, the
+ * header 48, the picture sheet 64, an empty chat 72, the Coin maker 88 and the profile 104.
+ */
+export const COIN_SIZES = [20, 24, 28, 30, 32, 40, 44, 48, 64, 72, 88, 104] as const
+
 /**
  * A hub's colours as custom properties, both modes at once. `--hub` is the bot's main colour (rings,
  * the send button, a selected place), `--hub-fg` its text on the page, `--hub-soft` the wash behind a
@@ -138,13 +149,13 @@ export function hubStyle(hue: number, away = false): CSSProperties {
         "--coin-white": "oklch(0.99 0 0)",
       }
     : {
-        "--hub": `oklch(0.56 ${c} ${hue})`,
+        "--hub": hubColor(hue),
         "--hub-fg-l": `oklch(0.44 ${fix(c * 0.95)} ${hue})`,
         "--hub-fg-d": `oklch(0.84 ${fix(c * 0.7)} ${hue})`,
-        "--hub-soft-l": `oklch(0.56 ${c} ${hue} / 0.12)`,
-        "--hub-soft-d": `oklch(0.56 ${c} ${hue} / 0.22)`,
-        "--coin-main-l": `oklch(0.56 ${c} ${hue})`,
-        "--coin-main-d": `oklch(0.56 ${c} ${hue})`,
+        "--hub-soft-l": hubColor(hue, 0.12),
+        "--hub-soft-d": hubColor(hue, 0.22),
+        "--coin-main-l": hubColor(hue),
+        "--coin-main-d": hubColor(hue),
         "--coin-pale-l": `oklch(0.93 ${fix(c * 0.3)} ${hue})`,
         "--coin-pale-d": `oklch(0.33 ${fix(c * 0.4)} ${hue})`,
         "--coin-deep-l": `oklch(0.44 ${fix(c * 0.95)} ${hue})`,

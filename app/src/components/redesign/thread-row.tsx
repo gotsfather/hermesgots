@@ -8,12 +8,12 @@ import {
   BellOffIcon,
   CheckIcon,
   CodeXmlIcon,
-  LoaderCircleIcon,
   MessageCircleIcon,
   PinIcon,
   TriangleAlertIcon,
 } from "lucide-react"
 
+import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 import { botById } from "./bots"
 import { CoinFace } from "./coin-face"
@@ -120,7 +120,7 @@ function Cue({ thread: t }: { thread: Thread }) {
   if (t.state === "working")
     return (
       <span className="absolute -right-1 -bottom-1 inline-flex size-5 items-center justify-center rounded-full bg-background ring-2 ring-background">
-        <LoaderCircleIcon className="size-4 text-(--hub) motion-safe:animate-spin" />
+        <Spinner aria-label="Working" className="text-(--hub)" />
       </span>
     )
   if (t.state === "waiting")

@@ -3,9 +3,10 @@
  * before it closes and the press was a tap. A reader who asked for reduced motion gets no sweep; the
  * hold still opens Roster at the same moment.
  */
+import { HOLD_MS } from "@/lib/press-hold"
 import { cn } from "@/lib/utils"
 
-export const HOLD_MS = 450
+export { HOLD_MS }
 
 /** 2πr for the ring's radius of 28, so the dash covers the circle exactly. */
 const LENGTH = 176

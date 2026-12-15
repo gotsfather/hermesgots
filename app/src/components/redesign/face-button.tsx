@@ -3,7 +3,7 @@
  * is one button, so a keyboard reaches both: Enter or Space for the profile, the down arrow, Shift+F10
  * or the menu key for Roster. Nobody has to time a hold.
  */
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { cn } from "@/lib/utils"
 import { FACE_WORDS, faceState, type Bot } from "./bots"
@@ -35,6 +35,8 @@ export function FaceButton({
   const [pressed, setPressed] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const fired = useRef(false)
+  // A face that goes away mid-press must not open Roster afterwards.
+  useEffect(() => () => clearTimeout(timer.current), [])
   const stop = () => {
     clearTimeout(timer.current)
     setPressed(false)
@@ -55,6 +57,7 @@ export function FaceButton({
       onPointerDown={() => {
         fired.current = false
         setPressed(true)
+        clearTimeout(timer.current)
         timer.current = setTimeout(() => {
           fired.current = true
           setPressed(false)

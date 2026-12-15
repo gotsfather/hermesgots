@@ -83,6 +83,14 @@ test("the redesign keeps a ladder of its own, and every redesign story sits on o
   const all = order()
   const redesign = all.indexOf("Redesign")
   assert.deepEqual(all[redesign + 1], REDESIGN_TIERS)
+  // Sections are read as the strings alone, so a stray nested order anywhere else would pass the
+  // test above unseen: the ladder after Redesign is the only array the order may hold.
+  const nested = all.flatMap((entry, i) => (Array.isArray(entry) && i !== redesign + 1 ? [i] : []))
+  assert.deepEqual(
+    nested,
+    [],
+    "preview.tsx's storySort order holds a nested order outside Redesign",
+  )
   for (const path of files) {
     if (TIERS[basename(path, ".stories.tsx")] !== "Redesign") continue
     const rung = titleOf(path).split("/")[1]
