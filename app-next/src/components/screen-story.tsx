@@ -43,11 +43,7 @@ export function Screen({ moment, children }: { moment: Moment; children: ReactNo
   )
 }
 
-const ON: Record<Device, string> = {
-  phone: "On a phone",
-  tablet: "On a tablet",
-  desktop: "On a desktop",
-}
+const ON: Record<Device, string> = { phone: "On a phone", tablet: "On a tablet", desktop: "On a desktop" }
 
 /** What the board wrote about a moment, laid over the screen's corner. */
 function MomentNotes({ moment }: { moment: Moment }) {
@@ -108,10 +104,7 @@ export function BoardSpec({ detail }: { detail: Detail }) {
         <h2 className="font-semibold">Moments</h2>
         <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
           {momentsOf(detail).map((m) => (
-            <li
-              key={m.start}
-              className="flex flex-col gap-2 rounded-2xl bg-card p-4 ring-1 ring-border"
-            >
+            <li key={m.start} className="flex flex-col gap-2 rounded-2xl bg-card p-4 ring-1 ring-border">
               <div className="flex items-center gap-2">
                 <h3 className="flex-1 font-semibold">{m.label}</h3>
                 <FactTag fact={m.fact} />

@@ -4,14 +4,7 @@
  * plain words, with the form one tap away. A routine's page shows what it said last time, its runs,
  * when it runs next and what it does.
  */
-import {
-  CalendarClockIcon,
-  EllipsisIcon,
-  PauseIcon,
-  PencilIcon,
-  PlayIcon,
-  Trash2Icon,
-} from "lucide-react"
+import { CalendarClockIcon, EllipsisIcon, PauseIcon, PencilIcon, PlayIcon, Trash2Icon } from "lucide-react"
 import { useMemo, useState, type ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
@@ -124,14 +117,7 @@ const CHIPS: { key: "all" | Kind; name: string }[] = [
 
 const formOf = (r: Routine): Form => {
   const [preset, at] = presetOf(r)
-  return {
-    name: r.name,
-    prompt: r.prompt,
-    preset,
-    at,
-    deliver: r.deliver ?? "chats",
-    skills: r.skills,
-  }
+  return { name: r.name, prompt: r.prompt, preset, at, deliver: r.deliver ?? "chats", skills: r.skills }
 }
 
 /** What a filled-in form changes on a routine, with the schedule its When stands for; null if When can't be read. */
@@ -182,9 +168,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
       : [
           ...ROUTINES,
           ...(superAgent ? OTHERS_ROUTINES : []),
-          ...(start === "started"
-            ? [{ ...fromAsk("Every weekday at 8, sum up my unread mail"), id: "n1" }]
-            : []),
+          ...(start === "started" ? [{ ...fromAsk("Every weekday at 8, sum up my unread mail"), id: "n1" }] : []),
         ],
   )
   const empty = routines.length === 0
@@ -203,8 +187,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
   const byId = (id: string) => routines.find((r) => r.id === id)
   const patch = (id: string, more: Partial<Routine>) =>
     setRoutines((all) => all.map((r) => (r.id === id ? { ...r, ...more } : r)))
-  const setState = (id: string, state: RoutineState, more?: Partial<Routine>) =>
-    patch(id, { ...more, state })
+  const setState = (id: string, state: RoutineState, more?: Partial<Routine>) => patch(id, { ...more, state })
   const runs = (r: Routine) => runsOf(r, 24, ran.includes(r.id))
   const nextFor = (r: Routine) => nextOf(r.schedule, NOW, skipped[r.id] ?? 0)
   const unskip = (id: string) =>
@@ -244,13 +227,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
 
   const { visible, groups, runsBy } = useMemo(() => {
     const visible = routines.filter((r) => chip === "all" || r.kind === chip)
-    const groups: Record<RoutineState, Routine[]> = {
-      ok: [],
-      fail: [],
-      running: [],
-      paused: [],
-      setting: [],
-    }
+    const groups: Record<RoutineState, Routine[]> = { ok: [], fail: [], running: [], paused: [], setting: [] }
     for (const r of visible) groups[r.state].push(r)
     const runsBy: Record<string, ReturnType<typeof runsOf>> = {}
     for (const r of visible) runsBy[r.id] = runsOf(r, 24, ran.includes(r.id))
@@ -277,10 +254,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
       : [
           ...(fails.length
             ? [
-                {
-                  t: `${fails.length} ${fails.length === 1 ? "needs you" : "need you"}`,
-                  tone: "danger" as const,
-                },
+                { t: `${fails.length} ${fails.length === 1 ? "needs you" : "need you"}`, tone: "danger" as const },
                 { t: ". " },
               ]
             : [{ t: "All running fine. ", tone: "green" as const }]),
@@ -345,9 +319,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
                   ? `What it said ${last.now ? "just now" : `${dayLow(last.t)} at ${clockOf(last.t)}`}`
                   : "It hasn’t run yet"
               }
-              said={
-                last ? hero.r.said : `Its first run is ${dayLow(hero.n)} at ${clockOf(hero.n)}.`
-              }
+              said={last ? hero.r.said : `Its first run is ${dayLow(hero.n)} at ${clockOf(hero.n)}.`}
               line={runsLine(rs)}
               strip={stripOf(rs, 24)}
               onPick={(i) => {
@@ -357,96 +329,36 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
               }}
               onOpen={() => setOpen(hero.r.id)}
               acts={[
-                {
-                  t: "Run now",
-                  dark: true,
-                  label: `Run ${hero.r.name} now`,
-                  go: () => runNow(hero.r),
-                },
-                {
-                  t: "Skip this run",
-                  label: `Skip the ${clockOf(hero.n)} run`,
-                  go: () => skip(hero.r),
-                },
+                { t: "Run now", dark: true, label: `Run ${hero.r.name} now`, go: () => runNow(hero.r) },
+                { t: "Skip this run", label: `Skip the ${clockOf(hero.n)} run`, go: () => skip(hero.r) },
               ]}
             />
           )
         })()}
-      <List
-        name="Setting up"
-        dot="bg-info"
-        tone="info"
-        rows={groups.setting}
-        render={(r) => (
-          <RoutineRow
-            key={r.id}
-            spin
-            day="Setting up"
-            name={r.name}
-            fresh
-            sub={`${botName(r)} is setting it up in a chat`}
-            onOpen={() => say(`Opens the chat where ${botName(r)} is setting it up`)}
-          />
-        )}
-      />
-      <List
-        name="Running now"
-        dot={GREEN_FILL}
-        tone="green"
-        rows={groups.running}
-        render={(r) => (
-          <RoutineRow
-            key={r.id}
-            spin
-            day="Running"
-            name={r.name}
-            sub={tag(r) + r.words}
-            who={superAgent ? r.who : undefined}
-            onOpen={() => setOpen(r.id)}
-          />
-        )}
-      />
+      <List name="Setting up" dot="bg-info" tone="info" rows={groups.setting} render={(r) => (
+        <RoutineRow key={r.id} spin day="Setting up" name={r.name} fresh
+          sub={`${botName(r)} is setting it up in a chat`}
+          onOpen={() => say(`Opens the chat where ${botName(r)} is setting it up`)} />
+      )} />
+      <List name="Running now" dot={GREEN_FILL} tone="green" rows={groups.running} render={(r) => (
+        <RoutineRow key={r.id} spin day="Running" name={r.name} sub={tag(r) + r.words}
+          who={superAgent ? r.who : undefined} onOpen={() => setOpen(r.id)} />
+      )} />
       {[["Later today", today] as const, ["Coming up", later] as const].map(([name, rows]) => (
-        <List
-          key={name}
-          name={name}
-          dot="bg-foreground/70"
-          rows={rows}
-          render={({ r, n }) => {
-            const rs = homeRuns(r)
-            return (
-              <RoutineRow
-                key={r.id}
-                clock={clockOf(n)}
-                day={dayOf(n)}
-                name={r.name}
-                sub={tag(r) + r.words}
-                who={superAgent ? r.who : undefined}
-                fresh={r.fresh}
-                strip={!phone && rs.length ? stripOf(rs, 8) : undefined}
-                onOpen={() => setOpen(r.id)}
-              />
-            )
-          }}
-        />
+        <List key={name} name={name} dot="bg-foreground/70" rows={rows} render={({ r, n }) => {
+          const rs = homeRuns(r)
+          return (
+            <RoutineRow key={r.id} clock={clockOf(n)} day={dayOf(n)} name={r.name} sub={tag(r) + r.words}
+              who={superAgent ? r.who : undefined} fresh={r.fresh}
+              strip={!phone && rs.length ? stripOf(rs, 8) : undefined} onOpen={() => setOpen(r.id)} />
+          )
+        }} />
       ))}
-      <List
-        name="Paused"
-        dot="bg-muted-foreground/50"
-        rows={groups.paused}
-        render={(r) => (
-          <RoutineRow
-            key={r.id}
-            day="Paused"
-            name={r.name}
-            sub={tag(r) + r.words}
-            faded
-            who={superAgent ? r.who : undefined}
-            onOpen={() => setOpen(r.id)}
-            acts={[{ t: "Resume", label: `Resume ${r.name}`, go: () => resume(r) }]}
-          />
-        )}
-      />
+      <List name="Paused" dot="bg-muted-foreground/50" rows={groups.paused} render={(r) => (
+        <RoutineRow key={r.id} day="Paused" name={r.name} sub={tag(r) + r.words} faded
+          who={superAgent ? r.who : undefined} onOpen={() => setOpen(r.id)}
+          acts={[{ t: "Resume", label: `Resume ${r.name}`, go: () => resume(r) }]} />
+      )} />
     </div>
   )
 
@@ -479,10 +391,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
               unskip(r.id)
               say(`Saved “${more.name}”`)
             } else {
-              setRoutines([
-                ...routines,
-                newRoutine({ ...more, id: `n${routines.length + 2}`, name: more.name ?? "" }),
-              ])
+              setRoutines([...routines, newRoutine({ ...more, id: `n${routines.length + 2}`, name: more.name ?? "" })])
               setOpen(null)
               setChip("all")
               say(`Made “${more.name}”`)
@@ -497,17 +406,12 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
             It stops running, and its run history goes with it.
           </p>
           <div className="flex gap-2">
-            <PillButton
-              size={44}
-              danger
-              className="flex-1"
-              onClick={() => {
-                setRoutines(routines.filter((x) => x.id !== r.id))
-                setOpen(null)
-                setSheet("")
-                say(`Deleted “${r.name}”`)
-              }}
-            >
+            <PillButton size={44} danger className="flex-1" onClick={() => {
+              setRoutines(routines.filter((x) => x.id !== r.id))
+              setOpen(null)
+              setSheet("")
+              say(`Deleted “${r.name}”`)
+            }}>
               Delete
             </PillButton>
             <PillButton size={44} className="flex-1" onClick={() => setSheet("")}>
@@ -540,9 +444,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
       bot={BOTS[0]}
       superAgent={superAgent}
       lines={{
-        routines: nFail
-          ? { line: `${nFail} failing`, tone: "danger" }
-          : { line: "All fine", tone: "green" },
+        routines: nFail ? { line: `${nFail} failing`, tone: "danger" } : { line: "All fine", tone: "green" },
       }}
       foot={
         r ? undefined : (
@@ -578,11 +480,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
           onSkip={() => skip(r)}
           onUnskip={() => {
             unskip(r.id)
-            say(
-              (skipped[r.id] ?? 0) > 1
-                ? "The skipped runs are back on"
-                : "The skipped run is back on",
-            )
+            say((skipped[r.id] ?? 0) > 1 ? "The skipped runs are back on" : "The skipped run is back on")
           }}
           onResume={() => resume(r)}
         />
@@ -608,13 +506,7 @@ function RoutineAsk({
   const [text, setText] = useState("")
   return (
     <AskBox
-      label={
-        phone
-          ? "What, and when?"
-          : superAgent
-            ? "Which bot, what and when?"
-            : "Every weekday at 8, sum up my unread mail"
-      }
+      label={phone ? "What, and when?" : superAgent ? "Which bot, what and when?" : "Every weekday at 8, sum up my unread mail"}
       value={text}
       onChange={setText}
       after={
@@ -692,8 +584,7 @@ function RoutinePage({
   const paused = r.state === "paused"
   const failing = r.state === "fail"
   const streak = r.streak ?? 0
-  const days: { label: string; rows: { i: number; clock: string; ok: boolean; dur: number }[] }[] =
-    []
+  const days: { label: string; rows: { i: number; clock: string; ok: boolean; dur: number }[] }[] = []
   runs
     .slice(-6)
     .reverse()
@@ -704,12 +595,7 @@ function RoutinePage({
         g = { label, rows: [] }
         days.push(g)
       }
-      g.rows.push({
-        i: runs.indexOf(run),
-        clock: run.now ? "Just now" : clockOf(run.t),
-        ok: run.ok,
-        dur: run.dur,
-      })
+      g.rows.push({ i: runs.indexOf(run), clock: run.now ? "Just now" : clockOf(run.t), ok: run.ok, dur: run.dur })
     })
 
   return (
@@ -746,11 +632,7 @@ function RoutinePage({
         className={cn(
           "grid gap-5",
           phone ? "grid-cols-1 p-4" : "px-7 py-5",
-          device === "tablet"
-            ? "grid-cols-[1fr_300px]"
-            : device === "desktop"
-              ? "grid-cols-[1fr_360px]"
-              : "",
+          device === "tablet" ? "grid-cols-[1fr_300px]" : device === "desktop" ? "grid-cols-[1fr_360px]" : "",
         )}
       >
         <div className="flex min-w-0 flex-col gap-5">
@@ -779,10 +661,7 @@ function RoutinePage({
               Its answer lands in {bot.name}’s chats when it’s done
             </p>
           )}
-          <section
-            aria-label="Last time"
-            className="flex flex-col gap-2.5 rounded-3xl bg-card p-5 ring-1 ring-border"
-          >
+          <section aria-label="Last time" className="flex flex-col gap-2.5 rounded-3xl bg-card p-5 ring-1 ring-border">
             <span className="flex items-center gap-2 text-sm text-muted-foreground">
               <span
                 aria-hidden
@@ -812,12 +691,7 @@ function RoutinePage({
             <section aria-label="Runs" className="flex flex-col gap-3">
               <SectionHead name="Runs" dot="bg-foreground/60" />
               <span className="text-xs text-muted-foreground">{runsLine(runs)}</span>
-              <RunStrip
-                runs={stripOf(runs, 24)}
-                label={runsLine(runs)}
-                height={24}
-                onPick={onOpenRun}
-              />
+              <RunStrip runs={stripOf(runs, 24)} label={runsLine(runs)} height={24} onPick={onOpenRun} />
               {days.map((d) => (
                 <div key={d.label} className="flex flex-col">
                   <span className="text-xs font-semibold text-muted-foreground">{d.label}</span>
@@ -828,13 +702,7 @@ function RoutinePage({
                       onClick={() => onOpenRun(row.i)}
                       className="flex h-11 items-center gap-3 rounded-xl px-1 text-left text-sm hover:bg-accent"
                     >
-                      <span
-                        aria-hidden
-                        className={cn(
-                          "size-2 rounded-full",
-                          row.ok ? GREEN_FILL : "bg-destructive",
-                        )}
-                      />
+                      <span aria-hidden className={cn("size-2 rounded-full", row.ok ? GREEN_FILL : "bg-destructive")} />
                       <span className="w-16 font-medium tabular-nums">{row.clock}</span>
                       <span className={cn("flex-1", !row.ok && "text-destructive-ink")}>
                         {row.ok ? "Succeeded" : "Failed"}
@@ -855,9 +723,7 @@ function RoutinePage({
               paused ? "bg-muted" : "bg-primary/6 dark:bg-success/8",
             )}
           >
-            <span
-              className={cn("text-sm font-semibold", paused ? "text-muted-foreground" : GREEN_TEXT)}
-            >
+            <span className={cn("text-sm font-semibold", paused ? "text-muted-foreground" : GREEN_TEXT)}>
               {paused
                 ? "Paused"
                 : skipped > 1
@@ -866,27 +732,17 @@ function RoutinePage({
                     ? "Next run, after the one you skipped"
                     : "Next run"}
             </span>
-            {!paused && (
-              <span className="text-[44px] leading-none font-semibold tabular-nums">
-                {clockOf(next)}
-              </span>
-            )}
+            {!paused && <span className="text-[44px] leading-none font-semibold tabular-nums">{clockOf(next)}</span>}
             <span className="text-sm text-muted-foreground">
               {paused ? "It won’t run until you resume it" : `${dayOf(next)} · ${inWords(next)}`}
             </span>
             <span className="mt-2">
               {paused ? (
-                <PillButton dark size={38} onClick={onResume}>
-                  Resume
-                </PillButton>
+                <PillButton dark size={38} onClick={onResume}>Resume</PillButton>
               ) : skipped > 0 ? (
-                <PillButton size={38} className="bg-background" onClick={onUnskip}>
-                  Undo the skip
-                </PillButton>
+                <PillButton size={38} className="bg-background" onClick={onUnskip}>Undo the skip</PillButton>
               ) : (
-                <PillButton size={38} className="bg-background" onClick={onSkip}>
-                  Skip the next run
-                </PillButton>
+                <PillButton size={38} className="bg-background" onClick={onSkip}>Skip the next run</PillButton>
               )}
             </span>
           </section>
@@ -944,22 +800,14 @@ function RunSheet({
   return (
     <PageSheet
       title={r.name}
-      sub={
-        run
-          ? `${run.now ? "Just now" : `${dayOf(run.t)} at ${clockOf(run.t)}`} · ${run.ok ? "Succeeded" : "Failed"}`
-          : undefined
-      }
+      sub={run ? `${run.now ? "Just now" : `${dayOf(run.t)} at ${clockOf(run.t)}`} · ${run.ok ? "Succeeded" : "Failed"}` : undefined}
       onClose={onClose}
     >
       <p className="max-w-[90%] self-end rounded-[22px] bg-muted px-4 py-2.5 text-sm">{r.prompt}</p>
       {r.tools.length > 0 && (
         <div className="flex flex-col">
           {r.tools.map((t, i) => (
-            <ToolLine
-              key={t.verb + t.what}
-              tool={t}
-              failed={run && !run.ok && i === r.tools.length - 1}
-            />
+            <ToolLine key={t.verb + t.what} tool={t} failed={run && !run.ok && i === r.tools.length - 1} />
           ))}
         </div>
       )}
@@ -969,9 +817,7 @@ function RunSheet({
           {r.error ?? "The run stopped with an error."}
         </p>
       )}
-      <p className="text-sm text-muted-foreground">
-        A run can’t be continued. To follow up, ask {botById(r.who).name} in a chat.
-      </p>
+      <p className="text-sm text-muted-foreground">A run can’t be continued. To follow up, ask {botById(r.who).name} in a chat.</p>
     </PageSheet>
   )
 }
@@ -1003,26 +849,19 @@ function FormSheet({
       onClose={onClose}
     >
       <SheetField label="Name">
-        <input
-          className={INPUT}
-          value={f.name}
-          maxLength={200}
-          onChange={(e) => set({ name: e.target.value })}
-        />
+        <input className={INPUT} value={f.name} maxLength={200} onChange={(e) => set({ name: e.target.value })} />
       </SheetField>
       <label className="flex flex-col gap-1.5">
         <span className="flex justify-between text-sm font-medium">
           What it does
-          <span className="font-normal text-muted-foreground tabular-nums">
-            {f.prompt.length} / 5000
-          </span>
+          <span className="font-normal text-muted-foreground tabular-nums">{f.prompt.length} / 5000</span>
         </span>
         <textarea
           rows={4}
           maxLength={5000}
           value={f.prompt}
           onChange={(e) => set({ prompt: e.target.value })}
-          className="w-full rounded-2xl bg-muted px-4 py-3 text-base ring-1 ring-transparent outline-none focus:ring-ring"
+          className="w-full rounded-2xl bg-muted px-4 py-3 text-base outline-none ring-1 ring-transparent focus:ring-ring"
         />
       </label>
       <div className="flex flex-col gap-2">
@@ -1068,10 +907,7 @@ function FormSheet({
             >
               <span
                 aria-hidden
-                className={cn(
-                  "mt-0.5 size-[18px] shrink-0 rounded-full ring-foreground",
-                  on ? "ring-[5px]" : "ring-[1.5px] ring-muted-foreground",
-                )}
+                className={cn("mt-0.5 size-[18px] shrink-0 rounded-full ring-foreground", on ? "ring-[5px]" : "ring-[1.5px] ring-muted-foreground")}
               />
               <span>
                 <span className="block text-sm font-semibold">{t}</span>
@@ -1091,9 +927,7 @@ function FormSheet({
                 key={s}
                 type="button"
                 aria-pressed={on}
-                onClick={() =>
-                  set({ skills: on ? f.skills.filter((x) => x !== s) : [...f.skills, s] })
-                }
+                onClick={() => set({ skills: on ? f.skills.filter((x) => x !== s) : [...f.skills, s] })}
                 className={cn(
                   "h-9 rounded-full px-3 font-mono text-xs",
                   on ? cn(GREEN_SOFT, GREEN_TEXT) : "bg-muted text-foreground/75",
@@ -1111,3 +945,4 @@ function FormSheet({
     </PageSheet>
   )
 }
+

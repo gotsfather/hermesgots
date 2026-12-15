@@ -161,9 +161,7 @@ export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
     ...GOTS_BOARD.working,
   ]
   const doneAll: LaneCardData[] = [
-    ...(merged
-      ? [{ id: "roster-done", title: "Roster on tablet", sub: "Merged #212 just now" }]
-      : []),
+    ...(merged ? [{ id: "roster-done", title: "Roster on tablet", sub: "Merged #212 just now" }] : []),
     ...GOTS_BOARD.done,
   ]
   const done = allDone ? doneAll : doneAll.slice(0, DONE_SHOWN + (merged ? 1 : 0))
@@ -194,11 +192,7 @@ export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
     setOnBoard(false)
     setFilter("all")
     setMade({ project, cloning: project.repos.length > 0 })
-    say(
-      project.repos.length
-        ? `Making ${project.name}. It opens once its repositories are in.`
-        : `Made ${project.name}`,
-    )
+    say(project.repos.length ? `Making ${project.name}. It opens once its repositories are in.` : `Made ${project.name}`)
   }
 
   const home = (
@@ -326,7 +320,7 @@ export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
                   type="button"
                   aria-expanded={allDone}
                   onClick={() => setAllDone(!allDone)}
-                  className="h-11 rounded-full text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
+                  className="h-11 rounded-full text-sm font-medium text-muted-foreground hover:bg-accent whitespace-nowrap"
                 >
                   {allDone ? "Show less" : "Show more"}
                 </button>
@@ -393,8 +387,7 @@ export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
       {sheet === "delete" && (
         <PageSheet title={`Delete “${GOTS.name}”?`} onClose={() => setSheet("")}>
           <p className="text-muted-foreground">
-            Hermes stops its sessions in it and forgets the project. Its repositories on GitHub stay
-            as they are.
+            Hermes stops its sessions in it and forgets the project. Its repositories on GitHub stay as they are.
           </p>
           <div className="flex gap-2">
             <PillButton
@@ -416,10 +409,7 @@ export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
         </PageSheet>
       )}
       {sheet === "files" && (
-        <FilesSheet
-          onClose={() => setSheet("")}
-          onOpen={(t) => say(`Opens ${t} in the previewer`)}
-        />
+        <FilesSheet onClose={() => setSheet("")} onOpen={(t) => say(`Opens ${t} in the previewer`)} />
       )}
       {sheet === "usage" && <UsageSheet onClose={() => setSheet("")} />}
       {toast && <Toast>{toast}</Toast>}
@@ -448,12 +438,7 @@ export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
           />
         ) : phone && start !== "empty" ? (
           <div className="flex justify-end px-4 pb-6">
-            <PillButton
-              dark
-              size={48}
-              className="px-5 text-base shadow-lg"
-              onClick={() => setSheet("new")}
-            >
+            <PillButton dark size={48} className="px-5 text-base shadow-lg" onClick={() => setSheet("new")}>
               <PlusIcon aria-hidden className="size-5" />
               New project
             </PillButton>
@@ -496,9 +481,7 @@ function ProjectsHome({
   const cols = phone ? "grid-cols-1" : device === "tablet" ? "grid-cols-2" : "grid-cols-3"
   const order = pinned ? HOME_ORDER : ["website", "gots", ...HOME_ORDER.slice(2)]
   const ids = filter === "archived" ? ARCHIVED : order
-  const live = (superAgent ? SHELVES.flatMap((sh) => sh.ids) : order).map(
-    (id) => PROJECTS_ON_HOST[id],
-  )
+  const live = (superAgent ? SHELVES.flatMap((sh) => sh.ids) : order).map((id) => PROJECTS_ON_HOST[id])
   const sum = (f: "working" | "todo") => live.reduce((n, p) => n + flowOf(p, f), 0)
   const needing = live.filter((p) => p.needs).length
   const card = (id: string) => (
@@ -521,10 +504,7 @@ function ProjectsHome({
               : filter === "archived"
                 ? [{ t: `${ARCHIVED.length} archived projects. Open one to bring it back.` }]
                 : [
-                    {
-                      t: `${needing} ${needing === 1 ? "project needs" : "projects need"} you`,
-                      tone: "info",
-                    },
+                    { t: `${needing} ${needing === 1 ? "project needs" : "projects need"} you`, tone: "info" },
                     { t: ", " },
                     { t: `${sum("working")} sessions working`, tone: "green" },
                     { t: ` and ${sum("todo")} to-dos` },
@@ -588,11 +568,7 @@ function ProjectsHome({
                   : undefined
               }
               onOpen={() =>
-                onSay(
-                  made.cloning
-                    ? "Still cloning. It opens once its repositories are in."
-                    : `Opens ${made.project.name}`,
-                )
+                onSay(made.cloning ? "Still cloning. It opens once its repositories are in." : `Opens ${made.project.name}`)
               }
               onCancel={made.cloning ? onCancelMade : undefined}
             />
@@ -688,12 +664,7 @@ function NewProjectSheet({
         </div>
       </div>
       <SheetField label="Name">
-        <input
-          className={INPUT}
-          placeholder="Smart garden"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
+        <input className={INPUT} placeholder="Smart garden" value={name} onChange={(e) => setName(e.target.value)} />
       </SheetField>
       <SheetField label="What it’s for" note="(optional)">
         <input
@@ -726,9 +697,7 @@ function NewProjectSheet({
         <SearchField value={query} onChange={setQuery} label="Search gotsfather’s repositories" />
         <div className="flex flex-col">
           {shown.length === 0 && (
-            <p className="px-3 py-2 text-sm text-muted-foreground">
-              No repository of yours matches “{query.trim()}”
-            </p>
+            <p className="px-3 py-2 text-sm text-muted-foreground">No repository of yours matches “{query.trim()}”</p>
           )}
           {shown.map((r) => {
             const has = picked.includes(r)
@@ -805,9 +774,7 @@ function EditProjectSheet({
       <div className="flex flex-col gap-1.5">
         <span className="text-sm font-medium">Folders and repositories</span>
         {repos.length === 0 && (
-          <p className="text-sm text-muted-foreground">
-            A folder on the host until you add a repository
-          </p>
+          <p className="text-sm text-muted-foreground">A folder on the host until you add a repository</p>
         )}
         {repos.map(([repo, branch]) => (
           <div key={repo} className="flex items-center gap-3 rounded-2xl bg-muted px-3 py-2.5">
@@ -831,16 +798,9 @@ function EditProjectSheet({
         ))}
         {adding ? (
           <>
-            <SearchField
-              value={query}
-              onChange={setQuery}
-              label="Search gotsfather’s repositories"
-              autoFocus
-            />
+            <SearchField value={query} onChange={setQuery} label="Search gotsfather’s repositories" autoFocus />
             {free.length === 0 && (
-              <p className="px-3 py-2 text-sm text-muted-foreground">
-                No other repository of yours matches
-              </p>
+              <p className="px-3 py-2 text-sm text-muted-foreground">No other repository of yours matches</p>
             )}
             {free.map((r) => (
               <button
@@ -877,7 +837,13 @@ function EditProjectSheet({
 }
 
 /** Today's Library, as a sheet: what Hermes filed, by piece of work. */
-function FilesSheet({ onClose, onOpen }: { onClose: () => void; onOpen: (t: string) => void }) {
+function FilesSheet({
+  onClose,
+  onOpen,
+}: {
+  onClose: () => void
+  onOpen: (t: string) => void
+}) {
   return (
     <PageSheet title="All files" sub={GOTS.name} onClose={onClose}>
       {FILE_GROUPS.map((g) => (
@@ -957,3 +923,4 @@ function UsageSheet({ onClose }: { onClose: () => void }) {
     </PageSheet>
   )
 }
+

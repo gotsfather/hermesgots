@@ -120,7 +120,16 @@ const OPEN: Partial<Record<ResearchStart, string>> = {
 }
 
 type Sheet =
-  "" | "claim" | "share" | "missed" | "models" | "stats" | "sources" | "menu" | "delete" | "unlink"
+  | ""
+  | "claim"
+  | "share"
+  | "missed"
+  | "models"
+  | "stats"
+  | "sources"
+  | "menu"
+  | "delete"
+  | "unlink"
 
 const CHIPS: { key: "all" | Kind; name: string }[] = [
   { key: "all", name: "All" },
@@ -962,7 +971,7 @@ function MissionPage({
             <button
               type="button"
               onClick={() => onPatch({ outline: [...(m.outline ?? []), "New section"] })}
-              className="inline-flex h-11 items-center gap-1.5 self-start rounded-full px-3.5 text-sm font-medium whitespace-nowrap text-foreground/80 ring-[1.5px] ring-border ring-inset hover:bg-accent"
+              className="inline-flex h-11 items-center gap-1.5 self-start rounded-full px-3.5 text-sm font-medium text-foreground/80 ring-[1.5px] ring-border ring-inset hover:bg-accent whitespace-nowrap"
             >
               <PlusIcon aria-hidden className="size-[15px]" />
               Add a section
@@ -1505,7 +1514,11 @@ function Sheets({
     // Only a verify mission keeps something worth sharing beside its answer: the searches it ran.
     const what = m.kind === "verify" ? "the searches" : ""
     return (
-      <PageSheet title="Share" sub="Read-only, for anyone with the link" onClose={close}>
+      <PageSheet
+        title="Share"
+        sub="Read-only, for anyone with the link"
+        onClose={close}
+      >
         <Choice label="The link lasts">
           {DAYS.map((d) => (
             <Chip key={d} on={days === d} onClick={() => share.change({ set: "days", days: d })}>
