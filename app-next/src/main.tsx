@@ -2,9 +2,13 @@ import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import { ThemeProvider } from "next-themes"
 import { BrowserRouter } from "react-router"
+import { Toaster } from "sonner"
 
 import App from "@/App"
 import "@/index.css"
+import { startSync } from "@/lib/sync"
+
+void startSync()
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
@@ -20,6 +24,7 @@ createRoot(document.getElementById("root")!).render(
       <BrowserRouter>
         <App />
       </BrowserRouter>
+      <Toaster position="bottom-center" />
     </ThemeProvider>
   </StrictMode>,
 )

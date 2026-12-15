@@ -1,5 +1,7 @@
 import Dexie, { type EntityTable } from "dexie"
 
+import type { Face } from "@/lib/face"
+
 /**
  * The new app's own store. It is named apart from today's `gots` so both apps can run on one origin
  * while the new one is built, and neither reads or migrates the other's rows. The push worker
@@ -10,8 +12,141 @@ export const DB_NAME = "gots-next"
 /** One small value the app keeps on this device, by key. */
 export type Setting = { key: string; value: unknown }
 
+/** One of the models a Hermes host is configured for. */
+export interface ModelChoice {
+  provider: string
+  model: string
+}
+
+/**
+ * A bot: one Hermes profile on a linked host. The field names are today's app's, because both apps
+ * merge the same sealed `bots` document: a row is the synced record with this device's own fields
+ * beside it, so a field this build doesn't know (another device's, or today's app's) rides along
+ * untouched and is written back as it came.
+ */
+export interface Profile {
+  id: string
+  name: string
+  /** The bot's API base, ending `/v1`. */
+  baseUrl: string
+  apiKey: string
+  model: string
+  /** Today's app's character for the bot; kept so its devices still draw one. */
+  botId: string
+  /** The face this app draws; synced, and unset until one is picked (`lib/face.ts`). */
+  face?: Face
+  /** The linked host that registered it. */
+  hostId?: string
+  muted?: boolean
+  modelChoice?: ModelChoice
+  recentModels?: ModelChoice[]
+  vocabulary?: string[]
+  hostModel?: ModelChoice
+  // This device's own, never synced (`LOCAL_BOT_FIELDS` in `lib/sync.ts`).
+  disabled?: boolean
+  seenAt?: number
+  pluginVersion?: string
+  hermesProfile?: string
+  contextWindow?: number
+  contextModel?: string
+  imageInput?: boolean
+  createdAt: number
+  /** Last change to the synced fields, the clock sync merges on. */
+  updatedAt: number
+  [field: string]: unknown
+}
+
+/** A chat, as the push worker reads it to name a notification's bot. Filled from milestone 3. */
+export interface Conversation {
+  id: string
+  profileId: string
+  hermesSessionId: string
+  title: string
+  createdAt: number
+  updatedAt: number
+}
+
+/** This device's copy of the sync key and of the inbox's private key, neither extractable. */
+export interface VaultKey {
+  id: "key" | "inbox"
+  userId: string
+  key: CryptoKey
+  keyId?: string
+}
+
+/** A bot removed here, kept until the `bots` document carries the removal. */
+export interface Tombstone {
+  id: `bot:${string}`
+  profileId: string
+  deletedAt: number
+}
+
 export const db = new Dexie(DB_NAME) as Dexie & {
   settings: EntityTable<Setting, "key">
+  profiles: EntityTable<Profile, "id">
+  conversations: EntityTable<Conversation, "id">
+  vault: EntityTable<VaultKey, "id">
+  tombstones: EntityTable<Tombstone, "id">
 }
 
 db.version(1).stores({ settings: "key" })
+db.version(2).stores({
+  settings: "key",
+  profiles: "id, hostId",
+  conversations: "id, profileId, hermesSessionId",
+  vault: "id",
+  tombstones: "id",
+})
+
+/** Today's app's default bot fields, so a record this app writes still reads there. */
+export const DEFAULT_PROFILE = {
+  name: "Hermes",
+  baseUrl: "http://localhost:8642/v1",
+  apiKey: "",
+  model: "hermes-agent",
+}
+
+/** Today's app's default character, for records it reads. */
+export const DEFAULT_BOT_ID = "bubble"
+
+export async function readSetting<T>(key: string): Promise<T | undefined> {
+  return (await db.settings.get(key))?.value as T | undefined
+}
+
+export async function writeSetting(key: string, value: unknown) {
+  await db.settings.put({ key, value })
+}
+
+/** Changes a bot's synced fields, moving the clock sync merges on. */
+export async function updateProfile(id: string, changes: Partial<Profile>) {
+  await db.profiles.update(id, { ...changes, updatedAt: Date.now() })
+}
+
+/**
+ * Removes a bot from this device. A removal made here leaves a tombstone, so the next sync carries it
+ * to every device; one that came from sync (`remote`) needs none.
+ */
+export async function deleteProfile(id: string, { remote = false } = {}) {
+  await db.transaction("rw", db.profiles, db.conversations, db.tombstones, async () => {
+    await db.conversations.where("profileId").equals(id).delete()
+    await db.profiles.delete(id)
+    if (!remote) await db.tombstones.put({ id: `bot:${id}`, profileId: id, deletedAt: Date.now() })
+  })
+}
+
+/** Everything this device holds for an account, for signing out. */
+export async function clearAccountData() {
+  await db.transaction(
+    "rw",
+    [db.profiles, db.conversations, db.vault, db.tombstones, db.settings],
+    async () => {
+      await Promise.all([
+        db.profiles.clear(),
+        db.conversations.clear(),
+        db.vault.clear(),
+        db.tombstones.clear(),
+        db.settings.clear(),
+      ])
+    },
+  )
+}
