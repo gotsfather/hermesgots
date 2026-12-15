@@ -26,6 +26,7 @@ import { Composer } from "./composer"
 import { QuestionCard } from "./docked-cards"
 import { BotText, MyBubble, WorkRow } from "./chat-parts"
 import { Hub, Toast } from "./hub"
+import { INPUT, PillButton } from "./page-frame"
 import { AskOnce, BottomSheet, SheetRow } from "./sheets"
 import { ThreadRow } from "./thread-row"
 import {
@@ -34,6 +35,7 @@ import {
   THREADS,
   dateGroup,
   pillFilter,
+  todayGroups,
   type LaterRow,
   type Pill,
   type Thread,
@@ -59,7 +61,7 @@ const hermes = BOTS[0]
 export interface ThreadMarks {
   pin: (t: Thread) => string | void | Promise<string | void>
   mute: (t: Thread) => void | Promise<void>
-  rename: (t: Thread, title: string) => void | Promise<void>
+  rename: (t: Thread, title: string) => string | void | Promise<string | void>
   archive: (ids: string[], archived: boolean) => string | void | Promise<string | void>
   resolve: (ids: string[]) => string | void | Promise<string | void>
   remove: (ids: string[]) => string | void | Promise<string | void>
@@ -173,6 +175,22 @@ export function useThreadsList({
       placeholder={`Start a new thread with ${botName}`}
     />
   )
+  // A selection of rooms only is disbanded, as one room's Options asks; anything else is deleted.
+  const allRooms = pickedRows.length > 0 && pickedRows.every((r) => r.kind === "room")
+  const pickedAsk = allRooms
+    ? {
+        title:
+          pickedRows.length === 1 ? "Disband this room?" : `Disband ${pickedRows.length} rooms?`,
+        body: "Every bot in it leaves, and its messages go. This can’t be undone.",
+        yes: "Disband",
+      }
+    : {
+        title: live.length === 1 ? "Delete 1 thread?" : `Delete ${live.length} threads?`,
+        body: pickedRows.some((r) => r.kind === "room")
+          ? "Rooms in it are disbanded. This can’t be undone."
+          : "This can’t be undone.",
+        yes: "Delete",
+      }
   const menuRow = rows.find((r) => r.id === menu)
   const renameRow = rows.find((r) => r.id === renaming)
   const askingRow = rows.find((r) => r.id === asking)
@@ -234,15 +252,15 @@ export function useThreadsList({
           onSave={async (title) => {
             setRenaming("")
             done()
-            await marks.rename(renameRow, title)
+            tell(await marks.rename(renameRow, title))
           }}
         />
       )}
       {asking === "picked" && (
         <AskOnce
-          title={live.length === 1 ? "Delete 1 thread?" : `Delete ${live.length} threads?`}
-          body="This can’t be undone."
-          yes="Delete"
+          title={pickedAsk.title}
+          body={pickedAsk.body}
+          yes={pickedAsk.yes}
           no="Cancel"
           onYes={async () => {
             const ids = live
@@ -453,22 +471,15 @@ function RenameSheet({
           autoFocus
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          className="h-12 rounded-2xl bg-muted px-4 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className={INPUT}
         />
         <div className="flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="h-11 rounded-full px-4 font-medium whitespace-nowrap hover:bg-accent"
-          >
+          <PillButton size={44} onClick={onClose}>
             Cancel
-          </button>
-          <button
-            type="submit"
-            className="h-11 rounded-full bg-primary px-4 font-semibold whitespace-nowrap text-primary-foreground"
-          >
+          </PillButton>
+          <PillButton size={44} dark onClick={save}>
             Save
-          </button>
+          </PillButton>
         </div>
       </form>
     </BottomSheet>
@@ -560,12 +571,7 @@ function TodayView({
       picked={picked.includes(t.id)}
     />
   )
-  const live = rows.filter((r) => !r.archived && r.state !== "resolved")
-  const need = live.filter((r) => r.state === "waiting")
-  const working = live.filter((r) => r.state === "working")
-  const done = live
-    .filter((r) => r.day === 0 && !need.includes(r) && !working.includes(r))
-    .sort((a, b) => Number(!!b.unread) - Number(!!a.unread))
+  const { need, working, done } = todayGroups(rows)
   return (
     <>
       <div className="px-2">
@@ -701,6 +707,22 @@ function AllView({
   )
 }
 
+/** A resolved session's card where the box was: today's words, and Reopen. */
+export function ResolvedCard({ onReopen }: { onReopen?: () => void }) {
+  return (
+    <div className="mx-3 flex items-center justify-between gap-3 rounded-3xl bg-muted p-4">
+      <p className="text-sm">This session is resolved.</p>
+      <button
+        type="button"
+        onClick={onReopen}
+        className="h-11 shrink-0 rounded-full bg-background px-4 font-semibold whitespace-nowrap shadow-sm"
+      >
+        Reopen
+      </button>
+    </div>
+  )
+}
+
 /** One thread opened: a session waiting on you, or today's resolved and read-only cards. */
 function ThreadPage({
   thread,
@@ -716,15 +738,7 @@ function ThreadPage({
   const [answer, setAnswer] = useState("")
   const card =
     mode === "resolved" ? (
-      <div className="mx-3 flex items-center justify-between gap-3 rounded-3xl bg-muted p-4">
-        <p className="text-sm">This session is resolved.</p>
-        <button
-          type="button"
-          className="h-11 rounded-full bg-background px-4 font-semibold shadow-sm"
-        >
-          Reopen
-        </button>
-      </div>
+      <ResolvedCard />
     ) : mode === "readonly" ? (
       <div className="mx-3 rounded-3xl bg-muted p-4 text-sm">
         <p className="font-medium">This session is read-only.</p>
