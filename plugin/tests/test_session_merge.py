@@ -8,7 +8,7 @@ from pathlib import Path
 from types import ModuleType
 from unittest import mock
 
-from plugin import ship
+from plugin import github, ship
 from plugin.tests._helpers import App, Context, FakeWeb
 
 
@@ -104,17 +104,93 @@ class SessionMergeTests(unittest.TestCase):
                 answer = self.post()
             self.assertEqual(answer["payload"]["error"]["message"], words)
 
-    def test_githubs_own_refusal_is_passed_on(self):
+    def refused_by_github(self, code, said="Pull Request is not mergeable"):
+        """Runs the real ``ship.merge`` against a GitHub that refuses with ``code``, so the route
+        sees the run's own wording from ``github._merge_refused``."""
+        repo = RECORD["repos"][0]
+        pr = {"number": 7, "state": "open", "checks": "success", "sha": "abc"}
+        refusal = github.GitHubError(said, 502, code)
+        patches = (
+            mock.patch.object(github, "token", return_value=("tok", None)),
+            mock.patch.object(ship, "_live_prs", return_value=iter([(repo, "o/r", pr)])),
+            mock.patch.object(github, "_pull", return_value={"draft": False, "head": {"sha": "abc"}}),
+            mock.patch.object(github, "_request", side_effect=refusal),
+            mock.patch.object(github, "forget_pull_request"),
+        )
+        for one in patches:
+            one.start()
+            self.addCleanup(one.stop)
+        return self.post()
+
+    def test_githubs_refusals_reach_the_person_without_the_runs_next_call(self):
+        expected = {
+            405: "GitHub won't merge #7 yet: Pull Request is not mergeable. A conflict, a required "
+            "review or a failed check is in the way.",
+            409: "#7 has new commits since it was last read, so GitHub didn't merge it. Look them "
+            "over, then try again.",
+            422: "GitHub refused to merge #7: Pull Request is not mergeable. The repository may not "
+            "allow this kind of merge.",
+        }
+        for code, words in expected.items():
+            with self.subTest(code=code):
+                answer = self.refused_by_github(code)
+                self.assertEqual(answer["status"], 409)
+                message = answer["payload"]["error"]["message"]
+                self.assertEqual(message, words)
+                for run_word in ("call", "'ship'", "'merge'", "clarify", "merge_method", "o/r#7"):
+                    self.assertNotIn(run_word, message)
+
+    def test_the_run_still_reads_its_own_next_call(self):
+        repo = RECORD["repos"][0]
+        pr = {"number": 7, "state": "open", "checks": "success", "sha": "abc"}
+        with mock.patch.object(github, "token", return_value=("tok", None)), mock.patch.object(
+            ship, "_live_prs", return_value=iter([(repo, "o/r", pr)])
+        ), mock.patch.object(
+            github, "_pull", return_value={"draft": False, "head": {"sha": "abc"}}
+        ), mock.patch.object(
+            github, "_request", side_effect=github.GitHubError("x", 502, 409)
+        ), mock.patch.object(github, "forget_pull_request"):
+            results = ship.merge(Path("/home"), RECORD)
+        self.assertIn("Call pull_request with action 'ship'", results[0]["error"])
+
+    def test_a_partial_merge_says_why_the_rest_did_not(self):
+        results = [
+            {"name": "app", "pr": {"number": 7, "state": "open"}, "merged": True},
+            {
+                "name": "api",
+                "pr": {"number": 9, "state": "open", "checks": "success"},
+                "merged": False,
+                "error": "GitHub won't merge o/api#9: Blocked. ... call 'ship' again, then 'merge'.",
+                "refusal": {"code": 405, "said": "Blocked"},
+            },
+        ]
+        with self.merged(results):
+            answer = self.post()
+        self.assertEqual(answer["status"], 200)
+        merged, refused = answer["payload"]["results"]
+        self.assertNotIn("reason", merged)
+        self.assertNotIn("error", refused, "the run's words stay with the run")
+        self.assertNotIn("refusal", refused)
+        self.assertEqual(
+            refused["reason"],
+            "GitHub won't merge #9 yet: Blocked. A conflict, a required review or a failed check "
+            "is in the way.",
+        )
+
+    def test_a_github_that_could_not_be_reached_says_so(self):
         results = [{
             "name": "app",
             "pr": {"number": 7, "state": "open", "checks": "success"},
             "merged": False,
-            "error": "GitHub won't merge o/r#7: Pull Request is not mergeable.",
+            "error": "Couldn't reach GitHub from the server.",
+            "refusal": {"code": None, "said": "Couldn't reach GitHub from the server."},
         }]
         with self.merged(results):
             answer = self.post()
-        self.assertEqual(answer["status"], 409)
-        self.assertIn("not mergeable", answer["payload"]["error"]["message"])
+        self.assertEqual(
+            answer["payload"]["error"]["message"],
+            "GitHub didn't merge #7: Couldn't reach GitHub from the server.",
+        )
 
     def test_no_open_pull_request_is_ships_own_words(self):
         refusal = ship.ShipError("No open pull request on this session's branch to merge.", 409)
@@ -137,7 +213,14 @@ class SessionMergeTests(unittest.TestCase):
         self.assertEqual(answer["status"], 409)
 
     def test_info_offers_session_merge(self):
-        self.assertIn('"session_merge"', Path(self.plugin.__file__).read_text())
+        for method, registered, handler in self.app.router.added:
+            if registered == self.plugin.PREFIX + "/info" and method == "GET":
+                request = FakeWeb.Request()
+                request.match_info, request.headers, request.query = {}, {}, {}
+                info = asyncio.run(handler(request))
+                self.assertIn("session_merge", info["payload"]["features"])
+                return
+        raise AssertionError("the plugin registered no info")
 
 
 if __name__ == "__main__":

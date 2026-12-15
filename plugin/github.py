@@ -67,12 +67,20 @@ class GitHubError(Exception):
     a 401 is a 502: the app reads a 404 as a plugin that isn't there. ``code`` keeps the status
     GitHub itself answered where there was one, so a caller whose next step depends on *which*
     refusal it was — the merge's 405, 409 and 422 — can act on it instead of reading prose.
+    ``said`` is the refusal in words a person can read, where the message is written for the run.
     """
 
-    def __init__(self, message: str, status: int = 502, code: Optional[int] = None):
+    def __init__(
+        self,
+        message: str,
+        status: int = 502,
+        code: Optional[int] = None,
+        said: Optional[str] = None,
+    ):
         super().__init__(message)
         self.status = status
         self.code = code
+        self.said = said
 
 
 class GitHubBusy(GitHubError):
@@ -743,6 +751,7 @@ def merge_pull_request(
             f"{repo}#{number} is still a draft, and GitHub won't merge one. Call pull_request with "
             "action 'ready' first, then 'merge'.",
             409,
+            said="It's still a draft.",
         )
     head = row.get("head")
     head_sha = head.get("sha") if isinstance(head, dict) else None
@@ -776,6 +785,7 @@ def _merge_refused(repo: str, number: int, error: "GitHubError") -> "GitHubError
             "asks for.",
             409,
             error.code,
+            said,
         )
     if error.code == 409:
         return GitHubError(
@@ -784,6 +794,7 @@ def _merge_refused(repo: str, number: int, error: "GitHubError") -> "GitHubError
             "to push this session's commits, then 'merge' again.",
             409,
             error.code,
+            said,
         )
     if error.code == 422:
         return GitHubError(
@@ -791,6 +802,7 @@ def _merge_refused(repo: str, number: int, error: "GitHubError") -> "GitHubError
             "merge_method — try 'merge' or 'rebase', else ask the user with clarify.",
             409,
             error.code,
+            said,
         )
     return error
 

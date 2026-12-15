@@ -284,17 +284,13 @@ class ArchiveRefused(Exception):
         self.status = status
         self.words = words
 
-def merge_refusal(result: Dict[str, Any]) -> str:
-    """Why a person's Merge didn't happen, in words for them rather than for the run."""
-    pr = result.get("pr") or {}
-    name = f"#{pr['number']}" if pr.get("number") else "The pull request"
-    if pr.get("state") == "draft":
-        return f"{name} is still a draft, so GitHub won't merge it."
-    if pr.get("checks") == "failure":
-        return f"Checks failed on {name}, so it isn't ready to merge."
-    if pr.get("checks") == "pending":
-        return f"Checks are still running on {name}. Try again once they pass."
-    return result.get("error") or f"GitHub didn't merge {name}."
+def _merge_answer(result: Dict[str, Any]) -> Dict[str, Any]:
+    """One repo's merge as a person's Merge answers it: the run's error and GitHub's raw refusal
+    give way to a reason in the person's words, where it didn't merge."""
+    answer = {key: value for key, value in result.items() if key not in ("error", "refusal")}
+    if not answer.get("merged"):
+        answer["reason"] = ship.merge_words(result)
+    return answer
 
 
 def _error(web: Any, message: str, status: int, code: str | None = None):
@@ -3335,9 +3331,11 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return _error(web, str(error), error.status)
         except github.GitHubError as error:
             return _error(web, str(error), error.status)
-        if not any(result.get("merged") for result in results):
-            return _error(web, merge_refusal(results[0]), 409)
-        return web.json_response({"object": "gots.merged", "results": results})
+        # Every repo that didn't merge says why in the person's words, never the run's next call.
+        answered = [_merge_answer(result) for result in results]
+        if not any(result.get("merged") for result in answered):
+            return _error(web, answered[0]["reason"], 409)
+        return web.json_response({"object": "gots.merged", "results": answered})
 
     async def close_session(request: "web.Request") -> "web.Response":
         """The close an app from before `closes` asks for: it holds the request until all of it is
