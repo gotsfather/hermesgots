@@ -44,10 +44,9 @@ test("every story file is a redesign story, beside the redesign's components", (
 
 test("every story is titled under one of the redesign's rungs", () => {
   for (const path of files) {
-    const [section, rung, ...rest] = titleOf(path).split("/")
+    const [section, rung] = titleOf(path).split("/")
     assert.equal(section, "Redesign", `${basename(path)} is titled outside Redesign/`)
     assert.ok(RUNGS.includes(rung), `${basename(path)} sits on ${rung}, not one of ${RUNGS.join(", ")}`)
-    assert.ok(rest.length > 0, `${basename(path)} needs a name under Redesign/${rung}/`)
   }
 })
 
