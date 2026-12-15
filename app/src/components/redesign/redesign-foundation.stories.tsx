@@ -6,6 +6,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
 import { BOTS } from "./bots"
+import { COIN_SIZES } from "./coin"
 import { CoinFace } from "./coin-face"
 import { FactTag } from "./fact-tag"
 import { FACT_LABEL, type Fact } from "./facts"
@@ -20,7 +21,7 @@ type Story = StoryObj<typeof meta>
 export const HubColours: Story = {
   render: () => (
     <div className="grid max-w-5xl grid-cols-2 gap-3 sm:grid-cols-4">
-      {BOTS.slice(0, 12).map((b) => (
+      {BOTS.map((b) => (
         <HubScope
           key={b.id}
           bot={b}
@@ -35,7 +36,7 @@ export const HubColours: Story = {
             <span className="h-8 flex-1 rounded-lg bg-(--hub-soft)" title="--hub-soft" />
             <span className="h-8 flex-1 rounded-lg bg-(--coin-pale)" title="--coin-pale" />
           </div>
-          <span className="inline-flex h-8 items-center justify-center rounded-full bg-(--hub) text-sm font-semibold text-(--hub-fg)">
+          <span className="inline-flex h-8 items-center justify-center rounded-full bg-(--hub) text-sm font-semibold text-primary-foreground">
             Send
           </span>
         </HubScope>
@@ -68,11 +69,11 @@ export const FactTags: Story = {
   },
 }
 
-/** The Coin face at each size the boards use, from a thread row's 20 to the profile's 64. */
+/** The Coin face at every size the screens draw it, from a member's 20 to the profile's 104. */
 export const CoinSizes: Story = {
   render: () => (
-    <div className="flex items-end gap-6">
-      {[20, 28, 32, 36, 40, 44, 56, 64].map((size) => (
+    <div className="flex flex-wrap items-end gap-6">
+      {COIN_SIZES.map((size) => (
         <figure key={size} className="flex flex-col items-center gap-2">
           <CoinFace coin={BOTS[0]} size={size} label={`Hermes at ${size} px`} />
           <figcaption className="text-xs text-muted-foreground">{size}</figcaption>
@@ -92,7 +93,7 @@ export const Measures: Story = {
           ["Header face", "56 px, side buttons 48 px"],
           ["Hold to open Roster", "450 ms"],
           ["Roster on a phone", "342 px wide"],
-          ["Phone drawer", "324 px"],
+          ["Phone drawer", "320 px, at most 85% of the screen"],
           ["Sidebar", "320 px docked, 80 px rail"],
           ["Content column", "672 px at most"],
           ["Frames", "Phone 390 × 844, tablet 1024 × 768, desktop 1280 × 800"],

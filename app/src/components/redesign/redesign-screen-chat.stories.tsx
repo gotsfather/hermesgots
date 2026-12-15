@@ -8,8 +8,9 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 import { ChatScreen } from "./chat-screen"
 import { CHAT, frameOf } from "./details"
 import { Framed, SpecCards } from "./device-frame"
+import type { ChatStart } from "./chat-seed"
 
-const at = (start: string) => frameOf(CHAT, start)
+const at = (start: ChatStart) => frameOf(CHAT, start)
 
 const meta = {
   title: "Redesign/Screens/Chat",

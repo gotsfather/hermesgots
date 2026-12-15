@@ -5,11 +5,11 @@
  */
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
-import { CodeScreen } from "./code-screen"
+import { CodeScreen, type CodeStart } from "./code-screen"
 import { CODE, frameOf } from "./details"
 import { Framed, SpecCards, type Device } from "./device-frame"
 
-const at = (start: string, device: Device) => frameOf(CODE, start, device)
+const at = (start: CodeStart, device: Device) => frameOf(CODE, start, device)
 
 const meta = {
   title: "Redesign/Screens/Code",

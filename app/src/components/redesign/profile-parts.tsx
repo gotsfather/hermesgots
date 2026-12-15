@@ -3,13 +3,13 @@
  * Coin in place of a picture, three labelled tabs in place of five icons, and the "Right now" tiles
  * that open Threads. The rows below keep today's titles and wording, in 20 px cards of 60 px rows.
  */
-import { ChevronRightIcon, PencilIcon, ShuffleIcon, type LucideIcon } from "lucide-react"
+import { PencilIcon, ShuffleIcon, type LucideIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
 import { PRESENCE_WORDS, faceState, type Bot } from "./bots"
-import { GLYPHS, GLYPH_NAMES, HUES, chroma, type CoinSpec } from "./coin"
+import { GLYPHS, GLYPH_NAMES, HUES, hubColor, type CoinSpec } from "./coin"
 import { CoinFace } from "./coin-face"
 import { StatusDot } from "./status-marks"
 
@@ -18,26 +18,48 @@ export function ProfileTop({
   renaming,
   draft,
   onDraft,
+  onPicture,
+  onRename,
+  onSave,
+  onCancel,
 }: {
   bot: Bot
   renaming?: boolean
   draft?: string
   onDraft?: (v: string) => void
+  /** Opens the Coin maker. */
+  onPicture?: () => void
+  /** Turns the name into a field. */
+  onRename?: () => void
+  onSave?: () => void
+  onCancel?: () => void
 }) {
   return (
     <div className="flex flex-col items-center gap-3 text-center">
       <span className="relative inline-flex size-[120px] items-center justify-center rounded-full bg-(--coin-pale)">
         <CoinFace coin={bot} state={faceState(bot)} size={104} />
-        <button
-          type="button"
-          aria-label={`Change ${bot.name}'s picture`}
-          className="absolute right-0 bottom-0 inline-flex size-8 items-center justify-center rounded-full bg-background shadow ring-1 ring-border"
-        >
-          <PencilIcon className="size-4" />
-        </button>
+        {!renaming && (
+          <button
+            type="button"
+            aria-label={`Change ${bot.name}'s picture`}
+            onClick={onPicture}
+            className="group absolute -right-1.5 -bottom-1.5 inline-flex size-11 items-center justify-center rounded-full focus-visible:outline-none"
+          >
+            {/* The board's 32 px badge, inside a 44 px press. */}
+            <span className="inline-flex size-8 items-center justify-center rounded-full bg-background shadow ring-1 ring-border group-focus-visible:ring-2 group-focus-visible:ring-ring">
+              <PencilIcon className="size-4" />
+            </span>
+          </button>
+        )}
       </span>
       {renaming ? (
-        <form className="flex w-full max-w-xs flex-col gap-2" onSubmit={(e) => e.preventDefault()}>
+        <form
+          className="flex w-full max-w-xs flex-col gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            onSave?.()
+          }}
+        >
           <input
             aria-label="Name"
             value={draft ?? bot.name}
@@ -45,7 +67,11 @@ export function ProfileTop({
             className="h-12 rounded-2xl bg-muted px-4 text-center text-xl font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
           <div className="flex justify-center gap-2">
-            <button type="button" className="h-11 rounded-full px-4 font-medium hover:bg-accent">
+            <button
+              type="button"
+              onClick={onCancel}
+              className="h-11 rounded-full px-4 font-medium hover:bg-accent"
+            >
               Cancel
             </button>
             <button
@@ -57,7 +83,18 @@ export function ProfileTop({
           </div>
         </form>
       ) : (
-        <h2 className="text-[26px] leading-tight font-semibold">{bot.name}</h2>
+        <div className="flex flex-col items-center gap-1">
+          <h2 className="text-[26px] leading-tight font-semibold">{bot.name}</h2>
+          {onRename && (
+            <button
+              type="button"
+              onClick={onRename}
+              className="h-11 rounded-full px-4 text-sm font-medium text-muted-foreground hover:bg-accent"
+            >
+              Rename
+            </button>
+          )}
+        </div>
       )}
       <p className="flex items-center gap-2 text-sm text-muted-foreground">
         <StatusDot presence={bot.presence} size={8} className="ring-0" />
@@ -144,14 +181,20 @@ export function SettingsSection({
   )
 }
 
+/** The value a row shows where nothing is set, in grey rather than the accent. */
+export const NOT_SET = "Not set"
+
 interface SettingsRowProps {
   icon: LucideIcon
   title: string
+  /** What the setting is for: only where the row drills in or its purpose isn't plain. */
   sub?: string
+  /** What the setting holds, under the title in the accent colour, or `NOT_SET` in grey. */
   value?: string
-  /** A switch in place of the chevron. */
+  /** A switch at the row's end. */
   checked?: boolean
   onCheckedChange?: (on: boolean) => void
+  onClick?: () => void
   danger?: boolean
   accent?: boolean
 }
@@ -163,6 +206,7 @@ export function SettingsRow({
   value,
   checked,
   onCheckedChange,
+  onClick,
   danger,
   accent,
 }: SettingsRowProps) {
@@ -191,9 +235,18 @@ export function SettingsRow({
         >
           {title}
         </span>
+        {value && (
+          <span
+            className={cn(
+              "block text-[13px]",
+              value === NOT_SET ? "text-muted-foreground" : "text-(--hub-fg)",
+            )}
+          >
+            {value}
+          </span>
+        )}
         {sub && <span className="block text-[13px] text-muted-foreground">{sub}</span>}
       </span>
-      {value && <span className="shrink-0 text-sm text-muted-foreground">{value}</span>}
     </>
   )
   if (toggle)
@@ -211,12 +264,10 @@ export function SettingsRow({
   return (
     <button
       type="button"
+      onClick={onClick}
       className="flex min-h-[60px] w-full items-center gap-3 px-4 py-2 text-left hover:bg-accent"
     >
       {body}
-      {!danger && (
-        <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      )}
     </button>
   )
 }
@@ -255,8 +306,10 @@ export function RightNow({
 /** Soul, User and Memory, each with the date it changed. */
 export function FileTiles({
   files,
+  onOpen,
 }: {
   files: { title: string; sub: string; when: string; icon: LucideIcon }[]
+  onOpen?: (title: string) => void
 }) {
   return (
     <div className="grid grid-cols-3 gap-2">
@@ -265,6 +318,7 @@ export function FileTiles({
           key={title}
           type="button"
           aria-label={`${title}, ${sub}, ${when}`}
+          onClick={() => onOpen?.(title)}
           className="flex min-h-24 flex-col items-start gap-1 rounded-2xl bg-card p-3 text-left ring-1 ring-border hover:bg-accent"
         >
           <Icon aria-hidden className="size-5 text-(--hub-fg)" />
@@ -320,7 +374,7 @@ export function CoinMaker({
               "size-11 rounded-full",
               coin.hue === hue && "ring-2 ring-foreground ring-offset-2 ring-offset-background",
             )}
-            style={{ background: `oklch(0.56 ${chroma(hue)} ${hue})` }}
+            style={{ background: hubColor(hue) }}
           />
         ))}
       </div>

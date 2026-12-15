@@ -4,7 +4,8 @@
  * Recent, then every bot that needs you, then each computer A to Z. A search matches bot names and
  * computer names, so "laptop" lists every bot on that computer.
  */
-import type { Bot } from "./bots"
+import { byName as byWord } from "@/lib/compare"
+import { needYou, type Bot } from "./bots"
 
 export interface RosterGroup {
   title?: string
@@ -16,7 +17,7 @@ export interface RosterGroup {
 /** The most bots Roster lists flat, with the computer on each row instead of as a heading. */
 export const FLAT_MOST = 7
 
-const byName = (a: Bot, b: Bot) => a.name.localeCompare(b.name)
+const byName = (a: Bot, b: Bot) => byWord(a.name, b.name)
 
 export function rosterGroups(
   bots: Bot[],
@@ -41,11 +42,9 @@ export function rosterGroups(
     return [{ bots: [...first, ...others.filter((b) => !first.includes(b)).sort(byName)] }]
   }
   const top = recentBots.slice(0, 3)
-  const urgent = others.filter(
-    (b) => !top.includes(b) && (b.presence === "waiting" || b.presence === "stuck"),
-  )
+  const urgent = needYou(bots, current).filter((b) => !top.includes(b))
   const rest = others.filter((b) => !top.includes(b) && !urgent.includes(b))
-  const hosts = [...new Set(rest.map((b) => b.host))].sort()
+  const hosts = [...new Set(rest.map((b) => b.host))].sort(byWord)
   return [
     { title: "Recent", bots: top },
     { title: "Need you", urgent: true, bots: urgent.sort(byName) },

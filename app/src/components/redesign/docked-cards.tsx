@@ -40,7 +40,7 @@ export function ApprovalCard({
       <button
         type="button"
         onClick={() => setShown(!shown)}
-        className="h-9 self-start rounded-full px-2 text-xs font-medium text-muted-foreground hover:bg-accent"
+        className="h-11 self-start rounded-full px-2 text-xs font-medium text-muted-foreground hover:bg-accent"
       >
         {shown ? "Hide the command" : "See the exact command"}
       </button>

@@ -4,8 +4,9 @@
  * search ends in a dead end: a miss offers to make a bot with that name, and a lone bot is told it is
  * the only one, so the gesture is learnt before it matters.
  */
-import { PlusIcon, SearchIcon, SlidersHorizontalIcon } from "lucide-react"
+import { PlusIcon, SlidersHorizontalIcon } from "lucide-react"
 
+import { SearchField } from "@/components/search-field"
 import { cn } from "@/lib/utils"
 import { BOTS, faceState, PRESENCE_WORDS, type Bot } from "./bots"
 import { HUB_CLASS, hubStyle } from "./coin"
@@ -75,16 +76,13 @@ export function Roster({
           </button>
         </div>
         {bots.length > FLAT_MOST && (
-          <label className="mx-3 mb-2 flex h-11 items-center gap-2 rounded-full bg-muted px-3 text-muted-foreground focus-within:ring-2 focus-within:ring-ring">
-            <SearchIcon className="size-4 shrink-0" />
-            <span className="sr-only">Find a bot or a computer</span>
-            <input
+          <div className="mx-3 mb-2">
+            <SearchField
               value={query}
-              onChange={(e) => onQueryChange?.(e.target.value)}
-              placeholder="Find a bot or a computer"
-              className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground"
+              onChange={(q) => onQueryChange?.(q)}
+              label="Find a bot or a computer"
             />
-          </label>
+          </div>
         )}
         <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
           {superAgent && !query && (

@@ -4,17 +4,10 @@
  * sidebar at 320 px beside the chat; a tablet starts on today's 80 px rail with its peek cards.
  * The bot card on top opens Roster, so the sidebar never lists bots.
  */
-import {
-  BellIcon,
-  ChevronRightIcon,
-  CircleUserRoundIcon,
-  MicIcon,
-  PaletteIcon,
-  ServerIcon,
-} from "lucide-react"
+import { BellIcon, CircleUserRoundIcon, MicIcon, PaletteIcon, ServerIcon } from "lucide-react"
 import { useState } from "react"
 
-import { BOTS, botById, type Bot } from "./bots"
+import { BOTS, botById, needYou, type Bot } from "./bots"
 import { chatSeed } from "./chat-seed"
 import { ChatLog } from "./chat-screen"
 import { Composer } from "./composer"
@@ -68,14 +61,31 @@ function ChatColumn({ bot }: { bot: Bot }) {
   )
 }
 
+/** Which device each start is drawn on, so a new start can't fall through to the desktop. */
+const DEVICE: Record<MenuStart, "phone" | "tablet" | "desktop"> = {
+  closed: "phone",
+  open: "phone",
+  settings: "phone",
+  "phone-super": "phone",
+  rail: "tablet",
+  peek: "tablet",
+  full: "desktop",
+  all: "desktop",
+  backstage: "desktop",
+  offline: "desktop",
+  others: "desktop",
+  roster: "desktop",
+  "desktop-super": "desktop",
+}
+
 export function MenuScreen({ start = "full" }: { start?: MenuStart }) {
-  if (start === "closed" || start === "open" || start === "settings" || start === "phone-super")
-    return <PhoneMenu start={start} />
-  if (start === "rail" || start === "peek") return <TabletRail peek={start === "peek"} />
+  const device = DEVICE[start]
+  if (device === "phone") return <PhoneMenu start={start} />
+  if (device === "tablet") return <TabletRail peek={start === "peek"} />
   return <DesktopSidebar start={start} />
 }
 
-function PhoneMenu({ start }: { start: "closed" | "open" | "settings" | "phone-super" }) {
+function PhoneMenu({ start }: { start: MenuStart }) {
   const [open, setOpen] = useState(start !== "closed")
   const superAgent = start === "phone-super"
   return (
@@ -89,7 +99,7 @@ function PhoneMenu({ start }: { start: "closed" | "open" | "settings" | "phone-s
           <div className="absolute inset-0 z-30 flex">
             <aside
               aria-label="Menu"
-              className="flex h-full w-[324px] flex-col gap-3 overflow-y-auto bg-sidebar px-3 pt-14 pb-4 shadow-xl"
+              className="flex h-full w-[85%] max-w-80 flex-col gap-3 overflow-y-auto bg-sidebar px-3 pt-14 pb-4 shadow-xl"
             >
               {start === "settings" ? (
                 <SettingsList />
@@ -114,7 +124,7 @@ function PhoneMenu({ start }: { start: "closed" | "open" | "settings" | "phone-s
               type="button"
               aria-label="Close the menu"
               onClick={() => setOpen(false)}
-              className="flex-1 bg-black/40"
+              className="flex-1 bg-black/32"
             />
           </div>
         )
@@ -147,7 +157,6 @@ function SettingsList() {
             <span className="block">{r.title}</span>
             {r.sub && <span className="block text-xs text-muted-foreground">{r.sub}</span>}
           </span>
-          <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden />
         </button>
       ))}
     </section>
@@ -161,7 +170,7 @@ function DesktopSidebar({ start }: { start: MenuStart }) {
   const [view, setView] = useState<"today" | "all">(start === "all" ? "all" : "today")
   const [place, setPlace] = useState<Place>("chat")
   const [roster, setRoster] = useState(start === "roster")
-  const others = start === "others" ? 2 : 0
+  const others = start === "others" ? needYou(BOTS, bot.id).length : 0
   const groups = offline ? AWAY : view === "all" ? ALL : TODAY
   return (
     <HubScope bot={bot} away={offline} className="flex size-full bg-background text-foreground">
@@ -187,8 +196,8 @@ function DesktopSidebar({ start }: { start: MenuStart }) {
 
 /** Roster as the desktop card opens it: this bot's profile first, who needs you, then recent bots. */
 function CardRoster({ current }: { current: Bot }) {
-  const waiting = ["chef", "ledger"].map(botById).filter((b) => b.id !== current.id)
-  const recent = ["scout", "courier", "atlas"].map(botById)
+  const waiting = needYou(BOTS, current.id)
+  const recent = ["courier", "atlas", "ledger"].map(botById)
   return (
     <div
       role="dialog"
@@ -200,7 +209,6 @@ function CardRoster({ current }: { current: Bot }) {
         className="flex h-11 w-full items-center justify-between rounded-xl px-3 text-sm font-medium hover:bg-accent"
       >
         {current.name}’s profile
-        <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden />
       </button>
       <h3 className="px-3 pt-2 text-xs font-semibold text-info">Need you</h3>
       {waiting.map((b) => (

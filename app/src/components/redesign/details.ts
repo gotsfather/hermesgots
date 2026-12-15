@@ -1,17 +1,25 @@
 /**
- * The five detail boards, as the canvas wrote them: each frame with the moment it starts in, what it
+ * The detail boards, as the canvas wrote them: each frame with the moment it starts in, what it
  * shows and how true it is today, then the board's spec cards. The stories read their notes and tags
  * from here, so a frame cannot drift from what the board says about it.
  */
+import type { ChatStart } from "./chat-seed"
+import type { CodeStart } from "./code-screen"
 import type { Fact } from "./facts"
+import type { HeaderStart } from "./header-roster-screen"
+import type { MenuStart } from "./menu-screen"
+import type { ProfileStart } from "./profile-screen"
+import type { ProjectsStart } from "./projects-screen"
+import type { RoutinesStart } from "./routines-screen"
+import type { ThreadsStart } from "./threads-screen"
 
-export interface FrameSpec {
-  /** The moment the frame starts in: a story's name and the screen's `start`. */
-  start: string
+export interface FrameSpec<S extends string = string> {
+  /** The moment the frame starts in: a story's name and the screen's `start`, typed by its screen. */
+  start: S
   label: string
   note: string
   fact: Fact
-  /** The device, for the menu's frames. */
+  /** The device, for the menu's frames and Behind the scenes, whose boards draw one moment on more than one. */
   device?: "phone" | "tablet" | "desktop"
   /** The roster's frames: how many bots. */
   bots?: number
@@ -22,14 +30,14 @@ export interface SpecCard {
   lines: string[]
 }
 
-export interface Detail {
+export interface Detail<S extends string = string> {
   title: string
   intro: string
-  rows: { title: string; frames: FrameSpec[] }[]
+  rows: { title: string; frames: FrameSpec<S>[] }[]
   specs: SpecCard[]
 }
 
-export const HEADER: Detail = {
+export const HEADER: Detail<HeaderStart> = {
   title: "The header and Roster, in full",
   intro:
     "Tap the face for the bot’s profile. Hold it and Roster grows out of the face; slide onto a bot and let go to switch. Every frame below is the live prototype, started in a different moment. The blue number on the face counts the other bots that need you, so you know when to look without leaving the bot you’re with.",
@@ -164,7 +172,7 @@ export const HEADER: Detail = {
   ],
 }
 
-export const CHAT: Detail = {
+export const CHAT: Detail<ChatStart> = {
   title: "Chat, in full",
   intro:
     "Everything today’s chat can do is still here: work rows, approvals, questions, queueing and steering, retries, the queue after a restart. What changes is how it reads. One line says what the bot is doing, plain steps sit one tap under it, and the technical bits one tap under those. Anything that needs you docks where your thumb already is. Every frame is the live prototype, started at a different moment; the one beside this board starts empty of tricks, so you can type and watch a whole reply.",
@@ -182,13 +190,13 @@ export const CHAT: Detail = {
           start: "talk",
           label: "Coming back",
           note: "A long job runs as a helper (today’s subagent), shown as a card you can open. New: a chip on the box counts the files this chat holds.",
-          fact: "today",
+          fact: "app",
         },
         {
           start: "working",
           label: "Working",
           note: "Today’s work row and status line, with the app’s own rotating words. The sticker under your message is the only new part.",
-          fact: "today",
+          fact: "app",
         },
         {
           start: "steps",
@@ -321,7 +329,7 @@ export const CHAT: Detail = {
   ],
 }
 
-export const THREADS: Detail = {
+export const THREADS: Detail<ThreadsStart> = {
   title: "Threads, in full",
   intro:
     "Threads is one bot’s list: its side chats, the rooms it sits in and its open coding sessions, exactly what the profile’s Threads tab holds today. Today opens on your day with that bot: what needs you, what’s running, what its routines will do later, and what finished. All is the full list by date, with today’s filters, pins, archive and search. Every frame is the live prototype, started at a different moment, and the tag on each says whether it works today, is new in the app, needs plugin work, or is a future idea.",
@@ -339,7 +347,7 @@ export const THREADS: Detail = {
           start: "all",
           label: "All",
           note: "Today’s groups by date, Today to the month’s name, and today’s pills. New: the Code pill, and pins drawn as their own band.",
-          fact: "today",
+          fact: "app",
         },
         {
           start: "archived",
@@ -351,7 +359,7 @@ export const THREADS: Detail = {
           start: "search",
           label: "Search",
           note: "Matches a thread’s title and last line, like today’s chat search. Search inside one bot’s list is the only new part.",
-          fact: "today",
+          fact: "app",
         },
       ],
     },
@@ -380,7 +388,7 @@ export const THREADS: Detail = {
           start: "empty",
           label: "No threads yet",
           note: "Today’s empty text, “No threads with Hermes yet.” New: the box under it starts the first one, in place of a button.",
-          fact: "today",
+          fact: "app",
         },
       ],
     },
@@ -478,7 +486,7 @@ export const THREADS: Detail = {
   ],
 }
 
-export const PROFILE: Detail = {
+export const PROFILE: Detail<ProfileStart> = {
   title: "The bot profile, in full",
   intro:
     "The profile is where one bot is set up: its face and name, its three files, the models it thinks and hears with, what it can use, how it reaches you, and everything else the app already offers for it. It keeps three labelled tabs, Profile, Upcoming and Browser. Today’s Threads and Approvals tabs move to the Threads place, where Today’s “Needs you” group holds every approval. Every frame is the live prototype, started at a different moment, and the tag on each says whether it works today, is new in the app, needs plugin work, or is a future idea.",
@@ -548,13 +556,13 @@ export const PROFILE: Detail = {
           start: "upcoming",
           label: "Upcoming",
           note: "Its enabled routines in today’s Daily, Weekly and Monthly groups. New: the count on the tab.",
-          fact: "today",
+          fact: "app",
         },
         {
           start: "browser",
           label: "Browser",
           note: "One row per time it opened the browser, newest first, as today. New: the button that opens its browser.",
-          fact: "today",
+          fact: "app",
         },
         {
           start: "nobrowser",
@@ -635,7 +643,7 @@ export const PROFILE: Detail = {
   ],
 }
 
-export const MENU: Detail = {
+export const MENU: Detail<MenuStart> = {
   title: "The menu and the sidebar, in full",
   intro:
     "Built on the Deck sidebar from the first round. On a tablet or desktop it opens on the bot card, search, the five places with what each is doing, then Today or All threads, Behind the scenes and you. On a phone the drawer is the same sidebar minus the five places, which stay in the row under the box. Every frame says what the app does today and what is new.",
@@ -830,7 +838,7 @@ export const MENU: Detail = {
  * Behind the scenes: the three boards that rethink Projects, Code and Routines. Each frame names its
  * device, since a board draws the same moment on a phone and on a desktop.
  */
-export const PROJECTS: Detail = {
+export const PROJECTS: Detail<ProjectsStart> = {
   title: "Projects, rethought as one board",
   intro: "A project is where your bot builds things for you. Home is a gallery that says which projects need you. Opening one shows a single board, from what needs you to what’s done, with the work that came out of meetings and GitHub waiting in To do. You ask for more in the box at the bottom, the way you’d ask a person. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.",
   rows: [
@@ -1044,7 +1052,7 @@ export const PROJECTS: Detail = {
   ],
 }
 
-export const CODE: Detail = {
+export const CODE: Detail<CodeStart> = {
   title: "Code, rethought as a workbench",
   intro: "Code is where your bot writes software for you. Home sorts every coding session by what it needs from you: answer it, watch it, merge it, or let it rest. A command to allow or a question to answer can be settled right from the list. Inside a session, the chat sits next to the work itself: its steps, the files it changed, its helpers and its pull request. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.",
   rows: [
@@ -1239,7 +1247,7 @@ export const CODE: Detail = {
   ],
 }
 
-export const ROUTINES: Detail = {
+export const ROUTINES: Detail<RoutinesStart> = {
   title: "Routines, rethought as a day planner",
   intro: "Routines are what your bot does on its own, on a schedule. The home answers two questions first: is anything broken, and what runs next. A failing routine shows the server’s own error, with a way to ask the bot to fix it. The next one is shown big, with what it said last time. Everything else follows by when it runs. You can ask for a new routine in plain words, or fill the form yourself. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.",
   rows: [
@@ -1437,7 +1445,11 @@ export const ROUTINES: Detail = {
  * One frame of a detail, by the moment it starts at. A board that draws one moment on more than one
  * device (Projects' home on a phone and on a desktop) names the device too.
  */
-export function frameOf(detail: Detail, start: string, device?: FrameSpec["device"]): FrameSpec {
+export function frameOf<S extends string>(
+  detail: Detail<S>,
+  start: NoInfer<S>,
+  device?: FrameSpec["device"],
+): FrameSpec<S> {
   for (const row of detail.rows) {
     const found = row.frames.find((f) => f.start === start && (!device || f.device === device))
     if (found) return found

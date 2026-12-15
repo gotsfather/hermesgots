@@ -5,11 +5,11 @@
  */
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
-import { ProjectsScreen } from "./projects-screen"
+import { ProjectsScreen, type ProjectsStart } from "./projects-screen"
 import { PROJECTS, frameOf } from "./details"
 import { Framed, SpecCards, type Device } from "./device-frame"
 
-const at = (start: string, device: Device) => frameOf(PROJECTS, start, device)
+const at = (start: ProjectsStart, device: Device) => frameOf(PROJECTS, start, device)
 
 const meta = {
   title: "Redesign/Screens/Projects",

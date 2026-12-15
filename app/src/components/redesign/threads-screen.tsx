@@ -12,19 +12,19 @@ import {
   HistoryIcon,
   PencilIcon,
   PinIcon,
-  SearchIcon,
   Trash2Icon,
   XIcon,
 } from "lucide-react"
 import { useState } from "react"
 
+import { SearchField } from "@/components/search-field"
 import { cn } from "@/lib/utils"
 import { BOTS } from "./bots"
 import { Composer } from "./composer"
 import { QuestionCard } from "./docked-cards"
 import { BotText, MyBubble, WorkRow } from "./chat-parts"
 import { PhoneHub, Toast } from "./phone-hub"
-import { BottomSheet, SheetRow } from "./sheets"
+import { AskOnce, BottomSheet, SheetRow } from "./sheets"
 import { ThreadRow } from "./thread-row"
 import {
   LATER_TODAY,
@@ -52,16 +52,20 @@ export type ThreadsStart =
 
 const hermes = BOTS[0]
 
+/** The most threads All pins, as today. */
+const PIN_MOST = 5
+
 export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
-  const seeded =
+  const [rows, setRows] = useState<Thread[]>(() =>
     start === "empty"
       ? []
       : THREADS.map((t) =>
           start === "pinfull" && ["dent", "school", "gift"].includes(t.id)
             ? { ...t, pinned: true }
             : t,
-        )
-  const [rows] = useState<Thread[]>(seeded)
+        ),
+  )
+  const [asking, setAsking] = useState("")
   const [view, setView] = useState<"today" | "all">(
     start === "today" || start === "empty" || start === "sending" ? "today" : "all",
   )
@@ -113,23 +117,60 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
         <XIcon className="size-5" />
       </button>
       <span className="flex-1 text-sm font-semibold">{picked.length} selected</span>
-      <ActionButton icon={ArchiveIcon} label="Archive" />
+      <ActionButton
+        icon={ArchiveIcon}
+        label="Archive"
+        onClick={() => {
+          setRows((rs) =>
+            rs.map((r) => (picked.includes(r.id) ? { ...r, archived: true, pinned: false } : r)),
+          )
+          setPicked([])
+          setToast(`Archived ${picked.length}`)
+        }}
+      />
       <ActionButton
         icon={CheckCheckIcon}
         label="Resolve"
         disabled={!pickedRows.every((r) => r.kind === "session")}
+        onClick={() => {
+          setRows((rs) => rs.map((r) => (picked.includes(r.id) ? { ...r, state: "resolved" } : r)))
+          setPicked([])
+        }}
       />
-      <ActionButton icon={Trash2Icon} label="Delete" danger />
+      <ActionButton icon={Trash2Icon} label="Delete" danger onClick={() => setAsking("picked")} />
     </div>
   ) : (
     <Composer
       botName={hermes.name}
       value={text}
       onChange={setText}
+      onSend={() => {
+        const thread: Thread = {
+          id: `new-${rows.length}`,
+          kind: "chat",
+          title: text.trim(),
+          line: "Hermes is on it.",
+          when: "Now",
+          day: 0,
+          state: "working",
+        }
+        setRows((rs) => [thread, ...rs])
+        setText("")
+      }}
       placeholder="Start a new thread with Hermes"
     />
   )
   const menuRow = rows.find((r) => r.id === menu)
+  const change = (id: string, o: Partial<Thread>) =>
+    setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...o } : r)))
+  const pin = (t: Thread) => {
+    setMenu("")
+    if (t.pinned) return change(t.id, { pinned: false })
+    if (rows.filter((r) => r.pinned).length >= PIN_MOST)
+      return setToast("Five pins is the most the app holds. Unpin one to make room.")
+    change(t.id, { pinned: true })
+  }
+  const askingRow = rows.find((r) => r.id === asking)
   return (
     <PhoneHub
       bot={{ ...hermes, presence: "busy" }}
@@ -145,19 +186,63 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
               <SheetRow
                 icon={PinIcon}
                 title={menuRow.pinned ? "Unpin" : "Pin"}
-                onClick={() =>
-                  setToast("Five pins is the most the app holds. Unpin one to make room.")
-                }
+                onClick={() => pin(menuRow)}
               />
               <SheetRow icon={PencilIcon} title="Rename" />
-              <SheetRow icon={BellOffIcon} title="Mute notifications" />
-              <SheetRow icon={ArchiveIcon} title="Archive" />
+              <SheetRow
+                icon={BellOffIcon}
+                title={menuRow.muted ? "Unmute notifications" : "Mute notifications"}
+                onClick={() => {
+                  change(menuRow.id, { muted: !menuRow.muted })
+                  setMenu("")
+                }}
+              />
+              <SheetRow
+                icon={ArchiveIcon}
+                title="Archive"
+                onClick={() => {
+                  change(menuRow.id, { archived: true, pinned: false })
+                  setMenu("")
+                  setToast("Archived")
+                }}
+              />
               <SheetRow
                 icon={Trash2Icon}
                 title={menuRow.kind === "room" ? "Disband" : "Delete"}
                 danger
+                onClick={() => {
+                  setMenu("")
+                  setAsking(menuRow.id)
+                }}
               />
             </BottomSheet>
+          )}
+          {asking === "picked" && (
+            <AskOnce
+              title={`Delete ${picked.length} threads?`}
+              body="They go for good. It can’t be undone."
+              yes="Delete"
+              no="Cancel"
+              onYes={() => {
+                setRows((rs) => rs.filter((r) => !picked.includes(r.id)))
+                setPicked([])
+                setAsking("")
+              }}
+              onNo={() => setAsking("")}
+            />
+          )}
+          {askingRow && (
+            <AskOnce
+              title={askingRow.kind === "room" ? "Disband this room?" : "Delete this thread?"}
+              body={`“${askingRow.title}” goes for good. It can’t be undone.`}
+              yes={askingRow.kind === "room" ? "Disband" : "Delete"}
+              no="Cancel"
+              onYes={() => {
+                setRows((rs) => rs.filter((r) => r.id !== askingRow.id))
+                setAsking("")
+              }}
+              onNo={() => setAsking("")}
+            />
           )}
           {toast && <Toast>{toast}</Toast>}
         </>
@@ -168,7 +253,7 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
           <div
             role="tablist"
             aria-label="Threads"
-            className="relative grid h-11 grid-cols-2 rounded-full bg-muted p-1"
+            className="relative grid h-13 grid-cols-2 rounded-full bg-muted p-1"
           >
             <span
               aria-hidden
@@ -218,17 +303,20 @@ function ActionButton({
   label,
   disabled,
   danger,
+  onClick,
 }: {
   icon: typeof ArchiveIcon
   label: string
   disabled?: boolean
   danger?: boolean
+  onClick?: () => void
 }) {
   return (
     <button
       type="button"
       aria-label={label}
       disabled={disabled}
+      onClick={onClick}
       className={cn(
         "inline-flex size-11 items-center justify-center rounded-full hover:bg-accent disabled:opacity-40",
         danger && "text-destructive-ink",
@@ -348,16 +436,7 @@ function AllView({ rows, pill, onPill, query, onQuery, picked, selecting, onOpen
   )
   return (
     <>
-      <label className="flex h-11 items-center gap-2 rounded-full bg-muted px-3 text-muted-foreground focus-within:ring-2 focus-within:ring-ring">
-        <SearchIcon className="size-4" aria-hidden />
-        <span className="sr-only">Search Hermes’s threads</span>
-        <input
-          value={query}
-          onChange={(e) => onQuery(e.target.value)}
-          placeholder="Search Hermes’s threads"
-          className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground"
-        />
-      </label>
+      <SearchField value={query} onChange={onQuery} label="Search Hermes’s threads" />
       {!q && (
         <div role="tablist" aria-label="Show" className="-mx-4 flex gap-2 overflow-x-auto px-4">
           {PILLS.map((p) => (
@@ -368,7 +447,7 @@ function AllView({ rows, pill, onPill, query, onQuery, picked, selecting, onOpen
               aria-selected={pill === p}
               onClick={() => onPill(p)}
               className={cn(
-                "h-9 shrink-0 rounded-full px-3.5 text-sm",
+                "h-11 shrink-0 rounded-full px-3.5 text-sm",
                 pill === p
                   ? "bg-foreground font-semibold text-background"
                   : "bg-muted font-medium text-muted-foreground",
@@ -412,6 +491,7 @@ function ThreadPage({
 }) {
   const [page, setPage] = useState(1)
   const [picks, setPicks] = useState(["Lint", "Tests"])
+  const [answer, setAnswer] = useState("")
   const card =
     mode === "resolved" ? (
       <div className="mx-3 flex items-center justify-between gap-3 rounded-3xl bg-muted p-4">
@@ -442,15 +522,21 @@ function ThreadPage({
         onPick={(c) => setPicks((p) => (p.includes(c) ? p.filter((x) => x !== c) : [...p, c]))}
         onNext={() => setPage(2)}
       />
-    ) : (
+    ) : page === 2 ? (
       <QuestionCard
         botName="Hermes"
         page={2}
         pages={2}
         question="Open it as a draft?"
         choices={["Yes, as a draft", "No, ready for review"]}
+        onPick={(c) => {
+          setAnswer(
+            `You picked ${picks.join(" and ").toLowerCase() || "no checks"}, ${c.startsWith("Yes") ? "as a draft" : "ready for review"}`,
+          )
+          setPage(3)
+        }}
       />
-    )
+    ) : null
   return (
     <PhoneHub
       bot={{ ...hermes, presence: mode === "waiting" ? "waiting" : "idle" }}
@@ -500,6 +586,12 @@ function ThreadPage({
         <BotText
           text={mode === "waiting" ? thread.line : "Nothing to update. Closed with no changes."}
         />
+        {answer && (
+          <>
+            <MyBubble text={answer} botName="Hermes" />
+            <BotText text="Done. The pull request is open, and the checks you picked are running." />
+          </>
+        )}
       </div>
     </PhoneHub>
   )

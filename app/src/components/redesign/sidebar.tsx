@@ -5,16 +5,11 @@
  * gets the same thing minus the places, which live in the row under its composer.
  */
 import {
-  AudioLinesIcon,
   ChevronDownIcon,
   ChevronsUpDownIcon,
-  FrameIcon,
-  LayersIcon,
-  MessageCircleIcon,
   PanelLeftCloseIcon,
   SearchIcon,
   SettingsIcon,
-  TelescopeIcon,
 } from "lucide-react"
 import { useState, type ReactNode } from "react"
 
@@ -95,14 +90,6 @@ export function SearchAnywhere({ bot, phone }: { bot: Bot; phone?: boolean }) {
   )
 }
 
-const PLACE_ICON = {
-  chat: MessageCircleIcon,
-  threads: LayersIcon,
-  canvas: FrameIcon,
-  research: TelescopeIcon,
-  meetings: AudioLinesIcon,
-}
-
 export function PlaceList({
   current,
   lines,
@@ -115,8 +102,7 @@ export function PlaceList({
 }) {
   return (
     <nav aria-label="Places" className="flex flex-col">
-      {PLACES.map(({ id, name }) => {
-        const Icon = PLACE_ICON[id]
+      {PLACES.map(({ id, name, icon: Icon }) => {
         const on = id === current
         const L = lines[id]
         return (
@@ -165,7 +151,7 @@ export function ViewSwitch({
     <div
       role="tablist"
       aria-label="Threads"
-      className="grid h-9 grid-cols-2 rounded-full bg-muted p-0.5 text-sm"
+      className="grid h-12 grid-cols-2 rounded-full bg-muted p-0.5 text-sm"
     >
       {(["today", "all"] as const).map((v) => (
         <button
@@ -376,8 +362,7 @@ export function Rail({
       <span className="mb-2">
         {face ?? <CoinFace coin={bot} state={faceState(bot)} size={44} label={bot.name} />}
       </span>
-      {PLACES.map(({ id, name }) => {
-        const Icon = PLACE_ICON[id]
+      {PLACES.map(({ id, name, icon: Icon }) => {
         const on = id === current
         return (
           <button

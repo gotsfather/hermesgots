@@ -18,16 +18,14 @@ import {
   GlobeIcon,
   HeartIcon,
   KeyRoundIcon,
-  PencilIcon,
   PuzzleIcon,
-  ShuffleIcon,
   SlidersHorizontalIcon,
   SparklesIcon,
   Trash2Icon,
   UserIcon,
   WrenchIcon,
 } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { useState } from "react"
 
 import { Banner } from "@/components/banner"
 import { BOTS, type Bot } from "./bots"
@@ -40,11 +38,13 @@ import {
   ProfileTabs,
   ProfileTop,
   RightNow,
+  NOT_SET,
   SettingsRow,
   SettingsSection,
   type ProfileTab,
 } from "./profile-parts"
-import { BottomSheet } from "./sheets"
+import { AskOnce, BottomSheet } from "./sheets"
+import { todayCounts } from "./threads-data"
 import { Toast } from "./phone-hub"
 
 export type ProfileStart =
@@ -66,6 +66,13 @@ const FILES = [
   { title: "User", sub: "What it knows about you", when: "Edited today", icon: UserIcon },
   { title: "Memory", sub: "What it keeps", when: "Edited today", icon: BrainIcon },
 ]
+
+const FILE_TEXT: Record<string, string> = {
+  Soul: "Calm and brief. Says when it isn’t sure.\nAsks before it spends money.",
+  User: "Likes answers in a few lines.\nKeeps Friday afternoons free.",
+  Memory:
+    "Bins go out on Tuesday evenings.\nPrefers short answers.\nThe car’s service is due in March.",
+}
 
 const ROUTINES = {
   Daily: [
@@ -128,6 +135,8 @@ export function ProfileScreen({ start = "top", bot: given }: { start?: ProfileSt
   const [dictation, setDictation] = useState(true)
   const [toast, setToast] = useState("")
   const [edited, setEdited] = useState(false)
+  const [file, setFile] = useState("Memory")
+  const [leaving, setLeaving] = useState(false)
   const shown: Bot = { ...bot, ...coin, name }
   const scrollTo = start === "middle" || start === "bottom" ? start : undefined
 
@@ -166,51 +175,23 @@ export function ProfileScreen({ start = "top", bot: given }: { start?: ProfileSt
           )}
           {!scrollTo && (
             <>
-              <div className="relative">
-                <ProfileTop bot={shown} renaming={renaming} draft={draft} onDraft={setDraft} />
-                {!renaming && (
-                  <button
-                    type="button"
-                    aria-label="Change its picture"
-                    onClick={() => setSheet("picture")}
-                    className="absolute top-0 left-1/2 ml-6 inline-flex size-11 items-center justify-center rounded-full bg-background shadow ring-1 ring-border"
-                  >
-                    <PencilIcon className="size-4" />
-                  </button>
-                )}
-                {renaming ? (
-                  <div className="mt-3 flex justify-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setRenaming(false)}
-                      className="h-11 rounded-full bg-muted px-5 font-medium"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setName(draft.trim() || name)
-                        setRenaming(false)
-                        setToast("Renamed")
-                      }}
-                      className="h-11 rounded-full bg-(--hub) px-5 font-semibold text-(--hub-fg)"
-                    >
-                      Save
-                    </button>
-                  </div>
-                ) : (
-                  <div className="mt-2 flex justify-center">
-                    <button
-                      type="button"
-                      onClick={() => setRenaming(true)}
-                      className="h-11 rounded-full px-4 text-sm font-medium text-muted-foreground hover:bg-accent"
-                    >
-                      Rename
-                    </button>
-                  </div>
-                )}
-              </div>
+              <ProfileTop
+                bot={shown}
+                renaming={renaming}
+                draft={draft}
+                onDraft={setDraft}
+                onPicture={() => setSheet("picture")}
+                onRename={() => {
+                  setDraft(name)
+                  setRenaming(true)
+                }}
+                onCancel={() => setRenaming(false)}
+                onSave={() => {
+                  setName(draft.trim() || name)
+                  setRenaming(false)
+                  setToast("Renamed")
+                }}
+              />
               <ProfileTabs tab={tab} upcoming={4} onTab={setTab} />
             </>
           )}
@@ -218,9 +199,9 @@ export function ProfileScreen({ start = "top", bot: given }: { start?: ProfileSt
             <>
               {!scrollTo && (
                 <>
-                  <RightNow waiting={1} working={2} later={3} />
+                  <RightNow {...todayCounts()} />
                   <SettingsSection title="Its files">
-                    <FileTiles files={FILES} />
+                    <FileTiles files={FILES} onOpen={(t) => setFile(t)} />
                   </SettingsSection>
                   <SettingsSection title="Models">
                     <SettingsRow icon={CpuIcon} title="Thinks with" value="claude-sonnet" />
@@ -248,8 +229,8 @@ export function ProfileScreen({ start = "top", bot: given }: { start?: ProfileSt
                     />
                   </SettingsSection>
                   <SettingsSection title="Providers">
-                    <SettingsRow icon={KeyRoundIcon} title="Anthropic" sub="Key ending 4f2a" />
-                    <SettingsRow icon={KeyRoundIcon} title="OpenAI" sub="Not set" />
+                    <SettingsRow icon={KeyRoundIcon} title="Anthropic" value="Key ending 4f2a" />
+                    <SettingsRow icon={KeyRoundIcon} title="OpenAI" value={NOT_SET} />
                   </SettingsSection>
                 </>
               )}
@@ -274,8 +255,17 @@ export function ProfileScreen({ start = "top", bot: given }: { start?: ProfileSt
                       checked={show}
                       onCheckedChange={setShow}
                     />
-                    <SettingsRow icon={SlidersHorizontalIcon} title="Advanced settings" />
-                    <SettingsRow icon={Trash2Icon} title="Delete Hermes" danger />
+                    <SettingsRow
+                      icon={SlidersHorizontalIcon}
+                      title="Advanced settings"
+                      onClick={() => setSheet("advanced")}
+                    />
+                    <SettingsRow
+                      icon={Trash2Icon}
+                      title={`Delete ${name}`}
+                      danger
+                      onClick={() => setSheet("delete")}
+                    />
                   </SettingsSection>
                 </>
               )}
@@ -286,7 +276,7 @@ export function ProfileScreen({ start = "top", bot: given }: { start?: ProfileSt
               {Object.entries(ROUTINES).map(([group, items]) => (
                 <SettingsSection key={group} title={group}>
                   {items.map((r) => (
-                    <SettingsRow key={r.name} icon={CalendarIcon} title={r.name} sub={r.when} />
+                    <SettingsRow key={r.name} icon={CalendarIcon} title={r.name} value={r.when} />
                   ))}
                 </SettingsSection>
               ))}
@@ -301,7 +291,7 @@ export function ProfileScreen({ start = "top", bot: given }: { start?: ProfileSt
               <div className="flex flex-col gap-3">
                 <button
                   type="button"
-                  className="h-12 rounded-full bg-(--hub) font-semibold text-(--hub-fg)"
+                  className="h-12 rounded-full bg-(--hub) font-semibold text-primary-foreground"
                 >
                   Open Hermes’s browser
                 </button>
@@ -324,15 +314,6 @@ export function ProfileScreen({ start = "top", bot: given }: { start?: ProfileSt
           <div className="flex flex-col items-center gap-3">
             <CoinFace coin={coin} size={64} label={name} />
             <CoinMaker coin={coin} onChange={setCoin} />
-            <button
-              type="button"
-              onClick={() =>
-                setCoin({ ...coin, glyph: (coin.glyph + 7) % 24, hue: (coin.hue + 97) % 360 })
-              }
-              className="inline-flex h-11 items-center gap-2 rounded-full bg-muted px-4 font-medium"
-            >
-              <ShuffleIcon className="size-4" aria-hidden /> Shuffle
-            </button>
           </div>
         </BottomSheet>
       )}
@@ -348,57 +329,42 @@ export function ProfileScreen({ start = "top", bot: given }: { start?: ProfileSt
         </BottomSheet>
       )}
       {sheet === "file" && (
-        <BottomSheet
-          label="Memory"
-          onClose={() => (edited ? setToast("Discard changes?") : setSheet(""))}
-        >
-          <p className="px-1 pb-2 font-semibold">Memory</p>
+        <BottomSheet label={file} onClose={() => (edited ? setLeaving(true) : setSheet(""))}>
+          <p className="px-1 pb-2 font-semibold">{file}</p>
           <textarea
-            aria-label="Memory"
-            defaultValue={
-              "Bins go out on Tuesday evenings.\nPrefers short answers.\nThe car’s service is due in March."
-            }
+            key={file}
+            aria-label={file}
+            defaultValue={FILE_TEXT[file]}
             onChange={() => setEdited(true)}
             className="min-h-48 w-full rounded-2xl bg-muted p-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         </BottomSheet>
       )}
-      {sheet === "delete" && <DeleteConfirm name={name} onClose={() => setSheet("")} />}
+      {leaving && (
+        <AskOnce
+          title="Discard changes?"
+          body={`What you typed in ${file} isn’t saved.`}
+          yes="Discard"
+          no="Keep editing"
+          onYes={() => {
+            setLeaving(false)
+            setEdited(false)
+            setSheet("")
+          }}
+          onNo={() => setLeaving(false)}
+        />
+      )}
+      {sheet === "delete" && (
+        <AskOnce
+          title={`Delete ${name}?`}
+          body="This removes the profile from its Hermes host, with its files and routines. It can’t be undone."
+          yes="Delete"
+          no="Cancel"
+          onYes={() => setSheet("")}
+          onNo={() => setSheet("")}
+        />
+      )}
       {toast && <Toast>{toast}</Toast>}
     </HubScope>
-  )
-}
-
-function DeleteConfirm({ name, onClose }: { name: string; onClose: () => void }): ReactNode {
-  return (
-    <div
-      role="alertdialog"
-      aria-label={`Delete ${name}?`}
-      className="absolute inset-0 z-30 flex items-center justify-center bg-black/40 p-6"
-    >
-      <div className="w-full max-w-[320px] rounded-3xl bg-popover p-5 text-popover-foreground shadow-xl">
-        <p className="text-lg font-semibold">Delete {name}?</p>
-        <p className="mt-1 text-sm text-muted-foreground">
-          This removes the profile from its Hermes host, with its files and routines. It can’t be
-          undone.
-        </p>
-        <div className="mt-4 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="h-11 rounded-full px-4 font-medium hover:bg-accent"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="h-11 rounded-full bg-destructive/10 px-4 font-semibold text-destructive-ink hover:bg-destructive/20 dark:bg-destructive/20"
-          >
-            Delete
-          </button>
-        </div>
-      </div>
-    </div>
   )
 }

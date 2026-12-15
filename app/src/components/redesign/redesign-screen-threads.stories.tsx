@@ -8,8 +8,9 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 import { ThreadsScreen } from "./threads-screen"
 import { THREADS, frameOf } from "./details"
 import { Framed, SpecCards } from "./device-frame"
+import type { ThreadsStart } from "./threads-screen"
 
-const at = (start: string) => frameOf(THREADS, start)
+const at = (start: ThreadsStart) => frameOf(THREADS, start)
 
 const meta = {
   title: "Redesign/Screens/Threads",
