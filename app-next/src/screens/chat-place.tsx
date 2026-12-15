@@ -15,6 +15,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react"
+import { useDismissChatPushes } from "@/lib/push"
 import { tell } from "@/lib/tell"
 
 import type { Bot } from "@/components/bots"
@@ -54,6 +55,8 @@ export interface ChatPlaceOptions {
   opens?: string | null
   /** What a new thread's box starts with: the message Make it a thread quotes. */
   start?: string
+  /** Files a new thread's box starts with staged: a share's. */
+  startFiles?: File[]
   /** A new thread's first message, sent as soon as it opens: the Threads box's. */
   sendNow?: string
   /** Whether this chat is the page shown: the hook stays mounted while another page shows. */
@@ -66,7 +69,7 @@ export interface ChatPlaceOptions {
 
 /** A bot's chat, for the hub to draw. Keyed by the bot and the chat, so a switch starts afresh. */
 export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlace {
-  const { opens, start, sendNow, onScreen = true, onThread, onStarted } = options
+  const { opens, start, startFiles, sendNow, onScreen = true, onThread, onStarted } = options
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
   const server = profile?.baseUrl
   const key = profile?.apiKey
@@ -101,6 +104,9 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const [text, setText] = useState(start ?? "")
   // A new thread's first message made its chat: the address names it from then on.
   const started = opens === null ? snap && driver?.chat_ : undefined
+  // The chat on screen answers the notices about it, so they leave this tray and every other one.
+  // Mounted behind another page, it answers none (ADR 0132).
+  useDismissChatPushes(onScreen && snap ? driver?.chat_ : undefined)
   // This driver keeps the thread it made, from the moment it made it.
   if (started && handover !== `${bot.id}:${started}`) setHandover(`${bot.id}:${started}`)
   const tellStarted = useEffectEvent((id: string) => onStarted?.(id))
@@ -113,7 +119,14 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const [steer, setSteer] = useState(false)
   const [plus, setPlus] = useState(false)
   /** Files picked for the next message. */
-  const [staged, setStaged] = useState<Staged[]>([])
+  const [staged, setStaged] = useState<Staged[]>(() => stagedFrom(startFiles))
+  // What a share brought that the box can't take is said once, never dropped without a word.
+  const toldShare = useRef<File[]>(undefined)
+  useEffect(() => {
+    if (!startFiles?.length || toldShare.current === startFiles) return
+    toldShare.current = startFiles
+    for (const refusal of stage([], startFiles).refusals) tell(refusal)
+  }, [startFiles])
   /** The threads and bots picked from the @ menu: the message names those still in its words. */
   const [mentions, setMentions] = useState<Mention[]>([])
   /** The reply held for its actions. */
@@ -153,7 +166,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     setOwnFor(undefined)
     setSteer(false)
     setPlus(false)
-    setStaged([])
+    setStaged(stagedFrom(startFiles))
     setMentions([])
     setHeld(undefined)
     setMic(undefined)
@@ -531,3 +544,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
 
 const noSubscribe = () => () => {}
 const noSnapshot = (): ChatSnapshot | undefined => undefined
+
+/** A share's files, staged as the box holds them; what the box can't take is told apart. */
+function stagedFrom(files: File[] | undefined) {
+  return files?.length ? stage([], files).staged : []
+}

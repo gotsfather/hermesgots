@@ -1,20 +1,69 @@
 import { useLiveQuery } from "dexie-react-hooks"
-import { Route, Routes } from "react-router"
+import { useEffect } from "react"
+import { Route, Routes, useNavigate } from "react-router"
 
 import { Mark } from "@/components/mark"
 import { Setup } from "@/components/setup/setup"
 import { db } from "@/lib/db"
+import { onAppLink } from "@/lib/native"
+import { onOpenPush } from "@/lib/push"
+import { listenForShares, receiveShare } from "@/lib/share"
 import { retrySync, useSyncState } from "@/lib/sync"
 import { BotHubScreen, OpenLastBot } from "@/screens/bot-hub"
+import { LegacyLink } from "@/screens/legacy-links"
+import { ShareScreen } from "@/screens/share-screen"
+
+/** Today's app's addresses, which pushes and links still carry, each answered by a hub's screen. */
+const LEGACY = [
+  "/c/:id",
+  "/s/:id",
+  ...["routines", "projects", "meetings", "research", "code", "rooms", "canvas"].flatMap((p) => [
+    `/${p}`,
+    `/${p}/*`,
+  ]),
+]
 
 /** Once setup is done: each bot's hub at its own address, and anything else on the last bot. */
 function Hubs() {
   return (
-    <Routes>
-      <Route path="/bot/:botId/*" element={<BotHubScreen />} />
-      <Route path="*" element={<OpenLastBot />} />
-    </Routes>
+    <>
+      <Arrivals />
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        <Route path="/share" element={<ShareScreen />} />
+        {LEGACY.map((path) => (
+          <Route key={path} path={path} element={<LegacyLink />} />
+        ))}
+        <Route path="*" element={<OpenLastBot />} />
+      </Routes>
+    </>
   )
+}
+
+/**
+ * What reaches the app from outside it while it runs: a tapped notification, a share from another
+ * app, and a home screen shortcut's link. Each opens its screen.
+ */
+function Arrivals() {
+  const navigate = useNavigate()
+  useEffect(() => {
+    const stopPushes = onOpenPush((path) => void navigate(path))
+    const stopShares = listenForShares((share) => {
+      receiveShare(share)
+      void navigate("/share")
+    })
+    // A pinned canvas's shortcut: Canvas is the bot's place, which comes in a later milestone.
+    onAppLink((url) => {
+      if (!url.startsWith("gots://canvas")) return false
+      void navigate("/canvas")
+      return true
+    })
+    return () => {
+      stopPushes()
+      stopShares()
+    }
+  }, [navigate])
+  return null
 }
 
 /** The first read of the vault failed and this device has nothing to open with: say so, and retry. */
