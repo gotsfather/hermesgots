@@ -1,0 +1,125 @@
+# Research, rethought around the answer
+
+Your bot reads widely and writes back with a source on every sentence. The page opens on a big ask box with the kinds of research beside it, then any brief or outline waiting for your yes (approve it right there), then what’s being read, then the library. A finished mission opens on the answer in the shape you asked for: a verdict, a scored pick, a guide, a funnel or a trip. Every sentence carries its claim, and each claim shows the words on the page it was checked against.
+
+- **Screen:** `ResearchScreen` in `src/components/research-screen.tsx`
+- **Stories:** `Redesign/Screens/Research` in `src/components/redesign-screen-research.stories.tsx`
+
+The rules every screen shares are in [DESIGN.md](../../DESIGN.md). This file holds what is
+particular to this screen.
+
+## Moments
+
+Each moment is one Screens story. A line reads: the story's name in bold, the screen's
+`start`, the moment's tag, then the bots it draws and the device it was drawn on where they
+matter (no device means a phone). The note under it is what the moment shows.
+`scripts/test-redesign-screens.tsx` reads this list, so a story named, tagged or started
+unlike its line here fails the tests.
+
+### On a phone
+
+- **Research** · `home` · New in the app · phone
+  One big ask box with the kinds of research as chips, then what needs you, then what’s being read, then the library. Today’s list has the same groups; the ask box on top is new.
+- **The brief** · `brief` · Works today · phone
+  Title, goal, who it’s for, format and depth, then Confirm brief. Nothing is read until you confirm it. Today has the same brief and gate.
+- **A finished guide** · `guide` · New in the app · phone
+  The answer first, then the sections. Each sentence carries the number of the claim it came from. The parts are today’s; the layout is new.
+- **One claim** · `claim` · Works today · phone
+  The claim, the source it came from and the words on that page it was checked against. Today every claim is checked on its page the same way.
+
+### On a desktop
+
+- **Research** · `home` · New in the app · desktop
+  Approve a brief or an outline right on its card, without opening it. Approving from the list is new in the app; the approval itself works today.
+- **A finished guide** · `guide` · New in the app · desktop
+  Guide, Quiz and Glossary as tabs, all made from the same reading. Sources, Missed something? and Versions sit beside it.
+
+### Before it reads, and while it reads
+
+- **The outline** · `scope` · Works today · desktop
+  Edit, remove or add sections and pick where to look, then Start reading. Today has this gate and these source kinds.
+- **Reading** · `reading` · New in the app · desktop
+  Today’s stages and its sources and claims count, drawn as a stepper. The live list of the latest claims is new. It keeps going with the app closed.
+
+### The answer, in the shape you asked for
+
+- **Compare and decide** · `compare` · New in the app · tablet
+  The pick, a close call when there is one, and every option scored against what matters. Today’s memo has the same scores, leader and close call.
+- **Verify a claim** · `verify` · New in the app · tablet
+  The verdict in one word, then what speaks for it and against it. The verdict labels are today’s; the for and against layout is new.
+
+### Two more kinds
+
+- **Visit a place** · `visit` · Works today · desktop
+  A short plan, then the centre, places, food and where to stay. Today’s visit guide has these sections and a map.
+- **Literature review** · `review` · Works today · desktop
+  Today’s funnel line on top: how many were screened, included and read.
+
+### After it’s done
+
+- **Missed something?** · `missed` · Works today · desktop
+  Tick what it should have covered or say it in your words, and it reads more and writes a new version. Today has this, with a limit on how many at once.
+- **Share** · `share` · Works today · desktop
+  A read-only link that lasts 1, 7, 14 or 30 days, and the links you’ve shared. A verify mission can include its searches. All of this works today.
+
+### Other formats, and when it stops
+
+- **Quiz** · `quiz` · Works today · desktop
+  Made from the same sources and claims, so nothing is read again. Today a guide can be turned into a quiz or a glossary.
+- **It stopped** · `failed` · Works today · desktop
+  The host’s own words and Try again, which keeps what was already read. Both work today.
+
+### Empty, and later
+
+- **Nothing yet** · `empty` · New in the app · desktop
+  The ask box stays on top, with one plain sentence on how it works.
+- **Everyone’s research** · `super` · New in the app · desktop
+  Every bot’s missions in one list, each named with its bot. Merging the lists is new in the app.
+
+## Rules
+
+The board's own measures and rules for this screen, as the canvas wrote them.
+
+### Sizes
+
+- Ask card: a dark 28 px card with a 24 px question on a desktop and 20 px on a phone, and a 52 px start button.
+- Kind chips: 36 px. The three coming soon are outlined and say Soon.
+- Needs you cards: a blue ring, the brief or the outline inside, and 44 px buttons.
+- Claim numbers: 22 px chips in JetBrains Mono, right after the sentence they back.
+- Compare scores: five dots per option, the pick in purple.
+
+### One mission, top to bottom
+
+- Header: back to Research, the bot’s face, the title, when and how many sources, Share and More.
+- The kind, the title and the question you asked.
+- The answer in the kind’s own shape: verdict, pick, funnel, trip plan or summary.
+- Then the sections, each sentence with its claim number. A guide has Guide, Quiz and Glossary tabs.
+- Beside it: sources, Missed something? and the versions.
+
+### What’s already in the app or plugin
+
+- Five kinds ready: learn, compare, verify, literature review and visit. Three more are coming.
+- Brief, then an outline gate with source kinds, then reading, writing and review, with the app closed.
+- Pushes when a brief or outline needs you, when it’s ready and when it fails. Try again keeps what was read.
+- Every sentence tied to a claim, and every claim checked on its page.
+- Quiz and glossary from the same reading, Missed something?, rewrite with another model, reading stats, share links, copy and delete.
+
+### What changes
+
+- You start one from an ask box on the page itself, with the kinds as chips under it.
+- A brief or an outline can be approved from its card in the list.
+- Working missions get a stepper and a live count. Reading shows the latest claims as they come in.
+- Library cards preview the answer: the verdict, the pick, the funnel or the sections.
+- A finished mission opens on the answer in its kind’s own shape, before the sections.
+
+### Where tasks fit
+
+- A compare memo ends in a pick, and a pick usually means something to do.
+- Later, the pick could become a task in a tasks place, next to to-dos from meetings.
+
+### What this needs, honestly
+
+- Works today: the kinds, brief, outline, reading, writing, review, claims, formats, missed something, rewrite, stats, share, try again.
+- New in the app: the ask box, approving from the list, stepper cards, the claims feed, answer-first layouts and one list for every bot.
+- Needs plugin work, maybe: the live claims feed, if the host only sends claims once reading ends. I couldn’t confirm that.
+- Future: turning a pick into a task, and asking across all your missions at once.

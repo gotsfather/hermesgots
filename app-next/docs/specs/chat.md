@@ -1,0 +1,102 @@
+# Chat, in full
+
+Everything today’s chat does stays: work rows, approvals, questions, queueing and steering, retries, the queue after a restart. What changes is how it reads: one line says what the bot is doing, plain steps sit one tap under it, the technical bits one tap under those. Anything that needs you docks under your thumb. Each frame is the live prototype at a different moment; the one beside this board starts empty, so you can type and watch a whole reply.
+
+- **Screen:** `ChatScreen` in `src/components/chat-screen.tsx`
+- **Stories:** `Redesign/Screens/Chat` in `src/components/redesign-screen-chat.stories.tsx`
+
+The rules every screen shares are in [DESIGN.md](../../DESIGN.md). This file holds what is
+particular to this screen.
+
+## Moments
+
+Each moment is one Screens story. A line reads: the story's name in bold, the screen's
+`start`, the moment's tag, then the bots it draws and the device it was drawn on where they
+matter (no device means a phone). The note under it is what the moment shows.
+`scripts/test-redesign-screens.tsx` reads this list, so a story named, tagged or started
+unlike its line here fails the tests.
+
+### An ordinary day
+
+- **First open** · `empty` · New in the app
+  The bot’s sticker and its own empty-chat lines, as today. New: three of them are buttons, and one tap sends one.
+- **Coming back** · `talk` · New in the app
+  A long job runs as a helper (today’s subagent), shown as a card you can open. New: a chip on the box counts the files this chat holds.
+- **Working** · `working` · New in the app
+  Today’s work row and status line, with the app’s own rotating words. The sticker under your message is the only new part.
+- **Tap for the steps** · `steps` · Needs plugin work
+  Today the row lists each call by its tool. Plain sentences for each step need the host to describe its calls, which the plugin doesn’t do yet.
+
+### When Hermes needs you, or you need Hermes
+
+- **Asking for an OK** · `approval` · Works today
+  Drawn in the composer’s place, as today. The plain sentence is the approval’s own description; the command is one tap away.
+- **Asking a question** · `question` · Works today
+  Today’s question card: choices, ticks for several, a page per question, and an answer in your own words.
+- **Talking while it works** · `busytype` · Works today
+  Next goes to the host’s queue; Right now is today’s steer. Both exist; the choice on the box edge is new layout only.
+- **The + button** · `plus` · Works today
+  Camera, photos and files, then skills (/) and pointing at a session or a bot (@). The model pill stays behind its Developer switch.
+
+### When things go wrong, and the bigger picture
+
+- **Didn’t send** · `failed` · Works today
+  The message stays marked “Not sent”, with Try again under it, as today.
+- **Bot offline** · `offline` · Works today
+  Grey face and “Hermes is offline”, or “You’re offline” for your phone. The app keeps no queue for an offline host, so a send fails with Try again.
+- **Hold a message** · `actions` · New in the app
+  Copy and Read it aloud work today. Make it a thread is new: it opens a new thread with that message quoted.
+- **The super agent** · `super` · Future
+  No super agent exists yet. Asking another bot does: an @mention makes the bot call agent_ask, and the answer comes back here, named.
+
+## Rules
+
+The board's own measures and rules for this screen, as the canvas wrote them.
+
+### Sizes
+
+- Chat column: 16 px from each side, bot text 16 px on 1.6 lines, your bubbles at most 290 px wide with 22 px corners.
+- Composer: 52 px tall, 16 px from the sides, 8 px above the places row. The send button is 40 px; everything you tap is at least 44 px.
+- Work line: 48 px tall, 16 px corners, a hairline instead of a fill so it reads as quieter than the answer.
+- Docked cards: 12 px from the sides, 24 px corners, 48 px buttons, with the main choice twice as wide as Don’t allow.
+- The header from Detail 1 floats over the top with its 92 px fade; the chat starts 80 px down.
+
+### A reply, start to finish
+
+- Send, and the bot’s sticker appears under your message with one of the app’s rotating words (Untangling, Weighing…).
+- Each job becomes one line: spinner while it runs, a tick when it’s done, and a summary like “2 steps · tap to see them”.
+- Words stream in with a caret. The face in the header turns its ring the whole time, so you see it’s working from any place.
+- Plain-word steps (“Read the backup log”) need the plugin to describe calls. Until then the row names calls as today: “Ran 2 commands, read 1 file”.
+- A big job runs as a helper (a subagent): a card here, its own sub-thread behind it, and a count on the status line.
+
+### Talking while it works
+
+- With an empty box, the send button turns into Stop. Stopped work keeps what it did and says how far it got.
+- Start typing and the choice shows: Next (default, today’s queue) or Right now (today’s /steer). The Steer by default setting flips the default.
+- Queued messages wait as outlined bubbles marked “Next up”, with Send now and Remove, and go one by one.
+- A message with a photo can’t go right now (a steer carries text only), so the choice hides Right now when one is attached.
+- On a keyboard, Esc with an empty box stops; Enter follows the app’s Enter sends setting.
+
+### When it needs you
+
+- Approvals and questions dock in the composer’s place, so the answer is under your thumb. The chat keeps a blue line pointing down.
+- The face dot turns blue. Every bot’s waits come from the host’s live runs, so other faces can count them (Detail 1).
+- Approvals keep today’s four answers: Allow once, Allow in this chat, Always allow, and Don’t allow. The plain sentence comes first; the command is one tap away.
+- Questions page through “1 of 2”, tick for several, and always offer “Answer in my own words”.
+- Once answered, one quiet line records what you said. One that timed out says “No longer waiting”.
+
+### When things go wrong
+
+- A message that didn’t send stays put, marked “Not sent”, with Try again. A failed run shows the host’s own reason.
+- Offline host: grey face and “Hermes is offline”, or “You’re offline” for your phone. Sends fail rather than wait, because nothing holds them.
+- After a server restart, today’s paused queue becomes the same edge note, with one button to let go of the lost message.
+- The usage limit notice sits on that edge too, so warnings always come from the same place.
+- Read-only, resolved and archived sessions belong to threads, so they come in Detail 3.
+
+### Holding, many bots, and screen readers
+
+- Hold any message 450 ms, or right-click: Copy, Read it aloud (the plugin’s speak route), Make it a thread (new, app only).
+- Future super agent: every reply would carry a 20 px sticker and its bot’s name. It needs new plugin work.
+- Hand-offs today: agent_ask gets a one-off answer from another bot. That bot keeps no chat of it, so nothing appears in its own list.
+- The chat is a polite live log, the mood line a status, and each docked card a group named by its question.
+- Reduced motion stops the spinner, the bobbing sticker and the caret; nothing depends on movement to make sense.

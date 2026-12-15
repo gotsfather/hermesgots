@@ -4,6 +4,12 @@ status: accepted
 
 # Storybook holds only the redesign, and a screen is one responsive story
 
+**Amended 2026-12-15**: where the boards' notes live is superseded by
+[ADR 0273](0273-the-new-app-s-design-lives-in-design-md-and-docs-specs.md). The `Spec` stories, the
+Notes toolbar and `details.ts` are gone; each screen's moments, notes and rules are in
+`app-next/docs/specs/`, and the rules every screen shares are in `app-next/DESIGN.md`. Everything else
+in this record stands.
+
 Storybook held two things side by side: the app as it is (the `ui/` primitives, the app's own
 components and its screens over a seeded device, `src/stories/`) and the redesign
 (`src/components/redesign/`). The redesign is where design work happens now, and the app's stories

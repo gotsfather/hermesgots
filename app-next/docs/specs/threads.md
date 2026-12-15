@@ -1,0 +1,102 @@
+# Threads, in full
+
+Threads is one bot’s list: its side chats, the rooms it sits in and its open coding sessions, exactly what the profile’s Threads tab holds today. Today opens on your day with that bot: what needs you, what’s running, what its routines will do later, and what finished. All is the full list by date, with today’s filters, pins, archive and search. Each frame is the live prototype at a different moment; its tag says whether it works today, is new in the app, needs plugin work, or is a future idea.
+
+- **Screen:** `ThreadsScreen` in `src/components/threads-screen.tsx`
+- **Stories:** `Redesign/Screens/Threads` in `src/components/redesign-screen-threads.stories.tsx`
+
+The rules every screen shares are in [DESIGN.md](../../DESIGN.md). This file holds what is
+particular to this screen.
+
+## Moments
+
+Each moment is one Screens story. A line reads: the story's name in bold, the screen's
+`start`, the moment's tag, then the bots it draws and the device it was drawn on where they
+matter (no device means a phone). The note under it is what the moment shows.
+`scripts/test-redesign-screens.tsx` reads this list, so a story named, tagged or started
+unlike its line here fails the tests.
+
+### Today and All
+
+- **Today** · `today` · New in the app
+  Grouped by what it needs from you, under the date and one summary line, with the routines still to run. The rows and their waits are today’s; this view is new.
+- **All** · `all` · New in the app
+  Today’s groups by date, Today to the month’s name, and today’s pills. New: the Code pill, and pins drawn as their own band.
+- **Archived** · `archived` · Works today
+  The Archived pill, as on today’s chat list. Archiving a chat clears its pin, as it does today.
+- **Search** · `search` · New in the app
+  Matches a thread’s title and last line, like today’s chat search. Search inside one bot’s list is the only new part.
+
+### Tidying up
+
+- **Hold to select** · `select` · New in the app
+  Today’s selection mode: Archive, Resolve and Delete, Resolve greyed unless every pick is a session. New: it reaches this list.
+- **One thread’s options** · `menu` · Works today
+  Pin, Rename, Mute notifications, Archive, Delete: today’s row actions. A room offers Disband, where its host allows it.
+- **Five pins at most** · `pinfull` · Works today
+  The sixth pin is refused with the app’s own sentence. The limit counts pins across the whole app.
+- **No threads yet** · `empty` · New in the app
+  Today’s empty text, “No threads with Hermes yet”. New: the box under it starts the first one, in place of a button.
+
+### Opening one, and starting one
+
+- **Waiting on you** · `waiting` · Works today
+  A session with “2 questions to answer”, the app’s own wait text. The question docks where the box was, as in Detail 2.
+- **Resolved** · `resolved` · Works today
+  “This session is resolved.” with Reopen, today’s card. Reopening brings it back into the list.
+- **Read-only** · `readonly` · Works today
+  “This session is read-only.” with its reason, today’s card. Nothing can be sent, so there’s no box.
+- **Start one from the list** · `sending` · New in the app
+  Write and send: today’s app-made chat runs, then Hermes’s own auto-title names it. Starting from the list is new layout.
+
+## Rules
+
+The board's own measures and rules for this screen, as the canvas wrote them.
+
+### Sizes
+
+- List: 16 px sides, 76 px from the top under the floating header, rows at least 64 px with 18 px corners and 44 px pictures.
+- Today and All: one 44 px switch with a sliding white pill, never more than two choices.
+- Today opens on the date and one line that counts what needs you, what is working and what runs later. No timeline.
+- Group headings: 13 px, with a count, and the blue “Needs you” heading as the only colour.
+- New thread box: 52 px, 8 px above the places row, hidden while you select.
+
+### What Today shows
+
+- Needs you: every thread with a live wait, worded by the app’s wait text (“Approve rm -rf node_modules”, “2 questions to answer”).
+- Working now: running threads with today’s spinner and status line, like “Running bash” or “2 helpers at work”.
+- Later today: the bot’s routines whose next run (the host’s next_run_at) falls before midnight. Tap one to open it in the profile’s Upcoming tab.
+- Done today: the rest of today’s threads, unread first in weight, newest on top.
+- The Threads label in the places row counts waits with a blue badge. All of this is new layout over data the host already gives.
+
+### What All shows
+
+- The same rows the profile’s Threads tab lists today: side chats (Main is left out), rooms and open coding sessions.
+- Dates follow the app’s own groups: Today, Yesterday, This week, This month, then the month and the year.
+- Pills: All, Unread, Archived, Chats and Rooms as on today’s chat list, plus Code for sessions (new).
+- Pins stay pinned across the app and at most five; here they sit in a band above the dates (new).
+- Resolved and archived sessions leave this list, as they do today.
+
+### A row
+
+- Picture: a chat bubble, a code mark for a session, or both members’ faces for a room.
+- Spinner ring while it works, a blue alert while it waits on you, a green tick when a session is ready.
+- Title, then the last line or the wait. A session adds its project and its pull request’s state.
+- Unread dot from the read point, a bell when muted, a pin when pinned, as rows have today.
+- A screen reader hears the kind, the title, the line and “Hold to select” in one label.
+
+### Tidying up
+
+- Hold a row 450 ms, or right-click, to start selecting. Tap more rows to add them.
+- Archive, Resolve and Delete work on many at once through the plugin’s existing batch route.
+- Delete asks once and says it can’t be undone. A room says “Disband this room?” instead.
+- Archiving a chat moves it under the Archived pill and clears its pin. Unarchive brings it back.
+- A sixth pin is never refused silently: the app’s own sentence explains the limit.
+
+### What this needs, honestly
+
+- Works today: every row, wait text, pill, date group, row action, session card and the pin limit.
+- New in the app: the Today view, routines among threads, the Code pill, the pin band, selection in this list, the box at the bottom.
+- Needs plugin work: a hand-off by agent_ask leaves no thread in the other bot’s list today. Showing it there would need the host to record it.
+- Future: a super agent’s combined Threads. Today’s flat Chat list already mixes every bot’s threads, so that is the place to start.
+- No new plugin route is needed for anything tagged Works today or New in the app.

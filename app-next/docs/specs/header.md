@@ -1,0 +1,90 @@
+# The header and Roster, in full
+
+Tap the face for the bot’s profile. Hold it and Roster grows out of the face; slide onto a bot and let go to switch. Every frame below is the live prototype, started in a different moment. The blue number on the face counts the other bots that need you, so you know when to look without leaving the bot you’re with.
+
+- **Screen:** `HeaderRosterScreen` in `src/components/header-roster-screen.tsx`
+- **Stories:** `Redesign/Screens/Header and Roster` in `src/components/redesign-screen-header.stories.tsx`
+
+The rules every screen shares are in [DESIGN.md](../../DESIGN.md). This file holds what is
+particular to this screen.
+
+## Moments
+
+Each moment is one Screens story. A line reads: the story's name in bold, the screen's
+`start`, the moment's tag, then the bots it draws and the device it was drawn on where they
+matter (no device means a phone). The note under it is what the moment shows.
+`scripts/test-redesign-screens.tsx` reads this list, so a story named, tagged or started
+unlike its line here fails the tests.
+
+### Hold to switch, with 3 bots
+
+- **At rest** · `rest` · New in the app · 3 bots
+  Three floating buttons and no words. The face is 56 px, the side buttons 48. The 1 says Scout is waiting on you.
+- **Holding** · `holding` · New in the app · 3 bots
+  A ring fills round the face in 450 ms. Let go before it closes and it was a tap: the profile opens.
+- **Roster opens** · `open` · New in the app · 3 bots
+  A light tick, the face lifts, Roster grows out of it. The first row is the bot you used last, so two bots flip in one move.
+- **Sliding** · `slide` · New in the app · 3 bots
+  The row under the finger lights and a hint says who you’ll get. Let go to switch; let go off the rows and Roster stays for taps.
+
+### At 20 bots
+
+- **Grouped** · `grouped` · New in the app · 20 bots
+  Search on top, then Recent, then every bot that needs you, then each host A to Z, as the app’s bot lists head them today. Offline bots stay, greyed.
+- **Search** · `search` · New in the app · 20 bots
+  Matches bot names and host names as you type, so “laptop” lists every bot on that host.
+- **No match** · `nomatch` · New in the app · 20 bots
+  Nothing is a dead end: the button offers to make a bot with that name.
+- **With the super agent** · `super` · Future · 20 bots
+  No super agent exists yet. If one is built, it sits on top, apart from the bots it speaks for.
+
+## Rules
+
+The board's own measures and rules for this screen, as the canvas wrote them.
+
+### Sizes
+
+- Header row sits 8 px below the safe area, 12 px from each side.
+- Face button 56 px with a 48 px face; menu and search 48 px. All white at 86% with a 12 px blur and a hairline.
+- A 92 px white fade behind them, so content never runs under the buttons.
+- Roster: 342 px wide, 12 px under the face with a small notch, 24 px corners, at most 650 px tall, then it scrolls.
+- Rows 56 px with 40 px faces; captions 12 px; search 44 px; footer buttons 44 px.
+
+### Gestures
+
+- Tap: the bot’s profile.
+- Hold 450 ms (the app’s HOLD_MS): Roster. Slide onto a row and let go: switch.
+- Let go off the rows: Roster stays open for taps. Tap outside or tap the face: close.
+- Profile at the top of Roster opens the current bot’s profile; Manage opens the list of bots to reorder or hide.
+- No sideways swipe on the face, because that edge is the system back gesture on both phones.
+
+### What the face tells you
+
+- The face is the current bot’s sticker, moving with its mood: ripple when working, wave and blue dot when it waits on you, red dot when its last run failed, grey when its host is offline, still when ready. All of it comes from the host’s live runs and presence, which the app reads today.
+- The blue number counts the other bots that wait on you or need help. It disappears at zero.
+- In Roster those bots get their own group, Needs you, right after Recent.
+- Rows say the state first and the host second at 7 bots or fewer; above that the host is the group.
+
+### Keyboard and screen readers
+
+- The face is one button, read as “Hermes. 1 other bot needs you. Tap for its profile. Hold, or press the menu key, to switch bots.”
+- Enter or Space: profile. Down arrow, Shift+F10 or the menu key: Roster, with focus on the first row.
+- In Roster: arrows move, Enter switches, Escape closes and puts focus back on the face. Typing goes straight to search.
+- VoiceOver and TalkBack get “Switch bots” as a custom action, so nobody has to time a hold.
+- Desktop keeps Alt+1 to 9 for the first nine bots and Ctrl+K to find any bot.
+
+### Motion and touch
+
+- Ring: 450 ms, linear. Roster grows from the face in 200 ms; rows follow 24 ms apart.
+- The row under a sliding finger scales to 102% in 140 ms.
+- A light tick when Roster opens and a firmer one on the switch. This needs @capacitor/haptics, which the app doesn’t have yet.
+- After a switch the screen cross-fades and a short note says “Switched to Scout”.
+- Reduced motion: no ring sweep or grow, Roster just appears, faces stay still.
+
+### Edge cases
+
+- One bot: the hold still opens, says it’s the only bot and offers New bot, so the gesture is learnt before it matters.
+- Long names end in an ellipsis; two bots with one name are told apart by their host.
+- A host goes offline: its bots stay, greyed, with when they were last seen. You can still switch and read.
+- The current bot is removed on another device: Gots moves to the bot you used before and says so.
+- Tablet and desktop: the same Roster opens from the face at the top of the sidebar, as a popover beside it.

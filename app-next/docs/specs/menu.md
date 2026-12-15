@@ -1,0 +1,113 @@
+# The menu and the sidebar, in full
+
+Built on the Deck sidebar from the first round. On a tablet or desktop it opens on the bot card, search, the five places with what each is doing, then Today or All threads. Workshop (projects, code, routines, rooms) is pinned at the bottom, above you. On a phone the drawer is the same sidebar minus the five places, which stay in the row under the box. Every frame says what the app does today and what is new.
+
+- **Screen:** `MenuScreen` in `src/components/menu-screen.tsx`
+- **Stories:** `Redesign/Screens/Menu and sidebar` in `src/components/redesign-screen-menu.stories.tsx`
+
+The rules every screen shares are in [DESIGN.md](../../DESIGN.md). This file holds what is
+particular to this screen.
+
+## Moments
+
+Each moment is one Screens story. A line reads: the story's name in bold, the screen's
+`start`, the moment's tag, then the bots it draws and the device it was drawn on where they
+matter (no device means a phone). The note under it is what the moment shows.
+`scripts/test-redesign-screens.tsx` reads this list, so a story named, tagged or started
+unlike its line here fails the tests.
+
+### On a phone
+
+- **The menu button** · `closed` · Works today · phone
+  Today’s drawer button, in the floating header from Detail 1. The five places stay in the row under the box.
+- **The menu** · `open` · New in the app · phone
+  The sidebar minus the places: the bot card, search for this bot, Pinned and recent, then Workshop pinned at the bottom, above you.
+- **Settings** · `settings` · Works today · phone
+  The gear opens Settings as it is today: account, hosts with their bots, Appearance, Dictation, Notifications.
+
+### On a desktop
+
+- **The sidebar** · `full` · New in the app · desktop
+  Docked at 320 px, as today. The five places show what each is doing, and Today lists this bot’s threads by what you do next.
+- **All threads** · `all` · New in the app · desktop
+  The switch under the places flips to every thread, by week. Today’s app lists sessions in the Chat row instead.
+
+### Workshop, and when the bot is offline
+
+- **Workshop on the rail** · `workshop` · New in the app · tablet
+  The square at the bottom opens Projects, Code, Routines and Rooms. The red dot for a failing routine is today’s.
+- **The bot is offline** · `offline` · New in the app · desktop
+  The card goes grey with today’s Offline line. Work that was moving shows as paused until it’s back.
+
+### Switching bots
+
+- **Other bots need you** · `others` · New in the app · desktop
+  A blue count on the card says how many other bots wait on you. Today’s Waiting for input section already gathers them.
+- **Roster from the card** · `roster` · New in the app · desktop
+  Clicking the card opens Roster: this bot’s profile first, then who needs you, then recent bots with today’s Alt+1 to Alt+3.
+
+### On a tablet
+
+- **The rail** · `rail` · New in the app · tablet
+  Today’s 80 px rail, with the places named under their icons. New: a tablet starts here; today one setting starts open everywhere.
+- **Hover a place** · `peek` · Works today · tablet
+  Today’s peek: after 350 ms a card shows what the place holds. Click the panel button to open the sidebar again.
+
+### Later
+
+- **A super agent** · `desktop-super` · Future · desktop
+  Everyone on the card, and each thread wears the face of the bot doing it. The host can’t combine bots’ hubs yet.
+- **The same, on a phone** · `phone-super` · Future · phone
+  Pinned and recent work from every bot, each row with its bot’s face.
+
+## Rules
+
+The board's own measures and rules for this screen, as the canvas wrote them.
+
+### Sizes
+
+- Drawer: 320 px, never more than 85% of the screen, sliding over a dimmed chat, as today.
+- Docked sidebar: 320 px. Rail: 80 px. Both are today’s sizes.
+- Bot card: 56 px with a 44 px Coin. Places: 44 px rows. Threads: 48 px rows.
+- Tablets start on the rail and desktops open. Today one collapse setting starts open everywhere.
+- Rail peeks: in after 350 ms on hover or focus, 75 ms to appear, as today.
+
+### Top to bottom
+
+- The bot card. Click or tap it for Roster, whose first row is the bot’s profile.
+- Search or go anywhere, Ctrl K. On a phone it searches only this bot.
+- The five places, each with one live line: “1 needs you”, a count, Reading, Record.
+- Today or All threads, grouped by what you do next. On a phone these live in Threads.
+- Workshop, pinned at the bottom: Projects, Code, Routines, Rooms. Then you and the collapse button.
+
+### What’s already in the app
+
+- The drawer, the docked sidebar, the 80 px rail, its 350 ms peek and the collapse setting.
+- Waiting for input across every bot, Offline on a bot, the red dot on a failing routine.
+- Chat, Canvas, Research and Meetings screens, rooms, projects, code sessions and routines.
+- Alt+1 to Alt+9 for bots, and Settings exactly as it is.
+- Research reports its stage (scope, brief, reading), which the ring and the Reading line show.
+
+### What changes
+
+- Nine feature rows become five places and a pinned Workshop.
+- The bot card replaces the Gots wordmark and the Bots section; Roster takes the bot list.
+- Today’s Waiting for input becomes the blue count and the Needs you group.
+- Search or go anywhere is new: the app has no Ctrl K search today.
+- Rooms get a row; today they only show in the Home tree.
+
+### Many bots
+
+- The sidebar never lists bots, so 3 or 30 bots keep it the same length.
+- Roster opens from the card: profile, Needs you, three recent bots with Alt keys, then All bots with search.
+- The blue count on the card is the only place other bots show, so it stays calm.
+- A bot switched off in Settings › Hosts is in no list, as today.
+- Today’s Edit sidebar (move, hide, Reset, synced) can keep working on the five places.
+
+### What this needs, honestly
+
+- Works today: the drawer, sizes, rail, peek, Settings, waits, offline and the routine dot.
+- New in the app: the bot card and its Roster, the five places with live lines, Today and All here, the pinned Workshop, search, the tablet starting on the rail.
+- Needs plugin work: nothing in this detail.
+- Future: a super agent that joins bots’ hubs. The host can’t do that yet.
+- No new plugin route is needed for anything shown here.
