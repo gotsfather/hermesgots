@@ -130,7 +130,7 @@ async function fresh(host: string) {
   // Every list draws the Archived pill, since it is the only way back to an archived row, so the
   // sheet a room's row opens offers Archive wherever a chat's sheet does.
   // A room's own bar and the list it steps back onto are the app's screens.
-  await seedSettings({ onboarded: true, botChatV1: true })
+  await seedSettings({ onboarded: true })
   await db.profiles.clear()
   await db.profiles.bulkPut([bot])
   await db.conversations.clear()

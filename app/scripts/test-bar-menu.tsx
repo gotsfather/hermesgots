@@ -53,7 +53,7 @@ const chatRow = (patch: Partial<Conversation> = {}): Conversation =>
 
 async function seed(patch: Partial<Conversation> = {}) {
   localStorage.clear()
-  await seedSettings({ developer: true, activeProfileId: bot.id, botChatV1: true })
+  await seedSettings({ developer: true, activeProfileId: bot.id })
   await db.profiles.clear()
   await db.profiles.put(bot)
   await db.messages.clear()

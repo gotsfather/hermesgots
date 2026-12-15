@@ -250,8 +250,7 @@ async function fresh({
   forgetPluginAnswer(bots[0])
   stored = {}
   posts = []
-  // The retired key names no layout: every case draws the one layout.
-  await seedSettings({ onboarded: true, botChatV1: true })
+  await seedSettings({ onboarded: true })
   await db.profiles.clear()
   await db.profiles.bulkPut(bots)
   await db.conversations.clear()
@@ -569,7 +568,7 @@ test("the room's needs-you mark stands on its row, and clears when the room is o
 test("a room opened from the Chat list leads back to it, by its control and by back", async () => {
   // A room's screen is a screen the list pushed wherever it is opened from, and without a control of
   // its own the only way out would be Android's hardware back: its bar leads back to the app's one
-  // Chat list, while the app holds the retired key.
+  // Chat list.
   await fresh({ chats: true })
   await merged()
   const roomFromList = () => (

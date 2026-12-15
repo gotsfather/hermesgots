@@ -56,11 +56,9 @@ const screen = (entry: string) => (
   </MemoryRouter>
 )
 
-test("the sidebar draws Home and Chat and no Bots while the app holds the retired key", async () => {
-  // Bot Chat v1 is retired: a device that stored the key draws the one sidebar of Home and Chat's
-  // own screens, with no Bots section (ADR 0269).
-  await seed({ id: "retired-key-thread", at: 2 })
-  await seedSettings({ developer: true, activeProfileId: bot.id, botChatV1: true })
+test("the sidebar draws Home and Chat and no Bots", async () => {
+  // The sidebar draws Home and Chat's own screens, with no Bots section (ADR 0269).
+  await seed({ id: "sidebar-thread", at: 2 })
   await mount(screen("/"), async () => {
     await until(
       async () => Boolean(find('nav[aria-label="Main"] a[href="/projects"]')),

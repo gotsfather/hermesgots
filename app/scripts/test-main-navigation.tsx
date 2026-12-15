@@ -92,15 +92,11 @@ async function seed(
     meetings?: boolean
     /** Developer's **Hide Chat, Projects and Code** switch. */
     hideListScreens?: boolean
-    /** The layout the device draws: Bot Chat v1 unless a case is about the new UX. */
-    layout?: "chats" | "v1"
   } = {},
 ) {
-  const { layout = "v1", ...switches } = patch
   await seedSettings({
     activeProfileId: bot.id,
-    ...switches,
-    botChatV1: layout === "v1",
+    ...patch,
   })
   await db.profiles.clear()
   await db.profiles.put(bot)
@@ -132,7 +128,7 @@ test("a bot's address is its Main chat, in place of the entry it opened", async 
 })
 
 test("the app opens on Home, not in a bot's chat", async () => {
-  await seed([mainRow(), sideRow()], { layout: "chats" })
+  await seed([mainRow(), sideRow()])
   globalThis.fetch = async () => json({})
   await mount(app("/"), async () => {
     await until(async () => Boolean(find('[data-slot="home-agents"]')), "Home's tree")
@@ -142,20 +138,6 @@ test("the app opens on Home, not in a bot's chat", async () => {
       2,
       "and no chat made on the way: the two the device already held",
     )
-  })
-})
-
-test("Home draws the tree while the app holds the retired key", async () => {
-  await seed([mainRow(), sideRow()])
-  globalThis.fetch = async () => json({})
-  await mount(app("/"), async () => {
-    await until(
-      async () => path() !== "/" || Boolean(find('[data-slot="home-agents"]')),
-      "the screen `/` lands on",
-    )
-    assert.equal(path(), "/", "the retired key does not send Home to the active bot's Main")
-    assert.ok(find('[data-slot="home-agents"]'), "Home draws its tree")
-    assert.equal(await db.conversations.count(), 2, "and no chat is made on the way")
   })
 })
 
@@ -179,11 +161,10 @@ test("a bot with no Main yet draws its chat, without one, where its address stan
   })
 })
 
-test("a chat's way back names the Chat list while the app holds the retired key", async () => {
-  // The retired key names no layout: the control is worded by the list it lands on, the app's one
-  // Chat list, which belongs to no bot.
+test("a chat's way back names the Chat list", async () => {
+  // The control is worded by the list it lands on, the app's one Chat list, which belongs to no bot.
   const back = (label: string) => find(`button[aria-label="${label}"]`)
-  await seed([mainRow(), sideRow()], { layout: "v1" })
+  await seed([mainRow(), sideRow()])
   globalThis.fetch = async () => json({})
   await mount(app(`/c/${SIDE}`), async () => {
     await until(async () => Boolean(back("Back to Chat")), "the chat's way back")
@@ -217,7 +198,7 @@ test("a Main draws as a chat, with the way back to its list", async () => {
 test("with nothing stored the app lands the Chat list, and draws no bot row", async () => {
   // Nothing stored is the new UX (ADR 0182): the bot has no Main to open and no bot's list of its own,
   // so the app's one Chat list is where the reader lands — and nothing is made for them on the way.
-  await seed([], { layout: "chats" })
+  await seed([])
   globalThis.fetch = async () => json({})
   await mount(app("/"), async () => {
     await until(async () => findAll('[data-slot="home-agents"] > li').length === 1, "Home's agent")
@@ -299,7 +280,7 @@ test("a device that kept the flat flag lands on the new UX, and the page offers 
   // The flat list is gone, and its key with it: `legacyChat` decides nothing, and the layout the
   // switch names is Bot Chat v1 under a key of its own (ADR 0182). A device that turned the old switch
   // on lands on the new UX as every other does — its bot's Main, with the Chat list beside it.
-  await seed([mainRow(), sideRow()], { layout: "chats" })
+  await seed([mainRow(), sideRow()])
   await db.table("settings").update("settings", { legacyChat: true })
   globalThis.fetch = async () => json({})
   await mount(app(`/b/${bot.id}`), async () => {
@@ -407,7 +388,7 @@ const pinnedRow = () => find('nav[aria-label="Main"] a[data-canvas-pinned]')
 const rowName = (row: Element) => (row.textContent ?? "").replace("Labs", "").trim()
 
 test("the sidebar draws today's rows, in today's order, with today's labels", async () => {
-  await seed([], { meetings: true, layout: "chats" })
+  await seed([], { meetings: true })
   servePinnedCanvases()
   await mount(
     <MemoryRouter initialEntries={["/"]}>
@@ -507,7 +488,7 @@ test("the sidebar draws today's rows, in today's order, with today's labels", as
 test("the switch takes Chat, Projects and Code out of the sidebar", async () => {
   // Developer's **Hide Chat, Projects and Code**: the three list screens' rows go, and every other
   // row keeps the place it had (the case above draws them all with the switch off).
-  await seed([], { hideListScreens: true, meetings: true, layout: "chats" })
+  await seed([], { hideListScreens: true, meetings: true })
   // No canvas this device's host answers with: a pin is a host's read, and the case before this one
   // left that host standing.
   globalThis.fetch = async () => json({})
@@ -530,7 +511,7 @@ test("a settings row that never wrote the switch hides the three screens", async
   // The default is the smaller app, so the field's absence — not a stored true — is what a device
   // meets first. The suite seeds an explicit off for the cases about the screens; this one takes it
   // back out.
-  await seed([], { meetings: true, layout: "chats" })
+  await seed([], { meetings: true })
   const row = await db.settings.get("settings")
   if (row) {
     delete row.hideListScreens
@@ -584,7 +565,7 @@ test("the Developer page offers the switch, on until this device turns it off", 
 test("a hidden list screen's address lands Home", async () => {
   // The three list screens are refused by their own addresses, so a kept link, a redirect or a
   // notification naming one lands the tree rather than a screen this device hides.
-  await seed([], { hideListScreens: true, layout: "chats" })
+  await seed([], { hideListScreens: true })
   globalThis.fetch = async () => json({})
   for (const at of ["/chat", "/projects", "/code"]) {
     await mount(app(at), async () => {
@@ -597,7 +578,7 @@ test("a hidden list screen's address lands Home", async () => {
 test("a chat's way back reads Back to Home and lands there while the list screens are hidden", async () => {
   // The Chat list is a hidden screen, so the control a chat draws names the tree it lands on rather
   // than a list this device does not draw.
-  await seed([mainRow(), sideRow()], { hideListScreens: true, layout: "chats" })
+  await seed([mainRow(), sideRow()], { hideListScreens: true })
   globalThis.fetch = async () => json({})
   await mount(app(`/c/${SIDE}`), async () => {
     const back = () => find('button[aria-label="Back to Home"]')
@@ -612,7 +593,7 @@ test("a chat's way back reads Back to Home and lands there while the list screen
 test("a bot's old list address lands Home while the list screens are hidden", async () => {
   // `/b/<bot>/sidechats` is the old address that lands the app's Chat list: hidden, it lands the
   // tree rather than the screen this device refuses.
-  await seed([mainRow(), sideRow()], { hideListScreens: true, layout: "chats" })
+  await seed([mainRow(), sideRow()], { hideListScreens: true })
   globalThis.fetch = async () => json({})
   await mount(app(`/b/${bot.id}/sidechats`), async () => {
     await until(async () => path() === "/", "Home")
@@ -621,9 +602,9 @@ test("a bot's old list address lands Home while the list screens are hidden", as
 })
 
 test("Main's bar keeps its bot title and profile press, and draws no Side Chat List control", async () => {
-  // A device that stored Bot Chat v1 still draws Main as a chat: its bar keeps the bot's name and the
-  // press onto its settings, and the context ring stands where the Side Chat List control once did.
-  await seed([mainRow(), sideRow()], { layout: "v1" })
+  // Main draws as a chat: its bar keeps the bot's name and the press onto its settings, and the
+  // context ring stands where the Side Chat List control once did.
+  await seed([mainRow(), sideRow()])
   globalThis.fetch = async () => json({})
   await mount(app(`/c/${MAIN}`), async () => {
     const title = () => find('[data-slot="header-title"] a')
@@ -650,7 +631,7 @@ test("Main's bar keeps its bot title and profile press, and draws no Side Chat L
 test("a Main on the current screen draws the same bar: its ring and title press", async () => {
   // A bot with an address but no key cannot be called, so its chats open on the current screen rather
   // than chat-next — and that bar must say the same thing about Main as the other one does.
-  await seedSettings({ activeProfileId: bot.id, botChatV1: true })
+  await seedSettings({ activeProfileId: bot.id })
   await db.profiles.clear()
   await db.profiles.put({ ...bot, apiKey: undefined })
   await db.messages.clear()

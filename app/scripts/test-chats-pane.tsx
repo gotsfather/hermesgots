@@ -238,28 +238,6 @@ test(
 )
 
 /**
- * A device that still holds the retired `botChatV1` key: the key names no layout, so the Chat list
- * keeps its lane as it does for any device.
- */
-test(
-  "the Chat list keeps its lane while the app holds the retired key",
-  laptop(async () => {
-    localStorage.clear()
-    await seed()
-    await seedSettings({ activeProfileId: alpha.id, botChatV1: true })
-    await mount(screen("/chat"), async () => {
-      await until(
-        async () => findAll('[data-slot="chat-rows"] a[href^="/c/"]').length === 2,
-        "the Chat list",
-      )
-      assert.ok(find(LANE), "the Chat list keeps its lane while the app holds the retired key")
-      assert.match(laneClass(), /\bw-103\b/, "in the 412px lane every list of the app's keeps")
-      assert.equal(laneTitle(), "Chat", "and the lane holds the Chat list")
-    })
-  }),
-)
-
-/**
  * A chat of a bot this device has turned off: its row is no row of the Chat list, since the list reads
  * the bots it shows (`listEnabledProfiles`). A chat reached another way — a notification, a reload —
  * must not raise that list's lane over a chat the lane would not draw, so the chat stands whole.
@@ -353,15 +331,13 @@ test(
 
 /**
  * `/b/<bot>/sidechats` was a bot's own list address; the app draws one Chat list now, so the old
- * address lands it — or the tree where this device hides the list screens, whatever layout a stored
- * key names.
+ * address lands it — or the tree where this device hides the list screens.
  */
 test(
   "a bot's list address lands the Chat list, or Home when the list screens are hidden",
   atWidth(390, async () => {
     localStorage.clear()
     await seed()
-    await seedSettings({ activeProfileId: alpha.id, botChatV1: true })
     await mount(app(`/b/${alpha.id}/sidechats`), async () => {
       await until(async () => path() === "/chat", "the Chat list the address lands")
       assert.equal(
@@ -370,9 +346,9 @@ test(
         "stepped onto it, so back is not the bot's address again",
       )
     })
-    // With no bot on the device Home stays the tree's address on the stored v1 key too.
+    // With no bot on the device Home stays the tree's address.
     await db.profiles.clear()
-    await seedSettings({ activeProfileId: undefined, botChatV1: true, hideListScreens: true })
+    await seedSettings({ activeProfileId: undefined, hideListScreens: true })
     await mount(app(`/b/${alpha.id}/sidechats`), async () => {
       await until(async () => path() === "/", "Home")
       assert.equal(nav(), "REPLACE:/", "one replace, straight to the tree")

@@ -349,9 +349,8 @@ test("a room whose create seated a profile says so once, above its first message
 
 test("a blank room opened from a bot's list leads back to it", async () => {
   const bots = await freshSeats()
-  // A room the press names a bot for still leads back to the app's one Chat list, while the app
-  // holds the retired key.
-  await seedSettings({ onboarded: true, botChatV1: true })
+  // A room the press names a bot for still leads back to the app's one Chat list.
+  await seedSettings({ onboarded: true })
   await mount(openedFrom(bots[0]), async () => {
     await until(async () => Boolean(find('[data-slot="seats-pill"]')), "the blank room")
     await until(

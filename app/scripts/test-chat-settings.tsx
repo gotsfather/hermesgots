@@ -57,8 +57,7 @@ const chatRow = (patch: Partial<Conversation> = {}): Conversation =>
 
 async function seed(patch: Partial<Conversation> = {}) {
   localStorage.clear()
-  // This file draws a device with the stored layout key on: the app's one Chat list is its way back.
-  await seedSettings({ developer: true, activeProfileId: bot.id, botChatV1: true })
+  await seedSettings({ developer: true, activeProfileId: bot.id })
   await db.profiles.clear()
   await db.profiles.put(bot)
   await db.messages.clear()
@@ -406,8 +405,7 @@ test("the cap is five across every bot", async () => {
   /** Three bots this device holds, and the rows they draw. */
   const seedBots = async (rows: Conversation[]) => {
     localStorage.clear()
-    // This file draws a device with the stored layout key on: the app's one Chat list is its way back.
-    await seedSettings({ developer: true, activeProfileId: bot.id, botChatV1: true })
+    await seedSettings({ developer: true, activeProfileId: bot.id })
     await db.profiles.clear()
     await db.profiles.bulkPut([bot, other, third])
     await db.messages.clear()
@@ -494,7 +492,7 @@ test("a bot turned off still holds the pins its chats wear", async () => {
       pinnedAt: at,
     })
   localStorage.clear()
-  await seedSettings({ developer: true, activeProfileId: bot.id, botChatV1: true })
+  await seedSettings({ developer: true, activeProfileId: bot.id })
   await db.profiles.clear()
   await db.profiles.bulkPut([bot, { ...off, disabled: true }])
   await db.messages.clear()

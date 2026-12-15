@@ -102,7 +102,7 @@ test("the Developer page lists no bot by how it is heard", async () => {
 })
 
 test("the Developer section lists no Bot Chat v1 switch", async () => {
-  await seedSettings({ developer: true, botChatV1: true })
+  await seedSettings({ developer: true })
   await mount(at("/settings/developer"), async () => {
     await settle()
     assert.equal(switchOf(LAYOUT), null, "the retired layout's switch is gone")
