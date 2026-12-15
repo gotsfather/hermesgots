@@ -162,6 +162,7 @@ function BotHubFor({
   const starting = (opens === null ? location.state : undefined) as NewThread | undefined
   const chat = useChatPlace(bot, {
     opens,
+    onScreen: page === "chat" || (page === "threads" && Boolean(thread)),
     start: starting?.quote,
     startFiles: starting?.files,
     sendNow: starting?.send,

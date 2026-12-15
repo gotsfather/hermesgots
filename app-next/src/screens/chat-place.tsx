@@ -59,6 +59,8 @@ export interface ChatPlaceOptions {
   startFiles?: File[]
   /** A new thread's first message, sent as soon as it opens: the Threads box's. */
   sendNow?: string
+  /** Whether this chat is the page shown: the hook stays mounted while another page shows. */
+  onScreen?: boolean
   /** Make it a thread, from a held reply. */
   onThread?: (quote: string) => void
   /** A new thread's first message made its chat. */
@@ -67,7 +69,7 @@ export interface ChatPlaceOptions {
 
 /** A bot's chat, for the hub to draw. Keyed by the bot and the chat, so a switch starts afresh. */
 export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlace {
-  const { opens, start, startFiles, sendNow, onThread, onStarted } = options
+  const { opens, start, startFiles, sendNow, onScreen = true, onThread, onStarted } = options
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
   const server = profile?.baseUrl
   const key = profile?.apiKey
@@ -336,6 +338,14 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     setFailure(undefined)
     void current?.cancel()
   }
+  // Another page drops the take and the reading too: the mic never stays on behind a page.
+  const leaveChat = useEffectEvent(() => {
+    if (take.current || mic) cancelTake()
+    voice.current?.pause()
+  })
+  useEffect(() => {
+    if (!onScreen) leaveChat()
+  }, [onScreen])
 
   // Held past HOLD_MS, the mic talks until you let go; slide away first and the take is dropped.
   const pressMic = (event: PointerEvent<HTMLButtonElement>) => {
