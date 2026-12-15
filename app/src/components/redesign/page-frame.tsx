@@ -1,11 +1,10 @@
 /**
- * The frame every Behind the scenes screen is drawn in: Projects, Code and Routines. A desktop keeps
- * the 320 px sidebar with Behind the scenes open and the screen's own row marked; a tablet keeps the
- * 80 px rail with the four as icons under the places; a phone has the menu and search buttons on top
- * and no row of places, since these screens sit one step off the bot's hub. Each screen asks for more
- * in a box at its foot, and raises its sheets over the whole frame. Meetings and Research, two of the
- * places, use the same frame with their place marked instead: Behind the scenes folds to its one row
- * on a desktop, and the tablet rail drops its four icons.
+ * The frame every Workshop screen is drawn in: Projects, Code and Routines. A desktop keeps the 320 px
+ * sidebar with Workshop pinned at its foot and the screen's own tile marked; a tablet keeps the 80 px
+ * rail with Workshop's square marked at its foot; a phone has the menu and search buttons on top and
+ * no row of places, since these screens sit one step off the bot's hub. Each screen asks for more in a
+ * box at its foot, and raises its sheets over the whole frame. Meetings and Research, two of the
+ * places, use the same frame with their place marked instead.
  */
 import { ArrowLeftIcon, ArrowUpIcon, MenuIcon, SearchIcon, XIcon } from "lucide-react"
 import type { ReactNode } from "react"
@@ -17,87 +16,19 @@ import { PromptForm } from "./composer"
 import type { Device } from "./responsive"
 import { FloatButton } from "./float-button"
 import { HubScope } from "./hub-scope"
-import { BACKSTAGE, PLACE_LINES, type Backstage, type PlaceLine } from "./menu-data"
+import { PLACE_LINES, type PlaceLine } from "./menu-data"
 import type { Place } from "./places"
 import { SheetFrame } from "./sheets"
-import { BehindTheScenes, BotCard, PlaceList, Rail, SearchAnywhere, SidebarFrame } from "./sidebar"
+import { BotCard, PlaceList, Rail, SearchAnywhere, SidebarFrame } from "./sidebar"
 import { toneText, type Tone } from "./work-marks"
+import type { WorkshopId, WorkshopLines } from "./workshop"
 
-export type { Backstage }
+export type { WorkshopId, WorkshopLines }
 
-export interface BackstageLine {
-  line: string
-  tone?: Tone
-}
-
-/** A screen's own rows over the registry's lines; the rows it doesn't name keep theirs. */
-export type BackstageLines = Partial<Record<Backstage, BackstageLine>>
-
-const lineOf = (id: Backstage, lines: BackstageLines = {}): BackstageLine => {
-  const b = BACKSTAGE.find((x) => x.id === id)!
-  return lines[id] ?? { line: b.line, tone: b.tone }
-}
-
-/** Behind the scenes, open, with the screen you are on marked. */
-export function BackstageNav({ current, lines }: { current?: Backstage; lines?: BackstageLines }) {
-  return (
-    <nav aria-label="Behind the scenes" className="flex flex-col">
-      <h3 className="px-3 pt-2 pb-1 text-[13px] font-semibold text-muted-foreground">
-        Behind the scenes
-      </h3>
-      {BACKSTAGE.map(({ id, name, icon: Icon }) => {
-        const on = id === current
-        const { line, tone } = lineOf(id, lines)
-        return (
-          <button
-            key={id}
-            type="button"
-            aria-current={on ? "page" : undefined}
-            className={cn(
-              "flex h-11 items-center gap-3 rounded-xl px-3 text-left text-sm",
-              on ? "bg-(--hub-soft) font-semibold text-(--hub-fg)" : "font-medium hover:bg-accent",
-            )}
-          >
-            <Icon aria-hidden className="size-[18px]" />
-            <span className="flex-1">{name}</span>
-            {line && <span className={cn("text-xs font-medium", toneText(tone))}>{line}</span>}
-          </button>
-        )
-      })}
-    </nav>
-  )
-}
-
-/** The same four on the tablet's rail, as icons under a line. */
-function RailBackstage({ current }: { current?: Backstage }) {
-  return (
-    <>
-      <span aria-hidden className="my-1 h-px w-10 bg-border" />
-      {BACKSTAGE.map(({ id, name, icon: Icon }) => {
-        const on = id === current
-        return (
-          <button
-            key={id}
-            type="button"
-            aria-label={name}
-            aria-current={on ? "page" : undefined}
-            className={cn(
-              "inline-flex size-12 items-center justify-center rounded-2xl",
-              on ? "bg-(--hub-soft) text-(--hub-fg)" : "text-muted-foreground hover:bg-accent",
-            )}
-          >
-            <Icon aria-hidden className="size-5" />
-          </button>
-        )
-      })}
-    </>
-  )
-}
-
-interface ShellProps {
+interface FrameProps {
   device: Device
-  /** The Behind the scenes screen this is, or none on a place. */
-  current?: Backstage
+  /** The Workshop screen this is, or none on a place. */
+  current?: WorkshopId
   /** The place this is, for Meetings and Research. */
   place?: Place
   /** A place's own live line over the sidebar's usual ones. */
@@ -105,8 +36,8 @@ interface ShellProps {
   /** The bot whose screen this is. A super agent draws every bot's work in one. */
   bot?: Bot
   superAgent?: boolean
-  /** This screen's own live lines, over the registry's. */
-  lines?: BackstageLines
+  /** This screen's own live Workshop lines, over the registry's. */
+  lines?: WorkshopLines
   /** The box at the screen's foot, under its scrolling content. */
   foot?: ReactNode
   /** Sheets, menus and toasts, drawn over the whole frame. */
@@ -114,7 +45,7 @@ interface ShellProps {
   children: ReactNode
 }
 
-export function BackstageShell({
+export function PageFrame({
   device,
   current,
   place,
@@ -125,8 +56,9 @@ export function BackstageShell({
   foot,
   over,
   children,
-}: ShellProps) {
+}: FrameProps) {
   const places = { ...PLACE_LINES, ...placeLines }
+  const workshop = { current, lines }
   const column = (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
@@ -136,11 +68,10 @@ export function BackstageShell({
   return (
     <HubScope bot={bot} className="relative flex size-full bg-background text-foreground">
       {device === "desktop" && (
-        <SidebarFrame>
+        <SidebarFrame workshop={workshop}>
           <BotCard bot={bot} superAgent={superAgent} />
           <SearchAnywhere bot={bot} />
           <PlaceList current={place} lines={places} />
-          {place ? <BehindTheScenes /> : <BackstageNav current={current} lines={lines} />}
         </SidebarFrame>
       )}
       {device === "tablet" && (
@@ -148,14 +79,13 @@ export function BackstageShell({
           bot={bot}
           current={place}
           lines={places}
+          workshop={workshop}
           face={
             superAgent ? (
               <CoinFace coin={bot} members={THREE} size={44} label="Everyone" />
             ) : undefined
           }
-        >
-          {!place && <RailBackstage current={current} />}
-        </Rail>
+        />
       )}
       {column}
       {over}
@@ -294,7 +224,7 @@ export function SendButton({ typed, label = "Send" }: { typed: boolean; label?: 
 }
 
 /**
- * The foot of a Behind the scenes screen, under its scrolling content: the box, or the card that
+ * The foot of a Workshop screen, under its scrolling content: the box, or the card that
  * waits in its place. Both keep the box's 720 px measure, so a card lines up with the box it stands
  * in for.
  */
@@ -318,7 +248,7 @@ export function FootSlot({
  * A sheet over the whole frame: from the bottom edge on a phone, a 520 px card under the top edge on
  * anything wider. It holds a form, a menu or a run read back.
  */
-export function BackstageSheet({
+export function PageSheet({
   device,
   title,
   sub,
@@ -332,7 +262,12 @@ export function BackstageSheet({
   children: ReactNode
 }) {
   return (
-    <SheetFrame label={title} onClose={onClose} card={device !== "phone"} className="max-h-[88%] overflow-hidden">
+    <SheetFrame
+      label={title}
+      onClose={onClose}
+      card={device !== "phone"}
+      className="max-h-[88%] overflow-hidden"
+    >
       <header className="flex items-start gap-3 px-5 pt-5 pb-3">
         <div className="min-w-0 flex-1">
           <h2 className="text-lg font-semibold">{title}</h2>
@@ -405,7 +340,7 @@ export function PillButton({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-semibold",
+        "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-semibold whitespace-nowrap",
         wide && "w-full text-base",
         disabled
           ? "bg-muted-foreground/40 text-background"
@@ -477,7 +412,13 @@ export function SectionHead({
   className?: string
 }) {
   return (
-    <h2 className={cn("flex items-center gap-2 text-[15px] font-semibold", tone && toneText(tone), className)}>
+    <h2
+      className={cn(
+        "flex items-center gap-2 text-[15px] font-semibold",
+        tone && toneText(tone),
+        className,
+      )}
+    >
       <span aria-hidden className={cn("size-2 rounded-full", dot)} />
       {name}
       {count !== undefined && (

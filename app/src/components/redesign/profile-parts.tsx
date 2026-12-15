@@ -70,7 +70,7 @@ export function ProfileTop({
             <button
               type="button"
               onClick={onCancel}
-              className="h-11 rounded-full px-4 font-medium hover:bg-accent"
+              className="h-11 rounded-full px-4 font-medium whitespace-nowrap hover:bg-accent"
             >
               Cancel
             </button>

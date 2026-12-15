@@ -1,25 +1,27 @@
 /**
  * The sidebar, rebuilt around one bot. The bot card on top opens Roster, so the sidebar never lists
  * bots and stays one length whether you have 3 or 30. Under it: search, the five places with a live
- * line each, this bot's threads by what you do next, and Behind the scenes folded to one row. A phone
- * gets the same thing minus the places, which live in the row under its composer.
+ * line each, and this bot's threads by what you do next, scrolling under them. Workshop is pinned at
+ * the foot, above you, and never scrolls away. A phone gets the same thing minus the places, which
+ * live in the row under its composer.
  */
 import {
-  ChevronDownIcon,
   ChevronsUpDownIcon,
   PanelLeftCloseIcon,
+  PanelLeftOpenIcon,
   SearchIcon,
   SettingsIcon,
 } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import type { ReactNode } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 import { THREE, botById, faceState, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
-import { BACKSTAGE, TONE_CLASS, type PlaceLine, type SideGroup } from "./menu-data"
+import { TONE_CLASS, type PlaceLine, type SideGroup } from "./menu-data"
 import { PLACES, type Place } from "./places"
 import { CountBadge, StatusDot } from "./status-marks"
+import { RailWorkshop, WorkshopPanel, type WorkshopProps } from "./workshop"
 
 interface BotCardProps {
   bot: Bot
@@ -80,11 +82,11 @@ export function SearchAnywhere({ bot, phone }: { bot: Bot; phone?: boolean }) {
       className="flex h-11 w-full items-center gap-2 rounded-full bg-muted px-3 text-sm text-muted-foreground hover:bg-accent"
     >
       <SearchIcon className="size-4" aria-hidden />
-      <span className="flex-1 text-left">
+      <span className="min-w-0 flex-1 truncate text-left">
         {phone ? `Search ${bot.name}’s hub` : "Search or go anywhere"}
       </span>
       {!phone && (
-        <kbd className="rounded-md bg-background px-1.5 font-mono text-[11px]">Ctrl K</kbd>
+        <kbd className="rounded-md bg-background px-1.5 font-mono text-[11px] whitespace-nowrap">Ctrl K</kbd>
       )}
     </button>
   )
@@ -95,7 +97,7 @@ export function PlaceList({
   lines,
   onGo,
 }: {
-  /** The place open now; none while a Behind the scenes screen is open. */
+  /** The place open now; none while a Workshop screen is open. */
   current?: Place
   lines: Record<Place, PlaceLine>
   onGo?: (p: Place) => void
@@ -128,7 +130,12 @@ export function PlaceList({
             <span className="flex-1">{name}</span>
             {L.dot && <span aria-hidden className="size-2 rounded-full bg-info" />}
             {L.line && (
-              <span className={cn("text-xs font-medium", TONE_CLASS[L.tone ?? "muted"])}>
+              <span
+                className={cn(
+                  "text-xs font-medium whitespace-nowrap",
+                  TONE_CLASS[L.tone ?? "muted"],
+                )}
+              >
                 {L.line}
               </span>
             )}
@@ -234,76 +241,48 @@ export function ThreadGroups({
   )
 }
 
-/** Projects, Code, Routines and Rooms, folded to one row until it is opened. */
-export function BehindTheScenes({ defaultOpen, long }: { defaultOpen?: boolean; long?: boolean }) {
-  const [open, setOpen] = useState(!!defaultOpen)
-  const failing = BACKSTAGE.some((b) => b.tone === "danger")
-  return (
-    <section aria-label="Behind the scenes">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className="flex h-11 w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-semibold text-muted-foreground hover:bg-accent"
-      >
-        <span className="flex-1">Behind the scenes</span>
-        {failing && !open && (
-          <span aria-label="A routine is failing" className="size-2 rounded-full bg-destructive" />
-        )}
-        <ChevronDownIcon
-          aria-hidden
-          className={cn(
-            "size-4 transition-transform motion-reduce:transition-none",
-            open && "rotate-180",
-          )}
-        />
-      </button>
-      {open &&
-        BACKSTAGE.map((b) => (
-          <button
-            key={b.id}
-            type="button"
-            className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm hover:bg-accent"
-          >
-            <b.icon className="size-[18px] text-muted-foreground" aria-hidden />
-            <span className="min-w-0 flex-1">
-              <span className="block font-medium">{b.name}</span>
-              {long && (
-                <span className={cn("block truncate text-xs", TONE_CLASS[b.tone ?? "muted"])}>
-                  {b.long}
-                </span>
-              )}
-            </span>
-            {!long && (
-              <span className={cn("text-xs font-medium", TONE_CLASS[b.tone ?? "muted"])}>
-                {b.line}
-              </span>
-            )}
-          </button>
-        ))}
-    </section>
-  )
-}
-
-/** You, at the bottom: your account, Settings, and on a wide screen the button that folds the sidebar. */
 /**
- * The desktop's 320 px sidebar: whatever a screen lists in it, top to bottom, with you and the
- * collapse button at its foot. The menu and every Behind the scenes screen draw it the same way.
+ * The desktop's 320 px sidebar. Whatever a screen lists in it scrolls, top to bottom; Workshop stays
+ * pinned under it, then you and the collapse button. The menu, every place and every Workshop screen
+ * draw it the same way, and a Workshop screen marks its own tile.
  */
-export function SidebarFrame({ children }: { children: ReactNode }) {
+export function SidebarFrame({
+  children,
+  workshop,
+}: {
+  children: ReactNode
+  workshop?: WorkshopProps
+}) {
   return (
     <aside
       aria-label="Sidebar"
-      className="relative flex h-full w-80 shrink-0 flex-col gap-3 overflow-y-auto border-r border-border bg-sidebar p-3"
+      className="relative flex h-full w-80 shrink-0 flex-col border-r border-border bg-sidebar"
     >
-      {children}
-      <div className="mt-auto">
-        <YouRow collapse />
-      </div>
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">{children}</div>
+      <SidebarFoot workshop={workshop} collapse />
     </aside>
   )
 }
 
+/** Workshop and you, the foot the sidebar and the phone's menu share. */
+export function SidebarFoot({
+  workshop,
+  collapse,
+}: {
+  workshop?: WorkshopProps
+  collapse?: boolean
+}) {
+  return (
+    <div className="shrink-0">
+      <WorkshopPanel {...workshop} className="mx-3 mb-2" />
+      <div className="border-t border-border px-1 py-2">
+        <YouRow collapse={collapse} />
+      </div>
+    </div>
+  )
+}
+
+/** You, at the bottom: your account, Settings, and on a wide screen the button that folds the sidebar. */
 export function YouRow({ collapse }: { collapse?: boolean }) {
   return (
     <div className="flex items-center gap-2 px-2">
@@ -335,8 +314,8 @@ export function YouRow({ collapse }: { collapse?: boolean }) {
 }
 
 /**
- * The tablet's 80 px rail: the face, then the places named under their icons. A Behind the scenes
- * screen adds its own icons under them, as `children`.
+ * The tablet's 80 px rail: the face, then the places named under their icons. At its foot, Workshop's
+ * square, which opens the four as a menu, and the button that opens the full sidebar.
  */
 export function Rail({
   bot,
@@ -346,7 +325,8 @@ export function Rail({
   face,
   onFace,
   faceOpen,
-  children,
+  workshop,
+  workshopOpen,
 }: {
   bot: Bot
   current?: Place
@@ -357,7 +337,10 @@ export function Rail({
   /** Makes the face a button, as the desktop's bot card is: a click opens Roster beside the rail. */
   onFace?: () => void
   faceOpen?: boolean
-  children?: ReactNode
+  /** The Workshop screen this is, if any, and its live lines. */
+  workshop?: WorkshopProps
+  /** Draws Workshop's menu open. */
+  workshopOpen?: boolean
 }) {
   const drawn = face ?? <CoinFace coin={bot} state={faceState(bot)} size={44} label={bot.name} />
   return (
@@ -401,7 +384,16 @@ export function Rail({
           </button>
         )
       })}
-      {children}
+      <div className="mt-auto flex flex-col items-center gap-1">
+        <RailWorkshop {...workshop} defaultOpen={workshopOpen} />
+        <button
+          type="button"
+          aria-label="Open the sidebar"
+          className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+        >
+          <PanelLeftOpenIcon aria-hidden className="size-5" />
+        </button>
+      </div>
       {peek && (
         <Peek
           place={peek}
@@ -436,7 +428,12 @@ function Peek({ place, line, top }: { place: Place; line: PlaceLine; top: number
       <p className="flex justify-between text-sm font-semibold">
         {name}
         {line.line && (
-          <span className={cn("text-xs font-medium", TONE_CLASS[line.tone ?? "muted"])}>
+          <span
+            className={cn(
+              "text-xs font-medium whitespace-nowrap",
+              TONE_CLASS[line.tone ?? "muted"],
+            )}
+          >
             {line.line}
           </span>
         )}

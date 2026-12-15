@@ -8,7 +8,7 @@ import { ArrowUpIcon, LoaderCircleIcon, SparklesIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
-import { Acts, type Act } from "./backstage"
+import { Acts, type Act } from "./page-frame"
 import type { Device } from "./responsive"
 import {
   KINDS,
@@ -130,7 +130,7 @@ export function AskCard({
               aria-label={KINDS[k].name}
               onClick={() => onKind?.(k)}
               className={cn(
-                "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium",
+                "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap",
                 on ? "bg-background text-foreground" : "bg-background/10 text-background/85",
               )}
             >
@@ -147,11 +147,11 @@ export function AskCard({
             aria-checked={false}
             aria-label={`${t}, coming soon`}
             onClick={() => onSoon?.(t)}
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-background/50 ring-[1.5px] ring-background/25 ring-inset"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap text-background/50 ring-[1.5px] ring-background/25 ring-inset"
           >
             <SparklesIcon aria-hidden className="size-[15px]" />
             {t}
-            <span className="text-xs opacity-80">· Soon</span>
+            <span className="text-xs whitespace-nowrap opacity-80">· Soon</span>
           </button>
         ))}
       </div>

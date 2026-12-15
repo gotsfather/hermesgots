@@ -8,7 +8,7 @@ import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 import type { Device } from "./responsive"
-import { PillButton } from "./backstage"
+import { PillButton } from "./page-frame"
 import {
   KIND,
   KIND_ORDER,
@@ -50,7 +50,7 @@ export function RecordCard({
   const phone = device === "phone"
   const size = RECORD_SIZE[device]
   const chip =
-    "inline-flex h-11 items-center gap-1 rounded-full bg-background/12 px-3 text-sm font-medium hover:bg-background/20"
+    "inline-flex h-11 items-center gap-1 rounded-full bg-background/12 px-3 text-sm font-medium hover:bg-background/20 whitespace-nowrap"
   return (
     <section
       aria-label="Record a meeting"
@@ -100,10 +100,10 @@ export function RecordCard({
         <button
           type="button"
           onClick={onUpload}
-          className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-background px-4 text-sm font-semibold text-foreground hover:bg-background/90"
+          className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-background px-4 text-sm font-semibold whitespace-nowrap text-foreground hover:bg-background/90"
         >
           <UploadIcon aria-hidden className="size-4" />
-          {phone ? "Upload a recording or transcript" : "Upload"}
+          Upload
         </button>
       </div>
     </section>

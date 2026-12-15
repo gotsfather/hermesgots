@@ -238,7 +238,7 @@ function Empty({ bot, onStart }: { bot: Bot; onStart: (t: string) => void }) {
             key={t}
             type="button"
             onClick={() => onStart(t)}
-            className="h-12 rounded-2xl bg-muted px-4 text-left text-sm font-medium hover:bg-accent"
+            className="h-12 min-w-0 truncate rounded-2xl bg-muted px-4 text-left text-sm font-medium hover:bg-accent"
           >
             {t}
           </button>

@@ -20,7 +20,7 @@ export const GREEN_FILL = "bg-primary dark:bg-success"
 /** Every tone a line, a lead or a lane's name is drawn in: the menu's four, green, and merged's purple. */
 export type Tone = LineTone | "green" | "merged"
 
-/** A tone's text colour: the one mapping every Behind the scenes line reads. */
+/** A tone's text colour: the one mapping every Workshop line reads. */
 export const toneText = (tone: Tone = "muted") =>
   tone === "green" ? GREEN_TEXT : tone === "merged" ? "text-merged" : TONE_CLASS[tone]
 
@@ -256,7 +256,7 @@ export function FilterChips<K extends string>({
             aria-selected={on}
             onClick={() => onChange?.(it.key)}
             className={cn(
-              "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium",
+              "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium whitespace-nowrap",
               on ? "bg-foreground text-background" : "bg-muted text-foreground/80 hover:bg-accent",
             )}
           >

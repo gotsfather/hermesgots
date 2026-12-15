@@ -1,5 +1,5 @@
 /**
- * Routines, as the Behind the scenes board draws it. The home leads with what keeps failing, then
+ * Routines, as the Workshop board draws it. The home leads with what keeps failing, then
  * what runs next, large, then the rest by when it runs; the box at its foot sets up a new routine in
  * plain words, with the form one tap away. A routine's page shows what it said last time, its runs,
  * when it runs next and what it does.
@@ -13,15 +13,15 @@ import { CoinFace } from "./coin-face"
 import {
   AskBox,
   BackButton,
-  BackstageSheet,
-  BackstageShell,
+  PageSheet,
+  PageFrame,
   HomeTitle,
   INPUT,
   PhoneTop,
   PillButton,
   SectionHead,
   SheetField,
-} from "./backstage"
+} from "./page-frame"
 import { ToolLine } from "./code-parts"
 import { useDevice, type Device } from "./responsive"
 import { Toast } from "./hub"
@@ -403,7 +403,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
         />
       )}
       {r && sheet === "delete" && (
-        <BackstageSheet device={device} title={`Delete “${r.name}”?`} onClose={() => setSheet("")}>
+        <PageSheet device={device} title={`Delete “${r.name}”?`} onClose={() => setSheet("")}>
           <p className="text-muted-foreground">
             It stops running on {botName(r)}’s server, and its run history goes with it.
           </p>
@@ -420,10 +420,10 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
               Keep it
             </PillButton>
           </div>
-        </BackstageSheet>
+        </PageSheet>
       )}
       {r && sheet === "menu" && (
-        <BackstageSheet device={device} title={r.name} onClose={() => setSheet("")}>
+        <PageSheet device={device} title={r.name} onClose={() => setSheet("")}>
           <div className="flex flex-col">
             <SheetRow icon={PencilIcon} title="Edit" onClick={() => setSheet("edit")} />
             {r.state === "paused" ? (
@@ -433,7 +433,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
             )}
             <SheetRow icon={Trash2Icon} title="Delete" danger onClick={() => setSheet("delete")} />
           </div>
-        </BackstageSheet>
+        </PageSheet>
       )}
       {toast && <Toast>{toast}</Toast>}
     </>
@@ -441,7 +441,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
 
   const nFail = routines.filter((x) => x.state === "fail").length
   return (
-    <BackstageShell
+    <PageFrame
       device={device}
       current="routines"
       bot={BOTS[0]}
@@ -492,7 +492,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
       ) : (
         home
       )}
-    </BackstageShell>
+    </PageFrame>
   )
 }
 
@@ -808,7 +808,7 @@ function RunSheet({
 }) {
   const run = runs[Math.max(0, Math.min(idx, runs.length - 1))]
   return (
-    <BackstageSheet
+    <PageSheet
       device={device}
       title={r.name}
       sub={run ? `${run.now ? "Just now" : `${dayOf(run.t)} at ${clockOf(run.t)}`} · ${run.ok ? "Succeeded" : "Failed"}` : undefined}
@@ -829,7 +829,7 @@ function RunSheet({
         </p>
       )}
       <p className="text-sm text-muted-foreground">A run can’t be continued. To follow up, ask {botById(r.who).name} in a chat.</p>
-    </BackstageSheet>
+    </PageSheet>
   )
 }
 
@@ -856,7 +856,7 @@ function FormSheet({
   const set = (more: Partial<Form>) => setF({ ...f, ...more })
   const can = f.name.trim() && f.prompt.trim()
   return (
-    <BackstageSheet
+    <PageSheet
       device={device}
       title={editing ? "Edit routine" : "New routine"}
       sub={!editing && superAgent ? "Made on Hermes" : undefined}
@@ -956,7 +956,7 @@ function FormSheet({
       <PillButton wide dark disabled={!can} onClick={() => onSave(f)}>
         {editing ? "Save" : "Make the routine"}
       </PillButton>
-    </BackstageSheet>
+    </PageSheet>
   )
 }
 

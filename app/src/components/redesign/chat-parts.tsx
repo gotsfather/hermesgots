@@ -70,7 +70,7 @@ export function MyBubble({
           </span>
           <button
             type="button"
-            className="h-11 rounded-full bg-muted px-3 font-medium hover:bg-accent"
+            className="h-11 rounded-full bg-muted px-3 font-medium whitespace-nowrap hover:bg-accent"
           >
             {failed ? "Retry" : "Send now"}
           </button>
@@ -197,7 +197,7 @@ export function WorkRow({ title, steps, done, stopped, defaultOpen, defaultTech 
           <button
             type="button"
             onClick={() => setTech(!tech)}
-            className="h-11 self-start rounded-full px-2 text-xs font-medium text-muted-foreground hover:bg-accent"
+            className="h-11 self-start rounded-full px-2 text-xs font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
           >
             {tech ? "Hide the technical bits" : "Show the technical bits"}
           </button>

@@ -9,7 +9,7 @@
  *   screen in a 672 px column beside it with its dock under it. The rail names the places, so the row
  *   under the box goes.
  * - On a desktop: the docked 320 px sidebar, as the menu board's desktop frames draw it — the bot
- *   card, search, the five places, Today or All, Behind the scenes — and the same column. The card
+ *   card, search, the five places, Today or All, then Workshop pinned above you — and the same column. The card
  *   opens Roster beside the sidebar, where the phone's face opens it under the face.
  */
 import { useState, type ReactNode } from "react"
@@ -23,7 +23,6 @@ import { PlacesRow } from "./places-row"
 import type { Place } from "./places"
 import { useDevice } from "./responsive"
 import {
-  BehindTheScenes,
   BotCard,
   PlaceList,
   Rail,
@@ -145,7 +144,6 @@ function WideHub({
           <PlaceList current={place} lines={PLACE_LINES} />
           <ViewSwitch view={view} onView={setView} />
           <ThreadGroups groups={view === "all" ? ALL : TODAY} />
-          <BehindTheScenes />
         </SidebarFrame>
       )}
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">

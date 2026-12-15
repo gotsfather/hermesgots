@@ -173,7 +173,7 @@ export function SendChoice({
             aria-checked={now === value}
             onClick={() => onChange?.(value as boolean)}
             className={cn(
-              "h-11 rounded-full px-3 text-sm font-medium",
+              "h-11 rounded-full px-3 text-sm font-medium whitespace-nowrap",
               now === value ? "bg-background shadow-sm" : "text-muted-foreground",
             )}
           >
@@ -199,7 +199,7 @@ export function MadeChip({ label }: { label: string }) {
   return (
     <button
       type="button"
-      className="inline-flex h-11 items-center gap-1.5 self-start rounded-full bg-muted px-3 text-xs font-medium text-muted-foreground hover:bg-accent"
+      className="inline-flex h-11 items-center gap-1.5 self-start rounded-full bg-muted px-3 text-xs font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
     >
       <FileIcon className="size-3.5" /> {label}
     </button>

@@ -19,15 +19,14 @@ import type { Place } from "./places"
 import { useDevice, type Device } from "./responsive"
 import { RosterRow } from "./roster"
 import {
-  BehindTheScenes,
   BotCard,
   PlaceList,
   Rail,
   SearchAnywhere,
+  SidebarFoot,
   SidebarFrame,
   ThreadGroups,
   ViewSwitch,
-  YouRow,
 } from "./sidebar"
 
 export type MenuStart =
@@ -36,7 +35,7 @@ export type MenuStart =
   | "settings"
   | "full"
   | "all"
-  | "backstage"
+  | "workshop"
   | "offline"
   | "others"
   | "roster"
@@ -67,7 +66,8 @@ function ChatColumn({ bot }: { bot: Bot }) {
  * The device each moment was drawn on. A story shows every moment at every width, so a moment drawn
  * on one device is shown on another as that device's nearest moment: the phone's open drawer is the
  * desktop's docked sidebar, the tablet's rail is a desktop with the sidebar collapsed to it, and a
- * desktop's sidebar moments open the phone's drawer.
+ * desktop's sidebar moments open the phone's drawer. Workshop's menu on the rail shows on a phone as
+ * the open drawer, where Workshop is pinned at the foot.
  */
 const DRAWN: Record<MenuStart, Device> = {
   closed: "phone",
@@ -76,9 +76,9 @@ const DRAWN: Record<MenuStart, Device> = {
   "phone-super": "phone",
   rail: "tablet",
   peek: "tablet",
+  workshop: "tablet",
   full: "desktop",
   all: "desktop",
-  backstage: "desktop",
   offline: "desktop",
   others: "desktop",
   roster: "desktop",
@@ -89,6 +89,7 @@ const DRAWN: Record<MenuStart, Device> = {
 const ON_PHONE: Partial<Record<MenuStart, MenuStart>> = {
   rail: "closed",
   peek: "closed",
+  workshop: "open",
   "desktop-super": "phone-super",
 }
 
@@ -108,7 +109,7 @@ export function MenuScreen({ start = "full" }: { start?: MenuStart }) {
   }
   // A tablet at rest is on the rail; every other moment opens the sidebar over it.
   if (DRAWN[start] === "tablet" || (device === "tablet" && start === "closed"))
-    return <TabletRail peek={start === "peek"} />
+    return <TabletRail peek={start === "peek"} workshop={start === "workshop"} />
   return <DesktopSidebar start={ON_WIDE[start] ?? start} />
 }
 
@@ -126,24 +127,28 @@ function PhoneMenu({ start }: { start: MenuStart }) {
           <div className="absolute inset-0 z-30 flex">
             <aside
               aria-label="Menu"
-              className="flex h-full w-[85%] max-w-80 flex-col gap-3 overflow-y-auto bg-sidebar px-3 pt-14 pb-4 shadow-xl"
+              className="flex h-full w-[85%] max-w-80 flex-col bg-sidebar shadow-xl"
             >
               {start === "settings" ? (
-                <SettingsList />
+                <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-14 pb-4">
+                  <SettingsList />
+                </div>
               ) : (
                 <>
-                  <BotCard bot={hermes} others={1} superAgent={superAgent} />
-                  <SearchAnywhere bot={hermes} phone />
-                  <ThreadGroups
-                    groups={[
-                      { name: "Pinned and recent", rows: TODAY.flatMap((g) => g.rows).slice(0, 5) },
-                    ]}
-                    superAgent={superAgent}
-                  />
-                  <BehindTheScenes defaultOpen long />
-                  <div className="mt-auto">
-                    <YouRow />
+                  <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pt-14 pb-3">
+                    <BotCard bot={hermes} others={1} superAgent={superAgent} />
+                    <SearchAnywhere bot={hermes} phone />
+                    <ThreadGroups
+                      groups={[
+                        {
+                          name: "Pinned and recent",
+                          rows: TODAY.flatMap((g) => g.rows).slice(0, 5),
+                        },
+                      ]}
+                      superAgent={superAgent}
+                    />
                   </div>
+                  <SidebarFoot />
                 </>
               )}
             </aside>
@@ -214,7 +219,6 @@ function DesktopSidebar({ start }: { start: MenuStart }) {
         <PlaceList current={place} lines={offline ? AWAY_LINES : PLACE_LINES} onGo={setPlace} />
         <ViewSwitch view={view} onView={setView} />
         <ThreadGroups groups={groups} superAgent={superAgent} />
-        <BehindTheScenes defaultOpen={start === "backstage"} />
       </SidebarFrame>
       <ChatColumn bot={bot} />
     </HubScope>
@@ -233,7 +237,7 @@ function CardRoster({ current }: { current: Bot }) {
     >
       <button
         type="button"
-        className="flex h-11 w-full items-center justify-between rounded-xl px-3 text-sm font-medium hover:bg-accent"
+        className="flex h-11 w-full items-center justify-between rounded-xl px-3 text-sm font-medium whitespace-nowrap hover:bg-accent"
       >
         {current.name}’s profile
       </button>
@@ -254,7 +258,7 @@ function CardRoster({ current }: { current: Bot }) {
       ))}
       <button
         type="button"
-        className="mt-1 flex h-11 w-full items-center justify-between rounded-xl px-3 text-sm font-medium hover:bg-accent"
+        className="mt-1 flex h-11 w-full items-center justify-between rounded-xl px-3 text-sm font-medium whitespace-nowrap hover:bg-accent"
       >
         All bots <span className="text-muted-foreground">{BOTS.length}</span>
       </button>
@@ -262,10 +266,16 @@ function CardRoster({ current }: { current: Bot }) {
   )
 }
 
-function TabletRail({ peek }: { peek: boolean }) {
+function TabletRail({ peek, workshop }: { peek: boolean; workshop: boolean }) {
   return (
     <HubScope bot={hermes} className="flex size-full bg-background text-foreground">
-      <Rail bot={hermes} current="chat" lines={PLACE_LINES} peek={peek ? "threads" : undefined} />
+      <Rail
+        bot={hermes}
+        current="chat"
+        lines={PLACE_LINES}
+        peek={peek ? "threads" : undefined}
+        workshopOpen={workshop}
+      />
       <ChatColumn bot={hermes} />
     </HubScope>
   )

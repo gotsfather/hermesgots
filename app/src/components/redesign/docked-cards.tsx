@@ -40,7 +40,7 @@ export function ApprovalCard({
       <button
         type="button"
         onClick={() => setShown(!shown)}
-        className="h-11 self-start rounded-full px-2 text-xs font-medium text-muted-foreground hover:bg-accent"
+        className="h-11 self-start rounded-full px-2 text-xs font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
       >
         {shown ? "Hide the command" : "See the exact command"}
       </button>
@@ -48,28 +48,28 @@ export function ApprovalCard({
         <button
           type="button"
           onClick={() => onAnswer?.("no")}
-          className="h-12 rounded-full bg-muted font-semibold hover:bg-accent"
+          className="h-12 rounded-full bg-muted font-semibold whitespace-nowrap hover:bg-accent"
         >
           No
         </button>
         <button
           type="button"
           onClick={() => onAnswer?.("once")}
-          className="col-span-2 h-12 rounded-full bg-(--hub) font-semibold text-primary-foreground"
+          className="col-span-2 h-12 rounded-full bg-(--hub) font-semibold whitespace-nowrap text-primary-foreground"
         >
           Allow once
         </button>
         <button
           type="button"
           onClick={() => onAnswer?.("chat")}
-          className="col-span-3 h-12 rounded-full bg-muted font-medium hover:bg-accent"
+          className="col-span-3 h-12 rounded-full bg-muted font-medium whitespace-nowrap hover:bg-accent"
         >
           Allow in this chat
         </button>
         <button
           type="button"
           onClick={() => onAnswer?.("always")}
-          className="col-span-3 h-12 rounded-full font-medium text-muted-foreground hover:bg-accent"
+          className="col-span-3 h-12 rounded-full font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
         >
           Always allow
         </button>
@@ -156,7 +156,7 @@ export function QuestionCard({
         <button
           type="button"
           onClick={onOwnWords}
-          className="h-11 rounded-full px-2 text-sm font-medium text-muted-foreground hover:bg-accent"
+          className="h-11 rounded-full px-2 text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
         >
           Answer in my own words
         </button>

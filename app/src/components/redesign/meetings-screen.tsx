@@ -29,13 +29,13 @@ import { CoinFace } from "./coin-face"
 import {
   AskBox,
   BackButton,
-  BackstageSheet,
-  BackstageShell,
+  PageSheet,
+  PageFrame,
   HomeTitle,
   PhoneTop,
   PillButton,
   SectionHead,
-} from "./backstage"
+} from "./page-frame"
 import { useDevice, type Device } from "./responsive"
 import {
   HowItWent,
@@ -728,7 +728,7 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
         />
       )}
       {sheet === "topic" && x && tp && (
-        <BackstageSheet
+        <PageSheet
           device={device}
           title={tp.t}
           sub={`${stamp(tp.s)} – ${stamp(tp.e)} · ${x.t}`}
@@ -796,10 +796,10 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
               ))
             })()}
           </div>
-        </BackstageSheet>
+        </PageSheet>
       )}
       {sheet === "transcript" && x && (
-        <BackstageSheet device={device} title="Transcript" sub={x.t} onClose={() => setSheet("")}>
+        <PageSheet device={device} title="Transcript" sub={x.t} onClose={() => setSheet("")}>
           <p className="text-sm text-muted-foreground">
             The transcript doesn’t say who spoke. Tap a time to see its topic.
           </p>
@@ -825,10 +825,10 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
               ))}
             </div>
           ))}
-        </BackstageSheet>
+        </PageSheet>
       )}
       {sheet === "ask" && x && (
-        <BackstageSheet
+        <PageSheet
           device={device}
           title="Ask about this meeting"
           sub={x.t}
@@ -892,10 +892,10 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
             onChange={setAskText}
             onSend={() => ask(askText)}
           />
-        </BackstageSheet>
+        </PageSheet>
       )}
       {sheet === "upload" && (
-        <BackstageSheet
+        <PageSheet
           device={device}
           title={`Upload to ${recBot.name}`}
           sub={`Project: ${PROJ[recProj]}`}
@@ -949,10 +949,10 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
             You can close Gots once it’s sent. It’s written up on {recBot.name}’s server, and a push
             tells you when the notes are ready.
           </p>
-        </BackstageSheet>
+        </PageSheet>
       )}
       {(sheet === "project" || sheet === "bots") && (
-        <BackstageSheet
+        <PageSheet
           device={device}
           title={sheet === "bots" ? "Who writes it up?" : "Which project?"}
           onClose={() => setSheet("")}
@@ -1009,10 +1009,10 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
               </button>
             ))}
           </div>
-        </BackstageSheet>
+        </PageSheet>
       )}
       {sheet === "menu" && (w ?? x) && (
-        <BackstageSheet device={device} title={(w ?? x)?.t ?? ""} onClose={() => setSheet("")}>
+        <PageSheet device={device} title={(w ?? x)?.t ?? ""} onClose={() => setSheet("")}>
           <div className="flex flex-col">
             {x && (
               <SheetRow
@@ -1026,7 +1026,7 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
             )}
             <SheetRow icon={Trash2Icon} title="Delete" danger onClick={() => setSheet("delete")} />
           </div>
-        </BackstageSheet>
+        </PageSheet>
       )}
       {sheet === "delete" && (
         <AskOnce
@@ -1068,7 +1068,7 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
   )
 
   return (
-    <BackstageShell
+    <PageFrame
       device={device}
       place="meetings"
       placeLines={{
@@ -1082,7 +1082,7 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
       over={over}
     >
       {page ?? home}
-    </BackstageShell>
+    </PageFrame>
   )
 }
 
@@ -1318,7 +1318,7 @@ function Recording({
         <button
           type="button"
           onClick={onEnd}
-          className="inline-flex h-14 items-center gap-2 rounded-full bg-destructive px-6 font-semibold text-background hover:bg-destructive/90"
+          className="inline-flex h-14 items-center gap-2 rounded-full bg-destructive px-6 font-semibold whitespace-nowrap text-background hover:bg-destructive/90"
         >
           <SquareIcon aria-hidden className="size-4 fill-current" />
           End meeting
@@ -1375,7 +1375,7 @@ function AskChip({
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex h-11 items-center gap-1.5 rounded-full bg-muted px-3.5 text-sm font-medium hover:bg-accent"
+      className="inline-flex h-11 items-center gap-1.5 rounded-full bg-muted px-3.5 text-sm font-medium whitespace-nowrap hover:bg-accent"
     >
       {Icon && <Icon aria-hidden className="size-4" />}
       {children}

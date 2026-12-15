@@ -73,12 +73,12 @@ export const All: Story = {
   ),
 }
 
-export const Backstage: Story = {
-  name: "Behind the scenes, open",
+export const Workshop: Story = {
+  name: "Workshop on the rail",
   tags: ["new-in-the-app"],
   render: () => (
-    <Screen moment={momentOf(MENU, "backstage")}>
-      <MenuScreen start="backstage" />
+    <Screen moment={momentOf(MENU, "workshop")}>
+      <MenuScreen start="workshop" />
     </Screen>
   ),
 }

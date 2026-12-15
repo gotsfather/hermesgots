@@ -1,5 +1,5 @@
 /**
- * Projects, as the Behind the scenes board draws it. The home is a gallery that says which projects
+ * Projects, as the Workshop board draws it. The home is a gallery that says which projects
  * need you; opening one shows a single board, from what needs you to what's done, with work from
  * meetings and GitHub waiting in To do. The box at the foot starts a session in the project.
  *
@@ -31,14 +31,14 @@ import { CoinFace } from "./coin-face"
 import {
   AskBox,
   BackButton,
-  BackstageSheet,
-  BackstageShell,
+  PageSheet,
+  PageFrame,
   HomeTitle,
   INPUT,
   PhoneTop,
   PillButton,
   SheetField,
-} from "./backstage"
+} from "./page-frame"
 import { SESSIONS } from "./code-data"
 import { useDevice, type Device } from "./responsive"
 import { Toast } from "./hub"
@@ -321,7 +321,7 @@ export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
                   type="button"
                   aria-expanded={allDone}
                   onClick={() => setAllDone(!allDone)}
-                  className="h-11 rounded-full text-sm font-medium text-muted-foreground hover:bg-accent"
+                  className="h-11 rounded-full text-sm font-medium text-muted-foreground hover:bg-accent whitespace-nowrap"
                 >
                   {allDone ? "Show less" : "Show more"}
                 </button>
@@ -388,7 +388,7 @@ export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
         />
       )}
       {sheet === "delete" && (
-        <BackstageSheet device={device} title={`Delete “${GOTS.name}”?`} onClose={() => setSheet("")}>
+        <PageSheet device={device} title={`Delete “${GOTS.name}”?`} onClose={() => setSheet("")}>
           <p className="text-muted-foreground">
             Hermes stops its sessions in it and forgets the project. Its repositories on GitHub stay as they are.
           </p>
@@ -409,7 +409,7 @@ export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
               Keep it
             </PillButton>
           </div>
-        </BackstageSheet>
+        </PageSheet>
       )}
       {sheet === "files" && (
         <FilesSheet device={device} onClose={() => setSheet("")} onOpen={(t) => say(`Opens ${t} in the previewer`)} />
@@ -420,7 +420,7 @@ export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
   )
 
   return (
-    <BackstageShell
+    <PageFrame
       device={device}
       current="projects"
       bot={hermes}
@@ -453,7 +453,7 @@ export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
       over={over}
     >
       {onBoard ? board : home}
-    </BackstageShell>
+    </PageFrame>
   )
 }
 
@@ -658,7 +658,7 @@ function NewProjectSheet({
   const shown = REPO_PICKS.filter((r) => r.toLowerCase().includes(query.trim().toLowerCase()))
   const can = name.trim().length > 0
   return (
-    <BackstageSheet device={device} title="New project" onClose={onClose}>
+    <PageSheet device={device} title="New project" onClose={onClose}>
       <div className="flex flex-col gap-1.5">
         <span className="text-sm font-medium">Bot</span>
         <div className="flex items-center gap-3 rounded-2xl bg-muted px-3 py-2.5">
@@ -748,7 +748,7 @@ function NewProjectSheet({
       >
         Create project
       </PillButton>
-    </BackstageSheet>
+    </PageSheet>
   )
 }
 
@@ -774,7 +774,7 @@ function EditProjectSheet({
     (r) => !repos.some(([x]) => x === r) && r.toLowerCase().includes(query.trim().toLowerCase()),
   )
   return (
-    <BackstageSheet device={device} title="Edit project" onClose={onClose}>
+    <PageSheet device={device} title="Edit project" onClose={onClose}>
       <SheetField label="Name">
         <input className={INPUT} value={name} onChange={(e) => setName(e.target.value)} />
       </SheetField>
@@ -842,7 +842,7 @@ function EditProjectSheet({
       <PillButton wide dark disabled={!name.trim()} onClick={() => onSave(name.trim())}>
         Save
       </PillButton>
-    </BackstageSheet>
+    </PageSheet>
   )
 }
 
@@ -857,7 +857,7 @@ function FilesSheet({
   onOpen: (t: string) => void
 }) {
   return (
-    <BackstageSheet device={device} title="All files" sub={GOTS.name} onClose={onClose}>
+    <PageSheet device={device} title="All files" sub={GOTS.name} onClose={onClose}>
       {FILE_GROUPS.map((g) => (
         <section key={g.name} aria-label={g.name} className="flex flex-col gap-1">
           <h3 className="flex justify-between text-sm">
@@ -894,14 +894,14 @@ function FilesSheet({
         What Hermes made while it worked, filed by piece of work. Code changes stay in their pull
         requests.
       </p>
-    </BackstageSheet>
+    </PageSheet>
   )
 }
 
 /** Today's Usage: totals, where the tokens went, and the costliest sessions. */
 function UsageSheet({ device, onClose }: { device: Device; onClose: () => void }) {
   return (
-    <BackstageSheet device={device} title="Usage" sub={GOTS.name} onClose={onClose}>
+    <PageSheet device={device} title="Usage" sub={GOTS.name} onClose={onClose}>
       <div className="grid grid-cols-3 gap-2">
         {USAGE.stats.map(([v, t]) => (
           <div key={t} className="rounded-2xl bg-muted p-3">
@@ -935,7 +935,7 @@ function UsageSheet({ device, onClose }: { device: Device; onClose: () => void }
           </div>
         ))}
       </div>
-    </BackstageSheet>
+    </PageSheet>
   )
 }
 

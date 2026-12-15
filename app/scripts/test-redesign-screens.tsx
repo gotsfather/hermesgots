@@ -13,6 +13,10 @@
  * any. And each board's moments and its Screens stories must be the same set, each story named and
  * tagged as its moment: a moment with no story, a story whose moment is gone, a story that notes one
  * moment and starts its screen at another, or a tag that says the wrong thing all fail here.
+ *
+ * Every moment at every width also keeps its button text on one line. A button of a set height (a
+ * pill, a tab, a tile) that let its words wrap would spill out of itself, so each one's words must be
+ * kept to one line, by `whitespace-nowrap` or `truncate`, on the button or around the words.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -173,8 +177,51 @@ const drawn = () =>
     .replace(/_r_[0-9a-z]+_/g, "")
     .replace(/:r[0-9a-z]+:/g, "")
 
+const ONE_LINE = /(^|\s)(whitespace-nowrap|text-nowrap|truncate)(\s|$)/
+const SET_HEIGHT = /(^|\s)h-(\d|\[)/
+
+/** Whether an element or anything around it, up to the page, keeps its words to one line. */
+const oneLine = (el: Element | null): boolean => {
+  for (let at = el; at; at = at.parentElement)
+    if (ONE_LINE.test(at.getAttribute("class") ?? "")) return true
+  return false
+}
+
+/** Every element inside one, however deep, with the words it holds itself, not its children's. */
+const ownWords = (el: Element): [Element, string][] =>
+  [
+    [
+      el,
+      [...el.childNodes]
+        .filter((n) => n.nodeType === n.TEXT_NODE)
+        .map((n) => n.textContent)
+        .join("")
+        .trim(),
+    ] as [Element, string],
+  ].concat([...el.children].flatMap(ownWords))
+
+/**
+ * The buttons of a set height whose words could wrap onto a second line, named by their words. Words
+ * can only wrap at a space inside one element; an element's words are safe when it, or something
+ * around it, keeps to one line.
+ */
+const wrapping = (): string[] => {
+  const found: string[] = []
+  const buttons = document.body.querySelectorAll(
+    "button, a, [role=button], [role=tab], [role=menuitem], [role=radio]",
+  )
+  for (const b of buttons) {
+    if (!SET_HEIGHT.test(b.getAttribute("class") ?? "")) continue
+    const loose = ownWords(b).find(([el, words]) => /\s/.test(words) && !oneLine(el))
+    if (loose) found.push(`“${loose[1]}”`)
+  }
+  return found
+}
+
 /** A moment's screen as it lays out at one device's width. */
-const at = (device: Device, screen: ReactNode) => <DeviceProvider device={device}>{screen}</DeviceProvider>
+const at = (device: Device, screen: ReactNode) => (
+  <DeviceProvider device={device}>{screen}</DeviceProvider>
+)
 
 BOARDS.forEach(({ detail, draw }) => {
   const seen = new Map<string, string>()
@@ -188,6 +235,7 @@ BOARDS.forEach(({ detail, draw }) => {
           assert.ok(text.length > 0, `${name} drew nothing`)
           const words = SAYS.get(detail)?.[frame.start]
           if (words) assert.ok(text.includes(words), `${name} does not say “${words}”`)
+          assert.deepEqual(wrapping(), [], `${name} lets button text wrap`)
           const html = drawn()
           const twin = seen.get(html)
           assert.equal(twin, undefined, `${name} draws exactly what ${twin} draws`)
@@ -205,6 +253,7 @@ BOARDS.forEach(({ detail, draw }) => {
         await mount(at(device, draw(moment.start, moment.bots)), async () => {
           const text = document.body.textContent ?? ""
           assert.ok(text.length > 0, `${moment.start} on a ${device} drew nothing`)
+          assert.deepEqual(wrapping(), [], `${moment.start} on a ${device} lets button text wrap`)
         })
     }
   })
@@ -236,7 +285,11 @@ const momentOfStory = (key: string, story: unknown): Moment | null => {
   assert.ok(moment, `${key} draws a screen with no moment`)
   assert.ok(isValidElement<{ start?: string; bots?: number }>(children), `${key} draws no screen`)
   const screen = children.props
-  assert.equal(screen.start, moment.start, `${key} notes ${moment.start} but starts ${screen.start}`)
+  assert.equal(
+    screen.start,
+    moment.start,
+    `${key} notes ${moment.start} but starts ${screen.start}`,
+  )
   assert.equal(screen.bots, moment.bots, `${key} draws ${screen.bots} bots, not ${moment.bots}`)
   assert.equal(name, moment.label, `${key} is not named as its moment`)
   assert.deepEqual(tags, [FACT_TAG[moment.fact]], `${key} is not tagged as its moment`)

@@ -291,7 +291,7 @@ export function ProfileScreen({ start = "top", bot: given }: { start?: ProfileSt
               <div className="flex flex-col gap-3">
                 <button
                   type="button"
-                  className="h-12 rounded-full bg-(--hub) font-semibold text-primary-foreground"
+                  className="h-12 rounded-full bg-(--hub) font-semibold whitespace-nowrap text-primary-foreground"
                 >
                   Open Hermes’s browser
                 </button>

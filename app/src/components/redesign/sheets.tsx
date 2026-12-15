@@ -216,7 +216,7 @@ export function AskOnce({
           <button
             type="button"
             onClick={onNo}
-            className="h-11 rounded-full px-4 font-medium hover:bg-accent"
+            className="h-11 rounded-full px-4 font-medium whitespace-nowrap hover:bg-accent"
           >
             {no}
           </button>
@@ -224,7 +224,7 @@ export function AskOnce({
             type="button"
             onClick={onYes}
             className={cn(
-              "h-11 rounded-full px-4 font-semibold",
+              "h-11 rounded-full px-4 font-semibold whitespace-nowrap",
               danger
                 ? "bg-destructive/10 text-destructive-ink hover:bg-destructive/20 dark:bg-destructive/20"
                 : "bg-primary text-primary-foreground hover:bg-primary/90",

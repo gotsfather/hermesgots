@@ -652,7 +652,7 @@ export const PROFILE: Detail<ProfileStart> = {
 export const MENU: Detail<MenuStart> = {
   title: "The menu and the sidebar, in full",
   intro:
-    "Built on the Deck sidebar from the first round. On a tablet or desktop it opens on the bot card, search, the five places with what each is doing, then Today or All threads, Behind the scenes and you. On a phone the drawer is the same sidebar minus the five places, which stay in the row under the box. Every frame says what the app does today and what is new.",
+    "Built on the Deck sidebar from the first round. On a tablet or desktop it opens on the bot card, search, the five places with what each is doing, then Today or All threads. Workshop (projects, code, routines, rooms) is pinned at the bottom, above you. On a phone the drawer is the same sidebar minus the five places, which stay in the row under the box. Every frame says what the app does today and what is new.",
   rows: [
     {
       title: "On a phone",
@@ -667,7 +667,7 @@ export const MENU: Detail<MenuStart> = {
         {
           start: "open",
           label: "The menu",
-          note: "The sidebar minus the places: the bot card, search in this bot’s hub, Pinned and recent, Behind the scenes, then you.",
+          note: "The sidebar minus the places: the bot card, search in this bot’s hub, Pinned and recent, then Workshop pinned at the bottom, above you.",
           fact: "app",
           device: "phone",
         },
@@ -700,14 +700,14 @@ export const MENU: Detail<MenuStart> = {
       ],
     },
     {
-      title: "Lower down, and when the bot is away",
+      title: "Workshop, and when the bot is away",
       frames: [
         {
-          start: "backstage",
-          label: "Behind the scenes, open",
-          note: "Projects, Code, Routines and Rooms fold into one row. The red dot for a failing routine is today’s.",
+          start: "workshop",
+          label: "Workshop on the rail",
+          note: "The square at the bottom opens Projects, Code, Routines and Rooms. The red dot for a failing routine is today’s.",
           fact: "app",
-          device: "desktop",
+          device: "tablet",
         },
         {
           start: "offline",
@@ -794,7 +794,7 @@ export const MENU: Detail<MenuStart> = {
         "Search or go anywhere, Ctrl K. On a phone it searches this bot’s hub.",
         "The five places, each with one live line: “1 needs you”, a count, Reading, Record.",
         "Today or All threads, grouped by what you do next. On a phone these live in Threads.",
-        "Behind the scenes, folded to one row, then you and the collapse button.",
+        "Workshop, pinned at the bottom: Projects, Code, Routines, Rooms. Then you and the collapse button.",
       ],
     },
     {
@@ -810,7 +810,7 @@ export const MENU: Detail<MenuStart> = {
     {
       title: "What changes",
       lines: [
-        "Nine feature rows become five places and one Behind the scenes row.",
+        "Nine feature rows become five places and a pinned Workshop.",
         "The bot card replaces the Gots wordmark and the Bots section; Roster takes the bot list.",
         "Today’s Waiting for input becomes the blue count and the Needs you group.",
         "Search or go anywhere is new: the app has no Ctrl K search today.",
@@ -831,7 +831,7 @@ export const MENU: Detail<MenuStart> = {
       title: "What this needs, honestly",
       lines: [
         "Works today: the drawer, sizes, rail, peek, Settings, waits, offline and the routine dot.",
-        "New in the app: the bot card and its Roster, the five places with live lines, Today and All here, Behind the scenes, search, the tablet starting on the rail.",
+        "New in the app: the bot card and its Roster, the five places with live lines, Today and All here, the pinned Workshop, search, the tablet starting on the rail.",
         "Needs plugin work: nothing in this detail.",
         "Future: a super agent that joins bots’ hubs. The host can’t do that yet.",
         "No new plugin route is needed for anything shown here.",
@@ -841,7 +841,7 @@ export const MENU: Detail<MenuStart> = {
 }
 
 /*
- * Behind the scenes: the three boards that rethink Projects, Code and Routines. Each frame names its
+ * Workshop: the three boards that rethink Projects, Code and Routines. Each frame names its
  * device, since a board draws the same moment on a phone and on a desktop.
  */
 export const PROJECTS: Detail<ProjectsStart> = {
@@ -1448,7 +1448,7 @@ export const ROUTINES: Detail<RoutinesStart> = {
 }
 
 /*
- * Two of the places, Meetings and Research, rethought in the same spirit as Behind the scenes. Each
+ * Two of the places, Meetings and Research, rethought in the same spirit as Workshop. Each
  * frame names its device, as theirs do.
  */
 export const MEETINGS: Detail<MeetingsStart> = {

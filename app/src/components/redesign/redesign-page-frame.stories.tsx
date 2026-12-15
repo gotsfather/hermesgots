@@ -1,6 +1,6 @@
 /**
- * The frame every Behind the scenes screen is drawn in, and the pieces they share: the four rows under
- * Behind the scenes, the box at a screen's foot and a sheet over the frame. The frame and the sheet
+ * The frame every Workshop screen is drawn in, and the pieces they share: the box at a screen's foot,
+ * its pill buttons and section heads, and a sheet over the frame. The frame and the sheet
  * follow the Viewport toolbar's width, as the Screens stories do.
  */
 import type { Meta, StoryObj } from "@storybook/react-vite"
@@ -8,40 +8,31 @@ import { useState } from "react"
 
 import {
   AskBox,
-  BackstageNav,
-  BackstageSheet,
-  BackstageShell,
+  PageSheet,
+  PageFrame,
   HomeTitle,
   INPUT,
   PillButton,
   SectionHead,
   SheetField,
-} from "./backstage"
+} from "./page-frame"
 import { Responsive, useDevice } from "./responsive"
 import { SCREEN_PARAMETERS } from "./screen-story"
 import { GREEN_FILL } from "./work-marks"
 
 const meta = {
-  title: "Redesign/Molecules/Behind the scenes",
+  title: "Redesign/Molecules/Page frame",
   parameters: { layout: "padded" },
 } satisfies Meta
 
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** Open in the sidebar, with the screen you are on marked and each row's live line. */
-export const Nav: Story = {
-  name: "Behind the scenes rows",
-  render: () => (
-    <div className="w-80 rounded-2xl bg-sidebar p-3">
-      <BackstageNav current="code" />
-    </div>
-  ),
-}
-
 function Box() {
   const [v, setV] = useState("")
-  return <AskBox device="desktop" label="Ask Hermes to work on Gots app" value={v} onChange={setV} />
+  return (
+    <AskBox device="desktop" label="Ask Hermes to work on Gots app" value={v} onChange={setV} />
+  )
 }
 
 export const Ask: Story = { name: "Ask box", render: () => <Box /> }
@@ -79,23 +70,23 @@ function ShellAtWidth({ sheet }: { sheet?: boolean }) {
   const d = useDevice()
   const current = sheet ? "routines" : "projects"
   return (
-    <BackstageShell
+    <PageFrame
       device={d}
       current={current}
       over={
         sheet && (
-          <BackstageSheet device={d} title="New routine">
+          <PageSheet device={d} title="New routine">
             <SheetField label="Name">
               <input className={INPUT} placeholder="Morning brief" />
             </SheetField>
-          </BackstageSheet>
+          </PageSheet>
         )
       }
     >
       <div className="p-6">
         <HomeTitle device={d} title={sheet ? "Routines" : "Projects"} />
       </div>
-    </BackstageShell>
+    </PageFrame>
   )
 }
 

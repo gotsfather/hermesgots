@@ -28,15 +28,15 @@ import { BOTS, botById } from "./bots"
 import { CoinFace } from "./coin-face"
 import {
   BackButton,
-  BackstageSheet,
-  BackstageShell,
+  PageSheet,
+  PageFrame,
   HomeTitle,
   INPUT,
   PhoneTop,
   PillButton,
   SectionHead,
   SheetField,
-} from "./backstage"
+} from "./page-frame"
 import { useDevice, type Device } from "./responsive"
 import { Toast } from "./hub"
 import { AskOnce, SheetRow } from "./sheets"
@@ -628,7 +628,7 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
 
   const reading = working.some((x) => x.stage === "reading")
   return (
-    <BackstageShell
+    <PageFrame
       device={device}
       place="research"
       placeLines={{
@@ -651,7 +651,7 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
       }
     >
       {page ?? home}
-    </BackstageShell>
+    </PageFrame>
   )
 }
 
@@ -978,7 +978,7 @@ function MissionPage({
             <button
               type="button"
               onClick={() => onPatch({ outline: [...(m.outline ?? []), "New section"] })}
-              className="inline-flex h-11 items-center gap-1.5 self-start rounded-full px-3.5 text-sm font-medium text-foreground/80 ring-[1.5px] ring-border ring-inset hover:bg-accent"
+              className="inline-flex h-11 items-center gap-1.5 self-start rounded-full px-3.5 text-sm font-medium text-foreground/80 ring-[1.5px] ring-border ring-inset hover:bg-accent whitespace-nowrap"
             >
               <PlusIcon aria-hidden className="size-[15px]" />
               Add a section
@@ -1412,7 +1412,7 @@ function Chip({
       aria-checked={on}
       onClick={onClick}
       className={cn(
-        "inline-flex h-11 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium",
+        "inline-flex h-11 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium whitespace-nowrap",
         on ? "bg-foreground text-background" : "bg-muted text-foreground/80 hover:bg-accent",
       )}
     >
@@ -1488,7 +1488,7 @@ function Sheets({
       .filter(([, segs]) => segs.some(([, cid]) => cid === claimId))
       .map(([t]) => t)
     return (
-      <BackstageSheet
+      <PageSheet
         device={device}
         title={`Claim ${claimId.replace("c", "")}`}
         sub="Checked on the page it came from"
@@ -1516,7 +1516,7 @@ function Sheets({
         >
           Open the page
         </PillButton>
-      </BackstageSheet>
+      </PageSheet>
     )
   }
 
@@ -1524,7 +1524,7 @@ function Sheets({
     // Only a verify mission keeps something worth sharing beside its answer: the searches it ran.
     const what = m.kind === "verify" ? "the searches" : ""
     return (
-      <BackstageSheet
+      <PageSheet
         device={device}
         title="Share"
         sub="A read-only page anyone with the link can open"
@@ -1604,7 +1604,7 @@ function Sheets({
             ))}
           </div>
         )}
-      </BackstageSheet>
+      </PageSheet>
     )
   }
 
@@ -1612,7 +1612,7 @@ function Sheets({
     const sugg = MISSED[m.id] ?? MISSED_DEFAULT
     const n = sugg.filter((_, i) => miss[i]).length + (missText.trim() ? 1 : 0)
     return (
-      <BackstageSheet device={device} title="Missed something?" sub={m.title} onClose={close}>
+      <PageSheet device={device} title="Missed something?" sub={m.title} onClose={close}>
         <p className="text-[15px] leading-normal text-foreground/80">
           Pick what it should have covered. {bot} reads more for these and writes a new version. The
           current one stays until then.
@@ -1682,14 +1682,14 @@ function Sheets({
             Research these
           </PillButton>
         </span>
-      </BackstageSheet>
+      </PageSheet>
     )
   }
 
   if (sheet === "models") {
     const rows: [string, string, string][] = [["own", `${bot}’s model`, "Used now"], ...MODELS]
     return (
-      <BackstageSheet
+      <PageSheet
         device={device}
         title="Rewrite with another model"
         sub="Same sources and claims, written again"
@@ -1724,13 +1724,13 @@ function Sheets({
             </button>
           ))}
         </div>
-      </BackstageSheet>
+      </PageSheet>
     )
   }
 
   if (sheet === "stats")
     return (
-      <BackstageSheet device={device} title="Reading stats" sub={m.title} onClose={close}>
+      <PageSheet device={device} title="Reading stats" sub={m.title} onClose={close}>
         <div className="grid grid-cols-2 gap-2">
           {c.stats.map(([k, v]) => (
             <span key={k} className="flex flex-col gap-0.5 rounded-2xl bg-muted/60 p-3.5">
@@ -1739,21 +1739,21 @@ function Sheets({
             </span>
           ))}
         </div>
-      </BackstageSheet>
+      </PageSheet>
     )
 
   if (sheet === "sources")
     return (
-      <BackstageSheet device={device} title={`${c.nsrc} sources`} sub={m.title} onClose={close}>
+      <PageSheet device={device} title={`${c.nsrc} sources`} sub={m.title} onClose={close}>
         {Object.values(c.src).map((s) => (
           <SourceRow key={s.t} s={s} boxed onOpen={() => say(`Opens ${s.site} in your browser`)} />
         ))}
-      </BackstageSheet>
+      </PageSheet>
     )
 
   if (sheet === "menu")
     return (
-      <BackstageSheet device={device} title={m.title} onClose={close}>
+      <PageSheet device={device} title={m.title} onClose={close}>
         <div className="flex flex-col">
           {isDone && (
             <>
@@ -1790,7 +1790,7 @@ function Sheets({
           )}
           <SheetRow icon={Trash2Icon} title="Delete" danger onClick={() => onSheet("delete")} />
         </div>
-      </BackstageSheet>
+      </PageSheet>
     )
 
   const unlinking = sheet === "unlink"

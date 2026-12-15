@@ -136,13 +136,13 @@ export function Roster({
         <div className="flex gap-2 border-t border-border p-2">
           <button
             type="button"
-            className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-full text-sm font-semibold hover:bg-accent"
+            className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-full text-sm font-semibold whitespace-nowrap hover:bg-accent"
           >
             <PlusIcon className="size-4" /> New bot
           </button>
           <button
             type="button"
-            className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-full text-sm font-semibold hover:bg-accent"
+            className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-full text-sm font-semibold whitespace-nowrap hover:bg-accent"
           >
             <SlidersHorizontalIcon className="size-4" /> Manage
           </button>
@@ -223,7 +223,7 @@ function NoMatch({ query }: { query: string }) {
       <p className="text-sm text-muted-foreground">No bot or computer called “{query}”.</p>
       <button
         type="button"
-        className="inline-flex h-11 items-center gap-1.5 rounded-full bg-muted px-4 text-sm font-semibold hover:bg-accent"
+        className="inline-flex h-11 items-center gap-1.5 rounded-full bg-muted px-4 text-sm font-semibold whitespace-nowrap hover:bg-accent"
       >
         <PlusIcon className="size-4" /> New bot called {query}
       </button>

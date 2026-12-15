@@ -8,7 +8,7 @@ import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
 import { botById } from "./bots"
 import { CoinFace } from "./coin-face"
-import { Acts, type Act } from "./backstage"
+import { Acts, type Act } from "./page-frame"
 import { GREEN_TEXT, RunStrip, WorkSpinner, type Run } from "./work-marks"
 
 /** A routine that keeps failing: why, the server's own words, its last runs, and the ways out. */

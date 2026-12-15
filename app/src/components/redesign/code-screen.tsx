@@ -1,5 +1,5 @@
 /**
- * Code, as the Behind the scenes board draws it. The home sorts Hermes's coding sessions into what
+ * Code, as the Workshop board draws it. The home sorts Hermes's coding sessions into what
  * needs you, what's working, what's ready to merge and what's resting, and the box at its foot starts
  * a new one in a project. Opening a session shows its thread, with the work beside it on a wide
  * screen and behind a strip on a phone; when it waits on you, the wait takes the box's place.
@@ -25,15 +25,15 @@ import { CoinFace } from "./coin-face"
 import {
   AskBox,
   BackButton,
-  BackstageSheet,
-  BackstageShell,
+  PageSheet,
+  PageFrame,
   FootSlot,
   HomeTitle,
   PhoneTop,
   PillButton,
   SectionHead,
   SendButton,
-} from "./backstage"
+} from "./page-frame"
 import {
   CODE_PROJECTS,
   RESOLVED_THIS_WEEK,
@@ -262,7 +262,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
             <button
               type="button"
               onClick={() => say("Opens the Resolved list")}
-              className="h-11 self-start rounded-full px-3 text-sm font-medium text-muted-foreground hover:bg-accent"
+              className="h-11 self-start rounded-full px-3 text-sm font-medium text-muted-foreground hover:bg-accent whitespace-nowrap"
             >
               {resolved} resolved this week
             </button>
@@ -307,7 +307,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
               type="button"
               aria-label={`Project: ${project}. Change the project`}
               onClick={() => setStartIdx(startIdx + 1)}
-              className="inline-flex h-10 shrink-0 items-center gap-1 rounded-full bg-background px-3 text-sm font-medium ring-1 ring-border"
+              className="inline-flex h-10 shrink-0 items-center gap-1 rounded-full bg-background px-3 text-sm font-medium ring-1 ring-border whitespace-nowrap"
             >
               {project}
               <ChevronDownIcon aria-hidden className="size-4 text-muted-foreground" />
@@ -429,7 +429,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
 
   const waiting = sessions.filter((x) => isWaiting(x.state)).length
   return (
-    <BackstageShell
+    <PageFrame
       device={device}
       current="code"
       bot={BOTS[0]}
@@ -443,12 +443,12 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
       over={
         <>
           {s && sheet === "work" && (
-            <BackstageSheet device={device} title="The work" sub={s.title} onClose={() => setSheet("")}>
+            <PageSheet device={device} title="The work" sub={s.title} onClose={() => setSheet("")}>
               <WorkPanel session={s} onMerge={() => merge(s.id)} onGithub={github} onSay={say} />
-            </BackstageSheet>
+            </PageSheet>
           )}
           {s && sheet === "finish" && (
-            <BackstageSheet device={device} title="Finish this session" sub={s.title} onClose={() => setSheet("")}>
+            <PageSheet device={device} title="Finish this session" sub={s.title} onClose={() => setSheet("")}>
               <FinishChoice
                 tone="green"
                 title="Resolve"
@@ -476,14 +476,14 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
                   say("Discarding. You’ll hear what it kept when it’s done.")
                 }}
               />
-            </BackstageSheet>
+            </PageSheet>
           )}
           {toast && <Toast>{toast}</Toast>}
         </>
       }
     >
       {page ?? home}
-    </BackstageShell>
+    </PageFrame>
   )
 }
 
@@ -688,20 +688,20 @@ function SessionPage({
           className="flex h-11 items-center gap-3 border-b border-border px-4 text-sm"
         >
           {s.state === "plan" && s.plan && (
-            <span className="inline-flex items-center gap-1 font-medium text-info">
+            <span className="inline-flex items-center gap-1 font-medium whitespace-nowrap text-info">
               <MapIcon aria-hidden className="size-4" />
               Plan · {s.plan.length} steps
             </span>
           )}
           {n > 0 && (
-            <span className={cn("inline-flex items-center gap-1 font-medium", GREEN_TEXT)}>
+            <span className={cn("inline-flex items-center gap-1 font-medium whitespace-nowrap", GREEN_TEXT)}>
               <ListChecksIcon aria-hidden className="size-4" />
               {d} of {n}
             </span>
           )}
           {add + rem > 0 && <LineDiff add={add} rem={rem} />}
           {s.helpers.length > 0 && (
-            <span className="inline-flex items-center gap-1 font-medium text-info">
+            <span className="inline-flex items-center gap-1 font-medium whitespace-nowrap text-info">
               <UsersIcon aria-hidden className="size-4" />
               {s.helpers.length} helpers
             </span>
@@ -709,7 +709,7 @@ function SessionPage({
           {s.pr && (
             <span
               className={cn(
-                "inline-flex items-center gap-1 font-medium",
+                "inline-flex items-center gap-1 font-medium whitespace-nowrap",
                 s.pr.passed ? GREEN_TEXT : "text-destructive-ink",
               )}
             >
