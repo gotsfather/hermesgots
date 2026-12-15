@@ -106,12 +106,12 @@ test("a place not built yet opens and says so, and Chat is back where it was", a
     </MemoryRouter>,
     async () => {
       await settle()
-      await click(find('nav[aria-label="Places"] button[aria-label="Research"]'))
-      assert.match(find("main")?.textContent ?? "", /ResearchNot in this build yet\./)
+      await click(find('nav[aria-label="Places"] button[aria-label="Canvas"]'))
+      assert.match(find("main")?.textContent ?? "", /CanvasNot in this build yet\./)
       assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "PUSH", "pushed over Chat")
       absent('input[aria-label="Message Hermes"]', "no box on a page that isn't Chat")
-      await click(find('nav[aria-label="Places"] button[aria-label="Canvas"]'))
-      assert.match(find("main")?.textContent ?? "", /Canvas/)
+      await click(find('nav[aria-label="Places"] button[aria-label="Research"]'))
+      assert.match(find("main")?.textContent ?? "", /Research/)
       assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "REPLACE")
       await click(find('nav[aria-label="Places"] button[aria-label="Chat"]'))
       await settle()

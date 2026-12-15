@@ -33,7 +33,6 @@ import {
 import { useEffect, useEffectEvent, useMemo, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 
-import { readModels, type ModelMenu } from "@/chat-next/api"
 import { Banner } from "@/components/banner"
 import { BotCoin } from "@/components/bot-coin"
 import type { Bot } from "@/components/bots"
@@ -83,7 +82,6 @@ import { useRead } from "@/lib/use-read"
 import { WEBBRIDGE_FEATURE } from "@/lib/webbridge"
 import { MCP_FEATURES } from "@/lib/mcp-host"
 import { SKILL_FEATURES } from "@/lib/skills-host"
-import { loadCatalog, type Catalog } from "@/lib/model-catalog"
 import { samePick } from "@/lib/model-pick"
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { pluginOutdated } from "@/lib/plugin-version"
@@ -104,6 +102,7 @@ import { editedWhen, words } from "@/lib/profile-words"
 import { setBotMuted } from "@/lib/push"
 import { removeHost } from "@/lib/registry"
 import { tell } from "@/lib/tell"
+import { useModelMenu } from "@/lib/use-model-menu"
 
 /** The host key Dictation's switch writes. */
 const DICTATION_KEY = "stt.enabled"
@@ -187,7 +186,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   )
   const [savedFiles, setSavedFiles] = useState<{ key: string; files: ProfileFile[] }>()
   const shownFiles = savedFiles?.key === bot.id ? savedFiles.files : files.value
-  const models = useModels(host, has("host_model"))
+  const models = useModelMenu(host, has("host_model"))
   const fallbacks = useHostRead(
     host,
     has("fallbacks"),
@@ -739,44 +738,6 @@ function useHostRead<T>(
   }, [host, offered, key])
   const mine = held?.key === key ? held : undefined
   return { value: mine?.value, failed: Boolean(mine?.failed) }
-}
-
-/** The host's model menu and models.dev's catalog, read again after a change. */
-function useModels(host: HostConnection | undefined, offered: boolean) {
-  const [menu, setMenu] = useState<{ key: string; menu: ModelMenu | null }>()
-  const [catalog, setCatalog] = useState<Catalog>()
-  const [round, setRound] = useState({ n: 0, refresh: false })
-  const server = host?.baseUrl
-  const apiKey = host?.apiKey
-  const key = `${server}\n${apiKey}`
-  useEffect(() => {
-    if (!offered || server === undefined || apiKey === undefined) return
-    const controller = new AbortController()
-    readModels({ server, key: apiKey }, { refresh: round.refresh, signal: controller.signal }).then(
-      (answer) =>
-        !controller.signal.aborted && setMenu({ key: `${server}\n${apiKey}`, menu: answer }),
-      () => !controller.signal.aborted && setMenu({ key: `${server}\n${apiKey}`, menu: null }),
-    )
-    return () => controller.abort()
-  }, [offered, server, apiKey, round])
-  useEffect(() => {
-    if (!offered) return
-    let gone = false
-    void loadCatalog().then((read) => !gone && setCatalog(read))
-    return () => {
-      gone = true
-    }
-  }, [offered])
-  const shown = menu?.key === key ? menu.menu : undefined
-  const own: ModelChoice | undefined =
-    shown?.model && shown.provider ? { provider: shown.provider, model: shown.model } : undefined
-  return {
-    menu: shown,
-    own,
-    catalog,
-    reread: () => setRound((r) => ({ n: r.n + 1, refresh: false })),
-    refresh: () => setRound((r) => ({ n: r.n + 1, refresh: true })),
-  }
 }
 
 /** The Subagent model row's value: its pick, an endpoint only the config file shows, or the bot's own. */

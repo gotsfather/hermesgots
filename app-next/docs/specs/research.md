@@ -121,5 +121,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - Works today: the kinds, brief, outline, reading, writing, review, claims, formats, missed something, rewrite, stats, share, try again.
 - New in the app: the ask box, approving from the list, stepper cards, the claims feed, answer-first layouts and one list for every bot.
-- Needs plugin work, maybe: the live claims feed, if the host only sends claims once reading ends. I couldn’t confirm that.
+- Works today too: the live claims feed. The host saves each claim as it reads, and the app reads the mission again while it does.
+- App-only for now: share links are kept on this device, so another phone or computer doesn’t list them.
+- Not drawn yet: a visit’s map, pictures and points on the page.
 - Future: turning a pick into a task, and asking across all your missions at once.

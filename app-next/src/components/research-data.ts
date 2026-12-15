@@ -19,9 +19,21 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
+import type {
+  Content,
+  Depth,
+  Kind,
+  Mission,
+  Seg,
+  Source,
+  SourceKind,
+  Stage,
+  Verdict,
+} from "@/lib/research-plan"
 import { GREEN_FILL, GREEN_SOFT, GREEN_TEXT } from "./work-marks"
 
-export type Kind = "learn" | "compare" | "verify" | "review" | "visit"
+export type { Content, Depth, Kind, Mission, Seg, Source, SourceKind, Stage, Verdict }
+
 
 export interface KindSpec {
   name: string
@@ -97,16 +109,6 @@ export const KIND_ORDER: Kind[] = ["learn", "compare", "verify", "review", "visi
 /** The three the plan names that no host runs yet. */
 export const SOON = ["Prepare for something", "Investigate & create", "Brainstorm"]
 
-export type SourceKind =
-  | "papers"
-  | "docs"
-  | "articles"
-  | "videos"
-  | "forums"
-  | "sites"
-  | "guides"
-  | "reviews"
-
 /** The kinds of source the outline gate offers: these for every kind but a visit. */
 export const SOURCE_KINDS: Partial<Record<SourceKind, [string, LucideIcon]>> = {
   papers: ["Papers", FileTextIcon],
@@ -118,7 +120,7 @@ export const SOURCE_KINDS: Partial<Record<SourceKind, [string, LucideIcon]>> = {
 
 /** A visit's own kinds of source. */
 export const VISIT_KINDS: Partial<Record<SourceKind, [string, LucideIcon]>> = {
-  sites: ["Official sites", GlobeIcon],
+  official: ["Official sites", GlobeIcon],
   guides: ["Travel guides", BookMarkedIcon],
   reviews: ["Reviews", UsersIcon],
   forums: ["Forums", UsersIcon],
@@ -126,44 +128,6 @@ export const VISIT_KINDS: Partial<Record<SourceKind, [string, LucideIcon]>> = {
 
 export const sourceKind = (k: SourceKind): [string, LucideIcon] =>
   SOURCE_KINDS[k] ?? VISIT_KINDS[k] ?? ["Articles and blogs", GlobeIcon]
-
-export type Stage =
-  | "drafting"
-  | "brief"
-  | "outlining"
-  | "scope"
-  | "reading"
-  | "writing"
-  | "reviewing"
-  | "failed"
-  | "done"
-
-export type Depth = "overview" | "deep"
-
-export interface Mission {
-  id: string
-  kind: Kind
-  who: string
-  stage: Stage
-  at: string
-  title: string
-  q?: string
-  goal?: string
-  format?: string
-  aud?: string
-  depth: Depth
-  outline?: string[]
-  look?: Partial<Record<SourceKind, boolean>>
-  src?: number
-  claims?: number
-  srcMax?: number
-  part?: number
-  parts?: number
-  error?: string
-  group?: "week" | "earlier"
-  /** Finished or started just now, so its card rises in. */
-  fresh?: boolean
-}
 
 export const MISSIONS: Mission[] = [
   {
@@ -310,25 +274,6 @@ export const OTHERS_MISSIONS: Mission[] = [
   },
 ]
 
-export interface Source {
-  t: string
-  site: string
-  kind: SourceKind
-  quote: string
-}
-
-/** A run of words and the claim it rests on. */
-export type Seg = [text: string, claim: string]
-
-export type Verdict =
-  | "Supported"
-  | "Partly supported"
-  | "Disputed"
-  | "Thin evidence"
-  | "Refuted"
-  | "Not supported"
-  | "Can’t tell"
-
 /** The tone each verdict wears, as the app's verdict card colours them. */
 export const VERDICT_TONE: Record<Verdict, string> = {
   Supported: GREEN_FILL,
@@ -338,28 +283,6 @@ export const VERDICT_TONE: Record<Verdict, string> = {
   Refuted: "bg-destructive",
   "Not supported": "bg-muted-foreground",
   "Can’t tell": "bg-muted-foreground",
-}
-
-export interface Content {
-  sum: string
-  src: Record<string, Source>
-  cl: Record<string, [text: string, source: string]>
-  secs: [title: string, segs: Seg[]][]
-  quiz?: [q: string, opts: string[], answer: number][]
-  gloss?: [term: string, says: string, claim: string][]
-  opts?: string[]
-  crit?: [name: string, scores: number[]][]
-  /** The option it was a close call with, or -1. */
-  close?: number
-  verdict?: Verdict
-  pro?: Seg[]
-  con?: Seg[]
-  funnel?: string
-  visit?: [part: string, holds: string][]
-  stats: [name: string, value: string][]
-  nsrc: number
-  nclaims: number
-  revs: [what: string, when: string][]
 }
 
 const S = (t: string, site: string, kind: SourceKind, quote: string): Source => ({
@@ -699,7 +622,7 @@ export const CONTENT: Record<string, Content> = {
       s1: S(
         "Visit Lisboa",
         "visitlisboa.com",
-        "sites",
+        "official",
         "Lisbon is a city of light, of seven hills, of trams and miradouros.",
       ),
       s2: S(
@@ -924,6 +847,7 @@ export const isNeed = (s: Stage): s is NeedKind => (NEEDS as Stage[]).includes(s
 
 /** What a working mission's count says, in the host's own measures. */
 export function meterOf(m: Mission): string {
+  if (m.meter) return m.meter
   if (m.stage === "reading") return `${m.src ?? 0} sources · ${m.claims ?? 0} claims`
   if (m.stage === "writing")
     return `${m.kind === "compare" ? "Step" : "Section"} ${m.part} of ${m.parts}`
@@ -944,6 +868,7 @@ export function stageHead(m: Mission): string {
 
 /** How far through its stage a working mission is, from 0 to 100. */
 export function stageFill(m: Mission): number {
+  if (m.fill !== undefined) return m.fill
   if (m.stage === "reading") return Math.round(((m.src ?? 0) / (m.srcMax || 1)) * 100)
   if (m.stage === "writing") return Math.round(((m.part ?? 0) / (m.parts || 1)) * 100)
   return 40
@@ -951,7 +876,9 @@ export function stageFill(m: Mission): number {
 
 /** A comparison's leader and, when the totals sit close, the option it was a close call with. */
 export function decision(c: Content): { best: number; close: number } | null {
-  if (!c.opts || !c.crit) return null
+  if (!c.opts) return null
+  if (c.best !== undefined) return { best: c.best, close: c.close ?? -1 }
+  if (!c.crit) return null
   const tot = c.opts.map((_, i) => c.crit!.reduce((a, cr) => a + cr[1][i], 0))
   return { best: tot.indexOf(Math.max(...tot)), close: c.close ?? -1 }
 }

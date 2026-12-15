@@ -21,6 +21,9 @@ const KEPT_MS = 5 * 60_000
 export interface PluginInfo {
   features: string[]
   browserReason?: string
+  /** Whether Research can run on the host, its words where it can't, and whether a mission can be
+   *  written with another model than the bot's own. */
+  research?: { ready: boolean; reason: string; models: boolean }
 }
 
 const answers = new Map<string, { at: number; info: Promise<PluginInfo | undefined> }>()
@@ -39,13 +42,28 @@ export function pluginInfo(host: HostConnection): Promise<PluginInfo | undefined
       // asked again rather than kept.
       if (response.status === 404) return { features: [] }
       if (!response.ok) throw new Error(`The host answered ${response.status}.`)
-      const body = (await response.json()) as { features?: unknown; browser_reason?: unknown }
+      const body = (await response.json()) as {
+        features?: unknown
+        browser_reason?: unknown
+        research?: { ready?: unknown; reason?: unknown; writers?: { model?: unknown } }
+      }
       const reason = typeof body.browser_reason === "string" ? body.browser_reason.trim() : ""
+      const research =
+        body.research && typeof body.research === "object" ? body.research : undefined
       return {
         features: Array.isArray(body.features)
           ? body.features.filter((f): f is string => typeof f === "string")
           : [],
         ...(reason ? { browserReason: reason } : {}),
+        ...(research
+          ? {
+              research: {
+                ready: research.ready !== false,
+                reason: typeof research.reason === "string" ? research.reason : "",
+                models: research.writers?.model === true,
+              },
+            }
+          : {}),
       }
     })
     .catch(() => {

@@ -105,6 +105,23 @@ export interface MeetingRecording {
   at: number
 }
 
+/**
+ * A link to a shared research mission. The key rides in `link`'s fragment and the token takes the
+ * share down, and neither exists anywhere but here (`lib/research-share.ts`).
+ */
+export interface MissionShare {
+  id: string
+  missionId: string
+  profileId: string
+  title: string
+  link: string
+  deleteToken: string
+  /** The lifetime it was made with. */
+  days: number
+  createdAt: number
+  expiresAt: number
+}
+
 export const db = new Dexie(DB_NAME) as Dexie & {
   settings: EntityTable<Setting, "key">
   profiles: EntityTable<Profile, "id">
@@ -112,6 +129,7 @@ export const db = new Dexie(DB_NAME) as Dexie & {
   vault: EntityTable<VaultKey, "id">
   tombstones: EntityTable<Tombstone, "id">
   meetingRecordings: EntityTable<MeetingRecording, "id">
+  missionShares: EntityTable<MissionShare, "id">
 }
 
 db.version(1).stores({ settings: "key" })
@@ -127,6 +145,7 @@ db.version(3).stores({
   conversations: "id, profileId, hermesSessionId, [profileId+updatedAt]",
 })
 db.version(4).stores({ meetingRecordings: "id, profileId" })
+db.version(5).stores({ missionShares: "id, missionId, profileId" })
 
 /** Today's app's default bot fields, so a record this app writes still reads there. */
 export const DEFAULT_PROFILE = {
