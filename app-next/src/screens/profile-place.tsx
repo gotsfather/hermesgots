@@ -58,10 +58,18 @@ import { cronJobsOf } from "@/lib/cron-jobs"
 import { db, deleteProfile, updateProfile, type ModelChoice, type Profile } from "@/lib/db"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import { isDefaultProfile, profileSlugOf } from "@/lib/hermes"
-import { CONFIG_TAB_IDS, CONFIG_TABS, type ConfigTab } from "@/lib/host-config"
+import {
+  CONFIG_TAB_IDS,
+  CONFIG_TABS,
+  readConfig,
+  writeConfig,
+  type ConfigTab,
+} from "@/lib/host-config"
 import { subpageFeature, subpageTitle, type ProfileSubpage } from "@/lib/profile-subpages"
 import { LLM_PROVIDERS, providerRows } from "@/lib/llm-providers"
 import { useProviders } from "@/lib/providers-host"
+import { rowOn } from "@/lib/settings-values"
+import { useRead } from "@/lib/use-read"
 import { MCP_FEATURES } from "@/lib/mcp-host"
 import { SKILL_FEATURES } from "@/lib/skills-host"
 import { loadCatalog, type Catalog } from "@/lib/model-catalog"
@@ -82,6 +90,9 @@ import { editedWhen, words } from "@/lib/profile-words"
 import { setBotMuted } from "@/lib/push"
 import { removeHost } from "@/lib/registry"
 import { tell } from "@/lib/tell"
+
+/** The host key Dictation's switch writes. */
+const DICTATION_KEY = "stt.enabled"
 
 /** Each Hermes settings page's icon in Advanced settings. */
 const PAGE_ICONS: Record<ConfigTab, LucideIcon> = {
@@ -223,6 +234,28 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   }
 
   const providers = useProviders(host, name, has(LLM_PROVIDERS) && !settings)
+  // Dictation's switch is the host's own `stt.enabled`, read from its Speech-to-text tab.
+  const hearing = has(CONFIG_TABS.stt.feature) && !settings && host
+  const stt = useRead(
+    (signal) =>
+      hearing ? readConfig(host, "stt", signal) : new Promise<undefined>(() => undefined),
+    `Couldn’t read ${name}’s dictation.`,
+    hearing ? `${host.baseUrl}\n${host.apiKey}` : "",
+  )
+  const sttBlock = stt.read.state === "read" ? stt.read.value : undefined
+  const hears = sttBlock?.fields.some((f) => f.key === DICTATION_KEY) ? sttBlock : undefined
+  const [hearSaving, setHearSaving] = useState(false)
+  const setHearing = async (on: boolean) => {
+    if (!host) return
+    setHearSaving(true)
+    try {
+      stt.keep(await writeConfig(host, "stt", DICTATION_KEY, on))
+    } catch (error) {
+      tell.error(words(error, "Couldn’t change dictation."))
+    } finally {
+      setHearSaving(false)
+    }
+  }
   const keyed =
     providers.read.state === "read" ? providerRows(providers.read.value).filter((r) => r.value) : []
 
@@ -343,6 +376,18 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                   onClick={() => onSettings("tools")}
                 />
               )}
+            </SettingsSection>
+          )}
+          {hears && (
+            <SettingsSection title="Dictation">
+              <SettingsRow
+                icon={AudioLinesIcon}
+                title="Use Dictation"
+                sub="Speech turns into text on its host"
+                checked={rowOn(hears, DICTATION_KEY)}
+                disabled={hearSaving}
+                onCheckedChange={(on) => void setHearing(on)}
+              />
             </SettingsSection>
           )}
           {has(LLM_PROVIDERS) && (

@@ -714,3 +714,50 @@ test("Providers shows the keys it holds on the profile, and its page replaces an
   globalThis.fetch = realFetch
   await db.profiles.clear()
 })
+
+test("Use Dictation on the profile is the host's own stt.enabled", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://hear.invalid/v1", apiKey: "own" },
+  ])
+  const stt = (on: boolean) => ({
+    config: {
+      fields: [{ key: "stt.enabled", kind: "boolean", section: "" }],
+      values: { "stt.enabled": on },
+      defaults: {},
+    },
+  })
+  const wrote: unknown[] = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["stt_page"] }))
+    if (url.endsWith("/api/plugins/gots/config/stt")) {
+      if (init?.method === "POST") {
+        const body = JSON.parse(String(init.body))
+        wrote.push(body)
+        return new Response(JSON.stringify(stt(body.value)))
+      }
+      return new Response(JSON.stringify(stt(true)))
+    }
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/profile"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      const toggle = () => find('[role="switch"][aria-label="Use Dictation"]')
+      assert.equal(toggle()?.getAttribute("aria-checked"), "true")
+      await click(toggle())
+      await settle()
+      assert.deepEqual(wrote, [{ key: "stt.enabled", value: false }])
+      assert.equal(toggle()?.getAttribute("aria-checked"), "false")
+    },
+  )
+  globalThis.fetch = realFetch
+  await db.profiles.clear()
+})
