@@ -17,7 +17,7 @@ import {
   SettingsIcon,
   TelescopeIcon,
 } from "lucide-react"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 import { THREE, botById, faceState, type Bot } from "./bots"
@@ -108,7 +108,8 @@ export function PlaceList({
   lines,
   onGo,
 }: {
-  current: Place
+  /** The place open now; none while a Behind the scenes screen is open. */
+  current?: Place
   lines: Record<Place, PlaceLine>
   onGo?: (p: Place) => void
 }) {
@@ -334,17 +335,25 @@ export function YouRow({ collapse }: { collapse?: boolean }) {
   )
 }
 
-/** The tablet's 80 px rail: the face, then the places named under their icons. */
+/**
+ * The tablet's 80 px rail: the face, then the places named under their icons. A Behind the scenes
+ * screen adds its own icons under them, as `children`.
+ */
 export function Rail({
   bot,
   current,
   lines,
   peek,
+  face,
+  children,
 }: {
   bot: Bot
-  current: Place
+  current?: Place
   lines: Record<Place, PlaceLine>
   peek?: Place
+  /** Drawn in place of the bot's face, as a super agent's joined Coin is. */
+  face?: ReactNode
+  children?: ReactNode
 }) {
   return (
     <nav
@@ -352,7 +361,7 @@ export function Rail({
       className="relative flex h-full w-20 flex-col items-center gap-2 border-r border-border bg-sidebar py-3"
     >
       <span className="mb-2">
-        <CoinFace coin={bot} state={faceState(bot)} size={44} label={bot.name} />
+        {face ?? <CoinFace coin={bot} state={faceState(bot)} size={44} label={bot.name} />}
       </span>
       {PLACES.map(({ id, name }) => {
         const Icon = PLACE_ICON[id]
@@ -377,6 +386,7 @@ export function Rail({
           </button>
         )
       })}
+      {children}
       {peek && (
         <Peek
           place={peek}
