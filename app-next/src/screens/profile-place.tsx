@@ -3,8 +3,8 @@
  * files, its models, notifications and delete, then the Upcoming and Browser tabs. Every control
  * stands on a route the bot's plugin advertises, and a row the host hasn't got stays hidden.
  *
- * What it can use, Dictation, Providers, Advanced settings and Show in Gots come with the settings
- * pages they open, in the next milestone, as Settings › Hosts does.
+ * What it can use opens its Gots pages (Skills), and Advanced settings the host's own Hermes
+ * settings pages; both open over the profile at their own address.
  */
 import {
   AudioLinesIcon,
@@ -23,6 +23,7 @@ import {
   UserIcon,
   Volume2Icon,
   type LucideIcon,
+  WrenchIcon,
 } from "lucide-react"
 import { useEffect, useEffectEvent, useMemo, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
@@ -33,6 +34,7 @@ import { BotCoin } from "@/components/bot-coin"
 import type { Bot } from "@/components/bots"
 import { FaceMaker } from "@/components/face-maker"
 import { HostSettings } from "@/components/host-settings"
+import { SkillsPage } from "@/components/skills-page"
 import { ModelChooser } from "@/components/model-picker"
 import { Presence } from "@/components/presence"
 import { BrowserTab, FileSheet, ProfileFrame, Upcoming } from "@/components/profile-pages"
@@ -53,6 +55,8 @@ import { db, deleteProfile, updateProfile, type ModelChoice, type Profile } from
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import { isDefaultProfile, profileSlugOf } from "@/lib/hermes"
 import { CONFIG_TAB_IDS, CONFIG_TABS, type ConfigTab } from "@/lib/host-config"
+import { subpageFeature, subpageTitle, type ProfileSubpage } from "@/lib/profile-subpages"
+import { SKILL_FEATURES } from "@/lib/skills-host"
 import { loadCatalog, type Catalog } from "@/lib/model-catalog"
 import { samePick } from "@/lib/model-pick"
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
@@ -108,10 +112,10 @@ export interface ProfilePlaceOptions {
   /** The host's cron jobs as Threads last read them; undefined until the first answer. */
   jobs: unknown[] | undefined
   onTab: (tab: ProfileTab) => void
-  /** The Hermes settings page open over the profile, from Advanced settings. */
-  settings?: ConfigTab
+  /** The page open over the profile: Skills, or a Hermes settings page from Advanced settings. */
+  settings?: ProfileSubpage
   /** Opens one of those pages, or leaves it for the profile. */
-  onSettings: (tab: ConfigTab | undefined) => void
+  onSettings: (page: ProfileSubpage | undefined) => void
   onBack: () => void
   onThreads: () => void
   /** Moves to another bot before this one is deleted. */
@@ -234,15 +238,19 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   const fileOpen = sheet?.kind === "file" ? FILES.find((f) => f.id === sheet.id) : undefined
   const fileHeld = fileOpen ? shownFiles?.find((f) => f.id === fileOpen.id) : undefined
 
-  const page = settings && host && has(CONFIG_TABS[settings].feature) ? settings : undefined
+  const page = settings && host && has(subpageFeature(settings)) ? settings : undefined
   const body = page ? (
     <ProfileFrame
       name={name}
       back="Profile"
-      title={CONFIG_TABS[page].title}
+      title={subpageTitle(page)}
       onBack={() => onSettings(undefined)}
     >
-      <HostSettings key={`${bot.id}:${page}`} name={name} host={host!} tab={page} />
+      {page === "skills" ? (
+        <SkillsPage key={bot.id} name={name} host={host!} has={has} />
+      ) : (
+        <HostSettings key={`${bot.id}:${page}`} name={name} host={host!} tab={page} />
+      )}
     </ProfileFrame>
   ) : (
     <ProfileFrame name={name} onBack={onBack} onMore={() => setSheet({ kind: "more" })}>
@@ -301,6 +309,16 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                   onClick={() => setSheet({ kind: "fallback" })}
                 />
               )}
+            </SettingsSection>
+          )}
+          {has(SKILL_FEATURES.list) && (
+            <SettingsSection title="What it can use">
+              <SettingsRow
+                icon={WrenchIcon}
+                title="Skills"
+                sub="What it knows how to do"
+                onClick={() => onSettings("skills")}
+              />
             </SettingsSection>
           )}
           <SettingsSection title="Notifications">

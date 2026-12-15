@@ -445,3 +445,69 @@ test("Advanced settings opens a host's settings page from its schema, and a swit
   globalThis.fetch = realFetch
   await db.profiles.clear()
 })
+
+test("Skills lists a bot's skills by category, switches one, and opens its SKILL.md", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://skills.invalid/v1", apiKey: "own" },
+  ])
+  const skills = [
+    { name: "pdf", description: "Reads PDFs", category: "documents", enabled: true },
+    { name: "web-search", description: "Searches the web", category: "research", enabled: true },
+    { name: "broken", category: "research", loadError: "missing SKILL.md", switchable: false },
+  ]
+  const wrote: unknown[] = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["skills", "skills_write", "skills_view"] }))
+    if (url.endsWith("/api/plugins/gots/skills"))
+      return new Response(JSON.stringify({ data: skills }))
+    if (url.endsWith("/api/plugins/gots/skills/pdf/enabled")) {
+      const body = JSON.parse(String(init?.body))
+      wrote.push(body)
+      return new Response(JSON.stringify({ data: { ...skills[0], enabled: body.enabled } }))
+    }
+    if (url.endsWith("/api/plugins/gots/skills/web-search"))
+      return new Response(
+        JSON.stringify({ data: { ...skills[1], content: "# Web search\nUse it." } }),
+      )
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/profile"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      const row = [...document.querySelectorAll("main button")].find((b) =>
+        b.textContent?.startsWith("Skills"),
+      )
+      await click(row ?? null)
+      await settle()
+      const main = () => find("main")?.textContent ?? ""
+      assert.match(main(), /Documents/, "categories are captions")
+      assert.match(main(), /Reads PDFs/)
+      assert.match(main(), /Doesn’t load: missing SKILL\.md/)
+      assert.equal(
+        find('[role="switch"][aria-label="Use broken"]'),
+        null,
+        "no switch it can't honour",
+      )
+      await click(find('[role="switch"][aria-label="Use pdf"]'))
+      await settle()
+      assert.deepEqual(wrote, [{ enabled: false }])
+      const open = [...document.querySelectorAll("main button")].find((b) =>
+        b.textContent?.startsWith("web-search"),
+      )
+      await click(open ?? null)
+      await settle()
+      assert.match(find('[role="dialog"]')?.textContent ?? "", /Use it\./)
+      assert.doesNotMatch(find('[role="dialog"]')?.textContent ?? "", /Remove skill/)
+    },
+  )
+  globalThis.fetch = realFetch
+  await db.profiles.clear()
+})
