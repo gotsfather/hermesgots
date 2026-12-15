@@ -27,8 +27,9 @@ interface RosterProps {
   /** Opens a new bot, named after the search when it found nothing. */
   onNew?: (name?: string) => void
   onManage?: () => void
-  /** Leaves out Profile and Manage, while neither is built. */
+  /** Leaves out Profile, while it isn't built. */
   noProfile?: boolean
+  /** Leaves out Manage, while it isn't built. */
   noManage?: boolean
   /** The row under a sliding finger, lit before the finger lets go. */
   sliding?: string
@@ -191,7 +192,7 @@ export function RosterRow({
   onPick?: (bot: Bot) => void
 }) {
   const away = bot.presence === "offline"
-  const words = PRESENCE_WORDS[bot.presence]
+  const words = bot.status ?? PRESENCE_WORDS[bot.presence]
   return (
     <button
       type="button"

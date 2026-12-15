@@ -4,9 +4,10 @@
  */
 import assert from "node:assert/strict"
 import test from "node:test"
-import { MemoryRouter, Route, Routes } from "react-router"
+import { MemoryRouter, Route, Routes, useNavigationType } from "react-router"
 
 import { db, type Profile } from "@/lib/db"
+import { hubBot } from "@/lib/hub-bots"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { absent, click, find, mount, settle } from "./component-kit"
 
@@ -53,4 +54,33 @@ test("switches bots from Roster on a phone", async () => {
     },
   )
   await db.profiles.clear()
+})
+
+/** Writes how the address last changed, so a test can tell a push from a replace. */
+function NavigationType() {
+  return <output data-nav={useNavigationType()} />
+}
+
+test("a switch replaces the address, so back leaves the app rather than stepping bots", async () => {
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1), profile("p2", "Scout", 2)])
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+      <NavigationType />
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await click(find('[aria-label^="Hermes,"]'))
+      await click(find('[data-bot-id="p2"]'))
+      assert.equal(find("h1")?.textContent, "Scout")
+      assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "REPLACE")
+    },
+  )
+  await db.profiles.clear()
+})
+
+test("a host that doesn't answer reads as Offline, with no last-seen time made up", () => {
+  assert.equal(hubBot(profile("p1", "Hermes", 1), false).status, "Offline")
+  assert.equal(hubBot(profile("p1", "Hermes", 1), true).status, undefined)
 })

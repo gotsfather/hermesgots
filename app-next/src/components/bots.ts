@@ -19,6 +19,10 @@ export interface Bot {
   presence: Presence
   /** Its bot coin (`lib/face.ts`), whose hue is also its hub's colour. */
   face: Face
+  /** Roster's second line where the live app knows it; else the canvas's words for its presence. */
+  status?: string
+  /** A super agent's members: its coin is their colours joined on one disc. */
+  members?: Bot[]
 }
 
 /** The three faces the canvas draws Hermes, Scout and Courier with. */
