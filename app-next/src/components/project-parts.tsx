@@ -35,8 +35,11 @@ export function ProjectCard({
   pinned?: boolean
   /** A super agent's card wears the face of the bot that worked on it last. */
   face?: boolean
-  /** While its repositories clone: how far along, and the words today's list already shows. */
-  cloning?: { part: number; words: string }
+  /**
+   * While its repositories clone: how far along, the words today's list already shows, and its
+   * last line, which says where it is being made.
+   */
+  cloning?: { part: number; words: string; last?: string }
   onOpen?: () => void
   onCancel?: () => void
 }) {
@@ -90,7 +93,7 @@ export function ProjectCard({
           )
         )}
         <span className="truncate text-sm text-muted-foreground">
-          {cloning ? "Made just now on Home server" : p.last}
+          {cloning ? (cloning.last ?? "Made just now on Home server") : p.last}
         </span>
       </button>
       {cloning && (
@@ -134,6 +137,7 @@ export function LaneCard({
   fresh,
   onTick,
   onAct,
+  onOpen,
 }: {
   card: LaneCardData
   ticked?: boolean
@@ -142,6 +146,8 @@ export function LaneCard({
   fresh?: boolean
   onTick?: () => void
   onAct?: (act: CardAct) => void
+  /** Opens what the card stands for: its session, or its issue. */
+  onOpen?: () => void
 }) {
   const SourceIcon = card.source?.kind === "meeting" ? AudioLinesIcon : CircleDotIcon
   return (
@@ -184,9 +190,16 @@ export function LaneCard({
           </button>
         )}
         <span className="min-w-0 flex-1">
-          <span className={cn("block font-semibold", ticked && "line-through")}>
-            {card.title}
-          </span>
+          {(() => {
+            const title = cn("block text-left font-semibold", ticked && "line-through")
+            return onOpen ? (
+              <button type="button" onClick={onOpen} className={cn(title, "hover:underline")}>
+                {card.title}
+              </button>
+            ) : (
+              <span className={title}>{card.title}</span>
+            )
+          })()}
           <span className={cn("flex items-center gap-1.5 text-sm", toneText(card.tone))}>
             {card.spin && <WorkSpinner className="size-3.5" />}
             {card.sub}
