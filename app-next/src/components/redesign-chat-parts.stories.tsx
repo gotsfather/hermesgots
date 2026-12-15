@@ -62,20 +62,90 @@ export const SendStates: Story = {
     </>
   ),
 }
-/** Today's work row. Plain sentences per step need the plugin to describe its calls. */
+/**
+ * A reply's work: one block per stretch of thinking and calls. At work it is open; once words come it
+ * folds to one line, and a tap shows each step: thoughts, commands with their output, edits as diffs.
+ */
 export const Work: Story = {
   render: () => (
     <>
       <WorkRow
-        title="Looking up plumbers"
+        title="Searching the web"
         steps={[
-          { t: "Searched the web", d: "web_search plumber near me" },
-          { t: "Read three reviews" },
+          {
+            kind: "thought",
+            t: "Three plumbers nearby have reviews. I’ll check which work Saturdays.",
+          },
+          { kind: "web", t: "Searching the web", running: true, input: "plumber open saturday" },
         ]}
-        defaultOpen
       />
-      <WorkRow title="Checked the router" steps={[{ t: "Read the firmware version" }]} done />
-      <WorkRow title="Cleaning up packages" steps={[{ t: "Listed old packages" }]} stopped />
+      <WorkRow
+        title="Worked for 9s"
+        sub="3 steps"
+        added={1}
+        removed={1}
+        done
+        defaultOpen
+        steps={[
+          { kind: "thought", t: "The cap is in the script." },
+          {
+            kind: "edit",
+            t: "Edited backup.sh",
+            input: "bin/backup.sh",
+            added: 1,
+            removed: 1,
+            diff: [
+              { k: "del", t: "restic backup ~/Pictures --limit-upload 2048", n: 12 },
+              { k: "add", t: "restic backup ~/Pictures", n: 12 },
+            ],
+          },
+          {
+            kind: "command",
+            t: "Ran a command",
+            input: "bash -n backup.sh && echo ok",
+            output: ["ok"],
+            exit: 0,
+          },
+        ]}
+      />
+      <WorkRow
+        title="Worked for 21s"
+        sub="2 steps · 1 failed"
+        done
+        defaultOpen
+        steps={[
+          {
+            kind: "command",
+            t: "Ran a command",
+            input: "restic forget --keep-daily 7 --prune",
+            output: [
+              "unable to create lock in backend:",
+              "repository is already locked by PID 2211",
+            ],
+            exit: 1,
+            failed: true,
+          },
+          { kind: "command", t: "Ran a command", input: "ls /mnt/backup/locks", trimmed: true },
+        ]}
+      />
+      <WorkRow
+        title="Worked for 3s"
+        sub="1 step"
+        done
+        steps={[
+          {
+            kind: "read",
+            t: "Read 3 files, searched code",
+            items: ["auth.ts", "cookies.ts", "config.ts", "“setCookie”"],
+          },
+        ]}
+      />
+      <WorkRow
+        title="Stopped"
+        stopped
+        done
+        steps={[{ kind: "command", t: "Ran a command", input: "pnpm prune" }]}
+      />
       <StatusLine bot={BOTS[0]} word="Pondering" />
     </>
   ),

@@ -274,7 +274,7 @@ const RESTATED = /^\[STILL IN PROGRESS — [^\]]*\]/
  * What Hermes leaves in a carried call's result where it pruned the output to save context: a
  * notice, or a one-line summary of the call (`[terminal] ran ... (2,204 chars result)`).
  */
-const PRUNED = /^\[(Old tool output cleared|Duplicate tool output|[a-z_]+\] )/
+export const PRUNED = /^\[(Old tool output cleared|Duplicate tool output|[a-z_]+\] )/
 
 /** What Hermes writes in place of the user when a background subagent finishes. */
 const DELIVERY = /^\[(ASYNC DELEGATION|IMPORTANT: \d+ background process)/
