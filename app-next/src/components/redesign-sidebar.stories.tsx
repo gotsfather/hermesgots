@@ -54,7 +54,10 @@ export const Threads: Story = {
   render: () => <ThreadsDemo />,
 }
 /** Workshop, pinned above you: a dot says blue needs you, green running, red failing. */
-export const Workshop: Story = { render: () => <WorkshopPanel /> }
+export const Workshop: Story = {
+  name: "Projects, Code, Routines and Rooms",
+  render: () => <WorkshopPanel />,
+}
 /** Workshop on the Code screen, its tile marked and its live line read out. */
 export const WorkshopOnCode: Story = {
   render: () => (

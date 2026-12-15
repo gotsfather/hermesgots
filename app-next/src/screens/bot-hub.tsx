@@ -4,16 +4,26 @@
  * replaces the address rather than adding to history (ADR 0144); a page opened from Chat is pushed
  * over it, so back returns to Chat and back again leaves the app.
  *
- * Built so far is Chat, which talks to the bot (`chat-place.tsx`). The whole shell is there: the row
- * of places, the sidebar's places, search and Workshop's tiles all open their page, and a page not
- * built yet says so (`unbuilt-page.tsx`). Its lines and dots stay quiet until something reads them.
- * The threads list, the profile, Manage and Settings stay out until their milestone.
+ * Built so far are Chat, which talks to the bot (`chat-place.tsx`), Threads, Settings, the bot's
+ * profile (`profile-place.tsx`), where a tap on the face goes while a hold opens Roster, and
+ * Projects (`projects-place.tsx`). The whole shell is
+ * there: the row of places, the sidebar's places, search and Workshop's tiles all open their page,
+ * and a page not built yet says so (`unbuilt-page.tsx`). Manage stays out until its milestone.
  */
-import { LogOutIcon } from "lucide-react"
-import { useCallback, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react"
-import { Navigate, useNavigate, useParams } from "react-router"
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react"
+import { ArrowLeftIcon } from "lucide-react"
+import { Navigate, useLocation, useNavigate, useParams } from "react-router"
 
 import { needYou, type Bot } from "@/components/bots"
+import type { ProfileTab } from "@/components/profile-parts"
 import { Hub } from "@/components/hub"
 import { Mark } from "@/components/mark"
 import { NO_LINES, WORKSHOP } from "@/components/menu-data"
@@ -21,24 +31,63 @@ import { PLACES, type Place } from "@/components/places"
 import { Presence } from "@/components/presence"
 import { Responsive, useDevice, type Device } from "@/components/responsive"
 import { Roster, RosterHint } from "@/components/roster"
-import { BotCard, SearchAnywhere, SidebarFoot, YouRow } from "@/components/sidebar"
+import { BotCard, SearchAnywhere, SidebarFoot, ThreadSideList, YouRow } from "@/components/sidebar"
+import { todayCounts, type Thread } from "@/components/threads-data"
+import { ResolvedCard } from "@/components/threads-screen"
+import { quoteText } from "@/lib/words"
 import { QUIET_WORKSHOP, type WorkshopId, type WorkshopProps } from "@/components/workshop"
 import { openingBot, useHubBots, useRecentBots, visitBot } from "@/lib/hub-bots"
 import { readLocal, writeLocal } from "@/lib/local"
 import { slidePage, useClosing } from "@/lib/motion"
-import { signOut, useSyncState } from "@/lib/sync"
+import { useSyncState } from "@/lib/sync"
 import { tell } from "@/lib/tell"
+import { isSettingsSection, type SettingsSectionId } from "@/lib/settings-sections"
+import { markRead, reopenThread } from "@/lib/thread-marks"
 import { useChatPlace } from "./chat-place"
 import { NewBotSheet } from "./new-bot-sheet"
+import { useProfilePlace } from "./profile-place"
+import { useProjectsPlace } from "./projects-place"
+import { useCodePlace } from "./code-place"
+import { useCodeSession } from "./code-session"
+import { subpageAt, subpageSegment } from "@/lib/profile-subpages"
+import { SettingsList, SettingsPage } from "./settings-place"
+import { useThreadsPlace } from "./threads-place"
 import { UnbuiltPage } from "./unbuilt-page"
 
-/** Every page of a bot's hub, in the order a slide between them reads: places, Workshop, search. */
-type Page = Place | WorkshopId | "search"
-const PAGES: Page[] = [...PLACES.map((p) => p.id), ...WORKSHOP.map((w) => w.id), "search"]
+/**
+ * Every page of a bot's hub, in the order a slide between them reads: places, Workshop, search,
+ * Settings and the bot's profile.
+ */
+type Page = Place | WorkshopId | "search" | "settings" | "profile"
+const PAGES: Page[] = [
+  ...PLACES.map((p) => p.id),
+  ...WORKSHOP.map((w) => w.id),
+  "search",
+  "settings",
+  "profile",
+]
+/** The profile's tabs past its first, each at an address of its own (`profile/upcoming`). */
+const PROFILE_TABS: ProfileTab[] = ["upcoming", "browser"]
+const isProfileTab = (sub: string | undefined): sub is ProfileTab =>
+  PROFILE_TABS.some((t) => t === sub)
 const isPlace = (page: Page): page is Place => PLACES.some((p) => p.id === page)
 const isWorkshop = (page: Page): page is WorkshopId => WORKSHOP.some((w) => w.id === page)
 
 const botPath = (id: string, page: Page = "chat") => `/bot/${encodeURIComponent(id)}/${page}`
+const threadPath = (id: string, thread: string) =>
+  `${botPath(id, "threads")}/${encodeURIComponent(thread)}`
+
+/** What a new thread opens with, carried in the address's state: a quote, or a message to send. */
+interface NewThread {
+  quote?: string
+  send?: string
+  /** The project a coding session started from Code works in. */
+  projectId?: string
+  /** A share's files, staged beside its words. */
+  files?: File[]
+  /** The Threads box's + or mic: the new thread opens with the sheet up or the mic on. */
+  with?: "plus" | "talk"
+}
 
 /** `/`, and any address that isn't a bot's: the bot this device was in last. */
 export function OpenLastBot() {
@@ -89,10 +138,20 @@ function BotHub() {
     )
     return next ? <Navigate to={botPath(next.id)} replace /> : <Mark />
   }
-  const page = PAGES.find((p) => p === rest)
-  // An address with no page, or one this build doesn't have: the bot's chat.
-  if (!page) return <Navigate to={botPath(bot.id)} replace />
-  return <BotHubFor bot={bot} bots={bots} recent={recent} page={page} />
+  const [head, sub, more] = (rest ?? "").split("/")
+  const page = PAGES.find((p) => p === head)
+  // An address with no page, or one this build doesn't have: the bot's chat. Only Threads opens a
+  // thread under it (`threads/<chat>`, or `threads/new` for one not started), Projects a project's
+  // board (`projects/<id>`), Settings a page of its own (`settings/notifications`) and the profile
+  // one of its tabs (`profile/upcoming`).
+  const under =
+    sub === undefined ||
+    (page === "threads" || (page === "projects" && Boolean(sub))
+      ? true
+      : (page === "settings" && isSettingsSection(sub)) ||
+        (page === "profile" && (isProfileTab(sub) || subpageAt(sub) !== undefined)))
+  if (!page || more !== undefined || !under) return <Navigate to={botPath(bot.id)} replace />
+  return <BotHubFor bot={bot} bots={bots} recent={recent} page={page} thread={sub || undefined} />
 }
 
 function BotHubFor({
@@ -100,13 +159,17 @@ function BotHubFor({
   bots,
   recent,
   page,
+  thread,
 }: {
   bot: Bot
   bots: Bot[]
   recent: string[]
   page: Page
+  /** The thread open on Threads: a chat's id, or `new`; on Projects, the project open. */
+  thread?: string
 }) {
   const navigate = useNavigate()
+  const location = useLocation()
   const device = useDevice()
   const [rosterOpen, setRosterOpen] = useState(false)
   const [query, setQuery] = useState("")
@@ -114,12 +177,23 @@ function BotHubFor({
   const [sliding, setSliding] = useState<string>()
   const slidBot = sliding ? bots.find((b) => b.id === sliding) : undefined
   const [drawer, setDrawer] = useState(false)
+  /**
+   * Changes the page, sliding it unless the phone's menu covers the move. The sliding page is drawn
+   * over everything while it moves, so a menu sliding in or out at the same time showed the page
+   * through it: with the menu over it, the page just changes underneath.
+   */
+  const turnPage = (change: () => void, dir: 1 | -1, still = drawer) =>
+    still ? change() : slidePage(change, dir)
+  /** The phone's menu turned into Settings by the gear at its foot, as the menu board draws it. */
+  const [drawerSettings, setDrawerSettings] = useState(false)
   /** New bot's sheet, with the name a search that found nothing offered. */
   const [newBot, setNewBot] = useState<{ name?: string }>()
   const [folded, setFolded] = useState(readFolded)
   const pointerDown = useRef(false)
   /** Whether the page open now was pushed over Chat, so going to Chat is going back. */
   const overChat = useRef(false)
+  /** Whether the settings page on screen was stepped onto from the profile, so leaving it steps back. */
+  const settingsPushed = useRef(false)
   /** Told once a step back has drawn the page under it. */
   const landed = useRef<() => void>(undefined)
   const goBack = () =>
@@ -127,7 +201,144 @@ function BotHubFor({
       landed.current = resolve
       void navigate(-1)
     })
-  const chat = useChatPlace(bot, page === "chat")
+  const opens = page === "threads" && thread ? (thread === "new" ? null : thread) : undefined
+  /**
+   * The board a thread was opened from, Projects or Code, so its Back steps back there and names it.
+   * Good only while the step that left the board is the last one taken: any page but a thread clears it.
+   */
+  const [fromBoard, setFromBoard] = useState<"Projects" | "Code" | null>(null)
+  const [boardSeenOn, setBoardSeenOn] = useState(page)
+  if (boardSeenOn !== page) {
+    setBoardSeenOn(page)
+    if (page !== "threads" && fromBoard) setFromBoard(null)
+  }
+  const starting = (opens === null ? location.state : undefined) as NewThread | undefined
+  const chat = useChatPlace(bot, {
+    opens,
+    onScreen: page === "chat" || (page === "threads" && Boolean(thread)),
+    start: starting?.quote,
+    startFiles: starting?.files,
+    sendNow: starting?.send,
+    opensWith: starting?.with,
+    starts: starting?.projectId ? { projectId: starting.projectId } : undefined,
+    onThread: (quote) => openThread("new", { quote: quoteText(quote) }),
+    // The new thread has its chat now: the address names it, so back and a reload find it.
+    onStarted: (id) => void navigate(threadPath(bot.id, id), { replace: true }),
+  })
+  const openThread = (id: string, state?: NewThread) => {
+    setDrawer(false)
+    if (id !== "new") void markRead(id)
+    const to = threadPath(bot.id, id)
+    // From Chat a thread is pushed over it, as any page is; from the list, it is a step in.
+    if (page === "chat") overChat.current = true
+    turnPage(() => void navigate(to, { state, replace: page === "threads" && Boolean(thread) }), 1)
+  }
+  // A room opens in Rooms; anything else in place. Every list of threads opens a row this way.
+  const openRow = (t: Thread) => (t.kind === "room" ? go("rooms") : openThread(t.id))
+  // A routine's next run opens on the profile's Upcoming tab, which lists every run to come.
+  const openLater = () => go("profile", "upcoming")
+  const threads = useThreadsPlace(bot, bots, {
+    // The list and its lines are read only where they show: the Threads page, the profile, the
+    // desktop's sidebar, or the phone's open drawer. The wait count is read everywhere, for the places row.
+    // The profile counts today's threads and lists the host's jobs, so it reads them too.
+    onScreen: page === "threads" || page === "profile" || device !== "phone" || drawer,
+    onOpen: openRow,
+    onNew: (text) => openThread("new", { send: text }),
+    onStartWith: (how, text) => openThread("new", { with: how, quote: text || undefined }),
+    onLater: openLater,
+  })
+  const openChat = opens ? threadsRow(threads.rows, opens) : undefined
+  /** Back from a thread: to the board or Code it was opened from, else to Threads. */
+  const leaveThread = () => {
+    if (!fromBoard) return go("threads")
+    setFromBoard(null)
+    slidePage(goBack, -1)
+  }
+  const codeSession = useCodeSession(bot, chat, {
+    chatId: opens ?? undefined,
+    onScreen: opens !== undefined,
+    backTo: fromBoard ?? "threads",
+    onBack: leaveThread,
+  })
+  /** Whether the board open now was opened from the gallery, so going back is a step back. */
+  const boardPushed = useRef(false)
+  const projectsPath = botPath(bot.id, "projects")
+  const projectsPage = useProjectsPlace(bot, bots, {
+    onScreen: page === "projects",
+    open: page === "projects" ? thread : undefined,
+    onOpen: (id) => {
+      if (id) {
+        boardPushed.current = true
+        slidePage(() => void navigate(`${projectsPath}/${encodeURIComponent(id)}`), 1)
+      } else if (boardPushed.current) {
+        boardPushed.current = false
+        slidePage(goBack, -1)
+      } else slidePage(() => void navigate(projectsPath, { replace: true }), -1)
+    },
+    onThread: (id) => {
+      setFromBoard("Projects")
+      openThread(id)
+    },
+    onMenu: () => setDrawer(true),
+    onSearch: () => go("search"),
+  })
+  const codePage = useCodePlace(bot, {
+    onScreen: page === "code",
+    onThread: (id) => {
+      setFromBoard("Code")
+      openThread(id)
+    },
+    onStart: (projectId, words) => {
+      setFromBoard("Code")
+      openThread("new", { send: words, projectId })
+    },
+    onProjects: () => go("projects"),
+    onMenu: () => setDrawer(true),
+    onSearch: () => go("search"),
+  })
+  const profileTab: ProfileTab = page === "profile" && isProfileTab(thread) ? thread : "profile"
+  // Off a settings page by any way, the phone's back included, nothing is left to step back from.
+  const onSettingsPage = page === "profile" && subpageAt(thread) !== undefined
+  useEffect(() => {
+    if (!onSettingsPage) settingsPushed.current = false
+  }, [onSettingsPage])
+  const profilePage = useProfilePlace(bot, bots, {
+    onScreen: page === "profile",
+    tab: profileTab,
+    counts: todayCounts(threads.rows, threads.later),
+    jobs: threads.jobs,
+    // A tab is a place on the same page, so the address follows it without a step back to undo.
+    onTab: (next) =>
+      void navigate(
+        next === "profile" ? botPath(bot.id, "profile") : `${botPath(bot.id, "profile")}/${next}`,
+        { replace: true },
+      ),
+    // A settings page is a page under the profile, and Back from it is the profile: opening one
+    // steps onto it, so the phone's own back lands on the profile too, and leaving one steps back.
+    settings: page === "profile" ? subpageAt(thread) : undefined,
+    onSettings: (next) => {
+      if (next) {
+        const over = page === "profile" && !subpageAt(thread)
+        settingsPushed.current = over || settingsPushed.current
+        void navigate(`${botPath(bot.id, "profile")}/${subpageSegment(next)}`, {
+          replace: !over,
+        })
+        return
+      }
+      if (settingsPushed.current) {
+        settingsPushed.current = false
+        void navigate(-1)
+      } else void navigate(botPath(bot.id, "profile"), { replace: true })
+    },
+    onBack: () => go("chat"),
+    onThreads: () => go("threads"),
+    onLeave: (next) =>
+      new Promise<void>((resolve) => {
+        open(next)
+        // The next bot's page is drawn before this one goes, so the hub never shows a bot that's gone.
+        setTimeout(resolve, 400)
+      }),
+  })
 
   const closeRoster = () => {
     setRosterOpen(false)
@@ -151,19 +362,33 @@ function BotHubFor({
   )
 
   /** Opens a page of this bot's hub, sliding it in from the side it sits on. */
-  const go = (next: Page) => {
+  /** Goes to a page, or to one of its tabs (`profile/upcoming`). */
+  const go = (next: Page, tab?: ProfileTab, still = drawer) => {
     setDrawer(false)
     closeRoster()
-    if (next === page) return
+    const to = tab && tab !== "profile" ? `${botPath(bot.id, next)}/${tab}` : botPath(bot.id, next)
+    if (next === page) {
+      // Another tab of the page on screen is a place on the same page, as its own tabs are.
+      if (tab && tab !== thread && next === "profile") void navigate(to, { replace: true })
+      // Threads again from an open thread: back to the list. A thread pushed over Chat gives its
+      // place to the list, which then sits over Chat as any page does, so Chat is still a step back.
+      if (next === "threads" && thread)
+        turnPage(
+          () => void navigate(botPath(bot.id, next), { replace: overChat.current }),
+          -1,
+          still,
+        )
+      return
+    }
     const dir = PAGES.indexOf(next) < PAGES.indexOf(page) ? -1 : 1
     if (next === "chat" && overChat.current) {
       overChat.current = false
-      slidePage(goBack, dir)
+      turnPage(goBack, dir, still)
       return
     }
     const push = page === "chat"
     if (push) overChat.current = true
-    slidePage(() => void navigate(botPath(bot.id, next), { replace: !push }), dir)
+    turnPage(() => void navigate(to, { replace: !push }), dir, still)
   }
 
   const openById = useEffectEvent((id: string) => {
@@ -250,6 +475,7 @@ function BotHubFor({
   // Back, or the phone's back gesture, onto Chat: the page under it was Chat all along.
   useEffect(() => {
     if (page === "chat") overChat.current = false
+    if (page !== "threads" && page !== "projects") boardPushed.current = false
     landed.current?.()
     landed.current = undefined
   }, [page])
@@ -261,29 +487,97 @@ function BotHubFor({
     lines: QUIET_WORKSHOP,
     onOpen: go,
   }
-  const toggleRoster = () => (rosterOpen ? closeRoster() : setRosterOpen(true))
-  const you = <You collapse={device !== "phone"} onCollapse={() => fold(true)} />
+  const section = page === "settings" && isSettingsSection(thread) ? thread : undefined
+  /** One of Settings' own pages, pushed over the page it was opened from. */
+  const openSettings = (id: SettingsSectionId) => {
+    setDrawer(false)
+    const push = page !== "settings"
+    if (page === "chat") overChat.current = true
+    turnPage(
+      () => void navigate(`${botPath(bot.id, "settings")}/${id}`, { replace: !push && !section }),
+      1,
+    )
+  }
+  /** Back from Settings: on a phone to the menu it opened from, on a wider screen to its list. */
+  const leaveSettings = () => {
+    if (section && device !== "phone") {
+      slidePage(() => void navigate(botPath(bot.id, "settings"), { replace: true }), -1)
+      return
+    }
+    // Back to the menu's Settings: the menu slides in over Chat, which is already there.
+    go("chat", undefined, Boolean(section))
+    if (section) {
+      setDrawerSettings(true)
+      setDrawer(true)
+    }
+  }
+  const you = (
+    <You
+      collapse={device !== "phone"}
+      onCollapse={() => fold(true)}
+      onSettings={() => (device === "phone" ? setDrawerSettings(true) : go("settings"))}
+    />
+  )
 
   return (
     <Hub
       bot={chat.bot}
       others={others}
       place={place}
-      lines={NO_LINES}
+      lines={
+        threads.waiting
+          ? {
+              ...NO_LINES,
+              threads: {
+                line: `${threads.waiting} need${threads.waiting === 1 ? "s" : ""} you`,
+                tone: "info",
+                dot: true,
+              },
+            }
+          : NO_LINES
+      }
       onGo={go}
-      onSearch={() => go("search")}
-      noThreads
-      noProfile
-      bare={device === "phone" && isWorkshop(page)}
-      noRow={isWorkshop(page)}
+      // On the Threads list the magnifier searches its threads, in place; elsewhere it opens search.
+      onSearch={page === "threads" && opens === undefined ? threads.search : () => go("search")}
+      waiting={threads.waiting}
+      threads={{
+        rows: threads.rows,
+        later: threads.later,
+        current: opens ?? undefined,
+        onOpen: openRow,
+        onLater: openLater,
+      }}
+      bare={
+        device === "phone" &&
+        (isWorkshop(page) || page === "settings" || page === "profile" || opens !== undefined)
+      }
+      noRow={isWorkshop(page) || page === "settings" || page === "profile"}
+      wide={page === "projects" ? projectsPage.wide : page === "code" ? codePage.wide : undefined}
+      aside={opens !== undefined ? codeSession.aside : undefined}
       workshop={workshop}
       you={you}
       collapsed={device === "phone" ? undefined : (folded[device] ?? device === "tablet")}
       onCollapse={() => fold(true)}
       onExpand={() => fold(false)}
-      dock={page === "chat" ? chat.dock : undefined}
+      dock={
+        page === "chat" || opens !== undefined ? (
+          openChat?.state === "resolved" ? (
+            <ResolvedCard onReopen={() => void reopenThread(openChat.id)} />
+          ) : codeSession.on ? (
+            chat.dockWith({ edge: codeSession.edge, slot: codeSession.slot, steps: false })
+          ) : (
+            chat.dock
+          )
+        ) : page === "threads" ? (
+          threads.dock
+        ) : page === "projects" ? (
+          projectsPage.dock
+        ) : page === "code" ? (
+          codePage.dock
+        ) : undefined
+      }
       rosterOpen={rosterOpen}
-      onFaceTap={toggleRoster}
+      onFaceTap={() => (rosterOpen ? closeRoster() : go("profile"))}
       onFaceHold={() => {
         setRosterOpen(true)
         if (pointerDown.current) setHeld(true)
@@ -300,7 +594,7 @@ function BotHubFor({
               onQueryChange={setQuery}
               onPick={open}
               onNew={openNewBot}
-              noProfile
+              onProfile={() => go("profile")}
               noManage
               sliding={sliding}
             />
@@ -328,6 +622,16 @@ function BotHubFor({
               <Drawer
                 bot={bot}
                 others={others}
+                settings={drawerSettings && <SettingsList plain onOpen={openSettings} />}
+                threads={
+                  <ThreadSideList
+                    rows={threads.rows}
+                    view="all"
+                    recent
+                    current={opens ?? undefined}
+                    onOpen={openRow}
+                  />
+                }
                 you={you}
                 workshop={workshop}
                 onBot={() => {
@@ -335,11 +639,18 @@ function BotHubFor({
                   setRosterOpen(true)
                 }}
                 onSearch={() => go("search")}
-                onClose={() => setDrawer(false)}
+                onClose={() => {
+                  setDrawer(false)
+                  setDrawerSettings(false)
+                }}
               />
             )}
           </Presence>
-          <Presence>{page === "chat" && chat.sheet}</Presence>
+          <Presence>{(page === "chat" || opens !== undefined) && chat.sheet}</Presence>
+          {page === "threads" && opens === undefined && threads.over}
+          {page === "profile" && profilePage.over}
+          {page === "projects" && projectsPage.over}
+          {opens !== undefined && codeSession.over}
           <Presence>
             {newBot && (
               <NewBotSheet
@@ -356,8 +667,42 @@ function BotHubFor({
         </>
       }
     >
+      <TopOnNewPage page={opens !== undefined ? `${page}:open` : location.pathname} />
       {page === "chat" ? (
         chat.log
+      ) : opens !== undefined ? (
+        codeSession.on ? (
+          <>
+            <StickyHead phone={device === "phone"}>
+              {codeSession.header}
+              {codeSession.strip}
+            </StickyHead>
+            {chat.log}
+          </>
+        ) : (
+          <>
+            <StickyHead phone={device === "phone"}>
+              <ThreadHeader
+                title={openChat?.title ?? (opens === null ? "New thread" : "")}
+                line={[openChat?.project, openChat?.state === "waiting" ? openChat.reason : null]
+                  .filter(Boolean)
+                  .join(" · ")}
+                onBack={leaveThread}
+              />
+            </StickyHead>
+            {chat.log}
+          </>
+        )
+      ) : page === "threads" ? (
+        threads.body
+      ) : page === "settings" ? (
+        <SettingsPage section={section} onOpen={openSettings} onBack={leaveSettings} />
+      ) : page === "profile" ? (
+        profilePage.body
+      ) : page === "projects" ? (
+        projectsPage.body
+      ) : page === "code" ? (
+        codePage.body
       ) : (
         <UnbuiltPage page={page} onMenu={() => setDrawer(true)} onSearch={() => go("search")} />
       )}
@@ -390,6 +735,8 @@ function readFolded(): Partial<Record<Device, boolean>> {
 function Drawer({
   bot,
   others,
+  settings,
+  threads,
   you,
   workshop,
   onBot,
@@ -398,6 +745,10 @@ function Drawer({
 }: {
   bot: Bot
   others: number
+  /** Settings in place of the menu, once the gear at its foot was tapped. */
+  settings?: ReactNode
+  /** Pinned and recent threads, under search. */
+  threads: ReactNode
   you: ReactNode
   workshop: WorkshopProps
   onBot: () => void
@@ -417,18 +768,36 @@ function Drawer({
         aria-label="Menu"
         className="m-drawer relative flex h-full w-[85%] max-w-80 flex-col bg-sidebar pt-[var(--safe-top)] pb-[var(--safe-bottom)] shadow-xl"
       >
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
-          <BotCard bot={bot} others={others} onClick={onBot} />
-          <SearchAnywhere bot={bot} phone onClick={onSearch} />
-        </div>
-        <SidebarFoot workshop={workshop} you={you} />
+        {settings ? (
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-3">
+            <h2 className="px-2 pb-2 text-lg font-semibold">Settings</h2>
+            {settings}
+          </div>
+        ) : (
+          <>
+            <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+              <BotCard bot={bot} others={others} onClick={onBot} />
+              <SearchAnywhere bot={bot} phone onClick={onSearch} />
+              {threads}
+            </div>
+            <SidebarFoot workshop={workshop} you={you} />
+          </>
+        )}
       </aside>
     </div>
   )
 }
 
-/** You, at the foot: the account this device is signed in with, and signing out. */
-function You({ collapse, onCollapse }: { collapse?: boolean; onCollapse?: () => void }) {
+/** You, at the foot: the account this device is signed in with, and Settings. */
+function You({
+  collapse,
+  onCollapse,
+  onSettings,
+}: {
+  collapse?: boolean
+  onCollapse?: () => void
+  onSettings: () => void
+}) {
   const sync = useSyncState()
   const user = sync.account.status === "signed-in" ? sync.account.user : undefined
   const name = user?.name?.trim() || user?.email || "You"
@@ -438,16 +807,71 @@ function You({ collapse, onCollapse }: { collapse?: boolean; onCollapse?: () => 
       line="Signed in"
       collapse={collapse}
       onCollapse={onCollapse}
-      action={
-        <button
-          type="button"
-          aria-label="Sign out"
-          onClick={() => void signOut()}
-          className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-        >
-          <LogOutIcon aria-hidden className="size-5" />
-        </button>
-      }
+      onSettings={onSettings}
     />
+  )
+}
+
+function threadsRow(rows: Thread[], id: string) {
+  return rows.find((row) => row.id === id)
+}
+
+/**
+ * Every page shares the one scrolling middle, so a page opens at its top rather than where the last
+ * one was left: Profile opened from a chat scrolled to its end opened partway down. A chat's log
+ * then takes itself to its end. Moving between threads keeps the log's own place.
+ */
+function TopOnNewPage({ page }: { page: string }) {
+  const mark = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const scroller = mark.current?.closest("main")
+    if (scroller) scroller.scrollTop = 0
+  }, [page])
+  return <span ref={mark} hidden />
+}
+
+/**
+ * An open thread's bar stays at the top while the log scrolls under it. It reaches up over the
+ * page's top padding (the camera's safe area on a phone), so nothing shows above it.
+ */
+function StickyHead({ phone, children }: { phone: boolean; children: ReactNode }) {
+  const pad = phone ? "calc(var(--safe-top) + 1rem)" : "1.5rem"
+  return (
+    <div
+      data-thread-head
+      className="sticky z-10 bg-background"
+      // A sticky bar stops at the page's padding; pulled up over it, it reaches the very top.
+      style={{ top: `calc(-1 * (${pad}))`, marginTop: `calc(-1 * (${pad}))`, paddingTop: pad }}
+    >
+      {children}
+    </div>
+  )
+}
+
+/** An open thread's own bar: back to the list, its title and what it waits on. */
+function ThreadHeader({
+  title,
+  line,
+  onBack,
+}: {
+  title: string
+  line?: string
+  onBack: () => void
+}) {
+  return (
+    <div className="mx-auto mb-2 flex w-full max-w-[672px] items-center gap-2">
+      <button
+        type="button"
+        aria-label="Back to threads"
+        onClick={onBack}
+        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent"
+      >
+        <ArrowLeftIcon className="size-5" />
+      </button>
+      <div className="min-w-0">
+        <h2 className="truncate font-semibold">{title}</h2>
+        {line && <p className="truncate text-xs text-info-ink">{line}</p>}
+      </div>
+    </div>
   )
 }

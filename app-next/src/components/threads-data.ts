@@ -3,8 +3,26 @@
  * Threads tab today (its side chats, the rooms it sits in, its open coding sessions), with the waits
  * worded as the app words them.
  */
+import { CodeXmlIcon, MessageCircleIcon, UsersIcon } from "lucide-react"
+
+import type { Bot } from "./bots"
+
 export type ThreadKind = "chat" | "room" | "session"
+/** Each kind of thread's mark, wherever a row of one is drawn. */
+export const KIND_ICON: Record<ThreadKind, typeof MessageCircleIcon> = {
+  chat: MessageCircleIcon,
+  room: UsersIcon,
+  session: CodeXmlIcon,
+}
+
 export type ThreadState = "waiting" | "working" | "ready" | "resolved" | "readonly"
+
+export interface LaterRow {
+  id: string
+  title: string
+  time: string
+  line: string
+}
 
 export interface Thread {
   id: string
@@ -15,12 +33,16 @@ export interface Thread {
   when: string
   /** Days before today: 0 is today. */
   day: number
+  /** The date group a real row sits in; the mock reads `dateGroup(day)`. */
+  group?: string
   state?: ThreadState
   /** The app's own wait text, shown in the line's place while the thread waits on you. */
   reason?: string
   project?: string
   pr?: string
   members?: string[]
+  /** A real room's members as faces; the mock's `members` are bot ids. */
+  faces?: Bot[]
   unread?: boolean
   pinned?: boolean
   muted?: boolean
@@ -200,19 +222,19 @@ export const THREADS: Thread[] = [
 ]
 
 /** What the bot's host has scheduled for later today: its routines' next runs. */
-export const LATER_TODAY = [
+export const LATER_TODAY: LaterRow[] = [
   { id: "bin", title: "Bin day reminder", time: "19:30", line: "Every Tuesday" },
   { id: "plan", title: "Plan tomorrow", time: "21:00", line: "Every day" },
   { id: "backup", title: "Backup check", time: "22:00", line: "On the 15th of each month" },
 ]
 
 /** Today's threads as the Today view counts them, so the profile's Right now tiles agree with it. */
-export function todayCounts(rows: Thread[] = THREADS) {
+export function todayCounts(rows: Thread[] = THREADS, later: LaterRow[] = LATER_TODAY) {
   const live = rows.filter((r) => !r.archived)
   return {
     waiting: live.filter((r) => r.state === "waiting").length,
     working: live.filter((r) => r.state === "working").length,
-    later: LATER_TODAY.length,
+    later: later.length,
   }
 }
 
@@ -231,6 +253,8 @@ export type Pill = (typeof PILLS)[number]
 
 export function pillFilter(pill: Pill) {
   return (t: Thread) => {
+    // A resolved session leaves every pill, as today; Code's Resolved view is where it lives.
+    if (t.state === "resolved") return false
     if (pill === "Archived") return !!t.archived
     if (t.archived) return false
     if (pill === "Unread") return !!t.unread
@@ -239,4 +263,24 @@ export function pillFilter(pill: Pill) {
     if (pill === "Code") return t.kind === "session"
     return true
   }
+}
+
+/**
+ * Today's groups, as both the Threads list and the sidebar draw them: what waits on you, what is
+ * working, and the rest of today's, unread first. Archived and resolved threads are in none.
+ */
+export function todayGroups(rows: Thread[]) {
+  const live = rows.filter((r) => !r.archived && r.state !== "resolved")
+  const need = live.filter((r) => r.state === "waiting")
+  const working = live.filter((r) => r.state === "working")
+  const done = live
+    .filter((r) => r.day === 0 && r.state !== "waiting" && r.state !== "working")
+    .sort((a, b) => Number(!!b.unread) - Number(!!a.unread))
+  return { live, need, working, done }
+}
+
+/** Nothing for today: no waits, nothing running, nothing finished today and no routine still to run. */
+export function todayIsEmpty(rows: Thread[], later: readonly unknown[]) {
+  const { need, working, done } = todayGroups(rows)
+  return !need.length && !working.length && !done.length && !later.length
 }

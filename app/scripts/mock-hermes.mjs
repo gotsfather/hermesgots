@@ -104,10 +104,13 @@
 // says "ship", the agent opens the branch's PRs with the plugin's pull_request tool
 // (GET …/sessions/{id}/prs reads them, newest first and the finished ones included; they are always
 // drafts, and a later turn that says "ship" again opens another, its predecessor merged by
-// then): "merge" or "close" in a turn sets the live one's state, a merge resolves the session in the
+// then): "merge" or "close" in a turn sets the live one's state, "ready" marks it ready for review,
+// a merge resolves the session in the
 // chat list, and "break" fails their
 // checks while "pending" runs them for a while before they pass. POST …/close (delete or discard)
-// closes them and removes the trees like …/workspace/remove. POST …/closes records one and answers
+// closes them and removes the trees like …/workspace/remove. POST …/merge is a person's Merge with
+// the plugin's gates and words: a draft, failed or running checks are refused (409), anything else
+// merges the live one. POST …/closes records one and answers
 // 202 at once, GET …/closes reads the report, and GET /api/plugins/gots/closes lists the recent
 // ones — MOCK_CLOSE_MS holds one open that long. MOCK_PRS_FAIL=1 (or
 // POST /__mock/prs { fail }; or { session, checks } to move a session's live PR's checks with no
@@ -5192,6 +5195,8 @@ http
           "project_usage",
           "github",
           "sessions",
+          // A person's Merge from a project's board (`POST sessions/{id}/merge`).
+          "session_merge",
           "runs",
           "agent_roster",
           "external_agents",
@@ -8281,9 +8286,11 @@ http
         ? null
         : workspace.closed || said("close")
           ? "closed"
-          : said("merge")
+          : workspace.personMerged || said("merge")
             ? "merged"
-            : "draft"
+            : said("ready")
+              ? "open"
+              : "draft"
       const prs = (workspace?.prs ?? []).map((pr) => ({
         repo: pr.repo,
         number: pr.number,
@@ -8322,7 +8329,7 @@ http
       return json(res, 200, { object: "gots.prs", prs, unread })
     }
     const sessionRoute =
-      /^\/api\/plugins\/gots\/sessions\/([^/]+)\/(workspace|workspace\/remove|mode|prs|library|close|closes)$/.exec(
+      /^\/api\/plugins\/gots\/sessions\/([^/]+)\/(workspace|workspace\/remove|mode|prs|library|close|closes|merge)$/.exec(
         url.pathname,
       )
     if (PLUGIN && !profile && sessionRoute) {
@@ -8512,6 +8519,36 @@ http
       if (route === "prs" && req.method === "GET") {
         const answer = prsOf(id)
         return json(res, answer.status, answer.body)
+      }
+      // A person's Merge, refused in the plugin's own words (ship.merge_words).
+      if (route === "merge" && req.method === "POST") {
+        if (!workspace)
+          return json(res, 409, {
+            error: { message: "This session has no branch on the server to merge." },
+          })
+        const answer = prsOf(id)
+        if (answer.status !== 200) return json(res, answer.status, answer.body)
+        const live = answer.body.prs.find((pr) => pr.state === "open" || pr.state === "draft")
+        if (!live)
+          return json(res, 409, {
+            error: { message: "No open pull request on this session's branch to merge." },
+          })
+        const name = `#${live.number}`
+        const refused =
+          live.state === "draft"
+            ? `${name} is still a draft, so GitHub won't merge it.`
+            : live.checks === "failure"
+              ? `Checks failed on ${name}, so it isn't ready to merge.`
+              : live.checks === "pending"
+                ? `Checks are still running on ${name}. Try again once they pass.`
+                : null
+        if (refused) return json(res, 409, { error: { message: refused } })
+        workspace.personMerged = true
+        prsOf(id)
+        return json(res, 200, {
+          object: "gots.merged",
+          results: [{ name: live.repo, pr: { ...live, state: "merged" }, merged: true }],
+        })
       }
     }
     const chatSession = /^\/api\/sessions\/([^/]+)$/.exec(url.pathname)

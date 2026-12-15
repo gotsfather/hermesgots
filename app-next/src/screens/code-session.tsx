@@ -1,0 +1,528 @@
+/**
+ * A coding session, as its thread shows it: the header names its project and branch and holds
+ * Finish; the work beside the thread on a wide screen, behind a strip on a phone (its steps, the
+ * files its edits changed, its helpers, its pull request and what it made); its mode and pull request
+ * above the box; and a plan waiting for a go in the box's place. A session is any of the bot's
+ * threads in a project, so this adds to the thread rather than replacing it.
+ */
+import { useLiveQuery } from "dexie-react-hooks"
+import { useEffect, useMemo, useState, type ReactNode } from "react"
+import {
+  ArrowLeftIcon,
+  CheckIcon,
+  GitPullRequestIcon,
+  ListChecksIcon,
+  MapIcon,
+  Trash2Icon,
+  UsersIcon,
+} from "lucide-react"
+
+import type { Bot } from "@/components/bots"
+import { ModePill, PrPill, SlotCard, WorkSection, type WorkRow } from "@/components/code-parts"
+import { PageSheet, PillButton } from "@/components/page-frame"
+import { Presence } from "@/components/presence"
+import { useDevice } from "@/components/responsive"
+import { ReadOnlyCard } from "@/components/threads-screen"
+import { GREEN_SOFT, GREEN_TEXT, LineDiff } from "@/components/work-marks"
+import type { ChatPlace } from "@/screens/chat-place"
+import { db } from "@/lib/db"
+import { openLink } from "@/lib/open-link"
+import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
+import { prsIn } from "@/lib/project-board"
+import { PROJECT_FEATURES as F, mergeSessionPr } from "@/lib/projects-host"
+import {
+  branchOf,
+  keepWorkspace,
+  modeOfChat,
+  readSessionLibrary,
+  readWorkspace,
+  setWorkspaceMode,
+  startClose,
+  closeNow,
+  followClose,
+} from "@/lib/session-host"
+import {
+  MODE_WORDS,
+  changesOf,
+  nextMode,
+  planApprovalMessage,
+  prLine,
+  sessionPr,
+  shortPath,
+  type SessionClose,
+  type SessionMode,
+} from "@/lib/session-work"
+import { tell } from "@/lib/tell"
+import { archiveThreads, resolveThreads } from "@/lib/thread-marks"
+import { titleOf } from "@/lib/threads"
+import { cn } from "@/lib/utils"
+import { useHostRead, useProjectList, useSessionPrs } from "@/screens/host-reads"
+import { useMinute } from "@/lib/use-minute"
+
+/** The design's names for the plugin's modes. */
+const PILL_MODE = { plan: "plan", accept_edits: "edits", auto: "auto" } as const
+
+export interface CodeSessionOptions {
+  /** The session's chat, once it has one. */
+  chatId?: string
+  onScreen: boolean
+  /** Where Back goes, as its label names it: threads, Code or Projects. */
+  backTo: string
+  onBack: () => void
+}
+
+export interface CodeSessionPlace {
+  /** Whether this thread is a coding session at all: one in a project. */
+  on: boolean
+  header: ReactNode
+  /** The phone's strip under the header, which opens the work. */
+  strip: ReactNode
+  /** The work beside the thread on a tablet or desktop. */
+  aside: ReactNode
+  edge: ReactNode
+  slot: ReactNode
+  over: ReactNode
+}
+
+export function useCodeSession(
+  bot: Bot,
+  chat: ChatPlace,
+  { chatId, onScreen, backTo, onBack }: CodeSessionOptions,
+): CodeSessionPlace {
+  const device = useDevice()
+  const phone = device === "phone"
+  const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
+  const row = useLiveQuery(() => (chatId ? db.conversations.get(chatId) : undefined), [chatId])
+  const on = Boolean(onScreen && row && typeof row.projectId === "string")
+  const baseUrl = on ? profile?.baseUrl : undefined
+  const apiKey = on ? profile?.apiKey : undefined
+  const host = useMemo<HostConnection | undefined>(
+    () => (baseUrl !== undefined && apiKey !== undefined ? { baseUrl, apiKey } : undefined),
+    [baseUrl, apiKey],
+  )
+  const info = usePluginInfo(host)
+  const has = (feature: string) => Boolean(info?.features.includes(feature))
+  const now = useMinute()
+  const list = useProjectList(host, on && has(F.list), `session:${bot.id}`)
+  const rows = useMemo(() => (on && row ? [row] : []), [on, row])
+  const prRead = useSessionPrs(host, has(F.prs), rows, now)
+  const snap = chat.snap
+  const turns = snap?.turns.length ?? 0
+  const library = useHostRead(
+    host,
+    on && has(F.library),
+    (h, signal) => readSessionLibrary(h, row!.hermesSessionId, signal),
+    `made:${row?.hermesSessionId}:${turns}`,
+  )
+  // A plan is saved during a turn, so the workspace is read again whenever a turn ends: that is
+  // how a finished plan reaches the box, and how a session opened here learns its branch.
+  const idle = !snap?.busy
+  const workspaceSession = on && has("sessions") ? row?.hermesSessionId : undefined
+  const chatRow = row?.id
+  useEffect(() => {
+    if (!host || !workspaceSession || !chatRow || !idle) return
+    const controller = new AbortController()
+    readWorkspace(host, workspaceSession, controller.signal).then(
+      (workspace) => {
+        if (workspace && !controller.signal.aborted) void keepWorkspace(chatRow, workspace)
+      },
+      // An unreachable host leaves what the row last held.
+      () => undefined,
+    )
+    return () => controller.abort()
+  }, [host, workspaceSession, chatRow, idle, turns])
+  const [sheet, setSheet] = useState<"" | "work" | "finish">("")
+  const [busy, setBusy] = useState(false)
+  /** The plan set aside with Keep planning, by its file, so a new plan asks again. */
+  const [keptPlanning, setKeptPlanning] = useState<string>()
+
+  if (!on || !row)
+    return { on: false, header: null, strip: null, aside: null, edge: null, slot: null, over: null }
+
+  const session = row.hermesSessionId
+  const title = titleOf(row)
+  const branch = branchOf(row)
+  const project = list.projects?.find((p) => p.id === row.projectId)?.name
+  const where = [project, branch].filter(Boolean).join(" · ")
+  const mode = modeOfChat(row)
+  const prs = prRead.held[session] ?? prsIn(row.prs)
+  const pr = sessionPr(prs)
+  const resolved = typeof row.resolvedAt === "number"
+
+  const items = (snap?.todos?.items ?? []).filter((item) => item.status !== "cancelled")
+  const done = items.filter((item) => item.status === "completed").length
+  const changes = changesOf(snap?.turns ?? [])
+  const [add, rem] = changes.reduce((sum, c) => [sum[0] + c.add, sum[1] + c.rem], [0, 0])
+  const helpers = (snap?.thread.agents ?? []).filter((agent) => agent.status === "running")
+  const made = (library.value ?? []).flatMap((folder) => folder.files).sort((a, b) => b.at - a.at)
+
+  const failure = (error: unknown) =>
+    tell(error instanceof Error && error.message ? error.message : `Couldn’t reach ${bot.host}`)
+
+  const changeMode = async (next: SessionMode) => {
+    if (!host || busy) return false
+    setBusy(true)
+    try {
+      const workspace = has("sessions") ? await setWorkspaceMode(host, session, next) : null
+      if (workspace) await keepWorkspace(row.id, workspace)
+      // The host clears a waiting plan on any change of mode; an older plugin's row does the same.
+      else await db.conversations.update(row.id, { mode: next, planPending: false })
+      return true
+    } catch (error) {
+      failure(error)
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const merge = async () => {
+    if (!host || busy || !pr) return
+    setBusy(true)
+    try {
+      await mergeSessionPr(host, session)
+      tell(`Merged #${pr.number}`)
+      prRead.reread()
+    } catch (error) {
+      failure(error)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const resolve = async () => {
+    setSheet("")
+    tell(await resolveThreads([row.id]))
+    onBack()
+  }
+
+  /** What a finished close kept, in the toast's words. */
+  const closeWords = (close: SessionClose) =>
+    close.state === "failed"
+      ? `Couldn’t finish discarding “${title}”: ${close.error ?? "try again"}`
+      : close.kept
+        ? `Discarded “${title}”. ${close.kept === 1 ? "A copy" : `${close.kept} copies`} with unpushed work ${close.kept === 1 ? "was" : "were"} kept.`
+        : `Discarded “${title}”`
+
+  const discard = async () => {
+    if (!host || !profile || busy) return
+    setBusy(true)
+    try {
+      // A plugin with `closes` takes the close and finishes it on its own; an older one closes in the
+      // request.
+      const close = has("closes") ? await startClose(host, session) : await closeNow(host, session)
+      if (close.state === "failed") return void tell.error(closeWords(close))
+      await archiveThreads(profile, [row.id], true)
+      setSheet("")
+      onBack()
+      if (close.state !== "closing") return void tell(closeWords(close))
+      tell(`Discarding. ${bot.name} removes its copies of the project.`)
+      // What it kept, or why it couldn't finish, is told when the host is done, wherever the reader is.
+      void followClose(host, session).then((done) => {
+        if (done.state === "failed") tell.error(closeWords(done))
+        else if (done.state === "done") tell(closeWords(done))
+      })
+    } catch (error) {
+      failure(error)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const header = (
+    <div className="mx-auto mb-2 flex w-full max-w-[672px] items-center gap-2">
+      <button
+        type="button"
+        aria-label={`Back to ${backTo}`}
+        onClick={onBack}
+        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent"
+      >
+        <ArrowLeftIcon className="size-5" />
+      </button>
+      <div className="min-w-0 flex-1">
+        <h2 className="truncate font-semibold">{title}</h2>
+        {where && <p className="truncate font-mono text-xs text-muted-foreground">{where}</p>}
+      </div>
+      {!resolved && (
+        <PillButton size={44} onClick={() => setSheet("finish")}>
+          Finish
+        </PillButton>
+      )}
+    </div>
+  )
+
+  const prLook = pr && prLine(pr)
+  const strip = phone &&
+    (items.length > 0 || add + rem > 0 || helpers.length > 0 || pr || made.length > 0) && (
+      <button
+        type="button"
+        aria-label="Open the work"
+        onClick={() => setSheet("work")}
+        className="mx-auto mb-2 flex h-11 w-full max-w-[672px] items-center gap-3 rounded-2xl bg-muted px-4 text-sm"
+      >
+        {items.length > 0 && (
+          <span
+            className={cn(
+              "inline-flex items-center gap-1 font-medium whitespace-nowrap",
+              GREEN_TEXT,
+            )}
+          >
+            <ListChecksIcon aria-hidden className="size-4" />
+            {done} of {items.length}
+          </span>
+        )}
+        {add + rem > 0 && <LineDiff add={add} rem={rem} />}
+        {helpers.length > 0 && (
+          <span className="inline-flex items-center gap-1 font-medium whitespace-nowrap text-info">
+            <UsersIcon aria-hidden className="size-4" />
+            {helpers.length} {helpers.length === 1 ? "helper" : "helpers"}
+          </span>
+        )}
+        {pr && (
+          <span
+            className={cn(
+              "inline-flex items-center gap-1 font-medium whitespace-nowrap",
+              prLook?.tone === "green"
+                ? GREEN_TEXT
+                : prLook?.tone === "danger"
+                  ? "text-destructive-ink"
+                  : "text-muted-foreground",
+            )}
+          >
+            <GitPullRequestIcon aria-hidden className="size-4" />#{pr.number}
+          </span>
+        )}
+        {made.length > 0 && items.length === 0 && (
+          <span className="text-muted-foreground">{made.length} made</span>
+        )}
+      </button>
+    )
+
+  const panel = (
+    <div className="flex flex-col gap-3">
+      {items.length > 0 && (
+        <WorkSection
+          name="Steps"
+          note={`${done} of ${items.length}`}
+          noteTone="green"
+          bar={done / items.length}
+          rows={items.map((item): WorkRow => ({
+            t: item.content,
+            kind:
+              item.status === "completed"
+                ? "done"
+                : item.status === "in_progress"
+                  ? "doing"
+                  : "todo",
+          }))}
+        />
+      )}
+      {changes.length > 0 && (
+        <WorkSection
+          name="Changes"
+          note={<LineDiff add={add} rem={rem} />}
+          rows={changes.map((c) => ({
+            t: shortPath(c.path),
+            mono: true,
+            kind: "file" as const,
+            add: c.add,
+            rem: c.rem,
+          }))}
+        />
+      )}
+      {helpers.length > 0 && (
+        <WorkSection
+          name="Helpers"
+          note={`${helpers.length} working`}
+          noteTone="info"
+          rows={helpers.map((agent) => ({ t: agent.goal, kind: "helper" as const }))}
+        />
+      )}
+      {pr && prLook && (
+        <WorkSection
+          name="Pull request"
+          note={prLook.words[0].toUpperCase() + prLook.words.slice(1)}
+          noteTone={prLook.tone}
+          rows={[{ t: pr.title || `#${pr.number}`, kind: "file" }]}
+          acts={[
+            ...(has(F.merge) &&
+            pr.state === "open" &&
+            pr.checks !== "failure" &&
+            pr.checks !== "pending"
+              ? [{ t: `Merge #${pr.number}`, dark: true, go: () => void merge() }]
+              : []),
+            ...(pr.url ? [{ t: "Open on GitHub", go: () => openLink(pr.url!) }] : []),
+          ]}
+        />
+      )}
+      {made.length > 0 && (
+        <WorkSection
+          name="Made"
+          note={String(made.length)}
+          rows={made.slice(0, 8).map((file) => ({ t: file.name, kind: "file" as const }))}
+        />
+      )}
+      {items.length === 0 &&
+        changes.length === 0 &&
+        helpers.length === 0 &&
+        !pr &&
+        !made.length && (
+          <WorkSection
+            name="Steps"
+            rows={[{ t: `Steps show here once ${bot.name} makes its to-do list`, kind: "todo" }]}
+          />
+        )}
+    </div>
+  )
+
+  const aside = !phone && (
+    <aside
+      aria-label="The work"
+      className={cn(
+        "shrink-0 overflow-y-auto border-l border-border p-4",
+        device === "tablet" ? "w-[300px]" : "w-[340px]",
+      )}
+    >
+      {panel}
+    </aside>
+  )
+
+  const edge = !resolved && (
+    <div className="flex items-center gap-2">
+      <ModePill
+        mode={PILL_MODE[mode]}
+        onClick={() => {
+          const next = nextMode(mode)
+          void changeMode(next).then((took) => took && tell(`Mode: ${MODE_WORDS[next]}`))
+        }}
+      />
+      {pr && prLook && !phone && (
+        <PrPill
+          n={pr.number}
+          passed={prLook.tone === "green"}
+          words={prLook.words}
+          tone={prLook.tone}
+          onClick={pr.url ? () => openLink(pr.url!) : undefined}
+        />
+      )}
+    </div>
+  )
+
+  const planFile = typeof row.planFile === "string" ? row.planFile : ""
+  const planWaits =
+    !resolved && row.planPending === true && !snap?.busy && keptPlanning !== (planFile || "plan")
+  const start = (next: SessionMode) =>
+    void changeMode(next).then((took) => {
+      if (!took) return
+      tell(`Running the plan ${next === "auto" ? "on Auto" : "with Accept edits"}`)
+      void chat.say(planApprovalMessage(planFile))
+    })
+  // A session the host won't take another turn in (its project or a repository went) says why in
+  // the box's place, once it's quiet.
+  const blocked = typeof row.blocked === "string" && row.blocked && !snap?.busy ? row.blocked : ""
+  const slot = blocked ? (
+    <ReadOnlyCard reason={blocked} />
+  ) : (
+    planWaits && (
+      <div className="px-4">
+        <SlotCard
+          title="The plan is ready"
+          icon={MapIcon}
+          note={`On Auto, ${bot.name} makes changes and runs commands without asking. With Accept edits, it asks before running commands.`}
+          acts={[
+            { t: "Start on Auto", dark: true, go: () => start("auto") },
+            { t: "Start with Accept edits", go: () => start("accept_edits") },
+            {
+              t: "Keep planning",
+              // Set aside here at once, and on the host, so the plan doesn't ask again anywhere.
+              go: () => {
+                setKeptPlanning(planFile || "plan")
+                void changeMode("plan")
+              },
+            },
+          ]}
+        />
+      </div>
+    )
+  )
+
+  const over = (
+    <Presence>
+      {sheet === "work" && (
+        <PageSheet key="work" title="The work" sub={title} onClose={() => setSheet("")}>
+          <div className="overflow-y-auto">{panel}</div>
+        </PageSheet>
+      )}
+      {sheet === "finish" && (
+        <PageSheet
+          key="finish"
+          title="Finish this session"
+          sub={title}
+          onClose={() => setSheet("")}
+        >
+          <FinishChoice
+            tone="green"
+            title="Resolve"
+            sub={
+              pr
+                ? `It moves to Resolved. Its branch and #${pr.number} stay as they are.`
+                : "It moves to Resolved. Its branch stays as it is."
+            }
+            onClick={() => void resolve()}
+          />
+          {(has("closes") || has("close")) && (
+            <FinishChoice
+              tone="danger"
+              title="Discard"
+              sub={`${pr && (pr.state === "open" || pr.state === "draft") ? `${bot.name} closes #${pr.number}, deletes its branch on GitHub` : `${bot.name} deletes its branch`} and removes its copies of the project. A copy with unpushed work is kept.`}
+              disabled={busy}
+              onClick={() => void discard()}
+            />
+          )}
+        </PageSheet>
+      )}
+    </Presence>
+  )
+
+  return { on: true, header, strip, aside, edge, slot, over }
+}
+
+function FinishChoice({
+  tone,
+  title,
+  sub,
+  disabled,
+  onClick,
+}: {
+  tone: "green" | "danger"
+  title: string
+  sub: string
+  disabled?: boolean
+  onClick?: () => void
+}) {
+  const Icon = tone === "green" ? CheckIcon : Trash2Icon
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className="flex items-start gap-3 rounded-2xl bg-muted p-3.5 text-left hover:bg-accent disabled:opacity-60"
+    >
+      <span
+        aria-hidden
+        className={cn(
+          "inline-flex size-10 shrink-0 items-center justify-center rounded-xl",
+          tone === "green" ? cn(GREEN_SOFT, GREEN_TEXT) : "bg-destructive/12 text-destructive-ink",
+        )}
+      >
+        <Icon className="size-[18px]" />
+      </span>
+      <span>
+        <span className={cn("block font-semibold", tone === "danger" && "text-destructive-ink")}>
+          {title}
+        </span>
+        <span className="block text-sm text-muted-foreground">{sub}</span>
+      </span>
+    </button>
+  )
+}

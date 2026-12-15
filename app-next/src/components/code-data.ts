@@ -277,7 +277,12 @@ export const SESSIONS: Session[] = [
 ]
 
 export const CODE_PROJECTS = ["Gots app", "Website", "Homelab"]
-export const RESOLVED_THIS_WEEK = 9
+/** Sessions resolved this week, for the board's Resolved band. */
+export const RESOLVED_THIS_WEEK: { id: string; title: string; project: string }[] = [
+  { id: "r1", title: "Fix the sync test", project: "Gots app" },
+  { id: "r2", title: "Tidy the tag list", project: "Gots app" },
+  { id: "r3", title: "Move the DNS records", project: "Homelab" },
+]
 
 export const MODE_NAME: Record<Mode, string> = { plan: "Plan", edits: "Accept edits", auto: "Auto" }
 

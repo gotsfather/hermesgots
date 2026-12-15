@@ -3,14 +3,13 @@
  * Coin in place of a picture, three labelled tabs in place of five icons, and the "Right now" tiles
  * that open Threads. The rows below keep today's titles and wording, in 20 px cards of 60 px rows.
  */
-import { PencilIcon, ShuffleIcon, type LucideIcon } from "lucide-react"
+import { PencilIcon, type LucideIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
 import { PRESENCE_WORDS, faceState, type Bot } from "./bots"
-import { GLYPHS, GLYPH_NAMES, HUES, hubColor, type CoinSpec } from "./coin"
-import { CoinFace, GlyphCoin } from "./coin-face"
+import { CoinFace } from "./coin-face"
 import { StatusDot } from "./status-marks"
 
 export function ProfileTop({
@@ -27,7 +26,7 @@ export function ProfileTop({
   renaming?: boolean
   draft?: string
   onDraft?: (v: string) => void
-  /** Opens the Coin maker. */
+  /** Opens the Face maker. */
   onPicture?: () => void
   /** Turns the name into a field. */
   onRename?: () => void
@@ -169,10 +168,13 @@ export function SettingsSection({
 }) {
   return (
     <section className="flex flex-col gap-2">
-      <div className="flex items-baseline justify-between px-1">
-        <h3 className="text-sm font-semibold text-muted-foreground">{title}</h3>
-        {aside && <span className="text-xs text-muted-foreground">{aside}</span>}
-      </div>
+      {/* A page's own settings, ahead of its sections, carry no caption. */}
+      {(title || aside) && (
+        <div className="flex items-baseline justify-between px-1">
+          <h3 className="text-sm font-semibold text-muted-foreground">{title}</h3>
+          {aside && <span className="text-xs text-muted-foreground">{aside}</span>}
+        </div>
+      )}
       <div className="divide-y divide-border overflow-hidden rounded-[20px] bg-card ring-1 ring-border">
         {children}
       </div>
@@ -194,6 +196,8 @@ interface SettingsRowProps {
   /** A switch at the row's end. */
   checked?: boolean
   onCheckedChange?: (on: boolean) => void
+  /** A switch held while its change is under way. */
+  disabled?: boolean
   onClick?: () => void
   danger?: boolean
   accent?: boolean
@@ -206,6 +210,7 @@ export function SettingsRow({
   value,
   checked,
   onCheckedChange,
+  disabled,
   onClick,
   danger,
   accent,
@@ -256,31 +261,37 @@ export function SettingsRow({
         <Switch
           checked={checked}
           onCheckedChange={onCheckedChange}
+          disabled={disabled}
           aria-label={title}
           className="data-checked:bg-(--hub)"
         />
       </label>
     )
+  // A row that only says something isn't a button, so it reads and looks as text.
+  if (!onClick) return <div className="flex min-h-[60px] items-center gap-3 px-4 py-2">{body}</div>
   return (
     <button
       type="button"
       onClick={onClick}
-      className="flex min-h-[60px] w-full items-center gap-3 px-4 py-2 text-left hover:bg-accent"
+      disabled={disabled}
+      className="flex min-h-[60px] w-full items-center gap-3 px-4 py-2 text-left hover:bg-accent disabled:opacity-50 disabled:hover:bg-transparent"
     >
       {body}
     </button>
   )
 }
 
-/** Three tiles that count what needs you, what is working and what runs later today. */
+/** Three tiles that count what needs you, what is working and what runs later today; each opens Threads. */
 export function RightNow({
   waiting,
   working,
   later,
+  onOpen,
 }: {
   waiting: number
   working: number
   later: number
+  onOpen?: () => void
 }) {
   const tiles = [
     [waiting, "Needs you", "text-info"],
@@ -293,6 +304,7 @@ export function RightNow({
         <button
           key={t}
           type="button"
+          onClick={onOpen}
           className="flex min-h-20 flex-col items-start justify-between rounded-2xl bg-card p-3 text-left ring-1 ring-border hover:bg-accent"
         >
           <span className={cn("text-2xl font-semibold", tone)}>{n}</span>
@@ -306,9 +318,12 @@ export function RightNow({
 /** Soul, User and Memory, each with the date it changed. */
 export function FileTiles({
   files,
+  disabled,
   onOpen,
 }: {
   files: { title: string; sub: string; when: string; icon: LucideIcon }[]
+  /** While the files are still on their way, the tiles hold still. */
+  disabled?: boolean
   onOpen?: (title: string) => void
 }) {
   return (
@@ -318,88 +333,15 @@ export function FileTiles({
           key={title}
           type="button"
           aria-label={`${title}, ${sub}, ${when}`}
+          disabled={disabled}
           onClick={() => onOpen?.(title)}
-          className="flex min-h-24 flex-col items-start gap-1 rounded-2xl bg-card p-3 text-left ring-1 ring-border hover:bg-accent"
+          className="flex min-h-24 flex-col items-start gap-1 rounded-2xl bg-card p-3 text-left ring-1 ring-border hover:bg-accent disabled:opacity-60 disabled:hover:bg-card"
         >
           <Icon aria-hidden className="size-5 text-(--hub-fg)" />
           <span className="text-sm font-semibold">{title}</span>
           <span className="text-[11px] text-muted-foreground">{when}</span>
         </button>
       ))}
-    </div>
-  )
-}
-
-/**
- * The Coin maker: twelve colours and 24 signs, each a 44 px radio with a name, and Shuffle, which
- * also changes the edge so two bots with one colour still look different.
- */
-export function CoinMaker({
-  coin,
-  onChange,
-}: {
-  coin: CoinSpec
-  onChange?: (coin: CoinSpec) => void
-}) {
-  const set = (o: Partial<CoinSpec>) => onChange?.({ ...coin, ...o })
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-center gap-4">
-        <GlyphCoin coin={coin} size={88} label="Preview" />
-        <button
-          type="button"
-          onClick={() =>
-            set({
-              lobes: 5 + Math.floor(Math.random() * 5),
-              phase: Math.random(),
-              hue: HUES[Math.floor(Math.random() * HUES.length)].hue,
-              glyph: Math.floor(Math.random() * GLYPHS.length),
-            })
-          }
-          className="inline-flex h-11 items-center gap-2 rounded-full bg-muted px-4 font-medium hover:bg-accent"
-        >
-          <ShuffleIcon className="size-4" /> Shuffle
-        </button>
-      </div>
-      <div role="radiogroup" aria-label="Colour" className="grid grid-cols-6 gap-2">
-        {HUES.map(({ name, hue }) => (
-          <button
-            key={name}
-            type="button"
-            role="radio"
-            aria-checked={coin.hue === hue}
-            aria-label={name}
-            onClick={() => set({ hue })}
-            className={cn(
-              "size-11 rounded-full",
-              coin.hue === hue && "ring-2 ring-foreground ring-offset-2 ring-offset-background",
-            )}
-            style={{ background: hubColor(hue) }}
-          />
-        ))}
-      </div>
-      <div role="radiogroup" aria-label="Sign" className="grid grid-cols-6 gap-2">
-        {GLYPHS.map((d, i) => (
-          <button
-            key={i}
-            type="button"
-            role="radio"
-            aria-checked={coin.glyph === i}
-            aria-label={GLYPH_NAMES[i]}
-            onClick={() => set({ glyph: i })}
-            className={cn(
-              "inline-flex size-11 items-center justify-center rounded-xl",
-              coin.glyph === i
-                ? "bg-(--hub-soft) text-(--hub-fg) ring-2 ring-(--hub)"
-                : "bg-muted text-muted-foreground",
-            )}
-          >
-            <svg viewBox="0 0 24 24" className="size-6" aria-hidden>
-              <path d={d} fill="currentColor" />
-            </svg>
-          </button>
-        ))}
-      </div>
     </div>
   )
 }

@@ -19,11 +19,9 @@ unlike its line here fails the tests.
 ### On a phone
 
 - **Projects** · `home` · New in the app · phone
-  One card per project, with what needs you, what’s running and what’s left. Cards that need you get a blue edge. Pinned comes first, as today.
+  One card per project, with what needs you and what’s running. Cards that need you get a blue edge. Pinned comes first, as today. The issues ready for the bot show on the board, not the card: the gallery reads no tasks per project.
 - **One project** · `project` · New in the app · phone
-  Name, goal and repositories on top, then what it made lately, then the four lanes stacked. Tap the name to edit it.
-- **Just the To do lane** · `todo` · New in the app · phone
-  The chips under the hero show one lane at a time. To do holds meeting action items and GitHub issues marked ready for the bot.
+  Name, goal and repositories on top, the repositories in one row that scrolls sideways. Then what it made lately, then the four lanes side by side, one to a screen with the next one peeking in: swipe to move between them. Tap the name to edit it.
 - **New project** · `new` · Works today · phone
   Today’s fields: name, goal and repositories from your GitHub. The line under the name says which server keeps it and who else sees it.
 
@@ -77,7 +75,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - Gallery: 1 column on a phone, 2 on a tablet, 3 on a desktop, 12 px apart.
 - Project card: 24 px corners, a 52 px letter Coin and up to three status pills.
-- Board: four 20 px-cornered lanes on a tablet or desktop. On a phone they stack, with lane chips.
+- Board: four 20 px-cornered lanes on a tablet or desktop. On a phone they sit in a row that scrolls sideways, one lane to a screen, the next one peeking in by 40 px. No lane chips: the lanes are the filter.
 - Cards in a lane: 18 px corners. Buttons are 34 px pills. Ticks are 32 px.
 - The box at the bottom: 56 px high, at most 720 px wide.
 

@@ -511,8 +511,15 @@ def merge(
             outcome = github.merge_pull_request(name, pr["number"], method, auth, pr.get("sha"))
             result["merge"] = outcome
             result["merged"] = bool(outcome.get("merged"))
-        except (ShipError, github.GitHubError) as error:
+            if not result["merged"]:
+                result["refusal"] = {"code": None, "said": outcome.get("message")}
+        except ShipError as error:
             result["error"] = str(error)
+        except github.GitHubError as error:
+            result["error"] = str(error)
+            # The run reads the error; a person reads what GitHub said, kept apart from it.
+            said = error.said if error.said is not None else str(error)
+            result["refusal"] = {"code": error.code, "said": said}
         if asked:
             # Only a call that reached GitHub can have changed the row: a refused gate changed nothing.
             github.forget_pull_request(repo["repo_root"], repo["branch"])
@@ -532,6 +539,42 @@ def merge(
             if result.get("merged"):
                 result["resolved"] = True
     return results
+
+
+def merge_words(result: Dict[str, Any]) -> str:
+    """Why a person's Merge of one pull request didn't happen, in words for them rather than the run.
+
+    The gates read the pull request as it was read; GitHub's own refusals read the status it
+    answered, with what it said where that helps. Nothing here names a tool or a next call.
+    """
+    pr = result.get("pr") or {}
+    name = f"#{pr['number']}" if pr.get("number") else "The pull request"
+    if pr.get("state") == "draft":
+        return f"{name} is still a draft, so GitHub won't merge it."
+    if pr.get("checks") == "failure":
+        return f"Checks failed on {name}, so it isn't ready to merge."
+    if pr.get("checks") == "pending":
+        return f"Checks are still running on {name}. Try again once they pass."
+    refusal = result.get("refusal") or {}
+    code = refusal.get("code")
+    said = refusal.get("said")
+    said = said.strip().rstrip(".") if isinstance(said, str) and said.strip() else None
+    because = f": {said}." if said else "."
+    if code == 405:
+        return (
+            f"GitHub won't merge {name} yet{because} A conflict, a required review or a failed "
+            "check is in the way."
+        )
+    if code == 409:
+        return (
+            f"{name} has new commits since it was last read, so GitHub didn't merge it. Look them "
+            "over, then try again."
+        )
+    if code == 422:
+        return f"GitHub refused to merge {name}{because} The repository may not allow this kind of merge."
+    if code == 403:
+        return f"The GitHub account on the server isn't allowed to merge {name}."
+    return f"GitHub didn't merge {name}{because}"
 
 
 def update(

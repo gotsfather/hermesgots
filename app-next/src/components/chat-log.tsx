@@ -93,12 +93,15 @@ export function ChatLog({
   // Follows the newest words while you're at the bottom; scrolled up, it leaves you where you are.
   // An empty chat draws no log, so the listener goes on once the first row is there.
   const pinned = useRef(true)
+  /** How far the view's top sits from the log's end, kept for rows read in above. */
+  const fromBottom = useRef<number>(undefined)
   const drawn = rows.length > 0
   useLayoutEffect(() => {
     const scroller = end.current?.closest("main")
     if (!drawn || !scroller) return
     const onScroll = () => {
       pinned.current = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80
+      fromBottom.current = scroller.scrollHeight - scroller.scrollTop
     }
     scroller.addEventListener("scroll", onScroll, { passive: true })
     return () => scroller.removeEventListener("scroll", onScroll)
@@ -106,6 +109,25 @@ export function ChatLog({
   useLayoutEffect(() => {
     if (pinned.current) end.current?.scrollIntoView?.({ block: "end" })
   }, [tail])
+
+  // Older rows read in above keep what you were looking at where it was: the page doesn't jump to
+  // them, so reaching the top reads more without the log seeming to load afresh.
+  const firstSeen = useRef<string>(undefined)
+  const firstRow = rows.find((row) => row.k !== "day")?.id
+  useLayoutEffect(() => {
+    const before = firstSeen.current
+    firstSeen.current = firstRow
+    const scroller = end.current?.closest("main")
+    // Only rows read in above the one that was first: another chat's rows start where they start.
+    const readAbove =
+      before !== undefined && before !== firstRow && rows.some((r) => r.id === before)
+    if (!scroller || !readAbove || fromBottom.current === undefined || pinned.current) return
+    scroller.scrollTop = scroller.scrollHeight - fromBottom.current
+  }, [firstRow, rows])
+  useLayoutEffect(() => {
+    const scroller = end.current?.closest("main")
+    if (scroller) fromBottom.current = scroller.scrollHeight - scroller.scrollTop
+  })
 
   // Reads older rows in when the top of the log comes into view.
   // One watcher for as long as there is more: a read that failed is asked again only once the top
@@ -161,6 +183,9 @@ export function ChatLog({
               <WorkRow
                 key={row.id}
                 title={row.title}
+                sub={row.sub}
+                added={row.added}
+                removed={row.removed}
                 steps={row.steps}
                 done={row.done}
                 stopped={row.stopped}

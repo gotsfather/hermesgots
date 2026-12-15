@@ -1,10 +1,11 @@
 /**
  * A thread's turns as the rows the redesign's chat draws: your message, the work it set off as one
- * line per stretch of calls, the bot's words, and a card for each helper it set to work. A turn's row
- * ids come from its place in the thread, so they hold from one read to the next.
+ * block per stretch of thinking and calls between its words, the bot's words, and a card for each
+ * helper it set to work. A turn's row ids come from its place in the thread, so they hold from one
+ * read to the next.
  */
 import type { ToolEvent, Unsent } from "../lib/db.ts"
-import { thinkingLabel, type ReasoningRun } from "../lib/thinking.ts"
+import { formatThoughtSpan, thinkingLabel, type ReasoningRun } from "../lib/thinking.ts"
 import { activityOf, kindOf, phrases, todoTarget, type Kind } from "../lib/tools.ts"
 import { fileNameOf } from "../lib/media-kind.ts"
 import { TODO_TOOLS } from "../lib/tool-preview.ts"
@@ -14,13 +15,9 @@ import { oneLine } from "../lib/words.ts"
 import { cardsByPart, type Card } from "./agents.ts"
 import { drawsRequest, type Turn } from "./fold.ts"
 import { toolOf } from "./messages.ts"
+import { callStep, itemOf, thoughtStep, type Step } from "./steps.ts"
 
-/** One step of a work line: plain words, and the call behind it for "Show the technical bits". */
-export interface Step {
-  t: string
-  /** The call behind the step, shown under "Show the technical bits". */
-  d?: string
-}
+export type { DiffLine, Step, StepKind } from "./steps.ts"
 
 export type ChatRow =
   | { k: "day"; id: string; t: string }
@@ -29,7 +26,22 @@ export type ChatRow =
   /** A message that never reached the host, with its row so it can be sent again or removed. */
   | { k: "unsent"; id: string; t: string; row: Unsent }
   | { k: "bot"; id: string; t: string; caret?: boolean; stopped?: boolean }
-  | { k: "work"; id: string; title: string; steps: Step[]; done: boolean; stopped?: boolean }
+  /**
+   * One stretch of thinking and calls between the bot's words. Done, `title` says how long it worked
+   * where every part of it was timed, `sub` how many steps it took and how many failed, and
+   * `added`/`removed` the lines its edits changed.
+   */
+  | {
+      k: "work"
+      id: string
+      title: string
+      sub?: string
+      added?: number
+      removed?: number
+      steps: Step[]
+      done: boolean
+      stopped?: boolean
+    }
   | { k: "helper"; id: string; t: string; sub: string }
   /** The host gave up on the turn: its words, and the request to ask again. */
   | { k: "failed"; id: string; t: string; request: string }
@@ -104,15 +116,13 @@ function targetOf(tool: ToolEvent, kind: Kind) {
   return FILE_KINDS.has(kind.id) ? fileNameOf(label) : ""
 }
 
-/** One call as a step: "Read backup.log", "Ran a command", with the call itself as the detail. */
-export function stepOf(tool: ToolEvent): Step {
+/** One call in words: "Read backup.log", "Ran a command". */
+export function wordsOf(tool: ToolEvent): string {
   const kind = kindOf(tool)
   const target = targetOf(tool, kind)
-  const t = target
+  return target
     ? `${tool.status === "running" ? kind.doing : kind.verb} ${target}`
     : (activityOf(tool) ?? tool.tool)
-  const d = (tool.label ?? "").trim()
-  return d && d !== tool.tool ? { t, d } : { t }
 }
 
 /** "Ran 2 commands, read a file": the stretch's calls, each kind once. */
@@ -169,23 +179,28 @@ export function chatRows({
     const spanOf = spans(turn.row !== undefined ? thinking?.[turn.row] : undefined)
     let after: string | undefined
     let text = 0
+    // The stretch being gathered: thinking and calls until words, a helper card or a steer end it.
+    const open: { block?: Block } = {}
+    const gather = (blockId: string, entry: Entry) => {
+      open.block ??= { id: blockId, entries: [], stopped: false }
+      open.block.entries.push(entry)
+    }
+    const flush = (working = false) => {
+      if (open.block) rows.push(workRow(open.block, working))
+      delete open.block
+    }
     turn.parts.forEach((part, index) => {
       const key = `${id}-${index}`
       const last = index === turn.parts.length - 1
       if (part.kind === "text") {
         if (part.thought?.trim())
-          rows.push({
-            k: "work",
-            id: `${key}-thought`,
-            title: thinkingLabel({
-              thinking: false,
-              spanMs: part.thoughtSpanMs ?? spanOf(part.thought, after),
-            }),
-            steps: thoughtSteps(part.thought),
-            done: true,
+          gather(`${key}-thought`, {
+            step: thoughtStep(part.thought),
+            ms: part.thoughtSpanMs ?? spanOf(part.thought, after),
           })
         text += part.text.length
-        if (part.text.trim())
+        if (part.text.trim()) {
+          flush()
           rows.push({
             k: "bot",
             id: key,
@@ -193,40 +208,34 @@ export function chatRows({
             ...(live && last ? { caret: true } : {}),
             ...(halted && index === lastText ? { stopped: true } : {}),
           })
+        }
       } else if (part.kind === "tools") {
-        const tools = part.calls.map((call) => toolOf(call, text, turnAt, { running: live, tail }))
-        // Thinking before a call is a work line of its own, "Thought for 4s", as it is before words.
-        part.calls.forEach((call, i) => {
+        part.calls.forEach((call) => {
           if (call.thought?.trim())
-            rows.push({
-              k: "work",
-              id: `${key}-thought${i}`,
-              title: thinkingLabel({
-                thinking: false,
-                spanMs: call.thoughtSpanMs ?? spanOf(call.thought, after),
-              }),
-              steps: thoughtSteps(call.thought),
-              done: true,
+            gather(key, {
+              step: thoughtStep(call.thought),
+              ms: call.thoughtSpanMs ?? spanOf(call.thought, after),
             })
           after = call.id
+          const tool = toolOf(call, text, turnAt, { running: live, tail })
+          gather(key, {
+            step: callStep(call, tool, wordsOf(tool)),
+            tool,
+            ...(call.startedAt !== undefined ? { start: call.startedAt } : {}),
+            ...(call.endedAt !== undefined ? { end: call.endedAt } : {}),
+          })
         })
-        const steps: Step[] = tools.map(stepOf)
-        const busy = tools.some((tool) => tool.status === "running")
-        const cut = halted && index === lastTools
-        rows.push({
-          k: "work",
-          id: key,
-          title: cut ? "Stopped" : titleOf(tools),
-          steps,
-          done: !busy || cut,
-          ...(cut ? { stopped: true } : {}),
-        })
-        for (const [i, card] of (turnCards[index] ?? []).entries())
-          rows.push(helperRow(`${key}-h${i}`, card))
+        if (halted && index === lastTools && open.block) open.block.stopped = true
+        const helpers = turnCards[index] ?? []
+        if (helpers.length) flush()
+        for (const [i, card] of helpers.entries()) rows.push(helperRow(`${key}-h${i}`, card))
       } else if (part.kind === "steer" && part.text.trim()) {
+        flush()
         rows.push({ k: "me", id: key, t: part.text })
       }
     })
+    // Work still open at the end of a reply being written is the bot at work now.
+    flush(live)
     // Helpers no call in the turn claims (a compaction carried the turn, or the call that set them to
     // work was refused) still get their cards, after the turn's own rows.
     const claimed = turnCards.reduce((n, list) => n + list.length, 0)
@@ -282,8 +291,106 @@ function helperRow(id: string, card: Card): ChatRow {
   return { k: "helper", id, t: oneLine(card.goal, 80) ?? card.goal, sub: HELPER_SUB[card.status] }
 }
 
-/** A stretch of thinking as steps: its first line to read, and the whole of it behind the toggle. */
-function thoughtSteps(thought: string): Step[] {
-  const first = oneLine(thought, 90) ?? "Thought it through"
-  return [{ t: first, d: thought.trim() }]
+/** One step gathered into a stretch, with the call behind it and when it ran, or the time its thinking took. */
+interface Entry {
+  step: Step
+  tool?: ToolEvent
+  ms?: number
+  start?: number
+  end?: number
+}
+
+interface Block {
+  id: string
+  entries: Entry[]
+  stopped: boolean
+}
+
+/** Reads and searches this many in a row fold into one step, so the commands and edits stand out. */
+const FOLD_AT = 2
+
+const quiet = (entry: Entry) =>
+  (entry.step.kind === "read" || entry.step.kind === "search") &&
+  !entry.step.running &&
+  !entry.step.failed
+
+/** The block's steps, each run of reads and searches folded into one that lists what they read. */
+function foldSteps(entries: Entry[]): Step[] {
+  const steps: Step[] = []
+  for (let at = 0; at < entries.length; ) {
+    let end = at
+    while (end < entries.length && quiet(entries[end])) end++
+    if (end - at >= FOLD_AT) {
+      const run = entries.slice(at, end)
+      steps.push({
+        kind: "read",
+        t: titleOf(run.flatMap((entry) => (entry.tool ? [entry.tool] : []))),
+        items: run.map((entry) => itemOf(entry.step)),
+      })
+      at = end
+    } else {
+      steps.push(entries[at].step)
+      at++
+    }
+  }
+  return steps
+}
+
+/**
+ * A stretch as its work row. It is at work while a call in it runs, or while it is the end of a
+ * reply still being written; a stretch you stopped is over whatever its calls say.
+ */
+function workRow({ id, entries, stopped }: Block, working: boolean): ChatRow {
+  const tools = entries.flatMap((entry) => (entry.tool ? [entry.tool] : []))
+  const thoughts = entries.filter((entry) => entry.step.kind === "thought")
+  const busy = working || entries.some((entry) => entry.step.running)
+  const done = !busy || stopped
+  const timed = thoughts.every((entry) => entry.ms !== undefined)
+  const ms = thoughts.reduce((sum, entry) => sum + (entry.ms ?? 0), 0)
+  const worked = workedMs(entries)
+  const title = stopped
+    ? "Stopped"
+    : done && worked !== undefined && tools.length
+      ? `Worked for ${formatThoughtSpan(worked)}`
+      : tools.length
+        ? titleOf(tools)
+        : thinkingLabel({ thinking: !done, spanMs: timed ? ms : undefined })
+  const edits = entries.filter((entry) => entry.step.kind === "edit")
+  const added = edits.reduce((sum, entry) => sum + (entry.step.added ?? 0), 0)
+  const removed = edits.reduce((sum, entry) => sum + (entry.step.removed ?? 0), 0)
+  const failed = entries.filter((entry) => entry.step.failed).length
+  const n = entries.length
+  const sub = [
+    ...(tools.length ? [`${n} ${n === 1 ? "step" : "steps"}`] : []),
+    ...(failed ? [`${failed} failed`] : []),
+  ].join(" · ")
+  return {
+    k: "work",
+    id,
+    title,
+    ...(sub ? { sub } : {}),
+    ...(added || removed ? { added, removed } : {}),
+    steps: foldSteps(entries),
+    done,
+    ...(stopped ? { stopped: true } : {}),
+  }
+}
+
+/**
+ * How long a stretch worked: from its first call's start to its last call's end, with the thinking
+ * before and after those calls added on. Unknown unless every call and that thinking were timed.
+ */
+function workedMs(entries: Entry[]): number | undefined {
+  const calls = entries.filter((entry) => entry.tool)
+  if (!calls.length || calls.some((entry) => entry.start === undefined || entry.end === undefined))
+    return undefined
+  const first = entries.indexOf(calls[0])
+  const last = entries.indexOf(calls[calls.length - 1])
+  const outside = entries.filter(
+    (entry, i) => entry.step.kind === "thought" && (i < first || i > last),
+  )
+  if (outside.some((entry) => entry.ms === undefined)) return undefined
+  const start = Math.min(...calls.map((entry) => entry.start ?? 0))
+  const end = Math.max(...calls.map((entry) => entry.end ?? 0))
+  return end - start + outside.reduce((sum, entry) => sum + (entry.ms ?? 0), 0)
 }

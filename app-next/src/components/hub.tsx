@@ -22,6 +22,7 @@ import { HubScope } from "./hub-scope"
 import { ALL, AWAY, PLACE_LINES, TODAY, type PlaceLine } from "./menu-data"
 import { PlacesRow } from "./places-row"
 import type { Place } from "./places"
+import { todayIsEmpty, type LaterRow, type Thread } from "./threads-data"
 import { useDevice } from "./responsive"
 import type { WorkshopProps } from "./workshop"
 import {
@@ -31,6 +32,7 @@ import {
   SearchAnywhere,
   SidebarFrame,
   ThreadGroups,
+  ThreadSideList,
   ViewSwitch,
 } from "./sidebar"
 
@@ -57,6 +59,8 @@ interface FrameProps {
   noSearch?: boolean
   noThreads?: boolean
   noProfile?: boolean
+  /** A real bot's threads, for the sidebar's Today and All; the mock's lists without them. */
+  threads?: SideThreads
   /** The Workshop screen this is, if any; `false` while no Workshop screen is built. */
   workshop?: WorkshopProps | false
   /** Drawn in place of the you row's stand-in. */
@@ -65,6 +69,13 @@ interface FrameProps {
   collapsed?: boolean
   onCollapse?: () => void
   onExpand?: () => void
+  /**
+   * A screen wider than the 672 px column, on a tablet or desktop: one that scrolls as a whole, or
+   * one that fills the pane and scrolls its own parts. It lays out its own gutters.
+   */
+  wide?: "scroll" | "fill"
+  /** Beside the column on a tablet or desktop, such as a coding session's work. */
+  aside?: ReactNode
   children: ReactNode
   className?: string
 }
@@ -78,6 +89,14 @@ interface PhoneProps {
   bare?: boolean
   /** Hides the row of places, for a screen one step off the hub. */
   noRow?: boolean
+}
+
+export interface SideThreads {
+  rows: Thread[]
+  later?: LaterRow[]
+  current?: string
+  onOpen: (t: Thread) => void
+  onLater?: (r: LaterRow) => void
 }
 
 type HubProps = FrameProps & PhoneProps
@@ -186,15 +205,20 @@ function WideHub({
   onSearch,
   noSearch,
   noThreads,
+  threads,
   workshop,
   you,
   onCollapse,
   onExpand,
+  wide,
+  aside,
   children,
   className,
   rail,
 }: FrameProps & { rail: boolean }) {
   const [view, setView] = useState<"today" | "all">("today")
+  // With nothing for today, the sidebar shows All and leaves the switch out, as the Threads list does.
+  const todayEmpty = threads ? todayIsEmpty(threads.rows, threads.later ?? []) : false
   // A click on the card does what the phone's hold does, and with Roster open what its tap does.
   const card = rosterOpen ? (onFaceTap ?? onFaceHold) : (onFaceHold ?? onFaceTap)
   return (
@@ -224,16 +248,30 @@ function WideHub({
           <PlaceList current={place ?? undefined} lines={lines} places={places} onGo={onGo} />
           {!noThreads && (
             <>
-              <ViewSwitch view={view} onView={setView} />
-              {/* A bot that is away has only its last day to show, whichever list is picked. */}
-              <ThreadGroups
-                groups={bot.presence === "offline" ? AWAY : view === "all" ? ALL : TODAY}
-              />
+              {!todayEmpty && <ViewSwitch view={view} onView={setView} />}
+              {threads ? (
+                <ThreadSideList
+                  rows={threads.rows}
+                  later={threads.later}
+                  view={todayEmpty ? "all" : view}
+                  current={threads.current}
+                  onOpen={threads.onOpen}
+                  onLater={threads.onLater}
+                />
+              ) : (
+                // A bot that is away has only its last day to show, whichever list is picked.
+                <ThreadGroups
+                  groups={bot.presence === "offline" ? AWAY : view === "all" ? ALL : TODAY}
+                />
+              )}
             </>
           )}
         </SidebarFrame>
       )}
-      <WideColumn dock={dock}>{children}</WideColumn>
+      <WideColumn dock={dock} wide={wide}>
+        {children}
+      </WideColumn>
+      {aside}
       {roster && (
         <div
           className={cn(
@@ -253,12 +291,31 @@ function WideHub({
  * A wide screen's column beside the rail or sidebar: the content scrolling in the app's 672 px column,
  * and whatever docks under it in the same column with its gutters outside (`@/lib/layout`).
  */
-export function WideColumn({ dock, children }: { dock?: ReactNode; children: ReactNode }) {
+export function WideColumn({
+  dock,
+  wide,
+  children,
+}: {
+  dock?: ReactNode
+  wide?: "scroll" | "fill"
+  children: ReactNode
+}) {
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-      <main className="m-page min-h-0 flex-1 overflow-y-auto px-6 pt-6 pb-4">
-        <div className={COLUMN}>{children}</div>
-      </main>
+      {wide ? (
+        <main
+          className={cn(
+            "m-page min-h-0 flex-1",
+            wide === "fill" ? "flex flex-col overflow-hidden" : "overflow-y-auto",
+          )}
+        >
+          {children}
+        </main>
+      ) : (
+        <main className="m-page min-h-0 flex-1 overflow-y-auto px-6 pt-6 pb-4">
+          <div className={COLUMN}>{children}</div>
+        </main>
+      )}
       {dock && <div className={cn(PAGE, "pb-4")}>{dock}</div>}
     </div>
   )

@@ -1,0 +1,294 @@
+/** The Projects board: what the host answers, and which lane each session and issue lands in. */
+import assert from "node:assert/strict"
+import test from "node:test"
+
+import {
+  boardOf,
+  cloningOf,
+  coinOf,
+  dayWords,
+  flowOfBoard,
+  lastLineOf,
+  newestFiles,
+  projectOrder,
+  projectsIn,
+  prsBatchIn,
+  readyIssuesIn,
+  reposOf,
+  usageIn,
+  usageShares,
+} from "../src/lib/project-board.ts"
+
+const NOW = new Date(2026, 11, 15, 18, 0).getTime()
+const DAY = 86_400_000
+const when = (at) => dayWords(at, NOW)
+
+const session = (over = {}) => ({
+  id: "s1",
+  title: "Smoother drawer",
+  at: NOW - 60_000,
+  running: false,
+  helpers: 0,
+  prs: [],
+  ...over,
+})
+const pr = (over = {}) => ({
+  repo: "o/r",
+  number: 212,
+  title: "",
+  state: "open",
+  checks: "success",
+  url: "https://github.com/o/r/pull/212",
+  ...over,
+})
+
+test("an answer with no list is a failed read, and records it can't read are left out", () => {
+  assert.throws(() => projectsIn({}))
+  const projects = projectsIn({
+    projects: [
+      {
+        id: "p",
+        name: "Gots",
+        created_at: 10,
+        pinned_at: 20,
+        folders: [{ path: "/x/r", git: true, repo: "o/r", branch: "main" }],
+      },
+      { id: 4 },
+    ],
+  })
+  assert.equal(projects.length, 1)
+  assert.equal(projects[0].createdAt, 10_000)
+  assert.equal(projects[0].pinnedAt, 20_000)
+  assert.deepEqual(reposOf(projects[0]), [["o/r", "main"]])
+})
+
+test("pinned projects come first, then the most recently worked on", () => {
+  const p = (id, over) => ({
+    id,
+    name: id,
+    description: null,
+    createdAt: 1,
+    status: "ready",
+    archived: false,
+    folders: [],
+    ...over,
+  })
+  const order = [
+    p("old", { lastActiveAt: 5 }),
+    p("pin", { pinnedAt: 1 }),
+    p("new", { lastActiveAt: 9 }),
+  ]
+    .sort(projectOrder)
+    .map((x) => x.id)
+  assert.deepEqual(order, ["pin", "new", "old"])
+})
+
+test("a cloning project says how far along it is", () => {
+  const cloning = cloningOf({
+    id: "c",
+    name: "c",
+    description: null,
+    createdAt: 1,
+    status: "cloning",
+    archived: false,
+    folders: [
+      { path: "a", git: true, repo: "o/a", branch: null, label: null, status: "done" },
+      { path: "b", git: true, repo: "o/b", branch: null, label: null, status: "cloning" },
+    ],
+  })
+  assert.equal(cloning.words, "Cloning 2 of 2 repositories")
+  assert.equal(cloning.part, 50)
+})
+
+test("a coin is the same every time for one project", () => {
+  assert.deepEqual(coinOf("gots"), coinOf("gots"))
+  const { hue, lobes, phase } = coinOf("gots")
+  assert.ok(hue >= 0 && hue < 360 && lobes >= 5 && lobes <= 9 && phase >= 0 && phase < 1)
+})
+
+test("a waiting session needs you, with the button its wait asks for", () => {
+  const board = boardOf({
+    sessions: [session({ wait: { kind: "plan", text: "Plan ready for review" } })],
+    now: NOW,
+    when,
+    canMerge: false,
+    botName: "Hermes",
+  })
+  assert.equal(board.needs.length, 1)
+  assert.deepEqual(board.needs[0].acts, [{ id: "plan", t: "Read the plan" }])
+})
+
+test("a pull request ready to merge offers Merge only where the host can merge", () => {
+  const args = { sessions: [session({ prs: [pr()] })], now: NOW, when, botName: "Hermes" }
+  const without = boardOf({ ...args, canMerge: false })
+  assert.equal(without.needs[0].sub, "#212 passed its checks and is ready to merge")
+  assert.deepEqual(
+    without.needs[0].acts.map((a) => a.id),
+    ["github"],
+  )
+  const withMerge = boardOf({ ...args, canMerge: true })
+  assert.deepEqual(
+    withMerge.needs[0].acts.map((a) => a.id),
+    ["merge", "github"],
+  )
+})
+
+test("failed checks need you; a draft's don't", () => {
+  const failed = boardOf({
+    sessions: [session({ prs: [pr({ checks: "failure" })] })],
+    now: NOW,
+    when,
+    canMerge: true,
+    botName: "Hermes",
+  })
+  assert.equal(failed.needs[0].sub, "Checks failed on #212")
+  const draft = boardOf({
+    sessions: [session({ prs: [pr({ state: "draft", checks: "failure" })] })],
+    now: NOW,
+    when,
+    canMerge: true,
+    botName: "Hermes",
+  })
+  assert.equal(draft.needs.length, 0)
+  assert.equal(draft.working[0].faded, true)
+})
+
+test("running sessions work, resting ones fade under them, merged ones are done this week only", () => {
+  const board = boardOf({
+    sessions: [
+      session({ id: "rest", at: NOW - DAY }),
+      session({ id: "run", running: true, helpers: 2 }),
+      session({ id: "merged", prs: [pr({ state: "merged", mergedAt: NOW - 2 * DAY })] }),
+      session({ id: "old", prs: [pr({ state: "merged", mergedAt: NOW - 9 * DAY })] }),
+    ],
+    now: NOW,
+    when,
+    canMerge: true,
+    botName: "Hermes",
+  })
+  assert.deepEqual(
+    board.working.map((c) => c.id),
+    ["run", "rest"],
+  )
+  assert.equal(board.working[0].sub, "Working · 2 helpers")
+  assert.equal(board.working[1].sub, "Resting since yesterday")
+  assert.deepEqual(
+    board.done.map((c) => c.id),
+    ["merged"],
+  )
+  assert.match(board.done[0].sub, /^Merged #212 on /)
+})
+
+test("issues ready for the bot are to-dos, and blocked ones say what they wait on", () => {
+  const issues = readyIssuesIn({
+    ready: [{ repo: "o/r", number: 231, title: "Dark mode", url: "u" }],
+    blocked: [{ repo: "o/r", number: 233, title: "Offline", blockers: [{ number: 229 }] }],
+  })
+  const board = boardOf({
+    sessions: [],
+    issues,
+    now: NOW,
+    when,
+    canMerge: false,
+    botName: "Hermes",
+  })
+  assert.equal(board.todo[0].sub, "Ready for Hermes")
+  assert.equal(board.todo[1].sub, "Waits on #229")
+  assert.equal(board.todo[1].blocked, true)
+  assert.throws(() => readyIssuesIn({}))
+})
+
+test("a card's pills count what needs you, works and is left; resting only when nothing else is", () => {
+  const busy = boardOf({
+    sessions: [
+      session({ id: "a", running: true }),
+      session({ id: "b", wait: { kind: "question", text: "x" } }),
+    ],
+    now: NOW,
+    when,
+    canMerge: false,
+    botName: "Hermes",
+  })
+  assert.deepEqual(flowOfBoard(busy), [
+    ["needs", 1],
+    ["working", 1],
+  ])
+  const quiet = boardOf({
+    sessions: [session()],
+    now: NOW,
+    when,
+    canMerge: false,
+    botName: "Hermes",
+  })
+  assert.deepEqual(flowOfBoard(quiet), [["rest", 1]])
+})
+
+test("the card's last line is the newest news, else when it was last worked on", () => {
+  const project = {
+    id: "p",
+    name: "p",
+    description: null,
+    createdAt: NOW - 5 * DAY,
+    lastActiveAt: NOW - DAY,
+    status: "ready",
+    archived: false,
+    folders: [],
+  }
+  assert.equal(lastLineOf(project, undefined, when), "Last worked yesterday")
+  const board = boardOf({
+    sessions: [session({ prs: [pr()] })],
+    now: NOW,
+    when,
+    canMerge: false,
+    botName: "Hermes",
+  })
+  assert.equal(
+    lastLineOf(project, board, when),
+    "Latest: Smoother drawer · #212 passed its checks and is ready to merge",
+  )
+})
+
+test("pull requests by session, usage shares that add up, and Made lately newest first", () => {
+  const prs = prsBatchIn({
+    prs: { s1: [{ number: 1, state: "merged", merged_at: 5 }, { number: "x" }] },
+  })
+  assert.equal(prs.s1.length, 1)
+  assert.equal(prs.s1[0].mergedAt, 5000)
+  const usage = usageIn({
+    sessions: 2,
+    input_tokens: 41,
+    output_tokens: 9,
+    cache_write_tokens: 12,
+    cache_read_tokens: 38,
+    cost_usd: 1.5,
+    threads: [
+      { id: "a", title: "A", models: [{ cost_usd: 1 }] },
+      { id: "b", models: [{ cost_usd: 0.5 }] },
+    ],
+  })
+  assert.equal(
+    usageShares(usage).reduce((n, [, v]) => n + v, 0),
+    100,
+  )
+  assert.deepEqual(
+    usage.biggest.map((b) => b.id),
+    ["a", "b"],
+  )
+  const files = newestFiles(
+    [
+      {
+        name: "f",
+        files: [
+          { name: "a", path: "a", at: 1 },
+          { name: "c", path: "c", at: 3 },
+        ],
+      },
+      { name: "g", files: [{ name: "b", path: "b", at: 2 }] },
+    ],
+    2,
+  )
+  assert.deepEqual(
+    files.map((f) => f.name),
+    ["c", "b"],
+  )
+})

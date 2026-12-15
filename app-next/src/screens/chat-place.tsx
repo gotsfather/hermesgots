@@ -15,6 +15,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react"
+import { useDismissChatPushes } from "@/lib/push"
 import { tell } from "@/lib/tell"
 
 import type { Bot } from "@/components/bots"
@@ -29,7 +30,7 @@ import { HostSaid, readDictation, speak } from "@/chat-next/api"
 import { stage, type Staged } from "@/chat-next/attach"
 import { ChatDriver, type ChatSnapshot } from "@/chat-next/driver"
 import { pickToken, withPick } from "@/chat-next/pick-token"
-import { db } from "@/lib/db"
+import { db, type Conversation } from "@/lib/db"
 import type { Mention } from "@/lib/mention-marker"
 import { usePicks } from "@/screens/use-picks"
 import { XIcon, FileIcon } from "lucide-react"
@@ -47,36 +48,119 @@ export interface ChatPlace {
   dock: ReactNode
   /** A sheet over the whole screen: the + button's, or a held message's. */
   sheet: ReactNode
+  /** What the chat holds now, for a page that draws more of it, such as a session's work. */
+  snap?: ChatSnapshot
+  /** Sends a message as the box would, such as a plan's go-ahead. */
+  say: (words: string) => Promise<void>
+  /**
+   * The dock with a page's own parts: above the box, before the chat's notes (a coding session's
+   * mode and pull request), and in the box's place while nothing waits on an answer (a plan to start).
+   * `steps: false` leaves out the to-do pill, for a page that shows the steps itself.
+   */
+  dockWith: (extra: { edge?: ReactNode; slot?: ReactNode; steps?: boolean }) => ReactNode
 }
 
-/** A bot's chat, for the hub to draw. Keyed by the bot, so switching bots starts afresh. */
-/** `onScreen` is whether Chat is the page shown: the hook stays mounted while another page shows. */
-export function useChatPlace(bot: Bot, onScreen: boolean): ChatPlace {
+export interface ChatPlaceOptions {
+  /** A thread by its id, `null` for a new one, or undefined for the bot's Chat (its Main). */
+  opens?: string | null
+  /** What a new thread's box starts with: the message Make it a thread quotes. */
+  start?: string
+  /** Files a new thread's box starts with staged: a share's. */
+  startFiles?: File[]
+  /** A new thread's first message, sent as soon as it opens: the Threads box's. */
+  sendNow?: string
+  /** A new thread opens with the add sheet up or the mic on: the Threads box's + or mic. */
+  opensWith?: "plus" | "talk"
+  /** Whether this chat is the page shown: the hook stays mounted while another page shows. */
+  onScreen?: boolean
+  /** Make it a thread, from a held reply. */
+  onThread?: (quote: string) => void
+  /** A new thread's first message made its chat. */
+  onStarted?: (chatId: string) => void
+  /** What a new thread's chat starts with, such as the project a coding session works in. */
+  starts?: Partial<Conversation>
+}
+
+/** A bot's chat, for the hub to draw. Keyed by the bot and the chat, so a switch starts afresh. */
+export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlace {
+  const {
+    opens,
+    start,
+    startFiles,
+    sendNow,
+    opensWith,
+    onScreen = true,
+    onThread,
+    onStarted,
+  } = options
+  // Kept by its words, so a page that builds the object afresh each time keeps its driver.
+  const freshStarts = opens === null && options.starts ? JSON.stringify(options.starts) : ""
+  const [newStarts, setNewStarts] = useState(freshStarts)
+  if (opens === null && newStarts !== freshStarts) setNewStarts(freshStarts)
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
   const server = profile?.baseUrl
   const key = profile?.apiKey
+  // A new thread's driver keeps its thread once the first message makes the chat and the address
+  // names it: a fresh driver there would start from an empty transcript and drop the question while
+  // the reply streams. Any other move to or from a thread is a new driver.
+  const [handover, setHandover] = useState<string>()
+  const handed = handover !== undefined && handover === `${bot.id}:${opens}`
+  if (handover !== undefined && opens !== null && !handed) setHandover(undefined)
+  const driverFor = handed ? null : opens
+  // A handed-over thread keeps the project it was started in, though the address no longer says it.
+  const startsKey = driverFor === null ? newStarts : ""
   const driver = useMemo(
     () =>
       server !== undefined && key !== undefined
-        ? new ChatDriver(bot.id, { server, key })
+        ? new ChatDriver(
+            bot.id,
+            { server, key },
+            driverFor,
+            startsKey ? (JSON.parse(startsKey) as Partial<Conversation>) : undefined,
+          )
         : undefined,
-    [bot.id, server, key],
+    [bot.id, server, key, driverFor, startsKey],
   )
   useEffect(() => {
     if (!driver) return
     void driver.open()
     return () => driver.close()
   }, [driver])
+  // The Threads box's message starts its thread here, once per thread.
+  const sentNow = useRef<ChatDriver>(undefined)
+  useEffect(() => {
+    if (!driver || opens !== null || !sendNow?.trim() || sentNow.current === driver) return
+    sentNow.current = driver
+    void driver.send(sendNow, { files: [], mentions: [] })
+  }, [driver, opens, sendNow])
   const snap = useSyncExternalStore(driver?.subscribe ?? noSubscribe, driver?.get ?? noSnapshot)
   const online = useOnline()
-  const [text, setText] = useState("")
+  const [text, setText] = useState(start ?? "")
+  // A new thread's first message made its chat: the address names it from then on.
+  const started = opens === null ? snap && driver?.chat_ : undefined
+  // The chat on screen answers the notices about it, so they leave this tray and every other one.
+  // Mounted behind another page, it answers none (ADR 0132).
+  useDismissChatPushes(onScreen && snap ? driver?.chat_ : undefined)
+  // This driver keeps the thread it made, from the moment it made it.
+  if (started && handover !== `${bot.id}:${started}`) setHandover(`${bot.id}:${started}`)
+  const tellStarted = useEffectEvent((id: string) => onStarted?.(id))
+  useEffect(() => {
+    if (started) tellStarted(started)
+  }, [started])
   /** The prompt you chose to answer in your own words: the composer comes back for it. */
   const [ownFor, setOwnFor] = useState<string>()
   /** While the bot works: Right now rather than Next. */
   const [steer, setSteer] = useState(false)
   const [plus, setPlus] = useState(false)
   /** Files picked for the next message. */
-  const [staged, setStaged] = useState<Staged[]>([])
+  const [staged, setStaged] = useState<Staged[]>(() => stagedFrom(startFiles))
+  // What a share brought that the box can't take is said once, never dropped without a word.
+  const toldShare = useRef<File[]>(undefined)
+  useEffect(() => {
+    if (!startFiles?.length || toldShare.current === startFiles) return
+    toldShare.current = startFiles
+    for (const refusal of stage([], startFiles).refusals) tell(refusal)
+  }, [startFiles])
   /** The threads and bots picked from the @ menu: the message names those still in its words. */
   const [mentions, setMentions] = useState<Mention[]>([])
   /** The reply held for its actions. */
@@ -106,15 +190,17 @@ export function useChatPlace(bot: Bot, onScreen: boolean): ChatPlace {
     token,
     driver?.session_,
   )
-  // What was typed, picked or held belongs to the bot it was for: switching bots starts clean.
-  const [forBot, setForBot] = useState(bot.id)
-  if (forBot !== bot.id) {
-    setForBot(bot.id)
-    setText("")
+  // What was typed, picked or held belongs to the bot and the chat it was for: switching bots, or
+  // moving between Chat and a thread or from one thread to another, starts clean. A new thread
+  // taking its address is the same chat, so it keeps them.
+  const [forBot, setForBot] = useState(`${bot.id}:${driverFor}`)
+  if (forBot !== `${bot.id}:${driverFor}`) {
+    setForBot(`${bot.id}:${driverFor}`)
+    setText(start ?? "")
     setOwnFor(undefined)
     setSteer(false)
     setPlus(false)
-    setStaged([])
+    setStaged(stagedFrom(startFiles))
     setMentions([])
     setHeld(undefined)
     setMic(undefined)
@@ -244,6 +330,18 @@ export function useChatPlace(bot: Bot, onScreen: boolean): ChatPlace {
     textNow.current = text
   }, [text])
 
+  // The Threads box's + or mic carries on here, once per new thread: the sheet opens, or the mic
+  // starts once the host can be asked whether it hears.
+  const openedWith = useRef<ChatDriver>(undefined)
+  const talkNow = useEffectEvent(() => void startTake())
+  useEffect(() => {
+    if (!driver || opens !== null || !opensWith || openedWith.current === driver) return
+    if (opensWith === "talk" && !connection) return
+    openedWith.current = driver
+    if (opensWith === "plus") setPlus(true)
+    else talkNow()
+  }, [driver, opens, opensWith, connection])
+
   /** A tap starts a take and the bar ends it; the mic as today's app has it. */
   const startTake = async () => {
     if (!connection || take.current) return
@@ -363,14 +461,68 @@ export function useChatPlace(bot: Bot, onScreen: boolean): ChatPlace {
     <SendChoice botName={bot.name} now={steer} onChange={setSteer} />
   ) : null
   const todos = !own && !note && snap?.todos?.items.length ? <TodoPill todos={snap.todos} /> : null
-  const edge =
-    files || note || todos ? (
+  const edgeWith = (extraEdge?: ReactNode, steps = true) =>
+    extraEdge || files || note || (steps && todos) ? (
       <>
+        {extraEdge}
         {files}
         {note}
-        {todos}
+        {steps && todos}
       </>
     ) : null
+
+  const dockWith = ({
+    edge: extraEdge,
+    slot,
+    steps,
+  }: {
+    edge?: ReactNode
+    slot?: ReactNode
+    steps?: boolean
+  }) =>
+    slot && !waiting ? (
+      slot
+    ) : waiting && !own ? (
+      <PromptDock
+        botName={bot.name}
+        waiting={waiting}
+        questionSet={snap?.thread.questionSet}
+        onAnswer={(given) => void answer(given)}
+        onOwnWords={() => setOwnFor(waiting.promptId)}
+      />
+    ) : (
+      <Composer
+        botName={bot.name}
+        value={text}
+        onChange={setText}
+        onSend={() => send(text)}
+        onStop={() => void stop()}
+        busy={busy && !own}
+        steer={steer}
+        onPlus={() => setPlus(true)}
+        onTalk={() => void startTake()}
+        onTalkPress={pressMic}
+        micOff={hears !== undefined && !hears.ready}
+        voice={
+          mic && (
+            <VoiceBar
+              state={mic}
+              levels={levels}
+              startedAt={startedAt}
+              failure={failure}
+              onCancel={cancelTake}
+              onStop={() => void endTake(false)}
+              onSend={() => void endTake(true)}
+              onRetry={() => void endTake(sendsTake.current)}
+            />
+          )
+        }
+        placeholder={own ? `Answer ${bot.name} in your own words` : undefined}
+        edge={edgeWith(extraEdge, steps)}
+        menu={menu}
+        ready={staged.length > 0}
+      />
+    )
 
   return {
     bot: shown,
@@ -411,48 +563,12 @@ export function useChatPlace(bot: Bot, onScreen: boolean): ChatPlace {
           }
         />
       ),
-    dock:
-      waiting && !own ? (
-        <PromptDock
-          botName={bot.name}
-          waiting={waiting}
-          questionSet={snap?.thread.questionSet}
-          onAnswer={(given) => void answer(given)}
-          onOwnWords={() => setOwnFor(waiting.promptId)}
-        />
-      ) : (
-        <Composer
-          botName={bot.name}
-          value={text}
-          onChange={setText}
-          onSend={() => send(text)}
-          onStop={() => void stop()}
-          busy={busy && !own}
-          steer={steer}
-          onPlus={() => setPlus(true)}
-          onTalk={() => void startTake()}
-          onTalkPress={pressMic}
-          micOff={hears !== undefined && !hears.ready}
-          voice={
-            mic && (
-              <VoiceBar
-                state={mic}
-                levels={levels}
-                startedAt={startedAt}
-                failure={failure}
-                onCancel={cancelTake}
-                onStop={() => void endTake(false)}
-                onSend={() => void endTake(true)}
-                onRetry={() => void endTake(sendsTake.current)}
-              />
-            )
-          }
-          placeholder={own ? `Answer ${bot.name} in your own words` : undefined}
-          edge={edge}
-          menu={menu}
-          ready={staged.length > 0}
-        />
-      ),
+    snap,
+    say: async (words) => {
+      if (driver) await driver.send(words, { files: [], mentions: [] })
+    },
+    dock: dockWith({}),
+    dockWith,
     sheet: held ? (
       <MessageActions
         quote={held}
@@ -468,6 +584,13 @@ export function useChatPlace(bot: Bot, onScreen: boolean): ChatPlace {
           setHeld(undefined)
           void readAloud(held)
         }}
+        onThread={
+          onThread &&
+          (() => {
+            setHeld(undefined)
+            onThread(held)
+          })
+        }
       />
     ) : plus ? (
       <PlusSheet
@@ -485,3 +608,8 @@ export function useChatPlace(bot: Bot, onScreen: boolean): ChatPlace {
 
 const noSubscribe = () => () => {}
 const noSnapshot = (): ChatSnapshot | undefined => undefined
+
+/** A share's files, staged as the box holds them; what the box can't take is told apart. */
+function stagedFrom(files: File[] | undefined) {
+  return files?.length ? stage([], files).staged : []
+}

@@ -1,6 +1,6 @@
 # The menu and the sidebar, in full
 
-Built on the Deck sidebar from the first round. On a tablet or desktop it opens on the bot card, search, the five places with what each is doing, then Today or All threads. Workshop (projects, code, routines, rooms) is pinned at the bottom, above you. On a phone the drawer is the same sidebar minus the five places, which stay in the row under the box. Every frame says what the app does today and what is new.
+Built on the Deck sidebar from the first round. On a tablet or desktop it opens on the bot card, search, the five places with what each is doing, then Today or All threads. Projects, Code, Routines and Rooms are pinned at the bottom, above you, with no heading over them. On a phone the drawer is the same sidebar minus the five places, which stay in the row under the box. Every frame says what the app does today and what is new.
 
 - **Screen:** `MenuScreen` in `src/components/menu-screen.tsx`
 - **Stories:** `Redesign/Screens/Menu and sidebar` in `src/components/redesign-screen-menu.stories.tsx`
@@ -21,7 +21,7 @@ unlike its line here fails the tests.
 - **The menu button** · `closed` · Works today · phone
   Today’s drawer button, in the floating header from Detail 1. The five places stay in the row under the box.
 - **The menu** · `open` · New in the app · phone
-  The sidebar minus the places: the bot card, search for this bot, Pinned and recent, then Workshop pinned at the bottom, above you.
+  The sidebar minus the places: the bot card, search for this bot, Pinned and recent, then Projects, Code, Routines and Rooms pinned at the bottom, above you.
 - **Settings** · `settings` · Works today · phone
   The gear opens Settings as it is today: account, hosts with their bots, Appearance, Dictation, Notifications.
 
@@ -32,9 +32,9 @@ unlike its line here fails the tests.
 - **All threads** · `all` · New in the app · desktop
   The switch under the places flips to every thread, by week. Today’s app lists sessions in the Chat row instead.
 
-### Workshop, and when the bot is offline
+### The pinned four, and when the bot is offline
 
-- **Workshop on the rail** · `workshop` · New in the app · tablet
+- **Projects, Code, Routines and Rooms on the rail** · `workshop` · New in the app · tablet
   The square at the bottom opens Projects, Code, Routines and Rooms. The red dot for a failing routine is today’s.
 - **The bot is offline** · `offline` · New in the app · desktop
   The card goes grey with today’s Offline line. Work that was moving shows as paused until it’s back.
@@ -78,7 +78,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Search or go anywhere, Ctrl K. On a phone it searches only this bot.
 - The five places, each with one live line: “1 needs you”, a count, Reading, Record.
 - Today or All threads, grouped by what you do next. On a phone these live in Threads.
-- Workshop, pinned at the bottom: Projects, Code, Routines, Rooms. Then you and the collapse button.
+- Projects, Code, Routines and Rooms, pinned at the bottom with no heading. Then you and the collapse button.
 
 ### What’s already in the app
 
@@ -90,7 +90,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### What changes
 
-- Nine feature rows become five places and a pinned Workshop.
+- Nine feature rows become five places and four pinned tiles.
 - The bot card replaces the Gots wordmark and the Bots section; Roster takes the bot list.
 - Today’s Waiting for input becomes the blue count and the Needs you group.
 - Search or go anywhere is new: the app has no Ctrl K search today.
@@ -107,7 +107,16 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### What this needs, honestly
 
 - Works today: the drawer, sizes, rail, peek, Settings, waits, offline and the routine dot.
-- New in the app: the bot card and its Roster, the five places with live lines, Today and All here, the pinned Workshop, search, the tablet starting on the rail.
+- New in the app: the bot card and its Roster, the five places with live lines, Today and All here, the four pinned tiles, search, the tablet starting on the rail.
 - Needs plugin work: nothing in this detail.
 - Future: a super agent that joins bots’ hubs. The host can’t do that yet.
 - No new plugin route is needed for anything shown here.
+
+### Settings, notifications and shares in this build
+
+- The gear turns the phone's menu into Settings; on a wider screen it opens Settings as a page.
+- Settings has Account (sign out) and Notifications. Hosts, Appearance and Dictation come with the bot's profile and settings.
+- Notifications is today's page: the switch, Delivery where the phone offers Firebase and ntfy, the phone's own settings for Firebase, a test notification, and a switch per kind on the web and ntfy. Each bot's ntfy target is set on its profile's ntfy page; with ntfy on, Bots on ntfy says where each one stands.
+- A notification's tap, a tray button and today's links (`/c/…`, `/s/…`, `/routines/…`) open the matching screen of the bot's hub.
+- A share from another app opens Share with: the bots, then a new thread with the shared words and files ready to send. A file the box can't take is said, not dropped.
+- Settings and Share with have no Screens story in this build, on purpose: they are today's pages in the new frame, and the Settings moment above draws the list. Settings gets its own spec and stories with the bot's settings.

@@ -1,0 +1,213 @@
+/**
+ * Code with a real bot: the project sessions in their four bands, a waiting command answered from
+ * its card, and a session opened with its own header, mode pill and Finish.
+ */
+import assert from "node:assert/strict"
+import test from "node:test"
+import { MemoryRouter, Route, Routes } from "react-router"
+
+import { db, type Conversation, type Profile } from "@/lib/db"
+import { BotHubScreen } from "@/screens/bot-hub"
+import { absent, click, find, mount, settle } from "./component-kit"
+
+const T = Date.now()
+const profile = (base: string): Profile => ({
+  id: "p1",
+  name: "Hermes",
+  baseUrl: `https://${base}.invalid/v1`,
+  apiKey: "own",
+  model: "",
+  botId: "p1",
+  createdAt: 1,
+  updatedAt: 1,
+})
+const session = (id: string, title: string, over: Partial<Conversation> = {}): Conversation => ({
+  id,
+  profileId: "p1",
+  hermesSessionId: `s-${id}`,
+  title,
+  projectId: "gots",
+  createdAt: T - 86_400_000 * 3,
+  updatedAt: T - 60_000,
+  changedAt: T - 60_000,
+  ...over,
+})
+
+const PROJECTS = [
+  {
+    id: "gots",
+    name: "Gots",
+    created_at: (T - 86_400_000 * 30) / 1000,
+    status: "ready",
+    folders: [{ path: "/w/hermesgots", git: true, repo: "gotsfather/hermesgots", branch: "main" }],
+  },
+]
+
+const main = () => find("main")?.textContent ?? ""
+const button = (words: string) =>
+  [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === words) ?? null
+
+function host(features: string[], projects: unknown[], wrote: { url: string; body: unknown }[]) {
+  return (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    const at = url.indexOf("/api/plugins/gots")
+    const path = at >= 0 ? url.slice(at + "/api/plugins/gots".length) : new URL(url).pathname
+    if (init?.method === "POST" || init?.body) {
+      wrote.push({ url: path, body: JSON.parse(String(init?.body ?? "{}")) })
+      return new Response(JSON.stringify({ ok: true }))
+    }
+    if (path === "/info") return new Response(JSON.stringify({ features }))
+    if (path === "/projects") return new Response(JSON.stringify({ projects }))
+    if (path === "/runs/live")
+      return new Response(
+        JSON.stringify({
+          sessions: { "s-run": "running", "s-ask": "waiting_for_approval" },
+          waiting: { "s-ask": { kind: "approval", command: "npm install" } },
+        }),
+      )
+    if (path.startsWith("/prs?"))
+      return new Response(
+        JSON.stringify({
+          prs: {
+            "s-ready": [
+              {
+                repo: "gotsfather/hermesgots",
+                number: 212,
+                title: "Roster on tablet",
+                state: "open",
+                checks: "success",
+                url: "https://github.com/gotsfather/hermesgots/pull/212",
+              },
+            ],
+          },
+        }),
+      )
+    return new Promise(() => undefined)
+  }) as typeof fetch
+}
+
+const FEATURES = ["projects", "prs_batch", "sessions", "todos"]
+
+async function onCode(body: () => Promise<void>) {
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/code"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    body,
+  )
+}
+
+test("Code sorts the sessions into bands, and a session opens with its own header", async () => {
+  const wrote: { url: string; body: unknown }[] = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(FEATURES, PROJECTS, wrote)
+  await db.conversations.clear()
+  await db.profiles.bulkPut([profile("code")])
+  await db.conversations.bulkPut([
+    session("ask", "Add the drawer"),
+    session("run", "Smoother drawer"),
+    session("ready", "Roster on tablet"),
+    session("rest", "Dark mode", { updatedAt: T - 86_400_000 * 2 }),
+    session("plain", "Not a project chat", { projectId: undefined }),
+  ])
+  await onCode(async () => {
+    await settle()
+    await settle()
+    await settle()
+    const needs = find('section[aria-label="Needs you"]')?.textContent ?? ""
+    assert.match(needs, /Wants to run a command/)
+    assert.match(needs, /npm install/)
+    assert.match(find('section[aria-label="Working"]')?.textContent ?? "", /Smoother drawer/)
+    assert.match(
+      find('section[aria-label="Ready to merge"]')?.textContent ?? "",
+      /Roster on tablet.*#212 passed its checks/,
+    )
+    assert.match(find('section[aria-label="Resting"]')?.textContent ?? "", /Dark mode/)
+    assert.doesNotMatch(main(), /Not a project chat/, "a chat outside a project isn't a session")
+    absent('button[aria-label="Merge: Roster on tablet"]', "no Merge the host can't do")
+    assert.ok(find('[aria-label^="What should"], textarea'), "the box asks what to build")
+
+    await click(find('section[aria-label="Working"] button'))
+    await settle()
+    assert.ok(find('button[aria-label="Back to Code"]'), "the session's own header")
+    assert.ok(button("Finish"), "Finish is at hand")
+    assert.match(main(), /Gots/)
+  })
+  globalThis.fetch = realFetch
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("Keep planning sets the plan aside on the host, so it doesn't ask again anywhere", async () => {
+  const wrote: { url: string; body: unknown }[] = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(FEATURES, PROJECTS, wrote)
+  try {
+    await db.conversations.clear()
+    await db.profiles.bulkPut([profile("plan")])
+    await db.conversations.bulkPut([session("plan", "Plan the drawer", { planPending: true })])
+    await onCode(async () => {
+      await settle()
+      await settle()
+      await click(button("Plan the drawer") ?? find('section[aria-label="Resting"] button'))
+      await settle()
+      assert.ok(button("Keep planning"), "the plan asks")
+      await click(button("Keep planning"))
+      await settle()
+      assert.deepEqual(wrote.at(-1), { url: "/sessions/s-plan/mode", body: { mode: "plan" } })
+      absent('button[aria-label="Keep planning"]', "and the card is gone")
+      assert.equal(button("Keep planning"), null)
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("with no project ready, Code sends the reader to Projects", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(FEATURES, [], [])
+  await db.conversations.clear()
+  await db.profiles.bulkPut([profile("empty")])
+  await onCode(async () => {
+    await settle()
+    await settle()
+    assert.match(main(), /Hermes codes in a project\. Make one in Projects first\./)
+    assert.ok(button("Open Projects"))
+    absent("textarea", "no box until there's a project to build in")
+  })
+  globalThis.fetch = realFetch
+  await db.profiles.clear()
+})
+
+test("Code leaves out empty lanes, and its resolved sessions list when asked", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(FEATURES, PROJECTS, [])
+  await db.conversations.clear()
+  await db.profiles.bulkPut([profile("code-empty")])
+  await db.conversations.bulkPut([
+    session("run", "Smoother drawer"),
+    session("done", "Fix the sync test", { resolvedAt: T - 86_400_000 }),
+  ])
+  await onCode(async () => {
+    await settle()
+    await settle()
+    await settle()
+    assert.ok(find('section[aria-label="Working"]'), "the lane with a session shows")
+    absent('section[aria-label="Needs you"]', "an empty lane is left out")
+    absent('section[aria-label="Ready to merge"]')
+    absent('section[aria-label="Resting"]')
+    await click(button("1 resolved this week"))
+    assert.match(
+      find('section[aria-label="Resolved"]')?.textContent ?? "",
+      /Fix the sync test/,
+      "the resolved session lists, though nothing rests",
+    )
+  })
+  globalThis.fetch = realFetch
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
