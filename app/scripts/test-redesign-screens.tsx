@@ -32,7 +32,7 @@ import * as menuStories from "@/components/redesign/redesign-screen-menu.stories
 import * as profileStories from "@/components/redesign/redesign-screen-profile.stories"
 import * as threadsStories from "@/components/redesign/redesign-screen-threads.stories"
 
-import { click, mount, pressDown } from "./component-kit.tsx"
+import { absent, click, missing, mount, pressDown } from "./component-kit.tsx"
 
 interface Board {
   detail: Detail
@@ -236,9 +236,9 @@ test("leaving an edited file asks to discard, and Keep editing stays", async () 
     await leave()
     assert.ok(says("Discard changes?"))
     await click(button("Keep editing"))
-    assert.ok(!says("Discard changes?") && document.querySelector("textarea"))
+    assert.ok(!says("Discard changes?") && !missing("textarea"), "Keep editing closed the file")
     await leave()
     await click(button("Discard"))
-    assert.equal(document.querySelector("textarea"), null, "Discard left the file open")
+    absent("textarea", "Discard left the file open")
   })
 })
