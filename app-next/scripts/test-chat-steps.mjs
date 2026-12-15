@@ -198,3 +198,68 @@ test("a V4A patch that failed part way still shows the files it changed", () => 
   assert.equal(step.diff.length, 2)
   assert.equal(step.error, "Could not find context in y.ts")
 })
+
+test("a batch of skill edits shows each edit's diff, as Hermes's skill tool gives none", () => {
+  const step = callStep(
+    {
+      id: "1",
+      name: "skill_manage",
+      arguments: JSON.stringify({
+        operations: [
+          {
+            action: "patch",
+            name: "litellm-proxy-maintenance",
+            file_path: "references/latency-benchmarking.md",
+            old_string: "## Reading the result",
+            new_string: "## What makes it better\n\nWorkers.\n\n## Reading the result",
+          },
+          { action: "write_file", name: "litellm-proxy-maintenance", file_path: "scripts/a.sh", file_content: "echo hi" },
+        ],
+      }),
+      result: JSON.stringify({ success: true, message: "Applied 2 operations" }),
+    },
+    tool({ tool: "skill_manage", label: "" }),
+    "Updated a skill",
+  )
+  assert.equal(step.kind, "edit")
+  assert.equal(step.input, "litellm-proxy-maintenance/references/latency-benchmarking.md and 1 more")
+  assert.deepEqual(
+    step.diff.map((line) => line.k),
+    ["add", "add", "add", "add", "ctx", "gap", "add"],
+  )
+  assert.equal(step.added, 5)
+  assert.equal(step.removed, 0)
+})
+
+test("one skill patch, not in a batch, shows its diff too", () => {
+  const step = callStep(
+    {
+      id: "1",
+      name: "skill_manage",
+      arguments: JSON.stringify({ action: "patch", name: "notes", old_string: "a", new_string: "b" }),
+      result: JSON.stringify({ success: true, message: "Patched" }),
+    },
+    tool({ tool: "skill_manage", label: "notes" }),
+    "Updated a skill",
+  )
+  assert.equal(step.input, "notes/SKILL.md")
+  assert.deepEqual(step.diff, [
+    { k: "del", t: "a" },
+    { k: "add", t: "b" },
+  ])
+})
+
+test("deleting a skill changes no lines, so it stays a plain step", () => {
+  const step = callStep(
+    {
+      id: "1",
+      name: "skill_manage",
+      arguments: JSON.stringify({ action: "delete", name: "notes" }),
+      result: JSON.stringify({ success: true, message: "Deleted" }),
+    },
+    tool({ tool: "skill_manage", label: "notes" }),
+    "Updated a skill",
+  )
+  assert.equal(step.kind, "other")
+  assert.equal(step.diff, undefined)
+})

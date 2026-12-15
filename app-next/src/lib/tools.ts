@@ -28,6 +28,7 @@ export type KindId =
   | "code"
   | "web"
   | "browsed"
+  | "skill"
   | "plan"
   | "pr"
   | "cron"
@@ -63,6 +64,13 @@ const BROWSED: Kind = {
   verb: "Browsed",
   doing: "Browsing",
   title: { one: "a page", many: "pages" },
+}
+/** Hermes's skill tool: it makes, rewrites, patches or removes a skill and its files. */
+const SKILL: Kind = {
+  id: "skill",
+  verb: "Updated",
+  doing: "Updating",
+  title: { one: "a skill", many: "skills" },
 }
 const PLANNED: Kind = { id: "plan", verb: "Updated", doing: "Updating", title: "todos" }
 const CHECKED_PLAN: Kind = { id: "plan", verb: "Checked", doing: "Checking", title: "todos" }
@@ -153,6 +161,7 @@ const KINDS: Record<string, Kind> = {
   search_files: CODE,
   web_search: WEB,
   web_extract: WEB,
+  skill_manage: SKILL,
   // The retired tool only ever opened its pull request, and keeps those words.
   open_pull_request: OPENED_PR,
 }

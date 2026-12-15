@@ -179,6 +179,52 @@ function editOf(
   return {}
 }
 
+const SKILL_TOOL = "skill_manage"
+
+/**
+ * A skill's edits as one diff: each operation of a batch (`operations`), or the call itself. A patch
+ * is the strings it swapped; a new or rewritten SKILL.md and a written file are their text. Hermes's
+ * skill tool returns no diff of its own, so these are read from what the call was given. Deletes and
+ * removals change no lines and add none.
+ */
+function skillEditOf(args: Record<string, unknown> | undefined): Partial<Step> | undefined {
+  if (!args) return undefined
+  const ops = Array.isArray(args.operations)
+    ? args.operations.map(record).filter((op): op is Record<string, unknown> => op !== undefined)
+    : [args]
+  const diff: DiffLine[] = []
+  const files: string[] = []
+  for (const op of ops) {
+    const action = text(op.action)
+    const before = text(op.old_string)
+    const after = text(op.new_string)
+    const written =
+      action === "write_file"
+        ? text(op.file_content)
+        : action === "create" || action === "edit"
+          ? text(op.content)
+          : undefined
+    const lines =
+      action === "patch" && before !== undefined && after !== undefined
+        ? lineDiff(before, after)
+        : written !== undefined
+          ? linesOf(written).map((t, i) => ({ k: "add" as const, t, n: i + 1 }))
+          : undefined
+    if (!lines?.length) continue
+    if (diff.length) diff.push({ k: "gap", t: "" })
+    diff.push(...lines)
+    const name = text(op.name) ?? text(args.name)
+    const file = text(op.file_path) ?? (action === "write_file" ? undefined : "SKILL.md")
+    files.push([name, file].filter(Boolean).join("/"))
+  }
+  if (!diff.length) return undefined
+  return {
+    kind: "edit",
+    diff: diff.slice(0, MAX_LINES),
+    ...(files.length ? { input: files.length === 1 ? files[0] : `${files[0]} and ${files.length - 1} more` } : {}),
+  }
+}
+
 /** What a command printed: the envelope's output, else the result as it came. */
 function outputOf(result: string): Partial<Step> {
   const envelope = readEnvelope(result)
@@ -223,8 +269,16 @@ export function callStep(call: ToolCall, tool: ToolEvent, words: string): Step {
       step.added = step.diff.filter((line) => line.k === "add").length
       step.removed = step.diff.filter((line) => line.k === "del").length
     }
+  } else if (tool.tool === SKILL_TOOL && !running && tool.status !== "failed" && !trimmed) {
+    const edit = skillEditOf(args)
+    if (edit) Object.assign(step, edit)
+    else if (given) step.input = given
   } else if (given) {
     step.input = given
+  }
+  if (step.kind === "edit" && step.diff && step.added === undefined) {
+    step.added = step.diff.filter((line) => line.k === "add").length
+    step.removed = step.diff.filter((line) => line.k === "del").length
   }
   for (const key of ["input", "output", "diff"] as const)
     if (step[key] === undefined) delete step[key]
