@@ -43,7 +43,7 @@ test("a job reads field by field: its name or id, its schedule's words, and paus
 
 test("a file tile says never written, today, yesterday, days ago or the date", () => {
   const now = new Date(2026, 11, 15, 18, 0).getTime()
-  const at = (d, h = 9) => new Date(2026, 11, d, h).getTime() / 1000
+  const at = (d, h = 9) => new Date(2026, 11, d, h).getTime()
   assert.equal(editedWhen(undefined, now), "Not written yet")
   assert.equal(editedWhen({ modified: null }, now), "Not written yet")
   assert.equal(editedWhen({ modified: at(15) }, now), "Edited today")

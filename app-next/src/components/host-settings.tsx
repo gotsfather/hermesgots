@@ -14,10 +14,11 @@ import {
   TypeIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useState, type ReactNode } from "react"
 
 import { Banner, Retry } from "@/components/banner"
 import { Presence } from "@/components/presence"
+import { SearchField } from "@/components/search-field"
 import { NOT_SET, SettingsRow, SettingsSection } from "@/components/profile-parts"
 import { BottomSheet } from "@/components/sheets"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
@@ -49,7 +50,8 @@ const ICONS: Record<GeneralControl, LucideIcon> = {
   text: TypeIcon,
 }
 
-type Read =
+/** Where the page's one read stands. */
+export type HostSettingsRead =
   | { state: "reading" }
   | { state: "failed"; said: string }
   | { state: "none" }
@@ -59,18 +61,20 @@ export function HostSettings({
   name,
   host,
   tab,
+  lead,
 }: {
   name: string
   host: HostConnection
   tab: ConfigTab
+  /** A row the page leads with that the host keeps outside the page's keys, drawn once it's read. */
+  lead?: ReactNode
 }) {
   const title = CONFIG_TABS[tab].title
   const [round, setRound] = useState(0)
   // Each read is the round that asked it, so a read asked again draws as reading until it answers.
-  const [answer, setAnswer] = useState<{ round: number; read: Read }>()
-  const read: Read = answer?.round === round ? answer.read : { state: "reading" }
+  const [answer, setAnswer] = useState<{ round: number; read: HostSettingsRead }>()
+  const read: HostSettingsRead = answer?.round === round ? answer.read : { state: "reading" }
   const [saving, setSaving] = useState<string>()
-  const [open, setOpen] = useState<GeneralField>()
 
   useEffect(() => {
     const controller = new AbortController()
@@ -108,6 +112,46 @@ export function HostSettings({
     [host, tab, round],
   )
 
+  return (
+    <HostSettingsView
+      name={name}
+      title={title}
+      read={read}
+      saving={saving}
+      lead={lead}
+      onWrite={write}
+      onRetry={() => setRound((n) => n + 1)}
+    />
+  )
+}
+
+/**
+ * The page as it draws a read: a sentence while it reads or where the host keeps none, the banner
+ * where it failed, and otherwise its rows under the host's own captions with the sheets they open.
+ * Storybook draws it from a made-up read, so every moment has a story without a host.
+ */
+export function HostSettingsView({
+  name,
+  title,
+  read,
+  saving,
+  lead,
+  opened,
+  onWrite,
+  onRetry,
+}: {
+  name: string
+  title: string
+  read: HostSettingsRead
+  /** The key whose write is under way. */
+  saving?: string
+  lead?: ReactNode
+  /** The key whose sheet starts open, for a story. */
+  opened?: string
+  onWrite: (key: string, value: unknown) => Promise<boolean>
+  onRetry: () => void
+}) {
+  const [open, setOpen] = useState<string | undefined>(opened)
   if (read.state === "reading")
     return (
       <p className="py-12 text-center text-muted-foreground">
@@ -115,9 +159,7 @@ export function HostSettings({
       </p>
     )
   if (read.state === "failed")
-    return (
-      <Banner action={<Retry onRetry={async () => setRound((n) => n + 1)} />}>{read.said}</Banner>
-    )
+    return <Banner action={<Retry onRetry={async () => onRetry()} />}>{read.said}</Banner>
   if (read.state === "none")
     return (
       <p className="py-12 text-center text-muted-foreground">
@@ -126,9 +168,10 @@ export function HostSettings({
     )
 
   const { block } = read
-  const held = open ? block.fields.find((f) => f.key === open.key) : undefined
+  const held = open ? block.fields.find((f) => f.key === open) : undefined
   return (
     <>
+      {lead}
       {generalGroups(block.fields).map((group) => (
         <SettingsSection key={group.section || "page"} title={group.title}>
           {group.rows.map((field) => (
@@ -137,35 +180,34 @@ export function HostSettings({
               block={block}
               field={field}
               saving={saving === field.key}
-              onWrite={(value) => void write(field.key, value)}
-              onOpen={() => setOpen(field)}
+              onWrite={(value) => void onWrite(field.key, value)}
+              onOpen={() => setOpen(field.key)}
             />
           ))}
         </SettingsSection>
       ))}
       <Presence>
-        {held?.kind === "pick" && (
+        {held?.kind === "pick" ? (
           <PickSheet
             block={block}
             field={held}
             onClose={() => setOpen(undefined)}
             onPick={(value) => {
               setOpen(undefined)
-              void write(held.key, value)
+              void onWrite(held.key, value)
             }}
           />
-        )}
-        {held && held.kind !== "pick" && held.kind !== "switch" && (
+        ) : held && held.kind !== "switch" ? (
           <EditSheet
             block={block}
             field={held}
             saving={saving === held.key}
             onClose={() => setOpen(undefined)}
             onSave={async (value) => {
-              if (await write(held.key, value)) setOpen(undefined)
+              if (await onWrite(held.key, value)) setOpen(undefined)
             }}
           />
-        )}
+        ) : undefined}
       </Presence>
     </>
   )
@@ -221,10 +263,26 @@ function PickSheet({
 }) {
   const title = fieldLabel(field.key)
   const now = String(effective(block, field.key) ?? "")
-  const options = ["", ...(field.options ?? []).filter(Boolean)]
+  const [query, setQuery] = useState("")
+  const typed = query.trim().toLowerCase()
+  // A long list (a timezone) is searched: the words narrow the options, and the default stays on top.
+  const options = [
+    ...(typed ? [] : [""]),
+    ...(field.options ?? [])
+      .filter(Boolean)
+      .filter(
+        (option) =>
+          !typed ||
+          option.toLowerCase().includes(typed) ||
+          optionLabel(option).toLowerCase().includes(typed),
+      ),
+  ]
   return (
     <BottomSheet label={title} onClose={onClose} className="max-h-[85dvh]">
       <p className="px-2 pb-1 font-semibold">{title}</p>
+      {field.searchable && (
+        <SearchField value={query} onChange={setQuery} label={`Search ${title.toLowerCase()}`} />
+      )}
       <div role="radiogroup" aria-label={title} className="flex flex-col overflow-y-auto">
         {options.map((option) => {
           const on = option === now || (!option && !explicitly(block, field.key) && !now)
@@ -244,6 +302,9 @@ function PickSheet({
             </button>
           )
         })}
+        {typed && options.length === 0 && (
+          <p className="px-3 py-4 text-sm text-muted-foreground">Nothing matches.</p>
+        )}
       </div>
       {field.restart && <p className="px-2 text-sm text-muted-foreground">{RESTART_NOTE}</p>}
     </BottomSheet>
@@ -306,16 +367,14 @@ function EditSheet({
             className="h-12 rounded-2xl bg-muted px-4 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         </label>
-        {(wrong || field.note || field.restart) && (
-          <p
-            role={wrong ? "alert" : undefined}
-            className={
-              wrong ? "px-1 text-sm text-destructive-ink" : "px-1 text-sm text-muted-foreground"
-            }
-          >
-            {wrong ?? field.note ?? RESTART_NOTE}
+        {wrong ? (
+          <p role="alert" className="px-1 text-sm text-destructive-ink">
+            {wrong}
           </p>
+        ) : (
+          field.note && <p className="px-1 text-sm text-muted-foreground">{field.note}</p>
         )}
+        {field.restart && <p className="px-1 text-sm text-muted-foreground">{RESTART_NOTE}</p>}
         <div className="flex items-center gap-2">
           {explicitly(block, field.key) && (
             <button

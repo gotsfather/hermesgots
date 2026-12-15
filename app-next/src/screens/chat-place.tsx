@@ -117,7 +117,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   // A new thread's first message made its chat: the address names it from then on.
   const started = opens === null ? snap && driver?.chat_ : undefined
   // The chat on screen answers the notices about it, so they leave this tray and every other one.
-  useDismissChatPushes(snap ? driver?.chat_ : undefined)
+  // Mounted behind another page, it answers none (ADR 0132).
+  useDismissChatPushes(onScreen && snap ? driver?.chat_ : undefined)
   const tellStarted = useEffectEvent((id: string) => onStarted?.(id))
   useEffect(() => {
     if (started) tellStarted(started)
@@ -129,6 +130,13 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const [plus, setPlus] = useState(false)
   /** Files picked for the next message. */
   const [staged, setStaged] = useState<Staged[]>(() => stagedFrom(startFiles))
+  // What a share brought that the box can't take is said once, never dropped without a word.
+  const toldShare = useRef<File[]>(undefined)
+  useEffect(() => {
+    if (!startFiles?.length || toldShare.current === startFiles) return
+    toldShare.current = startFiles
+    for (const refusal of stage([], startFiles).refusals) tell(refusal)
+  }, [startFiles])
   /** The threads and bots picked from the @ menu: the message names those still in its words. */
   const [mentions, setMentions] = useState<Mention[]>([])
   /** The reply held for its actions. */
@@ -563,7 +571,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
 const noSubscribe = () => () => {}
 const noSnapshot = (): ChatSnapshot | undefined => undefined
 
-/** A share's files, staged as the box holds them; what the box can't take is left out. */
+/** A share's files, staged as the box holds them; what the box can't take is told apart. */
 function stagedFrom(files: File[] | undefined) {
   return files?.length ? stage([], files).staged : []
 }

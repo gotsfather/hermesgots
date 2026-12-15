@@ -3,17 +3,16 @@
  * the same floor (`app/src/lib/plugin-version.ts`), so a bot reads as out of date in both apps at
  * once; raise both together. Import-free but for its sibling, so a unit test reads it.
  */
-import { versionParts } from "./version-compare.ts"
+import { compareVersions } from "./version-compare.ts"
 
 export const MIN_PLUGIN_VERSION = "0.141.0"
 
-/** Whether a plugin version is older than the app needs; an unknown or unreadable one isn't. */
+/**
+ * Whether a plugin version is older than the app needs; an unknown or unreadable one isn't. Only its
+ * three numbers count, so a prerelease of the floor (`0.141.0-rc.1`) has what the floor has, as
+ * today's app judges it.
+ */
 export function pluginOutdated(version: string | undefined) {
-  const have = version ? versionParts(version) : null
-  const need = versionParts(MIN_PLUGIN_VERSION)
-  if (!have || !need) return false
-  for (let i = 0; i < 3; i++) {
-    if (have[i] !== need[i]) return have[i] < need[i]
-  }
-  return false
+  if (!version) return false
+  return compareVersions(version.trim().replace(/-.*$/, ""), MIN_PLUGIN_VERSION) === -1
 }

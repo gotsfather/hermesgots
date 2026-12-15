@@ -6,7 +6,6 @@ import { liveQuery } from "dexie"
 import { useLiveQuery } from "dexie-react-hooks"
 
 import { callFunction, failure, functionUrl } from "@/lib/account"
-import { markChat } from "@/lib/chat-sync"
 import { db, updateProfile, type Profile } from "@/lib/db"
 import { getSettings, saveSettings, type DeviceSettings } from "@/lib/device-settings"
 import { onAppLink } from "@/lib/native"
@@ -31,7 +30,6 @@ import {
   wantedCategories,
   type PhoneChannel,
   type PushCategory,
-  type PushFeature,
 } from "@/lib/push-kinds"
 import {
   dismissPush,
@@ -403,10 +401,13 @@ const nativeConfigured = import.meta.env.VITE_FIREBASE === "1"
 async function guarded<T>(device: string, run: () => Promise<T>): Promise<T> {
   await saveSettings({ fcm: { device, on: false, trying: true } })
   try {
-    return await run()
-  } finally {
-    // Only a native crash leaves the flag behind; an error in JS comes back here.
+    const result = await run()
     await saveSettings({ fcm: { device, on: true } })
+    return result
+  } catch (error) {
+    // Only a native crash leaves the flag behind; an error in JS comes back here, still off.
+    await saveSettings({ fcm: { device, on: false } })
+    throw error
   }
 }
 
@@ -760,7 +761,7 @@ async function webArrivals(): Promise<unknown> {
 }
 
 /**
- * Turns the notices this phone received with the app closed into their chats' news (`chat-news.ts`):
+ * Turns the notices this phone received with the app closed into their chats' news (`notice-news.ts`):
  * the one source a host restart cannot take away, since the phone wrote it when the run ended.
  */
 async function drainArrivals(take: () => Promise<unknown>) {
@@ -788,9 +789,8 @@ export function latestDismisses(rows: unknown): string[] {
 
 /**
  * Dismisses on every other device the subjects this phone's tray was told with the app closed: a
- * Mark as read's chat, and a swipe's own. The mark a tray read writes stays on this device, while
- * the read status beside it travels with the account (`tray-marks.ts`, ADR 0188); the dismissal
- * crosses too (ADR 0169).
+ * Mark as read's chat, and a swipe's own. The read mark a tray press writes stays on this device
+ * (`readTrayPresses`); only the dismissal crosses (ADR 0169).
  */
 async function dismissTrayPresses() {
   const [reads, swipes] = await Promise.all([
@@ -935,14 +935,6 @@ async function setCategories(ids: PushCategory[], on: boolean) {
 
 export function setPushCategory(category: PushCategory, on: boolean) {
   return setCategories([category], on)
-}
-
-/** A whole feature at once: every category of Chats, of Code or of Routines. */
-export function setPushFeature(feature: PushFeature, on: boolean) {
-  return setCategories(
-    PUSH_CATEGORIES.filter((category) => category.feature === feature).map((c) => c.id),
-    on,
-  )
 }
 
 /** Each feature's categories with their switch state on this device. */
@@ -1281,10 +1273,6 @@ function startMutes() {
 
 export function setBotMuted(profileId: string, muted: boolean) {
   return updateProfile(profileId, { muted: muted || undefined })
-}
-
-export function setThreadMuted(conversationId: string, muted: boolean) {
-  return markChat(conversationId, { muted: muted || undefined })
 }
 
 export function startPush() {
