@@ -319,7 +319,7 @@ test("a conversation left after the hour is stamped again as the reader leaves i
   )
 })
 
-test("a device that kept the flat flag lands on the new UX, and the page offers Bot Chat v1", async () => {
+test("a device that kept the flat flag lands on the new UX, and the page offers no Bot Chat v1", async () => {
   // The flat list is gone, and its key with it: `legacyChat` decides nothing, and the layout the
   // switch names is Bot Chat v1 under a key of its own (ADR 0182). A device that turned the old switch
   // on lands on the new UX as every other does — its bot's Main, with the Chat list beside it.
@@ -338,7 +338,7 @@ test("a device that kept the flat flag lands on the new UX, and the page offers 
       "and Main is a chat with the Chat list beside it, not a bot's entry with a control onto a list",
     )
   })
-  // The Developer page offers the layout the app still has, and nothing of the list it lost.
+  // The Developer page offers no layout switch, and nothing of the list it lost.
   await mount(
     <MemoryRouter initialEntries={["/settings/developer"]}>
       <DeveloperSettings />
@@ -351,7 +351,8 @@ test("a device that kept the flat flag lands on the new UX, and the page offers 
         false,
         "and nothing on the page names the list the app has lost",
       )
-      assert.ok(findText("label", "Bot Chat v1"), "while the layout the app keeps is offered")
+      assert.ok(missing("#bot-chat-v1"), "and the retired layout's own switch is gone")
+      assert.equal(findText("label", "Bot Chat v1"), null, "with no row naming it")
     },
   )
 })
