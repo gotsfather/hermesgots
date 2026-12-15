@@ -190,12 +190,13 @@ export function ResearchScreen({
   const [kind, setKind] = useState<Kind>("learn")
   const [ask, setAsk] = useState("")
   const [chip, setChip] = useState<"all" | Kind>("all")
-  const [days, setDays] = useState<number>(7)
-  const [incl, setIncl] = useState(false)
-  const [links, setLinks] = useState<Record<string, ShareLink[]>>(LINKS)
-  const [unlink, setUnlink] = useState("")
-  const [miss, setMiss] = useState<Record<number, boolean>>({ 0: true })
-  const [missText, setMissText] = useState("")
+  const [sharing, setSharing] = useState<Sharing>({
+    days: 7,
+    incl: false,
+    links: LINKS,
+    unlink: "",
+  })
+  const [missed, setMissed] = useState<MissedState>({ picks: { 0: true }, text: "" })
   const [revs, setRevs] = useState<Record<string, [string, string][]>>({})
   const [toast, setToast] = useState("")
   const say = setToast
@@ -513,6 +514,33 @@ export function ResearchScreen({
     </div>
   )
 
+  // Every change to sharing goes through here: the link's length, the searches, a new link, a delete.
+  const changeShare = (m: Mission, c: ShareChange) => {
+    const mine = sharing.links[m.id] ?? []
+    if (c.set === "days") setSharing({ ...sharing, days: c.days })
+    else if (c.set === "incl") setSharing({ ...sharing, incl: !sharing.incl })
+    else if (c.set === "unlink") {
+      setSharing({ ...sharing, unlink: c.id })
+      setSheet("unlink")
+    } else if (c.set === "unlinked") {
+      const left = mine.filter((l) => l.id !== sharing.unlink)
+      setSharing({ ...sharing, links: { ...sharing.links, [m.id]: left } })
+      setSheet("share")
+      say("Link deleted")
+    } else {
+      count.current += 1
+      const d = sharing.days
+      const l: ShareLink = {
+        id: `l${count.current + 1}`,
+        days: d,
+        made: "today",
+        left: `Expires in ${d} ${d === 1 ? "day" : "days"}`,
+      }
+      setSharing({ ...sharing, links: { ...sharing.links, [m.id]: [l, ...mine] } })
+      say("Link copied")
+    }
+  }
+
   const m = open ? byId(open) : undefined
   const page = m && (
     <MissionPage
@@ -520,34 +548,38 @@ export function ResearchScreen({
       m={m}
       c={content(m)}
       who={tag(m)}
-      tab={tab}
-      onTab={setTab}
-      revs={revs[m.id] ?? []}
-      quizMade={Boolean(quizMade[m.id])}
-      making={making === m.id}
-      picked={picked}
-      onPick={(k, i) => setPicked({ ...picked, [k]: i })}
-      onMakeQuiz={() => {
-        setMaking(m.id)
-        later(() => {
-          setQuizMade((q) => ({ ...q, [m.id]: true }))
-          setMaking("")
-        }, 1400)
+      view={{
+        tab,
+        revs: revs[m.id] ?? [],
+        quizMade: Boolean(quizMade[m.id]),
+        making: making === m.id,
+        picked,
       }}
-      onBack={() => {
-        setOpen(null)
-        setSheet("")
+      act={{
+        onTab: setTab,
+        onPick: (k, i) => setPicked({ ...picked, [k]: i }),
+        onMakeQuiz: () => {
+          setMaking(m.id)
+          later(() => {
+            setQuizMade((q) => ({ ...q, [m.id]: true }))
+            setMaking("")
+          }, 1400)
+        },
+        onBack: () => {
+          setOpen(null)
+          setSheet("")
+        },
+        onSheet: setSheet,
+        onClaim: (id) => {
+          setClaimId(id)
+          setSheet("claim")
+        },
+        onPatch: (more) => patch(m.id, more),
+        onBrief: () => approveBrief(m.id),
+        onScope: () => approveScope(m),
+        onRetry: () => retry(m),
+        say,
       }}
-      onSheet={setSheet}
-      onClaim={(id) => {
-        setClaimId(id)
-        setSheet("claim")
-      }}
-      onPatch={(more) => patch(m.id, more)}
-      onBrief={() => approveBrief(m.id)}
-      onScope={() => approveScope(m)}
-      onRetry={() => retry(m)}
-      say={say}
     />
   )
 
@@ -558,66 +590,45 @@ export function ResearchScreen({
       c={content(m)}
       sheet={sheet}
       claimId={claimId}
-      onSheet={setSheet}
-      days={days}
-      onDays={setDays}
-      incl={incl}
-      onIncl={() => setIncl(!incl)}
-      links={links[m.id] ?? []}
-      onLink={() => {
-        count.current += 1
-        const l: ShareLink = {
-          id: `l${count.current + 1}`,
-          days,
-          made: "today",
-          left: `Expires in ${days} ${days === 1 ? "day" : "days"}`,
-        }
-        setLinks({ ...links, [m.id]: [l, ...(links[m.id] ?? [])] })
-        say("Link copied")
+      share={{
+        days: sharing.days,
+        incl: sharing.incl,
+        links: sharing.links[m.id] ?? [],
+        change: (c) => changeShare(m, c),
       }}
-      onUnlink={(id) => {
-        setUnlink(id)
-        setSheet("unlink")
+      missed={{ ...missed, change: (more) => setMissed((x) => ({ ...x, ...more })) }}
+      act={{
+        onSheet: setSheet,
+        onMore: (n) => {
+          const c = content(m)
+          setRevs({
+            ...revs,
+            [m.id]: [
+              ...(revs[m.id] ?? []),
+              [`Added ${n} ${n === 1 ? "question" : "questions"}`, "Today"],
+            ],
+          })
+          setSheet("")
+          setMissed({ picks: {}, text: "" })
+          patch(m.id, { stage: "reading", src: c.nsrc, claims: c.nclaims, srcMax: c.nsrc + 6 })
+          say(`Researching ${n} more. The current version stays until the new one is ready.`)
+          later(() => advance(m.id), 800)
+        },
+        onModel: (name) => {
+          setRevs({ ...revs, [m.id]: [...(revs[m.id] ?? []), [`Rewritten with ${name}`, "Today"]] })
+          setSheet("")
+          patch(m.id, { stage: "writing", part: 1, parts: 4 })
+          say(`Rewriting with ${name} from the same sources. Nothing is read again.`)
+          later(() => advance(m.id), 800)
+        },
+        onDelete: () => {
+          setMissions(missions.filter((x) => x.id !== m.id))
+          setOpen(null)
+          setSheet("")
+          say(`Deleted “${m.title}”`)
+        },
+        say,
       }}
-      onUnlinked={() => {
-        setLinks({ ...links, [m.id]: (links[m.id] ?? []).filter((l) => l.id !== unlink) })
-        setSheet("share")
-        say("Link deleted")
-      }}
-      miss={miss}
-      onMiss={setMiss}
-      missText={missText}
-      onMissText={setMissText}
-      onMore={(n) => {
-        const c = content(m)
-        setRevs({
-          ...revs,
-          [m.id]: [
-            ...(revs[m.id] ?? []),
-            [`Added ${n} ${n === 1 ? "question" : "questions"}`, "Today"],
-          ],
-        })
-        setSheet("")
-        setMiss({})
-        setMissText("")
-        patch(m.id, { stage: "reading", src: c.nsrc, claims: c.nclaims, srcMax: c.nsrc + 6 })
-        say(`Researching ${n} more. The current version stays until the new one is ready.`)
-        later(() => advance(m.id), 800)
-      }}
-      onModel={(name) => {
-        setRevs({ ...revs, [m.id]: [...(revs[m.id] ?? []), [`Rewritten with ${name}`, "Today"]] })
-        setSheet("")
-        patch(m.id, { stage: "writing", part: 1, parts: 4 })
-        say(`Rewriting with ${name} from the same sources. Nothing is read again.`)
-        later(() => advance(m.id), 800)
-      }}
-      onDelete={() => {
-        setMissions(missions.filter((x) => x.id !== m.id))
-        setOpen(null)
-        setSheet("")
-        say(`Deleted “${m.title}”`)
-      }}
-      say={say}
     />
   )
 
@@ -650,39 +661,53 @@ export function ResearchScreen({
   )
 }
 
-/** One mission's page: the header, the kind and question, then whatever its stage shows. */
-function MissionPage({
-  device,
-  m,
-  c,
-  who,
-  tab,
-  onTab,
-  revs,
-  quizMade,
-  making,
-  picked,
-  onPick,
-  onMakeQuiz,
-  onBack,
-  onSheet,
-  onClaim,
-  onPatch,
-  onBrief,
-  onScope,
-  onRetry,
-  say,
-}: {
-  device: Device
-  m: Mission
-  c: Content
-  who: string
+/** How sharing stands: a new link's length, whether it carries the searches, and the links made. */
+interface Sharing {
+  days: number
+  incl: boolean
+  links: Record<string, ShareLink[]>
+  /** The link the delete sheet asks about. */
+  unlink: string
+}
+
+/** One change to sharing: a new length, the searches on or off, a new link, or a link to delete. */
+type ShareChange =
+  | { set: "days"; days: number }
+  | { set: "incl" }
+  | { set: "link" }
+  | { set: "unlink"; id: string }
+  | { set: "unlinked" }
+
+/** One mission's sharing as its sheet sees it, with the one way to change it. */
+interface Share {
+  days: number
+  incl: boolean
+  links: ShareLink[]
+  change: (c: ShareChange) => void
+}
+
+/** Missed something?: the suggested questions ticked and the one typed. */
+interface MissedState {
+  picks: Record<number, boolean>
+  text: string
+}
+
+interface Missed extends MissedState {
+  change: (more: Partial<MissedState>) => void
+}
+
+/** What a mission's page shows beyond the mission: the tab, its versions and the quiz. */
+interface MissionView {
   tab: string
-  onTab: (t: string) => void
   revs: [string, string][]
   quizMade: boolean
   making: boolean
   picked: Record<string, number>
+}
+
+/** What a mission's page can do. */
+interface MissionActions {
+  onTab: (t: string) => void
   onPick: (key: string, i: number) => void
   onMakeQuiz: () => void
   onBack: () => void
@@ -693,7 +718,47 @@ function MissionPage({
   onScope: () => void
   onRetry: () => void
   say: (t: string) => void
+}
+
+/** What the sheets over a mission can do. */
+interface SheetActions {
+  onSheet: (s: Sheet) => void
+  onMore: (n: number) => void
+  onModel: (name: string) => void
+  onDelete: () => void
+  say: (t: string) => void
+}
+
+/** One mission's page: the header, the kind and question, then whatever its stage shows. */
+function MissionPage({
+  device,
+  m,
+  c,
+  who,
+  view,
+  act,
+}: {
+  device: Device
+  m: Mission
+  c: Content
+  who: string
+  view: MissionView
+  act: MissionActions
 }) {
+  const { tab, revs, quizMade, making, picked } = view
+  const {
+    onTab,
+    onPick,
+    onMakeQuiz,
+    onBack,
+    onSheet,
+    onClaim,
+    onPatch,
+    onBrief,
+    onScope,
+    onRetry,
+    say,
+  } = act
   const phone = device === "phone"
   const wide = !phone
   const K = KINDS[m.kind]
@@ -1400,47 +1465,22 @@ function Sheets({
   c,
   sheet,
   claimId,
-  onSheet,
-  days,
-  onDays,
-  incl,
-  onIncl,
-  links,
-  onLink,
-  onUnlink,
-  onUnlinked,
-  miss,
-  onMiss,
-  missText,
-  onMissText,
-  onMore,
-  onModel,
-  onDelete,
-  say,
+  share,
+  missed,
+  act,
 }: {
   device: Device
   m: Mission
   c: Content
   sheet: Sheet
   claimId: string
-  onSheet: (s: Sheet) => void
-  days: number
-  onDays: (d: number) => void
-  incl: boolean
-  onIncl: () => void
-  links: ShareLink[]
-  onLink: () => void
-  onUnlink: (id: string) => void
-  onUnlinked: () => void
-  miss: Record<number, boolean>
-  onMiss: (x: Record<number, boolean>) => void
-  missText: string
-  onMissText: (t: string) => void
-  onMore: (n: number) => void
-  onModel: (name: string) => void
-  onDelete: () => void
-  say: (t: string) => void
+  share: Share
+  missed: Missed
+  act: SheetActions
 }) {
+  const { onSheet, onMore, onModel, onDelete, say } = act
+  const { days, incl, links } = share
+  const { picks: miss, text: missText } = missed
   if (!sheet) return null
   const bot = botById(m.who).name
   const close = () => onSheet(sheet === "unlink" ? "share" : "")
@@ -1498,7 +1538,7 @@ function Sheets({
       >
         <Choice label="The link lasts">
           {DAYS.map((d) => (
-            <Chip key={d} on={days === d} onClick={() => onDays(d)}>
+            <Chip key={d} on={days === d} onClick={() => share.change({ set: "days", days: d })}>
               {d} {d === 1 ? "day" : "days"}
             </Chip>
           ))}
@@ -1508,7 +1548,7 @@ function Sheets({
             type="button"
             role="switch"
             aria-checked={incl}
-            onClick={onIncl}
+            onClick={() => share.change({ set: "incl" })}
             className="flex min-h-[52px] items-center gap-3 rounded-2xl bg-muted/60 px-3.5 text-left"
           >
             <span className="flex-1 text-[15px]">Include {what}</span>
@@ -1528,7 +1568,12 @@ function Sheets({
             </span>
           </button>
         )}
-        <PillButton dark size={44} onClick={onLink} className="h-12 text-[15px]">
+        <PillButton
+          dark
+          size={44}
+          onClick={() => share.change({ set: "link" })}
+          className="h-12 text-[15px]"
+        >
           <LinkIcon aria-hidden className="size-4" />
           Create link
         </PillButton>
@@ -1556,7 +1601,7 @@ function Sheets({
                 <button
                   type="button"
                   aria-label="Delete this link"
-                  onClick={() => onUnlink(l.id)}
+                  onClick={() => share.change({ set: "unlink", id: l.id })}
                   className="inline-flex size-11 items-center justify-center rounded-full bg-card text-destructive-ink hover:bg-accent"
                 >
                   <Trash2Icon aria-hidden className="size-[15px]" />
@@ -1591,7 +1636,7 @@ function Sheets({
                   say(`Room for ${MISSED_ROOM} questions at a time`)
                   return
                 }
-                onMiss({ ...miss, [i]: !on })
+                missed.change({ picks: { ...miss, [i]: !on } })
               }}
               className={cn(
                 "flex min-h-[52px] items-center gap-3 rounded-2xl px-3.5 py-2 text-left",
@@ -1616,7 +1661,7 @@ function Sheets({
             rows={2}
             placeholder="In your own words"
             value={missText}
-            onChange={(e) => onMissText(e.target.value)}
+            onChange={(e) => missed.change({ text: e.target.value })}
             className={cn(INPUT, "h-auto resize-none py-3 leading-snug")}
           />
         </SheetField>
@@ -1759,7 +1804,7 @@ function Sheets({
       yes="Delete"
       no="Keep it"
       danger
-      onYes={unlinking ? onUnlinked : onDelete}
+      onYes={unlinking ? () => share.change({ set: "unlinked" }) : onDelete}
       onClose={close}
     />
   )
