@@ -3,21 +3,12 @@
  * bot makes it: the record keeps today's shape, and its session id is the one Hermes keys the
  * transcript by.
  */
-import Dexie from "dexie"
 
 import { db, type Conversation, type ModelChoice } from "@/lib/db"
 import { randomId } from "@/lib/utils"
 
 /** What a chat is called until it has a title of its own: today's app's words. */
 export const NEW_CHAT_TITLE = "New chat"
-
-/** The chat a bot opens on: the one used last, or none yet. */
-export async function newestChat(profileId: string): Promise<Conversation | undefined> {
-  return db.conversations
-    .where("[profileId+updatedAt]")
-    .between([profileId, Dexie.minKey], [profileId, Dexie.maxKey])
-    .last()
-}
 
 /**
  * The chat a bot's Chat opens: its Main, the one record the plugin flags `main`. Before any list has
