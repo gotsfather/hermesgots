@@ -16,7 +16,7 @@ import {
   SectionHead,
   SheetField,
 } from "./page-frame"
-import { Responsive, useDevice } from "./responsive"
+import { DeviceProvider, Responsive } from "./responsive"
 import { SCREEN_PARAMETERS } from "./screen-story"
 import { GREEN_FILL } from "./work-marks"
 
@@ -31,7 +31,9 @@ type Story = StoryObj<typeof meta>
 function Box() {
   const [v, setV] = useState("")
   return (
-    <AskBox device="desktop" label="Ask Hermes to work on Gots app" value={v} onChange={setV} />
+    <DeviceProvider device="desktop">
+      <AskBox label="Ask Hermes to work on Gots app" value={v} onChange={setV} />
+    </DeviceProvider>
   )
 }
 
@@ -67,15 +69,13 @@ export const Heads: Story = {
 
 /** The frame at the Viewport toolbar's width: nothing on a phone, the rail on a tablet, the sidebar on a desktop. */
 function ShellAtWidth({ sheet }: { sheet?: boolean }) {
-  const d = useDevice()
   const current = sheet ? "routines" : "projects"
   return (
     <PageFrame
-      device={d}
       current={current}
       over={
         sheet && (
-          <PageSheet device={d} title="New routine">
+          <PageSheet title="New routine">
             <SheetField label="Name">
               <input className={INPUT} placeholder="Morning brief" />
             </SheetField>
@@ -84,7 +84,7 @@ function ShellAtWidth({ sheet }: { sheet?: boolean }) {
       }
     >
       <div className="p-6">
-        <HomeTitle device={d} title={sheet ? "Routines" : "Projects"} />
+        <HomeTitle title={sheet ? "Routines" : "Projects"} />
       </div>
     </PageFrame>
   )

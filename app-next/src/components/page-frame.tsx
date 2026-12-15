@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils"
 import { BOTS, THREE, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { PromptForm } from "./composer"
-import type { Device } from "./responsive"
+import { useDevice } from "./responsive"
 import { FloatButton } from "./float-button"
 import { HubScope } from "./hub-scope"
 import { PLACE_LINES, type PlaceLine } from "./menu-data"
@@ -26,7 +26,6 @@ import type { WorkshopId, WorkshopLines } from "./workshop"
 export type { WorkshopId, WorkshopLines }
 
 interface FrameProps {
-  device: Device
   /** The Workshop screen this is, or none on a place. */
   current?: WorkshopId
   /** The place this is, for Meetings and Research. */
@@ -46,7 +45,6 @@ interface FrameProps {
 }
 
 export function PageFrame({
-  device,
   current,
   place,
   placeLines,
@@ -57,6 +55,7 @@ export function PageFrame({
   over,
   children,
 }: FrameProps) {
+  const device = useDevice()
   const places = { ...PLACE_LINES, ...placeLines }
   const workshop = { current, lines }
   const column = (
@@ -109,14 +108,13 @@ export function PhoneTop({ search }: { search: string }) {
 
 /** A home's title and the line under it, in the size each device gives them. */
 export function HomeTitle({
-  device,
   title,
   children,
 }: {
-  device: Device
   title: string
   children?: ReactNode
 }) {
+  const device = useDevice()
   return (
     <div className="flex flex-col gap-1.5">
       <h1
@@ -164,7 +162,6 @@ export function BackButton({
  * (the routine form) after them.
  */
 export function AskBox({
-  device,
   label,
   value,
   onChange,
@@ -174,7 +171,6 @@ export function AskBox({
   send,
   className,
 }: {
-  device: Device
   label: string
   value: string
   onChange?: (v: string) => void
@@ -186,7 +182,7 @@ export function AskBox({
   className?: string
 }) {
   return (
-    <FootSlot device={device} className={className}>
+    <FootSlot className={className}>
       <PromptForm
         className="flex h-14 items-center gap-1.5 rounded-[28px] bg-muted pr-2 pl-2 shadow-sm ring-1 ring-border"
         inputClassName="px-2"
@@ -229,14 +225,13 @@ export function SendButton({ typed, label = "Send" }: { typed: boolean; label?: 
  * in for.
  */
 export function FootSlot({
-  device,
   className,
   children,
 }: {
-  device: Device
   className?: string
   children: ReactNode
 }) {
+  const device = useDevice()
   return (
     <div className={cn("pt-2", device === "phone" ? "px-3 pb-6" : "px-7 pb-5", className)}>
       <div className="mx-auto max-w-[720px]">{children}</div>
@@ -249,25 +244,18 @@ export function FootSlot({
  * anything wider. It holds a form, a menu or a run read back.
  */
 export function PageSheet({
-  device,
   title,
   sub,
   onClose,
   children,
 }: {
-  device: Device
   title: string
   sub?: string
   onClose?: () => void
   children: ReactNode
 }) {
   return (
-    <SheetFrame
-      label={title}
-      onClose={onClose}
-      card={device !== "phone"}
-      className="max-h-[88%] overflow-hidden"
-    >
+    <SheetFrame label={title} onClose={onClose} className="max-h-[88%] overflow-hidden">
       <header className="flex items-start gap-3 px-5 pt-5 pb-3">
         <div className="min-w-0 flex-1">
           <h2 className="text-lg font-semibold">{title}</h2>

@@ -16,6 +16,7 @@ import type { MenuStart } from "./menu-screen"
 import type { ProfileStart } from "./profile-screen"
 import type { ProjectsStart } from "./projects-screen"
 import type { ResearchStart } from "./research-screen"
+import type { Device } from "./responsive"
 import type { RoutinesStart } from "./routines-screen"
 import type { ThreadsStart } from "./threads-screen"
 
@@ -26,7 +27,7 @@ export interface FrameSpec<S extends string = string> {
   note: string
   fact: Fact
   /** The device the board drew this frame on, for the boards that draw more than the phone. */
-  device?: "phone" | "tablet" | "desktop"
+  device?: Device
   /** The roster's frames: how many bots. */
   bots?: number
 }
@@ -1887,11 +1888,16 @@ export interface Moment<S extends string = string> {
   drawn: { device?: FrameSpec["device"]; label: string; note: string }[]
 }
 
+/** Each board's moments, worked out once: every story of a board asks for them. */
+const MOMENTS = new WeakMap<Detail, Moment[]>()
+
 /**
  * A board's moments in the order the board first draws them. Frames of one moment must agree on its
  * tag and bots, since a story has one of each; a board that disagrees with itself throws here.
  */
 export function momentsOf<S extends string>(detail: Detail<S>): Moment<S>[] {
+  const cached = MOMENTS.get(detail)
+  if (cached) return cached as Moment<S>[]
   const moments = new Map<S, Moment<S>>()
   for (const row of detail.rows)
     for (const f of row.frames) {
@@ -1905,7 +1911,14 @@ export function momentsOf<S extends string>(detail: Detail<S>): Moment<S>[] {
         throw new Error(`${detail.title}: the frames of ${f.start} disagree on their tag or bots`)
       seen.drawn.push(drawn)
     }
-  return [...moments.values()]
+  const list = [...moments.values()]
+  MOMENTS.set(detail, list)
+  return list
+}
+
+/** The device a frame was drawn on: a phone, unless the board says otherwise. */
+export function deviceOf(frame: { device?: Device }): Device {
+  return frame.device ?? "phone"
 }
 
 /** One moment of a board, by its start. */

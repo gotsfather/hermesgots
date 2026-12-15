@@ -6,6 +6,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 
 import { FailCard, NextHero, RoutineFact, RoutineRow } from "./routine-parts"
 import { ROUTINES, runsLine, runsOf, stripOf } from "./routines-data"
+import { DeviceProvider } from "./responsive"
 
 const meta = {
   title: "Redesign/Molecules/Routine parts",
@@ -46,19 +47,20 @@ export const Next: Story = {
       <div className="flex w-[900px] flex-col gap-6">
         {(["desktop", "phone"] as const).map((d) => (
           <div key={d} className={d === "phone" ? "w-[358px]" : undefined}>
-            <NextHero
-              device={d}
-              name={r.name}
-              day="Today"
-              clock="09:00"
-              soon="in 12 minutes"
-              sched={r.words}
-              saidWhen="What it said today at 03:00"
-              said={r.said}
-              line={runsLine(runs)}
-              strip={stripOf(runs, 24)}
-              acts={[{ t: "Run now", dark: true }, { t: "Skip this run" }]}
-            />
+            <DeviceProvider device={d}>
+              <NextHero
+                name={r.name}
+                day="Today"
+                clock="09:00"
+                soon="in 12 minutes"
+                sched={r.words}
+                saidWhen="What it said today at 03:00"
+                said={r.said}
+                line={runsLine(runs)}
+                strip={stripOf(runs, 24)}
+                acts={[{ t: "Run now", dark: true }, { t: "Skip this run" }]}
+              />
+            </DeviceProvider>
           </div>
         ))}
       </div>

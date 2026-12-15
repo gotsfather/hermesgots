@@ -13,9 +13,8 @@
 import type { Decorator } from "@storybook/react-vite"
 import { createContext, useContext, type ReactNode } from "react"
 
-import { cn } from "@/lib/utils"
 import type { Detail, Moment, SpecCard } from "./details"
-import { momentsOf } from "./details"
+import { deviceOf, momentsOf } from "./details"
 import { FactTag } from "./fact-tag"
 import { Responsive, useDevice, type Device } from "./responsive"
 
@@ -31,7 +30,7 @@ export const withNotes: Decorator = function WithNotes(Story, context) {
 }
 
 /** The parameters every Screens story file starts from: the screen fills the canvas, edge to edge. */
-export const SCREEN_PARAMETERS = { layout: "fullscreen", screen: true } as const
+export const SCREEN_PARAMETERS = { layout: "fullscreen" } as const
 
 /** One moment, as its story draws it: the screen filling the canvas, and the notes when asked for. */
 export function Screen({ moment, children }: { moment: Moment; children: ReactNode }) {
@@ -49,7 +48,7 @@ const ON: Record<Device, string> = { phone: "On a phone", tablet: "On a tablet",
 /** What the board wrote about a moment, laid over the screen's corner. */
 function MomentNotes({ moment }: { moment: Moment }) {
   const device = useDevice()
-  const devices = moment.drawn.map((d) => d.device ?? "phone")
+  const devices = moment.drawn.map(deviceOf)
   return (
     <aside
       aria-label="Notes"
@@ -77,7 +76,7 @@ function DrawnNotes({ moment }: { moment: Moment }) {
         <li key={`${d.device}-${d.label}`}>
           {!one && (
             <span className="font-medium text-foreground">
-              {ON[d.device ?? "phone"]}
+              {ON[deviceOf(d)]}
               {d.label !== moment.label && `, “${d.label}”`}:{" "}
             </span>
           )}
@@ -121,9 +120,9 @@ export function BoardSpec({ detail }: { detail: Detail }) {
 }
 
 /** A board's spec cards: sizes, gestures, what it needs, in the board's own words. */
-export function SpecCards({ specs, className }: { specs: SpecCard[]; className?: string }) {
+function SpecCards({ specs }: { specs: SpecCard[] }) {
   return (
-    <div className={cn("grid max-w-6xl grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3", className)}>
+    <div className="grid max-w-6xl grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
       {specs.map((s) => (
         <section key={s.title} className="rounded-2xl bg-card p-4 ring-1 ring-border">
           <h3 className="mb-2 font-semibold">{s.title}</h3>

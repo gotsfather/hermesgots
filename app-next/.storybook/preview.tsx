@@ -14,7 +14,13 @@ const withMode: Decorator = function WithMode(Story, context) {
     document.documentElement.classList.toggle("dark", mode === "dark")
   }, [mode])
   return (
-    <div className={context.parameters.screen ? "bg-background text-foreground" : "bg-background p-4 text-foreground"}>
+    <div
+      className={
+        context.parameters.layout === "fullscreen"
+          ? "bg-background text-foreground"
+          : "bg-background p-4 text-foreground"
+      }
+    >
       <Story />
     </div>
   )
