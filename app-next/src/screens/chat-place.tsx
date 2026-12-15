@@ -28,6 +28,7 @@ import { db } from "@/lib/db"
 import type { Mention } from "@/lib/mention-marker"
 import { usePicks } from "@/screens/use-picks"
 import { XIcon, FileIcon } from "lucide-react"
+import { useOnline } from "@/lib/online"
 
 export interface ChatPlace {
   /** The bot as the header draws it: busy while it works. */
@@ -450,17 +451,3 @@ export function useChatPlace(bot: Bot): ChatPlace {
 
 const noSubscribe = () => () => {}
 const noSnapshot = (): ChatSnapshot | undefined => undefined
-
-function useOnline() {
-  return useSyncExternalStore(
-    (listener) => {
-      window.addEventListener("online", listener)
-      window.addEventListener("offline", listener)
-      return () => {
-        window.removeEventListener("online", listener)
-        window.removeEventListener("offline", listener)
-      }
-    },
-    () => navigator.onLine,
-  )
-}

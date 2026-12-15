@@ -41,3 +41,112 @@ test("a stop the host refused leaves the turn as it was; one it took marks it st
   assert.ok(stopped.has(origin + turns.length - 1))
   driver.close()
 })
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
+
+/** A stream that sends `events` and then ends, as a finished run's does. */
+const events = (...sent: object[]) =>
+  new Response(
+    new ReadableStream({
+      start(controller) {
+        for (const one of sent)
+          controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(one)}\n\n`))
+        controller.close()
+      },
+    }),
+    { headers: { "Content-Type": "text/event-stream" } },
+  )
+
+test("Stop pressed while the send is still on its way stops the run once the host names it", async () => {
+  await db.conversations.clear()
+  let take: (() => void) | undefined
+  const stops: string[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    const method = init?.method ?? "GET"
+    if (method === "POST" && url.endsWith("/v1/runs")) {
+      await new Promise<void>((resolve) => (take = resolve))
+      return json({ run_id: "r1" })
+    }
+    if (method === "POST" && url.endsWith("/stop")) {
+      stops.push(url)
+      return json({})
+    }
+    if (url.endsWith("/v1/runs/r1/events"))
+      return new Response(new ReadableStream({ start() {} }), {
+        headers: { "Content-Type": "text/event-stream" },
+      })
+    return json({}, 404)
+  }) as typeof fetch
+  const driver = new ChatDriver("p1", { server: `${HOST}/v1`, key: "k" })
+  const sending = driver.send("Go")
+  await wait()
+  assert.equal(driver.get().busy, true)
+  const stopping = driver.stop()
+  take?.()
+  assert.equal(await stopping, true)
+  await sending
+  assert.equal(stops.length, 1)
+  const { stopped, origin, turns } = driver.get()
+  assert.ok(stopped.has(origin + turns.length - 1))
+  driver.close()
+})
+
+test("the chat stays busy until the ended turn's transcript lands", async () => {
+  await db.conversations.clear()
+  let land: (() => void) | undefined
+  let asked = false
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    const method = init?.method ?? "GET"
+    if (method === "POST" && url.endsWith("/v1/runs")) return json({ run_id: "r1" })
+    if (url.endsWith("/v1/runs/r1/events")) return events({ event: "message.delta", delta: "Hi" })
+    if (url.includes("/messages?")) {
+      asked = true
+      await new Promise<void>((resolve) => (land = resolve))
+      return json({}, 404)
+    }
+    return json({}, 404)
+  }) as typeof fetch
+  const driver = new ChatDriver("p1", { server: `${HOST}/v1`, key: "k" })
+  await driver.send("Go")
+  for (let i = 0; i < 20 && !asked; i++) await wait()
+  assert.ok(asked, "the transcript was asked for")
+  assert.equal(driver.get().busy, true, "a message can't be sent over the read")
+  land?.()
+  await wait()
+  assert.equal(driver.get().busy, false)
+  driver.close()
+})
+
+test("a delegate_task call reads the helpers while the turn is still going", async () => {
+  await db.conversations.clear()
+  let reads = 0
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    const method = init?.method ?? "GET"
+    if (method === "POST" && url.endsWith("/v1/runs")) return json({ run_id: "r1" })
+    if (url.endsWith("/v1/runs/r1/events"))
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            const said = { event: "tool.started", tool: "delegate_task", tool_call_id: "c1" }
+            controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(said)}\n\n`))
+          },
+        }),
+        { headers: { "Content-Type": "text/event-stream" } },
+      )
+    if (url.endsWith("/agents")) {
+      reads++
+      return json({ agents: [] })
+    }
+    return json({}, 404)
+  }) as typeof fetch
+  const driver = new ChatDriver("p1", { server: `${HOST}/v1`, key: "k" })
+  await driver.send("Go")
+  for (let i = 0; i < 60 && !reads; i++) await wait()
+  assert.ok(reads > 0, "the helpers were read during the run")
+  assert.equal(driver.get().busy, true)
+  driver.close()
+})

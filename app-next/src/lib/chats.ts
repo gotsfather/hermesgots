@@ -39,7 +39,11 @@ export async function createChat(
   return chat
 }
 
-/** Moves a chat to the top of its bot's list. */
+/**
+ * Moves a chat to the top of its bot's list. Both clocks move together, as today's
+ * `updateConversation` does: `updatedAt` orders the list, `changedAt` is what sync merges on.
+ */
 export async function touchChat(id: string) {
-  await db.conversations.update(id, { updatedAt: Date.now() })
+  const now = Date.now()
+  await db.conversations.update(id, { updatedAt: now, changedAt: now })
 }

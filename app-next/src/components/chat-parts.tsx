@@ -16,6 +16,7 @@ import {
 import { useState } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
+import type { Step } from "@/chat-next/rows"
 import { cn } from "@/lib/utils"
 import { useHold } from "./use-hold"
 import type { Bot } from "./bots"
@@ -50,6 +51,7 @@ export function MyBubble({
   onAgain,
   onRemove,
   files,
+  waiting = false,
 }: {
   text: string
   state?: SendState
@@ -59,6 +61,8 @@ export function MyBubble({
   /** Try again on a failed one, Send now on a queued one. */
   onAgain?: () => void
   onRemove?: () => void
+  /** Try again or Send now can't be pressed yet, while the bot is still at work. */
+  waiting?: boolean
 }) {
   const queued = state === "queued"
   const failed = state === "failed"
@@ -94,7 +98,8 @@ export function MyBubble({
             <button
               type="button"
               onClick={onAgain}
-              className="h-11 rounded-full bg-muted px-3 font-medium whitespace-nowrap hover:bg-accent"
+              disabled={waiting}
+              className="h-11 rounded-full bg-muted px-3 font-medium whitespace-nowrap hover:bg-accent disabled:opacity-50 disabled:hover:bg-muted"
             >
               {failed ? "Try again" : "Send now"}
             </button>
@@ -149,11 +154,7 @@ export function BotText({
   )
 }
 
-export interface Step {
-  t: string
-  /** The call behind the step, shown under "Show the technical bits". */
-  d?: string
-}
+export type { Step }
 
 interface WorkRowProps {
   title: string

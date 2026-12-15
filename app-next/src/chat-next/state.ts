@@ -1361,13 +1361,15 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
             : undefined,
         // A form is owed to the run that asked it: another run's join drops what an older one took.
         clarifyForm: state.clarifyForm?.run === event.run ? state.clarifyForm : undefined,
+        // A run the host has written no row for yet (Hermes writes a turn's rows after its first
+        // round of calls) has no turn to stand on: its words are drawn on a turn of their own.
         live: last
           ? {
               turn: { ...last, parts: [], done: false },
               replaces: last.row !== undefined,
               replay: aheadOf(last, folded.at(-1)) ? { ...reach(last), copy: last } : reach(last),
             }
-          : undefined,
+          : { turn: { user: "", parts: [], done: false, delivered: [] }, replaces: false },
       }
     }
     case "reminders":

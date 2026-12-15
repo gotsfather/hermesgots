@@ -258,3 +258,18 @@ test("thinking before a call is a work line of its own, ahead of the call's", ()
   )
   assert.equal(work[1].steps.length, 1)
 })
+
+test("a watched thought keeps its measured span once the transcript has replaced the stream", () => {
+  const rows = chatRows({
+    turns: [
+      turn({
+        row: 7,
+        user: "Why?",
+        parts: [{ kind: "text", text: "Because.", thought: "Weighing it" }],
+      }),
+    ],
+    thinking: { 7: [{ text: "Weighing it", spanMs: 1200 }] },
+    now: NOW,
+  })
+  assert.equal(rows.find((row) => row.k === "work")?.title, "Thought for 1s")
+})

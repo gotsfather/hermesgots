@@ -22,7 +22,7 @@ import { CoinFace } from "@/components/coin-face"
 import { cardsOf } from "@/chat-next/agents"
 import type { ChatSnapshot } from "@/chat-next/driver"
 import { chatRows, type ChatRow } from "@/chat-next/rows"
-import { progressOf } from "@/chat-next/todos"
+import { progressOf, type SessionTodos } from "@/chat-next/todos"
 import { cn } from "@/lib/utils"
 
 /** The canvas's rotating words: while the bot works, then while it writes. */
@@ -69,8 +69,19 @@ export function ChatLog({
         answers: snap.answers,
         queued: thread.queue?.items,
         origin,
+        thinking: thread.thinking,
       }),
-    [turns, thread.agents, thread.unsent, busy, stopped, snap.answers, thread.queue, origin],
+    [
+      turns,
+      thread.agents,
+      thread.unsent,
+      busy,
+      stopped,
+      snap.answers,
+      thread.queue,
+      origin,
+      thread.thinking,
+    ],
   )
   const waiting = thread.waiting
   const word = useRotatingWord(busy, writing(turns))
@@ -130,7 +141,8 @@ export function ChatLog({
                 state="failed"
                 botName={bot.name}
                 files={row.row.attachments.map((file) => file.name)}
-                onAgain={busy ? undefined : () => onResend(row)}
+                onAgain={() => onResend(row)}
+                waiting={busy}
                 onRemove={() => onRemove(row.id)}
               />
             )
@@ -254,7 +266,7 @@ function greeting(hour = new Date().getHours()) {
   return "Good evening"
 }
 
-/** The bot is writing words, rather than working: its last part is text and no call runs. */
+/** The bot is writing words, rather than working: its last part is text. */
 function writing(turns: ChatSnapshot["turns"]) {
   const last = turns.at(-1)?.parts.at(-1)
   return last?.kind === "text" && last.text.length > 0
@@ -273,7 +285,7 @@ function useRotatingWord(busy: boolean, writes: boolean) {
 }
 
 /** The agent's to-do list: how far along it is, and the list a tap away. */
-export function TodoPill({ todos }: { todos: NonNullable<ChatSnapshot["todos"]> }) {
+export function TodoPill({ todos }: { todos: Pick<SessionTodos, "items" | "progress"> }) {
   const [open, setOpen] = useState(false)
   const { done, total } = progressOf(todos)
   return (
