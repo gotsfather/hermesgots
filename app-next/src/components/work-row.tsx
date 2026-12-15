@@ -5,11 +5,11 @@
  * with what ran and what came back, an edit as its diff.
  */
 import {
+  BrainIcon,
   ChevronRightIcon,
   FilePenLineIcon,
   FileTextIcon,
   GlobeIcon,
-  LightbulbIcon,
   SearchIcon,
   SquareIcon,
   SquareTerminalIcon,
@@ -33,7 +33,7 @@ const WIDE_LINES = 12
 const ITEMS = 8
 
 const ICON: Record<StepKind, LucideIcon> = {
-  thought: LightbulbIcon,
+  thought: BrainIcon,
   command: SquareTerminalIcon,
   edit: FilePenLineIcon,
   read: FileTextIcon,
@@ -114,12 +114,12 @@ export function WorkRow({
         />
       </button>
       {open && n > 0 && (
-        <div className="flex flex-col gap-3.5 pl-2">
+        <div className="flex flex-col gap-3.5 pl-1.5">
           {hidden > 0 && (
             <button
               type="button"
               onClick={() => setEarlier(true)}
-              className="-my-2 ml-7 h-11 self-start rounded-full px-2 text-[13px] font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
+              className="-my-2 ml-8 h-11 self-start rounded-full px-2 text-[13px] font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
             >
               Show {steps(hidden).replace("step", "earlier step")}
             </button>
@@ -148,53 +148,38 @@ function StepItem({ step, last }: { step: Step; last: boolean }) {
   return (
     <li className="relative flex min-w-0 gap-3">
       {!last && (
-        <span aria-hidden className="absolute top-[22px] -bottom-3.5 left-[11px] w-0.5 bg-border" />
+        <span aria-hidden className="absolute top-7 -bottom-3.5 left-[13px] w-0.5 bg-border" />
       )}
-      <span aria-hidden className="relative flex h-[22px] w-6 shrink-0 items-center justify-center">
+      <span aria-hidden className="relative flex size-7 shrink-0 items-center justify-center">
         <Mark step={step} />
       </span>
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
+      <div className="flex min-w-0 flex-1 flex-col gap-2 pt-[3px]">
         <StepBody step={step} />
       </div>
     </li>
   )
 }
 
-/** Each kind of step has its own mark: a hollow violet ring for a thought, a dot for a look, a dark
- * square for a command (red once it fails), a green one for an edit, a pulse for the step at work. */
+/** Each step's mark is a 28px tile with its kind's 16px icon, the app's icon size: a brain for a
+ * thought, a terminal on dark for a command (red once it fails), a pen on green for an edit, a quiet
+ * round one for a read or a search. The step at work pulses in the hub's green. */
 function Mark({ step }: { step: Step }) {
-  if (step.running)
-    return (
-      <span className="size-[18px] animate-pulse rounded-full bg-(--hub) ring-4 ring-(--hub)/20 motion-reduce:animate-none" />
-    )
-  if (step.kind === "thought")
-    return <span className="size-2.5 rounded-full border-2 border-thought bg-background" />
-  if (step.kind === "command" || step.kind === "edit" || step.kind === "other") {
-    const Icon = ICON[step.kind]
-    return (
-      <span
-        className={cn(
-          "flex size-[18px] items-center justify-center rounded-md text-white",
-          step.failed
-            ? "bg-destructive-ink"
-            : step.kind === "edit"
-              ? "bg-success-ink"
-              : step.kind === "command"
-                ? "bg-terminal ring-1 ring-border"
-                : "bg-muted-foreground",
-        )}
-      >
-        <Icon className="size-[11px]" strokeWidth={2.5} />
-      </span>
-    )
-  }
+  const Icon = ICON[step.kind]
+  const tone = step.running
+    ? "rounded-lg bg-(--hub) text-white animate-pulse motion-reduce:animate-none"
+    : step.failed
+      ? "rounded-lg bg-destructive-ink text-white"
+      : step.kind === "thought"
+        ? "rounded-full bg-thought/15 text-thought"
+        : step.kind === "command"
+          ? "rounded-lg bg-terminal text-terminal-foreground ring-1 ring-border"
+          : step.kind === "edit"
+            ? "rounded-lg bg-success-ink text-white"
+            : "rounded-full bg-muted text-muted-foreground"
   return (
-    <span
-      className={cn(
-        "size-2 rounded-full",
-        step.failed ? "bg-destructive-ink" : "bg-muted-foreground/60",
-      )}
-    />
+    <span className={cn("flex size-7 items-center justify-center", tone)}>
+      <Icon className="size-4" strokeWidth={2.25} />
+    </span>
   )
 }
 

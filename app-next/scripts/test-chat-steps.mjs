@@ -152,3 +152,49 @@ test("a thought keeps its own words, and a folded read names the file", () => {
   assert.equal(itemOf({ kind: "read", t: "Read a.ts", input: "/src/a.ts" }), "a.ts")
   assert.equal(itemOf({ kind: "search", t: "Searched code", input: "setCookie" }), "“setCookie”")
 })
+
+test("a V4A patch shows every file it touched, a gap between each", () => {
+  const diff = [
+    "--- a/src/a.ts",
+    "+++ b/src/a.ts",
+    "@@ -1,1 +1,1 @@",
+    "-old",
+    "+new",
+    "--- /dev/null",
+    "+++ b/src/b.ts",
+    "+made",
+  ].join("\n")
+  const step = callStep(
+    {
+      id: "1",
+      name: "patch",
+      arguments: JSON.stringify({ mode: "patch", patch: "*** Begin Patch\n*** End Patch" }),
+      result: JSON.stringify({ success: true, diff, files_modified: ["src/a.ts"] }),
+    },
+    tool({ tool: "patch", label: "src/a.ts" }),
+    "Edited 2 files",
+  )
+  assert.deepEqual(
+    step.diff.map((line) => line.k),
+    ["del", "add", "gap", "add"],
+  )
+})
+
+test("a V4A patch that failed part way still shows the files it changed", () => {
+  const step = callStep(
+    {
+      id: "1",
+      name: "patch",
+      arguments: JSON.stringify({ mode: "patch", patch: "*** Begin Patch\n*** End Patch" }),
+      result: JSON.stringify({
+        success: false,
+        diff: "--- a/x.ts\n+++ b/x.ts\n@@ -3,1 +3,1 @@\n-a\n+b",
+        error: "Could not find context in y.ts",
+      }),
+    },
+    tool({ tool: "patch", label: "x.ts", status: "failed", error: "Could not find context in y.ts" }),
+    "Edited x.ts",
+  )
+  assert.equal(step.diff.length, 2)
+  assert.equal(step.error, "Could not find context in y.ts")
+})

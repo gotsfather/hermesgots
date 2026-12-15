@@ -717,11 +717,11 @@ that becomes Stop when the box is empty and the bot is working. Everything a rep
 words, thinking and calls alike, is one work block. Folded, it is one unboxed line: the last
 step's mark, "Worked for 48s" at 15px, "6 steps · 1 failed" under it, the lines its edits changed
 and a chevron. It is open while the bot works and folds once words come. Open, its steps hang on a
-2px rail, each with its own mark: a thought is a hollow ring with its words in `{colors.thought}`
-italics, a read or search a small dot, a command a dark square with its card on
-`{colors.terminal}` ("$" prompt, output, exit code when it failed), an edit a green square with
-its diff and line numbers, additions on `{colors.success}` and removals on `{colors.destructive}`
-at a tenth of their strength. The step at work pulses. Approvals and questions dock in the composer's
+2px rail, each with its own 28px mark holding its kind's 16px icon: a thought is a brain on a
+`{colors.thought}` tint with its words in `{colors.thought}` italics, a read or search a round muted
+mark, a command a terminal on `{colors.terminal}` with its card there too ("$" prompt, output, exit
+code when it failed), an edit a pen on green with its diff and line numbers, additions on
+`{colors.success}` and removals on `{colors.destructive}` at a tenth of their strength. The step at work pulses. Approvals and questions dock in the composer's
 place. See [`docs/specs/chat.md`](docs/specs/chat.md).
 
 ### Rows, cards, sheets and fields

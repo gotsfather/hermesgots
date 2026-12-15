@@ -90,9 +90,14 @@ export function unifiedLines(diff: string): DiffLine[] {
   let now: number | undefined
   const at = (n: number | undefined) => (n === undefined ? {} : { n })
   for (const line of linesOf(diff)) {
+    // A V4A patch's diff holds one file after another: the next file's header opens a gap.
+    if (line.startsWith("--- ") && out.length && out.at(-1)?.k !== "gap") {
+      out.push({ k: "gap", t: "" })
+      continue
+    }
     if (/^(diff --git |index |--- |\+\+\+ |\\ No newline)/.test(line)) continue
     if (line.startsWith("@@")) {
-      if (out.length) out.push({ k: "gap", t: "" })
+      if (out.length && out.at(-1)?.k !== "gap") out.push({ k: "gap", t: "" })
       const head = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(line)
       old = head ? Number(head[1]) : undefined
       now = head ? Number(head[2]) : undefined
@@ -145,13 +150,22 @@ export function lineDiff(before: string, after: string): DiffLine[] {
   return out.slice(0, MAX_LINES)
 }
 
-/** An edit's lines: the patch's own diff, else the strings it swapped, else a new file's text. */
-function editOf(call: ToolCall, args: Record<string, unknown> | undefined): Partial<Step> {
+/**
+ * An edit's lines: the patch's own diff (a V4A patch's covers every file it touched), else the strings
+ * it swapped, else a written file's text.
+ */
+function editOf(
+  call: ToolCall,
+  args: Record<string, unknown> | undefined,
+  failed: boolean,
+): Partial<Step> {
   if (call.result && !PRUNED.test(call.result)) {
     const envelope = readEnvelope(call.result)
     const diff = text(envelope?.fields.diff)
     if (diff) return { diff: unifiedLines(diff), ...(envelope?.cut ? { partial: true } : {}) }
   }
+  // A failed edit shows only what its own result says it changed: a V4A patch that applied some files.
+  if (failed) return {}
   const before = text(args?.old_string)
   const after = text(args?.new_string)
   if (before !== undefined && after !== undefined) return { diff: lineDiff(before, after) }
@@ -202,7 +216,7 @@ export function callStep(call: ToolCall, tool: ToolEvent, words: string): Step {
     }
   } else if (kind === "edit") {
     step.input = text(args?.path) ?? given
-    if (!running && tool.status !== "failed") Object.assign(step, editOf(call, args))
+    if (!running) Object.assign(step, editOf(call, args, tool.status === "failed"))
     if (tool.added !== undefined) step.added = tool.added
     if (tool.removed !== undefined) step.removed = tool.removed
     if (step.diff && step.added === undefined) {
