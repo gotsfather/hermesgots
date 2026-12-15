@@ -23,7 +23,7 @@ import { BOTS } from "./bots"
 import { Composer } from "./composer"
 import { QuestionCard } from "./docked-cards"
 import { BotText, MyBubble, WorkRow } from "./chat-parts"
-import { PhoneHub, Toast } from "./phone-hub"
+import { Hub, Toast } from "./hub"
 import { AskOnce, BottomSheet, SheetRow } from "./sheets"
 import { ThreadRow } from "./thread-row"
 import {
@@ -172,7 +172,7 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
   }
   const askingRow = rows.find((r) => r.id === asking)
   return (
-    <PhoneHub
+    <Hub
       bot={{ ...hermes, presence: "busy" }}
       others={1}
       place="threads"
@@ -294,7 +294,7 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
           />
         )}
       </div>
-    </PhoneHub>
+    </Hub>
   )
 }
 
@@ -538,7 +538,7 @@ function ThreadPage({
       />
     ) : null
   return (
-    <PhoneHub
+    <Hub
       bot={{ ...hermes, presence: mode === "waiting" ? "waiting" : "idle" }}
       place="threads"
       bare
@@ -593,6 +593,6 @@ function ThreadPage({
           </>
         )}
       </div>
-    </PhoneHub>
+    </Hub>
   )
 }

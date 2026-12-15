@@ -1,141 +1,144 @@
 /**
- * Detail board: Chat. One story per frame on the board, each the live screen started at that
- * frame's moment, under the frame's name, its fact tag and the board's note. The Spec story is the
- * board's own measures and rules.
+ * Detail board: Chat. One story per moment on the board: the live screen started at that moment,
+ * filling the canvas and laid out for the width the Viewport toolbar sets. Each story's name is the
+ * moment's name and its tag says how true it is today; the Notes toolbar button shows the board's notes
+ * over the screen. The Spec story lists every moment with its notes, then the board's spec cards.
  */
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
 import { ChatScreen } from "./chat-screen"
-import { CHAT, frameOf } from "./details"
-import { Framed, SpecCards } from "./device-frame"
-import type { ChatStart } from "./chat-seed"
-
-const at = (start: ChatStart) => frameOf(CHAT, start)
+import { CHAT, momentOf } from "./details"
+import { BoardSpec, SCREEN_PARAMETERS, Screen } from "./screen-story"
 
 const meta = {
   title: "Redesign/Screens/Chat",
-  parameters: { layout: "padded" },
+  parameters: SCREEN_PARAMETERS,
 } satisfies Meta
 
 export default meta
 type Story = StoryObj<typeof meta>
 
 export const Spec: Story = {
-  render: () => (
-    <div className="flex flex-col gap-4">
-      <div className="max-w-3xl">
-        <h1 className="text-xl font-semibold">{CHAT.title}</h1>
-        <p className="mt-1 text-sm text-pretty text-muted-foreground">{CHAT.intro}</p>
-      </div>
-      <SpecCards specs={CHAT.specs} />
-    </div>
-  ),
+  parameters: { layout: "padded", screen: false },
+  render: () => <BoardSpec detail={CHAT} />,
 }
 
 export const Empty: Story = {
   name: "First open",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("empty")}>
+    <Screen moment={momentOf(CHAT, "empty")}>
       <ChatScreen start="empty" />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Talk: Story = {
   name: "Coming back",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("talk")}>
+    <Screen moment={momentOf(CHAT, "talk")}>
       <ChatScreen start="talk" />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Working: Story = {
   name: "Working",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("working")}>
+    <Screen moment={momentOf(CHAT, "working")}>
       <ChatScreen start="working" />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Steps: Story = {
   name: "Tap for the steps",
+  tags: ["needs-plugin-work"],
   render: () => (
-    <Framed frame={at("steps")}>
+    <Screen moment={momentOf(CHAT, "steps")}>
       <ChatScreen start="steps" />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Approval: Story = {
   name: "Asking for an OK",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("approval")}>
+    <Screen moment={momentOf(CHAT, "approval")}>
       <ChatScreen start="approval" />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Question: Story = {
   name: "Asking a question",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("question")}>
+    <Screen moment={momentOf(CHAT, "question")}>
       <ChatScreen start="question" />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Busytype: Story = {
   name: "Talking while it works",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("busytype")}>
+    <Screen moment={momentOf(CHAT, "busytype")}>
       <ChatScreen start="busytype" />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Plus: Story = {
   name: "The + button",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("plus")}>
+    <Screen moment={momentOf(CHAT, "plus")}>
       <ChatScreen start="plus" />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Failed: Story = {
   name: "Didn’t send",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("failed")}>
+    <Screen moment={momentOf(CHAT, "failed")}>
       <ChatScreen start="failed" />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Offline: Story = {
   name: "Bot offline",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("offline")}>
+    <Screen moment={momentOf(CHAT, "offline")}>
       <ChatScreen start="offline" />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Actions: Story = {
   name: "Hold a message",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("actions")}>
+    <Screen moment={momentOf(CHAT, "actions")}>
       <ChatScreen start="actions" />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Super: Story = {
   name: "The super agent",
+  tags: ["future"],
   render: () => (
-    <Framed frame={at("super")}>
+    <Screen moment={momentOf(CHAT, "super")}>
       <ChatScreen start="super" />
-    </Framed>
+    </Screen>
   ),
 }

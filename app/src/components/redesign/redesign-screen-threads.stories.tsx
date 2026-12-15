@@ -1,141 +1,144 @@
 /**
- * Detail board: Threads. One story per frame on the board, each the live screen started at that
- * frame's moment, under the frame's name, its fact tag and the board's note. The Spec story is the
- * board's own measures and rules.
+ * Detail board: Threads. One story per moment on the board: the live screen started at that moment,
+ * filling the canvas and laid out for the width the Viewport toolbar sets. Each story's name is the
+ * moment's name and its tag says how true it is today; the Notes toolbar button shows the board's notes
+ * over the screen. The Spec story lists every moment with its notes, then the board's spec cards.
  */
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
 import { ThreadsScreen } from "./threads-screen"
-import { THREADS, frameOf } from "./details"
-import { Framed, SpecCards } from "./device-frame"
-import type { ThreadsStart } from "./threads-screen"
-
-const at = (start: ThreadsStart) => frameOf(THREADS, start)
+import { THREADS, momentOf } from "./details"
+import { BoardSpec, SCREEN_PARAMETERS, Screen } from "./screen-story"
 
 const meta = {
   title: "Redesign/Screens/Threads",
-  parameters: { layout: "padded" },
+  parameters: SCREEN_PARAMETERS,
 } satisfies Meta
 
 export default meta
 type Story = StoryObj<typeof meta>
 
 export const Spec: Story = {
-  render: () => (
-    <div className="flex flex-col gap-4">
-      <div className="max-w-3xl">
-        <h1 className="text-xl font-semibold">{THREADS.title}</h1>
-        <p className="mt-1 text-sm text-pretty text-muted-foreground">{THREADS.intro}</p>
-      </div>
-      <SpecCards specs={THREADS.specs} />
-    </div>
-  ),
+  parameters: { layout: "padded", screen: false },
+  render: () => <BoardSpec detail={THREADS} />,
 }
 
 export const Today: Story = {
   name: "Today",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("today")}>
+    <Screen moment={momentOf(THREADS, "today")}>
       <ThreadsScreen start="today" />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const All: Story = {
   name: "All",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("all")}>
+    <Screen moment={momentOf(THREADS, "all")}>
       <ThreadsScreen start="all" />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Archived: Story = {
   name: "Archived",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("archived")}>
+    <Screen moment={momentOf(THREADS, "archived")}>
       <ThreadsScreen start="archived" />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Search: Story = {
   name: "Search",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("search")}>
+    <Screen moment={momentOf(THREADS, "search")}>
       <ThreadsScreen start="search" />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Select: Story = {
   name: "Hold to select",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("select")}>
+    <Screen moment={momentOf(THREADS, "select")}>
       <ThreadsScreen start="select" />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Menu: Story = {
   name: "One thread’s options",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("menu")}>
+    <Screen moment={momentOf(THREADS, "menu")}>
       <ThreadsScreen start="menu" />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Pinfull: Story = {
   name: "Five pins at most",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("pinfull")}>
+    <Screen moment={momentOf(THREADS, "pinfull")}>
       <ThreadsScreen start="pinfull" />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Empty: Story = {
   name: "No threads yet",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("empty")}>
+    <Screen moment={momentOf(THREADS, "empty")}>
       <ThreadsScreen start="empty" />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Waiting: Story = {
   name: "Waiting on you",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("waiting")}>
+    <Screen moment={momentOf(THREADS, "waiting")}>
       <ThreadsScreen start="waiting" />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Resolved: Story = {
   name: "Resolved",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("resolved")}>
+    <Screen moment={momentOf(THREADS, "resolved")}>
       <ThreadsScreen start="resolved" />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Readonly: Story = {
   name: "Read-only",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("readonly")}>
+    <Screen moment={momentOf(THREADS, "readonly")}>
       <ThreadsScreen start="readonly" />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Sending: Story = {
   name: "Start one from the list",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("sending")}>
+    <Screen moment={momentOf(THREADS, "sending")}>
       <ThreadsScreen start="sending" />
-    </Framed>
+    </Screen>
   ),
 }

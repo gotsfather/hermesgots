@@ -36,7 +36,7 @@ import {
   PillButton,
   SectionHead,
 } from "./backstage"
-import type { Device } from "./device-frame"
+import { useDevice, type Device } from "./responsive"
 import {
   HowItWent,
   MeetingCard,
@@ -67,7 +67,7 @@ import {
   type Project,
   type Work,
 } from "./meetings-data"
-import { Toast } from "./phone-hub"
+import { Toast } from "./hub"
 import { AskOnce, SheetRow } from "./sheets"
 import { FilterChips, LeadLine, StageList } from "./work-marks"
 
@@ -209,13 +209,8 @@ function stepsOf(w: Work): Step[] {
   })
 }
 
-export function MeetingsScreen({
-  start = "home",
-  device = "desktop",
-}: {
-  start?: MeetingsStart
-  device?: Device
-}) {
+export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
+  const device = useDevice()
   const phone = device === "phone"
   const wide = !phone
   const superAgent = start === "super"

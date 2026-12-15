@@ -1,6 +1,7 @@
 /**
  * The frame every Behind the scenes screen is drawn in, and the pieces they share: the four rows under
- * Behind the scenes, the box at a screen's foot and a sheet over the frame.
+ * Behind the scenes, the box at a screen's foot and a sheet over the frame. The frame and the sheet
+ * follow the Viewport toolbar's width, as the Screens stories do.
  */
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { useState } from "react"
@@ -16,7 +17,8 @@ import {
   SectionHead,
   SheetField,
 } from "./backstage"
-import { DeviceFrame } from "./device-frame"
+import { Responsive, useDevice } from "./responsive"
+import { SCREEN_PARAMETERS } from "./screen-story"
 import { GREEN_FILL } from "./work-marks"
 
 const meta = {
@@ -72,45 +74,48 @@ export const Heads: Story = {
   ),
 }
 
-/** The frame on each device: the sidebar on a desktop, the rail on a tablet, nothing on a phone. */
+/** The frame at the Viewport toolbar's width: nothing on a phone, the rail on a tablet, the sidebar on a desktop. */
+function ShellAtWidth({ sheet }: { sheet?: boolean }) {
+  const d = useDevice()
+  const current = sheet ? "routines" : "projects"
+  return (
+    <BackstageShell
+      device={d}
+      current={current}
+      over={
+        sheet && (
+          <BackstageSheet device={d} title="New routine">
+            <SheetField label="Name">
+              <input className={INPUT} placeholder="Morning brief" />
+            </SheetField>
+          </BackstageSheet>
+        )
+      }
+    >
+      <div className="p-6">
+        <HomeTitle device={d} title={sheet ? "Routines" : "Projects"} />
+      </div>
+    </BackstageShell>
+  )
+}
+
 export const Shell: Story = {
   name: "The frame",
+  parameters: SCREEN_PARAMETERS,
   render: () => (
-    <div className="flex flex-wrap items-start gap-6">
-      {(["desktop", "tablet", "phone"] as const).map((d) => (
-        <DeviceFrame key={d} device={d}>
-          <BackstageShell device={d} current="projects">
-            <div className="p-6">
-              <HomeTitle device={d} title="Projects" />
-            </div>
-          </BackstageShell>
-        </DeviceFrame>
-      ))}
-    </div>
+    <Responsive className="h-dvh w-full overflow-hidden">
+      <ShellAtWidth />
+    </Responsive>
   ),
 }
 
+/** A sheet over the frame: a bottom sheet below 1024 px, a centred card from 1024 px. */
 export const Sheet: Story = {
   name: "Sheet",
+  parameters: SCREEN_PARAMETERS,
   render: () => (
-    <div className="flex flex-wrap items-start gap-6">
-      {(["desktop", "phone"] as const).map((d) => (
-        <DeviceFrame key={d} device={d}>
-          <BackstageShell device={d} current="routines"
-            over={
-              <BackstageSheet device={d} title="New routine">
-                <SheetField label="Name">
-                  <input className={INPUT} placeholder="Morning brief" />
-                </SheetField>
-              </BackstageSheet>
-            }
-          >
-            <div className="p-6">
-              <HomeTitle device={d} title="Routines" />
-            </div>
-          </BackstageShell>
-        </DeviceFrame>
-      ))}
-    </div>
+    <Responsive className="h-dvh w-full overflow-hidden">
+      <ShellAtWidth sheet />
+    </Responsive>
   ),
 }

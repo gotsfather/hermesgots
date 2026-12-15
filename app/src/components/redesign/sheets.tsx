@@ -1,7 +1,7 @@
 /**
  * The sheets a phone screen raises from its bottom edge: the + button's, a held message's, a held
- * thread's. Each sits over a dimmed screen in a 28 px cornered panel, and is drawn inside the frame it
- * belongs to rather than over the whole page, so a story can show it in place.
+ * thread's. Each sits over a dimmed screen in a 28 px cornered panel, or from 1024 px as a centred
+ * card, and is drawn inside the screen it belongs to (ADR 0270).
  */
 import {
   AtSignIcon,
@@ -17,6 +17,7 @@ import {
 import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
+import { useDevice } from "./responsive"
 
 interface SheetProps {
   label: string
@@ -36,6 +37,9 @@ export function SheetFrame({
   card,
   className,
 }: SheetProps & { card?: boolean }) {
+  // Below 1024 px a sheet rises from the bottom edge; from it, a sheet is a card (DESIGN.md).
+  const device = useDevice()
+  card ??= device !== "phone"
   return (
     <div
       className={cn(

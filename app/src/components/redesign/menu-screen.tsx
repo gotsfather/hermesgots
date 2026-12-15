@@ -2,7 +2,8 @@
  * The menu and sidebar, as Detail 5 draws them. A phone keeps today's drawer button and gets the
  * sidebar minus the places, which live in the row under its composer. A desktop docks the full
  * sidebar at 320 px beside the chat; a tablet starts on today's 80 px rail with its peek cards.
- * The bot card on top opens Roster, so the sidebar never lists bots.
+ * The bot card on top opens Roster, so the sidebar never lists bots. Each moment draws at whatever
+ * width it is given (`responsive.tsx`), as `DRAWN` below says.
  */
 import { BellIcon, CircleUserRoundIcon, MicIcon, PaletteIcon, ServerIcon } from "lucide-react"
 import { useState } from "react"
@@ -13,8 +14,9 @@ import { ChatLog } from "./chat-screen"
 import { Composer } from "./composer"
 import { HubScope } from "./hub-scope"
 import { ALL, AWAY, AWAY_LINES, PLACE_LINES, TODAY } from "./menu-data"
-import { PhoneHub } from "./phone-hub"
+import { Hub } from "./hub"
 import type { Place } from "./places"
+import { useDevice, type Device } from "./responsive"
 import { RosterRow } from "./roster"
 import {
   BehindTheScenes,
@@ -61,8 +63,13 @@ function ChatColumn({ bot }: { bot: Bot }) {
   )
 }
 
-/** Which device each start is drawn on, so a new start can't fall through to the desktop. */
-const DEVICE: Record<MenuStart, "phone" | "tablet" | "desktop"> = {
+/**
+ * The device each moment was drawn on. A story shows every moment at every width, so a moment drawn
+ * on one device is shown on another as that device's nearest moment: the phone's open drawer is the
+ * desktop's docked sidebar, the tablet's rail is a desktop with the sidebar collapsed to it, and a
+ * desktop's sidebar moments open the phone's drawer.
+ */
+const DRAWN: Record<MenuStart, Device> = {
   closed: "phone",
   open: "phone",
   settings: "phone",
@@ -78,18 +85,38 @@ const DEVICE: Record<MenuStart, "phone" | "tablet" | "desktop"> = {
   "desktop-super": "desktop",
 }
 
+/** A wide moment as the phone's drawer shows it. */
+const ON_PHONE: Partial<Record<MenuStart, MenuStart>> = {
+  rail: "closed",
+  peek: "closed",
+  "desktop-super": "phone-super",
+}
+
+/** A phone moment as the docked sidebar shows it. */
+const ON_WIDE: Partial<Record<MenuStart, MenuStart>> = {
+  closed: "full",
+  open: "full",
+  settings: "full",
+  "phone-super": "desktop-super",
+}
+
 export function MenuScreen({ start = "full" }: { start?: MenuStart }) {
-  const device = DEVICE[start]
-  if (device === "phone") return <PhoneMenu start={start} />
-  if (device === "tablet") return <TabletRail peek={start === "peek"} />
-  return <DesktopSidebar start={start} />
+  const device = useDevice()
+  if (device === "phone") {
+    const moment = ON_PHONE[start] ?? start
+    return <PhoneMenu start={DRAWN[moment] === "phone" ? moment : "open"} />
+  }
+  // A tablet at rest is on the rail; every other moment opens the sidebar over it.
+  if (DRAWN[start] === "tablet" || (device === "tablet" && start === "closed"))
+    return <TabletRail peek={start === "peek"} />
+  return <DesktopSidebar start={ON_WIDE[start] ?? start} />
 }
 
 function PhoneMenu({ start }: { start: MenuStart }) {
   const [open, setOpen] = useState(start !== "closed")
   const superAgent = start === "phone-super"
   return (
-    <PhoneHub
+    <Hub
       bot={hermes}
       others={1}
       onMenu={() => setOpen(true)}
@@ -131,7 +158,7 @@ function PhoneMenu({ start }: { start: MenuStart }) {
       }
     >
       <ChatLog items={chatSeed("talk", hermes.name).items} botName={hermes.name} />
-    </PhoneHub>
+    </Hub>
   )
 }
 

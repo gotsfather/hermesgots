@@ -1,0 +1,177 @@
+/**
+ * A bot's hub, the frame every place in the redesign is drawn in, at whatever width it is given
+ * (`responsive.tsx`).
+ *
+ * - On a phone: the floating header on top, the screen's own content scrolling under it, and at the
+ *   bottom whatever docks there (the composer, a docked card, a selection bar) over the row of five
+ *   places. Whatever the face opens, Roster, hangs from the face.
+ * - On a tablet: the 80 px rail on the left, as the menu board's tablet frames draw it, and the
+ *   screen in a 672 px column beside it with its dock under it. The rail names the places, so the row
+ *   under the box goes.
+ * - On a desktop: the docked 320 px sidebar, as the menu board's desktop frames draw it — the bot
+ *   card, search, the five places, Today or All, Behind the scenes — and the same column. The card
+ *   opens Roster beside the sidebar, where the phone's face opens it under the face.
+ */
+import { useState, type ReactNode } from "react"
+
+import { cn } from "@/lib/utils"
+import type { Bot } from "./bots"
+import { FloatingHeader } from "./floating-header"
+import { HubScope } from "./hub-scope"
+import { ALL, PLACE_LINES, TODAY } from "./menu-data"
+import { PlacesRow } from "./places-row"
+import type { Place } from "./places"
+import { useDevice } from "./responsive"
+import {
+  BehindTheScenes,
+  BotCard,
+  PlaceList,
+  Rail,
+  SearchAnywhere,
+  SidebarFrame,
+  ThreadGroups,
+  ViewSwitch,
+} from "./sidebar"
+
+interface HubProps {
+  bot: Bot
+  others?: number
+  place?: Place
+  waiting?: number
+  /** Roster, or anything else that hangs from the face, or on a wider screen from the bot card. */
+  roster?: ReactNode
+  rosterOpen?: boolean
+  holding?: boolean
+  onFaceHold?: () => void
+  onFaceTap?: () => void
+  onMenu?: () => void
+  dock?: ReactNode
+  /** Sheets, toasts, a drawer: anything drawn over the whole hub. */
+  over?: ReactNode
+  /** Hides the phone's floating header, for a screen with a bar of its own. */
+  bare?: boolean
+  children: ReactNode
+  className?: string
+}
+
+export function Hub(props: HubProps) {
+  const device = useDevice()
+  return device === "phone" ? (
+    <PhoneHub {...props} />
+  ) : (
+    <WideHub {...props} rail={device === "tablet"} />
+  )
+}
+
+function PhoneHub({
+  bot,
+  others = 0,
+  place = "chat",
+  waiting,
+  roster,
+  rosterOpen,
+  holding,
+  onFaceHold,
+  onFaceTap,
+  onMenu,
+  dock,
+  over,
+  bare,
+  children,
+  className,
+}: HubProps) {
+  return (
+    <HubScope
+      bot={bot}
+      className={cn("relative flex size-full flex-col bg-background text-foreground", className)}
+    >
+      {!bare && (
+        <FloatingHeader
+          bot={bot}
+          others={others}
+          open={rosterOpen}
+          holding={holding}
+          onFaceHold={onFaceHold}
+          onFaceTap={onFaceTap}
+          onMenu={onMenu}
+        >
+          {roster}
+        </FloatingHeader>
+      )}
+      <main className={cn("min-h-0 flex-1 overflow-y-auto px-4 pb-4", bare ? "pt-4" : "pt-20")}>
+        {children}
+      </main>
+      {dock && <div className="pb-2">{dock}</div>}
+      <PlacesRow current={place} waiting={waiting} className="mt-3 mb-2" />
+      {over}
+    </HubScope>
+  )
+}
+
+function WideHub({
+  bot,
+  others = 0,
+  place = "chat",
+  roster,
+  rosterOpen,
+  onFaceHold,
+  onFaceTap,
+  dock,
+  over,
+  children,
+  className,
+  rail,
+}: HubProps & { rail: boolean }) {
+  const [view, setView] = useState<"today" | "all">("today")
+  // A click on the card does what the phone's hold does, and with Roster open what its tap does.
+  const card = rosterOpen ? (onFaceTap ?? onFaceHold) : (onFaceHold ?? onFaceTap)
+  return (
+    <HubScope
+      bot={bot}
+      className={cn("relative flex size-full bg-background text-foreground", className)}
+    >
+      {rail ? (
+        <Rail
+          bot={bot}
+          current={place}
+          lines={PLACE_LINES}
+          onFace={card}
+          faceOpen={rosterOpen}
+        />
+      ) : (
+        <SidebarFrame>
+          <BotCard bot={bot} others={others} open={rosterOpen} onClick={card} />
+          <SearchAnywhere bot={bot} />
+          <PlaceList current={place} lines={PLACE_LINES} />
+          <ViewSwitch view={view} onView={setView} />
+          <ThreadGroups groups={view === "all" ? ALL : TODAY} />
+          <BehindTheScenes />
+        </SidebarFrame>
+      )}
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        <main className="min-h-0 flex-1 overflow-y-auto px-6 pt-6 pb-4">
+          <div className="mx-auto w-full max-w-[672px]">{children}</div>
+        </main>
+        {dock && <div className="mx-auto w-full max-w-[704px] pb-4">{dock}</div>}
+      </div>
+      {roster && (
+        <div className={cn("absolute top-3 z-30", rail ? "left-[92px]" : "left-[332px]")}>
+          {roster}
+        </div>
+      )}
+      {over}
+    </HubScope>
+  )
+}
+
+/** A short note at the bottom of the screen, as the app's toasts are. */
+export function Toast({ children }: { children: ReactNode }) {
+  return (
+    <p
+      role="status"
+      className="absolute inset-x-0 bottom-36 z-40 mx-auto w-max max-w-[340px] rounded-full bg-foreground px-4 py-2 text-center text-sm text-background shadow-lg"
+    >
+      {children}
+    </p>
+  )
+}

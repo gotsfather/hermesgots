@@ -1,158 +1,134 @@
 /**
- * Detail board: Code. One story per frame on the board, each the live screen started at that
- * frame's moment on that frame's device, under the frame's name, its fact tag and the board's note.
- * The Spec story is the board's own measures and rules.
+ * Detail board: Code. One story per moment on the board: the live screen started at that moment,
+ * filling the canvas and laid out for the width the Viewport toolbar sets. Each story's name is the
+ * moment's name and its tag says how true it is today; the Notes toolbar button shows the board's notes
+ * over the screen. The Spec story lists every moment with its notes, then the board's spec cards.
  */
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
-import { CodeScreen, type CodeStart } from "./code-screen"
-import { CODE, frameOf } from "./details"
-import { Framed, SpecCards, type Device } from "./device-frame"
-
-const at = (start: CodeStart, device: Device) => frameOf(CODE, start, device)
+import { CodeScreen } from "./code-screen"
+import { CODE, momentOf } from "./details"
+import { BoardSpec, SCREEN_PARAMETERS, Screen } from "./screen-story"
 
 const meta = {
   title: "Redesign/Screens/Code",
-  parameters: { layout: "padded" },
+  parameters: SCREEN_PARAMETERS,
 } satisfies Meta
 
 export default meta
 type Story = StoryObj<typeof meta>
 
 export const Spec: Story = {
+  parameters: { layout: "padded", screen: false },
+  render: () => <BoardSpec detail={CODE} />,
+}
+
+export const Home: Story = {
+  name: "Code",
+  tags: ["new-in-the-app"],
   render: () => (
-    <div className="flex flex-col gap-4">
-      <div className="max-w-3xl">
-        <h1 className="text-xl font-semibold">{CODE.title}</h1>
-        <p className="mt-1 text-sm text-pretty text-muted-foreground">{CODE.intro}</p>
-      </div>
-      <SpecCards specs={CODE.specs} />
-    </div>
+    <Screen moment={momentOf(CODE, "home")}>
+      <CodeScreen start="home" />
+    </Screen>
   ),
 }
 
-export const HomePhone: Story = {
-  name: "Code · phone",
+export const Approval: Story = {
+  name: "A command to allow",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("home", "phone")}>
-      <CodeScreen start="home" device="phone" />
-    </Framed>
+    <Screen moment={momentOf(CODE, "approval")}>
+      <CodeScreen start="approval" />
+    </Screen>
   ),
 }
 
-export const ApprovalPhone: Story = {
-  name: "A command to allow · phone",
+export const Work: Story = {
+  name: "The work sheet",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("approval", "phone")}>
-      <CodeScreen start="approval" device="phone" />
-    </Framed>
+    <Screen moment={momentOf(CODE, "work")}>
+      <CodeScreen start="work" />
+    </Screen>
   ),
 }
 
-export const WorkPhone: Story = {
-  name: "The work sheet · phone",
+export const Plan: Story = {
+  name: "A plan to read",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("work", "phone")}>
-      <CodeScreen start="work" device="phone" />
-    </Framed>
+    <Screen moment={momentOf(CODE, "plan")}>
+      <CodeScreen start="plan" />
+    </Screen>
   ),
 }
 
-export const PlanPhone: Story = {
-  name: "A plan to read · phone",
+export const Session: Story = {
+  name: "A session at work",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("plan", "phone")}>
-      <CodeScreen start="plan" device="phone" />
-    </Framed>
+    <Screen moment={momentOf(CODE, "session")}>
+      <CodeScreen start="session" />
+    </Screen>
   ),
 }
 
-export const HomeDesktop: Story = {
-  name: "Code · desktop",
+export const Question: Story = {
+  name: "A question",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("home", "desktop")}>
-      <CodeScreen start="home" device="desktop" />
-    </Framed>
+    <Screen moment={momentOf(CODE, "question")}>
+      <CodeScreen start="question" />
+    </Screen>
   ),
 }
 
-export const SessionDesktop: Story = {
-  name: "A session at work · desktop",
+export const Ready: Story = {
+  name: "Ready to merge",
+  tags: ["needs-plugin-work"],
   render: () => (
-    <Framed frame={at("session", "desktop")}>
-      <CodeScreen start="session" device="desktop" />
-    </Framed>
+    <Screen moment={momentOf(CODE, "ready")}>
+      <CodeScreen start="ready" />
+    </Screen>
   ),
 }
 
-export const QuestionDesktop: Story = {
-  name: "A question · desktop",
+export const Started: Story = {
+  name: "Start from the home",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("question", "desktop")}>
-      <CodeScreen start="question" device="desktop" />
-    </Framed>
+    <Screen moment={momentOf(CODE, "started")}>
+      <CodeScreen start="started" />
+    </Screen>
   ),
 }
 
-export const ApprovalDesktop: Story = {
-  name: "A command, after a failed check · desktop",
+export const Finish: Story = {
+  name: "Finish",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("approval", "desktop")}>
-      <CodeScreen start="approval" device="desktop" />
-    </Framed>
+    <Screen moment={momentOf(CODE, "finish")}>
+      <CodeScreen start="finish" />
+    </Screen>
   ),
 }
 
-export const SessionTablet: Story = {
-  name: "The work beside the chat · tablet",
+export const Empty: Story = {
+  name: "No sessions yet",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("session", "tablet")}>
-      <CodeScreen start="session" device="tablet" />
-    </Framed>
+    <Screen moment={momentOf(CODE, "empty")}>
+      <CodeScreen start="empty" />
+    </Screen>
   ),
 }
 
-export const ReadyTablet: Story = {
-  name: "Ready to merge · tablet",
+export const Super: Story = {
+  name: "A super agent",
+  tags: ["future"],
   render: () => (
-    <Framed frame={at("ready", "tablet")}>
-      <CodeScreen start="ready" device="tablet" />
-    </Framed>
-  ),
-}
-
-export const StartedDesktop: Story = {
-  name: "Start from the home · desktop",
-  render: () => (
-    <Framed frame={at("started", "desktop")}>
-      <CodeScreen start="started" device="desktop" />
-    </Framed>
-  ),
-}
-
-export const FinishDesktop: Story = {
-  name: "Finish · desktop",
-  render: () => (
-    <Framed frame={at("finish", "desktop")}>
-      <CodeScreen start="finish" device="desktop" />
-    </Framed>
-  ),
-}
-
-export const EmptyDesktop: Story = {
-  name: "No sessions yet · desktop",
-  render: () => (
-    <Framed frame={at("empty", "desktop")}>
-      <CodeScreen start="empty" device="desktop" />
-    </Framed>
-  ),
-}
-
-export const SuperDesktop: Story = {
-  name: "A super agent · desktop",
-  render: () => (
-    <Framed frame={at("super", "desktop")}>
-      <CodeScreen start="super" device="desktop" />
-    </Framed>
+    <Screen moment={momentOf(CODE, "super")}>
+      <CodeScreen start="super" />
+    </Screen>
   ),
 }

@@ -3,8 +3,8 @@
  * need you; opening one shows a single board, from what needs you to what's done, with work from
  * meetings and GitHub waiting in To do. The box at the foot starts a session in the project.
  *
- * `start` is the board's moment and `device` its size: a phone stacks the lanes behind chips, a
- * tablet or desktop sets them side by side.
+ * `start` is the board's moment; the width it is drawn at (`responsive.tsx`) picks the layout: a
+ * phone stacks the lanes behind chips, a tablet or desktop sets them side by side.
  */
 import {
   ArchiveIcon,
@@ -40,8 +40,8 @@ import {
   SheetField,
 } from "./backstage"
 import { SESSIONS } from "./code-data"
-import type { Device } from "./device-frame"
-import { Toast } from "./phone-hub"
+import { useDevice, type Device } from "./responsive"
+import { Toast } from "./hub"
 import {
   LaneCard,
   LaneColumn,
@@ -120,13 +120,8 @@ const CLONING: Project = {
   last: "",
 }
 
-export function ProjectsScreen({
-  start = "home",
-  device = "desktop",
-}: {
-  start?: ProjectsStart
-  device?: Device
-}) {
+export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
+  const device = useDevice()
   const phone = device === "phone"
   const superAgent = start === "super"
   const [onBoard, setOnBoard] = useState(ON_BOARD.includes(start))

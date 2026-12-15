@@ -22,7 +22,7 @@ import { chatSeed, STARTERS, type ChatItem, type ChatStart } from "./chat-seed"
 import { CoinFace } from "./coin-face"
 import { Composer, EdgeNote, MadeChip, SendChoice } from "./composer"
 import { ApprovalCard, QuestionCard } from "./docked-cards"
-import { PhoneHub, Toast } from "./phone-hub"
+import { Hub, Toast } from "./hub"
 import { MessageActions, PlusSheet } from "./sheets"
 
 /** The message the "Hold a message" frame holds: the overnight backup note. */
@@ -190,7 +190,7 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
       />
     )
   return (
-    <PhoneHub
+    <Hub
       bot={bot}
       others={seed.superAgent ? 0 : 1}
       waiting={dock ? 1 : 0}
@@ -217,7 +217,7 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
           )}
         </>
       )}
-    </PhoneHub>
+    </Hub>
   )
 }
 

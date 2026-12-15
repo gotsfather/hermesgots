@@ -7,3 +7,15 @@ export const FACT_LABEL: Record<Fact, string> = {
   plugin: "Needs plugin work",
   future: "Future",
 }
+
+/**
+ * The Storybook tag each fact is filed under, so the sidebar's tag filter can show, say, only what
+ * needs plugin work. A story's tags are read out of its source, so each screen story spells its own
+ * and `scripts/test-redesign-screens.tsx` holds it to this table.
+ */
+export const FACT_TAG: Record<Fact, string> = {
+  today: "works-today",
+  app: "new-in-the-app",
+  plugin: "needs-plugin-work",
+  future: "future",
+}

@@ -1,158 +1,134 @@
 /**
- * Detail board: Routines. One story per frame on the board, each the live screen started at that
- * frame's moment on that frame's device, under the frame's name, its fact tag and the board's note.
- * The Spec story is the board's own measures and rules.
+ * Detail board: Routines. One story per moment on the board: the live screen started at that moment,
+ * filling the canvas and laid out for the width the Viewport toolbar sets. Each story's name is the
+ * moment's name and its tag says how true it is today; the Notes toolbar button shows the board's notes
+ * over the screen. The Spec story lists every moment with its notes, then the board's spec cards.
  */
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
-import { RoutinesScreen, type RoutinesStart } from "./routines-screen"
-import { ROUTINES, frameOf } from "./details"
-import { Framed, SpecCards, type Device } from "./device-frame"
-
-const at = (start: RoutinesStart, device: Device) => frameOf(ROUTINES, start, device)
+import { RoutinesScreen } from "./routines-screen"
+import { ROUTINES, momentOf } from "./details"
+import { BoardSpec, SCREEN_PARAMETERS, Screen } from "./screen-story"
 
 const meta = {
   title: "Redesign/Screens/Routines",
-  parameters: { layout: "padded" },
+  parameters: SCREEN_PARAMETERS,
 } satisfies Meta
 
 export default meta
 type Story = StoryObj<typeof meta>
 
 export const Spec: Story = {
+  parameters: { layout: "padded", screen: false },
+  render: () => <BoardSpec detail={ROUTINES} />,
+}
+
+export const Home: Story = {
+  name: "Routines",
+  tags: ["new-in-the-app"],
   render: () => (
-    <div className="flex flex-col gap-4">
-      <div className="max-w-3xl">
-        <h1 className="text-xl font-semibold">{ROUTINES.title}</h1>
-        <p className="mt-1 text-sm text-pretty text-muted-foreground">{ROUTINES.intro}</p>
-      </div>
-      <SpecCards specs={ROUTINES.specs} />
-    </div>
+    <Screen moment={momentOf(ROUTINES, "home")}>
+      <RoutinesScreen start="home" />
+    </Screen>
   ),
 }
 
-export const HomePhone: Story = {
-  name: "Routines · phone",
+export const Failing: Story = {
+  name: "A failing routine",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("home", "phone")}>
-      <RoutinesScreen start="home" device="phone" />
-    </Framed>
+    <Screen moment={momentOf(ROUTINES, "failing")}>
+      <RoutinesScreen start="failing" />
+    </Screen>
   ),
 }
 
-export const FailingPhone: Story = {
-  name: "A failing routine · phone",
+export const Run: Story = {
+  name: "One run",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("failing", "phone")}>
-      <RoutinesScreen start="failing" device="phone" />
-    </Framed>
+    <Screen moment={momentOf(ROUTINES, "run")}>
+      <RoutinesScreen start="run" />
+    </Screen>
   ),
 }
 
-export const RunPhone: Story = {
-  name: "One run · phone",
+export const New: Story = {
+  name: "Set it up yourself",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("run", "phone")}>
-      <RoutinesScreen start="run" device="phone" />
-    </Framed>
+    <Screen moment={momentOf(ROUTINES, "new")}>
+      <RoutinesScreen start="new" />
+    </Screen>
   ),
 }
 
-export const NewPhone: Story = {
-  name: "Set it up yourself · phone",
+export const Routine: Story = {
+  name: "One routine",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("new", "phone")}>
-      <RoutinesScreen start="new" device="phone" />
-    </Framed>
+    <Screen moment={momentOf(ROUTINES, "routine")}>
+      <RoutinesScreen start="routine" />
+    </Screen>
   ),
 }
 
-export const HomeDesktop: Story = {
-  name: "Routines · desktop",
+export const Running: Story = {
+  name: "Running now",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("home", "desktop")}>
-      <RoutinesScreen start="home" device="desktop" />
-    </Framed>
+    <Screen moment={momentOf(ROUTINES, "running")}>
+      <RoutinesScreen start="running" />
+    </Screen>
   ),
 }
 
-export const RoutineDesktop: Story = {
-  name: "One routine · desktop",
+export const Edit: Story = {
+  name: "Edit",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("routine", "desktop")}>
-      <RoutinesScreen start="routine" device="desktop" />
-    </Framed>
+    <Screen moment={momentOf(ROUTINES, "edit")}>
+      <RoutinesScreen start="edit" />
+    </Screen>
   ),
 }
 
-export const RunningDesktop: Story = {
-  name: "Running now · desktop",
+export const Started: Story = {
+  name: "Ask in plain words",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("running", "desktop")}>
-      <RoutinesScreen start="running" device="desktop" />
-    </Framed>
+    <Screen moment={momentOf(ROUTINES, "started")}>
+      <RoutinesScreen start="started" />
+    </Screen>
   ),
 }
 
-export const FailingDesktop: Story = {
-  name: "Failed 3 times in a row · desktop",
+export const Delete: Story = {
+  name: "Delete",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("failing", "desktop")}>
-      <RoutinesScreen start="failing" device="desktop" />
-    </Framed>
+    <Screen moment={momentOf(ROUTINES, "delete")}>
+      <RoutinesScreen start="delete" />
+    </Screen>
   ),
 }
 
-export const RoutineTablet: Story = {
-  name: "One routine · tablet",
+export const Empty: Story = {
+  name: "No routines yet",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("routine", "tablet")}>
-      <RoutinesScreen start="routine" device="tablet" />
-    </Framed>
+    <Screen moment={momentOf(ROUTINES, "empty")}>
+      <RoutinesScreen start="empty" />
+    </Screen>
   ),
 }
 
-export const EditTablet: Story = {
-  name: "Edit · tablet",
+export const Super: Story = {
+  name: "Everyone’s routines",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("edit", "tablet")}>
-      <RoutinesScreen start="edit" device="tablet" />
-    </Framed>
-  ),
-}
-
-export const StartedDesktop: Story = {
-  name: "Ask in plain words · desktop",
-  render: () => (
-    <Framed frame={at("started", "desktop")}>
-      <RoutinesScreen start="started" device="desktop" />
-    </Framed>
-  ),
-}
-
-export const DeleteDesktop: Story = {
-  name: "Delete · desktop",
-  render: () => (
-    <Framed frame={at("delete", "desktop")}>
-      <RoutinesScreen start="delete" device="desktop" />
-    </Framed>
-  ),
-}
-
-export const EmptyDesktop: Story = {
-  name: "No routines yet · desktop",
-  render: () => (
-    <Framed frame={at("empty", "desktop")}>
-      <RoutinesScreen start="empty" device="desktop" />
-    </Framed>
-  ),
-}
-
-export const SuperDesktop: Story = {
-  name: "Everyone’s routines · desktop",
-  render: () => (
-    <Framed frame={at("super", "desktop")}>
-      <RoutinesScreen start="super" device="desktop" />
-    </Framed>
+    <Screen moment={momentOf(ROUTINES, "super")}>
+      <RoutinesScreen start="super" />
+    </Screen>
   ),
 }

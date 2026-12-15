@@ -1,150 +1,154 @@
 /**
- * Detail board: Menu and sidebar. One story per frame on the board, each the live screen started at that
- * frame's moment, under the frame's name, its fact tag and the board's note. The Spec story is the
- * board's own measures and rules.
+ * Detail board: Menu and sidebar. One story per moment on the board: the live screen started at that moment,
+ * filling the canvas and laid out for the width the Viewport toolbar sets. Each story's name is the
+ * moment's name and its tag says how true it is today; the Notes toolbar button shows the board's notes
+ * over the screen. The Spec story lists every moment with its notes, then the board's spec cards.
  */
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
 import { MenuScreen } from "./menu-screen"
-import { MENU, frameOf } from "./details"
-import { Framed, SpecCards } from "./device-frame"
-import type { MenuStart } from "./menu-screen"
-
-const at = (start: MenuStart) => frameOf(MENU, start)
+import { MENU, momentOf } from "./details"
+import { BoardSpec, SCREEN_PARAMETERS, Screen } from "./screen-story"
 
 const meta = {
   title: "Redesign/Screens/Menu and sidebar",
-  parameters: { layout: "padded" },
+  parameters: SCREEN_PARAMETERS,
 } satisfies Meta
 
 export default meta
 type Story = StoryObj<typeof meta>
 
 export const Spec: Story = {
-  render: () => (
-    <div className="flex flex-col gap-4">
-      <div className="max-w-3xl">
-        <h1 className="text-xl font-semibold">{MENU.title}</h1>
-        <p className="mt-1 text-sm text-pretty text-muted-foreground">{MENU.intro}</p>
-      </div>
-      <SpecCards specs={MENU.specs} />
-    </div>
-  ),
+  parameters: { layout: "padded", screen: false },
+  render: () => <BoardSpec detail={MENU} />,
 }
 
 export const Closed: Story = {
   name: "The menu button",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("closed")}>
+    <Screen moment={momentOf(MENU, "closed")}>
       <MenuScreen start="closed" />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Open: Story = {
   name: "The menu",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("open")}>
+    <Screen moment={momentOf(MENU, "open")}>
       <MenuScreen start="open" />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Settings: Story = {
   name: "Settings",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("settings")}>
+    <Screen moment={momentOf(MENU, "settings")}>
       <MenuScreen start="settings" />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Full: Story = {
   name: "The sidebar",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("full")}>
+    <Screen moment={momentOf(MENU, "full")}>
       <MenuScreen start="full" />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const All: Story = {
   name: "All threads",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("all")}>
+    <Screen moment={momentOf(MENU, "all")}>
       <MenuScreen start="all" />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Backstage: Story = {
   name: "Behind the scenes, open",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("backstage")}>
+    <Screen moment={momentOf(MENU, "backstage")}>
       <MenuScreen start="backstage" />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Offline: Story = {
   name: "The bot is offline",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("offline")}>
+    <Screen moment={momentOf(MENU, "offline")}>
       <MenuScreen start="offline" />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Others: Story = {
   name: "Other bots need you",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("others")}>
+    <Screen moment={momentOf(MENU, "others")}>
       <MenuScreen start="others" />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Roster: Story = {
   name: "Roster from the card",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("roster")}>
+    <Screen moment={momentOf(MENU, "roster")}>
       <MenuScreen start="roster" />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Rail: Story = {
   name: "The rail",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("rail")}>
+    <Screen moment={momentOf(MENU, "rail")}>
       <MenuScreen start="rail" />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Peek: Story = {
   name: "Hover a place",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("peek")}>
+    <Screen moment={momentOf(MENU, "peek")}>
       <MenuScreen start="peek" />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const DesktopSuper: Story = {
   name: "A super agent",
+  tags: ["future"],
   render: () => (
-    <Framed frame={at("desktop-super")}>
+    <Screen moment={momentOf(MENU, "desktop-super")}>
       <MenuScreen start="desktop-super" />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const PhoneSuper: Story = {
   name: "The same, on a phone",
+  tags: ["future"],
   render: () => (
-    <Framed frame={at("phone-super")}>
+    <Screen moment={momentOf(MENU, "phone-super")}>
       <MenuScreen start="phone-super" />
-    </Framed>
+    </Screen>
   ),
 }

@@ -23,8 +23,8 @@ import {
   SheetField,
 } from "./backstage"
 import { ToolLine } from "./code-parts"
-import type { Device } from "./device-frame"
-import { Toast } from "./phone-hub"
+import { useDevice, type Device } from "./responsive"
+import { Toast } from "./hub"
 import { FailCard, NextHero, RoutineFact, RoutineRow } from "./routine-parts"
 import { SheetRow } from "./sheets"
 import {
@@ -158,13 +158,8 @@ function fromAsk(t: string): Routine {
   })
 }
 
-export function RoutinesScreen({
-  start = "home",
-  device = "desktop",
-}: {
-  start?: RoutinesStart
-  device?: Device
-}) {
+export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
+  const device = useDevice()
   const phone = device === "phone"
   const superAgent = start === "super"
   const [routines, setRoutines] = useState<Routine[]>(() =>

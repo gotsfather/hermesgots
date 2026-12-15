@@ -344,6 +344,8 @@ export function Rail({
   lines,
   peek,
   face,
+  onFace,
+  faceOpen,
   children,
 }: {
   bot: Bot
@@ -352,16 +354,31 @@ export function Rail({
   peek?: Place
   /** Drawn in place of the bot's face, as a super agent's joined Coin is. */
   face?: ReactNode
+  /** Makes the face a button, as the desktop's bot card is: a click opens Roster beside the rail. */
+  onFace?: () => void
+  faceOpen?: boolean
   children?: ReactNode
 }) {
+  const drawn = face ?? <CoinFace coin={bot} state={faceState(bot)} size={44} label={bot.name} />
   return (
     <nav
       aria-label="Places"
       className="relative flex h-full w-20 flex-col items-center gap-2 border-r border-border bg-sidebar py-3"
     >
-      <span className="mb-2">
-        {face ?? <CoinFace coin={bot} state={faceState(bot)} size={44} label={bot.name} />}
-      </span>
+      {onFace ? (
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={!!faceOpen}
+          aria-label={`${bot.name}. Switch bot`}
+          onClick={onFace}
+          className={cn("mb-2 rounded-full", faceOpen && "ring-2 ring-(--hub)")}
+        >
+          {drawn}
+        </button>
+      ) : (
+        <span className="mb-2">{drawn}</span>
+      )}
       {PLACES.map(({ id, name, icon: Icon }) => {
         const on = id === current
         return (

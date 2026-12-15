@@ -9,7 +9,7 @@ import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 import { Acts, type Act } from "./backstage"
-import type { Device } from "./device-frame"
+import type { Device } from "./responsive"
 import {
   KINDS,
   KIND_ORDER,

@@ -10,7 +10,7 @@ import { BOTS, THREE, needYou, type Bot } from "./bots"
 import { chatSeed } from "./chat-seed"
 import { ChatLog } from "./chat-screen"
 import { Composer, MadeChip } from "./composer"
-import { PhoneHub, Toast } from "./phone-hub"
+import { Hub, Toast } from "./hub"
 import { Roster } from "./roster"
 
 export type HeaderStart =
@@ -39,7 +39,7 @@ export function HeaderRosterScreen({
     setToast(`Now in ${b.name}’s hub`)
   }
   return (
-    <PhoneHub
+    <Hub
       bot={current}
       others={needYou(bots, current.id).length}
       rosterOpen={open}
@@ -67,6 +67,6 @@ export function HeaderRosterScreen({
       over={toast && <Toast>{toast}</Toast>}
     >
       <ChatLog items={chatSeed("talk", current.name).items} botName={current.name} />
-    </PhoneHub>
+    </Hub>
   )
 }

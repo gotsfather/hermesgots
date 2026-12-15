@@ -37,8 +37,8 @@ import {
   SectionHead,
   SheetField,
 } from "./backstage"
-import type { Device } from "./device-frame"
-import { Toast } from "./phone-hub"
+import { useDevice, type Device } from "./responsive"
+import { Toast } from "./hub"
 import { AskOnce, SheetRow } from "./sheets"
 import {
   AskCard,
@@ -160,13 +160,8 @@ function step(m: Mission): { next: Mission; wait?: number; say?: string } {
   return { next: m }
 }
 
-export function ResearchScreen({
-  start = "home",
-  device = "desktop",
-}: {
-  start?: ResearchStart
-  device?: Device
-}) {
+export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
+  const device = useDevice()
   const phone = device === "phone"
   const wide = !phone
   const superAgent = start === "super"

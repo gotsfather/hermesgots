@@ -1,7 +1,11 @@
 /**
  * The detail boards, as the canvas wrote them: each frame with the moment it starts in, what it
  * shows and how true it is today, then the board's spec cards. The stories read their notes and tags
- * from here, so a frame cannot drift from what the board says about it.
+ * from here, so a story cannot drift from what the board says about it.
+ *
+ * A board drew some moments once on each of several devices. Storybook draws a moment once, at
+ * whatever width its Viewport toolbar sets (`responsive.tsx`), so `momentsOf` gathers a board's
+ * frames into one moment per start, keeping each device's own note.
  */
 import type { ChatStart } from "./chat-seed"
 import type { CodeStart } from "./code-screen"
@@ -21,7 +25,7 @@ export interface FrameSpec<S extends string = string> {
   label: string
   note: string
   fact: Fact
-  /** The device, for the menu's frames and Behind the scenes, whose boards draw one moment on more than one. */
+  /** The device the board drew this frame on, for the boards that draw more than the phone. */
   device?: "phone" | "tablet" | "desktop"
   /** The roster's frames: how many bots. */
   bots?: number
@@ -1872,18 +1876,41 @@ export const RESEARCH: Detail<ResearchStart> = {
   ],
 }
 
+/** One moment of a board, as a story draws it: every frame the board drew of it, device by device. */
+export interface Moment<S extends string = string> {
+  start: S
+  /** The first frame's name, which is the story's name in the sidebar. */
+  label: string
+  fact: Fact
+  bots?: number
+  /** Each frame of this moment: the device it was drawn on (none for a phone-only board) and its note. */
+  drawn: { device?: FrameSpec["device"]; label: string; note: string }[]
+}
+
 /**
- * One frame of a detail, by the moment it starts at. A board that draws one moment on more than one
- * device (Projects' home on a phone and on a desktop) names the device too.
+ * A board's moments in the order the board first draws them. Frames of one moment must agree on its
+ * tag and bots, since a story has one of each; a board that disagrees with itself throws here.
  */
-export function frameOf<S extends string>(
-  detail: Detail<S>,
-  start: NoInfer<S>,
-  device?: FrameSpec["device"],
-): FrameSpec<S> {
-  for (const row of detail.rows) {
-    const found = row.frames.find((f) => f.start === start && (!device || f.device === device))
-    if (found) return found
-  }
-  throw new Error(`${detail.title} has no frame that starts at ${start}${device ? ` on a ${device}` : ""}`)
+export function momentsOf<S extends string>(detail: Detail<S>): Moment<S>[] {
+  const moments = new Map<S, Moment<S>>()
+  for (const row of detail.rows)
+    for (const f of row.frames) {
+      const seen = moments.get(f.start)
+      const drawn = { device: f.device, label: f.label, note: f.note }
+      if (!seen) {
+        moments.set(f.start, { start: f.start, label: f.label, fact: f.fact, bots: f.bots, drawn: [drawn] })
+        continue
+      }
+      if (seen.fact !== f.fact || seen.bots !== f.bots)
+        throw new Error(`${detail.title}: the frames of ${f.start} disagree on their tag or bots`)
+      seen.drawn.push(drawn)
+    }
+  return [...moments.values()]
+}
+
+/** One moment of a board, by its start. */
+export function momentOf<S extends string>(detail: Detail<S>, start: NoInfer<S>): Moment<S> {
+  const found = momentsOf(detail).find((m) => m.start === start)
+  if (!found) throw new Error(`${detail.title} has no moment that starts at ${start}`)
+  return found
 }

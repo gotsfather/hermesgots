@@ -60,8 +60,8 @@ import {
   type WorkRow,
 } from "./code-parts"
 import { PromptForm } from "./composer"
-import type { Device } from "./device-frame"
-import { Toast } from "./phone-hub"
+import { useDevice, type Device } from "./responsive"
+import { Toast } from "./hub"
 import {
   EmptyState,
   FilterChips,
@@ -103,7 +103,8 @@ interface Said {
   t: string
 }
 
-export function CodeScreen({ start = "home", device = "desktop" }: { start?: CodeStart; device?: Device }) {
+export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
+  const device = useDevice()
   const phone = device === "phone"
   const superAgent = start === "super"
   const [open, setOpen] = useState<string | null>(OPEN[start] ?? null)

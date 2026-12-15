@@ -7,7 +7,7 @@ import { CheckIcon, ChevronDownIcon, LoaderCircleIcon, UploadIcon } from "lucide
 import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
-import type { Device } from "./device-frame"
+import type { Device } from "./responsive"
 import { PillButton } from "./backstage"
 import {
   KIND,
