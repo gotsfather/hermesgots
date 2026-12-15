@@ -4,8 +4,9 @@
  * replaces the address rather than adding to history (ADR 0144); a page opened from Chat is pushed
  * over it, so back returns to Chat and back again leaves the app.
  *
- * Built so far are Chat, which talks to the bot (`chat-place.tsx`), Threads, Settings and the bot's
- * profile (`profile-place.tsx`): a tap on the face opens it, a hold opens Roster. The whole shell is
+ * Built so far are Chat, which talks to the bot (`chat-place.tsx`), Threads, Settings, the bot's
+ * profile (`profile-place.tsx`), where a tap on the face goes while a hold opens Roster, and
+ * Projects (`projects-place.tsx`). The whole shell is
  * there: the row of places, the sidebar's places, search and Workshop's tiles all open their page,
  * and a page not built yet says so (`unbuilt-page.tsx`). Manage stays out until its milestone.
  */
@@ -35,6 +36,7 @@ import { markRead, reopenThread } from "@/lib/thread-marks"
 import { useChatPlace } from "./chat-place"
 import { NewBotSheet } from "./new-bot-sheet"
 import { useProfilePlace } from "./profile-place"
+import { useProjectsPlace } from "./projects-place"
 import { subpageAt, subpageSegment } from "@/lib/profile-subpages"
 import { SettingsList, SettingsPage } from "./settings-place"
 import { useThreadsPlace } from "./threads-place"
@@ -123,11 +125,12 @@ function BotHub() {
   const [head, sub, more] = (rest ?? "").split("/")
   const page = PAGES.find((p) => p === head)
   // An address with no page, or one this build doesn't have: the bot's chat. Only Threads opens a
-  // thread under it (`threads/<chat>`, or `threads/new` for one not started), Settings a page of its
-  // own (`settings/notifications`) and the profile one of its tabs (`profile/upcoming`).
+  // thread under it (`threads/<chat>`, or `threads/new` for one not started), Projects a project's
+  // board (`projects/<id>`), Settings a page of its own (`settings/notifications`) and the profile
+  // one of its tabs (`profile/upcoming`).
   const under =
     sub === undefined ||
-    (page === "threads"
+    (page === "threads" || (page === "projects" && Boolean(sub))
       ? true
       : (page === "settings" && isSettingsSection(sub)) ||
         (page === "profile" && (isProfileTab(sub) || subpageAt(sub) !== undefined)))
@@ -146,7 +149,7 @@ function BotHubFor({
   bots: Bot[]
   recent: string[]
   page: Page
-  /** The thread open on Threads: a chat's id, or `new`. */
+  /** The thread open on Threads: a chat's id, or `new`; on Projects, the project open. */
   thread?: string
 }) {
   const navigate = useNavigate()
@@ -174,6 +177,8 @@ function BotHubFor({
       void navigate(-1)
     })
   const opens = page === "threads" && thread ? (thread === "new" ? null : thread) : undefined
+  /** A thread opened from a project's board, so its Back goes back to the board. */
+  const fromBoard = useRef(false)
   const starting = (opens === null ? location.state : undefined) as NewThread | undefined
   const chat = useChatPlace(bot, {
     opens,
@@ -200,6 +205,28 @@ function BotHubFor({
     onLater: () => go("routines"),
   })
   const openChat = opens ? threadsRow(threads.rows, opens) : undefined
+  /** Whether the board open now was opened from the gallery, so going back is a step back. */
+  const boardPushed = useRef(false)
+  const projectsPath = botPath(bot.id, "projects")
+  const projectsPage = useProjectsPlace(bot, bots, {
+    onScreen: page === "projects",
+    open: page === "projects" ? thread : undefined,
+    onOpen: (id) => {
+      if (id) {
+        boardPushed.current = true
+        slidePage(() => void navigate(`${projectsPath}/${encodeURIComponent(id)}`), 1)
+      } else if (boardPushed.current) {
+        boardPushed.current = false
+        slidePage(goBack, -1)
+      } else slidePage(() => void navigate(projectsPath, { replace: true }), -1)
+    },
+    onThread: (id) => {
+      fromBoard.current = true
+      openThread(id)
+    },
+    onMenu: () => setDrawer(true),
+    onSearch: () => go("search"),
+  })
   const profileTab: ProfileTab = page === "profile" && isProfileTab(thread) ? thread : "profile"
   const profilePage = useProfilePlace(bot, bots, {
     onScreen: page === "profile",
@@ -354,6 +381,9 @@ function BotHubFor({
   // Back, or the phone's back gesture, onto Chat: the page under it was Chat all along.
   useEffect(() => {
     if (page === "chat") overChat.current = false
+    // Steps back to a board are only good while the step that left it is the last one taken.
+    if (page !== "threads") fromBoard.current = false
+    if (page !== "threads" && page !== "projects") boardPushed.current = false
     landed.current?.()
     landed.current = undefined
   }, [page])
@@ -428,6 +458,7 @@ function BotHubFor({
         (isWorkshop(page) || page === "settings" || page === "profile" || opens !== undefined)
       }
       noRow={isWorkshop(page) || page === "settings" || page === "profile"}
+      wide={page === "projects" ? projectsPage.wide : undefined}
       workshop={workshop}
       you={you}
       collapsed={device === "phone" ? undefined : (folded[device] ?? device === "tablet")}
@@ -442,6 +473,8 @@ function BotHubFor({
           )
         ) : page === "threads" ? (
           threads.dock
+        ) : page === "projects" ? (
+          projectsPage.dock
         ) : undefined
       }
       rosterOpen={rosterOpen}
@@ -517,6 +550,7 @@ function BotHubFor({
           <Presence>{(page === "chat" || opens !== undefined) && chat.sheet}</Presence>
           {page === "threads" && opens === undefined && threads.over}
           {page === "profile" && profilePage.over}
+          {page === "projects" && projectsPage.over}
           <Presence>
             {newBot && (
               <NewBotSheet
@@ -542,7 +576,11 @@ function BotHubFor({
             line={[openChat?.project, openChat?.state === "waiting" ? openChat.reason : null]
               .filter(Boolean)
               .join(" · ")}
-            onBack={() => go("threads")}
+            onBack={() => {
+              if (!fromBoard.current) return go("threads")
+              fromBoard.current = false
+              slidePage(goBack, -1)
+            }}
           />
           {chat.log}
         </>
@@ -552,6 +590,8 @@ function BotHubFor({
         <SettingsPage section={section} onOpen={openSettings} onBack={leaveSettings} />
       ) : page === "profile" ? (
         profilePage.body
+      ) : page === "projects" ? (
+        projectsPage.body
       ) : (
         <UnbuiltPage page={page} onMenu={() => setDrawer(true)} onSearch={() => go("search")} />
       )}

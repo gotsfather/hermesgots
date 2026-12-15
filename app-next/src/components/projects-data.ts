@@ -173,7 +173,7 @@ export const SHELVES = [
 export type Lane = "needs" | "working" | "todo" | "done"
 
 /** What a lane card's button does, whatever its words say. */
-export type CardAct = "plan" | "failed" | "merge" | "github" | "start"
+export type CardAct = "plan" | "open" | "failed" | "merge" | "github" | "start"
 
 export interface LaneCardData {
   id: string

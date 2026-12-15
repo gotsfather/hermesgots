@@ -69,6 +69,11 @@ interface FrameProps {
   collapsed?: boolean
   onCollapse?: () => void
   onExpand?: () => void
+  /**
+   * A screen wider than the 672 px column, on a tablet or desktop: one that scrolls as a whole, or
+   * one that fills the pane and scrolls its own parts. It lays out its own gutters.
+   */
+  wide?: "scroll" | "fill"
   children: ReactNode
   className?: string
 }
@@ -203,6 +208,7 @@ function WideHub({
   you,
   onCollapse,
   onExpand,
+  wide,
   children,
   className,
   rail,
@@ -257,7 +263,9 @@ function WideHub({
           )}
         </SidebarFrame>
       )}
-      <WideColumn dock={dock}>{children}</WideColumn>
+      <WideColumn dock={dock} wide={wide}>
+        {children}
+      </WideColumn>
       {roster && (
         <div
           className={cn(
@@ -277,12 +285,31 @@ function WideHub({
  * A wide screen's column beside the rail or sidebar: the content scrolling in the app's 672 px column,
  * and whatever docks under it in the same column with its gutters outside (`@/lib/layout`).
  */
-export function WideColumn({ dock, children }: { dock?: ReactNode; children: ReactNode }) {
+export function WideColumn({
+  dock,
+  wide,
+  children,
+}: {
+  dock?: ReactNode
+  wide?: "scroll" | "fill"
+  children: ReactNode
+}) {
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-      <main className="m-page min-h-0 flex-1 overflow-y-auto px-6 pt-6 pb-4">
-        <div className={COLUMN}>{children}</div>
-      </main>
+      {wide ? (
+        <main
+          className={cn(
+            "m-page min-h-0 flex-1",
+            wide === "fill" ? "flex flex-col overflow-hidden" : "overflow-y-auto",
+          )}
+        >
+          {children}
+        </main>
+      ) : (
+        <main className="m-page min-h-0 flex-1 overflow-y-auto px-6 pt-6 pb-4">
+          <div className={COLUMN}>{children}</div>
+        </main>
+      )}
       {dock && <div className={cn(PAGE, "pb-4")}>{dock}</div>}
     </div>
   )
