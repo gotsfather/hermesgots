@@ -95,3 +95,12 @@ export function spoken(error: unknown, otherwise: string): string {
   if (error instanceof TypeError) return otherwise
   return error instanceof Error && error.message ? error.message : otherwise
 }
+
+/** A reply quoted into a new thread's box, as Markdown reads a quote, with a blank line after it. */
+export function quoteText(text: string) {
+  return `${text
+    .trim()
+    .split("\n")
+    .map((line) => `> ${line}`)
+    .join("\n")}\n\n`
+}

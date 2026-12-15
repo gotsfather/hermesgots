@@ -3,9 +3,18 @@
  * Threads tab today (its side chats, the rooms it sits in, its open coding sessions), with the waits
  * worded as the app words them.
  */
+import { CodeXmlIcon, MessageCircleIcon, UsersIcon } from "lucide-react"
+
 import type { Bot } from "./bots"
 
 export type ThreadKind = "chat" | "room" | "session"
+/** Each kind of thread's mark, wherever a row of one is drawn. */
+export const KIND_ICON: Record<ThreadKind, typeof MessageCircleIcon> = {
+  chat: MessageCircleIcon,
+  room: UsersIcon,
+  session: CodeXmlIcon,
+}
+
 export type ThreadState = "waiting" | "working" | "ready" | "resolved" | "readonly"
 
 export interface LaterRow {
@@ -244,13 +253,28 @@ export type Pill = (typeof PILLS)[number]
 
 export function pillFilter(pill: Pill) {
   return (t: Thread) => {
-    // A resolved session leaves the list, as today, and waits with the archived ones.
-    if (pill === "Archived") return !!t.archived || t.state === "resolved"
-    if (t.archived || t.state === "resolved") return false
+    // A resolved session leaves every pill, as today; Code's Resolved view is where it lives.
+    if (t.state === "resolved") return false
+    if (pill === "Archived") return !!t.archived
+    if (t.archived) return false
     if (pill === "Unread") return !!t.unread
     if (pill === "Chats") return t.kind === "chat"
     if (pill === "Rooms") return t.kind === "room"
     if (pill === "Code") return t.kind === "session"
     return true
   }
+}
+
+/**
+ * Today's groups, as both the Threads list and the sidebar draw them: what waits on you, what is
+ * working, and the rest of today's, unread first. Archived and resolved threads are in none.
+ */
+export function todayGroups(rows: Thread[]) {
+  const live = rows.filter((r) => !r.archived && r.state !== "resolved")
+  const need = live.filter((r) => r.state === "waiting")
+  const working = live.filter((r) => r.state === "working")
+  const done = live
+    .filter((r) => r.day === 0 && r.state !== "waiting" && r.state !== "working")
+    .sort((a, b) => Number(!!b.unread) - Number(!!a.unread))
+  return { live, need, working, done }
 }

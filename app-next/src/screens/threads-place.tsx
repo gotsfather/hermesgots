@@ -4,7 +4,7 @@
  * the list in its middle and the box or the selection bar in its dock, so this hands back each part.
  */
 import { useLiveQuery } from "dexie-react-hooks"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useEffectEvent, useMemo } from "react"
 
 import type { Bot } from "@/components/bots"
 import type { LaterRow, Thread } from "@/components/threads-data"
@@ -14,7 +14,7 @@ import { NO_RUNS, useLiveRuns } from "@/lib/live-runs"
 import { endedWith, useNoticeNews } from "@/lib/notice-news"
 import { useLaterToday } from "@/lib/routines-today"
 import { tell } from "@/lib/tell"
-import { fillLines } from "@/lib/thread-lines"
+import { fillLines, lineClock } from "@/lib/thread-lines"
 import {
   archiveThreads,
   removeThreads,
@@ -24,28 +24,22 @@ import {
   togglePin,
 } from "@/lib/thread-marks"
 import { seatingBots } from "@/lib/rooms"
-import { isThread, threadsOf } from "@/lib/threads"
+import { isArchived, isThread, threadsOf } from "@/lib/threads"
+import { useMinute } from "@/lib/use-minute"
 
 const NO_PROFILES: Profile[] = []
-
-/** The clock a list reads its dates by, moved each minute so Today rolls over at midnight. */
-function useMinute() {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000)
-    return () => clearInterval(timer)
-  }, [])
-  return now
-}
 
 export function useThreadsPlace(
   bot: Bot,
   bots: Bot[],
   {
+    onScreen,
     onOpen,
     onNew,
     onLater,
   }: {
+    /** Whether the list shows anywhere: off screen, its routines and lines aren't read. */
+    onScreen: boolean
     onOpen: (t: Thread) => void
     onNew: (text: string) => void
     onLater: (r: LaterRow) => void
@@ -76,7 +70,7 @@ export function useThreadsPlace(
   // A notice that landed with the app closed is an end too, though the host may answer none for it.
   const news = useNoticeNews()
   const runs = useMemo(() => ({ ...live, ended: endedWith(live.ended, news) }), [live, news])
-  const later = useLaterToday(profile)
+  const later = useLaterToday(onScreen ? profile : undefined)
   const now = useMinute()
   const rows = useMemo(() => {
     const threads = threadsOf(chats ?? [], runs, now)
@@ -94,10 +88,18 @@ export function useThreadsPlace(
     )
   }, [chats, runs, now, bots, seating])
 
-  // The lines the shown rows lack, a few sessions at a time.
+  // The lines the shown rows lack, a few sessions at a time: only the rows a list shows, keyed by
+  // what makes one due, so a write elsewhere in the table doesn't start another pass.
+  const due = (chats ?? [])
+    .filter((chat) => isThread(chat) && !isArchived(chat) && !chat.resolvedAt)
+    .filter((chat) => ((chat.lineAt as number | undefined) ?? 0) < lineClock(chat, runs))
+  const dueKey = due.map((chat) => `${chat.id}:${lineClock(chat, runs)}`).join(",")
+  const fill = useEffectEvent(() => {
+    if (profile && due.length) void fillLines(profile, due, runs)
+  })
   useEffect(() => {
-    if (profile && chats) void fillLines(profile, chats.filter(isThread))
-  }, [profile, chats])
+    if (onScreen && dueKey) fill()
+  }, [onScreen, dueKey])
 
   const today = new Date(now).toLocaleDateString(undefined, {
     weekday: "long",
