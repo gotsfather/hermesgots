@@ -1,6 +1,6 @@
 /**
- * The hub with real bots: it opens on the bot in the address, a tap on the face opens Roster, and a
- * pick there switches bots. Chat and Threads are built, and the whole shell is there: the row of
+ * The hub with real bots: it opens on the bot in the address, a hold on the face (or the menu key)
+ * opens Roster, a pick there switches bots, and a tap on the face opens the bot's profile. Chat and Threads are built, and the whole shell is there: the row of
  * places, search and Workshop each open a page that says it isn't built yet.
  */
 import assert from "node:assert/strict"
@@ -12,6 +12,15 @@ import { db, type Profile } from "@/lib/db"
 import { hubBot } from "@/lib/hub-bots"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { absent, click, find, leave, mount, settle } from "./component-kit"
+
+/** Opens Roster the way a keyboard does: the menu key on the face, which a long press matches. */
+async function openRoster(face: Element | null) {
+  assert.ok(face, "the face is on screen")
+  await act(async () => {
+    face.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))
+  })
+  await settle()
+}
 
 const profile = (id: string, name: string, createdAt: number): Profile => ({
   id,
@@ -42,13 +51,14 @@ test("switches bots from Roster on a phone", async () => {
       assert.ok(find('nav[aria-label="Places"]'), "the row of places is there")
       assert.ok(find('[aria-label="Search Hermes"]'), "so is search")
       const face = find('[aria-label^="Hermes,"]')
-      assert.match(face?.getAttribute("aria-label") ?? "", /Tap, hold or press the menu key/)
-      await click(face)
+      assert.match(face?.getAttribute("aria-label") ?? "", /Tap for its profile\. Hold/)
+      await openRoster(face)
       assert.ok(find('[role="dialog"][aria-label="Switch bots"]'), "Roster opens")
       const words = [...document.querySelectorAll('[role="dialog"] button')].map(
         (b) => b.textContent,
       )
-      assert.ok(!words.includes("Profile") && !words.includes("Manage"), "neither is built yet")
+      assert.ok(words.includes("Profile"), "Profile is there")
+      assert.ok(!words.includes("Manage"), "Manage isn't built yet")
       await click(find('[data-bot-id="p2"]'))
       await settle()
       assert.ok(find('input[aria-label="Message Scout"]'), "Scout's chat is open")
@@ -74,7 +84,7 @@ test("a switch replaces the address, so back leaves the app rather than stepping
       </Routes>
     </MemoryRouter>,
     async () => {
-      await click(find('[aria-label^="Hermes,"]'))
+      await openRoster(find('[aria-label^="Hermes,"]'))
       await click(find('[data-bot-id="p2"]'))
       await settle()
       assert.ok(find('input[aria-label="Message Scout"]'), "Scout's chat is open")
@@ -176,7 +186,7 @@ test("New bot makes a bot on one of your linked hosts, as today's app does", asy
   }) as typeof fetch
   try {
     await mount(newBotHub(), async () => {
-      await click(find('[aria-label^="Hermes,"]'))
+      await openRoster(find('[aria-label^="Hermes,"]'))
       await click(find("[data-new-bot]"))
       await settle()
       const sheet = find('[role="dialog"][aria-label="New bot"]')
@@ -212,7 +222,7 @@ test("New bot makes a bot on one of your linked hosts, as today's app does", asy
 test("with no linked host, New bot shows how to link one", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   await mount(newBotHub(), async () => {
-    await click(find('[aria-label^="Hermes,"]'))
+    await openRoster(find('[aria-label^="Hermes,"]'))
     await click(find("[data-new-bot]"))
     await settle()
     assert.ok(find('[role="dialog"][aria-label="Link a host"]'), "it offers to link a host")
@@ -350,4 +360,112 @@ test("on a Workshop page, the menu's bot card still opens Roster", async () => {
     },
   )
   await db.profiles.clear()
+})
+
+test("a tap on the face opens its profile: files and models as the host offers, mute, and a new face", async () => {
+  // Its own host and key, so no earlier test's unanswered /info stands in for this one.
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://profile.invalid/v1", apiKey: "own" },
+  ])
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(
+        JSON.stringify({ features: ["profile_files", "host_model", "fallbacks"] }),
+      )
+    if (url.endsWith("/api/plugins/gots/profile-files"))
+      return new Response(
+        JSON.stringify({
+          files: [{ id: "soul", path: "SOUL.md", text: "Be brief.", modified: Date.now() }],
+        }),
+      )
+    if (url.endsWith("/api/plugins/gots/fallbacks"))
+      return new Response(JSON.stringify({ fallbacks: [] }))
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await click(find('[aria-label^="Hermes,"]'))
+        await settle()
+        const main = () => find("main")?.textContent ?? ""
+        assert.ok(find('[aria-label="Profile sections"]'), "the profile opens on its tabs")
+        assert.match(main(), /Its files/)
+        assert.match(main(), /Edited today/, "the soul file says when it changed")
+        assert.match(main(), /Not written yet/, "a file the host hasn't written says so")
+        assert.match(main(), /Fallback model/)
+        const remove = [...document.querySelectorAll("main button")].find((b) =>
+          b.textContent?.startsWith("Delete Hermes"),
+        )
+        assert.ok(remove?.hasAttribute("disabled"), "the only bot can't be deleted")
+        assert.match(remove?.textContent ?? "", /It’s your only bot/)
+
+        await click(find('[role="switch"][aria-label="Mute Hermes"]'))
+        await settle()
+        assert.equal((await db.profiles.get("p1"))?.muted, true, "muted here")
+
+        await click(find('[aria-label="Change Hermes’s picture"]'))
+        assert.ok(find('[role="radiogroup"][aria-label="Eyes"]'), "the face maker opens")
+        const save = [...document.querySelectorAll("button")].find((b) => b.textContent === "Save")
+        assert.ok(save?.hasAttribute("disabled"), "Save waits for a change")
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+})
+
+test("a profile holds its fallback row until the chain is read, and keeps a bot on another host to move to", async () => {
+  await db.profiles.bulkPut([
+    {
+      ...profile("p1", "Hermes", 1),
+      baseUrl: "https://held.invalid/v1",
+      apiKey: "own",
+      hostId: "h1",
+    },
+    {
+      ...profile("p2", "Scout", 2),
+      baseUrl: "https://held.invalid/v1",
+      apiKey: "own",
+      hostId: "h1",
+    },
+  ])
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["fallbacks"] }))
+    // The chain never comes: the row must not offer a choice made over nothing.
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/profile"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        const row = (start: string) =>
+          [...document.querySelectorAll("main button")].find((b) =>
+            b.textContent?.startsWith(start),
+          )
+        assert.ok(row("Fallback model")?.hasAttribute("disabled"), "no chain read, no chooser")
+        const remove = row("Delete Hermes")
+        assert.ok(remove?.hasAttribute("disabled"), "unlinking would take every bot")
+        assert.match(remove?.textContent ?? "", /All your bots are on this host/)
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
 })

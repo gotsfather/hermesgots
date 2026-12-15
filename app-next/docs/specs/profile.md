@@ -21,7 +21,7 @@ unlike its line here fails the tests.
 - **The top** · `top` · New in the app
   Today’s face, name, host and presence line. New: labelled tabs in place of five icons, and three “Right now” tiles that open Threads.
 - **Its picture** · `picture` · New in the app
-  Today the pencil picks from a fixed set of pictures. New: make its Coin, a colour and one of 24 signs, or shuffle.
+  Today the pencil picks from a fixed set of pictures. New: make its face, a colour, eyes, a finish, a shape and a tone, or shuffle.
 - **Rename** · `rename` · Works today
   Inline, with Cancel and Save and a “Renamed” toast, as today. The pencil shows only where the host offers renaming.
 - **When something’s off** · `outdated` · Works today
@@ -67,7 +67,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Approvals tab: now Threads Today’s “Needs you” group, with the same wait text. The “Right now” tile counts them here.
 - Mute notifications: still in ⋯, and now also a switch in Notifications.
 - Show in Gots: the same switch as Settings › Hosts, now also on the profile. Off reads “Hidden in Gots”.
-- Picture: the fixed set of pictures becomes the Coin maker.
+- Picture: the fixed set of pictures becomes the Face maker.
 
 ### The Profile tab, top to bottom
 
@@ -77,13 +77,13 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - What it can use, Dictation and Providers, with today’s rows.
 - Notifications, then Everything else: Advanced settings, Show in Gots and Delete.
 
-### The Coin maker
+### The Face maker
 
-- The same Coin as every other board: a lobed disc in the bot’s colour with a white sign.
-- 12 colours and 24 signs, each a 44 px or larger target with a radio role and a name.
-- Shuffle also changes the coin’s edge, so two bots with one colour still look different.
-- The choice is saved where the app keeps the picture today, on the bot’s profile in the app.
-- The old pictures can stay as a choice for anyone who likes theirs.
+- The same coin as every other screen: a lobed disc in the bot’s colour with eyes (DESIGN.md, Bot coins).
+- A colour, eyes, a finish, a shape and a tone, each a row of 44 px or larger radios with a name.
+- Shuffle picks a new look and also turns the coin’s edge.
+- A look another bot already wears says so, since a new look should be one no other bot has.
+- Save keeps it on the bot’s profile, synced to every device. Cancel leaves it as it was.
 
 ### Asking first
 
@@ -96,7 +96,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### What this needs, honestly
 
 - Works today: every row, page, banner, empty sentence and confirm shown here.
-- New in the app: the labelled tabs, the Right now tiles, the Coin maker, Mute and Show in Gots in the list, the browser button and the Upcoming count.
+- New in the app: the labelled tabs, the Right now tiles, the Face maker, Mute and Show in Gots in the list, the browser button and the Upcoming count.
 - Needs plugin work: nothing in this detail.
 - Future: a super agent’s profile, with one list of what each member bot can use. It would need the host to say which bots it joins.
 - No new plugin route is needed for anything shown here.

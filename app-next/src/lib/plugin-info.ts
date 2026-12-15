@@ -3,6 +3,8 @@
  * server. A control backed by a feature the host doesn't advertise stays hidden, so the new app works
  * against older plugins without asking a route that isn't there.
  */
+import { useEffect, useState } from "react"
+
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import { pluginRoot } from "@/lib/host-url"
 import { ask } from "@/lib/net-watch"
@@ -15,35 +17,71 @@ export interface HostConnection {
 /** How long one answer stands before the next ask. */
 const KEPT_MS = 5 * 60_000
 
-const answers = new Map<string, { at: number; features: Promise<string[] | undefined> }>()
+/** What `/info` says: the features, and the host's own words for why it can't show a browser. */
+export interface PluginInfo {
+  features: string[]
+  browserReason?: string
+}
 
-/**
- * The plugin's features, or undefined when the host didn't answer. Only an answer is kept: a host
- * without `/info` (a 404) is an older plugin and has none, and any other failure is asked again.
- */
-export function pluginFeatures(host: HostConnection): Promise<string[] | undefined> {
+const answers = new Map<string, { at: number; info: Promise<PluginInfo | undefined> }>()
+
+/** The plugin's answer, or undefined when the host didn't answer. */
+export function pluginInfo(host: HostConnection): Promise<PluginInfo | undefined> {
   const key = `${host.baseUrl}\n${host.apiKey}`
   const kept = answers.get(key)
-  if (kept && Date.now() - kept.at < KEPT_MS) return kept.features
-  const features = ask(`${pluginRoot(host.baseUrl)}/info`, {
+  if (kept && Date.now() - kept.at < KEPT_MS) return kept.info
+  const info = ask(`${pluginRoot(host.baseUrl)}/info`, {
     headers: host.apiKey ? { Authorization: `Bearer ${host.apiKey}` } : {},
     signal: AbortSignal.timeout(READ_TIMEOUT_MS),
   })
     .then(async (response) => {
-      if (response.status === 404) return []
+      // A host without `/info` (a 404) is an older plugin and has no features; any other failure is
+      // asked again rather than kept.
+      if (response.status === 404) return { features: [] }
       if (!response.ok) throw new Error(`The host answered ${response.status}.`)
-      const body = (await response.json()) as { features?: unknown }
-      return Array.isArray(body.features)
-        ? body.features.filter((f): f is string => typeof f === "string")
-        : []
+      const body = (await response.json()) as { features?: unknown; browser_reason?: unknown }
+      const reason = typeof body.browser_reason === "string" ? body.browser_reason.trim() : ""
+      return {
+        features: Array.isArray(body.features)
+          ? body.features.filter((f): f is string => typeof f === "string")
+          : [],
+        ...(reason ? { browserReason: reason } : {}),
+      }
     })
     .catch(() => {
       // A miss is asked again next time, rather than kept as a host with no features for minutes.
-      if (answers.get(key)?.features === features) answers.delete(key)
+      if (answers.get(key)?.info === info) answers.delete(key)
       return undefined
     })
-  answers.set(key, { at: Date.now(), features })
-  return features
+  answers.set(key, { at: Date.now(), info })
+  return info
+}
+
+/** The plugin's features, or undefined when the host didn't answer. */
+export async function pluginFeatures(host: HostConnection): Promise<string[] | undefined> {
+  return (await pluginInfo(host))?.features
+}
+
+/**
+ * The plugin's answer for a page that draws from it: undefined while it's asked, null when the
+ * host didn't answer.
+ */
+export function usePluginInfo(host: HostConnection | undefined): PluginInfo | null | undefined {
+  const baseUrl = host?.baseUrl
+  const apiKey = host?.apiKey
+  const [answer, setAnswer] = useState<{ key: string; info: PluginInfo | null }>()
+  const key = `${baseUrl}\n${apiKey}`
+  useEffect(() => {
+    if (baseUrl === undefined || apiKey === undefined) return
+    let gone = false
+    void pluginInfo({ baseUrl, apiKey }).then((info) => {
+      if (!gone) setAnswer({ key: `${baseUrl}\n${apiKey}`, info: info ?? null })
+    })
+    return () => {
+      gone = true
+    }
+  }, [baseUrl, apiKey])
+  return answer?.key === key ? answer.info : undefined
 }
 
 /** Whether the bot's plugin advertises one feature; false while it can't say. */
@@ -57,7 +95,7 @@ export async function pluginCall<T = unknown>(
   path: string,
   { body, method, signal }: { body?: unknown; method?: string; signal?: AbortSignal } = {},
 ): Promise<T> {
-  const response = await ask(`${pluginRoot(host.baseUrl)}${path}`, {
+  const response = await fetch(`${pluginRoot(host.baseUrl)}${path}`, {
     method: method ?? (body === undefined ? "GET" : "POST"),
     headers: {
       ...(host.apiKey ? { Authorization: `Bearer ${host.apiKey}` } : {}),

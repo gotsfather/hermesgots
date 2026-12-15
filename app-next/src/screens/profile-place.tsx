@@ -1,0 +1,507 @@
+/**
+ * The bot profile with a real bot (`docs/specs/profile.md`): its face and name, Right now, its three
+ * files, its models, notifications and delete, then the Upcoming and Browser tabs. Every control
+ * stands on a route the bot's plugin advertises, and a row the host hasn't got stays hidden.
+ *
+ * What it can use, Dictation, Providers, Advanced settings and Show in Gots come with the settings
+ * pages they open, in the next milestone, as Settings › Hosts does.
+ */
+import {
+  BellOffIcon,
+  BrainIcon,
+  CpuIcon,
+  HeartIcon,
+  LifeBuoyIcon,
+  PencilIcon,
+  Trash2Icon,
+  UserIcon,
+  type LucideIcon,
+} from "lucide-react"
+import { useEffect, useEffectEvent, useMemo, useState } from "react"
+import { useLiveQuery } from "dexie-react-hooks"
+
+import { readModels, type ModelMenu } from "@/chat-next/api"
+import { Banner } from "@/components/banner"
+import { BotCoin } from "@/components/bot-coin"
+import type { Bot } from "@/components/bots"
+import { FaceMaker } from "@/components/face-maker"
+import { ModelChooser } from "@/components/model-picker"
+import { Presence } from "@/components/presence"
+import { BrowserTab, FileSheet, ProfileFrame, Upcoming } from "@/components/profile-pages"
+import {
+  FileTiles,
+  NOT_SET,
+  ProfileTabs,
+  ProfileTop,
+  RightNow,
+  SettingsRow,
+  SettingsSection,
+  type ProfileTab,
+} from "@/components/profile-parts"
+import { AskOnce, BottomSheet, SheetRow } from "@/components/sheets"
+import { renameBot } from "@/lib/bots"
+import { cronJobsOf } from "@/lib/cron-jobs"
+import { db, deleteProfile, updateProfile, type ModelChoice, type Profile } from "@/lib/db"
+import { READ_TIMEOUT_MS } from "@/lib/freshness"
+import { isDefaultProfile, profileSlugOf } from "@/lib/hermes"
+import { loadCatalog, type Catalog } from "@/lib/model-catalog"
+import { samePick } from "@/lib/model-pick"
+import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
+import { pluginOutdated } from "@/lib/plugin-version"
+import {
+  deleteHostProfile,
+  readFallbacks,
+  readProfileFiles,
+  removeProfileFile,
+  saveFallbacks,
+  setHostModel,
+  writeProfileFile,
+  type ProfileFile,
+  type ProfileFileId,
+} from "@/lib/profile-host"
+import { editedWhen, words } from "@/lib/profile-words"
+import { setBotMuted } from "@/lib/push"
+import { removeHost } from "@/lib/registry"
+import { tell } from "@/lib/tell"
+
+/** The three files, as the profile names them and in its order. */
+const FILES: { id: ProfileFileId; title: string; icon: LucideIcon }[] = [
+  { id: "soul", title: "Soul", icon: HeartIcon },
+  { id: "user", title: "User", icon: UserIcon },
+  { id: "memory", title: "Memory", icon: BrainIcon },
+]
+
+type Sheet =
+  | { kind: "more" }
+  | { kind: "picture" }
+  | { kind: "file"; id: string }
+  | { kind: "model" }
+  | { kind: "fallback" }
+  | { kind: "delete" }
+
+export interface ProfilePlaceOptions {
+  /** Whether the profile is the page shown: the hook stays mounted, and reads only then. */
+  onScreen: boolean
+  tab: ProfileTab
+  /** The same counts as Threads' Today view, so the tiles agree with it. */
+  counts: { waiting: number; working: number; later: number }
+  /** The host's cron jobs as Threads last read them; undefined until the first answer. */
+  jobs: unknown[] | undefined
+  onTab: (tab: ProfileTab) => void
+  onBack: () => void
+  onThreads: () => void
+  /** Moves to another bot before this one is deleted. */
+  onLeave: (next: Bot) => Promise<void> | void
+}
+
+/** The profile's page, and the sheets it draws over the whole hub. */
+export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOptions) {
+  const { onScreen, tab, counts, jobs, onTab, onBack, onThreads, onLeave } = options
+  const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
+  const baseUrl = onScreen ? profile?.baseUrl : undefined
+  const apiKey = onScreen ? profile?.apiKey : undefined
+  const host = useMemo<HostConnection | undefined>(
+    () => (baseUrl !== undefined && apiKey !== undefined ? { baseUrl, apiKey } : undefined),
+    [baseUrl, apiKey],
+  )
+  const info = usePluginInfo(host)
+  const has = (feature: string) => Boolean(info?.features.includes(feature))
+  const [sheet, setSheet] = useState<Sheet>()
+  const [renaming, setRenaming] = useState(false)
+  const [draft, setDraft] = useState("")
+  const [busy, setBusy] = useState(false)
+
+  const files = useHostRead(
+    host,
+    has("profile_files"),
+    (h, signal) => readProfileFiles(h, signal),
+    `files:${bot.id}`,
+  )
+  const [savedFiles, setSavedFiles] = useState<{ key: string; files: ProfileFile[] }>()
+  const shownFiles = savedFiles?.key === bot.id ? savedFiles.files : files.value
+  const models = useModels(host, has("host_model"))
+  const fallbacks = useHostRead(
+    host,
+    has("fallbacks"),
+    (h, signal) => readFallbacks(h, signal),
+    `fallbacks:${bot.id}`,
+  )
+  const [chain, setChain] = useState<{ key: string; picks: ModelChoice[] }>()
+  const shownChain = chain?.key === bot.id ? chain.picks : fallbacks.value
+
+  const routines = useMemo(() => cronJobsOf({ jobs: jobs ?? [] }).filter((j) => j.enabled), [jobs])
+  const outdated = pluginOutdated(profile?.pluginVersion)
+  const name = bot.name
+  const others = bots.filter((b) => b.id !== bot.id)
+  // Unlinking a host removes every bot it linked, so the hub can only move to a bot on another host.
+  const hostOf = useLiveQuery(
+    async () => new Map((await db.profiles.toArray()).map((one) => [one.id, one.hostId])),
+    [],
+  )
+  const deleting = deleteWords(profile, has("profiles_delete"))
+  const stays =
+    deleting?.kind === "unlink"
+      ? others.filter((b) => hostOf && hostOf.get(b.id) !== profile?.hostId)
+      : others
+
+  const startRename = () => {
+    setSheet(undefined)
+    setDraft(name)
+    setRenaming(true)
+  }
+  const saveName = async () => {
+    const next = draft.trim()
+    if (!profile || busy) return
+    if (!next || next === name) {
+      setRenaming(false)
+      tell(next ? `It’s already called ${name}.` : "A bot needs a name.")
+      return
+    }
+    setBusy(true)
+    try {
+      await renameBot(profile, next)
+      setRenaming(false)
+      tell("Renamed")
+    } catch (error) {
+      tell.error(words(error, "Couldn’t rename it."))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const pickModel = async (pick: ModelChoice | undefined) => {
+    setSheet(undefined)
+    if (!host || !pick || samePick(pick, models.own)) return
+    try {
+      await setHostModel(host, pick)
+      models.reread()
+      tell(`${name} now runs on ${pick.model}`)
+    } catch (error) {
+      tell.error(words(error, "Couldn’t change its model."))
+    }
+  }
+  const pickFallback = async (pick: ModelChoice | undefined) => {
+    setSheet(undefined)
+    // A chain not read yet is unknown, never empty: nothing is sent in its place.
+    if (!host || !shownChain) return
+    const now = shownChain
+    // The row is the first fallback: a pick takes its place and the rest stay after it; none clears
+    // the chain, so the bot then runs on its own model alone, as the row said.
+    const next = pick ? [pick, ...now.slice(1).filter((one) => !samePick(one, pick))] : []
+    if (pick && samePick(pick, now[0])) return
+    try {
+      setChain({ key: bot.id, picks: await saveFallbacks(host, next) })
+      tell(pick ? `It falls back to ${pick.model}` : "No fallback model")
+    } catch (error) {
+      tell.error(words(error, "Couldn’t change its fallback model."))
+    }
+  }
+
+  const remove = async () => {
+    setSheet(undefined)
+    if (!profile || !host || !deleting) return
+    const next = stays[0]
+    if (!next) return
+    try {
+      if (deleting.kind === "host") await deleteHostProfile(host, profileSlugOf(profile))
+      // The hub moves first, so it never shows a bot that's gone.
+      await onLeave(next)
+      if (deleting.kind === "unlink") await removeHost(profile.hostId!)
+      else await deleteProfile(profile.id)
+      tell(`Deleted ${name}`)
+    } catch (error) {
+      tell.error(words(error, "Couldn’t delete it."))
+    }
+  }
+
+  const fileOpen = sheet?.kind === "file" ? FILES.find((f) => f.id === sheet.id) : undefined
+  const fileHeld = fileOpen ? shownFiles?.find((f) => f.id === fileOpen.id) : undefined
+
+  const body = (
+    <ProfileFrame name={name} onBack={onBack} onMore={() => setSheet({ kind: "more" })}>
+      {outdated && <Banner>{name}’s plugin is out of date. Update it on its host.</Banner>}
+      <ProfileTop
+        bot={bot}
+        renaming={renaming}
+        draft={draft}
+        onDraft={setDraft}
+        onPicture={() => setSheet({ kind: "picture" })}
+        onRename={has("profiles_rename") ? startRename : undefined}
+        onSave={() => void saveName()}
+        onCancel={() => setRenaming(false)}
+      />
+      <ProfileTabs tab={tab} upcoming={routines.length || undefined} onTab={onTab} />
+      {tab === "profile" && (
+        <>
+          <RightNow {...counts} onOpen={onThreads} />
+          {has("profile_files") && (
+            <SettingsSection title="Its files">
+              {files.failed && !shownFiles ? (
+                <p className="px-4 py-5 text-sm text-muted-foreground">
+                  {name}’s host didn’t send its files.
+                </p>
+              ) : (
+                <FileTiles
+                  disabled={!shownFiles}
+                  files={FILES.map(({ id, title, icon }) => {
+                    const file = shownFiles?.find((f) => f.id === id)
+                    return {
+                      title,
+                      // The file's own name on the host, for the tile's spoken name.
+                      sub: file?.path || title,
+                      icon,
+                      when: shownFiles ? editedWhen(file) : "…",
+                    }
+                  })}
+                  onOpen={(title) => {
+                    const file = FILES.find((f) => f.title === title)
+                    if (file && shownFiles) setSheet({ kind: "file", id: file.id })
+                  }}
+                />
+              )}
+            </SettingsSection>
+          )}
+          {(has("host_model") || has("fallbacks")) && (
+            <SettingsSection title="Models">
+              {has("host_model") && (
+                <SettingsRow
+                  icon={CpuIcon}
+                  title="Model"
+                  value={models.menu === null ? "Couldn’t read it" : (models.menu?.model ?? " ")}
+                  onClick={() => setSheet({ kind: "model" })}
+                />
+              )}
+              {has("fallbacks") && (
+                <SettingsRow
+                  icon={LifeBuoyIcon}
+                  title="Fallback model"
+                  value={chainWords(shownChain, fallbacks.failed)}
+                  disabled={!shownChain}
+                  onClick={() => setSheet({ kind: "fallback" })}
+                />
+              )}
+            </SettingsSection>
+          )}
+          <SettingsSection title="Notifications">
+            <SettingsRow
+              icon={BellOffIcon}
+              title={`Mute ${name}`}
+              sub="No alerts until you turn this off"
+              checked={Boolean(profile?.muted)}
+              onCheckedChange={(on) => void setBotMuted(bot.id, on)}
+            />
+          </SettingsSection>
+          {deleting && (
+            <SettingsSection title="Everything else">
+              <SettingsRow
+                icon={Trash2Icon}
+                title={`Delete ${name}`}
+                sub={
+                  stays.length
+                    ? undefined
+                    : others.length
+                      ? "All your bots are on this host"
+                      : "It’s your only bot"
+                }
+                danger
+                disabled={!stays.length}
+                onClick={() => setSheet({ kind: "delete" })}
+              />
+            </SettingsSection>
+          )}
+        </>
+      )}
+      {tab === "upcoming" && <Upcoming name={name} jobs={jobs} />}
+      {tab === "browser" && <BrowserTab name={name} host={host} info={info} has={has} />}
+    </ProfileFrame>
+  )
+
+  const close = () => setSheet(undefined)
+  const over = (
+    <>
+      <Presence>
+        {sheet?.kind === "more" && (
+          <BottomSheet label={`More for ${name}`} onClose={close}>
+            {has("profiles_rename") && (
+              <SheetRow icon={PencilIcon} title="Rename" onClick={startRename} />
+            )}
+            <SheetRow
+              icon={BellOffIcon}
+              title={profile?.muted ? "Unmute notifications" : "Mute notifications"}
+              onClick={() => {
+                close()
+                void setBotMuted(bot.id, !profile?.muted)
+                tell(profile?.muted ? `${name} can alert you again` : `${name} is muted`)
+              }}
+            />
+          </BottomSheet>
+        )}
+      </Presence>
+      <Presence>
+        {sheet?.kind === "picture" && (
+          <BottomSheet label={`${name}’s face`} onClose={close} className="max-h-[90dvh]">
+            <FaceMaker
+              name={name}
+              face={bot.face}
+              others={others}
+              onCancel={close}
+              onSave={(face) => {
+                close()
+                void updateProfile(bot.id, { face })
+              }}
+            />
+          </BottomSheet>
+        )}
+      </Presence>
+      <Presence>
+        {fileOpen && host && (
+          <FileSheet
+            key={fileOpen.id}
+            title={fileOpen.title}
+            file={fileHeld}
+            onClose={close}
+            onSave={async (text) => {
+              const next = await writeProfileFile(host, fileOpen.id, text)
+              setSavedFiles({ key: bot.id, files: next })
+            }}
+            onRemove={async () => {
+              const next = await removeProfileFile(host, fileOpen.id)
+              setSavedFiles({ key: bot.id, files: next })
+              close()
+            }}
+          />
+        )}
+      </Presence>
+      <Presence>
+        {(sheet?.kind === "model" || sheet?.kind === "fallback") && (
+          <BottomSheet
+            label={sheet.kind === "model" ? "Model" : "Fallback model"}
+            onClose={close}
+            className="h-[min(640px,85dvh)]"
+          >
+            <ModelChooser
+              botName={name}
+              face={<BotCoin face={bot.face} label={name} size={32} still />}
+              title={sheet.kind === "model" ? "Model" : "Fallback model"}
+              none={
+                sheet.kind === "model"
+                  ? null
+                  : { title: "No fallback", line: `Only ${name}’s own model` }
+              }
+              menu={models.menu}
+              catalog={models.catalog}
+              recent={
+                sheet.kind === "model"
+                  ? [...(models.own ? [models.own] : []), ...(shownChain ?? [])]
+                  : [...(shownChain ?? [])]
+              }
+              chosen={sheet.kind === "model" ? models.own : shownChain?.[0]}
+              onPick={(pick) =>
+                void (sheet.kind === "model" ? pickModel(pick) : pickFallback(pick))
+              }
+              onRefresh={models.refresh}
+              onClose={close}
+            />
+          </BottomSheet>
+        )}
+      </Presence>
+      <Presence>
+        {sheet?.kind === "delete" && deleting && (
+          <AskOnce
+            title={`Delete ${name}?`}
+            body={deleting.body}
+            yes="Delete"
+            no="Cancel"
+            onYes={() => void remove()}
+            onNo={close}
+          />
+        )}
+      </Presence>
+    </>
+  )
+  return { body, over }
+}
+
+/** What deleting the bot does, as today's confirm says it, or nothing where it can't be deleted. */
+function deleteWords(profile: Profile | undefined, hostDeletes: boolean) {
+  if (!profile) return undefined
+  if (hostDeletes && !isDefaultProfile(profile))
+    return {
+      kind: "host" as const,
+      body: "Deletes this profile and its data on your Hermes host. This can’t be undone.",
+    }
+  if (profile.hostId)
+    return {
+      kind: "unlink" as const,
+      body: "Its host unlinks, and the bots it linked. Chats stay on your server.",
+    }
+  return { kind: "local" as const, body: "Its chats go too. Its sessions on your server stay." }
+}
+
+/** A read of the host's, asked once per bot while its feature is offered. */
+function useHostRead<T>(
+  host: HostConnection | undefined,
+  offered: boolean,
+  read: (host: HostConnection, signal: AbortSignal) => Promise<T>,
+  key: string,
+) {
+  const [held, setHeld] = useState<{ key: string; value?: T; failed?: boolean }>()
+  // The read is the caller's inline function; the bot and its host are what it asks of.
+  const ask = useEffectEvent((h: HostConnection, signal: AbortSignal) => read(h, signal))
+  useEffect(() => {
+    if (!host || !offered) return
+    const controller = new AbortController()
+    ask(host, AbortSignal.any([controller.signal, AbortSignal.timeout(READ_TIMEOUT_MS)])).then(
+      (value) => !controller.signal.aborted && setHeld({ key, value }),
+      () => !controller.signal.aborted && setHeld({ key, failed: true }),
+    )
+    return () => controller.abort()
+  }, [host, offered, key])
+  const mine = held?.key === key ? held : undefined
+  return { value: mine?.value, failed: Boolean(mine?.failed) }
+}
+
+/** The host's model menu and models.dev's catalog, read again after a change. */
+function useModels(host: HostConnection | undefined, offered: boolean) {
+  const [menu, setMenu] = useState<{ key: string; menu: ModelMenu | null }>()
+  const [catalog, setCatalog] = useState<Catalog>()
+  const [round, setRound] = useState({ n: 0, refresh: false })
+  const server = host?.baseUrl
+  const apiKey = host?.apiKey
+  const key = `${server}\n${apiKey}`
+  useEffect(() => {
+    if (!offered || server === undefined || apiKey === undefined) return
+    const controller = new AbortController()
+    readModels({ server, key: apiKey }, { refresh: round.refresh, signal: controller.signal }).then(
+      (answer) =>
+        !controller.signal.aborted && setMenu({ key: `${server}\n${apiKey}`, menu: answer }),
+      () => !controller.signal.aborted && setMenu({ key: `${server}\n${apiKey}`, menu: null }),
+    )
+    return () => controller.abort()
+  }, [offered, server, apiKey, round])
+  useEffect(() => {
+    if (!offered) return
+    let gone = false
+    void loadCatalog().then((read) => !gone && setCatalog(read))
+    return () => {
+      gone = true
+    }
+  }, [offered])
+  const shown = menu?.key === key ? menu.menu : undefined
+  const own: ModelChoice | undefined =
+    shown?.model && shown.provider ? { provider: shown.provider, model: shown.model } : undefined
+  return {
+    menu: shown,
+    own,
+    catalog,
+    reread: () => setRound((r) => ({ n: r.n + 1, refresh: false })),
+    refresh: () => setRound((r) => ({ n: r.n + 1, refresh: true })),
+  }
+}
+
+/** The Fallback model row's value: the first of the chain, and how many more stand behind it. */
+function chainWords(chain: ModelChoice[] | undefined, failed: boolean) {
+  if (!chain) return failed ? "Couldn’t read it" : " "
+  if (!chain.length) return NOT_SET
+  return chain.length > 1 ? `${chain[0].model}, and ${chain.length - 1} more` : chain[0].model
+}
