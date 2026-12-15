@@ -21,15 +21,20 @@ const apk = { native: true, firebase: true, web: false }
 const bare = { native: true, firebase: false, web: false }
 const page = { native: false, firebase: false, web: true }
 
-test("until a bot's ntfy target can be set, an APK without Firebase offers nothing", () => {
-  assert.deepEqual(transportsFor(bare), [])
-  assert.equal(activeTransport(bare), undefined)
+test("an APK without Firebase offers ntfy and nothing else", () => {
+  assert.deepEqual(transportsFor(bare), ["ntfy"])
+  assert.equal(activeTransport(bare), "ntfy")
+  assert.equal(
+    activeTransport(bare, "firebase"),
+    "ntfy",
+    "a pick this build can't carry falls to ntfy",
+  )
 })
 
-test("an APK with Firebase offers it alone, and a pick of ntfy falls back to it", () => {
-  assert.deepEqual(transportsFor(apk), ["firebase"])
-  assert.equal(activeTransport(apk), "firebase")
-  assert.equal(activeTransport(apk, "ntfy"), "firebase")
+test("an APK with Firebase stays on it until ntfy is picked", () => {
+  assert.deepEqual(transportsFor(apk), ["firebase", "ntfy"])
+  assert.equal(activeTransport(apk), "firebase", "an install that predates the pick keeps Firebase")
+  assert.equal(activeTransport(apk, "ntfy"), "ntfy")
 })
 
 test("a browser has Web Push or nothing", () => {

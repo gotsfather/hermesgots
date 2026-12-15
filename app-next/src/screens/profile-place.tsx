@@ -3,12 +3,14 @@
  * files, its models, notifications and delete, then the Upcoming and Browser tabs. Every control
  * stands on a route the bot's plugin advertises, and a row the host hasn't got stays hidden.
  *
- * Advanced settings opens the host's own settings pages (`host-settings.tsx`) in place of the
- * profile, the Delegation page led by the model its subagents run on. What it can use, Dictation,
- * Providers and Show in Gots come with the pages they open, in the next milestone.
+ * What it can use opens its Gots pages (Skills, Tools, Browser and Providers), and Advanced settings
+ * opens the Gots ntfy page and the host's own Hermes settings pages; each opens over the profile at
+ * its own address. The Delegation page leads with
+ * the model its subagents run on.
  */
 import {
   AudioLinesIcon,
+  BellRingIcon,
   BellOffIcon,
   BrainIcon,
   CpuIcon,
@@ -24,6 +26,9 @@ import {
   UserIcon,
   Volume2Icon,
   type LucideIcon,
+  KeyRoundIcon,
+  SparklesIcon,
+  WrenchIcon,
 } from "lucide-react"
 import { useEffect, useEffectEvent, useMemo, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
@@ -34,6 +39,11 @@ import { BotCoin } from "@/components/bot-coin"
 import type { Bot } from "@/components/bots"
 import { FaceMaker } from "@/components/face-maker"
 import { HostSettings } from "@/components/host-settings"
+import { McpPage } from "@/components/mcp-page"
+import { NtfyPage } from "@/components/ntfy-page"
+import { WebBrowserPage } from "@/components/web-browser-page"
+import { ProvidersPage } from "@/components/providers-page"
+import { SkillsPage } from "@/components/skills-page"
 import { ModelChooser } from "@/components/model-picker"
 import { Presence } from "@/components/presence"
 import { BrowserTab, FileSheet, ProfileFrame, Upcoming } from "@/components/profile-pages"
@@ -53,7 +63,26 @@ import { cronJobsOf } from "@/lib/cron-jobs"
 import { db, deleteProfile, updateProfile, type ModelChoice, type Profile } from "@/lib/db"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import { isDefaultProfile, profileSlugOf } from "@/lib/hermes"
-import { CONFIG_TAB_IDS, CONFIG_TABS, type ConfigTab } from "@/lib/host-config"
+import {
+  CONFIG_TAB_IDS,
+  CONFIG_TABS,
+  readConfig,
+  writeConfig,
+  type ConfigTab,
+} from "@/lib/host-config"
+import {
+  NTFY_FEATURE,
+  subpageFeature,
+  subpageTitle,
+  type ProfileSubpage,
+} from "@/lib/profile-subpages"
+import { LLM_PROVIDERS, providerRows } from "@/lib/llm-providers"
+import { useProviders } from "@/lib/providers-host"
+import { rowOn } from "@/lib/settings-values"
+import { useRead } from "@/lib/use-read"
+import { WEBBRIDGE_FEATURE } from "@/lib/webbridge"
+import { MCP_FEATURES } from "@/lib/mcp-host"
+import { SKILL_FEATURES } from "@/lib/skills-host"
 import { loadCatalog, type Catalog } from "@/lib/model-catalog"
 import { samePick } from "@/lib/model-pick"
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
@@ -76,6 +105,8 @@ import { setBotMuted } from "@/lib/push"
 import { removeHost } from "@/lib/registry"
 import { tell } from "@/lib/tell"
 
+/** The host key Dictation's switch writes. */
+const DICTATION_KEY = "stt.enabled"
 /** The model chooser's heading for each row that opens it. */
 const CHOOSER_TITLES = {
   model: "Model",
@@ -120,10 +151,10 @@ export interface ProfilePlaceOptions {
   /** The host's cron jobs as Threads last read them; undefined until the first answer. */
   jobs: unknown[] | undefined
   onTab: (tab: ProfileTab) => void
-  /** The Hermes settings page open over the profile, from Advanced settings. */
-  settings?: ConfigTab
+  /** The page open over the profile: Skills, or a Hermes settings page from Advanced settings. */
+  settings?: ProfileSubpage
   /** Opens one of those pages, or leaves it for the profile. */
-  onSettings: (tab: ConfigTab | undefined) => void
+  onSettings: (page: ProfileSubpage | undefined) => void
   onBack: () => void
   onThreads: () => void
   /** Moves to another bot before this one is deleted. */
@@ -260,8 +291,36 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
     }
   }
 
+  const providers = useProviders(host, name, has(LLM_PROVIDERS) && !settings)
+  // Dictation's switch is the host's own `stt.enabled`, read from its Speech-to-text tab.
+  const hearing = has(CONFIG_TABS.stt.feature) && !settings && host
+  const stt = useRead(
+    (signal) =>
+      hearing ? readConfig(host, "stt", signal) : new Promise<undefined>(() => undefined),
+    `Couldn’t read ${name}’s dictation.`,
+    hearing ? `${host.baseUrl}\n${host.apiKey}` : "",
+  )
+  const sttBlock = stt.read.state === "read" ? stt.read.value : undefined
+  const hears = sttBlock?.fields.some((f) => f.key === DICTATION_KEY) ? sttBlock : undefined
+  const [hearSaving, setHearSaving] = useState(false)
+  const setHearing = async (on: boolean) => {
+    if (!host) return
+    setHearSaving(true)
+    try {
+      stt.keep(await writeConfig(host, "stt", DICTATION_KEY, on))
+    } catch (error) {
+      tell.error(words(error, "Couldn’t change dictation."))
+    } finally {
+      setHearSaving(false)
+    }
+  }
+  const keyed =
+    providers.read.state === "read" ? providerRows(providers.read.value).filter((r) => r.value) : []
+
   // The host's own settings pages, as many as its plugin carries.
   const pages = CONFIG_TAB_IDS.filter((one) => has(CONFIG_TABS[one].feature))
+  const ntfy = has(NTFY_FEATURE)
+  const advanced = pages.length > 0 || ntfy
   const remove = async () => {
     setSheet(undefined)
     if (!profile || !host || !deleting) return
@@ -282,34 +341,46 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   const fileOpen = sheet?.kind === "file" ? FILES.find((f) => f.id === sheet.id) : undefined
   const fileHeld = fileOpen ? shownFiles?.find((f) => f.id === fileOpen.id) : undefined
 
-  const page = settings && host && has(CONFIG_TABS[settings].feature) ? settings : undefined
+  const page = settings && host && has(subpageFeature(settings)) ? settings : undefined
   const body = page ? (
     <ProfileFrame
       name={name}
       back="Profile"
-      title={CONFIG_TABS[page].title}
+      title={subpageTitle(page)}
       onBack={() => onSettings(undefined)}
     >
-      <HostSettings
-        key={`${bot.id}:${page}`}
-        name={name}
-        host={host!}
-        tab={page}
-        lead={
-          page === "delegation" &&
-          subagentOffered && (
-            <SettingsSection title="Subagents">
-              <SettingsRow
-                icon={NetworkIcon}
-                title="Subagent model"
-                value={subagentWords(shownSubagent, delegation.failed)}
-                disabled={!shownSubagent || models.menu === null}
-                onClick={() => setSheet({ kind: "subagent" })}
-              />
-            </SettingsSection>
-          )
-        }
-      />
+      {page === "skills" ? (
+        <SkillsPage key={bot.id} name={name} host={host!} has={has} />
+      ) : page === "tools" ? (
+        <McpPage key={bot.id} name={name} host={host!} has={has} />
+      ) : page === "webBrowser" ? (
+        <WebBrowserPage key={bot.id} name={name} host={host!} />
+      ) : page === "providers" ? (
+        <ProvidersPage key={bot.id} name={name} host={host!} />
+      ) : page === "ntfy" ? (
+        profile && <NtfyPage key={bot.id} name={name} profile={profile} />
+      ) : (
+        <HostSettings
+          key={`${bot.id}:${page}`}
+          name={name}
+          host={host!}
+          tab={page}
+          lead={
+            page === "delegation" &&
+            subagentOffered && (
+              <SettingsSection title="Subagents">
+                <SettingsRow
+                  icon={NetworkIcon}
+                  title="Subagent model"
+                  value={subagentWords(shownSubagent, delegation.failed)}
+                  disabled={!shownSubagent || models.menu === null}
+                  onClick={() => setSheet({ kind: "subagent" })}
+                />
+              </SettingsSection>
+            )
+          }
+        />
+      )}
     </ProfileFrame>
   ) : (
     <ProfileFrame name={name} onBack={onBack} onMore={() => setSheet({ kind: "more" })}>
@@ -376,6 +447,64 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
               )}
             </SettingsSection>
           )}
+          {(has(SKILL_FEATURES.list) || has(MCP_FEATURES.list) || has(WEBBRIDGE_FEATURE)) && (
+            <SettingsSection title="What it can use">
+              {has(SKILL_FEATURES.list) && (
+                <SettingsRow
+                  icon={SparklesIcon}
+                  title="Skills"
+                  onClick={() => onSettings("skills")}
+                />
+              )}
+              {has(MCP_FEATURES.list) && (
+                <SettingsRow
+                  icon={WrenchIcon}
+                  title="Tools"
+                  sub="From its MCP servers"
+                  onClick={() => onSettings("tools")}
+                />
+              )}
+              {has(WEBBRIDGE_FEATURE) && (
+                <SettingsRow
+                  icon={GlobeIcon}
+                  title="Browser"
+                  sub="It may open web pages"
+                  onClick={() => onSettings("webBrowser")}
+                />
+              )}
+            </SettingsSection>
+          )}
+          {hears && (
+            <SettingsSection title="Dictation">
+              <SettingsRow
+                icon={AudioLinesIcon}
+                title="Use Dictation"
+                sub="Speech turns into text on its host"
+                checked={rowOn(hears, DICTATION_KEY)}
+                disabled={hearSaving}
+                onCheckedChange={(on) => void setHearing(on)}
+              />
+            </SettingsSection>
+          )}
+          {has(LLM_PROVIDERS) && (
+            <SettingsSection title="Providers">
+              {keyed.map((one) => (
+                <SettingsRow
+                  key={one.target}
+                  icon={KeyRoundIcon}
+                  title={one.title}
+                  value={`Key ${one.value}`}
+                  onClick={() => onSettings("providers")}
+                />
+              ))}
+              <SettingsRow
+                icon={KeyRoundIcon}
+                title={keyed.length ? "Every provider" : "Add a key"}
+                sub={providers.read.state === "failed" ? "Couldn’t read its keys" : undefined}
+                onClick={() => onSettings("providers")}
+              />
+            </SettingsSection>
+          )}
           <SettingsSection title="Notifications">
             <SettingsRow
               icon={BellOffIcon}
@@ -385,9 +514,9 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
               onCheckedChange={(on) => void setBotMuted(bot.id, on)}
             />
           </SettingsSection>
-          {(deleting || pages.length > 0) && (
+          {(deleting || advanced) && (
             <SettingsSection title="Everything else">
-              {pages.length > 0 && (
+              {advanced && (
                 <SettingsRow
                   icon={SlidersHorizontalIcon}
                   title="Advanced settings"
@@ -526,7 +655,21 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
         {sheet?.kind === "advanced" && (
           <BottomSheet label="Advanced settings" onClose={close}>
             <p className="px-2 pb-1 font-semibold">Advanced settings</p>
-            <p className="px-2 text-sm text-muted-foreground">Hermes</p>
+            {ntfy && (
+              <>
+                <p className="px-2 text-sm text-muted-foreground">Gots</p>
+                <SheetRow
+                  icon={BellRingIcon}
+                  title="ntfy"
+                  sub="Where it publishes for phones on ntfy"
+                  onClick={() => {
+                    close()
+                    onSettings("ntfy")
+                  }}
+                />
+              </>
+            )}
+            {pages.length > 0 && <p className="px-2 text-sm text-muted-foreground">Hermes</p>}
             {pages.map((one) => (
               <SheetRow
                 key={one}

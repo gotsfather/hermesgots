@@ -532,6 +532,451 @@ test("Advanced settings opens a host's settings page from its schema, and a swit
   await db.profiles.clear()
 })
 
+test("Skills lists a bot's skills by category, switches one, and opens its SKILL.md", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://skills.invalid/v1", apiKey: "own" },
+  ])
+  const skills = [
+    { name: "pdf", description: "Reads PDFs", category: "documents", enabled: true },
+    { name: "web-search", description: "Searches the web", category: "research", enabled: true },
+    { name: "broken", category: "research", loadError: "missing SKILL.md", switchable: false },
+  ]
+  const wrote: unknown[] = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["skills", "skills_write", "skills_view"] }))
+    if (url.endsWith("/api/plugins/gots/skills"))
+      return new Response(JSON.stringify({ data: skills }))
+    if (url.endsWith("/api/plugins/gots/skills/pdf/enabled")) {
+      const body = JSON.parse(String(init?.body))
+      wrote.push(body)
+      return new Response(JSON.stringify({ data: { ...skills[0], enabled: body.enabled } }))
+    }
+    if (url.endsWith("/api/plugins/gots/skills/web-search"))
+      return new Response(
+        JSON.stringify({ data: { ...skills[1], content: "# Web search\nUse it." } }),
+      )
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/profile"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      const row = [...document.querySelectorAll("main button")].find((b) =>
+        b.textContent?.startsWith("Skills"),
+      )
+      await click(row ?? null)
+      await settle()
+      const main = () => find("main")?.textContent ?? ""
+      assert.match(main(), /Documents/, "categories are captions")
+      assert.match(main(), /Reads PDFs/)
+      assert.match(main(), /Doesn’t load: missing SKILL\.md/)
+      assert.equal(
+        find('[role="switch"][aria-label="Use broken"]'),
+        null,
+        "no switch it can't honour",
+      )
+      await click(find('[role="switch"][aria-label="Use pdf"]'))
+      await settle()
+      assert.deepEqual(wrote, [{ enabled: false }])
+      const open = [...document.querySelectorAll("main button")].find((b) =>
+        b.textContent?.startsWith("web-search"),
+      )
+      await click(open ?? null)
+      await settle()
+      assert.match(find('[role="dialog"]')?.textContent ?? "", /Use it\./)
+      assert.doesNotMatch(find('[role="dialog"]')?.textContent ?? "", /Remove skill/)
+    },
+  )
+  globalThis.fetch = realFetch
+  await db.profiles.clear()
+})
+
+test("Tools lists its MCP servers, switches its own, and adds one from the Catalogue with its values", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://tools.invalid/v1", apiKey: "own" },
+  ])
+  let servers = [
+    { name: "github", state: "on", enabled: true, source: "config", tools: 12 },
+    { name: "linear", state: "needs_access", enabled: true, source: "config" },
+    { name: "memory", state: "plugin", enabled: true, source: "plugin", tools: 3 },
+  ]
+  const wrote: unknown[] = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    const answer = (object: unknown) => new Response(JSON.stringify({ object }))
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(
+        JSON.stringify({ features: ["mcps", "mcps_write", "mcps_catalogue", "mcps_add"] }),
+      )
+    if (url.endsWith("/api/plugins/gots/mcp")) return answer({ servers })
+    if (url.endsWith("/api/plugins/gots/mcp/github/enabled")) {
+      wrote.push(JSON.parse(String(init?.body)))
+      return answer({ server: { ...servers[0], state: "off", enabled: false } })
+    }
+    if (url.endsWith("/api/plugins/gots/mcp/catalogue"))
+      return answer({
+        entries: [
+          { name: "github", description: "GitHub", installed: true },
+          { name: "notion", description: "Notion pages", installed: false },
+        ],
+      })
+    if (url.endsWith("/api/plugins/gots/mcp/catalogue/notion"))
+      return answer({
+        entry: { name: "notion", values: [{ name: "NOTION_TOKEN", prompt: "Notion token" }] },
+      })
+    if (url.endsWith("/api/plugins/gots/mcp/install")) {
+      wrote.push(JSON.parse(String(init?.body)))
+      servers = [
+        ...servers,
+        { name: "notion", state: "connecting", enabled: true, source: "config" },
+      ]
+      return answer({ servers })
+    }
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/profile/tools"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      const main = () => find("main")?.textContent ?? ""
+      assert.match(main(), /12 tools/)
+      assert.match(main(), /Waiting for you to sign in to it/)
+      assert.match(main(), /From Hermes plugins/)
+      assert.equal(
+        find('[role="switch"][aria-label="Use memory"]'),
+        null,
+        "a plugin's own can't switch",
+      )
+      assert.equal(
+        [...document.querySelectorAll("main button")].some(
+          (b) => b.textContent === "Remove server",
+        ),
+        false,
+      )
+      await click(find('[role="switch"][aria-label="Use github"]'))
+      await settle()
+      assert.match(main(), /Off/)
+      const add = [...document.querySelectorAll("main button")].find(
+        (b) => b.textContent === "Add a server",
+      )
+      await click(add ?? null)
+      await settle()
+      const notion = [...document.querySelectorAll('[role="dialog"] button')].find((b) =>
+        b.textContent?.startsWith("notion"),
+      )
+      await click(notion ?? null)
+      await settle()
+      const submit = () =>
+        [...document.querySelectorAll('[role="dialog"] button')].find(
+          (b) => b.textContent === "Add",
+        ) as HTMLButtonElement | undefined
+      assert.equal(submit()?.disabled, true, "a required value has to be filled in")
+      const field = find('[role="dialog"] input[type="password"]') as HTMLInputElement
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+          field,
+          "secret",
+        )
+        field.dispatchEvent(new Event("input", { bubbles: true }))
+      })
+      await click(submit() ?? null)
+      await settle()
+      assert.deepEqual(wrote, [
+        { enabled: false },
+        { name: "notion", values: { NOTION_TOKEN: "secret" } },
+      ])
+      assert.match(main(), /Starting…/)
+    },
+  )
+  globalThis.fetch = realFetch
+  await db.profiles.clear()
+})
+
+test("Providers shows the keys it holds on the profile, and its page replaces and removes one", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://keys.invalid/v1", apiKey: "own" },
+  ])
+  const llm = (anthropic: string | null) => ({
+    llm: {
+      providers: [
+        { slug: "anthropic", label: "Anthropic", env: "ANTHROPIC_API_KEY", masked: anthropic },
+        { slug: "openai", label: "OpenAI", env: "OPENAI_API_KEY", base_url_env: "OPENAI_BASE_URL" },
+      ],
+      endpoints: [],
+    },
+  })
+  const wrote: unknown[] = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["llm_providers"] }))
+    if (url.endsWith("/api/plugins/gots/llm-providers"))
+      return new Response(JSON.stringify(llm("sk-a...4f2a")))
+    if (url.endsWith("/api/plugins/gots/llm-providers/key")) {
+      wrote.push(JSON.parse(String(init?.body)))
+      return new Response(JSON.stringify(llm("sk-a...9b1c")))
+    }
+    if (url.endsWith("/api/plugins/gots/llm-providers/key/anthropic")) {
+      wrote.push(init?.method)
+      return new Response(JSON.stringify(llm(null)))
+    }
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/profile"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      const main = () => find("main")?.textContent ?? ""
+      assert.match(main(), /AnthropicKey sk-a\.\.\.4f2a/, "a key it holds shows as its mask")
+      assert.doesNotMatch(main(), /OpenAI/, "a provider with no key waits on the page")
+      const every = [...document.querySelectorAll("main button")].find((b) =>
+        b.textContent?.startsWith("Every provider"),
+      )
+      await click(every ?? null)
+      await settle()
+      assert.match(main(), /OpenAINot set/)
+      const anthropic = [...document.querySelectorAll("main button")].find((b) =>
+        b.textContent?.startsWith("Anthropic"),
+      )
+      await click(anthropic ?? null)
+      await settle()
+      const save = () =>
+        [...document.querySelectorAll('[role="dialog"] button')].find(
+          (b) => b.textContent === "Save",
+        ) as HTMLButtonElement | undefined
+      const field = find('[role="dialog"] input[type="password"]') as HTMLInputElement
+      const typeKey = async (text: string) =>
+        act(async () => {
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+            field,
+            text,
+          )
+          field.dispatchEvent(new Event("input", { bubbles: true }))
+        })
+      await typeKey("sk-a...4f2a")
+      assert.equal(save()?.disabled, true, "its own mask is never sent back")
+      await typeKey("sk-ant-new")
+      await click(save() ?? null)
+      await settle()
+      assert.match(main(), /Key sk-a\.\.\.9b1c/)
+      await leave()
+      await click(
+        [...document.querySelectorAll("main button")].find((b) =>
+          b.textContent?.startsWith("Anthropic"),
+        ) ?? null,
+      )
+      await click(
+        [...document.querySelectorAll('[role="dialog"] button')].find(
+          (b) => b.textContent === "Remove key",
+        ) ?? null,
+      )
+      await click(
+        [...document.querySelectorAll('[role="alertdialog"] button')].find(
+          (b) => b.textContent === "Remove",
+        ) ?? null,
+      )
+      await settle()
+      assert.deepEqual(wrote, [{ target: "anthropic", key: "sk-ant-new" }, "DELETE"])
+      assert.match(main(), /AnthropicNot set/)
+    },
+  )
+  globalThis.fetch = realFetch
+  await db.profiles.clear()
+})
+
+test("Use Dictation on the profile is the host's own stt.enabled", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://hear.invalid/v1", apiKey: "own" },
+  ])
+  const stt = (on: boolean) => ({
+    config: {
+      fields: [{ key: "stt.enabled", kind: "boolean", section: "" }],
+      values: { "stt.enabled": on },
+      defaults: {},
+    },
+  })
+  const wrote: unknown[] = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["stt_page"] }))
+    if (url.endsWith("/api/plugins/gots/config/stt")) {
+      if (init?.method === "POST") {
+        const body = JSON.parse(String(init.body))
+        wrote.push(body)
+        return new Response(JSON.stringify(stt(body.value)))
+      }
+      return new Response(JSON.stringify(stt(true)))
+    }
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/profile"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      const toggle = () => find('[role="switch"][aria-label="Use Dictation"]')
+      assert.equal(toggle()?.getAttribute("aria-checked"), "true")
+      await click(toggle())
+      await settle()
+      assert.deepEqual(wrote, [{ key: "stt.enabled", value: false }])
+      assert.equal(toggle()?.getAttribute("aria-checked"), "false")
+    },
+  )
+  globalThis.fetch = realFetch
+  await db.profiles.clear()
+})
+
+test("ntfy opens from Advanced settings, says the token is set without showing it, and saves a topic", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://ntfy-page.invalid/v1", apiKey: "own" },
+  ])
+  let held: Record<string, unknown> = { configured: false, topic: null, token_set: true }
+  const wrote: unknown[] = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["push_ntfy"] }))
+    if (url.includes("/api/plugins/gots/push/ntfy")) {
+      if (init?.method === "POST") {
+        const body = JSON.parse(String(init.body))
+        wrote.push(body)
+        held = { ...held, ...body, configured: true }
+      }
+      return new Response(JSON.stringify(held))
+    }
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/profile"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      await click(
+        [...document.querySelectorAll("main button")].find(
+          (b) => b.textContent === "Advanced settings",
+        ) ?? null,
+      )
+      await click(
+        [...document.querySelectorAll('[role="dialog"] button')].find((b) =>
+          b.textContent?.startsWith("ntfy"),
+        ) ?? null,
+      )
+      await settle()
+      const main = () => find("main")?.textContent ?? ""
+      assert.match(main(), /Access tokenSet/)
+      assert.match(main(), /TopicNot set/)
+      assert.match(main(), /https:\/\/ntfy\.sh/)
+      await leave()
+      await click(
+        [...document.querySelectorAll("main button")].find((b) =>
+          b.textContent?.startsWith("Topic"),
+        ) ?? null,
+      )
+      const field = find('[role="dialog"] input[aria-label="Topic"]') as HTMLInputElement
+      assert.ok(field.value.length > 10, "a fresh topic is one nobody can guess")
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+          field,
+          "hermes-alerts",
+        )
+        field.dispatchEvent(new Event("input", { bubbles: true }))
+      })
+      await click(
+        [...document.querySelectorAll('[role="dialog"] button')].find(
+          (b) => b.textContent === "Save",
+        ) ?? null,
+      )
+      await settle()
+      assert.deepEqual(wrote[0], { topic: "hermes-alerts" })
+      assert.match(main(), /Topichermes-alerts/)
+    },
+  )
+  globalThis.fetch = realFetch
+  await db.profiles.clear()
+})
+
+test("Browser asks before handing the bot your Chrome, then shows WebBridge's rows", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://bridge.invalid/v1", apiKey: "own" },
+  ])
+  let held: Record<string, unknown> = { mode: "builtin", status: null }
+  const wrote: unknown[] = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["webbridge"] }))
+    if (url.endsWith("/api/plugins/gots/webbridge")) {
+      if (init?.method === "POST") {
+        const body = JSON.parse(String(init.body))
+        wrote.push(body)
+        held = { ...held, ...body, status: { state: "daemon_down" } }
+      }
+      return new Response(JSON.stringify(held))
+    }
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/profile/web-browser"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      const main = () => find("main")?.textContent ?? ""
+      assert.match(main(), /Browses withBuilt-in/)
+      assert.doesNotMatch(main(), /Kimi WebBridge/)
+      await click(
+        [...document.querySelectorAll("main button")].find((b) =>
+          b.textContent?.startsWith("Browses with"),
+        ) ?? null,
+      )
+      await click(find('[role="radio"][aria-checked="false"]'))
+      await settle()
+      assert.ok(find('[role="alertdialog"]'), "your Chrome is asked for first")
+      assert.deepEqual(wrote, [])
+      await click(
+        [...document.querySelectorAll('[role="alertdialog"] button')].find(
+          (b) => b.textContent === "Use Chrome",
+        ) ?? null,
+      )
+      await settle()
+      assert.deepEqual(wrote, [{ mode: "alongside" }])
+      assert.match(main(), /WebBridge isn’t running on your computer/)
+      assert.ok(find('[role="switch"][aria-label="Page scripts"]'))
+    },
+  )
+  globalThis.fetch = realFetch
+  await db.profiles.clear()
+})
+
 test("Delegation leads with the Subagent model, and a pick writes the host's delegation", async () => {
   await db.profiles.bulkPut([
     { ...profile("p1", "Hermes", 1), baseUrl: "https://delegation.invalid/v1", apiKey: "own" },

@@ -37,7 +37,7 @@ import { markRead, reopenThread } from "@/lib/thread-marks"
 import { useChatPlace } from "./chat-place"
 import { NewBotSheet } from "./new-bot-sheet"
 import { useProfilePlace } from "./profile-place"
-import { CONFIG_TABS, configTabAt } from "@/lib/host-config"
+import { subpageAt, subpageSegment } from "@/lib/profile-subpages"
 import { SettingsList, SettingsPage } from "./settings-place"
 import { useThreadsPlace } from "./threads-place"
 import { UnbuiltPage } from "./unbuilt-page"
@@ -132,7 +132,7 @@ function BotHub() {
     (page === "threads"
       ? true
       : (page === "settings" && isSettingsSection(sub)) ||
-        (page === "profile" && (isProfileTab(sub) || configTabAt(sub) !== undefined)))
+        (page === "profile" && (isProfileTab(sub) || subpageAt(sub) !== undefined)))
   if (!page || more !== undefined || !under) return <Navigate to={botPath(bot.id)} replace />
   return <BotHubFor bot={bot} bots={bots} recent={recent} page={page} thread={sub || undefined} />
 }
@@ -213,7 +213,7 @@ function BotHubFor({
   const openChat = opens ? threadsRow(threads.rows, opens) : undefined
   const profileTab: ProfileTab = page === "profile" && isProfileTab(thread) ? thread : "profile"
   // Off a settings page by any way, the phone's back included, nothing is left to step back from.
-  const onSettingsPage = page === "profile" && Boolean(configTabAt(thread))
+  const onSettingsPage = page === "profile" && subpageAt(thread) !== undefined
   useEffect(() => {
     if (!onSettingsPage) settingsPushed.current = false
   }, [onSettingsPage])
@@ -230,12 +230,12 @@ function BotHubFor({
       ),
     // A settings page is a page under the profile, and Back from it is the profile: opening one
     // steps onto it, so the phone's own back lands on the profile too, and leaving one steps back.
-    settings: page === "profile" ? configTabAt(thread) : undefined,
+    settings: page === "profile" ? subpageAt(thread) : undefined,
     onSettings: (next) => {
       if (next) {
-        const over = page === "profile" && !configTabAt(thread)
+        const over = page === "profile" && !subpageAt(thread)
         settingsPushed.current = over || settingsPushed.current
-        void navigate(`${botPath(bot.id, "profile")}/${CONFIG_TABS[next].segment}`, {
+        void navigate(`${botPath(bot.id, "profile")}/${subpageSegment(next)}`, {
           replace: !over,
         })
         return
