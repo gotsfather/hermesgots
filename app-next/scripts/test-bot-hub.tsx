@@ -9,7 +9,7 @@ import { MemoryRouter, Route, Routes, useNavigationType } from "react-router"
 import { db, type Profile } from "@/lib/db"
 import { hubBot } from "@/lib/hub-bots"
 import { BotHubScreen } from "@/screens/bot-hub"
-import { absent, click, find, mount } from "./component-kit"
+import { absent, click, find, mount, settle } from "./component-kit"
 
 const profile = (id: string, name: string, createdAt: number): Profile => ({
   id,
@@ -35,7 +35,8 @@ test("switches bots from Roster on a phone", async () => {
       </Routes>
     </MemoryRouter>,
     async () => {
-      assert.equal(find("h1")?.textContent, "Hermes")
+      await settle()
+      assert.ok(find('input[aria-label="Message Hermes"]'), "Hermes's chat is open")
       absent('nav[aria-label="Places"]', "one place built, so no row of places")
       absent('[aria-label="Search Hermes"]', "search isn't built")
       const face = find('[aria-label^="Hermes,"]')
@@ -47,7 +48,8 @@ test("switches bots from Roster on a phone", async () => {
       )
       assert.ok(!words.includes("Profile") && !words.includes("Manage"), "neither is built yet")
       await click(find('[data-bot-id="p2"]'))
-      assert.equal(find("h1")?.textContent, "Scout")
+      await settle()
+      assert.ok(find('input[aria-label="Message Scout"]'), "Scout's chat is open")
       absent('[role="dialog"][aria-label="Switch bots"]', "Roster closes on a pick")
     },
   )
@@ -71,7 +73,8 @@ test("a switch replaces the address, so back leaves the app rather than stepping
     async () => {
       await click(find('[aria-label^="Hermes,"]'))
       await click(find('[data-bot-id="p2"]'))
-      assert.equal(find("h1")?.textContent, "Scout")
+      await settle()
+      assert.ok(find('input[aria-label="Message Scout"]'), "Scout's chat is open")
       assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "REPLACE")
     },
   )

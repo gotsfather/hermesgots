@@ -15,9 +15,11 @@ import {
 import { useState } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
+import type { Step } from "@/chat-next/rows"
 import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
+import { Markdown } from "./markdown"
 
 /** Where the day changes, and where the news since you last looked starts. */
 export function DayLine({ label, news }: { label: string; news?: boolean }) {
@@ -44,10 +46,18 @@ export function MyBubble({
   text,
   state = "sent",
   botName,
+  onAgain,
+  onRemove,
+  waiting = false,
 }: {
   text: string
   state?: SendState
   botName: string
+  /** Try again on a failed one, Send now on a queued one. */
+  onAgain?: () => void
+  onRemove?: () => void
+  /** Try again or Send now can't be pressed yet, while the bot is still at work. */
+  waiting?: boolean
 }) {
   const queued = state === "queued"
   const failed = state === "failed"
@@ -55,7 +65,7 @@ export function MyBubble({
     <div className="flex flex-col items-end gap-1">
       <p
         className={cn(
-          "max-w-[290px] rounded-[22px] px-4 py-2.5 text-base",
+          "max-w-[290px] rounded-[22px] px-4 py-2.5 text-base break-words whitespace-pre-wrap",
           queued ? "bg-background ring-[1.5px] ring-border ring-inset" : "bg-muted",
           failed && "ring-[1.5px] ring-destructive/50 ring-inset",
           queued && "opacity-85",
@@ -70,12 +80,15 @@ export function MyBubble({
           </span>
           <button
             type="button"
-            className="h-11 rounded-full bg-muted px-3 font-medium whitespace-nowrap hover:bg-accent"
+            onClick={onAgain}
+            disabled={waiting}
+            className="h-11 rounded-full bg-muted px-3 font-medium whitespace-nowrap hover:bg-accent disabled:opacity-50 disabled:hover:bg-muted"
           >
             {failed ? "Try again" : "Send now"}
           </button>
           <button
             type="button"
+            onClick={onRemove}
             className="h-11 rounded-full px-3 text-muted-foreground hover:bg-accent"
           >
             Remove
@@ -105,25 +118,16 @@ export function BotText({
           <CoinFace coin={by} size={20} /> {by.name}
         </span>
       )}
-      <p className={cn("text-base leading-relaxed", stopped && "text-muted-foreground")}>
-        {text}
-        {stopped && " …"}
-        {caret && (
-          <span
-            aria-hidden
-            className="ml-0.5 inline-block h-4 w-0.5 translate-y-0.5 bg-foreground motion-safe:animate-pulse"
-          />
-        )}
-      </p>
+      <Markdown
+        text={text}
+        end={caret ? "caret" : stopped ? "stopped" : undefined}
+        className={cn("text-base leading-relaxed", stopped && "text-muted-foreground")}
+      />
     </div>
   )
 }
 
-export interface Step {
-  t: string
-  /** The call behind the step, shown under "Show the technical bits". */
-  d?: string
-}
+export type { Step }
 
 interface WorkRowProps {
   title: string

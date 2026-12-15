@@ -57,14 +57,21 @@ export interface Profile {
   [field: string]: unknown
 }
 
-/** A chat, as the push worker reads it to name a notification's bot. Filled from milestone 3. */
+/**
+ * A chat: today's record shape, so both apps read the same rows. `hermesSessionId` is the id this
+ * device minted and sends as the session, so Hermes keeps one session per chat.
+ */
 export interface Conversation {
   id: string
   profileId: string
   hermesSessionId: string
   title: string
   createdAt: number
+  /** When it was last used, the clock a bot's chats are ordered by. */
   updatedAt: number
+  /** Last change to anything sync carries, the clock it merges on. */
+  changedAt: number
+  [field: string]: unknown
 }
 
 /** This device's copy of the sync key and of the inbox's private key, neither extractable. */
@@ -97,6 +104,10 @@ db.version(2).stores({
   conversations: "id, profileId, hermesSessionId",
   vault: "id",
   tombstones: "id",
+})
+// A bot's newest chat is the last of its range, read through the index rather than sorted.
+db.version(3).stores({
+  conversations: "id, profileId, hermesSessionId, [profileId+updatedAt]",
 })
 
 /** Today's app's default bot fields, so a record this app writes still reads there. */
@@ -147,3 +158,5 @@ export async function clearAccountData() {
     },
   )
 }
+
+export type * from "./chat-records.ts"

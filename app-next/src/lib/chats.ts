@@ -1,0 +1,45 @@
+/**
+ * A bot's chats on this device. Chat opens the bot's newest one, and the first message in a new
+ * bot makes it: the record keeps today's shape, and its session id is the one Hermes keys the
+ * transcript by.
+ */
+import Dexie from "dexie"
+
+import { db, type Conversation } from "@/lib/db"
+import { randomId } from "@/lib/utils"
+
+/** What a chat is called until it has a title of its own: today's app's words. */
+export const NEW_CHAT_TITLE = "New chat"
+
+/** The chat a bot opens on: the one used last, or none yet. */
+export async function newestChat(profileId: string): Promise<Conversation | undefined> {
+  return db.conversations
+    .where("[profileId+updatedAt]")
+    .between([profileId, Dexie.minKey], [profileId, Dexie.maxKey])
+    .last()
+}
+
+/** Makes a chat for a bot's first message. */
+export async function createChat(profileId: string): Promise<Conversation> {
+  const now = Date.now()
+  const chat: Conversation = {
+    id: randomId(),
+    profileId,
+    title: NEW_CHAT_TITLE,
+    hermesSessionId: `gots-${randomId()}`,
+    createdAt: now,
+    updatedAt: now,
+    changedAt: now,
+  }
+  await db.conversations.add(chat)
+  return chat
+}
+
+/**
+ * Moves a chat to the top of its bot's list. Both clocks move together, as today's
+ * `updateConversation` does: `updatedAt` orders the list, `changedAt` is what sync merges on.
+ */
+export async function touchChat(id: string) {
+  const now = Date.now()
+  await db.conversations.update(id, { updatedAt: now, changedAt: now })
+}

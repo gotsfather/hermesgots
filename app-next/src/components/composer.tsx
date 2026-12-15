@@ -100,7 +100,7 @@ export function Composer({
         value={value}
         onChange={onChange}
         onSend={onSend}
-        onEscape={(typed) => busy && !typed && onStop?.()}
+        onEscape={() => busy && onStop?.()}
         label={words}
         before={
           <button
