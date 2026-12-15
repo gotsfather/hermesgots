@@ -5,7 +5,6 @@ import { matchPath, useLocation } from "react-router"
 import { botMainPath } from "@/lib/bot-tabs"
 import { CANVAS_NEW_PATH, CANVAS_PATH } from "@/lib/canvas-list"
 import { standsAlone } from "@/lib/canvas-shortcut"
-import { useChatLayout } from "@/lib/chat-layout"
 import { db } from "@/lib/db"
 import {
   CHATS_PATH,
@@ -199,13 +198,10 @@ export function useCodePane(): FeaturePane | undefined {
  * is the one that stays beside them (Code's New session has always stood beside Code's list this way).
  * A bot's doorway is the third (ADR 0222): the tile over this list opens a bot, and a bot with no Main
  * to open is its door's, so the door stands beside the lane rather than over the whole screen.
- *
- * It answers nothing under Bot Chat v1: the app's one Chat list is no screen of that layout.
  */
 export function useChatsPane(): FeaturePane | undefined {
   const split = useSplit()
   const screensHidden = useListScreensHidden()
-  const layout = useChatLayout()
   const { pathname, state } = useLocation()
   // A chat Home opened is Home's item, not this list's, however the Chat list would draw it: the
   // press carried `home`, and the tree the reader left is the lane that stays (ADR 0236).
@@ -216,9 +212,7 @@ export function useChatsPane(): FeaturePane | undefined {
   // The bot whose doorway this address is, where it is one: `/b/<bot>` alone, never one of the
   // screens under it, which are the bot's own rather than this list's (ADR 0222).
   const doorway = matchPath(botMainPath(":profileId"), pathname)?.params.profileId
-  // Read only where this lane is the one that could claim it: under Bot Chat v1 this list is no
-  // screen, so a chat opened there costs this device no read at all.
-  const id = layout === "chats" ? matchPath("/c/:id", pathname)?.params.id : undefined
+  const id = matchPath("/c/:id", pathname)?.params.id
   // Tagged with the id it ran for, since a new id still sees the last answer for a moment.
   const read = useLiveQuery(async () => {
     const found = id ? await db.conversations.get(id) : undefined
@@ -243,7 +237,7 @@ export function useChatsPane(): FeaturePane | undefined {
   // a chat — or beside the screens it would start something on (ADR 0240).
   if (screensHidden !== false) return undefined
   let pane: FeaturePane | undefined
-  if (split && layout === "chats") {
+  if (split) {
     if (fromHome) return undefined
     if (matchPath(CHATS_PATH, pathname)) pane = { open: true }
     // The screens this list starts something on are its item, not a page of their own: New chat and
@@ -278,9 +272,8 @@ export function useChatsPane(): FeaturePane | undefined {
  */
 export function useHomePane(): FeaturePane | undefined {
   const split = useSplit()
-  const layout = useChatLayout()
   const { pathname, state } = useLocation()
-  if (!split || layout !== "chats") return undefined
+  if (!split) return undefined
   if (pathname === "/") return { open: true }
   if (!(state as { home?: boolean } | null)?.home) return undefined
   if (matchPath(NEW_CHAT_PATH, pathname) || matchPath(NEW_ROOM_PATH, pathname))

@@ -180,36 +180,26 @@ test("a bot with no Main yet draws its chat, without one, where its address stan
   })
 })
 
-test("a chat leads back to the list its layout draws", async () => {
-  // The control is worded by the list it lands on: under Bot Chat v1 that list is the bot's, so it
-  // names the bot; under the new UX it is the app's one Chat list, which belongs to no bot.
+test("a chat's way back names the Chat list while the app holds the retired key", async () => {
+  // The retired key names no layout: the control is worded by the list it lands on, the app's one
+  // Chat list, which belongs to no bot.
   const back = (label: string) => find(`button[aria-label="${label}"]`)
-  // Bot Chat v1: the app's one Chat list, at its own address.
-  await seed([mainRow(), sideRow()])
-  globalThis.fetch = async () => json({})
-  await mount(app(`/c/${SIDE}`), async () => {
-    await until(async () => Boolean(back("Back to Mainly")), "the chat's way back")
-    await click(back("Back to Mainly"))
-    await until(async () => path() === "/chat", "the list the chat stands in")
-    assert.equal(
-      nav(),
-      "REPLACE:/chat",
-      "stepped onto where nothing opened the chat, rather than leaving the app",
-    )
-  })
-  // The new UX: the app's one Chat list, since a bot's own list is no screen of that layout.
-  await seed([mainRow(), sideRow()], { layout: "chats" })
+  await seed([mainRow(), sideRow()], { layout: "v1" })
   globalThis.fetch = async () => json({})
   await mount(app(`/c/${SIDE}`), async () => {
     await until(async () => Boolean(back("Back to Chat")), "the chat's way back")
     assert.equal(
       missing('button[aria-label="Back to Mainly"]'),
       true,
-      "worded by the list it lands on, which is no bot of its own here",
+      "worded by the list it lands on, which is no bot of its own",
     )
     await click(back("Back to Chat"))
     await until(async () => path() === "/chat", "the Chat list the chat stands in")
-    assert.equal(nav(), "REPLACE:/chat", "stepped onto the app's own list")
+    assert.equal(
+      nav(),
+      "REPLACE:/chat",
+      "stepped onto where nothing opened the chat, rather than leaving the app",
+    )
   })
 })
 
@@ -240,7 +230,7 @@ test("a Main draws as a chat, with the way back to its list", async () => {
   await seed([mainRow(), sideRow()])
   globalThis.fetch = async () => json({})
   await mount(app(`/c/${MAIN}`), async () => {
-    const back = () => find('button[aria-label="Back to Mainly"]')
+    const back = () => find('button[aria-label="Back to Chat"]')
     await until(async () => Boolean(back()), "Main's way back")
     await click(back() as Element)
     await until(async () => path() === "/chat", "the Chat list the chat stands in")

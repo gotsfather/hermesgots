@@ -16,13 +16,11 @@ import { useCallback, useEffect, useRef } from "react"
 import { useLocation } from "react-router"
 
 import { BackButton } from "@/components/back-button"
-import { backPathOf, listPathOf, useChatLayout } from "@/lib/chat-layout"
-import { landingOf } from "@/lib/list-screens"
+import { CHATS_PATH, landingOf } from "@/lib/list-screens"
 import { useListScreensHidden } from "@/lib/use-list-screens-hidden"
 import { useNav } from "@/lib/nav"
 import { setBackGuard } from "@/lib/native"
 import { useChatsPane, useHomePane } from "@/lib/pane"
-import { useBotName } from "@/lib/use-bot"
 
 export function useChatLead({
   bot,
@@ -42,19 +40,15 @@ export function useChatLead({
   // The other list a chat can stand beside: the app's one Chat list holds every bot's chats and the
   // Home tree holds what Home opened.
   const chats = useChatsPane()
-  const layout = useChatLayout()
   // Developer's **Hide Chat, Projects and Code** (`list-screens.ts`): where this device hides a list
   // screen, the way back names and lands the tree instead.
   const screensHidden = useListScreensHidden()
   const { up, root } = useNav()
-  const named = useBotName(bot)
-  // The list this screen's row stands in: the app's one Chat list under either layout — and until the
-  // list screens have answered, there is no list to name and no control onto one, since a control
-  // drawn on a guess would land a reader on a list this device may not draw.
+  // The list this screen's row stands in: the app's one Chat list — and until the list screens have
+  // answered, there is no list to name and no control onto one, since a control drawn on a guess
+  // would land a reader on a list this device may not draw.
   const listPath =
-    bot && screensHidden !== undefined
-      ? landingOf(listPathOf(layout, bot), screensHidden)
-      : undefined
+    bot && screensHidden !== undefined ? landingOf(CHATS_PATH, screensHidden) : undefined
   // A row pressed in Home carries Home in the address: its list is the tree, not the Chat list the
   // row's record belongs to, so the way back lands where the press came from. A screen a list starts
   // that names no bot — New room on the Chat list — carries the list it came from (`from`), as New
@@ -64,12 +58,7 @@ export function useChatLead({
   const fromList =
     state?.from && screensHidden !== undefined ? landingOf(state.from, screensHidden) : undefined
   const homePane = useHomePane()
-  const list = fromHome
-    ? "/"
-    : (fromList ??
-      (screensHidden === undefined
-        ? undefined
-        : landingOf(backPathOf(layout, bot, false), screensHidden)))
+  const list = fromHome ? "/" : (fromList ?? listPath)
   // Which list stands beside this screen is the pane's to say: the Chat list's lane and Home's tree
   // each hold every chat that list or tree draws.
   const besideHeld = Boolean(chats?.open) || Boolean(homePane?.open)
@@ -106,17 +95,9 @@ export function useChatLead({
   // A Code session's way out leads to Code, which is a place a screen opened, not a list its row
   // stands in; every other screen of a bot leads back to the list its row stands in. A session begun
   // from Home is the tree's item, so its way out leads back to the tree (ADR 0236). The words name
-  // that list: under `v1` it is the bot's own, so it names the bot the way this device does; under
-  // `chats` it is the app's one Chat list, which is no bot's and cannot be named as one. A device
+  // that list: the app's one Chat list, which is no bot's and cannot be named as one. A device
   // that hides the list screens names the tree those ways back land on (ADR 0240).
-  const words =
-    fromHome || list === "/" || listPath === "/"
-      ? "Back to Home"
-      : layout === "chats"
-        ? "Back to Chat"
-        : named
-          ? `Back to ${named}`
-          : "Back to Chat"
+  const words = fromHome || list === "/" || listPath === "/" ? "Back to Home" : "Back to Chat"
   const leading = underCode ? (
     <BackButton
       // Both the press that opened it from Home and a device that hides Code name the tree; the

@@ -250,7 +250,7 @@ async function fresh({
   forgetPluginAnswer(bots[0])
   stored = {}
   posts = []
-  // The chat lead's back label still reads the stored layout until the layout module retires.
+  // The retired key names no layout: every case draws the one layout.
   await seedSettings({ onboarded: true, botChatV1: true })
   await db.profiles.clear()
   await db.profiles.bulkPut(bots)
@@ -569,7 +569,7 @@ test("the room's needs-you mark stands on its row, and clears when the room is o
 test("a room opened from the Chat list leads back to it, by its control and by back", async () => {
   // A room's screen is a screen the list pushed wherever it is opened from, and without a control of
   // its own the only way out would be Android's hardware back: its bar leads back to the app's one
-  // Chat list, which the link's `state.bot` names.
+  // Chat list, while the app holds the retired key.
   await fresh({ chats: true })
   await merged()
   const roomFromList = () => (
@@ -582,24 +582,24 @@ test("a room opened from the Chat list leads back to it, by its control and by b
     </MemoryRouter>
   )
   await mount(roomFromList(), async () => {
-    await until(async () => Boolean(find(`[aria-label="Back to Coder"]`)), "the way back")
+    await until(async () => Boolean(find(`[aria-label="Back to Chat"]`)), "the way back")
     assert.equal(
-      findAll('[data-slot="header-leading"] [aria-label="Back to Coder"]').length,
+      findAll('[data-slot="header-leading"] [aria-label="Back to Chat"]').length,
       1,
-      "the room's bar leads with it, the list it was picked from",
+      "the room's bar leads with it, the Chat list it was picked from",
     )
     assert.equal(
       missing('[aria-label="Open conversations"]'),
       true,
       "and draws no drawer beside a bar that leads back",
     )
-    await click(find(`[aria-label="Back to Coder"]`))
+    await click(find(`[aria-label="Back to Chat"]`))
     await until(async () => path() === "/chat", "the list the row stands in")
     assert.ok(find("[data-list]"), "and the room's screen is what was left")
   })
   await mount(roomFromList(), async () => {
     await until(
-      async () => Boolean(find(`[aria-label="Back to Coder"]`)),
+      async () => Boolean(find(`[aria-label="Back to Chat"]`)),
       "the screen's own way out",
     )
     assert.equal(pressBack(), "screen", "Android's back is the same answer")
