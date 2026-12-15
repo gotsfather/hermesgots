@@ -124,4 +124,8 @@ export const TIERS: Record<string, Section> = {
   "redesign-screen-projects": "Redesign",
   "redesign-screen-code": "Redesign",
   "redesign-screen-routines": "Redesign",
+  "redesign-meeting-parts": "Redesign",
+  "redesign-research-parts": "Redesign",
+  "redesign-screen-meetings": "Redesign",
+  "redesign-screen-research": "Redesign",
 }

@@ -21,18 +21,22 @@ import {
   CHAT,
   CODE,
   HEADER,
+  MEETINGS,
   MENU,
   PROFILE,
   PROJECTS,
+  RESEARCH,
   ROUTINES,
   THREADS,
   type Detail,
   type FrameSpec,
 } from "@/components/redesign/details"
 import { HeaderRosterScreen } from "@/components/redesign/header-roster-screen"
+import { MeetingsScreen } from "@/components/redesign/meetings-screen"
 import { MenuScreen } from "@/components/redesign/menu-screen"
 import { ProfileScreen } from "@/components/redesign/profile-screen"
 import { ProjectsScreen } from "@/components/redesign/projects-screen"
+import { ResearchScreen } from "@/components/redesign/research-screen"
 import { RoutinesScreen } from "@/components/redesign/routines-screen"
 import { ThreadsScreen } from "@/components/redesign/threads-screen"
 import { BOTS } from "@/components/redesign/bots"
@@ -43,9 +47,11 @@ import { act, isValidElement } from "react"
 import * as chatStories from "@/components/redesign/redesign-screen-chat.stories"
 import * as codeStories from "@/components/redesign/redesign-screen-code.stories"
 import * as headerStories from "@/components/redesign/redesign-screen-header.stories"
+import * as meetingsStories from "@/components/redesign/redesign-screen-meetings.stories"
 import * as menuStories from "@/components/redesign/redesign-screen-menu.stories"
 import * as profileStories from "@/components/redesign/redesign-screen-profile.stories"
 import * as projectsStories from "@/components/redesign/redesign-screen-projects.stories"
+import * as researchStories from "@/components/redesign/redesign-screen-research.stories"
 import * as routinesStories from "@/components/redesign/redesign-screen-routines.stories"
 import * as threadsStories from "@/components/redesign/redesign-screen-threads.stories"
 
@@ -75,6 +81,8 @@ const BOARDS: Board[] = [
   board(PROJECTS, (start, _, device) => <ProjectsScreen start={start} device={device} />, projectsStories),
   board(CODE, (start, _, device) => <CodeScreen start={start} device={device} />, codeStories),
   board(ROUTINES, (start, _, device) => <RoutinesScreen start={start} device={device} />, routinesStories),
+  board(MEETINGS, (start, _, device) => <MeetingsScreen start={start} device={device} />, meetingsStories),
+  board(RESEARCH, (start, _, device) => <ResearchScreen start={start} device={device} />, researchStories),
 ]
 
 /** The words a few frames exist to show, as the boards write them, by board and start. */
@@ -125,6 +133,28 @@ const SAYS = new Map<Detail, Record<string, string>>([
       home: "Next up: Watch Lisbon fares at 09:00.",
       delete: "Delete “Watch Lisbon fares”?",
       super: "Everyone’s routines",
+    },
+  ],
+  [
+    MEETINGS,
+    {
+      home: "7 to do from your meetings. 1 stopped, 1 being written up.",
+      failed: "the speech model ran out of memory",
+      ending: "Stop recording?",
+      transcript: "The transcript doesn’t say who spoke.",
+      empty: "No meetings yet",
+      super: "Everyone’s meetings",
+    },
+  ],
+  [
+    RESEARCH,
+    {
+      empty: "No finished research yet",
+      brief: "Change anything, then confirm it.",
+      scope: "Approve and start reading",
+      failed: "Something went wrong: the web search tool didn’t answer.",
+      missed: "Research these",
+      share: "A read-only page anyone with the link can open",
     },
   ],
 ])
