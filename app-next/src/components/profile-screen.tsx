@@ -137,7 +137,18 @@ export function ProfileScreen({ start = "top", bot: given }: { start?: ProfileSt
   const [edited, setEdited] = useState(false)
   const [file, setFile] = useState("Memory")
   const [leaving, setLeaving] = useState(false)
-  const shown: Bot = { ...bot, ...coin, name }
+  // The coin maker's edits reach the face behind the sheet and the hub's colour.
+  const shown: Bot = {
+    ...bot,
+    name,
+    face: {
+      ...bot.face,
+      hue: coin.hue,
+      tone: coin.tone === 1 ? "light" : "solid",
+      lobes: coin.lobes,
+      turn: coin.phase,
+    },
+  }
   const scrollTo = start === "middle" || start === "bottom" ? start : undefined
 
   return (

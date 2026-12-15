@@ -6,7 +6,7 @@
  */
 import { useState } from "react"
 
-import { BOTS, botById, type Bot } from "./bots"
+import { BOTS, botById, THREE, type Bot } from "./bots"
 import {
   AnswerLine,
   BotText,
@@ -34,6 +34,7 @@ const SUPER: Bot = {
   id: "super",
   name: "Super agent",
   face: { ...BOTS[0].face, hue: 255 },
+  members: THREE,
 }
 
 export function ChatLog({ items, botName = "Hermes" }: { items: ChatItem[]; botName?: string }) {
