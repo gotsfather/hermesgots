@@ -12,14 +12,23 @@ import type { Bot } from "@/components/bots"
 import { ChatLog, TodoPill } from "@/components/chat-log"
 import { Composer, EdgeNote, SendChoice } from "@/components/composer"
 import { PromptDock, type PromptAnswer } from "@/components/prompt-dock"
+import { PickMenu } from "@/components/pick-menu"
+import { PlusSheet } from "@/components/sheets"
+import { stage, type Staged } from "@/chat-next/attach"
 import { ChatDriver, type ChatSnapshot } from "@/chat-next/driver"
+import { pickToken, withPick } from "@/chat-next/pick-token"
 import { db } from "@/lib/db"
+import type { Mention } from "@/lib/mention-marker"
+import { usePicks } from "@/screens/use-picks"
+import { XIcon, FileIcon } from "lucide-react"
 
 export interface ChatPlace {
   /** The bot as the header draws it: busy while it works. */
   bot: Bot
   log: ReactNode
   dock: ReactNode
+  /** A sheet over the whole screen: the + button's, or a held message's. */
+  sheet: ReactNode
 }
 
 /** A bot's chat, for the hub to draw. Keyed by the bot, so switching bots starts afresh. */
@@ -46,6 +55,18 @@ export function useChatPlace(bot: Bot): ChatPlace {
   const [ownFor, setOwnFor] = useState<string>()
   /** While the bot works: Right now rather than Next. */
   const [steer, setSteer] = useState(false)
+  const [plus, setPlus] = useState(false)
+  /** Files picked for the next message. */
+  const [staged, setStaged] = useState<Staged[]>([])
+  /** The threads and bots picked from the @ menu: the message names those still in its words. */
+  const [mentions, setMentions] = useState<Mention[]>([])
+  const token = pickToken(text)
+  const picks = usePicks(
+    bot.id,
+    server !== undefined && key !== undefined ? { server, key } : undefined,
+    token,
+    driver?.session_,
+  )
 
   const away = !online || bot.presence === "offline" || Boolean(snap?.away)
   const busy = Boolean(snap?.busy)
@@ -63,8 +84,15 @@ export function useChatPlace(bot: Bot): ChatPlace {
     if (!taken) toast(`${bot.name} didn’t take that answer. Try again.`)
   }
 
+  const addFiles = (picked: File[]) => {
+    setPlus(false)
+    const { staged: next, refusals } = stage(staged, picked)
+    setStaged(next)
+    for (const refusal of refusals) toast(refusal)
+  }
+
   const send = (words: string) => {
-    if (!driver || !words.trim()) return
+    if (!driver || (!words.trim() && !staged.length)) return
     if (own && waiting) {
       setText("")
       void driver
@@ -79,10 +107,20 @@ export function useChatPlace(bot: Bot): ChatPlace {
       return
     }
     setText("")
-    if (!busy) return void driver.send(words)
+    const named = mentions.filter((one) => words.includes(`@${one.name}`))
+    setMentions([])
+    if (!busy) {
+      const files = staged
+      setStaged([])
+      return void driver.send(words, { files, mentions: named })
+    }
+    if (staged.length) {
+      setText(words)
+      return void toast(`Files go with your next message, once ${bot.name} finishes.`)
+    }
     const now = steer
     setSteer(false)
-    void driver.queue(words, { steer: now }).then((how) => {
+    void driver.queue(words, { steer: now, mentions: named }).then((how) => {
       if (how === "steered") toast(`${bot.name} heard you and carries on`)
       if (how === "refused") {
         setText((typed) => typed || words)
@@ -95,7 +133,43 @@ export function useChatPlace(bot: Bot): ChatPlace {
     if (await driver.stop()) toast("Stopped. Your next message starts fresh.")
   }
 
-  const edge = !online ? (
+  const files = staged.length ? (
+    <ul aria-label="Files in your message" className="flex flex-wrap gap-1.5">
+      {staged.map(({ id, file }) => (
+        <li
+          key={id}
+          className="inline-flex h-9 max-w-[220px] items-center gap-1.5 rounded-full bg-muted pr-1 pl-3 text-xs font-medium"
+        >
+          <FileIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          <span className="truncate">{file.name}</span>
+          <button
+            type="button"
+            aria-label={`Take ${file.name} out`}
+            onClick={() => setStaged(staged.filter((one) => one.id !== id))}
+            className="inline-flex size-7 shrink-0 items-center justify-center rounded-full hover:bg-accent"
+          >
+            <XIcon className="size-3.5" aria-hidden />
+          </button>
+        </li>
+      ))}
+    </ul>
+  ) : null
+
+  const menu =
+    picks && token ? (
+      <PickMenu
+        label={picks.label}
+        items={picks.items}
+        note={picks.note}
+        onPick={(item) => {
+          setText(withPick(text, token, item.name))
+          const mention = item.mention
+          if (mention) setMentions([...mentions.filter((one) => one.id !== mention.id), mention])
+        }}
+      />
+    ) : null
+
+  const note = !online ? (
     <EdgeNote>You’re offline</EdgeNote>
   ) : away ? (
     <EdgeNote>{bot.name} is offline</EdgeNote>
@@ -104,6 +178,14 @@ export function useChatPlace(bot: Bot): ChatPlace {
   ) : snap?.todos?.items.length ? (
     <TodoPill todos={snap.todos} />
   ) : null
+  const edge =
+    menu || files || note ? (
+      <>
+        {menu}
+        {files}
+        {note}
+      </>
+    ) : null
 
   return {
     bot: shown,
@@ -116,7 +198,16 @@ export function useChatPlace(bot: Bot): ChatPlace {
           onStart={send}
           onOlder={() => void driver.readOlder()}
           onRetry={(request) => void driver.retry(request)}
-          onResend={(row) => void driver.send(row.row.text, { resend: row.row })}
+          onResend={(row) =>
+            void driver.send(row.row.text, {
+              resend: row.row,
+              files: row.row.attachments.flatMap((one) =>
+                one.blob
+                  ? [{ id: one.id, file: new File([one.blob], one.name, { type: one.type }) }]
+                  : [],
+              ),
+            })
+          }
           onRemove={(id) => driver.remove(id)}
           onSteerQueued={(id) =>
             void driver.steerNow(id).then((took) => {
@@ -152,10 +243,23 @@ export function useChatPlace(bot: Bot): ChatPlace {
           onStop={() => void stop()}
           busy={busy && !own}
           steer={steer}
+          onPlus={() => setPlus(true)}
           placeholder={own ? `Answer ${bot.name} in your own words` : undefined}
           edge={edge}
+          ready={staged.length > 0}
         />
       ),
+    sheet: plus ? (
+      <PlusSheet
+        botName={bot.name}
+        onClose={() => setPlus(false)}
+        onFiles={addFiles}
+        onKey={(sign) => {
+          setPlus(false)
+          setText(text && !/\s$/.test(text) ? `${text} ${sign}` : `${text}${sign}`)
+        }}
+      />
+    ) : null,
   }
 }
 

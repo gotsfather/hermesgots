@@ -1,0 +1,110 @@
+/**
+ * What the composer's `/` and `@` menus offer. `/` is the skills the bot's profile can run, read from
+ * the Gots plugin the first time the menu opens. `@` is the bot's other chats, by their titles, and
+ * the other bots on its host, which the message then names with a marker line the model reads.
+ */
+import { useLiveQuery } from "dexie-react-hooks"
+import { BotIcon, MessageSquareIcon, SparklesIcon } from "lucide-react"
+import { useEffect, useState } from "react"
+
+import type { PickItem } from "@/components/pick-menu"
+import { readSkills, type Connection, type SkillItem } from "@/chat-next/api"
+import { ranked, type PickToken } from "@/chat-next/pick-token"
+import { NEW_CHAT_TITLE } from "@/lib/chats"
+import { db } from "@/lib/db"
+import type { Mention } from "@/lib/mention-marker"
+
+const MOST = 8
+
+export interface Picks {
+  label: string
+  items: (PickItem & { mention?: Mention })[]
+  note?: string
+}
+
+export function usePicks(
+  botId: string,
+  connection: Connection | undefined,
+  token: PickToken | null,
+  chatSession?: string,
+): Picks | null {
+  const sign = token?.sign
+  const [skills, setSkills] = useState<SkillItem[] | "reading" | "failed">()
+  useEffect(() => {
+    if (sign !== "/" || skills !== undefined || !connection) return
+    setSkills("reading")
+    readSkills(connection)
+      .then(setSkills)
+      .catch(() => setSkills("failed"))
+  }, [sign, skills, connection])
+
+  const named = useLiveQuery(async () => {
+    if (sign !== "@") return []
+    const bot = await db.profiles.get(botId)
+    const chats = await db.conversations.where("profileId").equals(botId).toArray()
+    const bots = bot?.hostId
+      ? await db.profiles
+          .filter((one) => one.hostId === bot.hostId && one.id !== botId && !one.disabled)
+          .toArray()
+      : []
+    const threads: Mention[] = chats
+      .filter(
+        (chat) =>
+          chat.title.trim() &&
+          chat.title !== NEW_CHAT_TITLE &&
+          chat.hermesSessionId !== chatSession,
+      )
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .map((chat) => ({
+        name: chat.title.trim().replace(/\s+/g, " "),
+        kind: "session",
+        id: chat.hermesSessionId,
+      }))
+    const others: Mention[] = bots.flatMap((one) =>
+      one.hermesProfile ? [{ name: one.name, kind: "bot" as const, id: one.hermesProfile }] : [],
+    )
+    return [...others, ...threads]
+  }, [sign, botId, chatSession])
+
+  if (!token) return null
+  if (token.sign === "/") {
+    const list = Array.isArray(skills) ? skills : []
+    const items = ranked(
+      list.map((skill) => ({ name: skill.name, sub: skill.description })),
+      token.query,
+    )
+      .slice(0, MOST)
+      .map((skill) => ({ key: `skill:${skill.name}`, ...skill, icon: SparklesIcon }))
+    return {
+      label: "Skills and commands",
+      items,
+      note:
+        skills === "failed"
+          ? "Couldn’t read this bot’s skills."
+          : !Array.isArray(skills)
+            ? "Reading this bot’s skills…"
+            : list.length
+              ? `No skill matches “${token.query}”`
+              : "This bot has no skills yet.",
+    }
+  }
+  const items = ranked(
+    (named ?? []).map((mention) => ({
+      name: mention.name,
+      sub: mention.kind === "bot" ? "Bot" : "Thread",
+      mention,
+    })),
+    token.query,
+  )
+    .slice(0, MOST)
+    .map((one) => ({
+      key: `${one.mention.kind}:${one.mention.id}`,
+      ...one,
+      icon: one.mention.kind === "bot" ? BotIcon : MessageSquareIcon,
+    }))
+  return {
+    label: "Point at a thread or a bot",
+    items,
+    note: named?.length ? `Nothing matches “${token.query}”` : "No other threads or bots yet.",
+  }
+}

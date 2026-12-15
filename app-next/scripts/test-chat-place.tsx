@@ -38,6 +38,15 @@ function host({ refuse = false, refuseSteer = false } = {}) {
     const method = init?.method ?? "GET"
     seen.push(`${method} ${url.replace(HOST, "")}`)
     if (url.endsWith("/health")) return json({ status: "ok" })
+    if (url.endsWith("/skills"))
+      return json({
+        data: [
+          { name: "plan", description: "Plans the work first", enabled: true },
+          { name: "old", enabled: false },
+        ],
+      })
+    if (method === "POST" && /\/attachments\?name=/.test(url))
+      return json({ path: `/uploads/${new URL(url).searchParams.get("name")}` })
     if (url.includes("/messages?")) return json({ data: rows })
     if (url.endsWith("/runs/live")) return json({ run_ids: {} })
     if (url.endsWith("/agents")) return json({ agents: [] })
@@ -261,6 +270,61 @@ test("a message sent while the bot works waits as next, or goes into the reply r
       fake.seen.some((line) => line.endsWith("/queue/i1/steer")),
       "it asked to steer",
     )
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("/ lists the bot's skills, and a pick goes into the message", async () => {
+  await db.profiles.put(profile)
+  host()
+  await mount(screen, async () => {
+    await settle()
+    await type("/")
+    await settle()
+    const menu = find('[aria-label="Skills and commands"]')
+    assert.ok(menu, "the menu opens")
+    assert.match(menu?.textContent ?? "", /planPlans the work first/)
+    assert.doesNotMatch(menu?.textContent ?? "", /old/, "a skill switched off isn't offered")
+    await click(button("planPlans the work first"))
+    assert.equal((find("form input") as HTMLInputElement).value, "/plan ")
+    assert.equal(find('[aria-label="Skills and commands"]'), null, "the menu closes")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("a file picked from + is saved on the host and named in the message", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  let sent: Record<string, unknown> | undefined
+  const answer = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method === "POST" && String(input).endsWith("/v1/runs"))
+      sent = JSON.parse(String(init.body))
+    return answer(input, init)
+  }) as typeof fetch
+  await mount(screen, async () => {
+    await settle()
+    await click(find('[aria-label="Add a photo, file or skill"]'))
+    const sheet = find('[role="dialog"][aria-label="Add to your message"]')
+    assert.ok(sheet, "the sheet opens")
+    const input = [...sheet!.querySelectorAll("label")]
+      .find((label) => label.textContent?.trim() === "Files")
+      ?.querySelector("input") as HTMLInputElement
+    const file = new File(["hello"], "notes.txt", { type: "text/plain" })
+    Object.defineProperty(input, "files", { value: [file], configurable: true })
+    await act(async () => {
+      input.dispatchEvent(new Event("change", { bubbles: true }))
+    })
+    await settle()
+    assert.match(find('[aria-label="Files in your message"]')?.textContent ?? "", /notes\.txt/)
+    await type("Summarise this")
+    await submit()
+    assert.ok(fake.seen.some((line) => line.includes("/attachments?name=notes.txt")))
+    assert.match(String(sent?.input), /Summarise this\n<attachment name="notes\.txt"/)
+    assert.match(String(sent?.input), /path="\/uploads\/notes\.txt"/)
+    assert.match(log(), /notes\.txt/, "your bubble names the file")
   })
   await db.conversations.clear()
   await db.profiles.clear()

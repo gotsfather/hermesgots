@@ -112,7 +112,7 @@ export function ChatLog({
           case "day":
             return <DayLine key={row.id} label={row.t} />
           case "me":
-            return <MyBubble key={row.id} text={row.t} botName={bot.name} />
+            return <MyBubble key={row.id} text={row.t} botName={bot.name} files={row.files} />
           case "unsent":
             return (
               <MyBubble
@@ -120,6 +120,7 @@ export function ChatLog({
                 text={row.t}
                 state="failed"
                 botName={bot.name}
+                files={row.row.attachments.map((file) => file.name)}
                 onAgain={busy ? undefined : () => onResend(row)}
                 onRemove={() => onRemove(row.id)}
               />

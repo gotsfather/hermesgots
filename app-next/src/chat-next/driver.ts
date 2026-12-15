@@ -35,6 +35,10 @@ import {
 import type { Turn } from "./fold"
 import { PAGE } from "./pages"
 import type { AnswerMark } from "./rows"
+import { saveFile, type Staged } from "./attach"
+import { attachmentsText } from "@/lib/attachment-text"
+import { isPhoto } from "@/lib/attachment-caps"
+import { mentionText, type Mention } from "@/lib/mention-marker"
 import {
   initial,
   reduce,
@@ -94,6 +98,11 @@ export class ChatDriver {
   }
 
   get = () => this.snap
+
+  /** The host's session for the chat open here, once it has one. */
+  get session_(): string | undefined {
+    return this.session
+  }
 
   private snapshotOf(thread: ThreadState, patch: Partial<ChatSnapshot>): ChatSnapshot {
     const base = this.snap ?? {
@@ -180,9 +189,17 @@ export class ChatDriver {
    * Sends a message as a turn. One that doesn't reach the host stays in the thread as not sent, so
    * nothing has to be typed twice; `resend` is that row, sent again.
    */
-  async send(text: string, { resend, retry = false }: { resend?: Unsent; retry?: boolean } = {}) {
+  async send(
+    text: string,
+    {
+      resend,
+      retry = false,
+      files = [],
+      mentions = [],
+    }: { resend?: Unsent; retry?: boolean; files?: Staged[]; mentions?: Mention[] } = {},
+  ) {
     const words = text.trim()
-    if (!words || this.snap.busy) return
+    if ((!words && !files.length) || this.snap.busy) return
     const id = resend?.id ?? randomId()
     const at = resend?.at ?? Date.now()
     this.starting = true
@@ -191,6 +208,16 @@ export class ChatDriver {
       send: id,
       user: retry ? "" : words,
       ...(retry ? { retry: true } : {}),
+      ...(files.length
+        ? {
+            files: files.map(({ file }) => ({
+              name: file.name,
+              type: file.type,
+              size: file.size,
+              image: isPhoto(file.type),
+            })),
+          }
+        : {}),
       at,
     }
     if (!resend) this.apply(drawn)
@@ -198,14 +225,28 @@ export class ChatDriver {
     let run: string
     try {
       const session = await this.ensureSession()
-      run = await postRun(this.connection, this.body(session, retry ? retryText(words) : words), id)
+      const saved = await Promise.all(files.map((one) => saveFile(this.connection, session, one)))
+      const said = retry ? retryText(words) : mentionText(words, mentions)
+      run = await postRun(this.connection, this.body(session, attachmentsText(said, saved)), id)
     } catch (error) {
       this.starting = false
       if (this.alive.signal.aborted) return
       this.set({ away: error instanceof HostAway })
       this.apply({
         type: "unsent",
-        row: { id, text: words, at, attachments: [] },
+        row: {
+          id,
+          text: words,
+          at,
+          attachments: files.map(({ id: file, file: blob }) => ({
+            id: file,
+            name: blob.name,
+            type: blob.type,
+            size: blob.size,
+            image: isPhoto(blob.type),
+            blob,
+          })),
+        },
         error:
           error instanceof HostAway
             ? NOT_TAKEN
@@ -238,7 +279,10 @@ export class ChatDriver {
    * A steer the host won't take stays queued. `refused` is a bot that can't hold it: the words are
    * the reader's again.
    */
-  async queue(text: string, { steer = false } = {}): Promise<"queued" | "steered" | "refused"> {
+  async queue(
+    text: string,
+    { steer = false, mentions = [] }: { steer?: boolean; mentions?: Mention[] } = {},
+  ): Promise<"queued" | "steered" | "refused"> {
     const words = text.trim()
     const session = this.session
     if (!words || !session) return "refused"
@@ -246,7 +290,8 @@ export class ChatDriver {
     if (steer) this.apply({ type: "steer-drawn", send, text: words })
     let item
     try {
-      item = await queueMessage(this.connection, session, words, this.body(session, words))
+      const said = mentionText(words, mentions)
+      item = await queueMessage(this.connection, session, words, this.body(session, said))
     } catch {
       if (steer) this.apply({ type: "unsteered", send })
       return "refused"

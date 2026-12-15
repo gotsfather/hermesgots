@@ -544,6 +544,42 @@ export async function steerQueued(connection: Connection, session: string, id: s
   ensure(response)
 }
 
+/** A skill the bot can run, for the `/` menu. */
+export interface SkillItem {
+  name: string
+  description?: string
+}
+
+/**
+ * The skills the bot's profile can run, as the Gots plugin lists them under the profile (Hermes's
+ * own `/v1/skills` is unscoped): the ones switched off, or that don't load, are left out.
+ */
+export async function readSkills(
+  connection: Connection,
+  signal?: AbortSignal,
+): Promise<SkillItem[]> {
+  const response = await ask(`${plugin(connection)}/skills`, {
+    headers: headers(connection),
+    signal: within(signal),
+  })
+  ensure(response)
+  const { data } = (await response.json()) as {
+    data?: { name?: unknown; description?: unknown; enabled?: unknown; loadError?: unknown }[]
+  }
+  return (Array.isArray(data) ? data : []).flatMap((skill) =>
+    typeof skill?.name === "string" && skill.name && skill.enabled !== false && !skill.loadError
+      ? [
+          {
+            name: skill.name,
+            ...(typeof skill.description === "string" && skill.description
+              ? { description: skill.description }
+              : {}),
+          },
+        ]
+      : [],
+  )
+}
+
 /** One answer of a call, as the plugin holds it: the question's words and what Hermes is sent. */
 export interface HeldAnswer {
   question: string

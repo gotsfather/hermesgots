@@ -8,6 +8,7 @@ import {
   ArrowDownIcon,
   CheckIcon,
   ChevronRightIcon,
+  FileIcon,
   LayersIcon,
   SquareIcon,
   XIcon,
@@ -46,10 +47,13 @@ export function MyBubble({
   botName,
   onAgain,
   onRemove,
+  files,
 }: {
   text: string
   state?: SendState
   botName: string
+  /** The names of the files the message carried. */
+  files?: string[]
   /** Try again on a failed one, Send now on a queued one. */
   onAgain?: () => void
   onRemove?: () => void
@@ -58,16 +62,27 @@ export function MyBubble({
   const failed = state === "failed"
   return (
     <div className="flex flex-col items-end gap-1">
-      <p
-        className={cn(
-          "max-w-[290px] rounded-[22px] px-4 py-2.5 text-base break-words whitespace-pre-wrap",
-          queued ? "bg-background ring-[1.5px] ring-border ring-inset" : "bg-muted",
-          failed && "ring-[1.5px] ring-destructive/50 ring-inset",
-          queued && "opacity-85",
-        )}
-      >
-        {text}
-      </p>
+      {files?.map((name, at) => (
+        <span
+          key={`${name}-${at}`}
+          className="inline-flex max-w-[290px] items-center gap-1.5 rounded-2xl bg-muted px-3 py-2 text-sm font-medium"
+        >
+          <FileIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          <span className="truncate">{name}</span>
+        </span>
+      ))}
+      {text && (
+        <p
+          className={cn(
+            "max-w-[290px] rounded-[22px] px-4 py-2.5 text-base break-words whitespace-pre-wrap",
+            queued ? "bg-background ring-[1.5px] ring-border ring-inset" : "bg-muted",
+            failed && "ring-[1.5px] ring-destructive/50 ring-inset",
+            queued && "opacity-85",
+          )}
+        >
+          {text}
+        </p>
+      )}
       {(queued || failed) && (
         <div className="flex items-center gap-1 text-xs">
           <span className={failed ? "font-medium text-destructive-ink" : "text-muted-foreground"}>

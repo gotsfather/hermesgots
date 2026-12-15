@@ -26,6 +26,8 @@ interface ComposerProps {
   placeholder?: string
   /** What sits on the box's top edge: the busy choice, an offline note, or the files chip. */
   edge?: ReactNode
+  /** Something other than words can be sent: files picked for the message. */
+  ready?: boolean
   className?: string
 }
 
@@ -42,10 +44,13 @@ export function PromptForm({
   label,
   before,
   after,
+  ready,
   className,
   inputClassName,
 }: {
   value: string
+  /** Sendable with no words: files are there. */
+  ready?: boolean
   onChange?: (value: string) => void
   onSend?: () => void
   /** Escape in the box, told whether anything is typed. */
@@ -57,7 +62,7 @@ export function PromptForm({
   className?: string
   inputClassName?: string
 }) {
-  const typed = value.trim().length > 0
+  const typed = value.trim().length > 0 || Boolean(ready)
   return (
     <form
       className={className}
@@ -98,6 +103,7 @@ export function Composer({
   listening,
   placeholder,
   edge,
+  ready,
   className,
 }: ComposerProps) {
   const words = placeholder ?? (busy ? "Add to it, or ask something next" : `Message ${botName}`)
@@ -109,6 +115,7 @@ export function Composer({
         value={value}
         onChange={onChange}
         onSend={onSend}
+        ready={ready}
         onEscape={(typed) => busy && !typed && onStop?.()}
         label={words}
         before={

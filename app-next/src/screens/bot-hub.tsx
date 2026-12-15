@@ -245,6 +245,7 @@ function BotHubFor({ bot, bots, recent }: { bot: Bot; bots: Bot[]; recent: strin
               onClose={() => setDrawer(false)}
             />
           )}
+          {chat.sheet}
           {newBot && (
             <NewBotSheet
               bots={bots}

@@ -22,7 +22,8 @@ export interface Step {
 
 export type ChatRow =
   | { k: "day"; id: string; t: string }
-  | { k: "me"; id: string; t: string }
+  /** Your message, and the names of the files it carried. */
+  | { k: "me"; id: string; t: string; files?: string[] }
   /** A message that never reached the host, with its row so it can be sent again or removed. */
   | { k: "unsent"; id: string; t: string; row: Unsent }
   | { k: "bot"; id: string; t: string; caret?: boolean; stopped?: boolean }
@@ -150,7 +151,9 @@ export function chatRows({
     const lastTools = turn.parts.findLastIndex((part) => part.kind === "tools")
     const lastText = turn.parts.findLastIndex((part) => part.kind === "text")
     day(turn.at, id)
-    if (drawsRequest(turn)) rows.push({ k: "me", id: `${id}-me`, t: turn.user })
+    const files = turn.files?.filter((file) => !file.host).map((file) => file.name)
+    if (drawsRequest(turn))
+      rows.push({ k: "me", id: `${id}-me`, t: turn.user, ...(files?.length ? { files } : {}) })
     const turnCards = cardsByPart(turn, cards[at] ?? [])
     const turnAt = turn.at ?? 0
     let text = 0

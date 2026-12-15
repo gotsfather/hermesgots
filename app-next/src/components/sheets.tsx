@@ -110,25 +110,56 @@ export function SheetRow({
   )
 }
 
-const ADD_FROM: [string, LucideIcon][] = [
-  ["Photos", ImageIcon],
-  ["Camera", CameraIcon],
-  ["Files", FileIcon],
+/** Where each tile takes its files from: a photo library, the camera, or any file. */
+type AddFrom = "photos" | "camera" | "files"
+
+const ADD_FROM: [string, LucideIcon, AddFrom][] = [
+  ["Photos", ImageIcon, "photos"],
+  ["Camera", CameraIcon, "camera"],
+  ["Files", FileIcon, "files"],
 ]
 
+const PICKER: Record<AddFrom, { accept?: string; capture?: "environment" }> = {
+  photos: { accept: "image/*" },
+  camera: { accept: "image/*", capture: "environment" },
+  files: {},
+}
+
 /** The + button: camera, photos and files, then skills (/) and pointing at a thread or a bot (@). */
-export function PlusSheet({ botName, onClose }: { botName: string; onClose?: () => void }) {
+export function PlusSheet({
+  botName,
+  onClose,
+  onFiles,
+  onKey,
+}: {
+  botName: string
+  onClose?: () => void
+  /** The files picked from a tile. */
+  onFiles?: (files: File[]) => void
+  /** "/" or "@", to start that menu in the message. */
+  onKey?: (key: "/" | "@") => void
+}) {
   return (
     <BottomSheet label="Add to your message" onClose={onClose}>
       <div className="grid grid-cols-3 gap-2">
-        {ADD_FROM.map(([t, Icon]) => (
-          <button
+        {ADD_FROM.map(([t, Icon, from]) => (
+          <label
             key={t}
-            type="button"
-            className="flex h-20 flex-col items-center justify-center gap-1.5 rounded-2xl bg-muted text-sm font-medium hover:bg-accent"
+            className="flex h-20 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl bg-muted text-sm font-medium hover:bg-accent has-focus-visible:ring-2 has-focus-visible:ring-ring"
           >
             <Icon className="size-5" aria-hidden /> {t}
-          </button>
+            <input
+              type="file"
+              multiple={from !== "camera"}
+              {...PICKER[from]}
+              className="sr-only"
+              onChange={(e) => {
+                const picked = [...(e.target.files ?? [])]
+                e.target.value = ""
+                if (picked.length) onFiles?.(picked)
+              }}
+            />
+          </label>
         ))}
       </div>
       <SheetRow
@@ -136,12 +167,14 @@ export function PlusSheet({ botName, onClose }: { botName: string; onClose?: () 
         title="Skills and commands"
         sub={`Things ${botName} knows how to do`}
         end={<Key k="/" />}
+        onClick={() => onKey?.("/")}
       />
       <SheetRow
         icon={AtSignIcon}
         title="Point at a thread or a bot"
         sub={`So ${botName} knows what you mean`}
         end={<Key k="@" />}
+        onClick={() => onKey?.("@")}
       />
     </BottomSheet>
   )
@@ -156,17 +189,31 @@ function Key({ k }: { k: string }) {
 }
 
 /** A held message: copy it, hear it, or start a thread from it (new, app only). */
-export function MessageActions({ quote, onClose }: { quote: string; onClose?: () => void }) {
+export function MessageActions({
+  quote,
+  onClose,
+  onCopy,
+  onSpeak,
+  onThread,
+}: {
+  quote: string
+  onClose?: () => void
+  onCopy?: () => void
+  /** Absent where the bot can't read aloud. */
+  onSpeak?: () => void
+  onThread?: () => void
+}) {
   return (
     <BottomSheet label="Message options" onClose={onClose}>
       <p className="mb-1 line-clamp-2 rounded-2xl bg-muted px-3 py-2 text-sm text-muted-foreground">
         {quote}
       </p>
-      <SheetRow icon={CopyIcon} title="Copy" />
-      <SheetRow icon={Volume2Icon} title="Read it aloud" />
+      <SheetRow icon={CopyIcon} title="Copy" onClick={onCopy} />
+      <SheetRow icon={Volume2Icon} title="Read it aloud" onClick={onSpeak} />
       <SheetRow
         icon={LayersIcon}
         title="Make it a thread"
+        onClick={onThread}
         end={
           <span className="rounded-full bg-info/12 px-2 py-0.5 text-xs font-semibold text-info">
             New
