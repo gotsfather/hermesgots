@@ -12,30 +12,34 @@ import {
   CheckIcon,
   EllipsisIcon,
   FileTextIcon,
+  FolderGit2Icon,
   GitBranchIcon,
   PencilIcon,
   PinIcon,
+  PinOffIcon,
   PlusIcon,
-  SearchIcon,
   Trash2Icon,
   XIcon,
+  type LucideIcon,
 } from "lucide-react"
 import { useState } from "react"
 
+import { SearchField } from "@/components/search-field"
 import { cn } from "@/lib/utils"
 import { BOTS } from "./bots"
 import { CoinFace } from "./coin-face"
 import {
   AskBox,
-  BACKSTAGE_LINES,
   BackButton,
   BackstageSheet,
   BackstageShell,
   HomeTitle,
   INPUT,
   PhoneTop,
+  PillButton,
   SheetField,
 } from "./backstage"
+import { SESSIONS } from "./code-data"
 import type { Device } from "./device-frame"
 import { Toast } from "./phone-hub"
 import {
@@ -47,9 +51,10 @@ import {
   ProjectCard,
   RepoChip,
 } from "./project-parts"
+import { SheetRow } from "./sheets"
 import {
   ARCHIVED,
-  DONE_THIS_WEEK,
+  DONE_SHOWN,
   FILE_GROUPS,
   GOTS_BOARD,
   HOME_ORDER,
@@ -59,11 +64,13 @@ import {
   REPO_PICKS,
   SHELVES,
   USAGE,
+  flowOf,
+  type CardAct,
   type Lane,
   type LaneCardData,
   type Project,
 } from "./projects-data"
-import { FilterChips, LeadLine, LetterCoin } from "./work-marks"
+import { EmptyState, FilterChips, LeadLine, LetterCoin } from "./work-marks"
 
 export type ProjectsStart =
   | "home"
@@ -79,7 +86,7 @@ export type ProjectsStart =
   | "empty"
   | "super"
 
-type Sheet = "" | "new" | "edit" | "files" | "usage"
+type Sheet = "" | "new" | "edit" | "files" | "usage" | "delete"
 
 const hermes = BOTS[0]
 const ON_BOARD: ProjectsStart[] = ["project", "todo", "merged", "started", "files", "menu", "usage"]
@@ -92,6 +99,11 @@ const CARD_FACE: Record<string, string> = {
   storybook: "courier",
   faces: "hermes",
 }
+
+/** The board opens the Gots app, as the canvas does. */
+const GOTS = PROJECTS_ON_HOST.gots
+const FILE_COUNT = FILE_GROUPS.reduce((n, g) => n + g.rows.length, 0)
+const CODE_WORKING = SESSIONS.filter((s) => s.state === "working").length
 
 const CLONING: Project = {
   id: "clone",
@@ -125,6 +137,10 @@ export function ProjectsScreen({
   const [filter, setFilter] = useState<"all" | "archived">("all")
   const [lane, setLane] = useState<Lane | "all">(start === "todo" ? "todo" : "all")
   const [merged, setMerged] = useState(start === "merged")
+  const [allDone, setAllDone] = useState(false)
+  const [made, setMade] = useState<{ project: Project; cloning: boolean } | null>(
+    start === "cloning" ? { project: CLONING, cloning: true } : null,
+  )
   const [started, setStarted] = useState<{ title: string; from: string }[]>(
     start === "started" ? [{ title: "Dark mode for Canvas", from: "#231" }] : [],
   )
@@ -149,22 +165,39 @@ export function ProjectsScreen({
     })),
     ...GOTS_BOARD.working,
   ]
-  const done: LaneCardData[] = [
+  const doneAll: LaneCardData[] = [
     ...(merged ? [{ id: "roster-done", title: "Roster on tablet", sub: "Merged #212 just now" }] : []),
     ...GOTS_BOARD.done,
   ]
+  const done = allDone ? doneAll : doneAll.slice(0, DONE_SHOWN + (merged ? 1 : 0))
   const cards: Record<Lane, LaneCardData[]> = { needs, working, todo, done }
-  const count = (k: Lane) => (k === "done" ? DONE_THIS_WEEK + (merged ? 1 : 0) : cards[k].length)
+  const count = (k: Lane) => (k === "done" ? doneAll.length : cards[k].length)
 
-  const act = (card: LaneCardData, a: string) => {
-    if (a === "Merge") {
-      setMerged(true)
-      say("Merged #212. The session closes by itself.")
-    } else if (a === "Start") {
-      setTook([...took, card.id])
-      setStarted([{ title: card.title, from: card.source?.t.split(" ")[0] ?? "" }, ...started])
-      say("Started a session with this as its first message")
-    } else say(`Opens ${card.title}`)
+  const act = (card: LaneCardData, a: CardAct) => {
+    switch (a) {
+      case "merge":
+        setMerged(true)
+        say("Merged #212. The session closes by itself.")
+        return
+      case "start":
+        setTook([...took, card.id])
+        setStarted([{ title: card.title, from: card.source?.from ?? "" }, ...started])
+        say("Started a session with this as its first message")
+        return
+      case "github":
+        say("Opens #212 on GitHub")
+        return
+      case "plan":
+      case "failed":
+        say(`Opens ${card.title}`)
+    }
+  }
+  const create = (project: Project) => {
+    setSheet("")
+    setOnBoard(false)
+    setFilter("all")
+    setMade({ project, cloning: project.repos.length > 0 })
+    say(project.repos.length ? `Making ${project.name}. It opens once its repositories are in.` : `Made ${project.name}`)
   }
 
   const home = (
@@ -174,6 +207,11 @@ export function ProjectsScreen({
       filter={filter}
       onFilter={setFilter}
       pinned={pinned}
+      made={made}
+      onCancelMade={() => {
+        if (made) say(`Stopped making ${made.project.name}`)
+        setMade(null)
+      }}
       onOpen={() => setOnBoard(true)}
       onNew={() => setSheet("new")}
       onSay={say}
@@ -199,20 +237,28 @@ export function ProjectsScreen({
         <div className="flex flex-col gap-3">
           <button
             type="button"
-            aria-label="Edit Gots app"
+            aria-label={`Edit ${GOTS.name}`}
             onClick={() => setSheet("edit")}
             className="-m-1 flex items-center gap-3 rounded-2xl p-1 text-left hover:bg-accent"
           >
-            <LetterCoin hue={150} lobes={7} phase={0.2} letter="G" size={phone ? 48 : 52} />
+            <LetterCoin
+              hue={GOTS.hue}
+              lobes={GOTS.lobes}
+              phase={GOTS.phase}
+              letter={GOTS.name[0]}
+              size={phone ? 48 : 52}
+            />
             <span>
               <span className={cn("block font-semibold", phone ? "text-[28px]" : "text-[30px]")}>
-                Gots app
+                {GOTS.name}
               </span>
-              <span className="block text-muted-foreground">The Gots app and its Hermes plugin</span>
+              <span className="block text-muted-foreground">{GOTS.goal}</span>
             </span>
           </button>
           <div className="flex flex-wrap gap-2">
-            <RepoChip repo="gotsfather/hermesgots" branch="main" />
+            {GOTS.repos.map(([repo, branch]) => (
+              <RepoChip key={repo} repo={repo} branch={branch} />
+            ))}
           </div>
         </div>
         <div className="flex flex-col gap-2">
@@ -223,12 +269,18 @@ export function ProjectsScreen({
               onClick={() => setSheet("files")}
               className="font-medium text-info hover:underline"
             >
-              All 7 files
+              All {FILE_COUNT} files
             </button>
           </span>
           <div className="flex gap-2.5">
             {MADE_LATELY.map((m) => (
-              <MadeTile key={m.t} name={m.t} image={m.image} width={phone ? 114 : 100} />
+              <MadeTile
+                key={m.t}
+                name={m.t}
+                image={m.image}
+                width={phone ? 114 : 100}
+                onOpen={() => say(`Opens ${m.t} in the previewer`)}
+              />
             ))}
           </div>
         </div>
@@ -269,12 +321,14 @@ export function ProjectsScreen({
               ) : undefined
             }
             more={
-              l.key === "done" ? (
+              l.key === "done" && doneAll.length > DONE_SHOWN + (merged ? 1 : 0) ? (
                 <button
                   type="button"
+                  aria-expanded={allDone}
+                  onClick={() => setAllDone(!allDone)}
                   className="h-11 rounded-full text-sm font-medium text-muted-foreground hover:bg-accent"
                 >
-                  Show {count("done") - done.length} more
+                  {allDone ? "Show less" : "Show more"}
                 </button>
               ) : undefined
             }
@@ -307,21 +361,64 @@ export function ProjectsScreen({
           device={device}
           pinned={pinned}
           onClose={() => setMenu(false)}
-          onPick={(t) => {
+          onPick={(id) => {
             setMenu(false)
-            if (t === "Usage") setSheet("usage")
-            else if (t === "Edit") setSheet("edit")
-            else if (t === "Pin" || t === "Unpin") {
-              setPinned(!pinned)
-              say(pinned ? "Unpinned" : "Pinned to the front")
-            } else if (t === "Archive") say("Archived. It waits under Archived.")
-            else say("Asks first: “Delete this project?”")
+            switch (id) {
+              case "usage":
+              case "edit":
+              case "delete":
+                setSheet(id)
+                return
+              case "pin":
+                setPinned(!pinned)
+                say(pinned ? "Unpinned" : "Pinned to the front")
+                return
+              case "archive":
+                say("Archived. It waits under Archived.")
+            }
           }}
         />
       )}
-      {sheet === "new" && <NewProjectSheet device={device} onClose={() => setSheet("")} />}
-      {sheet === "edit" && <EditProjectSheet device={device} onClose={() => setSheet("")} />}
-      {sheet === "files" && <FilesSheet device={device} onClose={() => setSheet("")} />}
+      {sheet === "new" && <NewProjectSheet device={device} onClose={() => setSheet("")} onCreate={create} />}
+      {sheet === "edit" && (
+        <EditProjectSheet
+          device={device}
+          project={GOTS}
+          onClose={() => setSheet("")}
+          onSave={(name) => {
+            setSheet("")
+            say(`Saved ${name}`)
+          }}
+          onSay={say}
+        />
+      )}
+      {sheet === "delete" && (
+        <BackstageSheet device={device} title={`Delete “${GOTS.name}”?`} onClose={() => setSheet("")}>
+          <p className="text-muted-foreground">
+            Hermes stops its sessions in it and forgets the project. Its repositories on GitHub stay as they are.
+          </p>
+          <div className="flex gap-2">
+            <PillButton
+              size={44}
+              danger
+              className="flex-1"
+              onClick={() => {
+                setSheet("")
+                setOnBoard(false)
+                say(`Deleted ${GOTS.name}`)
+              }}
+            >
+              Delete
+            </PillButton>
+            <PillButton size={44} className="flex-1" onClick={() => setSheet("")}>
+              Keep it
+            </PillButton>
+          </div>
+        </BackstageSheet>
+      )}
+      {sheet === "files" && (
+        <FilesSheet device={device} onClose={() => setSheet("")} onOpen={(t) => say(`Opens ${t} in the previewer`)} />
+      )}
       {sheet === "usage" && <UsageSheet device={device} onClose={() => setSheet("")} />}
       {toast && <Toast>{toast}</Toast>}
     </>
@@ -334,32 +431,27 @@ export function ProjectsScreen({
       bot={hermes}
       superAgent={superAgent}
       lines={{
-        ...BACKSTAGE_LINES,
-        code: { line: `${3 + started.length} working`, tone: "green" },
+        code: { line: `${CODE_WORKING + started.length} working`, tone: "green" },
       }}
       foot={
         onBoard ? (
           <AskBox
             device={device}
-            label="Ask Hermes to work on Gots app"
+            label={`Ask Hermes to work on ${GOTS.name}`}
             value={text}
             onChange={setText}
             onSend={() => {
               setStarted([{ title: text.trim(), from: "" }, ...started])
               setText("")
-              say("Started a session in Gots app")
+              say(`Started a session in ${GOTS.name}`)
             }}
           />
         ) : phone && start !== "empty" ? (
           <div className="flex justify-end px-4 pb-6">
-            <button
-              type="button"
-              onClick={() => setSheet("new")}
-              className="inline-flex h-14 items-center gap-2 rounded-full bg-foreground px-5 font-semibold text-background shadow-lg"
-            >
+            <PillButton dark size={48} className="px-5 text-base shadow-lg" onClick={() => setSheet("new")}>
               <PlusIcon aria-hidden className="size-5" />
               New project
-            </button>
+            </PillButton>
           </div>
         ) : undefined
       }
@@ -376,6 +468,8 @@ function ProjectsHome({
   filter,
   onFilter,
   pinned,
+  made,
+  onCancelMade,
   onOpen,
   onNew,
   onSay,
@@ -385,17 +479,22 @@ function ProjectsHome({
   filter: "all" | "archived"
   onFilter: (f: "all" | "archived") => void
   pinned: boolean
+  /** A project just made: still cloning its repositories, or ready. */
+  made: { project: Project; cloning: boolean } | null
+  onCancelMade: () => void
   onOpen: () => void
   onNew: () => void
   onSay: (t: string) => void
 }) {
   const phone = device === "phone"
   const superAgent = start === "super"
-  const empty = start === "empty"
-  const [clone, setClone] = useState(start === "cloning")
+  const empty = start === "empty" && !made
   const cols = phone ? "grid-cols-1" : device === "tablet" ? "grid-cols-2" : "grid-cols-3"
   const order = pinned ? HOME_ORDER : ["website", "gots", ...HOME_ORDER.slice(2)]
   const ids = filter === "archived" ? ARCHIVED : order
+  const live = (superAgent ? SHELVES.flatMap((sh) => sh.ids) : order).map((id) => PROJECTS_ON_HOST[id])
+  const sum = (f: "working" | "todo") => live.reduce((n, p) => n + flowOf(p, f), 0)
+  const needing = live.filter((p) => p.needs).length
   const card = (id: string) => (
     <ProjectCard
       key={id}
@@ -414,12 +513,12 @@ function ProjectsHome({
             empty
               ? [{ t: "Nothing here yet." }]
               : filter === "archived"
-                ? [{ t: "2 projects put away. Open one to bring it back." }]
+                ? [{ t: `${ARCHIVED.length} projects put away. Open one to bring it back.` }]
                 : [
-                    { t: "2 projects need you", tone: "info" },
+                    { t: `${needing} ${needing === 1 ? "project needs" : "projects need"} you`, tone: "info" },
                     { t: ", " },
-                    { t: `${superAgent ? 4 : 3} sessions working`, tone: "green" },
-                    { t: " and 7 things to do." },
+                    { t: `${sum("working")} sessions working`, tone: "green" },
+                    { t: ` and ${sum("todo")} things to do.` },
                   ]
           }
         />
@@ -437,27 +536,23 @@ function ProjectsHome({
           value={filter}
           onChange={onFilter}
           items={[
-            { key: "all" as const, name: "All", count: clone ? 6 : 5 },
-            { key: "archived" as const, name: "Archived", count: 2 },
+            { key: "all" as const, name: "All", count: order.length + (made ? 1 : 0) },
+            { key: "archived" as const, name: "Archived", count: ARCHIVED.length },
           ]}
         />
       )}
       {empty ? (
-        <div className="mx-auto flex max-w-md flex-col items-center gap-3 pt-16 text-center">
-          <h2 className="text-xl font-semibold">Give Hermes something to build</h2>
-          <p className="text-pretty text-muted-foreground">
-            A project is a folder or a GitHub repository Hermes works in. Make one, then ask for
-            changes the way you’d ask a person. You’ll see what it’s doing, what needs you and
-            what’s done, all on one board.
-          </p>
-          <button
-            type="button"
-            onClick={onNew}
-            className="mt-2 h-12 rounded-full bg-foreground px-6 font-semibold text-background"
-          >
-            Make the first project
-          </button>
-        </div>
+        <EmptyState
+          icon={<FolderGit2Icon />}
+          className="pt-16"
+          action={
+            <PillButton dark size={48} className="px-6 text-base" onClick={onNew}>
+              Make the first project
+            </PillButton>
+          }
+        >
+          Give Hermes something to build: a project is a folder or a GitHub repository it works in.
+        </EmptyState>
       ) : superAgent ? (
         SHELVES.map((sh) => (
           <section key={sh.name} aria-label={sh.name} className="flex flex-col gap-3">
@@ -471,15 +566,21 @@ function ProjectsHome({
       ) : (
         <div className={cn("grid gap-3", cols)}>
           {ids.slice(0, filter === "all" ? 3 : ids.length).map(card)}
-          {clone && filter === "all" && (
+          {made && filter === "all" && (
             <ProjectCard
-              project={CLONING}
-              cloning={{ part: 25, words: "Cloning 1 of 2 repositories" }}
-              onOpen={() => onSay("Still cloning. It opens once its repositories are in.")}
-              onCancel={() => {
-                setClone(false)
-                onSay("Stopped making Smart garden")
-              }}
+              project={made.project}
+              cloning={
+                made.cloning
+                  ? {
+                      part: 25,
+                      words: `Cloning 1 of ${made.project.repos.length} ${made.project.repos.length === 1 ? "repository" : "repositories"}`,
+                    }
+                  : undefined
+              }
+              onOpen={() =>
+                onSay(made.cloning ? "Still cloning. It opens once its repositories are in." : `Opens ${made.project.name}`)
+              }
+              onCancel={made.cloning ? onCancelMade : undefined}
             />
           )}
           {filter === "all" && ids.slice(3).map(card)}
@@ -490,12 +591,14 @@ function ProjectsHome({
   )
 }
 
-const MENU_ROWS = [
-  { t: "Usage", icon: ChartColumnIcon },
-  { t: "Edit", icon: PencilIcon },
-  { t: "Pin", icon: PinIcon },
-  { t: "Archive", icon: ArchiveIcon },
-  { t: "Delete", icon: Trash2Icon, danger: true },
+type MenuId = "usage" | "edit" | "pin" | "archive" | "delete"
+
+const MENU_ROWS: { id: MenuId; t: string; icon: LucideIcon; danger?: boolean }[] = [
+  { id: "usage", t: "Usage", icon: ChartColumnIcon },
+  { id: "edit", t: "Edit", icon: PencilIcon },
+  { id: "pin", t: "Pin", icon: PinIcon },
+  { id: "archive", t: "Archive", icon: ArchiveIcon },
+  { id: "delete", t: "Delete", icon: Trash2Icon, danger: true },
 ]
 
 /** Today's … menu: Usage, Edit, Pin or Unpin, Archive and Delete, which still asks first. */
@@ -508,7 +611,7 @@ function ProjectMenu({
   device: Device
   pinned: boolean
   onClose: () => void
-  onPick: (t: string) => void
+  onPick: (id: MenuId) => void
 }) {
   const left = device === "desktop" ? 320 : device === "tablet" ? 80 : 0
   return (
@@ -526,21 +629,16 @@ function ProjectMenu({
         className="absolute top-[68px] right-7 z-30 flex w-56 flex-col rounded-2xl bg-popover p-1.5 shadow-xl ring-1 ring-border"
       >
         {MENU_ROWS.map((m) => {
-          const t = m.t === "Pin" && pinned ? "Unpin" : m.t
+          const unpin = m.id === "pin" && pinned
           return (
-            <button
-              key={m.t}
-              type="button"
+            <SheetRow
+              key={m.id}
               role="menuitem"
-              onClick={() => onPick(t)}
-              className={cn(
-                "flex h-11 items-center gap-3 rounded-xl px-3 text-left text-sm hover:bg-accent",
-                m.danger && "text-destructive-ink",
-              )}
-            >
-              <m.icon aria-hidden className="size-4" />
-              {t}
-            </button>
+              icon={unpin ? PinOffIcon : m.icon}
+              title={unpin ? "Unpin" : m.t}
+              danger={m.danger}
+              onClick={() => onPick(m.id)}
+            />
           )
         })}
       </div>
@@ -549,8 +647,21 @@ function ProjectMenu({
 }
 
 /** Today's New project: the bot, a name, what it's for and repositories from your GitHub. */
-function NewProjectSheet({ device, onClose }: { device: Device; onClose: () => void }) {
+function NewProjectSheet({
+  device,
+  onClose,
+  onCreate,
+}: {
+  device: Device
+  onClose: () => void
+  onCreate: (project: Project) => void
+}) {
+  const [name, setName] = useState("")
+  const [goal, setGoal] = useState("")
+  const [query, setQuery] = useState("")
   const [picked, setPicked] = useState<string[]>([])
+  const shown = REPO_PICKS.filter((r) => r.toLowerCase().includes(query.trim().toLowerCase()))
+  const can = name.trim().length > 0
   return (
     <BackstageSheet device={device} title="New project" onClose={onClose}>
       <div className="flex flex-col gap-1.5">
@@ -566,10 +677,15 @@ function NewProjectSheet({ device, onClose }: { device: Device; onClose: () => v
         </div>
       </div>
       <SheetField label="Name">
-        <input className={INPUT} placeholder="Smart garden" />
+        <input className={INPUT} placeholder="Smart garden" value={name} onChange={(e) => setName(e.target.value)} />
       </SheetField>
       <SheetField label="What it’s for" note="(optional)">
-        <input className={INPUT} placeholder="One line, so Hermes knows the aim" />
+        <input
+          className={INPUT}
+          placeholder="One line, so Hermes knows the aim"
+          value={goal}
+          onChange={(e) => setGoal(e.target.value)}
+        />
       </SheetField>
       <div className="flex flex-col gap-1.5">
         <span className="text-sm font-medium">
@@ -591,12 +707,12 @@ function NewProjectSheet({ device, onClose }: { device: Device; onClose: () => v
             ))}
           </div>
         )}
-        <div className="flex flex-col rounded-2xl ring-1 ring-border">
-          <span className="flex h-11 items-center gap-2 border-b border-border px-3 text-sm text-muted-foreground">
-            <SearchIcon aria-hidden className="size-4" />
-            Search gotsfather’s repositories
-          </span>
-          {REPO_PICKS.map((r) => {
+        <SearchField value={query} onChange={setQuery} label="Search gotsfather’s repositories" />
+        <div className="flex flex-col">
+          {shown.length === 0 && (
+            <p className="px-3 py-2 text-sm text-muted-foreground">No repository of yours matches “{query.trim()}”.</p>
+          )}
+          {shown.map((r) => {
             const has = picked.includes(r)
             return (
               <button
@@ -604,7 +720,7 @@ function NewProjectSheet({ device, onClose }: { device: Device; onClose: () => v
                 type="button"
                 aria-pressed={has}
                 onClick={() => setPicked(has ? picked.filter((x) => x !== r) : [...picked, r])}
-                className="flex h-11 items-center justify-between px-3 text-left font-mono text-sm hover:bg-accent"
+                className="flex h-11 items-center justify-between rounded-xl px-3 text-left font-mono text-sm hover:bg-accent"
               >
                 {r}
                 {has ? (
@@ -617,63 +733,136 @@ function NewProjectSheet({ device, onClose }: { device: Device; onClose: () => v
           })}
         </div>
       </div>
-      <button
-        type="button"
-        className="h-12 rounded-full bg-foreground font-semibold text-background"
+      <PillButton
+        wide
+        dark
+        disabled={!can}
+        onClick={() =>
+          onCreate({
+            id: "new",
+            name: name.trim(),
+            goal: goal.trim(),
+            hue: 130,
+            lobes: 6,
+            phase: 0.45,
+            repos: picked.map((r): [string, string] => [r, "main"]),
+            who: "hermes",
+            last: "",
+          })
+        }
       >
         Create project
-      </button>
+      </PillButton>
     </BackstageSheet>
   )
 }
 
-function EditProjectSheet({ device, onClose }: { device: Device; onClose: () => void }) {
+function EditProjectSheet({
+  device,
+  project,
+  onClose,
+  onSave,
+  onSay,
+}: {
+  device: Device
+  project: Project
+  onClose: () => void
+  onSave: (name: string) => void
+  onSay: (t: string) => void
+}) {
+  const [name, setName] = useState(project.name)
+  const [goal, setGoal] = useState(project.goal)
+  const [repos, setRepos] = useState(project.repos)
+  const [adding, setAdding] = useState(false)
+  const [query, setQuery] = useState("")
+  const free = REPO_PICKS.filter(
+    (r) => !repos.some(([x]) => x === r) && r.toLowerCase().includes(query.trim().toLowerCase()),
+  )
   return (
     <BackstageSheet device={device} title="Edit project" onClose={onClose}>
       <SheetField label="Name">
-        <input className={INPUT} defaultValue="Gots app" />
+        <input className={INPUT} value={name} onChange={(e) => setName(e.target.value)} />
       </SheetField>
       <SheetField label="What it’s for">
-        <input className={INPUT} defaultValue="The Gots app and its Hermes plugin" />
+        <input className={INPUT} value={goal} onChange={(e) => setGoal(e.target.value)} />
       </SheetField>
       <div className="flex flex-col gap-1.5">
         <span className="text-sm font-medium">What Hermes works in</span>
-        <div className="flex items-center gap-3 rounded-2xl bg-muted px-3 py-2.5">
-          <GitBranchIcon aria-hidden className="size-4 text-muted-foreground" />
-          <span className="min-w-0 flex-1">
-            <span className="block font-mono text-sm">gotsfather/hermesgots</span>
-            <span className="block text-xs text-muted-foreground">Starts from main</span>
-          </span>
+        {repos.length === 0 && (
+          <p className="text-sm text-muted-foreground">A folder on the server until you add a repository.</p>
+        )}
+        {repos.map(([repo, branch]) => (
+          <div key={repo} className="flex items-center gap-3 rounded-2xl bg-muted px-3 py-2.5">
+            <GitBranchIcon aria-hidden className="size-4 text-muted-foreground" />
+            <span className="min-w-0 flex-1">
+              <span className="block font-mono text-sm">{repo}</span>
+              <span className="block text-xs text-muted-foreground">Starts from {branch}</span>
+            </span>
+            <button
+              type="button"
+              aria-label={`Remove ${repo}`}
+              onClick={() => {
+                setRepos(repos.filter(([x]) => x !== repo))
+                onSay(`Removes ${repo} when you save. Its branches on GitHub stay.`)
+              }}
+              className="inline-flex size-11 items-center justify-center rounded-full hover:bg-accent"
+            >
+              <XIcon aria-hidden className="size-4" />
+            </button>
+          </div>
+        ))}
+        {adding ? (
+          <>
+            <SearchField value={query} onChange={setQuery} label="Search gotsfather’s repositories" autoFocus />
+            {free.length === 0 && (
+              <p className="px-3 py-2 text-sm text-muted-foreground">No other repository of yours matches.</p>
+            )}
+            {free.map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => {
+                  setRepos([...repos, [r, "main"]])
+                  setAdding(false)
+                  setQuery("")
+                }}
+                className="flex h-11 items-center justify-between rounded-xl px-3 text-left font-mono text-sm hover:bg-accent"
+              >
+                {r}
+                <PlusIcon aria-hidden className="size-4 text-muted-foreground" />
+              </button>
+            ))}
+          </>
+        ) : (
           <button
             type="button"
-            aria-label="Remove gotsfather/hermesgots"
-            className="inline-flex size-11 items-center justify-center rounded-full hover:bg-accent"
+            onClick={() => setAdding(true)}
+            className="flex h-11 items-center gap-2 rounded-2xl px-3 text-sm font-medium hover:bg-accent"
           >
-            <XIcon aria-hidden className="size-4" />
+            <PlusIcon aria-hidden className="size-4" />
+            Add a repository
           </button>
-        </div>
-        <button
-          type="button"
-          className="flex h-11 items-center gap-2 rounded-2xl px-3 text-sm font-medium hover:bg-accent"
-        >
-          <PlusIcon aria-hidden className="size-4" />
-          Add a repository
-        </button>
+        )}
       </div>
-      <button
-        type="button"
-        className="h-12 rounded-full bg-foreground font-semibold text-background"
-      >
+      <PillButton wide dark disabled={!name.trim()} onClick={() => onSave(name.trim())}>
         Save
-      </button>
+      </PillButton>
     </BackstageSheet>
   )
 }
 
 /** Today's Library, as a sheet: what Hermes filed, by piece of work. */
-function FilesSheet({ device, onClose }: { device: Device; onClose: () => void }) {
+function FilesSheet({
+  device,
+  onClose,
+  onOpen,
+}: {
+  device: Device
+  onClose: () => void
+  onOpen: (t: string) => void
+}) {
   return (
-    <BackstageSheet device={device} title="All files" sub="Gots app" onClose={onClose}>
+    <BackstageSheet device={device} title="All files" sub={GOTS.name} onClose={onClose}>
       {FILE_GROUPS.map((g) => (
         <section key={g.name} aria-label={g.name} className="flex flex-col gap-1">
           <h3 className="flex justify-between text-sm">
@@ -686,6 +875,7 @@ function FilesSheet({ device, onClose }: { device: Device; onClose: () => void }
             <button
               key={t}
               type="button"
+              onClick={() => onOpen(t)}
               className="flex min-h-12 items-center gap-3 rounded-xl px-1 text-left hover:bg-accent"
             >
               <span
@@ -716,7 +906,7 @@ function FilesSheet({ device, onClose }: { device: Device; onClose: () => void }
 /** Today's Usage: totals, where the tokens went, and the costliest sessions. */
 function UsageSheet({ device, onClose }: { device: Device; onClose: () => void }) {
   return (
-    <BackstageSheet device={device} title="Usage" sub="Gots app" onClose={onClose}>
+    <BackstageSheet device={device} title="Usage" sub={GOTS.name} onClose={onClose}>
       <div className="grid grid-cols-3 gap-2">
         {USAGE.stats.map(([v, t]) => (
           <div key={t} className="rounded-2xl bg-muted p-3">

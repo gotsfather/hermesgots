@@ -29,6 +29,7 @@ import {
   PlaceList,
   Rail,
   SearchAnywhere,
+  SidebarFrame,
   ThreadGroups,
   ViewSwitch,
   YouRow,
@@ -164,10 +165,7 @@ function DesktopSidebar({ start }: { start: MenuStart }) {
   const groups = offline ? AWAY : view === "all" ? ALL : TODAY
   return (
     <HubScope bot={bot} away={offline} className="flex size-full bg-background text-foreground">
-      <aside
-        aria-label="Sidebar"
-        className="relative flex h-full w-80 shrink-0 flex-col gap-3 overflow-y-auto border-r border-border bg-sidebar p-3"
-      >
+      <SidebarFrame>
         <BotCard
           bot={bot}
           others={others}
@@ -181,10 +179,7 @@ function DesktopSidebar({ start }: { start: MenuStart }) {
         <ViewSwitch view={view} onView={setView} />
         <ThreadGroups groups={groups} superAgent={superAgent} />
         <BehindTheScenes defaultOpen={start === "backstage"} />
-        <div className="mt-auto">
-          <YouRow collapse />
-        </div>
-      </aside>
+      </SidebarFrame>
       <ChatColumn bot={bot} />
     </HubScope>
   )

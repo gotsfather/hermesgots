@@ -25,10 +25,23 @@ interface SheetProps {
   className?: string
 }
 
-export function BottomSheet({ label, children, onClose, className }: SheetProps) {
+/**
+ * What every sheet stands on: the dimmed frame that closes it, Escape, and the dialog itself, from
+ * the bottom edge or, as a wide screen's card, under the top edge.
+ */
+export function SheetFrame({
+  label,
+  children,
+  onClose,
+  card,
+  className,
+}: SheetProps & { card?: boolean }) {
   return (
     <div
-      className="absolute inset-0 z-30 flex flex-col justify-end"
+      className={cn(
+        "absolute inset-0 z-30 flex",
+        card ? "items-start justify-center pt-14" : "flex-col justify-end",
+      )}
       onKeyDown={(e) => e.key === "Escape" && onClose?.()}
     >
       <div aria-hidden className="absolute inset-0 bg-foreground/25" onClick={onClose} />
@@ -36,14 +49,23 @@ export function BottomSheet({ label, children, onClose, className }: SheetProps)
         role="dialog"
         aria-label={label}
         className={cn(
-          "relative flex flex-col gap-2 rounded-t-[28px] bg-popover px-4 pt-2 pb-6 shadow-xl",
+          "relative flex flex-col bg-popover shadow-xl",
+          card ? "w-[520px] rounded-3xl ring-1 ring-border" : "rounded-t-[28px]",
           className,
         )}
       >
-        <span aria-hidden className="mx-auto mb-2 h-1 w-9 rounded-full bg-border" />
         {children}
       </section>
     </div>
+  )
+}
+
+export function BottomSheet({ label, children, onClose, className }: SheetProps) {
+  return (
+    <SheetFrame label={label} onClose={onClose} className={cn("gap-2 px-4 pt-2 pb-6", className)}>
+      <span aria-hidden className="mx-auto mb-2 h-1 w-9 rounded-full bg-border" />
+      {children}
+    </SheetFrame>
   )
 }
 
@@ -54,6 +76,7 @@ export function SheetRow({
   sub,
   end,
   danger,
+  role,
   onClick,
 }: {
   icon: LucideIcon
@@ -61,11 +84,14 @@ export function SheetRow({
   sub?: string
   end?: ReactNode
   danger?: boolean
+  /** "menuitem" inside a menu; a plain button otherwise. */
+  role?: "menuitem"
   onClick?: () => void
 }) {
   return (
     <button
       type="button"
+      role={role}
       onClick={onClick}
       className={cn(
         "flex min-h-12 w-full items-center gap-3 rounded-2xl px-2 text-left hover:bg-accent",

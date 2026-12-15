@@ -25,33 +25,31 @@ import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
 import { botById } from "./bots"
 import { CoinFace } from "./coin-face"
-import { PillButton } from "./backstage"
+import { Acts, type Act } from "./backstage"
 import { MODE_NAME, doneOf, stepOf, sumOf, type Mode, type Session, type StepKind, type ToolRow } from "./code-data"
-import { GREEN_SOFT, GREEN_TEXT, LineDiff, StepRing } from "./work-marks"
+import { GREEN_FILL, GREEN_SOFT, GREEN_TEXT, LineDiff, StepRing, WorkSpinner, toneText, type Tone } from "./work-marks"
 
-export interface Act {
-  t: string
-  dark?: boolean
-  label?: string
-  go?: () => void
-}
-
-function Acts({ acts }: { acts: Act[] }) {
-  return (
-    <span className="flex flex-wrap gap-2">
-      {acts.map((a) => (
-        <PillButton key={a.t} dark={a.dark} label={a.label} onClick={a.go}>
-          {a.t}
-        </PillButton>
-      ))}
-    </span>
-  )
-}
+export type { Act }
 
 const WHY: Record<"approval" | "plan" | "question", [string, LucideIcon]> = {
   approval: ["Wants to run a command", ShieldAlertIcon],
   plan: ["Plan ready for review", MapIcon],
   question: ["Asks you a question", MessageCircleQuestionIcon],
+}
+
+type Need = keyof typeof WHY
+
+const needOf = (s: Session): Need => (s.state === "plan" || s.state === "question" ? s.state : "approval")
+
+/** What each kind of wait shows in its grey box: the command, the plan's first steps, or the question. */
+const BOX: Record<Need, (s: Session) => string | undefined> = {
+  approval: (s) => s.cmd,
+  plan: (s) => {
+    const steps = s.plan ?? []
+    const first = steps.slice(0, 2).map((p, i) => `${i + 1}. ${p}`)
+    return steps.length > 2 ? [...first, `+ ${steps.length - 2} more steps`].join("\n") : first.join("\n")
+  },
+  question: (s) => s.question,
 }
 
 /** A session that waits on you, with what it wants in a grey box and the moves that answer it. */
@@ -67,17 +65,9 @@ export function NeedCard({
   onOpen?: () => void
 }) {
   const s = session
-  const kind = s.state === "plan" ? "plan" : s.state === "question" ? "question" : "approval"
+  const kind = needOf(s)
   const [why, Icon] = WHY[kind]
-  const box =
-    kind === "approval"
-      ? s.cmd
-      : kind === "plan"
-        ? `${(s.plan ?? [])
-            .slice(0, 2)
-            .map((p, i) => `${i + 1}. ${p}`)
-            .join("\n")}\n+ ${(s.plan?.length ?? 2) - 2} more steps`
-        : s.question
+  const box = BOX[kind](s)
   return (
     <div className="flex flex-col gap-3 rounded-3xl bg-card p-4 ring-[1.5px] ring-info/40">
       <button type="button" onClick={onOpen} className="flex items-start gap-3 text-left">
@@ -139,10 +129,7 @@ export function WorkingCard({
           {s.project} · {s.branch}
         </span>
         <span className={cn("mt-1 flex items-center gap-1.5 text-sm", GREEN_TEXT)}>
-          <span
-            aria-hidden
-            className="size-3 shrink-0 rounded-full border-2 border-current/30 border-t-current motion-safe:animate-spin"
-          />
+          <WorkSpinner className="size-3.5 shrink-0" />
           <span className="truncate">{stepOf(s)}</span>
         </span>
         {(s.helpers.length > 0 || add + rem > 0) && (
@@ -195,26 +182,21 @@ export function SessionRow({
   )
 }
 
-const TOOL_ICON = (t: ToolRow) =>
-  t.term ? SquareTerminalIcon : t.add !== undefined ? PencilIcon : FileTextIcon
+/** A tool call's mark: a terminal for a command, a pencil for an edit, a page for a read, red when it failed. */
+function ToolIcon({ tool, failed }: { tool: ToolRow; failed?: boolean }) {
+  const cls = cn("size-4 shrink-0", failed ? "text-destructive-ink" : "text-muted-foreground")
+  if (failed) return <XIcon aria-hidden className={cls} />
+  if (tool.term) return <SquareTerminalIcon aria-hidden className={cls} />
+  if (tool.add !== undefined) return <PencilIcon aria-hidden className={cls} />
+  return <FileTextIcon aria-hidden className={cls} />
+}
 
-/** A tool call in a session's thread: what it did and to what, with the lines it changed. */
-export function ToolLine({ tool, spin }: { tool: ToolRow; spin?: boolean }) {
-  const Icon = TOOL_ICON(tool)
+/** A tool call in a session's or a run's thread: what it did and to what, with the lines it changed. */
+export function ToolLine({ tool, spin, failed }: { tool: ToolRow; spin?: boolean; failed?: boolean }) {
   return (
     <div className="flex min-h-10 items-center gap-2.5 rounded-xl px-2 text-sm">
-      {spin ? (
-        <span
-          aria-hidden
-          className={cn(
-            "size-4 shrink-0 rounded-full border-2 border-current/30 border-t-current motion-safe:animate-spin",
-            GREEN_TEXT,
-          )}
-        />
-      ) : (
-        <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      )}
-      <span className={cn("font-medium", spin && GREEN_TEXT)}>{tool.verb}</span>
+      {spin ? <WorkSpinner className="shrink-0" /> : <ToolIcon tool={tool} failed={failed} />}
+      <span className={cn("font-medium", spin && GREEN_TEXT, failed && "text-destructive-ink")}>{tool.verb}</span>
       {tool.what && <span className="truncate font-mono text-xs text-muted-foreground">{tool.what}</span>}
       {tool.add !== undefined && <LineDiff add={tool.add} rem={tool.rem ?? 0} className="ml-auto" />}
     </div>
@@ -247,26 +229,36 @@ export function SlotCard({
   icon: Icon,
   box,
   note,
+  aside,
   acts,
+  children,
 }: {
   title: string
   icon: LucideIcon
   box?: string
   note?: string
+  /** Beside the title, such as the session's pull request pill. */
+  aside?: ReactNode
   acts: Act[]
+  /** Under the buttons, such as the field for an answer of your own. */
+  children?: ReactNode
 }) {
   return (
     <section
       aria-label={title}
       className="flex flex-col gap-3 rounded-3xl bg-popover p-4 shadow-lg ring-[1.5px] ring-info/40"
     >
-      <h3 className="flex items-center gap-2 font-semibold">
-        <Icon aria-hidden className="size-[18px] text-info" />
-        {title}
-      </h3>
+      <span className="flex items-center gap-2">
+        <h3 className="flex flex-1 items-center gap-2 font-semibold">
+          <Icon aria-hidden className="size-[18px] text-info" />
+          {title}
+        </h3>
+        {aside}
+      </span>
       {box && <p className="rounded-2xl bg-muted px-3 py-2.5 font-mono text-[13px]">{box}</p>}
       {note && <p className="text-sm text-muted-foreground">{note}</p>}
       <Acts acts={acts} />
+      {children}
     </section>
   )
 }
@@ -315,28 +307,25 @@ export interface WorkRow {
   kind?: StepKind | "fail" | "file" | "helper"
   add?: number
   rem?: number
+  /** A row you can open, such as a changed file, which opens its diff. */
+  go?: () => void
+  /** What a screen reader says the tap does. */
+  label?: string
 }
 
-const ROW_ICON = (k: WorkRow["kind"]) =>
-  k === "done" ? (
-    <CheckIcon aria-hidden className={cn("size-4 shrink-0", GREEN_TEXT)} />
-  ) : k === "fail" ? (
-    <XIcon aria-hidden className="size-4 shrink-0 text-destructive-ink" />
-  ) : k === "doing" || k === "helper" ? (
-    <span
-      aria-hidden
-      className={cn(
-        "size-4 shrink-0 rounded-full border-2 border-current/30 border-t-current motion-safe:animate-spin",
-        k === "helper" ? "text-info" : GREEN_TEXT,
-      )}
-    />
-  ) : k === "file" ? (
-    <FileTextIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-  ) : (
-    <CircleIcon aria-hidden className="size-4 shrink-0 text-muted-foreground/60" />
-  )
+/** A row's mark: a tick, a cross, the spinner (blue for a helper), a page, or an open circle. */
+function RowIcon({ kind }: { kind: WorkRow["kind"] }) {
+  if (kind === "done") return <CheckIcon aria-hidden className={cn("size-4 shrink-0", GREEN_TEXT)} />
+  if (kind === "fail") return <XIcon aria-hidden className="size-4 shrink-0 text-destructive-ink" />
+  if (kind === "doing" || kind === "helper")
+    return <WorkSpinner tone={kind === "helper" ? "info" : "green"} className="shrink-0" />
+  if (kind === "file") return <FileTextIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+  return <CircleIcon aria-hidden className="size-4 shrink-0 text-muted-foreground/60" />
+}
 
-const SECTION_ICON: Record<string, LucideIcon> = {
+export type WorkSectionName = "Plan" | "Steps" | "Changes" | "Helpers" | "Pull request" | "Made"
+
+const SECTION_ICON: Record<WorkSectionName, LucideIcon> = {
   Plan: MapIcon,
   Steps: ListChecksIcon,
   Changes: PencilIcon,
@@ -350,34 +339,29 @@ export function WorkSection({
   name,
   note,
   noteTone,
+  noteMono,
   bar,
   rows,
   acts,
 }: {
-  name: string
+  name: WorkSectionName
   note?: ReactNode
-  noteTone?: "info" | "green" | "danger" | "mono"
+  noteTone?: Tone
+  /** Draw the note in the code face, as a branch or a file name is. */
+  noteMono?: boolean
   /** Steps done, as a part of one. */
   bar?: number
   rows: WorkRow[]
   acts?: Act[]
 }) {
-  const Icon = SECTION_ICON[name] ?? ListChecksIcon
+  const Icon = SECTION_ICON[name]
   return (
     <section aria-label={name} className="flex flex-col gap-2 rounded-2xl bg-card p-3.5 ring-1 ring-border">
       <h3 className="flex items-center gap-2 text-sm font-semibold">
         <Icon aria-hidden className="size-4 text-muted-foreground" />
         <span className="flex-1">{name}</span>
         {note && (
-          <span
-            className={cn(
-              "text-xs font-medium",
-              noteTone === "info" && "text-info",
-              noteTone === "green" && GREEN_TEXT,
-              noteTone === "danger" && "text-destructive-ink",
-              noteTone === "mono" && "font-mono",
-            )}
-          >
+          <span className={cn("text-xs font-medium", noteTone && toneText(noteTone), noteMono && "font-mono")}>
             {note}
           </span>
         )}
@@ -385,27 +369,45 @@ export function WorkSection({
       {bar !== undefined && (
         <span aria-hidden className="h-1.5 overflow-hidden rounded-full bg-muted">
           <span
-            className="block h-full rounded-full bg-primary dark:bg-success"
+            className={cn("block h-full rounded-full", GREEN_FILL)}
             style={{ width: `${Math.round(bar * 100)}%` }}
           />
         </span>
       )}
       <ul className="flex flex-col">
-        {rows.map((r) => (
-          <li key={r.t} className="flex min-h-9 items-center gap-2.5 text-sm">
-            {ROW_ICON(r.kind)}
-            <span
-              className={cn(
-                "min-w-0 flex-1 truncate",
-                r.mono && "font-mono text-xs",
-                r.kind === "done" && "text-muted-foreground",
+        {rows.map((r) => {
+          const inner = (
+            <>
+              <RowIcon kind={r.kind} />
+              <span
+                className={cn(
+                  "min-w-0 flex-1 truncate",
+                  r.mono && "font-mono text-xs",
+                  r.kind === "done" && "text-muted-foreground",
+                )}
+              >
+                {r.t}
+              </span>
+              {r.add !== undefined && <LineDiff add={r.add} rem={r.rem ?? 0} />}
+            </>
+          )
+          return (
+            <li key={r.t}>
+              {r.go ? (
+                <button
+                  type="button"
+                  aria-label={r.label}
+                  onClick={r.go}
+                  className="-mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center gap-2.5 rounded-xl px-2 text-left text-sm hover:bg-accent"
+                >
+                  {inner}
+                </button>
+              ) : (
+                <span className="flex min-h-9 items-center gap-2.5 text-sm">{inner}</span>
               )}
-            >
-              {r.t}
-            </span>
-            {r.add !== undefined && <LineDiff add={r.add} rem={r.rem ?? 0} />}
-          </li>
-        ))}
+            </li>
+          )
+        })}
       </ul>
       {acts && acts.length > 0 && <Acts acts={acts} />}
     </section>

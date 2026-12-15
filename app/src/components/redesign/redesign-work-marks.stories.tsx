@@ -67,7 +67,7 @@ export const Runs: Story = {
   name: "Run strip",
   render: () => (
     <div className="flex flex-col gap-3">
-      <RunStrip runs={RUNS} label="Last 12 runs: 7 succeeded, 4 failed" />
+      <RunStrip runs={RUNS} label="Last 12 runs: 6 succeeded, 4 failed, 2 not run yet" />
       <RunStrip runs={RUNS} label="Last 12 runs" height={24} onPick={() => {}} />
     </div>
   ),

@@ -10,7 +10,6 @@ import {
   ChevronsUpDownIcon,
   FrameIcon,
   LayersIcon,
-  LoaderCircleIcon,
   MessageCircleIcon,
   PanelLeftCloseIcon,
   SearchIcon,
@@ -19,6 +18,7 @@ import {
 } from "lucide-react"
 import { useState, type ReactNode } from "react"
 
+import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 import { THREE, botById, faceState, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
@@ -239,12 +239,7 @@ export function ThreadGroups({
                   {r.line}
                 </span>
               </span>
-              {r.working && (
-                <LoaderCircleIcon
-                  aria-label="Working"
-                  className="size-4 shrink-0 text-(--hub) motion-safe:animate-spin"
-                />
-              )}
+              {r.working && <Spinner aria-label="Working" className="shrink-0 text-(--hub)" />}
             </button>
           ))}
         </section>
@@ -280,7 +275,7 @@ export function BehindTheScenes({ defaultOpen, long }: { defaultOpen?: boolean; 
       {open &&
         BACKSTAGE.map((b) => (
           <button
-            key={b.name}
+            key={b.id}
             type="button"
             className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm hover:bg-accent"
           >
@@ -305,6 +300,24 @@ export function BehindTheScenes({ defaultOpen, long }: { defaultOpen?: boolean; 
 }
 
 /** You, at the bottom: your account, Settings, and on a wide screen the button that folds the sidebar. */
+/**
+ * The desktop's 320 px sidebar: whatever a screen lists in it, top to bottom, with you and the
+ * collapse button at its foot. The menu and every Behind the scenes screen draw it the same way.
+ */
+export function SidebarFrame({ children }: { children: ReactNode }) {
+  return (
+    <aside
+      aria-label="Sidebar"
+      className="relative flex h-full w-80 shrink-0 flex-col gap-3 overflow-y-auto border-r border-border bg-sidebar p-3"
+    >
+      {children}
+      <div className="mt-auto">
+        <YouRow collapse />
+      </div>
+    </aside>
+  )
+}
+
 export function YouRow({ collapse }: { collapse?: boolean }) {
   return (
     <div className="flex items-center gap-2 px-2">

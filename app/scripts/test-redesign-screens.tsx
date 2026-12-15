@@ -69,7 +69,7 @@ const SAYS: Record<string, string> = {
 BOARDS.forEach(([detail, draw], i) => {
   for (const row of detail.rows)
     for (const frame of row.frames)
-      test(`${detail.title}: ${frame.label} on a ${frame.device} draws`, async () => {
+      test(`${detail.title}: ${frame.label}${frame.device ? ` on a ${frame.device}` : ""} draws`, async () => {
         await mount(draw(frame.start, frame.bots, frame.device), async () => {
           const text = document.body.textContent ?? ""
           assert.ok(text.length > 0, `${frame.start} drew nothing`)

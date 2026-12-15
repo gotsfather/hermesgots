@@ -6,6 +6,7 @@
  */
 import {
   CheckIcon,
+  CodeXmlIcon,
   ListChecksIcon,
   MapIcon,
   MessageCircleQuestionIcon,
@@ -23,22 +24,23 @@ import { BOTS } from "./bots"
 import { CoinFace } from "./coin-face"
 import {
   AskBox,
-  BACKSTAGE_LINES,
   BackButton,
   BackstageSheet,
   BackstageShell,
+  FootSlot,
   HomeTitle,
   PhoneTop,
   PillButton,
   SectionHead,
+  SendButton,
 } from "./backstage"
 import {
   CODE_PROJECTS,
   RESOLVED_THIS_WEEK,
   SESSIONS,
-  branchFor,
   doneOf,
   isWaiting,
+  makeSession,
   sumOf,
   type Mode,
   type Session,
@@ -57,9 +59,19 @@ import {
   type Act,
   type WorkRow,
 } from "./code-parts"
+import { PromptForm } from "./composer"
 import type { Device } from "./device-frame"
 import { Toast } from "./phone-hub"
-import { FilterChips, GREEN_TEXT, LeadLine, LineDiff } from "./work-marks"
+import {
+  EmptyState,
+  FilterChips,
+  GREEN_FILL,
+  GREEN_SOFT,
+  GREEN_TEXT,
+  LeadLine,
+  LineDiff,
+  type Tone,
+} from "./work-marks"
 
 export type CodeStart =
   | "home"
@@ -94,31 +106,13 @@ interface Said {
 export function CodeScreen({ start = "home", device = "desktop" }: { start?: CodeStart; device?: Device }) {
   const phone = device === "phone"
   const superAgent = start === "super"
-  const empty = start === "empty"
   const [open, setOpen] = useState<string | null>(OPEN[start] ?? null)
   const [sessions, setSessions] = useState<Session[]>(() =>
-    start === "started"
-      ? [
-          {
-            ...SESSIONS[0],
-            id: "n1",
-            title: "Add a widget for the home screen",
-            project: "Gots app",
-            branch: branchFor("Add a widget for the home screen"),
-            ask: "Add a widget for the home screen",
-            state: "working",
-            mode: "edits",
-            cmd: undefined,
-            todos: [["Read the code around it", "doing"]],
-            changes: [],
-            pr: undefined,
-            said: "",
-            tools: [],
-            who: "hermes",
-          },
-          ...SESSIONS,
-        ]
-      : SESSIONS,
+    start === "empty"
+      ? []
+      : start === "started"
+        ? [makeSession("n1", "Add a widget for the home screen", "Gots app"), ...SESSIONS]
+        : SESSIONS,
   )
   const [fresh, setFresh] = useState<string[]>(start === "started" ? ["n1"] : [])
   const [extra, setExtra] = useState<Record<string, Said[]>>({})
@@ -134,12 +128,9 @@ export function CodeScreen({ start = "home", device = "desktop" }: { start?: Cod
   const [toast, setToast] = useState("")
 
   const say = setToast
-  const set = (id: string, state: SessionState | "resolved", more?: Partial<Session>) =>
-    setSessions((all) =>
-      state === "resolved"
-        ? all.filter((s) => s.id !== id)
-        : all.map((s) => (s.id === id ? { ...s, ...more, state } : s)),
-    )
+  const set = (id: string, state: SessionState, more?: Partial<Session>) =>
+    setSessions((all) => all.map((s) => (s.id === id ? { ...s, ...more, state } : s)))
+  const resolve = (id: string) => setSessions((all) => all.filter((s) => s.id !== id))
   const add = (id: string, m: Said) => setExtra({ ...extra, [id]: [...(extra[id] ?? []), m] })
   const carryOn = (id: string, words: string, msg?: string) => {
     if (msg) add(id, { me: true, t: msg })
@@ -159,7 +150,7 @@ export function CodeScreen({ start = "home", device = "desktop" }: { start?: Cod
     )
   const answer = (id: string, a: string) => carryOn(id, `Answered “${a}”. Hermes carries on.`, a)
   const merge = (id: string) => {
-    set(id, "resolved")
+    resolve(id)
     setResolved(resolved + 1)
     setMerged(true)
     setOpen(null)
@@ -173,7 +164,8 @@ export function CodeScreen({ start = "home", device = "desktop" }: { start?: Cod
     setText("")
   }
 
-  const visible = empty ? [] : sessions.filter((s) => chip === "all" || s.project === chip)
+  const empty = sessions.length === 0
+  const visible = sessions.filter((s) => chip === "all" || s.project === chip)
   const by = (k: SessionState) => visible.filter((s) => s.state === k)
   const needs = visible.filter((s) => isWaiting(s.state))
   const working = by("working")
@@ -223,33 +215,29 @@ export function CodeScreen({ start = "home", device = "desktop" }: { start?: Cod
         />
       )}
       {empty ? (
-        <div className="mx-auto flex max-w-md flex-col items-center gap-3 pt-16 text-center">
-          <h2 className="text-xl font-semibold">Nothing is being built</h2>
-          <p className="text-pretty text-muted-foreground">
-            Ask Hermes for a change below. It works on its own branch in your project, and you’ll
-            see each step, what it changed and its pull request here.
-          </p>
-        </div>
+        <EmptyState icon={<CodeXmlIcon />} className="pt-16">
+          Nothing is being built yet: a change you ask for below works here on its own branch.
+        </EmptyState>
       ) : (
         <>
-          <Band name="Needs you" dot="bg-info" tone="text-info" count={needs.length}
-            empty="Nothing needs you. Questions, commands to allow and plans to read land here.">
+          <Band name="Needs you" dot="bg-info" tone="info" count={needs.length}
+            empty="Questions, commands to allow and plans to read land here.">
             <div className={cn("grid gap-3", cols)}>
               {needs.map((s) => (
                 <NeedCard key={s.id} session={s} face={superAgent} acts={needActs(s)} onOpen={() => go(s.id)} />
               ))}
             </div>
           </Band>
-          <Band name="Working" dot="bg-primary dark:bg-success" tone={GREEN_TEXT} count={working.length}
-            empty="Nothing is running. Ask below and it starts here.">
+          <Band name="Working" dot={GREEN_FILL} tone="green" count={working.length}
+            empty="A session you start below works here.">
             <div className={cn("grid gap-3", cols)}>
               {working.map((s) => (
                 <WorkingCard key={s.id} session={s} face={superAgent} fresh={fresh.includes(s.id)} onOpen={() => go(s.id)} />
               ))}
             </div>
           </Band>
-          <Band name="Ready to merge" dot="bg-primary dark:bg-success" tone={GREEN_TEXT} count={ready.length}
-            empty={merged ? "Merged. Nothing else waits on a merge." : "Nothing is ready yet."}>
+          <Band name="Ready to merge" dot={GREEN_FILL} tone="green" count={ready.length}
+            empty={merged ? "Merged, so nothing else waits on a merge." : "A pull request lands here once its checks pass."}>
             {ready.map((s) => (
               <SessionRow
                 key={s.id}
@@ -264,7 +252,7 @@ export function CodeScreen({ start = "home", device = "desktop" }: { start?: Cod
               />
             ))}
           </Band>
-          <Band name="Resting" dot="bg-muted-foreground/60" count={resting.length} empty="Nothing is resting.">
+          <Band name="Resting" dot="bg-muted-foreground/60" count={resting.length} empty="A session you stop, or one that finished without a pull request, rests here.">
             <div className="flex flex-col divide-y divide-border">
               {resting.map((s) => (
                 <SessionRow key={s.id} title={s.title} sub={`${s.since} · ${s.project}`} onOpen={() => go(s.id)} />
@@ -325,29 +313,8 @@ export function CodeScreen({ start = "home", device = "desktop" }: { start?: Cod
             </button>
           }
           onSend={() => {
-            const t = homeText.trim()
             const id = `n${sessions.length + 2}`
-            const title = t.length > 44 ? `${t.slice(0, 43)}…` : t
-            setSessions([
-              {
-                ...SESSIONS[0],
-                id,
-                title,
-                project,
-                branch: branchFor(title),
-                ask: t,
-                state: "working",
-                mode: "edits",
-                cmd: undefined,
-                todos: [["Read the code around it", "doing"]],
-                changes: [],
-                pr: undefined,
-                said: "",
-                tools: [],
-                who: "hermes",
-              },
-              ...sessions,
-            ])
+            setSessions([makeSession(id, homeText.trim(), project), ...sessions])
             setFresh([id, ...fresh])
             setHomeText("")
             setChip("all")
@@ -357,12 +324,13 @@ export function CodeScreen({ start = "home", device = "desktop" }: { start?: Cod
       )
     if (s.state === "approval")
       return (
-        <Slot device={device}>
+        <FootSlot device={device}>
           <SlotCard
             title="Allow this command?"
             icon={ShieldAlertIcon}
             box={s.cmd}
             note={`Hermes runs it in this session’s own copy of the project, on ${s.branch}.`}
+            aside={s.pr && <PrPill n={s.pr.n} passed={s.pr.passed} onClick={() => github(s.pr?.n ?? 0)} />}
             acts={[
               { t: "Once", dark: true, go: () => approve(s.id, "once") },
               { t: "This session", go: () => approve(s.id, "session") },
@@ -370,11 +338,11 @@ export function CodeScreen({ start = "home", device = "desktop" }: { start?: Cod
               { t: "Deny", go: () => approve(s.id, "deny") },
             ]}
           />
-        </Slot>
+        </FootSlot>
       )
     if (s.state === "plan")
       return (
-        <Slot device={device}>
+        <FootSlot device={device}>
           <SlotCard
             title="The plan is ready"
             icon={MapIcon}
@@ -385,19 +353,31 @@ export function CodeScreen({ start = "home", device = "desktop" }: { start?: Cod
               { t: "Keep planning", go: () => { set(s.id, "resting"); say("Say what to change, and Hermes plans again") } },
             ]}
           />
-        </Slot>
+        </FootSlot>
       )
     if (s.state === "question")
       return (
-        <Slot device={device}>
+        <FootSlot device={device}>
           <SlotCard
             title="Hermes asks"
             icon={MessageCircleQuestionIcon}
             box={s.question}
-            note="Pick one, or type your own answer."
+            note="Pick one, or type your own."
             acts={(s.options ?? []).map((o) => ({ t: o, go: () => answer(s.id, o) }))}
-          />
-        </Slot>
+          >
+            <PromptForm
+              label="Or type your own answer"
+              value={text}
+              onChange={setText}
+              onSend={() => {
+                answer(s.id, text.trim())
+                setText("")
+              }}
+              className="flex h-12 items-center gap-1.5 rounded-3xl bg-muted pr-1 pl-4"
+              after={(typed) => <SendButton typed={typed} label="Send the answer" />}
+            />
+          </SlotCard>
+        </FootSlot>
       )
     const busy = s.state === "working"
     const stop = busy && !text.trim()
@@ -454,7 +434,6 @@ export function CodeScreen({ start = "home", device = "desktop" }: { start?: Cod
       bot={BOTS[0]}
       superAgent={superAgent}
       lines={{
-        ...BACKSTAGE_LINES,
         code: waiting
           ? { line: `${waiting} need${waiting === 1 ? "s" : ""} you`, tone: "info" }
           : { line: `${working.length} working`, tone: "green" },
@@ -478,7 +457,7 @@ export function CodeScreen({ start = "home", device = "desktop" }: { start?: Cod
                     : "It moves to Resolved. Its branch stays as it is."
                 }
                 onClick={() => {
-                  set(s.id, "resolved")
+                  resolve(s.id)
                   setResolved(resolved + 1)
                   setOpen(null)
                   setSheet("")
@@ -490,7 +469,7 @@ export function CodeScreen({ start = "home", device = "desktop" }: { start?: Cod
                 title="Discard"
                 sub={`${s.pr ? `Hermes closes #${s.pr.n}, deletes its branch on GitHub` : "Hermes deletes its branch"} and removes its copies of the project. A copy with work that isn’t pushed yet is kept.`}
                 onClick={() => {
-                  set(s.id, "resolved")
+                  resolve(s.id)
                   setOpen(null)
                   setSheet("")
                   say("Discarding. You’ll hear what it kept when it’s done.")
@@ -517,7 +496,7 @@ function Band({
 }: {
   name: string
   dot: string
-  tone?: string
+  tone?: Tone
   count: number
   empty: string
   children: ReactNode
@@ -527,14 +506,6 @@ function Band({
       <SectionHead name={name} dot={dot} tone={tone} count={count} />
       {count ? children : <p className="text-sm text-muted-foreground">{empty}</p>}
     </section>
-  )
-}
-
-function Slot({ device, children }: { device: Device; children: ReactNode }) {
-  return (
-    <div className={cn("pt-2", device === "phone" ? "px-3 pb-6" : "px-7 pb-5")}>
-      <div className="mx-auto max-w-[720px]">{children}</div>
-    </div>
   )
 }
 
@@ -560,7 +531,7 @@ function FinishChoice({
         aria-hidden
         className={cn(
           "inline-flex size-10 shrink-0 items-center justify-center rounded-xl",
-          tone === "green" ? "bg-primary/14 text-primary dark:text-success" : "bg-destructive/12 text-destructive-ink",
+          tone === "green" ? cn(GREEN_SOFT, GREEN_TEXT) : "bg-destructive/12 text-destructive-ink",
         )}
       >
         <Icon className="size-[18px]" />
@@ -618,6 +589,8 @@ export function WorkPanel({
             kind: "file" as const,
             add: a,
             rem: r,
+            label: `See what changed in ${f}`,
+            go: () => onSay?.(`Shows what changed in ${f} on ${s.branch}`),
           }))}
           acts={[{ t: "See the whole diff", go: () => onSay?.(`Shows every change on ${s.branch} against main`) }]}
         />

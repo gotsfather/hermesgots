@@ -296,3 +296,24 @@ export const sumOf = (s: Session): [number, number] =>
   s.changes.reduce<[number, number]>((a, c) => [a[0] + c[1], a[1] + c[2]], [0, 0])
 export const isWaiting = (state: SessionState) =>
   state === "approval" || state === "plan" || state === "question"
+
+/** A session Hermes has just started from what you asked: working on its own branch, nothing done yet. */
+export function makeSession(id: string, ask: string, project: string): Session {
+  const title = ask.length > 44 ? `${ask.slice(0, 43)}…` : ask
+  return {
+    id,
+    title,
+    project,
+    branch: branchFor(title),
+    ask,
+    state: "working",
+    mode: "edits",
+    todos: [["Read the code around it", "doing"]],
+    changes: [],
+    helpers: [],
+    made: [],
+    said: "",
+    tools: [],
+    who: "hermes",
+  }
+}

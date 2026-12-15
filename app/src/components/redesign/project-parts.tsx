@@ -14,12 +14,13 @@ import {
 } from "lucide-react"
 import type { ReactNode } from "react"
 
+import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
 import { botById } from "./bots"
 import { CoinFace } from "./coin-face"
-import { PillButton, SectionHead } from "./backstage"
-import type { LaneCardData, Project } from "./projects-data"
-import { FlowPill, GREEN_TEXT, LetterCoin } from "./work-marks"
+import { Acts, SectionHead } from "./backstage"
+import { flowWord, flowWords, type CardAct, type LaneCardData, type Project } from "./projects-data"
+import { FlowPill, GREEN_FILL, LetterCoin, WorkSpinner, toneText, type Tone } from "./work-marks"
 
 /** One project on the home: its Coin, name and goal, what it is doing, and its latest news. */
 export function ProjectCard({
@@ -45,9 +46,9 @@ export function ProjectCard({
       <button
         type="button"
         onClick={onOpen}
-        aria-label={`${p.name}: ${cloning ? "cloning" : p.needs ? "needs you" : p.flow?.some(([f]) => f === "working") ? "working" : "quiet"}`}
+        aria-label={`${p.name}: ${flowWord(p, !!cloning)}`}
         className={cn(
-          "flex w-full flex-col gap-3 rounded-3xl bg-card p-4 text-left shadow-[0_8px_24px_oklch(0_0_0/0.04)] hover:bg-accent/40",
+          "flex w-full flex-col gap-3 rounded-3xl bg-card p-4 text-left hover:bg-accent/40",
           p.needs ? "ring-[1.5px] ring-info/40" : "ring-1 ring-border",
           p.archived && "opacity-70",
         )}
@@ -71,7 +72,7 @@ export function ProjectCard({
           <span className="flex flex-col gap-1.5">
             <span className="h-1.5 overflow-hidden rounded-full bg-muted">
               <span
-                className="block h-full rounded-full bg-primary dark:bg-success"
+                className={cn("block h-full rounded-full", GREEN_FILL)}
                 style={{ width: `${cloning.part}%` }}
               />
             </span>
@@ -80,9 +81,9 @@ export function ProjectCard({
         ) : (
           p.flow && (
             <span className="flex flex-wrap gap-1.5">
-              {p.flow.map(([f, t]) => (
-                <FlowPill key={t} flow={f}>
-                  {t}
+              {p.flow.map(([f, n]) => (
+                <FlowPill key={f} flow={f}>
+                  {flowWords(f, n)}
                 </FlowPill>
               ))}
             </span>
@@ -140,7 +141,7 @@ export function LaneCard({
   /** Just moved here, so it rises in. */
   fresh?: boolean
   onTick?: () => void
-  onAct?: (act: string) => void
+  onAct?: (act: CardAct) => void
 }) {
   const SourceIcon = card.source?.kind === "meeting" ? AudioLinesIcon : CircleDotIcon
   return (
@@ -186,36 +187,23 @@ export function LaneCard({
           <span className={cn("block font-semibold", ticked && "line-through")}>
             {card.title}
           </span>
-          <span
-            className={cn(
-              "flex items-center gap-1.5 text-sm",
-              card.tone === "info" ? "text-info" : card.tone === "green" ? GREEN_TEXT : "text-muted-foreground",
-            )}
-          >
-            {card.spin && (
-              <span
-                aria-hidden
-                className="size-3 rounded-full border-2 border-current/30 border-t-current motion-safe:animate-spin"
-              />
-            )}
+          <span className={cn("flex items-center gap-1.5 text-sm", toneText(card.tone))}>
+            {card.spin && <WorkSpinner className="size-3.5" />}
             {card.sub}
           </span>
         </span>
         {face && <CoinFace coin={botById(face)} size={28} label={botById(face).name} />}
       </div>
       {card.acts && !ticked && !card.blocked && (
-        <span className="flex flex-wrap gap-2">
-          {card.acts.map((a, i) => (
-            <PillButton
-              key={a}
-              dark={i === 0 && card.tone === "info"}
-              label={`${a}: ${card.title}`}
-              onClick={() => onAct?.(a)}
-            >
-              {a}
-            </PillButton>
-          ))}
-        </span>
+        <Acts
+          acts={card.acts.map((a, i) => ({
+            id: a.id,
+            t: a.t,
+            dark: i === 0 && card.tone === "info",
+            label: `${a.t}: ${card.title}`,
+            go: () => onAct?.(a.id),
+          }))}
+        />
       )}
     </div>
   )
@@ -235,7 +223,7 @@ export function LaneColumn({
 }: {
   name: string
   dot: string
-  tone: string
+  tone?: Tone
   count: number
   empty?: string
   head?: ReactNode
@@ -274,41 +262,33 @@ export function LaneSwitch({
   onChange?: (on: boolean) => void
 }) {
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      onClick={() => onChange?.(!on)}
-      className="flex min-h-12 items-center gap-3 rounded-2xl bg-card px-3 py-2 text-left ring-1 ring-border"
-    >
+    <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl bg-card px-3 py-2 ring-1 ring-border">
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-medium">{title}</span>
         <span className="block text-xs text-muted-foreground">{sub}</span>
       </span>
-      <span
-        aria-hidden
-        className={cn(
-          "relative h-6 w-10 shrink-0 rounded-full transition-colors motion-reduce:transition-none",
-          on ? "bg-primary" : "bg-muted-foreground/30",
-        )}
-      >
-        <span
-          className={cn(
-            "absolute top-[3px] size-[18px] rounded-full bg-background shadow-sm transition-[left] motion-reduce:transition-none",
-            on ? "left-[19px]" : "left-[3px]",
-          )}
-        />
-      </span>
-    </button>
+      <Switch checked={on} onCheckedChange={(next) => onChange?.(next)} aria-label={title} />
+    </label>
   )
 }
 
 /** A file in Made lately: a picture's thumbnail, or a page for a text file. */
-export function MadeTile({ name, image, width = 100 }: { name: string; image: boolean; width?: number }) {
+export function MadeTile({
+  name,
+  image,
+  width = 100,
+  onOpen,
+}: {
+  name: string
+  image: boolean
+  width?: number
+  onOpen?: () => void
+}) {
   return (
     <button
       type="button"
       aria-label={`Open ${name}`}
+      onClick={onOpen}
       className="flex shrink-0 flex-col gap-1.5 text-left"
       style={{ width }}
     >

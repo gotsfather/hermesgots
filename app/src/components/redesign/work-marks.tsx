@@ -4,18 +4,55 @@
  * lines a change added and removed, and the chips that filter a home. Each is one element with no
  * parts, so the three screens read the same way.
  */
-import { LoaderCircleIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
+import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
-import { chroma, coinPath } from "./coin"
+import { HUB_CLASS, coinPath, hubStyle } from "./coin"
+import { TONE_CLASS, type LineTone } from "./menu-data"
 
 /** Green for work going well, in both themes: the app's primary, lifted in the dark. */
 export const GREEN_TEXT = "text-primary dark:text-success"
 export const GREEN_SOFT = "bg-primary/12 dark:bg-success/15"
 export const GREEN_FILL = "bg-primary dark:bg-success"
 
-/** A project's mark: a Coin in its own colour with its first letter, so no two projects blur. */
+/** Every tone a line, a lead or a lane's name is drawn in: the menu's four, green, and merged's purple. */
+export type Tone = LineTone | "green" | "merged"
+
+/** A tone's text colour: the one mapping every Behind the scenes line reads. */
+export const toneText = (tone: Tone = "muted") =>
+  tone === "green" ? GREEN_TEXT : tone === "merged" ? "text-merged" : TONE_CLASS[tone]
+
+/** Something running, beside the words it belongs to: the app's one spinner, green unless a tone says else. */
+export function WorkSpinner({ tone = "green", className }: { tone?: Tone; className?: string }) {
+  return <Spinner aria-hidden className={cn(toneText(tone), className)} />
+}
+
+/** A screen, list or lane with nothing in it: one disc, one sentence saying what would fill it. */
+export function EmptyState({
+  icon,
+  children,
+  action,
+  className,
+}: {
+  icon: ReactNode
+  children: ReactNode
+  action?: ReactNode
+  className?: string
+}) {
+  return (
+    <div className={cn("flex flex-col items-center gap-4 p-6 text-center", className)}>
+      <span className="inline-flex size-16 items-center justify-center rounded-full bg-primary/10 text-primary [&_svg]:size-7">
+        {icon}
+      </span>
+      <p className="max-w-sm text-pretty text-muted-foreground">{children}</p>
+      {action}
+    </div>
+  )
+}
+
+/** A project's mark: a Coin in its own colour with its first letter, so no two projects blur. Its
+ * colours are the Coin's own variables, so a project and a bot of one hue are one colour. */
 export function LetterCoin({
   hue,
   lobes,
@@ -35,10 +72,10 @@ export function LetterCoin({
     <svg
       aria-hidden
       viewBox="0 0 48 48"
-      className={cn("shrink-0 overflow-visible", className)}
-      style={{ width: size, height: size }}
+      className={cn("shrink-0 overflow-visible", HUB_CLASS, className)}
+      style={{ ...hubStyle(hue), width: size, height: size }}
     >
-      <path d={coinPath(lobes, phase)} fill={`oklch(0.56 ${chroma(hue)} ${hue})`} />
+      <path d={coinPath(lobes, phase)} fill="var(--coin-main)" />
       <text
         x="24"
         y="24"
@@ -46,7 +83,7 @@ export function LetterCoin({
         dominantBaseline="central"
         fontSize="17"
         fontWeight="600"
-        fill={`oklch(0.99 0.01 ${hue})`}
+        fill="var(--coin-white)"
       >
         {letter}
       </text>
@@ -82,9 +119,7 @@ export function FlowPill({
       )}
     >
       {flow === "needs" && <span aria-hidden className="size-1.5 rounded-full bg-info" />}
-      {flow === "working" && (
-        <LoaderCircleIcon aria-hidden className="size-3.5 motion-safe:animate-spin" />
-      )}
+      {flow === "working" && <Spinner aria-hidden className="size-3.5" />}
       {children}
     </span>
   )
@@ -243,7 +278,7 @@ export function LeadLine({
   parts,
   className,
 }: {
-  parts: { t: string; tone?: "info" | "green" | "danger" }[]
+  parts: { t: string; tone?: Tone }[]
   className?: string
 }) {
   return (
@@ -251,12 +286,7 @@ export function LeadLine({
       {parts.map((p, i) => (
         <span
           key={i}
-          className={cn(
-            p.tone && "font-semibold",
-            p.tone === "info" && "text-info",
-            p.tone === "green" && GREEN_TEXT,
-            p.tone === "danger" && "text-destructive-ink",
-          )}
+          className={cn(p.tone && p.tone !== "muted" && cn("font-semibold", toneText(p.tone)))}
         >
           {p.t}
         </span>

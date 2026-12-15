@@ -8,27 +8,8 @@ import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
 import { botById } from "./bots"
 import { CoinFace } from "./coin-face"
-import { PillButton } from "./backstage"
-import { GREEN_TEXT, RunStrip, type Run } from "./work-marks"
-
-export interface RoutineAct {
-  t: string
-  dark?: boolean
-  label?: string
-  go?: () => void
-}
-
-function Acts({ acts, size = 34 }: { acts: RoutineAct[]; size?: 34 | 38 | 44 }) {
-  return (
-    <span className="flex flex-wrap gap-2">
-      {acts.map((a) => (
-        <PillButton key={a.t} size={size} dark={a.dark} label={a.label} onClick={a.go}>
-          {a.t}
-        </PillButton>
-      ))}
-    </span>
-  )
-}
+import { Acts, type Act } from "./backstage"
+import { GREEN_TEXT, RunStrip, WorkSpinner, type Run } from "./work-marks"
 
 /** A routine that keeps failing: why, the server's own words, its last runs, and the ways out. */
 export function FailCard({
@@ -47,7 +28,7 @@ export function FailCard({
   error?: string
   strip: Run[]
   stripLabel: string
-  acts: RoutineAct[]
+  acts: Act[]
   onOpen?: () => void
 }) {
   return (
@@ -95,7 +76,7 @@ export function NextHero({
   line: string
   strip: Run[]
   onPick?: (i: number) => void
-  acts: RoutineAct[]
+  acts: Act[]
   onOpen?: () => void
 }) {
   const phone = device === "phone"
@@ -162,7 +143,7 @@ export function RoutineRow({
   fresh?: boolean
   /** A super agent's row wears the bot's face. */
   who?: string
-  acts?: RoutineAct[]
+  acts?: Act[]
   onOpen?: () => void
 }) {
   return (
@@ -176,13 +157,7 @@ export function RoutineRow({
       <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 text-left">
         <span className="flex w-[76px] shrink-0 flex-col">
           {spin ? (
-            <span
-              aria-hidden
-              className={cn(
-                "size-5 rounded-full border-2 border-current/30 border-t-current motion-safe:animate-spin",
-                day === "Setting up" ? "text-info" : GREEN_TEXT,
-              )}
-            />
+            <WorkSpinner tone={day === "Setting up" ? "info" : "green"} className="size-5" />
           ) : (
             clock && <span className="text-lg font-semibold tabular-nums">{clock}</span>
           )}

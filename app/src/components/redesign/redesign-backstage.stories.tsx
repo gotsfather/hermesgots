@@ -7,7 +7,6 @@ import { useState } from "react"
 
 import {
   AskBox,
-  BACKSTAGE_LINES,
   BackstageNav,
   BackstageSheet,
   BackstageShell,
@@ -18,6 +17,7 @@ import {
   SheetField,
 } from "./backstage"
 import { DeviceFrame } from "./device-frame"
+import { GREEN_FILL } from "./work-marks"
 
 const meta = {
   title: "Redesign/Molecules/Behind the scenes",
@@ -32,7 +32,7 @@ export const Nav: Story = {
   name: "Behind the scenes rows",
   render: () => (
     <div className="w-80 rounded-2xl bg-sidebar p-3">
-      <BackstageNav current="code" lines={BACKSTAGE_LINES} />
+      <BackstageNav current="code" />
     </div>
   ),
 }
@@ -54,6 +54,9 @@ export const Pills: Story = {
       <PillButton size={44} dark>
         Run now
       </PillButton>
+      <PillButton wide dark>
+        Make the routine
+      </PillButton>
     </div>
   ),
 }
@@ -62,8 +65,8 @@ export const Heads: Story = {
   name: "Section heads",
   render: () => (
     <div className="flex flex-col gap-3">
-      <SectionHead name="Needs you" dot="bg-info" tone="text-info" count={3} />
-      <SectionHead name="Working" dot="bg-primary dark:bg-success" tone="text-primary dark:text-success" count={2} />
+      <SectionHead name="Needs you" dot="bg-info" tone="info" count={3} />
+      <SectionHead name="Working" dot={GREEN_FILL} tone="green" count={2} />
       <SectionHead name="Resting" dot="bg-muted-foreground/60" count={2} />
     </div>
   ),

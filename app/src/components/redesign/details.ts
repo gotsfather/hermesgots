@@ -892,7 +892,7 @@ export const PROJECTS: Detail = {
         {
           start: "merged",
           label: "Merge from the board",
-          note: "A pull request that passed its checks waits in Needs you with Merge. The app and plugin can’t merge yet. Closing the session after a merge works today.",
+          note: "After Merge on a card in Needs you: the card moves to Done as “Merged #212 just now”, and its session closes by itself. The app and plugin can’t merge yet. Closing the session after a merge works today.",
           fact: "plugin",
           device: "desktop",
         },

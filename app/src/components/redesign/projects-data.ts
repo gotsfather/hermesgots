@@ -4,7 +4,7 @@
  * repositories and sessions; a pull request's state; a meeting's action items; issues marked ready
  * for the bot) except the live words on a working card, which need plugin work.
  */
-import type { Flow } from "./work-marks"
+import { GREEN_FILL, type Flow, type Tone } from "./work-marks"
 
 export interface Project {
   id: string
@@ -18,8 +18,29 @@ export interface Project {
   who: string
   needs?: boolean
   archived?: boolean
-  flow?: [Flow, string][]
+  /** How many of its sessions and items are in each state, in the order its pills show them. */
+  flow?: [Flow, number][]
   last: string
+}
+
+const FLOW_WORDS: Record<Flow, (n: number) => string> = {
+  needs: (n) => `${n} ${n === 1 ? "needs" : "need"} you`,
+  working: (n) => `${n} working`,
+  todo: (n) => `${n} to do`,
+  rest: (n) => `${n} resting`,
+}
+
+/** A flow pill's words: "3 need you", "2 working", "6 to do", "1 resting". */
+export const flowWords = (f: Flow, n: number) => FLOW_WORDS[f](n)
+
+/** How many of a project's sessions and items are in one state. */
+export const flowOf = (p: Project, f: Flow) => p.flow?.find(([k]) => k === f)?.[1] ?? 0
+
+/** What a project is doing, in a word, as its card says it to a screen reader. */
+export function flowWord(p: Project, cloning?: boolean) {
+  if (cloning) return "cloning"
+  if (p.needs) return "needs you"
+  return flowOf(p, "working") ? "working" : "quiet"
 }
 
 export const PROJECTS_ON_HOST: Record<string, Project> = {
@@ -34,9 +55,9 @@ export const PROJECTS_ON_HOST: Record<string, Project> = {
     who: "hermes",
     needs: true,
     flow: [
-      ["needs", "3 need you"],
-      ["working", "2 working"],
-      ["todo", "6 to do"],
+      ["needs", 3],
+      ["working", 2],
+      ["todo", 6],
     ],
     last: "Latest: #212 is ready to merge · 6 min ago",
   },
@@ -50,7 +71,7 @@ export const PROJECTS_ON_HOST: Record<string, Project> = {
     repos: [["gotsfather/site", "main"]],
     who: "scout",
     needs: true,
-    flow: [["needs", "1 needs you"]],
+    flow: [["needs", 1]],
     last: "Latest: #18 is ready to merge · yesterday",
   },
   homelab: {
@@ -63,8 +84,8 @@ export const PROJECTS_ON_HOST: Record<string, Project> = {
     repos: [["gotsfather/homelab", "main"]],
     who: "scout",
     flow: [
-      ["working", "1 working"],
-      ["todo", "1 to do"],
+      ["working", 1],
+      ["todo", 1],
     ],
     last: "Latest: Hermes is changing the DNS settings",
   },
@@ -88,7 +109,7 @@ export const PROJECTS_ON_HOST: Record<string, Project> = {
     phase: 0.7,
     repos: [["gotsfather/hass-config", "main"]],
     who: "atlas",
-    flow: [["rest", "1 resting"]],
+    flow: [["rest", 1]],
     last: "Last worked on 2 December",
   },
   oldblog: {
@@ -135,7 +156,7 @@ export const PROJECTS_ON_HOST: Record<string, Project> = {
     phase: 0.15,
     repos: [["gotsfather/parcels", "main"]],
     who: "courier",
-    flow: [["working", "1 working"]],
+    flow: [["working", 1]],
     last: "Latest: writing the tracking page",
   },
 }
@@ -151,17 +172,23 @@ export const SHELVES = [
 
 export type Lane = "needs" | "working" | "todo" | "done"
 
+/** What a lane card's button does, whatever its words say. */
+export type CardAct = "plan" | "failed" | "merge" | "github" | "start"
+
 export interface LaneCardData {
   id: string
   title: string
   sub: string
-  /** Where a To do card came from: a meeting and the moment in it, or an issue. */
-  source?: { kind: "meeting" | "issue"; t: string }
+  /**
+   * Where a To do card came from: a meeting and the moment in it, or an issue. `from` is how a
+   * session started from it names it: the meeting, or the issue's number.
+   */
+  source?: { kind: "meeting" | "issue"; t: string; from: string }
   tone?: "info" | "green" | "muted"
   spin?: boolean
   faded?: boolean
   /** Its pill buttons, the first in ink. */
-  acts?: string[]
+  acts?: { id: CardAct; t: string }[]
   /** A meeting's action item can be ticked off. */
   tick?: boolean
   /** An issue that waits on another can't start yet. */
@@ -175,21 +202,24 @@ export const GOTS_BOARD: Record<Lane, LaneCardData[]> = {
       title: "Smoother drawer",
       sub: "Hermes wrote a plan and waits for your go",
       tone: "info",
-      acts: ["Read the plan"],
+      acts: [{ id: "plan", t: "Read the plan" }],
     },
     {
       id: "sync",
       title: "Fix the sync test",
       sub: "Checks failed on #214",
       tone: "info",
-      acts: ["See what failed"],
+      acts: [{ id: "failed", t: "See what failed" }],
     },
     {
       id: "roster",
       title: "Roster on tablet",
       sub: "#212 passed its checks and is ready to merge",
       tone: "info",
-      acts: ["Merge", "Open on GitHub"],
+      acts: [
+        { id: "merge", t: "Merge" },
+        { id: "github", t: "Open on GitHub" },
+      ],
     },
   ],
   working: [
@@ -219,77 +249,80 @@ export const GOTS_BOARD: Record<Lane, LaneCardData[]> = {
       id: "a1",
       title: "Add a Today view to Threads",
       sub: "Haseeb",
-      source: { kind: "meeting", t: "Weekly team sync · 12:04" },
+      source: { kind: "meeting", t: "Weekly team sync · 12:04", from: "Weekly team sync" },
       tick: true,
-      acts: ["Start"],
+      acts: [{ id: "start", t: "Start" }],
     },
     {
       id: "a2",
       title: "Check the plugin version on the office VPS",
       sub: "Owner not stated",
-      source: { kind: "meeting", t: "Weekly team sync · 31:40" },
+      source: { kind: "meeting", t: "Weekly team sync · 31:40", from: "Weekly team sync" },
       tick: true,
-      acts: ["Start"],
+      acts: [{ id: "start", t: "Start" }],
     },
     {
       id: "a3",
       title: "Write the release notes for 0.9.5",
       sub: "Haseeb",
-      source: { kind: "meeting", t: "Planning call · 04:12" },
+      source: { kind: "meeting", t: "Planning call · 04:12", from: "Planning call" },
       tick: true,
-      acts: ["Start"],
+      acts: [{ id: "start", t: "Start" }],
     },
     {
       id: "i231",
       title: "Dark mode for Canvas",
       sub: "Ready for Hermes",
-      source: { kind: "issue", t: "#231 on GitHub" },
-      acts: ["Start"],
+      source: { kind: "issue", t: "#231 on GitHub", from: "#231" },
+      acts: [{ id: "start", t: "Start" }],
     },
     {
       id: "i229",
       title: "Search in Library",
       sub: "Ready for Hermes",
-      source: { kind: "issue", t: "#229 on GitHub" },
-      acts: ["Start"],
+      source: { kind: "issue", t: "#229 on GitHub", from: "#229" },
+      acts: [{ id: "start", t: "Start" }],
     },
     {
       id: "i233",
       title: "Offline queue",
       sub: "Waits on #229 first",
-      source: { kind: "issue", t: "#233 on GitHub" },
+      source: { kind: "issue", t: "#233 on GitHub", from: "#233" },
       blocked: true,
     },
   ],
   done: [
     { id: "d1", title: "Smoother drawer, part 1", sub: "Merged #209 on Monday", faded: true },
-    { id: "d2", title: "Faster thread list", sub: "Closed last week", faded: true },
+    { id: "d2", title: "Faster thread list", sub: "Merged #207 on Sunday", faded: true },
+    { id: "d3", title: "Quieter notifications", sub: "Merged #205 on Saturday", faded: true },
+    { id: "d4", title: "Fix the share preview", sub: "Merged #204 on Saturday", faded: true },
+    { id: "d5", title: "Plugin 0.9.4 notes", sub: "Closed on Friday", faded: true },
+    { id: "d6", title: "Thread search speed-up", sub: "Merged #201 on Thursday", faded: true },
   ],
 }
 
-/** Done counts the week's work, though the lane shows the last two. */
-export const DONE_THIS_WEEK = 12
+/** Done shows the last two until you ask for the rest of the week's. */
+export const DONE_SHOWN = 2
 
-export const LANES: { key: Lane; name: string; dot: string; tone: string; empty: string }[] = [
+export const LANES: { key: Lane; name: string; dot: string; tone?: Tone; empty: string }[] = [
   {
     key: "needs",
     name: "Needs you",
     dot: "bg-info",
-    tone: "text-info",
-    empty: "Nothing needs you right now.",
+    tone: "info",
+    empty: "Plans to read, failed checks and pull requests to merge land here.",
   },
   {
     key: "working",
     name: "Working",
-    dot: "bg-primary dark:bg-success",
-    tone: "text-primary dark:text-success",
-    empty: "Nothing is running. Ask below and it starts here.",
+    dot: GREEN_FILL,
+    tone: "green",
+    empty: "A session you start below works here.",
   },
   {
     key: "todo",
     name: "To do",
     dot: "bg-muted-foreground",
-    tone: "text-foreground/80",
     empty:
       "Action items from this project’s meetings, and GitHub issues marked ready for Hermes, land here.",
   },
@@ -297,7 +330,7 @@ export const LANES: { key: Lane; name: string; dot: string; tone: string; empty:
     key: "done",
     name: "Done",
     dot: "bg-merged",
-    tone: "text-merged",
+    tone: "merged",
     empty: "Finished work shows here.",
   },
 ]

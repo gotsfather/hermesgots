@@ -182,29 +182,46 @@ export const AWAY: SideGroup[] = [
   },
 ]
 
+/** The four screens Behind the scenes opens. */
+export type Backstage = "projects" | "code" | "routines" | "rooms"
+
+/**
+ * Behind the scenes, once for every view of it: the menu's folded rows and the open nav its three
+ * boards draw. A board passes its own row's live line over the one here.
+ */
 export const BACKSTAGE: {
+  id: Backstage
   name: string
   line: string
   long: string
   icon: LucideIcon
   tone?: LineTone
 }[] = [
-  { name: "Projects", line: "3", long: "Gots app, Homelab, Website", icon: FolderIcon },
   {
-    name: "Code",
-    line: "1 working",
-    long: "1 session working · 1 pull request",
-    icon: CodeXmlIcon,
-    tone: "hub",
+    id: "projects",
+    name: "Projects",
+    line: "2 need you",
+    long: "Gots app and Website need you",
+    icon: FolderIcon,
+    tone: "info",
   },
   {
+    id: "code",
+    name: "Code",
+    line: "3 need you",
+    long: "3 sessions need you · 3 working",
+    icon: CodeXmlIcon,
+    tone: "info",
+  },
+  {
+    id: "routines",
     name: "Routines",
     line: "1 failing",
-    long: "4 routines · 1 failing",
+    long: "9 routines · 1 failing",
     icon: HistoryIcon,
     tone: "danger",
   },
-  { name: "Rooms", line: "1", long: "Family planning · 3 bots", icon: UsersIcon },
+  { id: "rooms", name: "Rooms", line: "1", long: "Family planning · 3 bots", icon: UsersIcon },
 ]
 
 export const TONE_CLASS: Record<LineTone, string> = {

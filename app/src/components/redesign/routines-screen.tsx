@@ -4,15 +4,14 @@
  * plain words, with the form one tap away. A routine's page shows what it said last time, its runs,
  * when it runs next and what it does.
  */
-import { EllipsisIcon, PauseIcon, PencilIcon, PlayIcon, SquareTerminalIcon, Trash2Icon, XIcon } from "lucide-react"
-import { useState, type ReactElement } from "react"
+import { CalendarClockIcon, EllipsisIcon, PauseIcon, PencilIcon, PlayIcon, Trash2Icon } from "lucide-react"
+import { useMemo, useState, type ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 import { BOTS, botById } from "./bots"
 import { CoinFace } from "./coin-face"
 import {
   AskBox,
-  BACKSTAGE_LINES,
   BackButton,
   BackstageSheet,
   BackstageShell,
@@ -23,9 +22,11 @@ import {
   SectionHead,
   SheetField,
 } from "./backstage"
+import { ToolLine } from "./code-parts"
 import type { Device } from "./device-frame"
 import { Toast } from "./phone-hub"
 import { FailCard, NextHero, RoutineFact, RoutineRow } from "./routine-parts"
+import { SheetRow } from "./sheets"
 import {
   NOW,
   OTHERS_ROUTINES,
@@ -38,18 +39,31 @@ import {
   dayLow,
   dayOf,
   inWords,
+  kindOf,
+  newRoutine,
   nextOf,
   presetOf,
   presetWords,
   runsLine,
   runsOf,
+  scheduleOf,
   stripOf,
   type Kind,
   type Preset,
   type Routine,
   type RoutineState,
 } from "./routines-data"
-import { FilterChips, GREEN_TEXT, LeadLine, RunStrip } from "./work-marks"
+import {
+  EmptyState,
+  FilterChips,
+  GREEN_FILL,
+  GREEN_SOFT,
+  GREEN_TEXT,
+  LeadLine,
+  RunStrip,
+  WorkSpinner,
+  type Tone,
+} from "./work-marks"
 
 export type RoutinesStart =
   | "home"
@@ -106,6 +120,44 @@ const formOf = (r: Routine): Form => {
   return { name: r.name, prompt: r.prompt, preset, at, deliver: r.deliver ?? "chats", skills: r.skills }
 }
 
+/** What a filled-in form changes on a routine, with the schedule its When stands for; null if When can't be read. */
+const fromForm = (f: Form): Partial<Routine> | null => {
+  const schedule = scheduleOf(f.preset, f.at)
+  if (!schedule) return null
+  return {
+    name: f.name.trim(),
+    prompt: f.prompt.trim(),
+    schedule,
+    words: presetWords(f.preset, f.at),
+    kind: kindOf(f.preset, schedule),
+    skills: f.skills,
+    deliver: f.deliver,
+  }
+}
+
+/** A plain-words ask, as the box reads it: a rough When, and the rest as the routine's name. */
+function fromAsk(t: string): Routine {
+  const low = t.toLowerCase()
+  const [preset, at]: [Preset, string] = /weekday/.test(low)
+    ? ["weekdays", "08:00"]
+    : /hour/.test(low)
+      ? ["hours", "1"]
+      : /monday|week/.test(low)
+        ? ["custom", "0 9 * * 1"]
+        : ["daily", "09:00"]
+  const schedule = scheduleOf(preset, at) ?? { at: 540 }
+  const name = t.replace(/^(every|each)\s+\S+(\s+at\s+\S+)?,?\s*/i, "")
+  return newRoutine({
+    id: "",
+    name: (name.charAt(0).toUpperCase() + name.slice(1)).slice(0, 44),
+    schedule,
+    words: preset === "custom" ? "Mondays at 09:00" : presetWords(preset, at),
+    kind: kindOf(preset, schedule),
+    prompt: t,
+    state: "setting",
+  })
+}
+
 export function RoutinesScreen({
   start = "home",
   device = "desktop",
@@ -115,41 +167,25 @@ export function RoutinesScreen({
 }) {
   const phone = device === "phone"
   const superAgent = start === "super"
-  const empty = start === "empty"
-  const [routines, setRoutines] = useState<Routine[]>(() => [
-    ...ROUTINES,
-    ...(superAgent ? OTHERS_ROUTINES : []),
-    ...(start === "started"
-      ? [
-          {
-            ...ROUTINES[1],
-            id: "n1",
-            name: "Sum up my unread mail",
-            schedule: { at: 480, days: [1, 2, 3, 4, 5] },
-            words: "Weekdays at 08:00",
-            prompt: "Every weekday at 8, sum up my unread mail",
-            said: "",
-            fails: [],
-            tools: [],
-            skills: [],
-            state: "setting" as const,
-            fresh: true,
-          },
-        ]
-      : []),
-  ])
+  const [routines, setRoutines] = useState<Routine[]>(() =>
+    start === "empty"
+      ? []
+      : [
+          ...ROUTINES,
+          ...(superAgent ? OTHERS_ROUTINES : []),
+          ...(start === "started" ? [{ ...fromAsk("Every weekday at 8, sum up my unread mail"), id: "n1" }] : []),
+        ],
+  )
+  const empty = routines.length === 0
   const [open, setOpen] = useState<string | null>(OPEN[start] ?? null)
   const [sheet, setSheet] = useState<Sheet>(
     start === "run" || start === "edit" || start === "new" || start === "delete" ? start : "",
   )
   const [runIdx, setRunIdx] = useState(23)
   const [ran, setRan] = useState<string[]>([])
-  const [skipped, setSkipped] = useState<string[]>([])
+  /** How many of each routine's next runs you said to skip. */
+  const [skipped, setSkipped] = useState<Record<string, number>>({})
   const [chip, setChip] = useState<"all" | Kind>("all")
-  const [form, setForm] = useState<Form>(() =>
-    start === "edit" ? formOf(ROUTINES[0]) : BLANK,
-  )
-  const [homeText, setHomeText] = useState("")
   const [toast, setToast] = useState("")
   const say = setToast
 
@@ -158,10 +194,13 @@ export function RoutinesScreen({
     setRoutines((all) => all.map((r) => (r.id === id ? { ...r, ...more } : r)))
   const setState = (id: string, state: RoutineState, more?: Partial<Routine>) => patch(id, { ...more, state })
   const runs = (r: Routine) => runsOf(r, 24, ran.includes(r.id))
-  const nextFor = (r: Routine) => {
-    const n = nextOf(r.schedule)
-    return skipped.includes(r.id) ? nextOf(r.schedule, n) : n
-  }
+  const nextFor = (r: Routine) => nextOf(r.schedule, NOW, skipped[r.id] ?? 0)
+  const unskip = (id: string) =>
+    setSkipped((all) => {
+      const next = { ...all }
+      delete next[id]
+      return next
+    })
   const tag = (r: Routine) => (superAgent ? `${botById(r.who).name} · ` : "")
   const botName = (r: Routine) => botById(r.who).name
 
@@ -182,27 +221,38 @@ export function RoutinesScreen({
     say(`Resumed. Next run ${dayLow(n)} at ${clockOf(n)}`)
   }
   const skip = (r: Routine) => {
-    const first = nextOf(r.schedule)
-    const n = nextOf(r.schedule, first)
-    setSkipped([...skipped, r.id])
-    say(`Skipped ${clockOf(first)}. It runs next ${dayLow(n)} at ${clockOf(n)}.`)
+    const k = skipped[r.id] ?? 0
+    const shown = nextOf(r.schedule, NOW, k)
+    const n = nextOf(r.schedule, NOW, k + 1)
+    setSkipped({ ...skipped, [r.id]: k + 1 })
+    say(`Skipped ${clockOf(shown)}. It runs next ${dayLow(n)} at ${clockOf(n)}.`)
   }
   const askFix = (r: Routine) =>
     say(`Opens a chat with ${botName(r)}, with this failure and its error already in your message`)
 
-  // the home
-  const visible = empty ? [] : routines.filter((r) => chip === "all" || r.kind === chip)
-  const by = (k: RoutineState) => visible.filter((r) => r.state === k)
-  const fails = by("fail")
-  const upcoming = by("ok")
-    .map((r) => ({ r, n: nextFor(r) }))
-    .sort((a, b) => a.n - b.n || a.r.name.localeCompare(b.r.name))
+  const { visible, groups, runsBy } = useMemo(() => {
+    const visible = routines.filter((r) => chip === "all" || r.kind === chip)
+    const groups: Record<RoutineState, Routine[]> = { ok: [], fail: [], running: [], paused: [], setting: [] }
+    for (const r of visible) groups[r.state].push(r)
+    const runsBy: Record<string, ReturnType<typeof runsOf>> = {}
+    for (const r of visible) runsBy[r.id] = runsOf(r, 24, ran.includes(r.id))
+    return { visible, groups, runsBy }
+  }, [routines, chip, ran])
+  const upcoming = useMemo(
+    () =>
+      groups.ok
+        .map((r) => ({ r, n: nextOf(r.schedule, NOW, skipped[r.id] ?? 0) }))
+        .sort((a, b) => a.n - b.n || a.r.name.localeCompare(b.r.name)),
+    [groups, skipped],
+  )
+  const fails = groups.fail
   const hero = upcoming[0]
   const rest = upcoming.slice(1)
   const today = rest.filter(({ n }) => n - (n % 1440) === NOW - (NOW % 1440))
   const later = rest.filter((x) => !today.includes(x))
+  const homeRuns = (r: Routine) => runsBy[r.id] ?? runs(r)
 
-  const lead: { t: string; tone?: "info" | "green" | "danger" }[] = empty
+  const lead: { t: string; tone?: Tone }[] = empty
     ? [{ t: "No routines yet." }]
     : !visible.length
       ? [{ t: "Nothing here with this filter." }]
@@ -224,20 +274,19 @@ export function RoutinesScreen({
       </HomeTitle>
       {!empty && <FilterChips label="How often" items={CHIPS} value={chip} onChange={setChip} />}
       {empty && (
-        <div className="mx-auto flex max-w-md flex-col items-center gap-3 pt-16 text-center">
-          <h2 className="text-xl font-semibold">Nothing runs on its own yet</h2>
-          <p className="text-pretty text-muted-foreground">
-            A routine is something Hermes does for you on a schedule, like a morning brief or a
-            nightly backup. Say what and when below, and it sets one up.
-          </p>
-        </div>
+        <EmptyState icon={<CalendarClockIcon />} className="pt-16">
+          Nothing runs on its own yet: say what Hermes should do and when below, like a morning brief.
+        </EmptyState>
       )}
       {fails.length > 0 && (
         <section aria-label="Failing" className="flex flex-col gap-3">
-          <SectionHead name="Failing" dot="bg-destructive" tone="text-destructive-ink" count={fails.length} />
+          <SectionHead name="Failing" dot="bg-destructive" tone="danger" count={fails.length} />
           <div className={cn("grid gap-3", device === "desktop" ? "grid-cols-2" : "grid-cols-1")}>
             {fails.map((r) => {
               const n = r.streak ?? 0
+              const strip = stripOf(homeRuns(r), 12)
+              const bad = strip.filter((x) => x === "fail").length
+              const good = strip.filter((x) => x === "ok").length
               return (
                 <FailCard
                   key={r.id}
@@ -245,8 +294,8 @@ export function RoutinesScreen({
                   sched={tag(r) + r.words}
                   why={n > 1 ? `Failed ${n} times in a row` : "Last run failed"}
                   error={r.error}
-                  strip={stripOf(runs(r), 12)}
-                  stripLabel={`Last 12 runs: ${12 - n} succeeded, ${n} failed`}
+                  strip={strip}
+                  stripLabel={`Last ${good + bad} runs: ${good} succeeded, ${bad} failed`}
                   onOpen={() => setOpen(r.id)}
                   acts={[
                     { t: `Ask ${botName(r)} to fix it`, dark: true, go: () => askFix(r) },
@@ -261,7 +310,7 @@ export function RoutinesScreen({
       )}
       {hero &&
         (() => {
-          const rs = runs(hero.r)
+          const rs = homeRuns(hero.r)
           const last = rs[rs.length - 1]
           return (
             <NextHero
@@ -292,19 +341,18 @@ export function RoutinesScreen({
             />
           )
         })()}
-      <List name="Setting up" dot="bg-info" tone="text-info" rows={by("setting")} render={(r) => (
+      <List name="Setting up" dot="bg-info" tone="info" rows={groups.setting} render={(r) => (
         <RoutineRow key={r.id} spin day="Setting up" name={r.name} fresh
           sub={`${botName(r)} is setting it up with its routine tool`}
           onOpen={() => say(`Opens the chat where ${botName(r)} is setting it up`)} />
       )} />
-      <List name="Running now" dot="bg-primary dark:bg-success" tone={GREEN_TEXT} rows={by("running")} render={(r) => (
+      <List name="Running now" dot={GREEN_FILL} tone="green" rows={groups.running} render={(r) => (
         <RoutineRow key={r.id} spin day="Running" name={r.name} sub={tag(r) + r.words}
           who={superAgent ? r.who : undefined} onOpen={() => setOpen(r.id)} />
       )} />
       {[["Later today", today] as const, ["Coming up", later] as const].map(([name, rows]) => (
-        <List key={name} name={name} dot="bg-foreground/70" rows={rows.map((x) => x.r)} render={(r) => {
-          const n = nextFor(r)
-          const rs = runs(r)
+        <List key={name} name={name} dot="bg-foreground/70" rows={rows} render={({ r, n }) => {
+          const rs = homeRuns(r)
           return (
             <RoutineRow key={r.id} clock={clockOf(n)} day={dayOf(n)} name={r.name} sub={tag(r) + r.words}
               who={superAgent ? r.who : undefined} fresh={r.fresh}
@@ -312,7 +360,7 @@ export function RoutinesScreen({
           )
         }} />
       ))}
-      <List name="Paused" dot="bg-muted-foreground/50" rows={by("paused")} render={(r) => (
+      <List name="Paused" dot="bg-muted-foreground/50" rows={groups.paused} render={(r) => (
         <RoutineRow key={r.id} day="Paused" name={r.name} sub={tag(r) + r.words} faded
           who={superAgent ? r.who : undefined} onOpen={() => setOpen(r.id)}
           acts={[{ t: "Resume", label: `Resume ${r.name}`, go: () => resume(r) }]} />
@@ -321,19 +369,6 @@ export function RoutinesScreen({
   )
 
   const r = open ? byId(open) : undefined
-  const fromForm = (f: Form) => ({
-    name: f.name.trim(),
-    prompt: f.prompt.trim(),
-    words: presetWords(f.preset, f.at),
-    skills: f.skills,
-    deliver: f.deliver,
-    kind: (f.preset === "custom" || f.preset === "once"
-      ? "other"
-      : f.preset === "minutes" || f.preset === "hours"
-        ? "often"
-        : "daily") as Kind,
-  })
-
   const over = (
     <>
       {r && sheet === "run" && (
@@ -341,42 +376,32 @@ export function RoutinesScreen({
       )}
       {(sheet === "new" || (sheet === "edit" && r)) && (
         <FormSheet
+          key={sheet}
           device={device}
           editing={sheet === "edit"}
           bot={sheet === "edit" && r ? botName(r) : "Hermes"}
           superAgent={superAgent}
-          form={form}
-          onChange={setForm}
+          initial={sheet === "edit" && r ? formOf(r) : BLANK}
           onClose={() => setSheet("")}
-          onSave={() => {
+          onSave={(form) => {
             if (!form.name.trim() || !form.prompt.trim()) {
               say("Give it a name and say what it does")
               return
             }
+            const more = fromForm(form)
+            if (!more) {
+              say(`Hermes can’t read “${form.at}” as a When. Check it and save again.`)
+              return
+            }
             if (sheet === "edit" && r) {
-              patch(r.id, fromForm(form))
-              setSkipped(skipped.filter((x) => x !== r.id))
-              say(`Saved “${form.name.trim()}”`)
+              patch(r.id, more)
+              unskip(r.id)
+              say(`Saved “${more.name}”`)
             } else {
-              const id = `n${routines.length + 2}`
-              setRoutines([
-                ...routines,
-                {
-                  ...ROUTINES[1],
-                  ...fromForm(form),
-                  id,
-                  schedule: { at: 480, days: [1, 2, 3, 4, 5] },
-                  said: "",
-                  fails: [],
-                  tools: [],
-                  state: "ok",
-                  fresh: true,
-                },
-              ])
+              setRoutines([...routines, newRoutine({ ...more, id: `n${routines.length + 2}`, name: more.name ?? "" })])
               setOpen(null)
               setChip("all")
-              setForm(BLANK)
-              say(`Made “${form.name.trim()}”`)
+              say(`Made “${more.name}”`)
             }
             setSheet("")
           }}
@@ -405,13 +430,13 @@ export function RoutinesScreen({
       {r && sheet === "menu" && (
         <BackstageSheet device={device} title={r.name} onClose={() => setSheet("")}>
           <div className="flex flex-col">
-            <MenuRow icon={PencilIcon} t="Edit" go={() => { setForm(formOf(r)); setSheet("edit") }} />
+            <SheetRow icon={PencilIcon} title="Edit" onClick={() => setSheet("edit")} />
             {r.state === "paused" ? (
-              <MenuRow icon={PlayIcon} t="Resume" go={() => resume(r)} />
+              <SheetRow icon={PlayIcon} title="Resume" onClick={() => resume(r)} />
             ) : (
-              <MenuRow icon={PauseIcon} t="Pause" go={() => pause(r)} />
+              <SheetRow icon={PauseIcon} title="Pause" onClick={() => pause(r)} />
             )}
-            <MenuRow icon={Trash2Icon} t="Delete" danger go={() => setSheet("delete")} />
+            <SheetRow icon={Trash2Icon} title="Delete" danger onClick={() => setSheet("delete")} />
           </div>
         </BackstageSheet>
       )}
@@ -427,52 +452,16 @@ export function RoutinesScreen({
       bot={BOTS[0]}
       superAgent={superAgent}
       lines={{
-        ...BACKSTAGE_LINES,
         routines: nFail ? { line: `${nFail} failing`, tone: "danger" } : { line: "All fine", tone: "green" },
       }}
       foot={
         r ? undefined : (
-          <AskBox
+          <RoutineAsk
             device={device}
-            label={
-              phone ? "What, and when?" : superAgent ? "Which bot, what and when?" : "Every weekday at 8, sum up my unread mail"
-            }
-            value={homeText}
-            onChange={setHomeText}
-            after={
-              <PillButton size={38} onClick={() => { setForm(BLANK); setSheet("new") }}>
-                {phone ? "Form" : "Set it up yourself"}
-              </PillButton>
-            }
-            onSend={() => {
-              const t = homeText.trim()
-              const low = t.toLowerCase()
-              const [words, kind]: [string, Kind] = /weekday/.test(low)
-                ? ["Weekdays at 08:00", "daily"]
-                : /hour/.test(low)
-                  ? ["Every hour", "often"]
-                  : /monday|week/.test(low)
-                    ? ["Mondays at 09:00", "weekly"]
-                    : ["Every day at 09:00", "daily"]
-              const name = t.replace(/^(every|each)\s+\S+(\s+at\s+\S+)?,?\s*/i, "")
-              setRoutines([
-                ...routines,
-                {
-                  ...ROUTINES[1],
-                  id: `n${routines.length + 2}`,
-                  name: (name.charAt(0).toUpperCase() + name.slice(1)).slice(0, 44),
-                  words,
-                  kind,
-                  prompt: t,
-                  said: "",
-                  fails: [],
-                  tools: [],
-                  skills: [],
-                  state: "setting",
-                  fresh: true,
-                },
-              ])
-              setHomeText("")
+            superAgent={superAgent}
+            onForm={() => setSheet("new")}
+            onAsk={(t) => {
+              setRoutines([...routines, { ...fromAsk(t), id: `n${routines.length + 2}` }])
               setChip("all")
               say("Hermes is setting it up")
             }}
@@ -487,15 +476,12 @@ export function RoutinesScreen({
           routine={r}
           runs={runs(r)}
           next={nextFor(r)}
-          skipped={skipped.includes(r.id)}
+          skipped={skipped[r.id] ?? 0}
           superAgent={superAgent}
           onBack={() => setOpen(null)}
           onRunNow={() => (r.state === "running" ? say("It’s running now") : runNow(r))}
           onMenu={() => setSheet("menu")}
-          onEdit={() => {
-            setForm(formOf(r))
-            setSheet("edit")
-          }}
+          onEdit={() => setSheet("edit")}
           onOpenRun={(i) => {
             setRunIdx(i)
             setSheet("run")
@@ -503,8 +489,8 @@ export function RoutinesScreen({
           onAskFix={() => askFix(r)}
           onSkip={() => skip(r)}
           onUnskip={() => {
-            setSkipped(skipped.filter((x) => x !== r.id))
-            say("The skipped run is back on")
+            unskip(r.id)
+            say((skipped[r.id] ?? 0) > 1 ? "The skipped runs are back on" : "The skipped run is back on")
           }}
           onResume={() => resume(r)}
         />
@@ -515,7 +501,40 @@ export function RoutinesScreen({
   )
 }
 
-function List({
+/** The box at the home's foot: say what and when in plain words, or open the form. Its words stay here. */
+function RoutineAsk({
+  device,
+  superAgent,
+  onAsk,
+  onForm,
+}: {
+  device: Device
+  superAgent: boolean
+  onAsk: (t: string) => void
+  onForm: () => void
+}) {
+  const phone = device === "phone"
+  const [text, setText] = useState("")
+  return (
+    <AskBox
+      device={device}
+      label={phone ? "What, and when?" : superAgent ? "Which bot, what and when?" : "Every weekday at 8, sum up my unread mail"}
+      value={text}
+      onChange={setText}
+      after={
+        <PillButton size={38} onClick={onForm}>
+          {phone ? "Form" : "Set it up yourself"}
+        </PillButton>
+      }
+      onSend={() => {
+        onAsk(text.trim())
+        setText("")
+      }}
+    />
+  )
+}
+
+function List<T>({
   name,
   dot,
   tone,
@@ -524,9 +543,9 @@ function List({
 }: {
   name: string
   dot: string
-  tone?: string
-  rows: Routine[]
-  render: (r: Routine) => ReactElement
+  tone?: Tone
+  rows: T[]
+  render: (row: T) => ReactNode
 }) {
   if (!rows.length) return null
   return (
@@ -534,32 +553,6 @@ function List({
       <SectionHead name={name} dot={dot} tone={tone} count={rows.length} />
       <div className="flex flex-col divide-y divide-border">{rows.map(render)}</div>
     </section>
-  )
-}
-
-function MenuRow({
-  icon: Icon,
-  t,
-  danger,
-  go,
-}: {
-  icon: typeof PencilIcon
-  t: string
-  danger?: boolean
-  go: () => void
-}) {
-  return (
-    <button
-      type="button"
-      onClick={go}
-      className={cn(
-        "flex h-12 items-center gap-3 rounded-xl px-2 text-left font-medium hover:bg-accent",
-        danger && "text-destructive-ink",
-      )}
-    >
-      <Icon aria-hidden className="size-[18px]" />
-      {t}
-    </button>
   )
 }
 
@@ -584,7 +577,8 @@ function RoutinePage({
   routine: Routine
   runs: ReturnType<typeof runsOf>
   next: number
-  skipped: boolean
+  /** How many of its next runs you said to skip. */
+  skipped: number
   superAgent: boolean
   onBack: () => void
   onRunNow: () => void
@@ -632,7 +626,7 @@ function RoutinePage({
         <PillButton
           size={38}
           dark={!running}
-          className={running ? cn("bg-primary/14 dark:bg-success/15", GREEN_TEXT) : undefined}
+          className={running ? cn(GREEN_SOFT, GREEN_TEXT) : undefined}
           label={running ? "Running now" : `Run ${r.name} now`}
           onClick={onRunNow}
         >
@@ -676,7 +670,7 @@ function RoutinePage({
           )}
           {running && (
             <p className={cn("flex items-center gap-2 text-sm font-medium", GREEN_TEXT)}>
-              <span aria-hidden className="size-4 rounded-full border-2 border-current/30 border-t-current motion-safe:animate-spin" />
+              <WorkSpinner />
               Its answer lands in {bot.name}’s chats when it’s done.
             </p>
           )}
@@ -686,7 +680,7 @@ function RoutinePage({
                 aria-hidden
                 className={cn(
                   "size-2 rounded-full",
-                  !last ? "bg-muted-foreground/30" : last.ok ? "bg-primary dark:bg-success" : "bg-destructive",
+                  !last ? "bg-muted-foreground/30" : last.ok ? GREEN_FILL : "bg-destructive",
                 )}
               />
               {last
@@ -721,7 +715,7 @@ function RoutinePage({
                       onClick={() => onOpenRun(row.i)}
                       className="flex h-11 items-center gap-3 rounded-xl px-1 text-left text-sm hover:bg-accent"
                     >
-                      <span aria-hidden className={cn("size-2 rounded-full", row.ok ? "bg-primary dark:bg-success" : "bg-destructive")} />
+                      <span aria-hidden className={cn("size-2 rounded-full", row.ok ? GREEN_FILL : "bg-destructive")} />
                       <span className="w-16 font-medium tabular-nums">{row.clock}</span>
                       <span className={cn("flex-1", !row.ok && "text-destructive-ink")}>
                         {row.ok ? "Succeeded" : "Failed"}
@@ -743,7 +737,13 @@ function RoutinePage({
             )}
           >
             <span className={cn("text-sm font-semibold", paused ? "text-muted-foreground" : GREEN_TEXT)}>
-              {paused ? "Paused" : skipped ? "Next run, after the one you skipped" : "Next run"}
+              {paused
+                ? "Paused"
+                : skipped > 1
+                  ? "Next run, after the ones you skipped"
+                  : skipped
+                    ? "Next run, after the one you skipped"
+                    : "Next run"}
             </span>
             {!paused && <span className="text-[44px] leading-none font-semibold tabular-nums">{clockOf(next)}</span>}
             <span className="text-sm text-muted-foreground">
@@ -752,7 +752,7 @@ function RoutinePage({
             <span className="mt-2">
               {paused ? (
                 <PillButton dark size={38} onClick={onResume}>Resume</PillButton>
-              ) : skipped ? (
+              ) : skipped > 0 ? (
                 <PillButton size={38} className="bg-background" onClick={onUnskip}>Undo the skip</PillButton>
               ) : (
                 <PillButton size={38} className="bg-background" onClick={onSkip}>Skip the next run</PillButton>
@@ -822,17 +822,9 @@ function RunSheet({
       <p className="max-w-[90%] self-end rounded-[22px] bg-muted px-4 py-2.5 text-sm">{r.prompt}</p>
       {r.tools.length > 0 && (
         <div className="flex flex-col">
-          {r.tools.map((t, i) => {
-            const broke = run && !run.ok && i === r.tools.length - 1
-            const Icon = broke ? XIcon : SquareTerminalIcon
-            return (
-              <span key={t.verb + t.what} className="flex min-h-10 items-center gap-2.5 text-sm">
-                <Icon aria-hidden className={cn("size-4 shrink-0", broke ? "text-destructive-ink" : "text-muted-foreground")} />
-                <span className="font-medium">{t.verb}</span>
-                <span className={cn("truncate text-muted-foreground", t.term && "font-mono text-xs")}>{t.what}</span>
-              </span>
-            )
-          })}
+          {r.tools.map((t, i) => (
+            <ToolLine key={t.verb + t.what} tool={t} failed={run && !run.ok && i === r.tools.length - 1} />
+          ))}
         </div>
       )}
       {run && run.ok && <p className="leading-relaxed">{r.said}</p>}
@@ -852,8 +844,7 @@ function FormSheet({
   editing,
   bot,
   superAgent,
-  form: f,
-  onChange,
+  initial,
   onClose,
   onSave,
 }: {
@@ -861,12 +852,13 @@ function FormSheet({
   editing: boolean
   bot: string
   superAgent: boolean
-  form: Form
-  onChange: (f: Form) => void
+  /** What the form opens with; its words then stay in the form until you save. */
+  initial: Form
   onClose: () => void
-  onSave: () => void
+  onSave: (f: Form) => void
 }) {
-  const set = (more: Partial<Form>) => onChange({ ...f, ...more })
+  const [f, setF] = useState(initial)
+  const set = (more: Partial<Form>) => setF({ ...f, ...more })
   const can = f.name.trim() && f.prompt.trim()
   return (
     <BackstageSheet
@@ -957,7 +949,7 @@ function FormSheet({
                 onClick={() => set({ skills: on ? f.skills.filter((x) => x !== s) : [...f.skills, s] })}
                 className={cn(
                   "h-9 rounded-full px-3 font-mono text-xs",
-                  on ? cn("bg-primary/14 dark:bg-success/15", GREEN_TEXT) : "bg-muted text-foreground/75",
+                  on ? cn(GREEN_SOFT, GREEN_TEXT) : "bg-muted text-foreground/75",
                 )}
               >
                 {s}
@@ -966,16 +958,9 @@ function FormSheet({
           })}
         </span>
       </div>
-      <button
-        type="button"
-        onClick={onSave}
-        className={cn(
-          "h-12 rounded-full font-semibold text-background",
-          can ? "bg-foreground" : "bg-muted-foreground/40",
-        )}
-      >
+      <PillButton wide dark disabled={!can} onClick={() => onSave(f)}>
         {editing ? "Save" : "Make the routine"}
-      </button>
+      </PillButton>
     </BackstageSheet>
   )
 }

@@ -4,6 +4,8 @@
  * schedule. The board's clock stands at Tuesday 15 December, 08:48 on Hermes's server, so every
  * story reads the same.
  */
+import type { SchedulePreset } from "@/lib/schedule"
+import type { ToolRow } from "./code-data"
 import type { Run } from "./work-marks"
 
 /** Minutes since Sunday 00:00 of this week: Tuesday, 08:48. */
@@ -23,12 +25,6 @@ export interface Schedule {
 export type Kind = "daily" | "weekly" | "often" | "other"
 export type RoutineState = "ok" | "fail" | "running" | "paused" | "setting"
 
-export interface ToolStep {
-  verb: string
-  what: string
-  term?: boolean
-}
-
 export interface Routine {
   id: string
   name: string
@@ -42,7 +38,7 @@ export interface Routine {
   /** Which runs failed, counted back from the latest (0 is the last run). */
   fails: number[]
   error?: string
-  tools: ToolStep[]
+  tools: ToolRow[]
   state: RoutineState
   /** How many runs in a row failed, for a failing routine. */
   streak?: number
@@ -235,7 +231,8 @@ export const OTHERS_ROUTINES: Routine[] = [
 
 export const SKILLS = ["web-search", "browser", "files", "terminal", "memory"]
 
-export type Preset = "minutes" | "hours" | "daily" | "weekdays" | "once" | "custom"
+/** The form's presets are the app's own (`lib/schedule`): the same six, in the same words. */
+export type Preset = SchedulePreset
 export const PRESETS: Record<Preset, string> = {
   minutes: "Every N minutes",
   hours: "Every N hours",
@@ -261,11 +258,78 @@ export const PRESET_DEFAULT: Record<Preset, string> = {
   custom: "0 9 * * 1",
 }
 
+const WEEKDAYS = [1, 2, 3, 4, 5]
+
+/** `HH:MM` as minutes past midnight, or null. */
+function minuteOf(at: string) {
+  const m = at.trim().match(/^(\d{1,2}):(\d{2})$/)
+  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return null
+  return Number(m[1]) * 60 + Number(m[2])
+}
+
+/** A cron day field (`*`, `1`, `1,4`, `1-5`) as the days it names, or null for every day. */
+function daysOf(field: string): number[] | null | undefined {
+  if (field === "*") return null
+  const days = new Set<number>()
+  for (const part of field.split(",")) {
+    const range = part.match(/^(\d)(?:-(\d))?$/)
+    if (!range) return undefined
+    const from = Number(range[1])
+    const to = Number(range[2] ?? range[1])
+    if (from > 7 || to > 7 || to < from) return undefined
+    for (let d = from; d <= to; d++) days.add(d % 7)
+  }
+  return [...days].sort((a, b) => a - b)
+}
+
+/**
+ * The schedule the form's choice stands for, so a routine's next run and its runs move with what
+ * its When says. A custom expression is read when it is a time on some days (`M H * * D`), the shape
+ * the board's routines use; anything else is null, and the form won't save it.
+ */
+export function scheduleOf(preset: Preset, value: string): Schedule | null {
+  const count = Number(value.trim())
+  const whole = Number.isInteger(count) && count > 0
+  switch (preset) {
+    case "minutes":
+      return whole ? { every: count, off: NOW % count } : null
+    case "hours":
+      return whole ? { every: count * 60 } : null
+    case "once":
+      return whole ? { once: NOW + count } : null
+    case "daily":
+    case "weekdays": {
+      const at = minuteOf(value)
+      if (at === null) return null
+      return preset === "daily" ? { at } : { at, days: WEEKDAYS }
+    }
+    case "custom": {
+      const f = value.trim().split(/\s+/)
+      if (f.length !== 5 || f[2] !== "*" || f[3] !== "*") return null
+      const [m, h] = [Number(f[0]), Number(f[1])]
+      if (!/^\d+$/.test(f[0]) || !/^\d+$/.test(f[1]) || m > 59 || h > 23) return null
+      const days = daysOf(f[4])
+      if (days === undefined) return null
+      return days ? { at: h * 60 + m, days } : { at: h * 60 + m }
+    }
+  }
+}
+
+/** Where a preset files a routine on the home's chips. */
+export function kindOf(preset: Preset, s: Schedule): Kind {
+  if (preset === "minutes" || preset === "hours") return "often"
+  if (preset === "once") return "other"
+  if (s.days && s.days.length === 1) return "weekly"
+  if (!s.days || s.days.join() === WEEKDAYS.join()) return "daily"
+  return "other"
+}
+
 /** What the form's choice says in words, as the routine's schedule line. */
 export function presetWords(preset: Preset, at: string) {
+  const n = Number(at)
   if (preset === "daily") return `Every day at ${at}`
   if (preset === "weekdays") return `Weekdays at ${at}`
-  if (preset === "hours") return `Every ${at} hours`
+  if (preset === "hours") return n === 1 ? "Every hour" : `Every ${at} hours`
   if (preset === "minutes") return `Every ${at} minutes`
   if (preset === "once") return `Once, in ${at} minutes`
   return `Custom: ${at}`
@@ -278,8 +342,30 @@ export function presetOf(r: Routine): [Preset, string] {
   if (s.at === undefined) return ["once", "10"]
   const days = s.days?.join(",")
   if (!days) return ["daily", clockOf(s.at)]
-  if (days === "1,2,3,4,5") return ["weekdays", clockOf(s.at)]
+  if (days === WEEKDAYS.join(",")) return ["weekdays", clockOf(s.at)]
   return ["custom", `${s.at % 60} ${Math.floor(s.at / 60)} * * ${days}`]
+}
+
+/**
+ * A routine made on the board, from the ask box, the form or a story's start: Hermes's, with no
+ * runs yet. Every way of making one goes through here, so they can't drift apart.
+ */
+export function newRoutine(more: Partial<Routine> & Pick<Routine, "id" | "name">): Routine {
+  return {
+    who: "hermes",
+    schedule: { at: 480, days: WEEKDAYS },
+    words: "Weekdays at 08:00",
+    kind: "daily",
+    prompt: "",
+    said: "",
+    skills: [],
+    fails: [],
+    tools: [],
+    state: "ok",
+    deliver: "chats",
+    fresh: true,
+    ...more,
+  }
 }
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
@@ -290,14 +376,17 @@ export const clockOf = (t: number) => {
   return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`
 }
 
+/** The board's minute 0, Sunday 13 December 2026 at 00:00, as a calendar day. */
+const SUNDAY = Date.UTC(2026, 11, 13)
+const MONTH = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", timeZone: "UTC" })
+
 export function dayOf(t: number) {
   const diff = 2 - Math.floor(t / 1440)
   if (diff === 0) return "Today"
   if (diff === 1) return "Yesterday"
   if (diff === -1) return "Tomorrow"
-  if (diff < 7) return DAYS[(((2 - diff) % 7) + 7) % 7]
-  const d = 15 - diff
-  return d > 0 ? `Dec ${d}` : `Nov ${30 + d}`
+  if (diff > 0 && diff < 7) return DAYS[(((2 - diff) % 7) + 7) % 7]
+  return MONTH.format(SUNDAY + Math.floor(t / 1440) * 86_400_000)
 }
 
 export const dayLow = (t: number) => {
@@ -315,19 +404,42 @@ export function inWords(t: number) {
   return `in ${d} ${d === 1 ? "day" : "days"}`
 }
 
-function fits(s: Schedule, t: number) {
-  const m = ((t % 1440) + 1440) % 1440
-  const dow = ((Math.floor(t / 1440) % 7) + 7) % 7
-  if (s.once !== undefined) return t === s.once
-  if (s.every) return (((t - (s.off ?? 0)) % s.every) + s.every) % s.every === 0
-  if (s.at !== m) return false
-  return !s.days || s.days.includes(dow)
+/**
+ * The moments a schedule fires, walking from `from` (not counting it) forward or back, up to `n` of
+ * them. A timed schedule steps a day at a time and an interval a whole interval, so a weekly
+ * routine's last 24 runs are as cheap as an hourly one's.
+ */
+function occurrences(s: Schedule, from: number, dir: 1 | -1, n: number) {
+  const out: number[] = []
+  if (s.once !== undefined) {
+    if (dir === 1 ? s.once > from : s.once <= from) out.push(s.once)
+    return out
+  }
+  if (s.every) {
+    const off = s.off ?? 0
+    const k = Math.floor((from - off) / s.every)
+    let t = off + (dir === 1 ? k + 1 : k) * s.every
+    while (out.length < n) {
+      out.push(t)
+      t += dir * s.every
+    }
+    return out
+  }
+  if (s.at === undefined || s.days?.length === 0) return out
+  let day = Math.floor(from / 1440)
+  // A day either fires or not, so a week's walk is enough to know it never will.
+  for (let seen = 0; out.length < n && seen < 7 * (n + 1); seen++, day += dir) {
+    const t = day * 1440 + s.at
+    const dow = ((day % 7) + 7) % 7
+    if (dir === 1 ? t <= from : t > from) continue
+    if (!s.days || s.days.includes(dow)) out.push(t)
+  }
+  return out
 }
 
-/** The first moment after `from` the schedule fires. */
-export function nextOf(s: Schedule, from = NOW) {
-  for (let t = from + 1; t < from + 20000; t++) if (fits(s, t)) return t
-  return from
+/** The first moment after `from` the schedule fires, past `skip` runs you said to skip. */
+export function nextOf(s: Schedule, from = NOW, skip = 0) {
+  return occurrences(s, from, 1, skip + 1)[skip] ?? from
 }
 
 export interface RunRecord {
@@ -338,16 +450,16 @@ export interface RunRecord {
   now?: boolean
 }
 
-/** Its last runs, oldest first, worked out from the schedule and the ones that failed. */
+/**
+ * Its last runs, oldest first, worked out from the schedule and the ones that failed. A run made now
+ * joins the end as one that worked; the failures before it stay where they were.
+ */
 export function runsOf(r: Routine, n = 24, ranNow = false): RunRecord[] {
   if (r.fresh && !ranNow) return []
-  const past: number[] = []
-  for (let t = NOW, i = 0; past.length < n && i < 60000; i++, t--) if (fits(r.schedule, t)) past.push(t)
-  past.reverse()
-  const fails = ranNow ? [] : r.fails
+  const past = r.fresh ? [] : occurrences(r.schedule, NOW, -1, n).reverse()
   const list: RunRecord[] = past.map((t, i) => ({
     t,
-    ok: !fails.includes(past.length - 1 - i),
+    ok: !r.fails.includes(past.length - 1 - i),
     dur: 18 + ((i * 7 + r.name.length) % 42),
   }))
   if (ranNow) {

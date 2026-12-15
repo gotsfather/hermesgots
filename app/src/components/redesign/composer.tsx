@@ -23,6 +23,62 @@ interface ComposerProps {
   className?: string
 }
 
+/**
+ * The form inside every box that asks a bot for something: the words, sent with Enter or the send
+ * button only once there is text, and Escape for whoever wants it. A chat's box and the Behind the
+ * scenes box are this form with their own buttons around it.
+ */
+export function PromptForm({
+  value,
+  onChange,
+  onSend,
+  onEscape,
+  label,
+  before,
+  after,
+  className,
+  inputClassName,
+}: {
+  value: string
+  onChange?: (value: string) => void
+  onSend?: () => void
+  /** Escape in the box, told whether anything is typed. */
+  onEscape?: (typed: boolean) => void
+  label: string
+  before?: ReactNode
+  /** What follows the words, told whether anything is typed: the send, stop or talk button. */
+  after: (typed: boolean) => ReactNode
+  className?: string
+  inputClassName?: string
+}) {
+  const typed = value.trim().length > 0
+  return (
+    <form
+      className={className}
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (typed) onSend?.()
+      }}
+    >
+      {before}
+      <input
+        value={value}
+        onChange={(e) => onChange?.(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") onEscape?.(typed)
+        }}
+        placeholder={label}
+        aria-label={label}
+        className={cn(
+          "min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground",
+          inputClassName,
+        )}
+      />
+      {after(typed)}
+    </form>
+  )
+}
+
 export function Composer({
   botName,
   value,
@@ -35,63 +91,56 @@ export function Composer({
   edge,
   className,
 }: ComposerProps) {
-  const typed = value.trim().length > 0
   const words = placeholder ?? (busy ? "Add to it, or ask something next" : `Message ${botName}`)
   return (
     <div className={cn("flex flex-col gap-2 px-4", className)}>
       {edge}
-      <form
+      <PromptForm
         className="flex h-[52px] items-center gap-1 rounded-[26px] bg-muted pr-1.5 pl-1"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (typed) onSend?.()
-        }}
-      >
-        <button
-          type="button"
-          aria-label="Add a photo, a file or a skill"
-          onClick={onPlus}
-          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-        >
-          <PlusIcon className="size-5" />
-        </button>
-        <input
-          value={value}
-          onChange={(e) => onChange?.(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape" && busy && !typed) onStop?.()
-          }}
-          placeholder={words}
-          aria-label={words}
-          className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
-        />
-        {typed ? (
-          <button
-            type="submit"
-            aria-label={busy ? "Send next" : "Send"}
-            className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-(--hub) text-primary-foreground"
-          >
-            <ArrowUpIcon className="size-5" />
-          </button>
-        ) : busy ? (
+        value={value}
+        onChange={onChange}
+        onSend={onSend}
+        onEscape={(typed) => busy && !typed && onStop?.()}
+        label={words}
+        before={
           <button
             type="button"
-            aria-label={`Stop ${botName}`}
-            onClick={onStop}
-            className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-foreground text-background"
+            aria-label="Add a photo, a file or a skill"
+            onClick={onPlus}
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
           >
-            <SquareIcon className="size-3.5 fill-current" />
+            <PlusIcon className="size-5" />
           </button>
-        ) : (
-          <button
-            type="button"
-            aria-label="Talk"
-            className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-          >
-            <MicIcon className="size-5" />
-          </button>
-        )}
-      </form>
+        }
+        after={(typed) =>
+          typed ? (
+            <button
+              type="submit"
+              aria-label={busy ? "Send next" : "Send"}
+              className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-(--hub) text-primary-foreground"
+            >
+              <ArrowUpIcon className="size-5" />
+            </button>
+          ) : busy ? (
+            <button
+              type="button"
+              aria-label={`Stop ${botName}`}
+              onClick={onStop}
+              className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-foreground text-background"
+            >
+              <SquareIcon className="size-3.5 fill-current" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              aria-label="Talk"
+              className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+            >
+              <MicIcon className="size-5" />
+            </button>
+          )
+        }
+      />
     </div>
   )
 }

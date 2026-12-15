@@ -5,78 +5,46 @@
  * and no row of places, since these screens sit one step off the bot's hub. Each screen asks for more
  * in a box at its foot, and raises its sheets over the whole frame.
  */
-import {
-  ArrowLeftIcon,
-  ArrowUpIcon,
-  CodeXmlIcon,
-  FolderIcon,
-  HistoryIcon,
-  MenuIcon,
-  SearchIcon,
-  UsersIcon,
-  XIcon,
-  type LucideIcon,
-} from "lucide-react"
+import { ArrowLeftIcon, ArrowUpIcon, MenuIcon, SearchIcon, XIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 import { BOTS, THREE, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
+import { PromptForm } from "./composer"
 import type { Device } from "./device-frame"
 import { FloatButton } from "./float-button"
 import { HubScope } from "./hub-scope"
-import { PLACE_LINES, TONE_CLASS, type LineTone } from "./menu-data"
-import { BotCard, PlaceList, Rail, SearchAnywhere, YouRow } from "./sidebar"
-import { GREEN_TEXT } from "./work-marks"
+import { BACKSTAGE, PLACE_LINES, type Backstage } from "./menu-data"
+import { SheetFrame } from "./sheets"
+import { BotCard, PlaceList, Rail, SearchAnywhere, SidebarFrame } from "./sidebar"
+import { toneText, type Tone } from "./work-marks"
 
-export type Backstage = "projects" | "code" | "routines" | "rooms"
+export type { Backstage }
 
 export interface BackstageLine {
   line: string
-  tone?: LineTone | "green"
+  tone?: Tone
 }
 
-const ICON: Record<Backstage, LucideIcon> = {
-  projects: FolderIcon,
-  code: CodeXmlIcon,
-  routines: HistoryIcon,
-  rooms: UsersIcon,
-}
+/** A screen's own rows over the registry's lines; the rows it doesn't name keep theirs. */
+export type BackstageLines = Partial<Record<Backstage, BackstageLine>>
 
-const NAME: Record<Backstage, string> = {
-  projects: "Projects",
-  code: "Code",
-  routines: "Routines",
-  rooms: "Rooms",
+const lineOf = (id: Backstage, lines: BackstageLines = {}): BackstageLine => {
+  const b = BACKSTAGE.find((x) => x.id === id)!
+  return lines[id] ?? { line: b.line, tone: b.tone }
 }
-
-/** Each row's live line, as the boards write it. A screen passes its own row's line over these. */
-export const BACKSTAGE_LINES: Record<Backstage, BackstageLine> = {
-  projects: { line: "2 need you", tone: "info" },
-  code: { line: "1 needs you", tone: "info" },
-  routines: { line: "1 failing", tone: "danger" },
-  rooms: { line: "1" },
-}
-
-const toneClass = (tone?: BackstageLine["tone"]) =>
-  tone === "green" ? GREEN_TEXT : TONE_CLASS[tone ?? "muted"]
 
 /** Behind the scenes, open, with the screen you are on marked. */
-export function BackstageNav({
-  current,
-  lines = BACKSTAGE_LINES,
-}: {
-  current?: Backstage
-  lines?: Record<Backstage, BackstageLine>
-}) {
+export function BackstageNav({ current, lines }: { current?: Backstage; lines?: BackstageLines }) {
   return (
     <nav aria-label="Behind the scenes" className="flex flex-col">
       <h3 className="px-3 pt-2 pb-1 text-[13px] font-semibold text-muted-foreground">
         Behind the scenes
       </h3>
-      {(Object.keys(ICON) as Backstage[]).map((id) => {
-        const Icon = ICON[id]
+      {BACKSTAGE.map(({ id, name, icon: Icon }) => {
         const on = id === current
+        const { line, tone } = lineOf(id, lines)
         return (
           <button
             key={id}
@@ -88,12 +56,8 @@ export function BackstageNav({
             )}
           >
             <Icon aria-hidden className="size-[18px]" />
-            <span className="flex-1">{NAME[id]}</span>
-            {lines[id].line && (
-              <span className={cn("text-xs font-medium", toneClass(lines[id].tone))}>
-                {lines[id].line}
-              </span>
-            )}
+            <span className="flex-1">{name}</span>
+            {line && <span className={cn("text-xs font-medium", toneText(tone))}>{line}</span>}
           </button>
         )
       })}
@@ -106,14 +70,13 @@ function RailBackstage({ current }: { current?: Backstage }) {
   return (
     <>
       <span aria-hidden className="my-1 h-px w-10 bg-border" />
-      {(Object.keys(ICON) as Backstage[]).map((id) => {
-        const Icon = ICON[id]
+      {BACKSTAGE.map(({ id, name, icon: Icon }) => {
         const on = id === current
         return (
           <button
             key={id}
             type="button"
-            aria-label={NAME[id]}
+            aria-label={name}
             aria-current={on ? "page" : undefined}
             className={cn(
               "inline-flex size-12 items-center justify-center rounded-2xl",
@@ -134,7 +97,8 @@ interface ShellProps {
   /** The bot whose screen this is. A super agent draws every bot's work in one. */
   bot?: Bot
   superAgent?: boolean
-  lines?: Record<Backstage, BackstageLine>
+  /** This screen's own live lines, over the registry's. */
+  lines?: BackstageLines
   /** The box at the screen's foot, under its scrolling content. */
   foot?: ReactNode
   /** Sheets, menus and toasts, drawn over the whole frame. */
@@ -161,18 +125,12 @@ export function BackstageShell({
   return (
     <HubScope bot={bot} className="relative flex size-full bg-background text-foreground">
       {device === "desktop" && (
-        <aside
-          aria-label="Sidebar"
-          className="flex h-full w-80 shrink-0 flex-col gap-3 overflow-y-auto border-r border-border bg-sidebar p-3"
-        >
+        <SidebarFrame>
           <BotCard bot={bot} superAgent={superAgent} />
           <SearchAnywhere bot={bot} />
           <PlaceList lines={PLACE_LINES} />
           <BackstageNav current={current} lines={lines} />
-          <div className="mt-auto">
-            <YouRow collapse />
-          </div>
-        </aside>
+        </SidebarFrame>
       )}
       {device === "tablet" && (
         <Rail
@@ -285,39 +243,61 @@ export function AskBox({
   send?: ReactNode
   className?: string
 }) {
-  const typed = value.trim().length > 0
+  return (
+    <FootSlot device={device} className={className}>
+      <PromptForm
+        className="flex h-14 items-center gap-1.5 rounded-[28px] bg-muted pr-2 pl-2 shadow-sm ring-1 ring-border"
+        inputClassName="px-2"
+        value={value}
+        onChange={onChange}
+        onSend={onSend}
+        label={label}
+        before={before}
+        after={(typed) => (
+          <>
+            {after}
+            {send ?? <SendButton typed={typed} />}
+          </>
+        )}
+      />
+    </FootSlot>
+  )
+}
+
+/** The round send button at the end of a box: dark once something is typed, faded until then. */
+export function SendButton({ typed, label = "Send" }: { typed: boolean; label?: string }) {
+  return (
+    <button
+      type="submit"
+      aria-label={label}
+      disabled={!typed}
+      className={cn(
+        "inline-flex size-10 shrink-0 items-center justify-center rounded-full text-background",
+        typed ? "bg-foreground" : "bg-muted-foreground/40",
+      )}
+    >
+      <ArrowUpIcon aria-hidden className="size-5" />
+    </button>
+  )
+}
+
+/**
+ * The foot of a Behind the scenes screen, under its scrolling content: the box, or the card that
+ * waits in its place. Both keep the box's 720 px measure, so a card lines up with the box it stands
+ * in for.
+ */
+export function FootSlot({
+  device,
+  className,
+  children,
+}: {
+  device: Device
+  className?: string
+  children: ReactNode
+}) {
   return (
     <div className={cn("pt-2", device === "phone" ? "px-3 pb-6" : "px-7 pb-5", className)}>
-      <form
-        className="mx-auto flex h-14 max-w-[720px] items-center gap-1.5 rounded-[28px] bg-muted pr-2 pl-2 shadow-sm ring-1 ring-border"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (typed) onSend?.()
-        }}
-      >
-        {before}
-        <input
-          value={value}
-          onChange={(e) => onChange?.(e.target.value)}
-          placeholder={label}
-          aria-label={label}
-          className="min-w-0 flex-1 bg-transparent px-2 text-base outline-none placeholder:text-muted-foreground"
-        />
-        {after}
-        {send ?? (
-          <button
-            type="submit"
-            aria-label="Send"
-            disabled={!typed}
-            className={cn(
-              "inline-flex size-10 shrink-0 items-center justify-center rounded-full text-background",
-              typed ? "bg-foreground" : "bg-muted-foreground/40",
-            )}
-          >
-            <ArrowUpIcon aria-hidden className="size-5" />
-          </button>
-        )}
-      </form>
+      <div className="mx-auto max-w-[720px]">{children}</div>
     </div>
   )
 }
@@ -339,38 +319,24 @@ export function BackstageSheet({
   onClose?: () => void
   children: ReactNode
 }) {
-  const phone = device === "phone"
   return (
-    <div
-      className={cn("absolute inset-0 z-30 flex", phone ? "items-end" : "items-start justify-center pt-14")}
-      onKeyDown={(e) => e.key === "Escape" && onClose?.()}
-    >
-      <div aria-hidden className="absolute inset-0 bg-foreground/25" onClick={onClose} />
-      <section
-        role="dialog"
-        aria-label={title}
-        className={cn(
-          "relative flex max-h-[88%] flex-col overflow-hidden bg-popover shadow-xl",
-          phone ? "w-full rounded-t-[28px]" : "w-[520px] rounded-3xl ring-1 ring-border",
-        )}
-      >
-        <header className="flex items-start gap-3 px-5 pt-5 pb-3">
-          <div className="min-w-0 flex-1">
-            <h2 className="text-lg font-semibold">{title}</h2>
-            {sub && <p className="text-sm text-muted-foreground">{sub}</p>}
-          </div>
-          <button
-            type="button"
-            aria-label="Close"
-            onClick={onClose}
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-muted hover:bg-accent"
-          >
-            <XIcon aria-hidden className="size-5" />
-          </button>
-        </header>
-        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 pb-6">{children}</div>
-      </section>
-    </div>
+    <SheetFrame label={title} onClose={onClose} card={device !== "phone"} className="max-h-[88%] overflow-hidden">
+      <header className="flex items-start gap-3 px-5 pt-5 pb-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-lg font-semibold">{title}</h2>
+          {sub && <p className="text-sm text-muted-foreground">{sub}</p>}
+        </div>
+        <button
+          type="button"
+          aria-label="Close"
+          onClick={onClose}
+          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-muted hover:bg-accent"
+        >
+          <XIcon aria-hidden className="size-5" />
+        </button>
+      </header>
+      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 pb-6">{children}</div>
+    </SheetFrame>
   )
 }
 
@@ -397,11 +363,14 @@ export function SheetField({
 export const INPUT =
   "h-12 w-full rounded-2xl bg-muted px-4 text-base outline-none ring-1 ring-transparent focus:ring-ring"
 
-/** The pill buttons on cards and sheets: ink for the move you'd make, grey for the rest. */
+/** The pill buttons on cards and sheets: ink for the move you'd make, grey for the rest. `wide`
+ * fills its row at 48 px, as a sheet's one action does. */
 export function PillButton({
   dark,
   danger,
   size = 34,
+  wide,
+  disabled,
   className,
   children,
   onClick,
@@ -409,7 +378,9 @@ export function PillButton({
 }: {
   dark?: boolean
   danger?: boolean
-  size?: 34 | 38 | 44
+  size?: 34 | 38 | 44 | 48
+  wide?: boolean
+  disabled?: boolean
   className?: string
   children: ReactNode
   onClick?: () => void
@@ -419,20 +390,47 @@ export function PillButton({
     <button
       type="button"
       aria-label={label}
+      disabled={disabled}
       onClick={onClick}
       className={cn(
         "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-semibold",
-        dark
-          ? "bg-foreground text-background hover:bg-foreground/90"
-          : danger
-            ? "bg-destructive/12 text-destructive-ink hover:bg-destructive/20"
-            : "bg-muted text-foreground hover:bg-accent",
+        wide && "w-full text-base",
+        disabled
+          ? "bg-muted-foreground/40 text-background"
+          : dark
+            ? "bg-foreground text-background hover:bg-foreground/90"
+            : danger
+              ? "bg-destructive/12 text-destructive-ink hover:bg-destructive/20"
+              : "bg-muted text-foreground hover:bg-accent",
         className,
       )}
-      style={{ height: size }}
+      style={{ height: wide ? 48 : size }}
     >
       {children}
     </button>
+  )
+}
+
+/** One move a card offers: its words, ink if it's the one you'd make, and what it does. */
+export interface Act {
+  /** What the screen does with it, so a change of words changes nothing else. */
+  id?: string
+  t: string
+  dark?: boolean
+  label?: string
+  go?: () => void
+}
+
+/** A card's moves, in a row that wraps. */
+export function Acts({ acts, size = 34 }: { acts: Act[]; size?: 34 | 38 | 44 }) {
+  return (
+    <span className="flex flex-wrap gap-2">
+      {acts.map((a) => (
+        <PillButton key={a.id ?? a.t} size={size} dark={a.dark} label={a.label} onClick={a.go}>
+          {a.t}
+        </PillButton>
+      ))}
+    </span>
   )
 }
 
@@ -447,11 +445,11 @@ export function SectionHead({
   name: string
   count?: number
   dot: string
-  tone?: string
+  tone?: Tone
   className?: string
 }) {
   return (
-    <h2 className={cn("flex items-center gap-2 text-[15px] font-semibold", tone, className)}>
+    <h2 className={cn("flex items-center gap-2 text-[15px] font-semibold", tone && toneText(tone), className)}>
       <span aria-hidden className={cn("size-2 rounded-full", dot)} />
       {name}
       {count !== undefined && (
