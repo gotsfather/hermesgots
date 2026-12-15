@@ -41,7 +41,7 @@ export function ProfileTop({
         {!renaming && (
           <button
             type="button"
-            aria-label={`Change ${bot.name}'s picture`}
+            aria-label={`Change ${bot.name}’s picture`}
             onClick={onPicture}
             className="group absolute -right-1.5 -bottom-1.5 inline-flex size-11 items-center justify-center rounded-full focus-visible:outline-none"
           >
@@ -61,7 +61,7 @@ export function ProfileTop({
           }}
         >
           <input
-            aria-label="Name"
+            aria-label="Bot name"
             value={draft ?? bot.name}
             onChange={(e) => onDraft?.(e.target.value)}
             className="h-12 rounded-2xl bg-muted px-4 text-center text-xl font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -283,7 +283,7 @@ export function RightNow({
   later: number
 }) {
   const tiles = [
-    [waiting, "Need you", "text-info"],
+    [waiting, "Needs you", "text-info"],
     [working, "Working now", "text-(--hub-fg)"],
     [later, "Later today", "text-foreground"],
   ] as const

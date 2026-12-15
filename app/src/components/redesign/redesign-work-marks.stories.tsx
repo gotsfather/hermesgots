@@ -42,7 +42,7 @@ export const Flow: Story = {
     <div className="flex flex-wrap gap-2">
       <FlowPill flow="needs">3 need you</FlowPill>
       <FlowPill flow="working">2 working</FlowPill>
-      <FlowPill flow="todo">6 to do</FlowPill>
+      <FlowPill flow="todo">6 to-dos</FlowPill>
       <FlowPill flow="rest">1 resting</FlowPill>
     </div>
   ),
@@ -109,7 +109,7 @@ export const Lead: Story = {
         { t: "2 projects need you", tone: "info" },
         { t: ", " },
         { t: "3 sessions working", tone: "green" },
-        { t: " and 7 things to do." },
+        { t: " and 7 to-dos" },
       ]}
     />
   ),

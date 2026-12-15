@@ -54,7 +54,7 @@ export function FloatingHeader({
           onTap={onFaceTap}
           onHold={onFaceHold}
         />
-        <FloatButton aria-label={`Search ${bot.name}'s hub`} onClick={onSearch}>
+        <FloatButton aria-label={`Search ${bot.name}`} onClick={onSearch}>
           <SearchIcon />
         </FloatButton>
       </div>

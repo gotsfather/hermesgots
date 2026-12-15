@@ -41,8 +41,8 @@ export function BotCard({ bot, others = 0, superAgent, open, onClick }: BotCardP
       onClick={onClick}
       aria-label={
         superAgent
-          ? "Everyone. Switch bot"
-          : `${bot.name}, ${away ? "offline" : "online"}. ${others ? `${others} other bots need you. ` : ""}Switch bot`
+          ? "Everyone. Switch bots"
+          : `${bot.name}, ${away ? "offline" : "online"}. ${others ? `${others} other bots need you. ` : ""}Switch bots`
       }
       className={cn(
         "flex h-14 w-full items-center gap-3 rounded-2xl px-2 text-left hover:bg-accent",
@@ -83,7 +83,7 @@ export function SearchAnywhere({ bot, phone }: { bot: Bot; phone?: boolean }) {
     >
       <SearchIcon className="size-4" aria-hidden />
       <span className="min-w-0 flex-1 truncate text-left">
-        {phone ? `Search ${bot.name}’s hub` : "Search or go anywhere"}
+        {phone ? `Search ${bot.name}` : "Search or go anywhere"}
       </span>
       {!phone && (
         <kbd className="rounded-md bg-background px-1.5 font-mono text-[11px] whitespace-nowrap">Ctrl K</kbd>
@@ -303,7 +303,7 @@ export function YouRow({ collapse }: { collapse?: boolean }) {
       {collapse && (
         <button
           type="button"
-          aria-label="Fold the sidebar"
+          aria-label="Collapse the sidebar"
           className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
         >
           <PanelLeftCloseIcon className="size-5" />
@@ -353,7 +353,7 @@ export function Rail({
           type="button"
           aria-haspopup="dialog"
           aria-expanded={!!faceOpen}
-          aria-label={`${bot.name}. Switch bot`}
+          aria-label={`${bot.name}. Switch bots`}
           onClick={onFace}
           className={cn("mb-2 rounded-full", faceOpen && "ring-2 ring-(--hub)")}
         >
@@ -414,7 +414,7 @@ const PEEK_ROWS: Record<Place, string[]> = {
   ],
   canvas: ["Family calendar", "Energy use", "Holiday packing"],
   research: ["Best e-bike for city trips, reading 14 sources"],
-  meetings: ["Weekly team sync, 3 actions for you", "Tap Record to start"],
+  meetings: ["Weekly team sync, 3 to-dos for you", "Tap Record to start"],
 }
 
 function Peek({ place, line, top }: { place: Place; line: PlaceLine; top: number }) {

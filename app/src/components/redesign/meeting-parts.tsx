@@ -251,7 +251,7 @@ export function TodoRow({
         </span>
       </div>
       {canStart && (
-        <PillButton onClick={onStart} label={`Start a session: ${todo.t}`}>
+        <PillButton onClick={onStart} label={`Start a Code session: ${todo.t}`}>
           Start
         </PillButton>
       )}

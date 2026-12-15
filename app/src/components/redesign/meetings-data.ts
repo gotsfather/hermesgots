@@ -99,8 +99,8 @@ export const KIND: Record<MomentKind, KindLook> = {
   },
   todo: {
     name: "To do",
-    one: "to do",
-    many: "to do",
+    one: "to-do",
+    many: "to-dos",
     icon: CheckIcon,
     fill: "bg-info",
     text: "text-info",
@@ -171,7 +171,7 @@ export const MEETINGS_SEED: Meeting[] = [
     proj: "gots",
     src: "rec",
     summary:
-      "You went through the new bot switcher and the Threads tab. Long-press on the bot face opens the switcher, and Projects and Code move behind the scenes. Rooms is the one place still undecided.",
+      "You went through the new bot switcher and the Threads tab. Long-press on the bot face opens the switcher, and Projects and Code move to Workshop. Rooms is the one place still undecided.",
     topics: [
       {
         t: "Where the redesign stands",
@@ -213,17 +213,17 @@ export const MEETINGS_SEED: Meeting[] = [
         ],
       },
       {
-        t: "Behind the scenes places",
+        t: "What moves to Workshop",
         s: 1440,
         e: 2020,
         summary:
-          "Which places sit up front and which move behind the scenes. Projects and Code move back; Rooms is still open.",
+          "Which places sit up front and which move to Workshop. Projects and Code move there; Rooms is still open.",
         quote: "Most people never need to see Code.",
         lines: [
-          [1460, "Now, the places behind the scenes."],
+          [1460, "Now, the places in Workshop."],
           [1650, "Should Rooms stay in the sidebar or not?"],
           [1820, "Most people never need to see Code."],
-          [1865, "Fine, Projects and Code go behind the scenes."],
+          [1865, "Fine, Projects and Code go in Workshop."],
         ],
       },
       {
@@ -241,7 +241,7 @@ export const MEETINGS_SEED: Meeting[] = [
     ],
     mom: [
       { k: "decision", t: "Press and hold the bot’s face to open the switcher.", at: 760 },
-      { k: "decision", t: "Projects and Code move behind the scenes.", at: 1865 },
+      { k: "decision", t: "Projects and Code move to Workshop.", at: 1865 },
       { k: "todo", t: "Mock up the bot switcher on tablet and desktop.", at: 860, owner: "Haseeb" },
       { k: "todo", t: "Take the timeline off the top of the Today tab.", at: 1335, owner: "" },
       { k: "todo", t: "Set up the redesign folder in Storybook.", at: 2330, owner: "Sara" },

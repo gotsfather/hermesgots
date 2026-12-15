@@ -105,7 +105,7 @@ export function Composer({
         before={
           <button
             type="button"
-            aria-label="Add a photo, a file or a skill"
+            aria-label="Add a photo, file or skill"
             onClick={onPlus}
             className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
           >

@@ -155,7 +155,7 @@ export function ProfileScreen({ start = "top", bot: given }: { start?: ProfileSt
         </button>
         <button
           type="button"
-          aria-label="More for this bot"
+          aria-label={`More for ${name}`}
           className="inline-flex size-11 items-center justify-center rounded-full hover:bg-accent"
         >
           <EllipsisIcon className="size-5" />
@@ -165,12 +165,8 @@ export function ProfileScreen({ start = "top", bot: given }: { start?: ProfileSt
         <div className="mx-auto flex max-w-[560px] flex-col gap-5">
           {start === "outdated" && (
             <div className="flex flex-col gap-2">
-              <Banner>
-                Hermes’s plugin is out of date. Update it on the host to get new features.
-              </Banner>
-              <Banner tone="info">
-                Hermes is polling instead of streaming, so replies may arrive a little late.
-              </Banner>
+              <Banner>Hermes’s plugin is out of date. Update it on its host.</Banner>
+              <Banner tone="info">Hermes is polling, so replies may arrive late.</Banner>
             </div>
           )}
           {!scrollTo && (
@@ -213,16 +209,16 @@ export function ProfileScreen({ start = "top", bot: given }: { start?: ProfileSt
                 <>
                   <SettingsSection
                     title="What it can use"
-                    note="A row the host hasn’t got stays hidden."
+                    note="Rows the host doesn’t offer aren’t listed"
                   >
                     <SettingsRow icon={SparklesIcon} title="Skills" value="12" />
                     <SettingsRow icon={WrenchIcon} title="Tools" value="18" />
                     <SettingsRow icon={GlobeIcon} title="Browser" sub="It may open web pages" />
                   </SettingsSection>
-                  <SettingsSection title="AI Dictation">
+                  <SettingsSection title="Dictation">
                     <SettingsRow
                       icon={AudioLinesIcon}
-                      title="Use AI Dictation"
+                      title="Use Dictation"
                       sub="Speech turns into text on its host"
                       checked={dictation}
                       onCheckedChange={setDictation}
@@ -240,15 +236,12 @@ export function ProfileScreen({ start = "top", bot: given }: { start?: ProfileSt
                     <SettingsRow
                       icon={BellOffIcon}
                       title="Mute Hermes"
-                      sub="Nothing from it until you turn this off"
+                      sub="No alerts until you turn this off"
                       checked={mute}
                       onCheckedChange={setMute}
                     />
                   </SettingsSection>
-                  <SettingsSection
-                    title="Everything else"
-                    note="Show in Gots is the same switch Settings › Hosts has today."
-                  >
+                  <SettingsSection title="Everything else" note="Also in Settings › Hosts">
                     <SettingsRow
                       icon={EyeIcon}
                       title="Show in Gots"
@@ -285,7 +278,7 @@ export function ProfileScreen({ start = "top", bot: given }: { start?: ProfileSt
           {tab === "browser" &&
             (start === "nobrowser" ? (
               <p className="py-12 text-center text-muted-foreground">
-                This bot’s host can’t show a browser.
+                {name}’s host can’t show a browser.
               </p>
             ) : (
               <div className="flex flex-col gap-3">
@@ -357,7 +350,7 @@ export function ProfileScreen({ start = "top", bot: given }: { start?: ProfileSt
       {sheet === "delete" && (
         <AskOnce
           title={`Delete ${name}?`}
-          body="This removes the profile from its Hermes host, with its files and routines. It can’t be undone."
+          body="Its files and routines on its Hermes host are deleted too. This can’t be undone."
           yes="Delete"
           no="Cancel"
           onYes={() => setSheet("")}

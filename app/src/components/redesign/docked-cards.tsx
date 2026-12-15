@@ -42,7 +42,7 @@ export function ApprovalCard({
         onClick={() => setShown(!shown)}
         className="h-11 self-start rounded-full px-2 text-xs font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
       >
-        {shown ? "Hide the command" : "See the exact command"}
+        {shown ? "Hide the command" : "Show the command"}
       </button>
       <div className="grid grid-cols-3 gap-2">
         <button
@@ -50,7 +50,7 @@ export function ApprovalCard({
           onClick={() => onAnswer?.("no")}
           className="h-12 rounded-full bg-muted font-semibold whitespace-nowrap hover:bg-accent"
         >
-          No
+          Don’t allow
         </button>
         <button
           type="button"

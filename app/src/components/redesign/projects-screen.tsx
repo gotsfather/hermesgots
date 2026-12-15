@@ -177,7 +177,7 @@ export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
       case "start":
         setTook([...took, card.id])
         setStarted([{ title: card.title, from: card.source?.from ?? "" }, ...started])
-        say("Started a session with this as its first message")
+        say("Started a session on this to-do")
         return
       case "github":
         say("Opens #212 on GitHub")
@@ -308,8 +308,8 @@ export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
             head={
               l.key === "todo" ? (
                 <LaneSwitch
-                  title="Pick up GitHub issues by itself"
-                  sub={byItself ? "On · up to 2 at a time" : "Off · you start each one"}
+                  title="Auto-start issues"
+                  sub={byItself ? "On · up to 2 at once" : "Off · you start them"}
                   on={byItself}
                   onChange={setByItself}
                 />
@@ -366,10 +366,10 @@ export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
                 return
               case "pin":
                 setPinned(!pinned)
-                say(pinned ? "Unpinned" : "Pinned to the front")
+                say(pinned ? "Unpinned" : "Pinned")
                 return
               case "archive":
-                say("Archived. It waits under Archived.")
+                say("Moved to Archived")
             }
           }}
         />
@@ -506,14 +506,14 @@ function ProjectsHome({
         <LeadLine
           parts={
             empty
-              ? [{ t: "Nothing here yet." }]
+              ? [{ t: "Nothing here yet" }]
               : filter === "archived"
-                ? [{ t: `${ARCHIVED.length} projects put away. Open one to bring it back.` }]
+                ? [{ t: `${ARCHIVED.length} archived projects. Open one to bring it back.` }]
                 : [
                     { t: `${needing} ${needing === 1 ? "project needs" : "projects need"} you`, tone: "info" },
                     { t: ", " },
                     { t: `${sum("working")} sessions working`, tone: "green" },
-                    { t: ` and ${sum("todo")} things to do.` },
+                    { t: ` and ${sum("todo")} to-dos` },
                   ]
           }
         />
@@ -542,11 +542,12 @@ function ProjectsHome({
           className="pt-16"
           action={
             <PillButton dark size={48} className="px-6 text-base" onClick={onNew}>
-              Make the first project
+              New project
             </PillButton>
           }
         >
-          Give Hermes something to build: a project is a folder or a GitHub repository it works in.
+          Give Hermes something to build. A project is a folder or GitHub repository that Hermes
+          works in.
         </EmptyState>
       ) : superAgent ? (
         SHELVES.map((sh) => (
@@ -677,7 +678,7 @@ function NewProjectSheet({
       <SheetField label="What it’s for" note="(optional)">
         <input
           className={INPUT}
-          placeholder="One line, so Hermes knows the aim"
+          placeholder="Watering and sensors for the garden"
           value={goal}
           onChange={(e) => setGoal(e.target.value)}
         />
@@ -705,7 +706,7 @@ function NewProjectSheet({
         <SearchField value={query} onChange={setQuery} label="Search gotsfather’s repositories" />
         <div className="flex flex-col">
           {shown.length === 0 && (
-            <p className="px-3 py-2 text-sm text-muted-foreground">No repository of yours matches “{query.trim()}”.</p>
+            <p className="px-3 py-2 text-sm text-muted-foreground">No repository of yours matches “{query.trim()}”</p>
           )}
           {shown.map((r) => {
             const has = picked.includes(r)
@@ -782,9 +783,9 @@ function EditProjectSheet({
         <input className={INPUT} value={goal} onChange={(e) => setGoal(e.target.value)} />
       </SheetField>
       <div className="flex flex-col gap-1.5">
-        <span className="text-sm font-medium">What Hermes works in</span>
+        <span className="text-sm font-medium">Folders and repositories</span>
         {repos.length === 0 && (
-          <p className="text-sm text-muted-foreground">A folder on the server until you add a repository.</p>
+          <p className="text-sm text-muted-foreground">A folder on the host until you add a repository</p>
         )}
         {repos.map(([repo, branch]) => (
           <div key={repo} className="flex items-center gap-3 rounded-2xl bg-muted px-3 py-2.5">
@@ -810,7 +811,7 @@ function EditProjectSheet({
           <>
             <SearchField value={query} onChange={setQuery} label="Search gotsfather’s repositories" autoFocus />
             {free.length === 0 && (
-              <p className="px-3 py-2 text-sm text-muted-foreground">No other repository of yours matches.</p>
+              <p className="px-3 py-2 text-sm text-muted-foreground">No other repository of yours matches</p>
             )}
             {free.map((r) => (
               <button
@@ -890,10 +891,7 @@ function FilesSheet({
           ))}
         </section>
       ))}
-      <p className="text-sm text-muted-foreground">
-        What Hermes made while it worked, filed by piece of work. Code changes stay in their pull
-        requests.
-      </p>
+      <p className="text-sm text-muted-foreground">Code changes stay in their pull requests</p>
     </PageSheet>
   )
 }

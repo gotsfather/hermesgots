@@ -242,11 +242,11 @@ export const PRESETS: Record<Preset, string> = {
   custom: "Custom",
 }
 export const PRESET_FIELD: Record<Preset, string> = {
-  minutes: "Every how many minutes",
-  hours: "Every how many hours",
+  minutes: "Minutes between runs",
+  hours: "Hours between runs",
   daily: "At",
   weekdays: "At",
-  once: "In how many minutes",
+  once: "Minutes from now",
   custom: "Cron expression",
 }
 export const PRESET_DEFAULT: Record<Preset, string> = {

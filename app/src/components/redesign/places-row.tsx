@@ -30,7 +30,11 @@ export function PlacesRow({ current, waiting = 0, onGo, className }: PlacesRowPr
             key={id}
             type="button"
             aria-current={on ? "page" : undefined}
-            aria-label={id === "threads" && waiting ? `${name}, ${waiting} need you` : name}
+            aria-label={
+              id === "threads" && waiting
+                ? `${name}, ${waiting} ${waiting === 1 ? "needs" : "need"} you`
+                : name
+            }
             onClick={() => onGo?.(id)}
             className={cn(
               "relative flex min-w-11 flex-col items-center justify-center gap-0.5 rounded-full text-[11px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",

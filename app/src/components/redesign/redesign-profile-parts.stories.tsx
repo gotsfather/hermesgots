@@ -74,7 +74,7 @@ function TabsDemo() {
 function SettingsDemo() {
   const [mute, setMute] = useState(false)
   return (
-    <SettingsSection title="Settings" note="A row the host hasn’t got stays hidden.">
+    <SettingsSection title="Settings" note="Rows the host doesn’t offer aren’t listed">
       <SettingsRow icon={CpuIcon} title="Thinks with" value="claude-sonnet" />
       <SettingsRow
         icon={BellOffIcon}

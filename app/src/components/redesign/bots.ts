@@ -59,13 +59,13 @@ export const PRESENCE_WORDS: Record<Presence, string> = {
   waiting: "Waiting on you",
   stuck: "Last run failed",
   idle: "Online",
-  offline: "Last seen 2 hr. ago",
+  offline: "Offline, last seen 2 hr. ago",
 }
 
 /** The words a face is read out with, after its name. */
 export const FACE_WORDS: Record<Presence, string> = {
   busy: "working",
-  waiting: "waiting on you",
+  waiting: "needs you",
   stuck: "last run failed",
   idle: "ready",
   offline: "offline",

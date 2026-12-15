@@ -89,14 +89,14 @@ export const Slots: Story = {
         title="Allow this command?"
         icon={ShieldAlertIcon}
         box={by("sync").cmd}
-        note="Hermes runs it in this session’s own copy of the project, on fix/sync-test."
+        note="Hermes runs it in this session’s own copy of the project, on fix/sync-test"
         acts={[{ t: "Once", dark: true }, { t: "This session" }, { t: "Always" }, { t: "Deny" }]}
       />
       <SlotCard
         title="The plan is ready"
         icon={MapIcon}
-        note="Say how it should run. On Auto it makes changes and runs commands without asking. With Accept edits, it asks before running commands."
-        acts={[{ t: "Start on Auto", dark: true }, { t: "Start, ask for commands" }, { t: "Keep planning" }]}
+        note="On Auto, Hermes makes changes and runs commands without asking. With Accept edits, it asks before running commands."
+        acts={[{ t: "Start on Auto", dark: true }, { t: "Start with Accept edits" }, { t: "Keep planning" }]}
       />
     </div>
   ),

@@ -33,7 +33,7 @@ export type { Act }
 
 const WHY: Record<"approval" | "plan" | "question", [string, LucideIcon]> = {
   approval: ["Wants to run a command", ShieldAlertIcon],
-  plan: ["Plan ready for review", MapIcon],
+  plan: ["Plan ready to read", MapIcon],
   question: ["Asks you a question", MessageCircleQuestionIcon],
 }
 
@@ -269,7 +269,7 @@ export function ModePill({ mode, onClick }: { mode: Mode; onClick?: () => void }
   return (
     <button
       type="button"
-      aria-label={`Mode: ${MODE_NAME[mode]}. Change the mode`}
+      aria-label={`Change mode: ${MODE_NAME[mode]}`}
       onClick={onClick}
       className={cn(
         "inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap",

@@ -263,7 +263,7 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
     setMissions((all) => [m, ...all])
     setAsk("")
     setChip("all")
-    say("Hermes is drafting a brief. It reads nothing until you’ve checked it.")
+    say("Hermes is drafting a brief")
     later(() => advance(m.id), 1600)
   }
   const approveBrief = (id: string) => {
@@ -277,12 +277,12 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
       return
     }
     patch(m.id, { stage: "reading", src: 0, claims: 0, srcMax: m.depth === "deep" ? 18 : 9 })
-    say("Reading has started. You can close Gots; a push tells you when it’s ready.")
+    say("Reading started. A push tells you when it’s ready.")
     later(() => advance(m.id), 800)
   }
   const retry = (m: Mission) => {
     patch(m.id, { stage: "reading", srcMax: 12 })
-    say(`Trying again. The ${m.src ?? 0} sources already read are kept.`)
+    say(`Trying again with the ${m.src ?? 0} sources already read`)
     later(() => advance(m.id), 800)
   }
 
@@ -329,16 +329,16 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
     m.stage === "brief"
       ? [
           {
-            t: "Looks right",
+            t: "Confirm brief",
             dark: true,
             label: `Confirm the brief for ${m.title}`,
             go: () => approveBrief(m.id),
           },
-          { t: "Change it", go: () => go(m.id) },
+          { t: "Edit", label: `Edit the brief for ${m.title}`, go: () => go(m.id) },
         ]
       : m.stage === "scope"
         ? [
-            { t: "Approve and start reading", dark: true, go: () => approveScope(m) },
+            { t: "Start reading", dark: true, go: () => approveScope(m) },
             { t: "Edit", label: `Edit the outline for ${m.title}`, go: () => go(m.id) },
           ]
         : [
@@ -377,7 +377,7 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
           device={device}
           value={ask}
           kind={kind}
-          note="Hermes drafts a brief first, and reads nothing until you’ve checked it."
+          note="Hermes reads nothing until you’ve checked its brief"
           onChange={setAsk}
           onKind={setKind}
           onStart={begin}
@@ -500,7 +500,7 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
             <p className="max-w-[460px] text-[15px] leading-normal text-pretty text-foreground/75">
               {done.length
                 ? "Pick another kind above."
-                : "Ask something above. Hermes checks the brief and the outline with you, then reads, writes it up with a source on every sentence, and tells you when it’s ready."}
+                : "Ask something above. Hermes writes it up with a source on every sentence."}
             </p>
           </div>
         )}
@@ -612,7 +612,7 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
           setRevs({ ...revs, [m.id]: [...(revs[m.id] ?? []), [`Rewritten with ${name}`, "Today"]] })
           setSheet("")
           patch(m.id, { stage: "writing", part: 1, parts: 4 })
-          say(`Rewriting with ${name} from the same sources. Nothing is read again.`)
+          say(`Rewriting with ${name} from the same sources`)
           later(() => advance(m.id), 800)
         },
         onDelete: () => {
@@ -862,8 +862,7 @@ function MissionPage({
         {m.stage === "brief" && (
           <section aria-label="Brief" className="flex max-w-[720px] flex-col gap-4">
             <p className="text-base leading-normal text-foreground/80">
-              {bot.name} wrote this brief from your question. Change anything, then confirm it.
-              Nothing is read until you do.
+              {bot.name} wrote this brief from your question. Nothing is read until you confirm it.
             </p>
             <SheetField label="Title">
               <input
@@ -930,7 +929,7 @@ function MissionPage({
               onClick={onBrief}
               className="h-[50px] self-start px-6 text-base"
             >
-              Looks right
+              Confirm brief
             </PillButton>
           </section>
         )}
@@ -938,8 +937,7 @@ function MissionPage({
         {m.stage === "scope" && (
           <section aria-label="Outline" className="flex max-w-[720px] flex-col gap-4">
             <p className="text-base leading-normal text-foreground/80">
-              This is what {bot.name} plans to write, and where it will look. Change it, then
-              approve it to start reading.
+              {bot.name}’s plan, and where it will look. Nothing is read until you approve it.
             </p>
             <ol className="flex flex-col gap-2">
               {(m.outline ?? []).map((o, i) => (
@@ -1007,7 +1005,7 @@ function MissionPage({
               onClick={onScope}
               className="h-[50px] self-start px-6 text-base"
             >
-              Approve and start reading
+              Start reading
             </PillButton>
           </section>
         )}
@@ -1035,7 +1033,7 @@ function MissionPage({
                   </span>
                   <span className="font-mono text-sm text-foreground/75">
                     {failed
-                      ? `While reading, on ${bot.name}’s server`
+                      ? `While reading, on ${bot.name}’s host`
                       : m.stage === "drafting" || m.stage === "outlining"
                         ? `${bot.name} is on it`
                         : meterOf(m)}
@@ -1084,8 +1082,8 @@ function MissionPage({
               )}
               <p className="text-sm leading-normal text-foreground/75">
                 {failed
-                  ? `What was read so far stays on ${bot.name}’s server, so trying again picks up from there.`
-                  : `You can close Gots. It keeps going on ${bot.name}’s server, and a push tells you when it’s ready.`}
+                  ? "What was read is kept, so trying again picks up from there."
+                  : "You can close Gots. A push tells you when it’s ready."}
               </p>
             </div>
             <StageList steps={stages} />
@@ -1337,7 +1335,7 @@ function MissionPage({
                     Missed something?
                   </span>
                   <span className="text-sm leading-normal text-foreground/80">
-                    Name what it didn’t answer, and {bot.name} reads more and rewrites it.
+                    Name what it missed, and {bot.name} reads more and rewrites it.
                   </span>
                 </button>
               )}
@@ -1527,7 +1525,7 @@ function Sheets({
       <PageSheet
         device={device}
         title="Share"
-        sub="A read-only page anyone with the link can open"
+        sub="Read-only, for anyone with the link"
         onClose={close}
       >
         <Choice label="The link lasts">
@@ -1614,8 +1612,7 @@ function Sheets({
     return (
       <PageSheet device={device} title="Missed something?" sub={m.title} onClose={close}>
         <p className="text-[15px] leading-normal text-foreground/80">
-          Pick what it should have covered. {bot} reads more for these and writes a new version. The
-          current one stays until then.
+          Pick what it missed. {bot} reads more and writes a new version. This one stays until then.
         </p>
         {sugg.map((t, i) => {
           const on = Boolean(miss[i])

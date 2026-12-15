@@ -71,8 +71,8 @@ function Todo() {
         scroll
         head={
           <LaneSwitch
-            title="Pick up GitHub issues by itself"
-            sub={on ? "On · up to 2 at a time" : "Off · you start each one"}
+            title="Auto-start issues"
+            sub={on ? "On · up to 2 at once" : "Off · you start them"}
             on={on}
             onChange={setOn}
           />

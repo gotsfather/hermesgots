@@ -115,13 +115,13 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
     setText("")
     if (seed.offline) return setItems((xs) => [...xs, { k: "me", t, st: "failed" }])
     if (busy && now) {
-      setToast(`${name} heard you and carries on with it`)
+      setToast(`${name} heard you and carries on`)
       return setItems((xs) => [...xs, { k: "me", t, st: "steer" }])
     }
     setItems((xs) => [...xs, { k: "me", t, st: busy ? "queued" : "sent" }])
   }
   const edge = seed.offline ? (
-    <EdgeNote>Host unreachable</EdgeNote>
+    <EdgeNote>{name} is offline</EdgeNote>
   ) : busy && text.trim() ? (
     <SendChoice botName={name} now={now} onChange={setNow} />
   ) : seed.made && !busy ? (
@@ -136,7 +136,7 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
         onAnswer={(a) =>
           answered(
             {
-              no: "You said no",
+              no: "You didn’t allow it",
               once: "You allowed it once",
               chat: "You allowed it for this chat",
               always: "You always allow this command",

@@ -24,8 +24,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 const m1 = MEETINGS_SEED[0]
-const LINE =
-  "Hermes listens, then writes up what was decided, what’s to do and what’s left open, with the time each was said."
+const LINE = "Hermes listens, then writes up decisions, to-dos and open questions"
 
 export const Record: Story = {
   name: "Record card",

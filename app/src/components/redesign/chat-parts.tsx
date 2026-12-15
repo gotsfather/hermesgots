@@ -72,7 +72,7 @@ export function MyBubble({
             type="button"
             className="h-11 rounded-full bg-muted px-3 font-medium whitespace-nowrap hover:bg-accent"
           >
-            {failed ? "Retry" : "Send now"}
+            {failed ? "Try again" : "Send now"}
           </button>
           <button
             type="button"

@@ -36,7 +36,7 @@ export function HeaderRosterScreen({
     setCurrent(b)
     setOpen(false)
     setQuery("")
-    setToast(`Now in ${b.name}’s hub`)
+    setToast(`Switched to ${b.name}`)
   }
   return (
     <Hub

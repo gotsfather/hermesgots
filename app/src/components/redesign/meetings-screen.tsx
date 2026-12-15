@@ -342,7 +342,7 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
       len: Math.max(sec, 60),
       parts: Math.max(1, Math.ceil(sec / 300)),
     })
-    say(`Sent to ${recBot.name}. You can close Gots; a push tells you when the notes are ready.`)
+    say(`Sent to ${recBot.name}. You’ll get a push when the notes are ready.`)
   }
 
   // home
@@ -358,12 +358,16 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
   const nFail = work.filter((w) => w.failed).length
   const nTodo = allTodos.length
   const lead: { t: string; tone?: "info" | "green" | "danger" }[] = []
-  if (empty && !work.length) lead.push({ t: "Nothing recorded yet." })
+  if (empty && !work.length) lead.push({ t: "Nothing recorded yet" })
   else {
-    if (nTodo) lead.push({ t: `${nTodo} to do`, tone: "info" }, { t: " from your meetings. " })
+    if (nTodo)
+      lead.push(
+        { t: `${nTodo} ${nTodo === 1 ? "to-do" : "to-dos"}`, tone: "info" },
+        { t: " from your meetings. " },
+      )
     if (nFail) lead.push({ t: `${nFail} stopped`, tone: "danger" }, { t: nWork ? ", " : ". " })
     if (nWork) lead.push({ t: `${nWork} being written up.`, tone: "green" })
-    if (!lead.length) lead.push({ t: "All written up.", tone: "green" })
+    if (!lead.length) lead.push({ t: "All written up", tone: "green" })
   }
   const visible = meetings.filter((x) => inChip(chip, x.proj))
   const groups = GROUPS.map(([g, name]) => ({
@@ -385,7 +389,7 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
         project={PROJ[recProj]}
         line={
           canHear
-            ? `${recBot.name} listens, then writes up what was decided, what’s to do and what’s left open, with the time each was said.`
+            ? `${recBot.name} listens, then writes up decisions, to-dos and open questions`
             : `${recBot.name} can’t transcribe audio. Upload a transcript instead.`
         }
         onRecord={startRec}
@@ -507,8 +511,8 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
           </h2>
           <p className="text-pretty text-muted-foreground">
             {empty
-              ? `Record one here, or upload a recording or a transcript. ${superAgent ? "Everyone" : "Hermes"} writes up what was decided, what’s to do and what’s left open, with the time each was said.`
-              : "Pick another project above, or record one here."}
+              ? "Record or upload one above to get a summary, with each decision, to-do and open question at the time it was said"
+              : "Pick another project above, or record one"}
           </p>
         </div>
       )}
@@ -630,7 +634,7 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
                   extra:
                     k === "todo" && x.proj ? (
                       <PillButton
-                        label={`Start a session: ${m.t}`}
+                        label={`Start a Code session: ${m.t}`}
                         onClick={() => startSession(x, m)}
                       >
                         <SquareTerminalIcon aria-hidden className="size-4" />
@@ -669,7 +673,7 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
           <section aria-label="Transcript" className="flex flex-col gap-2 rounded-3xl bg-muted p-4">
             <h2 className="font-semibold">Transcript</h2>
             <p className="text-sm text-foreground/70">
-              Every line, with the time it was said. It doesn’t say who spoke.
+              Every line with its time. It doesn’t say who spoke.
             </p>
             <PillButton
               size={38}
@@ -873,7 +877,7 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
             ),
           )}
           <p className="text-sm text-muted-foreground">
-            Answers come from this meeting’s transcript only, with the times they rest on.
+            Answers come only from this meeting’s transcript, with the times they rest on
           </p>
           {said.length > 0 && !said.some((z) => "thinking" in z) && (
             <span className="flex flex-wrap gap-2">
@@ -906,8 +910,8 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
             title="A recording"
             sub={
               canHear
-                ? `${recBot.name} transcribes it, then writes it up.`
-                : `${recBot.name} can’t transcribe audio, so this is off for it.`
+                ? `${recBot.name} transcribes it, then writes it up`
+                : `${recBot.name} can’t transcribe audio, so this is off for it`
             }
             kinds="Audio, or an MP4 or WebM video"
             onClick={() => {
@@ -930,7 +934,7 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
           <ChoiceRow
             icon={FileTextIcon}
             title="A transcript"
-            sub="Skips transcribing, so it’s written up sooner."
+            sub="Skips transcribing, so it’s written up sooner"
             kinds=".txt, .vtt, .srt or .md, up to 2 MB"
             onClick={() => {
               setSheet("")
@@ -946,8 +950,7 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
             }}
           />
           <p className="text-[13px] text-muted-foreground">
-            You can close Gots once it’s sent. It’s written up on {recBot.name}’s server, and a push
-            tells you when the notes are ready.
+            You can close Gots once it’s sent. A push tells you when the notes are ready.
           </p>
         </PageSheet>
       )}
@@ -968,7 +971,7 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
                   t: b.name,
                   sub:
                     AUDIO[b.id] === false
-                      ? "Takes transcripts only: its server can’t transcribe audio"
+                      ? "Transcripts only: its host can’t transcribe audio"
                       : b.host,
                   on: recWho === b.id,
                   go: () => setRecWho(b.id),
@@ -1073,7 +1076,11 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
       place="meetings"
       placeLines={{
         meetings: allTodos.length
-          ? { line: `${allTodos.length} to do`, tone: "info", dot: true }
+          ? {
+              line: `${allTodos.length} ${allTodos.length === 1 ? "to-do" : "to-dos"}`,
+              tone: "info",
+              dot: true,
+            }
           : { line: "" },
       }}
       bot={BOTS[0]}
@@ -1165,7 +1172,7 @@ function WorkPage({
         ? "Uploading"
         : "Transcribing"
   const line = w.failed
-    ? `While transcribing, on ${bot.name}’s server`
+    ? `While transcribing, on ${bot.name}’s host`
     : w.stage === "transcribe"
       ? `${w.part} of ${w.parts} parts done`
       : `${bot.name} is on it`
@@ -1216,11 +1223,11 @@ function WorkPage({
                   : w.stage === "transcribe"
                     ? w.failed
                       ? `Stopped at part ${w.part} of ${w.parts}. Parts 1 to ${(w.part ?? 1) - 1} are kept.`
-                      : `Part ${w.part} of ${w.parts}, five minutes each`
+                      : `Part ${w.part} of ${w.parts}, 5 minutes each`
                     : w.stage === "write"
                       ? "Summary, decisions, to-dos, open questions and topics"
                       : w.stage === "upload"
-                        ? `Sending it to ${bot.name}’s server`
+                        ? `Sending it to ${bot.name}’s host`
                         : undefined,
               }
             })}
@@ -1238,8 +1245,8 @@ function WorkPage({
         </section>
         <p className="px-1.5 text-sm text-muted-foreground">
           {w.failed
-            ? `The recording itself is safe on ${bot.name}’s server until it’s transcribed.`
-            : "You can close Gots. It carries on with the app closed, and a push tells you when the notes are ready."}
+            ? `The recording stays safe on ${bot.name}’s host until it’s transcribed`
+            : "You can close Gots. A push tells you when the notes are ready."}
         </p>
       </div>
     </div>
@@ -1299,8 +1306,8 @@ function Recording({
         {stamp(sec)}
       </span>
       <p className="max-w-[420px] text-center text-pretty text-background/70">
-        Keep this screen open. Leaving it ends the recording, and what’s recorded so far stays on
-        this device. Up to 3 hours.
+        Keep this screen open. Leaving ends the recording and keeps it on this device. Up to 3
+        hours.
       </p>
       <span className="flex gap-3">
         <button

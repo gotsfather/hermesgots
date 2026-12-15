@@ -101,7 +101,7 @@ const SAYS = new Map<Detail, Record<string, string>>([
   [
     THREADS,
     {
-      empty: "No threads with Hermes yet.",
+      empty: "No threads with Hermes yet",
       readonly: "This session is read-only.",
       resolved: "This session is resolved.",
       pinfull: "Five pins is the most the app holds.",
@@ -112,7 +112,7 @@ const SAYS = new Map<Detail, Record<string, string>>([
   [
     PROFILE,
     {
-      nobrowser: "This bot’s host can’t show a browser.",
+      nobrowser: "Hermes’s host can’t show a browser.",
       delete: "Delete Hermes?",
       file: "Bins go out on Tuesday evenings.",
       upcoming: "Tuesdays at 19:30",
@@ -149,7 +149,7 @@ const SAYS = new Map<Detail, Record<string, string>>([
   [
     MEETINGS,
     {
-      home: "7 to do from your meetings. 1 stopped, 1 being written up.",
+      home: "7 to-dos from your meetings. 1 stopped, 1 being written up.",
       failed: "the speech model ran out of memory",
       ending: "Stop recording?",
       transcript: "The transcript doesn’t say who spoke.",
@@ -161,11 +161,11 @@ const SAYS = new Map<Detail, Record<string, string>>([
     RESEARCH,
     {
       empty: "No finished research yet",
-      brief: "Change anything, then confirm it.",
-      scope: "Approve and start reading",
+      brief: "Nothing is read until you confirm it.",
+      scope: "Start reading",
       failed: "Something went wrong: the web search tool didn’t answer.",
       missed: "Research these",
-      share: "A read-only page anyone with the link can open",
+      share: "Read-only, for anyone with the link",
     },
   ],
 ])
@@ -352,9 +352,9 @@ test("Pin pins a thread while there is room, and refuses only at five", async ()
 test("Delete asks once, and a room asks to disband", async () => {
   await mount(<ThreadsScreen start="menu" />, async () => {
     await click(button("Delete"))
-    assert.ok(says("Delete this thread?") && says("can’t be undone"))
+    assert.ok(says("Delete “Car insurance renewal”?") && says("can’t be undone"))
     await click([...document.querySelectorAll('[role="alertdialog"] button')].at(-1) ?? null)
-    assert.ok(!says("Delete this thread?"))
+    assert.ok(!says("Delete “Car insurance renewal”?"))
   })
 })
 
@@ -370,7 +370,7 @@ test("the empty list's box starts the first thread", async () => {
       box.dispatchEvent(new Event("input", { bubbles: true }))
     })
     await click(button("Send"))
-    assert.ok(!says("No threads with Hermes yet."), "sending started no thread")
+    assert.ok(!says("No threads with Hermes yet"), "sending started no thread")
   })
 })
 

@@ -197,12 +197,12 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
         <LeadLine
           parts={
             empty
-              ? [{ t: "No sessions yet." }]
+              ? [{ t: "No sessions yet" }]
               : [
                   { t: `${needs.length} ${needs.length === 1 ? "needs you" : "need you"}`, tone: needs.length ? "info" : undefined },
                   { t: ", " },
                   { t: `${working.length} working`, tone: "green" },
-                  { t: ` and ${ready.length} ready to merge.` },
+                  { t: ` and ${ready.length} ready to merge` },
                 ]
           }
         />
@@ -217,12 +217,13 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
       )}
       {empty ? (
         <EmptyState icon={<CodeXmlIcon />} className="pt-16">
-          Nothing is being built yet: a change you ask for below works here on its own branch.
+          Nothing is being built. Ask Hermes for a change below, and it works on its own branch in
+          your project.
         </EmptyState>
       ) : (
         <>
           <Band name="Needs you" dot="bg-info" tone="info" count={needs.length}
-            empty="Questions, commands to allow and plans to read land here.">
+            empty="Nothing needs you. Questions, commands to allow and plans show here.">
             <div className={cn("grid gap-3", cols)}>
               {needs.map((s) => (
                 <NeedCard key={s.id} session={s} face={superAgent} acts={needActs(s)} onOpen={() => go(s.id)} />
@@ -230,7 +231,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
             </div>
           </Band>
           <Band name="Working" dot={GREEN_FILL} tone="green" count={working.length}
-            empty="A session you start below works here.">
+            empty="Nothing is running. Ask below to start a session.">
             <div className={cn("grid gap-3", cols)}>
               {working.map((s) => (
                 <WorkingCard key={s.id} session={s} face={superAgent} fresh={fresh.includes(s.id)} onOpen={() => go(s.id)} />
@@ -238,7 +239,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
             </div>
           </Band>
           <Band name="Ready to merge" dot={GREEN_FILL} tone="green" count={ready.length}
-            empty={merged ? "Merged, so nothing else waits on a merge." : "A pull request lands here once its checks pass."}>
+            empty={merged ? "Merged. Nothing else is ready." : "A pull request shows here once its checks pass"}>
             {ready.map((s) => (
               <SessionRow
                 key={s.id}
@@ -253,7 +254,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
               />
             ))}
           </Band>
-          <Band name="Resting" dot="bg-muted-foreground/60" count={resting.length} empty="A session you stop, or one that finished without a pull request, rests here.">
+          <Band name="Resting" dot="bg-muted-foreground/60" count={resting.length} empty="Sessions you stop, or that end without a pull request, rest here">
             <div className="flex flex-col divide-y divide-border">
               {resting.map((s) => (
                 <SessionRow key={s.id} title={s.title} sub={`${s.since} · ${s.project}`} onOpen={() => go(s.id)} />
@@ -305,7 +306,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
           before={
             <button
               type="button"
-              aria-label={`Project: ${project}. Change the project`}
+              aria-label={`Change project: ${project}`}
               onClick={() => setStartIdx(startIdx + 1)}
               className="inline-flex h-10 shrink-0 items-center gap-1 rounded-full bg-background px-3 text-sm font-medium ring-1 ring-border whitespace-nowrap"
             >
@@ -330,7 +331,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
             title="Allow this command?"
             icon={ShieldAlertIcon}
             box={s.cmd}
-            note={`Hermes runs it in this session’s own copy of the project, on ${s.branch}.`}
+            note={`Hermes runs it in this session’s own copy of the project, on ${s.branch}`}
             aside={s.pr && <PrPill n={s.pr.n} passed={s.pr.passed} onClick={() => github(s.pr?.n ?? 0)} />}
             acts={[
               { t: "Once", dark: true, go: () => approve(s.id, "once") },
@@ -347,10 +348,10 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
           <SlotCard
             title="The plan is ready"
             icon={MapIcon}
-            note="Say how it should run. On Auto it makes changes and runs commands without asking. With Accept edits, it asks before running commands."
+            note="On Auto, Hermes makes changes and runs commands without asking. With Accept edits, it asks before running commands."
             acts={[
               { t: "Start on Auto", dark: true, go: () => { set(s.id, "working", { mode: "auto" }); say("Running the plan on Auto") } },
-              { t: "Start, ask for commands", go: () => { set(s.id, "working", { mode: "edits" }); say("Running the plan with Accept edits") } },
+              { t: "Start with Accept edits", go: () => { set(s.id, "working", { mode: "edits" }); say("Running the plan with Accept edits") } },
               { t: "Keep planning", go: () => { set(s.id, "resting"); say("Say what to change, and Hermes plans again") } },
             ]}
           />
@@ -363,7 +364,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
             title="Hermes asks"
             icon={MessageCircleQuestionIcon}
             box={s.question}
-            note="Pick one, or type your own."
+            note="Pick one, or type your own answer"
             acts={(s.options ?? []).map((o) => ({ t: o, go: () => answer(s.id, o) }))}
           >
             <PromptForm
@@ -468,7 +469,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
               <FinishChoice
                 tone="danger"
                 title="Discard"
-                sub={`${s.pr ? `Hermes closes #${s.pr.n}, deletes its branch on GitHub` : "Hermes deletes its branch"} and removes its copies of the project. A copy with work that isn’t pushed yet is kept.`}
+                sub={`${s.pr ? `Hermes closes #${s.pr.n}, deletes its branch on GitHub` : "Hermes deletes its branch"} and removes its copies of the project. A copy with unpushed work is kept.`}
                 onClick={() => {
                   resolve(s.id)
                   setOpen(null)
@@ -631,7 +632,7 @@ export function WorkPanel({
         />
       )}
       {!shown && (
-        <WorkSection name="Steps" rows={[{ t: "Steps show here once Hermes makes its to-do list.", kind: "todo" }]} />
+        <WorkSection name="Steps" rows={[{ t: "Steps show here once Hermes makes its to-do list", kind: "todo" }]} />
       )}
     </div>
   )

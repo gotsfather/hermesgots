@@ -172,7 +172,7 @@ function SettingsList() {
     { icon: CircleUserRoundIcon, title: "Account" },
     { icon: ServerIcon, title: "Hosts", sub: "2 hosts, 3 bots" },
     { icon: PaletteIcon, title: "Appearance" },
-    { icon: MicIcon, title: "AI Dictation" },
+    { icon: MicIcon, title: "Dictation" },
     { icon: BellIcon, title: "Notifications" },
   ]
   return (
@@ -232,7 +232,7 @@ function CardRoster({ current }: { current: Bot }) {
   return (
     <div
       role="dialog"
-      aria-label="Switch bot"
+      aria-label="Switch bots"
       className="absolute top-[72px] right-3 left-3 z-20 rounded-3xl bg-popover p-2 shadow-xl ring-1 ring-border"
     >
       <button
@@ -241,7 +241,7 @@ function CardRoster({ current }: { current: Bot }) {
       >
         {current.name}’s profile
       </button>
-      <h3 className="px-3 pt-2 text-xs font-semibold text-info">Need you</h3>
+      <h3 className="px-3 pt-2 text-xs font-semibold text-info">Needs you</h3>
       {waiting.map((b) => (
         <RosterRow key={b.id} bot={b} />
       ))}

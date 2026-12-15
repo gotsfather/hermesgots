@@ -162,7 +162,7 @@ function Key({ k }: { k: string }) {
 /** A held message: copy it, hear it, or start a thread from it (new, app only). */
 export function MessageActions({ quote, onClose }: { quote: string; onClose?: () => void }) {
   return (
-    <BottomSheet label="Message actions" onClose={onClose}>
+    <BottomSheet label="Message options" onClose={onClose}>
       <p className="mb-1 line-clamp-2 rounded-2xl bg-muted px-3 py-2 text-sm text-muted-foreground">
         {quote}
       </p>
