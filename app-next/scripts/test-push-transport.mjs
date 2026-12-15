@@ -78,7 +78,8 @@ test("a minted topic is one ntfy takes and nobody guesses", () => {
 
 test("a token is what a header can carry", () => {
   assert.ok(ntfyTokenOk("tk_abc"))
-  for (const refused of ["", "two words", "x".repeat(513)]) assert.equal(ntfyTokenOk(refused), false)
+  for (const refused of ["", "two words", "x".repeat(513)])
+    assert.equal(ntfyTokenOk(refused), false)
 })
 
 test("a category's importance is its ntfy priority", () => {

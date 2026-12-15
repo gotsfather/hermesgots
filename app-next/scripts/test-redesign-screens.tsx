@@ -89,7 +89,10 @@ const BOARDS: Board[] = [
 
 test("every screen spec belongs to a screen these tests draw", () => {
   const drawn = BOARDS.map((b) => b.spec.name)
-  assert.deepEqual([...SPECS.keys()].filter((name) => !drawn.includes(name)), [])
+  assert.deepEqual(
+    [...SPECS.keys()].filter((name) => !drawn.includes(name)),
+    [],
+  )
 })
 
 /** The words a few frames exist to show, as the boards write them, by board and start. */
@@ -112,7 +115,12 @@ const SAYS = new Map<string, Record<string, string>>([
       delete: "Delete Hermes?",
       file: "Bins go out on Tuesday evenings.",
       upcoming: "Tuesdays at 19:30",
-      advanced: "Model settings",
+      advanced: "Subagent limits and approvals",
+      settings: "Subagent model",
+      settingspick: "Applies when its Hermes restarts.",
+      settingsedit: "Use default",
+      settingsfailed: "Couldn’t reach Hermes’s host.",
+      settingsnone: "Hermes’s host doesn’t keep delegation settings.",
     },
   ],
   [

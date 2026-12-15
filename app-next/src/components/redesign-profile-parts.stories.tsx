@@ -3,10 +3,9 @@ import { BellOffIcon, BrainIcon, CpuIcon, HeartIcon, Trash2Icon, UserIcon } from
 import { useState } from "react"
 
 import { BOTS } from "./bots"
-import type { CoinSpec } from "./coin"
+import { FaceMaker } from "./face-maker"
 import { HubScope } from "./hub-scope"
 import {
-  CoinMaker,
   FileTiles,
   ProfileTabs,
   ProfileTop,
@@ -56,9 +55,17 @@ export const Files: Story = {
 export const Settings: Story = {
   render: () => <SettingsDemo />,
 }
-/** Make its Coin: a colour and one of 24 signs. */
-export const CoinMakerSheet: Story = {
-  render: () => <CoinMakerSheetDemo />,
+/** Make its face: a colour, eyes, a finish, a shape and a tone. */
+export const FaceMakerSheet: Story = {
+  render: () => (
+    <FaceMaker
+      name={hermes.name}
+      face={hermes.face}
+      others={BOTS.slice(1)}
+      onSave={() => undefined}
+      onCancel={() => undefined}
+    />
+  ),
 }
 
 function RenamingDemo() {
@@ -85,15 +92,4 @@ function SettingsDemo() {
       <SettingsRow icon={Trash2Icon} title="Delete Hermes" danger />
     </SettingsSection>
   )
-}
-
-function CoinMakerSheetDemo() {
-  const [coin, setCoin] = useState<CoinSpec>({
-    hue: hermes.face.hue,
-    tone: 0,
-    glyph: 0,
-    lobes: hermes.face.lobes,
-    phase: hermes.face.turn,
-  })
-  return <CoinMaker coin={coin} onChange={setCoin} />
 }

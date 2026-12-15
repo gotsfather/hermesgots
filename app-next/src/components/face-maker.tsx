@@ -3,9 +3,7 @@
  * coins draw it. A colour, eyes, a finish, a shape and a tone, each a row of 44 px radios with a
  * name, and Shuffle, which also turns the edge. A pick another bot already wears says so, since a
  * new look should be one no other bot has. Save keeps it on the bot's profile, synced to every device.
- *
- * The board's own maker still draws the older coin with a sign (`GlyphCoin`); this is that maker
- * redrawn for the coin every other screen uses, so the face picked here is the face shown everywhere.
+ * The profile board draws this same maker, so the face picked here is the face shown everywhere.
  */
 import { ShuffleIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
