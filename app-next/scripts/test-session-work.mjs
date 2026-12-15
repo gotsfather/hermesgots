@@ -1,5 +1,6 @@
 /** Code: a session's mode, workspace, close and changes, and which band each session lands in. */
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import test from "node:test"
 
 import {
@@ -11,6 +12,7 @@ import {
   modeOf,
   needWords,
   nextMode,
+  PLAN_HINT,
   planApprovalMessage,
   prLine,
   RESTING_MS,
@@ -90,6 +92,9 @@ test("a close's answer counts the kept worktrees", () => {
   })
   assert.equal(closeIn({ state: "weird" }).state, "none")
   assert.equal(closeIn({ state: "failed", error: "busy" }).error, "busy")
+  // The host records a close that couldn't finish as done, with its error.
+  assert.equal(closeIn({ state: "done", error: "a branch wouldn't go" }).state, "failed")
+  assert.equal(closeIn({ state: "closing", kept: [] }).state, "closing")
 })
 
 test("changes: a write's lines and a patch's diff, summed per file, most changed first", () => {
@@ -199,4 +204,12 @@ test("a session's pull request: a failed one first, then one to merge, then the 
   assert.deepEqual(prLine(pr(1, "open", "pending")), { words: "checks running", tone: "muted" })
   assert.deepEqual(prLine(pr(1, "open", "success")), { words: "checks passed", tone: "green" })
   assert.deepEqual(prLine(pr(1, "open")), { words: "open", tone: "green" })
+})
+
+test("the plan hint is the plugin's own line, word for word", () => {
+  const source = readFileSync(new URL("../../plugin/prompt_builder.py", import.meta.url), "utf8")
+  const block = /^PLAN_HINT = \(\n([\s\S]*?)\n\)/m.exec(source)
+  assert.ok(block, "prompt_builder.py still sets PLAN_HINT")
+  const plugin = [...block[1].matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]).join("")
+  assert.equal(PLAN_HINT, plugin)
 })

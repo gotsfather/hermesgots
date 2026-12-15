@@ -107,5 +107,4 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 These work today and are part of this design, but the new app doesn’t draw them yet. Each waits on a place that reads what it needs.
 
 - A session row’s project, its pull request’s state and the green ready tick: they come with Projects and Code, which read them.
-- Read-only: a session is read-only when a repository it works in left its project, which only Projects reads.
 - A room’s wait in Needs you and in the Threads count: it is read from the room’s own log, which comes with Rooms.

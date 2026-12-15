@@ -185,10 +185,16 @@ function BotHubFor({
       void navigate(-1)
     })
   const opens = page === "threads" && thread ? (thread === "new" ? null : thread) : undefined
-  /** A thread opened from a project's board, so its Back goes back to the board. */
-  const fromBoard = useRef(false)
-  /** The place a thread opened from a board was opened from, which its Back names. */
-  const boardName = useRef("Projects")
+  /**
+   * The board a thread was opened from, Projects or Code, so its Back steps back there and names it.
+   * Good only while the step that left the board is the last one taken: any page but a thread clears it.
+   */
+  const [fromBoard, setFromBoard] = useState<"Projects" | "Code" | null>(null)
+  const [boardSeenOn, setBoardSeenOn] = useState(page)
+  if (boardSeenOn !== page) {
+    setBoardSeenOn(page)
+    if (page !== "threads" && fromBoard) setFromBoard(null)
+  }
   const starting = (opens === null ? location.state : undefined) as NewThread | undefined
   const chat = useChatPlace(bot, {
     opens,
@@ -225,14 +231,14 @@ function BotHubFor({
   const openChat = opens ? threadsRow(threads.rows, opens) : undefined
   /** Back from a thread: to the board or Code it was opened from, else to Threads. */
   const leaveThread = () => {
-    if (!fromBoard.current) return go("threads")
-    fromBoard.current = false
+    if (!fromBoard) return go("threads")
+    setFromBoard(null)
     slidePage(goBack, -1)
   }
   const codeSession = useCodeSession(bot, chat, {
     chatId: opens ?? undefined,
     onScreen: opens !== undefined,
-    backTo: fromBoard.current ? boardName.current : "threads",
+    backTo: fromBoard ?? "threads",
     onBack: leaveThread,
   })
   /** Whether the board open now was opened from the gallery, so going back is a step back. */
@@ -251,8 +257,7 @@ function BotHubFor({
       } else slidePage(() => void navigate(projectsPath, { replace: true }), -1)
     },
     onThread: (id) => {
-      fromBoard.current = true
-      boardName.current = "Projects"
+      setFromBoard("Projects")
       openThread(id)
     },
     onMenu: () => setDrawer(true),
@@ -261,13 +266,11 @@ function BotHubFor({
   const codePage = useCodePlace(bot, {
     onScreen: page === "code",
     onThread: (id) => {
-      fromBoard.current = true
-      boardName.current = "Code"
+      setFromBoard("Code")
       openThread(id)
     },
     onStart: (projectId, words) => {
-      fromBoard.current = true
-      boardName.current = "Code"
+      setFromBoard("Code")
       openThread("new", { send: words, projectId })
     },
     onProjects: () => go("projects"),
@@ -449,8 +452,6 @@ function BotHubFor({
   // Back, or the phone's back gesture, onto Chat: the page under it was Chat all along.
   useEffect(() => {
     if (page === "chat") overChat.current = false
-    // Steps back to a board are only good while the step that left it is the last one taken.
-    if (page !== "threads") fromBoard.current = false
     if (page !== "threads" && page !== "projects") boardPushed.current = false
     landed.current?.()
     landed.current = undefined

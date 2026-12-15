@@ -40,6 +40,7 @@ import { answerWait, branchOf } from "@/lib/session-host"
 import {
   codeBoardOf,
   codeLead,
+  hiddenCount,
   needWords,
   type CodeCard,
   type CodeSession,
@@ -404,7 +405,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
                 ))}
             </div>
           </Band>
-          {(all || board.resolved.length > 0 || sessions.length > visible.length) && (
+          {(all || board.resolved.length > 0 || hiddenCount(visible, board) > 0) && (
             <button
               type="button"
               aria-expanded={all}
@@ -440,13 +441,13 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
               type="button"
               aria-label={`Change project: ${project.name}`}
               onClick={() => setPick(pick + 1)}
-              className="inline-flex h-10 max-w-[45%] shrink-0 items-center gap-1 rounded-full bg-background px-3 text-sm font-medium whitespace-nowrap ring-1 ring-border"
+              className="inline-flex h-11 max-w-[45%] shrink-0 items-center gap-1 rounded-full bg-background px-3 text-sm font-medium whitespace-nowrap ring-1 ring-border"
             >
               <span className="truncate">{project.name}</span>
               <ChevronDownIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
             </button>
           ) : (
-            <span className="inline-flex h-10 max-w-[45%] shrink-0 items-center rounded-full bg-background px-3 text-sm font-medium whitespace-nowrap ring-1 ring-border">
+            <span className="inline-flex h-11 max-w-[45%] shrink-0 items-center rounded-full bg-background px-3 text-sm font-medium whitespace-nowrap ring-1 ring-border">
               <span className="truncate">{project.name}</span>
             </span>
           )

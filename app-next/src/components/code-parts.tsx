@@ -401,7 +401,7 @@ export function ModePill({ mode, onClick }: { mode: Mode; onClick?: () => void }
       aria-label={`Change mode: ${MODE_NAME[mode]}`}
       onClick={onClick}
       className={cn(
-        "inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap",
+        "inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap",
         mode === "auto" ? "bg-info/12 text-info" : "bg-background ring-1 ring-border",
       )}
     >
@@ -434,7 +434,7 @@ export function PrPill({
       aria-label={`Pull request ${n}, ${said}`}
       onClick={onClick}
       className={cn(
-        "inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap",
+        "inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap",
         look === "green"
           ? cn(GREEN_SOFT, GREEN_TEXT)
           : look === "danger"
