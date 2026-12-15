@@ -31,7 +31,6 @@ import {
   BackButton,
   BackstageSheet,
   BackstageShell,
-  ConfirmSheet,
   HomeTitle,
   PhoneTop,
   PillButton,
@@ -69,7 +68,7 @@ import {
   type Work,
 } from "./meetings-data"
 import { Toast } from "./phone-hub"
-import { SheetRow } from "./sheets"
+import { AskOnce, SheetRow } from "./sheets"
 import { FilterChips, LeadLine, StageList } from "./work-marks"
 
 export type MeetingsStart =
@@ -1035,42 +1034,38 @@ export function MeetingsScreen({
         </BackstageSheet>
       )}
       {sheet === "delete" && (
-        <ConfirmSheet
-          device={device}
+        <AskOnce
           title="Delete this meeting?"
-          line="Its transcript and everything written from it go too."
+          body="Its transcript and everything written from it go too."
           yes="Delete"
           no="Keep it"
-          danger
           onYes={deleteIt}
-          onClose={() => setSheet("")}
+          onNo={() => setSheet("")}
         />
       )}
       {sheet === "end" && (
-        <ConfirmSheet
-          device={device}
+        <AskOnce
           title="Stop recording?"
-          line="Ending it writes the meeting up."
+          body="Ending it writes the meeting up."
           yes="End meeting"
           no="Keep recording"
+          danger={false}
           onYes={endRec}
-          onClose={() => setSheet("")}
+          onNo={() => setSheet("")}
         />
       )}
       {sheet === "discard" && (
-        <ConfirmSheet
-          device={device}
+        <AskOnce
           title="Discard this recording?"
-          line="It’s only on this device, so it’s gone for good."
+          body="It’s only on this device, so it’s gone for good."
           yes="Discard"
           no="Keep it"
-          danger
           onYes={() => {
             put(workNow.current.filter((z) => z.id !== discard))
             setSheet("")
             say("Discarded the unfinished recording")
           }}
-          onClose={() => setSheet("")}
+          onNo={() => setSheet("")}
         />
       )}
       {toast && <Toast>{toast}</Toast>}

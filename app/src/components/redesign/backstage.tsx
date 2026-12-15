@@ -352,41 +352,6 @@ export function BackstageSheet({
   )
 }
 
-/** A sheet that asks before something goes: one line on what happens, then yes and no. */
-export function ConfirmSheet({
-  device,
-  title,
-  line,
-  yes,
-  no,
-  danger,
-  onYes,
-  onClose,
-}: {
-  device: Device
-  title: string
-  line: string
-  yes: string
-  no: string
-  danger?: boolean
-  onYes: () => void
-  onClose: () => void
-}) {
-  return (
-    <BackstageSheet device={device} title={title} onClose={onClose}>
-      <p className="text-muted-foreground">{line}</p>
-      <div className="flex gap-2">
-        <PillButton size={44} dark={!danger} danger={danger} className="flex-1" onClick={onYes}>
-          {yes}
-        </PillButton>
-        <PillButton size={44} className="flex-1" onClick={onClose}>
-          {no}
-        </PillButton>
-      </div>
-    </BackstageSheet>
-  )
-}
-
 /** A field in a sheet's form: its name over the control. */
 export function SheetField({
   label,

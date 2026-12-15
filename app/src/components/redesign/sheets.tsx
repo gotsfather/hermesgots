@@ -188,6 +188,7 @@ export function AskOnce({
   no,
   onYes,
   onNo,
+  danger = true,
 }: {
   title: string
   body: string
@@ -195,6 +196,8 @@ export function AskOnce({
   no: string
   onYes: () => void
   onNo: () => void
+  /** Off for a question whose yes loses nothing, like ending a recording to write it up. */
+  danger?: boolean
 }) {
   return (
     <div
@@ -216,7 +219,12 @@ export function AskOnce({
           <button
             type="button"
             onClick={onYes}
-            className="h-11 rounded-full bg-destructive/10 px-4 font-semibold text-destructive-ink hover:bg-destructive/20 dark:bg-destructive/20"
+            className={cn(
+              "h-11 rounded-full px-4 font-semibold",
+              danger
+                ? "bg-destructive/10 text-destructive-ink hover:bg-destructive/20 dark:bg-destructive/20"
+                : "bg-primary text-primary-foreground hover:bg-primary/90",
+            )}
           >
             {yes}
           </button>

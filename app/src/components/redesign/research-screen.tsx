@@ -30,7 +30,6 @@ import {
   BackButton,
   BackstageSheet,
   BackstageShell,
-  ConfirmSheet,
   HomeTitle,
   INPUT,
   PhoneTop,
@@ -40,7 +39,7 @@ import {
 } from "./backstage"
 import type { Device } from "./device-frame"
 import { Toast } from "./phone-hub"
-import { SheetRow } from "./sheets"
+import { AskOnce, SheetRow } from "./sheets"
 import {
   AskCard,
   ClaimChip,
@@ -1801,19 +1800,17 @@ function Sheets({
 
   const unlinking = sheet === "unlink"
   return (
-    <ConfirmSheet
-      device={device}
+    <AskOnce
       title={unlinking ? "Delete this link?" : "Delete this mission?"}
-      line={
+      body={
         unlinking
           ? "Anyone who has it can no longer open the mission."
           : "Its sources, claims and everything written from them go too."
       }
       yes="Delete"
       no="Keep it"
-      danger
       onYes={unlinking ? () => share.change({ set: "unlinked" }) : onDelete}
-      onClose={close}
+      onNo={close}
     />
   )
 }
