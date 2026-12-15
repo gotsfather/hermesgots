@@ -23,6 +23,7 @@ import {
   UserIcon,
   Volume2Icon,
   type LucideIcon,
+  SparklesIcon,
   WrenchIcon,
 } from "lucide-react"
 import { useEffect, useEffectEvent, useMemo, useState } from "react"
@@ -34,6 +35,7 @@ import { BotCoin } from "@/components/bot-coin"
 import type { Bot } from "@/components/bots"
 import { FaceMaker } from "@/components/face-maker"
 import { HostSettings } from "@/components/host-settings"
+import { McpPage } from "@/components/mcp-page"
 import { SkillsPage } from "@/components/skills-page"
 import { ModelChooser } from "@/components/model-picker"
 import { Presence } from "@/components/presence"
@@ -56,6 +58,7 @@ import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import { isDefaultProfile, profileSlugOf } from "@/lib/hermes"
 import { CONFIG_TAB_IDS, CONFIG_TABS, type ConfigTab } from "@/lib/host-config"
 import { subpageFeature, subpageTitle, type ProfileSubpage } from "@/lib/profile-subpages"
+import { MCP_FEATURES } from "@/lib/mcp-host"
 import { SKILL_FEATURES } from "@/lib/skills-host"
 import { loadCatalog, type Catalog } from "@/lib/model-catalog"
 import { samePick } from "@/lib/model-pick"
@@ -248,6 +251,8 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
     >
       {page === "skills" ? (
         <SkillsPage key={bot.id} name={name} host={host!} has={has} />
+      ) : page === "tools" ? (
+        <McpPage key={bot.id} name={name} host={host!} has={has} />
       ) : (
         <HostSettings key={`${bot.id}:${page}`} name={name} host={host!} tab={page} />
       )}
@@ -311,14 +316,23 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
               )}
             </SettingsSection>
           )}
-          {has(SKILL_FEATURES.list) && (
+          {(has(SKILL_FEATURES.list) || has(MCP_FEATURES.list)) && (
             <SettingsSection title="What it can use">
-              <SettingsRow
-                icon={WrenchIcon}
-                title="Skills"
-                sub="What it knows how to do"
-                onClick={() => onSettings("skills")}
-              />
+              {has(SKILL_FEATURES.list) && (
+                <SettingsRow
+                  icon={SparklesIcon}
+                  title="Skills"
+                  onClick={() => onSettings("skills")}
+                />
+              )}
+              {has(MCP_FEATURES.list) && (
+                <SettingsRow
+                  icon={WrenchIcon}
+                  title="Tools"
+                  sub="From its MCP servers"
+                  onClick={() => onSettings("tools")}
+                />
+              )}
             </SettingsSection>
           )}
           <SettingsSection title="Notifications">

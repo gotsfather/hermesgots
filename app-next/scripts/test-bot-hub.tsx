@@ -511,3 +511,109 @@ test("Skills lists a bot's skills by category, switches one, and opens its SKILL
   globalThis.fetch = realFetch
   await db.profiles.clear()
 })
+
+test("Tools lists its MCP servers, switches its own, and adds one from the Catalogue with its values", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://tools.invalid/v1", apiKey: "own" },
+  ])
+  let servers = [
+    { name: "github", state: "on", enabled: true, source: "config", tools: 12 },
+    { name: "linear", state: "needs_access", enabled: true, source: "config" },
+    { name: "memory", state: "plugin", enabled: true, source: "plugin", tools: 3 },
+  ]
+  const wrote: unknown[] = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    const answer = (object: unknown) => new Response(JSON.stringify({ object }))
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(
+        JSON.stringify({ features: ["mcps", "mcps_write", "mcps_catalogue", "mcps_add"] }),
+      )
+    if (url.endsWith("/api/plugins/gots/mcp")) return answer({ servers })
+    if (url.endsWith("/api/plugins/gots/mcp/github/enabled")) {
+      wrote.push(JSON.parse(String(init?.body)))
+      return answer({ server: { ...servers[0], state: "off", enabled: false } })
+    }
+    if (url.endsWith("/api/plugins/gots/mcp/catalogue"))
+      return answer({
+        entries: [
+          { name: "github", description: "GitHub", installed: true },
+          { name: "notion", description: "Notion pages", installed: false },
+        ],
+      })
+    if (url.endsWith("/api/plugins/gots/mcp/catalogue/notion"))
+      return answer({
+        entry: { name: "notion", values: [{ name: "NOTION_TOKEN", prompt: "Notion token" }] },
+      })
+    if (url.endsWith("/api/plugins/gots/mcp/install")) {
+      wrote.push(JSON.parse(String(init?.body)))
+      servers = [
+        ...servers,
+        { name: "notion", state: "connecting", enabled: true, source: "config" },
+      ]
+      return answer({ servers })
+    }
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/profile/tools"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      const main = () => find("main")?.textContent ?? ""
+      assert.match(main(), /12 tools/)
+      assert.match(main(), /Waiting for you to sign in to it/)
+      assert.match(main(), /From Hermes plugins/)
+      assert.equal(
+        find('[role="switch"][aria-label="Use memory"]'),
+        null,
+        "a plugin's own can't switch",
+      )
+      assert.equal(
+        [...document.querySelectorAll("main button")].some(
+          (b) => b.textContent === "Remove server",
+        ),
+        false,
+      )
+      await click(find('[role="switch"][aria-label="Use github"]'))
+      await settle()
+      assert.match(main(), /Off/)
+      const add = [...document.querySelectorAll("main button")].find(
+        (b) => b.textContent === "Add a server",
+      )
+      await click(add ?? null)
+      await settle()
+      const notion = [...document.querySelectorAll('[role="dialog"] button')].find((b) =>
+        b.textContent?.startsWith("notion"),
+      )
+      await click(notion ?? null)
+      await settle()
+      const submit = () =>
+        [...document.querySelectorAll('[role="dialog"] button')].find(
+          (b) => b.textContent === "Add",
+        ) as HTMLButtonElement | undefined
+      assert.equal(submit()?.disabled, true, "a required value has to be filled in")
+      const field = find('[role="dialog"] input[type="password"]') as HTMLInputElement
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+          field,
+          "secret",
+        )
+        field.dispatchEvent(new Event("input", { bubbles: true }))
+      })
+      await click(submit() ?? null)
+      await settle()
+      assert.deepEqual(wrote, [
+        { enabled: false },
+        { name: "notion", values: { NOTION_TOKEN: "secret" } },
+      ])
+      assert.match(main(), /Starting…/)
+    },
+  )
+  globalThis.fetch = realFetch
+  await db.profiles.clear()
+})

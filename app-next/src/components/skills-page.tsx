@@ -3,7 +3,7 @@
  * with a switch where the host can switch it and a sheet with its SKILL.md where the host can show
  * it. A skill that doesn't load says why in the host's words.
  */
-import { WrenchIcon, XIcon } from "lucide-react"
+import { SparklesIcon, XIcon } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 
 import { Banner, Retry } from "@/components/banner"
@@ -11,7 +11,7 @@ import { Presence } from "@/components/presence"
 import { SettingsSection } from "@/components/profile-parts"
 import { SearchField } from "@/components/search-field"
 import { AskOnce, BottomSheet } from "@/components/sheets"
-import { Switch } from "@/components/ui/switch"
+import { UseRow } from "@/components/use-row"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import type { HostConnection } from "@/lib/plugin-info"
 import { words } from "@/lib/profile-words"
@@ -109,9 +109,17 @@ export function SkillsPage({
       {groups.map((group) => (
         <SettingsSection key={group.title} title={group.title}>
           {group.items.map((skill) => (
-            <SkillRow
+            <UseRow
               key={skill.name}
-              skill={skill}
+              icon={SparklesIcon}
+              title={skill.name}
+              sub={
+                skill.loadError
+                  ? `Doesn’t load: ${skill.loadError}`
+                  : (skill.description ?? undefined)
+              }
+              failed={Boolean(skill.loadError)}
+              checked={skill.enabled !== false}
               saving={saving === skill.name}
               onSwitch={
                 switches && skill.switchable !== false ? (on) => void toggle(skill, on) : undefined
@@ -140,65 +148,6 @@ export function SkillsPage({
         )}
       </Presence>
     </>
-  )
-}
-
-function SkillRow({
-  skill,
-  saving,
-  onSwitch,
-  onOpen,
-}: {
-  skill: Skill
-  saving: boolean
-  onSwitch?: (on: boolean) => void
-  onOpen?: () => void
-}) {
-  const on = skill.enabled !== false
-  const text = (
-    <>
-      <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-        <WrenchIcon className="size-4.5" aria-hidden />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-base">{skill.name}</span>
-        {skill.loadError ? (
-          <span className="block truncate text-[13px] text-destructive-ink">
-            Doesn’t load: {skill.loadError}
-          </span>
-        ) : (
-          skill.description && (
-            <span className="block truncate text-[13px] text-muted-foreground">
-              {skill.description}
-            </span>
-          )
-        )}
-      </span>
-    </>
-  )
-  return (
-    <div className="flex min-h-[60px] items-center gap-2 pr-4">
-      {onOpen ? (
-        <button
-          type="button"
-          onClick={onOpen}
-          className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 py-2 pl-4 text-left hover:bg-accent"
-        >
-          {text}
-        </button>
-      ) : (
-        <div className="flex min-w-0 flex-1 items-center gap-3 py-2 pl-4">{text}</div>
-      )}
-      {onSwitch && (
-        <Switch
-          checked={on}
-          disabled={saving}
-          onCheckedChange={onSwitch}
-          aria-label={`Use ${skill.name}`}
-          className="data-checked:bg-(--hub)"
-        />
-      )}
-    </div>
   )
 }
 
