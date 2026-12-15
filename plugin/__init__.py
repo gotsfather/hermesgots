@@ -284,6 +284,15 @@ class ArchiveRefused(Exception):
         self.status = status
         self.words = words
 
+def _merge_answer(result: Dict[str, Any]) -> Dict[str, Any]:
+    """One repo's merge as a person's Merge answers it: the run's error and GitHub's raw refusal
+    give way to a reason in the person's words, where it didn't merge."""
+    answer = {key: value for key, value in result.items() if key not in ("error", "refusal")}
+    if not answer.get("merged"):
+        answer["reason"] = ship.merge_words(result)
+    return answer
+
+
 def _error(web: Any, message: str, status: int, code: str | None = None):
     # The API server's own error shape, so clients read every error the same way. `code` is there
     # wherever the refusal has a word a client acts on rather than a sentence it reads — a canvas's
@@ -817,6 +826,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # Every listed session's pull requests in one read (the Code screen's). An app
                     # that predates it reads each session's own route instead.
                     "prs_batch",
+                    # A person's Merge on a ready pull request (`POST sessions/{id}/merge`), through
+                    # the same gates as the run's own `pull_request` merge. An app that predates it
+                    # draws no Merge button.
+                    "session_merge",
                     "plans",
                     "library",
                     # The reminders route's vocabulary, kept for a cached app whose old row still
@@ -3293,6 +3306,37 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             }
         )
 
+    async def merge_session(request: "web.Request") -> "web.Response":
+        """Merges the open pull request on a session's branch for a person, from a project's board.
+
+        The run's own `pull_request` tool merges through the same `ship.merge`, gates and all; this
+        answers in words for the person, since the tool's refusals tell the run what to call next.
+        """
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        body = await json_body(request)
+        if body is None:
+            return _error(web, "Body must be a JSON object", 400)
+        path, home = store_path(), hermes_home()
+        session_id = request.match_info["session_id"]
+        record = await asyncio.to_thread(sessions.record_for, path, home, session_id)
+        if not record:
+            return _error(web, "This session has no branch on the server to merge.", 409)
+        try:
+            results = await asyncio.to_thread(ship.merge, home, record, body.get("merge_method"))
+        except ValueError as error:
+            return _error(web, str(error), 400)
+        except ship.ShipError as error:
+            return _error(web, str(error), error.status)
+        except github.GitHubError as error:
+            return _error(web, str(error), error.status)
+        # Every repo that didn't merge says why in the person's words, never the run's next call.
+        answered = [_merge_answer(result) for result in results]
+        if not any(result.get("merged") for result in answered):
+            return _error(web, answered[0]["reason"], 409)
+        return web.json_response({"object": "gots.merged", "results": answered})
+
     async def close_session(request: "web.Request") -> "web.Response":
         """The close an app from before `closes` asks for: it holds the request until all of it is
         done (ADR 0080)."""
@@ -3830,6 +3874,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     # Every listed session's pull requests in one read, for a screen that lists them.
     app.router.add_get(f"{PREFIX}/prs", session_prs_batch)
     app.router.add_get(f"{PREFIX}/sessions/{{session_id}}/library", session_library)
+    app.router.add_post(f"{PREFIX}/sessions/{{session_id}}/merge", merge_session)
     app.router.add_post(f"{PREFIX}/sessions/{{session_id}}/close", close_session)
     app.router.add_post(f"{PREFIX}/sessions/{{session_id}}/closes", start_close)
     app.router.add_get(f"{PREFIX}/sessions/{{session_id}}/closes", read_close)
