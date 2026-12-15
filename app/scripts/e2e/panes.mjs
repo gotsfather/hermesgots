@@ -1,10 +1,10 @@
-// The list beside what it opened, for Meetings, Projects, Code, a bot's chats and Research: one pane
+// The list beside what it opened, for Meetings, Projects, Code and Research: one pane
 // on a phone and on a tablet in portrait, two on a tablet in landscape with the sidebar as a rail, one
 // again with the sidebar open, and the list beside the item (the sidebar a third pane) from 1280px.
 // The item pane opens the one opened last, New research asks in it, and New session opens the
 // composer at its own address, on the project the chip beside the list was filtering to. With no
 // console errors.
-import { app, assert, environmentNoise, flow, itemTitle, pass, rung } from "./lib.mjs"
+import { app, assert, environmentNoise, flow, itemTitle, pass } from "./lib.mjs"
 
 const errors = []
 // [width, sidebar collapsed, panes]
@@ -28,14 +28,11 @@ for (const [width, collapsed, panes] of CASES) {
           errors.push(`${width}: ${message.text()}`)
       })
       const look = `${width}${collapsed ? " with the rail" : ""}`
-      // The bot's own chats are a pane-bearing screen under Bot Chat v1 (ADR 0182): the app's one
-      // Chat list has its own flow.
       await page.evaluate(
         async (collapsed) =>
           (await import("/src/lib/db.ts")).db.settings.update("settings", {
             meetings: true,
             sidebarCollapsed: collapsed,
-            botChatV1: true,
           }),
         collapsed,
       )
@@ -221,105 +218,6 @@ for (const [width, collapsed, panes] of CASES) {
         )
         await shot("code-new")
         pass(`${look}: code is one pane, New session opens on the chip's project`)
-      }
-
-      // A bot's own chats.
-      await seed([
-        { id: "pane-lisbon", title: "Trip to Lisbon" },
-        { id: "pane-garden", title: "Garden plan" },
-      ])
-      // Seeding writes settings again, so the frozen layout the bot's list lives under is set after it.
-      await page.evaluate(
-        async () =>
-          (await import("/src/lib/db.ts")).db.settings.update("settings", { botChatV1: true }),
-      )
-      await page.goto(`${app}/b/${profileId}/sidechats`)
-      await page.getByText("Garden plan").first().waitFor({ timeout: 15_000 })
-      const botChat = `/c/pane-garden`
-      const chatTitle = () =>
-        page.evaluate(
-          () =>
-            document
-              .querySelector('[data-slot="item-lane"] [data-slot="header-title"]')
-              ?.textContent?.trim() ?? "",
-        )
-      await page.locator(`main ul a[href="${botChat}"]`).click()
-      await page.waitForURL(`**${botChat}`, { timeout: 15_000 })
-      await until(async () => (await chatTitle()) === "Garden plan", 15_000, "the chat's own title")
-      if (panes === 2) {
-        // Beside its list the conversation has nowhere to lead back to: the list is on screen.
-        assert.equal(
-          await page.getByRole("button", { name: "Back to Test bot" }).count(),
-          0,
-          "the conversation's bar has no way back where its list stands beside it",
-        )
-        const lane = await page.evaluate(() => {
-          const list = document.querySelector('[data-slot="list-lane"]')
-          const row = list?.querySelector('ul a[aria-current="page"]')
-          return {
-            width: list ? Math.round(list.getBoundingClientRect().width) : 0,
-            open: row?.getAttribute("href") ?? null,
-          }
-        })
-        assert.ok(
-          Math.abs(lane.width - 412) <= 1,
-          `the bot's list keeps its 412px lane beside the chat (${lane.width})`,
-        )
-        assert.equal(lane.open, botChat, "and marks the chat on screen as the open one")
-        await shot("bot-chats")
-        // New room is the item of the list it was started from: the list keeps its lane and the room
-        // screen stands beside it, with no way back to a list on screen.
-        await page.getByRole("button", { name: "New", exact: true }).click()
-        await page.getByRole("button", { name: "New room", exact: true }).click()
-        await page.waitForURL("**/new-room", { timeout: 5_000 })
-        await until(async () => (await itemTitle(page)) === "New room", 5_000, "New room")
-        const roomLane = await page
-          .locator('[data-slot="list-lane"]')
-          .evaluate((element) => Math.round(element.getBoundingClientRect().width))
-        assert.ok(Math.abs(roomLane - 412) <= 1, `the bot's list keeps its lane (${roomLane})`)
-        assert.equal(
-          await page.getByRole("button", { name: "Back to Test bot" }).count(),
-          0,
-          "and New room's bar offers no way back to a list on screen",
-        )
-        pass(`${look}: a bot's list beside its chat, the list's row marked open, New room beside it`)
-      } else {
-        assert.equal(
-          await page.getByRole("button", { name: "Back to Test bot" }).count(),
-          1,
-          "the conversation's bar leads with its way back",
-        )
-        const chatRung = await rung(page)
-        assert.equal(chatRung, 1, "standing one rung above the list it was picked from")
-        await page.getByRole("button", { name: "Back to Test bot" }).click()
-        await page.waitForURL(`**/b/${profileId}/sidechats`, { timeout: 15_000 })
-        assert.equal(
-          await rung(page),
-          0,
-          "and that control lands the list in the entry it came from",
-        )
-        await until(
-          async () => (await page.locator(`main ul a[href="${botChat}"]`).count()) === 1,
-          15_000,
-          "the list's own rows",
-        )
-        assert.equal(
-          await page.locator(`main ul a[href="${botChat}"][aria-current]`).count(),
-          0,
-          "and no row of it marked, nothing being open beside it",
-        )
-        await shot("bot-chats-list")
-        await page.locator(`main ul a[href="${botChat}"]`).click()
-        await page.waitForURL(`**${botChat}`, { timeout: 15_000 })
-        await until(
-          async () => (await chatTitle()) === "Garden plan",
-          15_000,
-          "the chat the list led back to",
-        )
-        await shot("bot-chats")
-        pass(
-          `${look}: the control leading a conversation lands its bot's list, and a row returns to it`,
-        )
       }
 
       // Research.

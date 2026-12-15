@@ -37,7 +37,7 @@ async function drive({ page, send, newChat, lastReply, until, shot }) {
 
   // A run is the routines section's, whatever else the host holds. This host writes no chat record for
   // one, so this leg is a screenshot of the list and the rule is asserted where a record exists:
-  // `chat.mjs` and `bot-list.mjs` seed one and prove no list draws it.
+  // `chat.mjs` seeds one and proves no list draws it.
   await page.goto(`${app}/chat`)
   await page.locator('a[href^="/c/"]').first().waitFor({ timeout: 20_000 })
   await settled(page)
