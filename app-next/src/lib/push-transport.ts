@@ -60,10 +60,14 @@ export interface PushEnv {
   web: boolean
 }
 
-/** The transports this build offers, the default first: Firebase where the APK has it, else ntfy. */
+/**
+ * The transports this build offers, the default first. ntfy waits for the page that sets a bot's
+ * target (bot settings, milestone 7): until then nothing here could turn it on, so the Android app
+ * offers Firebase alone, and an APK without it offers no notifications.
+ */
 export function transportsFor(env: PushEnv): PushTransportId[] {
   if (!env.native) return env.web ? ["webpush"] : []
-  return env.firebase ? ["firebase", "ntfy"] : ["ntfy"]
+  return env.firebase ? ["firebase"] : []
 }
 
 /**

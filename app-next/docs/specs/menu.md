@@ -116,6 +116,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - The gear turns the phone's menu into Settings; on a wider screen it opens Settings as a page.
 - Settings has Account (sign out) and Notifications. Hosts, Appearance and Dictation come with the bot's profile and settings.
-- Notifications is today's page: the switch, Delivery where the phone offers Firebase and ntfy, the phone's own settings for Firebase, a test notification, and a switch per kind on the web and ntfy.
+- Notifications is today's page: the switch, the phone's own settings for Firebase, a test notification, and a switch per kind on the web. ntfy, and the Delivery row that picks it, come back with the bot's ntfy page in its settings: until then nothing here can set a bot's target.
 - A notification's tap, a tray button and today's links (`/c/…`, `/s/…`, `/routines/…`) open the matching screen of the bot's hub.
-- A share from another app opens Share with: the bots, then a new thread with the shared words and files ready to send. No board draws it yet.
+- A share from another app opens Share with: the bots, then a new thread with the shared words and files ready to send. A file the box can't take is said, not dropped.
+- Settings and Share with have no Screens story in this build, on purpose: they are today's pages in the new frame, and the Settings moment above draws the list. Settings gets its own spec and stories with the bot's settings.
