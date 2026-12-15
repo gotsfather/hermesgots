@@ -70,7 +70,7 @@ import {
 } from "./meetings-data"
 import { Toast } from "./phone-hub"
 import { SheetRow } from "./sheets"
-import { FilterChips, GREEN_TEXT, LeadLine, StageList } from "./work-marks"
+import { FilterChips, LeadLine, StageList } from "./work-marks"
 
 export type MeetingsStart =
   | "home"
@@ -404,7 +404,7 @@ export function MeetingsScreen({
           <SectionHead
             name="In progress"
             dot="bg-primary dark:bg-success"
-            tone={GREEN_TEXT}
+            tone="green"
             count={workShown.length}
           />
           <div className={cn("grid gap-3", device === "desktop" ? "grid-cols-2" : "grid-cols-1")}>
@@ -465,7 +465,7 @@ export function MeetingsScreen({
           <SectionHead
             name="To do from your meetings"
             dot="bg-info"
-            tone="text-info"
+            tone="info"
             count={todos.length}
           />
           <div className="flex flex-col divide-y divide-border rounded-3xl bg-card px-2 ring-1 ring-border">

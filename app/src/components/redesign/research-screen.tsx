@@ -392,7 +392,7 @@ export function ResearchScreen({
       </div>
       {needs.length > 0 && (
         <section aria-label="Needs you" className="mt-7 flex flex-col gap-2.5">
-          <SectionHead name="Needs you" count={needs.length} dot="bg-info" tone="text-info" />
+          <SectionHead name="Needs you" count={needs.length} dot="bg-info" tone="info" />
           <div className={cn("grid items-start gap-3", cols)}>
             {needs.map((m) => (
               <NeedCard
@@ -436,7 +436,7 @@ export function ResearchScreen({
             name="Being researched"
             count={working.length}
             dot="bg-primary dark:bg-success"
-            tone={GREEN_TEXT}
+            tone="green"
           />
           <div className={cn("grid gap-2.5", cols)}>
             {working.map((m) => {
@@ -1772,10 +1772,18 @@ function Sheets({
                   say("Copied as Markdown")
                 }}
               />
-              <SheetRow icon={ChartColumnIcon} title="Reading stats" onClick={() => onSheet("stats")} />
+              <SheetRow
+                icon={ChartColumnIcon}
+                title="Reading stats"
+                onClick={() => onSheet("stats")}
+              />
               {/* The plugin reads for more and rewrites only a Learn & understand mission. */}
               {learn && (
-                <SheetRow icon={CircleHelpIcon} title="Missed something?" onClick={() => onSheet("missed")} />
+                <SheetRow
+                  icon={CircleHelpIcon}
+                  title="Missed something?"
+                  onClick={() => onSheet("missed")}
+                />
               )}
               {learn && (
                 <SheetRow
