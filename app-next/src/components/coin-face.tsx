@@ -8,6 +8,9 @@
  */
 import { useId } from "react"
 
+import { BotCoin, type CoinState } from "@/components/bot-coin"
+import type { Face } from "@/lib/face"
+
 import { cn } from "@/lib/utils"
 import {
   coinPath,
@@ -21,7 +24,7 @@ import {
 
 const SIGN = "translate(16.08 16.08) scale(0.66)"
 
-interface CoinFaceProps {
+interface GlyphCoinProps {
   coin: CoinSpec
   state?: FaceState
   /** The face's width and height in px. */
@@ -33,6 +36,29 @@ interface CoinFaceProps {
   className?: string
 }
 
+const STATE: Record<FaceState, CoinState> = {
+  idle: "ready",
+  busy: "working",
+  waiting: "needs",
+  offline: "offline",
+}
+
+interface CoinFaceProps {
+  coin: { face: Face; name?: string }
+  state?: FaceState
+  /** The face's width and height in px. */
+  size?: number
+  /** Read out when given; a face beside its own name says nothing. */
+  label?: string
+  /** A super agent's members, whose colours share the disc. */
+  members?: { face: Face }[]
+  className?: string
+}
+
+/**
+ * A bot's face: its bot coin, moving with the cue the host's live runs give. Small faces in lists
+ * hold still, so a long list doesn't twitch.
+ */
 export function CoinFace({
   coin,
   state = "idle",
@@ -41,6 +67,45 @@ export function CoinFace({
   members,
   className,
 }: CoinFaceProps) {
+  if (members && members.length > 1) {
+    return (
+      <GlyphCoin
+        coin={{ hue: coin.face.hue, tone: 0, glyph: 0, lobes: 0, phase: 0 }}
+        members={members.map((m) => ({ hue: m.face.hue, tone: 0, glyph: 0, lobes: 0, phase: 0 }))}
+        state={state}
+        size={size}
+        label={label}
+        className={className}
+      />
+    )
+  }
+  const drawn = (
+    <BotCoin
+      face={coin.face}
+      label={label ?? coin.name ?? ""}
+      state={STATE[state]}
+      size={size}
+      still={size < 40 && state === "idle"}
+    />
+  )
+  return label ? (
+    <span className={cn("inline-flex shrink-0", className)}>{drawn}</span>
+  ) : (
+    <span aria-hidden className={cn("inline-flex shrink-0", className)}>
+      {drawn}
+    </span>
+  )
+}
+
+/** The redesign's first coins, a sign on a lobed disc: still the coin maker's until it is redrawn. */
+export function GlyphCoin({
+  coin,
+  state = "idle",
+  size = 48,
+  label,
+  members,
+  className,
+}: GlyphCoinProps) {
   const clip = useId()
   const away = state === "offline"
   const pale = coin.tone === 1

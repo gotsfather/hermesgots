@@ -20,6 +20,10 @@ interface FloatingHeaderProps {
   onSearch?: () => void
   onFaceTap?: () => void
   onFaceHold?: () => void
+  /** Leaves out the search button, while search isn't built. */
+  noSearch?: boolean
+  /** Taps the face for Roster too, while the profile isn't built. */
+  noProfile?: boolean
   children?: ReactNode
   className?: string
 }
@@ -33,6 +37,8 @@ export function FloatingHeader({
   onSearch,
   onFaceTap,
   onFaceHold,
+  noSearch,
+  noProfile,
   children,
   className,
 }: FloatingHeaderProps) {
@@ -53,10 +59,15 @@ export function FloatingHeader({
           holding={holding}
           onTap={onFaceTap}
           onHold={onFaceHold}
+          noProfile={noProfile}
         />
-        <FloatButton aria-label={`Search ${bot.name}`} onClick={onSearch}>
-          <SearchIcon />
-        </FloatButton>
+        {noSearch ? (
+          <span aria-hidden className="size-12" />
+        ) : (
+          <FloatButton aria-label={`Search ${bot.name}`} onClick={onSearch}>
+            <SearchIcon />
+          </FloatButton>
+        )}
       </div>
       {children && (
         <div className="pointer-events-auto absolute top-[76px] left-1/2 -translate-x-1/2">

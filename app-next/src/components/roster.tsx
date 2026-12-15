@@ -4,7 +4,7 @@
  * search ends in a dead end: a miss offers to make a bot with that name, and a lone bot is told it is
  * the only one, so the gesture is learnt before it matters.
  */
-import { PlusIcon, SlidersHorizontalIcon } from "lucide-react"
+import { PlusIcon } from "lucide-react"
 
 import { SearchField } from "@/components/search-field"
 import { cn } from "@/lib/utils"
@@ -24,8 +24,16 @@ interface RosterProps {
   onQueryChange?: (query: string) => void
   onPick?: (bot: Bot) => void
   onProfile?: () => void
+  /** Opens a new bot, named after the search when it found nothing. */
+  onNew?: (name?: string) => void
+  onManage?: () => void
+  /** Leaves out Profile and Manage, while neither is built. */
+  noProfile?: boolean
+  noManage?: boolean
   /** The row under a sliding finger, lit before the finger lets go. */
   sliding?: string
+  /** A finger still down from the hold that opened Roster, over no bot yet. */
+  held?: boolean
   /** Future: no host speaks for several bots yet. */
   superAgent?: boolean
   className?: string
@@ -39,13 +47,19 @@ export function Roster({
   onQueryChange,
   onPick,
   onProfile,
+  onNew,
+  onManage,
+  noProfile,
+  noManage,
   sliding,
+  held,
   superAgent,
   className,
 }: RosterProps) {
   const groups = rosterGroups(bots, current.id, recent, query)
   const flat = bots.length <= FLAT_MOST
   const alone = bots.length === 1
+  const noMatch = !!query.trim() && groups.length === 0
   const slid = sliding ? bots.find((b) => b.id === sliding) : undefined
   return (
     <div
@@ -56,7 +70,7 @@ export function Roster({
         HUB_CLASS,
         className,
       )}
-      style={hubStyle(current.hue)}
+      style={hubStyle(current.face.hue)}
     >
       <span
         aria-hidden
@@ -67,13 +81,15 @@ export function Roster({
           <span className="truncate text-sm text-muted-foreground">
             You're with <span className="font-semibold text-foreground">{current.name}</span>
           </span>
-          <button
-            type="button"
-            onClick={onProfile}
-            className="h-11 shrink-0 rounded-full px-3 text-sm font-semibold text-(--hub-fg) hover:bg-accent"
-          >
-            Profile
-          </button>
+          {!noProfile && (
+            <button
+              type="button"
+              onClick={onProfile}
+              className="h-11 shrink-0 rounded-full px-3 text-sm font-semibold text-(--hub-fg) hover:bg-accent"
+            >
+              Profile
+            </button>
+          )}
         </div>
         {bots.length > FLAT_MOST && (
           <div className="mx-3 mb-2">
@@ -98,9 +114,13 @@ export function Roster({
             </div>
           )}
           {alone ? (
-            <Lonely name={current.name} />
+            <p className="px-3 pt-1.5 pb-2.5 text-[15px] leading-[1.45] text-muted-foreground">
+              {current.name} is your only bot. New ones show up here.
+            </p>
           ) : groups.length === 0 ? (
-            <NoMatch query={query} />
+            <p className="px-3 pt-4 pb-2 text-[15px] leading-[1.4] text-muted-foreground">
+              No bots or hosts match “{query}”
+            </p>
           ) : (
             groups.map((g, i) => (
               <section key={g.title ?? i} aria-label={g.title}>
@@ -125,27 +145,33 @@ export function Roster({
             ))
           )}
         </div>
-        {slid && (
+        {(slid || held) && (
           <p
             className="border-t border-border px-4 py-2 text-xs text-muted-foreground"
             aria-live="polite"
           >
-            Let go to switch to {slid.name}
+            {slid ? `Let go to open ${slid.name}` : "Slide onto a bot, or let go to look"}
           </p>
         )}
         <div className="flex gap-2 border-t border-border p-2">
           <button
             type="button"
-            className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-full text-sm font-semibold whitespace-nowrap hover:bg-accent"
+            data-new-bot
+            onClick={() => onNew?.(noMatch ? query : undefined)}
+            className="inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full bg-muted px-3 text-sm font-medium whitespace-nowrap hover:bg-accent"
           >
-            <PlusIcon className="size-4" /> New bot
+            <PlusIcon aria-hidden className="size-4 shrink-0" />
+            <span className="truncate">{noMatch ? `New bot called ${query}` : "New bot"}</span>
           </button>
-          <button
-            type="button"
-            className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-full text-sm font-semibold whitespace-nowrap hover:bg-accent"
-          >
-            <SlidersHorizontalIcon className="size-4" /> Manage
-          </button>
+          {!noManage && (
+            <button
+              type="button"
+              onClick={onManage}
+              className="inline-flex h-11 shrink-0 items-center justify-center rounded-full px-4 text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
+            >
+              Manage
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -169,6 +195,7 @@ export function RosterRow({
   return (
     <button
       type="button"
+      data-bot-id={bot.id}
       onClick={() => onPick?.(bot)}
       className={cn(
         "flex min-h-14 w-full items-center gap-3 rounded-2xl px-2 text-left transition-transform hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none",
@@ -198,35 +225,5 @@ export function RosterRow({
         </span>
       </span>
     </button>
-  )
-}
-
-function Lonely({ name }: { name: string }) {
-  return (
-    <div className="flex flex-col items-center gap-3 px-4 py-6 text-center">
-      <p className="text-sm text-muted-foreground">
-        {name} is your only bot. New ones show up here.
-      </p>
-      <button
-        type="button"
-        className="inline-flex h-11 items-center gap-1.5 rounded-full bg-(--hub) px-4 text-sm font-semibold text-primary-foreground"
-      >
-        <PlusIcon className="size-4" /> New bot
-      </button>
-    </div>
-  )
-}
-
-function NoMatch({ query }: { query: string }) {
-  return (
-    <div className="flex flex-col items-center gap-3 px-4 py-6 text-center">
-      <p className="text-sm text-muted-foreground">No bots or hosts match “{query}”</p>
-      <button
-        type="button"
-        className="inline-flex h-11 items-center gap-1.5 rounded-full bg-muted px-4 text-sm font-semibold whitespace-nowrap hover:bg-accent"
-      >
-        <PlusIcon className="size-4" /> New bot called {query}
-      </button>
-    </div>
   )
 }

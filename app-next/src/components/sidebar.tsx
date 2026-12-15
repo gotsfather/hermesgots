@@ -18,8 +18,8 @@ import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 import { THREE, botById, faceState, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
-import { TONE_CLASS, type PlaceLine, type SideGroup } from "./menu-data"
-import { PLACES, type Place } from "./places"
+import { NO_LINES, TONE_CLASS, type PlaceLine, type SideGroup } from "./menu-data"
+import { PLACES, shownPlaces, type Place } from "./places"
 import { CountBadge, StatusDot } from "./status-marks"
 import { RailWorkshop, WorkshopPanel, type WorkshopProps } from "./workshop"
 
@@ -86,7 +86,9 @@ export function SearchAnywhere({ bot, phone }: { bot: Bot; phone?: boolean }) {
         {phone ? `Search ${bot.name}` : "Search or go anywhere"}
       </span>
       {!phone && (
-        <kbd className="rounded-md bg-background px-1.5 font-mono text-[11px] whitespace-nowrap">Ctrl K</kbd>
+        <kbd className="rounded-md bg-background px-1.5 font-mono text-[11px] whitespace-nowrap">
+          Ctrl K
+        </kbd>
       )}
     </button>
   )
@@ -94,17 +96,20 @@ export function SearchAnywhere({ bot, phone }: { bot: Bot; phone?: boolean }) {
 
 export function PlaceList({
   current,
-  lines,
+  lines = NO_LINES,
+  places,
   onGo,
 }: {
   /** The place open now; none while a Workshop screen is open. */
   current?: Place
-  lines: Record<Place, PlaceLine>
+  lines?: Record<Place, PlaceLine>
+  /** The places built so far; every place when left out. */
+  places?: Place[]
   onGo?: (p: Place) => void
 }) {
   return (
     <nav aria-label="Places" className="flex flex-col">
-      {PLACES.map(({ id, name, icon: Icon }) => {
+      {shownPlaces(places).map(({ id, name, icon: Icon }) => {
         const on = id === current
         const L = lines[id]
         return (
@@ -249,9 +254,15 @@ export function ThreadGroups({
 export function SidebarFrame({
   children,
   workshop,
+  you,
+  onCollapse,
 }: {
   children: ReactNode
-  workshop?: WorkshopProps
+  /** The Workshop screen this is, if any; `false` while no Workshop screen is built. */
+  workshop?: WorkshopProps | false
+  /** Drawn in place of the you row's stand-in. */
+  you?: ReactNode
+  onCollapse?: () => void
 }) {
   return (
     <aside
@@ -259,7 +270,7 @@ export function SidebarFrame({
       className="relative flex h-full w-80 shrink-0 flex-col border-r border-border bg-sidebar"
     >
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">{children}</div>
-      <SidebarFoot workshop={workshop} collapse />
+      <SidebarFoot workshop={workshop} you={you} collapse onCollapse={onCollapse} />
     </aside>
   )
 }
@@ -267,43 +278,67 @@ export function SidebarFrame({
 /** Workshop and you, the foot the sidebar and the phone's menu share. */
 export function SidebarFoot({
   workshop,
+  you,
   collapse,
+  onCollapse,
 }: {
-  workshop?: WorkshopProps
+  workshop?: WorkshopProps | false
+  you?: ReactNode
   collapse?: boolean
+  onCollapse?: () => void
 }) {
   return (
     <div className="shrink-0">
-      <WorkshopPanel {...workshop} className="mx-3 mb-2" />
+      {workshop !== false && <WorkshopPanel {...workshop} className="mx-3 mb-2" />}
       <div className="border-t border-border px-1 py-2">
-        <YouRow collapse={collapse} />
+        {you ?? <YouRow collapse={collapse} onCollapse={onCollapse} />}
       </div>
     </div>
   )
 }
 
 /** You, at the bottom: your account, Settings, and on a wide screen the button that folds the sidebar. */
-export function YouRow({ collapse }: { collapse?: boolean }) {
+export function YouRow({
+  name = "You",
+  line,
+  action,
+  collapse,
+  onCollapse,
+}: {
+  name?: string
+  /** A second line under the name, as "Signed in". */
+  line?: string
+  /** Drawn in place of the Settings button. */
+  action?: ReactNode
+  collapse?: boolean
+  onCollapse?: () => void
+}) {
   return (
     <div className="flex items-center gap-2 px-2">
       <span
         aria-hidden
-        className="inline-flex size-9 items-center justify-center rounded-full bg-muted text-sm font-semibold"
+        className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold"
       >
-        Y
+        {name.charAt(0).toUpperCase()}
       </span>
-      <span className="flex-1 text-sm font-medium">You</span>
-      <button
-        type="button"
-        aria-label="Settings"
-        className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-      >
-        <SettingsIcon className="size-5" />
-      </button>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium">{name}</span>
+        {line && <span className="block truncate text-xs text-muted-foreground">{line}</span>}
+      </span>
+      {action ?? (
+        <button
+          type="button"
+          aria-label="Settings"
+          className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+        >
+          <SettingsIcon className="size-5" />
+        </button>
+      )}
       {collapse && (
         <button
           type="button"
           aria-label="Collapse the sidebar"
+          onClick={onCollapse}
           className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
         >
           <PanelLeftCloseIcon className="size-5" />
@@ -320,7 +355,10 @@ export function YouRow({ collapse }: { collapse?: boolean }) {
 export function Rail({
   bot,
   current,
-  lines,
+  lines = NO_LINES,
+  places,
+  onGo,
+  onExpand,
   peek,
   face,
   onFace,
@@ -330,15 +368,20 @@ export function Rail({
 }: {
   bot: Bot
   current?: Place
-  lines: Record<Place, PlaceLine>
+  lines?: Record<Place, PlaceLine>
+  /** The places built so far; every place when left out. */
+  places?: Place[]
+  onGo?: (p: Place) => void
+  /** Opens the full sidebar. */
+  onExpand?: () => void
   peek?: Place
   /** Drawn in place of the bot's face, as a super agent's joined Coin is. */
   face?: ReactNode
   /** Makes the face a button, as the desktop's bot card is: a click opens Roster beside the rail. */
   onFace?: () => void
   faceOpen?: boolean
-  /** The Workshop screen this is, if any, and its live lines. */
-  workshop?: WorkshopProps
+  /** The Workshop screen this is, if any, and its live lines; `false` while none is built. */
+  workshop?: WorkshopProps | false
   /** Draws Workshop's menu open. */
   workshopOpen?: boolean
 }) {
@@ -362,13 +405,14 @@ export function Rail({
       ) : (
         <span className="mb-2">{drawn}</span>
       )}
-      {PLACES.map(({ id, name, icon: Icon }) => {
+      {shownPlaces(places).map(({ id, name, icon: Icon }) => {
         const on = id === current
         return (
           <button
             key={id}
             type="button"
             aria-current={on ? "page" : undefined}
+            onClick={() => onGo?.(id)}
             className={cn(
               "relative flex h-14 w-16 flex-col items-center justify-center gap-1 rounded-2xl text-[11px]",
               on
@@ -385,10 +429,11 @@ export function Rail({
         )
       })}
       <div className="mt-auto flex flex-col items-center gap-1">
-        <RailWorkshop {...workshop} defaultOpen={workshopOpen} />
+        {workshop !== false && <RailWorkshop {...workshop} defaultOpen={workshopOpen} />}
         <button
           type="button"
           aria-label="Open the sidebar"
+          onClick={onExpand}
           className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
         >
           <PanelLeftOpenIcon aria-hidden className="size-5" />

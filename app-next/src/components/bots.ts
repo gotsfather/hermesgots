@@ -1,20 +1,31 @@
 /**
- * The bots the redesign's stories are drawn with: the canvas's twenty, each with its Coin. Hermes,
- * Scout, Courier, Atlas, Ledger and Chef wear the Coins the icon page gave them; the rest take the
- * page's other Coins in order, so no two of the twenty look alike.
+ * The bots the redesign's stories are drawn with: the canvas's twenty, each with its bot coin.
+ * Hermes, Scout and Courier wear the faces the canvas draws them with; the rest take eyes and
+ * finishes in turn, so no two of the twenty look alike. The app draws real bots from
+ * `lib/hub-bots.ts` in the same shape.
  *
  * `presence` is what the host already reports for a bot: a live run (`busy`), a run waiting on the
  * reader (`waiting`), a failed last run (`stuck`), nothing (`idle`), or a host that is away.
  */
-import type { CoinSpec, FaceState } from "./coin"
+import { EYES, FINISHES, type Face } from "@/lib/face"
+import type { FaceState } from "./coin"
 
 export type Presence = "idle" | "busy" | "waiting" | "stuck" | "offline"
 
-export interface Bot extends CoinSpec {
+export interface Bot {
   id: string
   name: string
   host: string
   presence: Presence
+  /** Its bot coin (`lib/face.ts`), whose hue is also its hub's colour. */
+  face: Face
+}
+
+/** The three faces the canvas draws Hermes, Scout and Courier with. */
+const DRAWN: Record<string, Face> = {
+  hermes: { hue: 150, eyes: "pill", finish: "matte", lobes: 9, tone: "solid", turn: 0.86 },
+  scout: { hue: 290, eyes: "oval", finish: "chalk", lobes: 5, tone: "solid", turn: 0.13 },
+  courier: { hue: 25, eyes: "square", finish: "clay", lobes: 9, tone: "solid", turn: 0.82 },
 }
 
 const bot = (
@@ -23,7 +34,21 @@ const bot = (
   host: string,
   presence: Presence,
   [hue, tone, glyph, lobes, phase]: [number, 0 | 1, number, number, number],
-): Bot => ({ id, name, host, presence, hue, tone, glyph, lobes, phase })
+): Bot => ({
+  id,
+  name,
+  host,
+  presence,
+  face: DRAWN[id] ?? {
+    hue,
+    tone: tone ? "light" : "solid",
+    lobes,
+    turn: phase,
+    // The stories' other bots wear eyes and finishes in turn, so no two of the twenty look alike.
+    eyes: EYES.filter((e) => e !== "visor")[glyph % 6],
+    finish: FINISHES[(glyph + lobes) % FINISHES.length],
+  },
+})
 
 export const BOTS: Bot[] = [
   bot("hermes", "Hermes", "Home server", "busy", [150, 0, 22, 9, 0.86]),

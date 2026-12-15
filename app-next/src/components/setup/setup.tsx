@@ -864,7 +864,8 @@ function mint() {
   return minting
 }
 
-function LinkStep() {
+/** The commands that link a host, then a wait for its bots; setup draws it, and so does New bot. */
+export function LinkStep() {
   const [code, setCode] = useState(() =>
     current && current.expiresAt - Date.now() > 60_000 ? current : undefined,
   )

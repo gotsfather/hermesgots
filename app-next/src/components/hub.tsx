@@ -18,10 +18,11 @@ import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
 import { FloatingHeader } from "./floating-header"
 import { HubScope } from "./hub-scope"
-import { ALL, PLACE_LINES, TODAY } from "./menu-data"
+import { ALL, PLACE_LINES, TODAY, type PlaceLine } from "./menu-data"
 import { PlacesRow } from "./places-row"
 import type { Place } from "./places"
 import { useDevice } from "./responsive"
+import type { WorkshopProps } from "./workshop"
 import {
   BotCard,
   PlaceList,
@@ -49,6 +50,22 @@ interface HubProps {
   over?: ReactNode
   /** Hides the phone's floating header, for a screen with a bar of its own. */
   bare?: boolean
+  /** The places built so far; every place when left out. A phone with one place has no row. */
+  places?: Place[]
+  lines?: Record<Place, PlaceLine>
+  onGo?: (place: Place) => void
+  /** Leaves out search, the threads list and Profile while none is built. */
+  noSearch?: boolean
+  noThreads?: boolean
+  noProfile?: boolean
+  /** The Workshop screen this is, if any; `false` while no Workshop screen is built. */
+  workshop?: WorkshopProps | false
+  /** Drawn in place of the you row's stand-in. */
+  you?: ReactNode
+  /** A desktop folded to the rail, and the buttons that fold and unfold it. */
+  collapsed?: boolean
+  onCollapse?: () => void
+  onExpand?: () => void
   children: ReactNode
   className?: string
 }
@@ -58,7 +75,7 @@ export function Hub(props: HubProps) {
   return device === "phone" ? (
     <PhoneHub {...props} />
   ) : (
-    <WideHub {...props} rail={device === "tablet"} />
+    <WideHub {...props} rail={props.collapsed ?? device === "tablet"} />
   )
 }
 
@@ -76,6 +93,10 @@ function PhoneHub({
   dock,
   over,
   bare,
+  places,
+  onGo,
+  noSearch,
+  noProfile,
   children,
   className,
 }: HubProps) {
@@ -93,6 +114,8 @@ function PhoneHub({
           onFaceHold={onFaceHold}
           onFaceTap={onFaceTap}
           onMenu={onMenu}
+          noSearch={noSearch}
+          noProfile={noProfile}
         >
           {roster}
         </FloatingHeader>
@@ -101,7 +124,15 @@ function PhoneHub({
         {children}
       </main>
       {dock && <div className="pb-2">{dock}</div>}
-      <PlacesRow current={place} waiting={waiting} className="mt-3 mb-2" />
+      {(!places || places.length > 1) && (
+        <PlacesRow
+          current={place}
+          waiting={waiting}
+          places={places}
+          onGo={onGo}
+          className="mt-3 mb-2"
+        />
+      )}
       {over}
     </HubScope>
   )
@@ -117,6 +148,15 @@ function WideHub({
   onFaceTap,
   dock,
   over,
+  places,
+  lines = PLACE_LINES,
+  onGo,
+  noSearch,
+  noThreads,
+  workshop,
+  you,
+  onCollapse,
+  onExpand,
   children,
   className,
   rail,
@@ -133,17 +173,25 @@ function WideHub({
         <Rail
           bot={bot}
           current={place}
-          lines={PLACE_LINES}
+          lines={lines}
+          places={places}
+          onGo={onGo}
           onFace={card}
           faceOpen={rosterOpen}
+          workshop={workshop}
+          onExpand={onExpand}
         />
       ) : (
-        <SidebarFrame>
+        <SidebarFrame workshop={workshop} you={you} onCollapse={onCollapse}>
           <BotCard bot={bot} others={others} open={rosterOpen} onClick={card} />
-          <SearchAnywhere bot={bot} />
-          <PlaceList current={place} lines={PLACE_LINES} />
-          <ViewSwitch view={view} onView={setView} />
-          <ThreadGroups groups={view === "all" ? ALL : TODAY} />
+          {!noSearch && <SearchAnywhere bot={bot} />}
+          <PlaceList current={place} lines={lines} places={places} onGo={onGo} />
+          {!noThreads && (
+            <>
+              <ViewSwitch view={view} onView={setView} />
+              <ThreadGroups groups={view === "all" ? ALL : TODAY} />
+            </>
+          )}
         </SidebarFrame>
       )}
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">

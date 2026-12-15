@@ -31,6 +31,15 @@ export const PLACE_LINES: Record<Place, PlaceLine> = {
   meetings: { line: "Record" },
 }
 
+/** No live lines yet: every place is quiet. */
+export const NO_LINES: Record<Place, PlaceLine> = {
+  chat: { line: "" },
+  threads: { line: "" },
+  canvas: { line: "" },
+  research: { line: "" },
+  meetings: { line: "" },
+}
+
 export const AWAY_LINES: Record<Place, PlaceLine> = {
   chat: { line: "Offline" },
   threads: { line: "" },

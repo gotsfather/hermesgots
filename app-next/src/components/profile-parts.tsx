@@ -10,7 +10,7 @@ import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
 import { PRESENCE_WORDS, faceState, type Bot } from "./bots"
 import { GLYPHS, GLYPH_NAMES, HUES, hubColor, type CoinSpec } from "./coin"
-import { CoinFace } from "./coin-face"
+import { CoinFace, GlyphCoin } from "./coin-face"
 import { StatusDot } from "./status-marks"
 
 export function ProfileTop({
@@ -345,7 +345,7 @@ export function CoinMaker({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-center gap-4">
-        <CoinFace coin={coin} size={88} label="Preview" />
+        <GlyphCoin coin={coin} size={88} label="Preview" />
         <button
           type="button"
           onClick={() =>

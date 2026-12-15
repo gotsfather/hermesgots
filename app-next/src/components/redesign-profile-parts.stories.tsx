@@ -88,6 +88,12 @@ function SettingsDemo() {
 }
 
 function CoinMakerSheetDemo() {
-  const [coin, setCoin] = useState<CoinSpec>(hermes)
+  const [coin, setCoin] = useState<CoinSpec>({
+    hue: hermes.face.hue,
+    tone: 0,
+    glyph: 0,
+    lobes: hermes.face.lobes,
+    phase: hermes.face.turn,
+  })
   return <CoinMaker coin={coin} onChange={setCoin} />
 }
