@@ -951,6 +951,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     "research_visit_points",
                     "meetings",
                     "meetings_ask",
+                    # An action item marked done, and the recording played back (meetings.py).
+                    "meeting_todo_done",
+                    "meeting_audio",
                     # A take spoken into the charm is filed on this host (takes.py), which must
                     # both hear a take and write a reading of it — the gate meetings' own pair
                     # makes. A host that can't draws the day note's one refusal rather than an
@@ -5631,6 +5634,35 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         meetings.spawn_answer(path, meeting_id)
         return web.json_response({"object": "gots.meeting", "meeting": found}, status=202)
 
+    async def mark_meeting_item(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        body = await json_body(request)
+        if body is None:
+            return _error(web, "Body must be a JSON object", 400)
+        try:
+            found = await asyncio.to_thread(
+                meetings.set_done,
+                store_path(),
+                request.match_info["meeting_id"],
+                body.get("item"),
+                body.get("done"),
+            )
+        except meetings.MeetingError as error:
+            return _error(web, str(error), error.status)
+        return web.json_response({"object": "gots.meeting", "meeting": found})
+
+    async def meeting_audio(request: "web.Request") -> "web.StreamResponse":
+        """The kept recording, with ranges, so a player can seek to a line's second."""
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        found = await asyncio.to_thread(meetings.recording, store_path(), request.match_info["meeting_id"])
+        if found is None:
+            return _error(web, "This meeting has no recording kept.", 404)
+        return web.FileResponse(found, headers={"Cache-Control": "private, max-age=3600"})
+
     async def finish_meeting(request: "web.Request") -> "web.Response":
         return await meeting_step(request, meetings.finish)
 
@@ -5820,6 +5852,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/meetings/{{meeting_id}}/finish", finish_meeting)
     app.router.add_post(f"{PREFIX}/meetings/{{meeting_id}}/retry", retry_meeting)
     app.router.add_post(f"{PREFIX}/meetings/{{meeting_id}}/remove", remove_meeting)
+    app.router.add_post(f"{PREFIX}/meetings/{{meeting_id}}/done", mark_meeting_item)
+    app.router.add_get(f"{PREFIX}/meetings/{{meeting_id}}/audio", meeting_audio)
     app.router.add_post(f"{PREFIX}/takes", post_take)
     app.router.add_post(f"{PREFIX}/takes/header", post_take_header)
     app.router.add_post(f"{PREFIX}/takes/{{id}}/act", post_take_act)
