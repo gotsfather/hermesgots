@@ -10,6 +10,7 @@ import { MemoryRouter, Route, Routes, useNavigationType } from "react-router"
 
 import { db, type Profile } from "@/lib/db"
 import { hubBot } from "@/lib/hub-bots"
+import { PANEL_LABEL } from "@/components/workshop"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { absent, click, find, leave, mount, settle } from "./component-kit"
 
@@ -135,11 +136,7 @@ test("the phone's menu has search and Workshop, and a tile opens its page", asyn
       const menu = find('aside[aria-label="Menu"]')
       assert.ok(menu, "the menu opens")
       assert.match(menu?.textContent ?? "", /Search Hermes/)
-      const tiles = [
-        ...(menu?.querySelectorAll(
-          '[aria-label="Pinned: Projects, Code, Routines and Rooms"] button',
-        ) ?? []),
-      ]
+      const tiles = [...(menu?.querySelectorAll(`[aria-label="${PANEL_LABEL}"] button`) ?? [])]
       assert.deepEqual(
         tiles.map((t) => t.getAttribute("aria-label")),
         ["Projects", "Code", "Routines", "Rooms"],
