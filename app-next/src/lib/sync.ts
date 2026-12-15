@@ -9,9 +9,10 @@ import {
   watchAccount,
   type Account,
 } from "@/lib/account"
+import { forgetCommunity } from "@/lib/community"
 import { clearAccountData, db, deleteProfile, type Profile } from "@/lib/db"
 import { mergeDocs, type Doc, type Entry } from "@/lib/merge"
-import { syncRegistry } from "@/lib/registry"
+import { stopRegistryReads, syncRegistry } from "@/lib/registry"
 import {
   generateDataKey,
   hasPasskeys,
@@ -91,8 +92,6 @@ export function syncState() {
 }
 
 let remoteVault: { vault: Vault; etag?: string } | null = null
-/** The extractable data key, held in memory only right after an unlock, to add a passkey. */
-let sessionKey: CryptoKey | undefined
 
 function userId() {
   return state.account.status === "signed-in" ? state.account.accountId : undefined
@@ -154,25 +153,12 @@ async function refreshVault() {
   })
 }
 
-async function writeVault(change: (vault: Vault) => Vault, attempts = 3) {
-  for (let attempt = 0; attempt < attempts; attempt++) {
-    if (!remoteVault) return false
-    const { vault, etag } = remoteVault
-    if (await putDoc("vault", change(vault), etag)) {
-      await refreshVault()
-      return true
-    }
-    await refreshVault()
-  }
-  return false
-}
-
 async function keep(dataKey: CryptoKey) {
   const id = userId()
   if (!id) throw new Error("Sign in first.")
-  sessionKey = dataKey
   await db.vault.put({ id: "key", userId: id, key: await lockDown(dataKey) })
   setState({ vault: "unlocked", error: undefined })
+  void syncNow()
 }
 
 function passkeyUser() {
@@ -229,25 +215,14 @@ export async function unlockSyncWithRecoveryCode(code: string) {
   await keep(await unlockWithRecoveryCode(remoteVault.vault, code))
 }
 
-/** Adds this device's passkey. Needs the key in memory, or another passkey to unwrap it again. */
-export async function addPasskey() {
-  if (!remoteVault) throw new Error("Sync isn’t set up yet.")
-  const dataKey = sessionKey ?? (await unlockWithPasskey(remoteVault.vault))
-  sessionKey = dataKey
-  const wrapper = await passkeyWrapper(dataKey, remoteVault.vault, passkeyUser())
-  const added = await writeVault((vault) => ({ ...vault, wrappers: [...vault.wrappers, wrapper] }))
-  if (!added) throw new Error("Couldn’t save the passkey. Try again.")
-}
-
 export async function signOut() {
+  stopRegistryReads()
   await identitySignOut().catch(() => undefined)
-  sessionKey = undefined
   remoteVault = null
   await clearAccountData()
+  forgetCommunity()
   setState({ account: signedOut(), vault: "unknown", passkeys: false, error: undefined })
 }
-
-// Documents
 
 async function readDoc<T>(key: CryptoKey, name: string) {
   const doc = await getDoc<Sealed>(name)
@@ -383,6 +358,27 @@ export async function refreshBots() {
   await pullRegistry()
 }
 
+/** Reads the vault for the signed-in account, then syncs; a failure is kept in `error`. */
+async function openVault() {
+  try {
+    await refreshVault()
+    setState({ error: undefined })
+    void syncNow()
+  } catch (error) {
+    // A key already on this device keeps the app usable while the sync function is unreachable.
+    const unlocked = Boolean(await localKey())
+    setState({
+      vault: unlocked ? "unlocked" : state.vault,
+      error: error instanceof Error ? error.message : "Sync failed",
+    })
+  }
+}
+
+/** Asks for the vault again, after the first read failed. */
+export async function retrySync() {
+  if (state.account.status === "signed-in") await openVault()
+}
+
 let started = false
 
 /** Signs in from a redirect if there is one, then keeps this device in sync. */
@@ -391,18 +387,7 @@ export async function startSync() {
   started = true
   const onAccount = async (account: Account) => {
     setState({ account })
-    if (account.status !== "signed-in") return
-    try {
-      await refreshVault()
-      void syncNow()
-    } catch (error) {
-      // A key already on this device keeps the app usable while the sync function is unreachable.
-      const unlocked = Boolean(await localKey())
-      setState({
-        vault: unlocked ? "unlocked" : state.vault,
-        error: error instanceof Error ? error.message : "Sync failed",
-      })
-    }
+    if (account.status === "signed-in") await openVault()
   }
   await onAccount(await loadAccount())
   if (state.account.status !== "unavailable") {
