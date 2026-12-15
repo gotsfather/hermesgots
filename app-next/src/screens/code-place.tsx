@@ -47,7 +47,8 @@ import {
 import { tell } from "@/lib/tell"
 import { isThread, titleOf } from "@/lib/threads"
 import { cn } from "@/lib/utils"
-import { useMinute, useProjectList, useSessionPrs } from "@/screens/host-reads"
+import { useProjectList, useSessionPrs } from "@/screens/host-reads"
+import { useMinute } from "@/lib/use-minute"
 
 const NO_PROFILES: Profile[] = []
 /** How often a working session's to-do list is read again for its card. */

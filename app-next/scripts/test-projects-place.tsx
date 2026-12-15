@@ -60,7 +60,7 @@ const button = (words: string) =>
   [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === words) ?? null
 
 /** A host with projects, one session whose pull request is ready, and one issue ready for Hermes. */
-function host(features: string[], wrote: { url: string; body: unknown }[]) {
+function host(features: string[], wrote: { url: string; body: unknown }[], down = false) {
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
     const path = url.slice(url.indexOf("/api/plugins/gots") + "/api/plugins/gots".length)
@@ -69,7 +69,10 @@ function host(features: string[], wrote: { url: string; body: unknown }[]) {
       return new Response(JSON.stringify({ ok: true }))
     }
     if (path === "/info") return new Response(JSON.stringify({ features }))
-    if (path === "/projects") return new Response(JSON.stringify({ projects: PROJECTS }))
+    if (path === "/projects")
+      return down
+        ? new Response("", { status: 502 })
+        : new Response(JSON.stringify({ projects: PROJECTS }))
     if (path === "/runs/live")
       return new Response(JSON.stringify({ sessions: { "s-run": "running" } }))
     if (path.startsWith("/prs?"))
@@ -116,24 +119,46 @@ function host(features: string[], wrote: { url: string; body: unknown }[]) {
 
 const ALL = ["projects", "prs_batch", "afk", "library", "project_usage", "project_repos", "github"]
 
-test("the gallery says which project needs you, and a cloning one says how far along it is", async () => {
+/** Projects at an address with this host and these sessions; the host and rows go when it ends. */
+async function onProjects(
+  at: string,
+  {
+    features = ALL,
+    sessions = [],
+    down = false,
+  }: { features?: string[]; sessions?: Conversation[]; down?: boolean },
+  run: (wrote: { url: string; body: unknown }[]) => Promise<void>,
+) {
   const wrote: { url: string; body: unknown }[] = []
   const realFetch = globalThis.fetch
-  globalThis.fetch = host(ALL, wrote)
-  await db.profiles.bulkPut([profile("gallery")])
-  await db.conversations.bulkPut([
-    session("ready", "Roster on tablet"),
-    session("run", "Smoother drawer"),
-  ])
-  await mount(
-    <MemoryRouter initialEntries={["/bot/p1/projects"]}>
-      <Routes>
-        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
-      </Routes>
-    </MemoryRouter>,
-    async () => {
-      await settle()
-      await settle()
+  globalThis.fetch = host(features, wrote, down)
+  try {
+    await db.profiles.bulkPut([profile(at.replaceAll("/", "-"))])
+    await db.conversations.bulkPut(sessions)
+    await mount(
+      <MemoryRouter initialEntries={[at]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await settle()
+        await run(wrote)
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+}
+
+test("the gallery says which project needs you, and a cloning one says how far along it is", async () => {
+  await onProjects(
+    "/bot/p1/projects",
+    { sessions: [session("ready", "Roster on tablet"), session("run", "Smoother drawer")] },
+    async (wrote) => {
       assert.match(main(), /1 project needs you, 1 session working/)
       const gots = find('button[aria-label="Gots: needs you"]')
       assert.ok(gots, "Gots's card wears what it needs")
@@ -147,29 +172,13 @@ test("the gallery says which project needs you, and a cloning one says how far a
       assert.deepEqual(wrote.at(-1), { url: "/projects/pending%3Agarden/remove", body: {} })
     },
   )
-  globalThis.fetch = realFetch
-  await db.conversations.clear()
-  await db.profiles.clear()
 })
 
 test("a project's board: a pull request to look at, what runs, an issue ready, and the … menu", async () => {
-  const wrote: { url: string; body: unknown }[] = []
-  const realFetch = globalThis.fetch
-  globalThis.fetch = host(ALL, wrote)
-  await db.profiles.bulkPut([profile("board")])
-  await db.conversations.bulkPut([
-    session("ready", "Roster on tablet"),
-    session("run", "Smoother drawer"),
-  ])
-  await mount(
-    <MemoryRouter initialEntries={["/bot/p1/projects"]}>
-      <Routes>
-        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
-      </Routes>
-    </MemoryRouter>,
-    async () => {
-      await settle()
-      await settle()
+  await onProjects(
+    "/bot/p1/projects",
+    { sessions: [session("ready", "Roster on tablet"), session("run", "Smoother drawer")] },
+    async (wrote) => {
       await click(find('button[aria-label="Gots: needs you"]'))
       await settle()
       await settle()
@@ -202,32 +211,25 @@ test("a project's board: a pull request to look at, what runs, an issue ready, a
       assert.ok(find('section[aria-label="Needs you"]'), "and Back is the board again")
     },
   )
-  globalThis.fetch = realFetch
-  await db.conversations.clear()
-  await db.profiles.clear()
 })
 
 test("Merge shows where the host offers it, and asks the host to merge that session's pull request", async () => {
-  const wrote: { url: string; body: unknown }[] = []
-  const realFetch = globalThis.fetch
-  globalThis.fetch = host([...ALL, "session_merge"], wrote)
-  await db.profiles.bulkPut([profile("merge")])
-  await db.conversations.bulkPut([session("ready", "Roster on tablet")])
-  await mount(
-    <MemoryRouter initialEntries={["/bot/p1/projects/gots"]}>
-      <Routes>
-        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
-      </Routes>
-    </MemoryRouter>,
-    async () => {
-      await settle()
-      await settle()
+  await onProjects(
+    "/bot/p1/projects/gots",
+    { sessions: [session("ready", "Roster on tablet")], features: [...ALL, "session_merge"] },
+    async (wrote) => {
       await click(find('button[aria-label="Merge: Roster on tablet"]'))
       await settle()
       assert.deepEqual(wrote.at(-1), { url: "/sessions/s-ready/merge", body: {} })
     },
   )
-  globalThis.fetch = realFetch
-  await db.conversations.clear()
-  await db.profiles.clear()
+})
+
+test("a board opened by its address while the projects can't be read says so, with a way back", async () => {
+  await onProjects("/bot/p1/projects/gots", { down: true }, async () => {
+    await settle()
+    assert.ok(find('button[aria-label="Back to Projects"]'), "the way back")
+    assert.match(main(), /Couldn’t reach/)
+    assert.ok(button("Try again"), "and Try again")
+  })
 })

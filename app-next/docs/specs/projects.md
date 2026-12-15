@@ -19,7 +19,7 @@ unlike its line here fails the tests.
 ### On a phone
 
 - **Projects** · `home` · New in the app · phone
-  One card per project, with what needs you, what’s running and what’s left. Cards that need you get a blue edge. Pinned comes first, as today.
+  One card per project, with what needs you and what’s running. Cards that need you get a blue edge. Pinned comes first, as today. The issues ready for the bot show on the board, not the card: the gallery reads no tasks per project.
 - **One project** · `project` · New in the app · phone
   Name, goal and repositories on top, then what it made lately, then the four lanes stacked. Tap the name to edit it.
 - **Just the To do lane** · `todo` · New in the app · phone

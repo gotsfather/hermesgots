@@ -52,7 +52,8 @@ import { tell } from "@/lib/tell"
 import { archiveThreads, resolveThreads } from "@/lib/thread-marks"
 import { titleOf } from "@/lib/threads"
 import { cn } from "@/lib/utils"
-import { useHostRead, useMinute, useProjectList, useSessionPrs } from "@/screens/host-reads"
+import { useHostRead, useProjectList, useSessionPrs } from "@/screens/host-reads"
+import { useMinute } from "@/lib/use-minute"
 
 /** The design's names for the plugin's modes. */
 const PILL_MODE = { plan: "plan", accept_edits: "edits", auto: "auto" } as const

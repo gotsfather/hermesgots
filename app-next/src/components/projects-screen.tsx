@@ -7,20 +7,13 @@
  * phone stacks the lanes behind chips, a tablet or desktop sets them side by side.
  */
 import {
-  ArchiveIcon,
-  ChartColumnIcon,
   CheckIcon,
   EllipsisIcon,
   FileTextIcon,
   FolderGit2Icon,
   GitBranchIcon,
-  PencilIcon,
-  PinIcon,
-  PinOffIcon,
   PlusIcon,
-  Trash2Icon,
   XIcon,
-  type LucideIcon,
 } from "lucide-react"
 import { useState } from "react"
 
@@ -51,7 +44,6 @@ import {
   ProjectCard,
   RepoChip,
 } from "./project-parts"
-import { SheetRow } from "./sheets"
 import {
   ARCHIVED,
   DONE_SHOWN,
@@ -70,6 +62,7 @@ import {
   type LaneCardData,
   type Project,
 } from "./projects-data"
+import { ProjectMenu } from "./project-sheets"
 import { EmptyState, FilterChips, LeadLine, LetterCoin } from "./work-marks"
 
 export type ProjectsStart =
@@ -360,6 +353,8 @@ export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
       {menu && onBoard && (
         <ProjectMenu
           pinned={pinned}
+          archived={false}
+          usage
           onClose={() => setMenu(false)}
           onPick={(id) => {
             setMenu(false)
@@ -603,60 +598,6 @@ function ProjectsHome({
         </div>
       )}
     </div>
-  )
-}
-
-type MenuId = "usage" | "edit" | "pin" | "archive" | "delete"
-
-const MENU_ROWS: { id: MenuId; t: string; icon: LucideIcon; danger?: boolean }[] = [
-  { id: "usage", t: "Usage", icon: ChartColumnIcon },
-  { id: "edit", t: "Edit", icon: PencilIcon },
-  { id: "pin", t: "Pin", icon: PinIcon },
-  { id: "archive", t: "Archive", icon: ArchiveIcon },
-  { id: "delete", t: "Delete", icon: Trash2Icon, danger: true },
-]
-
-/** Today's … menu: Usage, Edit, Pin or Unpin, Archive and Delete, which still asks first. */
-function ProjectMenu({
-  pinned,
-  onClose,
-  onPick,
-}: {
-  pinned: boolean
-  onClose: () => void
-  onPick: (id: MenuId) => void
-}) {
-  const device = useDevice()
-  const left = device === "desktop" ? 320 : device === "tablet" ? 80 : 0
-  return (
-    <>
-      <button
-        type="button"
-        aria-label="Close the menu"
-        onClick={onClose}
-        className="absolute inset-0 z-20 cursor-default"
-        style={{ left }}
-      />
-      <div
-        role="menu"
-        aria-label="Project options"
-        className="absolute top-[68px] right-7 z-30 flex w-56 flex-col rounded-2xl bg-popover p-1.5 shadow-xl ring-1 ring-border"
-      >
-        {MENU_ROWS.map((m) => {
-          const unpin = m.id === "pin" && pinned
-          return (
-            <SheetRow
-              key={m.id}
-              role="menuitem"
-              icon={unpin ? PinOffIcon : m.icon}
-              title={unpin ? "Unpin" : m.t}
-              danger={m.danger}
-              onClick={() => onPick(m.id)}
-            />
-          )
-        })}
-      </div>
-    </>
   )
 }
 

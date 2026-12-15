@@ -242,7 +242,7 @@ export function NewProjectSheet({
                   type="button"
                   aria-label={`Remove ${r}`}
                   onClick={() => setPicked(picked.filter((x) => x !== r))}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-full bg-muted px-3 font-mono text-xs"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-muted px-3.5 font-mono text-xs"
                 >
                   {r}
                   <XIcon aria-hidden className="size-3.5" />
