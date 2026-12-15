@@ -12,6 +12,7 @@ import {
   LayersIcon,
   SlashIcon,
   Volume2Icon,
+  XIcon,
   type LucideIcon,
 } from "lucide-react"
 import { useEffect, useRef, type ReactNode, type RefObject } from "react"
@@ -330,6 +331,34 @@ export function AskOnce({
           </button>
         </div>
       </div>
+    </div>
+  )
+}
+
+/** A sheet's head: its title, an optional line under it, and Close. */
+export function SheetHead({
+  title,
+  sub,
+  onClose,
+}: {
+  title: string
+  sub?: string
+  onClose: () => void
+}) {
+  return (
+    <div className="flex items-center gap-2 px-1">
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-semibold">{title}</p>
+        {sub && <p className="truncate text-xs text-muted-foreground">{sub}</p>}
+      </div>
+      <button
+        type="button"
+        aria-label="Close"
+        onClick={onClose}
+        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent"
+      >
+        <XIcon className="size-5" />
+      </button>
     </div>
   )
 }

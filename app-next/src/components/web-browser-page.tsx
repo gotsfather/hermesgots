@@ -5,21 +5,13 @@
  * Handing it your signed-in Chrome is asked each time. The host holds all of it, so a refused write
  * shows in the host's words and every row keeps what the host says.
  */
-import {
-  CheckIcon,
-  CodeIcon,
-  GlobeIcon,
-  LinkIcon,
-  MonitorIcon,
-  RadioIcon,
-  XIcon,
-} from "lucide-react"
+import { CheckIcon, CodeIcon, GlobeIcon, LinkIcon, MonitorIcon, RadioIcon } from "lucide-react"
 import { useState } from "react"
 
 import { Banner, Retry } from "@/components/banner"
 import { Presence } from "@/components/presence"
 import { SettingsRow, SettingsSection } from "@/components/profile-parts"
-import { AskOnce, BottomSheet } from "@/components/sheets"
+import { AskOnce, BottomSheet, SheetHead } from "@/components/sheets"
 import { Input } from "@/components/ui/input"
 import type { HostConnection } from "@/lib/plugin-info"
 import { words } from "@/lib/profile-words"
@@ -195,17 +187,7 @@ function AddressSheet({
   const can = draft.trim() !== "" && draft.trim() !== url
   return (
     <BottomSheet label="WebBridge address" onClose={onClose}>
-      <div className="flex items-center gap-2 px-1">
-        <p className="min-w-0 flex-1 truncate font-semibold">WebBridge address</p>
-        <button
-          type="button"
-          aria-label="Close"
-          onClick={onClose}
-          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent"
-        >
-          <XIcon className="size-5" />
-        </button>
-      </div>
+      <SheetHead title="WebBridge address" onClose={onClose} />
       <form
         className="flex flex-col gap-3"
         onSubmit={(event) => {
