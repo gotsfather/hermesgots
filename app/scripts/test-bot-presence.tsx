@@ -3,23 +3,19 @@
  * online, one it didn't reads away at the last time it did, and a bot neither has an answer for reads
  * nothing at all — a bot that was only ever quiet is never called offline.
  *
- * Three screens say it and the first two have to agree: the sidebar's row for the bot and the bot's
- * row on its host's page, whose switch is the one that hides it (ADR 0250) — the Settings menu lists
- * no bot any more (ADR 0213), so it has no row to read. The third is the profile's own header, which
- * `test-bot-profile.tsx` reads. Each is read here off the screen that draws it, with the host faked
- * and the answer driven through the sync itself.
+ * The bot's row on its host's page says whether its host is answering (ADR 0250); the profile's own
+ * header is the other screen that says it, and `test-bot-profile.tsx` reads that. Each is read here
+ * off the screen that draws it, with the host faked and the answer driven through the sync itself.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"
 
-import { ConversationList } from "@/components/conversation-list"
 import { db, type Profile } from "@/lib/db"
 import { syncChatsOf } from "@/lib/sync"
 import { SettingsPage } from "@/routes/settings"
 import {
   botProfile,
-  findAll,
   findText,
   json,
   mount,
@@ -65,7 +61,7 @@ function held(name: string, id: string, seenAt?: number): Profile {
 
 /** Puts that one bot on this device, and nothing of another test's. */
 async function device(profile: Profile) {
-  await seedSettings({ developer: true, activeProfileId: profile.id, botChatV1: true })
+  await seedSettings({ developer: true, activeProfileId: profile.id })
   await db.profiles.clear()
   await db.profiles.put(profile)
   await db.conversations.clear()
@@ -79,16 +75,6 @@ const settings = (entry: string) => (
   </MemoryRouter>
 )
 
-const sidebar = () => (
-  <MemoryRouter initialEntries={["/"]}>
-    <ConversationList />
-  </MemoryRouter>
-)
-
-/** The sidebar's row for a bot, by the screen it opens. */
-const sidebarRow = (id: string) =>
-  findAll("a").find((one) => one.getAttribute("href") === `/b/${id}`) ?? null
-
 /** The bot's row on its host's page: its name over the line saying when its host last answered. */
 const botRow = () => wordsOf(findText("button", "A bot"))
 
@@ -100,19 +86,10 @@ test("a bot whose host answered this pass reads online, however old its last ans
   host.answers = true
   await syncChatsOf(["bot-1"])
 
-  await mount(sidebar(), async () => {
-    await until(async () => Boolean(sidebarRow("bot-1")), "the sidebar's row for the bot")
-    assert.match(
-      wordsOf(sidebarRow("bot-1")),
-      /Online/,
-      "the sidebar says what the pass answered, not what this device kept from before",
-    )
-  })
-
   await mount(settings("/settings/hosts/host-bot-1"), async () => {
     await untilBotRow()
     const row = botRow()
-    assert.match(row, /Online/, "the host's page says the same")
+    assert.match(row, /Online/, "the host's page says what the pass answered")
     assert.doesNotMatch(row, /Last seen/, "and the stale timestamp it kept is not what it reads")
   })
 })
@@ -132,21 +109,12 @@ test("a bot nothing has answered for reads nothing at all, rather than offline",
   await device(held("presence-never", "bot-2"))
   host.answers = false
 
-  await mount(sidebar(), async () => {
-    await until(async () => Boolean(sidebarRow("bot-2")), "the sidebar's row for the bot")
-    assert.doesNotMatch(
-      wordsOf(sidebarRow("bot-2")),
-      /Online|Offline/,
-      "a bot never heard from says nothing about being away",
-    )
-  })
-
   await mount(settings("/settings/hosts/host-bot-2"), async () => {
     await untilBotRow()
     assert.match(
       botRow(),
       /Not seen yet/,
-      "its host's page says the words this one has none of",
+      "its host's page says nothing about being away for a bot never heard from",
     )
   })
 })

@@ -23,11 +23,9 @@
  * no state takes it and no face stands on its corner, a room having no one bot to wear: it says what
  * it needs in words, and the warning line is the whole of its wait.
  *
- * Where the row leads is the caller's (`link`) and not the row's, and the press is tagged with the bot
- * the row carries — the one a bot's list keeps a lane for, and the one the app's one list names when
- * it draws rows of many bots.
+ * Where the row leads is the caller's (`link`) and not the row's: the list a chat stands in chooses its
+ * address, and which list stands beside it is the record's to say.
  */
-import type { ReactNode } from "react"
 import { CircleAlertIcon, MessageCircleIcon } from "lucide-react"
 
 import { ItemRow, rowLine } from "@/components/item-list"
@@ -51,8 +49,6 @@ export function BotChatRow({
   readPoint,
   selected,
   live,
-  icon,
-  badge,
   face = true,
   link,
   selecting,
@@ -68,14 +64,6 @@ export function BotChatRow({
   selected?: boolean
   /** What the host says of this chat's run: `running` beats a reply still streaming here. */
   live?: LiveRunStatus
-  /**
-   * The mark this row wears where a chat's bubble stands, for a row of the same list that is not a
-   * chat's — Main's Home glyph. What a row is *doing* still wins over what it is: a wait takes the
-   * alert icon and a run in flight the spinner, whatever stands here.
-   */
-  icon?: ReactNode
-  /** A mark beside the title, for what the row is rather than what it's doing (`ItemRow`'s badge). */
-  badge?: ReactNode
   /**
    * Whether the bot's face stands on the row's corner. A list of many bots' rows wears it, since that
    * corner is what says whose a row is; a bot's profile, whose rows are all the one bot's and whose
@@ -108,7 +96,7 @@ export function BotChatRow({
   ) : undefined
   return (
     <ItemRow
-      icon={state ?? icon ?? <MessageCircleIcon />}
+      icon={state ?? <MessageCircleIcon />}
       avatar={
         row.room ? (
           <RoomFaces shown={row.room.shown} more={row.room.more} label={row.room.names} />
@@ -122,7 +110,6 @@ export function BotChatRow({
       unread={hasNews(row.newsAt ?? 0, readPoint)}
       selected={selected}
       title={row.title}
-      badge={badge}
       when={chatAge(row.at, now)}
       line={rowLine(row.needs ?? row.line)}
       pinned={row.pinned}

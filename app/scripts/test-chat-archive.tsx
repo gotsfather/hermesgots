@@ -98,8 +98,8 @@ const screen = (id = CHAT) => (
     <Path />
     <Routes>
       <Route path="/c/:id" element={<ChatPage slot="route" />} />
-      {/* The step an archive takes: the app's one Chat list, which is a chat's way back under the
-          new UX (`chat-layout.ts`, ADR 0182). */}
+      {/* The step an archive takes: the app's one Chat list, which is a chat's way back
+          (ADR 0182). */}
       <Route path="/chat" element={<p data-list />} />
     </Routes>
   </MemoryRouter>

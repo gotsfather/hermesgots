@@ -4,7 +4,6 @@ import { CopyBlock } from "@/components/copy-block"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import { Spinner } from "@/components/ui/spinner"
 import { hasServer, serverConfig } from "@/lib/connection"
-import { chatLayout } from "@/lib/chat-layout"
 import { listsAsChat } from "@/lib/lists-as-chat"
 import {
   diagBot,
@@ -68,7 +67,6 @@ export async function readDeviceDiagnostics(): Promise<DiagDevice> {
     route: window.location.pathname,
     schema: db.verno,
     developer: Boolean(settings?.developer),
-    layout: chatLayout(settings),
     ...(trace ? { resume: diagResume(trace) } : {}),
     bots,
   }

@@ -68,7 +68,7 @@ export function BotDoor({
   asking?: boolean
 }) {
   const label = botName(profile)
-  const lead = useChatLead({ bot: profile.id })
+  const lead = useChatLead({ listed: Boolean(profile.id) })
   const navigate = useNavigate()
   const large = useLarge()
   const [profileOpen, setProfileOpen] = useState(false)

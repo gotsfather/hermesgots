@@ -13,8 +13,8 @@
  * - a host the last chat-list pass could not reach: the door asks nothing on the way in — it is away,
  *   not Mainless — and draws the same screen.
  *
- * The screen a Mainless door draws is the same under either layout, as Main is: ADR 0211's rule is the
- * order — the Main this device holds, else the Main the host answers when asked, else nothing — and
+ * The screen a Mainless door draws follows ADR 0211's rule: the Main this device holds, else the Main
+ * the host answers when asked, else nothing — and
  * one generic sentence for every way it ends, since a reader does not need the door's failures told
  * apart. A chat made by the app would not be the bot's chat, so none is made.
  */
@@ -299,29 +299,6 @@ test("*Try again* asks the host again, and a Main it answers opens", async () =>
     )
     await until(async () => path() === "/c/main-retry-1", "the Main the second ask answered")
     assert.equal(chats, 2, "after asking its host a second time")
-  })
-})
-
-/**
- * Bot Chat v1 drew a Mainless bot's Side Chat List where the door would land it. The door draws the
- * same chat-shaped screen there: the layout a device draws cannot decide where a reader whose bot has
- * no chat ends up.
- */
-test("a Mainless bot's door draws the same under Bot Chat v1", async () => {
-  const bot = botProfile("mainless-v1", {
-    id: "bot-v1-none",
-    botId: "wink",
-    name: "Epsilon",
-    hermesProfile: "epsilon",
-    createdAt: 5,
-  })
-  await device(bot)
-  await seedSettings({ activeProfileId: bot.id, botChatV1: true })
-  globalThis.fetch = host(() => ({}))
-  await mount(doorway(bot), async () => {
-    await until(answered, "the bot's chat, drawn without one")
-    assert.equal(chats, 1, "after asking its host once")
-    assert.equal(words(), NO_CHAT, "and says there is no chat")
   })
 })
 
