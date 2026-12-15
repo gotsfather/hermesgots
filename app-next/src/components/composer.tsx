@@ -5,10 +5,11 @@
  * today's steer.
  */
 import { ArrowUpIcon, FileIcon, MicIcon, PlusIcon, SquareIcon } from "lucide-react"
-import { useId, type ReactNode } from "react"
+import { useId, type PointerEvent, type ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 import { Layer, Presence } from "./presence"
+import { keyboardClick } from "@/lib/keyboard-click"
 
 interface ComposerProps {
   botName: string
@@ -20,10 +21,16 @@ interface ComposerProps {
   busy?: boolean
   /** While busy: what's typed goes into the reply now, rather than after it. */
   steer?: boolean
-  /** The mic: talk, where the app can hear you. */
+  /** The mic, from the keyboard or a story: talk, where the app can hear you. */
   onTalk?: () => void
+  /** The mic under a finger or pointer: a tap starts a take, a hold talks until you let go. */
+  onTalkPress?: (event: PointerEvent<HTMLButtonElement>) => void
   /** The mic is listening: the button stops it. */
   listening?: boolean
+  /** The host can't hear you yet: the mic is greyed, and pressing it says why. */
+  micOff?: boolean
+  /** Takes the box's place while you talk: the voice bar. */
+  voice?: ReactNode
   placeholder?: string
   /** What sits on the box's top edge: the busy choice, an offline note, or the files chip. */
   edge?: ReactNode
@@ -106,7 +113,10 @@ export function Composer({
   busy,
   steer,
   onTalk,
+  onTalkPress,
   listening,
+  micOff,
+  voice,
   placeholder,
   edge,
   menu,
@@ -124,60 +134,71 @@ export function Composer({
         )}
       </Presence>
       {edge}
-      <PromptForm
-        className="flex h-[52px] items-center gap-1 rounded-[26px] bg-muted pr-1.5 pl-1"
-        value={value}
-        onChange={onChange}
-        onSend={onSend}
-        ready={ready}
-        onEscape={() => busy && onStop?.()}
-        label={words}
-        before={
-          <button
-            type="button"
-            aria-label="Add a photo, file or skill"
-            onClick={onPlus}
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-          >
-            <PlusIcon className="size-5" />
-          </button>
-        }
-        after={(typed) =>
-          typed ? (
-            <button
-              type="submit"
-              aria-label={busy ? (steer ? "Send now" : "Send next") : "Send"}
-              className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-(--hub) text-primary-foreground"
-            >
-              <ArrowUpIcon className="size-5" />
-            </button>
-          ) : busy ? (
+      {voice ?? (
+        <PromptForm
+          className="flex h-[52px] items-center gap-1 rounded-[26px] bg-muted pr-1.5 pl-1"
+          value={value}
+          onChange={onChange}
+          onSend={onSend}
+          ready={ready}
+          onEscape={() => busy && onStop?.()}
+          label={words}
+          before={
             <button
               type="button"
-              aria-label={`Stop ${botName}`}
-              onClick={onStop}
-              className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-foreground text-background"
+              aria-label="Add a photo, file or skill"
+              onClick={onPlus}
+              className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
             >
-              <SquareIcon className="size-3.5 fill-current" />
+              <PlusIcon className="size-5" />
             </button>
-          ) : (
-            <button
-              type="button"
-              aria-label={listening ? "Stop listening" : "Talk"}
-              aria-pressed={listening ?? undefined}
-              onClick={onTalk}
-              className={cn(
-                "inline-flex size-11 shrink-0 items-center justify-center rounded-full",
-                listening
-                  ? "bg-(--hub) text-primary-foreground motion-safe:animate-pulse"
-                  : "text-muted-foreground hover:bg-accent",
-              )}
-            >
-              <MicIcon className="size-5" />
-            </button>
-          )
-        }
-      />
+          }
+          after={(typed) =>
+            typed ? (
+              <button
+                type="submit"
+                aria-label={busy ? (steer ? "Send now" : "Send next") : "Send"}
+                className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-(--hub) text-primary-foreground"
+              >
+                <ArrowUpIcon className="size-5" />
+              </button>
+            ) : busy ? (
+              <button
+                type="button"
+                aria-label={`Stop ${botName}`}
+                onClick={onStop}
+                className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-foreground text-background"
+              >
+                <SquareIcon className="size-3.5 fill-current" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                aria-label={
+                  micOff ? "Talk, not available yet" : listening ? "Stop listening" : "Talk"
+                }
+                aria-pressed={listening ?? undefined}
+                onPointerDown={onTalkPress}
+                onClick={(event) => {
+                  // A pointer's press already started the take; a key's click has no pointer.
+                  if (!onTalkPress || keyboardClick(event)) onTalk?.()
+                }}
+                onContextMenu={(event) => event.preventDefault()}
+                className={cn(
+                  "inline-flex size-11 shrink-0 touch-none items-center justify-center rounded-full select-none",
+                  listening
+                    ? "bg-(--hub) text-primary-foreground motion-safe:animate-pulse"
+                    : micOff
+                      ? "text-muted-foreground opacity-50"
+                      : "text-muted-foreground hover:bg-accent",
+                )}
+              >
+                <MicIcon className="size-5" />
+              </button>
+            )
+          }
+        />
+      )}
     </div>
   )
 }

@@ -25,7 +25,7 @@ unlike its line here fails the tests.
 - **Roster opens** · `open` · New in the app · 3 bots
   A light tick, the face lifts, Roster grows out of it. The first row is the bot you used last, so two bots flip in one move.
 - **Sliding** · `slide` · New in the app · 3 bots
-  The row under the finger lights and a hint says who you’ll get. Let go to switch; let go off the rows and Roster stays for taps.
+  The row under the finger lights and a hint near the bottom of the screen, outside Roster, says who you’ll get. Let go to switch; let go off the rows and Roster stays for taps.
 
 ### At 20 bots
 
@@ -78,7 +78,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Ring: 450 ms, linear. Roster grows from the face in 200 ms; rows follow 24 ms apart.
 - The row under a sliding finger scales to 102% in 140 ms.
 - A light tick when Roster opens and a firmer one on the switch. This needs @capacitor/haptics, which the app doesn’t have yet.
-- After a switch the screen cross-fades and a short note says “Switched to Scout”.
+- After a switch the screen cross-fades. The face in the header already shows the new bot, so no note.
 - Reduced motion: no ring sweep or grow, Roster just appears, faces stay still.
 
 ### Edge cases
@@ -86,5 +86,5 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - One bot: the hold still opens, says it’s the only bot and offers New bot, so the gesture is learnt before it matters.
 - Long names end in an ellipsis; two bots with one name are told apart by their host.
 - A host goes offline: its bots stay, greyed, with when they were last seen. You can still switch and read.
-- The current bot is removed on another device: Gots moves to the bot you used before and says so.
+- The current bot is removed on another device: Gots moves to the bot you used before and says so: “That bot was removed. You’re with Scout.”
 - Tablet and desktop: the same Roster opens from the face at the top of the sidebar, as a popover beside it.

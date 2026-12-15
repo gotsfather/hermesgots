@@ -43,7 +43,8 @@ export function SheetFrame({ label, children, onClose, className }: SheetProps) 
       ref={frame}
       data-closing={closing || undefined}
       className={cn(
-        "absolute inset-0 z-30 flex",
+        // Clipped, so a sheet still below the edge as it rises can't make the page scroll.
+        "absolute inset-0 z-30 flex overflow-clip",
         card
           ? "items-start justify-center pt-[calc(var(--safe-top)+3.5rem)]"
           : "flex-col justify-end",
@@ -91,10 +92,12 @@ function useModal(frame: RefObject<HTMLDivElement | null>) {
       node = node.parentElement
     }
     const dialog = el.querySelector<HTMLElement>('[role="dialog"]')
-    ;(dialog?.querySelector<HTMLElement>(FOCUSABLE) ?? dialog)?.focus()
+    // Without preventScroll the browser scrolls the page to the button while the sheet is still
+    // rising from below the edge, and the page jumps.
+    ;(dialog?.querySelector<HTMLElement>(FOCUSABLE) ?? dialog)?.focus({ preventScroll: true })
     return () => {
       for (const sibling of quieted) sibling.removeAttribute("inert")
-      if (before?.isConnected) before.focus()
+      if (before?.isConnected) before.focus({ preventScroll: true })
     }
   }, [frame])
 }

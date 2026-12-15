@@ -20,7 +20,7 @@ import { NO_LINES, WORKSHOP } from "@/components/menu-data"
 import { PLACES, type Place } from "@/components/places"
 import { Presence } from "@/components/presence"
 import { Responsive, useDevice, type Device } from "@/components/responsive"
-import { Roster } from "@/components/roster"
+import { Roster, RosterHint } from "@/components/roster"
 import { BotCard, SearchAnywhere, SidebarFoot, YouRow } from "@/components/sidebar"
 import { QUIET_WORKSHOP, type WorkshopId, type WorkshopProps } from "@/components/workshop"
 import { openingBot, useHubBots, useRecentBots, visitBot } from "@/lib/hub-bots"
@@ -63,11 +63,15 @@ function BotHub() {
   const bot = bots.find((b) => b.id === botId)
   const found = Boolean(bot)
 
-  // Every way the bot changes says so: a pick, Alt and a digit, a new bot, or a gone bot's fallback.
+  // The header's face already shows a switch, so a switch says nothing. Only a move nobody asked
+  // for, off a bot removed on another device, gets a note.
   const shownId = useRef<string>(undefined)
   const onShown = useEffectEvent((id: string) => {
+    const was = shownId.current
     const name = bots.find((b) => b.id === id)?.name
-    if (shownId.current && shownId.current !== id && name) tell(`Switched to ${name}`)
+    if (was && was !== id && name && !bots.some((b) => b.id === was)) {
+      tell(`That bot was removed. You're with ${name}.`)
+    }
     shownId.current = id
     visitBot(id)
   })
@@ -108,8 +112,10 @@ function BotHubFor({
   const [query, setQuery] = useState("")
   const [held, setHeld] = useState(false)
   const [sliding, setSliding] = useState<string>()
+  const slidBot = sliding ? bots.find((b) => b.id === sliding) : undefined
   const [drawer, setDrawer] = useState(false)
-  const [newBot, setNewBot] = useState(false)
+  /** New bot's sheet, with the name a search that found nothing offered. */
+  const [newBot, setNewBot] = useState<{ name?: string }>()
   const [folded, setFolded] = useState(readFolded)
   const pointerDown = useRef(false)
   /** Whether the page open now was pushed over Chat, so going to Chat is going back. */
@@ -164,12 +170,12 @@ function BotHubFor({
     const next = bots.find((b) => b.id === id)
     if (next) open(next)
   })
-  const openNewBot = () => {
+  const openNewBot = (name?: string) => {
     closeRoster()
     setDrawer(false)
-    setNewBot(true)
+    setNewBot({ name })
   }
-  const onNewFromSlide = useEffectEvent(openNewBot)
+  const onNewFromSlide = useEffectEvent(() => openNewBot())
 
   // Whether a finger or button is down, so a hold can go on into a slide.
   useEffect(() => {
@@ -297,13 +303,17 @@ function BotHubFor({
               noProfile
               noManage
               sliding={sliding}
-              held={held && !sliding}
             />
           )}
         </Presence>
       }
       over={
         <>
+          {rosterOpen && held && (
+            <RosterHint>
+              {slidBot ? `Let go to open ${slidBot.name}` : "Slide onto a bot, or let go to look"}
+            </RosterHint>
+          )}
           {rosterOpen && (
             <button
               type="button"
@@ -334,9 +344,10 @@ function BotHubFor({
             {newBot && (
               <NewBotSheet
                 bots={bots}
-                onClose={() => setNewBot(false)}
+                name={newBot.name}
+                onClose={() => setNewBot(undefined)}
                 onJoined={(joined) => {
-                  setNewBot(false)
+                  setNewBot(undefined)
                   open(joined)
                 }}
               />

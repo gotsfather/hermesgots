@@ -419,9 +419,8 @@ test("holding a reply offers Copy and Read it aloud, and reading it asks the hos
   await db.profiles.clear()
 })
 
-test("the mic records a take, and the host's words land in the box", async () => {
-  await db.profiles.put(profile)
-  const fake = host()
+/** A device with a mic that records "voice" each time it stops. */
+function mic() {
   Object.defineProperty(navigator, "mediaDevices", {
     configurable: true,
     value: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) },
@@ -447,18 +446,127 @@ test("the mic records a take, and the host's words land in the box", async () =>
     }
   }
   ;(globalThis as { MediaRecorder?: unknown }).MediaRecorder = FakeRecorder
+}
+
+const voiceBar = () => find('[role="group"][aria-label="Talking to the bot"]')
+const inBar = (label: string) => voiceBar()?.querySelector(`[aria-label="${label}"]`) ?? null
+
+test("the mic opens the voice bar, and Stop puts the host's words in the box", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  mic()
   await mount(screen, async () => {
     await settle()
     await click(find('[aria-label="Talk"]'))
     await settle()
-    const stop = find('[aria-label="Stop listening"]')
-    assert.ok(stop, "the mic listens")
-    await click(stop)
+    assert.ok(voiceBar(), "the voice bar takes the box's place, as in today's app")
+    assert.ok(inBar("Cancel") && inBar("Send"), "it has Cancel and Send")
+    await click(inBar("Stop"))
     await settle()
     assert.ok(fake.seen.some((line) => /dictation\/[^/]+\/piece\?index=0/.test(line)))
     assert.deepEqual(fake.bodies.confirm, { pieces: 1 })
+    assert.equal(voiceBar(), null, "the box comes back")
     assert.equal((find("form input") as HTMLInputElement).value, "turn the heating down")
   })
   await db.conversations.clear()
   await db.profiles.clear()
 })
+
+test("Send on the voice bar sends the words straight to the bot", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  mic()
+  await mount(screen, async () => {
+    await settle()
+    await click(find('[aria-label="Talk"]'))
+    await settle()
+    await click(inBar("Send"))
+    await settle()
+    assert.ok(
+      fake.seen.some((line) => line === "POST /v1/runs"),
+      "the words went as a message",
+    )
+    assert.equal((find("form input") as HTMLInputElement).value, "")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("Cancel drops the take on the host and asks it for no words", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  mic()
+  await mount(screen, async () => {
+    await settle()
+    await click(find('[aria-label="Talk"]'))
+    await settle()
+    await click(inBar("Cancel"))
+    await settle()
+    assert.equal(voiceBar(), null)
+    assert.equal(fake.bodies.confirm, undefined, "nothing was written down")
+    assert.ok(
+      fake.seen.some((line) => /^DELETE .*\/dictation\//.test(line)),
+      "the take is dropped",
+    )
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+/** Holds the mic down, moves the clock past the hold, and lets go `x` px to the side. */
+async function holdMic(x: number, tick: (ms: number) => void) {
+  const talk = find('[aria-label="Talk"]')
+  assert.ok(talk, "the mic is on screen")
+  await act(async () => {
+    talk.dispatchEvent(
+      new window.PointerEvent("pointerdown", {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        pointerType: "touch",
+        clientX: 1,
+        clientY: 1,
+      }),
+    )
+  })
+  await settle()
+  tick(1000)
+  await act(async () => {
+    window.dispatchEvent(
+      new window.PointerEvent("pointerup", { pointerType: "touch", clientX: 1 + x, clientY: 1 }),
+    )
+  })
+  await settle()
+}
+
+for (const [name, x] of [
+  ["holding the mic talks until you let go", 0],
+  ["sliding away from a held mic drops the take", 200],
+] as const) {
+  test(name, async () => {
+    await db.profiles.put(profile)
+    const fake = host()
+    mic()
+    const realNow = Date.now
+    let clock = realNow()
+    Date.now = () => clock
+    try {
+      await mount(screen, async () => {
+        await settle()
+        await holdMic(x, (ms) => (clock += ms))
+        assert.equal(voiceBar(), null, "letting go ends the take")
+        if (x === 0) {
+          assert.deepEqual(fake.bodies.confirm, { pieces: 1 }, "letting go writes it down")
+          assert.equal((find("form input") as HTMLInputElement).value, "turn the heating down")
+        } else {
+          assert.equal(fake.bodies.confirm, undefined, "nothing was written down")
+          assert.equal((find("form input") as HTMLInputElement).value, "")
+        }
+      })
+    } finally {
+      Date.now = realNow
+    }
+    await db.conversations.clear()
+    await db.profiles.clear()
+  })
+}

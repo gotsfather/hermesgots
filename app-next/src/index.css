@@ -610,7 +610,8 @@
     transform: translateY(-4px);
   }
 }
-.m-scrim {
+.m-scrim,
+.m-fade {
   animation: m-fade-in var(--arrive) var(--ease-glide) both;
 }
 .m-sheet {

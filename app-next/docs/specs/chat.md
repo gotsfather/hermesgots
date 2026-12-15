@@ -57,6 +57,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - Chat column: 16 px from each side, bot text 16 px on 1.6 lines, your bubbles at most 290 px wide with 22 px corners.
 - Composer: 52 px tall, 16 px from the sides, 8 px above the places row. The send button is 40 px; everything you tap is at least 44 px.
+- Mic, as today: a tap swaps the box for the voice bar (Cancel, the level, the time, Stop, Send); Stop puts the words in the box and Send sends them. Hold the mic to talk until you let go; slide off it first to drop the take.
 - Work line: 48 px tall, 16 px corners, a hairline instead of a fill so it reads as quieter than the answer.
 - Docked cards: 12 px from the sides, 24 px corners, 48 px buttons, with the main choice twice as wide as Don’t allow.
 - The header from Detail 1 floats over the top with its 92 px fade; the chat starts 80 px down.

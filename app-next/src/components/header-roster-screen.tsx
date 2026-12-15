@@ -1,6 +1,6 @@
 /**
  * The header and Roster, as Detail 1 draws them, over Hermes's chat. Hold the face (or press the
- * down arrow on it) and Roster grows out of it; pick a bot and the hub moves to it with a short note.
+ * down arrow on it) and Roster grows out of it; pick a bot and the hub moves to it.
  * Each `start` is one of the board's frames: at rest, mid-hold, open, a finger sliding onto Scout,
  * twenty bots grouped, a search, a search with no match, and the super agent that does not exist yet.
  */
@@ -36,7 +36,6 @@ export function HeaderRosterScreen({
     setCurrent(b)
     setOpen(false)
     setQuery("")
-    setToast(`Switched to ${b.name}`)
   }
   return (
     <Hub

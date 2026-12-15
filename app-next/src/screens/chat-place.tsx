@@ -5,7 +5,15 @@
  * so this hands back both.
  */
 import { useLiveQuery } from "dexie-react-hooks"
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type PointerEvent,
+  type ReactNode,
+} from "react"
 import { tell } from "@/lib/tell"
 
 import type { Bot } from "@/components/bots"
@@ -14,7 +22,8 @@ import { Composer, EdgeNote, SendChoice } from "@/components/composer"
 import { PromptDock, type PromptAnswer } from "@/components/prompt-dock"
 import { PickMenu } from "@/components/pick-menu"
 import { MessageActions, PlusSheet } from "@/components/sheets"
-import { Take } from "@/chat-next/take"
+import { canRecord, micError, Take } from "@/chat-next/take"
+import { VoiceBar, type VoiceState } from "@/components/voice-bar"
 import { HostSaid, readDictation, speak } from "@/chat-next/api"
 import { stage, type Staged } from "@/chat-next/attach"
 import { ChatDriver, type ChatSnapshot } from "@/chat-next/driver"
@@ -24,6 +33,11 @@ import type { Mention } from "@/lib/mention-marker"
 import { usePicks } from "@/screens/use-picks"
 import { XIcon, FileIcon } from "lucide-react"
 import { useOnline } from "@/lib/online"
+
+/** A press on the mic held this long talks until you let go; today's app's own. */
+const MIC_HOLD_MS = 400
+/** Let go this far from the mic and the held take is dropped. */
+const SLIDE_CANCEL_PX = 80
 
 export interface ChatPlace {
   /** The bot as the header draws it: busy while it works. */
@@ -65,16 +79,23 @@ export function useChatPlace(bot: Bot): ChatPlace {
   const [mentions, setMentions] = useState<Mention[]>([])
   /** The reply held for its actions. */
   const [held, setHeld] = useState<string>()
-  /** The mic: listening while you talk, hearing while the host writes it down. */
-  const [mic, setMic] = useState<"listening" | "hearing">()
+  /** The mic: listening while you talk, hearing while the host writes it down, or failed. */
+  const [mic, setMic] = useState<VoiceState>()
+  const [levels, setLevels] = useState<number[]>()
+  const [startedAt, setStartedAt] = useState<number>()
+  const [failure, setFailure] = useState<string>()
   const take = useRef<Take>(undefined)
+  /** Whether the take being heard goes straight to the bot, kept for Retry. */
+  const sendsTake = useRef(false)
   const voice = useRef<HTMLAudioElement>(undefined)
+  // A take and a reading belong to the bot they were for: leaving it, or the chat, drops both.
   useEffect(
     () => () => {
       void take.current?.cancel()
+      take.current = undefined
       voice.current?.pause()
     },
-    [],
+    [bot.id],
   )
   const token = pickToken(text)
   const picks = usePicks(
@@ -94,6 +115,8 @@ export function useChatPlace(bot: Bot): ChatPlace {
     setStaged([])
     setMentions([])
     setHeld(undefined)
+    setMic(undefined)
+    setFailure(undefined)
   }
 
   const away = !online || bot.presence === "offline" || Boolean(snap?.away)
@@ -201,40 +224,111 @@ export function useChatPlace(bot: Bot): ChatPlace {
   const sayFailure = (error: unknown, fallback: string) =>
     tell(error instanceof HostSaid ? error.message : fallback)
 
-  const talk = async () => {
-    if (!connection) return
-    if (mic === "listening" && take.current) {
-      const current = take.current
-      take.current = undefined
-      setMic("hearing")
-      try {
-        const words = await current.finish()
-        if (words) setText((typed) => (typed.trim() ? `${typed.trimEnd()} ${words}` : words))
-        else tell("Nothing was heard. Try again.")
-      } catch (error) {
-        sayFailure(error, `${bot.name} couldn’t hear that. Try again.`)
-      } finally {
-        setMic(undefined)
-      }
-      return
+  // Whether the host can hear you, asked once the bot is open so the mic shows it before a press.
+  const [hears, setHears] = useState<{ ready: boolean; reason?: string; waitMs?: number }>()
+  useEffect(() => {
+    if (server === undefined || key === undefined) return
+    let live = true
+    readDictation({ server, key }).then(
+      (answer) => live && setHears(answer),
+      () => live && setHears(undefined),
+    )
+    return () => {
+      live = false
     }
-    if (mic) return
-    const can = await readDictation(connection).catch(() => undefined)
+  }, [server, key])
+  const textNow = useRef(text)
+  useEffect(() => {
+    textNow.current = text
+  }, [text])
+
+  /** A tap starts a take and the bar ends it; the mic as today's app has it. */
+  const startTake = async () => {
+    if (!connection || take.current) return
+    const can = hears?.ready ? hears : await readDictation(connection).catch(() => undefined)
+    if (can) setHears(can)
     if (!can?.ready) {
       tell(can?.reason ?? `${bot.name}’s host can’t turn speech into words yet.`)
       return
     }
-    const next = new Take(connection, can.waitMs)
+    if (!canRecord()) return void tell("This device can’t record sound.")
+    const next = new Take(connection, can.waitMs, setLevels)
+    take.current = next
+    setFailure(undefined)
+    setLevels(undefined)
+    setStartedAt(undefined)
+    setMic("listening")
     try {
       await next.start()
-    } catch {
-      tell("Couldn’t use your microphone")
+    } catch (error) {
+      if (take.current === next) {
+        take.current = undefined
+        setMic(undefined)
+      }
+      tell(micError(error))
       return
     }
-    take.current = next
-    setMic("listening")
-    tell("Listening")
+    // Cancelled while the mic was being asked for.
+    if (take.current !== next) return void next.cancel()
+    setStartedAt(Date.now())
   }
+
+  /** Stop puts the words in the box; Send sends them. A failed take keeps its pieces for Retry. */
+  const endTake = async (sendIt: boolean) => {
+    const current = take.current
+    if (!current) return
+    sendsTake.current = sendIt
+    setMic("hearing")
+    try {
+      const words = await current.finish()
+      if (take.current !== current) return
+      take.current = undefined
+      setMic(undefined)
+      if (!words) return void tell("Nothing was heard. Try again.")
+      const typed = textNow.current.trim()
+      const joined = typed ? `${textNow.current.trimEnd()} ${words}` : words
+      if (sendIt) send(joined)
+      else setText(joined)
+    } catch (error) {
+      if (take.current !== current) return
+      setFailure(error instanceof HostSaid ? error.message : `${bot.name} couldn’t hear that.`)
+      setMic("failed")
+    }
+  }
+
+  const cancelTake = () => {
+    const current = take.current
+    take.current = undefined
+    setMic(undefined)
+    setFailure(undefined)
+    void current?.cancel()
+  }
+
+  // Held past HOLD_MS, the mic talks until you let go; slide away first and the take is dropped.
+  const pressMic = (event: PointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0) return
+    event.preventDefault()
+    const from = { x: event.clientX, y: event.clientY }
+    const up = (end: globalThis.PointerEvent) => {
+      window.removeEventListener("pointerup", up)
+      window.removeEventListener("pointercancel", up)
+      const since = take.current ? startedRef.current : undefined
+      // A tap, a hold that ended while the mic was still being asked for, or a press the browser
+      // took over keeps recording: the bar's own buttons end it then.
+      if (since === undefined || end.type === "pointercancel") return
+      if (Date.now() - since < MIC_HOLD_MS) return
+      const away = Math.hypot(end.clientX - from.x, end.clientY - from.y) > SLIDE_CANCEL_PX
+      if (away) cancelTake()
+      else void endTake(false)
+    }
+    window.addEventListener("pointerup", up)
+    window.addEventListener("pointercancel", up)
+    void startTake()
+  }
+  const startedRef = useRef<number>(undefined)
+  useEffect(() => {
+    startedRef.current = startedAt
+  }, [startedAt])
 
   const readAloud = async (words: string) => {
     if (!connection) return
@@ -253,8 +347,6 @@ export function useChatPlace(bot: Bot): ChatPlace {
 
   const note = !online ? (
     <EdgeNote>You’re offline</EdgeNote>
-  ) : mic === "hearing" ? (
-    <EdgeNote>Writing down what you said…</EdgeNote>
   ) : away ? (
     <EdgeNote>{bot.name} is offline</EdgeNote>
   ) : busy && text.trim() && !own ? (
@@ -328,8 +420,23 @@ export function useChatPlace(bot: Bot): ChatPlace {
           busy={busy && !own}
           steer={steer}
           onPlus={() => setPlus(true)}
-          onTalk={() => void talk()}
-          listening={mic === "listening"}
+          onTalk={() => void startTake()}
+          onTalkPress={pressMic}
+          micOff={hears !== undefined && !hears.ready}
+          voice={
+            mic && (
+              <VoiceBar
+                state={mic}
+                levels={levels}
+                startedAt={startedAt}
+                failure={failure}
+                onCancel={cancelTake}
+                onStop={() => void endTake(false)}
+                onSend={() => void endTake(true)}
+                onRetry={() => void endTake(sendsTake.current)}
+              />
+            )
+          }
           placeholder={own ? `Answer ${bot.name} in your own words` : undefined}
           edge={edge}
           menu={menu}
