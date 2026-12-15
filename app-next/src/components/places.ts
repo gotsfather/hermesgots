@@ -17,3 +17,7 @@ export const PLACES: { id: Place; name: string; icon: LucideIcon }[] = [
   { id: "research", name: "Research", icon: TelescopeIcon },
   { id: "meetings", name: "Meetings", icon: AudioLinesIcon },
 ]
+
+/** The places to draw, in their order: the ones built so far, or all five. */
+export const shownPlaces = (places?: Place[]) =>
+  places ? PLACES.filter((p) => places.includes(p.id)) : PLACES

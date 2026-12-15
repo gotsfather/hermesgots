@@ -29,7 +29,7 @@ import { useState } from "react"
 
 import { Banner } from "@/components/banner"
 import { BOTS, type Bot } from "./bots"
-import { CoinFace } from "./coin-face"
+import { GlyphCoin } from "./coin-face"
 import type { CoinSpec } from "./coin"
 import { HubScope } from "./hub-scope"
 import {
@@ -119,11 +119,11 @@ export function ProfileScreen({ start = "top", bot: given }: { start?: ProfileSt
   const [draft, setDraft] = useState(bot.name)
   const [name, setName] = useState(bot.name)
   const [coin, setCoin] = useState<CoinSpec>({
-    hue: bot.hue,
-    tone: bot.tone,
-    glyph: bot.glyph,
-    lobes: bot.lobes,
-    phase: bot.phase,
+    hue: bot.face.hue,
+    tone: bot.face.tone === "light" ? 1 : 0,
+    glyph: 0,
+    lobes: bot.face.lobes,
+    phase: bot.face.turn,
   })
   const [sheet, setSheet] = useState<"" | "picture" | "advanced" | "file" | "delete">(
     start === "picture" || start === "advanced" || start === "file" || start === "delete"
@@ -137,7 +137,18 @@ export function ProfileScreen({ start = "top", bot: given }: { start?: ProfileSt
   const [edited, setEdited] = useState(false)
   const [file, setFile] = useState("Memory")
   const [leaving, setLeaving] = useState(false)
-  const shown: Bot = { ...bot, ...coin, name }
+  // The coin maker's edits reach the face behind the sheet and the hub's colour.
+  const shown: Bot = {
+    ...bot,
+    name,
+    face: {
+      ...bot.face,
+      hue: coin.hue,
+      tone: coin.tone === 1 ? "light" : "solid",
+      lobes: coin.lobes,
+      turn: coin.phase,
+    },
+  }
   const scrollTo = start === "middle" || start === "bottom" ? start : undefined
 
   return (
@@ -305,7 +316,7 @@ export function ProfileScreen({ start = "top", bot: given }: { start?: ProfileSt
       {sheet === "picture" && (
         <BottomSheet label="Its picture" onClose={() => setSheet("")}>
           <div className="flex flex-col items-center gap-3">
-            <CoinFace coin={coin} size={64} label={name} />
+            <GlyphCoin coin={coin} size={64} label={name} />
             <CoinMaker coin={coin} onChange={setCoin} />
           </div>
         </BottomSheet>

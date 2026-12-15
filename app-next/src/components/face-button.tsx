@@ -20,6 +20,8 @@ interface FaceButtonProps {
   holding?: boolean
   onTap?: () => void
   onHold?: () => void
+  /** A tap switches bots too, while the profile isn't built. */
+  noProfile?: boolean
   className?: string
 }
 
@@ -30,6 +32,7 @@ export function FaceButton({
   holding,
   onTap,
   onHold,
+  noProfile,
   className,
 }: FaceButtonProps) {
   const [pressed, setPressed] = useState(false)
@@ -42,7 +45,10 @@ export function FaceButton({
     setPressed(false)
   }
   const need = others === 1 ? "1 other bot needs you" : `${others} other bots need you`
-  const label = `${bot.name}, ${FACE_WORDS[bot.presence]}. ${others ? need + ". " : ""}Tap for its profile. Hold, or press the menu key, to switch bots.`
+  const how = noProfile
+    ? "Tap, hold or press the menu key to switch bots."
+    : "Tap for its profile. Hold, or press the menu key, to switch bots."
+  const label = `${bot.name}, ${FACE_WORDS[bot.presence]}. ${others ? need + ". " : ""}${how}`
   return (
     <button
       type="button"

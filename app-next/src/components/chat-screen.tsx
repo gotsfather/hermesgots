@@ -6,7 +6,7 @@
  */
 import { useState } from "react"
 
-import { BOTS, botById, type Bot } from "./bots"
+import { BOTS, botById, THREE, type Bot } from "./bots"
 import {
   AnswerLine,
   BotText,
@@ -29,7 +29,13 @@ import { MessageActions, PlusSheet } from "./sheets"
 const HELD =
   "Tonight’s backup finished at 3:12 with no errors. The photo folder grew by 4 GB, so it took a little longer than usual."
 
-const SUPER: Bot = { ...BOTS[0], id: "super", name: "Super agent", hue: 255 }
+const SUPER: Bot = {
+  ...BOTS[0],
+  id: "super",
+  name: "Super agent",
+  face: { ...BOTS[0].face, hue: 255 },
+  members: THREE,
+}
 
 export function ChatLog({ items, botName = "Hermes" }: { items: ChatItem[]; botName?: string }) {
   return (

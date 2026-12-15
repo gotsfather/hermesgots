@@ -22,7 +22,7 @@ export function HubScope({
   return (
     <div
       className={cn(HUB_CLASS, className)}
-      style={hubStyle(bot.hue, away ?? bot.presence === "offline")}
+      style={hubStyle(bot.face.hue, away ?? bot.presence === "offline")}
     >
       {children}
     </div>

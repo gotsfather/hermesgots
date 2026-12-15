@@ -822,7 +822,8 @@ function accountId() {
   return account.status === "signed-in" ? account.accountId : ""
 }
 
-function LinkStep() {
+/** The commands that link a host, then a wait for its bots; setup draws it, and so does New bot. */
+export function LinkStep() {
   const [code, setCode] = useState(() => codes.held(accountId()))
   const [error, setError] = useState<string>()
   const [attempt, setAttempt] = useState(0)

@@ -4,26 +4,36 @@
  * them; Threads carries a blue count while threads wait on you.
  */
 import { cn } from "@/lib/utils"
-import { PLACES, type Place } from "./places"
+import { shownPlaces, type Place } from "./places"
 
 interface PlacesRowProps {
   current: Place
   /** Threads waiting on the reader, drawn as a blue count on Threads. */
   waiting?: number
   onGo?: (place: Place) => void
+  /** The places built so far; every place when left out. */
+  places?: Place[]
   className?: string
 }
 
-export function PlacesRow({ current, waiting = 0, onGo, className }: PlacesRowProps) {
-  const at = PLACES.findIndex((p) => p.id === current)
+export function PlacesRow({ current, waiting = 0, onGo, places, className }: PlacesRowProps) {
+  const shown = shownPlaces(places)
+  const at = shown.findIndex((p) => p.id === current)
   return (
-    <nav aria-label="Places" className={cn("relative grid h-14 grid-cols-5 px-2", className)}>
+    <nav
+      aria-label="Places"
+      className={cn("relative grid h-14 px-2", className)}
+      style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}
+    >
       <span
         aria-hidden
-        className="absolute inset-y-1.5 left-2 w-[calc((100%-16px)/5)] rounded-full bg-(--hub-soft) transition-transform duration-200 motion-reduce:transition-none"
-        style={{ transform: `translateX(${at * 100}%)` }}
+        className="absolute inset-y-1.5 left-2 rounded-full bg-(--hub-soft) transition-transform duration-200 motion-reduce:transition-none"
+        style={{
+          width: `calc((100% - 16px) / ${shown.length})`,
+          transform: `translateX(${at * 100}%)`,
+        }}
       />
-      {PLACES.map(({ id, name, icon: Icon }) => {
+      {shown.map(({ id, name, icon: Icon }) => {
         const on = id === current
         return (
           <button

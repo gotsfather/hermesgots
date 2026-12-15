@@ -12,18 +12,27 @@
  *   card, search, the five places, Today or All, then Workshop pinned above you — and the same column. The card
  *   opens Roster beside the sidebar, where the phone's face opens it under the face.
  */
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 
 import { COLUMN, PAGE } from "@/lib/layout"
 import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
 import { FloatingHeader } from "./floating-header"
 import { HubScope } from "./hub-scope"
-import { PLACE_LINES } from "./menu-data"
+import { ALL, AWAY, PLACE_LINES, TODAY, type PlaceLine } from "./menu-data"
 import { PlacesRow } from "./places-row"
 import type { Place } from "./places"
 import { useDevice } from "./responsive"
-import { DockedSidebar, Rail } from "./sidebar"
+import type { WorkshopProps } from "./workshop"
+import {
+  BotCard,
+  PlaceList,
+  Rail,
+  SearchAnywhere,
+  SidebarFrame,
+  ThreadGroups,
+  ViewSwitch,
+} from "./sidebar"
 
 /** What the hub draws on every device. */
 interface FrameProps {
@@ -38,6 +47,22 @@ interface FrameProps {
   dock?: ReactNode
   /** Sheets, toasts, a drawer: anything drawn over the whole hub. */
   over?: ReactNode
+  /** The places built so far; every place when left out. A phone with one place has no row. */
+  places?: Place[]
+  lines?: Record<Place, PlaceLine>
+  onGo?: (place: Place) => void
+  /** Leaves out search, the threads list and Profile while none is built. */
+  noSearch?: boolean
+  noThreads?: boolean
+  noProfile?: boolean
+  /** The Workshop screen this is, if any; `false` while no Workshop screen is built. */
+  workshop?: WorkshopProps | false
+  /** Drawn in place of the you row's stand-in. */
+  you?: ReactNode
+  /** A desktop folded to the rail, and the buttons that fold and unfold it. */
+  collapsed?: boolean
+  onCollapse?: () => void
+  onExpand?: () => void
   children: ReactNode
   className?: string
 }
@@ -55,9 +80,11 @@ type HubProps = FrameProps & PhoneProps
 
 export function Hub(props: HubProps) {
   const device = useDevice()
-  if (device === "phone") return <PhoneHub {...props} />
-  // A wide hub draws no floating header and no row of places, so it reads none of the phone's props.
-  return <WideHub {...props} rail={device === "tablet"} />
+  return device === "phone" ? (
+    <PhoneHub {...props} />
+  ) : (
+    <WideHub {...props} rail={props.collapsed ?? device === "tablet"} />
+  )
 }
 
 function PhoneHub({
@@ -74,6 +101,10 @@ function PhoneHub({
   dock,
   over,
   bare,
+  places,
+  onGo,
+  noSearch,
+  noProfile,
   children,
   className,
 }: HubProps) {
@@ -91,6 +122,8 @@ function PhoneHub({
           onFaceHold={onFaceHold}
           onFaceTap={onFaceTap}
           onMenu={onMenu}
+          noSearch={noSearch}
+          noProfile={noProfile}
         >
           {roster}
         </FloatingHeader>
@@ -99,7 +132,15 @@ function PhoneHub({
         {children}
       </main>
       {dock && <div className="pb-2">{dock}</div>}
-      <PlacesRow current={place} waiting={waiting} className="mt-3 mb-2" />
+      {(!places || places.length > 1) && (
+        <PlacesRow
+          current={place}
+          waiting={waiting}
+          places={places}
+          onGo={onGo}
+          className="mt-3 mb-2"
+        />
+      )}
       {over}
     </HubScope>
   )
@@ -115,10 +156,20 @@ function WideHub({
   onFaceTap,
   dock,
   over,
+  places,
+  lines = PLACE_LINES,
+  onGo,
+  noSearch,
+  noThreads,
+  workshop,
+  you,
+  onCollapse,
+  onExpand,
   children,
   className,
   rail,
 }: FrameProps & { rail: boolean }) {
+  const [view, setView] = useState<"today" | "all">("today")
   // A click on the card does what the phone's hold does, and with Roster open what its tap does.
   const card = rosterOpen ? (onFaceTap ?? onFaceHold) : (onFaceHold ?? onFaceTap)
   return (
@@ -127,16 +178,32 @@ function WideHub({
       className={cn("relative flex size-full bg-background text-foreground", className)}
     >
       {rail ? (
-        <Rail bot={bot} current={place} lines={PLACE_LINES} onFace={card} faceOpen={rosterOpen} />
-      ) : (
-        <DockedSidebar
+        <Rail
           bot={bot}
-          others={others}
-          open={rosterOpen}
-          onCard={card}
-          place={place}
-          lines={PLACE_LINES}
+          current={place}
+          lines={lines}
+          places={places}
+          onGo={onGo}
+          onFace={card}
+          faceOpen={rosterOpen}
+          workshop={workshop}
+          onExpand={onExpand}
         />
+      ) : (
+        <SidebarFrame workshop={workshop} you={you} onCollapse={onCollapse}>
+          <BotCard bot={bot} others={others} open={rosterOpen} onClick={card} />
+          {!noSearch && <SearchAnywhere bot={bot} />}
+          <PlaceList current={place} lines={lines} places={places} onGo={onGo} />
+          {!noThreads && (
+            <>
+              <ViewSwitch view={view} onView={setView} />
+              {/* A bot that is away has only its last day to show, whichever list is picked. */}
+              <ThreadGroups
+                groups={bot.presence === "offline" ? AWAY : view === "all" ? ALL : TODAY}
+              />
+            </>
+          )}
+        </SidebarFrame>
       )}
       <WideColumn dock={dock}>{children}</WideColumn>
       {roster && (
