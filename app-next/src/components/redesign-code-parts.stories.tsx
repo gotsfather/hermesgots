@@ -96,11 +96,7 @@ export const Slots: Story = {
         title="The plan is ready"
         icon={MapIcon}
         note="On Auto, Hermes makes changes and runs commands without asking. With Accept edits, it asks before running commands."
-        acts={[
-          { t: "Start on Auto", dark: true },
-          { t: "Start with Accept edits" },
-          { t: "Keep planning" },
-        ]}
+        acts={[{ t: "Start on Auto", dark: true }, { t: "Start with Accept edits" }, { t: "Keep planning" }]}
       />
     </div>
   ),

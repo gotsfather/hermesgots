@@ -248,7 +248,7 @@ export function useChatPlace(bot: Bot): ChatPlace {
       toast(can?.reason ?? `${bot.name}’s host can’t turn speech into words yet.`)
       return
     }
-    const next = new Take(connection)
+    const next = new Take(connection, can.waitMs)
     try {
       await next.start()
     } catch {

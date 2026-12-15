@@ -14,7 +14,8 @@ import { drawnCell, mediaKind, playableVideo, renderableImage } from "../src/lib
 test("an image is a Gallery cell, and so is a clip", () => {
   for (const type of ["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp"])
     assert.equal(mediaKind(type), "image", type)
-  for (const type of ["video/mp4", "video/webm"]) assert.equal(mediaKind(type), "video", type)
+  for (const type of ["video/mp4", "video/webm"])
+    assert.equal(mediaKind(type), "video", type)
   assert.equal(drawnCell("image/png", "photo.png"), "gallery")
   assert.equal(drawnCell("application/octet-stream", "clip.mp4"), "gallery")
 })
@@ -51,11 +52,7 @@ test("a type that names no family is read from the extension", () => {
 })
 
 test("a type that names a family is not overruled by a misleading name", () => {
-  assert.equal(
-    mediaKind("application/pdf", "notes.md"),
-    "file",
-    "a type that says a document is believed",
-  )
+  assert.equal(mediaKind("application/pdf", "notes.md"), "file", "a type that says a document is believed")
   assert.equal(mediaKind("text/plain", "notes.md"), "file", "and one that says plain text is too")
   assert.equal(mediaKind("audio/webm", "take.webm"), "audio", "an audio-only recording")
 })

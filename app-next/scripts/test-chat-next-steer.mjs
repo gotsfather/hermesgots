@@ -83,11 +83,7 @@ test("an answer for a part the reply no longer holds draws nothing", () => {
   const files = [{ name: "notes.txt", type: "text/plain", size: 5, image: false, path: "/h/n" }]
   assert.equal(settleSteer(other, { send: "s1", files }), other)
   const sent = withSteer(reply([words("One.")]), { send: "s1", text: "please slow down" })
-  assert.equal(
-    withSteer(sent, { send: "s1", text: "please slow down" }),
-    sent,
-    "and a second draw settles nothing",
-  )
+  assert.equal(withSteer(sent, { send: "s1", text: "please slow down" }), sent, "and a second draw settles nothing")
 })
 
 test("a steer the host never took comes back out of the reply", () => {

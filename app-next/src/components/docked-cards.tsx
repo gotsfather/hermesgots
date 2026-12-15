@@ -106,12 +106,16 @@ interface QuestionCardProps {
   pages: number
   question: string
   choices: string[]
+  /** The choice the bot marked as its pick, drawn with a badge. */
+  recommended?: string
   /** Ticks for several; without it a choice answers at once. */
   multi?: boolean
   picked?: string[]
   onPick?: (choice: string) => void
   onNext?: () => void
   onOwnWords?: () => void
+  /** Goes on with no answer: Hermes records the question as skipped. */
+  onSkip?: () => void
 }
 
 export function QuestionCard({
@@ -120,11 +124,13 @@ export function QuestionCard({
   pages,
   question,
   choices,
+  recommended,
   multi,
   picked = [],
   onPick,
   onNext,
   onOwnWords,
+  onSkip,
 }: QuestionCardProps) {
   return (
     <section
@@ -169,12 +175,17 @@ export function QuestionCard({
                   {on && <CheckIcon className="size-3.5" />}
                 </span>
               )}
-              {c}
+              <span className="min-w-0 flex-1 truncate">{c}</span>
+              {c === recommended && (
+                <span className="shrink-0 rounded-full bg-background px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                  Recommended
+                </span>
+              )}
             </button>
           )
         })}
       </div>
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center gap-2">
         <button
           type="button"
           onClick={onOwnWords}
@@ -182,6 +193,16 @@ export function QuestionCard({
         >
           Answer in my own words
         </button>
+        <span className="flex-1" />
+        {onSkip && (
+          <button
+            type="button"
+            onClick={onSkip}
+            className="h-11 rounded-full px-3 text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
+          >
+            Skip
+          </button>
+        )}
         {multi && (
           <button
             type="button"

@@ -17,8 +17,7 @@ const ACCEPTED = [
   {
     ext: ".webp",
     starts: (b) =>
-      b.subarray(0, 4).toString("ascii") === "RIFF" &&
-      b.subarray(8, 12).toString("ascii") === "WEBP",
+      b.subarray(0, 4).toString("ascii") === "RIFF" && b.subarray(8, 12).toString("ascii") === "WEBP",
   },
 ]
 

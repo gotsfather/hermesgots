@@ -61,39 +61,17 @@ test("a call the reader turned down never ran, so it did not fail", () => {
     status: "blocked",
     user_summary: "You denied this command — it did not run.",
   })
-  assert.deepEqual(
-    callOutcome("terminal", refused),
-    { state: "refused" },
-    "the host's blocked status",
-  )
+  assert.deepEqual(callOutcome("terminal", refused), { state: "refused" }, "the host's blocked status")
 })
 
 test("a run's line counts a refused call apart from the ones that ran", () => {
-  const ran = {
-    toolCallId: "c-1",
-    tool: "read_file",
-    label: "/etc/hosts",
-    status: "completed",
-    startedAt: 1,
-    endedAt: 2,
-  }
-  const refused = {
-    toolCallId: "c-2",
-    tool: "terminal",
-    label: "rm -rf /var/log",
-    status: "refused",
-    startedAt: 1,
-    endedAt: 2,
-  }
+  const ran = { toolCallId: "c-1", tool: "read_file", label: "/etc/hosts", status: "completed", startedAt: 1, endedAt: 2 }
+  const refused = { toolCallId: "c-2", tool: "terminal", label: "rm -rf /var/log", status: "refused", startedAt: 1, endedAt: 2 }
   assert.deepEqual(
     phrases([refused, ran]),
     ["Refused a command", "Read a file"],
     "each kind in the order it first appears, and the refusal is not a run",
   )
-  assert.deepEqual(
-    phrases([refused]),
-    ["Refused a command"],
-    "and a run of nothing but refusals still says so",
-  )
+  assert.deepEqual(phrases([refused]), ["Refused a command"], "and a run of nothing but refusals still says so")
   assert.deepEqual(phrases([ran]), ["Read a file"], "a call that ran reads as it always did")
 })

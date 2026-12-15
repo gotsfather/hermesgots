@@ -86,14 +86,9 @@ export function appendThinking(
     const next = kept.slice()
     // A stretch that continues the run adds its time to it, and a continuation nobody watched takes
     // the run's span away: a sum over a stretch this device missed would claim less than it took.
-    const span =
-      last.spanMs === undefined || spanMs === undefined ? undefined : last.spanMs + spanMs
+    const span = last.spanMs === undefined || spanMs === undefined ? undefined : last.spanMs + spanMs
     const { spanMs: _watched, ...rest } = last
-    next[next.length - 1] = {
-      ...rest,
-      text: grown,
-      ...(span !== undefined ? { spanMs: span } : {}),
-    }
+    next[next.length - 1] = { ...rest, text: grown, ...(span !== undefined ? { spanMs: span } : {}) }
     return next
   }
   const opened: ReasoningRun = {
@@ -419,7 +414,10 @@ export function runsWithSpans(
 }
 
 /** The runs with a span this device kept, for the ones whose words match and whose own span it lacks. */
-function byWords(runs: ReasoningRun[], kept: ReasoningRun[] | undefined): ReasoningRun[] {
+function byWords(
+  runs: ReasoningRun[],
+  kept: ReasoningRun[] | undefined,
+): ReasoningRun[] {
   if (!kept?.length) return runs
   const taken = new Set<ReasoningRun>()
   return runs.map((run) => {

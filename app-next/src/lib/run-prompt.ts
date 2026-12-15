@@ -18,6 +18,8 @@ export type RunPrompt =
       generation: number
       question: string
       choices: string[]
+      /** The choice Hermes marked "(Recommended)", without the mark; the card draws its badge. */
+      recommended?: string
       multiSelect: boolean
     }
   | {
@@ -141,11 +143,14 @@ export function promptFrom(raw: unknown, runId: string): RunPrompt | undefined {
       choices: strings(entry.choices),
     }
   const asked = askedOf(entry)
+  const offered = strings(asked.choices)
+  const marked = offered.find((choice) => RECOMMENDED.test(choice))
   return {
     kind,
     ...base,
     question: typeof asked.question === "string" ? unhinted(asked.question) : "",
-    choices: strings(asked.choices).map((choice) => choice.replace(RECOMMENDED, "")),
+    choices: offered.map((choice) => choice.replace(RECOMMENDED, "")),
+    ...(marked ? { recommended: marked.replace(RECOMMENDED, "") } : {}),
     multiSelect: Boolean(asked.multi_select),
   }
 }

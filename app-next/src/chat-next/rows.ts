@@ -63,10 +63,12 @@ export interface RowsInput {
   thinking?: Record<string, ReasoningRun[]>
 }
 
-/** A prompt's answer, tied to its turn by when the turn began, else by its place in the thread. */
+/**
+ * A prompt's answer, tied to its turn by its place in the thread (`origin` plus its index), which
+ * holds when the transcript replaces the live turn and as older turns are read in above.
+ */
 export interface AnswerMark {
   turn: number
-  at?: number
   text: string
   deny?: boolean
   said?: string
@@ -230,7 +232,7 @@ export function chatRows({
     const claimed = turnCards.reduce((n, list) => n + list.length, 0)
     for (const [i, card] of own.slice(claimed).entries()) rows.push(helperRow(`${id}-o${i}`, card))
     answers
-      .filter((mark) => (mark.at !== undefined ? mark.at === turn.at : mark.turn === origin + at))
+      .filter((mark) => mark.turn === origin + at)
       .forEach((mark, n) => {
         if (mark.said) rows.push({ k: "me", id: `${id}-a${n}-said`, t: mark.said })
         rows.push({

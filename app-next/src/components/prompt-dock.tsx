@@ -11,6 +11,9 @@ import { APPROVAL_SAID, HOST, pickedLine } from "@/chat-next/prompt-words"
 import { clarifyWire, questionAt } from "@/lib/clarify"
 import type { ClarifyQuestion } from "@/lib/db"
 
+/** The answers offered when the host names none (`app/src/lib/chat.ts`). */
+const FALLBACK = [HOST.once, HOST.no]
+
 export interface PromptAnswer {
   value: string
   text: string
@@ -33,8 +36,10 @@ export function PromptDock({
   const [picks, setPicks] = useState<string[]>([])
 
   if (waiting.kind === "approval") {
-    const offered = (Object.keys(HOST) as (keyof typeof HOST)[]).filter(
-      (answer) => !waiting.choices.length || waiting.choices.includes(HOST[answer]),
+    // A host that names no answers gets the two every host takes, as today's app does.
+    const named = waiting.choices.length ? waiting.choices : FALLBACK
+    const offered = (Object.keys(HOST) as (keyof typeof HOST)[]).filter((answer) =>
+      named.includes(HOST[answer]),
     )
     return (
       <ApprovalCard
@@ -69,6 +74,7 @@ export function PromptDock({
       pages={pages}
       question={waiting.question}
       choices={waiting.choices}
+      recommended={waiting.recommended}
       multi={waiting.multiSelect}
       picked={picks}
       onPick={(choice) => {
@@ -82,6 +88,10 @@ export function PromptDock({
         setPicks([])
       }}
       onOwnWords={onOwnWords}
+      onSkip={() => {
+        send([])
+        setPicks([])
+      }}
     />
   )
 }

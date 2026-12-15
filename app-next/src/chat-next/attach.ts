@@ -41,6 +41,9 @@ export function stage(held: Staged[], picked: File[]): { staged: Staged[]; refus
   }
 }
 
+/** A save the host hasn't answered by now is given up on, so a hung one can't hold the send. */
+const SAVE_MS = 120_000
+
 /** Saves one file on the host for the session, and answers it as the message names it. */
 export async function saveFile(
   connection: Connection,
@@ -57,6 +60,7 @@ export async function saveFile(
         "Content-Type": "application/octet-stream",
       },
       body: file,
+      signal: AbortSignal.timeout(SAVE_MS),
     })
   } catch {
     throw new Error(`Couldn't attach ${file.name}. Check that the bot is reachable.`)

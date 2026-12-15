@@ -184,7 +184,9 @@ export function LaneCard({
           </button>
         )}
         <span className="min-w-0 flex-1">
-          <span className={cn("block font-semibold", ticked && "line-through")}>{card.title}</span>
+          <span className={cn("block font-semibold", ticked && "line-through")}>
+            {card.title}
+          </span>
           <span className={cn("flex items-center gap-1.5 text-sm", toneText(card.tone))}>
             {card.spin && <WorkSpinner className="size-3.5" />}
             {card.sub}

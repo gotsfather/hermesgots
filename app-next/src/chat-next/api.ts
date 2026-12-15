@@ -1,5 +1,5 @@
 import { pluginRoot, serverRoot } from "../lib/host-url.ts"
-import { READ_TIMEOUT_MS, RUN_STREAM_IDLE_MS } from "../lib/freshness.ts"
+import { READ_TIMEOUT_MS, RUN_STREAM_IDLE_MS, WRITE_TIMEOUT_MS } from "../lib/freshness.ts"
 import { ask, sawFrame, sawWords, sent, sentFrom } from "../lib/net-watch.ts"
 import { SKIPPED } from "../lib/clarify.ts"
 import { promptOf } from "../lib/run-prompt.ts"
@@ -861,18 +861,23 @@ async function said(response: Response) {
 export async function readDictation(
   connection: Connection,
   signal?: AbortSignal,
-): Promise<{ ready: boolean; reason?: string }> {
+): Promise<{ ready: boolean; reason?: string; waitMs?: number }> {
   const response = await ask(`${plugin(connection)}/info`, {
     headers: headers(connection),
     signal: within(signal),
   })
   ensure(response)
-  const raw = ((await response.json()) as { dictation?: { ready?: unknown; reason?: unknown } })
-    ?.dictation
+  const raw = (
+    (await response.json()) as {
+      dictation?: { ready?: unknown; reason?: unknown; wait_ms?: unknown }
+    }
+  )?.dictation
   if (!raw || typeof raw !== "object") return { ready: false }
   return {
     ready: Boolean(raw.ready),
     ...(typeof raw.reason === "string" && raw.reason ? { reason: raw.reason } : {}),
+    // How long the host says a take's confirm may take (ADR 0074).
+    ...(typeof raw.wait_ms === "number" && raw.wait_ms > 0 ? { waitMs: raw.wait_ms } : {}),
   }
 }
 
@@ -881,8 +886,14 @@ export async function warmDictation(connection: Connection) {
   await ask(`${plugin(connection)}/dictation/warm`, {
     method: "POST",
     headers: headers(connection),
+    signal: within(undefined, WRITE_TIMEOUT_MS),
   }).catch(() => undefined)
 }
+
+/** One hung piece upload must not hold the take: today's app's own bound (`UPLOAD_MS`). */
+const PIECE_UPLOAD_MS = 60_000
+/** A confirm's wait where the host states none; a host that does says how long (ADR 0074). */
+const CONFIRM_MS = 120_000
 
 /** One piece of a take, `index` in it; the words come back only at the confirm. */
 export async function uploadPiece(
@@ -900,6 +911,7 @@ export async function uploadPiece(
       method: "POST",
       headers: { ...headers(connection), "Content-Type": clip.type || "audio/webm" },
       body: clip,
+      signal: within(undefined, PIECE_UPLOAD_MS),
     },
   )
   await said(response)
@@ -910,10 +922,16 @@ export async function confirmTake(
   connection: Connection,
   take: string,
   pieces: number,
+  waitMs = CONFIRM_MS,
 ): Promise<{ text: string } | { missing: number[] }> {
   const response = await ask(
     `${plugin(connection)}/dictation/${encodeURIComponent(take)}/confirm`,
-    { method: "POST", headers: headers(connection), body: JSON.stringify({ pieces }) },
+    {
+      method: "POST",
+      headers: headers(connection),
+      body: JSON.stringify({ pieces }),
+      signal: within(undefined, waitMs),
+    },
   )
   if (response.status === 409) {
     const body = (await response
@@ -934,6 +952,7 @@ export async function cancelTake(connection: Connection, take: string) {
   await ask(`${plugin(connection)}/dictation/${encodeURIComponent(take)}`, {
     method: "DELETE",
     headers: headers(connection),
+    signal: within(undefined, WRITE_TIMEOUT_MS),
   }).catch(() => undefined)
 }
 

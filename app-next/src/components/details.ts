@@ -847,8 +847,7 @@ export const MENU: Detail<MenuStart> = {
  */
 export const PROJECTS: Detail<ProjectsStart> = {
   title: "Projects, rethought as one board",
-  intro:
-    "A project is where your bot builds things for you. Home is a gallery that shows which projects need you. Each project opens as one board, from what needs you to what’s done, with to-dos from meetings and GitHub waiting in To do. You ask for more in the box at the bottom. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.",
+  intro: "A project is where your bot builds things for you. Home is a gallery that shows which projects need you. Each project opens as one board, from what needs you to what’s done, with to-dos from meetings and GitHub waiting in To do. You ask for more in the box at the bottom. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.",
   rows: [
     {
       title: "On a phone",
@@ -1062,8 +1061,7 @@ export const PROJECTS: Detail<ProjectsStart> = {
 
 export const CODE: Detail<CodeStart> = {
   title: "Code, rethought as a workbench",
-  intro:
-    "Code is where your bot writes software for you. Home sorts every coding session by what it needs from you: answer it, watch it, merge it, or let it rest. Commands to allow and questions can be answered right from the list. Inside a session, the chat sits next to the work: its steps, changed files, helpers and pull request. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.",
+  intro: "Code is where your bot writes software for you. Home sorts every coding session by what it needs from you: answer it, watch it, merge it, or let it rest. Commands to allow and questions can be answered right from the list. Inside a session, the chat sits next to the work: its steps, changed files, helpers and pull request. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.",
   rows: [
     {
       title: "On a phone",
@@ -1258,8 +1256,7 @@ export const CODE: Detail<CodeStart> = {
 
 export const ROUTINES: Detail<RoutinesStart> = {
   title: "Routines, rethought as a day planner",
-  intro:
-    "Routines are what your bot does on its own, on a schedule. The home answers two questions first: is anything broken, and what runs next. A failing routine shows the host’s own error, with a way to ask the bot to fix it. The next one is shown big, with what it said last time. Everything else follows by when it runs. Ask for a new routine in plain words, or fill the form yourself. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.",
+  intro: "Routines are what your bot does on its own, on a schedule. The home answers two questions first: is anything broken, and what runs next. A failing routine shows the host’s own error, with a way to ask the bot to fix it. The next one is shown big, with what it said last time. Everything else follows by when it runs. Ask for a new routine in plain words, or fill the form yourself. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.",
   rows: [
     {
       title: "On a phone",
@@ -1457,8 +1454,7 @@ export const ROUTINES: Detail<RoutinesStart> = {
  */
 export const MEETINGS: Detail<MeetingsStart> = {
   title: "Meetings, rethought around what came out of them",
-  intro:
-    "Meetings is where your bot listens and writes things up. The page opens on one big Record button, then what’s being written up, then every to-do from every meeting in one list. A meeting opens on its summary and a strip of how it went, topic by topic, with each decision, to-do and open question pinned where it was said. Ask about it from the bottom, as in a chat. Recording is full screen, with the bot’s face breathing while it listens. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.",
+  intro: "Meetings is where your bot listens and writes things up. The page opens on one big Record button, then what’s being written up, then every to-do from every meeting in one list. A meeting opens on its summary and a strip of how it went, topic by topic, with each decision, to-do and open question pinned where it was said. Ask about it from the bottom, as in a chat. Recording is full screen, with the bot’s face breathing while it listens. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.",
   rows: [
     {
       title: "On a phone",
@@ -1652,8 +1648,7 @@ export const MEETINGS: Detail<MeetingsStart> = {
 
 export const RESEARCH: Detail<ResearchStart> = {
   title: "Research, rethought around the answer",
-  intro:
-    "Your bot reads widely and writes back with a source on every sentence. The page opens on a big ask box with the kinds of research beside it, then any brief or outline waiting for your yes (approve it right there), then what’s being read, then the library. A finished mission opens on the answer in the shape you asked for: a verdict, a scored pick, a guide, a funnel or a trip. Every sentence carries its claim, and each claim shows the words on the page it was checked against.",
+  intro: "Your bot reads widely and writes back with a source on every sentence. The page opens on a big ask box with the kinds of research beside it, then any brief or outline waiting for your yes (approve it right there), then what’s being read, then the library. A finished mission opens on the answer in the shape you asked for: a verdict, a scored pick, a guide, a funnel or a trip. Every sentence carries its claim, and each claim shows the words on the page it was checked against.",
   rows: [
     {
       title: "On a phone",
@@ -1909,13 +1904,7 @@ export function momentsOf<S extends string>(detail: Detail<S>): Moment<S>[] {
       const seen = moments.get(f.start)
       const drawn = { device: f.device, label: f.label, note: f.note }
       if (!seen) {
-        moments.set(f.start, {
-          start: f.start,
-          label: f.label,
-          fact: f.fact,
-          bots: f.bots,
-          drawn: [drawn],
-        })
+        moments.set(f.start, { start: f.start, label: f.label, fact: f.fact, bots: f.bots, drawn: [drawn] })
         continue
       }
       if (seen.fact !== f.fact || seen.bots !== f.bots)

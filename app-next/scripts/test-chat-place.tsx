@@ -4,7 +4,7 @@
  * can't take stays in the thread as not sent, and Try again sends it.
  */
 import assert from "node:assert/strict"
-import test from "node:test"
+import test, { afterEach } from "node:test"
 import { act } from "react"
 import { MemoryRouter, Route, Routes } from "react-router"
 
@@ -13,6 +13,18 @@ import { BotHubScreen } from "@/screens/bot-hub"
 import { click, find, mount, settle } from "./component-kit"
 
 const HOST = "https://h.invalid"
+
+// Each test plays its own host and devices; these put the real ones back after it, so no test runs
+// through an earlier one's fakes.
+const realFetch = globalThis.fetch
+const realMedia = Object.getOwnPropertyDescriptor(navigator, "mediaDevices")
+const realRecorder = (globalThis as { MediaRecorder?: unknown }).MediaRecorder
+afterEach(() => {
+  globalThis.fetch = realFetch
+  if (realMedia) Object.defineProperty(navigator, "mediaDevices", realMedia)
+  else delete (navigator as { mediaDevices?: unknown }).mediaDevices
+  ;(globalThis as { MediaRecorder?: unknown }).MediaRecorder = realRecorder
+})
 const profile: Profile = {
   id: "p1",
   name: "Hermes",

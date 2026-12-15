@@ -145,24 +145,13 @@ test("a request's attachment markers are its files, not its words", () => {
 })
 
 test("a request the host committed a photo for folds the same as it was sent", () => {
-  const photo = {
-    id: "a",
-    name: "sky.jpg",
-    type: "image/jpeg",
-    size: 2048,
-    image: true,
-    path: "/h/sky.jpg",
-  }
+  const photo = { id: "a", name: "sky.jpg", type: "image/jpeg", size: 2048, image: true, path: "/h/sky.jpg" }
   const content = durableUserRow([
     { type: "text", text: "What's in these?" },
     { type: "text", text: marker(photo) },
     { type: "image_url", image_url: { url: PNG } },
   ])
-  assert.match(
-    content,
-    /^What's in these\?\n\n\[Image attached at: /,
-    "the hint lands with the words",
-  )
+  assert.match(content, /^What's in these\?\n\n\[Image attached at: /, "the hint lands with the words")
   const [turn] = foldTurns([
     row(1, "user", content),
     row(2, "assistant", "A sky.", { finish_reason: "stop" }),
@@ -174,22 +163,12 @@ test("a request the host committed a photo for folds the same as it was sent", (
 })
 
 test("a photo the host's row named folds with the flag that keeps it off the wire", () => {
-  const content = [
-    "look",
-    "",
-    "[Image attached at: /c/native-inputs/abc/api_abc.jpg]",
-    "[screenshot]",
-  ].join("\n")
-  const [turn] = foldTurns([
-    row(1, "user", content),
-    row(2, "assistant", "A sky.", { finish_reason: "stop" }),
-  ])
-  assert.equal(turn.user, "look")
-  assert.equal(
-    turn.files[0].host,
-    true,
-    "the retry path can still tell it was never the user's file",
+  const content = ["look", "", "[Image attached at: /c/native-inputs/abc/api_abc.jpg]", "[screenshot]"].join(
+    "\n",
   )
+  const [turn] = foldTurns([row(1, "user", content), row(2, "assistant", "A sky.", { finish_reason: "stop" })])
+  assert.equal(turn.user, "look")
+  assert.equal(turn.files[0].host, true, "the retry path can still tell it was never the user's file")
 })
 
 test("a request with no attachments carries no files", () => {
@@ -269,10 +248,9 @@ test("a marked row folds to its words, its points and its mentions, and no row d
   }
   // Written the way every send writes it, and peeled the way every reader peels it: the words, then
   // the point lines, then the mention lines, then the files.
-  const content = attachmentsText(
-    mentionText(pointText("Split the total by week", [total]), [pick]),
-    [notes],
-  )
+  const content = attachmentsText(mentionText(pointText("Split the total by week", [total]), [pick]), [
+    notes,
+  ])
   const turns = foldTurns([
     row(1, "user", content),
     row(2, "assistant", "Done.", { finish_reason: "stop" }),

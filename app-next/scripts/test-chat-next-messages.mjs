@@ -291,11 +291,7 @@ test("a tool row whose result is one structured dict draws as a completed call",
   ]
   const [, reply] = messagesOf("chat", foldTurns(rows))
   const [tool] = reply.tools
-  assert.equal(
-    tool.result,
-    '{"output": "hi", "exit_code": 0}',
-    "the row holds the dict's own words",
-  )
+  assert.equal(tool.result, '{"output": "hi", "exit_code": 0}', "the row holds the dict's own words")
   assert.equal(tool.status, "completed")
   assert.equal(tool.error, undefined)
 })

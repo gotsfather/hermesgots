@@ -180,8 +180,8 @@ test("a prompt's answer sits under the turn that asked, with your own words abov
       turn({ user: "Open a PR", at: NOW, parts: [{ kind: "text", text: "Opened." }] }),
     ],
     answers: [
-      { turn: 0, at: NOW - 60_000, text: "You didn’t allow it", deny: true },
-      { turn: 1, at: NOW, text: "You answered in your own words", said: "Make it a draft" },
+      { turn: 0, text: "You didn’t allow it", deny: true },
+      { turn: 1, text: "You answered in your own words", said: "Make it a draft" },
     ],
     now: NOW,
   })
@@ -197,6 +197,16 @@ test("a prompt's answer sits under the turn that asked, with your own words abov
       ["answer", "You answered in your own words", false],
     ],
   )
+})
+
+test("an answer stays when the transcript's whole-second turn replaces the live one", () => {
+  const answers = [{ turn: 3, text: "You allowed it once" }]
+  const lines = (at) =>
+    chatRows({ turns: [turn({ user: "Run it", at })], origin: 3, answers, now: NOW })
+      .filter((row) => row.k === "answer")
+      .map((row) => row.t)
+  assert.deepEqual(lines(NOW + 123), ["You allowed it once"])
+  assert.deepEqual(lines(NOW), ["You allowed it once"])
 })
 
 test("a stopped turn stays drawn stopped once the next message has finished it", () => {

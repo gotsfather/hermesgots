@@ -78,10 +78,7 @@ test("a message carries its words and its markers, and the block is read back", 
   assert.deepEqual(mentionsIn(spaced), { text: "Compare these", mentions: [SESSION, BOT] })
 
   // A message that is only markers says nothing of its own.
-  assert.deepEqual(mentionsIn(mentionText("", [SESSION, BOT])), {
-    text: "",
-    mentions: [SESSION, BOT],
-  })
+  assert.deepEqual(mentionsIn(mentionText("", [SESSION, BOT])), { text: "", mentions: [SESSION, BOT] })
 
   // A message naming nothing is the message itself, untouched.
   assert.deepEqual(mentionsIn("Just words"), { text: "Just words", mentions: [] })
@@ -106,9 +103,5 @@ test("only the trailing block is the block, and a lookalike typed by hand stays 
     "[MENTION — Weekly review | session: ]",
     "[MENTION Weekly review | session: gots-7f3a]",
   ])
-    assert.deepEqual(
-      mentionsIn(`Words\n${typed}`),
-      { text: `Words\n${typed}`, mentions: [] },
-      typed,
-    )
+    assert.deepEqual(mentionsIn(`Words\n${typed}`), { text: `Words\n${typed}`, mentions: [] }, typed)
 })

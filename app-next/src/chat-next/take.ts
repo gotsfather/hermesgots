@@ -3,7 +3,14 @@
  * file of its own, so the host can hear it as it arrives), and stopping it confirms the take. The
  * host hears the pieces and answers the words only at the confirm (the plugin's `dictation`).
  */
-import { cancelTake, confirmTake, uploadPiece, warmDictation, type Connection } from "./api"
+import {
+  cancelTake,
+  confirmTake,
+  HostSaid,
+  uploadPiece,
+  warmDictation,
+  type Connection,
+} from "./api"
 import { randomId } from "@/lib/utils"
 
 /** A piece's longest run: today's app's own cap. */
@@ -16,14 +23,20 @@ export class Take {
   private stream?: MediaStream
   private recorder?: MediaRecorder
   private cut?: ReturnType<typeof setTimeout>
-  private pieces: Blob[] = []
+  private pieces: { clip: Blob; ms: number }[] = []
   private uploads: Promise<boolean>[] = []
+  /** The first sentence the host gave for a piece it refused, kept to say why the take failed. */
+  private refused?: HostSaid
   private started = 0
   private stopping = false
   private readonly connection: Connection
 
-  constructor(connection: Connection) {
+  /** How long the host says a confirm may take, from its `info`. */
+  private readonly waitMs?: number
+
+  constructor(connection: Connection, waitMs?: number) {
     this.connection = connection
+    this.waitMs = waitMs
   }
 
   /** Asks for the mic and starts recording; throws when the mic can't be had. */
@@ -44,8 +57,8 @@ export class Take {
       const ms = Date.now() - this.started
       if (chunks.length) {
         const clip = new Blob(chunks, { type: recorder.mimeType || chunks[0].type })
-        const index = this.pieces.push(clip) - 1
-        this.uploads.push(this.send(index, clip, ms))
+        const index = this.pieces.push({ clip, ms }) - 1
+        this.uploads.push(this.send(index))
       }
       if (!this.stopping) this.next()
     }
@@ -55,10 +68,14 @@ export class Take {
     this.cut = setTimeout(() => recorder.state === "recording" && recorder.stop(), PIECE_MS)
   }
 
-  private send(index: number, clip: Blob, ms: number) {
+  private send(index: number) {
+    const { clip, ms } = this.pieces[index]
     return uploadPiece(this.connection, this.id, index, clip, ms).then(
       () => true,
-      () => false,
+      (error: unknown) => {
+        if (error instanceof HostSaid) this.refused ??= error
+        return false
+      },
     )
   }
 
@@ -80,16 +97,15 @@ export class Take {
     await this.end()
     await Promise.all(this.uploads)
     if (!this.pieces.length) return ""
-    let answer = await confirmTake(this.connection, this.id, this.pieces.length)
+    let answer = await confirmTake(this.connection, this.id, this.pieces.length, this.waitMs)
     if ("missing" in answer) {
-      // Sent once more, as the host asks; a second miss fails the take.
+      // Sent once more, as the host asks, with each piece's own length; a second miss fails the take.
       await Promise.all(
-        answer.missing.flatMap((index) =>
-          this.pieces[index] ? [this.send(index, this.pieces[index], 0)] : [],
-        ),
+        answer.missing.flatMap((index) => (this.pieces[index] ? [this.send(index)] : [])),
       )
-      answer = await confirmTake(this.connection, this.id, this.pieces.length)
-      if ("missing" in answer) throw new Error("Some of what you said didn’t reach the host.")
+      answer = await confirmTake(this.connection, this.id, this.pieces.length, this.waitMs)
+      if ("missing" in answer)
+        throw this.refused ?? new Error("Some of what you said didn’t reach the host.")
     }
     return answer.text.trim()
   }

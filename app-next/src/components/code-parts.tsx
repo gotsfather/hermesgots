@@ -26,26 +26,8 @@ import { cn } from "@/lib/utils"
 import { botById } from "./bots"
 import { CoinFace } from "./coin-face"
 import { Acts, type Act } from "./page-frame"
-import {
-  MODE_NAME,
-  doneOf,
-  stepOf,
-  sumOf,
-  type Mode,
-  type Session,
-  type StepKind,
-  type ToolRow,
-} from "./code-data"
-import {
-  GREEN_FILL,
-  GREEN_SOFT,
-  GREEN_TEXT,
-  LineDiff,
-  StepRing,
-  WorkSpinner,
-  toneText,
-  type Tone,
-} from "./work-marks"
+import { MODE_NAME, doneOf, stepOf, sumOf, type Mode, type Session, type StepKind, type ToolRow } from "./code-data"
+import { GREEN_FILL, GREEN_SOFT, GREEN_TEXT, LineDiff, StepRing, WorkSpinner, toneText, type Tone } from "./work-marks"
 
 export type { Act }
 
@@ -57,8 +39,7 @@ const WHY: Record<"approval" | "plan" | "question", [string, LucideIcon]> = {
 
 type Need = keyof typeof WHY
 
-const needOf = (s: Session): Need =>
-  s.state === "plan" || s.state === "question" ? s.state : "approval"
+const needOf = (s: Session): Need => (s.state === "plan" || s.state === "question" ? s.state : "approval")
 
 /** What each kind of wait shows in its grey box: the command, the plan's first steps, or the question. */
 const BOX: Record<Need, (s: Session) => string | undefined> = {
@@ -66,9 +47,7 @@ const BOX: Record<Need, (s: Session) => string | undefined> = {
   plan: (s) => {
     const steps = s.plan ?? []
     const first = steps.slice(0, 2).map((p, i) => `${i + 1}. ${p}`)
-    return steps.length > 2
-      ? [...first, `+ ${steps.length - 2} more steps`].join("\n")
-      : first.join("\n")
+    return steps.length > 2 ? [...first, `+ ${steps.length - 2} more steps`].join("\n") : first.join("\n")
   },
   question: (s) => s.question,
 }
@@ -183,11 +162,7 @@ export function SessionRow({
   const Icon = ready ? GitPullRequestIcon : CodeXmlIcon
   return (
     <div className={cn("flex items-center gap-3 py-2.5", !ready && "opacity-85")}>
-      <button
-        type="button"
-        onClick={onOpen}
-        className="flex min-w-0 flex-1 items-center gap-3 text-left"
-      >
+      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 text-left">
         <span
           aria-hidden
           className={cn(
@@ -217,27 +192,13 @@ function ToolIcon({ tool, failed }: { tool: ToolRow; failed?: boolean }) {
 }
 
 /** A tool call in a session's or a run's thread: what it did and to what, with the lines it changed. */
-export function ToolLine({
-  tool,
-  spin,
-  failed,
-}: {
-  tool: ToolRow
-  spin?: boolean
-  failed?: boolean
-}) {
+export function ToolLine({ tool, spin, failed }: { tool: ToolRow; spin?: boolean; failed?: boolean }) {
   return (
     <div className="flex min-h-10 items-center gap-2.5 rounded-xl px-2 text-sm">
       {spin ? <WorkSpinner className="shrink-0" /> : <ToolIcon tool={tool} failed={failed} />}
-      <span className={cn("font-medium", spin && GREEN_TEXT, failed && "text-destructive-ink")}>
-        {tool.verb}
-      </span>
-      {tool.what && (
-        <span className="truncate font-mono text-xs text-muted-foreground">{tool.what}</span>
-      )}
-      {tool.add !== undefined && (
-        <LineDiff add={tool.add} rem={tool.rem ?? 0} className="ml-auto" />
-      )}
+      <span className={cn("font-medium", spin && GREEN_TEXT, failed && "text-destructive-ink")}>{tool.verb}</span>
+      {tool.what && <span className="truncate font-mono text-xs text-muted-foreground">{tool.what}</span>}
+      {tool.add !== undefined && <LineDiff add={tool.add} rem={tool.rem ?? 0} className="ml-auto" />}
     </div>
   )
 }
@@ -322,15 +283,7 @@ export function ModePill({ mode, onClick }: { mode: Mode; onClick?: () => void }
 }
 
 /** A session's pull request, as the pill in its box: red with a failed check, green once all pass. */
-export function PrPill({
-  n,
-  passed,
-  onClick,
-}: {
-  n: number
-  passed: boolean
-  onClick?: () => void
-}) {
+export function PrPill({ n, passed, onClick }: { n: number; passed: boolean; onClick?: () => void }) {
   const t = passed ? `#${n} · checks passed` : `#${n} · 1 check failed`
   return (
     <button
@@ -362,13 +315,11 @@ export interface WorkRow {
 
 /** A row's mark: a tick, a cross, the spinner (blue for a helper), a page, or an open circle. */
 function RowIcon({ kind }: { kind: WorkRow["kind"] }) {
-  if (kind === "done")
-    return <CheckIcon aria-hidden className={cn("size-4 shrink-0", GREEN_TEXT)} />
+  if (kind === "done") return <CheckIcon aria-hidden className={cn("size-4 shrink-0", GREEN_TEXT)} />
   if (kind === "fail") return <XIcon aria-hidden className="size-4 shrink-0 text-destructive-ink" />
   if (kind === "doing" || kind === "helper")
     return <WorkSpinner tone={kind === "helper" ? "info" : "green"} className="shrink-0" />
-  if (kind === "file")
-    return <FileTextIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+  if (kind === "file") return <FileTextIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
   return <CircleIcon aria-hidden className="size-4 shrink-0 text-muted-foreground/60" />
 }
 
@@ -405,21 +356,12 @@ export function WorkSection({
 }) {
   const Icon = SECTION_ICON[name]
   return (
-    <section
-      aria-label={name}
-      className="flex flex-col gap-2 rounded-2xl bg-card p-3.5 ring-1 ring-border"
-    >
+    <section aria-label={name} className="flex flex-col gap-2 rounded-2xl bg-card p-3.5 ring-1 ring-border">
       <h3 className="flex items-center gap-2 text-sm font-semibold">
         <Icon aria-hidden className="size-4 text-muted-foreground" />
         <span className="flex-1">{name}</span>
         {note && (
-          <span
-            className={cn(
-              "text-xs font-medium",
-              noteTone && toneText(noteTone),
-              noteMono && "font-mono",
-            )}
-          >
+          <span className={cn("text-xs font-medium", noteTone && toneText(noteTone), noteMono && "font-mono")}>
             {note}
           </span>
         )}

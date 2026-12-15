@@ -449,11 +449,7 @@ export class ChatDriver {
    * Answers what the run waits on: an approval's choice, or a question's answer as Hermes takes it
    * (`clarifyWire`). `note` is the line the log keeps of it. False when the host didn't take it.
    */
-  async answer(
-    waiting: Waiting,
-    value: string,
-    note: Omit<AnswerNote, "turn" | "at">,
-  ): Promise<boolean> {
+  async answer(waiting: Waiting, value: string, note: Omit<AnswerNote, "turn">): Promise<boolean> {
     try {
       await respond(this.connection, waiting, value)
     } catch (error) {
@@ -472,10 +468,7 @@ export class ChatDriver {
     const index = Math.max(0, this.snap.turns.length - 1)
     // Its place in the thread, which holds as older turns are read in above.
     const turn = this.snap.origin + index
-    const at = this.snap.turns[index]?.at
-    this.set({
-      answers: [...this.snap.answers, { ...note, turn, ...(at !== undefined ? { at } : {}) }],
-    })
+    this.set({ answers: [...this.snap.answers, { ...note, turn }] })
     return true
   }
 

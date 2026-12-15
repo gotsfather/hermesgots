@@ -167,9 +167,7 @@ test("a placeholder carrying the detail the caller chose is the host's line too"
 const HINT = "[Image attached at: /home/h/.hermes/cache/documents/native-inputs/9f8e/api_9f8e.jpg]"
 
 test("the copy Hermes commits a photo to never reads as the user's words", () => {
-  const back = splitAttachments(
-    ["here is the plan", "", HINT, marker(photo()), "[screenshot]"].join("\n"),
-  )
+  const back = splitAttachments(["here is the plan", "", HINT, marker(photo()), "[screenshot]"].join("\n"))
   assert.equal(back.text, "here is the plan", "the hint is the host's line, not the message's")
   assert.deepEqual(
     back.attachments.map(({ name, path, image }) => ({ name, path, image })),
@@ -200,21 +198,13 @@ test("a photo sent with no words of its own still reads as a photo, not as its m
 
 test("a row that names its photos only the way the host does still draws them", () => {
   const second = HINT.replaceAll("9f8e", "1a2b")
-  const back = splitAttachments(
-    ["compare these", "", HINT, second, "[screenshot]", "[screenshot]"].join("\n"),
-  )
+  const back = splitAttachments(["compare these", "", HINT, second, "[screenshot]", "[screenshot]"].join("\n"))
   assert.equal(back.text, "compare these")
   assert.deepEqual(
     back.attachments.map(({ name, path }) => ({ name, path })),
     [
-      {
-        name: "api_9f8e.jpg",
-        path: "/home/h/.hermes/cache/documents/native-inputs/9f8e/api_9f8e.jpg",
-      },
-      {
-        name: "api_1a2b.jpg",
-        path: "/home/h/.hermes/cache/documents/native-inputs/1a2b/api_1a2b.jpg",
-      },
+      { name: "api_9f8e.jpg", path: "/home/h/.hermes/cache/documents/native-inputs/9f8e/api_9f8e.jpg" },
+      { name: "api_1a2b.jpg", path: "/home/h/.hermes/cache/documents/native-inputs/1a2b/api_1a2b.jpg" },
     ],
     "one photo per hint, in the order they were sent",
   )
@@ -247,27 +237,14 @@ test("a row Hermes kept its photos' lines after the markers still reads back who
   // What the host stores for a message carrying a file and a photo: every marker, then the
   // sentence, then a `[screenshot]` line for the part it replaced — so the photo's marker is not
   // the line above its placeholder.
-  const notes = file({
-    name: "notes.md",
-    type: "text/markdown",
-    size: 48,
-    path: `${HOST}/notes.md`,
-  })
+  const notes = file({ name: "notes.md", type: "text/markdown", size: 48, path: `${HOST}/notes.md` })
   const chart = photo({ size: 230, path: `${HOST}/chart.png` })
-  const stored = [
-    "here is the plan",
-    marker(notes),
-    marker(chart),
-    NOT_INLINED,
-    "[screenshot]",
-  ].join("\n")
+  const stored = ["here is the plan", marker(notes), marker(chart), NOT_INLINED, "[screenshot]"].join(
+    "\n",
+  )
   const back = splitAttachments(stored)
   const shape = ({ name, type, size, image, path }) => ({ name, type, size, image, path })
-  assert.equal(
-    back.text,
-    "here is the plan",
-    "the markers and the sentence never read as the words",
-  )
+  assert.equal(back.text, "here is the plan", "the markers and the sentence never read as the words")
   assert.deepEqual(
     back.attachments.map(shape),
     [notes, chart].map(shape),

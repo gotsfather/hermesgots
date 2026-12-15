@@ -107,7 +107,13 @@ export function PhoneTop({ search }: { search: string }) {
 }
 
 /** A home's title and the line under it, in the size each device gives them. */
-export function HomeTitle({ title, children }: { title: string; children?: ReactNode }) {
+export function HomeTitle({
+  title,
+  children,
+}: {
+  title: string
+  children?: ReactNode
+}) {
   const device = useDevice()
   return (
     <div className="flex flex-col gap-1.5">
@@ -218,7 +224,13 @@ export function SendButton({ typed, label = "Send" }: { typed: boolean; label?: 
  * waits in its place. Both keep the box's 720 px measure, so a card lines up with the box it stands
  * in for.
  */
-export function FootSlot({ className, children }: { className?: string; children: ReactNode }) {
+export function FootSlot({
+  className,
+  children,
+}: {
+  className?: string
+  children: ReactNode
+}) {
   const device = useDevice()
   return (
     <div className={cn("pt-2", device === "phone" ? "px-3 pb-6" : "px-7 pb-5", className)}>
