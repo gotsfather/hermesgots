@@ -30,7 +30,7 @@ import { HostSaid, readDictation, speak } from "@/chat-next/api"
 import { stage, type Staged } from "@/chat-next/attach"
 import { ChatDriver, type ChatSnapshot } from "@/chat-next/driver"
 import { pickToken, withPick } from "@/chat-next/pick-token"
-import { db } from "@/lib/db"
+import { db, type Conversation } from "@/lib/db"
 import type { Mention } from "@/lib/mention-marker"
 import { usePicks } from "@/screens/use-picks"
 import { XIcon, FileIcon } from "lucide-react"
@@ -48,6 +48,16 @@ export interface ChatPlace {
   dock: ReactNode
   /** A sheet over the whole screen: the + button's, or a held message's. */
   sheet: ReactNode
+  /** What the chat holds now, for a page that draws more of it, such as a session's work. */
+  snap?: ChatSnapshot
+  /** Sends a message as the box would, such as a plan's go-ahead. */
+  say: (words: string) => Promise<void>
+  /**
+   * The dock with a page's own parts: above the box, before the chat's notes (a coding session's
+   * mode and pull request), and in the box's place while nothing waits on an answer (a plan to start).
+   * `steps: false` leaves out the to-do pill, for a page that shows the steps itself.
+   */
+  dockWith: (extra: { edge?: ReactNode; slot?: ReactNode; steps?: boolean }) => ReactNode
 }
 
 export interface ChatPlaceOptions {
@@ -65,20 +75,29 @@ export interface ChatPlaceOptions {
   onThread?: (quote: string) => void
   /** A new thread's first message made its chat. */
   onStarted?: (chatId: string) => void
+  /** What a new thread's chat starts with, such as the project a coding session works in. */
+  starts?: Partial<Conversation>
 }
 
 /** A bot's chat, for the hub to draw. Keyed by the bot and the chat, so a switch starts afresh. */
 export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlace {
   const { opens, start, startFiles, sendNow, onScreen = true, onThread, onStarted } = options
+  // Kept by its words, so a page that builds the object afresh each time keeps its driver.
+  const startsKey = opens === null && options.starts ? JSON.stringify(options.starts) : ""
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
   const server = profile?.baseUrl
   const key = profile?.apiKey
   const driver = useMemo(
     () =>
       server !== undefined && key !== undefined
-        ? new ChatDriver(bot.id, { server, key }, opens)
+        ? new ChatDriver(
+            bot.id,
+            { server, key },
+            opens,
+            startsKey ? (JSON.parse(startsKey) as Partial<Conversation>) : undefined,
+          )
         : undefined,
-    [bot.id, server, key, opens],
+    [bot.id, server, key, opens, startsKey],
   )
   useEffect(() => {
     if (!driver) return
@@ -396,14 +415,68 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     <SendChoice botName={bot.name} now={steer} onChange={setSteer} />
   ) : null
   const todos = !own && !note && snap?.todos?.items.length ? <TodoPill todos={snap.todos} /> : null
-  const edge =
-    files || note || todos ? (
+  const edgeWith = (extraEdge?: ReactNode, steps = true) =>
+    extraEdge || files || note || (steps && todos) ? (
       <>
+        {extraEdge}
         {files}
         {note}
-        {todos}
+        {steps && todos}
       </>
     ) : null
+
+  const dockWith = ({
+    edge: extraEdge,
+    slot,
+    steps,
+  }: {
+    edge?: ReactNode
+    slot?: ReactNode
+    steps?: boolean
+  }) =>
+    slot && !waiting ? (
+      slot
+    ) : waiting && !own ? (
+      <PromptDock
+        botName={bot.name}
+        waiting={waiting}
+        questionSet={snap?.thread.questionSet}
+        onAnswer={(given) => void answer(given)}
+        onOwnWords={() => setOwnFor(waiting.promptId)}
+      />
+    ) : (
+      <Composer
+        botName={bot.name}
+        value={text}
+        onChange={setText}
+        onSend={() => send(text)}
+        onStop={() => void stop()}
+        busy={busy && !own}
+        steer={steer}
+        onPlus={() => setPlus(true)}
+        onTalk={() => void startTake()}
+        onTalkPress={pressMic}
+        micOff={hears !== undefined && !hears.ready}
+        voice={
+          mic && (
+            <VoiceBar
+              state={mic}
+              levels={levels}
+              startedAt={startedAt}
+              failure={failure}
+              onCancel={cancelTake}
+              onStop={() => void endTake(false)}
+              onSend={() => void endTake(true)}
+              onRetry={() => void endTake(sendsTake.current)}
+            />
+          )
+        }
+        placeholder={own ? `Answer ${bot.name} in your own words` : undefined}
+        edge={edgeWith(extraEdge, steps)}
+        menu={menu}
+        ready={staged.length > 0}
+      />
+    )
 
   return {
     bot: shown,
@@ -444,48 +517,12 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
           }
         />
       ),
-    dock:
-      waiting && !own ? (
-        <PromptDock
-          botName={bot.name}
-          waiting={waiting}
-          questionSet={snap?.thread.questionSet}
-          onAnswer={(given) => void answer(given)}
-          onOwnWords={() => setOwnFor(waiting.promptId)}
-        />
-      ) : (
-        <Composer
-          botName={bot.name}
-          value={text}
-          onChange={setText}
-          onSend={() => send(text)}
-          onStop={() => void stop()}
-          busy={busy && !own}
-          steer={steer}
-          onPlus={() => setPlus(true)}
-          onTalk={() => void startTake()}
-          onTalkPress={pressMic}
-          micOff={hears !== undefined && !hears.ready}
-          voice={
-            mic && (
-              <VoiceBar
-                state={mic}
-                levels={levels}
-                startedAt={startedAt}
-                failure={failure}
-                onCancel={cancelTake}
-                onStop={() => void endTake(false)}
-                onSend={() => void endTake(true)}
-                onRetry={() => void endTake(sendsTake.current)}
-              />
-            )
-          }
-          placeholder={own ? `Answer ${bot.name} in your own words` : undefined}
-          edge={edge}
-          menu={menu}
-          ready={staged.length > 0}
-        />
-      ),
+    snap,
+    say: async (words) => {
+      if (driver) await driver.send(words, { files: [], mentions: [] })
+    },
+    dock: dockWith({}),
+    dockWith,
     sheet: held ? (
       <MessageActions
         quote={held}

@@ -5,9 +5,12 @@
  * loop around them the new app draws from. Nothing here is React: a screen subscribes.
  */
 import { createChat, mainChat, touchChat } from "@/lib/chats"
+import { ensureWorkspace, keepWorkspace } from "@/lib/session-host"
+import { modeOf, PLAN_HINT } from "@/lib/session-work"
 import { syncChats } from "@/lib/chat-sync"
 import { clarifyUnwire } from "@/lib/clarify"
-import { db, updateProfile, type ModelChoice, type Unsent } from "@/lib/db"
+import { db, updateProfile, type Conversation, type ModelChoice, type Unsent } from "@/lib/db"
+import { PluginRefused } from "@/lib/plugin-info"
 import { chosenOf, pickFields, storedPick, withRecent } from "@/lib/model-pick"
 import { retryText } from "@/lib/retry-message"
 import { TODO_TOOLS } from "@/lib/tool-preview"
@@ -115,7 +118,16 @@ export class ChatDriver {
    */
   private readonly opens?: string | null
 
-  constructor(profileId: string, connection: Connection, opens?: string | null) {
+  /** What a new chat starts with, such as the project a coding session works in and its mode. */
+  private readonly starts?: Partial<Conversation>
+
+  constructor(
+    profileId: string,
+    connection: Connection,
+    opens?: string | null,
+    starts?: Partial<Conversation>,
+  ) {
+    this.starts = starts
     this.profileId = profileId
     this.connection = connection
     this.opens = opens
@@ -292,9 +304,14 @@ export class ChatDriver {
     try {
       const session = await this.ensureSession()
       settle = startSend(session)
+      const instructions = await this.workspace(session, words || files[0]?.file.name)
       const saved = await Promise.all(files.map((one) => saveFile(this.connection, session, one)))
       const said = retry ? retryText(words) : mentionText(words, mentions)
-      run = await postRun(this.connection, this.body(session, attachmentsText(said, saved)), id)
+      run = await postRun(
+        this.connection,
+        { ...this.body(session, attachmentsText(said, saved)), ...instructions },
+        id,
+      )
       settle(run)
     } catch (error) {
       settle?.()
@@ -530,9 +547,41 @@ export class ChatDriver {
     }
   }
 
+  /**
+   * A coding session's turn runs in its worktree, which the plugin is told before every turn; its
+   * answer is the line the turn carries, and a 409 is the plugin refusing the turn in its words. A
+   * chat outside a project carries nothing.
+   */
+  private async workspace(session: string, task?: string) {
+    const chat = this.chatId ? await db.conversations.get(this.chatId) : undefined
+    if (typeof chat?.projectId !== "string") return {}
+    let instructions: string
+    try {
+      const workspace = await ensureWorkspace(
+        { baseUrl: this.connection.server, apiKey: this.connection.key },
+        session,
+        { projectId: chat.projectId, task, mode: modeOf(chat.mode) },
+      )
+      await keepWorkspace(chat.id, workspace)
+      instructions = workspace.instructions
+    } catch (error) {
+      if (error instanceof PluginRefused && error.status === 409) {
+        await db.conversations.update(chat.id, { blocked: error.message })
+        throw new HostRefused(error.message)
+      }
+      // A worktree made on an earlier turn stands: the plugin's own hook points the tools back at it.
+      const held = chat.worktree as { instructions?: unknown } | undefined
+      // A plugin with no workspaces at all: the turn goes as any other chat's.
+      if (!held && error instanceof PluginRefused && error.status === 404) return {}
+      if (!held) throw error
+      instructions = typeof held.instructions === "string" ? held.instructions : ""
+    }
+    return { instructions: [PLAN_HINT, instructions].filter(Boolean).join("\n") }
+  }
+
   private async ensureSession(): Promise<string> {
     if (this.session) return this.session
-    const chat = await createChat(this.profileId, this.pick && storedPick(this.pick))
+    const chat = await createChat(this.profileId, this.pick && storedPick(this.pick), this.starts)
     this.chatId = chat.id
     this.session = chat.hermesSessionId
     return this.session

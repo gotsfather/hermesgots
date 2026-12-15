@@ -37,6 +37,8 @@ import { useChatPlace } from "./chat-place"
 import { NewBotSheet } from "./new-bot-sheet"
 import { useProfilePlace } from "./profile-place"
 import { useProjectsPlace } from "./projects-place"
+import { useCodePlace } from "./code-place"
+import { useCodeSession } from "./code-session"
 import { subpageAt, subpageSegment } from "@/lib/profile-subpages"
 import { SettingsList, SettingsPage } from "./settings-place"
 import { useThreadsPlace } from "./threads-place"
@@ -69,6 +71,8 @@ const threadPath = (id: string, thread: string) =>
 interface NewThread {
   quote?: string
   send?: string
+  /** The project a coding session started from Code works in. */
+  projectId?: string
   /** A share's files, staged beside its words. */
   files?: File[]
 }
@@ -179,6 +183,8 @@ function BotHubFor({
   const opens = page === "threads" && thread ? (thread === "new" ? null : thread) : undefined
   /** A thread opened from a project's board, so its Back goes back to the board. */
   const fromBoard = useRef(false)
+  /** The place a thread opened from a board was opened from, which its Back names. */
+  const boardName = useRef("Projects")
   const starting = (opens === null ? location.state : undefined) as NewThread | undefined
   const chat = useChatPlace(bot, {
     opens,
@@ -186,6 +192,7 @@ function BotHubFor({
     start: starting?.quote,
     startFiles: starting?.files,
     sendNow: starting?.send,
+    starts: starting?.projectId ? { projectId: starting.projectId } : undefined,
     onThread: (quote) => openThread("new", { quote: quoted(quote) }),
     // The new thread has its chat now: the address names it, so back and a reload find it.
     onStarted: (id) => void navigate(threadPath(bot.id, id), { replace: true }),
@@ -205,6 +212,18 @@ function BotHubFor({
     onLater: () => go("routines"),
   })
   const openChat = opens ? threadsRow(threads.rows, opens) : undefined
+  /** Back from a thread: to the board or Code it was opened from, else to Threads. */
+  const leaveThread = () => {
+    if (!fromBoard.current) return go("threads")
+    fromBoard.current = false
+    slidePage(goBack, -1)
+  }
+  const codeSession = useCodeSession(bot, chat, {
+    chatId: opens ?? undefined,
+    onScreen: opens !== undefined,
+    backTo: fromBoard.current ? boardName.current : "threads",
+    onBack: leaveThread,
+  })
   /** Whether the board open now was opened from the gallery, so going back is a step back. */
   const boardPushed = useRef(false)
   const projectsPath = botPath(bot.id, "projects")
@@ -222,8 +241,25 @@ function BotHubFor({
     },
     onThread: (id) => {
       fromBoard.current = true
+      boardName.current = "Projects"
       openThread(id)
     },
+    onMenu: () => setDrawer(true),
+    onSearch: () => go("search"),
+  })
+  const codePage = useCodePlace(bot, {
+    onScreen: page === "code",
+    onThread: (id) => {
+      fromBoard.current = true
+      boardName.current = "Code"
+      openThread(id)
+    },
+    onStart: (projectId, words) => {
+      fromBoard.current = true
+      boardName.current = "Code"
+      openThread("new", { send: words, projectId })
+    },
+    onProjects: () => go("projects"),
     onMenu: () => setDrawer(true),
     onSearch: () => go("search"),
   })
@@ -458,7 +494,8 @@ function BotHubFor({
         (isWorkshop(page) || page === "settings" || page === "profile" || opens !== undefined)
       }
       noRow={isWorkshop(page) || page === "settings" || page === "profile"}
-      wide={page === "projects" ? projectsPage.wide : undefined}
+      wide={page === "projects" ? projectsPage.wide : page === "code" ? codePage.wide : undefined}
+      aside={opens !== undefined ? codeSession.aside : undefined}
       workshop={workshop}
       you={you}
       collapsed={device === "phone" ? undefined : (folded[device] ?? device === "tablet")}
@@ -468,6 +505,8 @@ function BotHubFor({
         page === "chat" || opens !== undefined ? (
           openChat?.state === "resolved" ? (
             <ResolvedCard onReopen={() => void reopenThread(openChat.id)} />
+          ) : codeSession.on ? (
+            chat.dockWith({ edge: codeSession.edge, slot: codeSession.slot, steps: false })
           ) : (
             chat.dock
           )
@@ -475,6 +514,8 @@ function BotHubFor({
           threads.dock
         ) : page === "projects" ? (
           projectsPage.dock
+        ) : page === "code" ? (
+          codePage.dock
         ) : undefined
       }
       rosterOpen={rosterOpen}
@@ -551,6 +592,7 @@ function BotHubFor({
           {page === "threads" && opens === undefined && threads.over}
           {page === "profile" && profilePage.over}
           {page === "projects" && projectsPage.over}
+          {opens !== undefined && codeSession.over}
           <Presence>
             {newBot && (
               <NewBotSheet
@@ -570,20 +612,24 @@ function BotHubFor({
       {page === "chat" ? (
         chat.log
       ) : opens !== undefined ? (
-        <>
-          <ThreadHeader
-            title={openChat?.title ?? (opens === null ? "New thread" : "")}
-            line={[openChat?.project, openChat?.state === "waiting" ? openChat.reason : null]
-              .filter(Boolean)
-              .join(" · ")}
-            onBack={() => {
-              if (!fromBoard.current) return go("threads")
-              fromBoard.current = false
-              slidePage(goBack, -1)
-            }}
-          />
-          {chat.log}
-        </>
+        codeSession.on ? (
+          <>
+            {codeSession.header}
+            {codeSession.strip}
+            {chat.log}
+          </>
+        ) : (
+          <>
+            <ThreadHeader
+              title={openChat?.title ?? (opens === null ? "New thread" : "")}
+              line={[openChat?.project, openChat?.state === "waiting" ? openChat.reason : null]
+                .filter(Boolean)
+                .join(" · ")}
+              onBack={leaveThread}
+            />
+            {chat.log}
+          </>
+        )
       ) : page === "threads" ? (
         threads.body
       ) : page === "settings" ? (
@@ -592,6 +638,8 @@ function BotHubFor({
         profilePage.body
       ) : page === "projects" ? (
         projectsPage.body
+      ) : page === "code" ? (
+        codePage.body
       ) : (
         <UnbuiltPage page={page} onMenu={() => setDrawer(true)} onSearch={() => go("search")} />
       )}

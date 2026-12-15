@@ -196,8 +196,8 @@ test("a project's board: a pull request to look at, what runs, an issue ready, a
 
       await click(button("Smoother drawer"))
       await settle()
-      assert.ok(find('button[aria-label="Back to threads"]'), "the session opens as a thread")
-      await click(find('button[aria-label="Back to threads"]'))
+      assert.ok(find('button[aria-label="Back to Projects"]'), "the session opens as a thread")
+      await click(find('button[aria-label="Back to Projects"]'))
       await leave()
       assert.ok(find('section[aria-label="Needs you"]'), "and Back is the board again")
     },

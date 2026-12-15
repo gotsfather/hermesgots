@@ -1,0 +1,343 @@
+/**
+ * Coding sessions as the Gots plugin answers them, and the Code board the app draws from them: a
+ * session's workspace (its branch, its mode, a plan waiting), a close's report, the files a chat's
+ * edits changed, and the four bands Code sorts every session into.
+ *
+ * Import-free but for `project-board.ts`, so `scripts/test-session-work.mjs` runs it with
+ * `node --experimental-strip-types`.
+ */
+import { prFailed, prReady, type Day, type PullRequest } from "./project-board.ts"
+
+export type SessionMode = "plan" | "accept_edits" | "auto"
+
+/** Auto until a session says otherwise, as today's app starts one. */
+export const DEFAULT_MODE: SessionMode = "auto"
+
+export const MODE_WORDS: Record<SessionMode, string> = {
+  plan: "Plan",
+  accept_edits: "Accept edits",
+  auto: "Auto",
+}
+
+/** What a stored mode reads as: an older build's `theseus` is Auto, a name nothing knows is Accept edits. */
+export function modeOf(raw: unknown): SessionMode {
+  if (raw === "theseus") return "auto"
+  if (raw === "auto" || raw === "plan") return raw
+  return raw == null ? DEFAULT_MODE : "accept_edits"
+}
+
+/** The mode a tap on the pill moves on to. */
+export function nextMode(mode: SessionMode): SessionMode {
+  return mode === "plan" ? "accept_edits" : mode === "accept_edits" ? "auto" : "plan"
+}
+
+/** A project session's worktrees and mode, as the plugin keeps them. */
+export interface SessionWorkspace {
+  projectId: string
+  branch: string
+  /** One worktree per repository, primary first; `name` is `user/repo`. */
+  repos: { name: string; branch: string }[]
+  mode: SessionMode
+  planPending: boolean
+  /** The newest plan the plugin saved, as `plans/<file>.md` under the project's folder. */
+  planFile: string | null
+  /** Where the agent's worktrees are and, in Plan, the plan's shape: every turn's `instructions`. */
+  instructions: string
+  /** Why the session can't take another turn. */
+  blocked: string | null
+}
+
+const obj = (value: unknown) =>
+  value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {}
+const str = (value: unknown) => (typeof value === "string" ? value : "")
+
+/**
+ * A workspace answer, or nothing where the plugin has none for this session. A record that names
+ * another session is that one's (a stale copy), and its plan would be approved here by mistake.
+ */
+export function workspaceIn(body: unknown, session: string): SessionWorkspace | null {
+  const raw = obj(body)
+  const record = obj(raw.workspace)
+  if (typeof record.branch !== "string") return null
+  if (typeof record.session_id === "string" && record.session_id && record.session_id !== session)
+    return null
+  const repos = Array.isArray(record.repos) ? record.repos.map(obj) : []
+  return {
+    projectId: str(record.project_id),
+    branch: record.branch,
+    repos: repos
+      .filter((r) => typeof r.name === "string")
+      .map((r) => ({ name: str(r.name), branch: str(r.branch) || str(record.branch) })),
+    mode: modeOf(record.mode),
+    planPending: Boolean(record.plan_pending),
+    planFile: str(record.plan_file) || null,
+    instructions: str(raw.instructions),
+    blocked: str(raw.blocked) || null,
+  }
+}
+
+/**
+ * Sent with every turn of a project session, before the plugin's own line. `todo_list` is a deferred
+ * tool, so without it the agent rarely keeps the list Steps reads. Fixed, so the prompt cache holds.
+ */
+export const PLAN_HINT =
+  "When a task takes three or more steps, plan it first with the todo_list tool (load it through " +
+  "tool search if it isn't loaded yet), keep exactly one item in progress, and update the list as " +
+  "each step is done."
+
+const PLAN_GO_AHEAD = "Go ahead with the plan"
+
+/** What Start sends under a plan: work through the saved plan's checkpoints, or just a go-ahead. */
+export function planApprovalMessage(planFile: string | null | undefined) {
+  if (!planFile) return `${PLAN_GO_AHEAD}.`
+  return (
+    `${PLAN_GO_AHEAD} in \`${planFile}\`. Work through its checkpoints in order and commit ` +
+    "each one on this branch with the commit message it names, then open the pull request."
+  )
+}
+
+/** What a session's close ended with, as the plugin reports it. */
+export interface SessionClose {
+  state: "closing" | "done" | "failed" | "none"
+  /** Worktrees kept because they hold uncommitted or unpushed work. */
+  kept: number
+  error: string | null
+}
+
+export function closeIn(body: unknown): SessionClose {
+  const raw = obj(body)
+  const state =
+    raw.state === "closing" || raw.state === "done" || raw.state === "failed" ? raw.state : "none"
+  return {
+    state,
+    kept: Array.isArray(raw.kept) ? raw.kept.length : 0,
+    error: str(raw.error) || null,
+  }
+}
+
+/** A file a chat's edits changed, and the lines added and removed across them. */
+export interface FileChange {
+  path: string
+  add: number
+  rem: number
+}
+
+interface CallLike {
+  name: string
+  arguments?: string
+  result?: string
+}
+
+const argsOf = (call: CallLike) => {
+  try {
+    return obj(JSON.parse(call.arguments ?? ""))
+  } catch {
+    return {}
+  }
+}
+
+const lines = (text: string) => (text ? text.split("\n").length - (text.endsWith("\n") ? 1 : 0) : 0)
+
+/** The lines a patch's unified diff added and removed. */
+function diffOf(result: string | undefined) {
+  let diff: unknown
+  try {
+    diff = obj(JSON.parse(result ?? "")).diff
+  } catch {
+    return undefined
+  }
+  if (typeof diff !== "string") return undefined
+  let add = 0
+  let rem = 0
+  for (const line of diff.split("\n")) {
+    if (line.startsWith("+") && !line.startsWith("+++")) add++
+    else if (line.startsWith("-") && !line.startsWith("---")) rem++
+  }
+  return { add, rem }
+}
+
+/**
+ * The files this chat's edits touched, most changed first: a `write_file`'s new lines and a
+ * `patch`'s diff, summed per path. Only what the chat holds: the branch's whole diff is the host's.
+ */
+export function changesOf(
+  turns: { parts: { kind: string; calls?: CallLike[] }[] }[],
+): FileChange[] {
+  const byPath = new Map<string, FileChange>()
+  for (const turn of turns)
+    for (const part of turn.parts) {
+      if (part.kind !== "tools") continue
+      for (const call of part.calls ?? []) {
+        const args = argsOf(call)
+        const path = str(args.path)
+        if (!path) continue
+        const stats =
+          call.name === "write_file"
+            ? { add: lines(str(args.content)), rem: 0 }
+            : call.name === "patch"
+              ? diffOf(call.result)
+              : undefined
+        if (!stats) continue
+        const held = byPath.get(path) ?? { path, add: 0, rem: 0 }
+        byPath.set(path, { path, add: held.add + stats.add, rem: held.rem + stats.rem })
+      }
+    }
+  return [...byPath.values()].sort((a, b) => b.add + b.rem - (a.add + a.rem))
+}
+
+/** The part of a path a row shows: its file name, with its folder where two share a name. */
+export function shortPath(path: string) {
+  const parts = path.split("/").filter(Boolean)
+  return parts.slice(-2).join("/")
+}
+
+// The Code board
+
+export type Band = "needs" | "working" | "ready" | "resting"
+
+export type CodeWait =
+  | { kind: "approval"; command?: string }
+  | { kind: "question"; count: number }
+  | { kind: "plan" }
+  | { kind: "stalled"; reason: string }
+
+/** One coding session as the board reads it. */
+export interface CodeSession {
+  /** The chat's id, which opens it. */
+  id: string
+  /** The Hermes session, which the host's reads are keyed by. */
+  session: string
+  title: string
+  project: string
+  branch?: string
+  at: number
+  resolvedAt?: number
+  wait?: CodeWait
+  running: boolean
+  helpers: number
+  prs: PullRequest[]
+  /** The bot's to-do list, where it was read: steps done, all of them and the one in progress. */
+  steps?: { done: number; total: number; now?: string }
+}
+
+export interface CodeCard {
+  id: string
+  session: string
+  title: string
+  project: string
+  /** The project and branch, as the card's code-face line. */
+  where: string
+  band: Band
+  wait?: CodeWait
+  /** A Ready or Resting row's one line. */
+  sub?: string
+  pr?: PullRequest
+  helpers: number
+  steps?: CodeSession["steps"]
+}
+
+export interface CodeBoard {
+  needs: CodeCard[]
+  working: CodeCard[]
+  ready: CodeCard[]
+  resting: CodeCard[]
+  /** Sessions the reader resolved: this week's, or every one with `all`. */
+  resolved: CodeCard[]
+}
+
+/** How long a finished session stays in Resting before only Show all brings it back. */
+export const RESTING_MS = 7 * 86_400_000
+
+/**
+ * Sorts sessions into the four bands: waiting on you, working, a pull request ready to merge, and
+ * resting. A failed check waits on you, since the reader has to look at it. A resolved session
+ * leaves the bands for the Resolved list; one resting longer than a week is left to the full list.
+ */
+export function codeBoardOf(
+  sessions: CodeSession[],
+  now: number,
+  when: (at: number) => Day,
+  { all = false }: { all?: boolean } = {},
+): CodeBoard {
+  const board: CodeBoard = { needs: [], working: [], ready: [], resting: [], resolved: [] }
+  const newest = [...sessions].sort((a, b) => b.at - a.at)
+  for (const s of newest) {
+    const base = {
+      id: s.id,
+      session: s.session,
+      title: s.title,
+      project: s.project,
+      where: s.branch ? `${s.project} · ${s.branch}` : s.project,
+      helpers: s.helpers,
+      steps: s.steps,
+    }
+    const failed = s.prs.find(prFailed)
+    const ready = s.prs.find(prReady)
+    if (s.resolvedAt) {
+      if (all || now - s.resolvedAt < RESTING_MS)
+        board.resolved.push({ ...base, band: "resting", sub: `Resolved ${when(s.resolvedAt).on}` })
+    } else if (s.wait) board.needs.push({ ...base, band: "needs", wait: s.wait })
+    else if (s.running || s.helpers > 0) board.working.push({ ...base, band: "working" })
+    else if (failed) board.needs.push({ ...base, band: "needs", pr: failed })
+    else if (ready)
+      board.ready.push({
+        ...base,
+        band: "ready",
+        pr: ready,
+        sub:
+          ready.checks === "success"
+            ? `#${ready.number} passed its checks`
+            : `#${ready.number} is ready to merge`,
+      })
+    else if (all || now - s.at < RESTING_MS)
+      board.resting.push({ ...base, band: "resting", sub: `Resting since ${when(s.at).since}` })
+  }
+  return board
+}
+
+/** How many sessions the full list holds past what the bands show. */
+export function hiddenCount(sessions: CodeSession[], board: CodeBoard) {
+  const shown =
+    board.needs.length +
+    board.working.length +
+    board.ready.length +
+    board.resting.length +
+    board.resolved.length
+  return Math.max(0, sessions.length - shown)
+}
+
+/** The Needs you card's first line: what the session wants. */
+export function needWords(card: CodeCard): string {
+  const wait = card.wait
+  if (!wait) return card.pr ? `Checks failed on #${card.pr.number}` : "Needs you"
+  if (wait.kind === "approval") return "Wants to run a command"
+  if (wait.kind === "plan") return "Plan ready to read"
+  if (wait.kind === "question")
+    return wait.count > 1 ? `Asks you ${wait.count} questions` : "Asks you a question"
+  return wait.reason
+}
+
+/** The lead line's two counts: what needs you and how many sessions work. */
+export function codeLead(board: CodeBoard) {
+  return { needs: board.needs.length, working: board.working.length }
+}
+
+/** The pull request a session shows: one to look at first, then one to merge, then its newest. */
+export function sessionPr(prs: PullRequest[]): PullRequest | undefined {
+  const open = prs.filter((pr) => pr.state === "open" || pr.state === "draft")
+  const newest = (list: PullRequest[]) => [...list].sort((a, b) => b.number - a.number)[0]
+  return prs.find(prFailed) ?? prs.find(prReady) ?? newest(open) ?? newest(prs)
+}
+
+/** What a pull request's pill and section say of it, and in which colour. */
+export function prLine(pr: PullRequest): { words: string; tone: "green" | "danger" | "muted" } {
+  if (pr.state === "merged") return { words: "merged", tone: "muted" }
+  if (pr.state === "closed") return { words: "closed", tone: "muted" }
+  if (pr.state === "draft") return { words: "draft", tone: "muted" }
+  if (pr.checks === "failure") return { words: "checks failed", tone: "danger" }
+  if (pr.checks === "pending") return { words: "checks running", tone: "muted" }
+  if (pr.checks === "success") return { words: "checks passed", tone: "green" }
+  return { words: "open", tone: "green" }
+}
