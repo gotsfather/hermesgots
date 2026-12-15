@@ -84,7 +84,7 @@ export interface VaultKey {
 
 /** A bot removed here, kept until the `bots` document carries the removal. */
 export interface Tombstone {
-  id: `bot:${string}`
+  id: `bot:${string}` | `chat:${string}`
   profileId: string
   deletedAt: number
 }

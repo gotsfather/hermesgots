@@ -11,11 +11,14 @@ import {
   MessageCircleIcon,
   PinIcon,
   TriangleAlertIcon,
+  UsersIcon,
 } from "lucide-react"
+import { useRef } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 import { botById } from "./bots"
+import { useHold } from "./use-hold"
 import { CoinFace } from "./coin-face"
 import type { Thread } from "./threads-data"
 
@@ -24,11 +27,22 @@ interface ThreadRowProps {
   selecting?: boolean
   picked?: boolean
   onOpen?: (thread: Thread) => void
+  /** A hold (450 ms), a right-click or the menu key: starts selecting with this row. */
+  onHold?: (thread: Thread) => void
 }
 
 const KIND_WORD = { chat: "Chat", room: "Room", session: "Coding session" }
 
-export function ThreadRow({ thread: t, selecting, picked, onOpen }: ThreadRowProps) {
+export function ThreadRow({ thread: t, selecting, picked, onOpen, onHold }: ThreadRowProps) {
+  // The finger that held is still down: the click its lift makes is no tap.
+  const held = useRef(false)
+  const hold = useHold(
+    onHold &&
+      (() => {
+        held.current = true
+        onHold(t)
+      }),
+  )
   const waiting = t.state === "waiting"
   const line = waiting && t.reason ? t.reason : t.line
   const label = `${KIND_WORD[t.kind]}, ${t.title}. ${line}.${t.unread ? " Unread." : ""} Hold to select.`
@@ -37,7 +51,14 @@ export function ThreadRow({ thread: t, selecting, picked, onOpen }: ThreadRowPro
       type="button"
       aria-label={label}
       aria-pressed={selecting ? !!picked : undefined}
-      onClick={() => onOpen?.(t)}
+      {...hold}
+      onClick={() => {
+        if (held.current) {
+          held.current = false
+          return
+        }
+        onOpen?.(t)
+      }}
       className={cn(
         "flex min-h-16 w-full items-center gap-3 rounded-[18px] px-2 py-2 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
         picked && "bg-(--hub-soft)",
@@ -90,8 +111,9 @@ export function ThreadRow({ thread: t, selecting, picked, onOpen }: ThreadRowPro
 }
 
 function Picture({ thread: t }: { thread: Thread }) {
-  if (t.kind === "room" && t.members) {
-    const [a, b] = t.members.map(botById)
+  const faces = t.faces ?? (t.faces === undefined ? t.members?.map(botById) : undefined)
+  if (t.kind === "room" && faces && faces.length >= 2) {
+    const [a, b] = faces
     return (
       <span aria-hidden className="relative size-11 shrink-0">
         <CoinFace coin={a} size={30} className="absolute top-0 left-0" />
@@ -104,7 +126,8 @@ function Picture({ thread: t }: { thread: Thread }) {
       </span>
     )
   }
-  const Icon = t.kind === "session" ? CodeXmlIcon : MessageCircleIcon
+  const Icon =
+    t.kind === "session" ? CodeXmlIcon : t.kind === "room" ? UsersIcon : MessageCircleIcon
   return (
     <span
       aria-hidden

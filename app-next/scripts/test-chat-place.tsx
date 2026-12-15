@@ -381,7 +381,7 @@ test("no model pill sits on the box: the design has none for now", async () => {
   await db.profiles.clear()
 })
 
-test("holding a reply offers Copy and Read it aloud, and reading it asks the host's voice", async () => {
+test("holding a reply offers Copy, Read it aloud and Make it a thread, and reading it asks the host's voice", async () => {
   await db.profiles.put(profile)
   await db.conversations.put({
     id: "c1",
@@ -409,7 +409,7 @@ test("holding a reply offers Copy and Read it aloud, and reading it asks the hos
     const sheet = find('[role="dialog"][aria-label="Message options"]')
     assert.ok(sheet, "the message's actions open")
     assert.match(sheet?.textContent ?? "", /Copy/)
-    assert.doesNotMatch(sheet?.textContent ?? "", /Make it a thread/, "threads come with threads")
+    assert.match(sheet?.textContent ?? "", /Make it a thread/, "a reply can start a thread")
     await click(button("Read it aloud"))
     assert.equal(fake.bodies.speak, "Yes, at 3:12.")
     await leave()

@@ -1,7 +1,7 @@
 /**
  * The hub with real bots: it opens on the bot in the address, a tap on the face opens Roster, and a
- * pick there switches bots. Only Chat is built, but the whole shell is there: the row of places,
- * search and Workshop each open a page that says it isn't built yet.
+ * pick there switches bots. Chat and Threads are built, and the whole shell is there: the row of
+ * places, search and Workshop each open a page that says it isn't built yet.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -95,8 +95,8 @@ test("a place not built yet opens and says so, and Chat is back where it was", a
     </MemoryRouter>,
     async () => {
       await settle()
-      await click(find('nav[aria-label="Places"] button[aria-label="Threads"]'))
-      assert.match(find("main")?.textContent ?? "", /ThreadsNot in this build yet\./)
+      await click(find('nav[aria-label="Places"] button[aria-label="Research"]'))
+      assert.match(find("main")?.textContent ?? "", /ResearchNot in this build yet\./)
       assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "PUSH", "pushed over Chat")
       absent('input[aria-label="Message Hermes"]', "no box on a page that isn't Chat")
       await click(find('nav[aria-label="Places"] button[aria-label="Canvas"]'))
@@ -217,5 +217,74 @@ test("with no linked host, New bot shows how to link one", async () => {
     await settle()
     assert.ok(find('[role="dialog"][aria-label="Link a host"]'), "it offers to link a host")
   })
+  await db.profiles.clear()
+})
+
+const chat = (id: string, fields: Record<string, unknown>) => ({
+  id,
+  profileId: "p1",
+  hermesSessionId: `gots-${id}`,
+  title: "New chat",
+  createdAt: Date.now() - 60_000,
+  updatedAt: Date.now() - 60_000,
+  changedAt: 1,
+  ...fields,
+})
+
+test("Threads lists the bot's side chats and sessions, without its Chat, and tidies them", async () => {
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  await db.conversations.bulkPut([
+    chat("main", { main: true, title: "Bot Chat" }),
+    chat("car", {
+      title: "Car insurance renewal",
+      lastLine: "The cheaper quote leaves out cover.",
+    }),
+    chat("login", { title: "Fix the login bug", projectId: "proj" }),
+    chat("old", { title: "Old flat move", archived: true }),
+    chat("canvas", { title: "A canvas's own chat", canvasId: "c1" }),
+  ])
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/threads"]}>
+      <NavigationType />
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      const main = () => find("main")?.textContent ?? ""
+      assert.match(main(), /Done today/, "Today opens first")
+      assert.match(main(), /Car insurance renewal/)
+      assert.match(main(), /The cheaper quote leaves out cover\./, "with its last line")
+      assert.doesNotMatch(main(), /Bot Chat/, "Chat is no thread")
+      assert.doesNotMatch(main(), /canvas's own/, "nor is a canvas's chat")
+      await click(find('[role="tab"][aria-selected="false"]'))
+      assert.match(main(), /Fix the login bug/)
+      assert.doesNotMatch(main(), /Old flat move/, "archived rows wait under Archived")
+
+      const row = find('button[aria-label^="Chat, Car insurance renewal"]')
+      await act(async () => {
+        row!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))
+      })
+      assert.ok(find('[role="toolbar"][aria-label="1 selected"]'), "a hold starts selecting")
+      assert.ok(
+        find('[role="toolbar"] button[aria-label="Resolve"]')?.hasAttribute("disabled"),
+        "Resolve is for sessions only",
+      )
+      await click(find('[role="toolbar"] button[aria-label="Archive"]'))
+      await settle()
+      assert.equal((await db.conversations.get("car"))?.archived, true, "archived here")
+      assert.doesNotMatch(main(), /Car insurance renewal/)
+
+      await click(find('button[aria-label^="Coding session, Fix the login bug"]'))
+      await settle()
+      assert.match(find("h2")?.textContent ?? "", /Fix the login bug/, "the thread opens")
+      assert.ok(find('input[aria-label="Message Hermes"]'), "with its own box")
+      assert.ok((await db.conversations.get("login"))?.readAt, "and is read")
+      await click(find('button[aria-label="Back to threads"]'))
+      assert.match(main(), /Fix the login bug/, "back on the list")
+    },
+  )
+  await db.conversations.clear()
   await db.profiles.clear()
 })

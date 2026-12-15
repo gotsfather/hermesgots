@@ -7,6 +7,7 @@
 import { useLiveQuery } from "dexie-react-hooks"
 import {
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -48,26 +49,53 @@ export interface ChatPlace {
   sheet: ReactNode
 }
 
-/** A bot's chat, for the hub to draw. Keyed by the bot, so switching bots starts afresh. */
-export function useChatPlace(bot: Bot): ChatPlace {
+export interface ChatPlaceOptions {
+  /** A thread by its id, `null` for a new one, or undefined for the bot's Chat (its Main). */
+  opens?: string | null
+  /** What a new thread's box starts with: the message Make it a thread quotes. */
+  start?: string
+  /** A new thread's first message, sent as soon as it opens: the Threads box's. */
+  sendNow?: string
+  /** Make it a thread, from a held reply. */
+  onThread?: (quote: string) => void
+  /** A new thread's first message made its chat. */
+  onStarted?: (chatId: string) => void
+}
+
+/** A bot's chat, for the hub to draw. Keyed by the bot and the chat, so a switch starts afresh. */
+export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlace {
+  const { opens, start, sendNow, onThread, onStarted } = options
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
   const server = profile?.baseUrl
   const key = profile?.apiKey
   const driver = useMemo(
     () =>
       server !== undefined && key !== undefined
-        ? new ChatDriver(bot.id, { server, key })
+        ? new ChatDriver(bot.id, { server, key }, opens)
         : undefined,
-    [bot.id, server, key],
+    [bot.id, server, key, opens],
   )
   useEffect(() => {
     if (!driver) return
     void driver.open()
     return () => driver.close()
   }, [driver])
+  // The Threads box's message starts its thread here, once per thread.
+  const sentNow = useRef<ChatDriver>(undefined)
+  useEffect(() => {
+    if (!driver || opens !== null || !sendNow?.trim() || sentNow.current === driver) return
+    sentNow.current = driver
+    void driver.send(sendNow, { files: [], mentions: [] })
+  }, [driver, opens, sendNow])
   const snap = useSyncExternalStore(driver?.subscribe ?? noSubscribe, driver?.get ?? noSnapshot)
   const online = useOnline()
-  const [text, setText] = useState("")
+  const [text, setText] = useState(start ?? "")
+  // A new thread's first message made its chat: the address names it from then on.
+  const started = opens === null ? snap && driver?.chat_ : undefined
+  const tellStarted = useEffectEvent((id: string) => onStarted?.(id))
+  useEffect(() => {
+    if (started) tellStarted(started)
+  }, [started])
   /** The prompt you chose to answer in your own words: the composer comes back for it. */
   const [ownFor, setOwnFor] = useState<string>()
   /** While the bot works: Right now rather than Next. */
@@ -105,10 +133,10 @@ export function useChatPlace(bot: Bot): ChatPlace {
     driver?.session_,
   )
   // What was typed, picked or held belongs to the bot it was for: switching bots starts clean.
-  const [forBot, setForBot] = useState(bot.id)
-  if (forBot !== bot.id) {
-    setForBot(bot.id)
-    setText("")
+  const [forBot, setForBot] = useState(`${bot.id}:${opens}`)
+  if (forBot !== `${bot.id}:${opens}`) {
+    setForBot(`${bot.id}:${opens}`)
+    setText(start ?? "")
     setOwnFor(undefined)
     setSteer(false)
     setPlus(false)
@@ -458,6 +486,13 @@ export function useChatPlace(bot: Bot): ChatPlace {
           setHeld(undefined)
           void readAloud(held)
         }}
+        onThread={
+          onThread &&
+          (() => {
+            setHeld(undefined)
+            onThread(held)
+          })
+        }
       />
     ) : plus ? (
       <PlusSheet

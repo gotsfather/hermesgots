@@ -3,8 +3,17 @@
  * Threads tab today (its side chats, the rooms it sits in, its open coding sessions), with the waits
  * worded as the app words them.
  */
+import type { Bot } from "./bots"
+
 export type ThreadKind = "chat" | "room" | "session"
 export type ThreadState = "waiting" | "working" | "ready" | "resolved" | "readonly"
+
+export interface LaterRow {
+  id: string
+  title: string
+  time: string
+  line: string
+}
 
 export interface Thread {
   id: string
@@ -15,12 +24,16 @@ export interface Thread {
   when: string
   /** Days before today: 0 is today. */
   day: number
+  /** The date group a real row sits in; the mock reads `dateGroup(day)`. */
+  group?: string
   state?: ThreadState
   /** The app's own wait text, shown in the line's place while the thread waits on you. */
   reason?: string
   project?: string
   pr?: string
   members?: string[]
+  /** A real room's members as faces; the mock's `members` are bot ids. */
+  faces?: Bot[]
   unread?: boolean
   pinned?: boolean
   muted?: boolean
@@ -200,19 +213,19 @@ export const THREADS: Thread[] = [
 ]
 
 /** What the bot's host has scheduled for later today: its routines' next runs. */
-export const LATER_TODAY = [
+export const LATER_TODAY: LaterRow[] = [
   { id: "bin", title: "Bin day reminder", time: "19:30", line: "Every Tuesday" },
   { id: "plan", title: "Plan tomorrow", time: "21:00", line: "Every day" },
   { id: "backup", title: "Backup check", time: "22:00", line: "On the 15th of each month" },
 ]
 
 /** Today's threads as the Today view counts them, so the profile's Right now tiles agree with it. */
-export function todayCounts(rows: Thread[] = THREADS) {
+export function todayCounts(rows: Thread[] = THREADS, later: LaterRow[] = LATER_TODAY) {
   const live = rows.filter((r) => !r.archived)
   return {
     waiting: live.filter((r) => r.state === "waiting").length,
     working: live.filter((r) => r.state === "working").length,
-    later: LATER_TODAY.length,
+    later: later.length,
   }
 }
 
@@ -231,8 +244,9 @@ export type Pill = (typeof PILLS)[number]
 
 export function pillFilter(pill: Pill) {
   return (t: Thread) => {
-    if (pill === "Archived") return !!t.archived
-    if (t.archived) return false
+    // A resolved session leaves the list, as today, and waits with the archived ones.
+    if (pill === "Archived") return !!t.archived || t.state === "resolved"
+    if (t.archived || t.state === "resolved") return false
     if (pill === "Unread") return !!t.unread
     if (pill === "Chats") return t.kind === "chat"
     if (pill === "Rooms") return t.kind === "room"

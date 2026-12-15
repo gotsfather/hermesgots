@@ -4,7 +4,8 @@
  * again. The protocol and the thread's state are today's (`api.ts`, `state.ts`); this is the lean
  * loop around them the new app draws from. Nothing here is React: a screen subscribes.
  */
-import { createChat, newestChat, touchChat } from "@/lib/chats"
+import { createChat, mainChat, touchChat } from "@/lib/chats"
+import { syncChats } from "@/lib/chat-sync"
 import { clarifyUnwire } from "@/lib/clarify"
 import { db, updateProfile, type ModelChoice, type Unsent } from "@/lib/db"
 import { chosenOf, pickFields, storedPick, withRecent } from "@/lib/model-pick"
@@ -108,9 +109,16 @@ export class ChatDriver {
   /** The model this chat's turns are sent with, where one is picked; else the bot's own. */
   private pick?: ModelChoice
 
-  constructor(profileId: string, connection: Connection) {
+  /**
+   * The chat this driver opens: a thread by its id, `null` for a thread not yet started (its first
+   * message makes it), or undefined for the bot's Chat, which is its Main.
+   */
+  private readonly opens?: string | null
+
+  constructor(profileId: string, connection: Connection, opens?: string | null) {
     this.profileId = profileId
     this.connection = connection
+    this.opens = opens
     this.snap = this.snapshotOf(initial, {})
   }
 
@@ -120,6 +128,11 @@ export class ChatDriver {
   }
 
   get = () => this.snap
+
+  /** The chat open here, once there is one: a new thread's first message makes it. */
+  get chat_(): string | undefined {
+    return this.chatId
+  }
 
   /** The host's session for the chat open here, once it has one. */
   get session_(): string | undefined {
@@ -159,11 +172,21 @@ export class ChatDriver {
     for (const listener of this.listeners) listener()
   }
 
-  /** Opens the bot's newest chat: its rows, and the run still going in it, if one is. */
+  /** The chat this opens, as `opens` names it; Main waits once on the host's list when none is here. */
+  private async chatToOpen() {
+    if (this.opens === null) return undefined
+    if (this.opens) return db.conversations.get(this.opens)
+    const main = await mainChat(this.profileId)
+    if (main?.main) return main
+    await syncChats([this.profileId])
+    return mainChat(this.profileId)
+  }
+
+  /** Opens the chat: its rows, and the run still going in it, if one is. */
   async open() {
     this.alive = new AbortController()
     const { signal } = this.alive
-    const chat = await newestChat(this.profileId)
+    const chat = await this.chatToOpen()
     if (signal.aborted) return
     if (!chat) return this.apply({ type: "transcript", rows: [], more: false })
     this.chatId = chat.id

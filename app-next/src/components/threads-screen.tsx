@@ -9,6 +9,7 @@ import {
   ArrowLeftIcon,
   BellOffIcon,
   CheckCheckIcon,
+  EllipsisIcon,
   HistoryIcon,
   PencilIcon,
   PinIcon,
@@ -18,6 +19,7 @@ import {
 import { useState } from "react"
 
 import { SearchField } from "@/components/search-field"
+import { PIN_FULL, PIN_LIMIT } from "@/lib/threads"
 import { cn } from "@/lib/utils"
 import { BOTS } from "./bots"
 import { Composer } from "./composer"
@@ -32,6 +34,7 @@ import {
   THREADS,
   dateGroup,
   pillFilter,
+  type LaterRow,
   type Pill,
   type Thread,
 } from "./threads-data"
@@ -52,9 +55,293 @@ export type ThreadsStart =
 
 const hermes = BOTS[0]
 
-/** The most threads All pins, as today. */
-const PIN_MOST = 5
+/** What the list does with a reader's marks. Each answers the sentence to say, if any. */
+export interface ThreadMarks {
+  pin: (t: Thread) => string | void | Promise<string | void>
+  mute: (t: Thread) => void | Promise<void>
+  rename: (t: Thread, title: string) => void | Promise<void>
+  archive: (ids: string[], archived: boolean) => string | void | Promise<string | void>
+  resolve: (ids: string[]) => string | void | Promise<string | void>
+  remove: (ids: string[]) => string | void | Promise<string | void>
+}
 
+export interface ThreadsListProps {
+  botName: string
+  rows: Thread[]
+  later: LaterRow[]
+  /** Today's date, as the Today view heads it. */
+  today: string
+  marks: ThreadMarks
+  onOpen: (t: Thread) => void
+  onLater?: (r: LaterRow) => void
+  /** The box under the list: its first message starts a thread. */
+  onNew: (text: string) => void
+  /** Says a sentence in passing; without it the list draws its own toast. */
+  say?: (text: string) => void
+  /** The moment a story opens on. */
+  start?: ThreadsStart
+}
+
+/** The list's parts, for a hub to draw: the list, the box or selection bar, and the sheets over it. */
+export function useThreadsList({
+  botName,
+  rows,
+  later,
+  today,
+  marks,
+  onOpen,
+  onLater,
+  onNew,
+  say,
+  start = "today",
+}: ThreadsListProps) {
+  const [asking, setAsking] = useState("")
+  const [view, setView] = useState<"today" | "all">(
+    start === "today" || start === "empty" || start === "sending" ? "today" : "all",
+  )
+  const [pill, setPill] = useState<Pill>(start === "archived" ? "Archived" : "All")
+  const [query, setQuery] = useState(start === "search" ? "quote" : "")
+  const [picked, setPicked] = useState<string[]>(start === "select" ? ["dent", "school"] : [])
+  const [menu, setMenu] = useState(start === "menu" ? "car" : start === "pinfull" ? "budget" : "")
+  const [renaming, setRenaming] = useState("")
+  const [text, setText] = useState(start === "sending" ? "Find a plumber for the dripping tap" : "")
+  const [toast, setToast] = useState(start === "pinfull" ? PIN_FULL : "")
+  const tell = (said: string | void) => {
+    if (!said) return
+    if (say) say(said)
+    else setToast(said)
+  }
+  // Rows another device removed leave the selection too.
+  const live = picked.filter((id) => rows.some((r) => r.id === id))
+  const selecting = live.length > 0
+  const tap = (t: Thread) =>
+    selecting
+      ? setPicked((p) => (p.includes(t.id) ? p.filter((x) => x !== t.id) : [...p, t.id]))
+      : onOpen(t)
+  const hold = (t: Thread) => setPicked((p) => (p.includes(t.id) ? p : [...p, t.id]))
+
+  const pickedRows = rows.filter((r) => live.includes(r.id))
+  const done = () => setPicked([])
+  const dock = selecting ? (
+    <div
+      role="toolbar"
+      aria-label={`${live.length} selected`}
+      className="mx-3 flex items-center gap-1 rounded-3xl bg-popover p-2 shadow-lg ring-1 ring-border"
+    >
+      <button
+        type="button"
+        aria-label="Stop selecting"
+        onClick={done}
+        className="inline-flex size-11 items-center justify-center rounded-full hover:bg-accent"
+      >
+        <XIcon className="size-5" />
+      </button>
+      <span className="flex-1 text-sm font-semibold whitespace-nowrap">{live.length} selected</span>
+      {live.length === 1 && (
+        <ActionButton icon={EllipsisIcon} label="Options" onClick={() => setMenu(live[0])} />
+      )}
+      <ActionButton
+        icon={ArchiveIcon}
+        label={pickedRows.every((r) => r.archived) ? "Unarchive" : "Archive"}
+        onClick={async () => {
+          const archived = !pickedRows.every((r) => r.archived)
+          done()
+          tell(await marks.archive(live, archived))
+        }}
+      />
+      <ActionButton
+        icon={CheckCheckIcon}
+        label="Resolve"
+        disabled={!pickedRows.every((r) => r.kind === "session" && r.state !== "resolved")}
+        onClick={async () => {
+          done()
+          tell(await marks.resolve(live))
+        }}
+      />
+      <ActionButton icon={Trash2Icon} label="Delete" danger onClick={() => setAsking("picked")} />
+    </div>
+  ) : (
+    <Composer
+      botName={botName}
+      value={text}
+      onChange={setText}
+      onSend={() => {
+        if (!text.trim()) return
+        onNew(text.trim())
+        setText("")
+      }}
+      placeholder={`Start a new thread with ${botName}`}
+    />
+  )
+  const menuRow = rows.find((r) => r.id === menu)
+  const renameRow = rows.find((r) => r.id === renaming)
+  const askingRow = rows.find((r) => r.id === asking)
+  const over = (
+    <>
+      {menuRow && (
+        <BottomSheet label={menuRow.title} onClose={() => setMenu("")}>
+          <p className="px-2 pb-1 font-semibold">{menuRow.title}</p>
+          <SheetRow
+            icon={PinIcon}
+            title={menuRow.pinned ? "Unpin" : "Pin"}
+            onClick={async () => {
+              setMenu("")
+              done()
+              tell(await marks.pin(menuRow))
+            }}
+          />
+          <SheetRow
+            icon={PencilIcon}
+            title="Rename"
+            onClick={() => {
+              setMenu("")
+              setRenaming(menuRow.id)
+            }}
+          />
+          <SheetRow
+            icon={BellOffIcon}
+            title={menuRow.muted ? "Unmute notifications" : "Mute notifications"}
+            onClick={async () => {
+              setMenu("")
+              done()
+              await marks.mute(menuRow)
+            }}
+          />
+          <SheetRow
+            icon={ArchiveIcon}
+            title={menuRow.archived ? "Unarchive" : "Archive"}
+            onClick={async () => {
+              setMenu("")
+              done()
+              tell(await marks.archive([menuRow.id], !menuRow.archived))
+            }}
+          />
+          <SheetRow
+            icon={Trash2Icon}
+            title={menuRow.kind === "room" ? "Disband" : "Delete"}
+            danger
+            onClick={() => {
+              setMenu("")
+              setAsking(menuRow.id)
+            }}
+          />
+        </BottomSheet>
+      )}
+      {renameRow && (
+        <RenameSheet
+          title={renameRow.title}
+          onClose={() => setRenaming("")}
+          onSave={async (title) => {
+            setRenaming("")
+            done()
+            await marks.rename(renameRow, title)
+          }}
+        />
+      )}
+      {asking === "picked" && (
+        <AskOnce
+          title={live.length === 1 ? "Delete 1 thread?" : `Delete ${live.length} threads?`}
+          body="This can’t be undone."
+          yes="Delete"
+          no="Cancel"
+          onYes={async () => {
+            const ids = live
+            done()
+            setAsking("")
+            tell(await marks.remove(ids))
+          }}
+          onNo={() => setAsking("")}
+        />
+      )}
+      {askingRow && (
+        <AskOnce
+          title={askingRow.kind === "room" ? "Disband this room?" : `Delete “${askingRow.title}”?`}
+          body={
+            askingRow.kind === "room"
+              ? "Every bot in it leaves, and its messages go. This can’t be undone."
+              : "This can’t be undone."
+          }
+          yes={askingRow.kind === "room" ? "Disband" : "Delete"}
+          no="Cancel"
+          onYes={async () => {
+            setAsking("")
+            done()
+            tell(await marks.remove([askingRow.id]))
+          }}
+          onNo={() => setAsking("")}
+        />
+      )}
+      {toast && <Toast>{toast}</Toast>}
+    </>
+  )
+  const body = (
+    <div className="mx-auto flex max-w-[672px] flex-col gap-3">
+      {!selecting && (
+        <div
+          role="tablist"
+          aria-label="Which threads"
+          className="relative grid h-13 grid-cols-2 rounded-full bg-muted p-1"
+        >
+          <span
+            aria-hidden
+            className="absolute inset-y-1 left-1 w-[calc((100%-8px)/2)] rounded-full bg-background shadow-sm transition-transform motion-reduce:transition-none"
+            style={{ transform: view === "all" ? "translateX(100%)" : undefined }}
+          />
+          {(["today", "all"] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              role="tab"
+              aria-selected={view === v}
+              onClick={() => setView(v)}
+              className={cn(
+                "relative rounded-full text-sm",
+                view === v ? "font-semibold" : "font-medium text-muted-foreground",
+              )}
+            >
+              {v === "today" ? "Today" : "All"}
+            </button>
+          ))}
+        </div>
+      )}
+      {rows.length === 0 ? (
+        <p className="py-16 text-center text-muted-foreground">No threads with {botName} yet</p>
+      ) : view === "today" ? (
+        <TodayView
+          rows={rows}
+          later={later}
+          today={today}
+          onOpen={tap}
+          onHold={hold}
+          onLater={onLater}
+          picked={live}
+          selecting={selecting}
+        />
+      ) : (
+        <AllView
+          botName={botName}
+          rows={rows}
+          pill={pill}
+          onPill={setPill}
+          query={query}
+          onQuery={setQuery}
+          picked={live}
+          selecting={selecting}
+          onOpen={tap}
+          onHold={hold}
+        />
+      )}
+    </div>
+  )
+  return {
+    body,
+    dock,
+    over,
+    waiting: rows.filter((r) => r.state === "waiting" && !r.archived).length,
+  }
+}
+
+/** The live prototype: Hermes's threads on the canvas's day, every mark kept in the page. */
 export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
   const [rows, setRows] = useState<Thread[]>(() =>
     start === "empty"
@@ -65,14 +352,6 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
             : t,
         ),
   )
-  const [asking, setAsking] = useState("")
-  const [view, setView] = useState<"today" | "all">(
-    start === "today" || start === "empty" || start === "sending" ? "today" : "all",
-  )
-  const [pill, setPill] = useState<Pill>(start === "archived" ? "Archived" : "All")
-  const [query, setQuery] = useState(start === "search" ? "quote" : "")
-  const [picked, setPicked] = useState<string[]>(start === "select" ? ["dent", "school"] : [])
-  const [menu, setMenu] = useState(start === "menu" ? "car" : start === "pinfull" ? "budget" : "")
   const [open, setOpen] = useState<string>(
     ["waiting"].includes(start)
       ? "login"
@@ -80,15 +359,44 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
         ? "router"
         : "",
   )
-  const [text, setText] = useState(start === "sending" ? "Find a plumber for the dripping tap" : "")
-  const [toast, setToast] = useState(
-    start === "pinfull" ? "Five pins is the most the app holds. Unpin one to make room." : "",
-  )
-  const selecting = picked.length > 0
-  const tap = (t: Thread) =>
-    selecting
-      ? setPicked((p) => (p.includes(t.id) ? p.filter((x) => x !== t.id) : [...p, t.id]))
-      : setOpen(t.id)
+  const change = (ids: string[], o: Partial<Thread>) =>
+    setRows((rs) => rs.map((r) => (ids.includes(r.id) ? { ...r, ...o } : r)))
+  const list = useThreadsList({
+    botName: hermes.name,
+    rows,
+    later: LATER_TODAY,
+    today: "Tuesday, 15 December",
+    start,
+    onOpen: (t) => setOpen(t.id),
+    onNew: (title) =>
+      setRows((rs) => [
+        {
+          id: `new-${rs.length}`,
+          kind: "chat",
+          title,
+          line: "Thinking",
+          when: "Now",
+          day: 0,
+          state: "working",
+        },
+        ...rs,
+      ]),
+    marks: {
+      pin: (t) => {
+        if (t.pinned) return change([t.id], { pinned: false })
+        if (rows.filter((r) => r.pinned).length >= PIN_LIMIT) return PIN_FULL
+        change([t.id], { pinned: true })
+      },
+      mute: (t) => change([t.id], { muted: !t.muted }),
+      rename: (t, title) => change([t.id], { title }),
+      archive: (ids, archived) => {
+        change(ids, archived ? { archived, pinned: false } : { archived })
+        if (archived) return ids.length === 1 ? "Archived" : `Archived ${ids.length}`
+      },
+      resolve: (ids) => change(ids, { state: "resolved" }),
+      remove: (ids) => setRows((rs) => rs.filter((r) => !ids.includes(r.id))),
+    },
+  })
 
   if (open) {
     const t = rows.find((r) => r.id === open) ?? THREADS[0]
@@ -100,207 +408,70 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
       />
     )
   }
-
-  const pickedRows = rows.filter((r) => picked.includes(r.id))
-  const dock = selecting ? (
-    <div
-      role="toolbar"
-      aria-label={`${picked.length} selected`}
-      className="mx-3 flex items-center gap-1 rounded-3xl bg-popover p-2 shadow-lg ring-1 ring-border"
-    >
-      <button
-        type="button"
-        aria-label="Stop selecting"
-        onClick={() => setPicked([])}
-        className="inline-flex size-11 items-center justify-center rounded-full hover:bg-accent"
-      >
-        <XIcon className="size-5" />
-      </button>
-      <span className="flex-1 text-sm font-semibold">{picked.length} selected</span>
-      <ActionButton
-        icon={ArchiveIcon}
-        label="Archive"
-        onClick={() => {
-          setRows((rs) =>
-            rs.map((r) => (picked.includes(r.id) ? { ...r, archived: true, pinned: false } : r)),
-          )
-          setPicked([])
-          setToast(`Archived ${picked.length}`)
-        }}
-      />
-      <ActionButton
-        icon={CheckCheckIcon}
-        label="Resolve"
-        disabled={!pickedRows.every((r) => r.kind === "session")}
-        onClick={() => {
-          setRows((rs) => rs.map((r) => (picked.includes(r.id) ? { ...r, state: "resolved" } : r)))
-          setPicked([])
-        }}
-      />
-      <ActionButton icon={Trash2Icon} label="Delete" danger onClick={() => setAsking("picked")} />
-    </div>
-  ) : (
-    <Composer
-      botName={hermes.name}
-      value={text}
-      onChange={setText}
-      onSend={() => {
-        const thread: Thread = {
-          id: `new-${rows.length}`,
-          kind: "chat",
-          title: text.trim(),
-          line: "Thinking",
-          when: "Now",
-          day: 0,
-          state: "working",
-        }
-        setRows((rs) => [thread, ...rs])
-        setText("")
-      }}
-      placeholder="Start a new thread with Hermes"
-    />
-  )
-  const menuRow = rows.find((r) => r.id === menu)
-  const change = (id: string, o: Partial<Thread>) =>
-    setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...o } : r)))
-  const pin = (t: Thread) => {
-    setMenu("")
-    if (t.pinned) return change(t.id, { pinned: false })
-    if (rows.filter((r) => r.pinned).length >= PIN_MOST)
-      return setToast("Five pins is the most the app holds. Unpin one to make room.")
-    change(t.id, { pinned: true })
-  }
-  const askingRow = rows.find((r) => r.id === asking)
   return (
     <Hub
       bot={{ ...hermes, presence: "busy" }}
       others={1}
       place="threads"
-      waiting={rows.filter((r) => r.state === "waiting").length}
-      dock={dock}
-      over={
-        <>
-          {menuRow && (
-            <BottomSheet label={menuRow.title} onClose={() => setMenu("")}>
-              <p className="px-2 pb-1 font-semibold">{menuRow.title}</p>
-              <SheetRow
-                icon={PinIcon}
-                title={menuRow.pinned ? "Unpin" : "Pin"}
-                onClick={() => pin(menuRow)}
-              />
-              <SheetRow icon={PencilIcon} title="Rename" />
-              <SheetRow
-                icon={BellOffIcon}
-                title={menuRow.muted ? "Unmute notifications" : "Mute notifications"}
-                onClick={() => {
-                  change(menuRow.id, { muted: !menuRow.muted })
-                  setMenu("")
-                }}
-              />
-              <SheetRow
-                icon={ArchiveIcon}
-                title="Archive"
-                onClick={() => {
-                  change(menuRow.id, { archived: true, pinned: false })
-                  setMenu("")
-                  setToast("Archived")
-                }}
-              />
-              <SheetRow
-                icon={Trash2Icon}
-                title={menuRow.kind === "room" ? "Disband" : "Delete"}
-                danger
-                onClick={() => {
-                  setMenu("")
-                  setAsking(menuRow.id)
-                }}
-              />
-            </BottomSheet>
-          )}
-          {asking === "picked" && (
-            <AskOnce
-              title={`Delete ${picked.length} threads?`}
-              body="This can’t be undone."
-              yes="Delete"
-              no="Cancel"
-              onYes={() => {
-                setRows((rs) => rs.filter((r) => !picked.includes(r.id)))
-                setPicked([])
-                setAsking("")
-              }}
-              onNo={() => setAsking("")}
-            />
-          )}
-          {askingRow && (
-            <AskOnce
-              title={
-                askingRow.kind === "room" ? "Disband this room?" : `Delete “${askingRow.title}”?`
-              }
-              body={
-                askingRow.kind === "room"
-                  ? "Every bot in it leaves, and its messages go. This can’t be undone."
-                  : "This can’t be undone."
-              }
-              yes={askingRow.kind === "room" ? "Disband" : "Delete"}
-              no="Cancel"
-              onYes={() => {
-                setRows((rs) => rs.filter((r) => r.id !== askingRow.id))
-                setAsking("")
-              }}
-              onNo={() => setAsking("")}
-            />
-          )}
-          {toast && <Toast>{toast}</Toast>}
-        </>
-      }
+      waiting={list.waiting}
+      dock={list.dock}
+      over={list.over}
     >
-      <div className="mx-auto flex max-w-[672px] flex-col gap-3">
-        {!selecting && (
-          <div
-            role="tablist"
-            aria-label="Which threads"
-            className="relative grid h-13 grid-cols-2 rounded-full bg-muted p-1"
-          >
-            <span
-              aria-hidden
-              className="absolute inset-y-1 left-1 w-[calc((100%-8px)/2)] rounded-full bg-background shadow-sm transition-transform motion-reduce:transition-none"
-              style={{ transform: view === "all" ? "translateX(100%)" : undefined }}
-            />
-            {(["today", "all"] as const).map((v) => (
-              <button
-                key={v}
-                type="button"
-                role="tab"
-                aria-selected={view === v}
-                onClick={() => setView(v)}
-                className={cn(
-                  "relative rounded-full text-sm",
-                  view === v ? "font-semibold" : "font-medium text-muted-foreground",
-                )}
-              >
-                {v === "today" ? "Today" : "All"}
-              </button>
-            ))}
-          </div>
-        )}
-        {rows.length === 0 ? (
-          <p className="py-16 text-center text-muted-foreground">No threads with Hermes yet</p>
-        ) : view === "today" ? (
-          <TodayView rows={rows} onOpen={tap} />
-        ) : (
-          <AllView
-            rows={rows}
-            pill={pill}
-            onPill={setPill}
-            query={query}
-            onQuery={setQuery}
-            picked={picked}
-            selecting={selecting}
-            onOpen={tap}
-          />
-        )}
-      </div>
+      {list.body}
     </Hub>
+  )
+}
+
+/** A thread's new name, in a sheet with its box. */
+function RenameSheet({
+  title,
+  onClose,
+  onSave,
+}: {
+  title: string
+  onClose: () => void
+  onSave: (title: string) => void
+}) {
+  const [value, setValue] = useState(title)
+  const save = () => {
+    const next = value.trim()
+    if (next && next !== title) onSave(next)
+    else onClose()
+  }
+  return (
+    <BottomSheet label="Rename" onClose={onClose}>
+      <form
+        className="flex flex-col gap-3 px-1"
+        onSubmit={(e) => {
+          e.preventDefault()
+          save()
+        }}
+      >
+        <p className="px-1 font-semibold">Rename</p>
+        <input
+          aria-label="Thread name"
+          autoFocus
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          className="h-12 rounded-2xl bg-muted px-4 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        />
+        <div className="flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-11 rounded-full px-4 font-medium whitespace-nowrap hover:bg-accent"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="h-11 rounded-full bg-primary px-4 font-semibold whitespace-nowrap text-primary-foreground"
+          >
+            Save
+          </button>
+        </div>
+      </form>
+    </BottomSheet>
   )
 }
 
@@ -360,8 +531,36 @@ function Group({
   )
 }
 
-function TodayView({ rows, onOpen }: { rows: Thread[]; onOpen: (t: Thread) => void }) {
-  const live = rows.filter((r) => !r.archived)
+function TodayView({
+  rows,
+  later,
+  today,
+  onOpen,
+  onHold,
+  onLater,
+  picked = [],
+  selecting,
+}: {
+  rows: Thread[]
+  later: LaterRow[]
+  today: string
+  onOpen: (t: Thread) => void
+  onHold: (t: Thread) => void
+  onLater?: (r: LaterRow) => void
+  picked?: string[]
+  selecting?: boolean
+}) {
+  const row = (t: Thread) => (
+    <ThreadRow
+      key={t.id}
+      thread={t}
+      onOpen={onOpen}
+      onHold={onHold}
+      selecting={selecting}
+      picked={picked.includes(t.id)}
+    />
+  )
+  const live = rows.filter((r) => !r.archived && r.state !== "resolved")
   const need = live.filter((r) => r.state === "waiting")
   const working = live.filter((r) => r.state === "working")
   const done = live
@@ -370,27 +569,24 @@ function TodayView({ rows, onOpen }: { rows: Thread[]; onOpen: (t: Thread) => vo
   return (
     <>
       <div className="px-2">
-        <p className="text-lg font-semibold">Tuesday, 15 December</p>
+        <p className="text-lg font-semibold">{today}</p>
         <p className="text-sm text-muted-foreground">
           {need.length} {need.length === 1 ? "needs" : "need"} you · {working.length} working ·{" "}
-          {LATER_TODAY.length} later today
+          {later.length} later today
         </p>
       </div>
       <Group title="Needs you" count={need.length} urgent>
-        {need.map((t) => (
-          <ThreadRow key={t.id} thread={t} onOpen={onOpen} />
-        ))}
+        {need.map(row)}
       </Group>
       <Group title="Working now" count={working.length}>
-        {working.map((t) => (
-          <ThreadRow key={t.id} thread={t} onOpen={onOpen} />
-        ))}
+        {working.map(row)}
       </Group>
-      <Group title="Later today" count={LATER_TODAY.length}>
-        {LATER_TODAY.map((r) => (
+      <Group title="Later today" count={later.length}>
+        {later.map((r) => (
           <button
             key={r.id}
             type="button"
+            onClick={() => onLater?.(r)}
             className="flex min-h-14 items-center gap-3 rounded-[18px] px-2 text-left hover:bg-accent"
           >
             <span className="inline-flex size-11 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
@@ -405,15 +601,14 @@ function TodayView({ rows, onOpen }: { rows: Thread[]; onOpen: (t: Thread) => vo
         ))}
       </Group>
       <Group title="Done today" count={done.length}>
-        {done.map((t) => (
-          <ThreadRow key={t.id} thread={t} onOpen={onOpen} />
-        ))}
+        {done.map(row)}
       </Group>
     </>
   )
 }
 
 interface AllViewProps {
+  botName: string
   rows: Thread[]
   pill: Pill
   onPill: (p: Pill) => void
@@ -422,28 +617,42 @@ interface AllViewProps {
   picked: string[]
   selecting: boolean
   onOpen: (t: Thread) => void
+  onHold: (t: Thread) => void
 }
 
-function AllView({ rows, pill, onPill, query, onQuery, picked, selecting, onOpen }: AllViewProps) {
+function AllView({
+  botName,
+  rows,
+  pill,
+  onPill,
+  query,
+  onQuery,
+  picked,
+  selecting,
+  onOpen,
+  onHold,
+}: AllViewProps) {
   const q = query.trim().toLowerCase()
   const shown = rows
     .filter(pillFilter(pill))
     .filter((t) => !q || t.title.toLowerCase().includes(q) || t.line.toLowerCase().includes(q))
   const pins = q || pill !== "All" ? [] : shown.filter((t) => t.pinned)
   const rest = shown.filter((t) => !pins.includes(t))
-  const groups = [...new Set(rest.map((t) => dateGroup(t.day)))]
+  const groupOf = (t: Thread) => t.group ?? dateGroup(t.day)
+  const groups = [...new Set(rest.map(groupOf))]
   const row = (t: Thread) => (
     <ThreadRow
       key={t.id}
       thread={t}
       onOpen={onOpen}
+      onHold={onHold}
       selecting={selecting}
       picked={picked.includes(t.id)}
     />
   )
   return (
     <>
-      <SearchField value={query} onChange={onQuery} label="Search Hermes’s threads" />
+      <SearchField value={query} onChange={onQuery} label={`Search ${botName}’s threads`} />
       {!q && (
         <div
           role="tablist"
@@ -473,7 +682,9 @@ function AllView({ rows, pill, onPill, query, onQuery, picked, selecting, onOpen
         <section aria-label="Pinned" className="rounded-[22px] bg-muted/50 p-1">
           <h3 className="flex items-center gap-1.5 px-2 pt-1.5 text-[13px] font-semibold text-muted-foreground">
             <PinIcon className="size-3.5" aria-hidden /> Pinned{" "}
-            <span className="font-normal">{pins.length} of 5</span>
+            <span className="font-normal">
+              {pins.length} of {PIN_LIMIT}
+            </span>
           </h3>
           {pins.map(row)}
         </section>
@@ -483,7 +694,7 @@ function AllView({ rows, pill, onPill, query, onQuery, picked, selecting, onOpen
       )}
       {groups.map((g) => (
         <Group key={g} title={g}>
-          {rest.filter((t) => dateGroup(t.day) === g).map(row)}
+          {rest.filter((t) => groupOf(t) === g).map(row)}
         </Group>
       ))}
     </>

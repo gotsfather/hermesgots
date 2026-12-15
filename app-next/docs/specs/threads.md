@@ -88,6 +88,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Tidying up
 
 - Hold a row 450 ms, or right-click, to start selecting. Tap more rows to add them.
+- With one row picked, Options opens that row's actions (Pin, Rename, Mute notifications, Archive, Delete).
 - Archive, Resolve and Delete work on many at once through the plugin’s existing batch route.
 - Delete asks once and says it can’t be undone. A room says “Disband this room?” instead.
 - Archiving a chat moves it under the Archived pill and clears its pin. Unarchive brings it back.

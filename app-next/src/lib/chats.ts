@@ -19,6 +19,22 @@ export async function newestChat(profileId: string): Promise<Conversation | unde
     .last()
 }
 
+/**
+ * The chat a bot's Chat opens: its Main, the one record the plugin flags `main`. Before any list has
+ * come from the host there is none, so the bot's newest plain chat stands in, never a thread.
+ */
+export async function mainChat(profileId: string): Promise<Conversation | undefined> {
+  const chats = await db.conversations.where("profileId").equals(profileId).toArray()
+  const main = chats.find((chat) => chat.main)
+  if (main) return main
+  return chats
+    .filter(
+      (chat) => !chat.room && !chat.projectId && !chat.canvasId && !chat.routine && !chat.hidden,
+    )
+    .sort((a, b) => a.updatedAt - b.updatedAt)
+    .at(-1)
+}
+
 /** Makes a chat for a bot's first message. */
 export async function createChat(
   profileId: string,
