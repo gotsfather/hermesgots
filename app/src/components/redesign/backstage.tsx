@@ -3,7 +3,9 @@
  * the 320 px sidebar with Behind the scenes open and the screen's own row marked; a tablet keeps the
  * 80 px rail with the four as icons under the places; a phone has the menu and search buttons on top
  * and no row of places, since these screens sit one step off the bot's hub. Each screen asks for more
- * in a box at its foot, and raises its sheets over the whole frame.
+ * in a box at its foot, and raises its sheets over the whole frame. Meetings and Research, two of the
+ * places, use the same frame with their place marked instead: Behind the scenes folds to its one row
+ * on a desktop, and the tablet rail drops its four icons.
  */
 import { ArrowLeftIcon, ArrowUpIcon, MenuIcon, SearchIcon, XIcon } from "lucide-react"
 import type { ReactNode } from "react"
@@ -15,9 +17,10 @@ import { PromptForm } from "./composer"
 import type { Device } from "./device-frame"
 import { FloatButton } from "./float-button"
 import { HubScope } from "./hub-scope"
-import { BACKSTAGE, PLACE_LINES, type Backstage } from "./menu-data"
+import { BACKSTAGE, PLACE_LINES, type Backstage, type PlaceLine } from "./menu-data"
+import type { Place } from "./places"
 import { SheetFrame } from "./sheets"
-import { BotCard, PlaceList, Rail, SearchAnywhere, SidebarFrame } from "./sidebar"
+import { BehindTheScenes, BotCard, PlaceList, Rail, SearchAnywhere, SidebarFrame } from "./sidebar"
 import { toneText, type Tone } from "./work-marks"
 
 export type { Backstage }
@@ -93,7 +96,12 @@ function RailBackstage({ current }: { current?: Backstage }) {
 
 interface ShellProps {
   device: Device
-  current: Backstage
+  /** The Behind the scenes screen this is, or none on a place. */
+  current?: Backstage
+  /** The place this is, for Meetings and Research. */
+  place?: Place
+  /** A place's own live line over the sidebar's usual ones. */
+  placeLines?: Partial<Record<Place, PlaceLine>>
   /** The bot whose screen this is. A super agent draws every bot's work in one. */
   bot?: Bot
   superAgent?: boolean
@@ -109,6 +117,8 @@ interface ShellProps {
 export function BackstageShell({
   device,
   current,
+  place,
+  placeLines,
   bot = BOTS[0],
   superAgent,
   lines,
@@ -116,6 +126,7 @@ export function BackstageShell({
   over,
   children,
 }: ShellProps) {
+  const places = { ...PLACE_LINES, ...placeLines }
   const column = (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
@@ -128,21 +139,22 @@ export function BackstageShell({
         <SidebarFrame>
           <BotCard bot={bot} superAgent={superAgent} />
           <SearchAnywhere bot={bot} />
-          <PlaceList lines={PLACE_LINES} />
-          <BackstageNav current={current} lines={lines} />
+          <PlaceList current={place} lines={places} />
+          {place ? <BehindTheScenes /> : <BackstageNav current={current} lines={lines} />}
         </SidebarFrame>
       )}
       {device === "tablet" && (
         <Rail
           bot={bot}
-          lines={PLACE_LINES}
+          current={place}
+          lines={places}
           face={
             superAgent ? (
               <CoinFace coin={bot} members={THREE} size={44} label="Everyone" />
             ) : undefined
           }
         >
-          <RailBackstage current={current} />
+          {!place && <RailBackstage current={current} />}
         </Rail>
       )}
       {column}
@@ -422,11 +434,27 @@ export interface Act {
 }
 
 /** A card's moves, in a row that wraps. */
-export function Acts({ acts, size = 34 }: { acts: Act[]; size?: 34 | 38 | 44 }) {
+export function Acts({
+  acts,
+  size = 34,
+  className,
+}: {
+  acts: Act[]
+  size?: 34 | 38 | 44
+  /** Applied to each pill, for a card that sets its pills larger. */
+  className?: string
+}) {
   return (
     <span className="flex flex-wrap gap-2">
       {acts.map((a) => (
-        <PillButton key={a.id ?? a.t} size={size} dark={a.dark} label={a.label} onClick={a.go}>
+        <PillButton
+          key={a.id ?? a.t}
+          size={size}
+          dark={a.dark}
+          label={a.label}
+          onClick={a.go}
+          className={className}
+        >
           {a.t}
         </PillButton>
       ))}

@@ -7,9 +7,11 @@ import type { ChatStart } from "./chat-seed"
 import type { CodeStart } from "./code-screen"
 import type { Fact } from "./facts"
 import type { HeaderStart } from "./header-roster-screen"
+import type { MeetingsStart } from "./meetings-screen"
 import type { MenuStart } from "./menu-screen"
 import type { ProfileStart } from "./profile-screen"
 import type { ProjectsStart } from "./projects-screen"
+import type { ResearchStart } from "./research-screen"
 import type { RoutinesStart } from "./routines-screen"
 import type { ThreadsStart } from "./threads-screen"
 
@@ -1436,6 +1438,435 @@ export const ROUTINES: Detail<RoutinesStart> = {
         "New in the app: the day plan, the next up card with its last answer, Ask to fix it, asking for one from the box.",
         "Needs plugin work: skip the next run. The plugin can pause and resume, but not skip one run.",
         "Future: one box that picks the right bot for a new routine.",
+      ],
+    },
+  ],
+}
+
+/*
+ * Two of the places, Meetings and Research, rethought in the same spirit as Behind the scenes. Each
+ * frame names its device, as theirs do.
+ */
+export const MEETINGS: Detail<MeetingsStart> = {
+  title: "Meetings, rethought around what came out of them",
+  intro: "Meetings is where your bot listens and writes things up. The page opens on one big Record button, then what’s still being written up, then every to-do from every meeting in one list, so nothing said in a meeting gets lost. A meeting opens on its summary and a strip of how it went, topic by topic, with each decision, to-do and open question pinned to the moment it was said. Ask about the meeting from the bottom, as in a chat. Recording is full screen, with the bot’s face breathing while it listens. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.",
+  rows: [
+    {
+      title: "On a phone",
+      frames: [
+        {
+          start: "home",
+          label: "Meetings",
+          note: "One big Record button, then what’s being written up, then every to-do from every meeting, then the meetings by week. Today the list is one list with a New meeting popup.",
+          fact: "app",
+          device: "phone",
+        },
+        {
+          start: "meeting",
+          label: "One meeting",
+          note: "The summary first, then how it went, then Decided, To do and Left open, each with the time it was said. Today’s recap has the same parts.",
+          fact: "app",
+          device: "phone",
+        },
+        {
+          start: "recording",
+          label: "Recording",
+          note: "Full screen, the bot’s face breathing while it listens, a big clock, Pause and End meeting. Today records full screen the same way, up to 3 hours.",
+          fact: "today",
+          device: "phone",
+        },
+        {
+          start: "ask",
+          label: "Ask about it",
+          note: "The three suggestions are today’s. Answers come from the transcript, with the times they rest on, and stay with the meeting.",
+          fact: "today",
+          device: "phone",
+        },
+      ],
+    },
+    {
+      title: "On a desktop",
+      frames: [
+        {
+          start: "home",
+          label: "Meetings",
+          note: "Record across the top, in-progress cards side by side, one to-do list across meetings, and meeting cards with their topic strip and tally.",
+          fact: "app",
+          device: "desktop",
+        },
+        {
+          start: "meeting",
+          label: "One meeting",
+          note: "Moments sit on the strip where they were said. Topics and the transcript sit beside it. Start on a to-do opens a Code session in the meeting’s project, as today.",
+          fact: "app",
+          device: "desktop",
+        },
+      ],
+    },
+    {
+      title: "Being written up, and when it stops",
+      frames: [
+        {
+          start: "working",
+          label: "Transcribing",
+          note: "Today’s steps and its “3 of 9” count, drawn as a stepper. It carries on with the app closed, and a push says when the notes are ready.",
+          fact: "today",
+          device: "desktop",
+        },
+        {
+          start: "failed",
+          label: "It stopped",
+          note: "The host’s own words and Try again, which keeps the parts already transcribed. Both work today.",
+          fact: "today",
+          device: "desktop",
+        },
+      ],
+    },
+    {
+      title: "On a tablet",
+      frames: [
+        {
+          start: "topic",
+          label: "One topic",
+          note: "Its summary, its quote, its moments and the part of the transcript it covers, with the line you tapped lit up. Today has a topic page with the same parts.",
+          fact: "today",
+          device: "tablet",
+        },
+        {
+          start: "transcript",
+          label: "The transcript",
+          note: "Every line with its time. It never says who spoke, because the plugin doesn’t guess speakers. Naming them needs plugin work.",
+          fact: "today",
+          device: "tablet",
+        },
+      ],
+    },
+    {
+      title: "Adding one, and ending one",
+      frames: [
+        {
+          start: "upload",
+          label: "Upload",
+          note: "A recording, or a transcript that skips transcribing. The file types and the 2 MB transcript limit are today’s.",
+          fact: "today",
+          device: "desktop",
+        },
+        {
+          start: "ending",
+          label: "Stop recording?",
+          note: "Today’s question and words. Ending it sends the recording to the bot’s server to be written up.",
+          fact: "today",
+          device: "desktop",
+        },
+      ],
+    },
+    {
+      title: "Empty, and later",
+      frames: [
+        {
+          start: "empty",
+          label: "No meetings yet",
+          note: "Record and Upload stay on top, with one plain sentence on what you get back.",
+          fact: "app",
+          device: "desktop",
+        },
+        {
+          start: "super",
+          label: "Everyone’s meetings",
+          note: "Every bot’s meetings in one list, each named with its bot. Today’s list already merges every enabled bot. A bot that can’t transcribe audio can still take transcripts.",
+          fact: "today",
+          device: "desktop",
+        },
+      ],
+    },
+  ],
+  specs: [
+    {
+      title: "Sizes",
+      lines: [
+        "Record card: a dark 28 px card with a 56 px record button on a desktop, 64 px on a tablet and 72 px on a phone.",
+        "To-do rows: a 44 px tick target, the to-do, its owner and a chip with the meeting and the time.",
+        "Meeting cards: 24 px corners, a 6 px topic strip and tally chips for decided, to do and left open.",
+        "How it went: 40 px topic blocks with 26 px moment pins above them, placed by the time they were said.",
+        "Times use JetBrains Mono. The recording clock is 84 px on a desktop and 64 px on a phone.",
+      ],
+    },
+    {
+      title: "One meeting, top to bottom",
+      lines: [
+        "Header: back to Meetings, the bot’s face, the title, when and how long, Copy notes and More.",
+        "Summary: what the bot wrote, and the tally.",
+        "How it went: topics as blocks, with each decision, to-do and open question pinned where it was said.",
+        "Decided, To do and Left open, each with its time. A to-do has its owner, or Owner not stated, and Start.",
+        "Beside it: topics, then the transcript. Ask about this meeting sits at the bottom.",
+      ],
+    },
+    {
+      title: "What’s already in the app or plugin",
+      lines: [
+        "Record in the app, or upload audio, MP4, WebM or a transcript. An unfinished recording can be sent or discarded.",
+        "Upload, transcribe in five minute parts, write it up. It runs with the app closed, with pushes for ready and failed.",
+        "Summary, decisions, to-dos with owners, open questions and topics, each with its time.",
+        "Ask about a meeting, Start a Code session from a to-do, Copy notes, Delete, search and project filters.",
+        "Every enabled bot’s meetings in one list. Meetings is a Labs switch, off until you turn it on.",
+      ],
+    },
+    {
+      title: "What changes",
+      lines: [
+        "The New meeting popup becomes a Record card on the page itself, with the project beside it.",
+        "In-progress meetings become cards with a stepper, not rows with a status word.",
+        "Every open to-do from every meeting shows in one list at the top.",
+        "Meeting cards show the topic strip and the tally, so you see what came out without opening them.",
+        "Moments sit on the meeting’s strip where they were said, and Ask sits at the bottom like a chat.",
+      ],
+    },
+    {
+      title: "Where tasks fit",
+      lines: [
+        "To do from your meetings is the first piece of the tasks idea: to-dos made from recordings.",
+        "Ticking one off needs plugin work: the host keeps no done mark on a to-do yet.",
+        "Later, the same list could live in a tasks place, next to the bot’s own to-do list from a chat.",
+      ],
+    },
+    {
+      title: "What this needs, honestly",
+      lines: [
+        "Works today: recording, upload, the steps and parts, Try again, notes, topics, moments, ask, Start, copy, delete.",
+        "New in the app: the Record card, stepper cards, one to-do list across meetings, topic strips on cards and pins on the page.",
+        "Needs plugin work: ticking a to-do off, naming who spoke, and playing the audio back. The host deletes the audio once it’s transcribed.",
+        "Future: asking across all meetings at once, and to-dos in a tasks place.",
+      ],
+    },
+  ],
+}
+
+export const RESEARCH: Detail<ResearchStart> = {
+  title: "Research, rethought around the answer",
+  intro: "Research is where your bot reads widely and writes back with a source on every sentence. The page opens on one big ask box with the kinds of research beside it, then the brief or outline waiting for your yes, which you can approve right there, then what’s being read, then the library. A finished mission opens on the answer in the shape you asked for: a verdict, a pick with its scores, a guide, a funnel or a trip. Every sentence carries the claim it came from, and the claim shows the words on the page it was checked against.",
+  rows: [
+    {
+      title: "On a phone",
+      frames: [
+        {
+          start: "home",
+          label: "Research",
+          note: "One big ask box with the kinds of research as chips, then what needs you, then what’s being read, then the library. Today’s list has the same groups; the ask box on top is new.",
+          fact: "app",
+          device: "phone",
+        },
+        {
+          start: "brief",
+          label: "The brief",
+          note: "Title, goal, who it’s for, format and depth, then Looks right. Nothing is read until you confirm it. Today has the same brief and the same gate.",
+          fact: "today",
+          device: "phone",
+        },
+        {
+          start: "guide",
+          label: "A finished guide",
+          note: "The answer first, then the sections. Each sentence carries the number of the claim it came from. The parts are today’s; the layout is new.",
+          fact: "app",
+          device: "phone",
+        },
+        {
+          start: "claim",
+          label: "One claim",
+          note: "The claim, the source it came from and the words on that page it was checked against. Today every claim is checked on its page the same way.",
+          fact: "today",
+          device: "phone",
+        },
+      ],
+    },
+    {
+      title: "On a desktop",
+      frames: [
+        {
+          start: "home",
+          label: "Research",
+          note: "Approve a brief or an outline right on its card, without opening it. Approving from the list is new in the app; the approval itself works today.",
+          fact: "app",
+          device: "desktop",
+        },
+        {
+          start: "guide",
+          label: "A finished guide",
+          note: "Guide, Quiz and Glossary as tabs, all made from the same reading. Sources, Missed something? and Versions sit beside it.",
+          fact: "app",
+          device: "desktop",
+        },
+      ],
+    },
+    {
+      title: "Before it reads, and while it reads",
+      frames: [
+        {
+          start: "scope",
+          label: "The outline",
+          note: "Edit, remove or add sections and pick where to look, then Approve and start reading. Today has this gate and these source kinds.",
+          fact: "today",
+          device: "desktop",
+        },
+        {
+          start: "reading",
+          label: "Reading",
+          note: "Today’s stages and its sources and claims count, drawn as a stepper. The live list of the latest claims is new. It keeps going with the app closed.",
+          fact: "app",
+          device: "desktop",
+        },
+      ],
+    },
+    {
+      title: "The answer, in the shape you asked for",
+      frames: [
+        {
+          start: "compare",
+          label: "Compare and decide",
+          note: "The pick, a close call when there is one, and every option scored against what matters. Today’s memo has the same scores, leader and close call.",
+          fact: "app",
+          device: "tablet",
+        },
+        {
+          start: "verify",
+          label: "Verify a claim",
+          note: "The verdict in one word, then what speaks for it and against it. The verdict labels are today’s; the for and against layout is new.",
+          fact: "app",
+          device: "tablet",
+        },
+      ],
+    },
+    {
+      title: "Two more kinds",
+      frames: [
+        {
+          start: "visit",
+          label: "Visit a place",
+          note: "A short plan, then the centre, places, food and where to stay. Today’s visit guide has these sections and a map.",
+          fact: "today",
+          device: "desktop",
+        },
+        {
+          start: "review",
+          label: "Literature review",
+          note: "Today’s funnel line on top: how many were screened, included and read.",
+          fact: "today",
+          device: "desktop",
+        },
+      ],
+    },
+    {
+      title: "After it’s done",
+      frames: [
+        {
+          start: "missed",
+          label: "Missed something?",
+          note: "Tick what it should have covered or say it in your words, and it reads more and writes a new version. Today has this, with a limit on how many at once.",
+          fact: "today",
+          device: "desktop",
+        },
+        {
+          start: "share",
+          label: "Share",
+          note: "A read-only link that lasts 1, 7, 14 or 30 days, and the links you’ve shared. A verify mission can include its searches. All of this works today.",
+          fact: "today",
+          device: "desktop",
+        },
+      ],
+    },
+    {
+      title: "Other formats, and when it stops",
+      frames: [
+        {
+          start: "quiz",
+          label: "Quiz",
+          note: "Made from the same sources and claims, so nothing is read again. Today a guide can be turned into a quiz or a glossary.",
+          fact: "today",
+          device: "desktop",
+        },
+        {
+          start: "failed",
+          label: "It stopped",
+          note: "The host’s own words and Try again, which keeps what was already read. Both work today.",
+          fact: "today",
+          device: "desktop",
+        },
+      ],
+    },
+    {
+      title: "Empty, and later",
+      frames: [
+        {
+          start: "empty",
+          label: "Nothing yet",
+          note: "The ask box stays on top, with one plain sentence on how it works.",
+          fact: "app",
+          device: "desktop",
+        },
+        {
+          start: "super",
+          label: "Everyone’s research",
+          note: "Every bot’s missions in one list, each named with its bot. Merging the lists is new in the app.",
+          fact: "app",
+          device: "desktop",
+        },
+      ],
+    },
+  ],
+  specs: [
+    {
+      title: "Sizes",
+      lines: [
+        "Ask card: a dark 28 px card with a 24 px question on a desktop and 20 px on a phone, and a 52 px start button.",
+        "Kind chips: 36 px. The three coming soon are outlined and say Soon.",
+        "Needs you cards: a blue ring, the brief or the outline inside, and 44 px buttons.",
+        "Claim numbers: 22 px chips in JetBrains Mono, right after the sentence they back.",
+        "Compare scores: five dots per option, the pick in purple.",
+      ],
+    },
+    {
+      title: "One mission, top to bottom",
+      lines: [
+        "Header: back to Research, the bot’s face, the title, when and how many sources, Share and More.",
+        "The kind, the title and the question you asked.",
+        "The answer in the kind’s own shape: verdict, pick, funnel, trip plan or summary.",
+        "Then the sections, each sentence with its claim number. A guide has Guide, Quiz and Glossary tabs.",
+        "Beside it: sources, Missed something? and the versions.",
+      ],
+    },
+    {
+      title: "What’s already in the app or plugin",
+      lines: [
+        "Five kinds ready: learn, compare, verify, literature review and visit. Three more are coming.",
+        "Brief, then an outline gate with source kinds, then reading, writing and review, with the app closed.",
+        "Pushes when a brief or outline needs you, when it’s ready and when it fails. Try again keeps what was read.",
+        "Every sentence tied to a claim, and every claim checked on its page.",
+        "Quiz and glossary from the same reading, Missed something?, rewrite with another model, reading stats, share links, copy and delete.",
+      ],
+    },
+    {
+      title: "What changes",
+      lines: [
+        "You start one from an ask box on the page itself, with the kinds as chips under it.",
+        "A brief or an outline can be approved from its card in the list.",
+        "Working missions get a stepper and a live count. Reading shows the latest claims as they come in.",
+        "Library cards preview the answer: the verdict, the pick, the funnel or the sections.",
+        "A finished mission opens on the answer in its kind’s own shape, before the sections.",
+      ],
+    },
+    {
+      title: "Where tasks fit",
+      lines: [
+        "A compare memo ends in a pick, and a pick usually means something to do.",
+        "Later, the pick could become a task in a tasks place, next to to-dos from meetings.",
+      ],
+    },
+    {
+      title: "What this needs, honestly",
+      lines: [
+        "Works today: the kinds, brief, outline, reading, writing, review, claims, formats, missed something, rewrite, stats, share, try again.",
+        "New in the app: the ask box, approving from the list, stepper cards, the claims feed, answer-first layouts and one list for every bot.",
+        "Needs plugin work, maybe: the live claims feed, if the host only sends claims once reading ends. I couldn’t confirm that.",
+        "Future: turning a pick into a task, and asking across all your missions at once.",
       ],
     },
   ],
