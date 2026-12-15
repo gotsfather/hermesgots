@@ -29,10 +29,9 @@ export function OnlineDot({ online }: { online?: boolean }) {
  * one press.
  *
  * `to` draws the card as the app's link rather than a button — a card that leads somewhere is a way
- * into a screen, and the app draws a way into a screen as an `a` (the sidebar's bot rows, every list's
- * rows) — so a thumb on a phone and a middle-click on a desktop both do what the card looks like it
- * does. Without it the card acts where it stands: a pick among a strip of cards (New project), a
- * toggle.
+ * into a screen, and the app draws a way into a screen as an `a` (every list's rows) — so a thumb on
+ * a phone and a middle-click on a desktop both do what the card looks like it does. Without it the
+ * card acts where it stands: a pick among a strip of cards (New project), a toggle.
  *
  * `news` is the app's unread mark: the dot on the picture's corner, and the words in the name the card
  * is spoken as (`newsName`), since a card that only draws a dot says nothing to a screen reader.

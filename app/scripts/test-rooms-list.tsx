@@ -4,10 +4,10 @@
  * its name, its members and its last activity — while no bot's Main lists it as a thread. A second
  * merge of the same record writes nothing (ADR 0116).
  *
- * A room's row is the chat list's own: it stands among a bot's chats by its last activity, its pin
+ * A room's row is the chat list's own: it stands among the chats by its last activity, its pin
  * lifts it above a newer chat, and it says the room needs the user — naming the member who asked —
  * until the device has drawn what asks, which is the room's own screen opening. The cases read that
- * row in a bot's Side Chat List, which is the only place a room stands now that the sidebar draws no
+ * row in the app's Chat list, which is the only place a room stands now that the sidebar draws no
  * chats (ADR 0162).
  *
  * The record is the plugin's answer, not a document: the fake below answers `GET`/`POST /chats` the
@@ -21,7 +21,7 @@ import { MemoryRouter, Route, Routes } from "react-router"
 
 import { ConversationList } from "@/components/conversation-list"
 import { RoomChat } from "@/components/room/room-chat"
-import { SideChatsPage } from "@/routes/side-chats"
+import { ChatsPage } from "@/routes/chats"
 import { chatOwner } from "@/lib/chat-owner"
 import { setPinned } from "@/lib/chat-marks"
 import { db, chatTombstones, writeRoomRow, type Profile } from "@/lib/db"
@@ -34,12 +34,10 @@ import { pressBack } from "@/lib/native"
 import {
   Path,
   absent,
-  atWidth,
   botProfile,
   click,
   find,
   findAll,
-  findText,
   json,
   missing,
   mount,
@@ -252,10 +250,7 @@ async function fresh({
   forgetPluginAnswer(bots[0])
   stored = {}
   posts = []
-  // A room's row is a row of a bot's list: the Side Chat List draws it among the chats the bot's
-  // roster seats it with.
-  // The bot's Side Chat List is Bot Chat v1's screen, and a room is a row of it (ADR 0182).
-  await seedSettings({ onboarded: true, botChatV1: true })
+  await seedSettings({ onboarded: true })
   await db.profiles.clear()
   await db.profiles.bulkPut(bots)
   await db.conversations.clear()
@@ -303,14 +298,14 @@ const sidebar = () => (
 )
 
 /**
- * The list these rows stand in: the room's answerer's, which is one of its members and not the bot
- * that carried the record. Its rows are the chats and the rooms the roster seats, in one order.
+ * The list these rows stand in: the app's one Chat list, whose rows are the chats and the rooms the
+ * device's enabled bots hold, in one order.
  */
-const screen = (bot = CODER) => (
-  <MemoryRouter initialEntries={[`/b/${bot}/sidechats`]}>
+const screen = () => (
+  <MemoryRouter initialEntries={["/chat"]}>
     <Path />
     <Routes>
-      <Route path="b/:profileId/sidechats" element={<SideChatsPage />} />
+      <Route path="chat" element={<ChatsPage />} />
       <Route path="c/:id" element={<p data-chat />} />
     </Routes>
   </MemoryRouter>
@@ -335,18 +330,7 @@ const asksOn = (href: string) => {
   return Boolean(line && (line.getAttribute("class") ?? "").includes("text-warning"))
 }
 
-/** A bot's list, at the address the sidebar's row for that bot takes. */
-const listScreen = (profileId: string) => (
-  <MemoryRouter initialEntries={[`/b/${profileId}/sidechats`]}>
-    <Path />
-    <Routes>
-      <Route path="b/:profileId/sidechats" element={<SideChatsPage />} />
-      <Route path="c/:id" element={<p data-chat />} />
-    </Routes>
-  </MemoryRouter>
-)
-
-/** The rows one bot's list drew, by the chat each leads to, in the order it drew them. */
+/** The rows the Chat list draws, by the chat each leads to, in the order it drew them. */
 const listRows = () =>
   findAll('ul a[href^="/c/"]').map((row) => (row.getAttribute("href") ?? "").slice(3))
 
@@ -441,42 +425,31 @@ test("a room follows the Host though the bot that first carried it is turned off
   )
 })
 
-test("the sidebar draws no room: a room is a row of the bots' lists", async () => {
+test("the sidebar draws no room: a room is a row of the Chat list", async () => {
   await fresh()
   await merged()
   await mount(sidebar(), async () => {
-    await until(async () => Boolean(find("#bots-heading")), "the bots")
+    await until(async () => Boolean(find('a[href="/chat"]')), "the sidebar's rows")
     absent('[data-band="rooms"]', "the sidebar has no Rooms section")
     absent(`a[href="/c/${ROOM}"]`, "and draws no room of its own")
     absent('a[href="/new-room"]', "and offers New room nowhere in the drawer")
   })
 })
 
-test("a room draws in the list of every bot it seats, and in no other bot's", async () => {
+test("a room draws once in the Chat list, whatever bots its roster seats", async () => {
   await fresh()
   await merged()
   // The roster seats coder and writer; the bot that carried the record is neither of them.
-  for (const [bot, seats] of [
-    [CODER, true],
-    [WRITER, true],
-    [CARRIER, false],
-  ] as const) {
-    await mount(listScreen(bot), async () => {
-      if (seats) {
-        await until(async () => Boolean(find(`a[href="/c/${ROOM}"]`)), "the room's row")
-        const row = find(`a[href="/c/${ROOM}"]`)
-        assert.ok(row?.querySelector("[data-room-faces]"), "the row wears its members' pictures")
-        assert.ok(
-          wordsOf(row).includes("Coder, Writer"),
-          "and names them in the line a chat gives its last words",
-        )
-        return
-      }
-      // The carrier's list settles on its own empty answer, so nothing is the list's own word.
-      await until(async () => Boolean(findText("p", "No chats yet.")), "a list with nothing in it")
-      assert.ok(missing(`a[href="/c/${ROOM}"]`), "a bot the room does not seat never draws it")
-    })
-  }
+  await mount(screen(), async () => {
+    await until(async () => Boolean(find(`a[href="/c/${ROOM}"]`)), "the room's row")
+    assert.equal(findAll(`a[href="/c/${ROOM}"]`).length, 1, "one row, not one a bot that seats it")
+    const row = find(`a[href="/c/${ROOM}"]`)
+    assert.ok(row?.querySelector("[data-room-faces]"), "the row wears its members' pictures")
+    assert.ok(
+      wordsOf(row).includes("Coder, Writer"),
+      "and names them in the line a chat gives its last words",
+    )
+  })
 })
 
 test("a room's row says the last message received in it, and names its members on the mark", async () => {
@@ -494,7 +467,7 @@ test("a room's row says the last message received in it, and names its members o
     },
   ]
   await merged()
-  await mount(listScreen(CODER), async () => {
+  await mount(screen(), async () => {
     await until(async () => Boolean(find(`a[href="/c/${ROOM}"]`)), "the room's row")
     await until(
       async () => wordsOf(find(`a[href="/c/${ROOM}"]`)).includes("I'll take the API"),
@@ -518,7 +491,7 @@ test("a room's row says the last message received in it, and names its members o
   })
 })
 
-test("a room's pin lifts it above a newer chat in a bot's list", async () => {
+test("a room's pin lifts it above a newer chat in the Chat list", async () => {
   await fresh()
   await merged()
   // A chat of the writer's, newer than the room's own last activity.
@@ -535,12 +508,12 @@ test("a room's pin lifts it above a newer chat in a bot's list", async () => {
   await db.conversations.update(ROOM, { pinned: true })
   await syncNow()
   await settle()
-  await mount(listScreen(WRITER), async () => {
+  await mount(screen(), async () => {
     await until(async () => listRows().length === 2, "the chat and the room")
     assert.deepEqual(listRows(), [ROOM, "chat-writer"], "the pin lifts the room above a newer chat")
   })
   await db.conversations.update(ROOM, { pinned: false })
-  await mount(listScreen(WRITER), async () => {
+  await mount(screen(), async () => {
     await until(async () => listRows().length === 2, "the chat and the room")
     assert.deepEqual(
       listRows(),
@@ -550,10 +523,10 @@ test("a room's pin lifts it above a newer chat in a bot's list", async () => {
   })
 })
 
-test("a room that needs the reader says so on its row in a bot's list", async () => {
+test("a room that needs the reader says so on its row in the Chat list", async () => {
   await fresh({ ask: true })
   await merged()
-  await mount(listScreen(CODER), async () => {
+  await mount(screen(), async () => {
     await until(async () => Boolean(find(`a[href="/c/${ROOM}"]`)), "the room's row")
     const row = () => wordsOf(find(`a[href="/c/${ROOM}"]`))
     await until(async () => row().includes("needs you"), "the room's needs-you line")
@@ -592,10 +565,10 @@ test("the room's needs-you mark stands on its row, and clears when the room is o
   })
 })
 
-test("a room opened from a bot's list leads back to that list, by its control and by back", async () => {
+test("a room opened from the Chat list leads back to it, by its control and by back", async () => {
   // A room's screen is a screen the list pushed wherever it is opened from, and without a control of
-  // its own the only way out would be Android's hardware back: its bar leads to the list whose row it
-  // was picked from, which the link's `state.bot` names — that bot's Side Chat List.
+  // its own the only way out would be Android's hardware back: its bar leads back to the app's one
+  // Chat list.
   await fresh({ chats: true })
   await merged()
   const roomFromList = () => (
@@ -603,33 +576,33 @@ test("a room opened from a bot's list leads back to that list, by its control an
       <Path />
       <Routes>
         <Route path="/c/:id" element={<RoomChat id={ROOM} slot="route" />} />
-        <Route path="/b/:profileId/sidechats" element={<p data-list />} />
+        <Route path="/chat" element={<p data-list />} />
       </Routes>
     </MemoryRouter>
   )
   await mount(roomFromList(), async () => {
-    await until(async () => Boolean(find(`[aria-label="Back to Coder"]`)), "the way back")
+    await until(async () => Boolean(find(`[aria-label="Back to Chat"]`)), "the way back")
     assert.equal(
-      findAll('[data-slot="header-leading"] [aria-label="Back to Coder"]').length,
+      findAll('[data-slot="header-leading"] [aria-label="Back to Chat"]').length,
       1,
-      "the room's bar leads with it, the list it was picked from",
+      "the room's bar leads with it, the Chat list it was picked from",
     )
     assert.equal(
       missing('[aria-label="Open conversations"]'),
       true,
       "and draws no drawer beside a bar that leads back",
     )
-    await click(find(`[aria-label="Back to Coder"]`))
-    await until(async () => path() === `/b/${CODER}/sidechats`, "the list the row stands in")
+    await click(find(`[aria-label="Back to Chat"]`))
+    await until(async () => path() === "/chat", "the list the row stands in")
     assert.ok(find("[data-list]"), "and the room's screen is what was left")
   })
   await mount(roomFromList(), async () => {
     await until(
-      async () => Boolean(find(`[aria-label="Back to Coder"]`)),
+      async () => Boolean(find(`[aria-label="Back to Chat"]`)),
       "the screen's own way out",
     )
     assert.equal(pressBack(), "screen", "Android's back is the same answer")
-    await until(async () => path() === `/b/${CODER}/sidechats`, "the list behind it")
+    await until(async () => path() === "/chat", "the list behind it")
   })
 })
 
@@ -709,7 +682,7 @@ test("a room's row draws its members' pictures, four at most, and counts the res
     changedAt: LAST_AT,
   })
   await settle()
-  await mount(screen("bot-one"), async () => {
+  await mount(screen(), async () => {
     await until(async () => Boolean(find("[data-room-faces]")), "the room's faces")
     const faces = findAll("[data-room-faces] img")
     assert.equal(faces.length, 3, "three pictures, since the fifth member takes the count's cell")

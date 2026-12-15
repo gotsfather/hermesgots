@@ -21,7 +21,6 @@ import {
   PIN_LIMIT,
   pinMarkOf,
   pinsOf,
-  sideChats,
 } from "../src/lib/chat-list.ts"
 import { botName } from "../src/lib/bot-name.ts"
 import { roomRowOf } from "../src/lib/rooms.ts"
@@ -785,34 +784,6 @@ test("Main's row says it is Main, and wears the app's word over the host's title
     "an ordinary chat says nothing of the kind",
   )
   assert.equal(chatRowOf(chat("r", 100, { routine: true })).main, undefined, "and no record is")
-})
-
-/**
- * One rule for what a bot's screen lists as its side chats: a chat or a room that is not Main. The
- * archive is deliberately not part of it — the pills decide that (`keptBy`/`KEEPS`), so the row the
- * reader put away still has a pill to stand under, and the screen's count and Main's badge read this
- * rule less the archived rows.
- */
-test("a side chat is a chat or a room that is not Main", () => {
-  const rows = [
-    chatRowOf(chat("chat", 300)),
-    roomRow("room", 200),
-    chatRowOf(chat("main-1", 150, { main: true })),
-    chatRowOf(chat("archived", 50, { archived: true })),
-  ]
-  assert.deepEqual(
-    sideChats(rows).map((row) => row.id),
-    ["chat", "room", "archived"],
-    "rooms are side chats, Main is not, and an archived chat is one still",
-  )
-  assert.deepEqual(
-    sideChats(rows)
-      .filter((row) => !row.archived)
-      .map((row) => row.id),
-    ["chat", "room"],
-    "and the count and the badge read it less the archived ones, which their pill still draws",
-  )
-  assert.equal(sideChats(rows).length, rows.length - 1, "nothing else is dropped")
 })
 
 /**

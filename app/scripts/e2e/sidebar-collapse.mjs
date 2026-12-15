@@ -1,7 +1,7 @@
 // The sidebar's collapse button on the docked sidebar: it shrinks to an icon rail, hides the labels
-// and the Bots heading, keeps an accessible name and a 44px target on every row, remembers the choice
+// and the wordmark, keeps an accessible name and a 44px target on every row, remembers the choice
 // across a reload, and puts the width back; the phone drawer has no such button.
-import { app, assert, boxOf, centreOf, flow, holdAt, pass, settled, useBotChatV1 } from "./lib.mjs"
+import { app, assert, boxOf, centreOf, flow, holdAt, pass, settled } from "./lib.mjs"
 
 const asideWidth = (page) =>
   page.locator("aside").evaluate((el) => Math.round(el.getBoundingClientRect().width))
@@ -27,18 +27,12 @@ const railRows = (page) =>
     const rail = document.querySelector("aside").getBoundingClientRect()
     return rows.map((row) => {
       const box = row.getBoundingClientRect()
-      // Where the row's picture stands against the row's own centre line, for the rows that draw one:
-      // a rail draws its bot as the picture alone, so the picture is the whole row.
-      const face = row.querySelector('[role="img"]')?.getBoundingClientRect()
       return {
         name: row.getAttribute("aria-label") ?? row.textContent.trim(),
         connected: row.isConnected,
         width: Math.round(box.width),
         height: Math.round(box.height),
         offCentre: Math.round(box.left + box.width / 2 - (rail.left + rail.width / 2)),
-        faceOffset: face
-          ? Math.round((face.top + face.height / 2 - (box.top + box.height / 2)) * 100) / 100
-          : null,
       }
     })
   })
@@ -55,7 +49,7 @@ const shownRows = (rows) => {
 }
 
 const PEEK = '[data-slot="rail-peek"]'
-const BOT_ICON = 'aside nav[aria-label="Bots"] [data-rail-peek]'
+const PROJECT_ICON = 'aside a[href="/projects"]'
 /** The rail's own box, inside the sidebar's 1px border: what a peek stands off. */
 const RAIL = "aside > div"
 /** `rail-peek.tsx`'s dwell and crossing grace, restated so the flow checks them independently. */
@@ -70,31 +64,26 @@ async function landedPeek(page) {
 }
 
 /**
- * The rail's peeks under a pointer: the bot's open row beside its icon, 12px off the rail and level
+ * The rail's peeks under a pointer: the row's open form beside its icon, 12px off the rail and level
  * with the icon; the next row's peek once the last has gone, rather than after the dwell again; the
  * peek gone when the pointer leaves for the page, kept while it crosses into the peek, and its row
  * opening the item.
  */
 async function hoverPeeks(page, shot, width) {
   const aside = page.locator("aside")
-  await aside.getByRole("link", { name: "Test bot" }).first().hover()
+  await aside.getByRole("link", { name: "Projects" }).first().hover()
   await landedPeek(page)
   assert.equal(
-    await peekOf(page).getByText("Test bot", { exact: true }).isVisible(),
+    await peekOf(page).getByText("Projects", { exact: true }).isVisible(),
     true,
-    "the peek names the bot",
-  )
-  assert.equal(
-    await peekOf(page).locator('[data-slot="bot-state"]').count(),
-    1,
-    "and carries the line under its name",
+    "the peek names the row",
   )
   assert.equal(
     await peekOf(page).locator("[data-sidebar-row], [aria-current=page]").count(),
     0,
     "the peek claims none of the row's identity",
   )
-  // The rail's row already draws the bot's picture, so the card beside it does not repeat it.
+  // The rail's row already draws the feature's mark, so the card beside it does not repeat it.
   assert.equal(
     await peekOf(page).locator('[role="img"]').count(),
     0,
@@ -102,7 +91,7 @@ async function hoverPeeks(page, shot, width) {
   )
   const [rail, icon, peek] = await Promise.all([
     boxOf(page, RAIL),
-    boxOf(page, BOT_ICON),
+    boxOf(page, PROJECT_ICON),
     boxOf(page, PEEK),
   ])
   const gap = peek.left - rail.right
@@ -114,7 +103,7 @@ async function hoverPeeks(page, shot, width) {
     peek.width < 256,
     `the card is its content's width, not the old fixed one: ${peek.width}`,
   )
-  await shot("hover-bot")
+  await shot("hover-projects")
 
   const code = aside.getByRole("link", { name: "Code", exact: true })
   await code.hover()
@@ -126,14 +115,14 @@ async function hoverPeeks(page, shot, width) {
   // One card at a time, and the one that follows arrives once the last has gone.
   assert.equal(await peekOf(page).count(), 1, "only the row under the pointer has a card")
   assert.equal(
-    await peekOf(page).getByText("Test bot", { exact: true }).count(),
+    await peekOf(page).getByText("Projects", { exact: true }).count(),
     0,
     "the card the pointer left has gone before the next arrives",
   )
   const codePeek = await boxOf(page, PEEK)
   assert.ok(
     codePeek.width < peek.width,
-    `a one-word name makes a narrower card than a bot's: ${codePeek.width} vs ${peek.width}`,
+    `a one-word name makes a narrower card than a feature's: ${codePeek.width} vs ${peek.width}`,
   )
   // Code is the page this flow is on, so the rail's row for it wears the selected wash. The card
   // stands beside that row and is not a second copy of it, so it draws none of the selection.
@@ -166,9 +155,7 @@ for (const dark of [false, true]) {
   await flow(
     `sidebar-collapse-${look}`,
     async ({ page, shot }) => {
-      // The app's sidebar, which is the same at either setting of the developer switch: the bots, its
-      // own screens and the sessions waiting on the reader (ADR 0162).
-      await useBotChatV1(page)
+      // The app's sidebar holds its features and the sessions waiting on the reader.
       await page.goto(`${app}/code`)
       await page.getByRole("link", { name: "Code" }).first().waitFor({ timeout: 15_000 })
       // A tablet at lg: the docked sidebar is 320px before the button is pressed.
@@ -179,17 +166,12 @@ for (const dark of [false, true]) {
       await waitForWidth(page, 80)
       assert.equal(await asideWidth(page), 80, "the sidebar shrinks to the icon rail")
 
-      // The wordmark, the heading and its sort control go; the rows keep their names for a reader.
+      // The wordmark and the labels go; the rows keep their names for a reader.
       const aside = page.locator("aside")
       assert.equal(
-        await aside.getByText("Bots", { exact: true }).count(),
+        await aside.getByText("Projects", { exact: true }).count(),
         0,
-        "the Bots heading is hidden",
-      )
-      assert.equal(
-        await page.getByRole("button", { name: /^Sort bots by / }).count(),
-        0,
-        "the bots' sort control is hidden",
+        "the feature labels are hidden",
       )
       assert.equal(
         await aside.getByText("Gots", { exact: true }).count(),
@@ -253,62 +235,43 @@ for (const dark of [false, true]) {
         "the wordmark is back",
       )
 
-      // The rail again after a reload, whichever setting the developer switch is on: the layout does not
-      // change what the sidebar holds (ADR 0162).
+      // The rail again after a reload: the sidebar holds the same rows.
       await page.reload()
-      await page.getByRole("link", { name: "Test bot" }).first().waitFor({ timeout: 15_000 })
+      await page.getByRole("link", { name: "Code" }).first().waitFor({ timeout: 15_000 })
       assert.equal(
-        await page.getByRole("button", { name: /^Sort bots by / }).count(),
+        await page.getByRole("button", { name: "Edit sidebar" }).count(),
         1,
-        "the sort control is there while the sidebar is open",
+        "the edit control is there while the sidebar is open",
       )
       await page.getByRole("button", { name: "Collapse sidebar" }).click()
       await waitForWidth(page, 80)
       assert.equal(
-        await aside.getByText("Bots", { exact: true }).count(),
+        await aside.getByText("Projects", { exact: true }).count(),
         0,
-        "the Bots heading is hidden with the rail collapsed",
+        "the feature labels are hidden with the rail collapsed",
       )
       assert.equal(
-        await page.getByRole("button", { name: /^Sort bots by / }).count(),
+        await page.getByRole("button", { name: "Edit sidebar" }).count(),
         0,
-        "the bots' sort control is hidden with the rail collapsed",
+        "the edit control is hidden with the rail collapsed",
       )
       assert.equal(
-        await aside.getByRole("link", { name: "Test bot" }).first().isVisible(),
+        await aside.getByRole("link", { name: "Projects" }).first().isVisible(),
         true,
-        "a bot keeps its icon",
+        "a feature keeps its icon",
       )
-      // The sidebar has no Rooms section: a room is a row of every bot's list, so it has none to draw.
-      assert.equal(
-        await aside.getByRole("link", { name: "New room" }).count(),
-        0,
-        "and the sidebar offers no New room",
-      )
-      // The rail draws a picture and no line under it, so it keeps its 44px square — and the picture
-      // hangs on the row's centre line, not on the top of the line box it was drawn in.
       const rail = shownRows(await railRows(page))
-      const railBot = rail.find((row) => row.name === "Test bot")
+      const railProjects = rail.find((row) => row.name === "Projects")
       assert.ok(
-        railBot,
-        `the rail draws the bot's row: ${JSON.stringify(rail.map((row) => row.name))}`,
+        railProjects,
+        `the rail draws its feature rows: ${JSON.stringify(rail.map((row) => row.name))}`,
       )
       assert.equal(
-        railBot.height,
+        railProjects.height,
         44,
-        `the rail's bot row keeps its 44px square (${railBot.height})`,
+        `the rail's feature row keeps its 44px square (${railProjects.height})`,
       )
-      // Strict, like `markOffsetIn`: a row that draws no picture has no offset to compare.
-      assert.notEqual(
-        railBot.faceOffset,
-        null,
-        `the rail's bot row draws its picture (${JSON.stringify(railBot)})`,
-      )
-      assert.ok(
-        Math.abs(railBot.faceOffset) <= 0.5,
-        `the rail's bot picture sits on the row's centre line (${railBot.faceOffset}px off)`,
-      )
-      await shot("bots-collapsed")
+      await shot("collapsed-rows")
 
       await settled(page)
       await hoverPeeks(page, shot, 1024)
@@ -352,9 +315,8 @@ for (const dark of [false, true]) {
   await flow(
     `sidebar-peek-1440-${look}`,
     async ({ page, shot }) => {
-      await useBotChatV1(page)
       await page.goto(`${app}/code`)
-      await page.getByRole("link", { name: "Test bot" }).first().waitFor({ timeout: 15_000 })
+      await page.getByRole("link", { name: "Code" }).first().waitFor({ timeout: 15_000 })
       await page.getByRole("button", { name: "Collapse sidebar" }).click()
       await waitForWidth(page, 80)
       await settled(page)
@@ -368,9 +330,8 @@ for (const dark of [false, true]) {
 await flow(
   "sidebar-peek-touch",
   async ({ page, shot }) => {
-    await useBotChatV1(page)
     await page.goto(`${app}/code`)
-    await page.getByRole("link", { name: "Test bot" }).first().waitFor({ timeout: 15_000 })
+    await page.getByRole("link", { name: "Code" }).first().waitFor({ timeout: 15_000 })
     await page.getByRole("button", { name: "Collapse sidebar" }).click()
     await waitForWidth(page, 80)
     await settled(page)

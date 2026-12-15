@@ -143,18 +143,8 @@ export function botMainPath(botId: string): string {
 }
 
 /**
- * A bot's chats as a list: the screen its entry leads into, and the list a chat of the bot's leads
- * back to. Under the bot's root rather than an address of its own, since it is the bot the screen is
- * of. One definition, so the address the whole shell is built on cannot disagree with itself.
- */
-export function botChatsPath(botId: string): string {
-  return `${botMainPath(botId)}/sidechats`
-}
-
-/**
- * A bot's routines, which its list opens and its list is the way back from. Built from the bot's root
- * and never from the list's address: a routine's notification still opens it, and it is the bot's
- * rather than the list's.
+ * A bot's routines, at the bot's root. Built from the bot's root and never from a list's address: a
+ * routine's notification still opens it, and it is the bot's rather than a list's.
  */
 export function botRoutinesPath(botId: string): string {
   return `${botMainPath(botId)}/routines`
@@ -163,7 +153,7 @@ export function botRoutinesPath(botId: string): string {
 /**
  * One of a bot's routines, and the address that makes one: a job's id, or `new` where a job id
  * would be — a job id is twelve hex characters, so the two can never be the same segment. Both are
- * children of the list's address, which is the way back from either.
+ * children of the bot's routines address, which is the way back from either.
  */
 export function botRoutinePath(botId: string, jobId: string): string {
   return `${botRoutinesPath(botId)}/${jobId}`

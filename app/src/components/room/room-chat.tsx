@@ -31,7 +31,7 @@ import { usePluginFeatureOn } from "@/lib/features"
 import { useChatLead } from "@/lib/chat-lead"
 import { laneState } from "@/lib/lane"
 import { useNav } from "@/lib/nav"
-import { useBotChatsPane, useChatsPane } from "@/lib/pane"
+import { useChatsPane } from "@/lib/pane"
 import { AttachmentError } from "@/lib/send-turn"
 import { tell } from "@/lib/tell"
 import type { HermesConfig } from "@/lib/hermes"
@@ -75,20 +75,14 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
   const { root } = useNav()
   const location = useLocation()
   const navigate = useNavigate()
-  // The bot's list this room is a row of: the one the row was opened from, as its link says in the
-  // address's state, else the bot that carries the room onto this device. A room is no bot's chat
-  // (`listsAsChat`), so the shell seats its pane from that state alone; whether a bot has a list at
-  // all is the lead's to say, since that is the layout's answer rather than the address's.
+  // The bot that carries this room's way back: an older build's history entry may name the bot the
+  // row was opened from in the address's state, else the bot that carries the room onto this device.
+  // A room is no bot's chat (`listsAsChat`), so the shell asks the Chat lane to fit it beside.
   const carrier = (location.state as { bot?: string } | null)?.bot ?? chat?.profileId
-  // Whether a list is on screen beside this room is the lane's own answer, and the lane that is
-  // actually there is asked: the bot's own pane under Bot Chat v1, the app's one Chat list under the
-  // new UX — where the bot's pane answers nothing at all, since that list is no screen of it. Both
-  // are asked on every render, since exactly one of them answers and a hook cannot be skipped.
-  const botPane = useBotChatsPane()
   const chatsPane = useChatsPane()
   const lead = useChatLead({
-    bot: carrier,
-    beside: Boolean(botPane ?? chatsPane),
+    listed: Boolean(carrier),
+    beside: Boolean(chatsPane),
   })
   // A room's row going while the room is open — a disband on another device, or a merge landing
   // first — leaves to the list: the chat screen's own "gone" state would draw an empty chat for a

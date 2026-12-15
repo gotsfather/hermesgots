@@ -14,6 +14,8 @@ import {
   hidesListScreens,
   isListScreen,
   landingOf,
+  NEW_CHAT_PATH,
+  NEW_ROOM_PATH,
   PROJECTS_PATH,
 } from "../src/lib/list-screens.ts"
 
@@ -24,6 +26,11 @@ test("the three list screens answer at the addresses the app already links to", 
   assert.equal(PROJECTS_PATH, "/projects", "Projects' list")
   assert.equal(CODE_PATH, "/code", "Code's list")
   assert.equal(HOME_PATH, "/", "and Home, where a hidden one lands")
+})
+
+test("the two start screens answer at the addresses the app already links to", () => {
+  assert.equal(NEW_CHAT_PATH, "/new", "New chat")
+  assert.equal(NEW_ROOM_PATH, "/new-room", "New room")
 })
 
 test("the switch is on until a device turns it off", () => {
