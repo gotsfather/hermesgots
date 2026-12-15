@@ -58,6 +58,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - List: 16 px sides, 76 px from the top under the floating header, rows at least 64 px with 18 px corners and 44 px pictures.
 - Today and All: one 44 px switch with a sliding white pill, never more than two choices.
 - Today opens on the date and one line that counts what needs you, what is working and what runs later. No timeline.
+- A group with nothing in it is left out. Group names don’t repeat “today”: Needs you, Working now, Later, Done.
 - Group headings: 13 px, with a count, and the blue “Needs you” heading as the only colour.
 - New thread box: 52 px, 8 px above the places row, hidden while you select.
 
@@ -65,8 +66,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - Needs you: every thread with a live wait, worded by the app’s wait text (“Approve rm -rf node_modules”, “2 questions to answer”).
 - Working now: running threads with today’s spinner and a status line, like “2 helpers at work”. Naming the tool a row is running (“Running bash”) needs plugin work: `runs/live` doesn’t say which tool is running.
-- Later today: the bot’s routines whose next run (the host’s next_run_at) falls before midnight. Tap one to open it in the profile’s Upcoming tab.
-- Done today: the rest of today’s threads, unread first in weight, newest on top.
+- Later: the bot’s routines whose next run (the host’s next_run_at) falls before midnight. Tap one to open it in the profile’s Upcoming tab.
+- Done: the rest of today’s threads, unread first in weight, newest on top.
 - The Threads label in the places row counts waits with a blue badge. All of this is new layout over data the host already gives.
 
 ### What All shows

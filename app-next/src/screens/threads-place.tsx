@@ -36,12 +36,14 @@ export function useThreadsPlace(
     onScreen,
     onOpen,
     onNew,
+    onStartWith,
     onLater,
   }: {
     /** Whether the list shows anywhere: off screen, its routines and lines aren't read. */
     onScreen: boolean
     onOpen: (t: Thread) => void
     onNew: (text: string) => void
+    onStartWith?: (how: "plus" | "talk", text: string) => void
     onLater: (r: LaterRow) => void
   },
 ) {
@@ -126,6 +128,7 @@ export function useThreadsPlace(
     onOpen,
     onLater,
     onNew,
+    onStartWith,
     say: (text) => tell(text),
   })
   return { ...list, rows, later, jobs }

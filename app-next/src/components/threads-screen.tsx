@@ -78,6 +78,8 @@ export interface ThreadsListProps {
   onLater?: (r: LaterRow) => void
   /** The box under the list: its first message starts a thread. */
   onNew: (text: string) => void
+  /** The box's + or mic: a new thread opens with what was typed, the sheet up or the mic on. */
+  onStartWith?: (how: "plus" | "talk", text: string) => void
   /** Says a sentence in passing; without it the list draws its own toast. */
   say?: (text: string) => void
   /** The moment a story opens on. */
@@ -94,6 +96,7 @@ export function useThreadsList({
   onOpen,
   onLater,
   onNew,
+  onStartWith,
   say,
   start = "today",
 }: ThreadsListProps) {
@@ -173,6 +176,20 @@ export function useThreadsList({
         setText("")
       }}
       placeholder={`Start a new thread with ${botName}`}
+      onPlus={
+        onStartWith &&
+        (() => {
+          onStartWith("plus", text)
+          setText("")
+        })
+      }
+      onTalk={
+        onStartWith &&
+        (() => {
+          onStartWith("talk", text)
+          setText("")
+        })
+      }
     />
   )
   // A selection of rooms only is disbanded, as one room's Options asks; anything else is deleted.
@@ -526,6 +543,8 @@ function Group({
   urgent?: boolean
   children: React.ReactNode
 }) {
+  // An empty group says nothing the summary line doesn't: it is left out.
+  if (count === 0) return null
   return (
     <section aria-label={title} className="flex flex-col">
       <h3
@@ -578,7 +597,7 @@ function TodayView({
         <p className="text-lg font-semibold">{today}</p>
         <p className="text-sm text-muted-foreground">
           {need.length} {need.length === 1 ? "needs" : "need"} you · {working.length} working ·{" "}
-          {later.length} later today
+          {later.length} later
         </p>
       </div>
       <Group title="Needs you" count={need.length} urgent>
@@ -587,7 +606,7 @@ function TodayView({
       <Group title="Working now" count={working.length}>
         {working.map(row)}
       </Group>
-      <Group title="Later today" count={later.length}>
+      <Group title="Later" count={later.length}>
         {later.map((r) => (
           <button
             key={r.id}
@@ -606,7 +625,7 @@ function TodayView({
           </button>
         ))}
       </Group>
-      <Group title="Done today" count={done.length}>
+      <Group title="Done" count={done.length}>
         {done.map(row)}
       </Group>
     </>

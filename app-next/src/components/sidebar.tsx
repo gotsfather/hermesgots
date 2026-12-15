@@ -281,7 +281,7 @@ export function ThreadSideList({
   onLater?: (r: LaterRow) => void
 }) {
   const { live, need, working, done } = todayGroups(rows)
-  // Each group's place in the list: Later today, drawn on its own, sits between moving and done.
+  // Each group's place in the list: Later, drawn on its own, sits between moving and done.
   const groups: { id: string; name: string; urgent?: boolean; note?: string; rows: Thread[] }[] =
     recent
       ? [
@@ -300,7 +300,7 @@ export function ThreadSideList({
               note: `${working.length} working`,
               rows: working,
             },
-            { id: "done", name: "Done today", rows: done },
+            { id: "done", name: "Done", rows: done },
           ]
         : [
             { id: "pinned", name: "Pinned", rows: live.filter((r) => r.pinned) },
@@ -378,9 +378,9 @@ export function ThreadSideList({
         </section>
       ))}
       {laterShown.length > 0 && (
-        <section aria-label="Later today" style={{ order: 1 }}>
+        <section aria-label="Later" style={{ order: 1 }}>
           <h3 className="flex justify-between px-3 pt-2 pb-1 text-[13px] font-semibold text-muted-foreground">
-            Later today
+            Later
             <span className="font-normal">{laterShown[0].time}</span>
           </h3>
           {laterShown.map((r) => (
