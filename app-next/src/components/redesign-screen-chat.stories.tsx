@@ -47,8 +47,8 @@ export const Working: Story = {
 }
 
 export const Steps: Story = {
-  name: "Tap for the steps",
-  tags: ["needs-plugin-work"],
+  name: "Open the steps",
+  tags: ["new-in-the-app"],
   render: () => (
     <Screen>
       <ChatScreen start="steps" />

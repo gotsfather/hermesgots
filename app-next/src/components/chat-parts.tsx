@@ -1,8 +1,8 @@
 /**
  * The pieces a chat log is made of in the redesign. Most are today's: the bot's words, your bubbles
- * with their queued and failed states, the work line with its steps, the helper card. What is new is
- * their shape: your bubbles cap at 290 px with 22 px corners, and the work line is a hairline so it
- * reads quieter than the answer.
+ * with their queued and failed states, the work block with its steps (`work-row.tsx`), the helper
+ * card. What is new is their shape: your bubbles cap at 290 px with 22 px corners, and the work block
+ * is a hairline so it reads quieter than the answer.
  */
 import {
   ArrowDownIcon,
@@ -10,12 +10,9 @@ import {
   ChevronRightIcon,
   FileIcon,
   LayersIcon,
-  SquareIcon,
   XIcon,
 } from "lucide-react"
-import { useState } from "react"
 
-import { Spinner } from "@/components/ui/spinner"
 import type { Step } from "@/chat-next/rows"
 import { cn } from "@/lib/utils"
 import { useHold } from "./use-hold"
@@ -156,87 +153,7 @@ export function BotText({
 
 export type { Step }
 
-interface WorkRowProps {
-  title: string
-  steps: Step[]
-  done?: boolean
-  stopped?: boolean
-  defaultOpen?: boolean
-  defaultTech?: boolean
-}
-
-/** One job: a spinner while it runs, a tick once it is done, and its steps a tap away. */
-export function WorkRow({ title, steps, done, stopped, defaultOpen, defaultTech }: WorkRowProps) {
-  const [open, setOpen] = useState(!!defaultOpen)
-  const [tech, setTech] = useState(!!defaultTech)
-  const n = steps.length
-  const sub = stopped
-    ? `You stopped it after ${n} ${n === 1 ? "step" : "steps"}`
-    : done
-      ? `${n} ${n === 1 ? "step" : "steps"} · tap to see them`
-      : (steps[n - 1]?.t ?? "Starting")
-  return (
-    <div className="rounded-2xl ring-1 ring-border">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className="flex min-h-12 w-full items-center gap-3 px-3 py-1.5 text-left"
-      >
-        {stopped ? (
-          <SquareIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-        ) : done ? (
-          <CheckIcon aria-hidden className="size-4 shrink-0 text-(--hub-fg)" />
-        ) : (
-          <Spinner aria-hidden className="shrink-0 text-(--hub)" />
-        )}
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium">{title}</span>
-          <span className="block truncate text-xs text-muted-foreground">{sub}</span>
-        </span>
-        <ChevronRightIcon
-          aria-hidden
-          className={cn(
-            "size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none",
-            open && "rotate-90",
-          )}
-        />
-      </button>
-      {open && (
-        <div className="flex flex-col gap-2 px-3 pb-3">
-          <ol className="flex flex-col gap-2 border-l border-border pl-3">
-            {steps.map((s, i) => (
-              <li key={i} className="text-sm">
-                <span className="flex items-center gap-2">
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "size-1.5 rounded-full",
-                      !done && i === n - 1 ? "bg-(--hub)" : "bg-border",
-                    )}
-                  />
-                  {s.t}
-                </span>
-                {tech && s.d && (
-                  <code className="mt-1 block rounded-md bg-muted px-2 py-1 font-mono text-xs text-muted-foreground">
-                    {s.d}
-                  </code>
-                )}
-              </li>
-            ))}
-          </ol>
-          <button
-            type="button"
-            onClick={() => setTech(!tech)}
-            className="h-11 self-start rounded-full px-2 text-xs font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
-          >
-            {tech ? "Hide the technical bits" : "Show the technical bits"}
-          </button>
-        </div>
-      )}
-    </div>
-  )
-}
+export { WorkRow } from "./work-row"
 
 /** A helper's own work (today's subagent), or a thread made from a message: a card that opens it. */
 export function ThreadCard({ title, sub }: { title: string; sub: string }) {

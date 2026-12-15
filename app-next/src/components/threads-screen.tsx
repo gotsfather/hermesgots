@@ -813,15 +813,41 @@ function ThreadPage({
           botName="Hermes"
         />
         <WorkRow
-          title={mode === "waiting" ? "Getting the pull request ready" : "Checked the router"}
+          title={mode === "waiting" ? "Editing 2 files" : "Worked for 6s"}
+          sub={mode === "waiting" ? undefined : "2 steps"}
           done={mode !== "waiting"}
           steps={
             mode === "waiting"
               ? [
-                  { t: "Made a branch from main", d: "git switch -c fix/login" },
-                  { t: "Wrote the fix in 2 files" },
+                  {
+                    kind: "command",
+                    t: "Ran a command",
+                    input: "git switch -c fix/login",
+                    output: ["Switched to a new branch 'fix/login'"],
+                    exit: 0,
+                  },
+                  {
+                    kind: "edit",
+                    t: "Edited 2 files",
+                    input: "src/server/cookies.ts",
+                    added: 9,
+                    removed: 0,
+                  },
                 ]
-              : [{ t: "Read the firmware version" }, { t: "Compared it with the latest release" }]
+              : [
+                  {
+                    kind: "command",
+                    t: "Ran a command",
+                    input: "ssh router cat /etc/version",
+                    output: ["3.4.12"],
+                    exit: 0,
+                  },
+                  {
+                    kind: "web",
+                    t: "Searched the web",
+                    input: "router firmware 3.4 latest release",
+                  },
+                ]
           }
         />
         <BotText

@@ -161,6 +161,9 @@ export function ChatLog({
               <WorkRow
                 key={row.id}
                 title={row.title}
+                sub={row.sub}
+                added={row.added}
+                removed={row.removed}
                 steps={row.steps}
                 done={row.done}
                 stopped={row.stopped}

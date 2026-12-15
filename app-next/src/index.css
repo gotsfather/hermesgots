@@ -54,6 +54,8 @@
   --success: oklch(0.65 0.17 152);
   --info: oklch(0.55 0.17 255);
   --merged: oklch(0.55 0.2 300);
+  /* A reply's thinking, in its work rail: violet, so a thought never reads as a call. 6.4:1 on white. */
+  --thought: oklch(0.48 0.17 290);
   /* Green and blue as a line of text: setup's links, its ready rows and the art's chips. */
   --success-ink: oklch(0.45 0.13 150);
   --info-ink: oklch(0.45 0.15 255);
@@ -126,6 +128,7 @@
   --success: oklch(0.72 0.17 152);
   --info: oklch(0.72 0.12 255);
   --merged: oklch(0.74 0.17 300);
+  --thought: oklch(0.78 0.11 290);
   --success-ink: oklch(0.75 0.13 150);
   --info-ink: oklch(0.75 0.12 255);
   --band-hello: oklch(0.24 0.03 150);
@@ -216,6 +219,7 @@
   --color-terminal-muted: var(--terminal-muted);
   --color-terminal-prompt: var(--terminal-prompt);
   --color-merged: var(--merged);
+  --color-thought: var(--thought);
   --color-usage-input: var(--usage-input);
   --color-usage-output: var(--usage-output);
   --color-usage-cache-write: var(--usage-cache-write);
