@@ -12,6 +12,9 @@ name: Deploy App
 # `app/dist` is the exact build the Tests workflow gated, uploaded as an artifact and downloaded again
 # below, so a candidate and a promotion both carry the tested bytes.
 # docs/adr/0003-deploys-are-built-in-github-actions-and-promoted-by-hand.md has the decision.
+# While the new app (`app-next/`) is built, running this workflow by hand on any branch other than
+# main, without `promote`, gates the new app and deploys its build to the same `candidate` alias, with
+# the app's functions. `promote` is refused off main, so only main can reach production.
 # The share page (at the `SHARE_URL` repository variable's address) is published by the same promotion, to its own site: it
 # reads the sealed bytes through the app site's `share` function, so it ships with the production
 # that serves that function and never ahead of it. A merge also stages it: the share site's own
@@ -55,7 +58,8 @@ jobs:
       concurrency_suffix: -deploy
       # This deploy ships the app, so this is the one area it gates; the website's own deploy gates
       # the website (deploy-website.yml), and a pull request still runs every area a diff touches.
-      areas: app
+      # A hand-run off main ships the new app instead (`deploy-next` below), so it gates that.
+      areas: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && 'app-next' || 'app' }}
 
   deploy:
     name: Deploy to Netlify
@@ -109,6 +113,64 @@ jobs:
             --no-build \
             --alias candidate \
             --message "${{ github.sha }} $(git log -1 --format='%s')"
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+
+      - name: What the run made
+        run: .github/scripts/deploy-summary.sh candidate
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+
+  # The new app's candidate: a hand-run on a branch other than main, without `promote`. It replaces
+  # whatever `candidate` held, so the new app can be tried at the same address as a merge's candidate.
+  deploy-next:
+    name: Deploy the new app to the candidate
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' &&
+      github.event.inputs.promote != 'true'
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      # The functions stay in app/ and are bundled from source at deploy time, so their dependencies
+      # have to be here.
+      - name: Install the functions' dependencies
+        working-directory: app
+        run: pnpm install --frozen-lockfile
+
+      - name: Download the tested build
+        uses: actions/download-artifact@v7
+        with:
+          name: app-next-dist
+          path: app-next/dist
+
+      - name: Deploy a candidate
+        # --no-build for the reason the app's candidate gives: these are the bytes the gates made.
+        run: |
+          test -f app-next/dist/index.html || {
+            echo "::error::app-next/dist has no index.html, so the tested build never arrived"
+            exit 1
+          }
+          npx --yes netlify-cli@27.12.0 deploy \
+            --dir=app-next/dist \
+            --functions=app/netlify/functions \
+            --no-build \
+            --alias candidate \
+            --message "app-next ${{ github.ref_name }} ${{ github.sha }} $(git log -1 --format='%s')"
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
@@ -217,6 +279,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      # Production is published from main and nowhere else.
+      - name: Refuse a promotion off main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::promote publishes production, which only main may do; this run is on ${{ github.ref_name }}."
+          exit 1
+
       - uses: actions/checkout@v7
 
       - uses: pnpm/action-setup@v6

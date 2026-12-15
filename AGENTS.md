@@ -5,10 +5,11 @@ Guidance for AI coding agents (and humans) working on Gots: a playful, minimal P
 ## Repository
 
 - `app/` is the web and Android app. Run every command in **Commands** from `app/`; paths in that section, and in every doc under `docs/agents/`, are relative to it unless they start with `plugin/`, `bench/` or `website/`.
+- `app-next/` is the new app, built from scratch beside `app/` until it replaces it (web and Android, the same commands as `app/`, run from `app-next/`). Nothing in it imports from `app/`; the Netlify functions stay in `app/netlify/functions`. `docs/agents/ci.md` says how its candidate deploy and APK are made.
 - `plugin/` is the Gots Hermes plugin (Python, no build step). See `docs/agents/plugin.md`.
 - `bench/` holds what a run measures on a host rather than in a test: the dictation bench and the canvas bench, each with the command that runs it. `docs/agents/repository.md` says what an install, a record and a baseline look like.
 - `website/` is the public site at hermesgots.dev and the community leaderboard at `/community`. `docs/agents/repository.md` describes the landing page, its drawn hero and its rehearsal record.
-- Storybook (`app/.storybook`) is a slot of the app's own Netlify site, never a site of its own, deployed to the `storybook` branch alias; `docs/agents/repository.md` names its workflow and secrets.
+- Storybook (`app-next/.storybook`) is a slot of the app's own Netlify site, never a site of its own, deployed to the `storybook` branch alias; `docs/agents/repository.md` names its workflow and secrets.
 - `netlify.toml` stays at the root and sets `base = "app"`; it belongs to the app's site.
 
 ## Where the rest is
@@ -58,8 +59,8 @@ pnpm build       # typecheck + production build (also generates the service work
 pnpm build:share  # the share page alone into dist-share/, for the share site (vite.share.config.ts)
 pnpm build:android # native-mode build (no service worker) synced into android/; set VITE_SITE_URL for sync
 pnpm format      # prettier (with the Tailwind class sorter) over src/
-pnpm storybook   # Storybook on :6006 (stories sit beside their component as *.stories.tsx)
-pnpm build-storybook # static Storybook into storybook-static/ (CI builds it on every PR that touches app/src)
+pnpm storybook   # from app-next/: Storybook on :6006 (stories sit beside their component as *.stories.tsx)
+pnpm build-storybook # from app-next/: static Storybook into storybook-static/ (CI builds it on every PR that touches app-next/src)
 ```
 
 Before you commit, run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`. All four must pass.

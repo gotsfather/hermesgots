@@ -1,0 +1,254 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/figtree";
+@import "@fontsource-variable/jetbrains-mono";
+
+@custom-variant dark (&:is(.dark *));
+
+/* shadcn "neutral" base + "green" theme (base-maia style), with the redesign's own tones. */
+:root {
+  --toast-bottom: max(1rem, env(safe-area-inset-bottom));
+  /* A screen bar's top padding: the notch where there is one, 12px where there is not. A screen
+     that publishes its own (Code, whose sticky group headings read it too) sets it on its scroll
+     container. */
+  --list-header-pt: max(0.75rem, env(safe-area-inset-top));
+  --radius: 0.625rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.527 0.154 150.069);
+  --primary-foreground: oklch(0.982 0.018 155.826);
+  --secondary: oklch(0.967 0.001 286.375);
+  --secondary-foreground: oklch(0.21 0.006 285.885);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.627 0.194 149.214);
+  --sidebar-primary-foreground: oklch(0.982 0.018 155.826);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+
+  /* App-specific: the approval accent, the routine run bars and a merged pull request. */
+  --warning: oklch(0.7 0.17 55);
+  /* The tone as a line of text on its own tint: 5.25:1 on the plate, where `--warning` is 2.55. */
+  --warning-ink: oklch(0.52 0.15 55);
+  --destructive-ink: oklch(0.52 0.22 27);
+  --success: oklch(0.65 0.17 152);
+  --info: oklch(0.55 0.17 255);
+  --merged: oklch(0.55 0.2 300);
+
+  /* A project's token use by kind. */
+  --usage-input: oklch(0.6 0.17 255);
+  --usage-output: oklch(0.64 0.19 40);
+  --usage-cache-write: oklch(0.62 0.14 165);
+  --usage-cache-read: oklch(0.7 0.15 75);
+
+  /* Syntax highlighting in tool cards. */
+  --syntax-keyword: oklch(0.55 0.2 15);
+  --syntax-string: oklch(0.5 0.13 150);
+  --syntax-number: oklch(0.5 0.15 250);
+  --syntax-title: oklch(0.5 0.17 300);
+  --syntax-attr: oklch(0.55 0.13 60);
+  --syntax-comment: oklch(0.556 0 0);
+
+  /* A chart's series, in order. Five hues at a similar lightness, so the series stay apart by
+     colour rather than by weight in a chart 224px tall. */
+  --chart-1: oklch(0.55 0.15 150);
+  --chart-2: oklch(0.62 0.16 55);
+  --chart-3: oklch(0.52 0.14 255);
+  --chart-4: oklch(0.58 0.16 310);
+  --chart-5: oklch(0.62 0.12 195);
+}
+
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.448 0.119 151.328);
+  --primary-foreground: oklch(0.982 0.018 155.826);
+  --secondary: oklch(0.274 0.006 286.033);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.723 0.219 149.579);
+  --sidebar-primary-foreground: oklch(0.982 0.018 155.826);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+
+  --warning: oklch(0.76 0.16 60);
+  /* In the dark the tone is already a line that reads: 6.95:1 on its plate, 5.59:1 for the error. */
+  --warning-ink: var(--warning);
+  --destructive-ink: var(--destructive);
+  --success: oklch(0.72 0.17 152);
+  --info: oklch(0.72 0.12 255);
+  --merged: oklch(0.74 0.17 300);
+
+  --usage-input: oklch(0.66 0.16 255);
+  --usage-output: oklch(0.68 0.18 40);
+  --usage-cache-write: oklch(0.68 0.14 165);
+  --usage-cache-read: oklch(0.74 0.15 75);
+
+  --syntax-keyword: oklch(0.72 0.16 15);
+  --syntax-string: oklch(0.78 0.13 150);
+  --syntax-number: oklch(0.75 0.12 250);
+  --syntax-title: oklch(0.75 0.13 300);
+  --syntax-attr: oklch(0.8 0.12 70);
+  --syntax-comment: oklch(0.6 0 0);
+
+  --chart-1: oklch(0.72 0.16 150);
+  --chart-2: oklch(0.76 0.15 55);
+  --chart-3: oklch(0.7 0.13 255);
+  --chart-4: oklch(0.74 0.15 310);
+  --chart-5: oklch(0.76 0.11 195);
+}
+
+@keyframes work-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@theme inline {
+  --animate-work-pulse: work-pulse 1.8s ease-in-out infinite;
+  --font-sans: "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-sans);
+  /* What a project session is said in (`CODE_FACE`). */
+  --font-code: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-warning: var(--warning);
+  --color-warning-ink: var(--warning-ink);
+  --color-destructive-ink: var(--destructive-ink);
+  --color-success: var(--success);
+  --color-info: var(--info);
+  --color-merged: var(--merged);
+  --color-usage-input: var(--usage-input);
+  --color-usage-output: var(--usage-output);
+  --color-usage-cache-write: var(--usage-cache-write);
+  --color-usage-cache-read: var(--usage-cache-read);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply overscroll-none bg-background text-foreground;
+  }
+  /*
+    A scrollbar on the web is thin and drawn in a grey mixed from the ink, so light and dark carry
+    the same weight. The Android app marks its page with `data-native` and keeps the WebView's own.
+  */
+  :root:not([data-native]) {
+    &,
+    * {
+      --scrollbar-thumb: color-mix(in oklch, var(--foreground) 18%, transparent);
+      --scrollbar-thumb-hover: color-mix(in oklch, var(--foreground) 35%, transparent);
+      scrollbar-width: thin;
+      scrollbar-color: var(--scrollbar-thumb) transparent;
+    }
+    *:not([data-scroll-idle]):hover,
+    &:not([data-scroll-idle]):hover {
+      scrollbar-color: var(--scrollbar-thumb-hover) transparent;
+    }
+    &::-webkit-scrollbar,
+    & ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    &::-webkit-scrollbar-track,
+    & ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    &::-webkit-scrollbar-thumb,
+    & ::-webkit-scrollbar-thumb {
+      background: var(--scrollbar-thumb);
+      border-radius: 999px;
+    }
+    *:not([data-scroll-idle]):hover::-webkit-scrollbar-thumb,
+    &:not([data-scroll-idle]):hover::-webkit-scrollbar-thumb {
+      background: var(--scrollbar-thumb-hover);
+    }
+    /* An idle scroller (`data-scroll-idle`) hides its bar until the next scroll. */
+    &[data-scroll-idle],
+    *[data-scroll-idle] {
+      scrollbar-color: transparent transparent;
+    }
+    &[data-scroll-idle]::-webkit-scrollbar-thumb,
+    *[data-scroll-idle]::-webkit-scrollbar-thumb {
+      background: transparent;
+    }
+  }
+}

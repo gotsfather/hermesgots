@@ -79,8 +79,10 @@ RUN npm install -g --cache /tmp/npm-cache @reticlehq/server@3.9.0 \
 # anything they no longer cover. Deliberately the last heavy step: a dependency bump then
 # re-runs this fetch and nothing above it.
 COPY app/package.json app/pnpm-lock.yaml /tmp/warm/app/
+COPY app-next/package.json app-next/pnpm-lock.yaml /tmp/warm/app-next/
 COPY website/package.json website/pnpm-lock.yaml /tmp/warm/website/
 RUN cd /tmp/warm/app && pnpm fetch \
+ && cd /tmp/warm/app-next && pnpm fetch \
  && cd /tmp/warm/website && pnpm fetch \
  && rm -rf /tmp/warm
 

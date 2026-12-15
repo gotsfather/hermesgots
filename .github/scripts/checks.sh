@@ -2,7 +2,7 @@
 # The check set, in one place: the app's gates, the plugin's tests, the website's build and the CI's
 # own tests.
 #
-#   usage: checks.sh app|share-candidate|plugin|website|ci|all         (from the repository root)
+#   usage: checks.sh app|app-next|share-candidate|plugin|website|ci|all   (from the repository root)
 #
 # `tests.yml` runs one area per job and the development image runs `all`, to prove the image can run
 # what CI runs. A gate added here reaches both callers; the list used to exist in two places, and had
@@ -205,6 +205,19 @@ app() {
   gate node --experimental-strip-types scripts/check-share-build.mjs
 }
 
+# The new app (`app-next/`), built beside today's until it replaces it: the same gates as the app
+# area, run together, and its own Storybook build, since its stories are its parts.
+app_next() {
+  cd app-next
+  gate pnpm install --frozen-lockfile
+  start_gate lint -- pnpm lint
+  start_gate typecheck -- pnpm typecheck
+  start_gate unit -- pnpm test:unit
+  start_gate component -- pnpm test:component
+  start_gate build -- pnpm exec vite build
+  await_gates
+}
+
 # The share page's staging build, for Deploy's `share-candidate` job: the same two gates as the app
 # area's `share` one, given the two addresses only a staging page is built with — its proxy to the
 # app's candidate and its own address. It is an area here rather than a third listing of those gates
@@ -249,18 +262,20 @@ area() {
 # app's directory.
 case "${1:-}" in
   app) (AREA=app; area app) ;;
+  app-next) (AREA=app-next; area app_next) ;;
   share-candidate) (AREA=share-candidate; area share_candidate) ;;
   plugin) (AREA=plugin; area plugin) ;;
   website) (AREA=website; area website) ;;
   ci) (AREA=ci; area ci) ;;
   all)
     (AREA=app; area app)
+    (AREA=app-next; area app_next)
     (AREA=plugin; area plugin)
     (AREA=website; area website)
     (AREA=ci; area ci)
     ;;
   *)
-    echo "usage: checks.sh app|share-candidate|plugin|website|ci|all" >&2
+    echo "usage: checks.sh app|app-next|share-candidate|plugin|website|ci|all" >&2
     exit 2
     ;;
 esac
