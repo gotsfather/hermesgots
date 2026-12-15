@@ -32,7 +32,13 @@ export const Cards: Story = {
       <ProjectCard project={PROJECTS_ON_HOST.homelab} />
       <ProjectCard project={PROJECTS_ON_HOST.recipes} />
       <ProjectCard
-        project={{ ...PROJECTS_ON_HOST.recipes, id: "garden", name: "Smart garden", repos: [], last: "" }}
+        project={{
+          ...PROJECTS_ON_HOST.recipes,
+          id: "garden",
+          name: "Smart garden",
+          repos: [],
+          last: "",
+        }}
         cloning={{ part: 25, words: "Cloning 1 of 2 repositories" }}
       />
       <ProjectCard project={PROJECTS_ON_HOST.parcels} face />
@@ -92,7 +98,13 @@ export const Empty: Story = {
   name: "An empty lane",
   render: () => (
     <div className="w-[300px]">
-      <LaneColumn name={LANES[0].name} dot={LANES[0].dot} tone={LANES[0].tone} count={0} empty={LANES[0].empty}>
+      <LaneColumn
+        name={LANES[0].name}
+        dot={LANES[0].dot}
+        tone={LANES[0].tone}
+        count={0}
+        empty={LANES[0].empty}
+      >
         {null}
       </LaneColumn>
     </div>

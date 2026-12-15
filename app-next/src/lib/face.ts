@@ -24,6 +24,12 @@ export interface Face {
   finish: Finish
 }
 
+/** A ready face without its palette name, so only face fields are ever saved. */
+export function readyFace(i: number): Face {
+  const { name: _name, ...face } = READY_FACES[i]
+  return face
+}
+
 /** The ten ready faces setup offers, in their order on the canvas. */
 export const READY_FACES: readonly (Face & { name: string })[] = [
   { name: "Ember", hue: 25, eyes: "square", finish: "chalk", lobes: 6, tone: "solid", turn: 0.1 },
@@ -42,8 +48,7 @@ export const READY_FACES: readonly (Face & { name: string })[] = [
 export function defaultFace(id: string): Face {
   let hash = 0
   for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
-  const { name: _name, ...face } = READY_FACES[hash % READY_FACES.length]
-  return face
+  return readyFace(hash % READY_FACES.length)
 }
 
 /** A synced value read field by field, so a record from another build can never draw a broken coin. */

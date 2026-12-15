@@ -1,4 +1,5 @@
 import { callFunction, failure, functionUrl } from "@/lib/account"
+import { serverRoot } from "@/lib/host-url"
 import { db, DEFAULT_BOT_ID, DEFAULT_PROFILE, deleteProfile, updateProfile } from "@/lib/db"
 import { siteUrl } from "@/lib/native"
 import { localFields } from "@/lib/registry-fields"
@@ -81,16 +82,19 @@ export async function adoptRegistryBot(botId: string, existingId: string) {
   await send("PATCH", "bots", botId, { adopts: existingId })
 }
 
-function serverKey(baseUrl: string) {
-  return baseUrl.trim().replace(/\/+$/, "").replace(/\/v1$/, "")
-}
-
 /** The plugin hands over the server's URL; bots point at its `/v1`. */
 function apiUrl(baseUrl: string) {
-  return `${serverKey(baseUrl)}/v1`
+  return `${serverRoot(baseUrl)}/v1`
 }
 
 let running: Promise<void> | undefined
+/** Bumped by sign-out, so a read still on its way when the account left writes nothing. */
+let generation = 0
+
+/** Stops every registry read under way from writing; sign-out calls it before clearing the device. */
+export function stopRegistryReads() {
+  generation++
+}
 
 /**
  * Brings the bots in line with the registry: records become bots (taking over a bot added by hand
@@ -105,10 +109,14 @@ export function syncRegistry(): Promise<void> {
 }
 
 async function pull() {
+  const started = generation
+  const gone = () => generation !== started
   const inbox = await inboxKey()
-  if (!inbox) return
+  if (!inbox || gone()) return
   const response = await send("GET", "bots")
   const { bots } = (await response.json()) as { bots: Record<string, RegistryBot> }
+  if (gone()) return
+  const profiles = new Map((await db.profiles.toArray()).map((p) => [p.id, p]))
   const present = new Set<string>()
   for (const [botId, record] of Object.entries(bots)) {
     let id = record.adopts ?? botId
@@ -125,24 +133,26 @@ async function pull() {
       // Sealed to a key this device doesn't hold yet; the host re-seals on its next check-in.
       continue
     }
+    if (gone()) return
     const local = localFields(record, value)
-    const profiles = await db.profiles.toArray()
-    if (!record.adopts && !profiles.some((p) => p.id === botId)) {
-      const manual = profiles.find(
+    if (!record.adopts && !profiles.has(botId)) {
+      const manual = [...profiles.values()].find(
         (p) =>
           !p.hostId &&
           p.apiKey === value.apiKey &&
-          serverKey(p.baseUrl) === serverKey(value.baseUrl),
+          serverRoot(p.baseUrl) === serverRoot(value.baseUrl),
       )
       if (manual) {
         await send("PATCH", "bots", botId, { adopts: manual.id })
+        if (gone()) return
         present.delete(id)
         id = manual.id
         present.add(id)
       }
     }
-    const existing = profiles.find((p) => p.id === id)
+    const existing = profiles.get(id)
     const baseUrl = apiUrl(value.baseUrl)
+    if (gone()) return
     if (existing) {
       const nextName = value.name.trim() || existing.name
       if (
@@ -151,18 +161,21 @@ async function pull() {
         existing.apiKey !== value.apiKey ||
         existing.hostId !== record.hostId
       ) {
-        await updateProfile(id, {
-          name: nextName,
-          baseUrl,
-          apiKey: value.apiKey,
-          hostId: record.hostId,
-        })
+        const fields = { name: nextName, baseUrl, apiKey: value.apiKey, hostId: record.hostId }
+        await updateProfile(id, fields)
+        // Taken over now, so a later record in this read can't take it over again.
+        profiles.set(id, { ...existing, ...fields })
       }
-      await db.profiles.update(id, local)
+      // Every write wakes every list of bots, so only what changed is written.
+      const changed = Object.entries(local).some(
+        ([field, v]) => existing[field as keyof typeof existing] !== v,
+      )
+      if (changed) await db.profiles.update(id, local)
       continue
     }
     // Removed in this app, and its host's removal still on its way.
     if (await db.tombstones.get(`bot:${id}`)) continue
+    if (gone()) return
     const now = Date.now()
     await db.profiles.add({
       ...DEFAULT_PROFILE,
@@ -178,6 +191,7 @@ async function pull() {
     })
   }
   for (const profile of await db.profiles.toArray()) {
+    if (gone()) return
     if (profile.hostId && !present.has(profile.id)) await deleteProfile(profile.id)
   }
 }

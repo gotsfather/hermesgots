@@ -6,28 +6,43 @@ import { Toaster } from "sonner"
 
 import App from "@/App"
 import { LOCAL_PREFIX } from "@/lib/local"
+import { handBackNativeSignIn } from "@/lib/native"
+import { markNativeScrollbars } from "@/lib/platform"
 import "@/index.css"
 import { startSync } from "@/lib/sync"
 
-void startSync()
+markNativeScrollbars()
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <ThemeProvider
-      attribute="class"
-      defaultTheme="system"
-      enableSystem
-      disableTransitionOnChange
-      // Today's app keeps its theme under `theme` on the same origin; this one keeps its own.
-      storageKey={`${LOCAL_PREFIX}theme`}
-      // The provider's anti-flash script only runs when server-rendered; as a data block React
-      // doesn't warn about it.
-      scriptProps={{ type: "application/json" }}
-    >
-      <BrowserRouter>
-        <App />
-      </BrowserRouter>
-      <Toaster position="bottom-center" />
-    </ThemeProvider>
-  </StrictMode>,
-)
+// A sign-in that Identity returned to the site root moves on to `/auth/native.html`, so this page
+// never draws.
+if (!handBackNativeSignIn()) {
+  void startSync()
+  render()
+}
+
+function render() {
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <ThemeProvider
+        attribute="class"
+        defaultTheme="system"
+        enableSystem
+        disableTransitionOnChange
+        // Today's app keeps its theme under `theme` on the same origin; this one keeps its own.
+        storageKey={`${LOCAL_PREFIX}theme`}
+        // The provider's anti-flash script only runs when server-rendered; as a data block React
+        // doesn't warn about it.
+        scriptProps={{ type: "application/json" }}
+      >
+        <BrowserRouter>
+          <App />
+        </BrowserRouter>
+        <Toaster
+          position="bottom-center"
+          offset={{ bottom: "var(--toast-bottom)" }}
+          mobileOffset={{ bottom: "var(--toast-bottom)" }}
+        />
+      </ThemeProvider>
+    </StrictMode>,
+  )
+}

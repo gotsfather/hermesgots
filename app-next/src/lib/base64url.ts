@@ -7,10 +7,7 @@ export function toBase64Url(bytes: ArrayBuffer | Uint8Array) {
   // stack.
   let binary = ""
   for (const byte of array) binary += String.fromCharCode(byte)
-  return btoa(binary)
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "")
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
 }
 
 /** base64url text → the bytes it carries. */

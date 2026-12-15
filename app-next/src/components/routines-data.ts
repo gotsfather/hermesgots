@@ -98,7 +98,7 @@ export const ROUTINES: Routine[] = [
     skills: ["terminal", "files"],
     fails: [0, 1, 2],
     error: "ssh: connect to host router.lan port 22: Connection refused",
-    tools: [{ verb: "Ran", what: "ssh admin@router.lan \"export-config\"", term: true }],
+    tools: [{ verb: "Ran", what: 'ssh admin@router.lan "export-config"', term: true }],
     state: "fail",
     streak: 3,
   },
@@ -338,7 +338,8 @@ export function presetWords(preset: Preset, at: string) {
 /** A routine's schedule as the form fills it in when you edit it. */
 export function presetOf(r: Routine): [Preset, string] {
   const s = r.schedule
-  if (s.every) return s.every % 60 === 0 ? ["hours", String(s.every / 60)] : ["minutes", String(s.every)]
+  if (s.every)
+    return s.every % 60 === 0 ? ["hours", String(s.every / 60)] : ["minutes", String(s.every)]
   if (s.at === undefined) return ["once", "10"]
   const days = s.days?.join(",")
   if (!days) return ["daily", clockOf(s.at)]

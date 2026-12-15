@@ -826,11 +826,7 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
         </PageSheet>
       )}
       {sheet === "ask" && x && (
-        <PageSheet
-          title="Ask about this meeting"
-          sub={x.t}
-          onClose={() => setSheet("")}
-        >
+        <PageSheet title="Ask about this meeting" sub={x.t} onClose={() => setSheet("")}>
           {said.map((z, i) =>
             "q" in z ? (
               <p key={i} className="max-w-[85%] self-end rounded-[22px] bg-muted px-4 py-2.5">
@@ -1165,13 +1161,7 @@ function WorkPage({
       : `${bot.name} is on it`
   return (
     <div className="flex flex-col">
-      <PageHead
-        bot={w.who}
-        title={w.t}
-        meta={meta}
-        onBack={onBack}
-        onMenu={onMenu}
-      />
+      <PageHead bot={w.who} title={w.t} meta={meta} onBack={onBack} onMenu={onMenu} />
       <div className={cn("flex max-w-[640px] flex-col gap-3", phone ? "p-4" : "px-7 py-6")}>
         <section
           className={cn(

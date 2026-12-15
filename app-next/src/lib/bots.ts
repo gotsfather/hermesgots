@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react"
+import { toast } from "sonner"
 
 import { updateProfile, type Profile } from "@/lib/db"
 import {
   checkHealth,
   isDefaultProfile,
+  type HermesConfig,
   profileBaseUrl,
   profileSlugOf,
   renameHostProfile,
@@ -25,25 +27,37 @@ export function hostLabel(baseUrl: string) {
 
 /**
  * Whether each bot's host answers: undefined while it's being asked, then true or false. Each host
- * is asked once per list, however many of its profiles are in it.
+ * is asked once per list, through its first bot's address and key, however many profiles it has.
  */
 export function useHostAnswers(bots: Profile[]) {
-  const [answers, setAnswers] = useState<Record<string, boolean>>({})
-  const key = bots.map((b) => `${b.id}@${b.baseUrl}`).join("|")
+  const asks = new Map<string, HermesConfig>()
+  for (const bot of bots) {
+    const host = hostOriginUrl(bot.baseUrl)
+    if (!asks.has(host)) asks.set(host, { baseUrl: bot.baseUrl, apiKey: bot.apiKey })
+  }
+  // The list's identity changes on every read; the hosts, addresses and keys are what is asked.
+  const key = JSON.stringify([...asks])
+  const [answers, setAnswers] = useState<{ key: string; byHost: Record<string, boolean> }>()
   useEffect(() => {
     const controller = new AbortController()
-    for (const bot of bots) {
+    const settle = (host: string, ok: boolean) => {
+      if (controller.signal.aborted) return
+      setAnswers((a) => ({ key, byHost: { ...(a?.key === key ? a.byHost : {}), [host]: ok } }))
+    }
+    for (const [host, config] of JSON.parse(key) as [string, HermesConfig][]) {
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(HEALTH_TIMEOUT_MS)])
-      checkHealth(bot, signal).then(
-        () => !controller.signal.aborted && setAnswers((a) => ({ ...a, [bot.id]: true })),
-        () => !controller.signal.aborted && setAnswers((a) => ({ ...a, [bot.id]: false })),
+      checkHealth(config, signal).then(
+        () => settle(host, true),
+        () => settle(host, false),
       )
     }
     return () => controller.abort()
-    // The list's identity changes on every read; its ids and addresses are what matter.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
-  return answers
+  // Answers from an earlier list are dropped, so a bot never shows its old host's answer.
+  const byHost = answers?.key === key ? answers.byHost : {}
+  return Object.fromEntries(
+    bots.map((bot) => [bot.id, byHost[hostOriginUrl(bot.baseUrl)]]),
+  ) as Record<string, boolean | undefined>
 }
 
 /**
@@ -60,7 +74,10 @@ export async function renameBot(profile: Profile, name: string) {
     ? `${serverRoot(renamed.base_url)}/v1`
     : profileBaseUrl(profile.baseUrl, renamed.name)
   if (profile.hostId && renamed.bot_id && renamed.bot_id !== profile.id) {
-    await adoptRegistryBot(renamed.bot_id, profile.id).catch(() => undefined)
+    // The rename already happened on the host; a registry that couldn't follow is said, not hidden.
+    await adoptRegistryBot(renamed.bot_id, profile.id).catch(() => {
+      toast.error("Renamed. Couldn’t update your bot list.")
+    })
   }
   await updateProfile(profile.id, { name: renamed.name, baseUrl, hermesProfile: renamed.name })
 }
