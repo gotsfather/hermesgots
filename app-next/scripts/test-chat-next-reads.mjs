@@ -336,6 +336,8 @@ test("a prompt reads as the agent wrote it, without Hermes's skip hint or its re
   const prompt = promptFrom(live, "run_live")
   assert.equal(prompt?.question, "Which colour?")
   assert.deepEqual(prompt?.choices, ["Red", "Blue"])
+  assert.equal(prompt?.recommended, "Red", "the card draws the mark as its badge")
+  assert.equal(promptFrom({ ...live, choices: ["Red", "Blue"] }, "r")?.recommended, undefined)
   // Every locale Hermes ships quotes the word it asks for.
   for (const hint of [
     "Ответьте «skip», чтобы пропустить этот вопрос.",

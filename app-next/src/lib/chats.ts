@@ -5,7 +5,7 @@
  */
 import Dexie from "dexie"
 
-import { db, type Conversation } from "@/lib/db"
+import { db, type Conversation, type ModelChoice } from "@/lib/db"
 import { randomId } from "@/lib/utils"
 
 /** What a chat is called until it has a title of its own: today's app's words. */
@@ -20,7 +20,10 @@ export async function newestChat(profileId: string): Promise<Conversation | unde
 }
 
 /** Makes a chat for a bot's first message. */
-export async function createChat(profileId: string): Promise<Conversation> {
+export async function createChat(
+  profileId: string,
+  modelChoice?: ModelChoice,
+): Promise<Conversation> {
   const now = Date.now()
   const chat: Conversation = {
     id: randomId(),
@@ -30,6 +33,7 @@ export async function createChat(profileId: string): Promise<Conversation> {
     createdAt: now,
     updatedAt: now,
     changedAt: now,
+    ...(modelChoice ? { modelChoice } : {}),
   }
   await db.conversations.add(chat)
   return chat

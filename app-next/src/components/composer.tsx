@@ -17,9 +17,17 @@ interface ComposerProps {
   onStop?: () => void
   onPlus?: () => void
   busy?: boolean
+  /** While busy: what's typed goes into the reply now, rather than after it. */
+  steer?: boolean
+  /** The mic: talk, where the app can hear you. */
+  onTalk?: () => void
+  /** The mic is listening: the button stops it. */
+  listening?: boolean
   placeholder?: string
   /** What sits on the box's top edge: the busy choice, an offline note, or the files chip. */
   edge?: ReactNode
+  /** Something other than words can be sent: files picked for the message. */
+  ready?: boolean
   className?: string
 }
 
@@ -36,10 +44,13 @@ export function PromptForm({
   label,
   before,
   after,
+  ready,
   className,
   inputClassName,
 }: {
   value: string
+  /** Sendable with no words: files are there. */
+  ready?: boolean
   onChange?: (value: string) => void
   onSend?: () => void
   /** Escape in the box, told whether anything is typed. */
@@ -51,7 +62,7 @@ export function PromptForm({
   className?: string
   inputClassName?: string
 }) {
-  const typed = value.trim().length > 0
+  const typed = value.trim().length > 0 || Boolean(ready)
   return (
     <form
       className={className}
@@ -87,8 +98,12 @@ export function Composer({
   onStop,
   onPlus,
   busy,
+  steer,
+  onTalk,
+  listening,
   placeholder,
   edge,
+  ready,
   className,
 }: ComposerProps) {
   const words = placeholder ?? (busy ? "Add to it, or ask something next" : `Message ${botName}`)
@@ -100,6 +115,7 @@ export function Composer({
         value={value}
         onChange={onChange}
         onSend={onSend}
+        ready={ready}
         onEscape={() => busy && onStop?.()}
         label={words}
         before={
@@ -116,7 +132,7 @@ export function Composer({
           typed ? (
             <button
               type="submit"
-              aria-label={busy ? "Send next" : "Send"}
+              aria-label={busy ? (steer ? "Send now" : "Send next") : "Send"}
               className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-(--hub) text-primary-foreground"
             >
               <ArrowUpIcon className="size-5" />
@@ -133,8 +149,15 @@ export function Composer({
           ) : (
             <button
               type="button"
-              aria-label="Talk"
-              className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+              aria-label={listening ? "Stop listening" : "Talk"}
+              aria-pressed={listening ?? undefined}
+              onClick={onTalk}
+              className={cn(
+                "inline-flex size-11 shrink-0 items-center justify-center rounded-full",
+                listening
+                  ? "bg-(--hub) text-primary-foreground motion-safe:animate-pulse"
+                  : "text-muted-foreground hover:bg-accent",
+              )}
             >
               <MicIcon className="size-5" />
             </button>

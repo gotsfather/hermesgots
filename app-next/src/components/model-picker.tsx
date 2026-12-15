@@ -1,0 +1,466 @@
+/**
+ * The model pill over the composer and the picker it opens: the bot's own model on its host, the
+ * chat's recent picks, and every provider the host is configured for, each model with its BenchLM
+ * overall score. A phone raises it as a sheet; a wider screen opens it as a popover over the pill.
+ */
+import {
+  BarChart3Icon,
+  BrainIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  EyeIcon,
+  ListFilterIcon,
+  RefreshCwIcon,
+  SearchIcon,
+  XIcon,
+} from "lucide-react"
+import { useState, type ReactNode } from "react"
+
+import type { ModelMenu, ModelProvider } from "@/chat-next/api"
+import type { ModelChoice } from "@/lib/db"
+import { contextWords, factsOf, TOP_TIER, type Catalog } from "@/lib/model-catalog"
+import { samePick } from "@/lib/model-pick"
+import { MODEL_SORTS, sortModels, type ModelSort } from "@/lib/model-sort"
+import { benchScore, rankedOn } from "@/lib/rankings"
+import { cn } from "@/lib/utils"
+
+/** The pill: the model this chat runs on, and its BenchLM score where BenchLM ranks it. */
+export function ModelPill({
+  model,
+  open,
+  onClick,
+}: {
+  model?: string
+  open: boolean
+  onClick: () => void
+}) {
+  const score = benchScore(model)
+  const name = model ?? "Model"
+  return (
+    <button
+      type="button"
+      aria-label={`Model: ${name}${score !== undefined ? `, BenchLM score ${score}` : ""}`}
+      aria-expanded={open}
+      onClick={onClick}
+      className={cn(
+        "flex h-11 max-w-full items-center gap-2 self-start rounded-full pr-2.5 pl-3.5 text-sm font-medium",
+        open ? "bg-accent" : "bg-muted hover:bg-accent",
+      )}
+    >
+      <span className="min-w-0 truncate">{name}</span>
+      {score !== undefined && (
+        <span
+          aria-hidden
+          className="flex h-6 shrink-0 items-center gap-1 rounded-full bg-background px-2 text-[13px] font-semibold text-primary tabular-nums ring-1 ring-black/5"
+        >
+          <BarChart3Icon className="size-3" strokeWidth={2.5} />
+          {score}
+        </span>
+      )}
+      <ChevronDownIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+    </button>
+  )
+}
+
+export interface ModelChooserProps {
+  botName: string
+  /** The bot's face, drawn beside its own model. */
+  face?: ReactNode
+  /** What the host answered: undefined while it is read, null when it couldn't be. */
+  menu: ModelMenu | null | undefined
+  catalog?: Catalog
+  recent: ModelChoice[]
+  /** The chat's pick; none is the bot's own. */
+  chosen?: ModelChoice
+  onPick: (pick: ModelChoice | undefined) => void
+  onRefresh: () => void
+  onClose: () => void
+}
+
+/** The picker itself, the same inside the sheet and the popover. */
+export function ModelChooser({
+  botName,
+  face,
+  menu,
+  catalog,
+  recent,
+  chosen,
+  onPick,
+  onRefresh,
+  onClose,
+}: ModelChooserProps) {
+  const [drilled, setDrilled] = useState<string>()
+  const [query, setQuery] = useState("")
+  const [sort, setSort] = useState<ModelSort>("name")
+  const [sortOpen, setSortOpen] = useState(false)
+
+  const providers = menu?.providers ?? []
+  const provider = providers.find((one) => one.slug === drilled)
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  const flat = Boolean(provider || words.length)
+  const all = providers.flatMap((one) => one.models.map((model) => ({ provider: one, model })))
+  const matching = (provider ? all.filter((row) => row.provider === provider) : all).filter((row) =>
+    words.every((word) => `${row.model} ${row.provider.name}`.toLowerCase().includes(word)),
+  )
+  const rows: Row[] = flat
+    ? sortModels(
+        matching,
+        sort,
+        (row) => row.model,
+        (row) => {
+          const facts = factsOf(catalog, row.provider.slug, row.model)
+          return { cost: facts.cost, context: facts.context, score: benchScore(row.model) }
+        },
+      )
+    : recent.flatMap((pick) => {
+        const one = providers.find((p) => p.slug === pick.provider)
+        return [
+          {
+            provider: one ?? { slug: pick.provider, name: pick.provider, models: [] },
+            model: pick.model,
+          },
+        ]
+      })
+  const own = menu?.model
+  const ownScore = benchScore(own)
+  const sortItem = MODEL_SORTS.find((one) => one.key === sort) ?? MODEL_SORTS[0]
+  const date = rankedOn()
+  const search = provider ? `Search ${provider.name}` : "Search models"
+
+  return (
+    <div
+      className="flex min-h-0 flex-1 flex-col gap-2"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return
+        e.stopPropagation()
+        if (sortOpen) setSortOpen(false)
+        else onClose()
+      }}
+    >
+      <div className="flex min-h-12 items-center gap-1">
+        {provider && (
+          <IconButton
+            label="All providers"
+            onClick={() => {
+              setDrilled(undefined)
+              setSortOpen(false)
+            }}
+          >
+            <ChevronLeftIcon className="size-5" />
+          </IconButton>
+        )}
+        <h2
+          className={cn(
+            "min-w-0 flex-1 truncate text-lg font-semibold tracking-tight",
+            !provider && "pl-2",
+          )}
+        >
+          {provider ? provider.name : "Model"}
+        </h2>
+        <IconButton label={`Ask ${botName} for its models again`} onClick={onRefresh}>
+          <RefreshCwIcon className="size-[18px]" />
+        </IconButton>
+        <IconButton label="Close" onClick={onClose}>
+          <XIcon className="size-[18px]" />
+        </IconButton>
+      </div>
+      <div className="flex items-center gap-2">
+        <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full bg-muted px-3.5 text-muted-foreground">
+          <SearchIcon aria-hidden className="size-4 shrink-0" />
+          <input
+            aria-label={search}
+            placeholder={search}
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value)
+              setSortOpen(false)
+            }}
+            className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none"
+          />
+        </label>
+        {flat && (
+          <button
+            type="button"
+            aria-label={`Sort by ${sortItem.label}`}
+            aria-expanded={sortOpen}
+            onClick={() => setSortOpen(!sortOpen)}
+            className={cn(
+              "flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium whitespace-nowrap",
+              sort === "benchlm" ? "bg-primary/12 text-primary" : "bg-muted",
+            )}
+          >
+            <ListFilterIcon aria-hidden className="size-4" />
+            {sortItem.short}
+          </button>
+        )}
+      </div>
+      <div className="relative min-h-0 flex-1">
+        <div className="absolute inset-0 flex flex-col gap-1 overflow-y-auto pb-2">
+          {menu === undefined ? (
+            <Note>Reading {botName}’s models…</Note>
+          ) : menu === null ? (
+            <Note>Couldn’t read {botName}’s models.</Note>
+          ) : (
+            <>
+              {!flat && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onPick(undefined)}
+                    className={cn(
+                      "flex min-h-15 items-center gap-3 rounded-2xl px-2.5 py-2 text-left",
+                      chosen ? "hover:bg-muted" : "bg-primary/10",
+                    )}
+                  >
+                    <span aria-hidden className="flex size-8 shrink-0 items-center justify-center">
+                      {face}
+                    </span>
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="text-base font-medium">{botName}’s own</span>
+                      <span className="truncate text-[13px] text-muted-foreground tabular-nums">
+                        {own
+                          ? `${own}${ownScore !== undefined ? ` · BenchLM ${ownScore}` : ""}`
+                          : "The model set on its host"}
+                      </span>
+                    </span>
+                    {!chosen && <Chosen />}
+                  </button>
+                  {rows.length > 0 && <Head>Recent</Head>}
+                </>
+              )}
+              {rows.map((row) => (
+                <ModelRow
+                  key={`${row.provider.slug}/${row.model}`}
+                  row={row}
+                  catalog={catalog}
+                  on={samePick(chosen, { provider: row.provider.slug, model: row.model })}
+                  onPick={() => onPick({ provider: row.provider.slug, model: row.model })}
+                />
+              ))}
+              {!flat && providers.length > 0 && <Head>Providers</Head>}
+              {!flat &&
+                providers.map((one) => (
+                  <ProviderRow
+                    key={one.slug}
+                    provider={one}
+                    onOpen={() => {
+                      setDrilled(one.slug)
+                      setSortOpen(false)
+                    }}
+                  />
+                ))}
+              {!flat && providers.length === 0 && (
+                <Note>{botName}’s host lists no other models to pick.</Note>
+              )}
+              {flat && rows.length === 0 && <Note>No model matches “{query.trim()}”</Note>}
+              {date && (rows.length > 0 || !flat) && (
+                <p className="px-2.5 pt-3 text-xs text-muted-foreground">
+                  Scores: BenchLM overall, {date}
+                </p>
+              )}
+            </>
+          )}
+        </div>
+        {sortOpen && (
+          <div
+            role="menu"
+            aria-label="Sort models"
+            className="absolute top-1 right-0 z-10 flex w-56 flex-col rounded-[18px] bg-popover p-1.5 shadow-xl ring-1 ring-black/5"
+          >
+            {MODEL_SORTS.map((one) => (
+              <button
+                key={one.key}
+                type="button"
+                role="menuitemradio"
+                aria-checked={one.key === sort}
+                onClick={() => {
+                  setSort(one.key)
+                  setSortOpen(false)
+                }}
+                className={cn(
+                  "flex h-11 items-center gap-2.5 rounded-xl px-3 text-left text-[15px]",
+                  one.key === sort ? "bg-muted" : "hover:bg-muted",
+                )}
+              >
+                <span className="flex-1 whitespace-nowrap">{one.label}</span>
+                <span className="text-xs whitespace-nowrap text-muted-foreground">{one.dir}</span>
+                <span className="flex w-4">
+                  {one.key === sort && <CheckIcon className="size-4" />}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+interface Row {
+  provider: ModelProvider
+  model: string
+}
+
+/** A provider's mark: its first letter on a tone of its own. */
+const TONES = [
+  "bg-[oklch(0.55_0.13_45)]",
+  "bg-[oklch(0.5_0.16_260)]",
+  "bg-[oklch(0.5_0.13_150)]",
+  "bg-[oklch(0.42_0.02_260)]",
+  "bg-[oklch(0.5_0.15_330)]",
+  "bg-[oklch(0.5_0_0)]",
+]
+
+function toneOf(slug: string) {
+  let hash = 0
+  for (const char of slug) hash = (hash * 31 + char.charCodeAt(0)) | 0
+  return TONES[Math.abs(hash) % TONES.length]
+}
+
+function Mark({ provider }: { provider: ModelProvider }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "flex size-8 shrink-0 items-center justify-center rounded-[10px] text-sm font-semibold text-white",
+        toneOf(provider.slug),
+      )}
+    >
+      {provider.name.charAt(0).toUpperCase()}
+    </span>
+  )
+}
+
+function ModelRow({
+  row,
+  catalog,
+  on,
+  onPick,
+}: {
+  row: Row
+  catalog?: Catalog
+  on: boolean
+  onPick: () => void
+}) {
+  const facts = factsOf(catalog, row.provider.slug, row.model)
+  const score = benchScore(row.model)
+  return (
+    <button
+      type="button"
+      onClick={onPick}
+      aria-label={`${row.model}, ${row.provider.name}, ${score !== undefined ? `BenchLM score ${score}` : "not ranked by BenchLM"}`}
+      className={cn(
+        "flex min-h-15 items-center gap-3 rounded-2xl px-2.5 py-2 text-left",
+        on ? "bg-primary/10" : "hover:bg-muted",
+      )}
+    >
+      <Mark provider={row.provider} />
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="truncate text-base">{row.model}</span>
+        <span
+          aria-hidden
+          className="flex items-center gap-1.5 text-[13px] whitespace-nowrap text-muted-foreground tabular-nums"
+        >
+          {facts.tier ? (
+            <span>
+              {"$".repeat(facts.tier)}
+              <span className="text-muted-foreground/40">{"$".repeat(TOP_TIER - facts.tier)}</span>
+            </span>
+          ) : (
+            <span>—</span>
+          )}
+          {facts.listed && (
+            <>
+              <EyeIcon className={cn("size-3.5", !facts.vision && "opacity-30")} />
+              <BrainIcon className={cn("size-3.5", !facts.reasoning && "opacity-30")} />
+              {facts.context ? <span>{contextWords(facts.context)}</span> : null}
+            </>
+          )}
+        </span>
+      </span>
+      <span aria-hidden className="flex min-w-11 shrink-0 flex-col items-end gap-px tabular-nums">
+        <span
+          className={cn(
+            "text-[17px] font-semibold",
+            score === undefined && "text-muted-foreground",
+          )}
+        >
+          {score ?? "?"}
+        </span>
+        <span className="h-1 w-10 overflow-hidden rounded-full bg-muted">
+          <span className="block h-1 rounded-full bg-primary" style={{ width: `${score ?? 0}%` }} />
+        </span>
+      </span>
+      <span className="flex w-[18px] shrink-0">{on && <Chosen />}</span>
+    </button>
+  )
+}
+
+function ProviderRow({ provider, onOpen }: { provider: ModelProvider; onOpen: () => void }) {
+  const scores = provider.models.flatMap((model) => {
+    const score = benchScore(model)
+    return score === undefined ? [] : [score]
+  })
+  const count = provider.models.length
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="flex min-h-14 items-center gap-3 rounded-2xl px-2.5 py-2 text-left hover:bg-muted"
+    >
+      <Mark provider={provider} />
+      <span className="min-w-0 flex-1 truncate text-base">{provider.name}</span>
+      <span className="text-[13px] whitespace-nowrap text-muted-foreground tabular-nums">
+        {count} {count === 1 ? "model" : "models"}
+        {scores.length ? ` · best ${Math.max(...scores)}` : ""}
+      </span>
+      <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+    </button>
+  )
+}
+
+function Chosen() {
+  return (
+    <CheckIcon
+      role="img"
+      aria-label="Chosen"
+      className="size-[18px] shrink-0 text-primary"
+      strokeWidth={2.5}
+    />
+  )
+}
+
+function Head({ children }: { children: ReactNode }) {
+  return (
+    <span className="px-2.5 pt-3 pb-1 text-[13px] font-semibold text-muted-foreground">
+      {children}
+    </span>
+  )
+}
+
+function Note({ children }: { children: ReactNode }) {
+  return <p className="px-2.5 py-6 text-center text-[15px] text-muted-foreground">{children}</p>
+}
+
+function IconButton({
+  label,
+  onClick,
+  children,
+}: {
+  label: string
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className="flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
+    >
+      {children}
+    </button>
+  )
+}

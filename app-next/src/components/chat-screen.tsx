@@ -25,6 +25,8 @@ import { ApprovalCard, QuestionCard } from "./docked-cards"
 import { Hub, Toast } from "./hub"
 import { MessageActions, PlusSheet } from "./sheets"
 
+const noop = () => {}
+
 /** The message the "Hold a message" frame holds: the overnight backup note. */
 const HELD =
   "Tonight’s backup finished at 3:12 with no errors. The photo folder grew by 4 GB, so it took a little longer than usual."
@@ -45,7 +47,16 @@ export function ChatLog({ items, botName = "Hermes" }: { items: ChatItem[]; botN
           case "day":
             return <DayLine key={i} label={x.t} news={x.news} />
           case "me":
-            return <MyBubble key={i} text={x.t} state={x.st} botName={botName} />
+            return (
+              <MyBubble
+                key={i}
+                text={x.t}
+                state={x.st}
+                botName={botName}
+                onAgain={() => {}}
+                onRemove={() => {}}
+              />
+            )
           case "bot":
             return (
               <BotText key={i} text={x.t} by={x.by ? botById(x.by) : undefined} caret={x.caret} />
@@ -205,7 +216,13 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
         <>
           {sheet === "plus" && <PlusSheet botName={name} onClose={() => setSheet(undefined)} />}
           {sheet === "actions" && (
-            <MessageActions quote={HELD} onClose={() => setSheet(undefined)} />
+            <MessageActions
+              quote={HELD}
+              onClose={() => setSheet(undefined)}
+              onCopy={noop}
+              onSpeak={noop}
+              onThread={noop}
+            />
           )}
           {toast && <Toast>{toast}</Toast>}
         </>

@@ -8,11 +8,13 @@ import { ListChecksIcon } from "lucide-react"
 
 import type { Bot } from "@/components/bots"
 import {
+  AnswerLine,
   BotText,
   DayLine,
   MyBubble,
   StatusLine,
   ThreadCard,
+  WaitLine,
   WorkRow,
 } from "@/components/chat-parts"
 import { STARTERS } from "@/components/chat-seed"
@@ -38,6 +40,9 @@ export function ChatLog({
   onRetry,
   onResend,
   onRemove,
+  onSteerQueued,
+  onRemoveQueued,
+  onHoldReply,
 }: {
   bot: Bot
   snap: ChatSnapshot
@@ -46,6 +51,11 @@ export function ChatLog({
   onRetry: (request: string) => void
   onResend: (row: Extract<ChatRow, { k: "unsent" }>) => void
   onRemove: (id: string) => void
+  /** "Send now" on a queued message: into the reply as it goes. */
+  onSteerQueued: (id: string) => void
+  onRemoveQueued: (id: string) => void
+  /** A reply held or right-clicked: its words, for the message's actions. */
+  onHoldReply?: (text: string) => void
 }) {
   const { thread, turns, busy, stopped, origin } = snap
   const rows = useMemo(
@@ -56,16 +66,29 @@ export function ChatLog({
         unsent: thread.unsent,
         running: busy,
         stopped,
+        answers: snap.answers,
+        queued: thread.queue?.items,
         origin,
         thinking: thread.thinking,
       }),
-    [turns, thread.agents, thread.unsent, busy, stopped, origin, thread.thinking],
+    [
+      turns,
+      thread.agents,
+      thread.unsent,
+      busy,
+      stopped,
+      snap.answers,
+      thread.queue,
+      origin,
+      thread.thinking,
+    ],
   )
+  const waiting = thread.waiting
   const word = useRotatingWord(busy, writing(turns))
   const end = useRef<HTMLDivElement>(null)
   const top = useRef<HTMLDivElement>(null)
   const last = rows.at(-1)
-  const tail = `${rows.length}:${last?.k === "bot" ? last.t.length : ""}:${busy}`
+  const tail = `${rows.length}:${last?.k === "bot" ? last.t.length : ""}:${busy}:${thread.waiting?.promptId}`
 
   // Follows the newest words while you're at the bottom; scrolled up, it leaves you where you are.
   // An empty chat draws no log, so the listener goes on once the first row is there.
@@ -109,7 +132,7 @@ export function ChatLog({
           case "day":
             return <DayLine key={row.id} label={row.t} />
           case "me":
-            return <MyBubble key={row.id} text={row.t} botName={bot.name} />
+            return <MyBubble key={row.id} text={row.t} botName={bot.name} files={row.files} />
           case "unsent":
             return (
               <MyBubble
@@ -117,13 +140,22 @@ export function ChatLog({
                 text={row.t}
                 state="failed"
                 botName={bot.name}
+                files={row.row.attachments.map((file) => file.name)}
                 onAgain={() => onResend(row)}
                 waiting={busy}
                 onRemove={() => onRemove(row.id)}
               />
             )
           case "bot":
-            return <BotText key={row.id} text={row.t} caret={row.caret} stopped={row.stopped} />
+            return (
+              <BotText
+                key={row.id}
+                text={row.t}
+                caret={row.caret}
+                stopped={row.stopped}
+                onHold={onHoldReply && !row.caret ? () => onHoldReply(row.t) : undefined}
+              />
+            )
           case "work":
             return (
               <WorkRow
@@ -136,6 +168,21 @@ export function ChatLog({
             )
           case "helper":
             return <ThreadCard key={row.id} title={row.t} sub={row.sub} />
+          case "queued": {
+            const id = row.id.slice(2)
+            return (
+              <MyBubble
+                key={row.id}
+                text={row.t}
+                state="queued"
+                botName={bot.name}
+                onAgain={row.pending || !busy ? undefined : () => onSteerQueued(id)}
+                onRemove={row.pending ? undefined : () => onRemoveQueued(id)}
+              />
+            )
+          }
+          case "answer":
+            return <AnswerLine key={row.id} text={row.t} deny={row.deny} />
           case "failed":
             return (
               <Failed
@@ -146,7 +193,17 @@ export function ChatLog({
             )
         }
       })}
-      {busy && <StatusLine bot={bot} word={word} />}
+      {waiting ? (
+        <WaitLine
+          text={
+            waiting.kind === "approval"
+              ? `${bot.name} needs your OK below`
+              : `${bot.name} has a question for you below`
+          }
+        />
+      ) : (
+        busy && <StatusLine bot={bot} word={word} />
+      )}
       <div ref={end} aria-hidden />
     </div>
   )

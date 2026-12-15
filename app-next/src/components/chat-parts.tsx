@@ -8,6 +8,7 @@ import {
   ArrowDownIcon,
   CheckIcon,
   ChevronRightIcon,
+  FileIcon,
   LayersIcon,
   SquareIcon,
   XIcon,
@@ -17,6 +18,7 @@ import { useState } from "react"
 import { Spinner } from "@/components/ui/spinner"
 import type { Step } from "@/chat-next/rows"
 import { cn } from "@/lib/utils"
+import { useHold } from "./use-hold"
 import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { Markdown } from "./markdown"
@@ -48,11 +50,14 @@ export function MyBubble({
   botName,
   onAgain,
   onRemove,
+  files,
   waiting = false,
 }: {
   text: string
   state?: SendState
   botName: string
+  /** The names of the files the message carried. */
+  files?: string[]
   /** Try again on a failed one, Send now on a queued one. */
   onAgain?: () => void
   onRemove?: () => void
@@ -63,36 +68,51 @@ export function MyBubble({
   const failed = state === "failed"
   return (
     <div className="flex flex-col items-end gap-1">
-      <p
-        className={cn(
-          "max-w-[290px] rounded-[22px] px-4 py-2.5 text-base break-words whitespace-pre-wrap",
-          queued ? "bg-background ring-[1.5px] ring-border ring-inset" : "bg-muted",
-          failed && "ring-[1.5px] ring-destructive/50 ring-inset",
-          queued && "opacity-85",
-        )}
-      >
-        {text}
-      </p>
+      {files?.map((name, at) => (
+        <span
+          key={`${name}-${at}`}
+          className="inline-flex max-w-[290px] items-center gap-1.5 rounded-2xl bg-muted px-3 py-2 text-sm font-medium"
+        >
+          <FileIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          <span className="truncate">{name}</span>
+        </span>
+      ))}
+      {text && (
+        <p
+          className={cn(
+            "max-w-[290px] rounded-[22px] px-4 py-2.5 text-base break-words whitespace-pre-wrap",
+            queued ? "bg-background ring-[1.5px] ring-border ring-inset" : "bg-muted",
+            failed && "ring-[1.5px] ring-destructive/50 ring-inset",
+            queued && "opacity-85",
+          )}
+        >
+          {text}
+        </p>
+      )}
       {(queued || failed) && (
         <div className="flex items-center gap-1 text-xs">
           <span className={failed ? "font-medium text-destructive-ink" : "text-muted-foreground"}>
             {failed ? "Not sent" : `Next up, after ${botName} finishes`}
           </span>
-          <button
-            type="button"
-            onClick={onAgain}
-            disabled={waiting}
-            className="h-11 rounded-full bg-muted px-3 font-medium whitespace-nowrap hover:bg-accent disabled:opacity-50 disabled:hover:bg-muted"
-          >
-            {failed ? "Try again" : "Send now"}
-          </button>
-          <button
-            type="button"
-            onClick={onRemove}
-            className="h-11 rounded-full px-3 text-muted-foreground hover:bg-accent"
-          >
-            Remove
-          </button>
+          {onAgain && (
+            <button
+              type="button"
+              onClick={onAgain}
+              disabled={waiting}
+              className="h-11 rounded-full bg-muted px-3 font-medium whitespace-nowrap hover:bg-accent disabled:opacity-50 disabled:hover:bg-muted"
+            >
+              {failed ? "Try again" : "Send now"}
+            </button>
+          )}
+          {onRemove && (
+            <button
+              type="button"
+              onClick={onRemove}
+              className="h-11 rounded-full px-3 text-muted-foreground hover:bg-accent"
+            >
+              Remove
+            </button>
+          )}
         </div>
       )}
     </div>
@@ -105,14 +125,21 @@ export function BotText({
   by,
   caret,
   stopped,
+  onHold,
 }: {
   text: string
   by?: Bot
   caret?: boolean
   stopped?: boolean
+  /** Held, right-clicked or menu-keyed: the message's actions. */
+  onHold?: () => void
 }) {
+  const hold = useHold(onHold)
   return (
-    <div className="flex flex-col gap-1">
+    <div
+      className="flex flex-col gap-1 rounded-lg outline-none select-text focus-visible:ring-2 focus-visible:ring-ring"
+      {...hold}
+    >
       {by && (
         <span className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
           <CoinFace coin={by} size={20} /> {by.name}

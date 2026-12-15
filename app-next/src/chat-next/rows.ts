@@ -24,7 +24,8 @@ export interface Step {
 
 export type ChatRow =
   | { k: "day"; id: string; t: string }
-  | { k: "me"; id: string; t: string }
+  /** Your message, and the names of the files it carried. */
+  | { k: "me"; id: string; t: string; files?: string[] }
   /** A message that never reached the host, with its row so it can be sent again or removed. */
   | { k: "unsent"; id: string; t: string; row: Unsent }
   | { k: "bot"; id: string; t: string; caret?: boolean; stopped?: boolean }
@@ -32,6 +33,10 @@ export type ChatRow =
   | { k: "helper"; id: string; t: string; sub: string }
   /** The host gave up on the turn: its words, and the request to ask again. */
   | { k: "failed"; id: string; t: string; request: string }
+  /** A message the plugin holds until the reply is over. */
+  | { k: "queued"; id: string; t: string; pending?: boolean }
+  /** What you answered a prompt with: "You allowed it once". */
+  | { k: "answer"; id: string; t: string; deny?: boolean }
 
 export interface RowsInput {
   turns: Turn[]
@@ -47,11 +52,26 @@ export interface RowsInput {
   origin?: number
   /** Today, for the day lines. */
   now?: number
+  /** What you answered the bot's prompts with, under the turn that asked. */
+  answers?: AnswerMark[]
+  /** Messages the plugin holds for after the reply, drawn at the very end. */
+  queued?: { id: string; text: string; pending?: boolean }[]
   /**
    * The thinking this device watched, by the row that opened each turn (`ThreadState.thinking`, ADR
    * 0038): a transcript carries the thought but not how long it took.
    */
   thinking?: Record<string, ReasoningRun[]>
+}
+
+/**
+ * A prompt's answer, tied to its turn by its place in the thread (`origin` plus its index), which
+ * holds when the transcript replaces the live turn and as older turns are read in above.
+ */
+export interface AnswerMark {
+  turn: number
+  text: string
+  deny?: boolean
+  said?: string
 }
 
 const DAY = 86_400_000
@@ -118,6 +138,8 @@ export function chatRows({
   stopped = new Set(),
   origin = 0,
   now = Date.now(),
+  answers = [],
+  queued = [],
   thinking,
 }: RowsInput): ChatRow[] {
   const rows: ChatRow[] = []
@@ -138,7 +160,9 @@ export function chatRows({
     const lastTools = turn.parts.findLastIndex((part) => part.kind === "tools")
     const lastText = turn.parts.findLastIndex((part) => part.kind === "text")
     day(turn.at, id)
-    if (drawsRequest(turn)) rows.push({ k: "me", id: `${id}-me`, t: turn.user })
+    const files = turn.files?.filter((file) => !file.host).map((file) => file.name)
+    if (drawsRequest(turn))
+      rows.push({ k: "me", id: `${id}-me`, t: turn.user, ...(files?.length ? { files } : {}) })
     const own = cards[at] ?? []
     const turnCards = cardsByPart(turn, own)
     const turnAt = turn.at ?? 0
@@ -207,6 +231,17 @@ export function chatRows({
     // work was refused) still get their cards, after the turn's own rows.
     const claimed = turnCards.reduce((n, list) => n + list.length, 0)
     for (const [i, card] of own.slice(claimed).entries()) rows.push(helperRow(`${id}-o${i}`, card))
+    answers
+      .filter((mark) => mark.turn === origin + at)
+      .forEach((mark, n) => {
+        if (mark.said) rows.push({ k: "me", id: `${id}-a${n}-said`, t: mark.said })
+        rows.push({
+          k: "answer",
+          id: `${id}-a${n}`,
+          t: mark.text,
+          ...(mark.deny ? { deny: true } : {}),
+        })
+      })
     if (turn.failed)
       rows.push({ k: "failed", id: `${id}-failed`, t: turn.failed.text, request: turn.user })
   })
@@ -214,6 +249,13 @@ export function chatRows({
     day(row.at, row.id)
     rows.push({ k: "unsent", id: row.id, t: row.text, row })
   }
+  for (const item of queued)
+    rows.push({
+      k: "queued",
+      id: `q-${item.id}`,
+      t: item.text,
+      ...(item.pending ? { pending: true } : {}),
+    })
   return rows
 }
 

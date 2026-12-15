@@ -1,5 +1,5 @@
 import { pluginRoot, serverRoot } from "../lib/host-url.ts"
-import { READ_TIMEOUT_MS, RUN_STREAM_IDLE_MS } from "../lib/freshness.ts"
+import { READ_TIMEOUT_MS, RUN_STREAM_IDLE_MS, WRITE_TIMEOUT_MS } from "../lib/freshness.ts"
 import { ask, sawFrame, sawWords, sent, sentFrom } from "../lib/net-watch.ts"
 import { SKIPPED } from "../lib/clarify.ts"
 import { promptOf } from "../lib/run-prompt.ts"
@@ -527,6 +527,81 @@ export async function actOnQueued(
   ensure(response)
 }
 
+/**
+ * Holds a message on the plugin until the session's run is over, when the plugin starts it as a run
+ * of its own (`plugin/outbox.py`): `body` is the `POST /v1/runs` body it posts then. A host without
+ * the plugin refuses it, and the message stays with the reader.
+ */
+export async function queueMessage(
+  connection: Connection,
+  session: string,
+  text: string,
+  body: Record<string, unknown>,
+): Promise<Queued> {
+  const response = await ask(
+    `${plugin(connection)}/sessions/${encodeURIComponent(session)}/queue`,
+    {
+      method: "POST",
+      headers: { ...headers(connection), "Content-Type": "application/json" },
+      body: JSON.stringify({ text, attachments: [], body }),
+      signal: within(),
+    },
+  )
+  ensure(response)
+  const { item } = (await response.json()) as { item?: Parameters<typeof queuedItem>[0] }
+  // No item is the plugin keeping nothing: the message did not go.
+  if (!item?.id) throw new Error("The bot didn't take the message.")
+  return queuedItem(item)
+}
+
+/**
+ * Hands a queued message to the run that's going, which reads it between steps and carries on.
+ * Hermes hands back a steer the agent never read, and the plugin puts it first in the queue.
+ */
+export async function steerQueued(connection: Connection, session: string, id: string) {
+  const response = await ask(
+    `${plugin(connection)}/sessions/${encodeURIComponent(session)}/queue/${encodeURIComponent(id)}/steer`,
+    { method: "POST", headers: headers(connection), signal: within() },
+  )
+  ensure(response)
+}
+
+/** A skill the bot can run, for the `/` menu. */
+export interface SkillItem {
+  name: string
+  description?: string
+}
+
+/**
+ * The skills the bot's profile can run, as the Gots plugin lists them under the profile (Hermes's
+ * own `/v1/skills` is unscoped): the ones switched off, or that don't load, are left out.
+ */
+export async function readSkills(
+  connection: Connection,
+  signal?: AbortSignal,
+): Promise<SkillItem[]> {
+  const response = await ask(`${plugin(connection)}/skills`, {
+    headers: headers(connection),
+    signal: within(signal),
+  })
+  ensure(response)
+  const { data } = (await response.json()) as {
+    data?: { name?: unknown; description?: unknown; enabled?: unknown; loadError?: unknown }[]
+  }
+  return (Array.isArray(data) ? data : []).flatMap((skill) =>
+    typeof skill?.name === "string" && skill.name && skill.enabled !== false && !skill.loadError
+      ? [
+          {
+            name: skill.name,
+            ...(typeof skill.description === "string" && skill.description
+              ? { description: skill.description }
+              : {}),
+          },
+        ]
+      : [],
+  )
+}
+
 /** One answer of a call, as the plugin holds it: the question's words and what Hermes is sent. */
 export interface HeldAnswer {
   question: string
@@ -696,4 +771,199 @@ export async function followRun(
       }
     }
   }
+}
+
+/** One provider the bot's host is configured for, with the models it lists. */
+export interface ModelProvider {
+  slug: string
+  name: string
+  models: string[]
+}
+
+/** The bot's own model on its host, and every model it could run on instead. */
+export interface ModelMenu {
+  model?: string
+  provider?: string
+  /** The configured providers that list models, the bot's own first. */
+  providers: ModelProvider[]
+}
+
+/**
+ * Hermes's model options (`/api/model/options`). `refresh` has Hermes ask every custom endpoint
+ * again, which a plain read only does for the current one.
+ */
+export async function readModels(
+  connection: Connection,
+  { refresh = false, signal }: { refresh?: boolean; signal?: AbortSignal } = {},
+): Promise<ModelMenu> {
+  const response = await ask(
+    `${root(connection)}/api/model/options${refresh ? "?refresh=true" : ""}`,
+    {
+      headers: headers(connection),
+      signal: within(signal),
+    },
+  )
+  ensure(response)
+  const body = (await response.json()) as {
+    model?: unknown
+    provider?: unknown
+    providers?: unknown
+  }
+  const text = (value: unknown) => (typeof value === "string" && value ? value : undefined)
+  const provider = text(body?.provider)
+  const providers = (Array.isArray(body?.providers) ? body.providers : []).flatMap(
+    (row: { slug?: unknown; name?: unknown; models?: unknown; authenticated?: unknown }) => {
+      if (!row || typeof row !== "object" || row.authenticated === false) return []
+      const slug = text(row.slug)
+      const listed: unknown[] = Array.isArray(row.models) ? row.models : []
+      const models = [...new Set(listed.filter((m): m is string => typeof m === "string" && !!m))]
+      return slug && models.length ? [{ slug, name: text(row.name) ?? slug, models }] : []
+    },
+  )
+  const own = providers.findIndex((one: ModelProvider) => one.slug === provider)
+  return {
+    model: text(body?.model),
+    provider,
+    providers:
+      own > 0
+        ? [providers[own], ...providers.filter((_: unknown, i: number) => i !== own)]
+        : providers,
+  }
+}
+
+/** A refusal in the API server's error shape, with the host's own sentence where it gives one. */
+export class HostSaid extends Error {
+  readonly status: number
+  readonly body: unknown
+
+  constructor(message: string, status: number, body: unknown) {
+    super(message)
+    this.status = status
+    this.body = body
+  }
+}
+
+async function said(response: Response) {
+  if (response.ok) return
+  const body = (await response.json().catch(() => null)) as {
+    error?: { message?: unknown } | string
+    message?: unknown
+  } | null
+  const raw = typeof body?.error === "object" ? body.error?.message : (body?.error ?? body?.message)
+  throw new HostSaid(
+    typeof raw === "string" && raw ? raw : answered(response),
+    response.status,
+    body,
+  )
+}
+
+/** Whether the bot's host can turn speech into words (the plugin's `info`), and why not. */
+export async function readDictation(
+  connection: Connection,
+  signal?: AbortSignal,
+): Promise<{ ready: boolean; reason?: string; waitMs?: number }> {
+  const response = await ask(`${plugin(connection)}/info`, {
+    headers: headers(connection),
+    signal: within(signal),
+  })
+  ensure(response)
+  const raw = (
+    (await response.json()) as {
+      dictation?: { ready?: unknown; reason?: unknown; wait_ms?: unknown }
+    }
+  )?.dictation
+  if (!raw || typeof raw !== "object") return { ready: false }
+  return {
+    ready: Boolean(raw.ready),
+    ...(typeof raw.reason === "string" && raw.reason ? { reason: raw.reason } : {}),
+    // How long the host says a take's confirm may take (ADR 0074).
+    ...(typeof raw.wait_ms === "number" && raw.wait_ms > 0 ? { waitMs: raw.wait_ms } : {}),
+  }
+}
+
+/** Has the host load its speech model while you talk, so the take's pieces don't wait for it. */
+export async function warmDictation(connection: Connection) {
+  await ask(`${plugin(connection)}/dictation/warm`, {
+    method: "POST",
+    headers: headers(connection),
+    signal: within(undefined, WRITE_TIMEOUT_MS),
+  }).catch(() => undefined)
+}
+
+/** One hung piece upload must not hold the take: today's app's own bound (`UPLOAD_MS`). */
+const PIECE_UPLOAD_MS = 60_000
+/** A confirm's wait where the host states none; a host that does says how long (ADR 0074). */
+const CONFIRM_MS = 120_000
+
+/** One piece of a take, `index` in it; the words come back only at the confirm. */
+export async function uploadPiece(
+  connection: Connection,
+  take: string,
+  index: number,
+  clip: Blob,
+  ms: number,
+) {
+  const query = new URLSearchParams({ index: String(index) })
+  if (ms > 0) query.set("ms", String(Math.round(ms)))
+  const response = await ask(
+    `${plugin(connection)}/dictation/${encodeURIComponent(take)}/piece?${query}`,
+    {
+      method: "POST",
+      headers: { ...headers(connection), "Content-Type": clip.type || "audio/webm" },
+      body: clip,
+      signal: within(undefined, PIECE_UPLOAD_MS),
+    },
+  )
+  await said(response)
+}
+
+/** Ends a take: the words it came to. A host missing pieces names them in a 409. */
+export async function confirmTake(
+  connection: Connection,
+  take: string,
+  pieces: number,
+  waitMs = CONFIRM_MS,
+): Promise<{ text: string } | { missing: number[] }> {
+  const response = await ask(
+    `${plugin(connection)}/dictation/${encodeURIComponent(take)}/confirm`,
+    {
+      method: "POST",
+      headers: headers(connection),
+      body: JSON.stringify({ pieces }),
+      signal: within(undefined, waitMs),
+    },
+  )
+  if (response.status === 409) {
+    const body = (await response
+      .clone()
+      .json()
+      .catch(() => null)) as { missing?: unknown } | null
+    if (Array.isArray(body?.missing))
+      return { missing: body.missing.filter((one): one is number => Number.isInteger(one)) }
+  }
+  await said(response)
+  const body = (await response.json()) as { text?: unknown }
+  if (typeof body?.text !== "string") throw new Error("The host didn’t answer the take.")
+  return { text: body.text }
+}
+
+/** Takes a take off the host at once, rather than waiting for it to expire. */
+export async function cancelTake(connection: Connection, take: string) {
+  await ask(`${plugin(connection)}/dictation/${encodeURIComponent(take)}`, {
+    method: "DELETE",
+    headers: headers(connection),
+    signal: within(undefined, WRITE_TIMEOUT_MS),
+  }).catch(() => undefined)
+}
+
+/** A reply's words in the host's own voice (the plugin's `speak`): the sound, as the host made it. */
+export async function speak(connection: Connection, text: string, signal?: AbortSignal) {
+  const response = await ask(`${plugin(connection)}/speak`, {
+    method: "POST",
+    headers: { ...headers(connection), "Content-Type": "text/plain; charset=utf-8" },
+    body: text,
+    signal: within(signal, 60_000),
+  })
+  await said(response)
+  return response.blob()
 }

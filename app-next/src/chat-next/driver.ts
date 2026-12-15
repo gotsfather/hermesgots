@@ -5,7 +5,9 @@
  * loop around them the new app draws from. Nothing here is React: a screen subscribes.
  */
 import { createChat, newestChat, touchChat } from "@/lib/chats"
-import type { Unsent } from "@/lib/db"
+import { clarifyUnwire } from "@/lib/clarify"
+import { db, updateProfile, type ModelChoice, type Unsent } from "@/lib/db"
+import { chosenOf, pickFields, storedPick, withRecent } from "@/lib/model-pick"
 import { retryText } from "@/lib/retry-message"
 import { TODO_TOOLS } from "@/lib/tool-preview"
 import { randomId } from "@/lib/utils"
@@ -15,25 +17,43 @@ import {
   followRun,
   HostAway,
   HostRefused,
+  actOnQueued,
+  postRun,
+  queueMessage,
   readAgents,
   readLiveRun,
   readNewest,
   readPage,
+  readQueue,
+  readRun,
   readSessionFailure,
   readTodos,
   readTranscript,
+  respond,
   RunGone,
   RunStalled,
-  startRun,
+  steerQueued,
   stopRun,
   type Connection,
 } from "./api"
 import { DELEGATE, type Agent } from "./agents"
 import type { Turn } from "./fold"
 import { originOf, PAGE } from "./pages"
+import type { AnswerMark } from "./rows"
+import { saveFile, type Staged } from "./attach"
+import { attachmentsText } from "@/lib/attachment-text"
+import { isPhoto } from "@/lib/attachment-caps"
+import { mentionText, type Mention } from "@/lib/mention-marker"
+import {
+  initial,
+  reduce,
+  threadTurns,
+  type ThreadEvent,
+  type ThreadState,
+  type Waiting,
+} from "./state"
 import { sendOf, startSend } from "./sends"
 import type { SessionTodos } from "./todos"
-import { initial, reduce, threadTurns, type ThreadEvent, type ThreadState } from "./state"
 
 /** What a screen draws from: the thread, and what this page knows beside it. */
 export interface ChatSnapshot {
@@ -50,7 +70,14 @@ export interface ChatSnapshot {
   /** The host could not be reached on the last try. */
   away: boolean
   todos?: Pick<SessionTodos, "items" | "progress">
+  /** The model this chat picked; none means the bot's own. */
+  pick?: ModelChoice
+  /** What you answered the bot's prompts with on this page, under the turn that asked. */
+  answers: AnswerNote[]
 }
+
+/** The quiet line a prompt's answer leaves in the log: "You allowed it once". */
+export type AnswerNote = AnswerMark
 
 /** A send the host never took, in today's words (`app/src/lib/format.ts`). */
 const NOT_TAKEN = "This host didn't take the message."
@@ -78,6 +105,8 @@ export class ChatDriver {
 
   private readonly profileId: string
   private readonly connection: Connection
+  /** The model this chat's turns are sent with, where one is picked; else the bot's own. */
+  private pick?: ModelChoice
 
   constructor(profileId: string, connection: Connection) {
     this.profileId = profileId
@@ -92,12 +121,18 @@ export class ChatDriver {
 
   get = () => this.snap
 
+  /** The host's session for the chat open here, once it has one. */
+  get session_(): string | undefined {
+    return this.session
+  }
+
   private snapshotOf(thread: ThreadState, patch: Partial<ChatSnapshot>): ChatSnapshot {
     const base = this.snap ?? {
       older: false,
       stopped: new Set<number>(),
       origin: 0,
       away: false,
+      answers: [],
     }
     const next = { ...base, ...patch, thread }
     const same = thread === base.thread && base.turns
@@ -133,6 +168,8 @@ export class ChatDriver {
     if (!chat) return this.apply({ type: "transcript", rows: [], more: false })
     this.chatId = chat.id
     this.session = chat.hermesSessionId
+    this.pick = chosenOf(chat.modelChoice as ModelChoice | undefined)
+    this.set({ pick: this.pick })
     // A send this device started from a page that closed may still be on its way: its run is the one
     // to follow, since the host has no sign of it yet. Either way it is asked beside the rows.
     const live = sendOf(this.session) ?? readLiveRun(this.connection, this.session, signal)
@@ -155,6 +192,10 @@ export class ChatDriver {
     if (run && !signal.aborted && !this.following) {
       this.apply({ type: "attach", run })
       void this.follow(run)
+      // A host sends a prompt only to whoever follows at the time: one raised before this page
+      // joined is read off the run itself.
+      const waiting = await readRun(this.connection, run, signal)
+      if (waiting && !signal.aborted) this.apply({ type: "waiting", waiting })
     }
   }
 
@@ -190,9 +231,17 @@ export class ChatDriver {
    * Sends a message as a turn. One that doesn't reach the host stays in the thread as not sent, so
    * nothing has to be typed twice; `resend` is that row, sent again.
    */
-  async send(text: string, { resend, retry = false }: { resend?: Unsent; retry?: boolean } = {}) {
+  async send(
+    text: string,
+    {
+      resend,
+      retry = false,
+      files = [],
+      mentions = [],
+    }: { resend?: Unsent; retry?: boolean; files?: Staged[]; mentions?: Mention[] } = {},
+  ) {
     const words = text.trim()
-    if (!words || this.snap.busy) return
+    if ((!words && !files.length) || this.snap.busy) return
     const id = resend?.id ?? randomId()
     const at = resend?.at ?? Date.now()
     this.starting = true
@@ -201,6 +250,16 @@ export class ChatDriver {
       send: id,
       user: retry ? "" : words,
       ...(retry ? { retry: true } : {}),
+      ...(files.length
+        ? {
+            files: files.map(({ file }) => ({
+              name: file.name,
+              type: file.type,
+              size: file.size,
+              image: isPhoto(file.type),
+            })),
+          }
+        : {}),
       at,
     }
     if (!resend) this.apply(drawn)
@@ -210,7 +269,9 @@ export class ChatDriver {
     try {
       const session = await this.ensureSession()
       settle = startSend(session)
-      run = await startRun(this.connection, session, retry ? retryText(words) : words, id)
+      const saved = await Promise.all(files.map((one) => saveFile(this.connection, session, one)))
+      const said = retry ? retryText(words) : mentionText(words, mentions)
+      run = await postRun(this.connection, this.body(session, attachmentsText(said, saved)), id)
       settle(run)
     } catch (error) {
       settle?.()
@@ -222,7 +283,19 @@ export class ChatDriver {
       this.set({ away: error instanceof HostAway })
       this.apply({
         type: "unsent",
-        row: { id, text: words, at, attachments: [] },
+        row: {
+          id,
+          text: words,
+          at,
+          attachments: files.map(({ id: file, file: blob }) => ({
+            id: file,
+            name: blob.name,
+            type: blob.type,
+            size: blob.size,
+            image: isPhoto(blob.type),
+            blob,
+          })),
+        },
         error:
           error instanceof HostAway
             ? NOT_TAKEN
@@ -243,9 +316,160 @@ export class ChatDriver {
     if (wanted) wanted(await this.stopRun(run))
   }
 
+  /** A turn's `POST /v1/runs` body: the words, and the model this chat is on where one is picked. */
+  private body(session: string, input: string): Record<string, unknown> {
+    return { session_id: session, input, ...pickFields(this.pick) }
+  }
+
+  /**
+   * Puts this chat on a model, or back on the bot's own with none. A chat not made yet takes the pick
+   * when its first message makes it. The bot keeps its three most recent picks.
+   */
+  async choose(pick: ModelChoice | undefined) {
+    this.pick = pick
+    this.set({ pick })
+    if (this.chatId)
+      await db.conversations.update(this.chatId, {
+        modelChoice: storedPick(pick),
+        changedAt: Date.now(),
+      })
+    if (pick) {
+      const profile = await db.profiles.get(this.profileId)
+      if (profile)
+        await updateProfile(this.profileId, {
+          recentModels: withRecent(profile.recentModels, pick),
+        })
+    }
+  }
+
+  /**
+   * A message sent while the bot works. The plugin holds it until the reply is over and then sends it
+   * (`queued`); with `steer` it goes into the reply now, and the bot carries on with it (`steered`).
+   * A steer the host won't take stays queued. `refused` is a bot that can't hold it: the words are
+   * the reader's again.
+   */
+  async queue(
+    text: string,
+    { steer = false, mentions = [] }: { steer?: boolean; mentions?: Mention[] } = {},
+  ): Promise<"queued" | "steered" | "refused"> {
+    const words = text.trim()
+    const session = this.session
+    if (!words || !session) return "refused"
+    const send = randomId()
+    if (steer) this.apply({ type: "steer-drawn", send, text: words })
+    let item
+    try {
+      const said = mentionText(words, mentions)
+      item = await queueMessage(this.connection, session, words, this.body(session, said))
+    } catch {
+      if (steer) this.apply({ type: "unsteered", send })
+      return "refused"
+    }
+    if (steer) {
+      try {
+        await steerQueued(this.connection, session, item.id)
+        return "steered"
+      } catch {
+        this.apply({ type: "unsteered", send })
+      }
+    }
+    this.apply({ type: "queue-item", item })
+    return "queued"
+  }
+
+  /** A queued message, handed to the reply now: "Send now". */
+  async steerNow(id: string): Promise<boolean> {
+    const session = this.session
+    const item = this.snap.thread.queue?.items.find((one) => one.id === id)
+    if (!session || !item) return false
+    try {
+      await steerQueued(this.connection, session, id)
+    } catch {
+      return false
+    }
+    this.dropQueued(id)
+    this.apply({ type: "steer-drawn", send: id, text: item.text })
+    return true
+  }
+
+  /** Takes a queued message back before it goes. */
+  async removeQueued(id: string): Promise<boolean> {
+    const session = this.session
+    if (!session) return false
+    try {
+      await actOnQueued(this.connection, session, id, "remove")
+    } catch {
+      return false
+    }
+    this.dropQueued(id)
+    return true
+  }
+
+  private dropQueued(id: string) {
+    const queue = this.snap.thread.queue
+    if (!queue) return
+    this.apply({
+      type: "queue",
+      items: queue.items.filter((one) => one.id !== id),
+      paused: queue.paused,
+    })
+  }
+
+  /**
+   * After a reply ends, the plugin starts what was queued behind it as a run of its own: this reads
+   * the queue until it names that run, and follows it.
+   */
+  private async pickUpQueue() {
+    const session = this.session
+    if (!session) return
+    const { signal } = this.alive
+    for (let tries = 0; tries < 8 && !signal.aborted && !this.following; tries++) {
+      const read = await readQueue(this.connection, session, signal)
+      if (signal.aborted || this.following) return
+      if (!read) return
+      this.apply({ type: "queue", ...read })
+      const started =
+        read.started.at(-1)?.run ?? (await readLiveRun(this.connection, session, signal))
+      if (started && !signal.aborted && !this.following) {
+        this.apply({ type: "attach", run: started })
+        void this.follow(started)
+        return
+      }
+      if (!read.items.length || read.paused) return
+      await new Promise((done) => setTimeout(done, 1000))
+    }
+  }
+
   /** Asks a failed turn again, as today's retry does: the same request, said to be a retry. */
   retry(request: string) {
     return this.send(request, { retry: true })
+  }
+
+  /**
+   * Answers what the run waits on: an approval's choice, or a question's answer as Hermes takes it
+   * (`clarifyWire`). `note` is the line the log keeps of it. False when the host didn't take it.
+   */
+  async answer(waiting: Waiting, value: string, note: Omit<AnswerNote, "turn">): Promise<boolean> {
+    try {
+      await respond(this.connection, waiting, value)
+    } catch (error) {
+      if (error instanceof RunGone) this.apply({ type: "gone", run: waiting.run })
+      return false
+    }
+    const answer =
+      waiting.kind === "question"
+        ? {
+            question: waiting.question,
+            choicesOffered: waiting.choices.length ? waiting.choices : null,
+            value: clarifyUnwire(value, waiting.multiSelect),
+          }
+        : undefined
+    this.apply({ type: "answered", promptId: waiting.promptId, ...(answer ? { answer } : {}) })
+    const index = Math.max(0, this.snap.turns.length - 1)
+    // Its place in the thread, which holds as older turns are read in above.
+    const turn = this.snap.origin + index
+    this.set({ answers: [...this.snap.answers, { ...note, turn }] })
+    return true
   }
 
   /** Takes a message that didn't go out of the thread. */
@@ -285,7 +509,7 @@ export class ChatDriver {
 
   private async ensureSession(): Promise<string> {
     if (this.session) return this.session
-    const chat = await createChat(this.profileId)
+    const chat = await createChat(this.profileId, this.pick && storedPick(this.pick))
     this.chatId = chat.id
     this.session = chat.hermesSessionId
     return this.session
@@ -336,6 +560,7 @@ export class ChatDriver {
     }
     if (signal.aborted) return
     void this.readBeside()
+    if (this.snap.thread.queue?.items.length) void this.pickUpQueue()
     void this.readFailure()
   }
 
@@ -393,12 +618,14 @@ export class ChatDriver {
     const session = this.session
     if (!session) return
     const { signal } = this.alive
-    const [agents, todos] = await Promise.all([
+    const [agents, todos, queue] = await Promise.all([
       readAgents(this.connection, session, signal),
       readTodos(this.connection, session, signal),
+      readQueue(this.connection, session, signal),
     ])
     if (signal.aborted) return
     if (agents) this.landAgents(agents)
+    if (queue) this.apply({ type: "queue", ...queue })
     if (todos !== undefined) this.set({ todos: todos ?? undefined })
   }
 }

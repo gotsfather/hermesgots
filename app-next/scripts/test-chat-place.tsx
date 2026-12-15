@@ -4,7 +4,7 @@
  * can't take stays in the thread as not sent, and Try again sends it.
  */
 import assert from "node:assert/strict"
-import test from "node:test"
+import test, { afterEach } from "node:test"
 import { act } from "react"
 import { MemoryRouter, Route, Routes } from "react-router"
 
@@ -13,6 +13,18 @@ import { BotHubScreen } from "@/screens/bot-hub"
 import { click, find, mount, settle } from "./component-kit"
 
 const HOST = "https://h.invalid"
+
+// Each test plays its own host and devices; these put the real ones back after it, so no test runs
+// through an earlier one's fakes.
+const realFetch = globalThis.fetch
+const realMedia = Object.getOwnPropertyDescriptor(navigator, "mediaDevices")
+const realRecorder = (globalThis as { MediaRecorder?: unknown }).MediaRecorder
+afterEach(() => {
+  globalThis.fetch = realFetch
+  if (realMedia) Object.defineProperty(navigator, "mediaDevices", realMedia)
+  else delete (navigator as { mediaDevices?: unknown }).mediaDevices
+  ;(globalThis as { MediaRecorder?: unknown }).MediaRecorder = realRecorder
+})
 const profile: Profile = {
   id: "p1",
   name: "Hermes",
@@ -25,8 +37,9 @@ const profile: Profile = {
 }
 
 /** The host: answers the reads, takes a run, and streams it when the test says. */
-function host({ refuse = false } = {}) {
+function host({ refuse = false, refuseSteer = false } = {}) {
   const seen: string[] = []
+  const bodies: Record<string, unknown> = {}
   let rows: unknown[] = []
   let push: ((line: string) => void) | undefined
   let end: (() => void) | undefined
@@ -36,6 +49,37 @@ function host({ refuse = false } = {}) {
     const url = String(input)
     const method = init?.method ?? "GET"
     seen.push(`${method} ${url.replace(HOST, "")}`)
+    if (url.endsWith("/health")) return json({ status: "ok" })
+    if (url.endsWith("/info")) return json({ dictation: { ready: true } })
+    if (method === "POST" && url.endsWith("/dictation/warm")) return json({ ok: true })
+    if (method === "POST" && /\/dictation\/[^/]+\/piece\?/.test(url)) return json({ ok: true })
+    if (method === "POST" && /\/dictation\/[^/]+\/confirm$/.test(url)) {
+      bodies.confirm = JSON.parse(String(init?.body))
+      return json({ text: "turn the heating down", heard: "turn the heating down", ms: 900 })
+    }
+    if (method === "POST" && url.endsWith("/speak")) {
+      bodies.speak = String(init?.body)
+      return new Response(new Blob(["sound"], { type: "audio/mpeg" }))
+    }
+    if (url.includes("/api/model/options"))
+      return json({
+        model: "deepseek-v3.2",
+        provider: "deepseek",
+        providers: [
+          { slug: "anthropic", name: "Anthropic", models: ["claude-opus-4-5"] },
+          { slug: "deepseek", name: "DeepSeek", models: ["deepseek-v3.2"] },
+          { slug: "gone", name: "Gone", models: ["x"], authenticated: false },
+        ],
+      })
+    if (url.endsWith("/skills"))
+      return json({
+        data: [
+          { name: "plan", description: "Plans the work first", enabled: true },
+          { name: "old", enabled: false },
+        ],
+      })
+    if (method === "POST" && /\/attachments\?name=/.test(url))
+      return json({ path: `/uploads/${new URL(url).searchParams.get("name")}` })
     if (url.includes("/messages?")) return json({ data: rows })
     if (url.endsWith("/runs/live")) return json({ run_ids: {} })
     if (url.endsWith("/agents")) return json({ agents: [] })
@@ -43,6 +87,19 @@ function host({ refuse = false } = {}) {
     if (method === "POST" && url.endsWith("/v1/runs")) {
       if (refuse) throw new TypeError("Failed to fetch")
       return json({ run_id: "r1" })
+    }
+    if (method === "POST" && /\/runs\/r1\/(approval|clarify)$/.test(url)) {
+      bodies[url.replace(HOST, "")] = JSON.parse(String(init?.body))
+      return json({ ok: true })
+    }
+    if (method === "POST" && /\/sessions\/[^/]+\/queue$/.test(url)) {
+      const sent = JSON.parse(String(init?.body))
+      bodies.queue = sent
+      return json({ item: { id: "i1", text: sent.text, attachments: [] } })
+    }
+    if (method === "POST" && /\/queue\/i1\/steer$/.test(url)) {
+      if (refuseSteer) return json({ error: "no" }, 409)
+      return json({ ok: true })
     }
     if (url.endsWith("/v1/runs/r1/events")) {
       const body = new ReadableStream<Uint8Array>({
@@ -58,6 +115,7 @@ function host({ refuse = false } = {}) {
   }) as typeof fetch
   return {
     seen,
+    bodies,
     setRows: (next: unknown[]) => (rows = next),
     event: async (event: Record<string, unknown>) => {
       await act(async () => push?.(JSON.stringify({ run_id: "r1", ...event })))
@@ -145,6 +203,280 @@ test("a message the host can't take stays as not sent, and Try again sends it", 
     )
     await click(again ?? null)
     assert.equal(fake.seen.filter((line) => line === "POST /v1/runs").length, 2)
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+const button = (text: string) =>
+  [...document.querySelectorAll("button")].find((b) => b.textContent === text) ?? null
+
+test("a command waiting on your OK takes the composer's place, and your answer goes to the host", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  await mount(screen, async () => {
+    await settle()
+    await type("Clean the build")
+    await submit()
+    await fake.event({
+      event: "approval.request",
+      seq: 0,
+      prompt_id: "a1",
+      execution_generation: 2,
+      command: "rm -rf dist",
+      choices: ["once", "session", "deny"],
+    })
+    assert.ok(find('[aria-label="Hermes wants to run a command"]'), "the card docks")
+    assert.equal(find("form input"), null, "the composer steps aside")
+    assert.match(log(), /Hermes needs your OK below/)
+    assert.match(
+      document.body.textContent ?? "",
+      /rm -rf dist/,
+      "with no plain words, the command shows",
+    )
+    assert.equal(button("Always allow"), null, "an answer the host doesn't offer isn't drawn")
+    await click(button("Allow once"))
+    await settle()
+    assert.deepEqual(fake.bodies["/v1/runs/r1/approval"], {
+      request_id: "a1",
+      execution_generation: 2,
+      choice: "once",
+    })
+    assert.match(log(), /You allowed it once/)
+    assert.ok(find("form input"), "the composer is back")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("a question can be answered in your own words, which the log keeps as yours", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  await mount(screen, async () => {
+    await settle()
+    await type("Open a PR")
+    await submit()
+    await fake.event({
+      event: "clarify.request",
+      seq: 0,
+      prompt_id: "q1",
+      question: "Open it as a draft?",
+      choices: ["Yes", "No"],
+    })
+    assert.match(log(), /Hermes has a question for you below/)
+    await click(button("Answer in my own words"))
+    const input = find("form input") as HTMLInputElement
+    assert.equal(input.placeholder, "Answer Hermes in your own words")
+    await type("As a draft, with tests")
+    await submit()
+    assert.deepEqual(fake.bodies["/v1/runs/r1/clarify"], {
+      request_id: "q1",
+      execution_generation: 0,
+      answer: "As a draft, with tests",
+    })
+    assert.match(log(), /As a draft, with tests/)
+    assert.match(log(), /You answered in your own words/)
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("a message sent while the bot works waits as next, or goes into the reply right now", async () => {
+  await db.profiles.put(profile)
+  const fake = host({ refuseSteer: true })
+  await mount(screen, async () => {
+    await settle()
+    await type("Back up the photos")
+    await submit()
+    await type("And the videos")
+    assert.match(document.body.textContent ?? "", /Hermes is busy\. Send it/, "the edge asks how")
+    assert.ok(find('[aria-label="Send next"]'))
+    await submit()
+    assert.equal((fake.bodies.queue as { text: string }).text, "And the videos")
+    assert.equal((fake.bodies.queue as { body: { input: string } }).body.input, "And the videos")
+    assert.match(log(), /Next up, after Hermes finishes/, "it waits as next")
+    await type("Skip the screenshots")
+    await click(button("Right now"))
+    assert.ok(find('[aria-label="Send now"]'))
+    await submit()
+    assert.ok(
+      fake.seen.some((line) => line.endsWith("/queue/i1/steer")),
+      "it asked to steer",
+    )
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("/ lists the bot's skills, and a pick goes into the message", async () => {
+  await db.profiles.put(profile)
+  host()
+  await mount(screen, async () => {
+    await settle()
+    await type("/")
+    await settle()
+    const menu = find('[aria-label="Skills and commands"]')
+    assert.ok(menu, "the menu opens")
+    assert.match(menu?.textContent ?? "", /planPlans the work first/)
+    assert.doesNotMatch(menu?.textContent ?? "", /old/, "a skill switched off isn't offered")
+    await click(button("planPlans the work first"))
+    assert.equal((find("form input") as HTMLInputElement).value, "/plan ")
+    assert.equal(find('[aria-label="Skills and commands"]'), null, "the menu closes")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("a file picked from + is saved on the host and named in the message", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  let sent: Record<string, unknown> | undefined
+  const answer = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method === "POST" && String(input).endsWith("/v1/runs"))
+      sent = JSON.parse(String(init.body))
+    return answer(input, init)
+  }) as typeof fetch
+  await mount(screen, async () => {
+    await settle()
+    await click(find('[aria-label="Add a photo, file or skill"]'))
+    const sheet = find('[role="dialog"][aria-label="Add to your message"]')
+    assert.ok(sheet, "the sheet opens")
+    const input = [...sheet!.querySelectorAll("label")]
+      .find((label) => label.textContent?.trim() === "Files")
+      ?.querySelector("input") as HTMLInputElement
+    const file = new File(["hello"], "notes.txt", { type: "text/plain" })
+    Object.defineProperty(input, "files", { value: [file], configurable: true })
+    await act(async () => {
+      input.dispatchEvent(new Event("change", { bubbles: true }))
+    })
+    await settle()
+    assert.match(find('[aria-label="Files in your message"]')?.textContent ?? "", /notes\.txt/)
+    await type("Summarise this")
+    await submit()
+    assert.ok(fake.seen.some((line) => line.includes("/attachments?name=notes.txt")))
+    assert.match(String(sent?.input), /Summarise this\n<attachment name="notes\.txt"/)
+    assert.match(String(sent?.input), /path="\/uploads\/notes\.txt"/)
+    assert.match(log(), /notes\.txt/, "your bubble names the file")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("the model pill shows the bot's own model and score, and a pick goes with the next message", async () => {
+  await db.profiles.put(profile)
+  host()
+  let sent: Record<string, unknown> | undefined
+  const answer = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method === "POST" && String(input).endsWith("/v1/runs"))
+      sent = JSON.parse(String(init.body))
+    return answer(input, init)
+  }) as typeof fetch
+  await mount(screen, async () => {
+    await settle()
+    const pill = find('[aria-label="Model: deepseek-v3.2, BenchLM score 50"]')
+    assert.ok(pill, "the pill names the bot's own model and its BenchLM score")
+    await click(pill)
+    const picker = find('[role="dialog"][aria-label="Choose a model"]')
+    assert.ok(picker, "the picker opens")
+    assert.match(picker?.textContent ?? "", /Hermes’s owndeepseek-v3\.2 · BenchLM 50/)
+    assert.match(picker?.textContent ?? "", /DDeepSeek1 model · best 50AAnthropic1 model · best 53/)
+    assert.doesNotMatch(picker?.textContent ?? "", /Gone/, "a provider not signed in isn't offered")
+    await click(button("AAnthropic1 model · best 53"))
+    await click(find('[aria-label="claude-opus-4-5, Anthropic, BenchLM score 53"]'))
+    assert.equal(find('[role="dialog"][aria-label="Choose a model"]'), null, "the picker closes")
+    assert.ok(find('[aria-label="Model: claude-opus-4-5, BenchLM score 53"]'))
+    await type("Hello")
+    await submit()
+    assert.equal(sent?.model, "claude-opus-4-5")
+    assert.equal(sent?.provider, "anthropic")
+    const chat = (await db.conversations.toArray())[0]
+    assert.deepEqual(chat?.modelChoice, { provider: "anthropic", model: "claude-opus-4-5" })
+    assert.deepEqual((await db.profiles.get("p1"))?.recentModels, [
+      { provider: "anthropic", model: "claude-opus-4-5" },
+    ])
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("holding a reply offers Copy and Read it aloud, and reading it asks the host's voice", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put({
+    id: "c1",
+    profileId: "p1",
+    hermesSessionId: "s1",
+    title: "Backup",
+    createdAt: 1,
+    updatedAt: 1,
+  })
+  const fake = host()
+  fake.setRows([
+    { id: 1, role: "user", content: "Is the backup done?", timestamp: 1 },
+    { id: 2, role: "assistant", content: "Yes, at 3:12.", finish_reason: "stop", timestamp: 2 },
+  ])
+  await mount(screen, async () => {
+    await settle()
+    const reply = [...document.querySelectorAll('[role="log"] [tabindex="0"]')].find((one) =>
+      one.textContent?.includes("Yes, at 3:12."),
+    )
+    assert.ok(reply, "the reply can be held")
+    await act(async () => {
+      reply!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))
+    })
+    await settle()
+    const sheet = find('[role="dialog"][aria-label="Message options"]')
+    assert.ok(sheet, "the message's actions open")
+    assert.match(sheet?.textContent ?? "", /Copy/)
+    assert.doesNotMatch(sheet?.textContent ?? "", /Make it a thread/, "threads come with threads")
+    await click(button("Read it aloud"))
+    assert.equal(fake.bodies.speak, "Yes, at 3:12.")
+    assert.equal(find('[role="dialog"][aria-label="Message options"]'), null)
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("the mic records a take, and the host's words land in the box", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  Object.defineProperty(navigator, "mediaDevices", {
+    configurable: true,
+    value: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) },
+  })
+  class FakeRecorder {
+    static isTypeSupported = (type: string) => type === "audio/webm"
+    state = "inactive"
+    mimeType = "audio/webm"
+    ondataavailable?: (event: { data: Blob }) => void
+    onstop?: () => void
+    private listeners: (() => void)[] = []
+    start() {
+      this.state = "recording"
+    }
+    stop() {
+      this.state = "inactive"
+      this.ondataavailable?.({ data: new Blob(["voice"], { type: "audio/webm" }) })
+      this.onstop?.()
+      for (const one of this.listeners) one()
+    }
+    addEventListener(_: string, listener: () => void) {
+      this.listeners.push(listener)
+    }
+  }
+  ;(globalThis as { MediaRecorder?: unknown }).MediaRecorder = FakeRecorder
+  await mount(screen, async () => {
+    await settle()
+    await click(find('[aria-label="Talk"]'))
+    await settle()
+    const stop = find('[aria-label="Stop listening"]')
+    assert.ok(stop, "the mic listens")
+    await click(stop)
+    await settle()
+    assert.ok(fake.seen.some((line) => /dictation\/[^/]+\/piece\?index=0/.test(line)))
+    assert.deepEqual(fake.bodies.confirm, { pieces: 1 })
+    assert.equal((find("form input") as HTMLInputElement).value, "turn the heating down")
   })
   await db.conversations.clear()
   await db.profiles.clear()
