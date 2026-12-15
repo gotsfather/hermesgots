@@ -49,7 +49,6 @@ import { botName, botsByName, byBotName } from "@/lib/bot-name"
 import { hostGroups } from "@/lib/host-peers-pure"
 import { afkShown } from "@/lib/afk-mode"
 import { typingShown } from "@/lib/typing-animation"
-import { chatLayout } from "@/lib/chat-layout"
 import { hidesListScreens } from "@/lib/list-screens"
 import type { BotSub } from "@/lib/bot-subs"
 import {
@@ -240,9 +239,9 @@ export function SettingsPage() {
   // and, where that segment names a list, the item behind it by the fifth.
   const botSub = botTab && sub ? botSubOf(botTab, sub, leaf) : undefined
   // A screen sits under the one that opened it: a section under the Settings menu on a phone, and a
-  // bot's list under whatever opened it, on either layout — from `lg` the list takes the menu's pane
-  // and is a step in as well. A page's own entry is its list's on a phone only: at that width the
-  // list's rows `replace` it into the list's entry, which is on screen beside it.
+  // bot's list under whatever opened it — from `lg` the list takes the menu's pane and is a step in
+  // as well. A page's own entry is its list's on a phone only: at that width the list's rows
+  // `replace` it into the list's entry, which is on screen beside it.
   const botScreen = section === "bots" && Boolean(botId)
   useEffect(() => {
     // A bot's own page on a phone publishes the guard itself — it is the screen that can ask about
@@ -862,23 +861,10 @@ export function DeveloperSettings() {
     <>
       <Group>
         {/*
-          The layout this device draws: off is the app's own front door (the Chat list), and on is
-          today's UX frozen as Bot Chat v1 (`chat-layout.ts`, ADR 0182). Local, so one device can be
-          read the old way while another is not, and it never rides the account's appearance record.
-        */}
-        <SwitchRow
-          id="bot-chat-v1"
-          icon={MessagesSquareIcon}
-          title="Bot Chat v1"
-          subtitle="Bots in the sidebar, each opening on its Main, instead of the Chat list"
-          checked={chatLayout(settings) === "v1"}
-          onCheckedChange={(checked) => saveSettings({ botChatV1: checked })}
-        />
-        {/*
           The app's three list screens — Chat, Projects and Code — taken away together: their rows,
           their addresses, and every way back or out that would land one (`list-screens.ts`, ADR
           0240). On by default, so a device draws the smaller app until its developer turns this off,
-          and local, like the layout above it: a phone and a laptop answer it separately.
+          and local: a phone and a laptop answer it separately.
         */}
         <SwitchRow
           id="hide-list-screens"

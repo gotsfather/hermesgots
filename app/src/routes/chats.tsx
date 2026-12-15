@@ -28,7 +28,7 @@ import { useCreateBot } from "@/components/create-bot"
 import { useLinkHost } from "@/components/link-bots"
 import { EmptyPane } from "@/components/empty-pane"
 import { useBotRows } from "@/lib/chat-rows"
-import { CHATS_PATH, NEW_CHAT_PATH, NEW_ROOM_PATH } from "@/lib/chat-layout"
+import { CHATS_PATH, NEW_CHAT_PATH, NEW_ROOM_PATH } from "@/lib/list-screens"
 import { CHAT_FILTERS, keptBots, type BotListRow } from "@/lib/chat-list"
 import { listEnabledProfiles, saveChatFilter } from "@/lib/db"
 import { useChatsPane, type FeaturePane } from "@/lib/pane"
@@ -47,15 +47,13 @@ const FILTER_KEY = CHATS_PATH
 const PILLS = CHAT_FILTERS
 
 /**
- * A row's press: its chat's address, tagged with the bot the row carries — the row's own bot, not
- * the one a screen was opened for, since one list draws rows of many bots. The lane does not read the
- * tag: a chat opens beside the list its record says holds it (`useChatsPane`, ADR 0182), so a chat
- * reached by a notification or a reload stands beside this list too. `replace` is the list's word
- * about the item already standing beside it.
+ * A row's press: its chat's address. Which list stands beside a chat is the record's to say, not the
+ * press's: a chat opened from this list, a notification or a reload stands beside the list that holds
+ * it (`useChatsPane`, ADR 0182). `replace` is the list's word about the item already standing beside
+ * it.
  */
 const press = (row: BotListRow, replace: boolean): ChatRowPress => ({
   to: `/c/${row.id}`,
-  state: { bot: row.bot.id },
   replace,
 })
 

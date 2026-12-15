@@ -84,7 +84,6 @@ import { useSessionRows, type SessionRow } from "@/lib/code"
 import { keeps } from "@/lib/code-filter"
 import { compareChatOrder, type BotListRow } from "@/lib/chat-list"
 import { lastActivityAt } from "@/lib/session-work"
-import { botLane } from "@/lib/lane"
 import { SessionItem } from "@/components/session-row"
 import {
   botAdvancedPath,
@@ -973,9 +972,7 @@ function ApprovalsTab({ profile }: { profile: Profile }) {
             warn
             title={one.title}
             line={reasonText(one.reason)}
-            // The bot the chat belongs to travels with the press, as it does from the thread list:
-            // the shell names the bot before the chat's own read answers.
-            link={{ to: `/c/${one.sessionId}`, state: { bot: profile.id } }}
+            link={{ to: `/c/${one.sessionId}` }}
           />
         </li>
       ))}
@@ -1085,7 +1082,6 @@ function ThreadsTab({ profile }: { profile: Profile }) {
                   <SessionItem
                     row={item.row}
                     showProject
-                    lane={botLane(profile.id)}
                     now={now}
                     waiting={item.row.waiting}
                     readPoint={readPoint(item.id)}

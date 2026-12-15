@@ -4,9 +4,8 @@
  * The press its title answers opens the chat's settings, which is now only what a chat's record says
  * about itself: its name and its mute.
  *
- * A bot's **Main** is the exception on both counts: its bar carries the way to the bot's list where
- * the ring stands, and its title opens the bot's settings page instead of a sheet (G3, G13) — its
- * case stands near the end.
+ * A bot's **Main** is the exception on the sheet: its title opens the bot's settings page instead of
+ * a sheet (G3, G13) — its case stands near the end.
  *
  * A project session draws the same bar with its own `…`: Pin, Resolve and Archive over Delete, and
  * a sheet that keeps only its name, its repositories and its mute. That is what the case before Main
@@ -58,9 +57,7 @@ const chatRow = (patch: Partial<Conversation> = {}): Conversation =>
 
 async function seed(patch: Partial<Conversation> = {}) {
   localStorage.clear()
-  // A bot's chat, its sheet and Main's own bar are Bot Chat v1's screens, so the file draws that
-  // layout: under the new UX a Main is a chat like any other and its way back is the Chat list.
-  await seedSettings({ developer: true, activeProfileId: bot.id, botChatV1: true })
+  await seedSettings({ developer: true, activeProfileId: bot.id })
   await db.profiles.clear()
   await db.profiles.put(bot)
   await db.messages.clear()
@@ -92,8 +89,8 @@ const screen = (id = CHAT) => (
     <Path />
     <Routes>
       <Route path="/c/:id" element={<ChatPage slot="route" />} />
-      {/* The step an archive takes: the bot's list, whose address is the bot's own. */}
-      <Route path="/b/:botId/sidechats" element={<p data-list />} />
+      {/* The step an archive takes: the app's one Chat list. */}
+      <Route path="/chat" element={<p data-list />} />
       <Route path="/" element={<Path />} />
     </Routes>
   </MemoryRouter>
@@ -249,8 +246,8 @@ test("Archive steps back onto the list, with no pin left stranded", async () => 
       return row?.archived === true && row.pinned === undefined && row.pinnedAt === undefined
     }, "archived at once, with no pin left stranded behind the pill")
     await until(
-      async () => path() === `/b/${bot.id}/sidechats`,
-      "the bot's list, the step the bar's back control takes",
+      async () => path() === "/chat",
+      "the Chat list, the step the bar's back control takes",
     )
   })
 })
@@ -408,9 +405,7 @@ test("the cap is five across every bot", async () => {
   /** Three bots this device holds, and the rows they draw. */
   const seedBots = async (rows: Conversation[]) => {
     localStorage.clear()
-    // A bot's chat, its sheet and Main's own bar are Bot Chat v1's screens, so the file draws that
-    // layout: under the new UX a Main is a chat like any other and its way back is the Chat list.
-    await seedSettings({ developer: true, activeProfileId: bot.id, botChatV1: true })
+    await seedSettings({ developer: true, activeProfileId: bot.id })
     await db.profiles.clear()
     await db.profiles.bulkPut([bot, other, third])
     await db.messages.clear()
@@ -497,7 +492,7 @@ test("a bot turned off still holds the pins its chats wear", async () => {
       pinnedAt: at,
     })
   localStorage.clear()
-  await seedSettings({ developer: true, activeProfileId: bot.id, botChatV1: true })
+  await seedSettings({ developer: true, activeProfileId: bot.id })
   await db.profiles.clear()
   await db.profiles.bulkPut([bot, { ...off, disabled: true }])
   await db.messages.clear()

@@ -63,12 +63,8 @@ test("the Chat row ends at its own address", () => {
   const chat = SIDEBAR_FEATURES.find((row) => row.id === "chat")
   assert.equal(chat.label, "Chat", "the screen's own name")
   assert.equal(chat.address, "/chat", "at its own address")
-  assert.equal(
-    chat.end,
-    true,
-    "and the address is the whole screen, so nothing under it marks the row",
-  )
-  assert.equal(chat.layout, "chats", "drawn under the app's Chat layout, as it has been")
+  assert.equal(chat.end, true, "and the address is the whole screen, so nothing under it marks it")
+  assert.equal("layout" in chat, false, "under no layout gate: every row is a screen of the one app")
 })
 
 test("a row the record does not name takes its default place", () => {
@@ -227,7 +223,6 @@ test("a row this build added takes its place between the two it was added betwee
     address: "/search",
     lab: false,
     switch: null,
-    layout: null,
     charm: false,
     end: false,
   })
@@ -269,7 +264,7 @@ test("a row the table adds after Code takes the place after Code in an arrangeme
   assert.equal(routines.end, true, "and the address is the whole screen")
   assert.equal(routines.lab, false, "wearing no Labs pill")
   assert.equal(routines.switch, null, "and under no switch")
-  assert.equal(routines.layout, null, "a screen of both layouts")
+  assert.equal("layout" in routines, false, "and under no layout gate")
   assert.equal(routines.charm, false, "and of no charm")
 })
 
@@ -294,6 +289,7 @@ test("the table reports the switch a row is drawn under, and Canvas has none", (
   // row is `test-sidebar-edit.tsx`, over the sidebar itself. Here: Meetings names the one device
   // switch this build has, and Canvas names none, since it runs always (ADR 0199).
   const rows = sidebarRows([])
+  for (const row of rows) assert.equal("layout" in row, false, `${row.id} carries no layout gate`)
   assert.equal(
     rows.find((row) => row.id === "meetings").switch,
     "meetings",

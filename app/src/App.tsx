@@ -5,9 +5,9 @@ import { Navigate, Route, Routes, useParams, useSearchParams } from "react-route
 
 import { AppShell } from "@/components/app-shell"
 import { Gated } from "@/components/gated"
-import { botMainPath, botProfileTabPath, routinesVisit } from "@/lib/bot-tabs"
-import { CHATS_PATH, useChatLayout, useListScreensHidden } from "@/lib/chat-layout"
-import { landingOf } from "@/lib/list-screens"
+import { botProfileTabPath, routinesVisit } from "@/lib/bot-tabs"
+import { CHATS_PATH, landingOf } from "@/lib/list-screens"
+import { useListScreensHidden } from "@/lib/use-list-screens-hidden"
 import { useBotMain } from "@/lib/chat-rows"
 import { db, getActiveProfile } from "@/lib/db"
 import { ShowThoughtsProvider } from "@/lib/show-thoughts-provider"
@@ -23,9 +23,6 @@ import { ChatPage } from "@/routes/chat"
 import { SetupGate } from "@/routes/setup"
 
 // Only a chat is on the startup path; every other screen loads when it's first opened.
-const SideChatsPage = lazy(() =>
-  import("@/routes/side-chats").then((m) => ({ default: m.SideChatsPage })),
-)
 /**
  * The app's one list of chats: every enabled bot's, at `/chat`. Off the startup path, like every
  * screen but a chat, since only a chat is what a reader lands on.
@@ -114,30 +111,18 @@ function ThemeColor() {
 }
 
 export function Home() {
-  const layout = useChatLayout()
-  if (!layout) return null
-  // Under the new UX the app lands on its tree of rooms, agents, projects and chats (ADR 0236);
-  // under Bot Chat v1, whose sidebar carries the bots, it keeps the door to the active bot's Main.
-  if (layout === "chats")
-    return (
-      <Suspense fallback={null}>
-        <HomePage />
-      </Suspense>
-    )
-  return <BotHome />
-}
-
-function BotHome() {
-  const active = useLiveQuery(async () => (await getActiveProfile()) ?? null, [])
-  if (active === undefined) return null
-  return active ? <Navigate to={botMainPath(active.id)} replace /> : <ChatPage slot="route" />
+  // The app lands on its tree of rooms, agents, projects and chats (ADR 0236).
+  return (
+    <Suspense fallback={null}>
+      <HomePage />
+    </Suspense>
+  )
 }
 
 /**
  * A bot's entry. It is a doorway rather than a screen: it lands on the bot's **Main** chat, taking
  * that chat's address in this entry's place so that back from Main is the app rather than this
- * address again, and the entry is tagged with the bot it is a chat of, so the shell keeps the list's
- * lane while the row loads. The bot's Main is the same screen under either layout (ADR 0182).
+ * address again.
  *
  * A bot whose Main this device does not hold is asked for once: the app reads that bot's chat list
  * from its plugin, which is the read that makes the plugin mint a Main (the plugin is Main's only
@@ -215,7 +200,7 @@ function BotMainOrList({ profileId }: { profileId: string }) {
   }
 
   // A Main is the whole answer, and the chat it names does not wait on this door's reading of the bot.
-  if (main) return <Navigate to={`/c/${main}`} replace state={{ bot: profileId }} />
+  if (main) return <Navigate to={`/c/${main}`} replace />
   // The door draws the bot itself, so it waits for that row; one this device no longer holds has no
   // door at all, and the settings menu is the screen that can say so.
   if (bot === undefined) return null
@@ -226,21 +211,12 @@ function BotMainOrList({ profileId }: { profileId: string }) {
   return <BotDoor profile={bot} retry={retry} asking={asking || !settled} />
 }
 
-/**
- * A bot's side-chat address: the **Side Chat List** under Bot Chat v1, and the app's one **Chat**
- * list under the new UX, which draws no bot's list of its own (ADR 0182). A page, not a
- * doorway, so back from it is wherever the reader came from rather than another screen of ours.
- */
-function SideChatsRoute() {
-  const { profileId } = useParams()
-  const layout = useChatLayout()
-  // Developer's **Hide Chat, Projects and Code**: this address lands the Chat list under the new UX,
-  // or the tree where that list is hidden (ADR 0240).
+/** A bot's old list address: the app draws one Chat list now, or the tree where it is hidden. */
+function MovedSideChats() {
+  // Developer's **Hide Chat, Projects and Code**: a hidden Chat list lands the tree (ADR 0240).
   const screensHidden = useListScreensHidden()
-  if (!profileId) return <Navigate to="/" replace />
-  if (!layout || screensHidden === undefined) return null
-  if (layout !== "v1") return <Navigate to={landingOf(CHATS_PATH, screensHidden)} replace />
-  return <SideChatsPage />
+  if (screensHidden === undefined) return null
+  return <Navigate to={landingOf(CHATS_PATH, screensHidden)} replace />
 }
 
 /** A project's old address, from before projects had a place of their own. */
@@ -318,9 +294,9 @@ export function AppRoutes() {
     <Routes>
       <Route element={<AppShell />}>
         <Route index element={<Home />} />
-        {/* A bot's entry opens on its Main; its list has an address of its own. */}
+        {/* A bot's entry opens on its Main; its old list address lands the Chat list. */}
         <Route path="b/:profileId" element={<BotMain />} />
-        <Route path="b/:profileId/sidechats" element={<SideChatsRoute />} />
+        <Route path="b/:profileId/sidechats" element={<MovedSideChats />} />
         <Route path="b/:profileId/routines" element={<BotRoutinesRoute />} />
         {/* The app's one list of every enabled bot's chats and rooms — behind Developer's switch
             that hides the three list screens (ADR 0240). */}
