@@ -5,6 +5,7 @@ import { FloatButton } from "./float-button"
 
 const meta = {
   title: "Redesign/Atoms/Floating button",
+  parameters: { layout: "padded" },
   component: FloatButton,
   args: { "aria-label": "Menu", children: <MenuIcon /> },
 } satisfies Meta<typeof FloatButton>

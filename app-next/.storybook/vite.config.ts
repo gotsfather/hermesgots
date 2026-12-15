@@ -16,6 +16,4 @@ export default defineConfig({
   },
   plugins: [react(), tailwindcss()],
   resolve: { alias: { "@": path.resolve(import.meta.dirname, "../src") } },
-  // The Foundation stories read the repository's DESIGN.md, one level above the app.
-  server: { fs: { allow: [path.resolve(import.meta.dirname, "../..")] } },
 })

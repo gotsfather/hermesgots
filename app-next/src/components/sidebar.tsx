@@ -12,13 +12,13 @@ import {
   SearchIcon,
   SettingsIcon,
 } from "lucide-react"
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 import { THREE, botById, faceState, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
-import { TONE_CLASS, type PlaceLine, type SideGroup } from "./menu-data"
+import { ALL, AWAY, TODAY, TONE_CLASS, type PlaceLine, type SideGroup } from "./menu-data"
 import { PLACES, type Place } from "./places"
 import { CountBadge, StatusDot } from "./status-marks"
 import { RailWorkshop, WorkshopPanel, type WorkshopProps } from "./workshop"
@@ -86,7 +86,9 @@ export function SearchAnywhere({ bot, phone }: { bot: Bot; phone?: boolean }) {
         {phone ? `Search ${bot.name}` : "Search or go anywhere"}
       </span>
       {!phone && (
-        <kbd className="rounded-md bg-background px-1.5 font-mono text-[11px] whitespace-nowrap">Ctrl K</kbd>
+        <kbd className="rounded-md bg-background px-1.5 font-mono text-[11px] whitespace-nowrap">
+          Ctrl K
+        </kbd>
       )}
     </button>
   )
@@ -261,6 +263,53 @@ export function SidebarFrame({
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">{children}</div>
       <SidebarFoot workshop={workshop} collapse />
     </aside>
+  )
+}
+
+/**
+ * The docked sidebar a bot's places draw beside their column: the bot card (and Roster under it, when
+ * the screen opens it there), search, the five places, then Today or All. The hub and the menu board
+ * draw this one sidebar, so the two cannot drift.
+ */
+export function DockedSidebar({
+  bot,
+  others,
+  superAgent,
+  open,
+  onCard,
+  roster,
+  place,
+  lines,
+  onGo,
+  view: firstView = "today",
+}: {
+  bot: Bot
+  others?: number
+  superAgent?: boolean
+  /** Whether Roster is open from the card. */
+  open?: boolean
+  onCard?: () => void
+  /** Roster, when the screen opens it inside the sidebar under the card. */
+  roster?: ReactNode
+  place?: Place
+  lines: Record<Place, PlaceLine>
+  onGo?: (p: Place) => void
+  /** The list it starts on. */
+  view?: "today" | "all"
+}) {
+  const [view, setView] = useState(firstView)
+  // A bot that is away has only its last day to show, whichever list is picked.
+  const away = bot.presence === "offline"
+  const groups = away ? AWAY : view === "all" ? ALL : TODAY
+  return (
+    <SidebarFrame>
+      <BotCard bot={bot} others={others} superAgent={superAgent} open={open} onClick={onCard} />
+      {roster}
+      <SearchAnywhere bot={bot} />
+      <PlaceList current={place} lines={lines} onGo={onGo} />
+      <ViewSwitch view={view} onView={setView} />
+      <ThreadGroups groups={groups} superAgent={superAgent} />
+    </SidebarFrame>
   )
 }
 

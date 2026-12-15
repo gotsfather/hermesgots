@@ -36,7 +36,7 @@ import {
   PillButton,
   SectionHead,
 } from "./page-frame"
-import { useDevice, type Device } from "./responsive"
+import { useDevice } from "./responsive"
 import {
   HowItWent,
   MeetingCard,
@@ -380,11 +380,10 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
   const home = (
     <div className={cn("flex flex-col gap-6", phone ? "px-4 pb-6" : "px-7 pt-7 pb-8")}>
       {phone && <PhoneTop search="Search meetings" />}
-      <HomeTitle device={device} title={superAgent ? "Everyone’s meetings" : "Meetings"}>
+      <HomeTitle title={superAgent ? "Everyone’s meetings" : "Meetings"}>
         <LeadLine parts={lead} />
       </HomeTitle>
       <RecordCard
-        device={device}
         bot={recBot.name}
         project={PROJ[recProj]}
         line={
@@ -558,7 +557,6 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
 
   const page = w ? (
     <WorkPage
-      device={device}
       work={w}
       meta={metaOf(w, w.at)}
       onBack={() => setOpen(null)}
@@ -568,7 +566,6 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
   ) : x ? (
     <div className="flex flex-col">
       <PageHead
-        device={device}
         bot={x.who}
         title={x.t}
         meta={metaOf(x, x.day)}
@@ -700,7 +697,6 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
         </span>
       )}
       <AskBox
-        device={device}
         className="p-0"
         label="Ask about this meeting"
         value={askText}
@@ -722,7 +718,6 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
     <>
       {rec && (
         <Recording
-          device={device}
           bot={recWho}
           project={PROJ[recProj]}
           sec={rec.sec}
@@ -733,7 +728,6 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
       )}
       {sheet === "topic" && x && tp && (
         <PageSheet
-          device={device}
           title={tp.t}
           sub={`${stamp(tp.s)} – ${stamp(tp.e)} · ${x.t}`}
           onClose={() => setSheet("")}
@@ -803,7 +797,7 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
         </PageSheet>
       )}
       {sheet === "transcript" && x && (
-        <PageSheet device={device} title="Transcript" sub={x.t} onClose={() => setSheet("")}>
+        <PageSheet title="Transcript" sub={x.t} onClose={() => setSheet("")}>
           <p className="text-sm text-muted-foreground">
             The transcript doesn’t say who spoke. Tap a time to see its topic.
           </p>
@@ -833,7 +827,6 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
       )}
       {sheet === "ask" && x && (
         <PageSheet
-          device={device}
           title="Ask about this meeting"
           sub={x.t}
           onClose={() => setSheet("")}
@@ -889,7 +882,6 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
             </span>
           )}
           <AskBox
-            device={device}
             className="p-0"
             label="Ask something else"
             value={askText}
@@ -900,7 +892,6 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
       )}
       {sheet === "upload" && (
         <PageSheet
-          device={device}
           title={`Upload to ${recBot.name}`}
           sub={`Project: ${PROJ[recProj]}`}
           onClose={() => setSheet("")}
@@ -956,7 +947,6 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
       )}
       {(sheet === "project" || sheet === "bots") && (
         <PageSheet
-          device={device}
           title={sheet === "bots" ? "Who writes it up?" : "Which project?"}
           onClose={() => setSheet("")}
         >
@@ -1015,7 +1005,7 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
         </PageSheet>
       )}
       {sheet === "menu" && (w ?? x) && (
-        <PageSheet device={device} title={(w ?? x)?.t ?? ""} onClose={() => setSheet("")}>
+        <PageSheet title={(w ?? x)?.t ?? ""} onClose={() => setSheet("")}>
           <div className="flex flex-col">
             {x && (
               <SheetRow
@@ -1072,7 +1062,6 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
 
   return (
     <PageFrame
-      device={device}
       place="meetings"
       placeLines={{
         meetings: allTodos.length
@@ -1095,7 +1084,6 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
 
 /** A meeting page's header: back, the bot that wrote it up, its title and when, then Copy and More. */
 function PageHead({
-  device,
   bot,
   title,
   meta,
@@ -1103,7 +1091,6 @@ function PageHead({
   onCopy,
   onMenu,
 }: {
-  device: Device
   bot: string
   title: string
   meta: string
@@ -1111,6 +1098,7 @@ function PageHead({
   onCopy?: () => void
   onMenu: () => void
 }) {
+  const device = useDevice()
   const phone = device === "phone"
   return (
     <header className={cn("flex items-center gap-3", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}>
@@ -1144,20 +1132,19 @@ function PageHead({
 
 /** A meeting still on its way, opened: the host's steps as a stepper, and what stopped it if it did. */
 function WorkPage({
-  device,
   work: w,
   meta,
   onBack,
   onMenu,
   onTryAgain,
 }: {
-  device: Device
   work: Work
   meta: string
   onBack: () => void
   onMenu: () => void
   onTryAgain: () => void
 }) {
+  const device = useDevice()
   const phone = device === "phone"
   const bot = botById(w.who)
   const { audio, at } = stepOf(w)
@@ -1179,7 +1166,6 @@ function WorkPage({
   return (
     <div className="flex flex-col">
       <PageHead
-        device={device}
         bot={w.who}
         title={w.t}
         meta={meta}
@@ -1255,7 +1241,6 @@ function WorkPage({
 
 /** Recording takes the whole frame: the bot's face breathing while it listens, the clock, Pause, End. */
 function Recording({
-  device,
   bot,
   project,
   sec,
@@ -1263,7 +1248,6 @@ function Recording({
   onPause,
   onEnd,
 }: {
-  device: Device
   bot: string
   project: string
   sec: number
@@ -1271,6 +1255,7 @@ function Recording({
   onPause: () => void
   onEnd: () => void
 }) {
+  const device = useDevice()
   const phone = device === "phone"
   return (
     <div
