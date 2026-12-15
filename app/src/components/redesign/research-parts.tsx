@@ -8,8 +8,8 @@ import { ArrowUpIcon, LoaderCircleIcon, SparklesIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
-import { Acts, type Act } from "./backstage"
-import type { Device } from "./device-frame"
+import { Acts, type Act } from "./page-frame"
+import { useDevice } from "./responsive"
 import {
   KINDS,
   KIND_ORDER,
@@ -57,7 +57,6 @@ export function KindPill({
  * runs yet are outlined and say Soon.
  */
 export function AskCard({
-  device,
   value,
   kind,
   note,
@@ -66,7 +65,6 @@ export function AskCard({
   onStart,
   onSoon,
 }: {
-  device: Device
   value: string
   kind: Kind
   note: string
@@ -75,6 +73,7 @@ export function AskCard({
   onStart?: () => void
   onSoon?: (name: string) => void
 }) {
+  const device = useDevice()
   const phone = device === "phone"
   const typed = value.trim().length > 0
   return (
@@ -130,7 +129,7 @@ export function AskCard({
               aria-label={KINDS[k].name}
               onClick={() => onKind?.(k)}
               className={cn(
-                "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium",
+                "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap",
                 on ? "bg-background text-foreground" : "bg-background/10 text-background/85",
               )}
             >
@@ -147,11 +146,11 @@ export function AskCard({
             aria-checked={false}
             aria-label={`${t}, coming soon`}
             onClick={() => onSoon?.(t)}
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-background/50 ring-[1.5px] ring-background/25 ring-inset"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap text-background/50 ring-[1.5px] ring-background/25 ring-inset"
           >
             <SparklesIcon aria-hidden className="size-[15px]" />
             {t}
-            <span className="text-xs opacity-80">· Soon</span>
+            <span className="text-xs whitespace-nowrap opacity-80">· Soon</span>
           </button>
         ))}
       </div>

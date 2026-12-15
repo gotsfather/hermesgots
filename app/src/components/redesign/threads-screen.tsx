@@ -23,7 +23,7 @@ import { BOTS } from "./bots"
 import { Composer } from "./composer"
 import { QuestionCard } from "./docked-cards"
 import { BotText, MyBubble, WorkRow } from "./chat-parts"
-import { PhoneHub, Toast } from "./phone-hub"
+import { Hub, Toast } from "./hub"
 import { AskOnce, BottomSheet, SheetRow } from "./sheets"
 import { ThreadRow } from "./thread-row"
 import {
@@ -149,7 +149,7 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
           id: `new-${rows.length}`,
           kind: "chat",
           title: text.trim(),
-          line: "Hermes is on it.",
+          line: "Thinking",
           when: "Now",
           day: 0,
           state: "working",
@@ -172,7 +172,7 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
   }
   const askingRow = rows.find((r) => r.id === asking)
   return (
-    <PhoneHub
+    <Hub
       bot={{ ...hermes, presence: "busy" }}
       others={1}
       place="threads"
@@ -220,7 +220,7 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
           {asking === "picked" && (
             <AskOnce
               title={`Delete ${picked.length} threads?`}
-              body="They go for good. It can’t be undone."
+              body="This can’t be undone."
               yes="Delete"
               no="Cancel"
               onYes={() => {
@@ -233,8 +233,14 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
           )}
           {askingRow && (
             <AskOnce
-              title={askingRow.kind === "room" ? "Disband this room?" : "Delete this thread?"}
-              body={`“${askingRow.title}” goes for good. It can’t be undone.`}
+              title={
+                askingRow.kind === "room" ? "Disband this room?" : `Delete “${askingRow.title}”?`
+              }
+              body={
+                askingRow.kind === "room"
+                  ? "Every bot in it leaves, and its messages go. This can’t be undone."
+                  : "This can’t be undone."
+              }
               yes={askingRow.kind === "room" ? "Disband" : "Delete"}
               no="Cancel"
               onYes={() => {
@@ -252,7 +258,7 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
         {!selecting && (
           <div
             role="tablist"
-            aria-label="Threads"
+            aria-label="Which threads"
             className="relative grid h-13 grid-cols-2 rounded-full bg-muted p-1"
           >
             <span
@@ -278,7 +284,7 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
           </div>
         )}
         {rows.length === 0 ? (
-          <p className="py-16 text-center text-muted-foreground">No threads with Hermes yet.</p>
+          <p className="py-16 text-center text-muted-foreground">No threads with Hermes yet</p>
         ) : view === "today" ? (
           <TodayView rows={rows} onOpen={tap} />
         ) : (
@@ -294,7 +300,7 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
           />
         )}
       </div>
-    </PhoneHub>
+    </Hub>
   )
 }
 
@@ -364,9 +370,10 @@ function TodayView({ rows, onOpen }: { rows: Thread[]; onOpen: (t: Thread) => vo
   return (
     <>
       <div className="px-2">
-        <p className="text-lg font-semibold">Tuesday 15 December</p>
+        <p className="text-lg font-semibold">Tuesday, 15 December</p>
         <p className="text-sm text-muted-foreground">
-          {need.length} need you · {working.length} working · {LATER_TODAY.length} later today
+          {need.length} {need.length === 1 ? "needs" : "need"} you · {working.length} working ·{" "}
+          {LATER_TODAY.length} later today
         </p>
       </div>
       <Group title="Needs you" count={need.length} urgent>
@@ -438,7 +445,11 @@ function AllView({ rows, pill, onPill, query, onQuery, picked, selecting, onOpen
     <>
       <SearchField value={query} onChange={onQuery} label="Search Hermes’s threads" />
       {!q && (
-        <div role="tablist" aria-label="Show" className="-mx-4 flex gap-2 overflow-x-auto px-4">
+        <div
+          role="tablist"
+          aria-label="Filter threads"
+          className="-mx-4 flex gap-2 overflow-x-auto px-4"
+        >
           {PILLS.map((p) => (
             <button
               key={p}
@@ -468,7 +479,7 @@ function AllView({ rows, pill, onPill, query, onQuery, picked, selecting, onOpen
         </section>
       )}
       {shown.length === 0 && (
-        <p className="py-10 text-center text-muted-foreground">No threads match “{query}”.</p>
+        <p className="py-10 text-center text-muted-foreground">No threads match “{query}”</p>
       )}
       {groups.map((g) => (
         <Group key={g} title={g}>
@@ -507,7 +518,7 @@ function ThreadPage({
       <div className="mx-3 rounded-3xl bg-muted p-4 text-sm">
         <p className="font-medium">This session is read-only.</p>
         <p className="text-muted-foreground">
-          It was closed on Hermes’s host with no changes, so there is nothing to send to.
+          It was closed on Hermes’s host, so it can’t take another turn.
         </p>
       </div>
     ) : page === 1 ? (
@@ -538,7 +549,7 @@ function ThreadPage({
       />
     ) : null
   return (
-    <PhoneHub
+    <Hub
       bot={{ ...hermes, presence: mode === "waiting" ? "waiting" : "idle" }}
       place="threads"
       bare
@@ -548,7 +559,7 @@ function ThreadPage({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            aria-label="Back to Threads"
+            aria-label="Back to threads"
             onClick={onBack}
             className="inline-flex size-11 items-center justify-center rounded-full hover:bg-accent"
           >
@@ -593,6 +604,6 @@ function ThreadPage({
           </>
         )}
       </div>
-    </PhoneHub>
+    </Hub>
   )
 }

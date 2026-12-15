@@ -18,7 +18,7 @@ import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
 import { botById } from "./bots"
 import { CoinFace } from "./coin-face"
-import { Acts, SectionHead } from "./backstage"
+import { Acts, SectionHead } from "./page-frame"
 import { flowWord, flowWords, type CardAct, type LaneCardData, type Project } from "./projects-data"
 import { FlowPill, GREEN_FILL, LetterCoin, WorkSpinner, toneText, type Tone } from "./work-marks"
 

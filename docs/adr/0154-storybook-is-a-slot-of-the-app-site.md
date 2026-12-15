@@ -4,6 +4,13 @@ status: accepted
 
 # Storybook is a slot of the app's Netlify site, built in GitHub Actions
 
+**Amended 2026-12-15**: what Storybook holds is superseded by
+[ADR 0271](0271-storybook-holds-only-the-redesign-as-responsive-screens.md). It holds only the
+redesign; the three layers below (`components/ui/`, the app's components, the screens over
+`src/stories/device.ts`) and the Foundations page read through `src/lib/design-spec.ts` are gone.
+Everything else in this record, the slot of the app's site, its own Vite config and the per-PR
+preview alias, stands.
+
 The app's components had no place to be looked at apart from a screen that happens to draw them.
 Storybook (`app/.storybook`, stories beside the component they show as `*.stories.tsx`) is that place:
 the shared components in light and dark, and a Foundations section that draws `DESIGN.md`'s colours,

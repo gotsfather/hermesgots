@@ -1,10 +1,10 @@
 /**
- * Projects, as the Behind the scenes board draws it. The home is a gallery that says which projects
+ * Projects, as the Workshop board draws it. The home is a gallery that says which projects
  * need you; opening one shows a single board, from what needs you to what's done, with work from
  * meetings and GitHub waiting in To do. The box at the foot starts a session in the project.
  *
- * `start` is the board's moment and `device` its size: a phone stacks the lanes behind chips, a
- * tablet or desktop sets them side by side.
+ * `start` is the board's moment; the width it is drawn at (`responsive.tsx`) picks the layout: a
+ * phone stacks the lanes behind chips, a tablet or desktop sets them side by side.
  */
 import {
   ArchiveIcon,
@@ -31,17 +31,17 @@ import { CoinFace } from "./coin-face"
 import {
   AskBox,
   BackButton,
-  BackstageSheet,
-  BackstageShell,
+  PageSheet,
+  PageFrame,
   HomeTitle,
   INPUT,
   PhoneTop,
   PillButton,
   SheetField,
-} from "./backstage"
+} from "./page-frame"
 import { SESSIONS } from "./code-data"
-import type { Device } from "./device-frame"
-import { Toast } from "./phone-hub"
+import { useDevice } from "./responsive"
+import { Toast } from "./hub"
 import {
   LaneCard,
   LaneColumn,
@@ -120,13 +120,8 @@ const CLONING: Project = {
   last: "",
 }
 
-export function ProjectsScreen({
-  start = "home",
-  device = "desktop",
-}: {
-  start?: ProjectsStart
-  device?: Device
-}) {
+export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
+  const device = useDevice()
   const phone = device === "phone"
   const superAgent = start === "super"
   const [onBoard, setOnBoard] = useState(ON_BOARD.includes(start))
@@ -182,7 +177,7 @@ export function ProjectsScreen({
       case "start":
         setTook([...took, card.id])
         setStarted([{ title: card.title, from: card.source?.from ?? "" }, ...started])
-        say("Started a session with this as its first message")
+        say("Started a session on this to-do")
         return
       case "github":
         say("Opens #212 on GitHub")
@@ -202,7 +197,6 @@ export function ProjectsScreen({
 
   const home = (
     <ProjectsHome
-      device={device}
       start={start}
       filter={filter}
       onFilter={setFilter}
@@ -313,8 +307,8 @@ export function ProjectsScreen({
             head={
               l.key === "todo" ? (
                 <LaneSwitch
-                  title="Pick up GitHub issues by itself"
-                  sub={byItself ? "On · up to 2 at a time" : "Off · you start each one"}
+                  title="Auto-start issues"
+                  sub={byItself ? "On · up to 2 at once" : "Off · you start them"}
                   on={byItself}
                   onChange={setByItself}
                 />
@@ -326,7 +320,7 @@ export function ProjectsScreen({
                   type="button"
                   aria-expanded={allDone}
                   onClick={() => setAllDone(!allDone)}
-                  className="h-11 rounded-full text-sm font-medium text-muted-foreground hover:bg-accent"
+                  className="h-11 rounded-full text-sm font-medium text-muted-foreground hover:bg-accent whitespace-nowrap"
                 >
                   {allDone ? "Show less" : "Show more"}
                 </button>
@@ -358,7 +352,6 @@ export function ProjectsScreen({
     <>
       {menu && onBoard && (
         <ProjectMenu
-          device={device}
           pinned={pinned}
           onClose={() => setMenu(false)}
           onPick={(id) => {
@@ -371,18 +364,17 @@ export function ProjectsScreen({
                 return
               case "pin":
                 setPinned(!pinned)
-                say(pinned ? "Unpinned" : "Pinned to the front")
+                say(pinned ? "Unpinned" : "Pinned")
                 return
               case "archive":
-                say("Archived. It waits under Archived.")
+                say("Moved to Archived")
             }
           }}
         />
       )}
-      {sheet === "new" && <NewProjectSheet device={device} onClose={() => setSheet("")} onCreate={create} />}
+      {sheet === "new" && <NewProjectSheet onClose={() => setSheet("")} onCreate={create} />}
       {sheet === "edit" && (
         <EditProjectSheet
-          device={device}
           project={GOTS}
           onClose={() => setSheet("")}
           onSave={(name) => {
@@ -393,7 +385,7 @@ export function ProjectsScreen({
         />
       )}
       {sheet === "delete" && (
-        <BackstageSheet device={device} title={`Delete “${GOTS.name}”?`} onClose={() => setSheet("")}>
+        <PageSheet title={`Delete “${GOTS.name}”?`} onClose={() => setSheet("")}>
           <p className="text-muted-foreground">
             Hermes stops its sessions in it and forgets the project. Its repositories on GitHub stay as they are.
           </p>
@@ -414,19 +406,18 @@ export function ProjectsScreen({
               Keep it
             </PillButton>
           </div>
-        </BackstageSheet>
+        </PageSheet>
       )}
       {sheet === "files" && (
-        <FilesSheet device={device} onClose={() => setSheet("")} onOpen={(t) => say(`Opens ${t} in the previewer`)} />
+        <FilesSheet onClose={() => setSheet("")} onOpen={(t) => say(`Opens ${t} in the previewer`)} />
       )}
-      {sheet === "usage" && <UsageSheet device={device} onClose={() => setSheet("")} />}
+      {sheet === "usage" && <UsageSheet onClose={() => setSheet("")} />}
       {toast && <Toast>{toast}</Toast>}
     </>
   )
 
   return (
-    <BackstageShell
-      device={device}
+    <PageFrame
       current="projects"
       bot={hermes}
       superAgent={superAgent}
@@ -436,7 +427,6 @@ export function ProjectsScreen({
       foot={
         onBoard ? (
           <AskBox
-            device={device}
             label={`Ask Hermes to work on ${GOTS.name}`}
             value={text}
             onChange={setText}
@@ -458,12 +448,11 @@ export function ProjectsScreen({
       over={over}
     >
       {onBoard ? board : home}
-    </BackstageShell>
+    </PageFrame>
   )
 }
 
 function ProjectsHome({
-  device,
   start,
   filter,
   onFilter,
@@ -474,7 +463,6 @@ function ProjectsHome({
   onNew,
   onSay,
 }: {
-  device: Device
   start: ProjectsStart
   filter: "all" | "archived"
   onFilter: (f: "all" | "archived") => void
@@ -486,6 +474,7 @@ function ProjectsHome({
   onNew: () => void
   onSay: (t: string) => void
 }) {
+  const device = useDevice()
   const phone = device === "phone"
   const superAgent = start === "super"
   const empty = start === "empty" && !made
@@ -507,18 +496,18 @@ function ProjectsHome({
   return (
     <div className={cn("flex flex-col gap-5", phone ? "px-4 pb-6" : "px-7 pt-7 pb-8")}>
       {phone && <PhoneTop search="Search projects" />}
-      <HomeTitle device={device} title={superAgent ? "Everyone’s projects" : "Projects"}>
+      <HomeTitle title={superAgent ? "Everyone’s projects" : "Projects"}>
         <LeadLine
           parts={
             empty
-              ? [{ t: "Nothing here yet." }]
+              ? [{ t: "Nothing here yet" }]
               : filter === "archived"
-                ? [{ t: `${ARCHIVED.length} projects put away. Open one to bring it back.` }]
+                ? [{ t: `${ARCHIVED.length} archived projects. Open one to bring it back.` }]
                 : [
                     { t: `${needing} ${needing === 1 ? "project needs" : "projects need"} you`, tone: "info" },
                     { t: ", " },
                     { t: `${sum("working")} sessions working`, tone: "green" },
-                    { t: ` and ${sum("todo")} things to do.` },
+                    { t: ` and ${sum("todo")} to-dos` },
                   ]
           }
         />
@@ -547,11 +536,12 @@ function ProjectsHome({
           className="pt-16"
           action={
             <PillButton dark size={48} className="px-6 text-base" onClick={onNew}>
-              Make the first project
+              New project
             </PillButton>
           }
         >
-          Give Hermes something to build: a project is a folder or a GitHub repository it works in.
+          Give Hermes something to build. A project is a folder or GitHub repository that Hermes
+          works in.
         </EmptyState>
       ) : superAgent ? (
         SHELVES.map((sh) => (
@@ -603,16 +593,15 @@ const MENU_ROWS: { id: MenuId; t: string; icon: LucideIcon; danger?: boolean }[]
 
 /** Today's … menu: Usage, Edit, Pin or Unpin, Archive and Delete, which still asks first. */
 function ProjectMenu({
-  device,
   pinned,
   onClose,
   onPick,
 }: {
-  device: Device
   pinned: boolean
   onClose: () => void
   onPick: (id: MenuId) => void
 }) {
+  const device = useDevice()
   const left = device === "desktop" ? 320 : device === "tablet" ? 80 : 0
   return (
     <>
@@ -648,11 +637,9 @@ function ProjectMenu({
 
 /** Today's New project: the bot, a name, what it's for and repositories from your GitHub. */
 function NewProjectSheet({
-  device,
   onClose,
   onCreate,
 }: {
-  device: Device
   onClose: () => void
   onCreate: (project: Project) => void
 }) {
@@ -663,7 +650,7 @@ function NewProjectSheet({
   const shown = REPO_PICKS.filter((r) => r.toLowerCase().includes(query.trim().toLowerCase()))
   const can = name.trim().length > 0
   return (
-    <BackstageSheet device={device} title="New project" onClose={onClose}>
+    <PageSheet title="New project" onClose={onClose}>
       <div className="flex flex-col gap-1.5">
         <span className="text-sm font-medium">Bot</span>
         <div className="flex items-center gap-3 rounded-2xl bg-muted px-3 py-2.5">
@@ -682,7 +669,7 @@ function NewProjectSheet({
       <SheetField label="What it’s for" note="(optional)">
         <input
           className={INPUT}
-          placeholder="One line, so Hermes knows the aim"
+          placeholder="Watering and sensors for the garden"
           value={goal}
           onChange={(e) => setGoal(e.target.value)}
         />
@@ -710,7 +697,7 @@ function NewProjectSheet({
         <SearchField value={query} onChange={setQuery} label="Search gotsfather’s repositories" />
         <div className="flex flex-col">
           {shown.length === 0 && (
-            <p className="px-3 py-2 text-sm text-muted-foreground">No repository of yours matches “{query.trim()}”.</p>
+            <p className="px-3 py-2 text-sm text-muted-foreground">No repository of yours matches “{query.trim()}”</p>
           )}
           {shown.map((r) => {
             const has = picked.includes(r)
@@ -753,18 +740,16 @@ function NewProjectSheet({
       >
         Create project
       </PillButton>
-    </BackstageSheet>
+    </PageSheet>
   )
 }
 
 function EditProjectSheet({
-  device,
   project,
   onClose,
   onSave,
   onSay,
 }: {
-  device: Device
   project: Project
   onClose: () => void
   onSave: (name: string) => void
@@ -779,7 +764,7 @@ function EditProjectSheet({
     (r) => !repos.some(([x]) => x === r) && r.toLowerCase().includes(query.trim().toLowerCase()),
   )
   return (
-    <BackstageSheet device={device} title="Edit project" onClose={onClose}>
+    <PageSheet title="Edit project" onClose={onClose}>
       <SheetField label="Name">
         <input className={INPUT} value={name} onChange={(e) => setName(e.target.value)} />
       </SheetField>
@@ -787,9 +772,9 @@ function EditProjectSheet({
         <input className={INPUT} value={goal} onChange={(e) => setGoal(e.target.value)} />
       </SheetField>
       <div className="flex flex-col gap-1.5">
-        <span className="text-sm font-medium">What Hermes works in</span>
+        <span className="text-sm font-medium">Folders and repositories</span>
         {repos.length === 0 && (
-          <p className="text-sm text-muted-foreground">A folder on the server until you add a repository.</p>
+          <p className="text-sm text-muted-foreground">A folder on the host until you add a repository</p>
         )}
         {repos.map(([repo, branch]) => (
           <div key={repo} className="flex items-center gap-3 rounded-2xl bg-muted px-3 py-2.5">
@@ -815,7 +800,7 @@ function EditProjectSheet({
           <>
             <SearchField value={query} onChange={setQuery} label="Search gotsfather’s repositories" autoFocus />
             {free.length === 0 && (
-              <p className="px-3 py-2 text-sm text-muted-foreground">No other repository of yours matches.</p>
+              <p className="px-3 py-2 text-sm text-muted-foreground">No other repository of yours matches</p>
             )}
             {free.map((r) => (
               <button
@@ -847,22 +832,20 @@ function EditProjectSheet({
       <PillButton wide dark disabled={!name.trim()} onClick={() => onSave(name.trim())}>
         Save
       </PillButton>
-    </BackstageSheet>
+    </PageSheet>
   )
 }
 
 /** Today's Library, as a sheet: what Hermes filed, by piece of work. */
 function FilesSheet({
-  device,
   onClose,
   onOpen,
 }: {
-  device: Device
   onClose: () => void
   onOpen: (t: string) => void
 }) {
   return (
-    <BackstageSheet device={device} title="All files" sub={GOTS.name} onClose={onClose}>
+    <PageSheet title="All files" sub={GOTS.name} onClose={onClose}>
       {FILE_GROUPS.map((g) => (
         <section key={g.name} aria-label={g.name} className="flex flex-col gap-1">
           <h3 className="flex justify-between text-sm">
@@ -895,18 +878,15 @@ function FilesSheet({
           ))}
         </section>
       ))}
-      <p className="text-sm text-muted-foreground">
-        What Hermes made while it worked, filed by piece of work. Code changes stay in their pull
-        requests.
-      </p>
-    </BackstageSheet>
+      <p className="text-sm text-muted-foreground">Code changes stay in their pull requests</p>
+    </PageSheet>
   )
 }
 
 /** Today's Usage: totals, where the tokens went, and the costliest sessions. */
-function UsageSheet({ device, onClose }: { device: Device; onClose: () => void }) {
+function UsageSheet({ onClose }: { onClose: () => void }) {
   return (
-    <BackstageSheet device={device} title="Usage" sub={GOTS.name} onClose={onClose}>
+    <PageSheet title="Usage" sub={GOTS.name} onClose={onClose}>
       <div className="grid grid-cols-3 gap-2">
         {USAGE.stats.map(([v, t]) => (
           <div key={t} className="rounded-2xl bg-muted p-3">
@@ -940,7 +920,7 @@ function UsageSheet({ device, onClose }: { device: Device; onClose: () => void }
           </div>
         ))}
       </div>
-    </BackstageSheet>
+    </PageSheet>
   )
 }
 

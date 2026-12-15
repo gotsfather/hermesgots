@@ -1,13 +1,14 @@
 /**
  * The sidebar, rebuilt around one bot. The bot card on top opens Roster, so the sidebar never lists
  * bots and stays one length whether you have 3 or 30. Under it: search, the five places with a live
- * line each, this bot's threads by what you do next, and Behind the scenes folded to one row. A phone
- * gets the same thing minus the places, which live in the row under its composer.
+ * line each, and this bot's threads by what you do next, scrolling under them. Workshop is pinned at
+ * the foot, above you, and never scrolls away. A phone gets the same thing minus the places, which
+ * live in the row under its composer.
  */
 import {
-  ChevronDownIcon,
   ChevronsUpDownIcon,
   PanelLeftCloseIcon,
+  PanelLeftOpenIcon,
   SearchIcon,
   SettingsIcon,
 } from "lucide-react"
@@ -17,9 +18,10 @@ import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 import { THREE, botById, faceState, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
-import { BACKSTAGE, TONE_CLASS, type PlaceLine, type SideGroup } from "./menu-data"
+import { ALL, AWAY, TODAY, TONE_CLASS, type PlaceLine, type SideGroup } from "./menu-data"
 import { PLACES, type Place } from "./places"
 import { CountBadge, StatusDot } from "./status-marks"
+import { RailWorkshop, WorkshopPanel, type WorkshopProps } from "./workshop"
 
 interface BotCardProps {
   bot: Bot
@@ -39,8 +41,8 @@ export function BotCard({ bot, others = 0, superAgent, open, onClick }: BotCardP
       onClick={onClick}
       aria-label={
         superAgent
-          ? "Everyone. Switch bot"
-          : `${bot.name}, ${away ? "offline" : "online"}. ${others ? `${others} other bots need you. ` : ""}Switch bot`
+          ? "Everyone. Switch bots"
+          : `${bot.name}, ${away ? "offline" : "online"}. ${others ? `${others} other bots need you. ` : ""}Switch bots`
       }
       className={cn(
         "flex h-14 w-full items-center gap-3 rounded-2xl px-2 text-left hover:bg-accent",
@@ -80,11 +82,13 @@ export function SearchAnywhere({ bot, phone }: { bot: Bot; phone?: boolean }) {
       className="flex h-11 w-full items-center gap-2 rounded-full bg-muted px-3 text-sm text-muted-foreground hover:bg-accent"
     >
       <SearchIcon className="size-4" aria-hidden />
-      <span className="flex-1 text-left">
-        {phone ? `Search ${bot.name}’s hub` : "Search or go anywhere"}
+      <span className="min-w-0 flex-1 truncate text-left">
+        {phone ? `Search ${bot.name}` : "Search or go anywhere"}
       </span>
       {!phone && (
-        <kbd className="rounded-md bg-background px-1.5 font-mono text-[11px]">Ctrl K</kbd>
+        <kbd className="rounded-md bg-background px-1.5 font-mono text-[11px] whitespace-nowrap">
+          Ctrl K
+        </kbd>
       )}
     </button>
   )
@@ -95,7 +99,7 @@ export function PlaceList({
   lines,
   onGo,
 }: {
-  /** The place open now; none while a Behind the scenes screen is open. */
+  /** The place open now; none while a Workshop screen is open. */
   current?: Place
   lines: Record<Place, PlaceLine>
   onGo?: (p: Place) => void
@@ -128,7 +132,12 @@ export function PlaceList({
             <span className="flex-1">{name}</span>
             {L.dot && <span aria-hidden className="size-2 rounded-full bg-info" />}
             {L.line && (
-              <span className={cn("text-xs font-medium", TONE_CLASS[L.tone ?? "muted"])}>
+              <span
+                className={cn(
+                  "text-xs font-medium whitespace-nowrap",
+                  TONE_CLASS[L.tone ?? "muted"],
+                )}
+              >
                 {L.line}
               </span>
             )}
@@ -234,76 +243,95 @@ export function ThreadGroups({
   )
 }
 
-/** Projects, Code, Routines and Rooms, folded to one row until it is opened. */
-export function BehindTheScenes({ defaultOpen, long }: { defaultOpen?: boolean; long?: boolean }) {
-  const [open, setOpen] = useState(!!defaultOpen)
-  const failing = BACKSTAGE.some((b) => b.tone === "danger")
-  return (
-    <section aria-label="Behind the scenes">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className="flex h-11 w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-semibold text-muted-foreground hover:bg-accent"
-      >
-        <span className="flex-1">Behind the scenes</span>
-        {failing && !open && (
-          <span aria-label="A routine is failing" className="size-2 rounded-full bg-destructive" />
-        )}
-        <ChevronDownIcon
-          aria-hidden
-          className={cn(
-            "size-4 transition-transform motion-reduce:transition-none",
-            open && "rotate-180",
-          )}
-        />
-      </button>
-      {open &&
-        BACKSTAGE.map((b) => (
-          <button
-            key={b.id}
-            type="button"
-            className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm hover:bg-accent"
-          >
-            <b.icon className="size-[18px] text-muted-foreground" aria-hidden />
-            <span className="min-w-0 flex-1">
-              <span className="block font-medium">{b.name}</span>
-              {long && (
-                <span className={cn("block truncate text-xs", TONE_CLASS[b.tone ?? "muted"])}>
-                  {b.long}
-                </span>
-              )}
-            </span>
-            {!long && (
-              <span className={cn("text-xs font-medium", TONE_CLASS[b.tone ?? "muted"])}>
-                {b.line}
-              </span>
-            )}
-          </button>
-        ))}
-    </section>
-  )
-}
-
-/** You, at the bottom: your account, Settings, and on a wide screen the button that folds the sidebar. */
 /**
- * The desktop's 320 px sidebar: whatever a screen lists in it, top to bottom, with you and the
- * collapse button at its foot. The menu and every Behind the scenes screen draw it the same way.
+ * The desktop's 320 px sidebar. Whatever a screen lists in it scrolls, top to bottom; Workshop stays
+ * pinned under it, then you and the collapse button. The menu, every place and every Workshop screen
+ * draw it the same way, and a Workshop screen marks its own tile.
  */
-export function SidebarFrame({ children }: { children: ReactNode }) {
+export function SidebarFrame({
+  children,
+  workshop,
+}: {
+  children: ReactNode
+  workshop?: WorkshopProps
+}) {
   return (
     <aside
       aria-label="Sidebar"
-      className="relative flex h-full w-80 shrink-0 flex-col gap-3 overflow-y-auto border-r border-border bg-sidebar p-3"
+      className="relative flex h-full w-80 shrink-0 flex-col border-r border-border bg-sidebar"
     >
-      {children}
-      <div className="mt-auto">
-        <YouRow collapse />
-      </div>
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">{children}</div>
+      <SidebarFoot workshop={workshop} collapse />
     </aside>
   )
 }
 
+/**
+ * The docked sidebar a bot's places draw beside their column: the bot card (and Roster under it, when
+ * the screen opens it there), search, the five places, then Today or All. The hub and the menu board
+ * draw this one sidebar, so the two cannot drift.
+ */
+export function DockedSidebar({
+  bot,
+  others,
+  superAgent,
+  open,
+  onCard,
+  roster,
+  place,
+  lines,
+  onGo,
+  view: firstView = "today",
+}: {
+  bot: Bot
+  others?: number
+  superAgent?: boolean
+  /** Whether Roster is open from the card. */
+  open?: boolean
+  onCard?: () => void
+  /** Roster, when the screen opens it inside the sidebar under the card. */
+  roster?: ReactNode
+  place?: Place
+  lines: Record<Place, PlaceLine>
+  onGo?: (p: Place) => void
+  /** The list it starts on. */
+  view?: "today" | "all"
+}) {
+  const [view, setView] = useState(firstView)
+  // A bot that is away has only its last day to show, whichever list is picked.
+  const away = bot.presence === "offline"
+  const groups = away ? AWAY : view === "all" ? ALL : TODAY
+  return (
+    <SidebarFrame>
+      <BotCard bot={bot} others={others} superAgent={superAgent} open={open} onClick={onCard} />
+      {roster}
+      <SearchAnywhere bot={bot} />
+      <PlaceList current={place} lines={lines} onGo={onGo} />
+      <ViewSwitch view={view} onView={setView} />
+      <ThreadGroups groups={groups} superAgent={superAgent} />
+    </SidebarFrame>
+  )
+}
+
+/** Workshop and you, the foot the sidebar and the phone's menu share. */
+export function SidebarFoot({
+  workshop,
+  collapse,
+}: {
+  workshop?: WorkshopProps
+  collapse?: boolean
+}) {
+  return (
+    <div className="shrink-0">
+      <WorkshopPanel {...workshop} className="mx-3 mb-2" />
+      <div className="border-t border-border px-1 py-2">
+        <YouRow collapse={collapse} />
+      </div>
+    </div>
+  )
+}
+
+/** You, at the bottom: your account, Settings, and on a wide screen the button that folds the sidebar. */
 export function YouRow({ collapse }: { collapse?: boolean }) {
   return (
     <div className="flex items-center gap-2 px-2">
@@ -324,7 +352,7 @@ export function YouRow({ collapse }: { collapse?: boolean }) {
       {collapse && (
         <button
           type="button"
-          aria-label="Fold the sidebar"
+          aria-label="Collapse the sidebar"
           className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
         >
           <PanelLeftCloseIcon className="size-5" />
@@ -335,8 +363,8 @@ export function YouRow({ collapse }: { collapse?: boolean }) {
 }
 
 /**
- * The tablet's 80 px rail: the face, then the places named under their icons. A Behind the scenes
- * screen adds its own icons under them, as `children`.
+ * The tablet's 80 px rail: the face, then the places named under their icons. At its foot, Workshop's
+ * square, which opens the four as a menu, and the button that opens the full sidebar.
  */
 export function Rail({
   bot,
@@ -344,7 +372,10 @@ export function Rail({
   lines,
   peek,
   face,
-  children,
+  onFace,
+  faceOpen,
+  workshop,
+  workshopOpen,
 }: {
   bot: Bot
   current?: Place
@@ -352,16 +383,34 @@ export function Rail({
   peek?: Place
   /** Drawn in place of the bot's face, as a super agent's joined Coin is. */
   face?: ReactNode
-  children?: ReactNode
+  /** Makes the face a button, as the desktop's bot card is: a click opens Roster beside the rail. */
+  onFace?: () => void
+  faceOpen?: boolean
+  /** The Workshop screen this is, if any, and its live lines. */
+  workshop?: WorkshopProps
+  /** Draws Workshop's menu open. */
+  workshopOpen?: boolean
 }) {
+  const drawn = face ?? <CoinFace coin={bot} state={faceState(bot)} size={44} label={bot.name} />
   return (
     <nav
       aria-label="Places"
       className="relative flex h-full w-20 flex-col items-center gap-2 border-r border-border bg-sidebar py-3"
     >
-      <span className="mb-2">
-        {face ?? <CoinFace coin={bot} state={faceState(bot)} size={44} label={bot.name} />}
-      </span>
+      {onFace ? (
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={!!faceOpen}
+          aria-label={`${bot.name}. Switch bots`}
+          onClick={onFace}
+          className={cn("mb-2 rounded-full", faceOpen && "ring-2 ring-(--hub)")}
+        >
+          {drawn}
+        </button>
+      ) : (
+        <span className="mb-2">{drawn}</span>
+      )}
       {PLACES.map(({ id, name, icon: Icon }) => {
         const on = id === current
         return (
@@ -384,7 +433,16 @@ export function Rail({
           </button>
         )
       })}
-      {children}
+      <div className="mt-auto flex flex-col items-center gap-1">
+        <RailWorkshop {...workshop} defaultOpen={workshopOpen} />
+        <button
+          type="button"
+          aria-label="Open the sidebar"
+          className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+        >
+          <PanelLeftOpenIcon aria-hidden className="size-5" />
+        </button>
+      </div>
       {peek && (
         <Peek
           place={peek}
@@ -405,7 +463,7 @@ const PEEK_ROWS: Record<Place, string[]> = {
   ],
   canvas: ["Family calendar", "Energy use", "Holiday packing"],
   research: ["Best e-bike for city trips, reading 14 sources"],
-  meetings: ["Weekly team sync, 3 actions for you", "Tap Record to start"],
+  meetings: ["Weekly team sync, 3 to-dos for you", "Tap Record to start"],
 }
 
 function Peek({ place, line, top }: { place: Place; line: PlaceLine; top: number }) {
@@ -419,7 +477,12 @@ function Peek({ place, line, top }: { place: Place; line: PlaceLine; top: number
       <p className="flex justify-between text-sm font-semibold">
         {name}
         {line.line && (
-          <span className={cn("text-xs font-medium", TONE_CLASS[line.tone ?? "muted"])}>
+          <span
+            className={cn(
+              "text-xs font-medium whitespace-nowrap",
+              TONE_CLASS[line.tone ?? "muted"],
+            )}
+          >
             {line.line}
           </span>
         )}

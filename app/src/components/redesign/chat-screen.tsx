@@ -22,7 +22,7 @@ import { chatSeed, STARTERS, type ChatItem, type ChatStart } from "./chat-seed"
 import { CoinFace } from "./coin-face"
 import { Composer, EdgeNote, MadeChip, SendChoice } from "./composer"
 import { ApprovalCard, QuestionCard } from "./docked-cards"
-import { PhoneHub, Toast } from "./phone-hub"
+import { Hub, Toast } from "./hub"
 import { MessageActions, PlusSheet } from "./sheets"
 
 /** The message the "Hold a message" frame holds: the overnight backup note. */
@@ -115,13 +115,13 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
     setText("")
     if (seed.offline) return setItems((xs) => [...xs, { k: "me", t, st: "failed" }])
     if (busy && now) {
-      setToast(`${name} heard you and carries on with it`)
+      setToast(`${name} heard you and carries on`)
       return setItems((xs) => [...xs, { k: "me", t, st: "steer" }])
     }
     setItems((xs) => [...xs, { k: "me", t, st: busy ? "queued" : "sent" }])
   }
   const edge = seed.offline ? (
-    <EdgeNote>Host unreachable</EdgeNote>
+    <EdgeNote>{name} is offline</EdgeNote>
   ) : busy && text.trim() ? (
     <SendChoice botName={name} now={now} onChange={setNow} />
   ) : seed.made && !busy ? (
@@ -136,7 +136,7 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
         onAnswer={(a) =>
           answered(
             {
-              no: "You said no",
+              no: "You didn’t allow it",
               once: "You allowed it once",
               chat: "You allowed it for this chat",
               always: "You always allow this command",
@@ -190,7 +190,7 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
       />
     )
   return (
-    <PhoneHub
+    <Hub
       bot={bot}
       others={seed.superAgent ? 0 : 1}
       waiting={dock ? 1 : 0}
@@ -217,7 +217,7 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
           )}
         </>
       )}
-    </PhoneHub>
+    </Hub>
   )
 }
 
@@ -238,7 +238,7 @@ function Empty({ bot, onStart }: { bot: Bot; onStart: (t: string) => void }) {
             key={t}
             type="button"
             onClick={() => onStart(t)}
-            className="h-12 rounded-2xl bg-muted px-4 text-left text-sm font-medium hover:bg-accent"
+            className="h-12 min-w-0 truncate rounded-2xl bg-muted px-4 text-left text-sm font-medium hover:bg-accent"
           >
             {t}
           </button>

@@ -1,105 +1,104 @@
 /**
- * Detail board: Header and Roster. One story per frame on the board, each the live screen started at that
- * frame's moment, under the frame's name, its fact tag and the board's note. The Spec story is the
- * board's own measures and rules.
+ * Detail board: Header and Roster. One story per moment on the board: the live screen started at that moment,
+ * filling the canvas and laid out for the width the Viewport toolbar sets. Each story's name is the
+ * moment's name and its tag says how true it is today; the Notes toolbar button shows the board's notes
+ * over the screen. The Spec story lists every moment with its notes, then the board's spec cards.
  */
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
 import { HeaderRosterScreen } from "./header-roster-screen"
-import { HEADER, frameOf } from "./details"
-import { Framed, SpecCards } from "./device-frame"
-import type { HeaderStart } from "./header-roster-screen"
-
-const at = (start: HeaderStart) => frameOf(HEADER, start)
+import { HEADER, momentOf } from "./details"
+import { BoardSpec, SCREEN_PARAMETERS, Screen } from "./screen-story"
 
 const meta = {
   title: "Redesign/Screens/Header and Roster",
-  parameters: { layout: "padded" },
+  parameters: SCREEN_PARAMETERS,
 } satisfies Meta
 
 export default meta
 type Story = StoryObj<typeof meta>
 
 export const Spec: Story = {
-  render: () => (
-    <div className="flex flex-col gap-4">
-      <div className="max-w-3xl">
-        <h1 className="text-xl font-semibold">{HEADER.title}</h1>
-        <p className="mt-1 text-sm text-pretty text-muted-foreground">{HEADER.intro}</p>
-      </div>
-      <SpecCards specs={HEADER.specs} />
-    </div>
-  ),
+  parameters: { layout: "padded" },
+  render: () => <BoardSpec detail={HEADER} />,
 }
 
 export const Rest: Story = {
   name: "At rest",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("rest")}>
+    <Screen moment={momentOf(HEADER, "rest")}>
       <HeaderRosterScreen start="rest" bots={3} />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Holding: Story = {
   name: "Holding",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("holding")}>
+    <Screen moment={momentOf(HEADER, "holding")}>
       <HeaderRosterScreen start="holding" bots={3} />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Open: Story = {
   name: "Roster opens",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("open")}>
+    <Screen moment={momentOf(HEADER, "open")}>
       <HeaderRosterScreen start="open" bots={3} />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Slide: Story = {
   name: "Sliding",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("slide")}>
+    <Screen moment={momentOf(HEADER, "slide")}>
       <HeaderRosterScreen start="slide" bots={3} />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Grouped: Story = {
   name: "Grouped",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("grouped")}>
+    <Screen moment={momentOf(HEADER, "grouped")}>
       <HeaderRosterScreen start="grouped" bots={20} />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Search: Story = {
   name: "Search",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("search")}>
+    <Screen moment={momentOf(HEADER, "search")}>
       <HeaderRosterScreen start="search" bots={20} />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Nomatch: Story = {
   name: "No match",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("nomatch")}>
+    <Screen moment={momentOf(HEADER, "nomatch")}>
       <HeaderRosterScreen start="nomatch" bots={20} />
-    </Framed>
+    </Screen>
   ),
 }
 
 export const Super: Story = {
   name: "With the super agent",
+  tags: ["future"],
   render: () => (
-    <Framed frame={at("super")}>
+    <Screen moment={momentOf(HEADER, "super")}>
       <HeaderRosterScreen start="super" bots={20} />
-    </Framed>
+    </Screen>
   ),
 }

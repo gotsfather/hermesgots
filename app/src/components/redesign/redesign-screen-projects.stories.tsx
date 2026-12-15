@@ -1,176 +1,144 @@
 /**
- * Detail board: Projects. One story per frame on the board, each the live screen started at that
- * frame's moment on that frame's device, under the frame's name, its fact tag and the board's note.
- * The Spec story is the board's own measures and rules.
+ * Detail board: Projects. One story per moment on the board: the live screen started at that moment,
+ * filling the canvas and laid out for the width the Viewport toolbar sets. Each story's name is the
+ * moment's name and its tag says how true it is today; the Notes toolbar button shows the board's notes
+ * over the screen. The Spec story lists every moment with its notes, then the board's spec cards.
  */
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
-import { ProjectsScreen, type ProjectsStart } from "./projects-screen"
-import { PROJECTS, frameOf } from "./details"
-import { Framed, SpecCards, type Device } from "./device-frame"
-
-const at = (start: ProjectsStart, device: Device) => frameOf(PROJECTS, start, device)
+import { ProjectsScreen } from "./projects-screen"
+import { PROJECTS, momentOf } from "./details"
+import { BoardSpec, SCREEN_PARAMETERS, Screen } from "./screen-story"
 
 const meta = {
   title: "Redesign/Screens/Projects",
-  parameters: { layout: "padded" },
+  parameters: SCREEN_PARAMETERS,
 } satisfies Meta
 
 export default meta
 type Story = StoryObj<typeof meta>
 
 export const Spec: Story = {
+  parameters: { layout: "padded" },
+  render: () => <BoardSpec detail={PROJECTS} />,
+}
+
+export const Home: Story = {
+  name: "Projects",
+  tags: ["new-in-the-app"],
   render: () => (
-    <div className="flex flex-col gap-4">
-      <div className="max-w-3xl">
-        <h1 className="text-xl font-semibold">{PROJECTS.title}</h1>
-        <p className="mt-1 text-sm text-pretty text-muted-foreground">{PROJECTS.intro}</p>
-      </div>
-      <SpecCards specs={PROJECTS.specs} />
-    </div>
+    <Screen moment={momentOf(PROJECTS, "home")}>
+      <ProjectsScreen start="home" />
+    </Screen>
   ),
 }
 
-export const HomePhone: Story = {
-  name: "Projects · phone",
+export const Project: Story = {
+  name: "One project",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("home", "phone")}>
-      <ProjectsScreen start="home" device="phone" />
-    </Framed>
+    <Screen moment={momentOf(PROJECTS, "project")}>
+      <ProjectsScreen start="project" />
+    </Screen>
   ),
 }
 
-export const ProjectPhone: Story = {
-  name: "One project · phone",
+export const Todo: Story = {
+  name: "Just the To do lane",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("project", "phone")}>
-      <ProjectsScreen start="project" device="phone" />
-    </Framed>
+    <Screen moment={momentOf(PROJECTS, "todo")}>
+      <ProjectsScreen start="todo" />
+    </Screen>
   ),
 }
 
-export const TodoPhone: Story = {
-  name: "Just the To do lane · phone",
+export const New: Story = {
+  name: "New project",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("todo", "phone")}>
-      <ProjectsScreen start="todo" device="phone" />
-    </Framed>
+    <Screen moment={momentOf(PROJECTS, "new")}>
+      <ProjectsScreen start="new" />
+    </Screen>
   ),
 }
 
-export const NewPhone: Story = {
-  name: "New project · phone",
+export const Merged: Story = {
+  name: "Merge from the board",
+  tags: ["needs-plugin-work"],
   render: () => (
-    <Framed frame={at("new", "phone")}>
-      <ProjectsScreen start="new" device="phone" />
-    </Framed>
+    <Screen moment={momentOf(PROJECTS, "merged")}>
+      <ProjectsScreen start="merged" />
+    </Screen>
   ),
 }
 
-export const HomeDesktop: Story = {
-  name: "Projects · desktop",
+export const Started: Story = {
+  name: "Start from To do",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("home", "desktop")}>
-      <ProjectsScreen start="home" device="desktop" />
-    </Framed>
+    <Screen moment={momentOf(PROJECTS, "started")}>
+      <ProjectsScreen start="started" />
+    </Screen>
   ),
 }
 
-export const ProjectDesktop: Story = {
-  name: "The board · desktop",
+export const Files: Story = {
+  name: "All files",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("project", "desktop")}>
-      <ProjectsScreen start="project" device="desktop" />
-    </Framed>
+    <Screen moment={momentOf(PROJECTS, "files")}>
+      <ProjectsScreen start="files" />
+    </Screen>
   ),
 }
 
-export const MergedDesktop: Story = {
-  name: "Merge from the board · desktop",
+export const Cloning: Story = {
+  name: "While it clones",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("merged", "desktop")}>
-      <ProjectsScreen start="merged" device="desktop" />
-    </Framed>
+    <Screen moment={momentOf(PROJECTS, "cloning")}>
+      <ProjectsScreen start="cloning" />
+    </Screen>
   ),
 }
 
-export const StartedDesktop: Story = {
-  name: "Start from To do · desktop",
+export const Menu: Story = {
+  name: "The … menu",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("started", "desktop")}>
-      <ProjectsScreen start="started" device="desktop" />
-    </Framed>
+    <Screen moment={momentOf(PROJECTS, "menu")}>
+      <ProjectsScreen start="menu" />
+    </Screen>
   ),
 }
 
-export const ProjectTablet: Story = {
-  name: "The board on the rail · tablet",
+export const Usage: Story = {
+  name: "Usage",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("project", "tablet")}>
-      <ProjectsScreen start="project" device="tablet" />
-    </Framed>
+    <Screen moment={momentOf(PROJECTS, "usage")}>
+      <ProjectsScreen start="usage" />
+    </Screen>
   ),
 }
 
-export const FilesTablet: Story = {
-  name: "All files · tablet",
+export const Empty: Story = {
+  name: "No projects yet",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("files", "tablet")}>
-      <ProjectsScreen start="files" device="tablet" />
-    </Framed>
+    <Screen moment={momentOf(PROJECTS, "empty")}>
+      <ProjectsScreen start="empty" />
+    </Screen>
   ),
 }
 
-export const NewDesktop: Story = {
-  name: "New project · desktop",
+export const Super: Story = {
+  name: "A super agent",
+  tags: ["future"],
   render: () => (
-    <Framed frame={at("new", "desktop")}>
-      <ProjectsScreen start="new" device="desktop" />
-    </Framed>
-  ),
-}
-
-export const CloningDesktop: Story = {
-  name: "While it clones · desktop",
-  render: () => (
-    <Framed frame={at("cloning", "desktop")}>
-      <ProjectsScreen start="cloning" device="desktop" />
-    </Framed>
-  ),
-}
-
-export const MenuDesktop: Story = {
-  name: "The … menu · desktop",
-  render: () => (
-    <Framed frame={at("menu", "desktop")}>
-      <ProjectsScreen start="menu" device="desktop" />
-    </Framed>
-  ),
-}
-
-export const UsageDesktop: Story = {
-  name: "Usage · desktop",
-  render: () => (
-    <Framed frame={at("usage", "desktop")}>
-      <ProjectsScreen start="usage" device="desktop" />
-    </Framed>
-  ),
-}
-
-export const EmptyDesktop: Story = {
-  name: "No projects yet · desktop",
-  render: () => (
-    <Framed frame={at("empty", "desktop")}>
-      <ProjectsScreen start="empty" device="desktop" />
-    </Framed>
-  ),
-}
-
-export const SuperDesktop: Story = {
-  name: "A super agent · desktop",
-  render: () => (
-    <Framed frame={at("super", "desktop")}>
-      <ProjectsScreen start="super" device="desktop" />
-    </Framed>
+    <Screen moment={momentOf(PROJECTS, "super")}>
+      <ProjectsScreen start="super" />
+    </Screen>
   ),
 }

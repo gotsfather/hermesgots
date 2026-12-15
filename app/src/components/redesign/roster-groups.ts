@@ -47,7 +47,7 @@ export function rosterGroups(
   const hosts = [...new Set(rest.map((b) => b.host))].sort(byWord)
   return [
     { title: "Recent", bots: top },
-    { title: "Need you", urgent: true, bots: urgent.sort(byName) },
+    { title: "Needs you", urgent: true, bots: urgent.sort(byName) },
     ...hosts.map((host) => ({
       title: host,
       bots: rest.filter((b) => b.host === host).sort(byName),

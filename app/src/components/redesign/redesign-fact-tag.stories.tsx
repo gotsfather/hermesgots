@@ -4,6 +4,7 @@ import { FactTag } from "./fact-tag"
 
 const meta = {
   title: "Redesign/Atoms/Fact tag",
+  parameters: { layout: "padded" },
   component: FactTag,
   args: { fact: "today" },
 } satisfies Meta<typeof FactTag>

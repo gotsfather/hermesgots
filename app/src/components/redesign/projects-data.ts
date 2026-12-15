@@ -240,7 +240,7 @@ export const GOTS_BOARD: Record<Lane, LaneCardData[]> = {
     {
       id: "export",
       title: "Meetings export",
-      sub: "Resting since yesterday. Say more to carry on.",
+      sub: "Resting since yesterday",
       faded: true,
     },
   ],
@@ -256,7 +256,7 @@ export const GOTS_BOARD: Record<Lane, LaneCardData[]> = {
     {
       id: "a2",
       title: "Check the plugin version on the office VPS",
-      sub: "Owner not stated",
+      sub: "No owner",
       source: { kind: "meeting", t: "Weekly team sync · 31:40", from: "Weekly team sync" },
       tick: true,
       acts: [{ id: "start", t: "Start" }],
@@ -286,7 +286,7 @@ export const GOTS_BOARD: Record<Lane, LaneCardData[]> = {
     {
       id: "i233",
       title: "Offline queue",
-      sub: "Waits on #229 first",
+      sub: "Waits on #229",
       source: { kind: "issue", t: "#233 on GitHub", from: "#233" },
       blocked: true,
     },
@@ -310,28 +310,27 @@ export const LANES: { key: Lane; name: string; dot: string; tone?: Tone; empty: 
     name: "Needs you",
     dot: "bg-info",
     tone: "info",
-    empty: "Plans to read, failed checks and pull requests to merge land here.",
+    empty: "Plans to read, failed checks and pull requests to merge show here",
   },
   {
     key: "working",
     name: "Working",
     dot: GREEN_FILL,
     tone: "green",
-    empty: "A session you start below works here.",
+    empty: "Nothing is running. Ask below to start a session.",
   },
   {
     key: "todo",
     name: "To do",
     dot: "bg-muted-foreground",
-    empty:
-      "Action items from this project’s meetings, and GitHub issues marked ready for Hermes, land here.",
+    empty: "To-dos from meetings and GitHub issues ready for Hermes show here",
   },
   {
     key: "done",
     name: "Done",
     dot: "bg-merged",
     tone: "merged",
-    empty: "Finished work shows here.",
+    empty: "Finished work shows here",
   },
 ]
 

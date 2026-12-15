@@ -33,7 +33,9 @@ export const Busy: Story = {
   render: () => <BusyDemo />,
 }
 export const Offline: Story = {
-  render: () => <Composer botName="Hermes" value="" edge={<EdgeNote>Host unreachable</EdgeNote>} />,
+  render: () => (
+    <Composer botName="Hermes" value="" edge={<EdgeNote>Hermes is offline</EdgeNote>} />
+  ),
 }
 /** The five places under the box. Threads counts what waits on you. */
 export const Places: Story = {

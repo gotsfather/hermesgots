@@ -2,22 +2,32 @@ import type { Decorator, Preview } from "@storybook/react-vite"
 import { useEffect } from "react"
 
 import "../src/index.css"
+import { withNotes } from "../src/components/redesign/screen-story"
 
-/** The app's two modes are one class on the root, as next-themes sets it. */
+/**
+ * The app's two modes are one class on the root, as next-themes sets it. A Screens story fills the
+ * canvas edge to edge, as the app fills a window; every other story sits on a little padding.
+ */
 const withMode: Decorator = function WithMode(Story, context) {
   const mode = context.globals.mode === "dark" ? "dark" : "light"
   useEffect(() => {
     document.documentElement.classList.toggle("dark", mode === "dark")
   }, [mode])
   return (
-    <div className="bg-background p-4 text-foreground">
+    <div
+      className={
+        context.parameters.layout === "fullscreen"
+          ? "bg-background text-foreground"
+          : "bg-background p-4 text-foreground"
+      }
+    >
       <Story />
     </div>
   )
 }
 
 const preview: Preview = {
-  decorators: [withMode],
+  decorators: [withMode, withNotes],
   globalTypes: {
     mode: {
       description: "Colour mode",
@@ -31,27 +41,44 @@ const preview: Preview = {
         dynamicTitle: true,
       },
     },
+    // What a board wrote beside each frame, laid over the screen on demand (`screen-story.tsx`).
+    notes: {
+      description: "The board's notes for this moment",
+      toolbar: {
+        title: "Notes",
+        icon: "info",
+        items: [
+          { value: "hide", title: "Hide notes" },
+          { value: "show", title: "Show notes" },
+        ],
+        dynamicTitle: true,
+      },
+    },
   },
-  initialGlobals: { mode: "light" },
+  initialGlobals: { mode: "light", notes: "hide" },
   parameters: {
     layout: "fullscreen",
     backgrounds: { disable: true },
     controls: { matchers: { color: /(background|color)$/i, date: /Date$/i } },
-    // The sidebar reads as a design system: the ladder first, then the app's own pieces, one feature
-    // at a time. Storybook parses this list out of the source, so it cannot be imported from
-    // `src/stories/taxonomy.ts`, which says which tier each story file sits in;
-    // `scripts/test-storybook-taxonomy.mjs` holds the two together.
+    // The widths to try a screen at. A Screens story lays itself out for the width it gets
+    // (`src/components/redesign/responsive.tsx`): below 1024 px a phone, from 1024 px a tablet, from
+    // 1280 px a desktop. 768 px is an upright tablet, which still gets the phone layout.
+    viewport: {
+      options: {
+        smallPhone: { name: "Small phone", styles: { width: "360px", height: "740px" }, type: "mobile" },
+        phone: { name: "Phone", styles: { width: "390px", height: "844px" }, type: "mobile" },
+        tabletUpright: { name: "Tablet, upright", styles: { width: "768px", height: "1024px" }, type: "tablet" },
+        tablet: { name: "Tablet", styles: { width: "1024px", height: "768px" }, type: "tablet" },
+        desktop: { name: "Desktop", styles: { width: "1280px", height: "800px" }, type: "desktop" },
+        wideDesktop: { name: "Wide desktop", styles: { width: "1536px", height: "960px" }, type: "desktop" },
+      },
+    },
+    // Storybook holds only the redesign, in the four rungs of its ladder. Storybook parses this list
+    // out of the source, so `scripts/test-storybook-taxonomy.mjs` holds it to the story files.
     options: {
       storySort: {
         method: "alphabetical",
-        order: [
-          "Foundations",
-          "Atoms",
-          "Molecules",
-          "App",
-          "Redesign",
-          ["Foundation", "Atoms", "Molecules", "Screens"],
-        ],
+        order: ["Redesign", ["Foundation", "Atoms", "Molecules", "Screens"]],
       },
     },
   },

@@ -1,7 +1,7 @@
 /**
  * The sheets a phone screen raises from its bottom edge: the + button's, a held message's, a held
- * thread's. Each sits over a dimmed screen in a 28 px cornered panel, and is drawn inside the frame it
- * belongs to rather than over the whole page, so a story can show it in place.
+ * thread's. Each sits over a dimmed screen in a 28 px cornered panel, or from 1024 px as a centred
+ * card, and is drawn inside the screen it belongs to (ADR 0270).
  */
 import {
   AtSignIcon,
@@ -17,6 +17,7 @@ import {
 import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
+import { useDevice } from "./responsive"
 
 interface SheetProps {
   label: string
@@ -29,13 +30,10 @@ interface SheetProps {
  * What every sheet stands on: the dimmed frame that closes it, Escape, and the dialog itself, from
  * the bottom edge or, as a wide screen's card, under the top edge.
  */
-export function SheetFrame({
-  label,
-  children,
-  onClose,
-  card,
-  className,
-}: SheetProps & { card?: boolean }) {
+export function SheetFrame({ label, children, onClose, className }: SheetProps) {
+  // Below 1024 px a sheet rises from the bottom edge; from it, a sheet is a centred 520 px card. The
+  // card is the redesign's own shape (E12, ADR 0270 and 0271), not DESIGN.md's side drawer.
+  const card = useDevice() !== "phone"
   return (
     <div
       className={cn(
@@ -61,9 +59,11 @@ export function SheetFrame({
 }
 
 export function BottomSheet({ label, children, onClose, className }: SheetProps) {
+  // The drag handle belongs to a sheet that rises from the bottom edge, not to a wide screen's card.
+  const card = useDevice() !== "phone"
   return (
     <SheetFrame label={label} onClose={onClose} className={cn("gap-2 px-4 pt-2 pb-6", className)}>
-      <span aria-hidden className="mx-auto mb-2 h-1 w-9 rounded-full bg-border" />
+      {!card && <span aria-hidden className="mx-auto mb-2 h-1 w-9 rounded-full bg-border" />}
       {children}
     </SheetFrame>
   )
@@ -158,7 +158,7 @@ function Key({ k }: { k: string }) {
 /** A held message: copy it, hear it, or start a thread from it (new, app only). */
 export function MessageActions({ quote, onClose }: { quote: string; onClose?: () => void }) {
   return (
-    <BottomSheet label="Message actions" onClose={onClose}>
+    <BottomSheet label="Message options" onClose={onClose}>
       <p className="mb-1 line-clamp-2 rounded-2xl bg-muted px-3 py-2 text-sm text-muted-foreground">
         {quote}
       </p>
@@ -212,7 +212,7 @@ export function AskOnce({
           <button
             type="button"
             onClick={onNo}
-            className="h-11 rounded-full px-4 font-medium hover:bg-accent"
+            className="h-11 rounded-full px-4 font-medium whitespace-nowrap hover:bg-accent"
           >
             {no}
           </button>
@@ -220,7 +220,7 @@ export function AskOnce({
             type="button"
             onClick={onYes}
             className={cn(
-              "h-11 rounded-full px-4 font-semibold",
+              "h-11 rounded-full px-4 font-semibold whitespace-nowrap",
               danger
                 ? "bg-destructive/10 text-destructive-ink hover:bg-destructive/20 dark:bg-destructive/20"
                 : "bg-primary text-primary-foreground hover:bg-primary/90",

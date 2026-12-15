@@ -1,158 +1,144 @@
 /**
- * Detail board: Meetings. One story per frame on the board, each the live screen started at that
- * frame's moment on that frame's device, under the frame's name, its fact tag and the board's note.
- * The Spec story is the board's own measures and rules.
+ * Detail board: Meetings. One story per moment on the board: the live screen started at that moment,
+ * filling the canvas and laid out for the width the Viewport toolbar sets. Each story's name is the
+ * moment's name and its tag says how true it is today; the Notes toolbar button shows the board's notes
+ * over the screen. The Spec story lists every moment with its notes, then the board's spec cards.
  */
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
-import { MEETINGS, frameOf } from "./details"
-import { Framed, SpecCards, type Device } from "./device-frame"
-import { MeetingsScreen, type MeetingsStart } from "./meetings-screen"
-
-const at = (start: MeetingsStart, device: Device) => frameOf(MEETINGS, start, device)
+import { MeetingsScreen } from "./meetings-screen"
+import { MEETINGS, momentOf } from "./details"
+import { BoardSpec, SCREEN_PARAMETERS, Screen } from "./screen-story"
 
 const meta = {
   title: "Redesign/Screens/Meetings",
-  parameters: { layout: "padded" },
+  parameters: SCREEN_PARAMETERS,
 } satisfies Meta
 
 export default meta
 type Story = StoryObj<typeof meta>
 
 export const Spec: Story = {
+  parameters: { layout: "padded" },
+  render: () => <BoardSpec detail={MEETINGS} />,
+}
+
+export const Home: Story = {
+  name: "Meetings",
+  tags: ["new-in-the-app"],
   render: () => (
-    <div className="flex flex-col gap-4">
-      <div className="max-w-3xl">
-        <h1 className="text-xl font-semibold">{MEETINGS.title}</h1>
-        <p className="mt-1 text-sm text-pretty text-muted-foreground">{MEETINGS.intro}</p>
-      </div>
-      <SpecCards specs={MEETINGS.specs} />
-    </div>
+    <Screen moment={momentOf(MEETINGS, "home")}>
+      <MeetingsScreen start="home" />
+    </Screen>
   ),
 }
 
-export const HomePhone: Story = {
-  name: "Meetings · phone",
+export const Meeting: Story = {
+  name: "One meeting",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("home", "phone")}>
-      <MeetingsScreen start="home" device="phone" />
-    </Framed>
+    <Screen moment={momentOf(MEETINGS, "meeting")}>
+      <MeetingsScreen start="meeting" />
+    </Screen>
   ),
 }
 
-export const MeetingPhone: Story = {
-  name: "One meeting · phone",
+export const Recording: Story = {
+  name: "Recording",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("meeting", "phone")}>
-      <MeetingsScreen start="meeting" device="phone" />
-    </Framed>
+    <Screen moment={momentOf(MEETINGS, "recording")}>
+      <MeetingsScreen start="recording" />
+    </Screen>
   ),
 }
 
-export const RecordingPhone: Story = {
-  name: "Recording · phone",
+export const Ask: Story = {
+  name: "Ask about it",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("recording", "phone")}>
-      <MeetingsScreen start="recording" device="phone" />
-    </Framed>
+    <Screen moment={momentOf(MEETINGS, "ask")}>
+      <MeetingsScreen start="ask" />
+    </Screen>
   ),
 }
 
-export const AskPhone: Story = {
-  name: "Ask about it · phone",
+export const Working: Story = {
+  name: "Transcribing",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("ask", "phone")}>
-      <MeetingsScreen start="ask" device="phone" />
-    </Framed>
+    <Screen moment={momentOf(MEETINGS, "working")}>
+      <MeetingsScreen start="working" />
+    </Screen>
   ),
 }
 
-export const HomeDesktop: Story = {
-  name: "Meetings · desktop",
+export const Failed: Story = {
+  name: "It stopped",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("home", "desktop")}>
-      <MeetingsScreen start="home" device="desktop" />
-    </Framed>
+    <Screen moment={momentOf(MEETINGS, "failed")}>
+      <MeetingsScreen start="failed" />
+    </Screen>
   ),
 }
 
-export const MeetingDesktop: Story = {
-  name: "One meeting · desktop",
+export const Topic: Story = {
+  name: "One topic",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("meeting", "desktop")}>
-      <MeetingsScreen start="meeting" device="desktop" />
-    </Framed>
+    <Screen moment={momentOf(MEETINGS, "topic")}>
+      <MeetingsScreen start="topic" />
+    </Screen>
   ),
 }
 
-export const WorkingDesktop: Story = {
-  name: "Transcribing · desktop",
+export const Transcript: Story = {
+  name: "The transcript",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("working", "desktop")}>
-      <MeetingsScreen start="working" device="desktop" />
-    </Framed>
+    <Screen moment={momentOf(MEETINGS, "transcript")}>
+      <MeetingsScreen start="transcript" />
+    </Screen>
   ),
 }
 
-export const FailedDesktop: Story = {
-  name: "It stopped · desktop",
+export const Upload: Story = {
+  name: "Upload",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("failed", "desktop")}>
-      <MeetingsScreen start="failed" device="desktop" />
-    </Framed>
+    <Screen moment={momentOf(MEETINGS, "upload")}>
+      <MeetingsScreen start="upload" />
+    </Screen>
   ),
 }
 
-export const TopicTablet: Story = {
-  name: "One topic · tablet",
+export const Ending: Story = {
+  name: "Stop recording?",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("topic", "tablet")}>
-      <MeetingsScreen start="topic" device="tablet" />
-    </Framed>
+    <Screen moment={momentOf(MEETINGS, "ending")}>
+      <MeetingsScreen start="ending" />
+    </Screen>
   ),
 }
 
-export const TranscriptTablet: Story = {
-  name: "The transcript · tablet",
+export const Empty: Story = {
+  name: "No meetings yet",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("transcript", "tablet")}>
-      <MeetingsScreen start="transcript" device="tablet" />
-    </Framed>
+    <Screen moment={momentOf(MEETINGS, "empty")}>
+      <MeetingsScreen start="empty" />
+    </Screen>
   ),
 }
 
-export const UploadDesktop: Story = {
-  name: "Upload · desktop",
+export const Super: Story = {
+  name: "Everyone’s meetings",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("upload", "desktop")}>
-      <MeetingsScreen start="upload" device="desktop" />
-    </Framed>
-  ),
-}
-
-export const EndingDesktop: Story = {
-  name: "Stop recording? · desktop",
-  render: () => (
-    <Framed frame={at("ending", "desktop")}>
-      <MeetingsScreen start="ending" device="desktop" />
-    </Framed>
-  ),
-}
-
-export const EmptyDesktop: Story = {
-  name: "No meetings yet · desktop",
-  render: () => (
-    <Framed frame={at("empty", "desktop")}>
-      <MeetingsScreen start="empty" device="desktop" />
-    </Framed>
-  ),
-}
-
-export const SuperDesktop: Story = {
-  name: "Everyone’s meetings · desktop",
-  render: () => (
-    <Framed frame={at("super", "desktop")}>
-      <MeetingsScreen start="super" device="desktop" />
-    </Framed>
+    <Screen moment={momentOf(MEETINGS, "super")}>
+      <MeetingsScreen start="super" />
+    </Screen>
   ),
 }

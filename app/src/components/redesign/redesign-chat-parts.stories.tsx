@@ -75,7 +75,7 @@ export const Cards: Story = {
       <HandoffCard bot={botById("chef")} title="Saturday dinner" sub="Chef took this over" />
       <WaitLine text="Waiting for your OK" />
       <AnswerLine text="You allowed it once" />
-      <AnswerLine text="You said no" deny />
+      <AnswerLine text="You didn’t allow it" deny />
     </>
   ),
 }

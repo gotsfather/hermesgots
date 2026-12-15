@@ -1,5 +1,5 @@
 /**
- * Code, as the Behind the scenes board draws it. The home sorts Hermes's coding sessions into what
+ * Code, as the Workshop board draws it. The home sorts Hermes's coding sessions into what
  * needs you, what's working, what's ready to merge and what's resting, and the box at its foot starts
  * a new one in a project. Opening a session shows its thread, with the work beside it on a wide
  * screen and behind a strip on a phone; when it waits on you, the wait takes the box's place.
@@ -25,15 +25,15 @@ import { CoinFace } from "./coin-face"
 import {
   AskBox,
   BackButton,
-  BackstageSheet,
-  BackstageShell,
+  PageSheet,
+  PageFrame,
   FootSlot,
   HomeTitle,
   PhoneTop,
   PillButton,
   SectionHead,
   SendButton,
-} from "./backstage"
+} from "./page-frame"
 import {
   CODE_PROJECTS,
   RESOLVED_THIS_WEEK,
@@ -60,8 +60,8 @@ import {
   type WorkRow,
 } from "./code-parts"
 import { PromptForm } from "./composer"
-import type { Device } from "./device-frame"
-import { Toast } from "./phone-hub"
+import { useDevice } from "./responsive"
+import { Toast } from "./hub"
 import {
   EmptyState,
   FilterChips,
@@ -103,7 +103,8 @@ interface Said {
   t: string
 }
 
-export function CodeScreen({ start = "home", device = "desktop" }: { start?: CodeStart; device?: Device }) {
+export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
+  const device = useDevice()
   const phone = device === "phone"
   const superAgent = start === "super"
   const [open, setOpen] = useState<string | null>(OPEN[start] ?? null)
@@ -192,16 +193,16 @@ export function CodeScreen({ start = "home", device = "desktop" }: { start?: Cod
   const home = (
     <div className={cn("flex flex-col gap-6", phone ? "px-4 pb-6" : "px-7 pt-7 pb-8")}>
       {phone && <PhoneTop search="Search sessions" />}
-      <HomeTitle device={device} title={superAgent ? "Everyone’s code" : "Code"}>
+      <HomeTitle title={superAgent ? "Everyone’s code" : "Code"}>
         <LeadLine
           parts={
             empty
-              ? [{ t: "No sessions yet." }]
+              ? [{ t: "No sessions yet" }]
               : [
                   { t: `${needs.length} ${needs.length === 1 ? "needs you" : "need you"}`, tone: needs.length ? "info" : undefined },
                   { t: ", " },
                   { t: `${working.length} working`, tone: "green" },
-                  { t: ` and ${ready.length} ready to merge.` },
+                  { t: ` and ${ready.length} ready to merge` },
                 ]
           }
         />
@@ -216,12 +217,13 @@ export function CodeScreen({ start = "home", device = "desktop" }: { start?: Cod
       )}
       {empty ? (
         <EmptyState icon={<CodeXmlIcon />} className="pt-16">
-          Nothing is being built yet: a change you ask for below works here on its own branch.
+          Nothing is being built. Ask Hermes for a change below, and it works on its own branch in
+          your project.
         </EmptyState>
       ) : (
         <>
           <Band name="Needs you" dot="bg-info" tone="info" count={needs.length}
-            empty="Questions, commands to allow and plans to read land here.">
+            empty="Nothing needs you. Questions, commands to allow and plans show here.">
             <div className={cn("grid gap-3", cols)}>
               {needs.map((s) => (
                 <NeedCard key={s.id} session={s} face={superAgent} acts={needActs(s)} onOpen={() => go(s.id)} />
@@ -229,7 +231,7 @@ export function CodeScreen({ start = "home", device = "desktop" }: { start?: Cod
             </div>
           </Band>
           <Band name="Working" dot={GREEN_FILL} tone="green" count={working.length}
-            empty="A session you start below works here.">
+            empty="Nothing is running. Ask below to start a session.">
             <div className={cn("grid gap-3", cols)}>
               {working.map((s) => (
                 <WorkingCard key={s.id} session={s} face={superAgent} fresh={fresh.includes(s.id)} onOpen={() => go(s.id)} />
@@ -237,7 +239,7 @@ export function CodeScreen({ start = "home", device = "desktop" }: { start?: Cod
             </div>
           </Band>
           <Band name="Ready to merge" dot={GREEN_FILL} tone="green" count={ready.length}
-            empty={merged ? "Merged, so nothing else waits on a merge." : "A pull request lands here once its checks pass."}>
+            empty={merged ? "Merged. Nothing else is ready." : "A pull request shows here once its checks pass"}>
             {ready.map((s) => (
               <SessionRow
                 key={s.id}
@@ -252,7 +254,7 @@ export function CodeScreen({ start = "home", device = "desktop" }: { start?: Cod
               />
             ))}
           </Band>
-          <Band name="Resting" dot="bg-muted-foreground/60" count={resting.length} empty="A session you stop, or one that finished without a pull request, rests here.">
+          <Band name="Resting" dot="bg-muted-foreground/60" count={resting.length} empty="Sessions you stop, or that end without a pull request, rest here">
             <div className="flex flex-col divide-y divide-border">
               {resting.map((s) => (
                 <SessionRow key={s.id} title={s.title} sub={`${s.since} · ${s.project}`} onOpen={() => go(s.id)} />
@@ -261,7 +263,7 @@ export function CodeScreen({ start = "home", device = "desktop" }: { start?: Cod
             <button
               type="button"
               onClick={() => say("Opens the Resolved list")}
-              className="h-11 self-start rounded-full px-3 text-sm font-medium text-muted-foreground hover:bg-accent"
+              className="h-11 self-start rounded-full px-3 text-sm font-medium text-muted-foreground hover:bg-accent whitespace-nowrap"
             >
               {resolved} resolved this week
             </button>
@@ -274,7 +276,6 @@ export function CodeScreen({ start = "home", device = "desktop" }: { start?: Cod
   const s = sessions.find((x) => x.id === open)
   const page = s && (
     <SessionPage
-      device={device}
       session={s}
       superAgent={superAgent}
       extra={extra[s.id] ?? []}
@@ -291,7 +292,6 @@ export function CodeScreen({ start = "home", device = "desktop" }: { start?: Cod
     if (!s)
       return (
         <AskBox
-          device={device}
           label={
             phone
               ? "What should it build?"
@@ -304,9 +304,9 @@ export function CodeScreen({ start = "home", device = "desktop" }: { start?: Cod
           before={
             <button
               type="button"
-              aria-label={`Project: ${project}. Change the project`}
+              aria-label={`Change project: ${project}`}
               onClick={() => setStartIdx(startIdx + 1)}
-              className="inline-flex h-10 shrink-0 items-center gap-1 rounded-full bg-background px-3 text-sm font-medium ring-1 ring-border"
+              className="inline-flex h-10 shrink-0 items-center gap-1 rounded-full bg-background px-3 text-sm font-medium ring-1 ring-border whitespace-nowrap"
             >
               {project}
               <ChevronDownIcon aria-hidden className="size-4 text-muted-foreground" />
@@ -324,12 +324,12 @@ export function CodeScreen({ start = "home", device = "desktop" }: { start?: Cod
       )
     if (s.state === "approval")
       return (
-        <FootSlot device={device}>
+        <FootSlot>
           <SlotCard
             title="Allow this command?"
             icon={ShieldAlertIcon}
             box={s.cmd}
-            note={`Hermes runs it in this session’s own copy of the project, on ${s.branch}.`}
+            note={`Hermes runs it in this session’s own copy of the project, on ${s.branch}`}
             aside={s.pr && <PrPill n={s.pr.n} passed={s.pr.passed} onClick={() => github(s.pr?.n ?? 0)} />}
             acts={[
               { t: "Once", dark: true, go: () => approve(s.id, "once") },
@@ -342,14 +342,14 @@ export function CodeScreen({ start = "home", device = "desktop" }: { start?: Cod
       )
     if (s.state === "plan")
       return (
-        <FootSlot device={device}>
+        <FootSlot>
           <SlotCard
             title="The plan is ready"
             icon={MapIcon}
-            note="Say how it should run. On Auto it makes changes and runs commands without asking. With Accept edits, it asks before running commands."
+            note="On Auto, Hermes makes changes and runs commands without asking. With Accept edits, it asks before running commands."
             acts={[
               { t: "Start on Auto", dark: true, go: () => { set(s.id, "working", { mode: "auto" }); say("Running the plan on Auto") } },
-              { t: "Start, ask for commands", go: () => { set(s.id, "working", { mode: "edits" }); say("Running the plan with Accept edits") } },
+              { t: "Start with Accept edits", go: () => { set(s.id, "working", { mode: "edits" }); say("Running the plan with Accept edits") } },
               { t: "Keep planning", go: () => { set(s.id, "resting"); say("Say what to change, and Hermes plans again") } },
             ]}
           />
@@ -357,12 +357,12 @@ export function CodeScreen({ start = "home", device = "desktop" }: { start?: Cod
       )
     if (s.state === "question")
       return (
-        <FootSlot device={device}>
+        <FootSlot>
           <SlotCard
             title="Hermes asks"
             icon={MessageCircleQuestionIcon}
             box={s.question}
-            note="Pick one, or type your own."
+            note="Pick one, or type your own answer"
             acts={(s.options ?? []).map((o) => ({ t: o, go: () => answer(s.id, o) }))}
           >
             <PromptForm
@@ -383,7 +383,6 @@ export function CodeScreen({ start = "home", device = "desktop" }: { start?: Cod
     const stop = busy && !text.trim()
     return (
       <AskBox
-        device={device}
         label={busy ? "Add to what it’s doing" : "Ask Hermes for more"}
         value={text}
         onChange={setText}
@@ -428,8 +427,7 @@ export function CodeScreen({ start = "home", device = "desktop" }: { start?: Cod
 
   const waiting = sessions.filter((x) => isWaiting(x.state)).length
   return (
-    <BackstageShell
-      device={device}
+    <PageFrame
       current="code"
       bot={BOTS[0]}
       superAgent={superAgent}
@@ -442,12 +440,12 @@ export function CodeScreen({ start = "home", device = "desktop" }: { start?: Cod
       over={
         <>
           {s && sheet === "work" && (
-            <BackstageSheet device={device} title="The work" sub={s.title} onClose={() => setSheet("")}>
+            <PageSheet title="The work" sub={s.title} onClose={() => setSheet("")}>
               <WorkPanel session={s} onMerge={() => merge(s.id)} onGithub={github} onSay={say} />
-            </BackstageSheet>
+            </PageSheet>
           )}
           {s && sheet === "finish" && (
-            <BackstageSheet device={device} title="Finish this session" sub={s.title} onClose={() => setSheet("")}>
+            <PageSheet title="Finish this session" sub={s.title} onClose={() => setSheet("")}>
               <FinishChoice
                 tone="green"
                 title="Resolve"
@@ -467,7 +465,7 @@ export function CodeScreen({ start = "home", device = "desktop" }: { start?: Cod
               <FinishChoice
                 tone="danger"
                 title="Discard"
-                sub={`${s.pr ? `Hermes closes #${s.pr.n}, deletes its branch on GitHub` : "Hermes deletes its branch"} and removes its copies of the project. A copy with work that isn’t pushed yet is kept.`}
+                sub={`${s.pr ? `Hermes closes #${s.pr.n}, deletes its branch on GitHub` : "Hermes deletes its branch"} and removes its copies of the project. A copy with unpushed work is kept.`}
                 onClick={() => {
                   resolve(s.id)
                   setOpen(null)
@@ -475,14 +473,14 @@ export function CodeScreen({ start = "home", device = "desktop" }: { start?: Cod
                   say("Discarding. You’ll hear what it kept when it’s done.")
                 }}
               />
-            </BackstageSheet>
+            </PageSheet>
           )}
           {toast && <Toast>{toast}</Toast>}
         </>
       }
     >
       {page ?? home}
-    </BackstageShell>
+    </PageFrame>
   )
 }
 
@@ -630,14 +628,13 @@ export function WorkPanel({
         />
       )}
       {!shown && (
-        <WorkSection name="Steps" rows={[{ t: "Steps show here once Hermes makes its to-do list.", kind: "todo" }]} />
+        <WorkSection name="Steps" rows={[{ t: "Steps show here once Hermes makes its to-do list", kind: "todo" }]} />
       )}
     </div>
   )
 }
 
 function SessionPage({
-  device,
   session: s,
   superAgent,
   extra,
@@ -648,7 +645,6 @@ function SessionPage({
   onGithub,
   onSay,
 }: {
-  device: Device
   session: Session
   superAgent: boolean
   extra: Said[]
@@ -659,6 +655,7 @@ function SessionPage({
   onGithub: (n: number) => void
   onSay: (t: string) => void
 }) {
+  const device = useDevice()
   const phone = device === "phone"
   const [add, rem] = sumOf(s)
   const d = doneOf(s)
@@ -687,20 +684,20 @@ function SessionPage({
           className="flex h-11 items-center gap-3 border-b border-border px-4 text-sm"
         >
           {s.state === "plan" && s.plan && (
-            <span className="inline-flex items-center gap-1 font-medium text-info">
+            <span className="inline-flex items-center gap-1 font-medium whitespace-nowrap text-info">
               <MapIcon aria-hidden className="size-4" />
               Plan · {s.plan.length} steps
             </span>
           )}
           {n > 0 && (
-            <span className={cn("inline-flex items-center gap-1 font-medium", GREEN_TEXT)}>
+            <span className={cn("inline-flex items-center gap-1 font-medium whitespace-nowrap", GREEN_TEXT)}>
               <ListChecksIcon aria-hidden className="size-4" />
               {d} of {n}
             </span>
           )}
           {add + rem > 0 && <LineDiff add={add} rem={rem} />}
           {s.helpers.length > 0 && (
-            <span className="inline-flex items-center gap-1 font-medium text-info">
+            <span className="inline-flex items-center gap-1 font-medium whitespace-nowrap text-info">
               <UsersIcon aria-hidden className="size-4" />
               {s.helpers.length} helpers
             </span>
@@ -708,7 +705,7 @@ function SessionPage({
           {s.pr && (
             <span
               className={cn(
-                "inline-flex items-center gap-1 font-medium",
+                "inline-flex items-center gap-1 font-medium whitespace-nowrap",
                 s.pr.passed ? GREEN_TEXT : "text-destructive-ink",
               )}
             >

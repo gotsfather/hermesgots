@@ -28,17 +28,17 @@ import { BOTS, botById } from "./bots"
 import { CoinFace } from "./coin-face"
 import {
   BackButton,
-  BackstageSheet,
-  BackstageShell,
+  PageSheet,
+  PageFrame,
   HomeTitle,
   INPUT,
   PhoneTop,
   PillButton,
   SectionHead,
   SheetField,
-} from "./backstage"
-import type { Device } from "./device-frame"
-import { Toast } from "./phone-hub"
+} from "./page-frame"
+import { useDevice } from "./responsive"
+import { Toast } from "./hub"
 import { AskOnce, SheetRow } from "./sheets"
 import {
   AskCard,
@@ -160,13 +160,8 @@ function step(m: Mission): { next: Mission; wait?: number; say?: string } {
   return { next: m }
 }
 
-export function ResearchScreen({
-  start = "home",
-  device = "desktop",
-}: {
-  start?: ResearchStart
-  device?: Device
-}) {
+export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
+  const device = useDevice()
   const phone = device === "phone"
   const wide = !phone
   const superAgent = start === "super"
@@ -268,7 +263,7 @@ export function ResearchScreen({
     setMissions((all) => [m, ...all])
     setAsk("")
     setChip("all")
-    say("Hermes is drafting a brief. It reads nothing until you’ve checked it.")
+    say("Hermes is drafting a brief")
     later(() => advance(m.id), 1600)
   }
   const approveBrief = (id: string) => {
@@ -282,12 +277,12 @@ export function ResearchScreen({
       return
     }
     patch(m.id, { stage: "reading", src: 0, claims: 0, srcMax: m.depth === "deep" ? 18 : 9 })
-    say("Reading has started. You can close Gots; a push tells you when it’s ready.")
+    say("Reading started. A push tells you when it’s ready.")
     later(() => advance(m.id), 800)
   }
   const retry = (m: Mission) => {
     patch(m.id, { stage: "reading", srcMax: 12 })
-    say(`Trying again. The ${m.src ?? 0} sources already read are kept.`)
+    say(`Trying again with the ${m.src ?? 0} sources already read`)
     later(() => advance(m.id), 800)
   }
 
@@ -334,16 +329,16 @@ export function ResearchScreen({
     m.stage === "brief"
       ? [
           {
-            t: "Looks right",
+            t: "Confirm brief",
             dark: true,
             label: `Confirm the brief for ${m.title}`,
             go: () => approveBrief(m.id),
           },
-          { t: "Change it", go: () => go(m.id) },
+          { t: "Edit", label: `Edit the brief for ${m.title}`, go: () => go(m.id) },
         ]
       : m.stage === "scope"
         ? [
-            { t: "Approve and start reading", dark: true, go: () => approveScope(m) },
+            { t: "Start reading", dark: true, go: () => approveScope(m) },
             { t: "Edit", label: `Edit the outline for ${m.title}`, go: () => go(m.id) },
           ]
         : [
@@ -362,7 +357,7 @@ export function ResearchScreen({
       {phone && <PhoneTop search="Search research" />}
       <div className="flex items-end gap-3">
         <div className="min-w-0 flex-1">
-          <HomeTitle device={device} title={superAgent ? "Everyone’s research" : "Research"}>
+          <HomeTitle title={superAgent ? "Everyone’s research" : "Research"}>
             <LeadLine parts={lead} />
           </HomeTitle>
         </div>
@@ -379,10 +374,9 @@ export function ResearchScreen({
       </div>
       <div className="mt-[22px]">
         <AskCard
-          device={device}
           value={ask}
           kind={kind}
-          note="Hermes drafts a brief first, and reads nothing until you’ve checked it."
+          note="Hermes reads nothing until you’ve checked its brief"
           onChange={setAsk}
           onKind={setKind}
           onStart={begin}
@@ -505,7 +499,7 @@ export function ResearchScreen({
             <p className="max-w-[460px] text-[15px] leading-normal text-pretty text-foreground/75">
               {done.length
                 ? "Pick another kind above."
-                : "Ask something above. Hermes checks the brief and the outline with you, then reads, writes it up with a source on every sentence, and tells you when it’s ready."}
+                : "Ask something above. Hermes writes it up with a source on every sentence."}
             </p>
           </div>
         )}
@@ -543,7 +537,6 @@ export function ResearchScreen({
   const m = open ? byId(open) : undefined
   const page = m && (
     <MissionPage
-      device={device}
       m={m}
       c={content(m)}
       who={tag(m)}
@@ -584,7 +577,6 @@ export function ResearchScreen({
 
   const over = m && (
     <Sheets
-      device={device}
       m={m}
       c={content(m)}
       sheet={sheet}
@@ -617,7 +609,7 @@ export function ResearchScreen({
           setRevs({ ...revs, [m.id]: [...(revs[m.id] ?? []), [`Rewritten with ${name}`, "Today"]] })
           setSheet("")
           patch(m.id, { stage: "writing", part: 1, parts: 4 })
-          say(`Rewriting with ${name} from the same sources. Nothing is read again.`)
+          say(`Rewriting with ${name} from the same sources`)
           later(() => advance(m.id), 800)
         },
         onDelete: () => {
@@ -633,8 +625,7 @@ export function ResearchScreen({
 
   const reading = working.some((x) => x.stage === "reading")
   return (
-    <BackstageShell
-      device={device}
+    <PageFrame
       place="research"
       placeLines={{
         research: needs.length
@@ -656,7 +647,7 @@ export function ResearchScreen({
       }
     >
       {page ?? home}
-    </BackstageShell>
+    </PageFrame>
   )
 }
 
@@ -730,20 +721,19 @@ interface SheetActions {
 
 /** One mission's page: the header, the kind and question, then whatever its stage shows. */
 function MissionPage({
-  device,
   m,
   c,
   who,
   view,
   act,
 }: {
-  device: Device
   m: Mission
   c: Content
   who: string
   view: MissionView
   act: MissionActions
 }) {
+  const device = useDevice()
   const { tab, revs, quizMade, making, picked } = view
   const {
     onTab,
@@ -867,8 +857,7 @@ function MissionPage({
         {m.stage === "brief" && (
           <section aria-label="Brief" className="flex max-w-[720px] flex-col gap-4">
             <p className="text-base leading-normal text-foreground/80">
-              {bot.name} wrote this brief from your question. Change anything, then confirm it.
-              Nothing is read until you do.
+              {bot.name} wrote this brief from your question. Nothing is read until you confirm it.
             </p>
             <SheetField label="Title">
               <input
@@ -935,7 +924,7 @@ function MissionPage({
               onClick={onBrief}
               className="h-[50px] self-start px-6 text-base"
             >
-              Looks right
+              Confirm brief
             </PillButton>
           </section>
         )}
@@ -943,8 +932,7 @@ function MissionPage({
         {m.stage === "scope" && (
           <section aria-label="Outline" className="flex max-w-[720px] flex-col gap-4">
             <p className="text-base leading-normal text-foreground/80">
-              This is what {bot.name} plans to write, and where it will look. Change it, then
-              approve it to start reading.
+              {bot.name}’s plan, and where it will look. Nothing is read until you approve it.
             </p>
             <ol className="flex flex-col gap-2">
               {(m.outline ?? []).map((o, i) => (
@@ -983,7 +971,7 @@ function MissionPage({
             <button
               type="button"
               onClick={() => onPatch({ outline: [...(m.outline ?? []), "New section"] })}
-              className="inline-flex h-11 items-center gap-1.5 self-start rounded-full px-3.5 text-sm font-medium text-foreground/80 ring-[1.5px] ring-border ring-inset hover:bg-accent"
+              className="inline-flex h-11 items-center gap-1.5 self-start rounded-full px-3.5 text-sm font-medium text-foreground/80 ring-[1.5px] ring-border ring-inset hover:bg-accent whitespace-nowrap"
             >
               <PlusIcon aria-hidden className="size-[15px]" />
               Add a section
@@ -1012,7 +1000,7 @@ function MissionPage({
               onClick={onScope}
               className="h-[50px] self-start px-6 text-base"
             >
-              Approve and start reading
+              Start reading
             </PillButton>
           </section>
         )}
@@ -1040,7 +1028,7 @@ function MissionPage({
                   </span>
                   <span className="font-mono text-sm text-foreground/75">
                     {failed
-                      ? `While reading, on ${bot.name}’s server`
+                      ? `While reading, on ${bot.name}’s host`
                       : m.stage === "drafting" || m.stage === "outlining"
                         ? `${bot.name} is on it`
                         : meterOf(m)}
@@ -1089,8 +1077,8 @@ function MissionPage({
               )}
               <p className="text-sm leading-normal text-foreground/75">
                 {failed
-                  ? `What was read so far stays on ${bot.name}’s server, so trying again picks up from there.`
-                  : `You can close Gots. It keeps going on ${bot.name}’s server, and a push tells you when it’s ready.`}
+                  ? "What was read is kept, so trying again picks up from there."
+                  : "You can close Gots. A push tells you when it’s ready."}
               </p>
             </div>
             <StageList steps={stages} />
@@ -1342,7 +1330,7 @@ function MissionPage({
                     Missed something?
                   </span>
                   <span className="text-sm leading-normal text-foreground/80">
-                    Name what it didn’t answer, and {bot.name} reads more and rewrites it.
+                    Name what it missed, and {bot.name} reads more and rewrites it.
                   </span>
                 </button>
               )}
@@ -1417,7 +1405,7 @@ function Chip({
       aria-checked={on}
       onClick={onClick}
       className={cn(
-        "inline-flex h-11 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium",
+        "inline-flex h-11 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium whitespace-nowrap",
         on ? "bg-foreground text-background" : "bg-muted text-foreground/80 hover:bg-accent",
       )}
     >
@@ -1459,7 +1447,6 @@ function SourceRow({
 
 /** The sheets over a mission: a claim, sharing, Missed something?, a rewrite, stats, the menu. */
 function Sheets({
-  device,
   m,
   c,
   sheet,
@@ -1468,7 +1455,6 @@ function Sheets({
   missed,
   act,
 }: {
-  device: Device
   m: Mission
   c: Content
   sheet: Sheet
@@ -1493,8 +1479,7 @@ function Sheets({
       .filter(([, segs]) => segs.some(([, cid]) => cid === claimId))
       .map(([t]) => t)
     return (
-      <BackstageSheet
-        device={device}
+      <PageSheet
         title={`Claim ${claimId.replace("c", "")}`}
         sub="Checked on the page it came from"
         onClose={close}
@@ -1521,7 +1506,7 @@ function Sheets({
         >
           Open the page
         </PillButton>
-      </BackstageSheet>
+      </PageSheet>
     )
   }
 
@@ -1529,10 +1514,9 @@ function Sheets({
     // Only a verify mission keeps something worth sharing beside its answer: the searches it ran.
     const what = m.kind === "verify" ? "the searches" : ""
     return (
-      <BackstageSheet
-        device={device}
+      <PageSheet
         title="Share"
-        sub="A read-only page anyone with the link can open"
+        sub="Read-only, for anyone with the link"
         onClose={close}
       >
         <Choice label="The link lasts">
@@ -1609,7 +1593,7 @@ function Sheets({
             ))}
           </div>
         )}
-      </BackstageSheet>
+      </PageSheet>
     )
   }
 
@@ -1617,10 +1601,9 @@ function Sheets({
     const sugg = MISSED[m.id] ?? MISSED_DEFAULT
     const n = sugg.filter((_, i) => miss[i]).length + (missText.trim() ? 1 : 0)
     return (
-      <BackstageSheet device={device} title="Missed something?" sub={m.title} onClose={close}>
+      <PageSheet title="Missed something?" sub={m.title} onClose={close}>
         <p className="text-[15px] leading-normal text-foreground/80">
-          Pick what it should have covered. {bot} reads more for these and writes a new version. The
-          current one stays until then.
+          Pick what it missed. {bot} reads more and writes a new version. This one stays until then.
         </p>
         {sugg.map((t, i) => {
           const on = Boolean(miss[i])
@@ -1687,15 +1670,14 @@ function Sheets({
             Research these
           </PillButton>
         </span>
-      </BackstageSheet>
+      </PageSheet>
     )
   }
 
   if (sheet === "models") {
     const rows: [string, string, string][] = [["own", `${bot}’s model`, "Used now"], ...MODELS]
     return (
-      <BackstageSheet
-        device={device}
+      <PageSheet
         title="Rewrite with another model"
         sub="Same sources and claims, written again"
         onClose={close}
@@ -1729,13 +1711,13 @@ function Sheets({
             </button>
           ))}
         </div>
-      </BackstageSheet>
+      </PageSheet>
     )
   }
 
   if (sheet === "stats")
     return (
-      <BackstageSheet device={device} title="Reading stats" sub={m.title} onClose={close}>
+      <PageSheet title="Reading stats" sub={m.title} onClose={close}>
         <div className="grid grid-cols-2 gap-2">
           {c.stats.map(([k, v]) => (
             <span key={k} className="flex flex-col gap-0.5 rounded-2xl bg-muted/60 p-3.5">
@@ -1744,21 +1726,21 @@ function Sheets({
             </span>
           ))}
         </div>
-      </BackstageSheet>
+      </PageSheet>
     )
 
   if (sheet === "sources")
     return (
-      <BackstageSheet device={device} title={`${c.nsrc} sources`} sub={m.title} onClose={close}>
+      <PageSheet title={`${c.nsrc} sources`} sub={m.title} onClose={close}>
         {Object.values(c.src).map((s) => (
           <SourceRow key={s.t} s={s} boxed onOpen={() => say(`Opens ${s.site} in your browser`)} />
         ))}
-      </BackstageSheet>
+      </PageSheet>
     )
 
   if (sheet === "menu")
     return (
-      <BackstageSheet device={device} title={m.title} onClose={close}>
+      <PageSheet title={m.title} onClose={close}>
         <div className="flex flex-col">
           {isDone && (
             <>
@@ -1795,7 +1777,7 @@ function Sheets({
           )}
           <SheetRow icon={Trash2Icon} title="Delete" danger onClick={() => onSheet("delete")} />
         </div>
-      </BackstageSheet>
+      </PageSheet>
     )
 
   const unlinking = sheet === "unlink"

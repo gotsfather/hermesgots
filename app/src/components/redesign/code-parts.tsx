@@ -25,7 +25,7 @@ import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
 import { botById } from "./bots"
 import { CoinFace } from "./coin-face"
-import { Acts, type Act } from "./backstage"
+import { Acts, type Act } from "./page-frame"
 import { MODE_NAME, doneOf, stepOf, sumOf, type Mode, type Session, type StepKind, type ToolRow } from "./code-data"
 import { GREEN_FILL, GREEN_SOFT, GREEN_TEXT, LineDiff, StepRing, WorkSpinner, toneText, type Tone } from "./work-marks"
 
@@ -33,7 +33,7 @@ export type { Act }
 
 const WHY: Record<"approval" | "plan" | "question", [string, LucideIcon]> = {
   approval: ["Wants to run a command", ShieldAlertIcon],
-  plan: ["Plan ready for review", MapIcon],
+  plan: ["Plan ready to read", MapIcon],
   question: ["Asks you a question", MessageCircleQuestionIcon],
 }
 
@@ -269,10 +269,10 @@ export function ModePill({ mode, onClick }: { mode: Mode; onClick?: () => void }
   return (
     <button
       type="button"
-      aria-label={`Mode: ${MODE_NAME[mode]}. Change the mode`}
+      aria-label={`Change mode: ${MODE_NAME[mode]}`}
       onClick={onClick}
       className={cn(
-        "inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium",
+        "inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap",
         mode === "auto" ? "bg-info/12 text-info" : "bg-background ring-1 ring-border",
       )}
     >
@@ -291,7 +291,7 @@ export function PrPill({ n, passed, onClick }: { n: number; passed: boolean; onC
       aria-label={`Pull request ${n}, ${passed ? "checks passed" : "1 check failed"}`}
       onClick={onClick}
       className={cn(
-        "inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium",
+        "inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap",
         passed ? cn(GREEN_SOFT, GREEN_TEXT) : "bg-destructive/10 text-destructive-ink",
       )}
     >

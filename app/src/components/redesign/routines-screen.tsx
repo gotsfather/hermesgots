@@ -1,5 +1,5 @@
 /**
- * Routines, as the Behind the scenes board draws it. The home leads with what keeps failing, then
+ * Routines, as the Workshop board draws it. The home leads with what keeps failing, then
  * what runs next, large, then the rest by when it runs; the box at its foot sets up a new routine in
  * plain words, with the form one tap away. A routine's page shows what it said last time, its runs,
  * when it runs next and what it does.
@@ -13,18 +13,18 @@ import { CoinFace } from "./coin-face"
 import {
   AskBox,
   BackButton,
-  BackstageSheet,
-  BackstageShell,
+  PageSheet,
+  PageFrame,
   HomeTitle,
   INPUT,
   PhoneTop,
   PillButton,
   SectionHead,
   SheetField,
-} from "./backstage"
+} from "./page-frame"
 import { ToolLine } from "./code-parts"
-import type { Device } from "./device-frame"
-import { Toast } from "./phone-hub"
+import { useDevice } from "./responsive"
+import { Toast } from "./hub"
 import { FailCard, NextHero, RoutineFact, RoutineRow } from "./routine-parts"
 import { SheetRow } from "./sheets"
 import {
@@ -158,13 +158,8 @@ function fromAsk(t: string): Routine {
   })
 }
 
-export function RoutinesScreen({
-  start = "home",
-  device = "desktop",
-}: {
-  start?: RoutinesStart
-  device?: Device
-}) {
+export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
+  const device = useDevice()
   const phone = device === "phone"
   const superAgent = start === "super"
   const [routines, setRoutines] = useState<Routine[]>(() =>
@@ -228,7 +223,7 @@ export function RoutinesScreen({
     say(`Skipped ${clockOf(shown)}. It runs next ${dayLow(n)} at ${clockOf(n)}.`)
   }
   const askFix = (r: Routine) =>
-    say(`Opens a chat with ${botName(r)}, with this failure and its error already in your message`)
+    say(`Opens a chat with ${botName(r)}, with the error already in your message`)
 
   const { visible, groups, runsBy } = useMemo(() => {
     const visible = routines.filter((r) => chip === "all" || r.kind === chip)
@@ -253,9 +248,9 @@ export function RoutinesScreen({
   const homeRuns = (r: Routine) => runsBy[r.id] ?? runs(r)
 
   const lead: { t: string; tone?: Tone }[] = empty
-    ? [{ t: "No routines yet." }]
+    ? [{ t: "No routines yet" }]
     : !visible.length
-      ? [{ t: "Nothing here with this filter." }]
+      ? [{ t: "Nothing here with this filter" }]
       : [
           ...(fails.length
             ? [
@@ -269,18 +264,18 @@ export function RoutinesScreen({
   const home = (
     <div className={cn("flex flex-col gap-6", phone ? "px-4 pb-6" : "px-7 pt-7 pb-8")}>
       {phone && <PhoneTop search="Search routines" />}
-      <HomeTitle device={device} title={superAgent ? "Everyone’s routines" : "Routines"}>
+      <HomeTitle title={superAgent ? "Everyone’s routines" : "Routines"}>
         <LeadLine parts={lead} />
       </HomeTitle>
       {!empty && <FilterChips label="How often" items={CHIPS} value={chip} onChange={setChip} />}
       {empty && (
         <EmptyState icon={<CalendarClockIcon />} className="pt-16">
-          Nothing runs on its own yet: say what Hermes should do and when below, like a morning brief.
+          Nothing runs on its own yet. Ask Hermes for a routine below, like a morning brief.
         </EmptyState>
       )}
       {fails.length > 0 && (
-        <section aria-label="Failing" className="flex flex-col gap-3">
-          <SectionHead name="Failing" dot="bg-destructive" tone="danger" count={fails.length} />
+        <section aria-label="Needs you" className="flex flex-col gap-3">
+          <SectionHead name="Needs you" dot="bg-destructive" tone="danger" count={fails.length} />
           <div className={cn("grid gap-3", device === "desktop" ? "grid-cols-2" : "grid-cols-1")}>
             {fails.map((r) => {
               const n = r.streak ?? 0
@@ -314,7 +309,6 @@ export function RoutinesScreen({
           const last = rs[rs.length - 1]
           return (
             <NextHero
-              device={device}
               name={hero.r.name}
               day={dayOf(hero.n)}
               clock={clockOf(hero.n)}
@@ -336,14 +330,14 @@ export function RoutinesScreen({
               onOpen={() => setOpen(hero.r.id)}
               acts={[
                 { t: "Run now", dark: true, label: `Run ${hero.r.name} now`, go: () => runNow(hero.r) },
-                { t: "Skip this one", label: `Skip the ${clockOf(hero.n)} run`, go: () => skip(hero.r) },
+                { t: "Skip this run", label: `Skip the ${clockOf(hero.n)} run`, go: () => skip(hero.r) },
               ]}
             />
           )
         })()}
       <List name="Setting up" dot="bg-info" tone="info" rows={groups.setting} render={(r) => (
         <RoutineRow key={r.id} spin day="Setting up" name={r.name} fresh
-          sub={`${botName(r)} is setting it up with its routine tool`}
+          sub={`${botName(r)} is setting it up in a chat`}
           onOpen={() => say(`Opens the chat where ${botName(r)} is setting it up`)} />
       )} />
       <List name="Running now" dot={GREEN_FILL} tone="green" rows={groups.running} render={(r) => (
@@ -372,12 +366,11 @@ export function RoutinesScreen({
   const over = (
     <>
       {r && sheet === "run" && (
-        <RunSheet device={device} routine={r} runs={runs(r)} idx={runIdx} onClose={() => setSheet("")} />
+        <RunSheet routine={r} runs={runs(r)} idx={runIdx} onClose={() => setSheet("")} />
       )}
       {(sheet === "new" || (sheet === "edit" && r)) && (
         <FormSheet
           key={sheet}
-          device={device}
           editing={sheet === "edit"}
           bot={sheet === "edit" && r ? botName(r) : "Hermes"}
           superAgent={superAgent}
@@ -390,7 +383,7 @@ export function RoutinesScreen({
             }
             const more = fromForm(form)
             if (!more) {
-              say(`Hermes can’t read “${form.at}” as a When. Check it and save again.`)
+              say(`Hermes can’t read “${form.at}” as a schedule. Check it and save again.`)
               return
             }
             if (sheet === "edit" && r) {
@@ -408,9 +401,9 @@ export function RoutinesScreen({
         />
       )}
       {r && sheet === "delete" && (
-        <BackstageSheet device={device} title={`Delete “${r.name}”?`} onClose={() => setSheet("")}>
+        <PageSheet title={`Delete “${r.name}”?`} onClose={() => setSheet("")}>
           <p className="text-muted-foreground">
-            It stops running on {botName(r)}’s server, and its run history goes with it.
+            It stops running, and its run history goes with it.
           </p>
           <div className="flex gap-2">
             <PillButton size={44} danger className="flex-1" onClick={() => {
@@ -425,10 +418,10 @@ export function RoutinesScreen({
               Keep it
             </PillButton>
           </div>
-        </BackstageSheet>
+        </PageSheet>
       )}
       {r && sheet === "menu" && (
-        <BackstageSheet device={device} title={r.name} onClose={() => setSheet("")}>
+        <PageSheet title={r.name} onClose={() => setSheet("")}>
           <div className="flex flex-col">
             <SheetRow icon={PencilIcon} title="Edit" onClick={() => setSheet("edit")} />
             {r.state === "paused" ? (
@@ -438,7 +431,7 @@ export function RoutinesScreen({
             )}
             <SheetRow icon={Trash2Icon} title="Delete" danger onClick={() => setSheet("delete")} />
           </div>
-        </BackstageSheet>
+        </PageSheet>
       )}
       {toast && <Toast>{toast}</Toast>}
     </>
@@ -446,8 +439,7 @@ export function RoutinesScreen({
 
   const nFail = routines.filter((x) => x.state === "fail").length
   return (
-    <BackstageShell
-      device={device}
+    <PageFrame
       current="routines"
       bot={BOTS[0]}
       superAgent={superAgent}
@@ -457,7 +449,6 @@ export function RoutinesScreen({
       foot={
         r ? undefined : (
           <RoutineAsk
-            device={device}
             superAgent={superAgent}
             onForm={() => setSheet("new")}
             onAsk={(t) => {
@@ -472,7 +463,6 @@ export function RoutinesScreen({
     >
       {r ? (
         <RoutinePage
-          device={device}
           routine={r}
           runs={runs(r)}
           next={nextFor(r)}
@@ -497,27 +487,25 @@ export function RoutinesScreen({
       ) : (
         home
       )}
-    </BackstageShell>
+    </PageFrame>
   )
 }
 
 /** The box at the home's foot: say what and when in plain words, or open the form. Its words stay here. */
 function RoutineAsk({
-  device,
   superAgent,
   onAsk,
   onForm,
 }: {
-  device: Device
   superAgent: boolean
   onAsk: (t: string) => void
   onForm: () => void
 }) {
+  const device = useDevice()
   const phone = device === "phone"
   const [text, setText] = useState("")
   return (
     <AskBox
-      device={device}
       label={phone ? "What, and when?" : superAgent ? "Which bot, what and when?" : "Every weekday at 8, sum up my unread mail"}
       value={text}
       onChange={setText}
@@ -557,7 +545,6 @@ function List<T>({
 }
 
 function RoutinePage({
-  device,
   routine: r,
   runs,
   next,
@@ -573,7 +560,6 @@ function RoutinePage({
   onUnskip,
   onResume,
 }: {
-  device: Device
   routine: Routine
   runs: ReturnType<typeof runsOf>
   next: number
@@ -590,6 +576,7 @@ function RoutinePage({
   onUnskip: () => void
   onResume: () => void
 }) {
+  const device = useDevice()
   const phone = device === "phone"
   const bot = botById(r.who)
   const last = runs[runs.length - 1]
@@ -654,7 +641,7 @@ function RoutinePage({
               <span className="font-semibold text-destructive-ink">
                 {streak > 1 ? `Failed ${streak} times in a row` : "Last run failed"}
               </span>
-              <span className="text-sm text-muted-foreground">The server’s own words for the last failure:</span>
+              <span className="text-sm text-muted-foreground">Last error from the host</span>
               <p className="rounded-2xl bg-background px-3 py-2.5 font-mono text-[13px] text-destructive-ink">
                 {r.error}
               </p>
@@ -671,7 +658,7 @@ function RoutinePage({
           {running && (
             <p className={cn("flex items-center gap-2 text-sm font-medium", GREEN_TEXT)}>
               <WorkSpinner />
-              Its answer lands in {bot.name}’s chats when it’s done.
+              Its answer lands in {bot.name}’s chats when it’s done
             </p>
           )}
           <section aria-label="Last time" className="flex flex-col gap-2.5 rounded-3xl bg-card p-5 ring-1 ring-border">
@@ -747,7 +734,7 @@ function RoutinePage({
             </span>
             {!paused && <span className="text-[44px] leading-none font-semibold tabular-nums">{clockOf(next)}</span>}
             <span className="text-sm text-muted-foreground">
-              {paused ? "It won’t run until you resume it." : `${dayOf(next)} · ${inWords(next)}`}
+              {paused ? "It won’t run until you resume it" : `${dayOf(next)} · ${inWords(next)}`}
             </span>
             <span className="mt-2">
               {paused ? (
@@ -766,19 +753,19 @@ function RoutinePage({
             </span>
             <p className="rounded-2xl bg-muted px-4 py-3 text-sm leading-relaxed">{r.prompt}</p>
             <div className="flex flex-col divide-y divide-border">
-              <RoutineFact name="When" value={r.words} note={`In ${bot.name}’s server clock`} />
+              <RoutineFact name="When" value={r.words} note={`By ${bot.name}’s host clock`} />
               <RoutineFact
                 name="Where the answer lands"
                 value={r.deliver === "none" ? "Nowhere" : `${bot.name}’s chats`}
                 note={
                   r.deliver === "none"
-                    ? "It stays in its run history."
-                    : `One row in ${bot.name}’s chat list, for every run.`
+                    ? "The answer stays in its run history"
+                    : `Each run adds a chat to ${bot.name}’s list`
                 }
               />
               <RoutineFact
                 name="Skills it may use"
-                value={r.skills.length ? `${r.skills.length} of ${bot.name}’s skills` : "None, just words"}
+                value={r.skills.length ? `${r.skills.length} of ${bot.name}’s skills` : "None"}
               />
             </div>
             {r.skills.length > 0 && (
@@ -799,13 +786,11 @@ function RoutinePage({
 
 /** One run, read back: what it was asked, the tools it used, and what it said or the error. */
 function RunSheet({
-  device,
   routine: r,
   runs,
   idx,
   onClose,
 }: {
-  device: Device
   routine: Routine
   runs: ReturnType<typeof runsOf>
   idx: number
@@ -813,8 +798,7 @@ function RunSheet({
 }) {
   const run = runs[Math.max(0, Math.min(idx, runs.length - 1))]
   return (
-    <BackstageSheet
-      device={device}
+    <PageSheet
       title={r.name}
       sub={run ? `${run.now ? "Just now" : `${dayOf(run.t)} at ${clockOf(run.t)}`} · ${run.ok ? "Succeeded" : "Failed"}` : undefined}
       onClose={onClose}
@@ -834,13 +818,12 @@ function RunSheet({
         </p>
       )}
       <p className="text-sm text-muted-foreground">A run can’t be continued. To follow up, ask {botById(r.who).name} in a chat.</p>
-    </BackstageSheet>
+    </PageSheet>
   )
 }
 
 /** Today's routine form: name, what it does, when, where the answer lands and its skills. */
 function FormSheet({
-  device,
   editing,
   bot,
   superAgent,
@@ -848,7 +831,6 @@ function FormSheet({
   onClose,
   onSave,
 }: {
-  device: Device
   editing: boolean
   bot: string
   superAgent: boolean
@@ -861,8 +843,7 @@ function FormSheet({
   const set = (more: Partial<Form>) => setF({ ...f, ...more })
   const can = f.name.trim() && f.prompt.trim()
   return (
-    <BackstageSheet
-      device={device}
+    <PageSheet
       title={editing ? "Edit routine" : "New routine"}
       sub={!editing && superAgent ? "Made on Hermes" : undefined}
       onClose={onClose}
@@ -900,15 +881,15 @@ function FormSheet({
           />
         </SheetField>
         <span className="text-sm text-muted-foreground">
-          Runs in {bot}’s server clock. Now it says {presetWords(f.preset, f.at)}.
+          {presetWords(f.preset, f.at)}, by {bot}’s host clock
         </span>
       </div>
       <div role="radiogroup" aria-label="Where the answer lands" className="flex flex-col gap-2">
         <span className="text-sm font-medium">Where the answer lands</span>
         {(
           [
-            ["chats", `${bot}’s chats`, `One row in ${bot}’s chat list, for every run.`],
-            ["none", "Nowhere", "It runs, and the answer stays in its run history."],
+            ["chats", `${bot}’s chats`, `Each run adds a chat to ${bot}’s list`],
+            ["none", "Nowhere", "The answer stays in its run history"],
           ] as const
         ).map(([k, t, sub]) => {
           const on = f.deliver === k
@@ -961,7 +942,7 @@ function FormSheet({
       <PillButton wide dark disabled={!can} onClick={() => onSave(f)}>
         {editing ? "Save" : "Make the routine"}
       </PillButton>
-    </BackstageSheet>
+    </PageSheet>
   )
 }
 

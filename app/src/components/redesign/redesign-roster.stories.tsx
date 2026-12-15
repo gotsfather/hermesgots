@@ -19,7 +19,7 @@ type StoryArgs = ComponentProps<typeof Roster>
 export const ThreeBots: Story = {}
 /** A finger sliding onto Scout lights its row and says who you'll get. */
 export const Sliding: Story = { args: { sliding: "scout" } }
-/** More than seven: search on top, then Recent, Need you, and each host A to Z. */
+/** More than seven: search on top, then Recent, Needs you, and each host A to Z. */
 export const TwentyBots: Story = {
   args: { bots: BOTS, recent: ["scout", "courier", "atlas"] },
   render: (args) => <TwentyBotsDemo {...args} />,

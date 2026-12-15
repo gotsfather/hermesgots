@@ -50,7 +50,7 @@ export function Roster({
   return (
     <div
       role="dialog"
-      aria-label="Switch bot"
+      aria-label="Switch bots"
       className={cn(
         "relative w-[342px] max-w-[calc(100vw-24px)] rounded-3xl bg-popover text-popover-foreground shadow-xl ring-1 ring-border",
         HUB_CLASS,
@@ -65,7 +65,7 @@ export function Roster({
       <div className="flex max-h-[650px] flex-col overflow-hidden rounded-3xl">
         <div className="flex h-12 items-center justify-between gap-2 px-4 pt-1">
           <span className="truncate text-sm text-muted-foreground">
-            You're in <span className="font-semibold text-foreground">{current.name}</span>'s hub
+            You're with <span className="font-semibold text-foreground">{current.name}</span>
           </span>
           <button
             type="button"
@@ -80,7 +80,7 @@ export function Roster({
             <SearchField
               value={query}
               onChange={(q) => onQueryChange?.(q)}
-              label="Find a bot or a computer"
+              label="Search bots or hosts"
             />
           </div>
         )}
@@ -136,13 +136,13 @@ export function Roster({
         <div className="flex gap-2 border-t border-border p-2">
           <button
             type="button"
-            className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-full text-sm font-semibold hover:bg-accent"
+            className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-full text-sm font-semibold whitespace-nowrap hover:bg-accent"
           >
             <PlusIcon className="size-4" /> New bot
           </button>
           <button
             type="button"
-            className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-full text-sm font-semibold hover:bg-accent"
+            className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-full text-sm font-semibold whitespace-nowrap hover:bg-accent"
           >
             <SlidersHorizontalIcon className="size-4" /> Manage
           </button>
@@ -205,7 +205,7 @@ function Lonely({ name }: { name: string }) {
   return (
     <div className="flex flex-col items-center gap-3 px-4 py-6 text-center">
       <p className="text-sm text-muted-foreground">
-        {name} is your only bot. Make another, and holding the face switches between them.
+        {name} is your only bot. New ones show up here.
       </p>
       <button
         type="button"
@@ -220,10 +220,10 @@ function Lonely({ name }: { name: string }) {
 function NoMatch({ query }: { query: string }) {
   return (
     <div className="flex flex-col items-center gap-3 px-4 py-6 text-center">
-      <p className="text-sm text-muted-foreground">No bot or computer called “{query}”.</p>
+      <p className="text-sm text-muted-foreground">No bots or hosts match “{query}”</p>
       <button
         type="button"
-        className="inline-flex h-11 items-center gap-1.5 rounded-full bg-muted px-4 text-sm font-semibold hover:bg-accent"
+        className="inline-flex h-11 items-center gap-1.5 rounded-full bg-muted px-4 text-sm font-semibold whitespace-nowrap hover:bg-accent"
       >
         <PlusIcon className="size-4" /> New bot called {query}
       </button>

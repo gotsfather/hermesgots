@@ -6,6 +6,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 
 import { FailCard, NextHero, RoutineFact, RoutineRow } from "./routine-parts"
 import { ROUTINES, runsLine, runsOf, stripOf } from "./routines-data"
+import { DeviceProvider } from "./responsive"
 
 const meta = {
   title: "Redesign/Molecules/Routine parts",
@@ -46,19 +47,20 @@ export const Next: Story = {
       <div className="flex w-[900px] flex-col gap-6">
         {(["desktop", "phone"] as const).map((d) => (
           <div key={d} className={d === "phone" ? "w-[358px]" : undefined}>
-            <NextHero
-              device={d}
-              name={r.name}
-              day="Today"
-              clock="09:00"
-              soon="in 12 minutes"
-              sched={r.words}
-              saidWhen="What it said today at 03:00"
-              said={r.said}
-              line={runsLine(runs)}
-              strip={stripOf(runs, 24)}
-              acts={[{ t: "Run now", dark: true }, { t: "Skip this one" }]}
-            />
+            <DeviceProvider device={d}>
+              <NextHero
+                name={r.name}
+                day="Today"
+                clock="09:00"
+                soon="in 12 minutes"
+                sched={r.words}
+                saidWhen="What it said today at 03:00"
+                said={r.said}
+                line={runsLine(runs)}
+                strip={stripOf(runs, 24)}
+                acts={[{ t: "Run now", dark: true }, { t: "Skip this run" }]}
+              />
+            </DeviceProvider>
           </div>
         ))}
       </div>
@@ -70,7 +72,7 @@ export const Rows: Story = {
   name: "List rows",
   render: () => (
     <div className="flex w-[640px] flex-col divide-y divide-border">
-      <RoutineRow spin day="Setting up" name="Sum up my unread mail" sub="Hermes is setting it up with its routine tool" />
+      <RoutineRow spin day="Setting up" name="Sum up my unread mail" sub="Hermes is setting it up in a chat" />
       <RoutineRow spin day="Running" name="Sort new research papers" sub="Every hour" />
       <RoutineRow clock="18:30" day="Today" name="Sum up the day’s mail" sub="Weekdays at 18:30" strip={stripOf(runsOf(by("mail")), 8)} />
       <RoutineRow clock="16:00" day="Friday" name="Check app dependencies" sub="Scout · Fridays at 16:00" who="scout" />
@@ -83,8 +85,8 @@ export const Facts: Story = {
   name: "Facts",
   render: () => (
     <div className="flex w-[360px] flex-col divide-y divide-border">
-      <RoutineFact name="When" value="Every 6 hours" note="In Hermes’s server clock" />
-      <RoutineFact name="Where the answer lands" value="Hermes’s chats" note="One row in Hermes’s chat list, for every run." />
+      <RoutineFact name="When" value="Every 6 hours" note="By Hermes’s host clock" />
+      <RoutineFact name="Where the answer lands" value="Hermes’s chats" note="Each run adds a chat to Hermes’s list" />
       <RoutineFact name="Skills it may use" value="2 of Hermes’s skills" />
     </div>
   ),

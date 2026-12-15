@@ -1,7 +1,11 @@
 /**
  * The detail boards, as the canvas wrote them: each frame with the moment it starts in, what it
  * shows and how true it is today, then the board's spec cards. The stories read their notes and tags
- * from here, so a frame cannot drift from what the board says about it.
+ * from here, so a story cannot drift from what the board says about it.
+ *
+ * A board drew some moments once on each of several devices. Storybook draws a moment once, at
+ * whatever width its Viewport toolbar sets (`responsive.tsx`), so `momentsOf` gathers a board's
+ * frames into one moment per start, keeping each device's own note.
  */
 import type { ChatStart } from "./chat-seed"
 import type { CodeStart } from "./code-screen"
@@ -12,6 +16,7 @@ import type { MenuStart } from "./menu-screen"
 import type { ProfileStart } from "./profile-screen"
 import type { ProjectsStart } from "./projects-screen"
 import type { ResearchStart } from "./research-screen"
+import type { Device } from "./responsive"
 import type { RoutinesStart } from "./routines-screen"
 import type { ThreadsStart } from "./threads-screen"
 
@@ -21,8 +26,8 @@ export interface FrameSpec<S extends string = string> {
   label: string
   note: string
   fact: Fact
-  /** The device, for the menu's frames and Behind the scenes, whose boards draw one moment on more than one. */
-  device?: "phone" | "tablet" | "desktop"
+  /** The device the board drew this frame on, for the boards that draw more than the phone. */
+  device?: Device
   /** The roster's frames: how many bots. */
   bots?: number
 }
@@ -83,7 +88,7 @@ export const HEADER: Detail<HeaderStart> = {
         {
           start: "grouped",
           label: "Grouped",
-          note: "Search on top, then Recent, then every bot that needs you, then each host A to Z, as the app’s bot lists head them today. Away bots stay, greyed.",
+          note: "Search on top, then Recent, then every bot that needs you, then each host A to Z, as the app’s bot lists head them today. Offline bots stay, greyed.",
           fact: "app",
           bots: 20,
         },
@@ -135,10 +140,10 @@ export const HEADER: Detail<HeaderStart> = {
     {
       title: "What the face tells you",
       lines: [
-        "The face is the current bot’s sticker, moving with its mood: ripple when working, wave and blue dot when it waits on you, red dot when its last run failed, grey when its host is away, still when ready. All of it comes from the host’s live runs and presence, which the app reads today.",
+        "The face is the current bot’s sticker, moving with its mood: ripple when working, wave and blue dot when it waits on you, red dot when its last run failed, grey when its host is offline, still when ready. All of it comes from the host’s live runs and presence, which the app reads today.",
         "The blue number counts the other bots that wait on you or need help. It disappears at zero.",
-        "In Roster those bots get their own group, Need you, right after Recent.",
-        "Rows say the state first and the computer second at 7 bots or fewer; above that the computer is the group.",
+        "In Roster those bots get their own group, Needs you, right after Recent.",
+        "Rows say the state first and the host second at 7 bots or fewer; above that the host is the group.",
       ],
     },
     {
@@ -147,7 +152,7 @@ export const HEADER: Detail<HeaderStart> = {
         "The face is one button, read as “Hermes. 1 other bot needs you. Tap for its profile. Hold, or press the menu key, to switch bots.”",
         "Enter or Space: profile. Down arrow, Shift+F10 or the menu key: Roster, with focus on the first row.",
         "In Roster: arrows move, Enter switches, Escape closes and puts focus back on the face. Typing goes straight to search.",
-        "VoiceOver and TalkBack get “Switch bot” as a custom action, so nobody has to time a hold.",
+        "VoiceOver and TalkBack get “Switch bots” as a custom action, so nobody has to time a hold.",
         "Desktop keeps Alt+1 to 9 for the first nine bots and Ctrl+K to find any bot.",
       ],
     },
@@ -157,7 +162,7 @@ export const HEADER: Detail<HeaderStart> = {
         "Ring: 450 ms, linear. Roster grows from the face in 200 ms; rows follow 24 ms apart.",
         "The row under a sliding finger scales to 102% in 140 ms.",
         "A light tick when Roster opens and a firmer one on the switch. This needs @capacitor/haptics, which the app doesn’t have yet.",
-        "After a switch the hub cross-fades and a short note says “Now in Scout’s hub”.",
+        "After a switch the screen cross-fades and a short note says “Switched to Scout”.",
         "Reduced motion: no ring sweep or grow, Roster just appears, faces stay still.",
       ],
     },
@@ -165,8 +170,8 @@ export const HEADER: Detail<HeaderStart> = {
       title: "Edge cases",
       lines: [
         "One bot: the hold still opens, says it’s the only bot and offers New bot, so the gesture is learnt before it matters.",
-        "Long names end in an ellipsis; two bots with one name are told apart by their computer.",
-        "A computer goes offline: its bots stay, greyed, with when they were last seen. You can still switch and read.",
+        "Long names end in an ellipsis; two bots with one name are told apart by their host.",
+        "A host goes offline: its bots stay, greyed, with when they were last seen. You can still switch and read.",
         "The current bot is removed on another device: Gots moves to the bot you used before and says so.",
         "Tablet and desktop: the same Roster opens from the face at the top of the sidebar, as a popover beside it.",
       ],
@@ -177,7 +182,7 @@ export const HEADER: Detail<HeaderStart> = {
 export const CHAT: Detail<ChatStart> = {
   title: "Chat, in full",
   intro:
-    "Everything today’s chat can do is still here: work rows, approvals, questions, queueing and steering, retries, the queue after a restart. What changes is how it reads. One line says what the bot is doing, plain steps sit one tap under it, and the technical bits one tap under those. Anything that needs you docks where your thumb already is. Every frame is the live prototype, started at a different moment; the one beside this board starts empty of tricks, so you can type and watch a whole reply.",
+    "Everything today’s chat does stays: work rows, approvals, questions, queueing and steering, retries, the queue after a restart. What changes is how it reads: one line says what the bot is doing, plain steps sit one tap under it, the technical bits one tap under those. Anything that needs you docks under your thumb. Each frame is the live prototype at a different moment; the one beside this board starts empty, so you can type and watch a whole reply.",
   rows: [
     {
       title: "An ordinary day",
@@ -243,19 +248,19 @@ export const CHAT: Detail<ChatStart> = {
         {
           start: "failed",
           label: "Didn’t send",
-          note: "The message stays marked “Not sent”, with Retry under it, as today.",
+          note: "The message stays marked “Not sent”, with Try again under it, as today.",
           fact: "today",
         },
         {
           start: "offline",
           label: "Bot offline",
-          note: "The app’s away words, “Host unreachable” or “You’re offline”. The app keeps no queue for an unreachable host, so a send fails with Retry.",
+          note: "Grey face and “Hermes is offline”, or “You’re offline” for your phone. The app keeps no queue for an offline host, so a send fails with Try again.",
           fact: "today",
         },
         {
           start: "actions",
           label: "Hold a message",
-          note: "Copy and Read it aloud work today. Make it a thread is new: it opens a new chat with that message quoted.",
+          note: "Copy and Read it aloud work today. Make it a thread is new: it opens a new thread with that message quoted.",
           fact: "app",
         },
         {
@@ -274,7 +279,7 @@ export const CHAT: Detail<ChatStart> = {
         "Chat column: 16 px from each side, bot text 16 px on 1.6 lines, your bubbles at most 290 px wide with 22 px corners.",
         "Composer: 52 px tall, 16 px from the sides, 8 px above the places row. The send button is 40 px; everything you tap is at least 44 px.",
         "Work line: 48 px tall, 16 px corners, a hairline instead of a fill so it reads as quieter than the answer.",
-        "Docked cards: 12 px from the sides, 24 px corners, 48 px buttons, with the main choice twice as wide as No.",
+        "Docked cards: 12 px from the sides, 24 px corners, 48 px buttons, with the main choice twice as wide as Don’t allow.",
         "The header from Detail 1 floats over the top with its 92 px fade; the chat starts 80 px down.",
       ],
     },
@@ -303,7 +308,7 @@ export const CHAT: Detail<ChatStart> = {
       lines: [
         "Approvals and questions dock in the composer’s place, so the answer is under your thumb. The chat keeps a blue line pointing down.",
         "The face dot turns blue. Every bot’s waits come from the host’s live runs, so other faces can count them (Detail 1).",
-        "Approvals keep today’s four answers: Allow once, Allow in this chat, Always allow, and No. The plain sentence comes first; the command is one tap away.",
+        "Approvals keep today’s four answers: Allow once, Allow in this chat, Always allow, and Don’t allow. The plain sentence comes first; the command is one tap away.",
         "Questions page through “1 of 2”, tick for several, and always offer “Answer in my own words”.",
         "Once answered, one quiet line records what you said. One that timed out says “No longer waiting”.",
       ],
@@ -311,8 +316,8 @@ export const CHAT: Detail<ChatStart> = {
     {
       title: "When things go wrong",
       lines: [
-        "A message that didn’t send stays put, marked “Not sent”, with Retry. A failed run shows the host’s own reason.",
-        "Away host: grey face and the app’s own words, “Host unreachable” or “You’re offline”. Sends fail rather than wait, because nothing holds them.",
+        "A message that didn’t send stays put, marked “Not sent”, with Try again. A failed run shows the host’s own reason.",
+        "Offline host: grey face and “Hermes is offline”, or “You’re offline” for your phone. Sends fail rather than wait, because nothing holds them.",
         "After a server restart, today’s paused queue becomes the same edge note, with one button to let go of the lost message.",
         "The usage limit notice sits on that edge too, so warnings always come from the same place.",
         "Read-only, resolved and archived sessions belong to threads, so they come in Detail 3.",
@@ -334,7 +339,7 @@ export const CHAT: Detail<ChatStart> = {
 export const THREADS: Detail<ThreadsStart> = {
   title: "Threads, in full",
   intro:
-    "Threads is one bot’s list: its side chats, the rooms it sits in and its open coding sessions, exactly what the profile’s Threads tab holds today. Today opens on your day with that bot: what needs you, what’s running, what its routines will do later, and what finished. All is the full list by date, with today’s filters, pins, archive and search. Every frame is the live prototype, started at a different moment, and the tag on each says whether it works today, is new in the app, needs plugin work, or is a future idea.",
+    "Threads is one bot’s list: its side chats, the rooms it sits in and its open coding sessions, exactly what the profile’s Threads tab holds today. Today opens on your day with that bot: what needs you, what’s running, what its routines will do later, and what finished. All is the full list by date, with today’s filters, pins, archive and search. Each frame is the live prototype at a different moment; its tag says whether it works today, is new in the app, needs plugin work, or is a future idea.",
   rows: [
     {
       title: "Today and All",
@@ -389,7 +394,7 @@ export const THREADS: Detail<ThreadsStart> = {
         {
           start: "empty",
           label: "No threads yet",
-          note: "Today’s empty text, “No threads with Hermes yet.” New: the box under it starts the first one, in place of a button.",
+          note: "Today’s empty text, “No threads with Hermes yet”. New: the box under it starts the first one, in place of a button.",
           fact: "app",
         },
       ],
@@ -449,7 +454,7 @@ export const THREADS: Detail<ThreadsStart> = {
       title: "What All shows",
       lines: [
         "The same rows the profile’s Threads tab lists today: side chats (Main is left out), rooms and open coding sessions.",
-        "Dates follow the app’s own groups: Today, Yesterday, This Week, This Month, then the month and the year.",
+        "Dates follow the app’s own groups: Today, Yesterday, This week, This month, then the month and the year.",
         "Pills: All, Unread, Archived, Chats and Rooms as on today’s chat list, plus Code for sessions (new).",
         "Pins stay pinned across the app and at most five; here they sit in a band above the dates (new).",
         "Resolved and archived sessions leave this list, as they do today.",
@@ -491,7 +496,7 @@ export const THREADS: Detail<ThreadsStart> = {
 export const PROFILE: Detail<ProfileStart> = {
   title: "The bot profile, in full",
   intro:
-    "The profile is where one bot is set up: its face and name, its three files, the models it thinks and hears with, what it can use, how it reaches you, and everything else the app already offers for it. It keeps three labelled tabs, Profile, Upcoming and Browser. Today’s Threads and Approvals tabs move to the Threads place, where Today’s “Needs you” group holds every approval. Every frame is the live prototype, started at a different moment, and the tag on each says whether it works today, is new in the app, needs plugin work, or is a future idea.",
+    "Where one bot is set up: its face and name, its three files, the models it thinks and hears with, what it can use, how it reaches you, and everything else the app offers for it. Three labelled tabs: Profile, Upcoming and Browser. Today’s Threads and Approvals tabs move to the Threads place, where Today’s “Needs you” group holds every approval. Each frame is the live prototype at a different moment; its tag says whether it works today, is new in the app, needs plugin work, or is a future idea.",
   rows: [
     {
       title: "Who the bot is",
@@ -528,13 +533,13 @@ export const PROFILE: Detail<ProfileStart> = {
         {
           start: "middle",
           label: "Skills, voice and keys",
-          note: "What it can use, AI Dictation and Providers: today’s rows, titles and wording. A row the host hasn’t got stays hidden.",
+          note: "What it can use, Dictation and Providers: today’s rows, in plainer words. A row the host hasn’t got stays hidden.",
           fact: "today",
         },
         {
           start: "bottom",
           label: "Notifications and the rest",
-          note: "New: Mute sits in the list, not only behind ⋯, and the Show in Gots switch moves here from Settings › Hosts.",
+          note: "New: Mute sits in the list, not only behind ⋯, and the Show in Gots switch from Settings › Hosts is here too.",
           fact: "app",
         },
         {
@@ -546,7 +551,7 @@ export const PROFILE: Detail<ProfileStart> = {
         {
           start: "delete",
           label: "Delete, asked once",
-          note: "Today’s confirm, “Delete Hermes?”, with today’s sentence for a profile on a Hermes host.",
+          note: "Today’s confirm, “Delete Hermes?”, with the sentence for a bot on a Hermes host.",
           fact: "today",
         },
       ],
@@ -608,7 +613,7 @@ export const PROFILE: Detail<ProfileStart> = {
         "Right now: needs you, working now and routines later today, each opening Threads (new).",
         "Who it is: Soul, User and Memory, each with “Not written yet” or the date it changed.",
         "Models: Model and Fallback model, through today’s model picker.",
-        "What it can use, AI Dictation and Providers, in today’s wording.",
+        "What it can use, Dictation and Providers, with today’s rows.",
         "Notifications, then Everything else: Advanced settings, Show in Gots and Delete.",
       ],
     },
@@ -625,7 +630,7 @@ export const PROFILE: Detail<ProfileStart> = {
     {
       title: "Asking first",
       lines: [
-        "Delete asks once. A profile says it deletes its data on the Hermes host and can’t be undone.",
+        "Delete asks once. A bot on a Hermes host says its data there is deleted too, and it can’t be undone.",
         "A linked host says it unlinks with the bots it linked. A local bot says its chats go, its sessions stay.",
         "Hiding a bot asks nothing, since it is one tap back. The toast says its host keeps running it.",
         "Leaving an unsaved file asks “Discard changes?” with Discard and Keep editing.",
@@ -635,7 +640,7 @@ export const PROFILE: Detail<ProfileStart> = {
     {
       title: "What this needs, honestly",
       lines: [
-        "Works today: every row, page, banner, empty sentence and confirm shown here, and the wording on them.",
+        "Works today: every row, page, banner, empty sentence and confirm shown here.",
         "New in the app: the labelled tabs, the Right now tiles, the Coin maker, Mute and Show in Gots in the list, the browser button and the Upcoming count.",
         "Needs plugin work: nothing in this detail.",
         "Future: a super agent’s profile, with one list of what each member bot can use. It would need the host to say which bots it joins.",
@@ -648,7 +653,7 @@ export const PROFILE: Detail<ProfileStart> = {
 export const MENU: Detail<MenuStart> = {
   title: "The menu and the sidebar, in full",
   intro:
-    "Built on the Deck sidebar from the first round. On a tablet or desktop it opens on the bot card, search, the five places with what each is doing, then Today or All threads, Behind the scenes and you. On a phone the drawer is the same sidebar minus the five places, which stay in the row under the box. Every frame says what the app does today and what is new.",
+    "Built on the Deck sidebar from the first round. On a tablet or desktop it opens on the bot card, search, the five places with what each is doing, then Today or All threads. Workshop (projects, code, routines, rooms) is pinned at the bottom, above you. On a phone the drawer is the same sidebar minus the five places, which stay in the row under the box. Every frame says what the app does today and what is new.",
   rows: [
     {
       title: "On a phone",
@@ -663,14 +668,14 @@ export const MENU: Detail<MenuStart> = {
         {
           start: "open",
           label: "The menu",
-          note: "The sidebar minus the places: the bot card, search in this bot’s hub, Pinned and recent, Behind the scenes, then you.",
+          note: "The sidebar minus the places: the bot card, search for this bot, Pinned and recent, then Workshop pinned at the bottom, above you.",
           fact: "app",
           device: "phone",
         },
         {
           start: "settings",
           label: "Settings",
-          note: "The gear opens Settings as it is today: account, hosts with their bots, Appearance, AI Dictation, Notifications.",
+          note: "The gear opens Settings as it is today: account, hosts with their bots, Appearance, Dictation, Notifications.",
           fact: "today",
           device: "phone",
         },
@@ -696,14 +701,14 @@ export const MENU: Detail<MenuStart> = {
       ],
     },
     {
-      title: "Lower down, and when the bot is away",
+      title: "Workshop, and when the bot is offline",
       frames: [
         {
-          start: "backstage",
-          label: "Behind the scenes, open",
-          note: "Projects, Code, Routines and Rooms fold into one row. The red dot for a failing routine is today’s.",
+          start: "workshop",
+          label: "Workshop on the rail",
+          note: "The square at the bottom opens Projects, Code, Routines and Rooms. The red dot for a failing routine is today’s.",
           fact: "app",
-          device: "desktop",
+          device: "tablet",
         },
         {
           start: "offline",
@@ -787,10 +792,10 @@ export const MENU: Detail<MenuStart> = {
       title: "Top to bottom",
       lines: [
         "The bot card. Click or tap it for Roster, whose first row is the bot’s profile.",
-        "Search or go anywhere, Ctrl K. On a phone it searches this bot’s hub.",
+        "Search or go anywhere, Ctrl K. On a phone it searches only this bot.",
         "The five places, each with one live line: “1 needs you”, a count, Reading, Record.",
         "Today or All threads, grouped by what you do next. On a phone these live in Threads.",
-        "Behind the scenes, folded to one row, then you and the collapse button.",
+        "Workshop, pinned at the bottom: Projects, Code, Routines, Rooms. Then you and the collapse button.",
       ],
     },
     {
@@ -806,7 +811,7 @@ export const MENU: Detail<MenuStart> = {
     {
       title: "What changes",
       lines: [
-        "Nine feature rows become five places and one Behind the scenes row.",
+        "Nine feature rows become five places and a pinned Workshop.",
         "The bot card replaces the Gots wordmark and the Bots section; Roster takes the bot list.",
         "Today’s Waiting for input becomes the blue count and the Needs you group.",
         "Search or go anywhere is new: the app has no Ctrl K search today.",
@@ -817,7 +822,7 @@ export const MENU: Detail<MenuStart> = {
       title: "Many bots",
       lines: [
         "The sidebar never lists bots, so 3 or 30 bots keep it the same length.",
-        "Roster opens from the card: profile, Need you, three recent bots with Alt keys, then All bots with search.",
+        "Roster opens from the card: profile, Needs you, three recent bots with Alt keys, then All bots with search.",
         "The blue count on the card is the only place other bots show, so it stays calm.",
         "A bot switched off in Settings › Hosts is in no list, as today.",
         "Today’s Edit sidebar (move, hide, Reset, synced) can keep working on the five places.",
@@ -827,7 +832,7 @@ export const MENU: Detail<MenuStart> = {
       title: "What this needs, honestly",
       lines: [
         "Works today: the drawer, sizes, rail, peek, Settings, waits, offline and the routine dot.",
-        "New in the app: the bot card and its Roster, the five places with live lines, Today and All here, Behind the scenes, search, the tablet starting on the rail.",
+        "New in the app: the bot card and its Roster, the five places with live lines, Today and All here, the pinned Workshop, search, the tablet starting on the rail.",
         "Needs plugin work: nothing in this detail.",
         "Future: a super agent that joins bots’ hubs. The host can’t do that yet.",
         "No new plugin route is needed for anything shown here.",
@@ -837,12 +842,12 @@ export const MENU: Detail<MenuStart> = {
 }
 
 /*
- * Behind the scenes: the three boards that rethink Projects, Code and Routines. Each frame names its
+ * Workshop: the three boards that rethink Projects, Code and Routines. Each frame names its
  * device, since a board draws the same moment on a phone and on a desktop.
  */
 export const PROJECTS: Detail<ProjectsStart> = {
   title: "Projects, rethought as one board",
-  intro: "A project is where your bot builds things for you. Home is a gallery that says which projects need you. Opening one shows a single board, from what needs you to what’s done, with the work that came out of meetings and GitHub waiting in To do. You ask for more in the box at the bottom, the way you’d ask a person. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.",
+  intro: "A project is where your bot builds things for you. Home is a gallery that shows which projects need you. Each project opens as one board, from what needs you to what’s done, with to-dos from meetings and GitHub waiting in To do. You ask for more in the box at the bottom. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.",
   rows: [
     {
       title: "On a phone",
@@ -985,7 +990,7 @@ export const PROJECTS: Detail<ProjectsStart> = {
         {
           start: "super",
           label: "A super agent",
-          note: "Every server’s projects, grouped by server, each card wearing the face of the bot that worked on it last. The host can’t join bots’ hubs yet.",
+          note: "Every server’s projects, grouped by server, each card wearing the face of the bot that worked on it last. The host can’t join bots’ chats yet.",
           fact: "future",
           device: "desktop",
         },
@@ -1017,7 +1022,7 @@ export const PROJECTS: Detail<ProjectsStart> = {
       title: "What’s already in the app or plugin",
       lines: [
         "Projects on a host, shared by the bots on that server. Pin, Archive, Delete and the All and Archived filters.",
-        "Cloning status with Cancel and Retry. Sessions sorted by Waiting for input, Running and Idle.",
+        "Cloning status with Cancel and Try again. Sessions sorted by Waiting for input, Running and Idle.",
         "Pull requests with checks running, failing, draft, merged and closed. A session closes by itself when its pull request merges.",
         "Library, Usage, and meeting action items with owner, time and Start a session.",
         "GitHub issues marked ready-for-agent, picked up by themselves, behind the Developer switch.",
@@ -1056,7 +1061,7 @@ export const PROJECTS: Detail<ProjectsStart> = {
 
 export const CODE: Detail<CodeStart> = {
   title: "Code, rethought as a workbench",
-  intro: "Code is where your bot writes software for you. Home sorts every coding session by what it needs from you: answer it, watch it, merge it, or let it rest. A command to allow or a question to answer can be settled right from the list. Inside a session, the chat sits next to the work itself: its steps, the files it changed, its helpers and its pull request. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.",
+  intro: "Code is where your bot writes software for you. Home sorts every coding session by what it needs from you: answer it, watch it, merge it, or let it rest. Commands to allow and questions can be answered right from the list. Inside a session, the chat sits next to the work: its steps, changed files, helpers and pull request. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.",
   rows: [
     {
       title: "On a phone",
@@ -1085,7 +1090,7 @@ export const CODE: Detail<CodeStart> = {
         {
           start: "plan",
           label: "A plan to read",
-          note: "Today’s plan card: start it on Auto, start it asking before commands, or keep planning.",
+          note: "Today’s plan card: Start on Auto, Start with Accept edits, or Keep planning.",
           fact: "today",
           device: "phone",
         },
@@ -1180,7 +1185,7 @@ export const CODE: Detail<CodeStart> = {
         {
           start: "super",
           label: "A super agent",
-          note: "Every bot’s coding sessions in one place, each tile wearing the face of the bot doing it. The host can’t join bots’ hubs yet.",
+          note: "Every bot’s coding sessions in one place, each tile wearing the face of the bot doing it. The host can’t join bots’ chats yet.",
           fact: "future",
           device: "desktop",
         },
@@ -1251,7 +1256,7 @@ export const CODE: Detail<CodeStart> = {
 
 export const ROUTINES: Detail<RoutinesStart> = {
   title: "Routines, rethought as a day planner",
-  intro: "Routines are what your bot does on its own, on a schedule. The home answers two questions first: is anything broken, and what runs next. A failing routine shows the server’s own error, with a way to ask the bot to fix it. The next one is shown big, with what it said last time. Everything else follows by when it runs. You can ask for a new routine in plain words, or fill the form yourself. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.",
+  intro: "Routines are what your bot does on its own, on a schedule. The home answers two questions first: is anything broken, and what runs next. A failing routine shows the host’s own error, with a way to ask the bot to fix it. The next one is shown big, with what it said last time. Everything else follows by when it runs. Ask for a new routine in plain words, or fill the form yourself. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.",
   rows: [
     {
       title: "On a phone",
@@ -1266,7 +1271,7 @@ export const ROUTINES: Detail<RoutinesStart> = {
         {
           start: "failing",
           label: "A failing routine",
-          note: "The server’s own error in the code font, Ask Hermes to fix it, and Run again. Today shows the same error and failure count.",
+          note: "The host’s own error in the code font, Ask Hermes to fix it, and Run again. Today shows the same error and failure count.",
           fact: "app",
           device: "phone",
         },
@@ -1408,7 +1413,7 @@ export const ROUTINES: Detail<RoutinesStart> = {
       lines: [
         "Every enabled bot’s routines in one list, sorted as failing, up next and paused.",
         "Run now, Pause, Resume, Edit and Delete. The five field form with today’s schedule choices.",
-        "The failure words, the server’s error, a 24 run history and each run’s transcript.",
+        "The failure words, the host’s error, a 24 run history and each run’s transcript.",
         "A push when a routine fails or runs, and a dot in the sidebar while one is failing.",
         "Hermes can make and change routines in a chat with its routine tool.",
       ],
@@ -1444,12 +1449,12 @@ export const ROUTINES: Detail<RoutinesStart> = {
 }
 
 /*
- * Two of the places, Meetings and Research, rethought in the same spirit as Behind the scenes. Each
+ * Two of the places, Meetings and Research, rethought in the same spirit as Workshop. Each
  * frame names its device, as theirs do.
  */
 export const MEETINGS: Detail<MeetingsStart> = {
   title: "Meetings, rethought around what came out of them",
-  intro: "Meetings is where your bot listens and writes things up. The page opens on one big Record button, then what’s still being written up, then every to-do from every meeting in one list, so nothing said in a meeting gets lost. A meeting opens on its summary and a strip of how it went, topic by topic, with each decision, to-do and open question pinned to the moment it was said. Ask about the meeting from the bottom, as in a chat. Recording is full screen, with the bot’s face breathing while it listens. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.",
+  intro: "Meetings is where your bot listens and writes things up. The page opens on one big Record button, then what’s being written up, then every to-do from every meeting in one list. A meeting opens on its summary and a strip of how it went, topic by topic, with each decision, to-do and open question pinned where it was said. Ask about it from the bottom, as in a chat. Recording is full screen, with the bot’s face breathing while it listens. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.",
   rows: [
     {
       title: "On a phone",
@@ -1554,7 +1559,7 @@ export const MEETINGS: Detail<MeetingsStart> = {
         {
           start: "ending",
           label: "Stop recording?",
-          note: "Today’s question and words. Ending it sends the recording to the bot’s server to be written up.",
+          note: "Today’s question and words. Ending it sends the recording to the bot’s host to be written up.",
           fact: "today",
           device: "desktop",
         },
@@ -1586,7 +1591,7 @@ export const MEETINGS: Detail<MeetingsStart> = {
       lines: [
         "Record card: a dark 28 px card with a 56 px record button on a desktop, 64 px on a tablet and 72 px on a phone.",
         "To-do rows: a 44 px tick target, the to-do, its owner and a chip with the meeting and the time.",
-        "Meeting cards: 24 px corners, a 6 px topic strip and tally chips for decided, to do and left open.",
+        "Meeting cards: 24 px corners, a 6 px topic strip and tally chips for decisions, to-dos and left open.",
         "How it went: 40 px topic blocks with 26 px moment pins above them, placed by the time they were said.",
         "Times use JetBrains Mono. The recording clock is 84 px on a desktop and 64 px on a phone.",
       ],
@@ -1643,7 +1648,7 @@ export const MEETINGS: Detail<MeetingsStart> = {
 
 export const RESEARCH: Detail<ResearchStart> = {
   title: "Research, rethought around the answer",
-  intro: "Research is where your bot reads widely and writes back with a source on every sentence. The page opens on one big ask box with the kinds of research beside it, then the brief or outline waiting for your yes, which you can approve right there, then what’s being read, then the library. A finished mission opens on the answer in the shape you asked for: a verdict, a pick with its scores, a guide, a funnel or a trip. Every sentence carries the claim it came from, and the claim shows the words on the page it was checked against.",
+  intro: "Your bot reads widely and writes back with a source on every sentence. The page opens on a big ask box with the kinds of research beside it, then any brief or outline waiting for your yes (approve it right there), then what’s being read, then the library. A finished mission opens on the answer in the shape you asked for: a verdict, a scored pick, a guide, a funnel or a trip. Every sentence carries its claim, and each claim shows the words on the page it was checked against.",
   rows: [
     {
       title: "On a phone",
@@ -1658,7 +1663,7 @@ export const RESEARCH: Detail<ResearchStart> = {
         {
           start: "brief",
           label: "The brief",
-          note: "Title, goal, who it’s for, format and depth, then Looks right. Nothing is read until you confirm it. Today has the same brief and the same gate.",
+          note: "Title, goal, who it’s for, format and depth, then Confirm brief. Nothing is read until you confirm it. Today has the same brief and gate.",
           fact: "today",
           device: "phone",
         },
@@ -1703,7 +1708,7 @@ export const RESEARCH: Detail<ResearchStart> = {
         {
           start: "scope",
           label: "The outline",
-          note: "Edit, remove or add sections and pick where to look, then Approve and start reading. Today has this gate and these source kinds.",
+          note: "Edit, remove or add sections and pick where to look, then Start reading. Today has this gate and these source kinds.",
           fact: "today",
           device: "desktop",
         },
@@ -1872,18 +1877,53 @@ export const RESEARCH: Detail<ResearchStart> = {
   ],
 }
 
+/** One moment of a board, as a story draws it: every frame the board drew of it, device by device. */
+export interface Moment<S extends string = string> {
+  start: S
+  /** The first frame's name, which is the story's name in the sidebar. */
+  label: string
+  fact: Fact
+  bots?: number
+  /** Each frame of this moment: the device it was drawn on (none for a phone-only board) and its note. */
+  drawn: { device?: FrameSpec["device"]; label: string; note: string }[]
+}
+
+/** Each board's moments, worked out once: every story of a board asks for them. */
+const MOMENTS = new WeakMap<Detail, Moment[]>()
+
 /**
- * One frame of a detail, by the moment it starts at. A board that draws one moment on more than one
- * device (Projects' home on a phone and on a desktop) names the device too.
+ * A board's moments in the order the board first draws them. Frames of one moment must agree on its
+ * tag and bots, since a story has one of each; a board that disagrees with itself throws here.
  */
-export function frameOf<S extends string>(
-  detail: Detail<S>,
-  start: NoInfer<S>,
-  device?: FrameSpec["device"],
-): FrameSpec<S> {
-  for (const row of detail.rows) {
-    const found = row.frames.find((f) => f.start === start && (!device || f.device === device))
-    if (found) return found
-  }
-  throw new Error(`${detail.title} has no frame that starts at ${start}${device ? ` on a ${device}` : ""}`)
+export function momentsOf<S extends string>(detail: Detail<S>): Moment<S>[] {
+  const cached = MOMENTS.get(detail)
+  if (cached) return cached as Moment<S>[]
+  const moments = new Map<S, Moment<S>>()
+  for (const row of detail.rows)
+    for (const f of row.frames) {
+      const seen = moments.get(f.start)
+      const drawn = { device: f.device, label: f.label, note: f.note }
+      if (!seen) {
+        moments.set(f.start, { start: f.start, label: f.label, fact: f.fact, bots: f.bots, drawn: [drawn] })
+        continue
+      }
+      if (seen.fact !== f.fact || seen.bots !== f.bots)
+        throw new Error(`${detail.title}: the frames of ${f.start} disagree on their tag or bots`)
+      seen.drawn.push(drawn)
+    }
+  const list = [...moments.values()]
+  MOMENTS.set(detail, list)
+  return list
+}
+
+/** The device a frame was drawn on: a phone, unless the board says otherwise. */
+export function deviceOf(frame: { device?: Device }): Device {
+  return frame.device ?? "phone"
+}
+
+/** One moment of a board, by its start. */
+export function momentOf<S extends string>(detail: Detail<S>, start: NoInfer<S>): Moment<S> {
+  const found = momentsOf(detail).find((m) => m.start === start)
+  if (!found) throw new Error(`${detail.title} has no moment that starts at ${start}`)
+  return found
 }

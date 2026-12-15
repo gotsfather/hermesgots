@@ -16,6 +16,7 @@ import {
   WorkCard,
 } from "./research-parts"
 import { StageList } from "./work-marks"
+import { DeviceProvider } from "./responsive"
 import {
   CONTENT,
   KIND_ORDER,
@@ -45,23 +46,25 @@ function Ask() {
   const [kind, setKind] = useState<Kind>("learn")
   return (
     <div className="flex w-[900px] flex-col gap-6">
-      <AskCard
-        device="desktop"
-        value={value}
-        kind={kind}
-        note="Hermes drafts a brief first, and reads nothing until you’ve checked it."
-        onChange={setValue}
-        onKind={setKind}
-      />
-      <div className="w-[358px]">
+      <DeviceProvider device="desktop">
         <AskCard
-          device="phone"
           value={value}
           kind={kind}
-          note="Hermes drafts a brief first, and reads nothing until you’ve checked it."
+          note="Hermes reads nothing until you’ve checked its brief"
           onChange={setValue}
           onKind={setKind}
         />
+      </DeviceProvider>
+      <div className="w-[358px]">
+        <DeviceProvider device="phone">
+          <AskCard
+            value={value}
+            kind={kind}
+            note="Hermes reads nothing until you’ve checked its brief"
+            onChange={setValue}
+            onKind={setKind}
+          />
+        </DeviceProvider>
       </div>
     </div>
   )
@@ -104,7 +107,7 @@ export const Needs: Story = {
             ["Written as", `${b.format ?? ""} · Overview`],
             ["For", b.aud ?? ""],
           ]}
-          acts={[{ t: "Looks right", dark: true }, { t: "Change it" }]}
+          acts={[{ t: "Confirm brief", dark: true }, { t: "Edit" }]}
         />
         <NeedCard
           need="scope"
@@ -113,7 +116,7 @@ export const Needs: Story = {
           sub={s.at}
           outline={s.outline}
           looks={["Official docs", "Articles and blogs", "Forums"]}
-          acts={[{ t: "Approve and start reading", dark: true }, { t: "Edit" }]}
+          acts={[{ t: "Start reading", dark: true }, { t: "Edit" }]}
         />
         <NeedCard
           need="failed"

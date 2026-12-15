@@ -1,194 +1,184 @@
 /**
- * Detail board: Research. One story per frame on the board, each the live screen started at that
- * frame's moment on that frame's device, under the frame's name, its fact tag and the board's note.
- * The Spec story is the board's own measures and rules.
+ * Detail board: Research. One story per moment on the board: the live screen started at that moment,
+ * filling the canvas and laid out for the width the Viewport toolbar sets. Each story's name is the
+ * moment's name and its tag says how true it is today; the Notes toolbar button shows the board's notes
+ * over the screen. The Spec story lists every moment with its notes, then the board's spec cards.
  */
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
-import { ResearchScreen, type ResearchStart } from "./research-screen"
-import { RESEARCH, frameOf } from "./details"
-import { Framed, SpecCards, type Device } from "./device-frame"
-
-const at = (start: ResearchStart, device: Device) => frameOf(RESEARCH, start, device)
+import { ResearchScreen } from "./research-screen"
+import { RESEARCH, momentOf } from "./details"
+import { BoardSpec, SCREEN_PARAMETERS, Screen } from "./screen-story"
 
 const meta = {
   title: "Redesign/Screens/Research",
-  parameters: { layout: "padded" },
+  parameters: SCREEN_PARAMETERS,
 } satisfies Meta
 
 export default meta
 type Story = StoryObj<typeof meta>
 
 export const Spec: Story = {
+  parameters: { layout: "padded" },
+  render: () => <BoardSpec detail={RESEARCH} />,
+}
+
+export const Home: Story = {
+  name: "Research",
+  tags: ["new-in-the-app"],
   render: () => (
-    <div className="flex flex-col gap-4">
-      <div className="max-w-3xl">
-        <h1 className="text-xl font-semibold">{RESEARCH.title}</h1>
-        <p className="mt-1 text-sm text-pretty text-muted-foreground">{RESEARCH.intro}</p>
-      </div>
-      <SpecCards specs={RESEARCH.specs} />
-    </div>
+    <Screen moment={momentOf(RESEARCH, "home")}>
+      <ResearchScreen start="home" />
+    </Screen>
   ),
 }
 
-export const HomePhone: Story = {
-  name: "Research · phone",
+export const Brief: Story = {
+  name: "The brief",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("home", "phone")}>
-      <ResearchScreen start="home" device="phone" />
-    </Framed>
+    <Screen moment={momentOf(RESEARCH, "brief")}>
+      <ResearchScreen start="brief" />
+    </Screen>
   ),
 }
 
-export const BriefPhone: Story = {
-  name: "The brief · phone",
+export const Guide: Story = {
+  name: "A finished guide",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("brief", "phone")}>
-      <ResearchScreen start="brief" device="phone" />
-    </Framed>
+    <Screen moment={momentOf(RESEARCH, "guide")}>
+      <ResearchScreen start="guide" />
+    </Screen>
   ),
 }
 
-export const GuidePhone: Story = {
-  name: "A finished guide · phone",
+export const Claim: Story = {
+  name: "One claim",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("guide", "phone")}>
-      <ResearchScreen start="guide" device="phone" />
-    </Framed>
+    <Screen moment={momentOf(RESEARCH, "claim")}>
+      <ResearchScreen start="claim" />
+    </Screen>
   ),
 }
 
-export const ClaimPhone: Story = {
-  name: "One claim · phone",
+export const Scope: Story = {
+  name: "The outline",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("claim", "phone")}>
-      <ResearchScreen start="claim" device="phone" />
-    </Framed>
+    <Screen moment={momentOf(RESEARCH, "scope")}>
+      <ResearchScreen start="scope" />
+    </Screen>
   ),
 }
 
-export const HomeDesktop: Story = {
-  name: "Research · desktop",
+export const Reading: Story = {
+  name: "Reading",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("home", "desktop")}>
-      <ResearchScreen start="home" device="desktop" />
-    </Framed>
+    <Screen moment={momentOf(RESEARCH, "reading")}>
+      <ResearchScreen start="reading" />
+    </Screen>
   ),
 }
 
-export const GuideDesktop: Story = {
-  name: "A finished guide · desktop",
+export const Compare: Story = {
+  name: "Compare and decide",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("guide", "desktop")}>
-      <ResearchScreen start="guide" device="desktop" />
-    </Framed>
+    <Screen moment={momentOf(RESEARCH, "compare")}>
+      <ResearchScreen start="compare" />
+    </Screen>
   ),
 }
 
-export const ScopeDesktop: Story = {
-  name: "The outline · desktop",
+export const Verify: Story = {
+  name: "Verify a claim",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("scope", "desktop")}>
-      <ResearchScreen start="scope" device="desktop" />
-    </Framed>
+    <Screen moment={momentOf(RESEARCH, "verify")}>
+      <ResearchScreen start="verify" />
+    </Screen>
   ),
 }
 
-export const ReadingDesktop: Story = {
-  name: "Reading · desktop",
+export const Visit: Story = {
+  name: "Visit a place",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("reading", "desktop")}>
-      <ResearchScreen start="reading" device="desktop" />
-    </Framed>
+    <Screen moment={momentOf(RESEARCH, "visit")}>
+      <ResearchScreen start="visit" />
+    </Screen>
   ),
 }
 
-export const CompareTablet: Story = {
-  name: "Compare and decide · tablet",
+export const Review: Story = {
+  name: "Literature review",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("compare", "tablet")}>
-      <ResearchScreen start="compare" device="tablet" />
-    </Framed>
+    <Screen moment={momentOf(RESEARCH, "review")}>
+      <ResearchScreen start="review" />
+    </Screen>
   ),
 }
 
-export const VerifyTablet: Story = {
-  name: "Verify a claim · tablet",
+export const Missed: Story = {
+  name: "Missed something?",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("verify", "tablet")}>
-      <ResearchScreen start="verify" device="tablet" />
-    </Framed>
+    <Screen moment={momentOf(RESEARCH, "missed")}>
+      <ResearchScreen start="missed" />
+    </Screen>
   ),
 }
 
-export const VisitDesktop: Story = {
-  name: "Visit a place · desktop",
+export const Share: Story = {
+  name: "Share",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("visit", "desktop")}>
-      <ResearchScreen start="visit" device="desktop" />
-    </Framed>
+    <Screen moment={momentOf(RESEARCH, "share")}>
+      <ResearchScreen start="share" />
+    </Screen>
   ),
 }
 
-export const ReviewDesktop: Story = {
-  name: "Literature review · desktop",
+export const Quiz: Story = {
+  name: "Quiz",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("review", "desktop")}>
-      <ResearchScreen start="review" device="desktop" />
-    </Framed>
+    <Screen moment={momentOf(RESEARCH, "quiz")}>
+      <ResearchScreen start="quiz" />
+    </Screen>
   ),
 }
 
-export const MissedDesktop: Story = {
-  name: "Missed something? · desktop",
+export const Failed: Story = {
+  name: "It stopped",
+  tags: ["works-today"],
   render: () => (
-    <Framed frame={at("missed", "desktop")}>
-      <ResearchScreen start="missed" device="desktop" />
-    </Framed>
+    <Screen moment={momentOf(RESEARCH, "failed")}>
+      <ResearchScreen start="failed" />
+    </Screen>
   ),
 }
 
-export const ShareDesktop: Story = {
-  name: "Share · desktop",
+export const Empty: Story = {
+  name: "Nothing yet",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("share", "desktop")}>
-      <ResearchScreen start="share" device="desktop" />
-    </Framed>
+    <Screen moment={momentOf(RESEARCH, "empty")}>
+      <ResearchScreen start="empty" />
+    </Screen>
   ),
 }
 
-export const QuizDesktop: Story = {
-  name: "Quiz · desktop",
+export const Super: Story = {
+  name: "Everyone’s research",
+  tags: ["new-in-the-app"],
   render: () => (
-    <Framed frame={at("quiz", "desktop")}>
-      <ResearchScreen start="quiz" device="desktop" />
-    </Framed>
-  ),
-}
-
-export const FailedDesktop: Story = {
-  name: "It stopped · desktop",
-  render: () => (
-    <Framed frame={at("failed", "desktop")}>
-      <ResearchScreen start="failed" device="desktop" />
-    </Framed>
-  ),
-}
-
-export const EmptyDesktop: Story = {
-  name: "Nothing yet · desktop",
-  render: () => (
-    <Framed frame={at("empty", "desktop")}>
-      <ResearchScreen start="empty" device="desktop" />
-    </Framed>
-  ),
-}
-
-export const SuperDesktop: Story = {
-  name: "Everyone’s research · desktop",
-  render: () => (
-    <Framed frame={at("super", "desktop")}>
-      <ResearchScreen start="super" device="desktop" />
-    </Framed>
+    <Screen moment={momentOf(RESEARCH, "super")}>
+      <ResearchScreen start="super" />
+    </Screen>
   ),
 }

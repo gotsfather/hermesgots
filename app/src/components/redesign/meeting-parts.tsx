@@ -7,8 +7,8 @@ import { CheckIcon, ChevronDownIcon, LoaderCircleIcon, UploadIcon } from "lucide
 import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
-import type { Device } from "./device-frame"
-import { PillButton } from "./backstage"
+import { useDevice, type Device } from "./responsive"
+import { PillButton } from "./page-frame"
 import {
   KIND,
   KIND_ORDER,
@@ -29,7 +29,6 @@ export const RECORD_SIZE: Record<Device, number> = { phone: 72, tablet: 64, desk
  * The bot and the project it files into sit beside it; Upload is the second way in.
  */
 export function RecordCard({
-  device,
   bot,
   line,
   project,
@@ -38,7 +37,6 @@ export function RecordCard({
   onBot,
   onProject,
 }: {
-  device: Device
   bot: string
   line: string
   project: string
@@ -47,10 +45,11 @@ export function RecordCard({
   onBot?: () => void
   onProject?: () => void
 }) {
+  const device = useDevice()
   const phone = device === "phone"
   const size = RECORD_SIZE[device]
   const chip =
-    "inline-flex h-11 items-center gap-1 rounded-full bg-background/12 px-3 text-sm font-medium hover:bg-background/20"
+    "inline-flex h-11 items-center gap-1 rounded-full bg-background/12 px-3 text-sm font-medium hover:bg-background/20 whitespace-nowrap"
   return (
     <section
       aria-label="Record a meeting"
@@ -100,10 +99,10 @@ export function RecordCard({
         <button
           type="button"
           onClick={onUpload}
-          className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-background px-4 text-sm font-semibold text-foreground hover:bg-background/90"
+          className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-background px-4 text-sm font-semibold whitespace-nowrap text-foreground hover:bg-background/90"
         >
           <UploadIcon aria-hidden className="size-4" />
-          {phone ? "Upload a recording or transcript" : "Upload"}
+          Upload
         </button>
       </div>
     </section>
@@ -251,7 +250,7 @@ export function TodoRow({
         </span>
       </div>
       {canStart && (
-        <PillButton onClick={onStart} label={`Start a session: ${todo.t}`}>
+        <PillButton onClick={onStart} label={`Start a Code session: ${todo.t}`}>
           Start
         </PillButton>
       )}

@@ -8,7 +8,8 @@ import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
 import { botById } from "./bots"
 import { CoinFace } from "./coin-face"
-import { Acts, type Act } from "./backstage"
+import { Acts, type Act } from "./page-frame"
+import { useDevice } from "./responsive"
 import { GREEN_TEXT, RunStrip, WorkSpinner, type Run } from "./work-marks"
 
 /** A routine that keeps failing: why, the server's own words, its last runs, and the ways out. */
@@ -51,7 +52,6 @@ export function FailCard({
 
 /** What runs next: the day and time large, how soon, what it said last time and its last runs. */
 export function NextHero({
-  device,
   name,
   day,
   clock,
@@ -65,7 +65,6 @@ export function NextHero({
   acts,
   onOpen,
 }: {
-  device: "phone" | "tablet" | "desktop"
   name: string
   day: string
   clock: string
@@ -79,6 +78,7 @@ export function NextHero({
   acts: Act[]
   onOpen?: () => void
 }) {
+  const device = useDevice()
   const phone = device === "phone"
   return (
     <section
