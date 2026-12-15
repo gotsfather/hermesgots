@@ -7,14 +7,14 @@
  * Signing in to a server that waits for it needs a page in the app that the provider sends you back
  * to; that comes later, so such a server says what it waits for and nothing more.
  */
-import { CheckIcon, PlugIcon, PlusIcon, XIcon } from "lucide-react"
+import { CheckIcon, PlugIcon, PlusIcon } from "lucide-react"
 import { useMemo, useState } from "react"
 
 import { Banner, Retry } from "@/components/banner"
 import { Presence } from "@/components/presence"
 import { SettingsSection } from "@/components/profile-parts"
 import { SearchField } from "@/components/search-field"
-import { AskOnce, BottomSheet } from "@/components/sheets"
+import { AskOnce, BottomSheet, SheetHead } from "@/components/sheets"
 import { Input } from "@/components/ui/input"
 import { UseRow } from "@/components/use-row"
 import {
@@ -160,25 +160,6 @@ export function McpPage({
         )}
       </Presence>
     </>
-  )
-}
-
-function SheetHead({ title, sub, onClose }: { title: string; sub?: string; onClose: () => void }) {
-  return (
-    <div className="flex items-center gap-2 px-1">
-      <div className="min-w-0 flex-1">
-        <p className="truncate font-semibold">{title}</p>
-        {sub && <p className="truncate text-xs text-muted-foreground">{sub}</p>}
-      </div>
-      <button
-        type="button"
-        aria-label="Close"
-        onClick={onClose}
-        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent"
-      >
-        <XIcon className="size-5" />
-      </button>
-    </div>
   )
 }
 

@@ -3,8 +3,9 @@
  * files, its models, notifications and delete, then the Upcoming and Browser tabs. Every control
  * stands on a route the bot's plugin advertises, and a row the host hasn't got stays hidden.
  *
- * What it can use opens its Gots pages (Skills), and Advanced settings the host's own Hermes
- * settings pages; both open over the profile at their own address. The Delegation page leads with
+ * What it can use opens its Gots pages (Skills, Tools, Browser and Providers), and Advanced settings
+ * opens the Gots ntfy page and the host's own Hermes settings pages; each opens over the profile at
+ * its own address. The Delegation page leads with
  * the model its subagents run on.
  */
 import {
