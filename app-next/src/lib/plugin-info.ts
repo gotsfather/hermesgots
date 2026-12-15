@@ -7,6 +7,7 @@ import { useEffect, useState } from "react"
 
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import { pluginRoot } from "@/lib/host-url"
+import { ask } from "@/lib/net-watch"
 
 export interface HostConnection {
   baseUrl: string
@@ -29,12 +30,15 @@ export function pluginInfo(host: HostConnection): Promise<PluginInfo | undefined
   const key = `${host.baseUrl}\n${host.apiKey}`
   const kept = answers.get(key)
   if (kept && Date.now() - kept.at < KEPT_MS) return kept.info
-  const info = fetch(`${pluginRoot(host.baseUrl)}/info`, {
+  const info = ask(`${pluginRoot(host.baseUrl)}/info`, {
     headers: host.apiKey ? { Authorization: `Bearer ${host.apiKey}` } : {},
     signal: AbortSignal.timeout(READ_TIMEOUT_MS),
   })
     .then(async (response) => {
-      if (!response.ok) return undefined
+      // A host without `/info` (a 404) is an older plugin and has no features; any other failure is
+      // asked again rather than kept.
+      if (response.status === 404) return { features: [] }
+      if (!response.ok) throw new Error(`The host answered ${response.status}.`)
       const body = (await response.json()) as { features?: unknown; browser_reason?: unknown }
       const reason = typeof body.browser_reason === "string" ? body.browser_reason.trim() : ""
       return {
@@ -45,8 +49,8 @@ export function pluginInfo(host: HostConnection): Promise<PluginInfo | undefined
       }
     })
     .catch(() => {
-      // A miss is asked again next time, rather than kept as a host with no features.
-      answers.delete(key)
+      // A miss is asked again next time, rather than kept as a host with no features for minutes.
+      if (answers.get(key)?.info === info) answers.delete(key)
       return undefined
     })
   answers.set(key, { at: Date.now(), info })

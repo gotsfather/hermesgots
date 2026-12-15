@@ -7,7 +7,7 @@
  * Unlike the bots document this needs no sync key: the list lives on the bot's own host.
  */
 
-import { db, type Conversation, type Profile } from "@/lib/db"
+import { db, type Conversation, type Profile, type Tombstone } from "@/lib/db"
 import { equal } from "@/lib/equal"
 import { CHATS_MERGE_WAIT_MS, LIST_MS, READ_TIMEOUT_MS } from "@/lib/freshness"
 import { mergeDocs, type Doc, type Entry } from "@/lib/merge"
@@ -58,7 +58,7 @@ function carriesDraft(value: Value) {
 
 async function localChats(
   profileId: string,
-  { drafts, marks }: { drafts: boolean; marks: boolean },
+  { drafts, marks, tombstones }: { drafts: boolean; marks: boolean; tombstones: Tombstone[] },
 ) {
   const doc: Doc<Value> = {}
   // A room's marks travel as a record of their own, only to a plugin that lays them back over the room.
@@ -92,60 +92,72 @@ async function localChats(
       delete value.draftText
     doc[chat.id] = { at: chat.changedAt, value }
   }
-  for (const tombstone of await db.tombstones.where("id").startsWith("chat:").toArray())
-    if (tombstone.profileId === profileId)
-      doc[tombstone.id.slice("chat:".length)] = { at: tombstone.deletedAt, deleted: true }
+  for (const tombstone of tombstones)
+    doc[tombstone.id.slice("chat:".length)] = { at: tombstone.deletedAt, deleted: true }
   return doc
 }
 
+/** What one pass writes: rows to put, rows to drop, and the tombstones the list has now carried. */
+interface Writes {
+  /** Each row's synced fields; the rest of the row is read again where it is written. */
+  put: (Value & { id: string })[]
+  drop: string[]
+}
+
+/** Reads every pulled row in one go, works out each write here, and applies them in one transaction. */
 async function applyChats(profileId: string, pull: [string, Entry<Value>][]) {
-  for (const [id, entry] of pull) {
-    const existing = await db.conversations.get(id)
+  const found = await db.conversations.bulkGet(pull.map(([id]) => id))
+  const writes: Writes = { put: [], drop: [] }
+  pull.forEach(([id, entry], at) => {
+    const existing = found[at]
     // Bots on one server share its list; each chat stays with the bot that has it. A room is its
     // Host's, so any of its bots may carry the record.
-    if (existing && !existing.room && existing.profileId !== profileId) continue
-    if (existing?.room ?? entry.value?.room) {
-      await writeRoom(id, entry, existing, profileId)
-      continue
-    }
+    if (existing && !existing.room && existing.profileId !== profileId) return
+    if (existing?.room ?? entry.value?.room)
+      return roomWrite(id, entry, existing, profileId, writes)
     if (entry.deleted) {
-      if (existing) await db.conversations.delete(id)
-      continue
+      if (existing) writes.drop.push(id)
+      return
     }
     const value = entry.value
-    if (!value) continue
+    if (!value) return
     // Field by field, so a record that dropped one (a reopened session) clears it here too.
     const synced: Value = Object.fromEntries(CHAT_FIELDS.map((field) => [field, value[field]]))
     // A record naming no model has nothing to say about the chat's pick.
     if (value.modelChoice === undefined) delete synced.modelChoice
     if (!carriesDraft(value)) delete synced.draftText
-    if (existing && existing.changedAt === entry.at && sameFields(existing, synced)) continue
-    await db.transaction("rw", db.conversations, db.tombstones, async () => {
-      await db.conversations.put({
-        ...(await db.conversations.get(id)),
-        ...synced,
-        id,
-        profileId,
-        changedAt: entry.at,
-      } as Conversation)
-      await db.tombstones.delete(`chat:${id}`)
-    })
-  }
+    if (existing && existing.changedAt === entry.at && sameFields(existing, synced)) return
+    writes.put.push({ ...synced, id, profileId, changedAt: entry.at })
+  })
+  if (!writes.put.length && !writes.drop.length) return
+  await db.transaction("rw", db.conversations, db.tombstones, async () => {
+    // Read again inside the transaction, so this device's own fields (a read mark, a kept line)
+    // written while the host answered are kept beside the synced ones.
+    const now = await db.conversations.bulkGet(writes.put.map((row) => row.id))
+    await db.conversations.bulkPut(
+      writes.put.map((row, at) => ({ ...now[at], ...row }) as Conversation),
+    )
+    await db.conversations.bulkDelete(writes.drop)
+    await db.tombstones.bulkDelete(
+      writes.put.filter((row) => !row.room).map((row) => `chat:${row.id}` as const),
+    )
+  })
 }
 
 function sameFields(existing: Conversation, synced: Value) {
   return Object.keys(synced).every((field) => equal(existing[field], synced[field]))
 }
 
-async function writeRoom(
+function roomWrite(
   id: string,
   entry: Entry<Value>,
   existing: Conversation | undefined,
   profileId: string,
+  writes: Writes,
 ) {
   if (entry.deleted) {
     // The Host's disband: the row goes, and no tombstone, since a room was never stored as a chat.
-    if (existing) await db.conversations.delete(id)
+    if (existing) writes.drop.push(id)
     return
   }
   const value = entry.value
@@ -167,8 +179,7 @@ async function writeRoom(
       roomMarksAt: marksAt,
     })
   if (existing && existing.changedAt === entry.at && sameFields(existing, patch)) return
-  await db.conversations.put({
-    ...(await db.conversations.get(id)),
+  writes.put.push({
     ...patch,
     id,
     // A room keeps the bot that first merged it, so it doesn't hop between bots on every pass. That
@@ -186,7 +197,11 @@ async function mergeBot(profile: Profile): Promise<boolean> {
     hasFeature(host, "draft_text"),
     hasFeature(host, "room_marks"),
   ])
-  const local = await localChats(profile.id, { drafts, marks })
+  // This bot's tombstones, read once for what is sent and for what the answer has carried.
+  const tombstones = (await db.tombstones.where("id").startsWith("chat:").toArray()).filter(
+    (tombstone) => tombstone.profileId === profile.id,
+  )
+  const local = await localChats(profile.id, { drafts, marks, tombstones })
   let merged: Doc<Value>
   try {
     const answer = await pluginCall<{ chats?: Doc<Value> }>(host, "/chats", {
@@ -202,11 +217,10 @@ async function mergeBot(profile: Profile): Promise<boolean> {
     for (const id of Object.keys(merged))
       if (merged[id].deleted && local[id]?.value?.roomMarks) delete local[id]
   await applyChats(profile.id, mergeDocs(merged, local).pull)
-  for (const tombstone of await db.tombstones.where("id").startsWith("chat:").toArray()) {
-    const id = tombstone.id.slice("chat:".length)
-    if (tombstone.profileId === profile.id && merged[id]?.at === tombstone.deletedAt)
-      await db.tombstones.delete(tombstone.id)
-  }
+  const carried = tombstones.filter(
+    (tombstone) => merged[tombstone.id.slice("chat:".length)]?.at === tombstone.deletedAt,
+  )
+  if (carried.length) await db.tombstones.bulkDelete(carried.map((tombstone) => tombstone.id))
   return true
 }
 
@@ -226,10 +240,15 @@ export async function syncChats(ids?: string[]) {
     running.set(bot.id, pass)
     return pass
   })
-  await Promise.race([
-    Promise.allSettled(passes),
-    new Promise((resolve) => setTimeout(resolve, CHATS_MERGE_WAIT_MS)),
-  ])
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    await Promise.race([
+      Promise.allSettled(passes),
+      new Promise((resolve) => (timer = setTimeout(resolve, CHATS_MERGE_WAIT_MS))),
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 let started = false
@@ -247,29 +266,51 @@ export function startChatSync() {
   })
 }
 
+/**
+ * Writes chats' own fields in one transaction, moving the clock sync merges on, without sending them;
+ * answers the bots whose lists moved, for the caller to merge once.
+ */
+export async function writeMarks(ids: string[], changesOf: (chat: Conversation) => Value) {
+  const at = Date.now()
+  const bots = new Set<string>()
+  await db.transaction("rw", db.conversations, async () => {
+    for (const chat of await db.conversations.bulkGet(ids)) {
+      if (!chat) continue
+      // A room's marks have a clock of their own; every other field of a room is the Host's.
+      await db.conversations.update(
+        chat.id,
+        chat.room ? { ...changesOf(chat), roomMarksAt: at } : { ...changesOf(chat), changedAt: at },
+      )
+      bots.add(chat.profileId)
+    }
+  })
+  return [...bots]
+}
+
 /** Writes a chat's own fields, moving the clock sync merges on, and sends it on. */
 export async function markChat(id: string, changes: Value) {
-  const chat = await db.conversations.get(id)
-  if (!chat) return
-  if (chat.room) {
-    // A room's marks have a clock of their own; every other field of a room is the Host's.
-    await db.conversations.update(id, { ...changes, roomMarksAt: Date.now() })
-  } else await db.conversations.update(id, { ...changes, changedAt: Date.now() })
-  void syncChats([chat.profileId])
+  const bots = await writeMarks([id], () => changes)
+  if (bots.length) void syncChats(bots)
+}
+
+/** Removes chats here in one transaction, leaving the tombstones that carry each removal. */
+export async function dropChats(ids: string[]) {
+  const at = Date.now()
+  const bots = new Set<string>()
+  await db.transaction("rw", db.conversations, db.tombstones, async () => {
+    for (const chat of await db.conversations.bulkGet(ids)) {
+      if (!chat) continue
+      await db.conversations.delete(chat.id)
+      if (chat.room) continue
+      await db.tombstones.put({ id: `chat:${chat.id}`, profileId: chat.profileId, deletedAt: at })
+      bots.add(chat.profileId)
+    }
+  })
+  return [...bots]
 }
 
 /** Removes a chat here and leaves the tombstone that carries the removal to the plugin. */
 export async function removeChat(id: string) {
-  const chat = await db.conversations.get(id)
-  if (!chat) return
-  await db.transaction("rw", db.conversations, db.tombstones, async () => {
-    await db.conversations.delete(id)
-    if (!chat.room)
-      await db.tombstones.put({
-        id: `chat:${id}`,
-        profileId: chat.profileId,
-        deletedAt: Date.now(),
-      })
-  })
-  if (!chat.room) void syncChats([chat.profileId])
+  const bots = await dropChats([id])
+  if (bots.length) void syncChats(bots)
 }

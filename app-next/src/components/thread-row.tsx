@@ -4,15 +4,7 @@
  * on you, a green tick when a session is ready. The line under the title is the thread's last line,
  * or the app's own wait text while it waits.
  */
-import {
-  BellOffIcon,
-  CheckIcon,
-  CodeXmlIcon,
-  MessageCircleIcon,
-  PinIcon,
-  TriangleAlertIcon,
-  UsersIcon,
-} from "lucide-react"
+import { BellOffIcon, CheckIcon, PinIcon, TriangleAlertIcon } from "lucide-react"
 import { useRef } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
@@ -20,7 +12,7 @@ import { cn } from "@/lib/utils"
 import { botById } from "./bots"
 import { useHold } from "./use-hold"
 import { CoinFace } from "./coin-face"
-import type { Thread } from "./threads-data"
+import { KIND_ICON, type Thread } from "./threads-data"
 
 interface ThreadRowProps {
   thread: Thread
@@ -131,8 +123,7 @@ function Picture({ thread: t }: { thread: Thread }) {
       </span>
     )
   }
-  const Icon =
-    t.kind === "session" ? CodeXmlIcon : t.kind === "room" ? UsersIcon : MessageCircleIcon
+  const Icon = KIND_ICON[t.kind]
   return (
     <span
       aria-hidden
