@@ -3,7 +3,7 @@
  * didn't go through. Import-free, so a unit test reads it.
  */
 
-/** A file as the tile reads it: when it last changed, in seconds, or never. */
+/** A file as the tile reads it: when it last changed, in milliseconds as the host sends it, or never. */
 interface Written {
   modified: number | null
 }
@@ -11,7 +11,7 @@ interface Written {
 /** A file tile's line: never written, or the day it changed. */
 export function editedWhen(file: Written | undefined, now = Date.now()) {
   if (!file?.modified) return "Not written yet"
-  const at = file.modified * 1000
+  const at = file.modified
   const day = (ms: number) => new Date(ms).setHours(0, 0, 0, 0)
   const days = Math.round((day(now) - day(at)) / 86_400_000)
   if (days <= 0) return "Edited today"

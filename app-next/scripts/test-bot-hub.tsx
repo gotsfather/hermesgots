@@ -342,44 +342,95 @@ test("a tap on the face opens its profile: files and models as the host offers, 
     if (url.endsWith("/api/plugins/gots/profile-files"))
       return new Response(
         JSON.stringify({
-          files: [{ id: "soul", path: "SOUL.md", text: "Be brief.", modified: Date.now() / 1000 }],
+          files: [{ id: "soul", path: "SOUL.md", text: "Be brief.", modified: Date.now() }],
         }),
       )
     if (url.endsWith("/api/plugins/gots/fallbacks"))
       return new Response(JSON.stringify({ fallbacks: [] }))
     return new Promise(() => undefined)
   }) as typeof fetch
-  await mount(
-    <MemoryRouter initialEntries={["/bot/p1/chat"]}>
-      <Routes>
-        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
-      </Routes>
-    </MemoryRouter>,
-    async () => {
-      await click(find('[aria-label^="Hermes,"]'))
-      await settle()
-      const main = () => find("main")?.textContent ?? ""
-      assert.ok(find('[aria-label="Profile sections"]'), "the profile opens on its tabs")
-      assert.match(main(), /Its files/)
-      assert.match(main(), /Edited today/, "the soul file says when it changed")
-      assert.match(main(), /Not written yet/, "a file the host hasn't written says so")
-      assert.match(main(), /Fallback model/)
-      const remove = [...document.querySelectorAll("main button")].find((b) =>
-        b.textContent?.startsWith("Delete Hermes"),
-      )
-      assert.ok(remove?.hasAttribute("disabled"), "the only bot can't be deleted")
-      assert.match(remove?.textContent ?? "", /It’s your only bot/)
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await click(find('[aria-label^="Hermes,"]'))
+        await settle()
+        const main = () => find("main")?.textContent ?? ""
+        assert.ok(find('[aria-label="Profile sections"]'), "the profile opens on its tabs")
+        assert.match(main(), /Its files/)
+        assert.match(main(), /Edited today/, "the soul file says when it changed")
+        assert.match(main(), /Not written yet/, "a file the host hasn't written says so")
+        assert.match(main(), /Fallback model/)
+        const remove = [...document.querySelectorAll("main button")].find((b) =>
+          b.textContent?.startsWith("Delete Hermes"),
+        )
+        assert.ok(remove?.hasAttribute("disabled"), "the only bot can't be deleted")
+        assert.match(remove?.textContent ?? "", /It’s your only bot/)
 
-      await click(find('[role="switch"][aria-label="Mute Hermes"]'))
-      await settle()
-      assert.equal((await db.profiles.get("p1"))?.muted, true, "muted here")
+        await click(find('[role="switch"][aria-label="Mute Hermes"]'))
+        await settle()
+        assert.equal((await db.profiles.get("p1"))?.muted, true, "muted here")
 
-      await click(find('[aria-label="Change Hermes’s picture"]'))
-      assert.ok(find('[role="radiogroup"][aria-label="Eyes"]'), "the face maker opens")
-      const save = [...document.querySelectorAll("button")].find((b) => b.textContent === "Save")
-      assert.ok(save?.hasAttribute("disabled"), "Save waits for a change")
+        await click(find('[aria-label="Change Hermes’s picture"]'))
+        assert.ok(find('[role="radiogroup"][aria-label="Eyes"]'), "the face maker opens")
+        const save = [...document.querySelectorAll("button")].find((b) => b.textContent === "Save")
+        assert.ok(save?.hasAttribute("disabled"), "Save waits for a change")
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+})
+
+test("a profile holds its fallback row until the chain is read, and keeps a bot on another host to move to", async () => {
+  await db.profiles.bulkPut([
+    {
+      ...profile("p1", "Hermes", 1),
+      baseUrl: "https://held.invalid/v1",
+      apiKey: "own",
+      hostId: "h1",
     },
-  )
-  globalThis.fetch = realFetch
-  await db.profiles.clear()
+    {
+      ...profile("p2", "Scout", 2),
+      baseUrl: "https://held.invalid/v1",
+      apiKey: "own",
+      hostId: "h1",
+    },
+  ])
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["fallbacks"] }))
+    // The chain never comes: the row must not offer a choice made over nothing.
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/profile"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        const row = (start: string) =>
+          [...document.querySelectorAll("main button")].find((b) =>
+            b.textContent?.startsWith(start),
+          )
+        assert.ok(row("Fallback model")?.hasAttribute("disabled"), "no chain read, no chooser")
+        const remove = row("Delete Hermes")
+        assert.ok(remove?.hasAttribute("disabled"), "unlinking would take every bot")
+        assert.match(remove?.textContent ?? "", /All your bots are on this host/)
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
 })

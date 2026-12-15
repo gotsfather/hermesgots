@@ -29,11 +29,9 @@ import { useState } from "react"
 
 import { Banner } from "@/components/banner"
 import { BOTS, type Bot } from "./bots"
-import { GlyphCoin } from "./coin-face"
-import type { CoinSpec } from "./coin"
+import { FaceMaker } from "./face-maker"
 import { HubScope } from "./hub-scope"
 import {
-  CoinMaker,
   FileTiles,
   ProfileTabs,
   ProfileTop,
@@ -118,13 +116,7 @@ export function ProfileScreen({ start = "top", bot: given }: { start?: ProfileSt
   const [renaming, setRenaming] = useState(start === "rename")
   const [draft, setDraft] = useState(bot.name)
   const [name, setName] = useState(bot.name)
-  const [coin, setCoin] = useState<CoinSpec>({
-    hue: bot.face.hue,
-    tone: bot.face.tone === "light" ? 1 : 0,
-    glyph: 0,
-    lobes: bot.face.lobes,
-    phase: bot.face.turn,
-  })
+  const [face, setFace] = useState(bot.face)
   const [sheet, setSheet] = useState<"" | "picture" | "advanced" | "file" | "delete">(
     start === "picture" || start === "advanced" || start === "file" || start === "delete"
       ? start
@@ -137,18 +129,8 @@ export function ProfileScreen({ start = "top", bot: given }: { start?: ProfileSt
   const [edited, setEdited] = useState(false)
   const [file, setFile] = useState("Memory")
   const [leaving, setLeaving] = useState(false)
-  // The coin maker's edits reach the face behind the sheet and the hub's colour.
-  const shown: Bot = {
-    ...bot,
-    name,
-    face: {
-      ...bot.face,
-      hue: coin.hue,
-      tone: coin.tone === 1 ? "light" : "solid",
-      lobes: coin.lobes,
-      turn: coin.phase,
-    },
-  }
+  // A saved face reaches the coin behind the sheet and the hub's colour.
+  const shown: Bot = { ...bot, name, face }
   const scrollTo = start === "middle" || start === "bottom" ? start : undefined
 
   return (
@@ -314,11 +296,21 @@ export function ProfileScreen({ start = "top", bot: given }: { start?: ProfileSt
         </div>
       </main>
       {sheet === "picture" && (
-        <BottomSheet label="Its picture" onClose={() => setSheet("")}>
-          <div className="flex flex-col items-center gap-3">
-            <GlyphCoin coin={coin} size={64} label={name} />
-            <CoinMaker coin={coin} onChange={setCoin} />
-          </div>
+        <BottomSheet
+          label={`${name}’s face`}
+          onClose={() => setSheet("")}
+          className="max-h-[90dvh]"
+        >
+          <FaceMaker
+            name={name}
+            face={face}
+            others={BOTS.filter((other) => other.id !== bot.id)}
+            onCancel={() => setSheet("")}
+            onSave={(next) => {
+              setFace(next)
+              setSheet("")
+            }}
+          />
         </BottomSheet>
       )}
       {sheet === "advanced" && (

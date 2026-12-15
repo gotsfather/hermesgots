@@ -20,7 +20,7 @@ export interface ProfileFile {
   /** Where it stands under the bot's home, as the host spells it. */
   path: string
   text: string
-  /** When it last changed, in seconds, or null where it has never been written. */
+  /** When it last changed, in milliseconds, or null where it has never been written. */
   modified: number | null
 }
 
