@@ -169,10 +169,13 @@ export function SettingsSection({
 }) {
   return (
     <section className="flex flex-col gap-2">
-      <div className="flex items-baseline justify-between px-1">
-        <h3 className="text-sm font-semibold text-muted-foreground">{title}</h3>
-        {aside && <span className="text-xs text-muted-foreground">{aside}</span>}
-      </div>
+      {/* A page's own settings, ahead of its sections, carry no caption. */}
+      {(title || aside) && (
+        <div className="flex items-baseline justify-between px-1">
+          <h3 className="text-sm font-semibold text-muted-foreground">{title}</h3>
+          {aside && <span className="text-xs text-muted-foreground">{aside}</span>}
+        </div>
+      )}
       <div className="divide-y divide-border overflow-hidden rounded-[20px] bg-card ring-1 ring-border">
         {children}
       </div>

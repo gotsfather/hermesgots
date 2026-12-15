@@ -383,3 +383,65 @@ test("a tap on the face opens its profile: files and models as the host offers, 
   globalThis.fetch = realFetch
   await db.profiles.clear()
 })
+
+test("Advanced settings opens a host's settings page from its schema, and a switch writes there", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://settings.invalid/v1", apiKey: "own" },
+  ])
+  const general = (compress: boolean) => ({
+    general: {
+      fields: [
+        { key: "timezone", kind: "string", section: "" },
+        { key: "compression.enabled", kind: "boolean", section: "compression" },
+        { key: "display.skin", kind: "select", section: "display", options: ["default", "ares"] },
+      ],
+      values: { "compression.enabled": compress },
+      defaults: { timezone: "", "display.skin": "default" },
+    },
+  })
+  const wrote: unknown[] = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["general_page"] }))
+    if (url.endsWith("/api/plugins/gots/general")) {
+      if (init?.method === "POST") {
+        const body = JSON.parse(String(init.body))
+        wrote.push(body)
+        return new Response(JSON.stringify(general(body.value)))
+      }
+      return new Response(JSON.stringify(general(true)))
+    }
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/profile"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      const row = [...document.querySelectorAll("main button")].find(
+        (b) => b.textContent === "Advanced settings",
+      )
+      await click(row ?? null)
+      const page = [...document.querySelectorAll('[role="dialog"] button')].find((b) =>
+        b.textContent?.startsWith("General"),
+      )
+      await click(page ?? null)
+      await settle()
+      const main = () => find("main")?.textContent ?? ""
+      assert.match(main(), /Timezone/)
+      assert.match(main(), /Compression/, "a section gets its caption")
+      assert.match(main(), /Skin/)
+      assert.ok(find('[role="switch"][aria-label="Enabled"]'), "a boolean is a switch")
+      await click(find('[role="switch"][aria-label="Enabled"]'))
+      await settle()
+      assert.deepEqual(wrote, [{ key: "compression.enabled", value: false }])
+    },
+  )
+  globalThis.fetch = realFetch
+  await db.profiles.clear()
+})

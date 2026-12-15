@@ -28,27 +28,33 @@ import { tell } from "@/lib/tell"
 /** The page's own bar over its column: Back, and ⋯ for the bot. */
 export function ProfileFrame({
   name,
+  back = "Chat",
+  title,
   onBack,
   onMore,
   children,
 }: {
   name: string
+  /** Where Back goes, for the wide bar's words. */
+  back?: string
+  /** A page under the profile names itself under the bar. */
+  title?: string
   onBack: () => void
-  onMore: () => void
+  onMore?: () => void
   children: ReactNode
 }) {
   const wide = useDevice() !== "phone"
   return (
     <div className="mx-auto flex w-full max-w-[560px] flex-col gap-5 pb-8">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex min-h-14 items-center justify-between gap-2">
         {wide ? (
-          <BackButton to="Chat" wide onClick={onBack} />
+          <BackButton to={back} wide onClick={onBack} />
         ) : (
           <FloatButton aria-label="Back" onClick={onBack}>
             <ArrowLeftIcon />
           </FloatButton>
         )}
-        {wide ? (
+        {!onMore ? null : wide ? (
           <button
             type="button"
             aria-label={`More for ${name}`}
@@ -63,6 +69,7 @@ export function ProfileFrame({
           </FloatButton>
         )}
       </div>
+      {title && <h1 className="px-1 text-2xl font-semibold">{title}</h1>}
       {children}
     </div>
   )

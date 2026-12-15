@@ -7,14 +7,21 @@
  * pages they open, in the next milestone, as Settings › Hosts does.
  */
 import {
+  AudioLinesIcon,
   BellOffIcon,
   BrainIcon,
   CpuIcon,
+  GlobeIcon,
   HeartIcon,
   LifeBuoyIcon,
+  LockIcon,
+  NetworkIcon,
   PencilIcon,
+  SlidersHorizontalIcon,
+  TerminalIcon,
   Trash2Icon,
   UserIcon,
+  Volume2Icon,
   type LucideIcon,
 } from "lucide-react"
 import { useEffect, useEffectEvent, useMemo, useState } from "react"
@@ -25,6 +32,7 @@ import { Banner } from "@/components/banner"
 import { BotCoin } from "@/components/bot-coin"
 import type { Bot } from "@/components/bots"
 import { FaceMaker } from "@/components/face-maker"
+import { HostSettings } from "@/components/host-settings"
 import { ModelChooser } from "@/components/model-picker"
 import { Presence } from "@/components/presence"
 import { BrowserTab, FileSheet, ProfileFrame, Upcoming } from "@/components/profile-pages"
@@ -44,6 +52,7 @@ import { cronJobsOf } from "@/lib/cron-jobs"
 import { db, deleteProfile, updateProfile, type ModelChoice, type Profile } from "@/lib/db"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import { isDefaultProfile, profileSlugOf } from "@/lib/hermes"
+import { CONFIG_TAB_IDS, CONFIG_TABS, type ConfigTab } from "@/lib/host-config"
 import { loadCatalog, type Catalog } from "@/lib/model-catalog"
 import { samePick } from "@/lib/model-pick"
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
@@ -63,6 +72,17 @@ import { setBotMuted } from "@/lib/push"
 import { removeHost } from "@/lib/registry"
 import { tell } from "@/lib/tell"
 
+/** Each Hermes settings page's icon in Advanced settings. */
+const PAGE_ICONS: Record<ConfigTab, LucideIcon> = {
+  general: SlidersHorizontalIcon,
+  terminal: TerminalIcon,
+  delegation: NetworkIcon,
+  browser: GlobeIcon,
+  tts: Volume2Icon,
+  stt: AudioLinesIcon,
+  vault: LockIcon,
+}
+
 /** The three files, as the profile names them and in its order. */
 const FILES: { id: string; title: string; icon: LucideIcon }[] = [
   { id: "soul", title: "Soul", icon: HeartIcon },
@@ -77,6 +97,7 @@ type Sheet =
   | { kind: "model" }
   | { kind: "fallback" }
   | { kind: "delete" }
+  | { kind: "advanced" }
 
 export interface ProfilePlaceOptions {
   /** Whether the profile is the page shown: the hook stays mounted, and reads only then. */
@@ -87,6 +108,10 @@ export interface ProfilePlaceOptions {
   /** The host's cron jobs as Threads last read them; undefined until the first answer. */
   jobs: unknown[] | undefined
   onTab: (tab: ProfileTab) => void
+  /** The Hermes settings page open over the profile, from Advanced settings. */
+  settings?: ConfigTab
+  /** Opens one of those pages, or leaves it for the profile. */
+  onSettings: (tab: ConfigTab | undefined) => void
   onBack: () => void
   onThreads: () => void
   /** Moves to another bot before this one is deleted. */
@@ -96,6 +121,7 @@ export interface ProfilePlaceOptions {
 /** The profile's page, and the sheets it draws over the whole hub. */
 export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOptions) {
   const { onScreen, tab, counts, jobs, onTab, onBack, onThreads, onLeave } = options
+  const { settings, onSettings } = options
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
   const baseUrl = onScreen ? profile?.baseUrl : undefined
   const apiKey = onScreen ? profile?.apiKey : undefined
@@ -186,6 +212,8 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   }
 
   const deleting = deleteWords(profile, has("profiles_delete"))
+  // The host's own settings pages, as many as its plugin carries.
+  const pages = CONFIG_TAB_IDS.filter((one) => has(CONFIG_TABS[one].feature))
   const remove = async () => {
     setSheet(undefined)
     if (!profile || !host || !deleting) return
@@ -206,7 +234,17 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   const fileOpen = sheet?.kind === "file" ? FILES.find((f) => f.id === sheet.id) : undefined
   const fileHeld = fileOpen ? shownFiles?.find((f) => f.id === fileOpen.id) : undefined
 
-  const body = (
+  const page = settings && host && has(CONFIG_TABS[settings].feature) ? settings : undefined
+  const body = page ? (
+    <ProfileFrame
+      name={name}
+      back="Profile"
+      title={CONFIG_TABS[page].title}
+      onBack={() => onSettings(undefined)}
+    >
+      <HostSettings key={`${bot.id}:${page}`} name={name} host={host!} tab={page} />
+    </ProfileFrame>
+  ) : (
     <ProfileFrame name={name} onBack={onBack} onMore={() => setSheet({ kind: "more" })}>
       {outdated && <Banner>{name}’s plugin is out of date. Update it on its host.</Banner>}
       <ProfileTop
@@ -274,16 +312,25 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
               onCheckedChange={(on) => void setBotMuted(bot.id, on)}
             />
           </SettingsSection>
-          {deleting && (
+          {(deleting || pages.length > 0) && (
             <SettingsSection title="Everything else">
-              <SettingsRow
-                icon={Trash2Icon}
-                title={`Delete ${name}`}
-                sub={others.length ? undefined : "It’s your only bot"}
-                danger
-                disabled={!others.length}
-                onClick={() => setSheet({ kind: "delete" })}
-              />
+              {pages.length > 0 && (
+                <SettingsRow
+                  icon={SlidersHorizontalIcon}
+                  title="Advanced settings"
+                  onClick={() => setSheet({ kind: "advanced" })}
+                />
+              )}
+              {deleting && (
+                <SettingsRow
+                  icon={Trash2Icon}
+                  title={`Delete ${name}`}
+                  sub={others.length ? undefined : "It’s your only bot"}
+                  danger
+                  disabled={!others.length}
+                  onClick={() => setSheet({ kind: "delete" })}
+                />
+              )}
             </SettingsSection>
           )}
         </>
@@ -379,6 +426,26 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
               onRefresh={models.refresh}
               onClose={close}
             />
+          </BottomSheet>
+        )}
+      </Presence>
+      <Presence>
+        {sheet?.kind === "advanced" && (
+          <BottomSheet label="Advanced settings" onClose={close}>
+            <p className="px-2 pb-1 font-semibold">Advanced settings</p>
+            <p className="px-2 text-sm text-muted-foreground">Hermes</p>
+            {pages.map((one) => (
+              <SheetRow
+                key={one}
+                icon={PAGE_ICONS[one]}
+                title={CONFIG_TABS[one].title}
+                sub={CONFIG_TABS[one].sub}
+                onClick={() => {
+                  close()
+                  onSettings(one)
+                }}
+              />
+            ))}
           </BottomSheet>
         )}
       </Presence>
