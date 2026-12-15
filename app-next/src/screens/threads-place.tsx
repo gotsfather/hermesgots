@@ -23,6 +23,7 @@ import {
   toggleMute,
   togglePin,
 } from "@/lib/thread-marks"
+import { seatingBots } from "@/lib/rooms"
 import { isThread, threadsOf } from "@/lib/threads"
 
 const NO_PROFILES: Profile[] = []
@@ -51,10 +52,25 @@ export function useThreadsPlace(
   },
 ) {
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
-  const chats = useLiveQuery(
-    () => db.conversations.where("profileId").equals(bot.id).toArray(),
-    [bot.id],
-  )
+  // The bot's own chats, and every room its roster seats it in, whichever bot carried the record here,
+  // with the bots each room seats for its faces.
+  const read = useLiveQuery(async () => {
+    const own = await db.conversations.where("profileId").equals(bot.id).toArray()
+    const rooms = await db.conversations.filter((chat) => Boolean(chat.room)).toArray()
+    const profiles = rooms.length ? await db.profiles.toArray() : []
+    const seating = new Map<string, string[]>()
+    for (const room of rooms) {
+      const seated = seatingBots(room, profiles).map((seat) => seat.id)
+      if (seated.includes(bot.id)) seating.set(room.id, seated)
+    }
+    const chats = [
+      ...own.filter((chat) => !chat.room),
+      ...rooms.filter((room) => seating.has(room.id)),
+    ]
+    return { chats, seating }
+  }, [bot.id])
+  const chats = read?.chats
+  const seating = read?.seating
   const watched = useMemo(() => (profile ? [profile] : NO_PROFILES), [profile])
   const live = useLiveRuns(watched).get(bot.id) ?? NO_RUNS
   // A notice that landed with the app closed is an end too, though the host may answer none for it.
@@ -64,19 +80,19 @@ export function useThreadsPlace(
   const now = useMinute()
   const rows = useMemo(() => {
     const threads = threadsOf(chats ?? [], runs, now)
-    // A room's members as the faces of the bots this device knows by those names.
+    // A room's members as the faces of the bots its roster seats on this device, in roster order.
     return threads.map((t) =>
       t.kind === "room"
         ? {
             ...t,
-            faces: (t.members ?? []).flatMap((name) => {
-              const face = bots.find((b) => b.name.toLowerCase() === name.toLowerCase())
+            faces: (seating?.get(t.id) ?? []).flatMap((id) => {
+              const face = bots.find((b) => b.id === id)
               return face ? [face] : []
             }),
           }
         : t,
     )
-  }, [chats, runs, now, bots])
+  }, [chats, runs, now, bots, seating])
 
   // The lines the shown rows lack, a few sessions at a time.
   useEffect(() => {

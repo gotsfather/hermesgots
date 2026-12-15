@@ -34,12 +34,13 @@ interface ThreadRowProps {
 const KIND_WORD = { chat: "Chat", room: "Room", session: "Coding session" }
 
 export function ThreadRow({ thread: t, selecting, picked, onOpen, onHold }: ThreadRowProps) {
-  // The finger that held is still down: the click its lift makes is no tap.
+  // The finger that held is still down: the click its lift makes is no tap. A right-click or the menu
+  // key makes no click, so only a finger's hold sets this, and every new press starts clear.
   const held = useRef(false)
   const hold = useHold(
     onHold &&
-      (() => {
-        held.current = true
+      ((by) => {
+        held.current = by === "touch"
         onHold(t)
       }),
   )
@@ -52,6 +53,10 @@ export function ThreadRow({ thread: t, selecting, picked, onOpen, onHold }: Thre
       aria-label={label}
       aria-pressed={selecting ? !!picked : undefined}
       {...hold}
+      onPointerDown={(e) => {
+        held.current = false
+        hold.onPointerDown?.(e)
+      }}
       onClick={() => {
         if (held.current) {
           held.current = false
