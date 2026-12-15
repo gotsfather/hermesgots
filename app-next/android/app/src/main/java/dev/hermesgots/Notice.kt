@@ -20,13 +20,11 @@ data class Notice(
     val body: String,
     /** The bot's plain picture at the app's own origin, an http(s) address or nothing. */
     val icon: String?,
-    /** The drawable the APK ships for the bot, for a phone that can't fetch [icon]. */
-    val bundled: String?,
     /**
-     * The bot's *character* — `bot` in the data, e.g. `nova` — whose art the APK carries under
-     * `public/bots/<id>/`.
+     * The drawable named for the bot, for a phone that can't fetch [icon]. Today's app ships one per
+     * character; this app ships none yet, so the lookup finds nothing and the notice goes without.
      */
-    val character: String? = null,
+    val bundled: String?,
     val actions: List<NoticeAction>,
     /** The chat the notice is about, as the plugin found it: what the conversation is keyed by. */
     val chat: String? = null,
@@ -86,12 +84,8 @@ data class Notice(
                 title = title.ifEmpty { app },
                 body = body,
                 icon = data[KEY_ICON]?.takeIf(::isLink),
-                // `build-badges.mjs` writes the APK's copy under the bot's id, its hyphen as an
-                // underscore since a resource name carries none.
+                // A resource name carries no hyphen, so the bot's id has an underscore in its place.
                 bundled = data[KEY_BOT]?.takeIf { it.isNotBlank() }?.let { "bot_" + it.replace('-', '_') },
-                // The same id the drawable is named from, kept whole: the APK's web assets carry the
-                // character's poses under it, and a face is drawn from one of those.
-                character = data[KEY_BOT]?.trim()?.takeIf { it.isNotBlank() },
                 actions = actionsOf(data[KEY_ACTIONS]),
                 chat = data[KEY_CHAT]?.trim()?.takeIf { CHAT.matches(it) },
                 reply = data[KEY_REPLY]?.trim()?.takeIf(::isLink),
@@ -137,7 +131,7 @@ data class Notice(
 
         /**
          * The id a tray entry's tag is about: its last segment, the rule `pushSubject` keeps in the
-         * app (`src/lib/push-kinds.ts`), or null where the tag has none of its own.
+         * app (today's `app/src/lib/push-kinds.ts`), or null where the tag has none of its own.
          */
         fun subjectOf(tag: String): String? {
             val colon = tag.lastIndexOf(':')
