@@ -7,7 +7,7 @@ import { CheckIcon, ChevronDownIcon, LoaderCircleIcon, UploadIcon } from "lucide
 import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
-import type { Device } from "./responsive"
+import { useDevice, type Device } from "./responsive"
 import { PillButton } from "./page-frame"
 import {
   KIND,
@@ -29,7 +29,6 @@ export const RECORD_SIZE: Record<Device, number> = { phone: 72, tablet: 64, desk
  * The bot and the project it files into sit beside it; Upload is the second way in.
  */
 export function RecordCard({
-  device,
   bot,
   line,
   project,
@@ -38,7 +37,6 @@ export function RecordCard({
   onBot,
   onProject,
 }: {
-  device: Device
   bot: string
   line: string
   project: string
@@ -47,6 +45,7 @@ export function RecordCard({
   onBot?: () => void
   onProject?: () => void
 }) {
+  const device = useDevice()
   const phone = device === "phone"
   const size = RECORD_SIZE[device]
   const chip =

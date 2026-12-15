@@ -17,12 +17,16 @@
  */
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 
+import { WIDTHS } from "@/lib/media"
 import { cn } from "@/lib/utils"
 
 export type Device = "phone" | "tablet" | "desktop"
 
-/** Where each wider layout starts, in CSS pixels of the screen's own width. */
-export const BREAKPOINTS = { tablet: 1024, desktop: 1280 } as const
+/**
+ * Where each wider layout starts, in CSS pixels of the screen's own width: the app's `lg` and `xl`
+ * steps (`@/lib/media`), so a screen here steps where the app's CSS does.
+ */
+export const BREAKPOINTS = { tablet: WIDTHS.lg, desktop: WIDTHS.xl } as const
 
 /** The layout a screen of this width draws. */
 export function deviceFor(width: number): Device {
@@ -50,13 +54,19 @@ export function DeviceProvider({ device, children }: { device: Device; children:
  */
 export function Responsive({ children, className }: { children: ReactNode; className?: string }) {
   const box = useRef<HTMLDivElement>(null)
-  const [device, setDevice] = useState<Device>(() =>
-    typeof window === "undefined" ? "phone" : deviceFor(window.innerWidth),
-  )
+  // A phone until the box is measured, before the first paint: the window's width is not the box's.
+  const [device, setDevice] = useState<Device>("phone")
+  const drawn = useRef<Device>("phone")
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return
-    const measure = () => setDevice(deviceFor(el.getBoundingClientRect().width))
+    // Only a change of layout sets state, so a resize inside one layout schedules nothing.
+    const measure = () => {
+      const next = deviceFor(el.getBoundingClientRect().width)
+      if (next === drawn.current) return
+      drawn.current = next
+      setDevice(next)
+    }
     measure()
     if (typeof ResizeObserver === "undefined") return
     const watch = new ResizeObserver(measure)

@@ -7,6 +7,7 @@ import { HubScope } from "./hub-scope"
 
 const meta = {
   title: "Redesign/Atoms/Hold ring",
+  parameters: { layout: "padded" },
   component: HoldRing,
   args: { holding: true },
   decorators: [

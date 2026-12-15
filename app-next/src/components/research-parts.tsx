@@ -9,7 +9,7 @@ import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 import { Acts, type Act } from "./page-frame"
-import type { Device } from "./responsive"
+import { useDevice } from "./responsive"
 import {
   KINDS,
   KIND_ORDER,
@@ -57,7 +57,6 @@ export function KindPill({
  * runs yet are outlined and say Soon.
  */
 export function AskCard({
-  device,
   value,
   kind,
   note,
@@ -66,7 +65,6 @@ export function AskCard({
   onStart,
   onSoon,
 }: {
-  device: Device
   value: string
   kind: Kind
   note: string
@@ -75,6 +73,7 @@ export function AskCard({
   onStart?: () => void
   onSoon?: (name: string) => void
 }) {
+  const device = useDevice()
   const phone = device === "phone"
   const typed = value.trim().length > 0
   return (

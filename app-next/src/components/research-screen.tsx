@@ -37,7 +37,7 @@ import {
   SectionHead,
   SheetField,
 } from "./page-frame"
-import { useDevice, type Device } from "./responsive"
+import { useDevice } from "./responsive"
 import { Toast } from "./hub"
 import { AskOnce, SheetRow } from "./sheets"
 import {
@@ -357,7 +357,7 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
       {phone && <PhoneTop search="Search research" />}
       <div className="flex items-end gap-3">
         <div className="min-w-0 flex-1">
-          <HomeTitle device={device} title={superAgent ? "Everyone’s research" : "Research"}>
+          <HomeTitle title={superAgent ? "Everyone’s research" : "Research"}>
             <LeadLine parts={lead} />
           </HomeTitle>
         </div>
@@ -374,7 +374,6 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
       </div>
       <div className="mt-[22px]">
         <AskCard
-          device={device}
           value={ask}
           kind={kind}
           note="Hermes reads nothing until you’ve checked its brief"
@@ -538,7 +537,6 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
   const m = open ? byId(open) : undefined
   const page = m && (
     <MissionPage
-      device={device}
       m={m}
       c={content(m)}
       who={tag(m)}
@@ -579,7 +577,6 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
 
   const over = m && (
     <Sheets
-      device={device}
       m={m}
       c={content(m)}
       sheet={sheet}
@@ -629,7 +626,6 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
   const reading = working.some((x) => x.stage === "reading")
   return (
     <PageFrame
-      device={device}
       place="research"
       placeLines={{
         research: needs.length
@@ -725,20 +721,19 @@ interface SheetActions {
 
 /** One mission's page: the header, the kind and question, then whatever its stage shows. */
 function MissionPage({
-  device,
   m,
   c,
   who,
   view,
   act,
 }: {
-  device: Device
   m: Mission
   c: Content
   who: string
   view: MissionView
   act: MissionActions
 }) {
+  const device = useDevice()
   const { tab, revs, quizMade, making, picked } = view
   const {
     onTab,
@@ -1452,7 +1447,6 @@ function SourceRow({
 
 /** The sheets over a mission: a claim, sharing, Missed something?, a rewrite, stats, the menu. */
 function Sheets({
-  device,
   m,
   c,
   sheet,
@@ -1461,7 +1455,6 @@ function Sheets({
   missed,
   act,
 }: {
-  device: Device
   m: Mission
   c: Content
   sheet: Sheet
@@ -1487,7 +1480,6 @@ function Sheets({
       .map(([t]) => t)
     return (
       <PageSheet
-        device={device}
         title={`Claim ${claimId.replace("c", "")}`}
         sub="Checked on the page it came from"
         onClose={close}
@@ -1523,7 +1515,6 @@ function Sheets({
     const what = m.kind === "verify" ? "the searches" : ""
     return (
       <PageSheet
-        device={device}
         title="Share"
         sub="Read-only, for anyone with the link"
         onClose={close}
@@ -1610,7 +1601,7 @@ function Sheets({
     const sugg = MISSED[m.id] ?? MISSED_DEFAULT
     const n = sugg.filter((_, i) => miss[i]).length + (missText.trim() ? 1 : 0)
     return (
-      <PageSheet device={device} title="Missed something?" sub={m.title} onClose={close}>
+      <PageSheet title="Missed something?" sub={m.title} onClose={close}>
         <p className="text-[15px] leading-normal text-foreground/80">
           Pick what it missed. {bot} reads more and writes a new version. This one stays until then.
         </p>
@@ -1687,7 +1678,6 @@ function Sheets({
     const rows: [string, string, string][] = [["own", `${bot}’s model`, "Used now"], ...MODELS]
     return (
       <PageSheet
-        device={device}
         title="Rewrite with another model"
         sub="Same sources and claims, written again"
         onClose={close}
@@ -1727,7 +1717,7 @@ function Sheets({
 
   if (sheet === "stats")
     return (
-      <PageSheet device={device} title="Reading stats" sub={m.title} onClose={close}>
+      <PageSheet title="Reading stats" sub={m.title} onClose={close}>
         <div className="grid grid-cols-2 gap-2">
           {c.stats.map(([k, v]) => (
             <span key={k} className="flex flex-col gap-0.5 rounded-2xl bg-muted/60 p-3.5">
@@ -1741,7 +1731,7 @@ function Sheets({
 
   if (sheet === "sources")
     return (
-      <PageSheet device={device} title={`${c.nsrc} sources`} sub={m.title} onClose={close}>
+      <PageSheet title={`${c.nsrc} sources`} sub={m.title} onClose={close}>
         {Object.values(c.src).map((s) => (
           <SourceRow key={s.t} s={s} boxed onOpen={() => say(`Opens ${s.site} in your browser`)} />
         ))}
@@ -1750,7 +1740,7 @@ function Sheets({
 
   if (sheet === "menu")
     return (
-      <PageSheet device={device} title={m.title} onClose={close}>
+      <PageSheet title={m.title} onClose={close}>
         <div className="flex flex-col">
           {isDone && (
             <>

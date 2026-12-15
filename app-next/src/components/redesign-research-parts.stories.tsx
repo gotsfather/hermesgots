@@ -16,6 +16,7 @@ import {
   WorkCard,
 } from "./research-parts"
 import { StageList } from "./work-marks"
+import { DeviceProvider } from "./responsive"
 import {
   CONTENT,
   KIND_ORDER,
@@ -45,23 +46,25 @@ function Ask() {
   const [kind, setKind] = useState<Kind>("learn")
   return (
     <div className="flex w-[900px] flex-col gap-6">
-      <AskCard
-        device="desktop"
-        value={value}
-        kind={kind}
-        note="Hermes reads nothing until you’ve checked its brief"
-        onChange={setValue}
-        onKind={setKind}
-      />
-      <div className="w-[358px]">
+      <DeviceProvider device="desktop">
         <AskCard
-          device="phone"
           value={value}
           kind={kind}
           note="Hermes reads nothing until you’ve checked its brief"
           onChange={setValue}
           onKind={setKind}
         />
+      </DeviceProvider>
+      <div className="w-[358px]">
+        <DeviceProvider device="phone">
+          <AskCard
+            value={value}
+            kind={kind}
+            note="Hermes reads nothing until you’ve checked its brief"
+            onChange={setValue}
+            onKind={setKind}
+          />
+        </DeviceProvider>
       </div>
     </div>
   )

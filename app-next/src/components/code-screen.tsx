@@ -60,7 +60,7 @@ import {
   type WorkRow,
 } from "./code-parts"
 import { PromptForm } from "./composer"
-import { useDevice, type Device } from "./responsive"
+import { useDevice } from "./responsive"
 import { Toast } from "./hub"
 import {
   EmptyState,
@@ -193,7 +193,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
   const home = (
     <div className={cn("flex flex-col gap-6", phone ? "px-4 pb-6" : "px-7 pt-7 pb-8")}>
       {phone && <PhoneTop search="Search sessions" />}
-      <HomeTitle device={device} title={superAgent ? "Everyone’s code" : "Code"}>
+      <HomeTitle title={superAgent ? "Everyone’s code" : "Code"}>
         <LeadLine
           parts={
             empty
@@ -276,7 +276,6 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
   const s = sessions.find((x) => x.id === open)
   const page = s && (
     <SessionPage
-      device={device}
       session={s}
       superAgent={superAgent}
       extra={extra[s.id] ?? []}
@@ -293,7 +292,6 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
     if (!s)
       return (
         <AskBox
-          device={device}
           label={
             phone
               ? "What should it build?"
@@ -326,7 +324,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
       )
     if (s.state === "approval")
       return (
-        <FootSlot device={device}>
+        <FootSlot>
           <SlotCard
             title="Allow this command?"
             icon={ShieldAlertIcon}
@@ -344,7 +342,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
       )
     if (s.state === "plan")
       return (
-        <FootSlot device={device}>
+        <FootSlot>
           <SlotCard
             title="The plan is ready"
             icon={MapIcon}
@@ -359,7 +357,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
       )
     if (s.state === "question")
       return (
-        <FootSlot device={device}>
+        <FootSlot>
           <SlotCard
             title="Hermes asks"
             icon={MessageCircleQuestionIcon}
@@ -385,7 +383,6 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
     const stop = busy && !text.trim()
     return (
       <AskBox
-        device={device}
         label={busy ? "Add to what it’s doing" : "Ask Hermes for more"}
         value={text}
         onChange={setText}
@@ -431,7 +428,6 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
   const waiting = sessions.filter((x) => isWaiting(x.state)).length
   return (
     <PageFrame
-      device={device}
       current="code"
       bot={BOTS[0]}
       superAgent={superAgent}
@@ -444,12 +440,12 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
       over={
         <>
           {s && sheet === "work" && (
-            <PageSheet device={device} title="The work" sub={s.title} onClose={() => setSheet("")}>
+            <PageSheet title="The work" sub={s.title} onClose={() => setSheet("")}>
               <WorkPanel session={s} onMerge={() => merge(s.id)} onGithub={github} onSay={say} />
             </PageSheet>
           )}
           {s && sheet === "finish" && (
-            <PageSheet device={device} title="Finish this session" sub={s.title} onClose={() => setSheet("")}>
+            <PageSheet title="Finish this session" sub={s.title} onClose={() => setSheet("")}>
               <FinishChoice
                 tone="green"
                 title="Resolve"
@@ -639,7 +635,6 @@ export function WorkPanel({
 }
 
 function SessionPage({
-  device,
   session: s,
   superAgent,
   extra,
@@ -650,7 +645,6 @@ function SessionPage({
   onGithub,
   onSay,
 }: {
-  device: Device
   session: Session
   superAgent: boolean
   extra: Said[]
@@ -661,6 +655,7 @@ function SessionPage({
   onGithub: (n: number) => void
   onSay: (t: string) => void
 }) {
+  const device = useDevice()
   const phone = device === "phone"
   const [add, rem] = sumOf(s)
   const d = doneOf(s)
