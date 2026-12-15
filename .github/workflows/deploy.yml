@@ -12,10 +12,9 @@ name: Deploy App
 # `app/dist` is the exact build the Tests workflow gated, uploaded as an artifact and downloaded again
 # below, so a candidate and a promotion both carry the tested bytes.
 # docs/adr/0003-deploys-are-built-in-github-actions-and-promoted-by-hand.md has the decision.
-# While the new app (`app-next/`) is built, running this workflow by hand on any branch other than
-# main, without `promote`, gates the new app and deploys its build to the same `candidate` alias, with
-# the app's functions. `promote` is refused on any branch but main; a release tag (cut from main by
-# release.yml) promotes today's app as before.
+# While the new app (`app-next/`) is built, it deploys from a workflow of its own (`deploy-next.yml`)
+# to a `candidate-next` alias, so this workflow and its `candidate` stay today's app's. `promote` is
+# refused on any branch but main; a release tag (cut from main by release.yml) promotes today's app.
 # The share page (at the `SHARE_URL` repository variable's address) is published by the same promotion, to its own site: it
 # reads the sealed bytes through the app site's `share` function, so it ships with the production
 # that serves that function and never ahead of it. A merge also stages it: the share site's own
@@ -59,28 +58,18 @@ jobs:
       concurrency_suffix: -deploy
       # This deploy ships the app, so this is the one area it gates; the website's own deploy gates
       # the website (deploy-website.yml), and a pull request still runs every area a diff touches.
-      # A hand-run on a branch other than main ships the new app instead (see `deploy`), so it gates
-      # that. A tag is not a branch: release.yml's promotion runs on one and ships today's app.
-      areas: >-
-        ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/') &&
-        github.ref != 'refs/heads/main' && 'app-next' || 'app' }}
+      # The new app's deploy gates the new app (`deploy-next.yml`).
+      areas: app
 
-  # The candidate: a merge's build of today's app, or a hand-run's build of the new app on a branch
-  # other than main, without `promote`. Both land on the one `candidate` alias with the app's
-  # functions, so the newest of them is what the alias serves.
+  # The candidate: a merge's build of today's app, on the `candidate` alias with the app's functions.
   deploy:
     name: Deploy to Netlify
-    if: >-
-      github.event_name == 'push' || (github.event_name == 'workflow_dispatch' &&
-      startsWith(github.ref, 'refs/heads/') && github.ref != 'refs/heads/main' &&
-      github.event.inputs.promote != 'true')
+    if: github.event_name == 'push'
     needs: tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      # Which app's build this run ships: `app` on a merge, `app-next` on a hand-run (the only other
-      # way in). The tested build is uploaded as `<dir>-dist`.
-      DIST: ${{ github.event_name == 'push' && 'app' || 'app-next' }}
+      DIST: app
     steps:
       - uses: actions/checkout@v7
 
@@ -122,14 +111,12 @@ jobs:
             echo "::error::$DIST/dist has no index.html, so the tested build never arrived"
             exit 1
           }
-          label="${{ github.sha }}"
-          if [ "$DIST" = app-next ]; then label="app-next ${{ github.ref_name }} $label"; fi
           npx --yes netlify-cli@27.12.0 deploy \
             --dir="$DIST/dist" \
             --functions=app/netlify/functions \
             --no-build \
             --alias candidate \
-            --message "$label $(git log -1 --format='%s')"
+            --message "${{ github.sha }} $(git log -1 --format='%s')"
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
