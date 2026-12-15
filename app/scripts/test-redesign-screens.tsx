@@ -4,10 +4,12 @@
  * thread, a seed emptied by mistake) would leave a story that falls back to the screen's default,
  * or throws, in Storybook and nowhere else.
  *
- * Three checks catch that. Each board's frames are typed against its screen's own start union
+ * Four checks catch that. Each board's frames are typed against its screen's own start union
  * (`Detail<ChatStart>` …), so `tsc` refuses an unknown start. Each frame must draw something no other
- * frame on its board draws, so a seed that falls back to another frame's state fails. And the frames
- * that exist to show particular words must say them.
+ * frame on its board draws, so a seed that falls back to another frame's state fails. The frames
+ * that exist to show particular words must say them. And each board's frames and its Screens stories
+ * must be the same set: a frame with no story, a story whose frame is gone, or a story that frames one
+ * moment and starts its screen at another all fail here rather than in Storybook.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -22,27 +24,35 @@ import { ThreadsScreen } from "@/components/redesign/threads-screen"
 import { BOTS } from "@/components/redesign/bots"
 import { FaceButton } from "@/components/redesign/face-button"
 import { HOLD_MS } from "@/lib/press-hold"
-import { act } from "react"
+import { act, isValidElement } from "react"
+
+import * as chatStories from "@/components/redesign/redesign-screen-chat.stories"
+import * as headerStories from "@/components/redesign/redesign-screen-header.stories"
+import * as menuStories from "@/components/redesign/redesign-screen-menu.stories"
+import * as profileStories from "@/components/redesign/redesign-screen-profile.stories"
+import * as threadsStories from "@/components/redesign/redesign-screen-threads.stories"
 
 import { click, mount, pressDown } from "./component-kit.tsx"
 
 interface Board {
   detail: Detail
   draw: (start: string, bots?: number) => ReactNode
+  stories: Record<string, unknown>
 }
 
 /** Pairs a board with its screen, keeping the start's type the screen's own until it is stored. */
 const board = <S extends string>(
   detail: Detail<S>,
   draw: (start: S, bots?: number) => ReactNode,
-): Board => ({ detail, draw: draw as Board["draw"] })
+  stories: Record<string, unknown>,
+): Board => ({ detail, draw: draw as Board["draw"], stories })
 
 const BOARDS: Board[] = [
-  board(HEADER, (start, bots) => <HeaderRosterScreen start={start} bots={bots} />),
-  board(CHAT, (start) => <ChatScreen start={start} />),
-  board(THREADS, (start) => <ThreadsScreen start={start} />),
-  board(PROFILE, (start) => <ProfileScreen start={start} />),
-  board(MENU, (start) => <MenuScreen start={start} />),
+  board(HEADER, (start, bots) => <HeaderRosterScreen start={start} bots={bots} />, headerStories),
+  board(CHAT, (start) => <ChatScreen start={start} />, chatStories),
+  board(THREADS, (start) => <ThreadsScreen start={start} />, threadsStories),
+  board(PROFILE, (start) => <ProfileScreen start={start} />, profileStories),
+  board(MENU, (start) => <MenuScreen start={start} />, menuStories),
 ]
 
 /** The words a few frames exist to show, as the boards write them. */
@@ -83,6 +93,58 @@ BOARDS.forEach(({ detail, draw }, i) => {
           seen.set(html, frame.start)
         })
       })
+})
+
+interface FramedProps {
+  frame?: { start: string; bots?: number }
+  children?: ReactNode
+}
+
+/** The frame one story names, after checking its screen starts there with the frame's bots. */
+const frameStartOf = (name: string, story: unknown): string | null => {
+  if (typeof story !== "object" || story === null || !("render" in story)) return null
+  if (typeof story.render !== "function") return null
+  const framed: unknown = story.render()
+  assert.ok(isValidElement<FramedProps>(framed), `${name} renders no element`)
+  const { frame, children } = framed.props
+  if (!frame) return null
+  assert.ok(isValidElement<{ start?: string; bots?: number }>(children), `${name} frames no screen`)
+  const screen = children.props
+  assert.equal(
+    screen.start,
+    frame.start,
+    `${name} frames ${frame.start} but starts ${screen.start}`,
+  )
+  assert.equal(
+    screen.bots,
+    frame.bots,
+    `${name} draws ${screen.bots} bots in a ${frame.bots} frame`,
+  )
+  return frame.start
+}
+
+BOARDS.forEach(({ detail, stories }) => {
+  test(`${detail.title}: every frame has one Screens story, and every story one frame`, () => {
+    const framed = detail.rows.flatMap((row) => row.frames.map((frame) => frame.start))
+    const storied: string[] = []
+    for (const [name, story] of Object.entries(stories)) {
+      if (name === "default") continue
+      const start = frameStartOf(name, story)
+      if (start) storied.push(start)
+    }
+    const twice = storied.filter((start, i) => storied.indexOf(start) !== i)
+    assert.deepEqual(twice, [], `more than one story draws ${twice.join(", ")}`)
+    assert.deepEqual(
+      framed.filter((start) => !storied.includes(start)),
+      [],
+      "frames on the board with no story",
+    )
+    assert.deepEqual(
+      storied.filter((start) => !framed.includes(start)),
+      [],
+      "stories with no frame on the board",
+    )
+  })
 })
 
 /* The frames are live prototypes, so their controls do what the board says. */
