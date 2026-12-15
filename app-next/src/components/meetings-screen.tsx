@@ -9,26 +9,32 @@ import {
   AudioLinesIcon,
   CopyIcon,
   DiamondIcon,
-  EllipsisIcon,
   FileTextIcon,
   FlagIcon,
-  LoaderCircleIcon,
   MailIcon,
-  PauseIcon,
-  PlayIcon,
-  SquareIcon,
   SquareTerminalIcon,
   Trash2Icon,
   type LucideIcon,
 } from "lucide-react"
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { cn } from "@/lib/utils"
 import { BOTS, THREE, botById } from "./bots"
-import { CoinFace } from "./coin-face"
+import {
+  Answer,
+  AskChip,
+  Asked,
+  ChoiceRow,
+  PageHead,
+  PickList,
+  Recording,
+  Thinking,
+  TopicBody,
+  TranscriptBody,
+  WorkPage,
+} from "./meeting-pages"
 import {
   AskBox,
-  BackButton,
   PageSheet,
   PageFrame,
   HomeTitle,
@@ -49,7 +55,6 @@ import {
 } from "./meeting-parts"
 import {
   AUDIO,
-  KIND,
   KIND_ORDER,
   MEETINGS_SEED,
   OTHERS_MEETINGS,
@@ -69,7 +74,7 @@ import {
 } from "./meetings-data"
 import { Toast } from "./hub"
 import { AskOnce, SheetRow } from "./sheets"
-import { FilterChips, LeadLine, StageList } from "./work-marks"
+import { FilterChips, LeadLine } from "./work-marks"
 
 export type MeetingsStart =
   | "home"
@@ -557,7 +562,16 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
 
   const page = w ? (
     <WorkPage
-      work={w}
+      coin={botById(w.who)}
+      title={w.t}
+      work={{
+        stage: w.stage === "device" ? "upload" : w.stage,
+        part: w.part ?? 1,
+        parts: w.parts ?? 1,
+        failed: !!w.failed,
+        audio: w.src !== "text",
+      }}
+      error={w.error}
       meta={metaOf(w, w.at)}
       onBack={() => setOpen(null)}
       onMenu={() => setSheet("menu")}
@@ -566,7 +580,7 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
   ) : x ? (
     <div className="flex flex-col">
       <PageHead
-        bot={x.who}
+        coin={botById(x.who)}
         title={x.t}
         meta={metaOf(x, x.day)}
         onBack={() => {
@@ -718,7 +732,7 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
     <>
       {rec && (
         <Recording
-          bot={recWho}
+          coin={recBot}
           project={PROJ[recProj]}
           sec={rec.sec}
           paused={rec.paused}
@@ -732,141 +746,35 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
           sub={`${stamp(tp.s)} – ${stamp(tp.e)} · ${x.t}`}
           onClose={() => setSheet("")}
         >
-          <p className="leading-relaxed">{tp.summary}</p>
-          {tp.quote && (
-            <blockquote
-              className={cn(
-                "border-l-[3px] border-primary pl-3 text-lg italic dark:border-success",
-              )}
-            >
-              “{tp.quote}”
-            </blockquote>
-          )}
-          {x.mom.some((m) => m.at >= tp.s && m.at < tp.e) && (
-            <span className="flex flex-col gap-1.5">
-              {x.mom
-                .filter((m) => m.at >= tp.s && m.at < tp.e)
-                .map((m) => {
-                  const Icon = KIND[m.k].icon
-                  return (
-                    <button
-                      key={m.t + m.at}
-                      type="button"
-                      onClick={() => setFocus(m.at)}
-                      className="flex min-h-11 items-center gap-2.5 rounded-2xl bg-muted px-3 text-left text-sm hover:bg-accent"
-                    >
-                      <span
-                        aria-hidden
-                        className={cn(
-                          "inline-flex size-6 shrink-0 items-center justify-center rounded-full text-background",
-                          KIND[m.k].fill,
-                        )}
-                      >
-                        <Icon className="size-3.5" />
-                      </span>
-                      <span className="flex-1">{m.t}</span>
-                      <span className="font-mono text-xs text-muted-foreground">{stamp(m.at)}</span>
-                    </button>
-                  )
-                })}
-            </span>
-          )}
-          <h3 className="text-sm font-semibold text-muted-foreground">What was said</h3>
-          <div className="flex flex-col gap-0.5">
-            {(() => {
-              let lit = -1
-              tp.lines.forEach(([at], i) => {
-                if (at <= focus) lit = i
-              })
-              return tp.lines.map(([at, t], i) => (
-                <span
-                  key={at}
-                  className={cn(
-                    "flex gap-3 rounded-xl px-2 py-1.5",
-                    i === lit && focus > tp.s && "bg-primary/12 dark:bg-success/15",
-                  )}
-                >
-                  <span className="w-14 shrink-0 font-mono text-[13px] text-muted-foreground">
-                    {stamp(at)}
-                  </span>
-                  <span>{t}</span>
-                </span>
-              ))
-            })()}
-          </div>
+          <TopicBody topic={tp} moments={x.mom} focus={focus} onFocus={setFocus} />
         </PageSheet>
       )}
       {sheet === "transcript" && x && (
         <PageSheet title="Transcript" sub={x.t} onClose={() => setSheet("")}>
-          <p className="text-sm text-muted-foreground">
-            The transcript doesn’t say who spoke. Tap a time to see its topic.
-          </p>
-          {x.topics.map((z, i) => (
-            <div key={z.t} className="flex flex-col gap-0.5">
-              <h3 className="text-sm font-semibold">{z.t}</h3>
-              {z.lines.map(([at, t]) => (
-                <button
-                  key={at}
-                  type="button"
-                  onClick={() => {
-                    setTopic(i)
-                    setFocus(at)
-                    setSheet("topic")
-                  }}
-                  className="flex min-h-11 gap-3 rounded-xl px-2 py-2 text-left hover:bg-accent"
-                >
-                  <span className="w-14 shrink-0 font-mono text-[13px] text-muted-foreground">
-                    {stamp(at)}
-                  </span>
-                  <span>{t}</span>
-                </button>
-              ))}
-            </div>
-          ))}
+          <TranscriptBody
+            topics={x.topics}
+            onLine={(i, at) => {
+              setTopic(i)
+              setFocus(at)
+              setSheet("topic")
+            }}
+          />
         </PageSheet>
       )}
       {sheet === "ask" && x && (
-        <PageSheet
-          title="Ask about this meeting"
-          sub={x.t}
-          onClose={() => setSheet("")}
-        >
+        <PageSheet title="Ask about this meeting" sub={x.t} onClose={() => setSheet("")}>
           {said.map((z, i) =>
             "q" in z ? (
-              <p key={i} className="max-w-[85%] self-end rounded-[22px] bg-muted px-4 py-2.5">
-                {z.q}
-              </p>
+              <Asked key={i}>{z.q}</Asked>
             ) : "thinking" in z ? (
-              <span key={i} className="flex items-center gap-2 text-sm text-muted-foreground">
-                <LoaderCircleIcon aria-hidden className="size-4 motion-safe:animate-spin" />
-                Thinking…
-              </span>
+              <Thinking key={i} />
             ) : (
-              (() => {
-                const an = answer(x, z.a)
-                return (
-                  <div key={i} className="flex flex-col gap-2">
-                    <p className="leading-relaxed whitespace-pre-line">{an.t}</p>
-                    {an.at.length > 0 && (
-                      <span className="flex flex-wrap gap-1.5">
-                        {an.at.map((at) => (
-                          <button
-                            key={at}
-                            type="button"
-                            aria-label={`Go to ${stamp(at)}`}
-                            onClick={() => goStamp(x.id, at)}
-                            className="inline-flex h-11 items-center"
-                          >
-                            <span className="inline-flex h-7 items-center rounded-full bg-muted px-2.5 font-mono text-xs hover:bg-accent">
-                              {stamp(at)}
-                            </span>
-                          </button>
-                        ))}
-                      </span>
-                    )}
-                  </div>
-                )
-              })()
+              <Answer
+                key={i}
+                text={answer(x, z.a).t}
+                at={answer(x, z.a).at}
+                onStamp={(at) => goStamp(x.id, at)}
+              />
             ),
           )}
           <p className="text-sm text-muted-foreground">
@@ -950,12 +858,9 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
           title={sheet === "bots" ? "Who writes it up?" : "Which project?"}
           onClose={() => setSheet("")}
         >
-          <div
-            role="radiogroup"
-            aria-label={sheet === "bots" ? "Bot" : "Project"}
-            className="flex flex-col gap-2"
-          >
-            {(sheet === "bots"
+          <PickList
+            label={sheet === "bots" ? "Bot" : "Project"}
+            options={(sheet === "bots"
               ? THREE.map((b) => ({
                   k: b.id,
                   t: b.name,
@@ -973,35 +878,14 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
                   on: recProj === p,
                   go: () => setRecProj(p),
                 }))
-            ).map((o) => (
-              <button
-                key={o.k}
-                type="button"
-                role="radio"
-                aria-checked={o.on}
-                onClick={() => {
-                  o.go()
-                  setSheet("")
-                }}
-                className={cn(
-                  "flex min-h-14 items-center gap-3 rounded-2xl p-3 text-left",
-                  o.on ? "bg-muted ring-[1.5px] ring-foreground" : "ring-1 ring-border",
-                )}
-              >
-                <span
-                  aria-hidden
-                  className={cn(
-                    "size-[18px] shrink-0 rounded-full ring-foreground",
-                    o.on ? "ring-[5px]" : "ring-[1.5px] ring-muted-foreground",
-                  )}
-                />
-                <span>
-                  <span className="block text-sm font-semibold">{o.t}</span>
-                  {o.sub && <span className="block text-sm text-muted-foreground">{o.sub}</span>}
-                </span>
-              </button>
-            ))}
-          </div>
+            ).map((o) => ({
+              ...o,
+              go: () => {
+                o.go()
+                setSheet("")
+              },
+            }))}
+          />
         </PageSheet>
       )}
       {sheet === "menu" && (w ?? x) && (
@@ -1079,298 +963,5 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
     >
       {page ?? home}
     </PageFrame>
-  )
-}
-
-/** A meeting page's header: back, the bot that wrote it up, its title and when, then Copy and More. */
-function PageHead({
-  bot,
-  title,
-  meta,
-  onBack,
-  onCopy,
-  onMenu,
-}: {
-  bot: string
-  title: string
-  meta: string
-  onBack: () => void
-  onCopy?: () => void
-  onMenu: () => void
-}) {
-  const device = useDevice()
-  const phone = device === "phone"
-  return (
-    <header className={cn("flex items-center gap-3", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}>
-      <BackButton to="Meetings" wide={!phone} onClick={onBack} />
-      <CoinFace
-        coin={botById(bot)}
-        size={phone ? 32 : 40}
-        label={`${botById(bot).name}’s profile`}
-      />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-lg font-semibold">{title}</span>
-        <span className="block truncate text-sm text-muted-foreground">{meta}</span>
-      </span>
-      {onCopy && (
-        <PillButton size={38} onClick={onCopy} label="Copy notes">
-          <CopyIcon aria-hidden className="size-4" />
-          {!phone && "Copy notes"}
-        </PillButton>
-      )}
-      <button
-        type="button"
-        aria-label="Meeting options"
-        onClick={onMenu}
-        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-muted hover:bg-accent"
-      >
-        <EllipsisIcon aria-hidden className="size-5" />
-      </button>
-    </header>
-  )
-}
-
-/** A meeting still on its way, opened: the host's steps as a stepper, and what stopped it if it did. */
-function WorkPage({
-  work: w,
-  meta,
-  onBack,
-  onMenu,
-  onTryAgain,
-}: {
-  work: Work
-  meta: string
-  onBack: () => void
-  onMenu: () => void
-  onTryAgain: () => void
-}) {
-  const device = useDevice()
-  const phone = device === "phone"
-  const bot = botById(w.who)
-  const { audio, at } = stepOf(w)
-  const names = audio
-    ? ["Upload", "Transcribe", "Write it up", "Ready"]
-    : ["Transcript", "Write it up", "Ready"]
-  const big = w.failed
-    ? "It stopped"
-    : w.stage === "write"
-      ? "Writing it up"
-      : w.stage === "upload"
-        ? "Uploading"
-        : "Transcribing"
-  const line = w.failed
-    ? `While transcribing, on ${bot.name}’s host`
-    : w.stage === "transcribe"
-      ? `${w.part} of ${w.parts} parts done`
-      : `${bot.name} is on it`
-  return (
-    <div className="flex flex-col">
-      <PageHead
-        bot={w.who}
-        title={w.t}
-        meta={meta}
-        onBack={onBack}
-        onMenu={onMenu}
-      />
-      <div className={cn("flex max-w-[640px] flex-col gap-3", phone ? "p-4" : "px-7 py-6")}>
-        <section
-          className={cn(
-            "flex flex-col gap-5 rounded-3xl p-5",
-            w.failed
-              ? "bg-destructive/5 ring-[1.5px] ring-destructive/30"
-              : "bg-primary/6 dark:bg-success/8",
-          )}
-        >
-          <span className="flex items-center gap-3">
-            <CoinFace coin={bot} size={56} state={w.failed ? "idle" : "busy"} />
-            <span className="flex flex-col gap-0.5">
-              <span
-                className={cn(
-                  "text-[22px] font-semibold tracking-tight",
-                  w.failed && "text-destructive-ink",
-                )}
-              >
-                {big}
-              </span>
-              <span className="text-foreground/70">{line}</span>
-            </span>
-          </span>
-          <StageList
-            className="bg-transparent p-0"
-            steps={names.map((t, i) => {
-              const now = i === at
-              return {
-                t,
-                done: i < at,
-                now,
-                tone: now && w.failed ? ("stopped" as const) : undefined,
-                sub: !now
-                  ? undefined
-                  : w.stage === "transcribe"
-                    ? w.failed
-                      ? `Stopped at part ${w.part} of ${w.parts}. Parts 1 to ${(w.part ?? 1) - 1} are kept.`
-                      : `Part ${w.part} of ${w.parts}, 5 minutes each`
-                    : w.stage === "write"
-                      ? "Summary, decisions, to-dos, open questions and topics"
-                      : w.stage === "upload"
-                        ? `Sending it to ${bot.name}’s host`
-                        : undefined,
-              }
-            })}
-          />
-          {w.failed && w.error && (
-            <p className="rounded-2xl bg-background px-3 py-2.5 font-mono text-[13px] text-destructive-ink">
-              {w.error}
-            </p>
-          )}
-          {w.failed && (
-            <PillButton dark size={44} className="self-start" onClick={onTryAgain}>
-              Try again
-            </PillButton>
-          )}
-        </section>
-        <p className="px-1.5 text-sm text-muted-foreground">
-          {w.failed
-            ? `The recording stays safe on ${bot.name}’s host until it’s transcribed`
-            : "You can close Gots. A push tells you when the notes are ready."}
-        </p>
-      </div>
-    </div>
-  )
-}
-
-/** Recording takes the whole frame: the bot's face breathing while it listens, the clock, Pause, End. */
-function Recording({
-  bot,
-  project,
-  sec,
-  paused,
-  onPause,
-  onEnd,
-}: {
-  bot: string
-  project: string
-  sec: number
-  paused: boolean
-  onPause: () => void
-  onEnd: () => void
-}) {
-  const device = useDevice()
-  const phone = device === "phone"
-  return (
-    <div
-      role="dialog"
-      aria-label="Recording a meeting"
-      className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-6 bg-foreground px-6 text-background"
-    >
-      <span className="inline-flex h-9 items-center gap-2 rounded-full bg-background/12 px-3.5 text-sm font-medium">
-        <span
-          aria-hidden
-          className={cn(
-            "size-2 rounded-full",
-            paused ? "bg-background/50" : "bg-destructive motion-safe:animate-pulse",
-          )}
-        />
-        {paused ? "Paused" : "Recording"}
-        <span className="text-background/60">· {project}</span>
-      </span>
-      <CoinFace
-        coin={botById(bot)}
-        size={phone ? 160 : 200}
-        state={paused ? "idle" : "busy"}
-        className={cn(paused && "opacity-55")}
-      />
-      <span
-        role="timer"
-        aria-label="Time recorded"
-        className={cn(
-          "font-mono leading-none font-medium tabular-nums",
-          phone ? "text-[64px]" : "text-[84px]",
-        )}
-      >
-        {stamp(sec)}
-      </span>
-      <p className="max-w-[420px] text-center text-pretty text-background/70">
-        Keep this screen open. Leaving ends the recording and keeps it on this device. Up to 3
-        hours.
-      </p>
-      <span className="flex gap-3">
-        <button
-          type="button"
-          onClick={onPause}
-          className="inline-flex h-14 items-center gap-2 rounded-full bg-background/12 px-6 font-semibold hover:bg-background/20"
-        >
-          {paused ? (
-            <PlayIcon aria-hidden className="size-5 fill-current" />
-          ) : (
-            <PauseIcon aria-hidden className="size-5 fill-current" />
-          )}
-          {paused ? "Resume" : "Pause"}
-        </button>
-        <button
-          type="button"
-          onClick={onEnd}
-          className="inline-flex h-14 items-center gap-2 rounded-full bg-destructive px-6 font-semibold whitespace-nowrap text-background hover:bg-destructive/90"
-        >
-          <SquareIcon aria-hidden className="size-4 fill-current" />
-          End meeting
-        </button>
-      </span>
-    </div>
-  )
-}
-
-function ChoiceRow({
-  icon: Icon,
-  title,
-  sub,
-  kinds,
-  onClick,
-}: {
-  icon: LucideIcon
-  title: string
-  sub: string
-  kinds: string
-  onClick: () => void
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex items-start gap-3 rounded-2xl p-4 text-left ring-1 ring-border hover:bg-accent"
-    >
-      <span
-        aria-hidden
-        className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted"
-      >
-        <Icon className="size-5" />
-      </span>
-      <span className="flex flex-col gap-0.5">
-        <span className="font-semibold">{title}</span>
-        <span className="text-sm text-foreground/75">{sub}</span>
-        <span className="text-sm text-muted-foreground">{kinds}</span>
-      </span>
-    </button>
-  )
-}
-
-function AskChip({
-  icon: Icon,
-  onClick,
-  children,
-}: {
-  icon?: LucideIcon
-  onClick: () => void
-  children: ReactNode
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="inline-flex h-11 items-center gap-1.5 rounded-full bg-muted px-3.5 text-sm font-medium whitespace-nowrap hover:bg-accent"
-    >
-      {Icon && <Icon aria-hidden className="size-4" />}
-      {children}
-    </button>
   )
 }

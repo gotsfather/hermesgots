@@ -89,12 +89,29 @@ export interface Tombstone {
   deletedAt: number
 }
 
+/**
+ * A meeting being recorded, kept as it records (a chunk every few seconds) so a page closed
+ * mid-meeting loses only the last seconds; it goes once its host has the file or it's discarded.
+ */
+export interface MeetingRecording {
+  id: string
+  profileId: string
+  projectId?: string
+  type: string
+  chunks: Blob[]
+  ms: number
+  startedAt: number
+  /** When it was last written. */
+  at: number
+}
+
 export const db = new Dexie(DB_NAME) as Dexie & {
   settings: EntityTable<Setting, "key">
   profiles: EntityTable<Profile, "id">
   conversations: EntityTable<Conversation, "id">
   vault: EntityTable<VaultKey, "id">
   tombstones: EntityTable<Tombstone, "id">
+  meetingRecordings: EntityTable<MeetingRecording, "id">
 }
 
 db.version(1).stores({ settings: "key" })
@@ -109,6 +126,7 @@ db.version(2).stores({
 db.version(3).stores({
   conversations: "id, profileId, hermesSessionId, [profileId+updatedAt]",
 })
+db.version(4).stores({ meetingRecordings: "id, profileId" })
 
 /** Today's app's default bot fields, so a record this app writes still reads there. */
 export const DEFAULT_PROFILE = {

@@ -101,12 +101,13 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Where tasks fit
 
 - To do from your meetings is the first piece of the tasks idea: to-dos made from recordings.
-- Ticking one off needs plugin work: the host keeps no done mark on a to-do yet.
+- Ticking one off works with plugin 0.154 (`meeting_todo_done`). An older host shows no tick.
 - Later, the same list could live in a tasks place, next to the bot’s own to-do list from a chat.
 
 ### What this needs, honestly
 
 - Works today: recording, upload, the steps and parts, Try again, notes, topics, moments, ask, Start, copy, delete.
 - New in the app: the Record card, stepper cards, one to-do list across meetings, topic strips on cards and pins on the page.
-- Needs plugin work: ticking a to-do off, naming who spoke, and playing the audio back. The host deletes the audio once it’s transcribed.
+- Plugin 0.154: ticking a to-do off (`meeting_todo_done`) and playing a recording back from any line (`meeting_audio`). The host keeps a recording's audio from 0.154 on; older meetings have none, and an older host shows neither control.
+- Needs plugin work: naming who spoke. The host's transcriber doesn't tell voices apart.
 - Future: asking across all meetings at once, and to-dos in a tasks place.
