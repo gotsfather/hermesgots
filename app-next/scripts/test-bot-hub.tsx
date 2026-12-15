@@ -219,3 +219,31 @@ test("with no linked host, New bot shows how to link one", async () => {
   })
   await db.profiles.clear()
 })
+
+test("on a Workshop page, the menu's bot card still opens Roster", async () => {
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1), profile("p2", "Scout", 2)])
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      await click(find('[aria-label="Menu"]'))
+      await click(find('[aria-label^="Projects"]'))
+      await leave()
+      assert.equal(find('input[aria-label="Message Hermes"]'), null, "Projects is open")
+      await click(find('[aria-label="Menu"]'))
+      await click(find('[aria-label$="Switch bots"]'))
+      await leave()
+      assert.ok(find('[role="dialog"][aria-label="Switch bots"]'), "Roster opens")
+      await click(find('[data-bot-id="p2"]'))
+      await settle()
+      await leave()
+      absent('[role="dialog"][aria-label="Switch bots"]', "Roster closes on a pick")
+      absent('button[aria-label="Close"]', "nothing is left over the page")
+    },
+  )
+  await db.profiles.clear()
+})

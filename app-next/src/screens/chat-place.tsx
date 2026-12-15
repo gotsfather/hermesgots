@@ -7,6 +7,7 @@
 import { useLiveQuery } from "dexie-react-hooks"
 import {
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -49,7 +50,8 @@ export interface ChatPlace {
 }
 
 /** A bot's chat, for the hub to draw. Keyed by the bot, so switching bots starts afresh. */
-export function useChatPlace(bot: Bot): ChatPlace {
+/** `onScreen` is whether Chat is the page shown: the hook stays mounted while another page shows. */
+export function useChatPlace(bot: Bot, onScreen: boolean): ChatPlace {
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
   const server = profile?.baseUrl
   const key = profile?.apiKey
@@ -303,6 +305,14 @@ export function useChatPlace(bot: Bot): ChatPlace {
     setFailure(undefined)
     void current?.cancel()
   }
+  // Another page drops the take and the reading too: the mic never stays on behind a page.
+  const leaveChat = useEffectEvent(() => {
+    if (take.current || mic) cancelTake()
+    voice.current?.pause()
+  })
+  useEffect(() => {
+    if (!onScreen) leaveChat()
+  }, [onScreen])
 
   // Held past HOLD_MS, the mic talks until you let go; slide away first and the take is dropped.
   const pressMic = (event: PointerEvent<HTMLButtonElement>) => {

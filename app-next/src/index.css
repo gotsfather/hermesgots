@@ -683,6 +683,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .m-scrim,
+  .m-fade,
   .m-sheet,
   .m-card,
   .m-drawer,

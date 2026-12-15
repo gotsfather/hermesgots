@@ -570,3 +570,30 @@ for (const [name, x] of [
     await db.profiles.clear()
   })
 }
+
+test("leaving Chat for another page drops the take, so the mic isn't left on", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  mic()
+  const place = (name: string) =>
+    [...document.querySelectorAll('nav[aria-label="Places"] button')].find((b) =>
+      b.textContent?.includes(name),
+    ) ?? null
+  await mount(screen, async () => {
+    await settle()
+    await click(find('[aria-label="Talk"]'))
+    await settle()
+    assert.ok(voiceBar(), "the voice bar is open")
+    await click(place("Threads"))
+    await settle()
+    assert.ok(
+      fake.seen.some((line) => /^DELETE .*\/dictation\//.test(line)),
+      "the take is dropped when leaving Chat",
+    )
+    await click(place("Chat"))
+    await settle()
+    assert.equal(voiceBar(), null, "Chat comes back with the box, not the voice bar")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})

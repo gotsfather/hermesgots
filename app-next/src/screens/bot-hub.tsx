@@ -127,7 +127,7 @@ function BotHubFor({
       landed.current = resolve
       void navigate(-1)
     })
-  const chat = useChatPlace(bot)
+  const chat = useChatPlace(bot, page === "chat")
 
   const closeRoster = () => {
     setRosterOpen(false)
