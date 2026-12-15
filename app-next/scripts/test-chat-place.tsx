@@ -10,7 +10,7 @@ import { MemoryRouter, Route, Routes } from "react-router"
 
 import { db, type Profile } from "@/lib/db"
 import { BotHubScreen } from "@/screens/bot-hub"
-import { click, find, mount, settle } from "./component-kit"
+import { click, find, leave, mount, settle } from "./component-kit"
 
 const HOST = "https://h.invalid"
 
@@ -321,7 +321,14 @@ test("/ lists the bot's skills, and a pick goes into the message", async () => {
     assert.doesNotMatch(menu?.textContent ?? "", /old/, "a skill switched off isn't offered")
     await click(button("planPlans the work first"))
     assert.equal((find("form input") as HTMLInputElement).value, "/plan ")
+    await leave()
     assert.equal(find('[aria-label="Skills and commands"]'), null, "the menu closes")
+    await type("/")
+    await settle()
+    assert.ok(find('[aria-label="Skills and commands"]'), "a / opens it again")
+    await type("")
+    await leave()
+    assert.equal(find('[aria-label="Skills and commands"]'), null, "taking the / out closes it")
   })
   await db.conversations.clear()
   await db.profiles.clear()
@@ -363,39 +370,12 @@ test("a file picked from + is saved on the host and named in the message", async
   await db.profiles.clear()
 })
 
-test("the model pill shows the bot's own model and score, and a pick goes with the next message", async () => {
+test("no model pill sits on the box: the design has none for now", async () => {
   await db.profiles.put(profile)
   host()
-  let sent: Record<string, unknown> | undefined
-  const answer = globalThis.fetch
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    if (init?.method === "POST" && String(input).endsWith("/v1/runs"))
-      sent = JSON.parse(String(init.body))
-    return answer(input, init)
-  }) as typeof fetch
   await mount(screen, async () => {
     await settle()
-    const pill = find('[aria-label="Model: deepseek-v3.2, BenchLM score 50"]')
-    assert.ok(pill, "the pill names the bot's own model and its BenchLM score")
-    await click(pill)
-    const picker = find('[role="dialog"][aria-label="Choose a model"]')
-    assert.ok(picker, "the picker opens")
-    assert.match(picker?.textContent ?? "", /Hermes’s owndeepseek-v3\.2 · BenchLM 50/)
-    assert.match(picker?.textContent ?? "", /DDeepSeek1 model · best 50AAnthropic1 model · best 53/)
-    assert.doesNotMatch(picker?.textContent ?? "", /Gone/, "a provider not signed in isn't offered")
-    await click(button("AAnthropic1 model · best 53"))
-    await click(find('[aria-label="claude-opus-4-5, Anthropic, BenchLM score 53"]'))
-    assert.equal(find('[role="dialog"][aria-label="Choose a model"]'), null, "the picker closes")
-    assert.ok(find('[aria-label="Model: claude-opus-4-5, BenchLM score 53"]'))
-    await type("Hello")
-    await submit()
-    assert.equal(sent?.model, "claude-opus-4-5")
-    assert.equal(sent?.provider, "anthropic")
-    const chat = (await db.conversations.toArray())[0]
-    assert.deepEqual(chat?.modelChoice, { provider: "anthropic", model: "claude-opus-4-5" })
-    assert.deepEqual((await db.profiles.get("p1"))?.recentModels, [
-      { provider: "anthropic", model: "claude-opus-4-5" },
-    ])
+    assert.equal(find('[aria-label^="Model:"]'), null)
   })
   await db.conversations.clear()
   await db.profiles.clear()
@@ -432,6 +412,7 @@ test("holding a reply offers Copy and Read it aloud, and reading it asks the hos
     assert.doesNotMatch(sheet?.textContent ?? "", /Make it a thread/, "threads come with threads")
     await click(button("Read it aloud"))
     assert.equal(fake.bodies.speak, "Yes, at 3:12.")
+    await leave()
     assert.equal(find('[role="dialog"][aria-label="Message options"]'), null)
   })
   await db.conversations.clear()

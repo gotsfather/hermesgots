@@ -6,21 +6,16 @@
  */
 import { useLiveQuery } from "dexie-react-hooks"
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
-import { toast } from "sonner"
+import { tell } from "@/lib/tell"
 
 import type { Bot } from "@/components/bots"
 import { ChatLog, TodoPill } from "@/components/chat-log"
 import { Composer, EdgeNote, SendChoice } from "@/components/composer"
 import { PromptDock, type PromptAnswer } from "@/components/prompt-dock"
 import { PickMenu } from "@/components/pick-menu"
-import { MessageActions, SheetFrame, PlusSheet } from "@/components/sheets"
+import { MessageActions, PlusSheet } from "@/components/sheets"
 import { Take } from "@/chat-next/take"
-import { BotCoin } from "@/components/bot-coin"
-import { ModelChooser, ModelPill } from "@/components/model-picker"
-import { useDevice } from "@/components/responsive"
-import { HostSaid, readDictation, readModels, speak, type ModelMenu } from "@/chat-next/api"
-import { loadCatalog, type Catalog } from "@/lib/model-catalog"
-import type { ModelChoice } from "@/lib/db"
+import { HostSaid, readDictation, speak } from "@/chat-next/api"
 import { stage, type Staged } from "@/chat-next/attach"
 import { ChatDriver, type ChatSnapshot } from "@/chat-next/driver"
 import { pickToken, withPick } from "@/chat-next/pick-token"
@@ -68,7 +63,6 @@ export function useChatPlace(bot: Bot): ChatPlace {
   const [staged, setStaged] = useState<Staged[]>([])
   /** The threads and bots picked from the @ menu: the message names those still in its words. */
   const [mentions, setMentions] = useState<Mention[]>([])
-  const phone = useDevice() === "phone"
   /** The reply held for its actions. */
   const [held, setHeld] = useState<string>()
   /** The mic: listening while you talk, hearing while the host writes it down. */
@@ -82,23 +76,6 @@ export function useChatPlace(bot: Bot): ChatPlace {
     },
     [],
   )
-  const [modelOpen, setModelOpen] = useState(false)
-  /** The host's model options: undefined while read, null when they couldn't be. */
-  const [models, setModels] = useState<ModelMenu | null>()
-  const [catalog, setCatalog] = useState<Catalog>()
-  useEffect(() => {
-    if (server === undefined || key === undefined) return
-    const stop = new AbortController()
-    setModels(undefined)
-    readModels({ server, key }, { signal: stop.signal }).then(
-      (read) => !stop.signal.aborted && setModels(read),
-      () => !stop.signal.aborted && setModels(null),
-    )
-    return () => stop.abort()
-  }, [server, key])
-  useEffect(() => {
-    if (modelOpen && !catalog) void loadCatalog().then(setCatalog)
-  }, [modelOpen, catalog])
   const token = pickToken(text)
   const picks = usePicks(
     bot.id,
@@ -117,7 +94,6 @@ export function useChatPlace(bot: Bot): ChatPlace {
     setStaged([])
     setMentions([])
     setHeld(undefined)
-    setModelOpen(false)
   }
 
   const away = !online || bot.presence === "offline" || Boolean(snap?.away)
@@ -133,14 +109,14 @@ export function useChatPlace(bot: Bot): ChatPlace {
       text: given.text,
       ...(given.deny ? { deny: true } : {}),
     })
-    if (!taken) toast(`${bot.name} didn’t take that answer. Try again.`)
+    if (!taken) tell(`${bot.name} didn’t take that answer. Try again.`)
   }
 
   const addFiles = (picked: File[]) => {
     setPlus(false)
     const { staged: next, refusals } = stage(staged, picked)
     setStaged(next)
-    for (const refusal of refusals) toast(refusal)
+    for (const refusal of refusals) tell(refusal)
   }
 
   const send = (words: string) => {
@@ -154,7 +130,7 @@ export function useChatPlace(bot: Bot): ChatPlace {
         })
         .then((taken) => {
           if (taken) setOwnFor(undefined)
-          else toast(`${bot.name} didn’t take that answer. Try again.`)
+          else tell(`${bot.name} didn’t take that answer. Try again.`)
         })
       return
     }
@@ -168,21 +144,21 @@ export function useChatPlace(bot: Bot): ChatPlace {
     }
     if (staged.length) {
       setText(words)
-      return void toast(`Files go with your next message, once ${bot.name} finishes.`)
+      return void tell(`Files go with your next message, once ${bot.name} finishes.`)
     }
     const now = steer
     setSteer(false)
     void driver.queue(words, { steer: now, mentions: named }).then((how) => {
-      if (how === "steered") toast(`${bot.name} heard you and carries on`)
+      if (how === "steered") tell(`${bot.name} heard you and carries on`)
       if (how === "refused") {
         setText((typed) => typed || words)
-        toast(`${bot.name} couldn’t hold that message. Send it once it finishes.`)
+        tell(`${bot.name} couldn’t hold that message. Send it once it finishes.`)
       }
     })
   }
   const stop = async () => {
     if (!driver) return
-    if (await driver.stop()) toast("Stopped. Your next message starts fresh.")
+    if (await driver.stop()) tell("Stopped. Your next message starts fresh.")
   }
 
   const files = staged.length ? (
@@ -223,7 +199,7 @@ export function useChatPlace(bot: Bot): ChatPlace {
 
   const connection = server !== undefined && key !== undefined ? { server, key } : undefined
   const sayFailure = (error: unknown, fallback: string) =>
-    toast(error instanceof HostSaid ? error.message : fallback)
+    tell(error instanceof HostSaid ? error.message : fallback)
 
   const talk = async () => {
     if (!connection) return
@@ -234,7 +210,7 @@ export function useChatPlace(bot: Bot): ChatPlace {
       try {
         const words = await current.finish()
         if (words) setText((typed) => (typed.trim() ? `${typed.trimEnd()} ${words}` : words))
-        else toast("Nothing was heard. Try again.")
+        else tell("Nothing was heard. Try again.")
       } catch (error) {
         sayFailure(error, `${bot.name} couldn’t hear that. Try again.`)
       } finally {
@@ -245,24 +221,24 @@ export function useChatPlace(bot: Bot): ChatPlace {
     if (mic) return
     const can = await readDictation(connection).catch(() => undefined)
     if (!can?.ready) {
-      toast(can?.reason ?? `${bot.name}’s host can’t turn speech into words yet.`)
+      tell(can?.reason ?? `${bot.name}’s host can’t turn speech into words yet.`)
       return
     }
     const next = new Take(connection, can.waitMs)
     try {
       await next.start()
     } catch {
-      toast("Couldn’t use your microphone")
+      tell("Couldn’t use your microphone")
       return
     }
     take.current = next
     setMic("listening")
-    toast("Listening")
+    tell("Listening")
   }
 
   const readAloud = async (words: string) => {
     if (!connection) return
-    toast("Reading it aloud")
+    tell("Reading it aloud")
     try {
       const sound = await speak(connection, words)
       voice.current?.pause()
@@ -275,37 +251,6 @@ export function useChatPlace(bot: Bot): ChatPlace {
     }
   }
 
-  const choose = (pick: ModelChoice | undefined) => {
-    setModelOpen(false)
-    if (!driver) return
-    void driver.choose(pick)
-    toast(pick ? `This chat now uses ${pick.model}` : `Back to ${bot.name}’s own model`)
-  }
-  const refreshModels = () => {
-    if (server === undefined || key === undefined) return
-    setModels(undefined)
-    readModels({ server, key }, { refresh: true }).then(
-      (read) => {
-        setModels(read)
-        toast(`Asked ${bot.name} for its models again`)
-      },
-      () => setModels(null),
-    )
-  }
-  const chooser = (
-    <ModelChooser
-      botName={bot.name}
-      face={<BotCoin face={bot.face} label={bot.name} size={32} still />}
-      menu={models}
-      catalog={catalog}
-      recent={profile?.recentModels ?? []}
-      chosen={snap?.pick}
-      onPick={choose}
-      onRefresh={refreshModels}
-      onClose={() => setModelOpen(false)}
-    />
-  )
-
   const note = !online ? (
     <EdgeNote>You’re offline</EdgeNote>
   ) : mic === "hearing" ? (
@@ -315,33 +260,13 @@ export function useChatPlace(bot: Bot): ChatPlace {
   ) : busy && text.trim() && !own ? (
     <SendChoice botName={bot.name} now={steer} onChange={setSteer} />
   ) : null
-  const running = snap?.pick?.model ?? models?.model ?? profile?.hostModel?.model
-  const pill =
-    !own && !note ? (
-      <div className="relative flex flex-col gap-2">
-        {snap?.todos?.items.length ? <TodoPill todos={snap.todos} /> : null}
-        <ModelPill model={running} open={modelOpen} onClick={() => setModelOpen(!modelOpen)} />
-        {modelOpen && !phone && (
-          <>
-            <div aria-hidden className="fixed inset-0 z-20" onClick={() => setModelOpen(false)} />
-            <section
-              role="dialog"
-              aria-label="Choose a model"
-              className="absolute bottom-[52px] left-0 z-21 flex h-[560px] max-h-[70dvh] w-[420px] max-w-[calc(100vw-2rem)] flex-col rounded-3xl bg-popover px-2.5 pt-1.5 pb-2.5 shadow-xl ring-1 ring-black/5"
-            >
-              {chooser}
-            </section>
-          </>
-        )}
-      </div>
-    ) : null
+  const todos = !own && !note && snap?.todos?.items.length ? <TodoPill todos={snap.todos} /> : null
   const edge =
-    menu || files || note || pill ? (
+    files || note || todos ? (
       <>
-        {menu}
         {files}
         {note}
-        {pill}
+        {todos}
       </>
     ) : null
 
@@ -369,7 +294,7 @@ export function useChatPlace(bot: Bot): ChatPlace {
           onRemove={(id) => driver.remove(id)}
           onSteerQueued={(id) =>
             void driver.steerNow(id).then((took) => {
-              toast(
+              tell(
                 took
                   ? `${bot.name} heard you and carries on`
                   : "Couldn’t send that now. It stays next.",
@@ -379,7 +304,7 @@ export function useChatPlace(bot: Bot): ChatPlace {
           onHoldReply={setHeld}
           onRemoveQueued={(id) =>
             void driver.removeQueued(id).then((took) => {
-              if (!took) toast("Couldn’t remove that message. Try again.")
+              if (!took) tell("Couldn’t remove that message. Try again.")
             })
           }
         />
@@ -407,6 +332,7 @@ export function useChatPlace(bot: Bot): ChatPlace {
           listening={mic === "listening"}
           placeholder={own ? `Answer ${bot.name} in your own words` : undefined}
           edge={edge}
+          menu={menu}
           ready={staged.length > 0}
         />
       ),
@@ -417,8 +343,8 @@ export function useChatPlace(bot: Bot): ChatPlace {
         onCopy={() => {
           setHeld(undefined)
           navigator.clipboard.writeText(held).then(
-            () => toast("Copied"),
-            () => toast("Couldn’t copy that"),
+            () => tell("Copied"),
+            () => tell("Couldn’t copy that"),
           )
         }}
         onSpeak={() => {
@@ -426,15 +352,6 @@ export function useChatPlace(bot: Bot): ChatPlace {
           void readAloud(held)
         }}
       />
-    ) : modelOpen && phone ? (
-      <SheetFrame
-        label="Choose a model"
-        onClose={() => setModelOpen(false)}
-        className="h-[min(700px,88dvh)] gap-2 px-3 pt-2.5 pb-5"
-      >
-        <span aria-hidden className="mx-auto h-[5px] w-10 shrink-0 rounded-full bg-border" />
-        {chooser}
-      </SheetFrame>
     ) : plus ? (
       <PlusSheet
         botName={bot.name}

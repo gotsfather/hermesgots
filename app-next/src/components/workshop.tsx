@@ -25,6 +25,16 @@ export type WorkshopLines = Partial<Record<WorkshopId, WorkshopLine>>
 export interface WorkshopProps {
   current?: WorkshopId
   lines?: WorkshopLines
+  /** Opens a Workshop screen. */
+  onOpen?: (id: WorkshopId) => void
+}
+
+/** Every tile quiet: no line and no dot, while nothing reads what Workshop holds yet. */
+export const QUIET_WORKSHOP: WorkshopLines = {
+  projects: { line: "" },
+  code: { line: "" },
+  routines: { line: "" },
+  rooms: { line: "" },
 }
 
 const workshopLine = (id: WorkshopId, lines: WorkshopLines = {}): WorkshopLine => {
@@ -52,6 +62,7 @@ function loudest(lines?: WorkshopLines): string | undefined {
 export function WorkshopPanel({
   current,
   lines,
+  onOpen,
   className,
 }: WorkshopProps & { className?: string }) {
   return (
@@ -72,6 +83,7 @@ export function WorkshopPanel({
               type="button"
               aria-label={line ? `${name}: ${line}` : name}
               aria-current={on ? "page" : undefined}
+              onClick={() => onOpen?.(id)}
               className={cn(
                 "flex h-[54px] min-w-0 flex-col items-center justify-center gap-1 rounded-[10px] text-xs whitespace-nowrap",
                 on
@@ -107,6 +119,7 @@ export function WorkshopPanel({
 export function RailWorkshop({
   current,
   lines,
+  onOpen,
   defaultOpen,
 }: WorkshopProps & { defaultOpen?: boolean }) {
   const [open, setOpen] = useState(!!defaultOpen)
@@ -165,6 +178,10 @@ export function RailWorkshop({
                   type="button"
                   role="menuitem"
                   aria-current={on ? "page" : undefined}
+                  onClick={() => {
+                    setOpen(false)
+                    onOpen?.(id)
+                  }}
                   className={cn(
                     "flex h-11 w-full items-center gap-3 rounded-xl px-2.5 text-left text-sm whitespace-nowrap",
                     on

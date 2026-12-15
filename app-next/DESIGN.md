@@ -163,6 +163,12 @@ motion:
   row-lift:
     duration: 140ms
     timingFunction: ease-out
+  arrive:
+    duration: 250ms
+    timingFunction: cubic-bezier(0.22, 1, 0.36, 1)
+  leave:
+    duration: 160ms
+    timingFunction: cubic-bezier(0.22, 1, 0.36, 1)
   rail-peek:
     duration: 75ms
     delay: 350ms
@@ -468,7 +474,8 @@ Three rules carry most of it.
   current bot's own colour on that bot's surfaces (its send button, a selected place), and
   `{colors.primary}` everywhere else.
 - **Motion answers "is something happening".** A bot's coin moves with what the bot is doing and
-  keeps still when it is idle. Nothing else animates for show.
+  keeps still when it is idle. A sheet, the menu, Roster or a page moves as it comes and goes, so
+  you see where it came from. Nothing else animates for show.
 - **Words answer "what is this".** A title, at most one muted line, and no copy that explains the
   interface.
 
@@ -567,6 +574,9 @@ redesign adds. `deviceFor` in `src/components/responsive.tsx` picks the layout f
 - **The header floats.** There is no top bar. The current bot's face and the side buttons float 8px
   below the safe area and 12px from the sides, over a 92px fade of the page colour, so content never
   runs under them. A chat starts 80px down.
+- **Nothing sits under the status bar, the camera or the gesture bar.** The header, the phone's menu,
+  a sheet and the row of places keep inside the safe area (`--safe-top` and `--safe-bottom` in
+  `src/index.css`, which read the WebView's insets on any Android version).
 - **The reading column is 672px**, with 16px gutters outside it, and centres in a wider pane.
 - **Anything tappable is at least 44px.** Rows are 56px, sidebar places 44px, thread rows 48px.
 - **The foot of the screen belongs to the phone.** The composer and a sheet's last row stand clear
@@ -625,11 +635,20 @@ Motion says something is happening, and only that.
 - **Roster grows** from the face in 200ms, rows following 24ms apart. The row under a sliding finger
   lifts to 102% in 140ms.
 - **The rail peeks** in after 350ms and takes 75ms to appear.
+- **Layers come in 250ms and leave in 160ms** (`arrive`, `leave`). A sheet rises from the bottom edge
+  over a scrim that fades in with it; a wide screen's card, and the `/` and `@` menu over the box,
+  scale up from 96%. The phone's menu slides in from the left. Each goes the way it came. The motion
+  is in `src/index.css` under `.m-*`, and `Presence` (`src/components/presence.tsx`) keeps a layer
+  drawn while it leaves.
+- **Pages slide.** Opening a place, a Workshop screen or search slides the new page 8px in from the
+  side it sits on as the old one fades out (`slidePage` in `src/lib/motion.ts`); the header, the
+  row of places and the sidebar stay still. A WebView without view transitions just changes page.
 - **Coins move with their bot's state:** a blink every 5.2s, a 3.2s ponder while thinking, a 1.6s
   scan while writing, a glance while working, a hum while a tool runs, a nod and a pulsing ring when
   the bot needs you, a hop when it's done, and a breath while listening. A turning arc marks work in
   progress. The motion is in `src/index.css` under `.bc-*`.
-- **Reduced motion stops all of it.** No ring sweep, no grow, Roster just appears, coins keep still.
+- **Reduced motion stops all of it.** No ring sweep, no grow, Roster just appears, sheets and pages
+  change at once, coins keep still.
 - Haptics (a tick when Roster opens, a firmer one on a switch) need `@capacitor/haptics`, which the
   app doesn't have yet. Tag designs that use them as New in the app.
 

@@ -6,12 +6,22 @@ import assert from "node:assert/strict"
 import { act } from "react"
 import { createRoot } from "react-dom/client"
 
+import { EXIT_MS } from "@/lib/motion"
+
 /** Lets every effect and microtask the last step started run out. */
 export async function settle() {
   for (let quiet = 0; quiet < 4; quiet += 1)
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
+}
+
+/** Waits out a layer leaving (`Presence`): a sheet, the menu or Roster plays out before it goes. */
+export async function leave() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, EXIT_MS + 20))
+  })
+  await settle()
 }
 
 /** Draws `element`, runs `body` against it, and takes it down again whatever `body` did. */

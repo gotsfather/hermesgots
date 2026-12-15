@@ -16,6 +16,7 @@ import {
 } from "lucide-react"
 import { useEffect, useRef, type ReactNode, type RefObject } from "react"
 
+import { useClosing } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { useDevice } from "./responsive"
 
@@ -35,17 +36,21 @@ export function SheetFrame({ label, children, onClose, className }: SheetProps) 
   // card is the redesign's own shape (E12, ADR 0270 and 0271), not DESIGN.md's side drawer.
   const card = useDevice() !== "phone"
   const frame = useRef<HTMLDivElement>(null)
+  const closing = useClosing()
   useModal(frame)
   return (
     <div
       ref={frame}
+      data-closing={closing || undefined}
       className={cn(
         "absolute inset-0 z-30 flex",
-        card ? "items-start justify-center pt-14" : "flex-col justify-end",
+        card
+          ? "items-start justify-center pt-[calc(var(--safe-top)+3.5rem)]"
+          : "flex-col justify-end",
       )}
       onKeyDown={(e) => e.key === "Escape" && onClose?.()}
     >
-      <div aria-hidden className="absolute inset-0 bg-black/32" onClick={onClose} />
+      <div aria-hidden className="m-scrim absolute inset-0 bg-black/32" onClick={onClose} />
       <section
         role="dialog"
         aria-modal="true"
@@ -53,7 +58,7 @@ export function SheetFrame({ label, children, onClose, className }: SheetProps) 
         tabIndex={-1}
         className={cn(
           "relative flex flex-col bg-popover shadow-xl",
-          card ? "w-[520px] rounded-3xl ring-1 ring-border" : "rounded-t-[28px]",
+          card ? "m-card w-[520px] rounded-3xl ring-1 ring-border" : "m-sheet rounded-t-[28px]",
           className,
         )}
       >
@@ -98,7 +103,11 @@ export function BottomSheet({ label, children, onClose, className }: SheetProps)
   // The drag handle belongs to a sheet that rises from the bottom edge, not to a wide screen's card.
   const card = useDevice() !== "phone"
   return (
-    <SheetFrame label={label} onClose={onClose} className={cn("gap-2 px-4 pt-2 pb-6", className)}>
+    <SheetFrame
+      label={label}
+      onClose={onClose}
+      className={cn("gap-2 px-4 pt-2 pb-[max(1.5rem,var(--safe-bottom))]", className)}
+    >
       {!card && <span aria-hidden className="mx-auto mb-2 h-1 w-9 rounded-full bg-border" />}
       {children}
     </SheetFrame>
@@ -285,13 +294,15 @@ export function AskOnce({
   /** Off for a question whose yes loses nothing, like ending a recording to write it up. */
   danger?: boolean
 }) {
+  const closing = useClosing()
   return (
     <div
       role="alertdialog"
       aria-label={title}
-      className="absolute inset-0 z-30 flex items-center justify-center bg-black/32 p-6"
+      data-closing={closing || undefined}
+      className="m-scrim absolute inset-0 z-30 flex items-center justify-center bg-black/32 p-6"
     >
-      <div className="w-full max-w-[320px] rounded-3xl bg-popover p-5 text-popover-foreground shadow-xl">
+      <div className="m-card w-full max-w-[320px] rounded-3xl bg-popover p-5 text-popover-foreground shadow-xl">
         <p className="text-lg font-semibold">{title}</p>
         <p className="mt-1 text-sm text-muted-foreground">{body}</p>
         <div className="mt-4 flex justify-end gap-2">

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { toast } from "sonner"
+import { tell } from "@/lib/tell"
 
 import { updateProfile, type Profile } from "@/lib/db"
 import {
@@ -76,7 +76,7 @@ export async function renameBot(profile: Profile, name: string) {
   if (profile.hostId && renamed.bot_id && renamed.bot_id !== profile.id) {
     // The rename already happened on the host; a registry that couldn't follow is said, not hidden.
     await adoptRegistryBot(renamed.bot_id, profile.id).catch(() => {
-      toast.error("Renamed. Couldn’t update your bot list.")
+      tell.error("Renamed. Couldn’t update your bot list.")
     })
   }
   await updateProfile(profile.id, { name: renamed.name, baseUrl, hermesProfile: renamed.name })

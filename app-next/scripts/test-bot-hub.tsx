@@ -1,6 +1,7 @@
 /**
  * The hub with real bots: it opens on the bot in the address, a tap on the face opens Roster, and a
- * pick there switches bots. Only Chat is built, so no row of places, search or Workshop shows.
+ * pick there switches bots. Only Chat is built, but the whole shell is there: the row of places,
+ * search and Workshop each open a page that says it isn't built yet.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -9,7 +10,7 @@ import { MemoryRouter, Route, Routes, useNavigationType } from "react-router"
 import { db, type Profile } from "@/lib/db"
 import { hubBot } from "@/lib/hub-bots"
 import { BotHubScreen } from "@/screens/bot-hub"
-import { absent, click, find, mount, settle } from "./component-kit"
+import { absent, click, find, leave, mount, settle } from "./component-kit"
 
 const profile = (id: string, name: string, createdAt: number): Profile => ({
   id,
@@ -37,8 +38,8 @@ test("switches bots from Roster on a phone", async () => {
     async () => {
       await settle()
       assert.ok(find('input[aria-label="Message Hermes"]'), "Hermes's chat is open")
-      absent('nav[aria-label="Places"]', "one place built, so no row of places")
-      absent('[aria-label="Search Hermes"]', "search isn't built")
+      assert.ok(find('nav[aria-label="Places"]'), "the row of places is there")
+      assert.ok(find('[aria-label="Search Hermes"]'), "so is search")
       const face = find('[aria-label^="Hermes,"]')
       assert.match(face?.getAttribute("aria-label") ?? "", /Tap, hold or press the menu key/)
       await click(face)
@@ -50,6 +51,7 @@ test("switches bots from Roster on a phone", async () => {
       await click(find('[data-bot-id="p2"]'))
       await settle()
       assert.ok(find('input[aria-label="Message Scout"]'), "Scout's chat is open")
+      await leave()
       absent('[role="dialog"][aria-label="Switch bots"]', "Roster closes on a pick")
     },
   )
@@ -76,6 +78,63 @@ test("a switch replaces the address, so back leaves the app rather than stepping
       await settle()
       assert.ok(find('input[aria-label="Message Scout"]'), "Scout's chat is open")
       assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "REPLACE")
+    },
+  )
+  await db.profiles.clear()
+})
+
+test("a place not built yet opens and says so, and Chat is back where it was", async () => {
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+      <NavigationType />
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      await click(find('nav[aria-label="Places"] button[aria-label="Threads"]'))
+      assert.match(find("main")?.textContent ?? "", /ThreadsNot in this build yet\./)
+      assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "PUSH", "pushed over Chat")
+      absent('input[aria-label="Message Hermes"]', "no box on a page that isn't Chat")
+      await click(find('nav[aria-label="Places"] button[aria-label="Canvas"]'))
+      assert.match(find("main")?.textContent ?? "", /Canvas/)
+      assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "REPLACE")
+      await click(find('nav[aria-label="Places"] button[aria-label="Chat"]'))
+      await settle()
+      assert.ok(find('input[aria-label="Message Hermes"]'), "back on Hermes's chat")
+      assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "POP", "by going back")
+    },
+  )
+  await db.profiles.clear()
+})
+
+test("the phone's menu has search and Workshop, and a tile opens its page", async () => {
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      await click(find('button[aria-label="Menu"]'))
+      const menu = find('aside[aria-label="Menu"]')
+      assert.ok(menu, "the menu opens")
+      assert.match(menu?.textContent ?? "", /Search Hermes/)
+      const tiles = [...(menu?.querySelectorAll('[aria-label="Workshop"] button') ?? [])]
+      assert.deepEqual(
+        tiles.map((t) => t.getAttribute("aria-label")),
+        ["Projects", "Code", "Routines", "Rooms"],
+        "four quiet tiles, with no counts made up",
+      )
+      await click(tiles[0])
+      await leave()
+      absent('aside[aria-label="Menu"]', "the menu goes")
+      assert.match(find("main")?.textContent ?? "", /ProjectsNot in this build yet\./)
+      absent('nav[aria-label="Places"]', "a Workshop screen sits off the hub, with no row")
     },
   )
   await db.profiles.clear()

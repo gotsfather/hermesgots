@@ -8,11 +8,16 @@
 
 /* shadcn "neutral" base + "green" theme (base-maia style), with the redesign's own tones. */
 :root {
-  --toast-bottom: max(1rem, env(safe-area-inset-bottom));
+  /* The phone's own edges: the status bar and camera at the top, the gesture bar at the foot.
+     Android's WebView reports them as env() from version 140; before that Capacitor's SystemBars
+     writes them as --safe-area-inset-*, so whichever is larger wins. */
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+  --toast-bottom: max(1rem, var(--safe-bottom));
   /* A screen bar's top padding: the notch where there is one, 12px where there is not. A screen
      that publishes its own (Code, whose sticky group headings read it too) sets it on its scroll
      container. */
-  --list-header-pt: max(0.75rem, env(safe-area-inset-top));
+  --list-header-pt: max(0.75rem, var(--safe-top));
   --radius: 0.625rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
@@ -530,5 +535,168 @@
   .setup-spin,
   .setup-pulse {
     animation: none;
+  }
+}
+
+/*
+ * Things that come and go: a sheet rises from the bottom edge (a wide screen's card scales up in
+ * place), the phone's menu slides in from the left, Roster grows out of the face with its rows 24ms
+ * apart, and a page slides in as the one before it slides out. Each leaves faster than it came, and
+ * the closing state is `data-closing` on the layer, held for `--leave` (`EXIT_MS` in
+ * `src/components/presence.tsx`) before it goes. Reduced motion stops all of it.
+ */
+:root {
+  --ease-glide: cubic-bezier(0.22, 1, 0.36, 1);
+  --arrive: 250ms;
+  --leave: 160ms;
+}
+@keyframes m-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes m-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes m-rise {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes m-sink {
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes m-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@keyframes m-unpop {
+  to {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@keyframes m-slide-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes m-slide-out {
+  to {
+    transform: translateX(-100%);
+  }
+}
+@keyframes m-grow {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+@keyframes m-shrink {
+  to {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+@keyframes m-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.m-scrim {
+  animation: m-fade-in var(--arrive) var(--ease-glide) both;
+}
+.m-sheet {
+  animation: m-rise var(--arrive) var(--ease-glide) both;
+}
+.m-card {
+  animation: m-pop var(--arrive) var(--ease-glide) both;
+}
+.m-drawer {
+  animation: m-slide-in var(--arrive) var(--ease-glide) both;
+}
+/* Roster: 200ms from the face, its rows following 24ms apart (DESIGN.md, `roster-grow`). */
+.m-roster {
+  transform-origin: top center;
+  animation: m-grow 200ms ease-out both;
+}
+.m-roster-row {
+  animation: m-row-in 200ms ease-out both;
+  animation-delay: calc(var(--i, 0) * 24ms);
+}
+[data-closing] {
+  pointer-events: none;
+}
+[data-closing] .m-scrim,
+[data-closing].m-scrim {
+  animation: m-fade-out var(--leave) var(--ease-glide) both;
+}
+[data-closing] .m-sheet {
+  animation: m-sink var(--leave) var(--ease-glide) both;
+}
+[data-closing] .m-card {
+  animation: m-unpop var(--leave) var(--ease-glide) both;
+}
+[data-closing] .m-drawer {
+  animation: m-slide-out var(--leave) var(--ease-glide) both;
+}
+[data-closing] .m-roster,
+[data-closing].m-roster {
+  animation: m-shrink var(--leave) ease-out both;
+}
+
+/* A page coming and going: the one leaving slides 8px back as it fades, the new one slides in from
+ * 8px ahead. Only the page moves; the header, the row of places and the menu stay still. */
+.m-page {
+  view-transition-name: hub-page;
+}
+::view-transition-old(hub-page) {
+  animation: m-page-out var(--leave) var(--ease-glide) both;
+}
+::view-transition-new(hub-page) {
+  animation: m-page-in var(--arrive) var(--ease-glide) both;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+@keyframes m-page-out {
+  to {
+    opacity: 0;
+    transform: translateX(calc(var(--page-dir, 1) * -8px));
+  }
+}
+@keyframes m-page-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--page-dir, 1) * 8px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m-scrim,
+  .m-sheet,
+  .m-card,
+  .m-drawer,
+  .m-roster,
+  .m-roster-row,
+  [data-closing] .m-scrim,
+  [data-closing] .m-sheet,
+  [data-closing] .m-card,
+  [data-closing] .m-drawer,
+  [data-closing] .m-roster {
+    animation: none !important;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
   }
 }

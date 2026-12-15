@@ -5,8 +5,10 @@
  * the only one, so the gesture is learnt before it matters.
  */
 import { PlusIcon } from "lucide-react"
+import type { CSSProperties } from "react"
 
 import { SearchField } from "@/components/search-field"
+import { useClosing } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { BOTS, faceState, PRESENCE_WORDS, type Bot } from "./bots"
 import { HUB_CLASS, hubStyle } from "./coin"
@@ -62,12 +64,16 @@ export function Roster({
   const alone = bots.length === 1
   const noMatch = !!query.trim() && groups.length === 0
   const slid = sliding ? bots.find((b) => b.id === sliding) : undefined
+  const closing = useClosing()
+  // Rows follow the panel out of the face 24ms apart, counted down the whole list.
+  let row = 0
   return (
     <div
       role="dialog"
       aria-label="Switch bots"
+      data-closing={closing || undefined}
       className={cn(
-        "relative w-[342px] max-w-[calc(100vw-24px)] rounded-3xl bg-popover text-popover-foreground shadow-xl ring-1 ring-border",
+        "m-roster relative w-[342px] max-w-[calc(100vw-24px)] rounded-3xl bg-popover text-popover-foreground shadow-xl ring-1 ring-border",
         HUB_CLASS,
         className,
       )}
@@ -137,7 +143,11 @@ export function Roster({
                 )}
                 <ul>
                   {g.bots.map((b) => (
-                    <li key={b.id}>
+                    <li
+                      key={b.id}
+                      className="m-roster-row"
+                      style={{ "--i": Math.min(row++, 10) } as CSSProperties}
+                    >
                       <RosterRow bot={b} withHost={flat} lit={b.id === sliding} onPick={onPick} />
                     </li>
                   ))}

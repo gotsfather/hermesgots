@@ -8,6 +8,7 @@ import { ArrowUpIcon, FileIcon, MicIcon, PlusIcon, SquareIcon } from "lucide-rea
 import { useId, type ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
+import { Layer, Presence } from "./presence"
 
 interface ComposerProps {
   botName: string
@@ -26,6 +27,11 @@ interface ComposerProps {
   placeholder?: string
   /** What sits on the box's top edge: the busy choice, an offline note, or the files chip. */
   edge?: ReactNode
+  /**
+   * The `/` or `@` menu, opened over the box rather than pushing the chat up, so typing past it or
+   * taking the sign out never moves the page.
+   */
+  menu?: ReactNode
   /** Something other than words can be sent: files picked for the message. */
   ready?: boolean
   className?: string
@@ -103,12 +109,20 @@ export function Composer({
   listening,
   placeholder,
   edge,
+  menu,
   ready,
   className,
 }: ComposerProps) {
   const words = placeholder ?? (busy ? "Add to it, or ask something next" : `Message ${botName}`)
   return (
-    <div className={cn("flex flex-col gap-2 px-4", className)}>
+    <div className={cn("relative flex flex-col gap-2 px-4", className)}>
+      <Presence>
+        {menu && (
+          <Layer className="absolute inset-x-4 bottom-full z-20 mb-2">
+            <div className="m-card origin-bottom">{menu}</div>
+          </Layer>
+        )}
+      </Presence>
       {edge}
       <PromptForm
         className="flex h-[52px] items-center gap-1 rounded-[26px] bg-muted pr-1.5 pl-1"
