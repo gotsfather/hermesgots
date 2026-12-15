@@ -12,10 +12,10 @@ import {
   LibraryCard,
   NeedCard,
   ScoreTable,
-  StageList,
   VerdictPill,
   WorkCard,
 } from "./research-parts"
+import { StageList } from "./work-marks"
 import {
   CONTENT,
   KIND_ORDER,

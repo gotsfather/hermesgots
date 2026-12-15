@@ -9,7 +9,16 @@ import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
 import type { Device } from "./device-frame"
 import { PillButton } from "./backstage"
-import { KIND, KIND_ORDER, stamp, type Moment, type MomentKind, type Topic } from "./meetings-data"
+import {
+  KIND,
+  KIND_ORDER,
+  ownerOf,
+  stamp,
+  topicTint,
+  type Moment,
+  type MomentKind,
+  type Topic,
+} from "./meetings-data"
 import { GREEN_FILL, GREEN_TEXT } from "./work-marks"
 
 /** The size of the record button: largest where a thumb presses it, smallest under a mouse. */
@@ -227,7 +236,7 @@ export function TodoRow({
         <span className="font-medium">{todo.t}</span>
         <span className="flex flex-wrap items-center gap-2 text-sm">
           <span className={todo.owner ? "text-foreground/80" : "text-muted-foreground"}>
-            {todo.owner || "Owner not stated"}
+            {ownerOf(todo)}
           </span>
           <button
             type="button"
@@ -287,10 +296,7 @@ export function TopicBar({ topics, className }: { topics: Topic[]; className?: s
       {topics.map((tp, i) => (
         <span
           key={tp.t}
-          className={cn(
-            "h-full rounded-full",
-            i % 2 ? "bg-primary/30 dark:bg-success/30" : "bg-primary/55 dark:bg-success/55",
-          )}
+          className={cn("h-full rounded-full", topicTint(i))}
           style={{ flex: tp.e - tp.s }}
         />
       ))}
@@ -386,9 +392,8 @@ export function HowItWent({
             onClick={() => onTopic?.(i)}
             className={cn(
               "min-w-0 truncate rounded-xl px-2 text-left text-xs font-medium",
-              i % 2
-                ? cn("bg-primary/20 dark:bg-success/20", GREEN_TEXT)
-                : "bg-primary/45 text-foreground dark:bg-success/40",
+              topicTint(i, "block"),
+              i % 2 ? GREEN_TEXT : "text-foreground",
             )}
             style={{ flex: tp.e - tp.s }}
           >
@@ -448,7 +453,7 @@ export function MomentSection({
                 </button>
                 {kind === "todo" && (
                   <span className={m.owner ? "text-foreground/75" : "text-muted-foreground"}>
-                    {m.owner || "Owner not stated"}
+                    {ownerOf(m)}
                   </span>
                 )}
               </span>

@@ -30,6 +30,7 @@ import {
   BackButton,
   BackstageSheet,
   BackstageShell,
+  ConfirmSheet,
   HomeTitle,
   INPUT,
   PhoneTop,
@@ -39,6 +40,7 @@ import {
 } from "./backstage"
 import type { Device } from "./device-frame"
 import { Toast } from "./phone-hub"
+import { SheetRow } from "./sheets"
 import {
   AskCard,
   ClaimChip,
@@ -47,15 +49,12 @@ import {
   NeedCard,
   ScoreTable,
   SideCard,
-  StageList,
   VerdictPill,
   WorkCard,
-  type NeedKind,
   type ResearchAct,
 } from "./research-parts"
 import {
   DAYS,
-  FEED,
   KINDS,
   KIND_ORDER,
   LINKS,
@@ -64,7 +63,6 @@ import {
   MISSED_ROOM,
   MISSIONS,
   MODELS,
-  NEEDS,
   OTHERS_MISSIONS,
   SOURCE_KINDS,
   STAGES,
@@ -72,17 +70,20 @@ import {
   WORKING,
   contentOf,
   decision,
+  feedOf,
+  isNeed,
   meterOf,
   previewOf,
   sourceKind,
   stageAt,
+  stageHead,
   stageFill,
   type Content,
   type Kind,
   type Mission,
   type ShareLink,
 } from "./research-data"
-import { FilterChips, GREEN_TEXT, LeadLine } from "./work-marks"
+import { FilterChips, GREEN_TEXT, LeadLine, StageList } from "./work-marks"
 
 export type ResearchStart =
   | "home"
@@ -119,7 +120,17 @@ const OPEN: Partial<Record<ResearchStart, string>> = {
   failed: "f1",
 }
 
-type Sheet = "" | "claim" | "share" | "missed" | "models" | "stats" | "sources" | "menu" | "delete" | "unlink"
+type Sheet =
+  | ""
+  | "claim"
+  | "share"
+  | "missed"
+  | "models"
+  | "stats"
+  | "sources"
+  | "menu"
+  | "delete"
+  | "unlink"
 
 const CHIPS: { key: "all" | Kind; name: string }[] = [
   { key: "all", name: "All" },
@@ -128,17 +139,25 @@ const CHIPS: { key: "all" | Kind; name: string }[] = [
 
 /** One step of a mission through the host's stages, and how long until the next. */
 function step(m: Mission): { next: Mission; wait?: number; say?: string } {
-  if (m.stage === "drafting") return { next: { ...m, stage: "brief" }, say: `Brief to review: ${m.title}` }
-  if (m.stage === "outlining") return { next: { ...m, stage: "scope" }, say: `Outline to review: ${m.title}` }
+  if (m.stage === "drafting")
+    return { next: { ...m, stage: "brief" }, say: `Brief to review: ${m.title}` }
+  if (m.stage === "outlining")
+    return { next: { ...m, stage: "scope" }, say: `Outline to review: ${m.title}` }
   if (m.stage === "reading" && (m.src ?? 0) < (m.srcMax ?? 0))
     return { next: { ...m, src: (m.src ?? 0) + 3, claims: (m.claims ?? 0) + 8 }, wait: 700 }
   if (m.stage === "reading")
-    return { next: { ...m, stage: "writing", part: 1, parts: m.kind === "learn" ? 4 : 5 }, wait: 800 }
+    return {
+      next: { ...m, stage: "writing", part: 1, parts: m.kind === "learn" ? 4 : 5 },
+      wait: 800,
+    }
   if (m.stage === "writing" && (m.part ?? 0) < (m.parts ?? 0))
     return { next: { ...m, part: (m.part ?? 0) + 1 }, wait: 700 }
   if (m.stage === "writing") return { next: { ...m, stage: "reviewing" }, wait: 1100 }
   if (m.stage === "reviewing")
-    return { next: { ...m, stage: "done", at: "Today", group: "week", fresh: true }, say: `Mission ready: ${m.title}` }
+    return {
+      next: { ...m, stage: "done", at: "Today", group: "week", fresh: true },
+      say: `Mission ready: ${m.title}`,
+    }
   return { next: m }
 }
 
@@ -240,7 +259,10 @@ export function ResearchScreen({
           : kind === "visit"
             ? ["The centre", "Places", "Food", "Where to stay"]
             : ["The basics", "How it works", "Where it falls short", "What to read next"],
-      look: kind === "visit" ? { sites: true, guides: true, reviews: true } : { docs: true, articles: true },
+      look:
+        kind === "visit"
+          ? { sites: true, guides: true, reviews: true }
+          : { docs: true, articles: true },
       fresh: true,
     }
     setMissions((all) => [m, ...all])
@@ -270,7 +292,7 @@ export function ResearchScreen({
   }
 
   // the home
-  const needs = missions.filter((m) => NEEDS.includes(m.stage))
+  const needs = missions.flatMap((m) => (isNeed(m.stage) ? [{ ...m, stage: m.stage }] : []))
   const working = missions.filter((m) => WORKING.includes(m.stage))
   const done = missions.filter((m) => m.stage === "done")
   const shown = done.filter((m) => chip === "all" || m.kind === chip)
@@ -293,18 +315,30 @@ export function ResearchScreen({
     : [
         ...(needs.length
           ? [
-              { t: `${needs.length} ${needs.length === 1 ? "needs you" : "need you"}`, tone: "info" as const },
+              {
+                t: `${needs.length} ${needs.length === 1 ? "needs you" : "need you"}`,
+                tone: "info" as const,
+              },
               { t: working.length ? ", " : ". " },
             ]
           : []),
-        ...(working.length ? [{ t: `${working.length} being researched.`, tone: "green" as const }] : []),
-        ...(!needs.length && !working.length ? [{ t: "Nothing waiting on you.", tone: "green" as const }] : []),
+        ...(working.length
+          ? [{ t: `${working.length} being researched.`, tone: "green" as const }]
+          : []),
+        ...(!needs.length && !working.length
+          ? [{ t: "Nothing waiting on you.", tone: "green" as const }]
+          : []),
       ]
 
   const needActs = (m: Mission): ResearchAct[] =>
     m.stage === "brief"
       ? [
-          { t: "Looks right", dark: true, label: `Confirm the brief for ${m.title}`, go: () => approveBrief(m.id) },
+          {
+            t: "Looks right",
+            dark: true,
+            label: `Confirm the brief for ${m.title}`,
+            go: () => approveBrief(m.id),
+          },
           { t: "Change it", go: () => go(m.id) },
         ]
       : m.stage === "scope"
@@ -319,7 +353,12 @@ export function ResearchScreen({
 
   const cols = device === "desktop" ? "grid-cols-2" : "grid-cols-1"
   const home = (
-    <div className={cn("mx-auto flex max-w-[1120px] flex-col", phone ? "px-4 pb-10" : "px-7 pt-7 pb-10")}>
+    <div
+      className={cn(
+        "mx-auto flex max-w-[1120px] flex-col",
+        phone ? "px-4 pb-10" : "px-7 pt-7 pb-10",
+      )}
+    >
       {phone && <PhoneTop search="Search research" />}
       <div className="flex items-end gap-3">
         <div className="min-w-0 flex-1">
@@ -328,7 +367,11 @@ export function ResearchScreen({
           </HomeTitle>
         </div>
         {wide && (
-          <PillButton size={44} label="Search research" onClick={() => say("Searches titles and questions")}>
+          <PillButton
+            size={44}
+            label="Search research"
+            onClick={() => say("Searches titles and questions")}
+          >
             <SearchIcon aria-hidden className="size-4" />
             Search
           </PillButton>
@@ -353,7 +396,7 @@ export function ResearchScreen({
             {needs.map((m) => (
               <NeedCard
                 key={m.id}
-                need={m.stage as NeedKind}
+                need={m.stage}
                 kind={m.kind}
                 title={m.title}
                 sub={tag(m) + m.at}
@@ -362,7 +405,10 @@ export function ResearchScreen({
                   m.stage === "brief"
                     ? [
                         ["Goal", m.goal ?? ""],
-                        ["Written as", `${m.format ?? KINDS[m.kind].outs[0]} · ${m.depth === "deep" ? "Deep" : "Overview"}`],
+                        [
+                          "Written as",
+                          `${m.format ?? KINDS[m.kind].outs[0]} · ${m.depth === "deep" ? "Deep" : "Overview"}`,
+                        ],
                         ["For", m.aud ?? ""],
                       ]
                     : undefined
@@ -402,7 +448,12 @@ export function ResearchScreen({
                   sub={tag(m) + m.at}
                   meter={meterOf(m)}
                   fresh={m.fresh}
-                  steps={STAGES.map((t, i) => ({ t, fill: stageFill(m), now: i === at, done: i < at }))}
+                  steps={STAGES.map((t, i) => ({
+                    t,
+                    fill: stageFill(m),
+                    now: i === at,
+                    done: i < at,
+                  }))}
                   onOpen={() => go(m.id)}
                 />
               )
@@ -411,14 +462,20 @@ export function ResearchScreen({
         </section>
       )}
       <section aria-label="Finished research" className="mt-[30px] flex flex-col gap-3.5">
-        {missions.length > 0 && <FilterChips label="Kind" items={CHIPS} value={chip} onChange={setChip} />}
+        {missions.length > 0 && (
+          <FilterChips label="Kind" items={CHIPS} value={chip} onChange={setChip} />
+        )}
         {groups.map((g) => (
           <div key={g.name} className="flex flex-col gap-2.5">
             <h2 className="text-[13px] font-semibold text-muted-foreground">{g.name}</h2>
             <div
               className={cn(
                 "grid gap-3",
-                device === "desktop" ? "grid-cols-3" : device === "tablet" ? "grid-cols-2" : "grid-cols-1",
+                device === "desktop"
+                  ? "grid-cols-3"
+                  : device === "tablet"
+                    ? "grid-cols-2"
+                    : "grid-cols-1",
               )}
             >
               {g.cards.map((m) => {
@@ -533,7 +590,13 @@ export function ResearchScreen({
       onMissText={setMissText}
       onMore={(n) => {
         const c = content(m)
-        setRevs({ ...revs, [m.id]: [...(revs[m.id] ?? []), [`Added ${n} ${n === 1 ? "question" : "questions"}`, "Today"]] })
+        setRevs({
+          ...revs,
+          [m.id]: [
+            ...(revs[m.id] ?? []),
+            [`Added ${n} ${n === 1 ? "question" : "questions"}`, "Today"],
+          ],
+        })
         setSheet("")
         setMiss({})
         setMissText("")
@@ -565,7 +628,12 @@ export function ResearchScreen({
       place="research"
       placeLines={{
         research: needs.length
-          ? { line: `${needs.length} ${needs.length === 1 ? "needs you" : "need you"}`, tone: "info", ring: reading }
+          ? {
+              line: `${needs.length} ${needs.length === 1 ? "needs you" : "need you"}`,
+              tone: "info",
+              dot: true,
+              ring: reading,
+            }
           : { line: reading ? "Reading" : "", ring: reading },
       }}
       bot={BOTS[0]}
@@ -634,12 +702,18 @@ function MissionPage({
   const failed = m.stage === "failed"
   const running = !isDone && m.stage !== "brief" && m.stage !== "scope"
   const fmt = tab || K.outs[0]
-  const side = phone ? "grid-cols-1" : device === "tablet" ? "grid-cols-[1fr_280px]" : "grid-cols-[1fr_320px]"
+  const side = phone
+    ? "grid-cols-1"
+    : device === "tablet"
+      ? "grid-cols-[1fr_280px]"
+      : "grid-cols-[1fr_320px]"
   const sum = phone ? "text-lg" : "text-[21px]"
   const learn = m.kind === "learn"
   const d = m.kind === "compare" ? decision(c) : null
 
-  const cite = (cid: string) => <ClaimChip n={cid.replace("c", "")} onClick={() => onClaim(cid)} className="mr-1.5 ml-0.5" />
+  const cite = (cid: string) => (
+    <ClaimChip n={cid.replace("c", "")} onClick={() => onClaim(cid)} className="mr-1.5 ml-0.5" />
+  )
 
   const at = stageAt(m)
   const stages = [...STAGES, "Ready"].map((t, i) => {
@@ -660,15 +734,15 @@ function MissionPage({
     }
   })
   const feed =
-    m.id === "k1" && m.stage === "reading"
-      ? FEED.slice(0, Math.min(4, Math.max(1, Math.round((m.claims ?? 0) / 6))))
+    m.stage === "reading"
+      ? feedOf(m, c).slice(0, Math.min(4, Math.max(1, Math.round((m.claims ?? 0) / 6))))
       : []
   const looks = m.kind === "visit" ? VISIT_KINDS : SOURCE_KINDS
   const sources = Object.values(c.src)
 
   return (
     <div className="flex min-h-full flex-col">
-      <header className="sticky top-0 z-10 flex h-[68px] shrink-0 items-center gap-2.5 border-b border-border bg-background px-3">
+      <header className="flex h-[68px] shrink-0 items-center gap-2.5 border-b border-border bg-background px-3">
         <BackButton to="Research" wide={wide} onClick={onBack} />
         <button
           type="button"
@@ -687,20 +761,40 @@ function MissionPage({
           </span>
         </span>
         {isDone && (
-          <PillButton size={44} label="Share" onClick={() => onSheet("share")} className={phone ? "w-11 px-0" : undefined}>
+          <PillButton
+            size={44}
+            label="Share"
+            onClick={() => onSheet("share")}
+            className={phone ? "w-11 px-0" : undefined}
+          >
             <Share2Icon aria-hidden className="size-4" />
             {wide && "Share"}
           </PillButton>
         )}
-        <PillButton size={44} label="Mission options" onClick={() => onSheet("menu")} className="w-11 px-0">
+        <PillButton
+          size={44}
+          label="Mission options"
+          onClick={() => onSheet("menu")}
+          className="w-11 px-0"
+        >
           <EllipsisIcon aria-hidden className="size-[18px]" />
         </PillButton>
       </header>
 
-      <div className={cn("mx-auto flex w-full max-w-[1120px] flex-col gap-[18px]", phone ? "p-4" : "px-7 py-6")}>
+      <div
+        className={cn(
+          "mx-auto flex w-full max-w-[1120px] flex-col gap-[18px]",
+          phone ? "p-4" : "px-7 py-6",
+        )}
+      >
         <div className="flex flex-col gap-2.5">
           <KindPill kind={m.kind} big />
-          <h1 className={cn("leading-[1.1] font-semibold tracking-tight", phone ? "text-[26px]" : "text-[34px]")}>
+          <h1
+            className={cn(
+              "leading-[1.1] font-semibold tracking-tight",
+              phone ? "text-[26px]" : "text-[34px]",
+            )}
+          >
             {m.title}
           </h1>
           {m.q && <p className="text-base leading-normal text-foreground/70">You asked: “{m.q}”</p>}
@@ -709,11 +803,15 @@ function MissionPage({
         {m.stage === "brief" && (
           <section aria-label="Brief" className="flex max-w-[720px] flex-col gap-4">
             <p className="text-base leading-normal text-foreground/80">
-              {bot.name} wrote this brief from your question. Change anything, then confirm it. Nothing is read until
-              you do.
+              {bot.name} wrote this brief from your question. Change anything, then confirm it.
+              Nothing is read until you do.
             </p>
             <SheetField label="Title">
-              <input className={INPUT} value={m.title} onChange={(e) => onPatch({ title: e.target.value })} />
+              <input
+                className={INPUT}
+                value={m.title}
+                onChange={(e) => onPatch({ title: e.target.value })}
+              />
             </SheetField>
             <SheetField label="Goal">
               <textarea
@@ -724,11 +822,19 @@ function MissionPage({
               />
             </SheetField>
             <SheetField label="Who it’s for">
-              <input className={INPUT} value={m.aud ?? ""} onChange={(e) => onPatch({ aud: e.target.value })} />
+              <input
+                className={INPUT}
+                value={m.aud ?? ""}
+                onChange={(e) => onPatch({ aud: e.target.value })}
+              />
             </SheetField>
             <Choice label="Written as">
               {K.outs.map((o) => (
-                <Chip key={o} on={(m.format ?? K.outs[0]) === o} onClick={() => onPatch({ format: o })}>
+                <Chip
+                  key={o}
+                  on={(m.format ?? K.outs[0]) === o}
+                  onClick={() => onPatch({ format: o })}
+                >
                   {o}
                 </Chip>
               ))}
@@ -759,7 +865,12 @@ function MissionPage({
                 )
               })}
             </Choice>
-            <PillButton dark size={44} onClick={onBrief} className="h-[50px] self-start px-6 text-base">
+            <PillButton
+              dark
+              size={44}
+              onClick={onBrief}
+              className="h-[50px] self-start px-6 text-base"
+            >
               Looks right
             </PillButton>
           </section>
@@ -768,13 +879,18 @@ function MissionPage({
         {m.stage === "scope" && (
           <section aria-label="Outline" className="flex max-w-[720px] flex-col gap-4">
             <p className="text-base leading-normal text-foreground/80">
-              This is what {bot.name} plans to write, and where it will look. Change it, then approve it to start
-              reading.
+              This is what {bot.name} plans to write, and where it will look. Change it, then
+              approve it to start reading.
             </p>
             <ol className="flex flex-col gap-2">
               {(m.outline ?? []).map((o, i) => (
-                <li key={i} className="flex items-center gap-2 rounded-2xl bg-muted/70 py-1 pr-1 pl-3.5">
-                  <span className="w-[18px] shrink-0 font-mono text-[13px] text-muted-foreground">{i + 1}</span>
+                <li
+                  key={i}
+                  className="flex items-center gap-2 rounded-2xl bg-muted/70 py-1 pr-1 pl-3.5"
+                >
+                  <span className="w-[18px] shrink-0 font-mono text-[13px] text-muted-foreground">
+                    {i + 1}
+                  </span>
                   <input
                     aria-label={`Section ${i + 1}`}
                     value={o}
@@ -809,17 +925,29 @@ function MissionPage({
               Add a section
             </button>
             <Choice label="Where to look" role="group">
-              {(Object.entries(looks) as [keyof typeof looks, [string, LucideIcon]][]).map(([k, [t, Icon]]) => {
-                const on = Boolean(m.look?.[k])
-                return (
-                  <Chip key={k} on={on} check onClick={() => onPatch({ look: { ...m.look, [k]: !on } })}>
-                    <Icon aria-hidden className="size-[15px]" />
-                    {t}
-                  </Chip>
-                )
-              })}
+              {(Object.entries(looks) as [keyof typeof looks, [string, LucideIcon]][]).map(
+                ([k, [t, Icon]]) => {
+                  const on = Boolean(m.look?.[k])
+                  return (
+                    <Chip
+                      key={k}
+                      on={on}
+                      check
+                      onClick={() => onPatch({ look: { ...m.look, [k]: !on } })}
+                    >
+                      <Icon aria-hidden className="size-[15px]" />
+                      {t}
+                    </Chip>
+                  )
+                },
+              )}
             </Choice>
-            <PillButton dark size={44} onClick={onScope} className="h-[50px] self-start px-6 text-base">
+            <PillButton
+              dark
+              size={44}
+              onClick={onScope}
+              className="h-[50px] self-start px-6 text-base"
+            >
               Approve and start reading
             </PillButton>
           </section>
@@ -830,24 +958,21 @@ function MissionPage({
             <div
               className={cn(
                 "flex flex-col gap-4 rounded-[26px] p-[22px]",
-                failed ? "bg-destructive/5 ring-[1.5px] ring-destructive/30" : "bg-primary/6 dark:bg-success/8",
+                failed
+                  ? "bg-destructive/5 ring-[1.5px] ring-destructive/30"
+                  : "bg-primary/6 dark:bg-success/8",
               )}
             >
               <span className="flex items-center gap-3.5">
                 <CoinFace coin={bot} size={56} state={failed ? "idle" : "busy"} />
                 <span className="flex flex-col gap-0.5">
-                  <span className={cn("text-2xl font-semibold tracking-tight", failed && "text-destructive-ink")}>
-                    {failed
-                      ? "It stopped"
-                      : m.stage === "reading"
-                        ? "Reading"
-                        : m.stage === "writing"
-                          ? "Writing it up"
-                          : m.stage === "reviewing"
-                            ? "Reviewing"
-                            : m.stage === "drafting"
-                              ? "Drafting the brief"
-                              : "Drafting the outline"}
+                  <span
+                    className={cn(
+                      "text-2xl font-semibold tracking-tight",
+                      failed && "text-destructive-ink",
+                    )}
+                  >
+                    {stageHead(m)}
                   </span>
                   <span className="font-mono text-sm text-foreground/75">
                     {failed
@@ -859,10 +984,17 @@ function MissionPage({
                 </span>
               </span>
               {failed && m.error && (
-                <p className="font-mono text-[13px] leading-normal text-destructive-ink">{m.error}</p>
+                <p className="font-mono text-[13px] leading-normal text-destructive-ink">
+                  {m.error}
+                </p>
               )}
               {failed && (
-                <PillButton dark size={44} onClick={onRetry} className="self-start px-5 text-[15px]">
+                <PillButton
+                  dark
+                  size={44}
+                  onClick={onRetry}
+                  className="self-start px-5 text-[15px]"
+                >
                   Try again
                 </PillButton>
               )}
@@ -878,7 +1010,10 @@ function MissionPage({
                         key={t}
                         className="flex gap-2.5 rounded-2xl bg-card px-3.5 py-3 ring-1 ring-border motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4"
                       >
-                        <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                        <Icon
+                          aria-hidden
+                          className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+                        />
                         <span className="flex flex-col gap-0.5">
                           <span className="text-[15px] leading-snug">{t}</span>
                           <span className="text-xs text-muted-foreground">{site}</span>
@@ -902,7 +1037,11 @@ function MissionPage({
           <div className={cn("grid items-start gap-6", side)}>
             <div className="flex min-w-0 flex-col gap-[18px]">
               {K.outs.length > 1 && (
-                <div role="tablist" aria-label="Formats" className="inline-flex gap-0.5 self-start rounded-full bg-muted p-1">
+                <div
+                  role="tablist"
+                  aria-label="Formats"
+                  className="inline-flex gap-0.5 self-start rounded-full bg-muted p-1"
+                >
                   {K.outs.map((o) => (
                     <button
                       key={o}
@@ -912,7 +1051,9 @@ function MissionPage({
                       onClick={() => onTab(o)}
                       className={cn(
                         "h-9 rounded-full px-4 text-sm font-medium",
-                        fmt === o ? "bg-foreground text-background" : "text-foreground/75 hover:bg-accent",
+                        fmt === o
+                          ? "bg-foreground text-background"
+                          : "text-foreground/75 hover:bg-accent",
                       )}
                     >
                       {o}
@@ -934,7 +1075,10 @@ function MissionPage({
                             ["Against", c.con ?? [], "text-destructive-ink"],
                           ] as const
                         ).map(([name, list, tone]) => (
-                          <div key={name} className="flex flex-col gap-2 rounded-[18px] bg-card p-3.5">
+                          <div
+                            key={name}
+                            className="flex flex-col gap-2 rounded-[18px] bg-card p-3.5"
+                          >
                             <h2 className={cn("text-[13px] font-semibold", tone)}>{name}</h2>
                             {list.map(([t, cid]) => (
                               <p key={cid} className="text-[15px] leading-snug">
@@ -949,7 +1093,9 @@ function MissionPage({
                   {d && c.opts && c.crit && (
                     <div className={cn("flex flex-col gap-3.5 rounded-[26px] p-[22px]", K.wash)}>
                       <span className="flex flex-wrap items-center gap-2">
-                        <span className="text-[26px] font-bold tracking-tight text-merged">{c.opts[d.best]}</span>
+                        <span className="text-[26px] font-bold tracking-tight text-merged">
+                          {c.opts[d.best]}
+                        </span>
                         {d.close >= 0 && (
                           <span className="inline-flex h-[26px] items-center rounded-full bg-warning/16 px-2.5 text-[13px] font-semibold text-warning-ink">
                             Close call with {c.opts[d.close]}
@@ -971,9 +1117,14 @@ function MissionPage({
                       <p className={cn("leading-snug tracking-tight", sum)}>{c.sum}</p>
                       <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-2">
                         {(c.visit ?? []).map(([t, holds]) => (
-                          <span key={t} className="flex flex-col gap-0.5 rounded-2xl bg-card px-3.5 py-3">
+                          <span
+                            key={t}
+                            className="flex flex-col gap-0.5 rounded-2xl bg-card px-3.5 py-3"
+                          >
                             <span className="text-sm font-semibold">{t}</span>
-                            <span className="text-[13px] leading-snug text-foreground/70">{holds}</span>
+                            <span className="text-[13px] leading-snug text-foreground/70">
+                              {holds}
+                            </span>
                           </span>
                         ))}
                       </div>
@@ -987,7 +1138,9 @@ function MissionPage({
                   {c.secs.map(([t, segs], i) => (
                     <section key={t} className="flex flex-col gap-2">
                       <h2 className="flex items-baseline gap-2.5 text-xl font-semibold tracking-tight">
-                        <span className="font-mono text-[13px] font-normal text-muted-foreground">{i + 1}</span>
+                        <span className="font-mono text-[13px] font-normal text-muted-foreground">
+                          {i + 1}
+                        </span>
                         {t}
                       </h2>
                       <p className="text-[17px] leading-relaxed text-foreground/90">
@@ -1012,7 +1165,9 @@ function MissionPage({
                     return (
                       <div key={q} className="flex flex-col gap-2">
                         <h2 className="text-[17px] leading-snug font-semibold">
-                          <span className="mr-2 font-mono text-[13px] font-normal text-muted-foreground">{qi + 1}</span>
+                          <span className="mr-2 font-mono text-[13px] font-normal text-muted-foreground">
+                            {qi + 1}
+                          </span>
                           {q}
                         </h2>
                         {opts.map((o, oi) => {
@@ -1033,8 +1188,16 @@ function MissionPage({
                               )}
                             >
                               <span className="flex-1">{o}</span>
-                              {right && <span className={cn("text-[13px] font-semibold", GREEN_TEXT)}>Right</span>}
-                              {wrong && <span className="text-[13px] font-semibold text-destructive-ink">Not quite</span>}
+                              {right && (
+                                <span className={cn("text-[13px] font-semibold", GREEN_TEXT)}>
+                                  Right
+                                </span>
+                              )}
+                              {wrong && (
+                                <span className="text-[13px] font-semibold text-destructive-ink">
+                                  Not quite
+                                </span>
+                              )}
                             </button>
                           )
                         })}
@@ -1042,8 +1205,16 @@ function MissionPage({
                     )
                   })
                 ) : making ? (
-                  <span className={cn("flex items-center gap-2.5 rounded-[20px] bg-primary/6 p-[18px] text-[15px] dark:bg-success/8", GREEN_TEXT)}>
-                    <LoaderCircleIcon aria-hidden className="size-[18px] motion-safe:animate-spin" />
+                  <span
+                    className={cn(
+                      "flex items-center gap-2.5 rounded-[20px] bg-primary/6 p-[18px] text-[15px] dark:bg-success/8",
+                      GREEN_TEXT,
+                    )}
+                  >
+                    <LoaderCircleIcon
+                      aria-hidden
+                      className="size-[18px] motion-safe:animate-spin"
+                    />
                     Making the quiz
                   </span>
                 ) : (
@@ -1081,7 +1252,11 @@ function MissionPage({
                   </span>
                 </span>
                 {sources.slice(0, 4).map((s) => (
-                  <SourceRow key={s.t} s={s} onOpen={() => say(`Opens ${s.site} in your browser`)} />
+                  <SourceRow
+                    key={s.t}
+                    s={s}
+                    onOpen={() => say(`Opens ${s.site} in your browser`)}
+                  />
                 ))}
                 <span className="flex gap-1.5">
                   <PillButton className="bg-card" onClick={() => onSheet("sources")}>
@@ -1115,7 +1290,9 @@ function MissionPage({
                       aria-hidden
                       className={cn(
                         "size-2 shrink-0 rounded-full",
-                        i === all.length - 1 ? "bg-primary dark:bg-success" : "bg-muted-foreground/40",
+                        i === all.length - 1
+                          ? "bg-primary dark:bg-success"
+                          : "bg-muted-foreground/40",
                       )}
                     />
                     <span className="flex-1 text-sm">{t}</span>
@@ -1146,7 +1323,11 @@ function Choice({
   return (
     <div className="flex flex-col gap-1.5">
       <span className="text-[13px] font-semibold text-foreground/70">{label}</span>
-      <div role={role} aria-label={label} className={grid ? "grid grid-cols-2 gap-2" : "flex flex-wrap gap-1.5"}>
+      <div
+        role={role}
+        aria-label={label}
+        className={grid ? "grid grid-cols-2 gap-2" : "flex flex-wrap gap-1.5"}
+      >
         {children}
       </div>
     </div>
@@ -1182,7 +1363,15 @@ function Chip({
 }
 
 /** One source: its kind's mark, its title, and where it is and what kind it is. */
-function SourceRow({ s, onOpen, boxed }: { s: Content["src"][string]; onOpen?: () => void; boxed?: boolean }) {
+function SourceRow({
+  s,
+  onOpen,
+  boxed,
+}: {
+  s: Content["src"][string]
+  onOpen?: () => void
+  boxed?: boolean
+}) {
   const [name, Icon] = sourceKind(s.kind)
   return (
     <button
@@ -1200,32 +1389,6 @@ function SourceRow({ s, onOpen, boxed }: { s: Content["src"][string]; onOpen?: (
           {s.site} · {name}
         </span>
       </span>
-    </button>
-  )
-}
-
-function MenuRow({
-  icon: Icon,
-  t,
-  danger,
-  go,
-}: {
-  icon: LucideIcon
-  t: string
-  danger?: boolean
-  go?: () => void
-}) {
-  return (
-    <button
-      type="button"
-      onClick={go}
-      className={cn(
-        "flex h-[52px] items-center gap-3 rounded-2xl px-3.5 text-left text-base font-medium hover:bg-accent",
-        danger && "text-destructive-ink",
-      )}
-    >
-      <Icon aria-hidden className="size-[18px]" />
-      {t}
     </button>
   )
 }
@@ -1287,9 +1450,16 @@ function Sheets({
   if (sheet === "claim") {
     const cl = c.cl[claimId] ?? Object.values(c.cl)[0]
     const src = c.src[cl[1]]
-    const used = c.secs.filter(([, segs]) => segs.some(([, cid]) => cid === claimId)).map(([t]) => t)
+    const used = c.secs
+      .filter(([, segs]) => segs.some(([, cid]) => cid === claimId))
+      .map(([t]) => t)
     return (
-      <BackstageSheet device={device} title={`Claim ${claimId.replace("c", "")}`} sub="Checked on the page it came from" onClose={close}>
+      <BackstageSheet
+        device={device}
+        title={`Claim ${claimId.replace("c", "")}`}
+        sub="Checked on the page it came from"
+        onClose={close}
+      >
         <p className="text-lg leading-normal font-medium">{cl[0]}</p>
         <div className="flex flex-col gap-2 rounded-[18px] bg-muted/60 p-3.5">
           <SourceRow s={src} />
@@ -1304,7 +1474,12 @@ function Sheets({
         <p className="text-[13px] text-muted-foreground">
           {used.length ? `Used in “${used.join("”, “")}”` : "Used in the glossary"}
         </p>
-        <PillButton dark size={44} onClick={() => say(`Opens ${src.site} in your browser`)} className="self-start px-5 text-[15px]">
+        <PillButton
+          dark
+          size={44}
+          onClick={() => say(`Opens ${src.site} in your browser`)}
+          className="self-start px-5 text-[15px]"
+        >
           Open the page
         </PillButton>
       </BackstageSheet>
@@ -1312,9 +1487,15 @@ function Sheets({
   }
 
   if (sheet === "share") {
-    const what = m.kind === "visit" ? "your preferences" : m.kind === "verify" ? "the searches" : ""
+    // Only a verify mission keeps something worth sharing beside its answer: the searches it ran.
+    const what = m.kind === "verify" ? "the searches" : ""
     return (
-      <BackstageSheet device={device} title="Share" sub="A read-only page anyone with the link can open" onClose={close}>
+      <BackstageSheet
+        device={device}
+        title="Share"
+        sub="A read-only page anyone with the link can open"
+        onClose={close}
+      >
         <Choice label="The link lasts">
           {DAYS.map((d) => (
             <Chip key={d} on={days === d} onClick={() => onDays(d)}>
@@ -1331,7 +1512,13 @@ function Sheets({
             className="flex min-h-[52px] items-center gap-3 rounded-2xl bg-muted/60 px-3.5 text-left"
           >
             <span className="flex-1 text-[15px]">Include {what}</span>
-            <span aria-hidden className={cn("relative h-[26px] w-[46px] rounded-full", incl ? "bg-info" : "bg-muted-foreground/40")}>
+            <span
+              aria-hidden
+              className={cn(
+                "relative h-[26px] w-[46px] rounded-full",
+                incl ? "bg-info" : "bg-muted-foreground/40",
+              )}
+            >
               <span
                 className={cn(
                   "absolute top-0.5 size-[22px] rounded-full bg-background motion-safe:transition-[left]",
@@ -1347,9 +1534,14 @@ function Sheets({
         </PillButton>
         {links.length > 0 && (
           <div className="flex flex-col gap-2">
-            <h3 className="mt-1 text-[13px] font-semibold text-foreground/70">Links you’ve shared</h3>
+            <h3 className="mt-1 text-[13px] font-semibold text-foreground/70">
+              Links you’ve shared
+            </h3>
             {links.map((l) => (
-              <span key={l.id} className="flex items-center gap-2 rounded-2xl bg-muted/60 py-2.5 pr-2 pl-3.5">
+              <span
+                key={l.id}
+                className="flex items-center gap-2 rounded-2xl bg-muted/60 py-2.5 pr-2 pl-3.5"
+              >
                 <span className="flex flex-1 flex-col gap-px">
                   <span className="text-[15px] font-medium">
                     Link for {l.days} {l.days === 1 ? "day" : "days"}
@@ -1383,8 +1575,8 @@ function Sheets({
     return (
       <BackstageSheet device={device} title="Missed something?" sub={m.title} onClose={close}>
         <p className="text-[15px] leading-normal text-foreground/80">
-          Pick what it should have covered. {bot} reads more for these and writes a new version. The current one stays
-          until then.
+          Pick what it should have covered. {bot} reads more for these and writes a new version. The
+          current one stays until then.
         </p>
         {sugg.map((t, i) => {
           const on = Boolean(miss[i])
@@ -1429,7 +1621,12 @@ function Sheets({
           />
         </SheetField>
         <span className="flex items-center gap-2.5">
-          <span className={cn("flex-1 font-mono text-[13px]", n > MISSED_ROOM ? "text-destructive-ink" : "text-muted-foreground")}>
+          <span
+            className={cn(
+              "flex-1 font-mono text-[13px]",
+              n > MISSED_ROOM ? "text-destructive-ink" : "text-muted-foreground",
+            )}
+          >
             {n} of {MISSED_ROOM}
           </span>
           <PillButton
@@ -1438,7 +1635,8 @@ function Sheets({
             className="h-12 px-5 text-[15px]"
             onClick={() => {
               if (!n) say("Pick a question, or type one")
-              else if (n > MISSED_ROOM) say(`There’s room for ${MISSED_ROOM} at a time. Untick one.`)
+              else if (n > MISSED_ROOM)
+                say(`There’s room for ${MISSED_ROOM} at a time. Untick one.`)
               else onMore(n)
             }}
           >
@@ -1452,7 +1650,12 @@ function Sheets({
   if (sheet === "models") {
     const rows: [string, string, string][] = [["own", `${bot}’s model`, "Used now"], ...MODELS]
     return (
-      <BackstageSheet device={device} title="Rewrite with another model" sub="Same sources and claims, written again" onClose={close}>
+      <BackstageSheet
+        device={device}
+        title="Rewrite with another model"
+        sub="Same sources and claims, written again"
+        onClose={close}
+      >
         <div role="radiogroup" aria-label="Model" className="flex flex-col gap-2">
           {rows.map(([id, name, where], i) => (
             <button
@@ -1463,12 +1666,17 @@ function Sheets({
               onClick={() => (i === 0 ? onSheet("") : onModel(name))}
               className={cn(
                 "flex min-h-14 items-center gap-3 rounded-2xl px-3.5 py-2 text-left",
-                i === 0 ? "bg-muted/60 ring-[1.5px] ring-foreground" : "ring-1 ring-border hover:bg-accent",
+                i === 0
+                  ? "bg-muted/60 ring-[1.5px] ring-foreground"
+                  : "ring-1 ring-border hover:bg-accent",
               )}
             >
               <span
                 aria-hidden
-                className={cn("size-5 shrink-0 rounded-full border-foreground", i === 0 ? "border-[5px]" : "border-[1.5px]")}
+                className={cn(
+                  "size-5 shrink-0 rounded-full border-foreground",
+                  i === 0 ? "border-[5px]" : "border-[1.5px]",
+                )}
               />
               <span className="flex flex-1 flex-col gap-px">
                 <span className="text-[15px] font-medium">{name}</span>
@@ -1510,46 +1718,49 @@ function Sheets({
         <div className="flex flex-col">
           {isDone && (
             <>
-              <MenuRow icon={Share2Icon} t="Share" go={() => onSheet("share")} />
-              <MenuRow
+              <SheetRow icon={Share2Icon} title="Share" onClick={() => onSheet("share")} />
+              <SheetRow
                 icon={CopyIcon}
-                t="Copy as Markdown"
-                go={() => {
+                title="Copy as Markdown"
+                onClick={() => {
                   onSheet("")
                   say("Copied as Markdown")
                 }}
               />
-              <MenuRow icon={ChartColumnIcon} t="Reading stats" go={() => onSheet("stats")} />
+              <SheetRow icon={ChartColumnIcon} title="Reading stats" onClick={() => onSheet("stats")} />
               {/* The plugin reads for more and rewrites only a Learn & understand mission. */}
-              {learn && <MenuRow icon={CircleHelpIcon} t="Missed something?" go={() => onSheet("missed")} />}
-              {learn && <MenuRow icon={RotateCcwIcon} t="Rewrite with another model" go={() => onSheet("models")} />}
+              {learn && (
+                <SheetRow icon={CircleHelpIcon} title="Missed something?" onClick={() => onSheet("missed")} />
+              )}
+              {learn && (
+                <SheetRow
+                  icon={RotateCcwIcon}
+                  title="Rewrite with another model"
+                  onClick={() => onSheet("models")}
+                />
+              )}
             </>
           )}
-          <MenuRow icon={Trash2Icon} t="Delete" danger go={() => onSheet("delete")} />
+          <SheetRow icon={Trash2Icon} title="Delete" danger onClick={() => onSheet("delete")} />
         </div>
       </BackstageSheet>
     )
 
   const unlinking = sheet === "unlink"
   return (
-    <BackstageSheet
+    <ConfirmSheet
       device={device}
       title={unlinking ? "Delete this link?" : "Delete this mission?"}
-      onClose={close}
-    >
-      <p className="text-base leading-normal text-foreground/80">
-        {unlinking
+      line={
+        unlinking
           ? "Anyone who has it can no longer open the mission."
-          : "Its sources, claims and everything written from them go too."}
-      </p>
-      <div className="flex gap-2">
-        <PillButton size={44} danger className="h-12 flex-1" onClick={unlinking ? onUnlinked : onDelete}>
-          Delete
-        </PillButton>
-        <PillButton size={44} className="h-12 flex-1" onClick={close}>
-          Keep it
-        </PillButton>
-      </div>
-    </BackstageSheet>
+          : "Its sources, claims and everything written from them go too."
+      }
+      yes="Delete"
+      no="Keep it"
+      danger
+      onYes={unlinking ? onUnlinked : onDelete}
+      onClose={close}
+    />
   )
 }

@@ -4,7 +4,8 @@
  * 80 px rail with the four as icons under the places; a phone has the menu and search buttons on top
  * and no row of places, since these screens sit one step off the bot's hub. Each screen asks for more
  * in a box at its foot, and raises its sheets over the whole frame. Meetings and Research, two of the
- * places, use the same frame with their place marked instead, and Behind the scenes closed.
+ * places, use the same frame with their place marked instead: Behind the scenes folds to its one row
+ * on a desktop, and the tablet rail drops its four icons.
  */
 import { ArrowLeftIcon, ArrowUpIcon, MenuIcon, SearchIcon, XIcon } from "lucide-react"
 import type { ReactNode } from "react"
@@ -19,7 +20,7 @@ import { HubScope } from "./hub-scope"
 import { BACKSTAGE, PLACE_LINES, type Backstage, type PlaceLine } from "./menu-data"
 import type { Place } from "./places"
 import { SheetFrame } from "./sheets"
-import { BotCard, PlaceList, Rail, SearchAnywhere, SidebarFrame } from "./sidebar"
+import { BehindTheScenes, BotCard, PlaceList, Rail, SearchAnywhere, SidebarFrame } from "./sidebar"
 import { toneText, type Tone } from "./work-marks"
 
 export type { Backstage }
@@ -139,7 +140,7 @@ export function BackstageShell({
           <BotCard bot={bot} superAgent={superAgent} />
           <SearchAnywhere bot={bot} />
           <PlaceList current={place} lines={places} />
-          <BackstageNav current={current} lines={lines} />
+          {place ? <BehindTheScenes /> : <BackstageNav current={current} lines={lines} />}
         </SidebarFrame>
       )}
       {device === "tablet" && (
@@ -153,7 +154,7 @@ export function BackstageShell({
             ) : undefined
           }
         >
-          <RailBackstage current={current} />
+          {!place && <RailBackstage current={current} />}
         </Rail>
       )}
       {column}
@@ -351,6 +352,41 @@ export function BackstageSheet({
   )
 }
 
+/** A sheet that asks before something goes: one line on what happens, then yes and no. */
+export function ConfirmSheet({
+  device,
+  title,
+  line,
+  yes,
+  no,
+  danger,
+  onYes,
+  onClose,
+}: {
+  device: Device
+  title: string
+  line: string
+  yes: string
+  no: string
+  danger?: boolean
+  onYes: () => void
+  onClose: () => void
+}) {
+  return (
+    <BackstageSheet device={device} title={title} onClose={onClose}>
+      <p className="text-muted-foreground">{line}</p>
+      <div className="flex gap-2">
+        <PillButton size={44} dark={!danger} danger={danger} className="flex-1" onClick={onYes}>
+          {yes}
+        </PillButton>
+        <PillButton size={44} className="flex-1" onClick={onClose}>
+          {no}
+        </PillButton>
+      </div>
+    </BackstageSheet>
+  )
+}
+
 /** A field in a sheet's form: its name over the control. */
 export function SheetField({
   label,
@@ -433,11 +469,27 @@ export interface Act {
 }
 
 /** A card's moves, in a row that wraps. */
-export function Acts({ acts, size = 34 }: { acts: Act[]; size?: 34 | 38 | 44 }) {
+export function Acts({
+  acts,
+  size = 34,
+  className,
+}: {
+  acts: Act[]
+  size?: 34 | 38 | 44
+  /** Applied to each pill, for a card that sets its pills larger. */
+  className?: string
+}) {
   return (
     <span className="flex flex-wrap gap-2">
       {acts.map((a) => (
-        <PillButton key={a.id ?? a.t} size={size} dark={a.dark} label={a.label} onClick={a.go}>
+        <PillButton
+          key={a.id ?? a.t}
+          size={size}
+          dark={a.dark}
+          label={a.label}
+          onClick={a.go}
+          className={className}
+        >
           {a.t}
         </PillButton>
       ))}

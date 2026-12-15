@@ -4,6 +4,7 @@
  * lines a change added and removed, and the chips that filter a home. Each is one element with no
  * parts, so the three screens read the same way.
  */
+import { CheckIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
@@ -292,5 +293,73 @@ export function LeadLine({
         </span>
       ))}
     </p>
+  )
+}
+
+export interface StageRow {
+  t: string
+  sub?: string
+  done: boolean
+  now: boolean
+  /** Who the stage waits on now: you, the host, or nobody because it stopped. */
+  tone?: "you" | "stopped"
+}
+
+/**
+ * Stages down a page, a research mission's or a meeting being written up: ticked when done, the one
+ * it is on in ink, blue when it waits for you, red when it stopped.
+ */
+export function StageList({ steps, className }: { steps: StageRow[]; className?: string }) {
+  return (
+    <ol
+      aria-label="Stages"
+      className={cn("flex flex-col gap-1 rounded-[22px] bg-muted/50 p-[18px]", className)}
+    >
+      {steps.map((s, i) => (
+        <li key={s.t} className="flex gap-3 py-1.5" aria-current={s.now ? "step" : undefined}>
+          <span
+            aria-hidden
+            className={cn(
+              "inline-flex size-7 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold",
+              s.done
+                ? cn(GREEN_FILL, "text-background")
+                : s.now
+                  ? s.tone === "stopped"
+                    ? "bg-destructive text-background"
+                    : s.tone === "you"
+                      ? "bg-info text-background"
+                      : "bg-foreground text-background"
+                  : "bg-muted text-muted-foreground",
+            )}
+          >
+            {s.done ? <CheckIcon className="size-3.5" strokeWidth={3} /> : i + 1}
+          </span>
+          <span className="flex flex-col gap-0.5 pt-1">
+            <span
+              className={cn(
+                "text-[15px]",
+                s.now
+                  ? cn("font-semibold", s.tone === "stopped" && "text-destructive-ink")
+                  : s.done
+                    ? "text-foreground/75"
+                    : "text-muted-foreground",
+              )}
+            >
+              {s.t}
+            </span>
+            {s.sub && (
+              <span
+                className={cn(
+                  "text-[13px] leading-snug",
+                  s.tone === "stopped" ? "text-destructive-ink" : s.tone === "you" ? "text-info" : "text-muted-foreground",
+                )}
+              >
+                {s.sub}
+              </span>
+            )}
+          </span>
+        </li>
+      ))}
+    </ol>
   )
 }

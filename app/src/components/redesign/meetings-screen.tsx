@@ -6,9 +6,7 @@
  * about it in a box at its foot. Recording takes the whole screen.
  */
 import {
-  ArrowUpIcon,
   AudioLinesIcon,
-  CheckIcon,
   CopyIcon,
   DiamondIcon,
   EllipsisIcon,
@@ -29,9 +27,11 @@ import { cn } from "@/lib/utils"
 import { BOTS, THREE, botById } from "./bots"
 import { CoinFace } from "./coin-face"
 import {
+  AskBox,
   BackButton,
   BackstageSheet,
   BackstageShell,
+  ConfirmSheet,
   HomeTitle,
   PhoneTop,
   PillButton,
@@ -59,7 +59,9 @@ import {
   WORK_SEED,
   lenWords,
   stamp,
+  stepOf,
   topicAt,
+  topicTint,
   writtenUp,
   type Meeting,
   type Moment,
@@ -67,7 +69,8 @@ import {
   type Work,
 } from "./meetings-data"
 import { Toast } from "./phone-hub"
-import { FilterChips, GREEN_TEXT, LeadLine } from "./work-marks"
+import { SheetRow } from "./sheets"
+import { FilterChips, GREEN_TEXT, LeadLine, StageList } from "./work-marks"
 
 export type MeetingsStart =
   | "home"
@@ -156,7 +159,7 @@ function answer(x: Meeting, key: string): { t: string; at: number[] } {
     const o = items("open")
     if (!o.length) return { t: "Nothing was left open.", at: [] }
     return {
-      t: `Still open: ${o.map((m) => m.t.replace(/\.$/, "")).join("; ")}. Nobody settled it before the meeting ended.`,
+      t: `Still open: ${o.map((m) => (/[.?!]$/.test(m.t) ? m.t : `${m.t}.`)).join(" ")} Nobody settled it before the meeting ended.`,
       at: o.map((m) => m.at),
     }
   }
@@ -189,9 +192,8 @@ const inChip = (chip: Chip, proj: Project) =>
 /** A meeting's steps on its card: three for a recording, two for a transcript. */
 function stepsOf(w: Work): Step[] {
   if (w.stage === "device") return []
-  const audio = w.src !== "text"
+  const { audio, at } = stepOf(w)
   const names = audio ? ["Upload", "Transcribe", "Write"] : ["Transcript", "Write"]
-  const at = w.stage === "upload" ? 0 : w.stage === "transcribe" ? 1 : audio ? 2 : 1
   return names.map((t, i) => {
     const now = i === at
     const done = i < at
@@ -218,13 +220,10 @@ export function MeetingsScreen({
   const phone = device === "phone"
   const wide = !phone
   const superAgent = start === "super"
-  const [empty, setEmpty] = useState(start === "empty")
   const [meetings, setMeetings] = useState<Meeting[]>(() =>
     start === "empty" ? [] : [...(superAgent ? OTHERS_MEETINGS : []), ...MEETINGS_SEED],
   )
   const [work, setWork] = useState<Work[]>(() => (start === "empty" ? [] : WORK_SEED))
-  // Only what you add or try again moves on its own here; the seeded ones hold still for the board.
-  const [moving, setMoving] = useState<string[]>([])
   const [open, setOpen] = useState<string | null>(PAGE[start] ?? null)
   const [sheet, setSheet] = useState<Sheet>(SHEET[start] ?? "")
   const [topic, setTopic] = useState(1)
@@ -260,35 +259,42 @@ export function MeetingsScreen({
     return () => clearInterval(t)
   }, [live])
 
-  // Walks each moving meeting through the host's steps, then files it as written up.
+  // Only what you add or try again moves on its own here; the seeded ones hold still for the board.
+  // Each one walks the host's steps on its own timer, so one meeting's step never resets another's.
+  const workNow = useRef(work)
   useEffect(() => {
-    const timers = moving.map((id) => {
-      const w = work.find((x) => x.id === id)
-      if (!w || w.failed || w.stage === "device") return undefined
-      const ms = w.stage === "upload" ? 1400 : w.stage === "transcribe" ? 900 : 1600
-      return setTimeout(() => {
-        if (w.stage === "upload") {
-          setWork((all) =>
-            all.map((x) =>
-              x.id === id ? { ...x, stage: x.src === "text" ? "write" : "transcribe", part: 1 } : x,
-            ),
-          )
-        } else if (w.stage === "transcribe" && (w.part ?? 0) < (w.parts ?? 1)) {
-          setWork((all) => all.map((x) => (x.id === id ? { ...x, part: (x.part ?? 0) + 1 } : x)))
-        } else if (w.stage === "transcribe") {
-          setWork((all) => all.map((x) => (x.id === id ? { ...x, stage: "write" } : x)))
-        } else {
-          const made = writtenUp(w)
-          setWork((all) => all.filter((x) => x.id !== id))
-          setMoving((all) => all.filter((x) => x !== id))
-          setMeetings((all) => [made, ...all])
-          setOpen((o) => (o === id ? made.id : o))
-          setToast(`Notes ready: ${w.t}`)
-        }
-      }, ms)
-    })
-    return () => timers.forEach((t) => t && clearTimeout(t))
-  }, [moving, work])
+    workNow.current = work
+  }, [work])
+  const put = (next: Work[]) => {
+    workNow.current = next
+    setWork(next)
+  }
+  const advance = (id: string) => {
+    const w = workNow.current.find((x) => x.id === id)
+    if (!w || w.failed || w.stage === "device") return
+    const ms = w.stage === "upload" ? 1400 : w.stage === "transcribe" ? 900 : 1600
+    const t = setTimeout(() => {
+      const cur = workNow.current.find((x) => x.id === id)
+      if (!cur || cur.failed) return
+      if (cur.stage === "write") {
+        const made = writtenUp(cur)
+        put(workNow.current.filter((x) => x.id !== id))
+        setMeetings((all) => [made, ...all])
+        setOpen((o) => (o === id ? made.id : o))
+        setToast(`Notes ready: ${cur.t}`)
+        return
+      }
+      const next: Work =
+        cur.stage === "upload"
+          ? { ...cur, stage: cur.src === "text" ? "write" : "transcribe", part: 1 }
+          : (cur.part ?? 0) < (cur.parts ?? 1)
+            ? { ...cur, part: (cur.part ?? 0) + 1 }
+            : { ...cur, stage: "write" }
+      put(workNow.current.map((x) => (x.id === id ? next : x)))
+      advance(id)
+    }, ms)
+    timers.current.push(t)
+  }
 
   const say = setToast
   const botName = (id: string) => botById(id).name
@@ -301,15 +307,14 @@ export function MeetingsScreen({
   const addWork = (w: Omit<Work, "id" | "stage" | "part" | "at"> & { at?: string }) => {
     count.current += 1
     const id = `x${count.current}`
-    setWork((all) => [{ id, stage: "upload", part: 0, at: "Just now", ...w }, ...all])
-    setMoving((all) => [...all, id])
-    setEmpty(false)
+    put([{ id, stage: "upload", part: 0, at: "Just now", ...w }, ...workNow.current])
+    advance(id)
     setChip("all")
     return id
   }
   const tryAgain = (w: Work) => {
-    setWork((all) => all.map((x) => (x.id === w.id ? { ...x, failed: false } : x)))
-    setMoving((all) => [...all, w.id])
+    put(workNow.current.map((x) => (x.id === w.id ? { ...x, failed: false } : x)))
+    advance(w.id)
     say(`Trying again. The ${(w.part ?? 1) - 1} parts already transcribed are kept.`)
   }
   const startSession = (x: Meeting, m: Moment) =>
@@ -347,18 +352,17 @@ export function MeetingsScreen({
   }
 
   // home
-  const shownMeetings = empty ? [] : meetings
-  const todos = shownMeetings.flatMap((x) =>
-    inChip(chip, x.proj)
-      ? x.mom
-          .map((m, i) => ({ x, m, key: `${x.id}:${i}` }))
-          .filter(({ m, key }) => m.k === "todo" && !done.includes(key))
-      : [],
+  const empty = !meetings.length
+  const allTodos = meetings.flatMap((x) =>
+    x.mom
+      .map((m, i) => ({ x, m, key: `${x.id}:${i}` }))
+      .filter(({ m, key }) => m.k === "todo" && !done.includes(key)),
   )
+  const todos = allTodos.filter(({ x }) => inChip(chip, x.proj))
   const workShown = work.filter((w) => inChip(chip, w.proj))
   const nWork = work.filter((w) => w.stage !== "device" && !w.failed).length
   const nFail = work.filter((w) => w.failed).length
-  const nTodo = todos.length
+  const nTodo = allTodos.length
   const lead: { t: string; tone?: "info" | "green" | "danger" }[] = []
   if (empty && !work.length) lead.push({ t: "Nothing recorded yet." })
   else {
@@ -367,7 +371,7 @@ export function MeetingsScreen({
     if (nWork) lead.push({ t: `${nWork} being written up.`, tone: "green" })
     if (!lead.length) lead.push({ t: "All written up.", tone: "green" })
   }
-  const visible = shownMeetings.filter((x) => inChip(chip, x.proj))
+  const visible = meetings.filter((x) => inChip(chip, x.proj))
   const groups = GROUPS.map(([g, name]) => ({
     name,
     cards: visible.filter((x) => x.grp === g).sort((a, b) => Number(!!b.fresh) - Number(!!a.fresh)),
@@ -431,7 +435,7 @@ export function MeetingsScreen({
                   onAct={() => {
                     if (w.failed) tryAgain(w)
                     else if (local) {
-                      setWork((all) => all.filter((x) => x.id !== w.id))
+                      put(workNow.current.filter((x) => x.id !== w.id))
                       addWork({
                         t: "Meeting on Tuesday at 08:12",
                         who: w.who,
@@ -465,7 +469,7 @@ export function MeetingsScreen({
             count={todos.length}
           />
           <div className="flex flex-col divide-y divide-border rounded-3xl bg-card px-2 ring-1 ring-border">
-            {todos.slice(0, 5).map(({ x, m, key }) => (
+            {todos.map(({ x, m, key }) => (
               <TodoRow
                 key={key}
                 todo={m}
@@ -473,7 +477,7 @@ export function MeetingsScreen({
                 canStart={!!x.proj}
                 onTick={() => {
                   setDone((all) => [...all, key])
-                  say(`Done: ${m.t}`)
+                  say("Ticked off on this device only. Keeping it needs plugin work.")
                 }}
                 onOpen={() => goStamp(x.id, m.at)}
                 onStart={() => startSession(x, m)}
@@ -546,7 +550,7 @@ export function MeetingsScreen({
   }
 
   const deleteIt = () => {
-    if (w) setWork((all) => all.filter((z) => z.id !== w.id))
+    if (w) put(workNow.current.filter((z) => z.id !== w.id))
     else if (x) setMeetings((all) => all.filter((z) => z.id !== x.id))
     const t = (w ?? x)?.t
     setSheet("")
@@ -657,13 +661,7 @@ export function MeetingsScreen({
                 }}
                 className="flex gap-3 rounded-2xl p-2 text-left hover:bg-accent"
               >
-                <span
-                  aria-hidden
-                  className={cn(
-                    "w-1.5 shrink-0 rounded-full",
-                    i % 2 ? "bg-primary/30 dark:bg-success/30" : "bg-primary/55 dark:bg-success/55",
-                  )}
-                />
+                <span aria-hidden className={cn("w-1.5 shrink-0 rounded-full", topicTint(i))} />
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="font-mono text-xs text-muted-foreground">
                     {stamp(tp.s)} – {stamp(tp.e)}
@@ -703,11 +701,13 @@ export function MeetingsScreen({
           ))}
         </span>
       )}
-      <AskField
+      <AskBox
+        device={device}
+        className="p-0"
+        label="Ask about this meeting"
         value={askText}
         onChange={setAskText}
         onSend={() => ask(askText)}
-        placeholder="Ask about this meeting"
         after={
           said.length > 0 && sheet !== "ask" ? (
             <PillButton size={38} onClick={() => setSheet("ask")}>
@@ -890,11 +890,13 @@ export function MeetingsScreen({
               ))}
             </span>
           )}
-          <AskField
+          <AskBox
+            device={device}
+            className="p-0"
+            label="Ask something else"
             value={askText}
             onChange={setAskText}
             onSend={() => ask(askText)}
-            placeholder="Ask something else"
           />
         </BackstageSheet>
       )}
@@ -1019,21 +1021,21 @@ export function MeetingsScreen({
         <BackstageSheet device={device} title={(w ?? x)?.t ?? ""} onClose={() => setSheet("")}>
           <div className="flex flex-col">
             {x && (
-              <MenuRow
+              <SheetRow
                 icon={CopyIcon}
-                t="Copy notes"
-                go={() => {
+                title="Copy notes"
+                onClick={() => {
                   setSheet("")
                   say("Notes copied as Markdown")
                 }}
               />
             )}
-            <MenuRow icon={Trash2Icon} t="Delete" danger go={() => setSheet("delete")} />
+            <SheetRow icon={Trash2Icon} title="Delete" danger onClick={() => setSheet("delete")} />
           </div>
         </BackstageSheet>
       )}
       {sheet === "delete" && (
-        <Confirm
+        <ConfirmSheet
           device={device}
           title="Delete this meeting?"
           line="Its transcript and everything written from it go too."
@@ -1045,7 +1047,7 @@ export function MeetingsScreen({
         />
       )}
       {sheet === "end" && (
-        <Confirm
+        <ConfirmSheet
           device={device}
           title="Stop recording?"
           line="Ending it writes the meeting up."
@@ -1056,7 +1058,7 @@ export function MeetingsScreen({
         />
       )}
       {sheet === "discard" && (
-        <Confirm
+        <ConfirmSheet
           device={device}
           title="Discard this recording?"
           line="It’s only on this device, so it’s gone for good."
@@ -1064,7 +1066,7 @@ export function MeetingsScreen({
           no="Keep it"
           danger
           onYes={() => {
-            setWork((all) => all.filter((z) => z.id !== discard))
+            put(workNow.current.filter((z) => z.id !== discard))
             setSheet("")
             say("Discarded the unfinished recording")
           }}
@@ -1079,7 +1081,11 @@ export function MeetingsScreen({
     <BackstageShell
       device={device}
       place="meetings"
-      placeLines={{ meetings: nTodo ? { line: `${nTodo} to do`, tone: "info" } : { line: "" } }}
+      placeLines={{
+        meetings: allTodos.length
+          ? { line: `${allTodos.length} to do`, tone: "info", dot: true }
+          : { line: "" },
+      }}
       bot={BOTS[0]}
       superAgent={superAgent}
       foot={foot}
@@ -1157,11 +1163,10 @@ function WorkPage({
 }) {
   const phone = device === "phone"
   const bot = botById(w.who)
-  const audio = w.src !== "text"
+  const { audio, at } = stepOf(w)
   const names = audio
     ? ["Upload", "Transcribe", "Write it up", "Ready"]
     : ["Transcript", "Write it up", "Ready"]
-  const at = w.stage === "upload" ? 0 : w.stage === "transcribe" ? 1 : audio ? 2 : 1
   const big = w.failed
     ? "It stopped"
     : w.stage === "write"
@@ -1207,69 +1212,29 @@ function WorkPage({
               <span className="text-foreground/70">{line}</span>
             </span>
           </span>
-          <ol className="flex flex-col gap-3">
-            {names.map((t, i) => {
-              const done = i < at || (!audio && i === 0)
-              const now = i === at && !done
-              const sub =
-                now && w.stage === "transcribe"
-                  ? w.failed
-                    ? `Stopped at part ${w.part} of ${w.parts}. Parts 1 to ${(w.part ?? 1) - 1} are kept.`
-                    : `Part ${w.part} of ${w.parts}, five minutes each`
-                  : now && w.stage === "write"
-                    ? "Summary, decisions, to-dos, open questions and topics"
-                    : now && w.stage === "upload"
-                      ? `Sending it to ${bot.name}’s server`
-                      : ""
-              return (
-                <li
-                  key={t}
-                  className="flex items-start gap-3"
-                  aria-current={now ? "step" : undefined}
-                >
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "inline-flex size-7 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold",
-                      done
-                        ? "bg-primary text-background dark:bg-success"
-                        : now
-                          ? w.failed
-                            ? "bg-destructive text-background"
-                            : "bg-foreground text-background"
-                          : "bg-muted text-muted-foreground",
-                    )}
-                  >
-                    {done ? <CheckIcon className="size-4" /> : i + 1}
-                  </span>
-                  <span className="flex flex-col gap-0.5 pt-0.5">
-                    <span
-                      className={cn(
-                        now
-                          ? "font-semibold"
-                          : done
-                            ? "text-foreground/75"
-                            : "text-muted-foreground",
-                        now && w.failed && "text-destructive-ink",
-                      )}
-                    >
-                      {t}
-                    </span>
-                    {sub && (
-                      <span
-                        className={cn(
-                          "text-sm",
-                          w.failed ? "text-destructive-ink" : "text-muted-foreground",
-                        )}
-                      >
-                        {sub}
-                      </span>
-                    )}
-                  </span>
-                </li>
-              )
+          <StageList
+            className="bg-transparent p-0"
+            steps={names.map((t, i) => {
+              const now = i === at
+              return {
+                t,
+                done: i < at,
+                now,
+                tone: now && w.failed ? ("stopped" as const) : undefined,
+                sub: !now
+                  ? undefined
+                  : w.stage === "transcribe"
+                    ? w.failed
+                      ? `Stopped at part ${w.part} of ${w.parts}. Parts 1 to ${(w.part ?? 1) - 1} are kept.`
+                      : `Part ${w.part} of ${w.parts}, five minutes each`
+                    : w.stage === "write"
+                      ? "Summary, decisions, to-dos, open questions and topics"
+                      : w.stage === "upload"
+                        ? `Sending it to ${bot.name}’s server`
+                        : undefined,
+              }
             })}
-          </ol>
+          />
           {w.failed && w.error && (
             <p className="rounded-2xl bg-background px-3 py-2.5 font-mono text-[13px] text-destructive-ink">
               {w.error}
@@ -1373,40 +1338,6 @@ function Recording({
   )
 }
 
-function Confirm({
-  device,
-  title,
-  line,
-  yes,
-  no,
-  danger,
-  onYes,
-  onClose,
-}: {
-  device: Device
-  title: string
-  line: string
-  yes: string
-  no: string
-  danger?: boolean
-  onYes: () => void
-  onClose: () => void
-}) {
-  return (
-    <BackstageSheet device={device} title={title} onClose={onClose}>
-      <p className="text-muted-foreground">{line}</p>
-      <div className="flex gap-2">
-        <PillButton size={44} dark={!danger} danger={danger} className="flex-1" onClick={onYes}>
-          {yes}
-        </PillButton>
-        <PillButton size={44} className="flex-1" onClick={onClose}>
-          {no}
-        </PillButton>
-      </div>
-    </BackstageSheet>
-  )
-}
-
 function ChoiceRow({
   icon: Icon,
   title,
@@ -1441,32 +1372,6 @@ function ChoiceRow({
   )
 }
 
-function MenuRow({
-  icon: Icon,
-  t,
-  danger,
-  go,
-}: {
-  icon: LucideIcon
-  t: string
-  danger?: boolean
-  go: () => void
-}) {
-  return (
-    <button
-      type="button"
-      onClick={go}
-      className={cn(
-        "flex h-12 items-center gap-3 rounded-xl px-2 text-left font-medium hover:bg-accent",
-        danger && "text-destructive-ink",
-      )}
-    >
-      <Icon aria-hidden className="size-[18px]" />
-      {t}
-    </button>
-  )
-}
-
 function AskChip({
   icon: Icon,
   onClick,
@@ -1485,50 +1390,5 @@ function AskChip({
       {Icon && <Icon aria-hidden className="size-4" />}
       {children}
     </button>
-  )
-}
-
-/** The ask field, at the page's foot and again in the ask sheet. */
-function AskField({
-  value,
-  onChange,
-  onSend,
-  placeholder,
-  after,
-}: {
-  value: string
-  onChange: (v: string) => void
-  onSend: () => void
-  placeholder: string
-  after?: ReactNode
-}) {
-  const typed = value.trim().length > 0
-  return (
-    <form
-      className="mx-auto flex h-14 w-full max-w-[720px] items-center gap-1.5 rounded-[28px] bg-muted pr-2 pl-2 shadow-sm ring-1 ring-border"
-      onSubmit={(e) => {
-        e.preventDefault()
-        onSend()
-      }}
-    >
-      <input
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        aria-label="Ask about this meeting"
-        className="min-w-0 flex-1 bg-transparent px-2 text-base outline-none placeholder:text-muted-foreground"
-      />
-      {after}
-      <button
-        type="submit"
-        aria-label="Ask"
-        className={cn(
-          "inline-flex size-10 shrink-0 items-center justify-center rounded-full text-background",
-          typed ? "bg-foreground" : "bg-muted-foreground/40",
-        )}
-      >
-        <ArrowUpIcon aria-hidden className="size-5" />
-      </button>
-    </form>
   )
 }

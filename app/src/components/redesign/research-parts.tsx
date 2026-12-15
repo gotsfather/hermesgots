@@ -4,36 +4,35 @@
  * previews the answer, the claim number after a sentence, a verdict, a comparison's scores and the
  * stages down a mission's page. Each kind wears its own tone, the same on every piece.
  */
-import { ArrowUpIcon, CheckIcon, LoaderCircleIcon, SparklesIcon } from "lucide-react"
+import { ArrowUpIcon, LoaderCircleIcon, SparklesIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
-import { PillButton } from "./backstage"
+import { Acts, type Act } from "./backstage"
 import type { Device } from "./device-frame"
-import { KINDS, KIND_ORDER, SOON, VERDICT_TONE, type Kind, type Verdict } from "./research-data"
+import {
+  KINDS,
+  KIND_ORDER,
+  SOON,
+  VERDICT_TONE,
+  type Kind,
+  type NeedKind,
+  type Verdict,
+} from "./research-data"
 import { GREEN_FILL, GREEN_TEXT } from "./work-marks"
 
-export interface ResearchAct {
-  t: string
-  dark?: boolean
-  label?: string
-  go?: () => void
-}
-
-function Acts({ acts }: { acts: ResearchAct[] }) {
-  return (
-    <span className="flex flex-wrap gap-2">
-      {acts.map((a) => (
-        <PillButton key={a.t} size={44} dark={a.dark} label={a.label} onClick={a.go} className="px-5 text-[15px]">
-          {a.t}
-        </PillButton>
-      ))}
-    </span>
-  )
-}
+export type ResearchAct = Act
 
 /** A mission's kind, as a small pill in its tone. */
-export function KindPill({ kind, big, className }: { kind: Kind; big?: boolean; className?: string }) {
+export function KindPill({
+  kind,
+  big,
+  className,
+}: {
+  kind: Kind
+  big?: boolean
+  className?: string
+}) {
   const K = KINDS[kind]
   const Icon = K.icon
   return (
@@ -114,7 +113,11 @@ export function AskCard({
           <ArrowUpIcon aria-hidden className="size-[22px]" strokeWidth={2.4} />
         </button>
       </form>
-      <div role="radiogroup" aria-label="Kind of research" className="-mx-1 flex gap-1.5 overflow-x-auto px-1">
+      <div
+        role="radiogroup"
+        aria-label="Kind of research"
+        className="-mx-1 flex gap-1.5 overflow-x-auto px-1"
+      >
         {KIND_ORDER.map((k) => {
           const on = k === kind
           const Icon = KINDS[k].icon
@@ -157,8 +160,6 @@ export function AskCard({
   )
 }
 
-export type NeedKind = "brief" | "scope" | "failed"
-
 /**
  * A mission that waits on you, as a card you can act on without opening it: the brief to confirm,
  * the outline and its kinds of source to approve, or the host's own words when it stopped.
@@ -189,12 +190,15 @@ export function NeedCard({
   onOpen?: () => void
 }) {
   const failed = need === "failed"
-  const what = need === "brief" ? "Brief to review" : need === "scope" ? "Outline to review" : "It stopped"
+  const what =
+    need === "brief" ? "Brief to review" : need === "scope" ? "Outline to review" : "It stopped"
   return (
     <div
       className={cn(
         "flex flex-col gap-3 rounded-[22px] p-[18px]",
-        failed ? "bg-destructive/5 ring-[1.5px] ring-destructive/35" : "bg-card ring-[1.5px] ring-info/35",
+        failed
+          ? "bg-destructive/5 ring-[1.5px] ring-destructive/35"
+          : "bg-card ring-[1.5px] ring-info/35",
         fresh && "motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4",
       )}
     >
@@ -206,7 +210,12 @@ export function NeedCard({
       >
         <span className="flex items-center gap-2">
           <KindPill kind={kind} />
-          <span className={cn("text-[13px] font-semibold", failed ? "text-destructive-ink" : "text-info")}>
+          <span
+            className={cn(
+              "text-[13px] font-semibold",
+              failed ? "text-destructive-ink" : "text-info",
+            )}
+          >
             {what}
           </span>
         </span>
@@ -228,7 +237,9 @@ export function NeedCard({
           <ol className="flex flex-col gap-[7px] rounded-2xl bg-muted/60 px-3.5 py-3">
             {outline.map((o, i) => (
               <li key={i} className="flex gap-2.5 text-[15px] leading-snug">
-                <span className="w-[18px] shrink-0 pt-px font-mono text-[13px] text-muted-foreground">{i + 1}</span>
+                <span className="w-[18px] shrink-0 pt-px font-mono text-[13px] text-muted-foreground">
+                  {i + 1}
+                </span>
                 {o}
               </li>
             ))}
@@ -236,7 +247,10 @@ export function NeedCard({
           {looks && (
             <span className="flex flex-wrap gap-1.5">
               {looks.map((l) => (
-                <span key={l} className="inline-flex h-[26px] items-center rounded-full bg-muted px-2.5 text-[13px] text-foreground/80">
+                <span
+                  key={l}
+                  className="inline-flex h-[26px] items-center rounded-full bg-muted px-2.5 text-[13px] text-foreground/80"
+                >
                   {l}
                 </span>
               ))}
@@ -244,8 +258,10 @@ export function NeedCard({
           )}
         </>
       )}
-      {error && <p className="font-mono text-[13px] leading-normal text-destructive-ink">{error}</p>}
-      <Acts acts={acts} />
+      {error && (
+        <p className="font-mono text-[13px] leading-normal text-destructive-ink">{error}</p>
+      )}
+      <Acts acts={acts} size={44} className="px-5 text-[15px]" />
     </div>
   )
 }
@@ -293,21 +309,31 @@ export function WorkCard({
             {KINDS[kind].short} · {sub}
           </span>
         </span>
-        <LoaderCircleIcon aria-hidden className={cn("size-[18px] shrink-0 motion-safe:animate-spin", GREEN_TEXT)} />
+        <LoaderCircleIcon
+          aria-hidden
+          className={cn("size-[18px] shrink-0 motion-safe:animate-spin", GREEN_TEXT)}
+        />
       </span>
       <span aria-hidden className="flex w-full gap-1">
         {steps.map((s) => (
           <span key={s.t} className="flex min-w-0 flex-1 flex-col gap-1.5">
             <span className="h-1.5 overflow-hidden rounded-full bg-muted">
               <span
-                className={cn("block h-full motion-safe:transition-[width] motion-safe:duration-500", GREEN_FILL)}
+                className={cn(
+                  "block h-full motion-safe:transition-[width] motion-safe:duration-500",
+                  GREEN_FILL,
+                )}
                 style={{ width: `${s.done ? 100 : s.now ? s.fill : 0}%` }}
               />
             </span>
             <span
               className={cn(
                 "truncate text-xs",
-                s.now ? cn("font-semibold", GREEN_TEXT) : s.done ? "text-foreground/75" : "text-muted-foreground",
+                s.now
+                  ? cn("font-semibold", GREEN_TEXT)
+                  : s.done
+                    ? "text-foreground/75"
+                    : "text-muted-foreground",
               )}
             >
               {s.t}
@@ -379,7 +405,15 @@ export function LibraryCard({
 }
 
 /** The number of the claim a sentence came from, right after it. It opens the claim. */
-export function ClaimChip({ n, onClick, className }: { n: string; onClick?: () => void; className?: string }) {
+export function ClaimChip({
+  n,
+  onClick,
+  className,
+}: {
+  n: string
+  onClick?: () => void
+  className?: string
+}) {
   return (
     <button
       type="button"
@@ -418,19 +452,32 @@ export function ScoreTable({
           <span
             key={o}
             role="columnheader"
-            className={cn("text-sm", i === best ? "font-bold text-merged" : "font-medium text-foreground/80")}
+            className={cn(
+              "text-sm",
+              i === best ? "font-bold text-merged" : "font-medium text-foreground/80",
+            )}
           >
             {o}
           </span>
         ))}
       </span>
       {crit.map(([k, scores]) => (
-        <span key={k} role="row" className="grid items-center gap-2 border-t border-border py-2" style={cols}>
+        <span
+          key={k}
+          role="row"
+          className="grid items-center gap-2 border-t border-border py-2"
+          style={cols}
+        >
           <span role="rowheader" className="text-sm text-foreground/75">
             {k}
           </span>
           {scores.map((n, i) => (
-            <span key={i} role="cell" aria-label={`${opts[i]}: ${n} of 5`} className="flex gap-[3px]">
+            <span
+              key={i}
+              role="cell"
+              aria-label={`${opts[i]}: ${n} of 5`}
+              className="flex gap-[3px]"
+            >
               {[1, 2, 3, 4, 5].map((d) => (
                 <span
                   key={d}
@@ -449,69 +496,11 @@ export function ScoreTable({
   )
 }
 
-export interface StageRow {
-  t: string
-  sub?: string
-  done: boolean
-  now: boolean
-  /** Who the stage waits on now: you, the host, or nobody because it stopped. */
-  tone?: "you" | "stopped"
-}
-
-/** A mission's stages down its page: ticked when done, the one it is on in ink, blue or red. */
-export function StageList({ steps }: { steps: StageRow[] }) {
-  return (
-    <ol aria-label="Stages" className="flex flex-col gap-1 rounded-[22px] bg-muted/50 p-[18px]">
-      {steps.map((s, i) => (
-        <li key={s.t} className="flex gap-3 py-1.5" aria-current={s.now ? "step" : undefined}>
-          <span
-            aria-hidden
-            className={cn(
-              "inline-flex size-7 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold",
-              s.done
-                ? cn(GREEN_FILL, "text-background")
-                : s.now
-                  ? s.tone === "stopped"
-                    ? "bg-destructive text-background"
-                    : s.tone === "you"
-                      ? "bg-info text-background"
-                      : "bg-foreground text-background"
-                  : "bg-muted text-muted-foreground",
-            )}
-          >
-            {s.done ? <CheckIcon className="size-3.5" strokeWidth={3} /> : i + 1}
-          </span>
-          <span className="flex flex-col gap-0.5 pt-1">
-            <span
-              className={cn(
-                "text-[15px]",
-                s.now
-                  ? cn("font-semibold", s.tone === "stopped" && "text-destructive-ink")
-                  : s.done
-                    ? "text-foreground/75"
-                    : "text-muted-foreground",
-              )}
-            >
-              {s.t}
-            </span>
-            {s.sub && (
-              <span
-                className={cn(
-                  "text-[13px] leading-snug",
-                  s.tone === "stopped" ? "text-destructive-ink" : s.tone === "you" ? "text-info" : "text-muted-foreground",
-                )}
-              >
-                {s.sub}
-              </span>
-            )}
-          </span>
-        </li>
-      ))}
-    </ol>
-  )
-}
-
 /** A labelled block of a mission's side column. */
 export function SideCard({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("flex flex-col gap-2.5 rounded-[22px] bg-muted/50 p-4", className)}>{children}</div>
+  return (
+    <div className={cn("flex flex-col gap-2.5 rounded-[22px] bg-muted/50 p-4", className)}>
+      {children}
+    </div>
+  )
 }

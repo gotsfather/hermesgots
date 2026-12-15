@@ -137,6 +137,23 @@ export const lenWords = (v: number) => {
 export const ownerOf = (m: Moment) => m.owner || "Owner not stated"
 
 /** The topic a second falls in. */
+/** One topic's tint: alternating shades so neighbours stay apart. `block` is the tall labelled one. */
+export const topicTint = (i: number, look: "bar" | "block" = "bar") =>
+  look === "bar"
+    ? i % 2
+      ? "bg-primary/30 dark:bg-success/30"
+      : "bg-primary/55 dark:bg-success/55"
+    : i % 2
+      ? "bg-primary/20 dark:bg-success/20"
+      : "bg-primary/45 dark:bg-success/40"
+
+/** Where a meeting on its way stands: whether it starts from audio, and which step it is on. */
+export function stepOf(w: Work): { audio: boolean; at: number } {
+  const audio = w.src !== "text"
+  const at = w.stage === "upload" ? 0 : w.stage === "transcribe" ? 1 : audio ? 2 : 1
+  return { audio, at }
+}
+
 export const topicAt = (x: Meeting, at: number) =>
   Math.max(
     0,
