@@ -51,9 +51,15 @@ export async function readTrayPresses(reads: readonly TrayRead[]) {
   )
 }
 
-/** The kept arrivals, by session: an end the list's dot reads beside the host's own. */
+/** The kept arrivals, by session, a day old at most: an end the list's dot reads beside the host's own. */
 export function useNoticeNews(): News {
-  return useLiveQuery(read, [], EMPTY)
+  return useLiveQuery(() => read().then((news) => freshNews(news, Date.now())), [], EMPTY)
+}
+
+/** The arrivals still inside their day: a device that heard none since still drops the old ones. */
+export function freshNews(news: News, now: number): News {
+  const fresh = Object.entries(news).filter(([, at]) => now - at <= ARRIVAL_MS)
+  return fresh.length === Object.keys(news).length ? news : Object.fromEntries(fresh)
 }
 
 /** A session's latest end: the host's, or a notice's that landed later. */

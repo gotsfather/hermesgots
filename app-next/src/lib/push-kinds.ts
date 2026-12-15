@@ -6,8 +6,8 @@ import { routineRunPath, sessionPath } from "./legacy-paths.ts"
  * What a push can be about, and which of it a device wants. A push has a kind (`plugin/push.py`
  * and `netlify/lib/fcm.ts` keep the same lists), and the plugin puts it in a category: the kind
  * within the feature it belongs to (a session's kinds are Code's when it is a project session, else
- * Chats'; a research mission's are Research's). The user switches categories, alone or a whole feature at once, and each is an Android
- * notification channel of its own, so Android's settings can turn it off too.
+ * Chats'; a research mission's are Research's). The user switches each category on its own, and each
+ * is an Android notification channel of its own, so Android's settings can turn it off too.
  */
 
 export type PushFeature = "chats" | "code" | "routines" | "research" | "meetings"

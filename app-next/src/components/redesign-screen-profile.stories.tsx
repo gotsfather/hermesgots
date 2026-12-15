@@ -97,6 +97,66 @@ export const Delete: Story = {
   ),
 }
 
+export const Settings: Story = {
+  name: "A settings page",
+  tags: ["works-today"],
+  render: () => (
+    <Screen>
+      <ProfileScreen start="settings" />
+    </Screen>
+  ),
+}
+
+export const SettingsPick: Story = {
+  name: "A long pick, searched",
+  tags: ["works-today"],
+  render: () => (
+    <Screen>
+      <ProfileScreen start="settingspick" />
+    </Screen>
+  ),
+}
+
+export const SettingsEdit: Story = {
+  name: "Typing a value",
+  tags: ["works-today"],
+  render: () => (
+    <Screen>
+      <ProfileScreen start="settingsedit" />
+    </Screen>
+  ),
+}
+
+export const SettingsReading: Story = {
+  name: "Reading it",
+  tags: ["works-today"],
+  render: () => (
+    <Screen>
+      <ProfileScreen start="settingsreading" />
+    </Screen>
+  ),
+}
+
+export const SettingsFailed: Story = {
+  name: "When it can’t be read",
+  tags: ["works-today"],
+  render: () => (
+    <Screen>
+      <ProfileScreen start="settingsfailed" />
+    </Screen>
+  ),
+}
+
+export const SettingsNone: Story = {
+  name: "A page the host doesn’t keep",
+  tags: ["works-today"],
+  render: () => (
+    <Screen>
+      <ProfileScreen start="settingsnone" />
+    </Screen>
+  ),
+}
+
 export const Upcoming: Story = {
   name: "Upcoming",
   tags: ["new-in-the-app"],

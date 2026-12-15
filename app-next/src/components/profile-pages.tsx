@@ -69,7 +69,7 @@ export function ProfileFrame({
           </FloatButton>
         )}
       </div>
-      {title && <h1 className="px-1 text-2xl font-semibold">{title}</h1>}
+      {title && <h1 className="px-1 text-[26px] font-semibold">{title}</h1>}
       {children}
     </div>
   )
@@ -92,7 +92,13 @@ export function Upcoming({ name, jobs }: { name: string; jobs: unknown[] | undef
               key={job.id}
               icon={CalendarIcon}
               title={job.title}
-              value={describeSchedule(job.schedule) || NOT_SET}
+              value={
+                // The host's next run carries its zone, so a host elsewhere says its own clock.
+                describeSchedule(
+                  job.schedule,
+                  typeof job.nextRunAt === "string" ? job.nextRunAt : null,
+                ) || NOT_SET
+              }
             />
           ))}
         </SettingsSection>

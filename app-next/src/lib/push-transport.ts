@@ -60,7 +60,10 @@ export interface PushEnv {
   web: boolean
 }
 
-/** The transports this build offers, the default first: Firebase where the APK has it, else ntfy. */
+/**
+ * The transports this build offers, the default first: Firebase where the APK has it, else ntfy,
+ * whose target each bot's ntfy page sets.
+ */
 export function transportsFor(env: PushEnv): PushTransportId[] {
   if (!env.native) return env.web ? ["webpush"] : []
   return env.firebase ? ["firebase", "ntfy"] : ["ntfy"]

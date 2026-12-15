@@ -172,10 +172,18 @@ export class ChatDriver {
     for (const listener of this.listeners) listener()
   }
 
-  /** The chat this opens, as `opens` names it; Main waits once on the host's list when none is here. */
+  /**
+   * The chat this opens, as `opens` names it. A thread or Main not here yet (a first load, or an
+   * address opened before the list has merged) waits once on the host's list.
+   */
   private async chatToOpen() {
     if (this.opens === null) return undefined
-    if (this.opens) return db.conversations.get(this.opens)
+    if (this.opens) {
+      const known = await db.conversations.get(this.opens)
+      if (known) return known
+      await syncChats([this.profileId])
+      return db.conversations.get(this.opens)
+    }
     const main = await mainChat(this.profileId)
     if (main?.main) return main
     await syncChats([this.profileId])

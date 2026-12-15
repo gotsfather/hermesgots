@@ -4,7 +4,8 @@
  * stands on a route the bot's plugin advertises, and a row the host hasn't got stays hidden.
  *
  * What it can use opens its Gots pages (Skills), and Advanced settings the host's own Hermes
- * settings pages; both open over the profile at their own address.
+ * settings pages; both open over the profile at their own address. The Delegation page leads with
+ * the model its subagents run on.
  */
 import {
   AudioLinesIcon,
@@ -87,13 +88,16 @@ import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { pluginOutdated } from "@/lib/plugin-version"
 import {
   deleteHostProfile,
+  readDelegation,
   readFallbacks,
   readProfileFiles,
   removeProfileFile,
+  saveDelegation,
   saveFallbacks,
   setHostModel,
   writeProfileFile,
   type ProfileFile,
+  type ProfileFileId,
 } from "@/lib/profile-host"
 import { editedWhen, words } from "@/lib/profile-words"
 import { setBotMuted } from "@/lib/push"
@@ -102,6 +106,12 @@ import { tell } from "@/lib/tell"
 
 /** The host key Dictation's switch writes. */
 const DICTATION_KEY = "stt.enabled"
+/** The model chooser's heading for each row that opens it. */
+const CHOOSER_TITLES = {
+  model: "Model",
+  fallback: "Fallback model",
+  subagent: "Subagent model",
+} as const
 
 /** Each Hermes settings page's icon in Advanced settings. */
 const PAGE_ICONS: Record<ConfigTab, LucideIcon> = {
@@ -115,7 +125,7 @@ const PAGE_ICONS: Record<ConfigTab, LucideIcon> = {
 }
 
 /** The three files, as the profile names them and in its order. */
-const FILES: { id: string; title: string; icon: LucideIcon }[] = [
+const FILES: { id: ProfileFileId; title: string; icon: LucideIcon }[] = [
   { id: "soul", title: "Soul", icon: HeartIcon },
   { id: "user", title: "User", icon: UserIcon },
   { id: "memory", title: "Memory", icon: BrainIcon },
@@ -127,6 +137,7 @@ type Sheet =
   | { kind: "file"; id: string }
   | { kind: "model" }
   | { kind: "fallback" }
+  | { kind: "subagent" }
   | { kind: "delete" }
   | { kind: "advanced" }
 
@@ -184,11 +195,47 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   )
   const [chain, setChain] = useState<{ key: string; picks: ModelChoice[] }>()
   const shownChain = chain?.key === bot.id ? chain.picks : fallbacks.value
+  // The Delegation page leads with the model its subagents run on, which the host keeps apart from
+  // the page's own keys; picking one needs the host's model menu, so both routes must be there.
+  const subagentOffered = settings === "delegation" && has("delegation_model") && has("host_model")
+  const delegation = useHostRead(
+    host,
+    subagentOffered,
+    (h, signal) => readDelegation(h, signal),
+    `delegation:${bot.id}`,
+  )
+  const [subagent, setSubagent] = useState<{ key: string; pick?: ModelChoice }>()
+  const shownSubagent =
+    subagent?.key === bot.id ? { pick: subagent.pick, custom: false } : delegation.value
+
+  const pickSubagent = async (pick: ModelChoice | undefined) => {
+    setSheet(undefined)
+    if (!host || !shownSubagent) return
+    const same = pick ? samePick(pick, shownSubagent.pick) : !shownSubagent.pick
+    if (same && !shownSubagent.custom) return
+    try {
+      const saved = await saveDelegation(host, pick)
+      setSubagent({ key: bot.id, pick: saved })
+      tell(saved ? `Subagents run on ${saved.model}` : `Subagents run on ${name}’s model`)
+    } catch (error) {
+      tell.error(words(error, "Couldn’t change the subagent model."))
+    }
+  }
 
   const routines = useMemo(() => cronJobsOf({ jobs: jobs ?? [] }).filter((j) => j.enabled), [jobs])
   const outdated = pluginOutdated(profile?.pluginVersion)
   const name = bot.name
   const others = bots.filter((b) => b.id !== bot.id)
+  // Unlinking a host removes every bot it linked, so the hub can only move to a bot on another host.
+  const hostOf = useLiveQuery(
+    async () => new Map((await db.profiles.toArray()).map((one) => [one.id, one.hostId])),
+    [],
+  )
+  const deleting = deleteWords(profile, has("profiles_delete"))
+  const stays =
+    deleting?.kind === "unlink"
+      ? others.filter((b) => hostOf && hostOf.get(b.id) !== profile?.hostId)
+      : others
 
   const startRename = () => {
     setSheet(undefined)
@@ -228,8 +275,9 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   }
   const pickFallback = async (pick: ModelChoice | undefined) => {
     setSheet(undefined)
-    if (!host) return
-    const now = shownChain ?? []
+    // A chain not read yet is unknown, never empty: nothing is sent in its place.
+    if (!host || !shownChain) return
+    const now = shownChain
     // The row is the first fallback: a pick takes its place and the rest stay after it; none clears
     // the chain, so the bot then runs on its own model alone, as the row said.
     const next = pick ? [pick, ...now.slice(1).filter((one) => !samePick(one, pick))] : []
@@ -268,7 +316,6 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   const keyed =
     providers.read.state === "read" ? providerRows(providers.read.value).filter((r) => r.value) : []
 
-  const deleting = deleteWords(profile, has("profiles_delete"))
   // The host's own settings pages, as many as its plugin carries.
   const pages = CONFIG_TAB_IDS.filter((one) => has(CONFIG_TABS[one].feature))
   const ntfy = has(NTFY_FEATURE)
@@ -276,7 +323,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   const remove = async () => {
     setSheet(undefined)
     if (!profile || !host || !deleting) return
-    const next = others[0]
+    const next = stays[0]
     if (!next) return
     try {
       if (deleting.kind === "host") await deleteHostProfile(host, profileSlugOf(profile))
@@ -312,7 +359,26 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
       ) : page === "ntfy" ? (
         profile && <NtfyPage key={bot.id} name={name} profile={profile} />
       ) : (
-        <HostSettings key={`${bot.id}:${page}`} name={name} host={host!} tab={page} />
+        <HostSettings
+          key={`${bot.id}:${page}`}
+          name={name}
+          host={host!}
+          tab={page}
+          lead={
+            page === "delegation" &&
+            subagentOffered && (
+              <SettingsSection title="Subagents">
+                <SettingsRow
+                  icon={NetworkIcon}
+                  title="Subagent model"
+                  value={subagentWords(shownSubagent, delegation.failed)}
+                  disabled={!shownSubagent || models.menu === null}
+                  onClick={() => setSheet({ kind: "subagent" })}
+                />
+              </SettingsSection>
+            )
+          }
+        />
       )}
     </ProfileFrame>
   ) : (
@@ -340,12 +406,17 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                 </p>
               ) : (
                 <FileTiles
-                  files={FILES.map(({ id, title, icon }) => ({
-                    title,
-                    sub: title,
-                    icon,
-                    when: shownFiles ? editedWhen(shownFiles.find((f) => f.id === id)) : "…",
-                  }))}
+                  disabled={!shownFiles}
+                  files={FILES.map(({ id, title, icon }) => {
+                    const file = shownFiles?.find((f) => f.id === id)
+                    return {
+                      title,
+                      // The file's own name on the host, for the tile's spoken name.
+                      sub: file?.path || title,
+                      icon,
+                      when: shownFiles ? editedWhen(file) : "…",
+                    }
+                  })}
                   onOpen={(title) => {
                     const file = FILES.find((f) => f.title === title)
                     if (file && shownFiles) setSheet({ kind: "file", id: file.id })
@@ -369,6 +440,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                   icon={LifeBuoyIcon}
                   title="Fallback model"
                   value={chainWords(shownChain, fallbacks.failed)}
+                  disabled={!shownChain}
                   onClick={() => setSheet({ kind: "fallback" })}
                 />
               )}
@@ -454,9 +526,15 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                 <SettingsRow
                   icon={Trash2Icon}
                   title={`Delete ${name}`}
-                  sub={others.length ? undefined : "It’s your only bot"}
+                  sub={
+                    stays.length
+                      ? undefined
+                      : others.length
+                        ? "All your bots are on this host"
+                        : "It’s your only bot"
+                  }
                   danger
-                  disabled={!others.length}
+                  disabled={!stays.length}
                   onClick={() => setSheet({ kind: "delete" })}
                 />
               )}
@@ -526,31 +604,45 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
         )}
       </Presence>
       <Presence>
-        {(sheet?.kind === "model" || sheet?.kind === "fallback") && (
+        {(sheet?.kind === "model" || sheet?.kind === "fallback" || sheet?.kind === "subagent") && (
           <BottomSheet
-            label={sheet.kind === "model" ? "Model" : "Fallback model"}
+            label={CHOOSER_TITLES[sheet.kind]}
             onClose={close}
             className="h-[min(640px,85dvh)]"
           >
             <ModelChooser
               botName={name}
               face={<BotCoin face={bot.face} label={name} size={32} still />}
-              title={sheet.kind === "model" ? "Model" : "Fallback model"}
+              title={CHOOSER_TITLES[sheet.kind]}
               none={
                 sheet.kind === "model"
                   ? null
-                  : { title: "No fallback", line: `Only ${name}’s own model` }
+                  : sheet.kind === "fallback"
+                    ? { title: "No fallback", line: `Only ${name}’s own model` }
+                    : { title: "Same as Model", line: `Subagents run on ${name}’s own model` }
               }
               menu={models.menu}
               catalog={models.catalog}
               recent={
                 sheet.kind === "model"
                   ? [...(models.own ? [models.own] : []), ...(shownChain ?? [])]
-                  : [...(shownChain ?? [])]
+                  : sheet.kind === "fallback"
+                    ? [...(shownChain ?? [])]
+                    : [...(models.own ? [models.own] : []), ...(shownChain ?? [])]
               }
-              chosen={sheet.kind === "model" ? models.own : shownChain?.[0]}
+              chosen={
+                sheet.kind === "model"
+                  ? models.own
+                  : sheet.kind === "fallback"
+                    ? shownChain?.[0]
+                    : shownSubagent?.pick
+              }
               onPick={(pick) =>
-                void (sheet.kind === "model" ? pickModel(pick) : pickFallback(pick))
+                void (sheet.kind === "model"
+                  ? pickModel(pick)
+                  : sheet.kind === "fallback"
+                    ? pickFallback(pick)
+                    : pickSubagent(pick))
               }
               onRefresh={models.refresh}
               onClose={close}
@@ -684,6 +776,13 @@ function useModels(host: HostConnection | undefined, offered: boolean) {
     reread: () => setRound((r) => ({ n: r.n + 1, refresh: false })),
     refresh: () => setRound((r) => ({ n: r.n + 1, refresh: true })),
   }
+}
+
+/** The Subagent model row's value: its pick, an endpoint only the config file shows, or the bot's own. */
+function subagentWords(held: { pick?: ModelChoice; custom: boolean } | undefined, failed: boolean) {
+  if (!held) return failed ? "Couldn’t read it" : " "
+  if (held.custom) return "Custom endpoint"
+  return held.pick?.model ?? "Same as Model"
 }
 
 /** The Fallback model row's value: the first of the chain, and how many more stand behind it. */
