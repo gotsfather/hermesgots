@@ -642,7 +642,9 @@ Motion says something is happening, and only that.
   drawn while it leaves.
 - **Pages slide.** Opening a place, Projects, Code, Routines, Rooms or search slides the new page 8px in from the
   side it sits on as the old one fades out (`slidePage` in `src/lib/motion.ts`); the header, the
-  row of places and the sidebar stay still. A WebView without view transitions just changes page.
+  row of places and the sidebar stay still. While the phone's menu is open or opening, the page
+  underneath changes without the slide, since the sliding page would be drawn over the menu
+  (`turnPage` in `src/screens/bot-hub.tsx`). A WebView without view transitions just changes page.
 - **Coins move with their bot's state:** a blink every 5.2s, a 3.2s ponder while thinking, a 1.6s
   scan while writing, a glance while working, a hum while a tool runs, a nod and a pulsing ring when
   the bot needs you, a hop when it's done, and a breath while listening. A turning arc marks work in

@@ -61,6 +61,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - A group with nothing in it is left out. Group names don’t repeat “today”: Needs you, Working now, Later, Done.
 - Group headings: 13 px, with a count, and the blue “Needs you” heading as the only colour.
 - New thread box: 52 px, 8 px above the places row, hidden while you select.
+- The box's + and mic start a new thread too: it opens with the add sheet up or the mic on, and whatever you typed carries over.
 
 ### What Today shows
 

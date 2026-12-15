@@ -248,6 +248,7 @@ export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
             </span>
           </button>
           <div
+            role="group"
             aria-label="Repositories"
             className={cn("flex gap-2 overflow-x-auto pb-1", phone && "-mx-4 px-4")}
           >
@@ -296,7 +297,7 @@ export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
             tone={l.tone}
             count={count(l.key)}
             scroll={!phone}
-            className={phone ? "w-[calc(100%-2.5rem)] shrink-0 snap-start snap-always" : undefined}
+            className={phone ? "w-[calc(100%-2.25rem)] shrink-0 snap-start snap-always" : undefined}
             empty={cards[l.key].length ? undefined : l.empty}
             head={
               l.key === "todo" ? (

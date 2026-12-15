@@ -480,6 +480,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
           </button>
           {reposOf(current).length > 0 && (
             <div
+              role="group"
               aria-label="Repositories"
               className={cn("flex gap-2 overflow-x-auto pb-1", phone && "-mx-4 px-4")}
             >
@@ -535,7 +536,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
               count={board[l.key].length}
               scroll={!phone}
               className={
-                phone ? "w-[calc(100%-2.5rem)] shrink-0 snap-start snap-always" : undefined
+                phone ? "w-[calc(100%-2.25rem)] shrink-0 snap-start snap-always" : undefined
               }
               empty={board[l.key].length ? undefined : l.empty}
               more={
