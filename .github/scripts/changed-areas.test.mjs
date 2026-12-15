@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url"
 
 const SCRIPT = fileURLToPath(new URL("./changed-areas.sh", import.meta.url))
 
-const ALL = ["app", "plugin", "website", "native", "image", "ci"]
+const ALL = ["app", "app-next", "plugin", "website", "native", "native-next", "image", "ci"]
 
 /** The areas the classifier reports for a repository whose second commit touches `paths`. */
 function areasFor(paths) {
@@ -51,6 +51,12 @@ describe("what a diff touched", () => {
   it("runs the app for app source, and the plugin for the plugin", () => {
     assert.deepEqual(areasFor(["app/src/lib/chat.ts"]), ["app"])
     assert.deepEqual(areasFor(["plugin/plugin.yaml"]).sort(), ["ci", "plugin"])
+  })
+
+  it("runs the new app's gates for the new app, its Android project included", () => {
+    assert.deepEqual(areasFor(["app-next/src/App.tsx"]), ["app-next"])
+    assert.deepEqual(areasFor(["app-next/android/app/build.gradle"]), ["app-next", "native-next"])
+    assert.deepEqual(areasFor(["app-next/capacitor.config.ts"]), ["app-next", "native-next"])
   })
 
   it("runs nothing for a change no gate owns", () => {

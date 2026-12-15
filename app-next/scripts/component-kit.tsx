@@ -1,0 +1,63 @@
+/**
+ * What a component test drives a screen with: mount it into the DOM `component-hooks.mjs` sets up,
+ * let its effects run, press its controls, and ask what it drew.
+ */
+import assert from "node:assert/strict"
+import { act } from "react"
+import { createRoot } from "react-dom/client"
+
+/** Lets every effect and microtask the last step started run out. */
+export async function settle() {
+  for (let quiet = 0; quiet < 4; quiet += 1)
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+}
+
+/** Draws `element`, runs `body` against it, and takes it down again whatever `body` did. */
+export async function mount(element: React.ReactNode, body: () => Promise<void>) {
+  const container = document.createElement("div")
+  document.body.append(container)
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(element))
+    await settle()
+    await body()
+  } finally {
+    await act(async () => root.unmount())
+    container.remove()
+  }
+}
+
+export async function click(element: Element | null) {
+  assert.ok(element, "the control is on screen")
+  await act(async () => {
+    element.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))
+  })
+  await settle()
+}
+
+/** A finger going down on a control, as a touch device sends it: what a held press starts from. */
+export async function pressDown(element: Element | null | undefined) {
+  assert.ok(element, "the control is on screen")
+  await act(async () => {
+    element.dispatchEvent(
+      new window.PointerEvent("pointerdown", {
+        bubbles: true,
+        pointerType: "touch",
+        clientX: 1,
+        clientY: 1,
+      }),
+    )
+  })
+}
+
+export const find = (selector: string) => document.querySelector(selector)
+
+/** Whether nothing on the screen matches a selector. */
+export const missing = (selector: string) => find(selector) === null
+
+/** Asserts nothing on the screen matches a selector. */
+export function absent(selector: string, message?: string) {
+  assert.ok(missing(selector), message ?? `nothing on the screen matches ${selector}`)
+}

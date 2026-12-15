@@ -11,6 +11,8 @@ on:
     branches: [main]
     paths:
       - "plugin/**"
+      # The new app has no deploy on main while it is built, so its merges are gated here.
+      - "app-next/**"
       - ".github/**"
       - "!.github/workflows/deploy.yml"
       - "!.github/workflows/deploy-website.yml"
@@ -21,7 +23,7 @@ on:
         type: string
         default: ""
       areas:
-        description: "The one area a calling deploy lets the suite run — `app` from deploy.yml, `website` from deploy-website.yml. That area's build always runs, because it is the artifact the deploy downloads; the others are skipped. Empty (a stand-alone run) keeps the diff's answer."
+        description: "The one area a calling deploy lets the suite run — `app` or `app-next` from deploy.yml, `website` from deploy-website.yml. That area's build always runs, because it is the artifact the deploy downloads; the others are skipped. Empty (a stand-alone run) keeps the diff's answer."
         type: string
         default: ""
 
@@ -46,6 +48,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       app: ${{ steps.filter.outputs.app }}
+      next: ${{ steps.filter.outputs.next }}
       plugin: ${{ steps.filter.outputs.plugin }}
       website: ${{ steps.filter.outputs.website }}
       ci: ${{ steps.filter.outputs.ci }}
@@ -70,10 +73,11 @@ jobs:
           AREAS: ${{ inputs.areas }}
         run: |
           areas=$(bash "$GITHUB_WORKSPACE/.github/scripts/changed-areas.sh" "$BASE" "$HEAD")
-          app=false plugin=false website=false ci=false
+          app=false next=false plugin=false website=false ci=false
           while IFS= read -r area; do
             case "$area" in
               app) app=true ;;
+              app-next) next=true ;;
               plugin) plugin=true ;;
               website) website=true ;;
               ci) ci=true ;;
@@ -83,16 +87,18 @@ jobs:
           # the artifact the deploy downloads, so it must exist even on a push that didn't touch it
           # (a deploy-workflow-only change), and the deploy of unchanged bytes is harmless.
           case ",${AREAS:-}," in
-            *,app,*) app=true; plugin=false; website=false; ci=false ;;
-            *,website,*) app=false; plugin=false; website=true; ci=false ;;
+            *,app,*) app=true; next=false; plugin=false; website=false; ci=false ;;
+            *,app-next,*) app=false; next=true; plugin=false; website=false; ci=false ;;
+            *,website,*) app=false; next=false; plugin=false; website=true; ci=false ;;
           esac
           {
             echo "app=$app"
+            echo "next=$next"
             echo "plugin=$plugin"
             echo "website=$website"
             echo "ci=$ci"
           } >> "$GITHUB_OUTPUT"
-          echo "app=$app plugin=$plugin website=$website ci=$ci"
+          echo "app=$app next=$next plugin=$plugin website=$website ci=$ci"
 
   plugin:
     name: Plugin tests
@@ -168,6 +174,34 @@ jobs:
         with:
           name: share-dist
           path: app/dist-share
+          if-no-files-found: error
+
+  # The new app (`app-next/`), built beside today's until it replaces it. Deploy's hand-run on a
+  # branch other than main publishes this exact build to the candidate alias.
+  app-next:
+    name: New app gates
+    needs: changes
+    if: needs.changes.outputs.next == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: app-next/pnpm-lock.yaml
+      - name: New app gates
+        run: bash .github/scripts/checks.sh app-next
+
+      - name: Upload the build for the deploy
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: app-next-dist
+          path: app-next/dist
           if-no-files-found: error
 
   # The CI's own logic: the release decision `.github/workflows/release.yml` calls. `.github/**` answers

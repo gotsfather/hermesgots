@@ -11,5 +11,8 @@
 app/android/.gradle
 app/android/**/build
 app/android/app/src/main/assets/public
+app-next/android/.gradle
+app-next/android/**/build
+app-next/android/app/src/main/assets/public
 *.apk
 .env*

@@ -24,7 +24,7 @@ copy of it. An entry that is still Open after two audits is an exception nobody 
 | E9 | A share link's row (`share-mission.tsx`) | A settings-style row written by hand: copy on the row, a trailing Delete beside it. `ItemRow` is a feature list's row (bot corner, time, open item) and `LinkRow` has no second action, so neither fits a link to copy | — |
 | E10 | New bot sheet (`create-bot.tsx`) | Host picker is an inline `ui/select` dropdown matching the form's `h-12 px-4` input pills rather than a nested `PickRow` sheet | user request (PR #162) |
 | E11 | Bot profile heading (`bot-profile.tsx`) | Bot name edits inline in the heading (bottom-border input, pencil turning into a tick, symmetric cancel) rather than a pushed edit screen or `RenameDialog` | user request (PR #162) |
-| E12 | The redesign's screens (`components/redesign/`) | Draw their own sheet, yes-or-no question, bar, settings rows and cards, since the bar and its chrome are the design under review and the screens choose a sheet or a card by their own width (`responsive.tsx`), not the window's; the Coin's working ring and the sidebar's place ring spin by hand as state marks. Holds only while a screen is a Storybook proposal | ADR 0270, ADR 0271 |
+| E12 | The redesign's screens (`app-next/src/components/`) | Draw their own sheet, yes-or-no question, bar, settings rows and cards, since the bar and its chrome are the design under review and the screens choose a sheet or a card by their own width (`responsive.tsx`), not the window's; the Coin's working ring and the sidebar's place ring spin by hand as state marks. Holds only while a screen is a Storybook proposal | ADR 0270, ADR 0271 |
 
 ## Open
 
@@ -38,7 +38,7 @@ text-center` around `size-16 … rounded-full bg-primary/10 text-primary`.
 it in the three; `components/chat/empty-states.tsx` keeps the thread's own two states, which are a
 different thing (a blank chat, a bot's face) and are allowed to differ.
 
-Progress: the redesign's `EmptyState` (`components/redesign/work-marks.tsx`) is that extraction, and
+Progress: the redesign's `EmptyState` (`app-next/src/components/work-marks.tsx`) is that extraction, and
 the redesign's Projects, Code and Routines screens use it. The audit's C8 hit on `work-marks.tsx` is
 the component's own disc, not a copy. The three routes move to it when the redesign replaces them.
 
