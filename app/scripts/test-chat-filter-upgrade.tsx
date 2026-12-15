@@ -1,8 +1,8 @@
 /**
- * A device that kept the old, device-wide pill keeps it after the update. The v46 upgrade moves
- * `chatFilter` onto every bot the device holds — which is what each of their lists showed a moment
- * before — and drops the key, so nothing is left beside the map for a reader to fall back to. This
- * opens a database as a build before this one left it and lets the app's own schema upgrade it.
+ * A device that kept the old, device-wide pill keeps no dead per-bot filter after the update. The
+ * upgrade moves `chatFilter` onto every bot the device holds, and v63 retires those bot-keyed
+ * filters with Bot Chat v1 — only app list-address filters stay. This opens a database as a build
+ * before this one left it and lets the app's own schema upgrade it.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -23,15 +23,15 @@ async function asLeftByThePreviousBuild() {
   before.close()
 }
 
-test("the pill a device kept before the update lands on every bot it holds", async () => {
+test("the pill a device kept before the update leaves no dead per-bot filter", async () => {
   await asLeftByThePreviousBuild()
   // The app's own open runs the upgrade the app ships.
   await db.open()
   const settings = await getSettings()
-  assert.deepEqual(
+  assert.equal(
     settings.chatFilters,
-    { "bot-1": "rooms", "bot-2": "rooms" },
-    "each bot is where its list already stood, so nothing moves on screen at the update",
+    undefined,
+    "the bot-keyed entries the old pill seeded are dead and do not outlive the upgrade",
   )
   assert.equal(
     (await db.settings.get("settings"))?.chatFilter,

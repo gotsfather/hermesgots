@@ -7,7 +7,7 @@ import { BOTS, LEGACY_BOT_IDS, botIdOf } from "@/components/bots"
 import { carriesPart } from "@/lib/attachment-caps"
 import { botsByName } from "@/lib/bot-name"
 import type { Canvas, CanvasRecord } from "@/lib/canvases"
-import type { CanvasPill } from "@/lib/canvas-list"
+import { CANVAS_PATH, type CanvasPill } from "@/lib/canvas-list"
 import type { CanvasDoc } from "@/lib/canvas-bridge"
 import { removeCanvasWidgetCatalog, syncCanvasWidgetBot } from "@/lib/canvas-widget-native"
 import type { CheckReport } from "@/lib/check-report"
@@ -18,6 +18,7 @@ import type { CodePill } from "@/lib/code-filter"
 import type { ProjectFilter } from "./project-list"
 import { connectionKey, hasServer } from "@/lib/connection"
 import { equal } from "@/lib/equal"
+import { CHATS_PATH, CODE_PATH, PROJECTS_PATH } from "@/lib/list-screens"
 import { mediaKeyPrefix } from "@/lib/media-key"
 import { forgetRead } from "@/lib/read-marks"
 import { forgetReadState } from "@/lib/read-state"
@@ -161,10 +162,10 @@ export interface Settings {
   librarySort?: LibrarySort
   librarySortDir?: SortDir
   /**
-   * The pill each list narrows its rows by, as that list's own key — a bot's id, or the list's own
-   * address (`/chat`, `/code`, `/projects`) — with a key that has no entry reading as the list's first
-   * pill. Local, like the sorts beside it: a filter is how this device is being read, not a fact about
-   * the account (ADR 0145). Per list, because a pill pressed in one list says nothing about another —
+   * The pill each list narrows its rows by, keyed by the list's own address (`/chat`, `/code`,
+   * `/projects`, `/canvas`), with a key that has no entry reading as the list's first pill. Local,
+   * like the sorts beside it: a filter is how this device is being read, not a fact about the
+   * account (ADR 0145). Per list, because a pill pressed in one list says nothing about another —
    * and on the settings row rather than in a record of its own because sync carries an appearance
    * record named by hand from `APPEARANCE_FIELDS`, so nothing else on this row can reach another
    * device.
@@ -1833,6 +1834,8 @@ db.version(22).stores({ prompts: "id" })
  * names; v56 hands it to `takeBotId`, and the key goes so no later save carries it.
  * `labs` and `canvas` are the Labs master switch and Canvas's own switch: the mark is a label now
  * and Canvas runs always (ADR 0199), so a row that still says either says nothing.
+ * `botChatV1` is the retired Bot Chat v1 layout switch: the app draws only Home and Chat now, so a
+ * row that still says it says nothing.
  */
 const RETIRED_SETTINGS_KEYS = [
   "foldThinkingByDefault",
@@ -1844,6 +1847,7 @@ const RETIRED_SETTINGS_KEYS = [
   "rambleBotId",
   "labs",
   "canvas",
+  "botChatV1",
 ] as const
 
 // v23: "Fold thinking by default" is retired — a reply's thinking opens in a sheet now, so nothing
@@ -2303,6 +2307,40 @@ db.version(61).upgrade((tx) =>
  */
 db.version(62).stores({ accountPicture: "key" })
 
+/** The app list addresses — the only keys a list's filter is ever kept under now. */
+const APP_LIST_FILTER_KEYS = new Set([CHATS_PATH, CODE_PATH, PROJECTS_PATH, CANVAS_PATH])
+
+/**
+ * v63: Bot Chat v1 is retired, so `botChatV1` decides nothing and leaves the settings row. Only its
+ * Side Chat List wrote per-bot `chatFilters` entries, and no surviving list reads them, so every key
+ * that is not an app list address goes too; the app list-address filters stay. No store moves.
+ */
+db.version(63).upgrade((tx) =>
+  tx
+    .table("settings")
+    .filter((row: Record<string, unknown>) => {
+      if ("botChatV1" in row) return true
+      const filters = row.chatFilters
+      return (
+        filters !== null &&
+        typeof filters === "object" &&
+        Object.keys(filters as Record<string, unknown>).some(
+          (key) => !APP_LIST_FILTER_KEYS.has(key),
+        )
+      )
+    })
+    .modify((row: Record<string, unknown>) => {
+      delete row.botChatV1
+      const filters = row.chatFilters as Record<string, unknown> | undefined
+      if (!filters) return
+      const kept = Object.fromEntries(
+        Object.entries(filters).filter(([key]) => APP_LIST_FILTER_KEYS.has(key)),
+      )
+      if (Object.keys(kept).length) row.chatFilters = kept
+      else delete row.chatFilters
+    }),
+)
+
 /** A lapsed link's row has nothing left to do, a taken-down one's included. */
 export const pruneMissionShares = (now = Date.now()) =>
   db.missionShares.where("expiresAt").belowOrEqual(now).delete()
@@ -2415,7 +2453,7 @@ export async function chatFilterOf(key: string) {
 /**
  * Keeps the pill pressed in one list, and only that list's: the map is read and put back inside one
  * transaction, so two lists pressed at the same moment cannot lose each other's entry. `key` is the
- * list's own address — a bot's id, or `/chat`, `/code`, `/projects` — and what is stored there is only
+ * list's own address — `/chat`, `/code`, `/projects` or `/canvas` — and what is stored there is only
  * ever read back against the pills that list draws. A filter is this device's reading of a list, never
  * a fact about the account, so nothing here is named in sync's `settings` document (ADR 0145).
  *
@@ -2456,16 +2494,6 @@ export async function forgetSectionBot(profileId: string) {
     )
     if (Object.keys(kept).length === Object.keys(sectionBots).length) return
     await saveSettings({ sectionBots: kept })
-  })
-}
-
-/** Drops the pill this device kept for a bot's list, for a bot that is gone. */
-export async function forgetChatFilter(profileId: string) {
-  await db.transaction("rw", db.settings, async () => {
-    const { chatFilters = {} } = await getSettings()
-    if (!(profileId in chatFilters)) return
-    const { [profileId]: _, ...kept } = chatFilters
-    await saveSettings({ chatFilters: kept })
   })
 }
 
@@ -2698,9 +2726,6 @@ export async function deleteProfile(id: string, { remote = false, last = false }
     }
     await db.conversations.bulkDelete(ids)
     await db.profiles.delete(id)
-    // This device's reading of the bot's list goes with the bot, so one added again starts on All
-    // rather than on a pill pressed in a list the reader has forgotten.
-    await forgetChatFilter(id)
     await forgetSectionBot(id)
     if (!remote) await db.tombstones.put({ id: `bot:${id}`, deletedAt: Date.now(), profileId: id })
     if (alone) await db.profiles.add(newProfile({}, []))
