@@ -166,6 +166,8 @@ function BotHubFor({
   const pointerDown = useRef(false)
   /** Whether the page open now was pushed over Chat, so going to Chat is going back. */
   const overChat = useRef(false)
+  /** Whether the settings page on screen was stepped onto from the profile, so leaving it steps back. */
+  const settingsPushed = useRef(false)
   /** Told once a step back has drawn the page under it. */
   const landed = useRef<() => void>(undefined)
   const goBack = () =>
@@ -201,6 +203,11 @@ function BotHubFor({
   })
   const openChat = opens ? threadsRow(threads.rows, opens) : undefined
   const profileTab: ProfileTab = page === "profile" && isProfileTab(thread) ? thread : "profile"
+  // Off a settings page by any way, the phone's back included, nothing is left to step back from.
+  const onSettingsPage = page === "profile" && Boolean(configTabAt(thread))
+  useEffect(() => {
+    if (!onSettingsPage) settingsPushed.current = false
+  }, [onSettingsPage])
   const profilePage = useProfilePlace(bot, bots, {
     onScreen: page === "profile",
     tab: profileTab,
@@ -212,15 +219,23 @@ function BotHubFor({
         next === "profile" ? botPath(bot.id, "profile") : `${botPath(bot.id, "profile")}/${next}`,
         { replace: true },
       ),
-    // A settings page is a page under the profile, and Back from it is the profile.
+    // A settings page is a page under the profile, and Back from it is the profile: opening one
+    // steps onto it, so the phone's own back lands on the profile too, and leaving one steps back.
     settings: page === "profile" ? configTabAt(thread) : undefined,
-    onSettings: (next) =>
-      void navigate(
-        next
-          ? `${botPath(bot.id, "profile")}/${CONFIG_TABS[next].segment}`
-          : botPath(bot.id, "profile"),
-        { replace: true },
-      ),
+    onSettings: (next) => {
+      if (next) {
+        const over = page === "profile" && !configTabAt(thread)
+        settingsPushed.current = over || settingsPushed.current
+        void navigate(`${botPath(bot.id, "profile")}/${CONFIG_TABS[next].segment}`, {
+          replace: !over,
+        })
+        return
+      }
+      if (settingsPushed.current) {
+        settingsPushed.current = false
+        void navigate(-1)
+      } else void navigate(botPath(bot.id, "profile"), { replace: true })
+    },
     onBack: () => go("chat"),
     onThreads: () => go("threads"),
     onLeave: (next) =>

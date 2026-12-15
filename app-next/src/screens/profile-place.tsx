@@ -3,8 +3,9 @@
  * files, its models, notifications and delete, then the Upcoming and Browser tabs. Every control
  * stands on a route the bot's plugin advertises, and a row the host hasn't got stays hidden.
  *
- * What it can use, Dictation, Providers, Advanced settings and Show in Gots come with the settings
- * pages they open, in the next milestone, as Settings › Hosts does.
+ * Advanced settings opens the host's own settings pages (`host-settings.tsx`) in place of the
+ * profile, the Delegation page led by the model its subagents run on. What it can use, Dictation,
+ * Providers and Show in Gots come with the pages they open, in the next milestone.
  */
 import {
   AudioLinesIcon,
@@ -59,9 +60,11 @@ import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { pluginOutdated } from "@/lib/plugin-version"
 import {
   deleteHostProfile,
+  readDelegation,
   readFallbacks,
   readProfileFiles,
   removeProfileFile,
+  saveDelegation,
   saveFallbacks,
   setHostModel,
   writeProfileFile,
@@ -72,6 +75,13 @@ import { editedWhen, words } from "@/lib/profile-words"
 import { setBotMuted } from "@/lib/push"
 import { removeHost } from "@/lib/registry"
 import { tell } from "@/lib/tell"
+
+/** The model chooser's heading for each row that opens it. */
+const CHOOSER_TITLES = {
+  model: "Model",
+  fallback: "Fallback model",
+  subagent: "Subagent model",
+} as const
 
 /** Each Hermes settings page's icon in Advanced settings. */
 const PAGE_ICONS: Record<ConfigTab, LucideIcon> = {
@@ -97,6 +107,7 @@ type Sheet =
   | { kind: "file"; id: string }
   | { kind: "model" }
   | { kind: "fallback" }
+  | { kind: "subagent" }
   | { kind: "delete" }
   | { kind: "advanced" }
 
@@ -154,6 +165,32 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   )
   const [chain, setChain] = useState<{ key: string; picks: ModelChoice[] }>()
   const shownChain = chain?.key === bot.id ? chain.picks : fallbacks.value
+  // The Delegation page leads with the model its subagents run on, which the host keeps apart from
+  // the page's own keys; picking one needs the host's model menu, so both routes must be there.
+  const subagentOffered = settings === "delegation" && has("delegation_model") && has("host_model")
+  const delegation = useHostRead(
+    host,
+    subagentOffered,
+    (h, signal) => readDelegation(h, signal),
+    `delegation:${bot.id}`,
+  )
+  const [subagent, setSubagent] = useState<{ key: string; pick?: ModelChoice }>()
+  const shownSubagent =
+    subagent?.key === bot.id ? { pick: subagent.pick, custom: false } : delegation.value
+
+  const pickSubagent = async (pick: ModelChoice | undefined) => {
+    setSheet(undefined)
+    if (!host || !shownSubagent) return
+    const same = pick ? samePick(pick, shownSubagent.pick) : !shownSubagent.pick
+    if (same && !shownSubagent.custom) return
+    try {
+      const saved = await saveDelegation(host, pick)
+      setSubagent({ key: bot.id, pick: saved })
+      tell(saved ? `Subagents run on ${saved.model}` : `Subagents run on ${name}’s model`)
+    } catch (error) {
+      tell.error(words(error, "Couldn’t change the subagent model."))
+    }
+  }
 
   const routines = useMemo(() => cronJobsOf({ jobs: jobs ?? [] }).filter((j) => j.enabled), [jobs])
   const outdated = pluginOutdated(profile?.pluginVersion)
@@ -253,7 +290,26 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
       title={CONFIG_TABS[page].title}
       onBack={() => onSettings(undefined)}
     >
-      <HostSettings key={`${bot.id}:${page}`} name={name} host={host!} tab={page} />
+      <HostSettings
+        key={`${bot.id}:${page}`}
+        name={name}
+        host={host!}
+        tab={page}
+        lead={
+          page === "delegation" &&
+          subagentOffered && (
+            <SettingsSection title="Subagents">
+              <SettingsRow
+                icon={NetworkIcon}
+                title="Subagent model"
+                value={subagentWords(shownSubagent, delegation.failed)}
+                disabled={!shownSubagent || models.menu === null}
+                onClick={() => setSheet({ kind: "subagent" })}
+              />
+            </SettingsSection>
+          )
+        }
+      />
     </ProfileFrame>
   ) : (
     <ProfileFrame name={name} onBack={onBack} onMore={() => setSheet({ kind: "more" })}>
@@ -420,31 +476,45 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
         )}
       </Presence>
       <Presence>
-        {(sheet?.kind === "model" || sheet?.kind === "fallback") && (
+        {(sheet?.kind === "model" || sheet?.kind === "fallback" || sheet?.kind === "subagent") && (
           <BottomSheet
-            label={sheet.kind === "model" ? "Model" : "Fallback model"}
+            label={CHOOSER_TITLES[sheet.kind]}
             onClose={close}
             className="h-[min(640px,85dvh)]"
           >
             <ModelChooser
               botName={name}
               face={<BotCoin face={bot.face} label={name} size={32} still />}
-              title={sheet.kind === "model" ? "Model" : "Fallback model"}
+              title={CHOOSER_TITLES[sheet.kind]}
               none={
                 sheet.kind === "model"
                   ? null
-                  : { title: "No fallback", line: `Only ${name}’s own model` }
+                  : sheet.kind === "fallback"
+                    ? { title: "No fallback", line: `Only ${name}’s own model` }
+                    : { title: "Same as Model", line: `Subagents run on ${name}’s own model` }
               }
               menu={models.menu}
               catalog={models.catalog}
               recent={
                 sheet.kind === "model"
                   ? [...(models.own ? [models.own] : []), ...(shownChain ?? [])]
-                  : [...(shownChain ?? [])]
+                  : sheet.kind === "fallback"
+                    ? [...(shownChain ?? [])]
+                    : [...(models.own ? [models.own] : []), ...(shownChain ?? [])]
               }
-              chosen={sheet.kind === "model" ? models.own : shownChain?.[0]}
+              chosen={
+                sheet.kind === "model"
+                  ? models.own
+                  : sheet.kind === "fallback"
+                    ? shownChain?.[0]
+                    : shownSubagent?.pick
+              }
               onPick={(pick) =>
-                void (sheet.kind === "model" ? pickModel(pick) : pickFallback(pick))
+                void (sheet.kind === "model"
+                  ? pickModel(pick)
+                  : sheet.kind === "fallback"
+                    ? pickFallback(pick)
+                    : pickSubagent(pick))
               }
               onRefresh={models.refresh}
               onClose={close}
@@ -564,6 +634,13 @@ function useModels(host: HostConnection | undefined, offered: boolean) {
     reread: () => setRound((r) => ({ n: r.n + 1, refresh: false })),
     refresh: () => setRound((r) => ({ n: r.n + 1, refresh: true })),
   }
+}
+
+/** The Subagent model row's value: its pick, an endpoint only the config file shows, or the bot's own. */
+function subagentWords(held: { pick?: ModelChoice; custom: boolean } | undefined, failed: boolean) {
+  if (!held) return failed ? "Couldn’t read it" : " "
+  if (held.custom) return "Custom endpoint"
+  return held.pick?.model ?? "Same as Model"
 }
 
 /** The Fallback model row's value: the first of the chain, and how many more stand behind it. */

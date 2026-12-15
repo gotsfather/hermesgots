@@ -98,6 +98,26 @@ export async function saveFallbacks(host: HostConnection, fallbacks: ModelChoice
   return picks(answer.fallbacks)
 }
 
+/**
+ * The model the bot's subagents run on, or none where they run on the bot's own. Custom is a
+ * delegation the config file points at an endpoint of its own, which a pick here would replace.
+ */
+export async function readDelegation(host: HostConnection, signal?: AbortSignal) {
+  const answer = await pluginCall<{ delegation?: unknown; custom?: unknown }>(host, "/delegation", {
+    signal,
+  })
+  return { pick: picks([answer.delegation])[0], custom: answer.custom === true }
+}
+
+/** Makes `pick` the subagents' model; none clears it, so they run on the bot's own. */
+export async function saveDelegation(host: HostConnection, pick: ModelChoice | undefined) {
+  const answer = await pluginCall<{ delegation?: unknown }>(host, "/delegation", {
+    body: { delegation: pick ?? null },
+    signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
+  })
+  return picks([answer.delegation])[0]
+}
+
 export interface BrowserSession {
   id: string
   /** When it opened, as the host writes it. */

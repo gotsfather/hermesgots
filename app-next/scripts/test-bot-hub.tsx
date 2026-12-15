@@ -496,3 +496,92 @@ test("Advanced settings opens a host's settings page from its schema, and a swit
   globalThis.fetch = realFetch
   await db.profiles.clear()
 })
+
+test("Delegation leads with the Subagent model, and a pick writes the host's delegation", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://delegation.invalid/v1", apiKey: "own" },
+  ])
+  const wrote: unknown[] = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(
+        JSON.stringify({ features: ["delegation_page", "delegation_model", "host_model"] }),
+      )
+    if (url.endsWith("/api/plugins/gots/delegation-settings"))
+      return new Response(
+        JSON.stringify({
+          delegation: {
+            fields: [{ key: "delegation.max_iterations", kind: "number", section: "" }],
+            values: { "delegation.max_iterations": 250 },
+            defaults: {},
+          },
+        }),
+      )
+    if (url.endsWith("/api/plugins/gots/delegation")) {
+      if (init?.method === "POST") {
+        const body = JSON.parse(String(init.body))
+        wrote.push(body)
+        return new Response(JSON.stringify({ delegation: body.delegation }))
+      }
+      return new Response(JSON.stringify({ delegation: null, custom: false }))
+    }
+    if (url.includes("/api/model/options"))
+      return new Response(
+        JSON.stringify({
+          model: "main-model",
+          provider: "acme",
+          providers: [{ slug: "acme", name: "Acme", models: ["main-model", "small-model"] }],
+        }),
+      )
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/profile"]}>
+      <NavigationType />
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      const row = [...document.querySelectorAll("main button")].find(
+        (b) => b.textContent === "Advanced settings",
+      )
+      await click(row ?? null)
+      const page = [...document.querySelectorAll('[role="dialog"] button')].find((b) =>
+        b.textContent?.startsWith("Delegation"),
+      )
+      await click(page ?? null)
+      await settle()
+      assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "PUSH", "a page is a step in")
+      const main = () => find("main")?.textContent ?? ""
+      assert.match(main(), /Subagent model\s*Same as Model/, "no pick reads as the bot's own")
+      assert.ok(main().indexOf("Subagent model") < main().indexOf("Max iterations"), "it leads")
+      const subagent = [...document.querySelectorAll("main button")].find((b) =>
+        b.textContent?.startsWith("Subagent model"),
+      )
+      await click(subagent ?? null)
+      await settle()
+      const acme = [...document.querySelectorAll('[role="dialog"] button')].find((b) =>
+        b.textContent?.includes("Acme"),
+      )
+      await click(acme ?? null)
+      const small = [...document.querySelectorAll('[role="dialog"] button')].find((b) =>
+        b.textContent?.includes("small-model"),
+      )
+      assert.ok(small, "the chooser lists the host's models")
+      await click(small ?? null)
+      await settle()
+      assert.deepEqual(wrote, [{ delegation: { provider: "acme", model: "small-model" } }])
+      assert.match(main(), /Subagent model\s*small-model/)
+      await click(find('main [aria-label="Back"]'))
+      await settle()
+      assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "POP", "Back steps out of it")
+      assert.match(main(), /Advanced settings/)
+    },
+  )
+  globalThis.fetch = realFetch
+  await db.profiles.clear()
+})
