@@ -10,7 +10,7 @@ import { MemoryRouter, Route, Routes } from "react-router"
 
 import { db, type Profile } from "@/lib/db"
 import { BotHubScreen } from "@/screens/bot-hub"
-import { click, find, mount, settle } from "./component-kit"
+import { click, find, leave, mount, settle } from "./component-kit"
 
 const HOST = "https://h.invalid"
 
@@ -321,7 +321,14 @@ test("/ lists the bot's skills, and a pick goes into the message", async () => {
     assert.doesNotMatch(menu?.textContent ?? "", /old/, "a skill switched off isn't offered")
     await click(button("planPlans the work first"))
     assert.equal((find("form input") as HTMLInputElement).value, "/plan ")
+    await leave()
     assert.equal(find('[aria-label="Skills and commands"]'), null, "the menu closes")
+    await type("/")
+    await settle()
+    assert.ok(find('[aria-label="Skills and commands"]'), "a / opens it again")
+    await type("")
+    await leave()
+    assert.equal(find('[aria-label="Skills and commands"]'), null, "taking the / out closes it")
   })
   await db.conversations.clear()
   await db.profiles.clear()
@@ -363,39 +370,12 @@ test("a file picked from + is saved on the host and named in the message", async
   await db.profiles.clear()
 })
 
-test("the model pill shows the bot's own model and score, and a pick goes with the next message", async () => {
+test("no model pill sits on the box: the design has none for now", async () => {
   await db.profiles.put(profile)
   host()
-  let sent: Record<string, unknown> | undefined
-  const answer = globalThis.fetch
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    if (init?.method === "POST" && String(input).endsWith("/v1/runs"))
-      sent = JSON.parse(String(init.body))
-    return answer(input, init)
-  }) as typeof fetch
   await mount(screen, async () => {
     await settle()
-    const pill = find('[aria-label="Model: deepseek-v3.2, BenchLM score 50"]')
-    assert.ok(pill, "the pill names the bot's own model and its BenchLM score")
-    await click(pill)
-    const picker = find('[role="dialog"][aria-label="Choose a model"]')
-    assert.ok(picker, "the picker opens")
-    assert.match(picker?.textContent ?? "", /Hermes’s owndeepseek-v3\.2 · BenchLM 50/)
-    assert.match(picker?.textContent ?? "", /DDeepSeek1 model · best 50AAnthropic1 model · best 53/)
-    assert.doesNotMatch(picker?.textContent ?? "", /Gone/, "a provider not signed in isn't offered")
-    await click(button("AAnthropic1 model · best 53"))
-    await click(find('[aria-label="claude-opus-4-5, Anthropic, BenchLM score 53"]'))
-    assert.equal(find('[role="dialog"][aria-label="Choose a model"]'), null, "the picker closes")
-    assert.ok(find('[aria-label="Model: claude-opus-4-5, BenchLM score 53"]'))
-    await type("Hello")
-    await submit()
-    assert.equal(sent?.model, "claude-opus-4-5")
-    assert.equal(sent?.provider, "anthropic")
-    const chat = (await db.conversations.toArray())[0]
-    assert.deepEqual(chat?.modelChoice, { provider: "anthropic", model: "claude-opus-4-5" })
-    assert.deepEqual((await db.profiles.get("p1"))?.recentModels, [
-      { provider: "anthropic", model: "claude-opus-4-5" },
-    ])
+    assert.equal(find('[aria-label^="Model:"]'), null)
   })
   await db.conversations.clear()
   await db.profiles.clear()
@@ -432,15 +412,15 @@ test("holding a reply offers Copy and Read it aloud, and reading it asks the hos
     assert.doesNotMatch(sheet?.textContent ?? "", /Make it a thread/, "threads come with threads")
     await click(button("Read it aloud"))
     assert.equal(fake.bodies.speak, "Yes, at 3:12.")
+    await leave()
     assert.equal(find('[role="dialog"][aria-label="Message options"]'), null)
   })
   await db.conversations.clear()
   await db.profiles.clear()
 })
 
-test("the mic records a take, and the host's words land in the box", async () => {
-  await db.profiles.put(profile)
-  const fake = host()
+/** A device with a mic that records "voice" each time it stops. */
+function mic() {
   Object.defineProperty(navigator, "mediaDevices", {
     configurable: true,
     value: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) },
@@ -466,17 +446,153 @@ test("the mic records a take, and the host's words land in the box", async () =>
     }
   }
   ;(globalThis as { MediaRecorder?: unknown }).MediaRecorder = FakeRecorder
+}
+
+const voiceBar = () => find('[role="group"][aria-label="Talking to the bot"]')
+const inBar = (label: string) => voiceBar()?.querySelector(`[aria-label="${label}"]`) ?? null
+
+test("the mic opens the voice bar, and Stop puts the host's words in the box", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  mic()
   await mount(screen, async () => {
     await settle()
     await click(find('[aria-label="Talk"]'))
     await settle()
-    const stop = find('[aria-label="Stop listening"]')
-    assert.ok(stop, "the mic listens")
-    await click(stop)
+    assert.ok(voiceBar(), "the voice bar takes the box's place, as in today's app")
+    assert.ok(inBar("Cancel") && inBar("Send"), "it has Cancel and Send")
+    await click(inBar("Stop"))
     await settle()
     assert.ok(fake.seen.some((line) => /dictation\/[^/]+\/piece\?index=0/.test(line)))
     assert.deepEqual(fake.bodies.confirm, { pieces: 1 })
+    assert.equal(voiceBar(), null, "the box comes back")
     assert.equal((find("form input") as HTMLInputElement).value, "turn the heating down")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("Send on the voice bar sends the words straight to the bot", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  mic()
+  await mount(screen, async () => {
+    await settle()
+    await click(find('[aria-label="Talk"]'))
+    await settle()
+    await click(inBar("Send"))
+    await settle()
+    assert.ok(
+      fake.seen.some((line) => line === "POST /v1/runs"),
+      "the words went as a message",
+    )
+    assert.equal((find("form input") as HTMLInputElement).value, "")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("Cancel drops the take on the host and asks it for no words", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  mic()
+  await mount(screen, async () => {
+    await settle()
+    await click(find('[aria-label="Talk"]'))
+    await settle()
+    await click(inBar("Cancel"))
+    await settle()
+    assert.equal(voiceBar(), null)
+    assert.equal(fake.bodies.confirm, undefined, "nothing was written down")
+    assert.ok(
+      fake.seen.some((line) => /^DELETE .*\/dictation\//.test(line)),
+      "the take is dropped",
+    )
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+/** Holds the mic down, moves the clock past the hold, and lets go `x` px to the side. */
+async function holdMic(x: number, tick: (ms: number) => void) {
+  const talk = find('[aria-label="Talk"]')
+  assert.ok(talk, "the mic is on screen")
+  await act(async () => {
+    talk.dispatchEvent(
+      new window.PointerEvent("pointerdown", {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        pointerType: "touch",
+        clientX: 1,
+        clientY: 1,
+      }),
+    )
+  })
+  await settle()
+  tick(1000)
+  await act(async () => {
+    window.dispatchEvent(
+      new window.PointerEvent("pointerup", { pointerType: "touch", clientX: 1 + x, clientY: 1 }),
+    )
+  })
+  await settle()
+}
+
+for (const [name, x] of [
+  ["holding the mic talks until you let go", 0],
+  ["sliding away from a held mic drops the take", 200],
+] as const) {
+  test(name, async () => {
+    await db.profiles.put(profile)
+    const fake = host()
+    mic()
+    const realNow = Date.now
+    let clock = realNow()
+    Date.now = () => clock
+    try {
+      await mount(screen, async () => {
+        await settle()
+        await holdMic(x, (ms) => (clock += ms))
+        assert.equal(voiceBar(), null, "letting go ends the take")
+        if (x === 0) {
+          assert.deepEqual(fake.bodies.confirm, { pieces: 1 }, "letting go writes it down")
+          assert.equal((find("form input") as HTMLInputElement).value, "turn the heating down")
+        } else {
+          assert.equal(fake.bodies.confirm, undefined, "nothing was written down")
+          assert.equal((find("form input") as HTMLInputElement).value, "")
+        }
+      })
+    } finally {
+      Date.now = realNow
+    }
+    await db.conversations.clear()
+    await db.profiles.clear()
+  })
+}
+
+test("leaving Chat for another page drops the take, so the mic isn't left on", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  mic()
+  const place = (name: string) =>
+    [...document.querySelectorAll('nav[aria-label="Places"] button')].find((b) =>
+      b.textContent?.includes(name),
+    ) ?? null
+  await mount(screen, async () => {
+    await settle()
+    await click(find('[aria-label="Talk"]'))
+    await settle()
+    assert.ok(voiceBar(), "the voice bar is open")
+    await click(place("Threads"))
+    await settle()
+    assert.ok(
+      fake.seen.some((line) => /^DELETE .*\/dictation\//.test(line)),
+      "the take is dropped when leaving Chat",
+    )
+    await click(place("Chat"))
+    await settle()
+    assert.equal(voiceBar(), null, "Chat comes back with the box, not the voice bar")
   })
   await db.conversations.clear()
   await db.profiles.clear()

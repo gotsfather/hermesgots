@@ -1,6 +1,6 @@
 /**
  * The header and Roster, as Detail 1 draws them, over Hermes's chat. Hold the face (or press the
- * down arrow on it) and Roster grows out of it; pick a bot and the hub moves to it with a short note.
+ * down arrow on it) and Roster grows out of it; pick a bot and the hub moves to it.
  * Each `start` is one of the board's frames: at rest, mid-hold, open, a finger sliding onto Scout,
  * twenty bots grouped, a search, a search with no match, and the super agent that does not exist yet.
  */
@@ -11,7 +11,7 @@ import { chatSeed } from "./chat-seed"
 import { ChatLog } from "./chat-screen"
 import { Composer, MadeChip } from "./composer"
 import { Hub, Toast } from "./hub"
-import { Roster } from "./roster"
+import { Roster, RosterHint } from "./roster"
 
 export type HeaderStart =
   "rest" | "holding" | "open" | "slide" | "grouped" | "search" | "nomatch" | "super"
@@ -36,7 +36,6 @@ export function HeaderRosterScreen({
     setCurrent(b)
     setOpen(false)
     setQuery("")
-    setToast(`Switched to ${b.name}`)
   }
   return (
     <Hub
@@ -64,7 +63,14 @@ export function HeaderRosterScreen({
         )
       }
       dock={<Composer botName={current.name} value="" edge={<MadeChip label="2 files" />} />}
-      over={toast && <Toast>{toast}</Toast>}
+      over={
+        <>
+          {open && start === "slide" && (
+            <RosterHint>{`Let go to open ${bots.find((b) => b.id === "scout")?.name}`}</RosterHint>
+          )}
+          {toast && <Toast>{toast}</Toast>}
+        </>
+      }
     >
       <ChatLog items={chatSeed("talk", current.name).items} botName={current.name} />
     </Hub>

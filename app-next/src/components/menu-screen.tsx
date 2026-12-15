@@ -110,18 +110,24 @@ function PhoneMenu({ start }: { start: MenuStart }) {
       dock={<Composer botName={hermes.name} value="" />}
       over={
         open && (
-          <div className="absolute inset-0 z-30 flex">
+          <div className="absolute inset-0 z-30">
+            <button
+              type="button"
+              aria-label="Close the menu"
+              onClick={() => setOpen(false)}
+              className="m-scrim absolute inset-0 bg-black/32"
+            />
             <aside
               aria-label="Menu"
-              className="flex h-full w-[85%] max-w-80 flex-col bg-sidebar shadow-xl"
+              className="m-drawer relative flex h-full w-[85%] max-w-80 flex-col bg-sidebar pt-[var(--safe-top)] pb-[var(--safe-bottom)] shadow-xl"
             >
               {start === "settings" ? (
-                <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-14 pb-4">
+                <div className="min-h-0 flex-1 overflow-y-auto p-3">
                   <SettingsList />
                 </div>
               ) : (
                 <>
-                  <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pt-14 pb-3">
+                  <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
                     <BotCard bot={hermes} others={1} superAgent={superAgent} />
                     <SearchAnywhere bot={hermes} phone />
                     <ThreadGroups
@@ -138,12 +144,6 @@ function PhoneMenu({ start }: { start: MenuStart }) {
                 </>
               )}
             </aside>
-            <button
-              type="button"
-              aria-label="Close the menu"
-              onClick={() => setOpen(false)}
-              className="flex-1 bg-black/32"
-            />
           </div>
         )
       }

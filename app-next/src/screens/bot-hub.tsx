@@ -1,33 +1,44 @@
 /**
  * A bot's hub, with real bots: the header's face, Roster on a hold, the sidebar, rail or drawer, and
  * the bot's chat in the middle. The app opens on the bot this device was in last. Switching bots
- * replaces the address rather than adding to history (ADR 0144), so back leaves the app.
+ * replaces the address rather than adding to history (ADR 0144); a page opened from Chat is pushed
+ * over it, so back returns to Chat and back again leaves the app.
  *
- * Built so far is Chat, which talks to the bot (`chat-place.tsx`). Every other place, search, the threads list, Workshop's tiles, the
- * profile and Settings stay out until their milestone, so nothing here is a button that does nothing.
+ * Built so far is Chat, which talks to the bot (`chat-place.tsx`). The whole shell is there: the row
+ * of places, the sidebar's places, search and Workshop's tiles all open their page, and a page not
+ * built yet says so (`unbuilt-page.tsx`). Its lines and dots stay quiet until something reads them.
+ * The threads list, the profile, Manage and Settings stay out until their milestone.
  */
 import { LogOutIcon } from "lucide-react"
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react"
 import { Navigate, useNavigate, useParams } from "react-router"
-import { toast } from "sonner"
 
 import { needYou, type Bot } from "@/components/bots"
 import { Hub } from "@/components/hub"
 import { Mark } from "@/components/mark"
-import type { Place } from "@/components/places"
+import { NO_LINES, WORKSHOP } from "@/components/menu-data"
+import { PLACES, type Place } from "@/components/places"
+import { Presence } from "@/components/presence"
 import { Responsive, useDevice, type Device } from "@/components/responsive"
-import { Roster } from "@/components/roster"
-import { BotCard, SidebarFoot, YouRow } from "@/components/sidebar"
+import { Roster, RosterHint } from "@/components/roster"
+import { BotCard, SearchAnywhere, SidebarFoot, YouRow } from "@/components/sidebar"
+import { QUIET_WORKSHOP, type WorkshopId, type WorkshopProps } from "@/components/workshop"
 import { openingBot, useHubBots, useRecentBots, visitBot } from "@/lib/hub-bots"
 import { readLocal, writeLocal } from "@/lib/local"
+import { slidePage, useClosing } from "@/lib/motion"
 import { signOut, useSyncState } from "@/lib/sync"
+import { tell } from "@/lib/tell"
 import { useChatPlace } from "./chat-place"
 import { NewBotSheet } from "./new-bot-sheet"
+import { UnbuiltPage } from "./unbuilt-page"
 
-/** The places built so far. */
-const BUILT: Place[] = ["chat"]
+/** Every page of a bot's hub, in the order a slide between them reads: places, Workshop, search. */
+type Page = Place | WorkshopId | "search"
+const PAGES: Page[] = [...PLACES.map((p) => p.id), ...WORKSHOP.map((w) => w.id), "search"]
+const isPlace = (page: Page): page is Place => PLACES.some((p) => p.id === page)
+const isWorkshop = (page: Page): page is WorkshopId => WORKSHOP.some((w) => w.id === page)
 
-const botPath = (id: string, place: Place = "chat") => `/bot/${encodeURIComponent(id)}/${place}`
+const botPath = (id: string, page: Page = "chat") => `/bot/${encodeURIComponent(id)}/${page}`
 
 /** `/`, and any address that isn't a bot's: the bot this device was in last. */
 export function OpenLastBot() {
@@ -46,17 +57,21 @@ export function BotHubScreen() {
 }
 
 function BotHub() {
-  const { botId } = useParams()
+  const { botId, "*": rest } = useParams()
   const { bots, loaded } = useHubBots()
   const recent = useRecentBots()
   const bot = bots.find((b) => b.id === botId)
   const found = Boolean(bot)
 
-  // Every way the bot changes says so: a pick, Alt and a digit, a new bot, or a gone bot's fallback.
+  // The header's face already shows a switch, so a switch says nothing. Only a move nobody asked
+  // for, off a bot removed on another device, gets a note.
   const shownId = useRef<string>(undefined)
   const onShown = useEffectEvent((id: string) => {
+    const was = shownId.current
     const name = bots.find((b) => b.id === id)?.name
-    if (shownId.current && shownId.current !== id && name) toast(`Switched to ${name}`)
+    if (was && was !== id && name && !bots.some((b) => b.id === was)) {
+      tell(`That bot was removed. You're with ${name}.`)
+    }
     shownId.current = id
     visitBot(id)
   })
@@ -74,21 +89,45 @@ function BotHub() {
     )
     return next ? <Navigate to={botPath(next.id)} replace /> : <Mark />
   }
-  return <BotHubFor bot={bot} bots={bots} recent={recent} />
+  const page = PAGES.find((p) => p === rest)
+  // An address with no page, or one this build doesn't have: the bot's chat.
+  if (!page) return <Navigate to={botPath(bot.id)} replace />
+  return <BotHubFor bot={bot} bots={bots} recent={recent} page={page} />
 }
 
-function BotHubFor({ bot, bots, recent }: { bot: Bot; bots: Bot[]; recent: string[] }) {
+function BotHubFor({
+  bot,
+  bots,
+  recent,
+  page,
+}: {
+  bot: Bot
+  bots: Bot[]
+  recent: string[]
+  page: Page
+}) {
   const navigate = useNavigate()
   const device = useDevice()
   const [rosterOpen, setRosterOpen] = useState(false)
   const [query, setQuery] = useState("")
   const [held, setHeld] = useState(false)
   const [sliding, setSliding] = useState<string>()
+  const slidBot = sliding ? bots.find((b) => b.id === sliding) : undefined
   const [drawer, setDrawer] = useState(false)
-  const [newBot, setNewBot] = useState(false)
+  /** New bot's sheet, with the name a search that found nothing offered. */
+  const [newBot, setNewBot] = useState<{ name?: string }>()
   const [folded, setFolded] = useState(readFolded)
   const pointerDown = useRef(false)
-  const chat = useChatPlace(bot)
+  /** Whether the page open now was pushed over Chat, so going to Chat is going back. */
+  const overChat = useRef(false)
+  /** Told once a step back has drawn the page under it. */
+  const landed = useRef<() => void>(undefined)
+  const goBack = () =>
+    new Promise<void>((resolve) => {
+      landed.current = resolve
+      void navigate(-1)
+    })
+  const chat = useChatPlace(bot, page === "chat")
 
   const closeRoster = () => {
     setRosterOpen(false)
@@ -101,20 +140,42 @@ function BotHubFor({ bot, bots, recent }: { bot: Bot; bots: Bot[]; recent: strin
       setQuery("")
       setDrawer(false)
       if (next.id === bot.id) return
-      void navigate(botPath(next.id), { replace: true })
+      // A switch lands on the new bot's chat in place of this bot's, so back still leaves the app.
+      const to = botPath(next.id)
+      if (overChat.current) {
+        overChat.current = false
+        void goBack().then(() => navigate(to, { replace: true }))
+      } else void navigate(to, { replace: true })
     },
     [bot.id, navigate],
   )
+
+  /** Opens a page of this bot's hub, sliding it in from the side it sits on. */
+  const go = (next: Page) => {
+    setDrawer(false)
+    closeRoster()
+    if (next === page) return
+    const dir = PAGES.indexOf(next) < PAGES.indexOf(page) ? -1 : 1
+    if (next === "chat" && overChat.current) {
+      overChat.current = false
+      slidePage(goBack, dir)
+      return
+    }
+    const push = page === "chat"
+    if (push) overChat.current = true
+    slidePage(() => void navigate(botPath(bot.id, next), { replace: !push }), dir)
+  }
+
   const openById = useEffectEvent((id: string) => {
     const next = bots.find((b) => b.id === id)
     if (next) open(next)
   })
-  const openNewBot = () => {
+  const openNewBot = (name?: string) => {
     closeRoster()
     setDrawer(false)
-    setNewBot(true)
+    setNewBot({ name })
   }
-  const onNewFromSlide = useEffectEvent(openNewBot)
+  const onNewFromSlide = useEffectEvent(() => openNewBot())
 
   // Whether a finger or button is down, so a hold can go on into a slide.
   useEffect(() => {
@@ -186,7 +247,20 @@ function BotHubFor({ bot, bots, recent }: { bot: Bot; bots: Bot[]; recent: strin
     writeLocal("rail", JSON.stringify(next))
   }
 
+  // Back, or the phone's back gesture, onto Chat: the page under it was Chat all along.
+  useEffect(() => {
+    if (page === "chat") overChat.current = false
+    landed.current?.()
+    landed.current = undefined
+  }, [page])
+
   const others = needYou(bots, bot.id).length
+  const place = isPlace(page) ? page : null
+  const workshop: WorkshopProps = {
+    current: isWorkshop(page) ? page : undefined,
+    lines: QUIET_WORKSHOP,
+    onOpen: go,
+  }
   const toggleRoster = () => (rosterOpen ? closeRoster() : setRosterOpen(true))
   const you = <You collapse={device !== "phone"} onCollapse={() => fold(true)} />
 
@@ -194,20 +268,20 @@ function BotHubFor({ bot, bots, recent }: { bot: Bot; bots: Bot[]; recent: strin
     <Hub
       bot={chat.bot}
       others={others}
-      place="chat"
-      places={BUILT}
-      onGo={(place) => {
-        if (place !== "chat") void navigate(botPath(bot.id, place), { replace: true })
-      }}
-      noSearch
+      place={place}
+      lines={NO_LINES}
+      onGo={go}
+      onSearch={() => go("search")}
       noThreads
       noProfile
-      workshop={false}
+      bare={device === "phone" && isWorkshop(page)}
+      noRow={isWorkshop(page)}
+      workshop={workshop}
       you={you}
       collapsed={device === "phone" ? undefined : (folded[device] ?? device === "tablet")}
       onCollapse={() => fold(true)}
       onExpand={() => fold(false)}
-      dock={chat.dock}
+      dock={page === "chat" ? chat.dock : undefined}
       rosterOpen={rosterOpen}
       onFaceTap={toggleRoster}
       onFaceHold={() => {
@@ -216,24 +290,30 @@ function BotHubFor({ bot, bots, recent }: { bot: Bot; bots: Bot[]; recent: strin
       }}
       onMenu={() => setDrawer(true)}
       roster={
-        rosterOpen && (
-          <Roster
-            bots={bots}
-            current={bot}
-            recent={recent.filter((id) => id !== bot.id)}
-            query={query}
-            onQueryChange={setQuery}
-            onPick={open}
-            onNew={openNewBot}
-            noProfile
-            noManage
-            sliding={sliding}
-            held={held && !sliding}
-          />
-        )
+        <Presence>
+          {rosterOpen && (
+            <Roster
+              bots={bots}
+              current={bot}
+              recent={recent.filter((id) => id !== bot.id)}
+              query={query}
+              onQueryChange={setQuery}
+              onPick={open}
+              onNew={openNewBot}
+              noProfile
+              noManage
+              sliding={sliding}
+            />
+          )}
+        </Presence>
       }
       over={
         <>
+          {rosterOpen && held && (
+            <RosterHint>
+              {slidBot ? `Let go to open ${slidBot.name}` : "Slide onto a bot, or let go to look"}
+            </RosterHint>
+          )}
           {rosterOpen && (
             <button
               type="button"
@@ -243,33 +323,44 @@ function BotHubFor({ bot, bots, recent }: { bot: Bot; bots: Bot[]; recent: strin
               className="absolute inset-0 z-10 cursor-default"
             />
           )}
-          {drawer && device === "phone" && (
-            <Drawer
-              bot={bot}
-              others={others}
-              you={you}
-              onBot={() => {
-                setDrawer(false)
-                setRosterOpen(true)
-              }}
-              onClose={() => setDrawer(false)}
-            />
-          )}
-          {chat.sheet}
-          {newBot && (
-            <NewBotSheet
-              bots={bots}
-              onClose={() => setNewBot(false)}
-              onJoined={(joined) => {
-                setNewBot(false)
-                open(joined)
-              }}
-            />
-          )}
+          <Presence>
+            {drawer && device === "phone" && (
+              <Drawer
+                bot={bot}
+                others={others}
+                you={you}
+                workshop={workshop}
+                onBot={() => {
+                  setDrawer(false)
+                  setRosterOpen(true)
+                }}
+                onSearch={() => go("search")}
+                onClose={() => setDrawer(false)}
+              />
+            )}
+          </Presence>
+          <Presence>{page === "chat" && chat.sheet}</Presence>
+          <Presence>
+            {newBot && (
+              <NewBotSheet
+                bots={bots}
+                name={newBot.name}
+                onClose={() => setNewBot(undefined)}
+                onJoined={(joined) => {
+                  setNewBot(undefined)
+                  open(joined)
+                }}
+              />
+            )}
+          </Presence>
         </>
       }
     >
-      {chat.log}
+      {page === "chat" ? (
+        chat.log
+      ) : (
+        <UnbuiltPage page={page} onMenu={() => setDrawer(true)} onSearch={() => go("search")} />
+      )}
     </Hub>
   )
 }
@@ -291,37 +382,47 @@ function readFolded(): Partial<Record<Device, boolean>> {
   return kept
 }
 
-/** The phone's menu: the bot card, then you. Search and threads join it with their milestones. */
+/**
+ * The phone's menu: the sidebar minus the places, which stay in the row under the box. The bot card
+ * (tap it for Roster), search for this bot, then Workshop pinned at the foot above you. Pinned and
+ * recent threads join it with Threads. It slides in from the left over a dimmed screen, and out again.
+ */
 function Drawer({
   bot,
   others,
   you,
+  workshop,
   onBot,
+  onSearch,
   onClose,
 }: {
   bot: Bot
   others: number
   you: ReactNode
+  workshop: WorkshopProps
   onBot: () => void
+  onSearch: () => void
   onClose: () => void
 }) {
+  const closing = useClosing()
   return (
-    <div className="absolute inset-0 z-30 flex">
-      <aside
-        aria-label="Menu"
-        className="flex h-full w-[85%] max-w-80 flex-col bg-sidebar pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] shadow-xl motion-safe:animate-in motion-safe:duration-200 motion-safe:slide-in-from-left"
-      >
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pt-14 pb-3">
-          <BotCard bot={bot} others={others} onClick={onBot} />
-        </div>
-        <SidebarFoot workshop={false} you={you} />
-      </aside>
+    <div data-closing={closing || undefined} className="absolute inset-0 z-30">
       <button
         type="button"
         aria-label="Close the menu"
         onClick={onClose}
-        className="flex-1 bg-black/32"
+        className="m-scrim absolute inset-0 bg-black/32"
       />
+      <aside
+        aria-label="Menu"
+        className="m-drawer relative flex h-full w-[85%] max-w-80 flex-col bg-sidebar pt-[var(--safe-top)] pb-[var(--safe-bottom)] shadow-xl"
+      >
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+          <BotCard bot={bot} others={others} onClick={onBot} />
+          <SearchAnywhere bot={bot} phone onClick={onSearch} />
+        </div>
+        <SidebarFoot workshop={workshop} you={you} />
+      </aside>
     </div>
   )
 }

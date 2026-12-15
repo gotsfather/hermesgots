@@ -121,6 +121,31 @@ export async function renameHostProfile(
   return (await response.json()) as HostProfileRenamed
 }
 
+export interface HostProfileCreated {
+  name: string
+  /** The host is linked, so the new bot is already in the registry. */
+  linked?: boolean
+  base_url?: string | null
+  api_key?: string | null
+}
+
+/** Makes a new Hermes profile on a bot's host, through the Gots plugin (`provision_profile`). */
+export async function createHostProfile(
+  config: HermesConfig,
+  input: { name: string; description?: string },
+): Promise<HostProfileCreated> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/profiles`, {
+    method: "POST",
+    headers: headers(config),
+    body: JSON.stringify({
+      name: input.name,
+      ...(input.description?.trim() ? { description: input.description.trim() } : {}),
+    }),
+    signal: AbortSignal.timeout(PROFILE_WRITE_TIMEOUT_MS),
+  })
+  return (await response.json()) as HostProfileCreated
+}
+
 /** A message part in the OpenAI vision shape, which both `/v1/runs` and chat completions take. */
 export type ContentPart =
   { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }

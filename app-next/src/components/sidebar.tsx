@@ -75,10 +75,19 @@ export function BotCard({ bot, others = 0, superAgent, open, onClick }: BotCardP
 }
 
 /** Search in this bot's hub on a phone; anywhere, with Ctrl K, on a wider screen. */
-export function SearchAnywhere({ bot, phone }: { bot: Bot; phone?: boolean }) {
+export function SearchAnywhere({
+  bot,
+  phone,
+  onClick,
+}: {
+  bot: Bot
+  phone?: boolean
+  onClick?: () => void
+}) {
   return (
     <button
       type="button"
+      onClick={onClick}
       className="flex h-11 w-full items-center gap-2 rounded-full bg-muted px-3 text-sm text-muted-foreground hover:bg-accent"
     >
       <SearchIcon className="size-4" aria-hidden />

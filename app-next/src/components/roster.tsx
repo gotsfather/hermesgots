@@ -5,8 +5,10 @@
  * the only one, so the gesture is learnt before it matters.
  */
 import { PlusIcon } from "lucide-react"
+import type { CSSProperties, ReactNode } from "react"
 
 import { SearchField } from "@/components/search-field"
+import { useClosing } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { BOTS, faceState, PRESENCE_WORDS, type Bot } from "./bots"
 import { HUB_CLASS, hubStyle } from "./coin"
@@ -33,8 +35,6 @@ interface RosterProps {
   noManage?: boolean
   /** The row under a sliding finger, lit before the finger lets go. */
   sliding?: string
-  /** A finger still down from the hold that opened Roster, over no bot yet. */
-  held?: boolean
   /** Future: no host speaks for several bots yet. */
   superAgent?: boolean
   className?: string
@@ -53,7 +53,6 @@ export function Roster({
   noProfile,
   noManage,
   sliding,
-  held,
   superAgent,
   className,
 }: RosterProps) {
@@ -61,13 +60,16 @@ export function Roster({
   const flat = bots.length <= FLAT_MOST
   const alone = bots.length === 1
   const noMatch = !!query.trim() && groups.length === 0
-  const slid = sliding ? bots.find((b) => b.id === sliding) : undefined
+  const closing = useClosing()
+  // Rows follow the panel out of the face 24ms apart, counted down the whole list.
+  let row = 0
   return (
     <div
       role="dialog"
       aria-label="Switch bots"
+      data-closing={closing || undefined}
       className={cn(
-        "relative w-[342px] max-w-[calc(100vw-24px)] rounded-3xl bg-popover text-popover-foreground shadow-xl ring-1 ring-border",
+        "m-roster relative w-[342px] max-w-[calc(100vw-24px)] rounded-3xl bg-popover text-popover-foreground shadow-xl ring-1 ring-border",
         HUB_CLASS,
         className,
       )}
@@ -137,7 +139,11 @@ export function Roster({
                 )}
                 <ul>
                   {g.bots.map((b) => (
-                    <li key={b.id}>
+                    <li
+                      key={b.id}
+                      className="m-roster-row"
+                      style={{ "--i": Math.min(row++, 10) } as CSSProperties}
+                    >
                       <RosterRow bot={b} withHost={flat} lit={b.id === sliding} onPick={onPick} />
                     </li>
                   ))}
@@ -146,14 +152,6 @@ export function Roster({
             ))
           )}
         </div>
-        {(slid || held) && (
-          <p
-            className="border-t border-border px-4 py-2 text-xs text-muted-foreground"
-            aria-live="polite"
-          >
-            {slid ? `Let go to open ${slid.name}` : "Slide onto a bot, or let go to look"}
-          </p>
-        )}
         <div className="flex gap-2 border-t border-border p-2">
           <button
             type="button"
@@ -176,6 +174,22 @@ export function Roster({
         </div>
       </div>
     </div>
+  )
+}
+
+/**
+ * What a held finger does next, in a pill near the bottom of the screen and outside Roster, so the
+ * panel keeps its size while the finger slides and lets go.
+ */
+export function RosterHint({ children }: { children: ReactNode }) {
+  return (
+    <p
+      role="status"
+      aria-live="polite"
+      className="m-fade pointer-events-none absolute inset-x-0 bottom-[calc(40px+var(--safe-bottom))] z-40 mx-auto w-max max-w-[calc(100vw-32px)] truncate rounded-full bg-foreground px-4 py-2.5 text-center text-sm text-background shadow-lg"
+    >
+      {children}
+    </p>
   )
 }
 

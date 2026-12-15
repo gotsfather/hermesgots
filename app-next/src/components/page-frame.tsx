@@ -270,7 +270,7 @@ export function PageSheet({
           <XIcon aria-hidden className="size-5" />
         </button>
       </header>
-      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 pb-6">{children}</div>
+      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 pb-[max(1.5rem,var(--safe-bottom))]">{children}</div>
     </SheetFrame>
   )
 }

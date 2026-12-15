@@ -38,7 +38,8 @@ import {
 interface FrameProps {
   bot: Bot
   others?: number
-  place?: Place
+  /** The place open now: Chat when left out, none (`null`) on a Workshop screen. */
+  place?: Place | null
   /** Roster, or anything else that hangs from the face, or on a wider screen from the bot card. */
   roster?: ReactNode
   rosterOpen?: boolean
@@ -51,6 +52,7 @@ interface FrameProps {
   places?: Place[]
   lines?: Record<Place, PlaceLine>
   onGo?: (place: Place) => void
+  onSearch?: () => void
   /** Leaves out search, the threads list and Profile while none is built. */
   noSearch?: boolean
   noThreads?: boolean
@@ -74,6 +76,8 @@ interface PhoneProps {
   onMenu?: () => void
   /** Hides the phone's floating header, for a screen with a bar of its own. */
   bare?: boolean
+  /** Hides the row of places, for a screen one step off the hub. */
+  noRow?: boolean
 }
 
 type HubProps = FrameProps & PhoneProps
@@ -101,8 +105,10 @@ function PhoneHub({
   dock,
   over,
   bare,
+  noRow,
   places,
   onGo,
+  onSearch,
   noSearch,
   noProfile,
   children,
@@ -111,7 +117,10 @@ function PhoneHub({
   return (
     <HubScope
       bot={bot}
-      className={cn("relative flex size-full flex-col bg-background text-foreground", className)}
+      className={cn(
+        "relative flex size-full flex-col bg-background pb-[var(--safe-bottom)] text-foreground",
+        className,
+      )}
     >
       {!bare && (
         <FloatingHeader
@@ -122,17 +131,32 @@ function PhoneHub({
           onFaceHold={onFaceHold}
           onFaceTap={onFaceTap}
           onMenu={onMenu}
+          onSearch={onSearch}
           noSearch={noSearch}
           noProfile={noProfile}
         >
           {roster}
         </FloatingHeader>
       )}
-      <main className={cn("min-h-0 flex-1 overflow-y-auto px-4 pb-4", bare ? "pt-4" : "pt-20")}>
+      {bare && (
+        // A Workshop page draws no header, but Roster still opens from the menu's bot card: it
+        // takes the header's place at the top.
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-20">
+          <div className="pointer-events-auto absolute top-[calc(var(--safe-top)+8px)] left-1/2 -translate-x-1/2">
+            {roster}
+          </div>
+        </div>
+      )}
+      <main
+        className={cn(
+          "m-page min-h-0 flex-1 overflow-y-auto px-4 pb-4",
+          bare ? "pt-[calc(var(--safe-top)+1rem)]" : "pt-[calc(var(--safe-top)+5rem)]",
+        )}
+      >
         {children}
       </main>
       {dock && <div className="pb-2">{dock}</div>}
-      {(!places || places.length > 1) && (
+      {!noRow && (!places || places.length > 1) && (
         <PlacesRow
           current={place}
           waiting={waiting}
@@ -159,6 +183,7 @@ function WideHub({
   places,
   lines = PLACE_LINES,
   onGo,
+  onSearch,
   noSearch,
   noThreads,
   workshop,
@@ -175,12 +200,15 @@ function WideHub({
   return (
     <HubScope
       bot={bot}
-      className={cn("relative flex size-full bg-background text-foreground", className)}
+      className={cn(
+        "relative flex size-full bg-background pt-[var(--safe-top)] pb-[var(--safe-bottom)] text-foreground",
+        className,
+      )}
     >
       {rail ? (
         <Rail
           bot={bot}
-          current={place}
+          current={place ?? undefined}
           lines={lines}
           places={places}
           onGo={onGo}
@@ -192,8 +220,8 @@ function WideHub({
       ) : (
         <SidebarFrame workshop={workshop} you={you} onCollapse={onCollapse}>
           <BotCard bot={bot} others={others} open={rosterOpen} onClick={card} />
-          {!noSearch && <SearchAnywhere bot={bot} />}
-          <PlaceList current={place} lines={lines} places={places} onGo={onGo} />
+          {!noSearch && <SearchAnywhere bot={bot} onClick={onSearch} />}
+          <PlaceList current={place ?? undefined} lines={lines} places={places} onGo={onGo} />
           {!noThreads && (
             <>
               <ViewSwitch view={view} onView={setView} />
@@ -207,7 +235,12 @@ function WideHub({
       )}
       <WideColumn dock={dock}>{children}</WideColumn>
       {roster && (
-        <div className={cn("absolute top-3 z-30", rail ? "left-[92px]" : "left-[332px]")}>
+        <div
+          className={cn(
+            "absolute top-[calc(var(--safe-top)+0.75rem)] z-30",
+            rail ? "left-[92px]" : "left-[332px]",
+          )}
+        >
           {roster}
         </div>
       )}
@@ -223,7 +256,7 @@ function WideHub({
 export function WideColumn({ dock, children }: { dock?: ReactNode; children: ReactNode }) {
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-      <main className="min-h-0 flex-1 overflow-y-auto px-6 pt-6 pb-4">
+      <main className="m-page min-h-0 flex-1 overflow-y-auto px-6 pt-6 pb-4">
         <div className={COLUMN}>{children}</div>
       </main>
       {dock && <div className={cn(PAGE, "pb-4")}>{dock}</div>}

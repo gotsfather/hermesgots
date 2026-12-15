@@ -11,7 +11,8 @@ import {
   ShareIcon,
   type LucideIcon,
 } from "lucide-react"
-import { toast } from "sonner"
+import { tell } from "@/lib/tell"
+import { readClipboard } from "@/lib/clipboard"
 
 import { BotCoin } from "@/components/bot-coin"
 import { Responsive } from "@/components/responsive"
@@ -23,6 +24,7 @@ import {
   RestoreArt,
   VaultArt,
 } from "@/components/setup/setup-art"
+import { Presence } from "@/components/presence"
 import { BottomSheet } from "@/components/sheets"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
@@ -196,7 +198,7 @@ export function Setup() {
       setPending(pending ?? (await setUpSync()))
       go("code")
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Couldn’t turn on sync.")
+      tell.error(error instanceof Error ? error.message : "Couldn’t turn on sync.")
     } finally {
       setBusy(false)
     }
@@ -214,7 +216,7 @@ export function Setup() {
       void syncNow()
       go("board")
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Couldn’t save your vault.")
+      tell.error(error instanceof Error ? error.message : "Couldn’t save your vault.")
     } finally {
       setBusy(false)
     }
@@ -228,7 +230,7 @@ export function Setup() {
       }
       next()
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Couldn’t change the leaderboard.")
+      tell.error(error instanceof Error ? error.message : "Couldn’t change the leaderboard.")
     } finally {
       setBusy(false)
     }
@@ -245,7 +247,7 @@ export function Setup() {
       await bringBack()
     } catch (error) {
       if (withPasskey)
-        toast.error(error instanceof Error ? error.message : "That passkey didn’t work.")
+        tell.error(error instanceof Error ? error.message : "That passkey didn’t work.")
       else setWrong(true)
     } finally {
       setBusy(false)
@@ -336,7 +338,7 @@ export function Setup() {
     main = { label: "Start chatting", go: next, off: true }
     second = {
       label: "Not now",
-      go: () => toast("Gots needs one bot to start. The code works for 30 minutes."),
+      go: () => tell("Gots needs one bot to start. The code works for 30 minutes."),
     }
   }
   if (step === "found") main = { label: "Next", go: next }
@@ -405,7 +407,7 @@ export function Setup() {
         </div>
       </div>
 
-      <main className="flex flex-1 flex-col gap-[18px] px-6 pt-5 pb-[max(28px,env(safe-area-inset-bottom))] lg:w-[480px] lg:flex-none lg:px-11 lg:pt-12 lg:pb-11 xl:w-[520px] xl:px-14 xl:pt-16 xl:pb-14">
+      <main className="flex flex-1 flex-col gap-[18px] px-6 pt-5 pb-[max(28px,var(--safe-bottom))] lg:w-[480px] lg:flex-none lg:px-11 lg:pt-12 lg:pb-11 xl:w-[520px] xl:px-14 xl:pt-16 xl:pb-14">
         {step !== "welcome" && (
           <div className="flex items-center gap-3">
             {canBack && (
@@ -475,9 +477,9 @@ export function Setup() {
               try {
                 await pending.addPasskey()
                 setPasskey(true)
-                toast("Passkey added for this browser")
+                tell("Passkey added for this browser")
               } catch (error) {
-                toast.error(error instanceof Error ? error.message : "Couldn’t add a passkey.")
+                tell.error(error instanceof Error ? error.message : "Couldn’t add a passkey.")
               }
             }}
           />
@@ -628,12 +630,16 @@ export function Setup() {
                 type="button"
                 className="h-[52px] rounded-2xl bg-muted px-4 text-sm font-semibold whitespace-nowrap"
                 onClick={async () => {
-                  try {
-                    setCodeVal(await navigator.clipboard.readText())
+                  const read = (await readClipboard())?.trim()
+                  if (read) {
+                    setCodeVal(read)
                     setWrong(false)
-                  } catch {
-                    toast.error("Couldn’t read the clipboard.")
-                  }
+                  } else
+                    tell.error(
+                      read === undefined
+                        ? "Couldn’t read the clipboard. Hold the box to paste."
+                        : "The clipboard is empty.",
+                    )
                 }}
               >
                 Paste
@@ -665,13 +671,15 @@ export function Setup() {
         )}
       </main>
 
-      {lost && (
-        <LostSheet
-          passkey={!native && sync.passkeys && supportsPasskeys()}
-          onPasskey={() => void unlock(true)}
-          onClose={closeLost}
-        />
-      )}
+      <Presence>
+        {lost && (
+          <LostSheet
+            passkey={!native && sync.passkeys && supportsPasskeys()}
+            onPasskey={() => void unlock(true)}
+            onClose={closeLost}
+          />
+        )}
+      </Presence>
     </div>
   )
 }
@@ -737,7 +745,7 @@ function CodeStep({
       go: async () => {
         await navigator.clipboard.writeText(code)
         onSaved()
-        toast("Copied. Paste it in your password manager.")
+        tell("Copied. Paste it in your password manager.")
       },
     },
   ]
@@ -753,7 +761,7 @@ function CodeStep({
         a.click()
         URL.revokeObjectURL(url)
         onSaved()
-        toast("Saved gots-recovery-code.txt")
+        tell("Saved gots-recovery-code.txt")
       },
     })
   if (share)
@@ -780,7 +788,7 @@ function CodeStep({
             key={w.label}
             type="button"
             onClick={() =>
-              void w.go().catch(() => toast.error(`Couldn’t ${w.label.toLowerCase()} it.`))
+              void w.go().catch(() => tell.error(`Couldn’t ${w.label.toLowerCase()} it.`))
             }
             className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-full bg-muted text-sm font-semibold whitespace-nowrap"
           >
@@ -887,9 +895,9 @@ export function LinkStep() {
             onClick={async () => {
               try {
                 await navigator.clipboard.writeText(commands.join("\n"))
-                toast("Copied both commands")
+                tell("Copied both commands")
               } catch {
-                toast.error("Couldn’t copy them.")
+                tell.error("Couldn’t copy them.")
               }
             }}
             className="absolute top-1.5 right-1.5 flex size-11 items-center justify-center rounded-xl text-terminal-foreground hover:bg-terminal-foreground/10"
@@ -966,7 +974,7 @@ function LostSheet({
         <BottomSheet
           label="Lost your code"
           onClose={onClose}
-          className="gap-3.5 px-6 pb-[max(24px,env(safe-area-inset-bottom))]"
+          className="gap-3.5 px-6 pb-[max(24px,var(--safe-bottom))]"
         >
           <span className="text-[22px] font-bold tracking-[-0.02em]">No code, no passkey?</span>
           <span className="text-[15px] leading-[1.45] text-muted-foreground">

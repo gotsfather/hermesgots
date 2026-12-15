@@ -5,22 +5,27 @@
  * so this hands back both.
  */
 import { useLiveQuery } from "dexie-react-hooks"
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
-import { toast } from "sonner"
+import {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type PointerEvent,
+  type ReactNode,
+} from "react"
+import { tell } from "@/lib/tell"
 
 import type { Bot } from "@/components/bots"
 import { ChatLog, TodoPill } from "@/components/chat-log"
 import { Composer, EdgeNote, SendChoice } from "@/components/composer"
 import { PromptDock, type PromptAnswer } from "@/components/prompt-dock"
 import { PickMenu } from "@/components/pick-menu"
-import { MessageActions, SheetFrame, PlusSheet } from "@/components/sheets"
-import { Take } from "@/chat-next/take"
-import { BotCoin } from "@/components/bot-coin"
-import { ModelChooser, ModelPill } from "@/components/model-picker"
-import { useDevice } from "@/components/responsive"
-import { HostSaid, readDictation, readModels, speak, type ModelMenu } from "@/chat-next/api"
-import { loadCatalog, type Catalog } from "@/lib/model-catalog"
-import type { ModelChoice } from "@/lib/db"
+import { MessageActions, PlusSheet } from "@/components/sheets"
+import { canRecord, micError, Take } from "@/chat-next/take"
+import { VoiceBar, type VoiceState } from "@/components/voice-bar"
+import { HostSaid, readDictation, speak } from "@/chat-next/api"
 import { stage, type Staged } from "@/chat-next/attach"
 import { ChatDriver, type ChatSnapshot } from "@/chat-next/driver"
 import { pickToken, withPick } from "@/chat-next/pick-token"
@@ -29,6 +34,11 @@ import type { Mention } from "@/lib/mention-marker"
 import { usePicks } from "@/screens/use-picks"
 import { XIcon, FileIcon } from "lucide-react"
 import { useOnline } from "@/lib/online"
+
+/** A press on the mic held this long talks until you let go; today's app's own. */
+const MIC_HOLD_MS = 400
+/** Let go this far from the mic and the held take is dropped. */
+const SLIDE_CANCEL_PX = 80
 
 export interface ChatPlace {
   /** The bot as the header draws it: busy while it works. */
@@ -40,7 +50,8 @@ export interface ChatPlace {
 }
 
 /** A bot's chat, for the hub to draw. Keyed by the bot, so switching bots starts afresh. */
-export function useChatPlace(bot: Bot): ChatPlace {
+/** `onScreen` is whether Chat is the page shown: the hook stays mounted while another page shows. */
+export function useChatPlace(bot: Bot, onScreen: boolean): ChatPlace {
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
   const server = profile?.baseUrl
   const key = profile?.apiKey
@@ -68,37 +79,26 @@ export function useChatPlace(bot: Bot): ChatPlace {
   const [staged, setStaged] = useState<Staged[]>([])
   /** The threads and bots picked from the @ menu: the message names those still in its words. */
   const [mentions, setMentions] = useState<Mention[]>([])
-  const phone = useDevice() === "phone"
   /** The reply held for its actions. */
   const [held, setHeld] = useState<string>()
-  /** The mic: listening while you talk, hearing while the host writes it down. */
-  const [mic, setMic] = useState<"listening" | "hearing">()
+  /** The mic: listening while you talk, hearing while the host writes it down, or failed. */
+  const [mic, setMic] = useState<VoiceState>()
+  const [levels, setLevels] = useState<number[]>()
+  const [startedAt, setStartedAt] = useState<number>()
+  const [failure, setFailure] = useState<string>()
   const take = useRef<Take>(undefined)
+  /** Whether the take being heard goes straight to the bot, kept for Retry. */
+  const sendsTake = useRef(false)
   const voice = useRef<HTMLAudioElement>(undefined)
+  // A take and a reading belong to the bot they were for: leaving it, or the chat, drops both.
   useEffect(
     () => () => {
       void take.current?.cancel()
+      take.current = undefined
       voice.current?.pause()
     },
-    [],
+    [bot.id],
   )
-  const [modelOpen, setModelOpen] = useState(false)
-  /** The host's model options: undefined while read, null when they couldn't be. */
-  const [models, setModels] = useState<ModelMenu | null>()
-  const [catalog, setCatalog] = useState<Catalog>()
-  useEffect(() => {
-    if (server === undefined || key === undefined) return
-    const stop = new AbortController()
-    setModels(undefined)
-    readModels({ server, key }, { signal: stop.signal }).then(
-      (read) => !stop.signal.aborted && setModels(read),
-      () => !stop.signal.aborted && setModels(null),
-    )
-    return () => stop.abort()
-  }, [server, key])
-  useEffect(() => {
-    if (modelOpen && !catalog) void loadCatalog().then(setCatalog)
-  }, [modelOpen, catalog])
   const token = pickToken(text)
   const picks = usePicks(
     bot.id,
@@ -117,7 +117,8 @@ export function useChatPlace(bot: Bot): ChatPlace {
     setStaged([])
     setMentions([])
     setHeld(undefined)
-    setModelOpen(false)
+    setMic(undefined)
+    setFailure(undefined)
   }
 
   const away = !online || bot.presence === "offline" || Boolean(snap?.away)
@@ -133,14 +134,14 @@ export function useChatPlace(bot: Bot): ChatPlace {
       text: given.text,
       ...(given.deny ? { deny: true } : {}),
     })
-    if (!taken) toast(`${bot.name} didn’t take that answer. Try again.`)
+    if (!taken) tell(`${bot.name} didn’t take that answer. Try again.`)
   }
 
   const addFiles = (picked: File[]) => {
     setPlus(false)
     const { staged: next, refusals } = stage(staged, picked)
     setStaged(next)
-    for (const refusal of refusals) toast(refusal)
+    for (const refusal of refusals) tell(refusal)
   }
 
   const send = (words: string) => {
@@ -154,7 +155,7 @@ export function useChatPlace(bot: Bot): ChatPlace {
         })
         .then((taken) => {
           if (taken) setOwnFor(undefined)
-          else toast(`${bot.name} didn’t take that answer. Try again.`)
+          else tell(`${bot.name} didn’t take that answer. Try again.`)
         })
       return
     }
@@ -168,21 +169,21 @@ export function useChatPlace(bot: Bot): ChatPlace {
     }
     if (staged.length) {
       setText(words)
-      return void toast(`Files go with your next message, once ${bot.name} finishes.`)
+      return void tell(`Files go with your next message, once ${bot.name} finishes.`)
     }
     const now = steer
     setSteer(false)
     void driver.queue(words, { steer: now, mentions: named }).then((how) => {
-      if (how === "steered") toast(`${bot.name} heard you and carries on`)
+      if (how === "steered") tell(`${bot.name} heard you and carries on`)
       if (how === "refused") {
         setText((typed) => typed || words)
-        toast(`${bot.name} couldn’t hold that message. Send it once it finishes.`)
+        tell(`${bot.name} couldn’t hold that message. Send it once it finishes.`)
       }
     })
   }
   const stop = async () => {
     if (!driver) return
-    if (await driver.stop()) toast("Stopped. Your next message starts fresh.")
+    if (await driver.stop()) tell("Stopped. Your next message starts fresh.")
   }
 
   const files = staged.length ? (
@@ -223,46 +224,125 @@ export function useChatPlace(bot: Bot): ChatPlace {
 
   const connection = server !== undefined && key !== undefined ? { server, key } : undefined
   const sayFailure = (error: unknown, fallback: string) =>
-    toast(error instanceof HostSaid ? error.message : fallback)
+    tell(error instanceof HostSaid ? error.message : fallback)
 
-  const talk = async () => {
-    if (!connection) return
-    if (mic === "listening" && take.current) {
-      const current = take.current
-      take.current = undefined
-      setMic("hearing")
-      try {
-        const words = await current.finish()
-        if (words) setText((typed) => (typed.trim() ? `${typed.trimEnd()} ${words}` : words))
-        else toast("Nothing was heard. Try again.")
-      } catch (error) {
-        sayFailure(error, `${bot.name} couldn’t hear that. Try again.`)
-      } finally {
-        setMic(undefined)
-      }
-      return
+  // Whether the host can hear you, asked once the bot is open so the mic shows it before a press.
+  const [hears, setHears] = useState<{ ready: boolean; reason?: string; waitMs?: number }>()
+  useEffect(() => {
+    if (server === undefined || key === undefined) return
+    let live = true
+    readDictation({ server, key }).then(
+      (answer) => live && setHears(answer),
+      () => live && setHears(undefined),
+    )
+    return () => {
+      live = false
     }
-    if (mic) return
-    const can = await readDictation(connection).catch(() => undefined)
+  }, [server, key])
+  const textNow = useRef(text)
+  useEffect(() => {
+    textNow.current = text
+  }, [text])
+
+  /** A tap starts a take and the bar ends it; the mic as today's app has it. */
+  const startTake = async () => {
+    if (!connection || take.current) return
+    const can = hears?.ready ? hears : await readDictation(connection).catch(() => undefined)
+    if (can) setHears(can)
     if (!can?.ready) {
-      toast(can?.reason ?? `${bot.name}’s host can’t turn speech into words yet.`)
+      tell(can?.reason ?? `${bot.name}’s host can’t turn speech into words yet.`)
       return
     }
-    const next = new Take(connection, can.waitMs)
+    if (!canRecord()) return void tell("This device can’t record sound.")
+    const next = new Take(connection, can.waitMs, setLevels)
+    take.current = next
+    setFailure(undefined)
+    setLevels(undefined)
+    setStartedAt(undefined)
+    setMic("listening")
     try {
       await next.start()
-    } catch {
-      toast("Couldn’t use your microphone")
+    } catch (error) {
+      if (take.current === next) {
+        take.current = undefined
+        setMic(undefined)
+      }
+      tell(micError(error))
       return
     }
-    take.current = next
-    setMic("listening")
-    toast("Listening")
+    // Cancelled while the mic was being asked for.
+    if (take.current !== next) return void next.cancel()
+    setStartedAt(Date.now())
   }
+
+  /** Stop puts the words in the box; Send sends them. A failed take keeps its pieces for Retry. */
+  const endTake = async (sendIt: boolean) => {
+    const current = take.current
+    if (!current) return
+    sendsTake.current = sendIt
+    setMic("hearing")
+    try {
+      const words = await current.finish()
+      if (take.current !== current) return
+      take.current = undefined
+      setMic(undefined)
+      if (!words) return void tell("Nothing was heard. Try again.")
+      const typed = textNow.current.trim()
+      const joined = typed ? `${textNow.current.trimEnd()} ${words}` : words
+      if (sendIt) send(joined)
+      else setText(joined)
+    } catch (error) {
+      if (take.current !== current) return
+      setFailure(error instanceof HostSaid ? error.message : `${bot.name} couldn’t hear that.`)
+      setMic("failed")
+    }
+  }
+
+  const cancelTake = () => {
+    const current = take.current
+    take.current = undefined
+    setMic(undefined)
+    setFailure(undefined)
+    void current?.cancel()
+  }
+  // Another page drops the take and the reading too: the mic never stays on behind a page.
+  const leaveChat = useEffectEvent(() => {
+    if (take.current || mic) cancelTake()
+    voice.current?.pause()
+  })
+  useEffect(() => {
+    if (!onScreen) leaveChat()
+  }, [onScreen])
+
+  // Held past HOLD_MS, the mic talks until you let go; slide away first and the take is dropped.
+  const pressMic = (event: PointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0) return
+    event.preventDefault()
+    const from = { x: event.clientX, y: event.clientY }
+    const up = (end: globalThis.PointerEvent) => {
+      window.removeEventListener("pointerup", up)
+      window.removeEventListener("pointercancel", up)
+      const since = take.current ? startedRef.current : undefined
+      // A tap, a hold that ended while the mic was still being asked for, or a press the browser
+      // took over keeps recording: the bar's own buttons end it then.
+      if (since === undefined || end.type === "pointercancel") return
+      if (Date.now() - since < MIC_HOLD_MS) return
+      const away = Math.hypot(end.clientX - from.x, end.clientY - from.y) > SLIDE_CANCEL_PX
+      if (away) cancelTake()
+      else void endTake(false)
+    }
+    window.addEventListener("pointerup", up)
+    window.addEventListener("pointercancel", up)
+    void startTake()
+  }
+  const startedRef = useRef<number>(undefined)
+  useEffect(() => {
+    startedRef.current = startedAt
+  }, [startedAt])
 
   const readAloud = async (words: string) => {
     if (!connection) return
-    toast("Reading it aloud")
+    tell("Reading it aloud")
     try {
       const sound = await speak(connection, words)
       voice.current?.pause()
@@ -275,73 +355,20 @@ export function useChatPlace(bot: Bot): ChatPlace {
     }
   }
 
-  const choose = (pick: ModelChoice | undefined) => {
-    setModelOpen(false)
-    if (!driver) return
-    void driver.choose(pick)
-    toast(pick ? `This chat now uses ${pick.model}` : `Back to ${bot.name}’s own model`)
-  }
-  const refreshModels = () => {
-    if (server === undefined || key === undefined) return
-    setModels(undefined)
-    readModels({ server, key }, { refresh: true }).then(
-      (read) => {
-        setModels(read)
-        toast(`Asked ${bot.name} for its models again`)
-      },
-      () => setModels(null),
-    )
-  }
-  const chooser = (
-    <ModelChooser
-      botName={bot.name}
-      face={<BotCoin face={bot.face} label={bot.name} size={32} still />}
-      menu={models}
-      catalog={catalog}
-      recent={profile?.recentModels ?? []}
-      chosen={snap?.pick}
-      onPick={choose}
-      onRefresh={refreshModels}
-      onClose={() => setModelOpen(false)}
-    />
-  )
-
   const note = !online ? (
     <EdgeNote>You’re offline</EdgeNote>
-  ) : mic === "hearing" ? (
-    <EdgeNote>Writing down what you said…</EdgeNote>
   ) : away ? (
     <EdgeNote>{bot.name} is offline</EdgeNote>
   ) : busy && text.trim() && !own ? (
     <SendChoice botName={bot.name} now={steer} onChange={setSteer} />
   ) : null
-  const running = snap?.pick?.model ?? models?.model ?? profile?.hostModel?.model
-  const pill =
-    !own && !note ? (
-      <div className="relative flex flex-col gap-2">
-        {snap?.todos?.items.length ? <TodoPill todos={snap.todos} /> : null}
-        <ModelPill model={running} open={modelOpen} onClick={() => setModelOpen(!modelOpen)} />
-        {modelOpen && !phone && (
-          <>
-            <div aria-hidden className="fixed inset-0 z-20" onClick={() => setModelOpen(false)} />
-            <section
-              role="dialog"
-              aria-label="Choose a model"
-              className="absolute bottom-[52px] left-0 z-21 flex h-[560px] max-h-[70dvh] w-[420px] max-w-[calc(100vw-2rem)] flex-col rounded-3xl bg-popover px-2.5 pt-1.5 pb-2.5 shadow-xl ring-1 ring-black/5"
-            >
-              {chooser}
-            </section>
-          </>
-        )}
-      </div>
-    ) : null
+  const todos = !own && !note && snap?.todos?.items.length ? <TodoPill todos={snap.todos} /> : null
   const edge =
-    menu || files || note || pill ? (
+    files || note || todos ? (
       <>
-        {menu}
         {files}
         {note}
-        {pill}
+        {todos}
       </>
     ) : null
 
@@ -369,7 +396,7 @@ export function useChatPlace(bot: Bot): ChatPlace {
           onRemove={(id) => driver.remove(id)}
           onSteerQueued={(id) =>
             void driver.steerNow(id).then((took) => {
-              toast(
+              tell(
                 took
                   ? `${bot.name} heard you and carries on`
                   : "Couldn’t send that now. It stays next.",
@@ -379,7 +406,7 @@ export function useChatPlace(bot: Bot): ChatPlace {
           onHoldReply={setHeld}
           onRemoveQueued={(id) =>
             void driver.removeQueued(id).then((took) => {
-              if (!took) toast("Couldn’t remove that message. Try again.")
+              if (!took) tell("Couldn’t remove that message. Try again.")
             })
           }
         />
@@ -403,10 +430,26 @@ export function useChatPlace(bot: Bot): ChatPlace {
           busy={busy && !own}
           steer={steer}
           onPlus={() => setPlus(true)}
-          onTalk={() => void talk()}
-          listening={mic === "listening"}
+          onTalk={() => void startTake()}
+          onTalkPress={pressMic}
+          micOff={hears !== undefined && !hears.ready}
+          voice={
+            mic && (
+              <VoiceBar
+                state={mic}
+                levels={levels}
+                startedAt={startedAt}
+                failure={failure}
+                onCancel={cancelTake}
+                onStop={() => void endTake(false)}
+                onSend={() => void endTake(true)}
+                onRetry={() => void endTake(sendsTake.current)}
+              />
+            )
+          }
           placeholder={own ? `Answer ${bot.name} in your own words` : undefined}
           edge={edge}
+          menu={menu}
           ready={staged.length > 0}
         />
       ),
@@ -417,8 +460,8 @@ export function useChatPlace(bot: Bot): ChatPlace {
         onCopy={() => {
           setHeld(undefined)
           navigator.clipboard.writeText(held).then(
-            () => toast("Copied"),
-            () => toast("Couldn’t copy that"),
+            () => tell("Copied"),
+            () => tell("Couldn’t copy that"),
           )
         }}
         onSpeak={() => {
@@ -426,15 +469,6 @@ export function useChatPlace(bot: Bot): ChatPlace {
           void readAloud(held)
         }}
       />
-    ) : modelOpen && phone ? (
-      <SheetFrame
-        label="Choose a model"
-        onClose={() => setModelOpen(false)}
-        className="h-[min(700px,88dvh)] gap-2 px-3 pt-2.5 pb-5"
-      >
-        <span aria-hidden className="mx-auto h-[5px] w-10 shrink-0 rounded-full bg-border" />
-        {chooser}
-      </SheetFrame>
     ) : plus ? (
       <PlusSheet
         botName={bot.name}

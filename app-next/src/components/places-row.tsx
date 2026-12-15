@@ -7,7 +7,8 @@ import { cn } from "@/lib/utils"
 import { shownPlaces, type Place } from "./places"
 
 interface PlacesRowProps {
-  current: Place
+  /** The place open now; none on a screen one step off the hub. */
+  current: Place | null
   /** Threads waiting on the reader, drawn as a blue count on Threads. */
   waiting?: number
   onGo?: (place: Place) => void
@@ -25,14 +26,16 @@ export function PlacesRow({ current, waiting = 0, onGo, places, className }: Pla
       className={cn("relative grid h-14 px-2", className)}
       style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}
     >
-      <span
-        aria-hidden
-        className="absolute inset-y-1.5 left-2 rounded-full bg-(--hub-soft) transition-transform duration-200 motion-reduce:transition-none"
-        style={{
-          width: `calc((100% - 16px) / ${shown.length})`,
-          transform: `translateX(${at * 100}%)`,
-        }}
-      />
+      {at >= 0 && (
+        <span
+          aria-hidden
+          className="absolute inset-y-1.5 left-2 rounded-full bg-(--hub-soft) transition-transform duration-200 motion-reduce:transition-none"
+          style={{
+            width: `calc((100% - 16px) / ${shown.length})`,
+            transform: `translateX(${at * 100}%)`,
+          }}
+        />
+      )}
       {shown.map(({ id, name, icon: Icon }) => {
         const on = id === current
         return (

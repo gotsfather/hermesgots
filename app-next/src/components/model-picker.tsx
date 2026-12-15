@@ -2,6 +2,9 @@
  * The model pill over the composer and the picker it opens: the bot's own model on its host, the
  * chat's recent picks, and every provider the host is configured for, each model with its BenchLM
  * overall score. A phone raises it as a sheet; a wider screen opens it as a popover over the pill.
+ *
+ * No screen uses it yet: the pill left the composer, and the owner chose to keep this, and the
+ * BenchLM rankings it draws, for the bot profile's Models settings in milestone 7.
  */
 import {
   BarChart3Icon,

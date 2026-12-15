@@ -11,12 +11,30 @@ import {
   warmDictation,
   type Connection,
 } from "./api"
+import { prefersReducedMotion } from "@/lib/media"
 import { randomId } from "@/lib/utils"
 
 /** A piece's longest run: today's app's own cap. */
 const PIECE_MS = 25_000
 
 const TYPES = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4", "audio/webm"]
+
+/** The meter's bars and how often it reads the mic: today's app's own. */
+export const BARS = 32
+const SAMPLE_MS = 50
+
+/** Whether this device can record at all. */
+export const canRecord = () =>
+  typeof MediaRecorder === "function" && Boolean(globalThis.navigator?.mediaDevices?.getUserMedia)
+
+/** Why the mic couldn't be had, in today's app's words. */
+export function micError(error: unknown) {
+  const name = error instanceof DOMException ? error.name : ""
+  if (name === "NotAllowedError" || name === "SecurityError") return "Microphone access is blocked."
+  if (name === "NotFoundError") return "No microphone found."
+  if (name === "NotReadableError") return "The microphone is in use by another app."
+  return "Couldn’t start the microphone."
+}
 
 export class Take {
   private readonly id = `take-${randomId()}`
@@ -33,17 +51,55 @@ export class Take {
 
   /** How long the host says a confirm may take, from its `info`. */
   private readonly waitMs?: number
+  /** The meter: how loud the last `BARS` readings were, 0 to 1, newest last. */
+  private readonly onLevels?: (levels: number[]) => void
+  private audio?: AudioContext
+  private meter?: ReturnType<typeof setInterval>
 
-  constructor(connection: Connection, waitMs?: number) {
+  constructor(connection: Connection, waitMs?: number, onLevels?: (levels: number[]) => void) {
     this.connection = connection
     this.waitMs = waitMs
+    this.onLevels = onLevels
   }
 
   /** Asks for the mic and starts recording; throws when the mic can't be had. */
   async start() {
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    this.stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        channelCount: 1,
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+    })
     void warmDictation(this.connection)
     this.next()
+    this.measure()
+  }
+
+  /** Reads the mic's loudness for the bars; without a meter the take records all the same. */
+  private measure() {
+    const stream = this.stream
+    if (!stream || !this.onLevels || prefersReducedMotion()) return
+    try {
+      const audio = new AudioContext()
+      void audio.resume().catch(() => {})
+      const analyser = audio.createAnalyser()
+      analyser.fftSize = 512
+      audio.createMediaStreamSource(stream).connect(analyser)
+      this.audio = audio
+      const samples = new Uint8Array(analyser.fftSize)
+      let levels = Array<number>(BARS).fill(0)
+      this.meter = setInterval(() => {
+        analyser.getByteTimeDomainData(samples)
+        let sum = 0
+        for (const sample of samples) sum += ((sample - 128) / 128) ** 2
+        levels = [...levels.slice(1), Math.min(1, Math.sqrt(sum / samples.length) * 5)]
+        this.onLevels?.(levels)
+      }, SAMPLE_MS)
+    } catch {
+      // No meter: the bars stay flat.
+    }
   }
 
   private next() {
@@ -82,6 +138,9 @@ export class Take {
   private async end() {
     this.stopping = true
     clearTimeout(this.cut)
+    clearInterval(this.meter)
+    void this.audio?.close().catch(() => {})
+    this.audio = undefined
     const recorder = this.recorder
     if (recorder && recorder.state !== "inactive") {
       await new Promise<void>((done) => {
@@ -92,7 +151,10 @@ export class Take {
     for (const track of this.stream?.getTracks() ?? []) track.stop()
   }
 
-  /** Stops and answers the words; throws with the host's own sentence where it gives one. */
+  /**
+   * Stops and answers the words; throws with the host's own sentence where it gives one. Called
+   * again after a failure, it asks the host once more for the same pieces: that is Retry.
+   */
   async finish(): Promise<string> {
     await this.end()
     await Promise.all(this.uploads)

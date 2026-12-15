@@ -34,7 +34,8 @@ function render() {
         // doesn't warn about it.
         scriptProps={{ type: "application/json" }}
       >
-        <BrowserRouter>
+        {/* Without transitions a change of address draws at once, so a page can slide (`slidePage`). */}
+        <BrowserRouter useTransitions={false}>
           <App />
         </BrowserRouter>
         <Toaster
