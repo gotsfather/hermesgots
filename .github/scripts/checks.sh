@@ -19,7 +19,7 @@ exec 3>&1
 # news a step has. Under the shortest silence a runner tolerates.
 BEAT_SECONDS=${BEAT_SECONDS:-60}
 
-for dir in app plugin website; do
+for dir in app app-next plugin website; do
   if [ ! -d "$dir" ]; then
     echo "checks.sh: run from the repository root (no $dir/ here)" >&2
     exit 1
@@ -205,8 +205,9 @@ app() {
   gate node --experimental-strip-types scripts/check-share-build.mjs
 }
 
-# The new app (`app-next/`), built beside today's until it replaces it: the same gates as the app
-# area, run together, and its own Storybook build, since its stories are its parts.
+# The new app (`app-next/`), built beside today's until it replaces it: lint, typecheck, unit and
+# component tests and its build. Its Storybook build is `storybook.yml`'s gate, and its Android
+# project is `android.yml`'s; it has no share page, so none of the app's share or chunk gates.
 app_next() {
   cd app-next
   gate pnpm install --frozen-lockfile
