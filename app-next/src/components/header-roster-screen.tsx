@@ -11,7 +11,7 @@ import { chatSeed } from "./chat-seed"
 import { ChatLog } from "./chat-screen"
 import { Composer, MadeChip } from "./composer"
 import { Hub, Toast } from "./hub"
-import { Roster } from "./roster"
+import { Roster, RosterHint } from "./roster"
 
 export type HeaderStart =
   "rest" | "holding" | "open" | "slide" | "grouped" | "search" | "nomatch" | "super"
@@ -63,7 +63,14 @@ export function HeaderRosterScreen({
         )
       }
       dock={<Composer botName={current.name} value="" edge={<MadeChip label="2 files" />} />}
-      over={toast && <Toast>{toast}</Toast>}
+      over={
+        <>
+          {open && start === "slide" && (
+            <RosterHint>{`Let go to open ${bots.find((b) => b.id === "scout")?.name}`}</RosterHint>
+          )}
+          {toast && <Toast>{toast}</Toast>}
+        </>
+      }
     >
       <ChatLog items={chatSeed("talk", current.name).items} botName={current.name} />
     </Hub>

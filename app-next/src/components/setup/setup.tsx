@@ -24,6 +24,7 @@ import {
   RestoreArt,
   VaultArt,
 } from "@/components/setup/setup-art"
+import { Presence } from "@/components/presence"
 import { BottomSheet } from "@/components/sheets"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
@@ -670,13 +671,15 @@ export function Setup() {
         )}
       </main>
 
-      {lost && (
-        <LostSheet
-          passkey={!native && sync.passkeys && supportsPasskeys()}
-          onPasskey={() => void unlock(true)}
-          onClose={closeLost}
-        />
-      )}
+      <Presence>
+        {lost && (
+          <LostSheet
+            passkey={!native && sync.passkeys && supportsPasskeys()}
+            onPasskey={() => void unlock(true)}
+            onClose={closeLost}
+          />
+        )}
+      </Presence>
     </div>
   )
 }
