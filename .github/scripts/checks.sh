@@ -37,8 +37,8 @@ endgroup() {
 
 # Every gate's own log, so gates that run at the same time cannot interleave theirs: a `::group::`
 # block holding another gate's output is unreadable, and the end of a failure's log is the part a
-# reader needs. `mktemp`, never a path in the tree.
-LOGS=$(mktemp -d)
+# reader needs. `mktemp`, never a path in the tree, made per area (see `area`).
+LOGS=
 GATE_NAMES=()
 GATE_PIDS=()
 DURATIONS=()
@@ -254,6 +254,9 @@ ci() {
 # way out — including when a gate failed and `set -e` ended the area early, which is the run whose
 # numbers a reader most wants.
 area() {
+  # Each area keeps its gates' logs in a directory of its own: `on_exit` removes it, and under `all`
+  # one shared directory was gone before the next area's gates could write to it.
+  LOGS=$(mktemp -d)
   trap on_exit EXIT
   "$@"
 }
