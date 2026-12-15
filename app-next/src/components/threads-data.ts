@@ -278,3 +278,9 @@ export function todayGroups(rows: Thread[]) {
     .sort((a, b) => Number(!!b.unread) - Number(!!a.unread))
   return { live, need, working, done }
 }
+
+/** Nothing for today: no waits, nothing running, nothing finished today and no routine still to run. */
+export function todayIsEmpty(rows: Thread[], later: readonly unknown[]) {
+  const { need, working, done } = todayGroups(rows)
+  return !need.length && !working.length && !done.length && !later.length
+}

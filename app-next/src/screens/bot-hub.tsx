@@ -537,7 +537,8 @@ function BotHubFor({
           : NO_LINES
       }
       onGo={go}
-      onSearch={() => go("search")}
+      // On the Threads list the magnifier searches its threads, in place; elsewhere it opens search.
+      onSearch={page === "threads" && opens === undefined ? threads.search : () => go("search")}
       waiting={threads.waiting}
       threads={{
         rows: threads.rows,

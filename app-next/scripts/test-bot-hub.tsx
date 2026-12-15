@@ -1125,3 +1125,42 @@ test("Delegation leads with the Subagent model, and a pick writes the host's del
   globalThis.fetch = realFetch
   await db.profiles.clear()
 })
+
+test("with nothing for today, Threads opens on All with no switch; the header's search finds threads", async () => {
+  const lastWeek = Date.now() - 6 * 86_400_000
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  await db.conversations.bulkPut([
+    chat("trip", { title: "Trip to Lisbon", createdAt: lastWeek - 60_000, updatedAt: lastWeek }),
+  ])
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/threads"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      const main = () => find("main")?.textContent ?? ""
+      absent('[role="tablist"][aria-label="Which threads"]', "no Today and All switch")
+      assert.match(main(), /Trip to Lisbon/, "All is showing")
+      assert.ok(find('[role="tablist"][aria-label="Filter threads"]'), "with its pills")
+      absent('main input[type="search"]', "and no search box in the list")
+
+      await click(find('button[aria-label="Search Hermes"]'))
+      const box = find('input[aria-label="Search Hermes’s threads"]') as HTMLInputElement | null
+      assert.ok(box, "the header's magnifier opens a field over the list")
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+          box,
+          "lisbon",
+        )
+        box!.dispatchEvent(new Event("input", { bubbles: true }))
+      })
+      assert.ok(find('section[aria-label="Found"]'), "and finds the thread")
+      await click(find('button[aria-label="Close search"]'))
+      absent('input[aria-label="Search Hermes’s threads"]', "Close puts the list back")
+    },
+  )
+  await db.conversations.clear()
+  await db.profiles.clear()
+})

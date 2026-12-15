@@ -22,7 +22,7 @@ import { HubScope } from "./hub-scope"
 import { ALL, AWAY, PLACE_LINES, TODAY, type PlaceLine } from "./menu-data"
 import { PlacesRow } from "./places-row"
 import type { Place } from "./places"
-import type { LaterRow, Thread } from "./threads-data"
+import { todayIsEmpty, type LaterRow, type Thread } from "./threads-data"
 import { useDevice } from "./responsive"
 import type { WorkshopProps } from "./workshop"
 import {
@@ -217,6 +217,8 @@ function WideHub({
   rail,
 }: FrameProps & { rail: boolean }) {
   const [view, setView] = useState<"today" | "all">("today")
+  // With nothing for today, the sidebar shows All and leaves the switch out, as the Threads list does.
+  const todayEmpty = threads ? todayIsEmpty(threads.rows, threads.later ?? []) : false
   // A click on the card does what the phone's hold does, and with Roster open what its tap does.
   const card = rosterOpen ? (onFaceTap ?? onFaceHold) : (onFaceHold ?? onFaceTap)
   return (
@@ -246,12 +248,12 @@ function WideHub({
           <PlaceList current={place ?? undefined} lines={lines} places={places} onGo={onGo} />
           {!noThreads && (
             <>
-              <ViewSwitch view={view} onView={setView} />
+              {!todayEmpty && <ViewSwitch view={view} onView={setView} />}
               {threads ? (
                 <ThreadSideList
                   rows={threads.rows}
                   later={threads.later}
-                  view={view}
+                  view={todayEmpty ? "all" : view}
                   current={threads.current}
                   onOpen={threads.onOpen}
                   onLater={threads.onLater}
