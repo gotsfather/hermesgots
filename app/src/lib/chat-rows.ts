@@ -2,9 +2,9 @@
  * A bot's chats as a list draws them: the query its list and the sidebar both read, the bound on the
  * tails that are read, the row each chat draws as, and the rooms the lists seat (ADR 0115).
  *
- * The query answers a **set** of bots, one bot's list being the single-element case: the app's one
- * list draws every bot's chats at once (ADR 0182), and a bot's own list draws just its own. Every row it
- * answers carries the bot it came with, since one screen now draws rows of many bots.
+ * The query answers a **set** of bots: the app's one list draws every bot's chats at once (ADR 0182),
+ * and one bot's rows are the single-element case. Every row it answers carries the bot it came with,
+ * since one screen draws rows of many bots.
  */
 import { useLiveQuery } from "dexie-react-hooks"
 import { useMemo } from "react"
@@ -14,7 +14,6 @@ import {
   chatRowOf,
   isListed,
   lineOf,
-  shownSideChats,
   type BotListRow,
   type ChatFilter,
   type ChatWithBot,
@@ -174,7 +173,7 @@ async function sessionLineOf(chat: Conversation): Promise<string | undefined> {
  * One chat's row, with its tail read where the bound put it, and the bot it is a chat of.
  *
  * The read that dates the row is the newest message of *either* role, so the row's other clock —
- * `latest`, which the Side Chat List lists by — is stamped off the same read and costs nothing extra.
+ * `latest` — is stamped off the same read and costs nothing extra.
  * A row the bound left unread carries neither, and a list orders it by the record's own clock.
  *
  * Where the bot can be called, the chat's own screen is chat-next (ADR 0110), whose one writer keeps
@@ -255,28 +254,6 @@ function badgeMarkOf(chat: Conversation) {
     archived: chat.archived,
     at: chat.newsAt ?? 0,
   }
-}
-
-/**
- * Whether any of a bot's side chats is unread: Main's one control in the bar is badged by this and
- * nothing else.
- *
- * A query of its own, and not the list's rows (`useBotRows`): the control stands in Main's bar while a
- * reply streams into the thread under it, and every flush writes `db.messages` — a badge that read the
- * rows would re-run one index read per tailed chat on each of those writes, for a dot. So it reads the
- * bot's chat records and each item's read point, and compares the record's own `newsAt`, the one
- * moment a dot may be read from (`chat-news.ts`). No `messages`, no rooms poller, no row: a room's
- * news is not a chat's, and the list is where its rows are read.
- */
-export function useSideChatsUnread(profileId: string): boolean {
-  const readPoint = useReadPoint()
-  return (
-    useLiveQuery(async () => {
-      if (!profileId) return false
-      const chats = await readBotChats(profileId)
-      return newsOf(shownSideChats(chats.map(badgeMarkOf)), readPoint)
-    }, [profileId, readPoint]) ?? false
-  )
 }
 
 /**
@@ -436,10 +413,10 @@ export function useBotRows(
     // composed: the row draws no bot name (ADR 0182), so the name is the one word a search has to find
     // a chat by (`chatList`, G10), and this file may hold React while the rule may not.
     //
-    // A bot's own list gains it too, on purpose. Its rows are all one bot's, so a query naming that
-    // bot keeps every row rather than none — the widening a reader sees is "all of this bot's chats"
-    // where they used to see "No chats match.", which is harmless, and a rule that asked each caller
-    // which list it draws would be a second rule for one field.
+    // The rows of a bot's profile gain it too, on purpose. Its rows are all one bot's, so a query naming
+    // that bot keeps every row rather than none — the widening a reader sees is "all of this bot's
+    // chats" where they used to see "No chats match.", which is harmless, and a rule that asked each
+    // caller which list it draws would be a second rule for one field.
     return {
       bots: fresh.bots,
       rows: rows.map((row) => ({ ...row, botName: botName(row.bot) })),

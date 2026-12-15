@@ -1,8 +1,8 @@
 /**
- * A bot's chat list as a rule: what one row says, the order the rows are drawn in, what a search keeps
- * and how many pins the list holds. The screen draws exactly this (`components/chat/chat-list.tsx`),
- * and the sidebar's bot rows and this list read one bot's chats, so the row's shape lives here rather
- * than in either of them.
+ * The app's chat list as a rule: what one row says, the order the rows are drawn in, what a search
+ * keeps and how many pins the list holds. The screen draws exactly this
+ * (`components/chat/chat-list.tsx`), and a bot's profile draws the same rows, so the row's shape
+ * lives here rather than in either of them.
  *
  * A row's line is the last thing the reader was told: the bot's newest words, and the reader's own only
  * while the bot has not answered them yet, because what they typed is not news to them. Its time is that
@@ -13,11 +13,11 @@
  *
  * A row carries a second clock beside that one — `latest`, the newest message of either role — which
  * rides the same tail read, so a list can be ordered by when a chat last moved at all without paying
- * for another read: the Side Chat List and the app's one list read that one, because a chat the reader
- * has just written in is the one they are in (`ChatClock`).
+ * for another read: the app's Chat list reads that one, because a chat the reader has just written in
+ * is the one they are in (`ChatClock`).
  *
  * A bot's **Main** is a row like any other, drawn at the app's own word (`MAIN_TITLE`) rather than the
- * host's title, and `sideChats` is the one rule for the rows a bot's screen lists beside it.
+ * host's title, and the chat rows stand in one list.
  */
 import { formatDate } from "./format.ts"
 import { filterByFuzzy } from "./fuzzy.ts"
@@ -318,40 +318,10 @@ export function chatRowOf(
 }
 
 /**
- * What the side-chat rule reads of a row: a chat-list row, or the record-derived marks a badge is
- * counted from — the two clocks and the words are nobody's business of this rule's.
- */
-type SidedRow = Pick<ChatListRow, "main" | "archived">
-
-/**
- * The rows a bot's screen lists as its side chats: one rule for the Side Chat List, its subtitle's
- * count and Main's badge, so no two of them can disagree about what a side chat is (ADR 0182).
- *
- * A side chat is a **chat** or a **room** that is not Main — the bot's Main is the screen it is drawn
- * from, never a row beside it.
- * The archive is deliberately not this rule's: `keptBy`/`KEEPS` decide that, so a row the reader put
- * away is still a side chat and stands under the Archived pill, which is the only pill that draws it.
- * What a screen shows of these is `shownSideChats` below.
- */
-export function sideChats<T extends SidedRow>(rows: readonly T[]): T[] {
-  return rows.filter((row) => !row.main)
-}
-
-/**
- * What a screen shows of a bot's side chats: `sideChats` less the ones the reader archived, which no
- * pill but Archived draws. The Side Chat List's subtitle counts these, Main's control is badged by
- * them, and the list's All pill draws them, so three surfaces cannot disagree about how many there are.
- */
-export function shownSideChats<T extends SidedRow>(rows: readonly T[]): T[] {
-  return sideChats(rows).filter((row) => !row.archived)
-}
-
-/**
- * The clock a list orders its rows by. `at` is what a bot's list of its chats has always been ordered
- * by — the newest word the bot sent, so a chat is as new as the last thing the reader was told — and
- * `latest` is the newest message of either role, which is the clock the Side Chat List and the app's
- * one Chat list read: a chat the reader has just written in is where they are, so it stands on top.
- * `at` remains the rule's own default for a list that names no clock.
+ * The clock a list orders its rows by. `at` is the newest word the bot sent, so a chat is as new as
+ * the last thing the reader was told; `latest` is the newest message of either role, which is the
+ * clock the app's Chat list reads: a chat the reader has just written in is where they are, so it
+ * stands on top. `at` remains the rule's own default for a list that names no clock.
  *
  * The list is the one owner of this: `chatList` applies it as the rows are drawn, and no query that
  * answers rows orders them by a clock of its own, since a second order would be the one the reader
@@ -394,12 +364,12 @@ export const pinnedBand = (pinned: boolean, band: ListBand): ListBand => (pinned
  * newest on top, ties by id so every device draws them alike. A pin's own band reads the order the
  * pins were made — `pinnedAt` ascending, the earliest on top, and a pin written before the app kept a
  * clock reading as the earliest. Named on its own so a list that draws the same rows for another
- * screen — the app's one Chat list, a bot's Side Chat List, Home's own — ranks them by the same rule.
+ * screen — the app's one Chat list, Home's own — ranks them by the same rule.
  *
- * `clock` is the row's own time the band is read by (`ChatClock`): one rule for both lists, so the
- * two layouts cannot order the same rows two ways. `bandOf` is the ladder a list hands in; a list
- * that names none keeps the order it had before the ladder existed — a pin, then the clock — since
- * some lists draw rows with no state to band by.
+ * `clock` is the row's own time the band is read by (`ChatClock`): one rule for every list, so none
+ * can order the same rows two ways. `bandOf` is the ladder a list hands in; a list that names none
+ * keeps the order it had before the ladder existed — a pin, then the clock — since some lists draw
+ * rows with no state to band by.
  */
 export function compareChatOrder<
   T extends Pick<ChatListRow, "id" | "at" | "latest" | "pinned" | "pinnedAt">,
@@ -504,7 +474,7 @@ export function pinMarkOf(row: Pick<ChatRecord, "pinned" | "archived" | "main">)
 }
 
 /**
- * The pills a bot's list narrows its rows by, in the order they stand. A filter only narrows: the one
+ * The pills the Chat list narrows its rows by, in the order they stand. A filter only narrows: the one
  * pressed keeps the rows it names and the list's own order decides where they sit. Archived stands
  * straight after Unread because it is the one pill a reader reaches for after the rows that want
  * them: what they set aside is one press further on, and nowhere else.

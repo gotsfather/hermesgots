@@ -13,7 +13,6 @@ import { db } from "@/lib/db"
 import { useNav } from "@/lib/nav"
 import { answerBackPress, pressBack, setBackGuard } from "@/lib/native"
 import { NewStartScreen } from "@/components/new-start-screen"
-import { SideChatsPage } from "@/routes/side-chats"
 import { ChatPage } from "@/routes/chat"
 import { SettingsPage } from "@/routes/settings"
 
@@ -219,23 +218,6 @@ test("a press at another entry of the same address is not the armed press", asyn
  */
 const BOT = "bot-1"
 
-/**
- * A bot's **Side Chat List** at its own address, where the platform's back is the one rung up to the
- * bot's Main (ADR 0161): the list is a screen of the bot's, never the app's edge, so the press there
- * steps rather than leaving — at the app's first entry it puts Main in the list's place.
- */
-const sideListAt = () => (
-  <MemoryRouter initialEntries={[`/b/${BOT}/sidechats`]}>
-    <Path />
-    <Routes>
-      <Route element={<AppShell />}>
-        <Route path="b/:profileId/sidechats" element={<SideChatsPage />} />
-        <Route path="b/:profileId" element={<p data-bot-main />} />
-      </Route>
-    </Routes>
-  </MemoryRouter>
-)
-
 const DRAWER_DIALOG = '[role="dialog"][data-open] [data-slot="sheet-title"]'
 
 /** A screen's own way into the drawer, which is the only press that opens it now (ADR 0260). */
@@ -299,37 +281,17 @@ test(
   }),
 )
 
-/** The bot's Main under the app's shell, which is what registers the phone's drawer. */
-const mainAt = () => (
-  <MemoryRouter initialEntries={[`/c/${MAIN}`]}>
-    <Path />
-    <Routes>
-      <Route element={<AppShell />}>
-        <Route path="c/:id" element={<ChatPage />} />
-      </Route>
-    </Routes>
-  </MemoryRouter>
-)
-
 const chatAt = (id: string) => (
   <MemoryRouter initialEntries={[`/c/${id}`]}>
     <Path />
     <State />
     <Routes>
       <Route path="c/:id" element={<ChatPage slot="route" />} />
-      {/* A chat's way back is its bot's list, which has an address of its own. */}
-      <Route path="b/:profileId/sidechats" element={<p data-bot-list />} />
+      {/* A chat's way back is the app's one Chat list. */}
+      <Route path="chat" element={<p data-chat-list />} />
     </Routes>
   </MemoryRouter>
 )
-
-/** The bot's Main: the one chat its entry opens on, whose bar leads nowhere. */
-const MAIN = "back-main"
-
-async function seedMainOfBot() {
-  await seedChatOfBot(MAIN)
-  await db.conversations.update(MAIN, { main: true })
-}
 
 /** One chat of a bot this device holds, drawn by the screen every bot's chat opens on. */
 async function seedChatOfBot(id = "back-chat") {
@@ -337,7 +299,7 @@ async function seedChatOfBot(id = "back-chat") {
   await seedChat({
     id,
     profile,
-    settings: { developer: true, activeProfileId: profile.id, botChatV1: true },
+    settings: { developer: true, activeProfileId: profile.id },
     messages: [
       {
         id: "back-chat-1",
@@ -364,9 +326,9 @@ test(
           "the chat",
         )
         assert.equal(
-          findAll('[data-slot="header-leading"] button[aria-label="Back to Mainly"]').length,
+          findAll('[data-slot="header-leading"] button[aria-label="Back to Chat"]').length,
           1,
-          "the bar leads with the way back to the bot's list",
+          "the bar leads with the way back to the Chat list",
         )
         assert.equal(
           findAll('[data-slot="header-leading"] button[aria-label="Open conversations"]').length,
@@ -374,7 +336,7 @@ test(
           "and the drawer stands nowhere on a bar that leads back",
         )
         assert.equal(
-          findAll('[data-slot="header-actions"] button[aria-label="Back to Mainly"]').length,
+          findAll('[data-slot="header-actions"] button[aria-label="Back to Chat"]').length,
           0,
           "the corner is the actions' alone",
         )
@@ -386,7 +348,7 @@ test(
 )
 
 test(
-  "a chat steps onto its bot's list, rather than leaving the app",
+  "a chat steps onto the Chat list, rather than leaving the app",
   atWidth(390, async () => {
     await seedChatOfBot()
     const history = atDepth(0)
@@ -402,11 +364,8 @@ test(
           "the screen takes the press rather than the app leaving",
         )
         assert.deepEqual(history.backs, [], "with no step to take: the list takes the chat's entry")
-        await until(
-          async () => path() === `/b/${BOT}/sidechats`,
-          "the bot's list in the chat's place",
-        )
-        assert.ok(find("[data-bot-list]"), "the list the conversation stands one rung above")
+        await until(async () => path() === "/chat", "the Chat list in the chat's place")
+        assert.ok(find("[data-chat-list]"), "the list the conversation stands one rung above")
       })
     } finally {
       history.restore()
@@ -466,65 +425,6 @@ test(
     } finally {
       disarm()
       window.history.replaceState(before, "")
-    }
-  }),
-)
-
-test(
-  "Bot Chat v1's Main is the app's edge: the press arms the exit, then leaves",
-  atWidth(390, async () => {
-    await seedMainOfBot()
-    const history = atDepth(0)
-    try {
-      await mount(mainAt(), async () => {
-        await until(
-          async () => Boolean(document.querySelector('[data-slot="header-title"]')),
-          "the bot's Main",
-        )
-        assert.equal(pressBack(), "app", "nothing stands behind Main, so no screen takes it")
-        assert.equal(answerBackPress(), "armed", "the app's own toast, the press after it leaving")
-        assert.equal(path(), `/c/${MAIN}`, "the layout has no Home tree to return to")
-        absent(DRAWER_DIALOG, "and no menu stands over it")
-        assert.equal(answerBackPress(), "leave", "and the press the toast promised leaves")
-      })
-    } finally {
-      disarm()
-      history.restore()
-    }
-  }),
-)
-
-test(
-  "a bot's list answers the platform's press with Main, never with the app's exit",
-  atWidth(390, async () => {
-    await seedMainOfBot()
-    await db.conversations.put({
-      id: "back-side",
-      profileId: BOT,
-      title: "A side chat",
-      hermesSessionId: "gots-back-side",
-      createdAt: 3,
-      updatedAt: 4,
-      changedAt: 4,
-    })
-    const history = atDepth(0)
-    try {
-      await mount(sideListAt(), async () => {
-        await until(
-          async () => Boolean(document.querySelector('[data-slot="header-title"]')),
-          "the bot's list",
-        )
-        // The list is a screen of the bot's, not the app's edge: the press is Main, one rung up.
-        assert.equal(
-          pressBack(),
-          "screen",
-          "the list takes the press rather than the app leaving it",
-        )
-        await until(async () => Boolean(find("[data-bot-main]")), "Main in the list's place")
-        assert.equal(path(), `/b/${BOT}`, "the bot's entry, which is where Main stands")
-      })
-    } finally {
-      history.restore()
     }
   }),
 )

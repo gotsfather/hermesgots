@@ -2,22 +2,19 @@ import { useEffect, useRef } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { matchPath, useLocation } from "react-router"
 
-import { botChatsPath, botMainPath } from "@/lib/bot-tabs"
+import { botMainPath } from "@/lib/bot-tabs"
 import { CANVAS_NEW_PATH, CANVAS_PATH } from "@/lib/canvas-list"
 import { standsAlone } from "@/lib/canvas-shortcut"
+import { db } from "@/lib/db"
 import {
   CHATS_PATH,
   CODE_PATH,
-  listPathOf,
   NEW_CHAT_PATH,
   NEW_ROOM_PATH,
   PROJECTS_PATH,
-  useChatLayout,
-  useListScreensHidden,
-} from "@/lib/chat-layout"
-import { useBotMain } from "@/lib/chat-rows"
-import { db } from "@/lib/db"
+} from "@/lib/list-screens"
 import { listsAsChat } from "@/lib/lists-as-chat"
+import { useListScreensHidden } from "@/lib/use-list-screens-hidden"
 import { useHuge, useLarge, useXLarge, useXXLarge } from "@/lib/media"
 import { ROUTINES_PATH } from "@/lib/routine-run"
 import { useSidebarCollapsed } from "@/lib/sidebar"
@@ -193,22 +190,18 @@ export function useCodePane(): FeaturePane | undefined {
  * is true there with nothing selected. A chat is one address for every screen (`/c/<id>`), so which
  * list one opens beside is the **record's** to say: this lane claims a chat the Chat list draws — a
  * chat the bot lists, or a room — and never a project session or a canvas, which are Code's and their
- * own screen's (ADR 0115). At the cutover the press's tag stops being the claim (ADR 0182), so a
- * chat reached from a notification or a reload opens beside the list that holds it too.
+ * own screen's (ADR 0115). The press's tag is not the claim (ADR 0182): a chat reached from a
+ * notification or a reload opens beside the list that holds it too.
  *
  * The two screens it starts something on — New chat and New room — are its item as well, standing in
  * the item lane with no row selected: they are where a chat would be, so the list that opened them
  * is the one that stays beside them (Code's New session has always stood beside Code's list this way).
  * A bot's doorway is the third (ADR 0222): the tile over this list opens a bot, and a bot with no Main
  * to open is its door's, so the door stands beside the lane rather than over the whole screen.
- *
- * It answers nothing under Bot Chat v1: there the bot's own **Side Chat List** is the lane a chat of
- * its opens beside, and the app's one list is no screen of that layout.
  */
 export function useChatsPane(): FeaturePane | undefined {
   const split = useSplit()
   const screensHidden = useListScreensHidden()
-  const layout = useChatLayout()
   const { pathname, state } = useLocation()
   // A chat Home opened is Home's item, not this list's, however the Chat list would draw it: the
   // press carried `home`, and the tree the reader left is the lane that stays (ADR 0236).
@@ -219,9 +212,7 @@ export function useChatsPane(): FeaturePane | undefined {
   // The bot whose doorway this address is, where it is one: `/b/<bot>` alone, never one of the
   // screens under it, which are the bot's own rather than this list's (ADR 0222).
   const doorway = matchPath(botMainPath(":profileId"), pathname)?.params.profileId
-  // Read only where this lane is the one that could claim it: under Bot Chat v1 this list is no
-  // screen, so a chat opened there costs this device no read at all.
-  const id = layout === "chats" ? matchPath("/c/:id", pathname)?.params.id : undefined
+  const id = matchPath("/c/:id", pathname)?.params.id
   // Tagged with the id it ran for, since a new id still sees the last answer for a moment.
   const read = useLiveQuery(async () => {
     const found = id ? await db.conversations.get(id) : undefined
@@ -246,7 +237,7 @@ export function useChatsPane(): FeaturePane | undefined {
   // a chat — or beside the screens it would start something on (ADR 0240).
   if (screensHidden !== false) return undefined
   let pane: FeaturePane | undefined
-  if (split && layout === "chats") {
+  if (split) {
     if (fromHome) return undefined
     if (matchPath(CHATS_PATH, pathname)) pane = { open: true }
     // The screens this list starts something on are its item, not a page of their own: New chat and
@@ -281,9 +272,8 @@ export function useChatsPane(): FeaturePane | undefined {
  */
 export function useHomePane(): FeaturePane | undefined {
   const split = useSplit()
-  const layout = useChatLayout()
   const { pathname, state } = useLocation()
-  if (!split || layout !== "chats") return undefined
+  if (!split) return undefined
   if (pathname === "/") return { open: true }
   if (!(state as { home?: boolean } | null)?.home) return undefined
   if (matchPath(NEW_CHAT_PATH, pathname) || matchPath(NEW_ROOM_PATH, pathname))
@@ -295,111 +285,6 @@ export function useHomePane(): FeaturePane | undefined {
   const project = matchPath(`${PROJECTS_PATH}/:profileId/:projectId`, pathname)?.params
   if (project) return { open: true, selected: `${project.profileId}/${project.projectId}` }
   return undefined
-}
-
-/**
- * A bot's Side Chat List beside the screen it opened: the list itself — where it stands and whose
- * chats it holds — and the chat open in it.
- *
- * The lane names the **list**, not the bot the list happens to be of: a list is what stands beside a
- * chat and the address its way back lands on, so `screen` is the list's own address, read off the one
- * rule the routes build their lists from.
- */
-export interface BotPane extends FeaturePane {
-  /** The list's own screen: where a chat's way back lands, and the one screen the pair counts as. */
-  screen: string
-  /** The bot whose chats the list holds. */
-  profileId: string
-}
-
-/**
- * A bot's own chats stay beside the chat they opened, the way Code's sessions stay beside theirs:
- * its own addresses (`/b/<bot>/sidechats` and the routines under it) keep the list's lane, and a chat
- * of that bot's (`/c/<id>`) opens it with the chat's row selected. A chat is read from its address's
- * row, and the list's own links say which bot they are for in `state.bot`, so the lane holds while
- * the row loads.
- *
- * The **Side Chat List** stands at both of the bot's list addresses, with the bot's **Main** selected
- * beside it — open only where this device holds one, so a bot whose Main is not known yet keeps its
- * list standing whole rather than beside a blank. Its routines are a page of the bot's rather than a
- * chat, so the list stands beside them without a selected row — as it stands beside **New room**,
- * the screen its own foot opens over itself.
- *
- * Everything the list draws is a row of it — the bot's side chats and the rooms its roster seats — so
- * each opens beside it; a project session is Code's and a canvas is its own screen's, which is why
- * neither answers here (ADR 0115). A room's record names its Host and not the bot whose list it was
- * picked from, so a room reads the state its row carries instead of its record's owner: the list the
- * reader was looking at is the one that stays.
- */
-export function useBotChatsPane(): BotPane | undefined {
-  const split = useSplit()
-  // Bot Chat v1's alone: under the new UX there is no bot's list on screen, and `/b/<bot>/sidechats`
-  // lands the app's one Chat list, so a chat of a bot's opens beside that list like any other.
-  const layout = useChatLayout()
-  const { pathname, state } = useLocation()
-  // Read only where this lane is the one that could claim it: under the new UX there is no bot's list
-  // on screen, so a chat opened there costs this device no read at all.
-  const id = layout === "v1" ? matchPath("/c/:id", pathname)?.params.id : undefined
-  // A bot's own screen, and everything the list opens over it: the splat matches the bare address
-  // too, so one pattern answers every address under a bot.
-  const own = matchPath("/b/:profileId/*", pathname)
-  const profileId = own?.params.profileId ?? ""
-  // The two addresses that draw the list itself, which is where Main is the item beside it. They are
-  // read off the one place each is built, so a renamed address cannot leave Main unselected.
-  const atList = Boolean(
-    matchPath(botMainPath(":profileId"), pathname) ||
-    matchPath(botChatsPath(":profileId"), pathname),
-  )
-  // Tagged with the id it ran for, since a new id still sees the last answer for a moment.
-  const read = useLiveQuery(async () => {
-    const found = id ? await db.conversations.get(id) : undefined
-    return {
-      id,
-      listed: Boolean(found && listsAsChat(found)),
-      room: Boolean(found?.room),
-      // A project session: no chat of the bot's, and the one kind of row that reaches this list from
-      // a screen of the bot's own — its Threads tab (ADR 0229).
-      session: Boolean(found?.projectId),
-      profileId: found?.profileId,
-    }
-  }, [id])
-  // Main, read only for the address whose item it is, and only where that address has an item lane:
-  // the one read of it (`useBotMain`), which answers null for the empty id every other case passes.
-  const main = useBotMain(own && atList ? profileId : "")
-  if (!split || layout !== "v1") return undefined
-  const held = (bot: string, open: boolean, selected?: string): BotPane => ({
-    screen: listPathOf(layout, bot),
-    open,
-    selected,
-    profileId: bot,
-  })
-  if (own) {
-    // The bot's list address draws the pair — the list in the lane and Main beside it — and nothing
-    // stands there until Main is known, so the list is the screen, not half of one.
-    if (!atList) return held(profileId, true)
-    return main ? held(profileId, true, main) : held(profileId, false)
-  }
-  // New room is the one screen this list starts something on: a bot's own list carries its bot in the
-  // state rather than the address, so the list the reader picked it from is the one that keeps its
-  // lane — and Home's names the tree (`home`), while the Chat list's names itself (`from`).
-  const from = (state as { bot?: string } | null)?.bot
-  if (matchPath(NEW_ROOM_PATH, pathname)) return from ? held(from, true) : undefined
-  if (!id) return undefined
-  const answered = read?.id === id ? read : undefined
-  // The record is the authority for a chat; a room's record names its Host, so only a room takes
-  // the bot it was picked from. A project session takes the bot its own Threads tab named — and only
-  // that bot, so a link naming another one seats no list the record does not belong to. A canvas
-  // answers nothing.
-  const profileIdOf = answered
-    ? answered.listed
-      ? answered.profileId
-      : answered.room
-        ? (from ?? answered.profileId)
-        : answered.session && from === answered.profileId
-          ? from
-          : undefined
-    : from
-  return profileIdOf ? held(profileIdOf, true, id) : undefined
 }
 
 /** The features whose item pane opens on the one opened last, per device. */

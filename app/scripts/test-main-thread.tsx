@@ -2,8 +2,8 @@
  * A bot's Main as the record keeps it now (G1): a chat like any other, with two things of its own —
  * it cannot be deleted from this device, and its bar names the bot it belongs to.
  * Nothing makes one any more, so nothing here asks for one to be made. Its title is Hermes's, and its
- * bar opens no Edit sheet at all: the press leads to the bot's settings page, under either layout, so
- * there is no name to write over it, nothing to mute and nothing to delete (G2, G13, `chat-settings.tsx`).
+ * bar opens no Edit sheet at all: the press leads to the bot's settings page, so there is no name to
+ * write over it, nothing to mute and nothing to delete (G2, G13, `chat-settings.tsx`).
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -40,13 +40,12 @@ const MAIN: Conversation = {
   changedAt: 10,
 }
 
-async function seed({ v1 = true }: { v1?: boolean } = {}) {
-  // Main's own bar — no name, no Delete — is the one rule: Bot Chat v1 and the Chat list's layout draw
-  // it the same way now that the Settings menu carries no bots.
+async function seed() {
+  // Main's own bar — no name, no Delete — is the one rule: its title names the bot and presses onto
+  // its settings page, since the Settings menu carries no bots.
   await seedSettings({
     developer: true,
     activeProfileId: bot.id,
-    ...(v1 ? { botChatV1: true } : {}),
   })
   await db.profiles.clear()
   await db.profiles.put(bot)
@@ -73,8 +72,8 @@ test("a Main is titled with its bot's name, not its own", async () => {
   )
 })
 
-test("Main's title opens its bot's settings under the Chat list's layout too", async () => {
-  await seed({ v1: false })
+test("Main's title opens its bot's settings, and no Edit sheet", async () => {
+  await seed()
   globalThis.fetch = async () => json({})
   await mount(
     <MemoryRouter initialEntries={[`/c/${MAIN.id}`]}>

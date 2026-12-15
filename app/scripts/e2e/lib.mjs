@@ -327,16 +327,6 @@ export async function setUpBot(page) {
   }, botPatch(botHost))
 }
 
-/**
- * Draws Bot Chat v1, the layout whose sidebar holds the bots (ADR 0182), through the app's own write.
- * Called before the flow's own `goto`, so the first frame is already the layout's.
- */
-export const useBotChatV1 = (page) =>
-  page.evaluate(async () => {
-    const { saveSettings } = await import("/src/lib/db.ts")
-    await saveSettings({ botChatV1: true })
-  })
-
 const hostAuth = { Authorization: `Bearer ${process.env.E2E_API_KEY ?? "mock-key"}`, "Content-Type": "application/json" }
 
 /** What the plugin holds for a session's queue: the items waiting, and the runs it started. */

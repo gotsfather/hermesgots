@@ -147,13 +147,9 @@ await flow(
       )
     }
 
-    const bot = await page.evaluate(async () => {
-      const { db } = await import("/src/lib/db.ts")
-      return (await db.profiles.toArray())[0].id
-    })
     for (const width of [390, 1920]) {
       await page.setViewportSize({ width, height: width < 768 ? 844 : 900 })
-      await page.goto(`${app}/b/${bot}/sidechats`)
+      await page.goto(`${app}/chat`)
       await page.locator(ROW_MARK).first().waitFor()
       await settled(page)
       const list = await page.evaluate((mark) => {
@@ -168,7 +164,7 @@ await flow(
       }, ROW_MARK)
       assert.ok(
         Math.abs(list.mark - list.header) <= TOLERANCE,
-        `a bot's chat list's rows start where its header does at ${width}px (${list.mark}px against ${list.header}px)`,
+        `the Chat list's rows start where its header does at ${width}px (${list.mark}px against ${list.header}px)`,
       )
       const path = await shot(`list-at-${width}`)
       pass(

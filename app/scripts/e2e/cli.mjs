@@ -508,7 +508,7 @@ export const FLOWS = {
   panes: {
     script: "e2e/panes.mjs",
     about:
-      "Projects, Code, Meetings and Research: the list beside the item with room for it, one pane without — a session pressed in a project's own panel keeping the Projects list in its lane, and at the split width New session and New room standing in the item lane beside their list, with no way back to it",
+      "Projects, Code, Meetings and Research: the list beside the item with room for it, one pane without — a session pressed in a project's own panel keeping the Projects list in its lane, and at the split width New session standing in the item lane beside its list, with no way back to it",
   },
   meetings: {
     script: "e2e/meetings.mjs",
@@ -572,30 +572,10 @@ export const FLOWS = {
     about:
       "A live composer's text stays on the device; saving the draft on the way out carries it through the plugin's chat record, and a picked mode still syncs",
   },
-  "bot-chats": {
-    script: "e2e/bot-chats.mjs",
-    about:
-      "A bot pressed from the sidebar or Home lands on its Main at the app's only entry, and its Side Chat List is a screen its chat opens above it: the bar's control and the platform's own back both step onto that list, a side chat opened cold lands it, and a reload keeps the reader where they were",
-  },
-  "bot-list": {
-    script: "e2e/bot-list.mjs",
-    about:
-      "A bot's Side Chat List at its own address: its chats and rooms ordered by when each last moved at all, a routine's run left to the routines page, each row opening in the pane beside the list at 1280px with the bot's face drawn once and Main above the side chats as the pane's chat, the list in the app's 412px lane, a bot's sidebar row at the app's 56px row with its picture on the centre line, and on a phone a row opening its chat one step above the list",
-  },
-  "side-chats": {
-    script: "e2e/side-chats.mjs",
-    about:
-      "The way out of a bot's chats, rung by rung: a launch lands on its Main at the app's only entry, Main's control opens the Side Chat List one step above it, a row opens a side chat one step above the list, and the way back walks the same rungs down to the app — while a side chat opened cold steps into its bot's list rather than out of the app",
-  },
-  "side-chat-line": {
-    script: "e2e/side-chat-line.mjs",
-    about:
-      "A chat started from the Side Chat List's own foot, a message sent into it and the bot's reply streamed into the thread: back on the list, the chat's row says the reply's own words as its line — the same line the thread's words give it — rather than \"No messages yet\"",
-  },
   "card-widths": {
     script: "e2e/card-widths.mjs",
     about:
-      "A chat's reply text, subagent card and waiting Question start on its header's leading edge at 390, 1024, 1440 and 1920px and stop at the header's 672px box when the pane is wider, centred as the header is with the scrollbar balanced; and a bot's chat list rows start where its header does",
+      "A chat's reply text, subagent card and waiting Question start on its header's leading edge at 390, 1024, 1440 and 1920px and stop at the header's 672px box when the pane is wider, centred as the header is with the scrollbar balanced; and the Chat list's rows start where its header does",
   },
   browser: {
     script: "e2e/browser.mjs",
