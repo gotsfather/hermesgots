@@ -175,7 +175,7 @@ class NoticeTest {
 
     @Test
     fun aTagIsAboutTheIdItEndsWith() {
-        // The rule `pushSubject` keeps in the app (`src/lib/push-kinds.ts`), which both tag writers
+        // The rule `pushSubject` keeps in the app (today's `app/src/lib/push-kinds.ts`), which both tag writers
         // are held to: the web's `group:session` and the registry's `category:session`.
         assertEquals("s1", Notice.subjectOf("chat_input:s1"))
         assertEquals("s1", Notice.subjectOf("session:s1"))
