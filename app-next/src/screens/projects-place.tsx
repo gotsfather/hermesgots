@@ -124,7 +124,6 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
   const prs = prRead.held
 
   const [filter, setFilter] = useState<"all" | "archived">("all")
-  const [lane, setLane] = useState<Lane | "all">("all")
   const [allDone, setAllDone] = useState(false)
   const [menu, setMenu] = useState(false)
   const [sheet, setSheet] = useState<Sheet>("")
@@ -229,7 +228,6 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
     if (p.status === "cloning") return tell("Still cloning. It opens once its repositories are in.")
     if (p.status === "failed")
       return void write(() => retryProject(host!, p.id), `Trying ${p.name} again`)
-    setLane("all")
     setAllDone(false)
     onOpen(p.id)
   }
@@ -481,7 +479,10 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
             </span>
           </button>
           {reposOf(current).length > 0 && (
-            <div className="flex flex-wrap gap-2">
+            <div
+              aria-label="Repositories"
+              className={cn("flex gap-2 overflow-x-auto pb-1", phone && "-mx-4 px-4")}
+            >
               {reposOf(current).map(([repo, branch]) => (
                 <RepoChip key={repo} repo={repo} branch={branch || undefined} />
               ))}
@@ -514,69 +515,59 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
           </div>
         )}
       </div>
-      {phone && (
-        <FilterChips
-          label="Lanes"
-          value={lane}
-          onChange={setLane}
-          items={[
-            { key: "all" as const, name: "All" },
-            ...lanes.map((l) => ({
-              key: l.key,
-              name: l.name,
-              count: board[l.key].length,
-              dot: l.dot,
-            })),
-          ]}
-        />
-      )}
+      {/* On a phone the lanes sit side by side, one to a screen, with the next one peeking in. */}
       <div
-        className={cn(phone ? "flex flex-col gap-3" : "grid min-h-0 flex-1 grid-cols-4 gap-3 pb-4")}
+        className={cn(
+          phone
+            ? "-mx-4 flex snap-x snap-mandatory scroll-px-4 items-start gap-3 overflow-x-auto px-4 pb-1"
+            : "grid min-h-0 flex-1 grid-cols-4 gap-3 pb-4",
+        )}
       >
-        {lanes
-          .filter((l) => !phone || lane === "all" || l.key === lane)
-          .map((l) => {
-            const cards =
-              l.key === "done" && !allDone ? board.done.slice(0, DONE_SHOWN) : board[l.key]
-            return (
-              <LaneColumn
-                key={l.key}
-                name={l.name}
-                dot={l.dot}
-                tone={l.tone}
-                count={board[l.key].length}
-                scroll={!phone}
-                empty={board[l.key].length ? undefined : l.empty}
-                more={
-                  l.key === "done" && board.done.length > DONE_SHOWN ? (
-                    <button
-                      type="button"
-                      aria-expanded={allDone}
-                      onClick={() => setAllDone(!allDone)}
-                      className="h-11 rounded-full text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
-                    >
-                      {allDone ? "Show less" : "Show more"}
-                    </button>
-                  ) : undefined
-                }
-              >
-                {cards.map((c) => (
-                  <LaneCard
-                    key={c.id}
-                    card={c}
-                    onAct={(a) => act(c, a)}
-                    onOpen={
-                      c.session
-                        ? () => onThread(c.session!)
-                        : c.url
-                          ? () => openLink(c.url!)
-                          : undefined
-                    }
-                  />
-                ))}
-              </LaneColumn>
-            )
-          })}
+        {lanes.map((l) => {
+          const cards =
+            l.key === "done" && !allDone ? board.done.slice(0, DONE_SHOWN) : board[l.key]
+          return (
+            <LaneColumn
+              key={l.key}
+              name={l.name}
+              dot={l.dot}
+              tone={l.tone}
+              count={board[l.key].length}
+              scroll={!phone}
+              className={
+                phone ? "w-[calc(100%-2.5rem)] shrink-0 snap-start snap-always" : undefined
+              }
+              empty={board[l.key].length ? undefined : l.empty}
+              more={
+                l.key === "done" && board.done.length > DONE_SHOWN ? (
+                  <button
+                    type="button"
+                    aria-expanded={allDone}
+                    onClick={() => setAllDone(!allDone)}
+                    className="h-11 rounded-full text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
+                  >
+                    {allDone ? "Show less" : "Show more"}
+                  </button>
+                ) : undefined
+              }
+            >
+              {cards.map((c) => (
+                <LaneCard
+                  key={c.id}
+                  card={c}
+                  onAct={(a) => act(c, a)}
+                  onOpen={
+                    c.session
+                      ? () => onThread(c.session!)
+                      : c.url
+                        ? () => openLink(c.url!)
+                        : undefined
+                  }
+                />
+              ))}
+            </LaneColumn>
+          )
+        })}
       </div>
     </div>
   )

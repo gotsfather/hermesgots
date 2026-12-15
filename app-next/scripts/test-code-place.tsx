@@ -182,3 +182,32 @@ test("with no project ready, Code sends the reader to Projects", async () => {
   globalThis.fetch = realFetch
   await db.profiles.clear()
 })
+
+test("Code leaves out empty lanes, and its resolved sessions list when asked", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(FEATURES, PROJECTS, [])
+  await db.conversations.clear()
+  await db.profiles.bulkPut([profile("code-empty")])
+  await db.conversations.bulkPut([
+    session("run", "Smoother drawer"),
+    session("done", "Fix the sync test", { resolvedAt: T - 86_400_000 }),
+  ])
+  await onCode(async () => {
+    await settle()
+    await settle()
+    await settle()
+    assert.ok(find('section[aria-label="Working"]'), "the lane with a session shows")
+    absent('section[aria-label="Needs you"]', "an empty lane is left out")
+    absent('section[aria-label="Ready to merge"]')
+    absent('section[aria-label="Resting"]')
+    await click(button("1 resolved this week"))
+    assert.match(
+      find('section[aria-label="Resolved"]')?.textContent ?? "",
+      /Fix the sync test/,
+      "the resolved session lists, though nothing rests",
+    )
+  })
+  globalThis.fetch = realFetch
+  await db.conversations.clear()
+  await db.profiles.clear()
+})

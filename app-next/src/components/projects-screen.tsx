@@ -68,7 +68,6 @@ import { EmptyState, FilterChips, LeadLine, LetterCoin } from "./work-marks"
 export type ProjectsStart =
   | "home"
   | "project"
-  | "todo"
   | "new"
   | "merged"
   | "started"
@@ -82,7 +81,7 @@ export type ProjectsStart =
 type Sheet = "" | "new" | "edit" | "files" | "usage" | "delete"
 
 const hermes = BOTS[0]
-const ON_BOARD: ProjectsStart[] = ["project", "todo", "merged", "started", "files", "menu", "usage"]
+const ON_BOARD: ProjectsStart[] = ["project", "merged", "started", "files", "menu", "usage"]
 
 /** Who worked on each card last, for a super agent's faces. */
 const CARD_FACE: Record<string, string> = {
@@ -123,7 +122,6 @@ export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
   )
   const [menu, setMenu] = useState(start === "menu")
   const [filter, setFilter] = useState<"all" | "archived">("all")
-  const [lane, setLane] = useState<Lane | "all">(start === "todo" ? "todo" : "all")
   const [merged, setMerged] = useState(start === "merged")
   const [allDone, setAllDone] = useState(false)
   const [made, setMade] = useState<{ project: Project; cloning: boolean } | null>(
@@ -249,7 +247,10 @@ export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
               <span className="block text-muted-foreground">{GOTS.goal}</span>
             </span>
           </button>
-          <div className="flex flex-wrap gap-2">
+          <div
+            aria-label="Repositories"
+            className={cn("flex gap-2 overflow-x-auto pb-1", phone && "-mx-4 px-4")}
+          >
             {GOTS.repos.map(([repo, branch]) => (
               <RepoChip key={repo} repo={repo} branch={branch} />
             ))}
@@ -279,23 +280,15 @@ export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
           </div>
         </div>
       </div>
-      {phone && (
-        <FilterChips
-          label="Lanes"
-          value={lane}
-          onChange={setLane}
-          items={[
-            { key: "all" as const, name: "All" },
-            ...LANES.map((l) => ({ key: l.key, name: l.name, count: count(l.key), dot: l.dot })),
-          ]}
-        />
-      )}
+      {/* On a phone the lanes sit side by side, one to a screen, with the next one peeking in. */}
       <div
         className={cn(
-          phone ? "flex flex-col gap-3 pb-4" : "grid min-h-0 flex-1 grid-cols-4 gap-3 pb-2",
+          phone
+            ? "-mx-4 flex snap-x snap-mandatory scroll-px-4 items-start gap-3 overflow-x-auto px-4 pb-4"
+            : "grid min-h-0 flex-1 grid-cols-4 gap-3 pb-2",
         )}
       >
-        {LANES.filter((l) => !phone || lane === "all" || l.key === lane).map((l) => (
+        {LANES.map((l) => (
           <LaneColumn
             key={l.key}
             name={l.name}
@@ -303,6 +296,7 @@ export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
             tone={l.tone}
             count={count(l.key)}
             scroll={!phone}
+            className={phone ? "w-[calc(100%-2.5rem)] shrink-0 snap-start snap-always" : undefined}
             empty={cards[l.key].length ? undefined : l.empty}
             head={
               l.key === "todo" ? (

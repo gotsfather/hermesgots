@@ -122,7 +122,6 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
     start === "work" ? "work" : start === "finish" ? "finish" : "",
   )
   const [resolved, setResolved] = useState(RESOLVED_THIS_WEEK)
-  const [merged, setMerged] = useState(false)
   const [startIdx, setStartIdx] = useState(0)
   const [homeText, setHomeText] = useState("")
   const [text, setText] = useState("")
@@ -153,7 +152,6 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
   const merge = (id: string) => {
     resolve(id)
     setResolved(resolved + 1)
-    setMerged(true)
     setOpen(null)
     setSheet("")
     say("Merged #212. The session closes by itself.")
@@ -184,7 +182,11 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
       : s.state === "plan"
         ? [{ t: "Read the plan", dark: true, go: () => go(s.id) }]
         : [
-            ...(s.options ?? []).map((o) => ({ t: o, label: `Answer ${o}`, go: () => answer(s.id, o) })),
+            ...(s.options ?? []).map((o) => ({
+              t: o,
+              label: `Answer ${o}`,
+              go: () => answer(s.id, o),
+            })),
             { t: "Open", label: `Open ${s.title}`, go: () => go(s.id) },
           ]
 
@@ -199,7 +201,10 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
             empty
               ? [{ t: "No sessions yet" }]
               : [
-                  { t: `${needs.length} ${needs.length === 1 ? "needs you" : "need you"}`, tone: needs.length ? "info" : undefined },
+                  {
+                    t: `${needs.length} ${needs.length === 1 ? "needs you" : "need you"}`,
+                    tone: needs.length ? "info" : undefined,
+                  },
                   { t: ", " },
                   { t: `${working.length} working`, tone: "green" },
                   { t: ` and ${ready.length} ready to merge` },
@@ -222,24 +227,33 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
         </EmptyState>
       ) : (
         <>
-          <Band name="Needs you" dot="bg-info" tone="info" count={needs.length}
-            empty="Nothing needs you. Questions, commands to allow and plans show here.">
+          <Band name="Needs you" dot="bg-info" tone="info" count={needs.length}>
             <div className={cn("grid gap-3", cols)}>
               {needs.map((s) => (
-                <NeedCard key={s.id} session={s} face={superAgent} acts={needActs(s)} onOpen={() => go(s.id)} />
+                <NeedCard
+                  key={s.id}
+                  session={s}
+                  face={superAgent}
+                  acts={needActs(s)}
+                  onOpen={() => go(s.id)}
+                />
               ))}
             </div>
           </Band>
-          <Band name="Working" dot={GREEN_FILL} tone="green" count={working.length}
-            empty="Nothing is running. Ask below to start a session.">
+          <Band name="Working" dot={GREEN_FILL} tone="green" count={working.length}>
             <div className={cn("grid gap-3", cols)}>
               {working.map((s) => (
-                <WorkingCard key={s.id} session={s} face={superAgent} fresh={fresh.includes(s.id)} onOpen={() => go(s.id)} />
+                <WorkingCard
+                  key={s.id}
+                  session={s}
+                  face={superAgent}
+                  fresh={fresh.includes(s.id)}
+                  onOpen={() => go(s.id)}
+                />
               ))}
             </div>
           </Band>
-          <Band name="Ready to merge" dot={GREEN_FILL} tone="green" count={ready.length}
-            empty={merged ? "Merged. Nothing else is ready." : "A pull request shows here once its checks pass"}>
+          <Band name="Ready to merge" dot={GREEN_FILL} tone="green" count={ready.length}>
             {ready.map((s) => (
               <SessionRow
                 key={s.id}
@@ -249,21 +263,30 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
                 onOpen={() => go(s.id)}
                 acts={[
                   { t: "Merge", dark: true, go: () => merge(s.id) },
-                  { t: "GitHub", label: `Open #${s.pr?.n} on GitHub`, go: () => github(s.pr?.n ?? 0) },
+                  {
+                    t: "GitHub",
+                    label: `Open #${s.pr?.n} on GitHub`,
+                    go: () => github(s.pr?.n ?? 0),
+                  },
                 ]}
               />
             ))}
           </Band>
-          <Band name="Resting" dot="bg-muted-foreground/60" count={resting.length} empty="Sessions you stop, or that end without a pull request, rest here">
+          <Band name="Resting" dot="bg-muted-foreground/60" count={resting.length}>
             <div className="flex flex-col divide-y divide-border">
               {resting.map((s) => (
-                <SessionRow key={s.id} title={s.title} sub={`${s.since} · ${s.project}`} onOpen={() => go(s.id)} />
+                <SessionRow
+                  key={s.id}
+                  title={s.title}
+                  sub={`${s.since} · ${s.project}`}
+                  onOpen={() => go(s.id)}
+                />
               ))}
             </div>
             <button
               type="button"
               onClick={() => say("Opens the Resolved list")}
-              className="h-11 self-start rounded-full px-3 text-sm font-medium text-muted-foreground hover:bg-accent whitespace-nowrap"
+              className="h-11 self-start rounded-full px-3 text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
             >
               {resolved} resolved this week
             </button>
@@ -306,7 +329,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
               type="button"
               aria-label={`Change project: ${project}`}
               onClick={() => setStartIdx(startIdx + 1)}
-              className="inline-flex h-10 shrink-0 items-center gap-1 rounded-full bg-background px-3 text-sm font-medium ring-1 ring-border whitespace-nowrap"
+              className="inline-flex h-10 shrink-0 items-center gap-1 rounded-full bg-background px-3 text-sm font-medium whitespace-nowrap ring-1 ring-border"
             >
               {project}
               <ChevronDownIcon aria-hidden className="size-4 text-muted-foreground" />
@@ -330,7 +353,11 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
             icon={ShieldAlertIcon}
             box={s.cmd}
             note={`Hermes runs it in this session’s own copy of the project, on ${s.branch}`}
-            aside={s.pr && <PrPill n={s.pr.n} passed={s.pr.passed} onClick={() => github(s.pr?.n ?? 0)} />}
+            aside={
+              s.pr && (
+                <PrPill n={s.pr.n} passed={s.pr.passed} onClick={() => github(s.pr?.n ?? 0)} />
+              )
+            }
             acts={[
               { t: "Once", dark: true, go: () => approve(s.id, "once") },
               { t: "This session", go: () => approve(s.id, "session") },
@@ -348,9 +375,28 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
             icon={MapIcon}
             note="On Auto, Hermes makes changes and runs commands without asking. With Accept edits, it asks before running commands."
             acts={[
-              { t: "Start on Auto", dark: true, go: () => { set(s.id, "working", { mode: "auto" }); say("Running the plan on Auto") } },
-              { t: "Start with Accept edits", go: () => { set(s.id, "working", { mode: "edits" }); say("Running the plan with Accept edits") } },
-              { t: "Keep planning", go: () => { set(s.id, "resting"); say("Say what to change, and Hermes plans again") } },
+              {
+                t: "Start on Auto",
+                dark: true,
+                go: () => {
+                  set(s.id, "working", { mode: "auto" })
+                  say("Running the plan on Auto")
+                },
+              },
+              {
+                t: "Start with Accept edits",
+                go: () => {
+                  set(s.id, "working", { mode: "edits" })
+                  say("Running the plan with Accept edits")
+                },
+              },
+              {
+                t: "Keep planning",
+                go: () => {
+                  set(s.id, "resting")
+                  say("Say what to change, and Hermes plans again")
+                },
+              },
             ]}
           />
         </FootSlot>
@@ -484,25 +530,25 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
   )
 }
 
+/** One lane of the board. A lane with nothing in it is left out: the lead line already counts it. */
 function Band({
   name,
   dot,
   tone,
   count,
-  empty,
   children,
 }: {
   name: string
   dot: string
   tone?: Tone
   count: number
-  empty: string
   children: ReactNode
 }) {
+  if (!count) return null
   return (
     <section aria-label={name} className="flex flex-col gap-3">
       <SectionHead name={name} dot={dot} tone={tone} count={count} />
-      {count ? children : <p className="text-sm text-muted-foreground">{empty}</p>}
+      {children}
     </section>
   )
 }
@@ -535,7 +581,9 @@ function FinishChoice({
         <Icon className="size-[18px]" />
       </span>
       <span>
-        <span className={cn("block font-semibold", tone === "danger" && "text-destructive-ink")}>{title}</span>
+        <span className={cn("block font-semibold", tone === "danger" && "text-destructive-ink")}>
+          {title}
+        </span>
         <span className="block text-sm text-muted-foreground">{sub}</span>
       </span>
     </button>
@@ -557,7 +605,13 @@ export function WorkPanel({
   const [add, rem] = sumOf(s)
   const d = doneOf(s)
   const n = s.todos.length
-  const shown = (s.plan && s.state === "plan") || n || s.changes.length || s.helpers.length || s.pr || s.made.length
+  const shown =
+    (s.plan && s.state === "plan") ||
+    n ||
+    s.changes.length ||
+    s.helpers.length ||
+    s.pr ||
+    s.made.length
   return (
     <div className="flex flex-col gap-3">
       {s.plan && s.state === "plan" && (
@@ -590,7 +644,12 @@ export function WorkPanel({
             label: `See what changed in ${f}`,
             go: () => onSay?.(`Shows what changed in ${f} on ${s.branch}`),
           }))}
-          acts={[{ t: "See the whole diff", go: () => onSay?.(`Shows every change on ${s.branch} against main`) }]}
+          acts={[
+            {
+              t: "See the whole diff",
+              go: () => onSay?.(`Shows every change on ${s.branch} against main`),
+            },
+          ]}
         />
       )}
       {s.helpers.length > 0 && (
@@ -628,7 +687,10 @@ export function WorkPanel({
         />
       )}
       {!shown && (
-        <WorkSection name="Steps" rows={[{ t: "Steps show here once Hermes makes its to-do list", kind: "todo" }]} />
+        <WorkSection
+          name="Steps"
+          rows={[{ t: "Steps show here once Hermes makes its to-do list", kind: "todo" }]}
+        />
       )}
     </div>
   )
@@ -660,10 +722,15 @@ function SessionPage({
   const [add, rem] = sumOf(s)
   const d = doneOf(s)
   const n = s.todos.length
-  const bot = superAgent ? BOTS.find((b) => b.id === s.who) ?? BOTS[0] : BOTS[0]
+  const bot = superAgent ? (BOTS.find((b) => b.id === s.who) ?? BOTS[0]) : BOTS[0]
   return (
     <div className="flex h-full flex-col">
-      <header className={cn("flex items-center gap-3 border-b border-border", phone ? "px-3 py-2" : "px-7 py-3")}>
+      <header
+        className={cn(
+          "flex items-center gap-3 border-b border-border",
+          phone ? "px-3 py-2" : "px-7 py-3",
+        )}
+      >
         <BackButton to="Code" wide={!phone} onClick={onBack} />
         <CoinFace coin={bot} size={phone ? 32 : 36} />
         <span className="min-w-0 flex-1">
@@ -690,7 +757,12 @@ function SessionPage({
             </span>
           )}
           {n > 0 && (
-            <span className={cn("inline-flex items-center gap-1 font-medium whitespace-nowrap", GREEN_TEXT)}>
+            <span
+              className={cn(
+                "inline-flex items-center gap-1 font-medium whitespace-nowrap",
+                GREEN_TEXT,
+              )}
+            >
               <ListChecksIcon aria-hidden className="size-4" />
               {d} of {n}
             </span>
@@ -715,7 +787,12 @@ function SessionPage({
         </button>
       )}
       <div className="flex min-h-0 flex-1">
-        <div className={cn("flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto", phone ? "px-4 py-4" : "px-7 py-5")}>
+        <div
+          className={cn(
+            "flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto",
+            phone ? "px-4 py-4" : "px-7 py-5",
+          )}
+        >
           <div className="mx-auto flex w-full max-w-[680px] flex-col gap-3">
             <p className="max-w-[85%] self-end rounded-[22px] bg-muted px-4 py-2.5">{s.ask}</p>
             {s.said && <p className="leading-relaxed">{s.said}</p>}
@@ -739,7 +816,10 @@ function SessionPage({
               </p>
             ))}
             {s.state === "working" && (
-              <ToolLine tool={{ verb: s.todos.find(([, k]) => k === "doing")?.[0] ?? "Working", what: "" }} spin />
+              <ToolLine
+                tool={{ verb: s.todos.find(([, k]) => k === "doing")?.[0] ?? "Working", what: "" }}
+                spin
+              />
             )}
           </div>
         </div>
