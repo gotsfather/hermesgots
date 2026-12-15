@@ -2,7 +2,12 @@
  * The agent's to-do list for a chat, which the Gots plugin reads from the transcript
  * (`GET sessions/{id}/todos`, read by `api.ts`). Parsed as today's app parses it.
  */
-import { MAX_TODO_DEPTH, type Todo, type TodoProgress } from "../lib/chat-records.ts"
+import {
+  MAX_TODO_DEPTH,
+  type Todo,
+  type TodoProgress,
+  type TodoStatus,
+} from "../lib/chat-records.ts"
 
 export interface SessionTodos {
   revision: number
@@ -11,7 +16,14 @@ export interface SessionTodos {
   progress?: TodoProgress
 }
 
-const TODO_STATUSES = new Set<string>(["pending", "in_progress", "completed", "cancelled"])
+const TODO_STATUSES: ReadonlySet<TodoStatus> = new Set<TodoStatus>([
+  "pending",
+  "in_progress",
+  "completed",
+  "cancelled",
+])
+
+const isTodoStatus = (value: unknown): value is TodoStatus => TODO_STATUSES.has(value as TodoStatus)
 
 /** Reads a `todo_list` result (`{ todos, revision, progress }`), or null when it isn't one. */
 export function parseTodos(value: unknown): SessionTodos | null {
@@ -22,14 +34,15 @@ export function parseTodos(value: unknown): SessionTodos | null {
     const id = raw?.id
     if ((typeof id !== "string" && typeof id !== "number") || typeof raw?.content !== "string")
       continue
-    if (!TODO_STATUSES.has(raw.status)) continue
+    const status: unknown = raw.status
+    if (!isTodoStatus(status)) continue
     const parent = raw.parent
     const depth =
       typeof raw.depth === "number" && raw.depth > 0 ? Math.min(raw.depth, MAX_TODO_DEPTH) : 0
     items.push({
       id: String(id),
       content: raw.content,
-      status: raw.status,
+      status,
       ...(typeof parent === "string" || typeof parent === "number"
         ? { parent: String(parent) }
         : {}),

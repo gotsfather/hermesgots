@@ -1335,9 +1335,7 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       // a join of the same run keeps it.
       const folded = foldedOf(state.rows, state)
       const fresh = startedBy(state, event.run)
-      const last = fresh
-        ? startedTurn(fresh)
-        : turnsOf(folded, state.live, state.waiting).at(-1)
+      const last = fresh ? startedTurn(fresh) : turnsOf(folded, state.live, state.waiting).at(-1)
       const waiting = state.waiting?.run === event.run ? state.waiting : undefined
       // A join of the run this page was already on keeps the rest of what that run carries too: its
       // replay omits a prompt raised while the page was away, and the call's set is the key a taken
@@ -1363,13 +1361,15 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
             : undefined,
         // A form is owed to the run that asked it: another run's join drops what an older one took.
         clarifyForm: state.clarifyForm?.run === event.run ? state.clarifyForm : undefined,
+        // A run the host has written no row for yet (Hermes writes a turn's rows after its first
+        // round of calls) has no turn to stand on: its words are drawn on a turn of their own.
         live: last
           ? {
               turn: { ...last, parts: [], done: false },
               replaces: last.row !== undefined,
               replay: aheadOf(last, folded.at(-1)) ? { ...reach(last), copy: last } : reach(last),
             }
-          : undefined,
+          : { turn: { user: "", parts: [], done: false, delivered: [] }, replaces: false },
       }
     }
     case "reminders":
@@ -1382,9 +1382,7 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
     case "queue": {
       const next = { items: event.items, paused: event.paused }
       const started = event.started?.length ? event.started : undefined
-      const held = sameStarted(state.started, started)
-        ? state
-        : { ...state, started }
+      const held = sameStarted(state.started, started) ? state : { ...state, started }
       return adoptStarted(sameQueue(state.queue, next) ? held : { ...held, queue: next })
     }
     case "queue-item": {

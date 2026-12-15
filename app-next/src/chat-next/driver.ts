@@ -5,7 +5,7 @@
  * loop around them the new app draws from. Nothing here is React: a screen subscribes.
  */
 import { createChat, newestChat, touchChat } from "@/lib/chats"
-import type { Todo, TodoProgress, Unsent } from "@/lib/db"
+import type { Unsent } from "@/lib/db"
 import { retryText } from "@/lib/retry-message"
 import { TODO_TOOLS } from "@/lib/tool-preview"
 import { randomId } from "@/lib/utils"
@@ -28,9 +28,11 @@ import {
   stopRun,
   type Connection,
 } from "./api"
+import { DELEGATE, type Agent } from "./agents"
 import type { Turn } from "./fold"
 import { originOf, PAGE } from "./pages"
 import { sendOf, startSend } from "./sends"
+import type { SessionTodos } from "./todos"
 import { initial, reduce, threadTurns, type ThreadEvent, type ThreadState } from "./state"
 
 /** What a screen draws from: the thread, and what this page knows beside it. */
@@ -47,7 +49,7 @@ export interface ChatSnapshot {
   origin: number
   /** The host could not be reached on the last try. */
   away: boolean
-  todos?: { items: Todo[]; progress?: TodoProgress }
+  todos?: Pick<SessionTodos, "items" | "progress">
 }
 
 /** A send the host never took, in today's words (`app/src/lib/format.ts`). */
@@ -56,6 +58,10 @@ const NOT_TAKEN = "This host didn't take the message."
 const LOST = "The host didn't answer."
 /** When the plugin is asked for the to-do list again after a todo call: Hermes writes it late. */
 const TODO_READS = [1500, 5000]
+/** How soon the helpers are read after a `delegate_task` call starts or ends. */
+const AGENTS_SOON = 800
+/** How often the helpers are read again while one of them is still at work. */
+const AGENTS_AGAIN = 4000
 
 export class ChatDriver {
   private snap: ChatSnapshot
@@ -66,6 +72,9 @@ export class ChatDriver {
   private session?: string
   private chatId?: string
   private todoTimers: number[] = []
+  private agentsTimer?: number
+  /** Stop was pressed while the send was still on its way: settled once the run's id is known. */
+  private stopWanted?: (stopped: boolean) => void
 
   private readonly profileId: string
   private readonly connection: Connection
@@ -124,6 +133,9 @@ export class ChatDriver {
     if (!chat) return this.apply({ type: "transcript", rows: [], more: false })
     this.chatId = chat.id
     this.session = chat.hermesSessionId
+    // A send this device started from a page that closed may still be on its way: its run is the one
+    // to follow, since the host has no sign of it yet. Either way it is asked beside the rows.
+    const live = sendOf(this.session) ?? readLiveRun(this.connection, this.session, signal)
     try {
       const read = await readNewest(this.connection, this.session, signal)
       if (signal.aborted) return
@@ -139,10 +151,7 @@ export class ChatDriver {
     }
     void this.readBeside()
     void this.readFailure()
-    // A send this device started from a page that closed may still be on its way: its run is the one
-    // to follow, since the host has no sign of it yet.
-    const sending = sendOf(this.session)
-    const run = sending ? await sending : await readLiveRun(this.connection, this.session, signal)
+    const run = await live
     if (run && !signal.aborted && !this.following) {
       this.apply({ type: "attach", run })
       void this.follow(run)
@@ -154,6 +163,10 @@ export class ChatDriver {
     this.alive.abort()
     for (const timer of this.todoTimers) window.clearTimeout(timer)
     this.todoTimers = []
+    window.clearTimeout(this.agentsTimer)
+    this.agentsTimer = undefined
+    this.stopWanted?.(false)
+    this.stopWanted = undefined
   }
 
   /** Reads the page of rows above the ones held, when the chat has more. */
@@ -202,6 +215,9 @@ export class ChatDriver {
     } catch (error) {
       settle?.()
       this.starting = false
+      // Nothing reached the host, so a stop pressed meanwhile has nothing left to stop.
+      this.stopWanted?.(true)
+      this.stopWanted = undefined
       if (this.alive.signal.aborted) return
       this.set({ away: error instanceof HostAway })
       this.apply({
@@ -219,8 +235,12 @@ export class ChatDriver {
     this.starting = false
     if (resend) this.apply({ ...drawn, replaces: resend.id })
     this.set({ away: false })
-    if (this.chatId) void touchChat(this.chatId)
-    if (!this.alive.signal.aborted) void this.follow(run)
+    if (this.chatId) touchChat(this.chatId).catch(() => undefined)
+    if (this.alive.signal.aborted) return
+    void this.follow(run)
+    const wanted = this.stopWanted
+    this.stopWanted = undefined
+    if (wanted) wanted(await this.stopRun(run))
   }
 
   /** Asks a failed turn again, as today's retry does: the same request, said to be a retry. */
@@ -236,7 +256,16 @@ export class ChatDriver {
   /** Stops the run at work. The turn keeps what it wrote, and the next message starts fresh. */
   async stop(): Promise<boolean> {
     const run = this.following ?? this.snap.thread.run
+    // The send is still on its way: the run it starts is stopped as soon as the host names it.
+    if (!run && this.starting) {
+      this.stopWanted?.(true)
+      return new Promise((resolve) => (this.stopWanted = resolve))
+    }
     if (!run) return false
+    return this.stopRun(run)
+  }
+
+  private async stopRun(run: string): Promise<boolean> {
     const place = this.snap.origin + this.snap.turns.length - 1
     // The turn is drawn stopped only once the host has let go of the run.
     const mark = () => {
@@ -276,6 +305,12 @@ export class ChatDriver {
           this.apply({ type: "run", event, at: Date.now() })
           if (event.event === "tool.completed" && TODO_TOOLS.has(event.tool ?? ""))
             this.readTodosSoon()
+          // A helper set to work, or done with: its card says so without waiting for the turn's end.
+          if (
+            (event.event === "tool.started" || event.event === "tool.completed") &&
+            event.tool === DELEGATE
+          )
+            this.readAgentsSoon(AGENTS_SOON)
         },
         signal,
       )
@@ -285,17 +320,21 @@ export class ChatDriver {
         error instanceof RunGone || error instanceof RunStalled || error instanceof TypeError
       if (!quiet) this.apply({ type: "failed", error: spoken(error, LOST) })
     } finally {
-      if (this.following === run) this.following = undefined
       if (!signal.aborted) this.apply({ type: "ended" })
     }
     if (signal.aborted) return
-    // Whatever the stream said, the host's transcript is what the turn was.
+    // Whatever the stream said, the host's transcript is what the turn was. The chat stays busy until
+    // it lands, so a message sent meanwhile isn't wiped by the read of the turn before it.
     try {
       const rows = await readTranscript(this.connection, session, signal)
       if (!signal.aborted) this.apply({ type: "transcript", rows, final: true, more: false })
     } catch {
       if (!signal.aborted) this.apply({ type: "read-failed" })
+    } finally {
+      if (this.following === run) this.following = undefined
+      if (!signal.aborted) this.set({})
     }
+    if (signal.aborted) return
     void this.readBeside()
     void this.readFailure()
   }
@@ -326,6 +365,29 @@ export class ChatDriver {
     if (!signal.aborted && todos !== undefined) this.set({ todos: todos ?? undefined })
   }
 
+  /** Reads the helpers after `ms`; a read already waiting stands for this one. */
+  private readAgentsSoon(ms: number) {
+    if (this.agentsTimer !== undefined || this.alive.signal.aborted) return
+    this.agentsTimer = window.setTimeout(() => {
+      this.agentsTimer = undefined
+      void this.readHelpers()
+    }, ms)
+  }
+
+  private async readHelpers() {
+    const session = this.session
+    if (!session) return
+    const { signal } = this.alive
+    const agents = await readAgents(this.connection, session, signal)
+    if (!signal.aborted && agents) this.landAgents(agents)
+  }
+
+  /** Draws the helpers, and reads them again while one is still at work, so its card moves on. */
+  private landAgents(agents: Agent[]) {
+    this.apply({ type: "agents", agents })
+    if (agents.some((agent) => agent.status === "running")) this.readAgentsSoon(AGENTS_AGAIN)
+  }
+
   /** The helpers the chat set to work, and its to-do list, which the plugin keeps. */
   private async readBeside() {
     const session = this.session
@@ -336,7 +398,7 @@ export class ChatDriver {
       readTodos(this.connection, session, signal),
     ])
     if (signal.aborted) return
-    if (agents) this.apply({ type: "agents", agents })
+    if (agents) this.landAgents(agents)
     if (todos !== undefined) this.set({ todos: todos ?? undefined })
   }
 }

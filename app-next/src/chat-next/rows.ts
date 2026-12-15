@@ -1,11 +1,12 @@
 /**
  * A thread's turns as the rows the redesign's chat draws: your message, the work it set off as one
- * line per stretch of calls, the bot's words, and a card for each helper it set to work. Pure, so
- * the same turns always draw the same rows, and the ids hold from one read to the next.
+ * line per stretch of calls, the bot's words, and a card for each helper it set to work. A turn's row
+ * ids come from its place in the thread, so they hold from one read to the next.
  */
 import type { ToolEvent, Unsent } from "../lib/db.ts"
-import { thinkingLabel } from "../lib/thinking.ts"
-import { kindOf, phrases, todoTarget, type Kind } from "../lib/tools.ts"
+import { thinkingLabel, type ReasoningRun } from "../lib/thinking.ts"
+import { activityOf, kindOf, phrases, todoTarget, type Kind } from "../lib/tools.ts"
+import { fileNameOf } from "../lib/media-kind.ts"
 import { TODO_TOOLS } from "../lib/tool-preview.ts"
 import { readEnvelope } from "../lib/json-envelope.ts"
 import { oneLine } from "../lib/words.ts"
@@ -17,6 +18,7 @@ import { toolOf } from "./messages.ts"
 /** One step of a work line: plain words, and the call behind it for "Show the technical bits". */
 export interface Step {
   t: string
+  /** The call behind the step, shown under "Show the technical bits". */
   d?: string
 }
 
@@ -45,6 +47,11 @@ export interface RowsInput {
   origin?: number
   /** Today, for the day lines. */
   now?: number
+  /**
+   * The thinking this device watched, by the row that opened each turn (`ThreadState.thinking`, ADR
+   * 0038): a transcript carries the thought but not how long it took.
+   */
+  thinking?: Record<string, ReasoningRun[]>
 }
 
 const DAY = 86_400_000
@@ -66,17 +73,15 @@ export function dayLabel(at: number, now: number): string {
   })
 }
 
-const FILE_TOOLS = new Set(["read_file", "write_file", "patch"])
-
-/** A file's name, without the folders before it. */
-const fileName = (path: string) => path.split("/").filter(Boolean).at(-1) ?? path
+/** The kinds of call that work on a file, which a step names by the file. */
+const FILE_KINDS = new Set(["read", "created", "edited"])
 
 /** What a call ran on, as a step names it: a file's name, a todo call's count, else nothing. */
 function targetOf(tool: ToolEvent, kind: Kind) {
   if (TODO_TOOLS.has(tool.tool)) return todoTarget(tool)
   const label = (tool.label ?? "").trim()
   if (!label || label === tool.tool || readEnvelope(label)) return ""
-  return FILE_TOOLS.has(tool.tool) && kind.id !== "ran" ? fileName(label) : ""
+  return FILE_KINDS.has(kind.id) ? fileNameOf(label) : ""
 }
 
 /** One call as a step: "Read backup.log", "Ran a command", with the call itself as the detail. */
@@ -85,7 +90,7 @@ export function stepOf(tool: ToolEvent): Step {
   const target = targetOf(tool, kind)
   const t = target
     ? `${tool.status === "running" ? kind.doing : kind.verb} ${target}`
-    : (phrases([tool])[0] ?? tool.tool)
+    : (activityOf(tool) ?? tool.tool)
   const d = (tool.label ?? "").trim()
   return d && d !== tool.tool ? { t, d } : { t }
 }
@@ -113,6 +118,7 @@ export function chatRows({
   stopped = new Set(),
   origin = 0,
   now = Date.now(),
+  thinking,
 }: RowsInput): ChatRow[] {
   const rows: ChatRow[] = []
   let lastDay: string | undefined
@@ -136,6 +142,8 @@ export function chatRows({
     const own = cards[at] ?? []
     const turnCards = cardsByPart(turn, own)
     const turnAt = turn.at ?? 0
+    const spanOf = spans(turn.row !== undefined ? thinking?.[turn.row] : undefined)
+    let after: string | undefined
     let text = 0
     turn.parts.forEach((part, index) => {
       const key = `${id}-${index}`
@@ -145,7 +153,10 @@ export function chatRows({
           rows.push({
             k: "work",
             id: `${key}-thought`,
-            title: thinkingLabel({ thinking: false, spanMs: part.thoughtSpanMs }),
+            title: thinkingLabel({
+              thinking: false,
+              spanMs: part.thoughtSpanMs ?? spanOf(part.thought, after),
+            }),
             steps: thoughtSteps(part.thought),
             done: true,
           })
@@ -166,10 +177,14 @@ export function chatRows({
             rows.push({
               k: "work",
               id: `${key}-thought${i}`,
-              title: thinkingLabel({ thinking: false, spanMs: call.thoughtSpanMs }),
+              title: thinkingLabel({
+                thinking: false,
+                spanMs: call.thoughtSpanMs ?? spanOf(call.thought, after),
+              }),
               steps: thoughtSteps(call.thought),
               done: true,
             })
+          after = call.id
         })
         const steps: Step[] = tools.map(stepOf)
         const busy = tools.some((tool) => tool.status === "running")
@@ -200,6 +215,25 @@ export function chatRows({
     rows.push({ k: "unsent", id: row.id, t: row.text, row })
   }
   return rows
+}
+
+/**
+ * The span this device watched for a stretch of thinking, from the runs it kept for the turn: the run
+ * after the same call that holds its words, else (a stream names calls by ids of its own) the first
+ * untaken run that holds them. A run is used once, so two stretches never claim the same span.
+ */
+function spans(kept: ReasoningRun[] | undefined) {
+  const taken = new Set<ReasoningRun>()
+  return (thought: string, after: string | undefined): number | undefined => {
+    if (!kept?.length) return undefined
+    const words = thought.trim()
+    const holds = (run: ReasoningRun) => !taken.has(run) && run.text.includes(words)
+    const run =
+      kept.find((one) => one.afterToolId === after && holds(one)) ?? kept.find((one) => holds(one))
+    if (!run) return undefined
+    taken.add(run)
+    return run.spanMs
+  }
 }
 
 function helperRow(id: string, card: Card): ChatRow {

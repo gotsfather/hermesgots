@@ -70,7 +70,7 @@ export interface Conversation {
   /** When it was last used, the clock a bot's chats are ordered by. */
   updatedAt: number
   /** Last change to anything sync carries, the clock it merges on. */
-  changedAt?: number
+  changedAt: number
   [field: string]: unknown
 }
 

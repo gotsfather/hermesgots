@@ -55,8 +55,8 @@ test("a snapshot or notice on its own draws nothing at all", () => {
 })
 
 test("a header with no payload under it is the user's own message", () => {
-  // A message may quote the host's words — this bug's own report is the likeliest way in — and the
-  // host never writes any of these headers without what follows them.
+  // A message may quote the host's words, and the host never writes any of these headers without
+  // what follows them.
   for (const content of [REPLAY_HEADER, TASK_SNAPSHOT_HEADER, RELOAD_NOTICE_HEADER]) {
     assert.equal(seamText(content), content, `a bare header stays whole: ${content.slice(0, 40)}…`)
     assert.ok(!isSeamScaffolding(row(content)), "so the fold draws the message")

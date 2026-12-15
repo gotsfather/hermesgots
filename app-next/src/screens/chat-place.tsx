@@ -13,6 +13,7 @@ import { ChatLog, TodoPill } from "@/components/chat-log"
 import { Composer, EdgeNote } from "@/components/composer"
 import { ChatDriver, type ChatSnapshot } from "@/chat-next/driver"
 import { db } from "@/lib/db"
+import { useOnline } from "@/lib/online"
 
 export interface ChatPlace {
   /** The bot as the header draws it: busy while it works. */
@@ -98,17 +99,3 @@ export function useChatPlace(bot: Bot): ChatPlace {
 
 const noSubscribe = () => () => {}
 const noSnapshot = (): ChatSnapshot | undefined => undefined
-
-function useOnline() {
-  return useSyncExternalStore(
-    (listener) => {
-      window.addEventListener("online", listener)
-      window.addEventListener("offline", listener)
-      return () => {
-        window.removeEventListener("online", listener)
-        window.removeEventListener("offline", listener)
-      }
-    },
-    () => navigator.onLine,
-  )
-}
