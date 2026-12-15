@@ -75,6 +75,33 @@ test("the sidebar draws Home and Chat and no Bots", async () => {
   })
 })
 
+/**
+ * The sidebar is the app's screens and its waiting sessions: a device that still holds the retired
+ * `botChatV1` key draws the same Home and Chat rows, with no Bots section (ADR 0269).
+ */
+test("the sidebar draws Home and Chat and no Bots while the app holds the retired key", async () => {
+  await seed({ id: "retired-key-thread", at: 2 })
+  await db.settings.update("settings", { botChatV1: true } as never)
+  await mount(screen("/"), async () => {
+    await until(
+      async () => Boolean(find('nav[aria-label="Main"] a[href="/projects"]')),
+      "the sidebar's rows",
+    )
+    const rows = findAll('nav[aria-label="Main"] a')
+    assert.deepEqual(
+      rows.map((row) => row.getAttribute("data-sidebar-row")),
+      ["home", "chat", "projects", "code", "routines", "research", "canvas"],
+      "Home leads the list, and the Chat row follows it",
+    )
+    assert.equal(
+      missing(`a[href="/b/${bot.id}"]`),
+      true,
+      "and no Bots section: the bots are Settings' to open",
+    )
+    assert.equal(findAll("h2").some((one) => wordsOf(one) === "Bots"), false, "not even its heading")
+  })
+})
+
 test("the sidebar draws the Routines row at Code's foot", async () => {
   // Routines is one screen for every bot, and its door is the sidebar's rather than a bot's
   // settings (ADR 0198): one row directly under Code, at the app's own address.

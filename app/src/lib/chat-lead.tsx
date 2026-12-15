@@ -5,7 +5,7 @@
  * A bot's chat, a room, a routine's run and the routines screen are all screens of one bot, so all
  * four ask the same three questions — is my list a real screen here, is it already on screen beside
  * me, and what does the press do — and answered them separately until this module. What a screen still
- * decides for itself is which bot carries it (a chat's own, a room's `state.bot`); the words its
+ * decides for itself is which bot carries it (a chat's own, a room's history entry); the words its
  * control wears come from here, named for the list it lands on, so four screens cannot word one move
  * four ways. Which list stands beside it is the pane's answer, not a bot id compared here.
  *
@@ -23,13 +23,16 @@ import { setBackGuard } from "@/lib/native"
 import { useChatsPane, useHomePane } from "@/lib/pane"
 
 export function useChatLead({
-  bot,
+  listed,
   beside,
   underCode = false,
   leave,
 }: {
-  /** The bot whose list this screen's row stands in, where one holds it. */
-  bot: string | undefined
+  /**
+   * Whether a list holds this screen's row: one that does has a way back, one that does not draws
+   * none.
+   */
+  listed?: boolean
   /** Whether that list is on screen beside this one; by default, whether the shell draws its lane. */
   beside?: boolean
   /** A project session under Code leads back to Code rather than to any list. */
@@ -48,11 +51,11 @@ export function useChatLead({
   // answered, there is no list to name and no control onto one, since a control drawn on a guess
   // would land a reader on a list this device may not draw.
   const listPath =
-    bot && screensHidden !== undefined ? landingOf(CHATS_PATH, screensHidden) : undefined
+    listed && screensHidden !== undefined ? landingOf(CHATS_PATH, screensHidden) : undefined
   // A row pressed in Home carries Home in the address: its list is the tree, not the Chat list the
   // row's record belongs to, so the way back lands where the press came from. A screen a list starts
   // that names no bot — New room on the Chat list — carries the list it came from (`from`), as New
-  // chat does; a New room a bot's press opens still names its bot.
+  // chat does; a New room from an older build's history entry may still name its bot.
   const state = useLocation().state as { home?: boolean; from?: string } | null
   const fromHome = Boolean(state?.home)
   const fromList =
@@ -80,7 +83,7 @@ export function useChatLead({
   useEffect(() => {
     step.current = ontoList
   }, [ontoList])
-  const listed = useCallback(() => {
+  const backToList = useCallback(() => {
     if (!list) return false
     step.current()
     return true
@@ -90,8 +93,8 @@ export function useChatLead({
   // control's, so the two can never disagree about where back goes.
   useEffect(() => {
     if (!list) return
-    return setBackGuard(listed)
-  }, [list, listed])
+    return setBackGuard(backToList)
+  }, [list, backToList])
   // A Code session's way out leads to Code, which is a place a screen opened, not a list its row
   // stands in; every other screen of a bot leads back to the list its row stands in. A session begun
   // from Home is the tree's item, so its way out leads back to the tree (ADR 0236). The words name

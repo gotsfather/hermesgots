@@ -3,9 +3,9 @@
  *
  * The app's one list of every bot's chats (G3) is a list like any other, so where the width holds two
  * panes it stands in the list's 412px lane and the item lane says what is missing — "Pick a chat" —
- * until a row is opened. A row's press is tagged with the list it came from (`state.chats`), which is
- * how the Chat lane claims it: a chat of either bot opens beside *this* list, and a second press takes
- * the place of the first rather than stacking above it, so a step back from it is still the list.
+ * until a row is opened. Which list stands beside a chat is the record's to say (`useChatsPane`): a
+ * chat of either bot opens beside *this* list, and a second press takes the place of the first
+ * rather than stacking above it, so a step back from it is still the list.
  *
  * A code session is a chat's address too, which is why the last case opens one: the pane is Code's,
  * asked before the Chat lane, and the list beside the session is Code's rather than every bot's chats.
@@ -233,6 +233,28 @@ test(
         true,
         "nor are any bot's chats a row beside it",
       )
+    })
+  }),
+)
+
+/**
+ * A device that still holds the retired `botChatV1` key: the key names no layout, so the Chat list
+ * keeps its lane as it does for any device (ADR 0269).
+ */
+test(
+  "the Chat list keeps its lane while the app holds the retired key",
+  laptop(async () => {
+    localStorage.clear()
+    await seed()
+    await db.settings.update("settings", { botChatV1: true } as never)
+    await mount(screen("/chat"), async () => {
+      await until(
+        async () => findAll('[data-slot="chat-rows"] a[href^="/c/"]').length === 2,
+        "the Chat list",
+      )
+      assert.ok(find(LANE), "the Chat list keeps its lane while the app holds the retired key")
+      assert.match(laneClass(), /\bw-103\b/, "in the 412px lane every list of the app's keeps")
+      assert.equal(laneTitle(), "Chat", "and the lane holds the Chat list")
     })
   }),
 )

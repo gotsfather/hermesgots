@@ -75,13 +75,13 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
   const { root } = useNav()
   const location = useLocation()
   const navigate = useNavigate()
-  // The bot whose chat list holds this room's way back: the one the row was opened from, as its link
-  // says in the address's state, else the bot that carries the room onto this device. A room is no
-  // bot's chat (`listsAsChat`), so the shell asks the Chat lane to fit it beside.
+  // The bot that carries this room's way back: an older build's history entry may name the bot the
+  // row was opened from in the address's state, else the bot that carries the room onto this device.
+  // A room is no bot's chat (`listsAsChat`), so the shell asks the Chat lane to fit it beside.
   const carrier = (location.state as { bot?: string } | null)?.bot ?? chat?.profileId
   const chatsPane = useChatsPane()
   const lead = useChatLead({
-    bot: carrier,
+    listed: Boolean(carrier),
     beside: Boolean(chatsPane),
   })
   // A room's row going while the room is open — a disband on another device, or a merge landing

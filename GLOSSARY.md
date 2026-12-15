@@ -267,8 +267,8 @@ _Avoid_: display name, nickname, handle, label, bot chip
 Whether a bot's host answered this device's last chat-list pass, and when this device last heard it: the
 pass's own answer decides online or away, and until a pass lands the time this device kept stands in for it.
 It is not a stored heartbeat — nothing on the server records a check-in — and the screens draw two words
-from it, `Online` or `Last seen 2 hr. ago`, and the sidebar's bot row the third, `Offline`, since a row
-one line tall has no room for when it was heard. Where it cannot answer for a bot the row says what is
+from it, `Online` or `Last seen 2 hr. ago`, and a bot's connectivity dot the third, `Offline`, since a dot
+has no room for when it was heard. Where it cannot answer for a bot the row says what is
 missing rather than falling silent — `Not seen yet` for a host nothing has answered from, `Not linked`
 for a bot no host registered — while Settings keeps its own silence about the same bot, since its rows
 have room to say what the bot is instead (ADR 0151).
@@ -288,7 +288,7 @@ own **Bot Chat**, and the plugin publishes that session as the bot's one record 
 one through the bot's gateway, as the host's owner, where the host has none and following the host's
 again if it names another (ADR 0252). It is never renamable, archivable, deletable or muted as a chat; its bar is titled with the
 bot's name and its title is a press onto the bot's settings page (ADR 0213); it draws the context
-ring and menu every chat keeps, and opens no Edit sheet. Every other chat of the bot's is a
+ring and no menu, and opens no Edit sheet. Every other chat of the bot's is a
 **Side chat**; the app draws "Main" over whatever title the host gave it where a list needs a word
 for it. It is no row of **Chat**, the app's one list of every bot's chats and rooms (ADR 0182): a
 Main is reached from the strip of bots that stands over that list, each tile a door to the bot's own
@@ -532,7 +532,7 @@ The mark Gots leaves on a task it has claimed.
 _Avoid_: claimed, in-progress, assigned, taken
 
 **Bar**:
-A child screen's top bar: the leading control, the head (a bot's 40px picture, a door onto that bot's profile, drawn at every width on a chat's and a code session's bar — ADR 0228), the title, the line under it, the actions and the slot a screen pins with it, drawn by one component in two forms — floating over a thread, pinned in a list's scroll flow, and read from the left on every screen. Its line is one rule's answer (ADR 0196): the away sentence alone, else the words the thread's own row is showing, else the bot's presence — and a session's repositories, which take no live word. A chat's bar leads with its way back to the list that holds its row — the app's **Chat** list, or **Code** for a project session — and a screen a list starts leads with its way back to that list. A bot's **Main** is no row of **Chat**: it opens from the bot's own address, draws as a chat with **Chat** standing beside it, keeps the ring and menu every chat keeps, and its title presses onto the bot's settings rather than an Edit sheet (ADR 0182, ADR 0205, ADR 0213). One slot, one of the two, never both. Every icon control on it is a borderless frosted disc (ADR 0189). Every feature screen — Projects, Chat, Code, Canvas, Research and Meetings — draws this one Bar, its title at the list's step (`heading`), and a lab feature's bar wears its **Labs** mark, which the Bar itself draws rather than the screen (ADR 0187) — a label naming a feature still being built and never a switch: no lab feature is gated by it, Canvas runs always, and GenUI's and Meetings' own switches stand in Developer Settings (ADR 0198). The screens a reader starts something on — New chat, New room and New session — stand at that same step, since they are their list's item rather than a page one rung down (ADR 0230).
+A child screen's top bar: the leading control, the head (a bot's 40px picture, a door onto that bot's profile, drawn at every width on a chat's and a code session's bar — ADR 0228), the title, the line under it, the actions and the slot a screen pins with it, drawn by one component in two forms — floating over a thread, pinned in a list's scroll flow, and read from the left on every screen. Its line is one rule's answer (ADR 0196): the away sentence alone, else the words the thread's own row is showing, else the bot's presence — and a session's repositories, which take no live word. A chat's bar leads with its way back to the list that holds its row — the app's **Chat** list, or **Code** for a project session — and a screen a list starts leads with its way back to that list. A bot's **Main** is no row of **Chat**: it opens from the bot's own address, draws as a chat with **Chat** standing beside it, draws the context ring and no menu, and its title presses onto the bot's settings rather than an Edit sheet (ADR 0182, ADR 0205, ADR 0213). One slot, one of the two, never both. Every icon control on it is a borderless frosted disc (ADR 0189). Every feature screen — Projects, Chat, Code, Canvas, Research and Meetings — draws this one Bar, its title at the list's step (`heading`), and a lab feature's bar wears its **Labs** mark, which the Bar itself draws rather than the screen (ADR 0187) — a label naming a feature still being built and never a switch: no lab feature is gated by it, Canvas runs always, and GenUI's and Meetings' own switches stand in Developer Settings (ADR 0198). The screens a reader starts something on — New chat, New room and New session — stand at that same step, since they are their list's item rather than a page one rung down (ADR 0230).
 _Avoid_: topbar, navbar, toolbar, app bar, header
 
 **Foot**:

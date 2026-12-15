@@ -1,5 +1,4 @@
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
 import test from "node:test"
 
 import { diagBot, diagChat, diagResume, formatDiagnostics } from "../src/lib/diagnostics.ts"
@@ -114,8 +113,6 @@ const device = () => ({
 
 test("the device dump carries no layout field", () => {
   assert.equal("layout" in JSON.parse(formatDiagnostics(device())), false, "the dump names no layout")
-  const source = readFileSync(new URL("../src/lib/diagnostics.ts", import.meta.url), "utf8")
-  assert.doesNotMatch(source, /^\s*layout\??:/m, "DiagDevice carries no layout field")
 })
 
 test("the resume block names stages and offsets, and nothing can ride along", () => {

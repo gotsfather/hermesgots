@@ -174,8 +174,8 @@ export function sessionSections<T>(
 export interface ListGroup<T = unknown> {
   /**
    * What the group is, where the list's vocabulary says: a dated group, a session list's section, a
-   * list's pins or its archived band. A list that words one group of its own — the Side Chat List's —
-   * names no key, since nothing narrows or folds by it.
+   * list's pins or its archived band. A list that words one group of its own names no key, since
+   * nothing narrows or folds by it.
    */
   key?: ItemGroupKey | SessionSectionKey | "archived"
   label: string

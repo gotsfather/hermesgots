@@ -197,10 +197,12 @@ come back from the device rather than from the screen that took them (ADR 0174, 
 is `test-chat-next-store.tsx`'s).
 
 
-A twenty-ninth stay has arrived with a bot's own screen (G1): `bot-chats`, because what it walks is the
+A twenty-ninth stay arrived with a bot's own screen (G1): `bot-chats`, because what it walks is the
 browser's session history — the entry a page stands on, the address a press walks to, and the stack a
 reload leaves behind — which no DOM without a session history, and no harness that stubs
-`history.back`, has. So the registry holds 92 + 1 = **93** keys, the component verdicts unchanged at
+`history.back`, has. That flow is retired with Bot Chat v1 (ADR 0269) and its row has left the
+registry and the table below, so the counts here record what the registry held then. So the registry
+held 92 + 1 = **93** keys, the component verdicts unchanged at
 **51**, the plugin verdicts **2**, the deletes **2**, and the stays are 37 + 1: **38**.
 
 A thirtieth stay has arrived with the diagrams branch: `mermaid`, because the half of the claim a
@@ -231,10 +233,12 @@ fakes the boundary those requests cross, so it can say what one hook asks and ne
 screen adds up to. So the registry holds 96 + 1 = **97** keys, the component verdicts unchanged at
 **51**, the plugin verdicts **2**, the deletes **2**, and the stays are 41 + 1: **42**.
 
-A forty-third stay has arrived with the Main chat's branch: `side-chats`, because what it walks is the
+A forty-third stay arrived with the Main chat's branch: `side-chats`, because what it walks is the
 browser's session history — the entry a page stands on, the address a press walks to, and the rungs
 Main, the side-chat list and a side chat in that order — which no DOM without a session history, and
-no harness that stubs `history.back`, has. So the registry holds 97 + 1 = **98** keys, the component
+no harness that stubs `history.back`, has. That flow is retired with Bot Chat v1 (ADR 0269) and its
+row has left the registry and the table below, so the counts here record what the registry held then.
+So the registry held 97 + 1 = **98** keys, the component
 verdicts unchanged at **51**, the plugin verdicts **2**, the deletes **2**, and the stays are 42 + 1:
 **43**.
 
@@ -251,17 +255,19 @@ of every kind in both states; `test-sidebar-layout.mjs` holds the record a drop 
 98 + 1 = **99** keys, the component verdicts unchanged at **51**, the plugin verdicts **2**, the
 deletes **2**, and the stays are 43 + 1: **44**.
 
-A further stay has arrived with the Side Chat List's line: `side-chat-line`, because the claim is
+A further stay arrived with the Side Chat List's line: `side-chat-line`, because the claim was
 the write path a real turn takes, end to end in a browser. chat-next is the thread's one writer
 (ADR 0110): a message sent in a chat started from the list streams its reply into the chat's own
 session store on the device and writes nothing to `db.messages`, so a row whose line was read from
 there said "No messages yet" on a chat the bot had just answered in — the loop that found it.
-`test-side-chats.tsx` holds the row's line over a session seeded by hand, which is the rule; what
-the browser adds is the turn itself — the send, the stream, the rows it lands and the list read
-back off them, in the order a reader meets them — so the flow starts the chat from the list's own
-foot, sends, waits on the reply in the thread and reads the row's line through the same rule the
+`test-side-chats.tsx` held the row's line over a session seeded by hand, which was the rule; what
+the browser added was the turn itself — the send, the stream, the rows it lands and the list read
+back off them, in the order a reader meets them — so the flow started the chat from the list's own
+foot, sent, waited on the reply in the thread and read the row's line through the same rule the
 thread's words give it (`plainLine`), with the expectation derived from the reply rather than
-restated. It fails at the base commit on "No messages yet". So the registry holds 100 + 1 = **101**
+restated. It failed at the base commit on "No messages yet". The flow is retired with Bot Chat v1
+(ADR 0269) and `test-side-chats.tsx` is deleted with it; its row has left the registry and the table
+below, so the counts here record what the registry held then. So the registry held 100 + 1 = **101**
 keys, the component verdicts unchanged at **51**, the plugin verdicts **2**, the deletes **2**, and
 the stays are 45 + 1: **46**.
 
@@ -507,12 +513,13 @@ what it described or to a test that already held it:
   (`test-chat-next-compaction-matrix.tsx`, `test-chat-next-archive.tsx`).
 - **`/thread` with text, and the thread it opens.** Gone with the command, and
   `scripts/test-thread-command.tsx` with it. A blank chat's first send — the one path a new chat is
-  made by now, in either layout — is `scripts/test-chat-next-new-chat.tsx`'s.
+  made by now — is `scripts/test-chat-next-new-chat.tsx`'s.
 - **The pane, and every painted frame of a switch.** `scripts/test-switch-hold.tsx` holds that a
-  pane-switch never paints the chat it left, and `bot-chats` walks the browser's history — the entry
-  a page stands on, the address a press walks to, and the stack a reload leaves.
-- **A real route change, and a real reload.** `bot-chats`, which is where the flow's end-to-end claim
-  lives now that Main is a row of that list.
+  pane-switch never paints the chat it left, and `bot-chats` walked the browser's history — the entry
+  a page stands on, the address a press walks to, and the stack a reload leaves. `bot-chats` is
+  retired with Bot Chat v1 (ADR 0269).
+- **A real route change, and a real reload.** `bot-chats` held the flow's end-to-end claim while Main
+  was a row of that list; the flow is retired with Bot Chat v1 (ADR 0269).
 
 `wake-window` has left the registry with the same change, and its row above with it. Its claim was
 Main's card for a chat — a spinner kept turning for the whole window a wake turn is owed, sampled

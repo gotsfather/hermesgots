@@ -47,8 +47,7 @@ const working: DeviceChat[] = [
   },
 ]
 
-// The app's one Chat list stands at `/chat`; its stories show the list itself, whatever a device's
-// stored layout key names.
+// The app's one Chat list stands at `/chat`; its stories show the list itself.
 export const List: Story = screen("/chat", { chats })
 export const ListLaptop: Story = screen("/chat", { chats }, LAPTOP)
 export const ListEmpty: Story = screen("/chat", { chats: [] })

@@ -34,6 +34,7 @@ import {
   Nav,
   Path,
   SwitchTo,
+  absentText,
   botProfile,
   click,
   composerField,
@@ -138,6 +139,21 @@ test("the app opens on Home, not in a bot's chat", async () => {
       2,
       "and no chat made on the way: the two the device already held",
     )
+  })
+})
+
+test("Home draws the tree while the app holds the retired key", async () => {
+  await seed([mainRow(), sideRow()])
+  await db.settings.update("settings", { botChatV1: true } as never)
+  globalThis.fetch = async () => json({})
+  await mount(app("/"), async () => {
+    await until(
+      async () => path() !== "/" || Boolean(find('[data-slot="home-agents"]')),
+      "the screen `/` lands on",
+    )
+    assert.equal(path(), "/", "the retired key does not send Home to the active bot's Main")
+    assert.ok(find('[data-slot="home-agents"]'), "Home draws its tree")
+    assert.equal(await db.conversations.count(), 2, "and no chat is made on the way")
   })
 })
 
@@ -309,7 +325,7 @@ test("a device that kept the flat flag lands on the new UX, and the page offers 
         "and nothing on the page names the list the app has lost",
       )
       assert.ok(missing("#bot-chat-v1"), "and the retired layout's own switch is gone")
-      assert.equal(findText("label", "Bot Chat v1"), null, "with no row naming it")
+      absentText("label", "Bot Chat v1")
     },
   )
 })

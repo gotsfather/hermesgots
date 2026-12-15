@@ -47,10 +47,10 @@ const FILTER_KEY = CHATS_PATH
 const PILLS = CHAT_FILTERS
 
 /**
- * A row's press: its chat's address. The lane does not read any tag the press carries: a chat opens
- * beside the list its record says holds it (`useChatsPane`, ADR 0182), so a chat reached by a
- * notification or a reload stands beside this list too. `replace` is the list's word about the item
- * already standing beside it.
+ * A row's press: its chat's address. Which list stands beside a chat is the record's to say, not the
+ * press's: a chat opened from this list, a notification or a reload stands beside the list that holds
+ * it (`useChatsPane`, ADR 0182). `replace` is the list's word about the item already standing beside
+ * it.
  */
 const press = (row: BotListRow, replace: boolean): ChatRowPress => ({
   to: `/c/${row.id}`,

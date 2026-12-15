@@ -122,7 +122,7 @@ export function Home() {
 /**
  * A bot's entry. It is a doorway rather than a screen: it lands on the bot's **Main** chat, taking
  * that chat's address in this entry's place so that back from Main is the app rather than this
- * address again. The bot's Main is the same screen under either layout (ADR 0182).
+ * address again.
  *
  * A bot whose Main this device does not hold is asked for once: the app reads that bot's chat list
  * from its plugin, which is the read that makes the plugin mint a Main (the plugin is Main's only

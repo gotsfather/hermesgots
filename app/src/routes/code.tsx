@@ -112,7 +112,7 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
   const scroller = useListScroll("code")
   const { rows, sessions, profiles, projects, readPoint, now } = useSessionRows()
   const [query, setQuery] = useState("")
-  // From the laptop width up the bar holds the search and the foot draws none, as a bot's chat list does.
+  // From the laptop width up the bar holds the search and the foot draws none, as the Chat list does.
   const wide = useXLarge()
   // AFK's own pill goes with AFK's switch, off by default: nothing this device draws offers a filter
   // for work it cannot start.

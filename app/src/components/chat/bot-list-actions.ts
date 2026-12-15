@@ -1,14 +1,12 @@
 /**
- * What a bot's own list does: the press a row makes, and the two things its foot starts.
+ * What a bot's profile chat list does: the press a row makes and the chat its foot starts.
  *
- * The press and the foot stand here once, so one place the lane the shell keeps cannot part ways
- * with itself. A list that stands for something other than one bot (the app's one Chat list) makes
- * its own.
+ * The press and the chat stand here once, so one place the lane the shell keeps cannot part ways
+ * with itself. The app's one Chat list makes its own.
  */
 import type { NavigateFunction } from "react-router"
 
 import type { ChatRowPress } from "@/components/chat/bot-chat-row"
-import { NEW_ROOM_PATH } from "@/lib/list-screens"
 import type { BotListRow } from "@/lib/chat-list"
 import { beginChat } from "@/lib/threads"
 
@@ -22,8 +20,6 @@ export interface BotListActions {
    * chat the list stands beside rather than stacking above it.
    */
   newChat: (replace: boolean) => Promise<void>
-  /** The room screen, which opens over the list rather than in the place of what it holds. */
-  newRoom: () => void
 }
 
 export function botListActions(botId: string, navigate: NavigateFunction): BotListActions {
@@ -33,6 +29,5 @@ export function botListActions(botId: string, navigate: NavigateFunction): BotLi
       const chat = await beginChat(botId)
       navigate(`/c/${chat.id}`, { replace })
     },
-    newRoom: () => navigate(NEW_ROOM_PATH, { state: { bot: botId } }),
   }
 }

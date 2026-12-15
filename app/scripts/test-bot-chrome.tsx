@@ -8,7 +8,7 @@ import { MemoryRouter } from "react-router"
 
 import { ConversationList } from "@/components/conversation-list"
 import { db } from "@/lib/db"
-import { botProfile, find, json, mount, seedSettings, until } from "./component-kit.tsx"
+import { botProfile, find, json, missing, mount, seedSettings, until } from "./component-kit.tsx"
 
 const bot = botProfile("bot-chrome", { id: "bot-1", name: "Chrome" })
 const other = botProfile("bot-other", { id: "bot-2", name: "Other" })
@@ -82,8 +82,8 @@ test("the sidebar draws no bot row and no chat's words", async () => {
     </MemoryRouter>,
     async () => {
       await until(async () => Boolean(find('a[href="/chat"]')), "the sidebar's rows")
-      assert.equal(find(`a[href="/b/${bot.id}"]`), null, "no bot row")
-      assert.equal(find(`a[href="/b/${other.id}"]`), null, "not for any bot")
+      assert.ok(missing(`a[href="/b/${bot.id}"]`), "no bot row")
+      assert.ok(missing(`a[href="/b/${other.id}"]`), "not for any bot")
       const said = document.body.textContent ?? ""
       assert.ok(!said.includes("The newest chat's opener"), "and no chat's words")
       assert.ok(!said.includes("An old thing said in Main"), "nor an older chat's words")

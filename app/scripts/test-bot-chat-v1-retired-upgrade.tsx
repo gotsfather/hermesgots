@@ -23,9 +23,22 @@ async function asLeftByThePreviousBuild() {
     botChatV1: true,
     meetings: true,
     steerByDefault: true,
-    chatFilters: { "bot-1": "rooms", "/chat": "unread" },
+    chatFilters: {
+      "bot-1": "rooms",
+      "/chat": "unread",
+      "/code": "resolved",
+      "/projects": "archived",
+      "/canvas": "building",
+    },
   })
   before.close()
+}
+
+const LIVE_FILTERS = {
+  "/chat": "unread",
+  "/code": "resolved",
+  "/projects": "archived",
+  "/canvas": "building",
 }
 
 test("the retired layout key and dead per-bot filters leave the settings row", async () => {
@@ -36,8 +49,8 @@ test("the retired layout key and dead per-bot filters leave the settings row", a
   assert.equal("botChatV1" in row, false, "the retired layout key is gone")
   assert.deepEqual(
     row.chatFilters,
-    { "/chat": "unread" },
-    "the dead per-bot filter is gone and the app list-address filter stays",
+    LIVE_FILTERS,
+    "the dead per-bot filter is gone and every app list-address filter stays",
   )
   assert.equal(row.meetings, true, "the keys this build knows came through the upgrade")
   assert.equal(row.steerByDefault, true, "and so did the next one")
@@ -52,5 +65,5 @@ test("the retired layout key and dead per-bot filters leave the settings row", a
     false,
     "and the save dropped the retired key it found on the row",
   )
-  assert.deepEqual((await getSettings()).chatFilters, { "/chat": "unread" })
+  assert.deepEqual((await getSettings()).chatFilters, LIVE_FILTERS)
 })

@@ -2310,6 +2310,16 @@ db.version(62).stores({ accountPicture: "key" })
 /** The app list addresses — the only keys a list's filter is ever kept under now. */
 const APP_LIST_FILTER_KEYS = new Set([CHATS_PATH, CODE_PATH, PROJECTS_PATH, CANVAS_PATH])
 
+/** The surviving entries of a `chatFilters` map, or `undefined` where the value holds no map. */
+const appListFilters = (filters: unknown): Record<string, unknown> | undefined => {
+  if (filters === null || typeof filters !== "object") return undefined
+  return Object.fromEntries(
+    Object.entries(filters as Record<string, unknown>).filter(([key]) =>
+      APP_LIST_FILTER_KEYS.has(key),
+    ),
+  )
+}
+
 /**
  * v63: Bot Chat v1 is retired, so `botChatV1` decides nothing and leaves the settings row. Only its
  * Side Chat List wrote per-bot `chatFilters` entries, and no surviving list reads them, so every key
@@ -2320,22 +2330,16 @@ db.version(63).upgrade((tx) =>
     .table("settings")
     .filter((row: Record<string, unknown>) => {
       if ("botChatV1" in row) return true
-      const filters = row.chatFilters
+      const kept = appListFilters(row.chatFilters)
       return (
-        filters !== null &&
-        typeof filters === "object" &&
-        Object.keys(filters as Record<string, unknown>).some(
-          (key) => !APP_LIST_FILTER_KEYS.has(key),
-        )
+        kept !== undefined &&
+        Object.keys(kept).length !== Object.keys(row.chatFilters as object).length
       )
     })
     .modify((row: Record<string, unknown>) => {
       delete row.botChatV1
-      const filters = row.chatFilters as Record<string, unknown> | undefined
-      if (!filters) return
-      const kept = Object.fromEntries(
-        Object.entries(filters).filter(([key]) => APP_LIST_FILTER_KEYS.has(key)),
-      )
+      const kept = appListFilters(row.chatFilters)
+      if (kept === undefined) return
       if (Object.keys(kept).length) row.chatFilters = kept
       else delete row.chatFilters
     }),

@@ -1,8 +1,8 @@
 /**
- * A bot's chat list as a rule: what one row says, the order the rows are drawn in, what a search keeps
- * and how many pins the list holds. The screen draws exactly this (`components/chat/chat-list.tsx`),
- * and the sidebar's bot rows and this list read one bot's chats, so the row's shape lives here rather
- * than in either of them.
+ * The app's chat list as a rule: what one row says, the order the rows are drawn in, what a search
+ * keeps and how many pins the list holds. The screen draws exactly this
+ * (`components/chat/chat-list.tsx`), and a bot's profile draws the same rows, so the row's shape
+ * lives here rather than in either of them.
  *
  * A row's line is the last thing the reader was told: the bot's newest words, and the reader's own only
  * while the bot has not answered them yet, because what they typed is not news to them. Its time is that
@@ -318,11 +318,10 @@ export function chatRowOf(
 }
 
 /**
- * The clock a list orders its rows by. `at` is what a bot's list of its chats has always been ordered
- * by — the newest word the bot sent, so a chat is as new as the last thing the reader was told — and
- * `latest` is the newest message of either role, which is the clock the app's Chat list reads: a chat
- * the reader has just written in is where they are, so it stands on top. `at` remains the rule's own
- * default for a list that names no clock.
+ * The clock a list orders its rows by. `at` is the newest word the bot sent, so a chat is as new as
+ * the last thing the reader was told; `latest` is the newest message of either role, which is the
+ * clock the app's Chat list reads: a chat the reader has just written in is where they are, so it
+ * stands on top. `at` remains the rule's own default for a list that names no clock.
  *
  * The list is the one owner of this: `chatList` applies it as the rows are drawn, and no query that
  * answers rows orders them by a clock of its own, since a second order would be the one the reader
@@ -475,7 +474,7 @@ export function pinMarkOf(row: Pick<ChatRecord, "pinned" | "archived" | "main">)
 }
 
 /**
- * The pills a bot's list narrows its rows by, in the order they stand. A filter only narrows: the one
+ * The pills the Chat list narrows its rows by, in the order they stand. A filter only narrows: the one
  * pressed keeps the rows it names and the list's own order decides where they sit. Archived stands
  * straight after Unread because it is the one pill a reader reaches for after the rows that want
  * them: what they set aside is one press further on, and nowhere else.

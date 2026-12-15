@@ -190,8 +190,8 @@ export function useCodePane(): FeaturePane | undefined {
  * is true there with nothing selected. A chat is one address for every screen (`/c/<id>`), so which
  * list one opens beside is the **record's** to say: this lane claims a chat the Chat list draws — a
  * chat the bot lists, or a room — and never a project session or a canvas, which are Code's and their
- * own screen's (ADR 0115). At the cutover the press's tag stops being the claim (ADR 0182), so a
- * chat reached from a notification or a reload opens beside the list that holds it too.
+ * own screen's (ADR 0115). The press's tag is not the claim (ADR 0182): a chat reached from a
+ * notification or a reload opens beside the list that holds it too.
  *
  * The two screens it starts something on — New chat and New room — are its item as well, standing in
  * the item lane with no row selected: they are where a chat would be, so the list that opened them

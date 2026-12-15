@@ -263,9 +263,8 @@ const RoomChat = lazy(() => loadRoomChat().then((m) => ({ default: m.RoomChat })
 interface ChatPageProps {
   slot: HoldSlot
   /**
-   * The chat to draw where the address names none: a bot's list address holds its **Main**, which is
-   * a chat with an id of its own that no rung of the address spells out. The route's own `:id` is what
-   * every other screen of a chat draws.
+   * The chat to draw where the address names none: a screen that draws a chat without spelling its id
+   * in the path. The route's own `:id` is what every other screen of a chat draws.
    */
   id?: string
 }
@@ -529,7 +528,7 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
   // Main's title is the bot's own name, since the bar presses onto the bot rather than a chat.
   const botTitle = useBotName(botChat ? chat?.profileId : undefined)
   const lead = useChatLead({
-    bot: chat && listsAsChat(chat) ? chat.profileId : undefined,
+    listed: Boolean(chat && listsAsChat(chat)),
     // A chat of a bot's, Main included, is one rung off its list, so the hook registers its leading
     // control's move as the platform's back; a session holds no list, so nothing is registered for it.
     underCode,
@@ -1207,7 +1206,7 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
   // Main's title is the bot's own name, since the bar presses onto the bot rather than a chat.
   const botTitle = useBotName(botChat ? conversation?.profileId : undefined)
   const lead = useChatLead({
-    bot: conversation && listsAsChat(conversation) ? conversation.profileId : undefined,
+    listed: Boolean(conversation && listsAsChat(conversation)),
     // The same guard as the leading control's: a bot's conversation, Main included, is answered by its
     // list. A session holds no list, so nothing is registered for it.
     underCode,
