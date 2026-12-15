@@ -201,6 +201,7 @@ export function MessageActions({
   onCopy?: () => void
   /** Absent where the bot can't read aloud. */
   onSpeak?: () => void
+  /** Absent until a chat can have threads. */
   onThread?: () => void
 }) {
   return (
@@ -209,17 +210,19 @@ export function MessageActions({
         {quote}
       </p>
       <SheetRow icon={CopyIcon} title="Copy" onClick={onCopy} />
-      <SheetRow icon={Volume2Icon} title="Read it aloud" onClick={onSpeak} />
-      <SheetRow
-        icon={LayersIcon}
-        title="Make it a thread"
-        onClick={onThread}
-        end={
-          <span className="rounded-full bg-info/12 px-2 py-0.5 text-xs font-semibold text-info">
-            New
-          </span>
-        }
-      />
+      {onSpeak && <SheetRow icon={Volume2Icon} title="Read it aloud" onClick={onSpeak} />}
+      {onThread && (
+        <SheetRow
+          icon={LayersIcon}
+          title="Make it a thread"
+          onClick={onThread}
+          end={
+            <span className="rounded-full bg-info/12 px-2 py-0.5 text-xs font-semibold text-info">
+              New
+            </span>
+          }
+        />
+      )}
     </BottomSheet>
   )
 }

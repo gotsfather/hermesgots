@@ -42,6 +42,7 @@ export function ChatLog({
   onRemove,
   onSteerQueued,
   onRemoveQueued,
+  onHoldReply,
 }: {
   bot: Bot
   snap: ChatSnapshot
@@ -53,6 +54,8 @@ export function ChatLog({
   /** "Send now" on a queued message: into the reply as it goes. */
   onSteerQueued: (id: string) => void
   onRemoveQueued: (id: string) => void
+  /** A reply held or right-clicked: its words, for the message's actions. */
+  onHoldReply?: (text: string) => void
 }) {
   const { thread, turns, busy, stopped } = snap
   const rows = useMemo(
@@ -126,7 +129,15 @@ export function ChatLog({
               />
             )
           case "bot":
-            return <BotText key={row.id} text={row.t} caret={row.caret} stopped={row.stopped} />
+            return (
+              <BotText
+                key={row.id}
+                text={row.t}
+                caret={row.caret}
+                stopped={row.stopped}
+                onHold={onHoldReply && !row.caret ? () => onHoldReply(row.t) : undefined}
+              />
+            )
           case "work":
             return (
               <WorkRow

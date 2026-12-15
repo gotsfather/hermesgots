@@ -38,6 +38,17 @@ function host({ refuse = false, refuseSteer = false } = {}) {
     const method = init?.method ?? "GET"
     seen.push(`${method} ${url.replace(HOST, "")}`)
     if (url.endsWith("/health")) return json({ status: "ok" })
+    if (url.endsWith("/info")) return json({ dictation: { ready: true } })
+    if (method === "POST" && url.endsWith("/dictation/warm")) return json({ ok: true })
+    if (method === "POST" && /\/dictation\/[^/]+\/piece\?/.test(url)) return json({ ok: true })
+    if (method === "POST" && /\/dictation\/[^/]+\/confirm$/.test(url)) {
+      bodies.confirm = JSON.parse(String(init?.body))
+      return json({ text: "turn the heating down", heard: "turn the heating down", ms: 900 })
+    }
+    if (method === "POST" && url.endsWith("/speak")) {
+      bodies.speak = String(init?.body)
+      return new Response(new Blob(["sound"], { type: "audio/mpeg" }))
+    }
     if (url.includes("/api/model/options"))
       return json({
         model: "deepseek-v3.2",
@@ -373,6 +384,87 @@ test("the model pill shows the bot's own model and score, and a pick goes with t
     assert.deepEqual((await db.profiles.get("p1"))?.recentModels, [
       { provider: "anthropic", model: "claude-opus-4-5" },
     ])
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("holding a reply offers Copy and Read it aloud, and reading it asks the host's voice", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put({
+    id: "c1",
+    profileId: "p1",
+    hermesSessionId: "s1",
+    title: "Backup",
+    createdAt: 1,
+    updatedAt: 1,
+  })
+  const fake = host()
+  fake.setRows([
+    { id: 1, role: "user", content: "Is the backup done?", timestamp: 1 },
+    { id: 2, role: "assistant", content: "Yes, at 3:12.", finish_reason: "stop", timestamp: 2 },
+  ])
+  await mount(screen, async () => {
+    await settle()
+    const reply = [...document.querySelectorAll('[role="log"] [tabindex="0"]')].find((one) =>
+      one.textContent?.includes("Yes, at 3:12."),
+    )
+    assert.ok(reply, "the reply can be held")
+    await act(async () => {
+      reply!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))
+    })
+    await settle()
+    const sheet = find('[role="dialog"][aria-label="Message options"]')
+    assert.ok(sheet, "the message's actions open")
+    assert.match(sheet?.textContent ?? "", /Copy/)
+    assert.doesNotMatch(sheet?.textContent ?? "", /Make it a thread/, "threads come with threads")
+    await click(button("Read it aloud"))
+    assert.equal(fake.bodies.speak, "Yes, at 3:12.")
+    assert.equal(find('[role="dialog"][aria-label="Message options"]'), null)
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("the mic records a take, and the host's words land in the box", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  Object.defineProperty(navigator, "mediaDevices", {
+    configurable: true,
+    value: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) },
+  })
+  class FakeRecorder {
+    static isTypeSupported = (type: string) => type === "audio/webm"
+    state = "inactive"
+    mimeType = "audio/webm"
+    ondataavailable?: (event: { data: Blob }) => void
+    onstop?: () => void
+    private listeners: (() => void)[] = []
+    start() {
+      this.state = "recording"
+    }
+    stop() {
+      this.state = "inactive"
+      this.ondataavailable?.({ data: new Blob(["voice"], { type: "audio/webm" }) })
+      this.onstop?.()
+      for (const one of this.listeners) one()
+    }
+    addEventListener(_: string, listener: () => void) {
+      this.listeners.push(listener)
+    }
+  }
+  ;(globalThis as { MediaRecorder?: unknown }).MediaRecorder = FakeRecorder
+  await mount(screen, async () => {
+    await settle()
+    await click(find('[aria-label="Talk"]'))
+    await settle()
+    const stop = find('[aria-label="Stop listening"]')
+    assert.ok(stop, "the mic listens")
+    await click(stop)
+    await settle()
+    assert.ok(fake.seen.some((line) => /dictation\/[^/]+\/piece\?index=0/.test(line)))
+    assert.deepEqual(fake.bodies.confirm, { pieces: 1 })
+    assert.equal((find("form input") as HTMLInputElement).value, "turn the heating down")
   })
   await db.conversations.clear()
   await db.profiles.clear()

@@ -25,6 +25,8 @@ import { ApprovalCard, QuestionCard } from "./docked-cards"
 import { Hub, Toast } from "./hub"
 import { MessageActions, PlusSheet } from "./sheets"
 
+const noop = () => {}
+
 /** The message the "Hold a message" frame holds: the overnight backup note. */
 const HELD =
   "Tonight’s backup finished at 3:12 with no errors. The photo folder grew by 4 GB, so it took a little longer than usual."
@@ -213,7 +215,13 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
         <>
           {sheet === "plus" && <PlusSheet botName={name} onClose={() => setSheet(undefined)} />}
           {sheet === "actions" && (
-            <MessageActions quote={HELD} onClose={() => setSheet(undefined)} />
+            <MessageActions
+              quote={HELD}
+              onClose={() => setSheet(undefined)}
+              onCopy={noop}
+              onSpeak={noop}
+              onThread={noop}
+            />
           )}
           {toast && <Toast>{toast}</Toast>}
         </>

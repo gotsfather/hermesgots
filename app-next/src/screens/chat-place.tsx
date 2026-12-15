@@ -5,7 +5,7 @@
  * so this hands back both.
  */
 import { useLiveQuery } from "dexie-react-hooks"
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { toast } from "sonner"
 
 import type { Bot } from "@/components/bots"
@@ -13,11 +13,12 @@ import { ChatLog, TodoPill } from "@/components/chat-log"
 import { Composer, EdgeNote, SendChoice } from "@/components/composer"
 import { PromptDock, type PromptAnswer } from "@/components/prompt-dock"
 import { PickMenu } from "@/components/pick-menu"
-import { SheetFrame, PlusSheet } from "@/components/sheets"
+import { MessageActions, SheetFrame, PlusSheet } from "@/components/sheets"
+import { Take } from "@/chat-next/take"
 import { BotCoin } from "@/components/bot-coin"
 import { ModelChooser, ModelPill } from "@/components/model-picker"
 import { useDevice } from "@/components/responsive"
-import { readModels, type ModelMenu } from "@/chat-next/api"
+import { HostSaid, readDictation, readModels, speak, type ModelMenu } from "@/chat-next/api"
 import { loadCatalog, type Catalog } from "@/lib/model-catalog"
 import type { ModelChoice } from "@/lib/db"
 import { stage, type Staged } from "@/chat-next/attach"
@@ -67,6 +68,19 @@ export function useChatPlace(bot: Bot): ChatPlace {
   /** The threads and bots picked from the @ menu: the message names those still in its words. */
   const [mentions, setMentions] = useState<Mention[]>([])
   const phone = useDevice() === "phone"
+  /** The reply held for its actions. */
+  const [held, setHeld] = useState<string>()
+  /** The mic: listening while you talk, hearing while the host writes it down. */
+  const [mic, setMic] = useState<"listening" | "hearing">()
+  const take = useRef<Take>(undefined)
+  const voice = useRef<HTMLAudioElement>(undefined)
+  useEffect(
+    () => () => {
+      void take.current?.cancel()
+      voice.current?.pause()
+    },
+    [],
+  )
   const [modelOpen, setModelOpen] = useState(false)
   /** The host's model options: undefined while read, null when they couldn't be. */
   const [models, setModels] = useState<ModelMenu | null>()
@@ -193,6 +207,60 @@ export function useChatPlace(bot: Bot): ChatPlace {
       />
     ) : null
 
+  const connection = server !== undefined && key !== undefined ? { server, key } : undefined
+  const sayFailure = (error: unknown, fallback: string) =>
+    toast(error instanceof HostSaid ? error.message : fallback)
+
+  const talk = async () => {
+    if (!connection) return
+    if (mic === "listening" && take.current) {
+      const current = take.current
+      take.current = undefined
+      setMic("hearing")
+      try {
+        const words = await current.finish()
+        if (words) setText((typed) => (typed.trim() ? `${typed.trimEnd()} ${words}` : words))
+        else toast("Nothing was heard. Try again.")
+      } catch (error) {
+        sayFailure(error, `${bot.name} couldn’t hear that. Try again.`)
+      } finally {
+        setMic(undefined)
+      }
+      return
+    }
+    if (mic) return
+    const can = await readDictation(connection).catch(() => undefined)
+    if (!can?.ready) {
+      toast(can?.reason ?? `${bot.name}’s host can’t turn speech into words yet.`)
+      return
+    }
+    const next = new Take(connection)
+    try {
+      await next.start()
+    } catch {
+      toast("Couldn’t use your microphone")
+      return
+    }
+    take.current = next
+    setMic("listening")
+    toast("Listening")
+  }
+
+  const readAloud = async (words: string) => {
+    if (!connection) return
+    toast("Reading it aloud")
+    try {
+      const sound = await speak(connection, words)
+      voice.current?.pause()
+      const audio = new Audio(URL.createObjectURL(sound))
+      audio.onended = () => URL.revokeObjectURL(audio.src)
+      voice.current = audio
+      await audio.play()
+    } catch (error) {
+      sayFailure(error, `${bot.name} couldn’t read that aloud.`)
+    }
+  }
+
   const choose = (pick: ModelChoice | undefined) => {
     setModelOpen(false)
     if (!driver) return
@@ -226,6 +294,8 @@ export function useChatPlace(bot: Bot): ChatPlace {
 
   const note = !online ? (
     <EdgeNote>You’re offline</EdgeNote>
+  ) : mic === "hearing" ? (
+    <EdgeNote>Writing down what you said…</EdgeNote>
   ) : away ? (
     <EdgeNote>{bot.name} is offline</EdgeNote>
   ) : busy && text.trim() && !own ? (
@@ -292,6 +362,7 @@ export function useChatPlace(bot: Bot): ChatPlace {
               )
             })
           }
+          onHoldReply={setHeld}
           onRemoveQueued={(id) =>
             void driver.removeQueued(id).then((took) => {
               if (!took) toast("Couldn’t remove that message. Try again.")
@@ -318,32 +389,49 @@ export function useChatPlace(bot: Bot): ChatPlace {
           busy={busy && !own}
           steer={steer}
           onPlus={() => setPlus(true)}
+          onTalk={() => void talk()}
+          listening={mic === "listening"}
           placeholder={own ? `Answer ${bot.name} in your own words` : undefined}
           edge={edge}
           ready={staged.length > 0}
         />
       ),
-    sheet:
-      modelOpen && phone ? (
-        <SheetFrame
-          label="Choose a model"
-          onClose={() => setModelOpen(false)}
-          className="h-[min(700px,88dvh)] gap-2 px-3 pt-2.5 pb-5"
-        >
-          <span aria-hidden className="mx-auto h-[5px] w-10 shrink-0 rounded-full bg-border" />
-          {chooser}
-        </SheetFrame>
-      ) : plus ? (
-        <PlusSheet
-          botName={bot.name}
-          onClose={() => setPlus(false)}
-          onFiles={addFiles}
-          onKey={(sign) => {
-            setPlus(false)
-            setText(text && !/\s$/.test(text) ? `${text} ${sign}` : `${text}${sign}`)
-          }}
-        />
-      ) : null,
+    sheet: held ? (
+      <MessageActions
+        quote={held}
+        onClose={() => setHeld(undefined)}
+        onCopy={() => {
+          setHeld(undefined)
+          navigator.clipboard.writeText(held).then(
+            () => toast("Copied"),
+            () => toast("Couldn’t copy that"),
+          )
+        }}
+        onSpeak={() => {
+          setHeld(undefined)
+          void readAloud(held)
+        }}
+      />
+    ) : modelOpen && phone ? (
+      <SheetFrame
+        label="Choose a model"
+        onClose={() => setModelOpen(false)}
+        className="h-[min(700px,88dvh)] gap-2 px-3 pt-2.5 pb-5"
+      >
+        <span aria-hidden className="mx-auto h-[5px] w-10 shrink-0 rounded-full bg-border" />
+        {chooser}
+      </SheetFrame>
+    ) : plus ? (
+      <PlusSheet
+        botName={bot.name}
+        onClose={() => setPlus(false)}
+        onFiles={addFiles}
+        onKey={(sign) => {
+          setPlus(false)
+          setText(text && !/\s$/.test(text) ? `${text} ${sign}` : `${text}${sign}`)
+        }}
+      />
+    ) : null,
   }
 }
 

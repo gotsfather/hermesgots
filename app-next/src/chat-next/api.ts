@@ -808,3 +808,121 @@ export async function readModels(
         : providers,
   }
 }
+
+/** A refusal in the API server's error shape, with the host's own sentence where it gives one. */
+export class HostSaid extends Error {
+  readonly status: number
+  readonly body: unknown
+
+  constructor(message: string, status: number, body: unknown) {
+    super(message)
+    this.status = status
+    this.body = body
+  }
+}
+
+async function said(response: Response) {
+  if (response.ok) return
+  const body = (await response.json().catch(() => null)) as {
+    error?: { message?: unknown } | string
+    message?: unknown
+  } | null
+  const raw = typeof body?.error === "object" ? body.error?.message : (body?.error ?? body?.message)
+  throw new HostSaid(
+    typeof raw === "string" && raw ? raw : answered(response),
+    response.status,
+    body,
+  )
+}
+
+/** Whether the bot's host can turn speech into words (the plugin's `info`), and why not. */
+export async function readDictation(
+  connection: Connection,
+  signal?: AbortSignal,
+): Promise<{ ready: boolean; reason?: string }> {
+  const response = await ask(`${plugin(connection)}/info`, {
+    headers: headers(connection),
+    signal: within(signal),
+  })
+  ensure(response)
+  const raw = ((await response.json()) as { dictation?: { ready?: unknown; reason?: unknown } })
+    ?.dictation
+  if (!raw || typeof raw !== "object") return { ready: false }
+  return {
+    ready: Boolean(raw.ready),
+    ...(typeof raw.reason === "string" && raw.reason ? { reason: raw.reason } : {}),
+  }
+}
+
+/** Has the host load its speech model while you talk, so the take's pieces don't wait for it. */
+export async function warmDictation(connection: Connection) {
+  await ask(`${plugin(connection)}/dictation/warm`, {
+    method: "POST",
+    headers: headers(connection),
+  }).catch(() => undefined)
+}
+
+/** One piece of a take, `index` in it; the words come back only at the confirm. */
+export async function uploadPiece(
+  connection: Connection,
+  take: string,
+  index: number,
+  clip: Blob,
+  ms: number,
+) {
+  const query = new URLSearchParams({ index: String(index) })
+  if (ms > 0) query.set("ms", String(Math.round(ms)))
+  const response = await ask(
+    `${plugin(connection)}/dictation/${encodeURIComponent(take)}/piece?${query}`,
+    {
+      method: "POST",
+      headers: { ...headers(connection), "Content-Type": clip.type || "audio/webm" },
+      body: clip,
+    },
+  )
+  await said(response)
+}
+
+/** Ends a take: the words it came to. A host missing pieces names them in a 409. */
+export async function confirmTake(
+  connection: Connection,
+  take: string,
+  pieces: number,
+): Promise<{ text: string } | { missing: number[] }> {
+  const response = await ask(
+    `${plugin(connection)}/dictation/${encodeURIComponent(take)}/confirm`,
+    { method: "POST", headers: headers(connection), body: JSON.stringify({ pieces }) },
+  )
+  if (response.status === 409) {
+    const body = (await response
+      .clone()
+      .json()
+      .catch(() => null)) as { missing?: unknown } | null
+    if (Array.isArray(body?.missing))
+      return { missing: body.missing.filter((one): one is number => Number.isInteger(one)) }
+  }
+  await said(response)
+  const body = (await response.json()) as { text?: unknown }
+  if (typeof body?.text !== "string") throw new Error("The host didn’t answer the take.")
+  return { text: body.text }
+}
+
+/** Takes a take off the host at once, rather than waiting for it to expire. */
+export async function cancelTake(connection: Connection, take: string) {
+  await ask(`${plugin(connection)}/dictation/${encodeURIComponent(take)}`, {
+    method: "DELETE",
+    headers: headers(connection),
+  }).catch(() => undefined)
+}
+
+/** A reply's words in the host's own voice (the plugin's `speak`): the sound, as the host made it. */
+export async function speak(connection: Connection, text: string, signal?: AbortSignal) {
+  const response = await ask(`${plugin(connection)}/speak`, {
+    method: "POST",
+    headers: { ...headers(connection), "Content-Type": "text/plain; charset=utf-8" },
+    body: text,
+    signal: within(signal, 60_000),
+  })
+  await said(response)
+  return response.blob()
+}

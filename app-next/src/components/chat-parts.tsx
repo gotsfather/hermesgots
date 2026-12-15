@@ -17,6 +17,7 @@ import { useState } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
+import { useHold } from "./use-hold"
 import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 
@@ -118,14 +119,21 @@ export function BotText({
   by,
   caret,
   stopped,
+  onHold,
 }: {
   text: string
   by?: Bot
   caret?: boolean
   stopped?: boolean
+  /** Held, right-clicked or menu-keyed: the message's actions. */
+  onHold?: () => void
 }) {
+  const hold = useHold(onHold)
   return (
-    <div className="flex flex-col gap-1">
+    <div
+      className="flex flex-col gap-1 rounded-lg outline-none select-text focus-visible:ring-2 focus-visible:ring-ring"
+      {...hold}
+    >
       {by && (
         <span className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
           <CoinFace coin={by} size={20} /> {by.name}
