@@ -77,6 +77,7 @@ import {
 import { tell } from "@/lib/tell"
 import { isThread, titleOf } from "@/lib/threads"
 import { cn } from "@/lib/utils"
+import { useMinute } from "@/lib/use-minute"
 
 const NO_PROFILES: Profile[] = []
 /** How often the list is read again: soon while a project clones, now and then otherwise. */
@@ -502,7 +503,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
               <button
                 type="button"
                 onClick={() => setSheet("files")}
-                className="font-medium whitespace-nowrap text-info hover:underline"
+                className="-mr-2 inline-flex min-h-11 items-center px-2 font-medium whitespace-nowrap text-info-ink hover:underline"
               >
                 All {fileCount} {fileCount === 1 ? "file" : "files"}
               </button>
@@ -597,7 +598,27 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
     }
   }
 
-  const body = <>{open ? (boardBody ?? (phone ? top : null)) : gallery}</>
+  // A board opened by its address before the projects are read: the way back, and while the read
+  // fails, what failed and Try again, as the gallery says it.
+  const boardWait = (
+    <div className={cn("flex flex-col", phone ? "gap-4 pb-4" : "gap-5 px-7 pt-5")}>
+      <div className={cn("flex items-center", phone && "pt-1")}>
+        <BackButton to="Projects" wide={!phone} onClick={() => onOpen(undefined)} />
+      </div>
+      {list.failed && !projects && (
+        <>
+          <p className="text-[15px] text-muted-foreground">Couldn’t reach {bot.host}</p>
+          <div>
+            <PillButton size={44} onClick={list.reread}>
+              Try again
+            </PillButton>
+          </div>
+        </>
+      )}
+    </div>
+  )
+
+  const body = <>{open ? (boardBody ?? boardWait) : gallery}</>
 
   const dock =
     phone && !open && canMake && projects && !empty ? (
@@ -714,16 +735,6 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
 function namesOf(bots: Bot[]) {
   const names = bots.map((b) => b.name)
   return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]
-}
-
-/** The clock the board reads its days by, moved each minute. */
-function useMinute() {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000)
-    return () => clearInterval(timer)
-  }, [])
-  return now
 }
 
 /** The server's projects, read again soon while one clones and now and then otherwise. */

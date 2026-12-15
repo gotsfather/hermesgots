@@ -3,8 +3,11 @@
  * server, a session's pull requests, the issues ready for the bot, the files its sessions filed and
  * what they cost, read defensively; then each project's four lanes and the pills its card shows.
  *
- * Import-free, so `scripts/test-project-board.mjs` runs it with `node --experimental-strip-types`.
+ * Imports only pure modules by their .ts names, so `scripts/test-project-board.mjs` runs it with
+ * `node --experimental-strip-types`.
  */
+
+import { daysBefore } from "./days.ts"
 
 export type ProjectStatus = "ready" | "cloning" | "failed"
 export type FolderStatus = "queued" | "cloning" | "done" | "failed" | "removing"
@@ -87,7 +90,7 @@ export function projectsIn(body: unknown): HostProject[] {
 }
 
 /** A folder's name as a chip names it: its repository, its label, or the last part of its path. */
-export function folderName(folder: ProjectFolder) {
+function folderName(folder: ProjectFolder) {
   return (
     folder.repo ?? folder.label ?? folder.path.split(/[\\/]/).filter(Boolean).at(-1) ?? folder.path
   )
@@ -173,9 +176,9 @@ export function prsBatchIn(body: unknown): Record<string, PullRequest[]> {
 }
 
 /** An open pull request, never a draft, whose checks failed: one the reader has to look at. */
-export const prFailed = (pr: PullRequest) => pr.state === "open" && pr.checks === "failure"
+const prFailed = (pr: PullRequest) => pr.state === "open" && pr.checks === "failure"
 /** An open pull request, never a draft, whose checks settled green or that has none. */
-export const prReady = (pr: PullRequest) =>
+const prReady = (pr: PullRequest) =>
   pr.state === "open" && pr.checks !== "pending" && pr.checks !== "failure"
 
 // Issues ready for the bot
@@ -356,12 +359,9 @@ export interface Day {
   since: string
 }
 
-const DAY_MS = 86_400_000
-
 /** A moment's day, in the words a card puts it: today, yesterday, a weekday this week, else a date. */
 export function dayWords(at: number, now: number): Day {
-  const start = (t: number) => new Date(t).setHours(0, 0, 0, 0)
-  const days = Math.round((start(now) - start(at)) / DAY_MS)
+  const days = daysBefore(at, now)
   const date = new Date(at)
   if (days <= 0) {
     const time = date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
