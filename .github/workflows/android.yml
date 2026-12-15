@@ -151,7 +151,11 @@ jobs:
           # MEMENTO_SITE_URL with a prefix — its primary URL is a custom domain, and no branch-deploy
           # URL can be built from one. Unset, this falls back to production rather than building a
           # tester app with no sync at all.
-          VITE_SITE_URL: ${{ vars.MEMENTO_CANDIDATE_URL || vars.MEMENTO_SITE_URL }}
+          # The new app's tester build goes through the new app's own candidate (deploy-next.yml) once
+          # MEMENTO_CANDIDATE_NEXT_URL is set; until then it shares today's app's candidate.
+          VITE_SITE_URL: >-
+            ${{ matrix.project == 'app-next' && vars.MEMENTO_CANDIDATE_NEXT_URL ||
+            vars.MEMENTO_CANDIDATE_URL || vars.MEMENTO_SITE_URL }}
           # Crash reports from a tester build land in the same project as the release; the release
           # it came from tells them apart. Unset, the app reports nothing.
           VITE_SENTRY_DSN: ${{ vars.SENTRY_DSN }}

@@ -11,10 +11,9 @@ on:
     branches: [main]
     paths:
       - "plugin/**"
-      # The new app has no deploy on main while it is built, so its merges are gated here.
-      - "app-next/**"
       - ".github/**"
       - "!.github/workflows/deploy.yml"
+      - "!.github/workflows/deploy-next.yml"
       - "!.github/workflows/deploy-website.yml"
   workflow_call:
     inputs:
@@ -23,7 +22,7 @@ on:
         type: string
         default: ""
       areas:
-        description: "The one area a calling deploy lets the suite run — `app` or `app-next` from deploy.yml, `website` from deploy-website.yml. That area's build always runs, because it is the artifact the deploy downloads; the others are skipped. Empty (a stand-alone run) keeps the diff's answer."
+        description: "The one area a calling deploy lets the suite run — `app` from deploy.yml, `app-next` from deploy-next.yml, `website` from deploy-website.yml. That area's build always runs, because it is the artifact the deploy downloads; the others are skipped. Empty (a stand-alone run) keeps the diff's answer."
         type: string
         default: ""
 
@@ -176,8 +175,8 @@ jobs:
           path: app/dist-share
           if-no-files-found: error
 
-  # The new app (`app-next/`), built beside today's until it replaces it. Deploy's hand-run on a
-  # branch other than main publishes this exact build to the candidate alias.
+  # The new app (`app-next/`), built beside today's until it replaces it. Deploy New App
+  # (deploy-next.yml) publishes this exact build to the `candidate-next` alias.
   app-next:
     name: New app gates
     needs: changes
