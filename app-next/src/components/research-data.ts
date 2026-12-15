@@ -98,14 +98,7 @@ export const KIND_ORDER: Kind[] = ["learn", "compare", "verify", "review", "visi
 export const SOON = ["Prepare for something", "Investigate & create", "Brainstorm"]
 
 export type SourceKind =
-  | "papers"
-  | "docs"
-  | "articles"
-  | "videos"
-  | "forums"
-  | "sites"
-  | "guides"
-  | "reviews"
+  "papers" | "docs" | "articles" | "videos" | "forums" | "sites" | "guides" | "reviews"
 
 /** The kinds of source the outline gate offers: these for every kind but a visit. */
 export const SOURCE_KINDS: Partial<Record<SourceKind, [string, LucideIcon]>> = {
@@ -1023,6 +1016,8 @@ export const FEED: Record<string, FeedItem[]> = {
 /** The claims coming in while a mission reads: its own feed, or the claims it has so far. */
 export const feedOf = (m: Mission, c: Content): FeedItem[] =>
   FEED[m.id] ??
-  Object.values(c.cl).map(
-    ([t, sid]): FeedItem => [t, c.src[sid]?.site ?? "", c.src[sid]?.kind ?? "articles"],
-  )
+  Object.values(c.cl).map(([t, sid]): FeedItem => [
+    t,
+    c.src[sid]?.site ?? "",
+    c.src[sid]?.kind ?? "articles",
+  ])

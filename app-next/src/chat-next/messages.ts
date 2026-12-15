@@ -183,9 +183,7 @@ function rowsOf(
   }
   // The turn's own runs, else the ones kept for it (ADR 0038).
   const runs = thinkingOf(turn, { working: live })
-  const thinking = runs.length
-    ? runsWithSpans(runs, kept)
-    : anchoredKept(kept, callIds(turn.parts))
+  const thinking = runs.length ? runsWithSpans(runs, kept) : anchoredKept(kept, callIds(turn.parts))
   if (
     live ||
     content ||

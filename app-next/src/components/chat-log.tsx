@@ -8,11 +8,13 @@ import { ListChecksIcon } from "lucide-react"
 
 import type { Bot } from "@/components/bots"
 import {
+  AnswerLine,
   BotText,
   DayLine,
   MyBubble,
   StatusLine,
   ThreadCard,
+  WaitLine,
   WorkRow,
 } from "@/components/chat-parts"
 import { STARTERS } from "@/components/chat-seed"
@@ -56,14 +58,16 @@ export function ChatLog({
         unsent: thread.unsent,
         running: busy,
         stopped,
+        answers: snap.answers,
       }),
-    [turns, thread.agents, thread.unsent, busy, stopped],
+    [turns, thread.agents, thread.unsent, busy, stopped, snap.answers],
   )
+  const waiting = thread.waiting
   const word = useRotatingWord(busy, writing(turns))
   const end = useRef<HTMLDivElement>(null)
   const top = useRef<HTMLDivElement>(null)
   const last = rows.at(-1)
-  const tail = `${rows.length}:${last?.k === "bot" ? last.t.length : ""}:${busy}`
+  const tail = `${rows.length}:${last?.k === "bot" ? last.t.length : ""}:${busy}:${thread.waiting?.promptId}`
 
   // Follows the newest words while you're at the bottom; scrolled up, it leaves you where you are.
   const pinned = useRef(true)
@@ -128,6 +132,8 @@ export function ChatLog({
             )
           case "helper":
             return <ThreadCard key={row.id} title={row.t} sub={row.sub} />
+          case "answer":
+            return <AnswerLine key={row.id} text={row.t} deny={row.deny} />
           case "failed":
             return (
               <Failed
@@ -138,7 +144,17 @@ export function ChatLog({
             )
         }
       })}
-      {busy && <StatusLine bot={bot} word={word} />}
+      {waiting ? (
+        <WaitLine
+          text={
+            waiting.kind === "approval"
+              ? `${bot.name} needs your OK below`
+              : `${bot.name} has a question for you below`
+          }
+        />
+      ) : (
+        busy && <StatusLine bot={bot} word={word} />
+      )}
       <div ref={end} aria-hidden />
     </div>
   )

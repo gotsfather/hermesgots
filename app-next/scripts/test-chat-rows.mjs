@@ -172,3 +172,29 @@ test("a stretch with nothing to name is still a title", () => {
     "heat pumps",
   )
 })
+
+test("a prompt's answer sits under the turn that asked, with your own words above it", () => {
+  const rows = chatRows({
+    turns: [
+      turn({ user: "Fix it", at: NOW - 60_000, parts: [{ kind: "text", text: "On it." }] }),
+      turn({ user: "Open a PR", at: NOW, parts: [{ kind: "text", text: "Opened." }] }),
+    ],
+    answers: [
+      { turn: 0, at: NOW - 60_000, text: "You didn’t allow it", deny: true },
+      { turn: 1, at: NOW, text: "You answered in your own words", said: "Make it a draft" },
+    ],
+    now: NOW,
+  })
+  assert.deepEqual(
+    rows.filter((row) => row.k !== "day").map((row) => [row.k, row.t, row.deny ?? false]),
+    [
+      ["me", "Fix it", false],
+      ["bot", "On it.", false],
+      ["answer", "You didn’t allow it", true],
+      ["me", "Open a PR", false],
+      ["bot", "Opened.", false],
+      ["me", "Make it a draft", false],
+      ["answer", "You answered in your own words", false],
+    ],
+  )
+})

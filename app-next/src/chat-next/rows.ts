@@ -30,6 +30,8 @@ export type ChatRow =
   | { k: "helper"; id: string; t: string; sub: string }
   /** The host gave up on the turn: its words, and the request to ask again. */
   | { k: "failed"; id: string; t: string; request: string }
+  /** What you answered a prompt with: "You allowed it once". */
+  | { k: "answer"; id: string; t: string; deny?: boolean }
 
 export interface RowsInput {
   turns: Turn[]
@@ -45,6 +47,17 @@ export interface RowsInput {
   origin?: number
   /** Today, for the day lines. */
   now?: number
+  /** What you answered the bot's prompts with, under the turn that asked. */
+  answers?: AnswerMark[]
+}
+
+/** A prompt's answer, tied to its turn by when the turn began, else by its place in the thread. */
+export interface AnswerMark {
+  turn: number
+  at?: number
+  text: string
+  deny?: boolean
+  said?: string
 }
 
 const DAY = 86_400_000
@@ -113,6 +126,7 @@ export function chatRows({
   stopped = new Set(),
   origin = 0,
   now = Date.now(),
+  answers = [],
 }: RowsInput): ChatRow[] {
   const rows: ChatRow[] = []
   let lastDay: string | undefined
@@ -188,6 +202,17 @@ export function chatRows({
         rows.push({ k: "me", id: key, t: part.text })
       }
     })
+    answers
+      .filter((mark) => (mark.at !== undefined ? mark.at === turn.at : mark.turn === origin + at))
+      .forEach((mark, n) => {
+        if (mark.said) rows.push({ k: "me", id: `${id}-a${n}-said`, t: mark.said })
+        rows.push({
+          k: "answer",
+          id: `${id}-a${n}`,
+          t: mark.text,
+          ...(mark.deny ? { deny: true } : {}),
+        })
+      })
     if (turn.failed)
       rows.push({ k: "failed", id: `${id}-failed`, t: turn.failed.text, request: turn.user })
   })

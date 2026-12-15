@@ -27,6 +27,7 @@ const profile: Profile = {
 /** The host: answers the reads, takes a run, and streams it when the test says. */
 function host({ refuse = false } = {}) {
   const seen: string[] = []
+  const bodies: Record<string, unknown> = {}
   let rows: unknown[] = []
   let push: ((line: string) => void) | undefined
   let end: (() => void) | undefined
@@ -44,6 +45,10 @@ function host({ refuse = false } = {}) {
       if (refuse) throw new TypeError("Failed to fetch")
       return json({ run_id: "r1" })
     }
+    if (method === "POST" && /\/runs\/r1\/(approval|clarify)$/.test(url)) {
+      bodies[url.replace(HOST, "")] = JSON.parse(String(init?.body))
+      return json({ ok: true })
+    }
     if (url.endsWith("/v1/runs/r1/events")) {
       const body = new ReadableStream<Uint8Array>({
         start(controller) {
@@ -58,6 +63,7 @@ function host({ refuse = false } = {}) {
   }) as typeof fetch
   return {
     seen,
+    bodies,
     setRows: (next: unknown[]) => (rows = next),
     event: async (event: Record<string, unknown>) => {
       await act(async () => push?.(JSON.stringify({ run_id: "r1", ...event })))
@@ -145,6 +151,79 @@ test("a message the host can't take stays as not sent, and Try again sends it", 
     )
     await click(again ?? null)
     assert.equal(fake.seen.filter((line) => line === "POST /v1/runs").length, 2)
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+const button = (text: string) =>
+  [...document.querySelectorAll("button")].find((b) => b.textContent === text) ?? null
+
+test("a command waiting on your OK takes the composer's place, and your answer goes to the host", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  await mount(screen, async () => {
+    await settle()
+    await type("Clean the build")
+    await submit()
+    await fake.event({
+      event: "approval.request",
+      seq: 0,
+      prompt_id: "a1",
+      execution_generation: 2,
+      command: "rm -rf dist",
+      choices: ["once", "session", "deny"],
+    })
+    assert.ok(find('[aria-label="Hermes wants to run a command"]'), "the card docks")
+    assert.equal(find("form input"), null, "the composer steps aside")
+    assert.match(log(), /Hermes needs your OK below/)
+    assert.match(
+      document.body.textContent ?? "",
+      /rm -rf dist/,
+      "with no plain words, the command shows",
+    )
+    assert.equal(button("Always allow"), null, "an answer the host doesn't offer isn't drawn")
+    await click(button("Allow once"))
+    await settle()
+    assert.deepEqual(fake.bodies["/v1/runs/r1/approval"], {
+      request_id: "a1",
+      execution_generation: 2,
+      choice: "once",
+    })
+    assert.match(log(), /You allowed it once/)
+    assert.ok(find("form input"), "the composer is back")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("a question can be answered in your own words, which the log keeps as yours", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  await mount(screen, async () => {
+    await settle()
+    await type("Open a PR")
+    await submit()
+    await fake.event({
+      event: "clarify.request",
+      seq: 0,
+      prompt_id: "q1",
+      question: "Open it as a draft?",
+      choices: ["Yes", "No"],
+    })
+    assert.match(log(), /Hermes has a question for you below/)
+    await click(button("Answer in my own words"))
+    const input = find("form input") as HTMLInputElement
+    assert.equal(input.placeholder, "Answer Hermes in your own words")
+    await type("As a draft, with tests")
+    await submit()
+    assert.deepEqual(fake.bodies["/v1/runs/r1/clarify"], {
+      request_id: "q1",
+      execution_generation: 0,
+      answer: "As a draft, with tests",
+    })
+    assert.match(log(), /As a draft, with tests/)
+    assert.match(log(), /You answered in your own words/)
   })
   await db.conversations.clear()
   await db.profiles.clear()

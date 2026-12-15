@@ -5,6 +5,7 @@
  * loop around them the new app draws from. Nothing here is React: a screen subscribes.
  */
 import { createChat, newestChat, touchChat } from "@/lib/chats"
+import { clarifyUnwire } from "@/lib/clarify"
 import type { Todo, TodoProgress, Unsent } from "@/lib/db"
 import { retryText } from "@/lib/retry-message"
 import { randomId } from "@/lib/utils"
@@ -18,7 +19,9 @@ import {
   readLiveRun,
   readNewest,
   readPage,
+  readRun,
   readTranscript,
+  respond,
   RunGone,
   RunStalled,
   startRun,
@@ -27,7 +30,15 @@ import {
 } from "./api"
 import type { Turn } from "./fold"
 import { PAGE } from "./pages"
-import { initial, reduce, threadTurns, type ThreadEvent, type ThreadState } from "./state"
+import type { AnswerMark } from "./rows"
+import {
+  initial,
+  reduce,
+  threadTurns,
+  type ThreadEvent,
+  type ThreadState,
+  type Waiting,
+} from "./state"
 import { readTodos } from "./todos"
 
 /** What a screen draws from: the thread, and what this page knows beside it. */
@@ -43,7 +54,12 @@ export interface ChatSnapshot {
   /** The host could not be reached on the last try. */
   away: boolean
   todos?: { items: Todo[]; progress?: TodoProgress }
+  /** What you answered the bot's prompts with on this page, under the turn that asked. */
+  answers: AnswerNote[]
 }
+
+/** The quiet line a prompt's answer leaves in the log: "You allowed it once". */
+export type AnswerNote = AnswerMark
 
 /** What a host said when nothing answered a send: today's words. */
 const NOT_TAKEN = "The host didn't answer."
@@ -78,6 +94,7 @@ export class ChatDriver {
       older: false,
       stopped: new Set<number>(),
       away: false,
+      answers: [],
     }
     const next = { ...base, ...patch, thread }
     return {
@@ -124,6 +141,10 @@ export class ChatDriver {
     if (run && !signal.aborted && !this.following) {
       this.apply({ type: "attach", run })
       void this.follow(run)
+      // A host sends a prompt only to whoever follows at the time: one raised before this page
+      // joined is read off the run itself.
+      const waiting = await readRun(this.connection, run, signal)
+      if (waiting && !signal.aborted) this.apply({ type: "waiting", waiting })
     }
   }
 
@@ -198,6 +219,38 @@ export class ChatDriver {
   /** Asks a failed turn again, as today's retry does: the same request, said to be a retry. */
   retry(request: string) {
     return this.send(request, { retry: true })
+  }
+
+  /**
+   * Answers what the run waits on: an approval's choice, or a question's answer as Hermes takes it
+   * (`clarifyWire`). `note` is the line the log keeps of it. False when the host didn't take it.
+   */
+  async answer(
+    waiting: Waiting,
+    value: string,
+    note: Omit<AnswerNote, "turn" | "at">,
+  ): Promise<boolean> {
+    try {
+      await respond(this.connection, waiting, value)
+    } catch (error) {
+      if (error instanceof RunGone) this.apply({ type: "gone", run: waiting.run })
+      return false
+    }
+    const answer =
+      waiting.kind === "question"
+        ? {
+            question: waiting.question,
+            choicesOffered: waiting.choices.length ? waiting.choices : null,
+            value: clarifyUnwire(value, waiting.multiSelect),
+          }
+        : undefined
+    this.apply({ type: "answered", promptId: waiting.promptId, ...(answer ? { answer } : {}) })
+    const turn = Math.max(0, this.snap.turns.length - 1)
+    const at = this.snap.turns[turn]?.at
+    this.set({
+      answers: [...this.snap.answers, { ...note, turn, ...(at !== undefined ? { at } : {}) }],
+    })
+    return true
   }
 
   /** Takes a message that didn't go out of the thread. */

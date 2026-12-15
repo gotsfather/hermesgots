@@ -11,6 +11,7 @@ import { toast } from "sonner"
 import type { Bot } from "@/components/bots"
 import { ChatLog, TodoPill } from "@/components/chat-log"
 import { Composer, EdgeNote } from "@/components/composer"
+import { PromptDock, type PromptAnswer } from "@/components/prompt-dock"
 import { ChatDriver, type ChatSnapshot } from "@/chat-next/driver"
 import { db } from "@/lib/db"
 
@@ -41,13 +42,41 @@ export function useChatPlace(bot: Bot): ChatPlace {
   const snap = useSyncExternalStore(driver?.subscribe ?? noSubscribe, driver?.get ?? noSnapshot)
   const online = useOnline()
   const [text, setText] = useState("")
+  /** The prompt you chose to answer in your own words: the composer comes back for it. */
+  const [ownFor, setOwnFor] = useState<string>()
 
   const away = !online || bot.presence === "offline" || Boolean(snap?.away)
   const busy = Boolean(snap?.busy)
   const shown: Bot = busy ? { ...bot, presence: "busy" } : bot
 
+  const waiting = snap?.thread.waiting
+  const own = Boolean(waiting && ownFor === waiting.promptId)
+
+  const answer = async (given: PromptAnswer) => {
+    if (!driver || !waiting) return
+    const taken = await driver.answer(waiting, given.value, {
+      text: given.text,
+      ...(given.deny ? { deny: true } : {}),
+    })
+    if (!taken) toast(`${bot.name} didn’t take that answer. Try again.`)
+  }
+
   const send = (words: string) => {
-    if (!driver || busy || !words.trim()) return
+    if (!driver || !words.trim()) return
+    if (own && waiting) {
+      setText("")
+      void driver
+        .answer(waiting, words.trim(), {
+          text: "You answered in your own words",
+          said: words.trim(),
+        })
+        .then((taken) => {
+          if (taken) setOwnFor(undefined)
+          else toast(`${bot.name} didn’t take that answer. Try again.`)
+        })
+      return
+    }
+    if (busy) return
     setText("")
     void driver.send(words)
   }
@@ -79,17 +108,27 @@ export function useChatPlace(bot: Bot): ChatPlace {
           onRemove={(id) => driver.remove(id)}
         />
       ),
-    dock: (
-      <Composer
-        botName={bot.name}
-        value={text}
-        onChange={setText}
-        onSend={() => send(text)}
-        onStop={() => void stop()}
-        busy={busy}
-        edge={edge}
-      />
-    ),
+    dock:
+      waiting && !own ? (
+        <PromptDock
+          botName={bot.name}
+          waiting={waiting}
+          questionSet={snap?.thread.questionSet}
+          onAnswer={(given) => void answer(given)}
+          onOwnWords={() => setOwnFor(waiting.promptId)}
+        />
+      ) : (
+        <Composer
+          botName={bot.name}
+          value={text}
+          onChange={setText}
+          onSend={() => send(text)}
+          onStop={() => void stop()}
+          busy={busy && !own}
+          placeholder={own ? `Answer ${bot.name} in your own words` : undefined}
+          edge={edge}
+        />
+      ),
   }
 }
 
