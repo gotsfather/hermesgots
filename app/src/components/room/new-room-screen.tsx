@@ -63,13 +63,13 @@ const OTHER_HOST = "A room holds one Host's bots. Unpick every bot to change Hos
  */
 export function NewRoomScreen({ slot }: { slot?: string }) {
   const navigate = useNavigate()
-  // The bot's list this picker was opened from, where the press that opened it named one: the way back
-  // is that list, and the platform's back makes the same move. A picker opened from the sidebar's own
-  // row, or reloaded at its address, names none — the drawer keeps the bar's left there.
+  // A bot an older build's history entry may name as the list this picker was opened from: the way
+  // back is that bot's list, and the platform's back makes the same move. An entry this build writes
+  // names none — the drawer keeps the bar's left there.
   const address = useLocation().state as { bot?: string; home?: boolean } | null
   const startedFrom = address?.bot
   const fromHome = Boolean(address?.home)
-  const lead = useChatLead({ bot: startedFrom })
+  const lead = useChatLead({ listed: Boolean(startedFrom) })
   const bots = useLiveQuery(() => db.profiles.toArray(), []) ?? []
   const sendOnEnter = useLiveQuery(
     async () => (await getSettings()).sendOnEnter ?? DEFAULT_SETTINGS.sendOnEnter,

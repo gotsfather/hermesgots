@@ -2,14 +2,13 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { Route } from "react-router"
 
-import { SideChatsPage } from "@/routes/side-chats"
 import { forgetHeldChats } from "@/lib/chat-hold"
 import { FADE_MS as COPY_FADE_MS } from "@/components/pane-transition"
+import { ChatsPage } from "@/routes/chats"
 import {
   botProfile,
   click,
   find,
-  findText,
   laptop,
   mount,
   path,
@@ -25,7 +24,6 @@ import {
 const bot = botProfile("fade", { id: "bot-1", name: "Fader", apiKey: undefined })
 const other = botProfile("fade-other", { id: "bot-2", name: "Otherly", apiKey: undefined })
 const MAIN = "main-bot-1"
-const MAIN_OTHER = "main-bot-2"
 
 const FADE = [{ opacity: 0 }, { opacity: 1 }]
 const PUSH = [
@@ -80,33 +78,31 @@ test("a switch in place fades the chat it lands, never the one it left", async (
 })
 
 test(
-  "a bot's row opens that bot's screen, and the chat it left is not faded over it",
+  "a sidebar row opens its screen, and the chat it left is not faded over it",
   laptop(async () => {
     localStorage.clear()
     forgetHeldChats()
     await seedChats(
       [
         { id: MAIN, profileId: bot.id, title: "Fader", main: true, messages: ["alpha one"] },
-        // The other bot has no Main of its own here, so its address keeps its Side Chat List standing
-        // where it stands: what a bot's row opens, with a chat on screen beside it.
-        { id: MAIN_OTHER, profileId: other.id, title: "Otherly", messages: ["beta one"] },
+        { id: "t-a", profileId: bot.id, title: "Thread t-a", messages: ["alpha two"] },
       ],
-      { bots: [bot, other], active: bot.id, settings: { botChatV1: true } },
+      { bots: [bot, other], active: bot.id },
     )
     await mount(
       phone(`/c/${MAIN}`, `/c/${MAIN}`, {
-        routes: <Route path="b/:profileId" element={<SideChatsPage />} />,
+        routes: <Route path="chat" element={<ChatsPage />} />,
       }),
       async () => {
         await until(async () => text().includes("alpha one"), "the bot on screen")
+        await until(
+          async () => Boolean(find('aside a[href="/chat"]')),
+          "the sidebar's Chat row",
+        )
         const spy = spyAnimate()
         try {
-          await click(findText("a", "Otherly"))
-          // The bot's screen names it once, in the list's line: the lane is that bot's Side Chat List.
-          await until(
-            async () => (find('[data-slot="header-line"]')?.textContent ?? "").includes("Otherly"),
-            "the bot asked for",
-          )
+          await click(find('aside a[href="/chat"]'))
+          await until(async () => path() === "/chat", "the Chat list")
           await settle()
         } finally {
           spy.restore()
@@ -117,14 +113,14 @@ test(
           [],
           "no transition plays over the chat the switch left",
         )
-        assert.equal(path(), `/b/${other.id}`, "the address is the bot's own screen")
+        assert.equal(path(), "/chat", "the address is the Chat list's own")
       },
     )
   }),
 )
 
 test(
-  "a chat opened beside the bot's list fades the chat it left out over the one landing, and moves nothing of the list's",
+  "a chat opened beside the Chat list fades the chat it left out over the one landing, and moves nothing of the list's",
   laptop(async () => {
     localStorage.clear()
     forgetHeldChats()
@@ -134,23 +130,30 @@ test(
         { id: "t-a", profileId: bot.id, title: "Thread t-a", messages: ["alpha one"] },
         { id: "t-b", profileId: bot.id, title: "Thread t-b", messages: ["beta one"] },
       ],
-      // The bot's Side Chat List is Bot Chat v1's screen: the list lane this case presses is its.
-      { bots: [bot, other], active: bot.id, settings: { botChatV1: true } },
+      { bots: [bot, other], active: bot.id },
     )
-    await mount(phone(`/c/${MAIN}`, "/c/t-b"), async () => {
-      // The pane itself, drawn and ready: the list's row for it carries the same words.
-      await until(async () => {
-        const pane = find('[data-pane="route"]')
-        return Boolean(pane?.textContent?.includes("main one") && !pane.hasAttribute("inert"))
-      }, "the chat beside the bot's list")
-      const spy = spyAnimate()
-      try {
-        await click(find('[data-slot="list-lane"] ul a[href="/c/t-b"]'))
-        await until(async () => text().includes("beta one"), "the chat asked for")
-        await settle()
-      } finally {
-        spy.restore()
-      }
+    await mount(
+      phone(`/c/${MAIN}`, "/c/t-b", {
+        routes: <Route path="chat" element={<ChatsPage />} />,
+      }),
+      async () => {
+        // The pane itself, drawn and ready: the list's row for it carries the same words.
+        await until(async () => {
+          const pane = find('[data-pane="route"]')
+          return Boolean(pane?.textContent?.includes("main one") && !pane.hasAttribute("inert"))
+        }, "the chat beside the Chat list")
+        await until(
+          async () => Boolean(find('[data-slot="list-lane"] ul a[href="/c/t-b"]')),
+          "the chat's row in the list lane",
+        )
+        const spy = spyAnimate()
+        try {
+          await click(find('[data-slot="list-lane"] ul a[href="/c/t-b"]'))
+          await until(async () => text().includes("beta one"), "the chat asked for")
+          await settle()
+        } finally {
+          spy.restore()
+        }
 
       const out = spy.asked.filter((one) => one.keyframes.at(-1)?.opacity === 0)
       assert.equal(out.length, 1, "the chat left fades out once")

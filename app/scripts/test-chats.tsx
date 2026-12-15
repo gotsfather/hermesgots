@@ -31,7 +31,7 @@ import test from "node:test"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 
 import { AppRoutes } from "@/App"
-import { CHATS_PATH, NEW_CHAT_PATH, NEW_ROOM_PATH } from "@/lib/chat-layout"
+import { CHATS_PATH, NEW_CHAT_PATH, NEW_ROOM_PATH } from "@/lib/list-screens"
 import { readBotChats, readBotsChats } from "@/lib/chat-rows"
 import { db, type Conversation } from "@/lib/db"
 import { acknowledgeRead } from "@/lib/read-state"

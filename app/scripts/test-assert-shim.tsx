@@ -31,22 +31,22 @@ function failureOf(run: () => void) {
 }
 
 test("a red assertion handed a mounted element prints its message, at once", async () => {
-  // The row is the sidebar's bot row: a mounted `<a>` with spans in it, which is all this case needs —
-  // the assertion is about what the shim hands Node, never about which list drew it.
+  // The row is a sidebar row: a mounted `<a>` with spans in it, which is all this case needs — the
+  // assertion is about what the shim hands Node, never about which row drew it.
   const bot = botProfile("assert-shim")
   await seedChat({
     id: "chat-1",
     profile: bot,
-    settings: { onboarded: true, botChatV1: true },
+    settings: { onboarded: true },
   })
   await mount(
     <MemoryRouter initialEntries={["/"]}>
       <ConversationList />
     </MemoryRouter>,
     async () => {
-      await until(async () => Boolean(find(`a[href="/b/${bot.id}"]`)), "the bot's row")
+      await until(async () => Boolean(find('a[href="/chat"]')), "the Chat row")
       await settle()
-      const row = find(`a[href="/b/${bot.id}"]`)
+      const row = find('a[href="/chat"]')
       assert.ok(row, "the row drew")
       const span = row!.querySelector("span")
       assert.ok(span, "the row draws a span")
