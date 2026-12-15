@@ -1,9 +1,8 @@
 /**
  * Mark as read, pressed in the Android tray, as the app's own unread dot answers it: the Chat list's
- * row and the sidebar's bot row — Bot Chat v1's sidebar, the only one that carries bot rows
- * (ADR 0182) — both lose their dot once the press is taken, even where the
- * reply it covered synced after the press with clocks newer than it, and a reply the host wrote after
- * the notice keeps its dot.
+ * row and the sidebar's Chat row both lose their dot once the press is taken, even where the reply it
+ * covered synced after the press with clocks newer than it, and a reply the host wrote after the
+ * notice keeps its dot.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -42,7 +41,7 @@ async function seed(rows = true) {
   forgetRead(CHAT)
   forgetReadState(CHAT)
   releaseHeld(CHAT)
-  await seedSettings({ developer: true, activeProfileId: bot.id, botChatV1: true })
+  await seedSettings({ developer: true, activeProfileId: bot.id })
   await db.profiles.clear()
   await db.profiles.put(bot)
   await db.conversations.clear()
@@ -73,7 +72,7 @@ async function sync(hermesAt: number) {
 }
 
 const listRow = () => find(`ul a[href="/c/${CHAT}"]`)
-const botRow = () => find(`a[href="/b/${bot.id}"]`)
+const chatRow = () => find('a[href="/chat"]')
 const dotted = (row: Element | null) => Boolean(row?.querySelector("[data-unread]"))
 
 const list = (
@@ -120,9 +119,9 @@ test("a mark pressed before the reply synced clears the list row's and the sideb
   })
   await seedSidebar()
   await mount(sidebar, async () => {
-    await until(async () => Boolean(botRow()), "the bot's row")
+    await until(async () => Boolean(chatRow()), "the Chat row")
     await new Promise((resolve) => setTimeout(resolve, 300))
-    assert.equal(dotted(botRow()), false, "and the sidebar's row reads it the same way")
+    assert.equal(dotted(chatRow()), false, "and the sidebar's row reads it the same way")
   })
 })
 
@@ -142,7 +141,7 @@ test("a reply that lands after the press dots the row once its run's end is repo
   })
   await seedSidebar()
   await mount(sidebar, async () => {
-    await until(async () => dotted(botRow()), "and the sidebar to say so")
+    await until(async () => dotted(chatRow()), "and the sidebar to say so")
   })
 })
 
@@ -162,7 +161,7 @@ test("a record that moved is no news, and the run that stopped after the press i
   })
   await seedSidebar()
   await mount(sidebar, async () => {
-    await until(async () => dotted(botRow()), "and the sidebar to say so")
+    await until(async () => dotted(chatRow()), "and the sidebar to say so")
   })
 })
 
@@ -180,9 +179,9 @@ test("with no rows on the device, the notice's own turn landing later stays read
   })
   await seedSidebar()
   await mount(sidebar, async () => {
-    await until(async () => Boolean(botRow()), "the bot's row")
+    await until(async () => Boolean(chatRow()), "the Chat row")
     await new Promise((resolve) => setTimeout(resolve, 300))
-    assert.equal(dotted(botRow()), false, "and the sidebar's row reads it the same way")
+    assert.equal(dotted(chatRow()), false, "and the sidebar's row reads it the same way")
   })
 })
 
@@ -197,11 +196,11 @@ test("with no rows on the device, a newer run's end keeps its dot", async () => 
   })
   await seedSidebar()
   await mount(sidebar, async () => {
-    await until(async () => dotted(botRow()), "and the sidebar to say so")
+    await until(async () => dotted(chatRow()), "and the sidebar to say so")
   })
 })
 
-/** The sidebar's bot rows, over the same device: the mark a list's row reads, read again there. */
+/** The sidebar's Chat row, over the same device: the mark a list's row reads, read again there. */
 async function seedSidebar() {
-  await seedSettings({ developer: true, activeProfileId: bot.id, botChatV1: true })
+  await seedSettings({ developer: true, activeProfileId: bot.id })
 }

@@ -1,8 +1,6 @@
-import { useLiveQuery } from "dexie-react-hooks"
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
-import { Link, matchPath, NavLink, useLocation, type NavLinkProps } from "react-router"
+import { Link, NavLink, type NavLinkProps } from "react-router"
 import {
-  BellOffIcon,
   CheckIcon,
   ChevronRightIcon,
   ListChecksIcon,
@@ -16,27 +14,18 @@ import {
 } from "lucide-react"
 
 import { AccountPicture } from "@/components/account-picture"
-import { Bot } from "@/components/bot"
 import { ROW_LIST, RowList, RowMark } from "@/components/item-list"
 import { RailPeek, RailPeekGroup } from "@/components/rail-peek"
 import { SidebarEdit } from "@/components/sidebar-edit"
 import { SidebarRowBody, type RowForm } from "@/components/sidebar-row-body"
-import { SortMenu } from "@/components/sort-menu"
 import { newsName, newsOf, spokenNews, wearsDot, type SidebarNews } from "@/components/unread-dot"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
-import { botMainPath } from "@/lib/bot-tabs"
-import { stateLine } from "@/lib/bot-chrome"
-import type { PresenceAnswer } from "@/lib/presence"
 import { closeCanvas, useCanvasOpened } from "@/lib/canvas-open"
 import { updateCanvas, usePinnedCanvases, type Canvas } from "@/lib/canvases"
-import { chatOwner } from "@/lib/chat-owner"
 import { useChatsUnread } from "@/lib/chat-rows"
 import { useCharmEnabled, usePairedCharm } from "@/lib/charm"
-import { useChatLayout } from "@/lib/chat-layout"
 import { useCodeUnread } from "@/lib/code"
-import { db } from "@/lib/db"
-import { formatRelative } from "@/lib/format"
 import { useMeetingsEnabled, useMeetingsUnread } from "@/lib/meetings"
 import { MODE_MS } from "@/lib/motion"
 import { plainPress, pressOpeningRoot, useNav } from "@/lib/nav"
@@ -56,14 +45,6 @@ import {
 } from "@/lib/sidebar-layout"
 import { useSidebarLayout } from "@/lib/sidebar"
 import { useSyncState } from "@/lib/sync"
-import {
-  BOT_SORTS,
-  sortBots,
-  useBotSort,
-  useBotSummaries,
-  useNow,
-  type BotSummary,
-} from "@/lib/threads"
 import { cn } from "@/lib/utils"
 import {
   reasonText,
@@ -115,15 +96,6 @@ const REASON_ICONS: Record<WaitingReason["kind"], typeof ListChecksIcon> = {
   approval: ShieldAlertIcon,
   plan: ListChecksIcon,
   stalled: TriangleAlertIcon,
-}
-
-/** A row's age, in the one voice every list that draws one uses. */
-function RowAge({ at, now }: { at: number; now: number }) {
-  return (
-    <span className="shrink-0 text-xs font-normal text-muted-foreground">
-      {formatRelative(at, now)}
-    </span>
-  )
 }
 
 /**
@@ -228,148 +200,6 @@ function CanvasPin({
       collapsed={collapsed}
       row={(form) => <CanvasRow row={row} form={form} opened={opened} onNavigate={onNavigate} />}
     />
-  )
-}
-
-function BotRow({
-  summary: { bot, label, latest, unread },
-  form,
-  addressIsBotChat,
-  now,
-  answer,
-  onNavigate,
-}: {
-  summary: BotSummary
-  form: RowForm
-  addressIsBotChat: boolean
-  now: number
-  answer: PresenceAnswer | undefined
-  onNavigate?: () => void
-}) {
-  const collapsed = form === "icon"
-  const age = latest?.updatedAt
-  // A bot's row is the design's row for a title with a line under it, not the menu's 44px one: a
-  // 36px picture and two lines leave a 44px row no air, and draw the picture against its top edge
-  // (ADR 0153, amended 2026-11-14).
-  return (
-    <RootLink
-      to={botMainPath(bot.id)}
-      onClick={onNavigate}
-      aria-current={form === "peek" ? false : undefined}
-      aria-label={collapsed ? (unread > 0 ? newsName(label) : label) : undefined}
-      data-list-row
-      className={(state) =>
-        formClass(form, { isActive: state.isActive || addressIsBotChat }, "min-h-14 py-2")
-      }
-    >
-      {form !== "peek" && (
-        <span className="relative flex shrink-0">
-          <Bot id={bot.botId} className="size-9" />
-          {/* News since this device last looked at one of the bot's conversations, as the
-              dot an unread chat's row wears (ADR 0110, ADR 0151). A rail draws no line
-              under the name, so there the row's own label is what says it (`newsName`). */}
-          {unread > 0 && (
-            <span
-              data-unread
-              aria-hidden
-              className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-info ring-2 ring-sidebar"
-            />
-          )}
-        </span>
-      )}
-      {!collapsed && (
-        <span className="min-w-0 flex-1">
-          <span className="flex items-baseline gap-2">
-            <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
-            {bot.muted && (
-              <BellOffIcon className="size-3.5 shrink-0 text-muted-foreground" aria-label="Muted" />
-            )}
-            {age && <RowAge at={age} now={now} />}
-          </span>
-          <span
-            data-slot="bot-state"
-            className="block truncate text-xs font-normal text-muted-foreground"
-          >
-            {stateLine({
-              unread,
-              bot,
-              now,
-              answer,
-            })}
-          </span>
-        </span>
-      )}
-    </RootLink>
-  )
-}
-
-/**
- * Every bot that's turned on, each with the line saying its state — something unread, or whether its
- * host is checking in (ADR 0151) — and a press that opens the bot on its **Main**.
- *
- * The sidebar draws no chat list of its own: a bot's conversations are that bot's screens, one press
- * in (ADR 0161), so the Host's rooms are rows of the bot's own lists rather than a section here. A room
- * its roster seats still counts toward that bot's unread (ADR 0151).
- */
-function Bots({ onNavigate, collapsed = false }: { onNavigate?: () => void; collapsed?: boolean }) {
-  const summaries = useBotSummaries()
-  const [sort, setSort] = useBotSort()
-  const bots = summaries && sortBots(summaries, sort)
-  const { pathname } = useLocation()
-  const chat = matchPath("/c/:id", pathname)?.params.id
-  // The bot whose screen the address is, for the row that says so. A coding session belongs to its
-  // bot but is not one of its threads — Code's list is where it stands — so opening one leaves the
-  // bot's row alone.
-  const owner = useLiveQuery(async () => {
-    if (!chat) return undefined
-    const found = await db.conversations.get(chat)
-    return found ? chatOwner(found).answerer : undefined
-  }, [chat])
-  const now = useNow()
-  // What this device's last chat-list pass answered for each bot: the whole evidence behind the
-  // line's Online or Offline.
-  const { chatStores } = useSyncState()
-
-  return (
-    <nav
-      className={ROW_LIST}
-      aria-labelledby={collapsed ? undefined : "bots-heading"}
-      aria-label={collapsed ? "Bots" : undefined}
-    >
-      {!collapsed && (
-        <div className="-mt-2 flex items-center justify-between gap-2 pl-3">
-          <h2 id="bots-heading" className="text-sm font-medium text-muted-foreground">
-            Bots
-          </h2>
-          <SortMenu
-            by="bots"
-            label="Sort bots by"
-            options={BOT_SORTS}
-            value={sort}
-            onSort={setSort}
-          />
-        </div>
-      )}
-      <RowList className={collapsed ? "items-center" : undefined}>
-        {bots?.map((summary) => (
-          <li key={summary.bot.id}>
-            <Peeked
-              collapsed={collapsed}
-              row={(form) => (
-                <BotRow
-                  summary={summary}
-                  form={form}
-                  addressIsBotChat={owner === summary.bot.id}
-                  now={now}
-                  answer={chatStores[summary.bot.id]}
-                  onNavigate={onNavigate}
-                />
-              )}
-            />
-          </li>
-        ))}
-      </RowList>
-    </nav>
   )
 }
 
@@ -518,9 +348,9 @@ function AccountStrip({ onNavigate, collapsed }: { onNavigate?: () => void; coll
 }
 
 /**
- * The app's sidebar: the screens that are places, the sessions waiting on the reader, and every bot
- * with its state. It draws no chat list of its own — a bot's conversations are that bot's screens,
- * one press in (ADR 0161) — and no New chat, since a chat is started from the list it belongs to.
+ * The app's sidebar: the screens that are places and the sessions waiting on the reader. It draws no
+ * bot list or chat list of its own, and no New chat, since a chat is started from the list it belongs
+ * to (ADR 0161).
  */
 export function ConversationList({
   onNavigate,
@@ -534,11 +364,6 @@ export function ConversationList({
   onToggleCollapsed?: () => void
 }) {
   const meetings = useMeetingsEnabled()
-  // The layout this device draws (`chat-layout.ts`, ADR 0182): `chats` is the app's own front door and
-  // `v1` is today's UX frozen. The rows the layout gates (`open`) are drawn only once it answers, so a
-  // device is never drawn under the other layout for a frame — no Chat row that is about to go, no
-  // Bots that are about to arrive — while the rows no layout gates draw at once.
-  const appLayout = useChatLayout()
   // Developer's **Hide Chat, Projects and Code** (`list-screens.ts`): the three list screens' rows go
   // together, and `undefined` until the settings row has been read.
   const screensHidden = useListScreensHidden()
@@ -550,17 +375,13 @@ export function ConversationList({
   const gates: Record<SidebarSwitch, boolean> = {
     meetings: meetings === true,
     // Drawn only once the settings row has answered that the three are not hidden: a row this switch
-    // can take away waits for its answer, as a row gated to a layout waits for its layout.
+    // can take away waits for its answer.
     listScreens: screensHidden === false,
   }
   // Canvas has no switch left anywhere (ADR 0199), so a row naming no switch is always drawn.
   const open = (row: SidebarLayoutRow<Canvas>) => {
     const gate = row.switch === null || gates[row.switch]
-    return (
-      (row.layout === null || row.layout === appLayout) &&
-      gate &&
-      (row.kind === "pin" || !row.charm || (charmEnabled && charmLinked))
-    )
+    return gate && (row.kind === "pin" || !row.charm || (charmEnabled && charmLinked))
   }
   // The pins are read where the store has not loaded, and again when a canvas changes.
   const pinned = usePinnedCanvases()
@@ -731,16 +552,6 @@ export function ConversationList({
             )}
           </nav>
           <Waiting onNavigate={onNavigate} collapsed={collapsed} />
-          {/* Bots are Bot Chat v1's: the new UX's rows are the app's screens, and a bot is reached
-            through Settings alone (ADR 0182), so the section is drawn under the frozen layout only.
-            Bots' rule is drawn here, by the list that composes it: the frozen layout keeps the
-            break even when nothing waits, and a list with no section after it draws no rule. */}
-          {appLayout === "v1" && (
-            <>
-              <Separator className={SECTION_RULE} />
-              <Bots onNavigate={onNavigate} collapsed={collapsed} />
-            </>
-          )}
         </div>
 
         <div

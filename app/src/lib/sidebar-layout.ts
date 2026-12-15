@@ -3,22 +3,13 @@
  * draws them, and then the canvases the reader pinned to their foot.
  *
  * Each entry names its own id, label and address, and **reports** what it needs — whether it is a
- * Labs feature, the device switch it is drawn under, the layout it belongs to, and whether a charm
- * must be linked — rather than applying any of them. A row a switch or a layout has taken away is
- * still a row this build knows, which is what keeps an edit made with a switch off, or under the
- * other layout, from dropping that row out of the account's record.
+ * Labs feature, the device switch it is drawn under, and whether a charm must be linked — rather
+ * than applying any of them. A row a switch has taken away is still a row this build knows, which is
+ * what keeps an edit made with a switch off from dropping that row out of the account's record.
  *
  * The icons are the drawing component's, so this holds no JSX and imports nothing at all — a lint rule
  * holds it to that, and `scripts/test-sidebar-layout.mjs` runs it as a pure rule.
  */
-
-/**
- * The two layouts a row can be a screen of, by the names `chat-layout.ts` gives them. Restated here
- * rather than imported, since this table imports nothing: a third layout has to be added to this
- * union by hand, and nothing would fail to compile without it — the rows gated to it would simply
- * draw under neither name until it was.
- */
-export type SidebarLayoutName = "chats" | "v1"
 
 /**
  * The device switches that can take a row away. Canvas has none: it runs always (ADR 0199).
@@ -29,10 +20,9 @@ export type SidebarSwitch = "meetings" | "listScreens"
 
 /**
  * What a row reports about being drawn: whether it is a Labs feature (`lab`), the device switch that
- * can take the row away (`switch`), the layout the row is a screen of — `null` being both layouts'
- * — and whether a charm is linked. The two are separate facts: a feature may wear the pill while a
- * switch draws it, a row may be a Labs feature with no switch at all, and a switch never decides the
- * pill.
+ * can take the row away (`switch`), and whether a charm is linked. The two are separate facts: a
+ * feature may wear the pill while a switch draws it, a row may be a Labs feature with no switch at
+ * all, and a switch never decides the pill.
  * The charm is not a switch and not the host's answer — it is a thing in the reader's hand, and the
  * Charm is that charm's timeline, so its row stands only where one is paired. The screen itself is
  * where a bot whose host cannot take takes is refused (`routes/charm.tsx`), since that is a refusal
@@ -46,7 +36,6 @@ interface SidebarGate {
   lab: boolean
   /** The device switch that can take the row away, where one does. */
   switch: SidebarSwitch | null
-  layout: SidebarLayoutName | null
   charm: boolean
 }
 
@@ -54,22 +43,18 @@ interface SidebarGate {
  * Today's sidebar, top to bottom: the one place the features, their labels and their order live.
  * `end` is the address being the whole screen, so an address under it is no row of this one.
  *
- * The Chat row leads the list: it opens the app's one list of every bot's chats and rooms, has no
- * counterpart under Bot Chat v1 (whose sidebar carries the bots instead), and so is the one row gated
- * to a layout. It keeps its id and its place in the account's record whatever layout a device draws,
- * since the record is the account's rather than a layout's.
+ * The Chat row opens the app's one list of every bot's chats and rooms. It keeps its id and its
+ * place in the account's record, since the record is the account's.
  */
 export const SIDEBAR_FEATURES = [
-  // Home leads the list under the new UX: the tree of every bot's rooms, chats, projects and open
-  // sessions, and the app's landing screen (ADR 0236). Under Bot Chat v1 there is no such tree, whose
-  // sidebar carries the bots instead, so the row is gated to the layout as Chat's is.
+  // Home leads the list: the tree of every bot's rooms, chats, projects and open sessions, and the
+  // app's landing screen (ADR 0236).
   {
     id: "home",
     label: "Home",
     address: "/",
     lab: false,
     switch: null,
-    layout: "chats",
     charm: false,
     end: true,
   },
@@ -79,7 +64,6 @@ export const SIDEBAR_FEATURES = [
     address: "/chat",
     lab: false,
     switch: "listScreens",
-    layout: "chats",
     charm: false,
     end: true,
   },
@@ -89,7 +73,6 @@ export const SIDEBAR_FEATURES = [
     address: "/projects",
     lab: false,
     switch: "listScreens",
-    layout: null,
     charm: false,
     end: false,
   },
@@ -99,7 +82,6 @@ export const SIDEBAR_FEATURES = [
     address: "/code",
     lab: false,
     switch: "listScreens",
-    layout: null,
     charm: false,
     end: false,
   },
@@ -111,7 +93,6 @@ export const SIDEBAR_FEATURES = [
     address: "/routines",
     lab: false,
     switch: null,
-    layout: null,
     charm: false,
     end: true,
   },
@@ -123,7 +104,6 @@ export const SIDEBAR_FEATURES = [
     address: "/research",
     lab: true,
     switch: null,
-    layout: null,
     charm: false,
     end: false,
   },
@@ -133,7 +113,6 @@ export const SIDEBAR_FEATURES = [
     address: "/meetings",
     lab: true,
     switch: "meetings",
-    layout: null,
     charm: false,
     end: false,
   },
@@ -143,7 +122,6 @@ export const SIDEBAR_FEATURES = [
     address: "/canvas",
     lab: true,
     switch: null,
-    layout: null,
     charm: false,
     end: true,
   },
@@ -155,7 +133,6 @@ export const SIDEBAR_FEATURES = [
     address: "/charm",
     lab: false,
     switch: null,
-    layout: null,
     charm: true,
     end: true,
   },
@@ -238,8 +215,6 @@ export interface SidebarPinRow<Pin extends SidebarPin> {
   address: string
   /** Canvas runs always (ADR 0199), so no switch takes a pin's row away. */
   switch: null
-  /** A pin is a screen of both layouts: the reader's own canvas stands wherever the app draws one. */
-  layout: null
   pin: Pin
 }
 
@@ -256,7 +231,6 @@ export function sidebarRows<Pin extends SidebarPin>(
       label: pin.title,
       address: `/canvas/${pin.id}`,
       switch: null,
-      layout: null,
       pin,
     })),
   ]

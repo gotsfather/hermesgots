@@ -1,7 +1,7 @@
 /**
  * A bot's entry, and where it lands: `/b/<bot>` is a doorway onto the bot's **Main** chat — one
- * permanent conversation per bot, published by the plugin as the record carrying `main` — so Home and
- * the sidebar's row land a reader in a conversation rather than on a list to choose from. Its old
+ * permanent conversation per bot, published by the plugin as the record carrying `main` — so Home
+ * lands a reader in a conversation rather than on a list to choose from. Its old
  * list address (`/b/<bot>/sidechats`) lands the app's one Chat list, and a bot this device holds no
  * Main for draws its chat without one where its address stands.
  *
@@ -35,7 +35,6 @@ import {
   Nav,
   Path,
   SwitchTo,
-  atWidth,
   botProfile,
   click,
   composerField,
@@ -160,21 +159,6 @@ test("Home draws the tree while the app holds the retired key", async () => {
     assert.equal(await db.conversations.count(), 2, "and no chat is made on the way")
   })
 })
-
-test(
-  "the sidebar's bot row lands on the bot's Main chat",
-  atWidth(1024, async () => {
-    await seed([mainRow(), sideRow()])
-    globalThis.fetch = async () => json({})
-    await mount(app(`/c/${SIDE}`), async () => {
-      const row = () => find(`aside a[href="/b/${bot.id}"]`)
-      await until(async () => Boolean(row()), "the bot's row in the sidebar")
-      await click(row())
-      await until(async () => path() === `/c/${MAIN}`, "the bot's Main")
-      assert.equal(nav(), `REPLACE:/c/${MAIN}`, "the chat in the bot's place, as Home lands too")
-    })
-  }),
-)
 
 test("a bot with no Main yet draws its chat, without one, where its address stands", async () => {
   // A device that has never met a plugin publishing one: there is no chat to land on, so the door

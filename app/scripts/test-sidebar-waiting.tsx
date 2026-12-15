@@ -42,8 +42,7 @@ function serveLive(answer: () => Record<string, unknown>) {
 }
 
 async function seed() {
-  // The rows these cases watch are a bot's, which is Bot Chat v1's section (ADR 0182).
-  await seedSettings({ activeProfileId: bot.id, botChatV1: true })
+  await seedSettings({ activeProfileId: bot.id })
   await db.profiles.clear()
   await db.profiles.put(bot)
   await db.conversations.clear()
@@ -79,8 +78,9 @@ const sidebar = () => (
 )
 
 const waitingNav = () => find('nav[aria-labelledby="waiting-heading"]')
-/** The bot's own row, and not a feature row: the news a bot's row carries is the bot's alone. */
-const botDot = () => find('nav[aria-labelledby="bots-heading"] [data-unread]')
+/** The Chat row's news dot: the sidebar's own read of a chat's unread state. */
+const chatRow = () => find('a[href="/chat"]')
+const chatDot = () => find('a[href="/chat"] [data-unread]')
 
 test("a project session that waits on a question is listed in Waiting for input", async () => {
   await seed()
@@ -195,7 +195,7 @@ test("a session that starts waiting as another stops is listed, with no notifica
   })
 })
 
-test("a run that ends while the app is open dots the bot's row", async () => {
+test("a run that ends while the app is open dots the Chat row", async () => {
   await seed()
   // This device has read the chat as of its last turn, so its row starts clear.
   acknowledgeRead("chat-run", 4)
@@ -206,20 +206,20 @@ test("a run that ends while the app is open dots the bot's row", async () => {
   serveLive(() => live)
   await seedSession("chat-run", "gots-run-1", "A chat whose run ends")
   await mount(sidebar(), async () => {
-    await until(async () => Boolean(find('nav[aria-labelledby="bots-heading"] a')), "the bot's row")
+    await until(async () => Boolean(chatRow()), "the Chat row")
     assert.ok(missing("[data-unread]"), "nothing new yet: the run is still in flight")
     // The run ends on the host and the stream says runs changed. A session leaving the run map is not
-    // an end (a host's gap looks the same), so the host answers the moment it ended, and the bot
+    // an end (a host's gap looks the same), so the host answers the moment it ended, and the Chat
     // row's own unread mark is what says the run is done (ADR 0220).
     live = { sessions: {}, run_ids: {}, ended: { "gots-run-1": Date.now() } }
     await act(async () => noteChange(connectionKey(bot), "runs"))
-    await until(async () => Boolean(botDot()), "the bot row's unread dot")
+    await until(async () => Boolean(chatDot()), "the Chat row's unread dot")
     const row = await db.conversations.get("chat-run")
     assert.equal(row!.changedAt, 3, "the write stays on this device: sync carries no record of it")
   })
 })
 
-test("a project session's run that ends leaves the bot's row to Code's list (ADR 0110)", async () => {
+test("a project session's run that ends leaves the Chat row to Code's list (ADR 0110)", async () => {
   await seed()
   acknowledgeRead("session-run", 4)
   let live: Record<string, unknown> = {
@@ -231,12 +231,12 @@ test("a project session's run that ends leaves the bot's row to Code's list (ADR
     projectId: "a-project",
   })
   await mount(sidebar(), async () => {
-    await until(async () => Boolean(find('nav[aria-labelledby="bots-heading"] a')), "the bot's row")
+    await until(async () => Boolean(chatRow()), "the Chat row")
     live = { sessions: {}, run_ids: {}, ended: { "gots-run-2": Date.now() } }
     await act(async () => noteChange(connectionKey(bot), "runs"))
-    // A session is no thread of the bot's: its news is Code's row's, which reads the same clock
-    // this move writes. Dotting the bot row for it would send the reader to Main for news Main
-    // cannot draw, and tapping the row would not clear it (ADR 0110).
+    // A session is no chat of the Chat list: its news is Code's row's, which reads the same clock
+    // this move writes. Dotting the Chat row for it would send the reader to a list that cannot
+    // draw the session (ADR 0110).
     // The news is dated by the record's own `newsAt`, which is the clock this move writes and the
     // one a dot reads (ADR 0267).
     await until(
@@ -244,11 +244,11 @@ test("a project session's run that ends leaves the bot's row to Code's list (ADR
       "the clock moved",
     )
     assert.ok(
-      missing('nav[aria-labelledby="bots-heading"] [data-unread]'),
-      "the bot row stays clear of a session's news",
+      missing('a[href="/chat"] [data-unread]'),
+      "the Chat row stays clear of a session's news",
     )
     // The clock that moved is Code's news, so Code's row is the one that wears the dot (ADR 0182's
-    // one badge per feature) — still never the bot's, whose list cannot draw the session.
+    // one badge per feature) — still never the Chat row's, whose list cannot draw the session.
     // The dot is drawn from a live query over the records, so it lands a tick after the write.
     await until(
       async () => Boolean(find('a[href="/code"] [data-unread]')),
@@ -279,7 +279,7 @@ test("a late answer from an older read is not read as a run that ended", async (
   }) as unknown as typeof fetch
   await seedSession("chat-order", "gots-order-1", "A chat whose run is in flight")
   await mount(sidebar(), async () => {
-    await until(async () => Boolean(find('nav[aria-labelledby="bots-heading"] a')), "the bot's row")
+    await until(async () => Boolean(chatRow()), "the Chat row")
     // Ask afresh, as a screen about to act on "no run" does, and let the newer answer land first:
     // the older one, arriving after it, is the stale half of the pair.
     const fresh = readLiveRuns({ baseUrl: bot.baseUrl, apiKey: bot.apiKey }, { join: false })
@@ -291,13 +291,13 @@ test("a late answer from an older read is not read as a run that ended", async (
     await fresh
     await settle()
     // The run is in flight on the newer answer, so nothing ended: reading the older answer against
-    // it would dot the bot's row for a run that is still working.
+    // it would dot the Chat row for a run that is still working.
     assert.equal(
       (await db.conversations.get("chat-order"))!.updatedAt,
       4,
       "the stale answer moved no clock",
     )
-    assert.ok(missing("[data-unread]"), "and the bot row holds no dot for it")
+    assert.ok(missing("[data-unread]"), "and the Chat row holds no dot for it")
   })
 })
 

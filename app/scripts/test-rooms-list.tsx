@@ -250,7 +250,7 @@ async function fresh({
   forgetPluginAnswer(bots[0])
   stored = {}
   posts = []
-  // The sidebar's Bots section is Bot Chat v1's, which the sidebar case above draws.
+  // The chat lead's back label still reads the stored layout until the layout module retires.
   await seedSettings({ onboarded: true, botChatV1: true })
   await db.profiles.clear()
   await db.profiles.bulkPut(bots)
@@ -426,11 +426,11 @@ test("a room follows the Host though the bot that first carried it is turned off
   )
 })
 
-test("the sidebar draws no room: a room is a row of the bots' lists", async () => {
+test("the sidebar draws no room: a room is a row of the Chat list", async () => {
   await fresh()
   await merged()
   await mount(sidebar(), async () => {
-    await until(async () => Boolean(find("#bots-heading")), "the bots")
+    await until(async () => Boolean(find('a[href="/chat"]')), "the sidebar's rows")
     absent('[data-band="rooms"]', "the sidebar has no Rooms section")
     absent(`a[href="/c/${ROOM}"]`, "and draws no room of its own")
     absent('a[href="/new-room"]', "and offers New room nowhere in the drawer")
