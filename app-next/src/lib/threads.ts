@@ -12,8 +12,20 @@ import { reasonText, type LiveRuns } from "@/lib/live-runs"
 export const PIN_LIMIT = 5
 export const PIN_FULL = "Five pins is the most the app holds. Unpin one to make room."
 
+/** Whether a chat is put away: archived here, or discarded by an older device, as today's app reads it. */
+export function isArchived(chat: Conversation) {
+  return Boolean(chat.archived || chat.discardedAt)
+}
+
+/**
+ * Whether a chat is a thread row, as today's app lists it: not the bot's Chat or one the app keeps for
+ * itself, and something has been said or drafted in it. The empty record a New chat press mints is no
+ * row until it is used; a room and an archived chat always are.
+ */
 export function isThread(chat: Conversation) {
-  return !chat.main && !chat.hidden && !chat.canvasId && !chat.routine
+  if (chat.main || chat.hidden || chat.canvasId || chat.routine) return false
+  if (chat.room || isArchived(chat)) return true
+  return chat.updatedAt > chat.createdAt || chat.draftAt !== undefined
 }
 
 export function kindOf(chat: Conversation): Thread["kind"] {
@@ -77,14 +89,16 @@ function membersOf(chat: Conversation) {
 export function threadOf(chat: Conversation, runs: LiveRuns, now: number): Thread {
   const session = chat.hermesSessionId
   const kind = kindOf(chat)
-  const wait = runs.waiting[session]
+  const held = runs.approval.has(session)
+  const wait = runs.waiting[session] ?? (held ? { kind: "approval" as const } : undefined)
   const helpers = runs.subagents[session] ?? 0
+  const waking = runs.waking[session] ?? 0
   const resolved = kind === "session" && Boolean(chat.resolvedAt)
   const state: Thread["state"] = resolved
     ? "resolved"
     : wait
       ? "waiting"
-      : runs.running.has(session) || helpers > 0
+      : runs.running.has(session) || helpers > 0 || waking > 0
         ? "working"
         : undefined
   const ended = runs.ended[session] ?? 0
@@ -110,7 +124,7 @@ export function threadOf(chat: Conversation, runs: LiveRuns, now: number): Threa
     unread: ended > readAt && ended > chat.createdAt,
     pinned: Boolean(chat.pinned),
     muted: Boolean(chat.muted),
-    archived: Boolean(chat.archived),
+    archived: isArchived(chat),
   }
 }
 
@@ -120,11 +134,4 @@ export function threadsOf(chats: Conversation[], runs: LiveRuns, now = Date.now(
     .filter(isThread)
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .map((chat) => threadOf(chat, runs, now))
-}
-
-/** How many of a bot's threads wait on the reader, the number the places row puts on Threads. */
-export function waitingCount(chats: Conversation[], runs: LiveRuns) {
-  return chats.filter(
-    (chat) => isThread(chat) && !chat.archived && runs.waiting[chat.hermesSessionId],
-  ).length
 }

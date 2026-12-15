@@ -83,21 +83,32 @@ export interface ChatPlaceOptions {
 export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlace {
   const { opens, start, startFiles, sendNow, onScreen = true, onThread, onStarted } = options
   // Kept by its words, so a page that builds the object afresh each time keeps its driver.
-  const startsKey = opens === null && options.starts ? JSON.stringify(options.starts) : ""
+  const freshStarts = opens === null && options.starts ? JSON.stringify(options.starts) : ""
+  const [newStarts, setNewStarts] = useState(freshStarts)
+  if (opens === null && newStarts !== freshStarts) setNewStarts(freshStarts)
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
   const server = profile?.baseUrl
   const key = profile?.apiKey
+  // A new thread's driver keeps its thread once the first message makes the chat and the address
+  // names it: a fresh driver there would start from an empty transcript and drop the question while
+  // the reply streams. Any other move to or from a thread is a new driver.
+  const [handover, setHandover] = useState<string>()
+  const handed = handover !== undefined && handover === `${bot.id}:${opens}`
+  if (handover !== undefined && opens !== null && !handed) setHandover(undefined)
+  const driverFor = handed ? null : opens
+  // A handed-over thread keeps the project it was started in, though the address no longer says it.
+  const startsKey = driverFor === null ? newStarts : ""
   const driver = useMemo(
     () =>
       server !== undefined && key !== undefined
         ? new ChatDriver(
             bot.id,
             { server, key },
-            opens,
+            driverFor,
             startsKey ? (JSON.parse(startsKey) as Partial<Conversation>) : undefined,
           )
         : undefined,
-    [bot.id, server, key, opens, startsKey],
+    [bot.id, server, key, driverFor, startsKey],
   )
   useEffect(() => {
     if (!driver) return
@@ -119,6 +130,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   // The chat on screen answers the notices about it, so they leave this tray and every other one.
   // Mounted behind another page, it answers none (ADR 0132).
   useDismissChatPushes(onScreen && snap ? driver?.chat_ : undefined)
+  // This driver keeps the thread it made, from the moment it made it.
+  if (started && handover !== `${bot.id}:${started}`) setHandover(`${bot.id}:${started}`)
   const tellStarted = useEffectEvent((id: string) => onStarted?.(id))
   useEffect(() => {
     if (started) tellStarted(started)
@@ -166,10 +179,12 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     token,
     driver?.session_,
   )
-  // What was typed, picked or held belongs to the bot it was for: switching bots starts clean.
-  const [forBot, setForBot] = useState(`${bot.id}:${opens}`)
-  if (forBot !== `${bot.id}:${opens}`) {
-    setForBot(`${bot.id}:${opens}`)
+  // What was typed, picked or held belongs to the bot and the chat it was for: switching bots, or
+  // moving between Chat and a thread or from one thread to another, starts clean. A new thread
+  // taking its address is the same chat, so it keeps them.
+  const [forBot, setForBot] = useState(`${bot.id}:${driverFor}`)
+  if (forBot !== `${bot.id}:${driverFor}`) {
+    setForBot(`${bot.id}:${driverFor}`)
     setText(start ?? "")
     setOwnFor(undefined)
     setSteer(false)

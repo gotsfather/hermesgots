@@ -27,7 +27,7 @@ const session = (id: string, title: string, over: Partial<Conversation> = {}): C
   hermesSessionId: `s-${id}`,
   title,
   projectId: "gots",
-  createdAt: T - 3_600_000,
+  createdAt: T - 86_400_000 * 3,
   updatedAt: T - 60_000,
   changedAt: T - 60_000,
   ...over,
