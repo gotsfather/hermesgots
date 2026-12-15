@@ -25,7 +25,7 @@ const profile: Profile = {
 }
 
 /** The host: answers the reads, takes a run, and streams it when the test says. */
-function host({ refuse = false } = {}) {
+function host({ refuse = false, refuseSteer = false } = {}) {
   const seen: string[] = []
   const bodies: Record<string, unknown> = {}
   let rows: unknown[] = []
@@ -37,6 +37,7 @@ function host({ refuse = false } = {}) {
     const url = String(input)
     const method = init?.method ?? "GET"
     seen.push(`${method} ${url.replace(HOST, "")}`)
+    if (url.endsWith("/health")) return json({ status: "ok" })
     if (url.includes("/messages?")) return json({ data: rows })
     if (url.endsWith("/runs/live")) return json({ run_ids: {} })
     if (url.endsWith("/agents")) return json({ agents: [] })
@@ -47,6 +48,15 @@ function host({ refuse = false } = {}) {
     }
     if (method === "POST" && /\/runs\/r1\/(approval|clarify)$/.test(url)) {
       bodies[url.replace(HOST, "")] = JSON.parse(String(init?.body))
+      return json({ ok: true })
+    }
+    if (method === "POST" && /\/sessions\/[^/]+\/queue$/.test(url)) {
+      const sent = JSON.parse(String(init?.body))
+      bodies.queue = sent
+      return json({ item: { id: "i1", text: sent.text, attachments: [] } })
+    }
+    if (method === "POST" && /\/queue\/i1\/steer$/.test(url)) {
+      if (refuseSteer) return json({ error: "no" }, 409)
       return json({ ok: true })
     }
     if (url.endsWith("/v1/runs/r1/events")) {
@@ -224,6 +234,33 @@ test("a question can be answered in your own words, which the log keeps as yours
     })
     assert.match(log(), /As a draft, with tests/)
     assert.match(log(), /You answered in your own words/)
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("a message sent while the bot works waits as next, or goes into the reply right now", async () => {
+  await db.profiles.put(profile)
+  const fake = host({ refuseSteer: true })
+  await mount(screen, async () => {
+    await settle()
+    await type("Back up the photos")
+    await submit()
+    await type("And the videos")
+    assert.match(document.body.textContent ?? "", /Hermes is busy\. Send it/, "the edge asks how")
+    assert.ok(find('[aria-label="Send next"]'))
+    await submit()
+    assert.equal((fake.bodies.queue as { text: string }).text, "And the videos")
+    assert.equal((fake.bodies.queue as { body: { input: string } }).body.input, "And the videos")
+    assert.match(log(), /Next up, after Hermes finishes/, "it waits as next")
+    await type("Skip the screenshots")
+    await click(button("Right now"))
+    assert.ok(find('[aria-label="Send now"]'))
+    await submit()
+    assert.ok(
+      fake.seen.some((line) => line.endsWith("/queue/i1/steer")),
+      "it asked to steer",
+    )
   })
   await db.conversations.clear()
   await db.profiles.clear()

@@ -44,9 +44,21 @@ export const SendStates: Story = {
   render: () => (
     <>
       <MyBubble text="Sent" botName="Hermes" />
-      <MyBubble text="Goes next" state="queued" botName="Hermes" />
+      <MyBubble
+        text="Goes next"
+        state="queued"
+        botName="Hermes"
+        onAgain={() => {}}
+        onRemove={() => {}}
+      />
       <MyBubble text="Right now" state="steer" botName="Hermes" />
-      <MyBubble text="Didn’t send" state="failed" botName="Hermes" />
+      <MyBubble
+        text="Didn’t send"
+        state="failed"
+        botName="Hermes"
+        onAgain={() => {}}
+        onRemove={() => {}}
+      />
     </>
   ),
 }

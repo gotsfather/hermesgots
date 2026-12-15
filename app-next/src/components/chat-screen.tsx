@@ -44,7 +44,16 @@ export function ChatLog({ items, botName = "Hermes" }: { items: ChatItem[]; botN
           case "day":
             return <DayLine key={i} label={x.t} news={x.news} />
           case "me":
-            return <MyBubble key={i} text={x.t} state={x.st} botName={botName} />
+            return (
+              <MyBubble
+                key={i}
+                text={x.t}
+                state={x.st}
+                botName={botName}
+                onAgain={() => {}}
+                onRemove={() => {}}
+              />
+            )
           case "bot":
             return (
               <BotText key={i} text={x.t} by={x.by ? botById(x.by) : undefined} caret={x.caret} />

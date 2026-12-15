@@ -15,16 +15,20 @@ import {
   followRun,
   HostAway,
   HostRefused,
+  actOnQueued,
+  postRun,
+  queueMessage,
   readAgents,
   readLiveRun,
   readNewest,
   readPage,
+  readQueue,
   readRun,
   readTranscript,
   respond,
   RunGone,
   RunStalled,
-  startRun,
+  steerQueued,
   stopRun,
   type Connection,
 } from "./api"
@@ -75,6 +79,8 @@ export class ChatDriver {
 
   private readonly profileId: string
   private readonly connection: Connection
+  /** The model this chat's turns are sent with, where one is picked; else the bot's own. */
+  model?: { model: string; provider?: string }
 
   constructor(profileId: string, connection: Connection) {
     this.profileId = profileId
@@ -192,7 +198,7 @@ export class ChatDriver {
     let run: string
     try {
       const session = await this.ensureSession()
-      run = await startRun(this.connection, session, retry ? retryText(words) : words, id)
+      run = await postRun(this.connection, this.body(session, retry ? retryText(words) : words), id)
     } catch (error) {
       this.starting = false
       if (this.alive.signal.aborted) return
@@ -214,6 +220,110 @@ export class ChatDriver {
     this.set({ away: false })
     if (this.chatId) void touchChat(this.chatId)
     if (!this.alive.signal.aborted) void this.follow(run)
+  }
+
+  /** A turn's `POST /v1/runs` body: the words, and the model this chat is on where one is picked. */
+  private body(session: string, input: string): Record<string, unknown> {
+    return {
+      session_id: session,
+      input,
+      ...(this.model ? { model: this.model.model } : {}),
+      ...(this.model?.provider ? { provider: this.model.provider } : {}),
+    }
+  }
+
+  /**
+   * A message sent while the bot works. The plugin holds it until the reply is over and then sends it
+   * (`queued`); with `steer` it goes into the reply now, and the bot carries on with it (`steered`).
+   * A steer the host won't take stays queued. `refused` is a bot that can't hold it: the words are
+   * the reader's again.
+   */
+  async queue(text: string, { steer = false } = {}): Promise<"queued" | "steered" | "refused"> {
+    const words = text.trim()
+    const session = this.session
+    if (!words || !session) return "refused"
+    const send = randomId()
+    if (steer) this.apply({ type: "steer-drawn", send, text: words })
+    let item
+    try {
+      item = await queueMessage(this.connection, session, words, this.body(session, words))
+    } catch {
+      if (steer) this.apply({ type: "unsteered", send })
+      return "refused"
+    }
+    if (steer) {
+      try {
+        await steerQueued(this.connection, session, item.id)
+        return "steered"
+      } catch {
+        this.apply({ type: "unsteered", send })
+      }
+    }
+    this.apply({ type: "queue-item", item })
+    return "queued"
+  }
+
+  /** A queued message, handed to the reply now: "Send now". */
+  async steerNow(id: string): Promise<boolean> {
+    const session = this.session
+    const item = this.snap.thread.queue?.items.find((one) => one.id === id)
+    if (!session || !item) return false
+    try {
+      await steerQueued(this.connection, session, id)
+    } catch {
+      return false
+    }
+    this.dropQueued(id)
+    this.apply({ type: "steer-drawn", send: id, text: item.text })
+    return true
+  }
+
+  /** Takes a queued message back before it goes. */
+  async removeQueued(id: string): Promise<boolean> {
+    const session = this.session
+    if (!session) return false
+    try {
+      await actOnQueued(this.connection, session, id, "remove")
+    } catch {
+      return false
+    }
+    this.dropQueued(id)
+    return true
+  }
+
+  private dropQueued(id: string) {
+    const queue = this.snap.thread.queue
+    if (!queue) return
+    this.apply({
+      type: "queue",
+      items: queue.items.filter((one) => one.id !== id),
+      paused: queue.paused,
+    })
+  }
+
+  /**
+   * After a reply ends, the plugin starts what was queued behind it as a run of its own: this reads
+   * the queue until it names that run, and follows it.
+   */
+  private async pickUpQueue() {
+    const session = this.session
+    if (!session) return
+    const { signal } = this.alive
+    for (let tries = 0; tries < 8 && !signal.aborted && !this.following; tries++) {
+      const read = await readQueue(this.connection, session, signal)
+      if (signal.aborted || this.following) return
+      if (!read) return
+      this.apply({ type: "queue", ...read })
+      const started =
+        read.started.at(-1)?.run ?? (await readLiveRun(this.connection, session, signal))
+      if (started && !signal.aborted && !this.following) {
+        this.apply({ type: "attach", run: started })
+        void this.follow(started)
+        return
+      }
+      if (!read.items.length || read.paused) return
+      await new Promise((done) => setTimeout(done, 1000))
+    }
   }
 
   /** Asks a failed turn again, as today's retry does: the same request, said to be a retry. */
@@ -316,6 +426,7 @@ export class ChatDriver {
       if (!signal.aborted) this.apply({ type: "read-failed" })
     }
     void this.readBeside()
+    if (this.snap.thread.queue?.items.length) void this.pickUpQueue()
   }
 
   /** The helpers the chat set to work, and its to-do list, which the plugin keeps. */
@@ -323,12 +434,14 @@ export class ChatDriver {
     const session = this.session
     if (!session) return
     const { signal } = this.alive
-    const [agents, todos] = await Promise.all([
+    const [agents, todos, queue] = await Promise.all([
       readAgents(this.connection, session, signal),
       readTodos(this.connection, session, signal),
+      readQueue(this.connection, session, signal),
     ])
     if (signal.aborted) return
     if (agents) this.apply({ type: "agents", agents })
+    if (queue) this.apply({ type: "queue", ...queue })
     if (todos !== undefined) this.set({ todos: todos ?? undefined })
   }
 }

@@ -505,6 +505,45 @@ export async function actOnQueued(
   ensure(response)
 }
 
+/**
+ * Holds a message on the plugin until the session's run is over, when the plugin starts it as a run
+ * of its own (`plugin/outbox.py`): `body` is the `POST /v1/runs` body it posts then. A host without
+ * the plugin refuses it, and the message stays with the reader.
+ */
+export async function queueMessage(
+  connection: Connection,
+  session: string,
+  text: string,
+  body: Record<string, unknown>,
+): Promise<Queued> {
+  const response = await ask(
+    `${plugin(connection)}/sessions/${encodeURIComponent(session)}/queue`,
+    {
+      method: "POST",
+      headers: { ...headers(connection), "Content-Type": "application/json" },
+      body: JSON.stringify({ text, attachments: [], body }),
+      signal: within(),
+    },
+  )
+  ensure(response)
+  const { item } = (await response.json()) as { item?: Parameters<typeof queuedItem>[0] }
+  // No item is the plugin keeping nothing: the message did not go.
+  if (!item?.id) throw new Error("The bot didn't take the message.")
+  return queuedItem(item)
+}
+
+/**
+ * Hands a queued message to the run that's going, which reads it between steps and carries on.
+ * Hermes hands back a steer the agent never read, and the plugin puts it first in the queue.
+ */
+export async function steerQueued(connection: Connection, session: string, id: string) {
+  const response = await ask(
+    `${plugin(connection)}/sessions/${encodeURIComponent(session)}/queue/${encodeURIComponent(id)}/steer`,
+    { method: "POST", headers: headers(connection), signal: within() },
+  )
+  ensure(response)
+}
+
 /** One answer of a call, as the plugin holds it: the question's words and what Hermes is sent. */
 export interface HeldAnswer {
   question: string

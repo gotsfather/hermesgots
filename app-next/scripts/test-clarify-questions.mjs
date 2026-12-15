@@ -8,7 +8,13 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { clarifyRead, clarifyResult, clarifyUnwire, clarifyWire, questionAt } from "../src/lib/clarify.ts"
+import {
+  clarifyRead,
+  clarifyResult,
+  clarifyUnwire,
+  clarifyWire,
+  questionAt,
+} from "../src/lib/clarify.ts"
 import { questionsAround, questionsOf } from "../src/lib/clarify-questions.ts"
 
 const ASKED = JSON.stringify({
@@ -28,7 +34,8 @@ const ASKED = JSON.stringify({
       ],
     },
     {
-      question: "The reason a send was refused, which the thread never shows once the toast has gone:",
+      question:
+        "The reason a send was refused, which the thread never shows once the toast has gone:",
       choices: [
         'Keep it out: the row says "Not sent" and no more, as ADR 0071 has it',
         "Put the reason in the row under the bubble, muted and truncated, so a reader coming back later knows why",
@@ -45,11 +52,17 @@ const row = (name, argumentsText) => ({
 test("the questions a question belongs to are the call's that put it", () => {
   const questions = questionsOf(ASKED)
   assert.equal(questions.length, 3)
-  assert.equal(questions[0].id, "q0", "a question without an id of its own is numbered by its place")
+  assert.equal(
+    questions[0].id,
+    "q0",
+    "a question without an id of its own is numbered by its place",
+  )
   assert.ok(questions[0].choices?.length, "its choices come with it")
 
   assert.deepEqual(
-    questionsAround('The "Recommended" badge:', [row("clarify", ASKED)])?.map((one) => one.question),
+    questionsAround('The "Recommended" badge:', [row("clarify", ASKED)])?.map(
+      (one) => one.question,
+    ),
     [
       "The card family's two looks:",
       'The "Recommended" badge:',
@@ -179,13 +192,23 @@ test("an answer goes to Hermes's run route in the shape it reads back", () => {
 test("an answer the app recorded for itself reads as the picks it sent, not the JSON they went as", () => {
   const sent = clarifyWire(["Auth", "Search"])
   assert.deepEqual(clarifyUnwire(sent, true), ["Auth", "Search"], "a list sent is a list kept")
-  assert.deepEqual(clarifyUnwire("typed it", true), ["typed it"], "an Other typed alone is one pick")
+  assert.deepEqual(
+    clarifyUnwire("typed it", true),
+    ["typed it"],
+    "an Other typed alone is one pick",
+  )
   assert.equal(clarifyUnwire("Postgres", false), "Postgres", "one answer is its words")
   assert.equal(clarifyUnwire('["a"]', false), '["a"]', "a single-select answer is never parsed")
   assert.equal(clarifyUnwire("", true), null, "a skipped question has none")
   const read = clarifyRead(
     clarifyResult(
-      [{ question: "Which features?", choicesOffered: ["Auth", "Search"], answer: clarifyUnwire(sent, true) }],
+      [
+        {
+          question: "Which features?",
+          choicesOffered: ["Auth", "Search"],
+          answer: clarifyUnwire(sent, true),
+        },
+      ],
       "submitted",
     ),
   )

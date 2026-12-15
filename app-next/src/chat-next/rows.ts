@@ -30,6 +30,8 @@ export type ChatRow =
   | { k: "helper"; id: string; t: string; sub: string }
   /** The host gave up on the turn: its words, and the request to ask again. */
   | { k: "failed"; id: string; t: string; request: string }
+  /** A message the plugin holds until the reply is over. */
+  | { k: "queued"; id: string; t: string; pending?: boolean }
   /** What you answered a prompt with: "You allowed it once". */
   | { k: "answer"; id: string; t: string; deny?: boolean }
 
@@ -49,6 +51,8 @@ export interface RowsInput {
   now?: number
   /** What you answered the bot's prompts with, under the turn that asked. */
   answers?: AnswerMark[]
+  /** Messages the plugin holds for after the reply, drawn at the very end. */
+  queued?: { id: string; text: string; pending?: boolean }[]
 }
 
 /** A prompt's answer, tied to its turn by when the turn began, else by its place in the thread. */
@@ -127,6 +131,7 @@ export function chatRows({
   origin = 0,
   now = Date.now(),
   answers = [],
+  queued = [],
 }: RowsInput): ChatRow[] {
   const rows: ChatRow[] = []
   let lastDay: string | undefined
@@ -220,6 +225,13 @@ export function chatRows({
     day(row.at, row.id)
     rows.push({ k: "unsent", id: row.id, t: row.text, row })
   }
+  for (const item of queued)
+    rows.push({
+      k: "queued",
+      id: `q-${item.id}`,
+      t: item.text,
+      ...(item.pending ? { pending: true } : {}),
+    })
   return rows
 }
 

@@ -374,7 +374,6 @@ test("a transcript's run keeps its span though a row arrived above it", () => {
   )
 })
 
-
 test("a work row lists each thought where it fell, between the calls it broke", () => {
   const run = (key, afterToolId) => ({
     key,
@@ -540,7 +539,8 @@ test("a reply's facts are read off its own row", () => {
   assert.equal(facts.activity, "Thinking…")
   // A reply that only thought has no call for its line to leave the word to, so its row says it.
   assert.equal(
-    replyFacts({ status: "streaming", content: "", reasoningRuns: [{ text: "Weighing it." }] }).thinks,
+    replyFacts({ status: "streaming", content: "", reasoningRuns: [{ text: "Weighing it." }] })
+      .thinks,
     true,
     "a reply with no call at all says thinking on its own row",
   )

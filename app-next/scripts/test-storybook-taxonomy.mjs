@@ -38,7 +38,11 @@ test("every story file is a redesign story, beside the redesign's components", (
   assert.ok(files.length > 0, "no story files were found under src/")
   for (const path of files) {
     assert.equal(dirname(path), REDESIGN, `${path} is a story outside src/components/`)
-    assert.match(basename(path), /^redesign-[a-z0-9-]+\.stories\.tsx$/, `${path} is not named redesign-*`)
+    assert.match(
+      basename(path),
+      /^redesign-[a-z0-9-]+\.stories\.tsx$/,
+      `${path} is not named redesign-*`,
+    )
   }
 })
 
@@ -46,7 +50,10 @@ test("every story is titled under one of the redesign's rungs", () => {
   for (const path of files) {
     const [section, rung] = titleOf(path).split("/")
     assert.equal(section, "Redesign", `${basename(path)} is titled outside Redesign/`)
-    assert.ok(RUNGS.includes(rung), `${basename(path)} sits on ${rung}, not one of ${RUNGS.join(", ")}`)
+    assert.ok(
+      RUNGS.includes(rung),
+      `${basename(path)} sits on ${rung}, not one of ${RUNGS.join(", ")}`,
+    )
   }
 })
 

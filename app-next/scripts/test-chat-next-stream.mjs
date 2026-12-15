@@ -102,7 +102,13 @@ test("a stream that goes silent is let go of, so the page reads the transcript i
   const cancelled = stall([delta])
   const events = []
   await assert.rejects(
-    followRun({ server: "http://hermes.test", key: "k" }, "run", (e) => events.push(e), undefined, 60),
+    followRun(
+      { server: "http://hermes.test", key: "k" },
+      "run",
+      (e) => events.push(e),
+      undefined,
+      60,
+    ),
     RunStalled,
   )
   assert.equal(events.length, 1, "what it said before going silent was heard")
@@ -114,7 +120,13 @@ test("a quiet run's keepalive comments keep its stream", async () => {
   stall([": keepalive\n\n", ": keepalive\n\n", ": keepalive\n\n", delta], 30)
   const events = []
   await assert.rejects(
-    followRun({ server: "http://hermes.test", key: "k" }, "run", (e) => events.push(e), undefined, 60),
+    followRun(
+      { server: "http://hermes.test", key: "k" },
+      "run",
+      (e) => events.push(e),
+      undefined,
+      60,
+    ),
     RunStalled,
   )
   assert.equal(events.length, 1, "the event after the keepalives arrived")

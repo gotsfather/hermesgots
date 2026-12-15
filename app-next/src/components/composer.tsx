@@ -17,6 +17,12 @@ interface ComposerProps {
   onStop?: () => void
   onPlus?: () => void
   busy?: boolean
+  /** While busy: what's typed goes into the reply now, rather than after it. */
+  steer?: boolean
+  /** The mic: talk, where the app can hear you. */
+  onTalk?: () => void
+  /** The mic is listening: the button stops it. */
+  listening?: boolean
   placeholder?: string
   /** What sits on the box's top edge: the busy choice, an offline note, or the files chip. */
   edge?: ReactNode
@@ -87,6 +93,9 @@ export function Composer({
   onStop,
   onPlus,
   busy,
+  steer,
+  onTalk,
+  listening,
   placeholder,
   edge,
   className,
@@ -116,7 +125,7 @@ export function Composer({
           typed ? (
             <button
               type="submit"
-              aria-label={busy ? "Send next" : "Send"}
+              aria-label={busy ? (steer ? "Send now" : "Send next") : "Send"}
               className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-(--hub) text-primary-foreground"
             >
               <ArrowUpIcon className="size-5" />
@@ -133,8 +142,15 @@ export function Composer({
           ) : (
             <button
               type="button"
-              aria-label="Talk"
-              className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+              aria-label={listening ? "Stop listening" : "Talk"}
+              aria-pressed={listening ?? undefined}
+              onClick={onTalk}
+              className={cn(
+                "inline-flex size-11 shrink-0 items-center justify-center rounded-full",
+                listening
+                  ? "bg-(--hub) text-primary-foreground motion-safe:animate-pulse"
+                  : "text-muted-foreground hover:bg-accent",
+              )}
             >
               <MicIcon className="size-5" />
             </button>

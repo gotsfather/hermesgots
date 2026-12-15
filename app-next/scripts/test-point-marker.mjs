@@ -22,7 +22,10 @@ test("a marker round-trips and typed lookalike text stays words", () => {
   assert.deepEqual(pointIn(pointLine(quoted)), quoted)
 
   // A message carries the words, then a marker line per point.
-  assert.equal(pointText("Make this bolder", [TOTAL]), "Make this bolder\n[POINT — Total | selector: #total]")
+  assert.equal(
+    pointText("Make this bolder", [TOTAL]),
+    "Make this bolder\n[POINT — Total | selector: #total]",
+  )
   assert.deepEqual(pointsIn(pointText("Make this bolder", [TOTAL])), {
     text: "Make this bolder",
     points: [TOTAL],

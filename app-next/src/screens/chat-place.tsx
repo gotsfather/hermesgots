@@ -10,7 +10,7 @@ import { toast } from "sonner"
 
 import type { Bot } from "@/components/bots"
 import { ChatLog, TodoPill } from "@/components/chat-log"
-import { Composer, EdgeNote } from "@/components/composer"
+import { Composer, EdgeNote, SendChoice } from "@/components/composer"
 import { PromptDock, type PromptAnswer } from "@/components/prompt-dock"
 import { ChatDriver, type ChatSnapshot } from "@/chat-next/driver"
 import { db } from "@/lib/db"
@@ -44,6 +44,8 @@ export function useChatPlace(bot: Bot): ChatPlace {
   const [text, setText] = useState("")
   /** The prompt you chose to answer in your own words: the composer comes back for it. */
   const [ownFor, setOwnFor] = useState<string>()
+  /** While the bot works: Right now rather than Next. */
+  const [steer, setSteer] = useState(false)
 
   const away = !online || bot.presence === "offline" || Boolean(snap?.away)
   const busy = Boolean(snap?.busy)
@@ -76,9 +78,17 @@ export function useChatPlace(bot: Bot): ChatPlace {
         })
       return
     }
-    if (busy) return
     setText("")
-    void driver.send(words)
+    if (!busy) return void driver.send(words)
+    const now = steer
+    setSteer(false)
+    void driver.queue(words, { steer: now }).then((how) => {
+      if (how === "steered") toast(`${bot.name} heard you and carries on`)
+      if (how === "refused") {
+        setText((typed) => typed || words)
+        toast(`${bot.name} couldn’t hold that message. Send it once it finishes.`)
+      }
+    })
   }
   const stop = async () => {
     if (!driver) return
@@ -89,6 +99,8 @@ export function useChatPlace(bot: Bot): ChatPlace {
     <EdgeNote>You’re offline</EdgeNote>
   ) : away ? (
     <EdgeNote>{bot.name} is offline</EdgeNote>
+  ) : busy && text.trim() && !own ? (
+    <SendChoice botName={bot.name} now={steer} onChange={setSteer} />
   ) : snap?.todos?.items.length ? (
     <TodoPill todos={snap.todos} />
   ) : null
@@ -106,6 +118,20 @@ export function useChatPlace(bot: Bot): ChatPlace {
           onRetry={(request) => void driver.retry(request)}
           onResend={(row) => void driver.send(row.row.text, { resend: row.row })}
           onRemove={(id) => driver.remove(id)}
+          onSteerQueued={(id) =>
+            void driver.steerNow(id).then((took) => {
+              toast(
+                took
+                  ? `${bot.name} heard you and carries on`
+                  : "Couldn’t send that now. It stays next.",
+              )
+            })
+          }
+          onRemoveQueued={(id) =>
+            void driver.removeQueued(id).then((took) => {
+              if (!took) toast("Couldn’t remove that message. Try again.")
+            })
+          }
         />
       ),
     dock:
@@ -125,6 +151,7 @@ export function useChatPlace(bot: Bot): ChatPlace {
           onSend={() => send(text)}
           onStop={() => void stop()}
           busy={busy && !own}
+          steer={steer}
           placeholder={own ? `Answer ${bot.name} in your own words` : undefined}
           edge={edge}
         />

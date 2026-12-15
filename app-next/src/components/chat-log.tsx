@@ -40,6 +40,8 @@ export function ChatLog({
   onRetry,
   onResend,
   onRemove,
+  onSteerQueued,
+  onRemoveQueued,
 }: {
   bot: Bot
   snap: ChatSnapshot
@@ -48,6 +50,9 @@ export function ChatLog({
   onRetry: (request: string) => void
   onResend: (row: Extract<ChatRow, { k: "unsent" }>) => void
   onRemove: (id: string) => void
+  /** "Send now" on a queued message: into the reply as it goes. */
+  onSteerQueued: (id: string) => void
+  onRemoveQueued: (id: string) => void
 }) {
   const { thread, turns, busy, stopped } = snap
   const rows = useMemo(
@@ -59,8 +64,9 @@ export function ChatLog({
         running: busy,
         stopped,
         answers: snap.answers,
+        queued: thread.queue?.items,
       }),
-    [turns, thread.agents, thread.unsent, busy, stopped, snap.answers],
+    [turns, thread.agents, thread.unsent, busy, stopped, snap.answers, thread.queue],
   )
   const waiting = thread.waiting
   const word = useRotatingWord(busy, writing(turns))
@@ -132,6 +138,19 @@ export function ChatLog({
             )
           case "helper":
             return <ThreadCard key={row.id} title={row.t} sub={row.sub} />
+          case "queued": {
+            const id = row.id.slice(2)
+            return (
+              <MyBubble
+                key={row.id}
+                text={row.t}
+                state="queued"
+                botName={bot.name}
+                onAgain={row.pending || !busy ? undefined : () => onSteerQueued(id)}
+                onRemove={row.pending ? undefined : () => onRemoveQueued(id)}
+              />
+            )
+          }
           case "answer":
             return <AnswerLine key={row.id} text={row.t} deny={row.deny} />
           case "failed":

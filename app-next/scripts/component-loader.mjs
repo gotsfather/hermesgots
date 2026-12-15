@@ -97,7 +97,11 @@ export async function load(url, context, next) {
   // `fileURLToPath` drops the query, so the read is of the file the specifier named.
   if (url.startsWith("file:") && url.endsWith("?raw")) {
     const text = await readFile(fileURLToPath(url), "utf8")
-    return { format: "module", source: `export default ${JSON.stringify(text)}`, shortCircuit: true }
+    return {
+      format: "module",
+      source: `export default ${JSON.stringify(text)}`,
+      shortCircuit: true,
+    }
   }
   if (!url.startsWith("file:") || !/\.(ts|tsx)$/.test(url)) return next(url, context)
   const filename = fileURLToPath(url)

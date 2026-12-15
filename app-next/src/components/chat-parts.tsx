@@ -73,20 +73,24 @@ export function MyBubble({
           <span className={failed ? "font-medium text-destructive-ink" : "text-muted-foreground"}>
             {failed ? "Not sent" : `Next up, after ${botName} finishes`}
           </span>
-          <button
-            type="button"
-            onClick={onAgain}
-            className="h-11 rounded-full bg-muted px-3 font-medium whitespace-nowrap hover:bg-accent"
-          >
-            {failed ? "Try again" : "Send now"}
-          </button>
-          <button
-            type="button"
-            onClick={onRemove}
-            className="h-11 rounded-full px-3 text-muted-foreground hover:bg-accent"
-          >
-            Remove
-          </button>
+          {onAgain && (
+            <button
+              type="button"
+              onClick={onAgain}
+              className="h-11 rounded-full bg-muted px-3 font-medium whitespace-nowrap hover:bg-accent"
+            >
+              {failed ? "Try again" : "Send now"}
+            </button>
+          )}
+          {onRemove && (
+            <button
+              type="button"
+              onClick={onRemove}
+              className="h-11 rounded-full px-3 text-muted-foreground hover:bg-accent"
+            >
+              Remove
+            </button>
+          )}
         </div>
       )}
     </div>

@@ -79,10 +79,7 @@ test("a file over nine megabytes is refused in its own name", () => {
   )
   assert.equal(picked.refusals[0].limit, "file")
 
-  assert.equal(
-    intake([file("clip.mov", MAX_FILE_BYTES, "video/quicktime")]).take.length,
-    1,
-  )
+  assert.equal(intake([file("clip.mov", MAX_FILE_BYTES, "video/quicktime")]).take.length, 1)
 })
 
 test("a photo that will be scaled is taken however big it arrives", () => {
