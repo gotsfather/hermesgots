@@ -44,7 +44,7 @@ const STATE: Record<FaceState, CoinState> = {
 }
 
 interface CoinFaceProps {
-  coin: { face: Face; name?: string }
+  coin: { face: Face; name?: string; members?: { face: Face }[] }
   state?: FaceState
   /** The face's width and height in px. */
   size?: number
@@ -56,8 +56,8 @@ interface CoinFaceProps {
 }
 
 /**
- * A bot's face: its bot coin, moving with the cue the host's live runs give. Small faces in lists
- * hold still, so a long list doesn't twitch.
+ * A bot's face: its bot coin, moving with the cue the host's live runs give. An idle face up to 44 px
+ * (Roster's rows, the sidebar card, the rail) holds still, so a list doesn't twitch.
  */
 export function CoinFace({
   coin,
@@ -67,11 +67,12 @@ export function CoinFace({
   members,
   className,
 }: CoinFaceProps) {
-  if (members && members.length > 1) {
+  const joined = members ?? coin.members
+  if (joined && joined.length > 1) {
     return (
       <GlyphCoin
         coin={{ hue: coin.face.hue, tone: 0, glyph: 0, lobes: 0, phase: 0 }}
-        members={members.map((m) => ({ hue: m.face.hue, tone: 0, glyph: 0, lobes: 0, phase: 0 }))}
+        members={joined.map((m) => ({ hue: m.face.hue, tone: 0, glyph: 0, lobes: 0, phase: 0 }))}
         state={state}
         size={size}
         label={label}
@@ -85,7 +86,7 @@ export function CoinFace({
       label={label ?? coin.name ?? ""}
       state={STATE[state]}
       size={size}
-      still={size < 40 && state === "idle"}
+      still={size <= 44 && state === "idle"}
     />
   )
   return label ? (

@@ -1,4 +1,4 @@
-/** The new app's mark, pulsing while this device works out who is signed in. */
+/** The new app's mark, pulsing while there is nothing to draw yet: who is signed in, or the bots. */
 export function Mark() {
   return (
     <main className="flex min-h-dvh items-center justify-center bg-background">

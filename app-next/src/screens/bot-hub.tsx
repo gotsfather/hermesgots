@@ -1,7 +1,7 @@
 /**
  * A bot's hub, with real bots: the header's face, Roster on a hold, the sidebar, rail or drawer, and
  * the bot's chat in the middle. The app opens on the bot this device was in last. Switching bots
- * goes through the address, so back and forward step between bots.
+ * replaces the address rather than adding to history (ADR 0144), so back leaves the app.
  *
  * Built so far is Chat, which talks to the bot (`chat-place.tsx`). Every other place, search, the threads list, Workshop's tiles, the
  * profile and Settings stay out until their milestone, so nothing here is a button that does nothing.
@@ -11,7 +11,7 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState, type ReactNod
 import { Navigate, useNavigate, useParams } from "react-router"
 import { toast } from "sonner"
 
-import type { Bot } from "@/components/bots"
+import { needYou, type Bot } from "@/components/bots"
 import { Hub } from "@/components/hub"
 import { Mark } from "@/components/mark"
 import type { Place } from "@/components/places"
@@ -50,10 +50,20 @@ function BotHub() {
   const { bots, loaded } = useHubBots()
   const recent = useRecentBots()
   const bot = bots.find((b) => b.id === botId)
+  const found = Boolean(bot)
 
+  // Every way the bot changes says so: a pick, Alt and a digit, a new bot, or a gone bot's fallback.
+  const shownId = useRef<string>(undefined)
+  const onShown = useEffectEvent((id: string) => {
+    const name = bots.find((b) => b.id === id)?.name
+    if (shownId.current && shownId.current !== id && name) toast(`Switched to ${name}`)
+    shownId.current = id
+    visitBot(id)
+  })
+  // Ids, not the live-query bot: a host's answer rebuilds the object without changing the bot.
   useEffect(() => {
-    if (bot) visitBot(bot.id)
-  }, [bot])
+    if (botId && found) onShown(botId)
+  }, [botId, found])
 
   if (!loaded) return <Mark />
   if (!bot) {
@@ -91,8 +101,7 @@ function BotHubFor({ bot, bots, recent }: { bot: Bot; bots: Bot[]; recent: strin
       setQuery("")
       setDrawer(false)
       if (next.id === bot.id) return
-      void navigate(botPath(next.id))
-      toast(`Switched to ${next.name}`)
+      void navigate(botPath(next.id), { replace: true })
     },
     [bot.id, navigate],
   )
@@ -152,12 +161,13 @@ function BotHubFor({ bot, bots, recent }: { bot: Bot; bots: Bot[]; recent: strin
   // Alt+1 to Alt+9 open the bots in their order, on a screen with a keyboard to hand.
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     if (e.key === "Escape") {
-      if (rosterOpen) closeRoster()
-      else if (drawer) setDrawer(false)
+      // The topmost layer first: the drawer draws over Roster.
+      if (drawer) setDrawer(false)
+      else if (rosterOpen) closeRoster()
       return
     }
-    if (device === "phone" || !e.altKey || e.ctrlKey || e.metaKey) return
-    const n = /^Digit([1-9])$/.exec(e.code)?.[1]
+    if (device === "phone" || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+    const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1]
     const next = n ? bots[Number(n) - 1] : undefined
     if (!next) return
     e.preventDefault()
@@ -176,9 +186,7 @@ function BotHubFor({ bot, bots, recent }: { bot: Bot; bots: Bot[]; recent: strin
     writeLocal("rail", JSON.stringify(next))
   }
 
-  const others = bots.filter(
-    (b) => b.id !== bot.id && (b.presence === "waiting" || b.presence === "stuck"),
-  ).length
+  const others = needYou(bots, bot.id).length
   const toggleRoster = () => (rosterOpen ? closeRoster() : setRosterOpen(true))
   const you = <You collapse={device !== "phone"} onCollapse={() => fold(true)} />
 
@@ -188,7 +196,9 @@ function BotHubFor({ bot, bots, recent }: { bot: Bot; bots: Bot[]; recent: strin
       others={others}
       place="chat"
       places={BUILT}
-      onGo={(place) => void navigate(botPath(bot.id, place))}
+      onGo={(place) => {
+        if (place !== "chat") void navigate(botPath(bot.id, place), { replace: true })
+      }}
       noSearch
       noThreads
       noProfile
@@ -265,12 +275,19 @@ function BotHubFor({ bot, bots, recent }: { bot: Bot; bots: Bot[]; recent: strin
 
 /** Which layouts this device keeps on the rail. A tablet starts there, a desktop opens. */
 function readFolded(): Partial<Record<Device, boolean>> {
+  let value: unknown
   try {
-    const value = JSON.parse(readLocal("rail") ?? "{}") as unknown
-    return value && typeof value === "object" ? (value as Partial<Record<Device, boolean>>) : {}
+    value = JSON.parse(readLocal("rail") ?? "{}")
   } catch {
     return {}
   }
+  if (!value || typeof value !== "object") return {}
+  const kept: Partial<Record<Device, boolean>> = {}
+  for (const device of ["tablet", "desktop"] as const) {
+    const rail = (value as Record<string, unknown>)[device]
+    if (typeof rail === "boolean") kept[device] = rail
+  }
+  return kept
 }
 
 /** The phone's menu: the bot card, then you. Search and threads join it with their milestones. */
