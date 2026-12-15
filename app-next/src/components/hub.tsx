@@ -74,6 +74,8 @@ interface FrameProps {
    * one that fills the pane and scrolls its own parts. It lays out its own gutters.
    */
   wide?: "scroll" | "fill"
+  /** Beside the column on a tablet or desktop, such as a coding session's work. */
+  aside?: ReactNode
   children: ReactNode
   className?: string
 }
@@ -209,6 +211,7 @@ function WideHub({
   onCollapse,
   onExpand,
   wide,
+  aside,
   children,
   className,
   rail,
@@ -266,6 +269,7 @@ function WideHub({
       <WideColumn dock={dock} wide={wide}>
         {children}
       </WideColumn>
+      {aside}
       {roster && (
         <div
           className={cn(

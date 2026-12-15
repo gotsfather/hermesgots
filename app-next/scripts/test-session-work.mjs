@@ -1,0 +1,215 @@
+/** Code: a session's mode, workspace, close and changes, and which band each session lands in. */
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import test from "node:test"
+
+import {
+  changesOf,
+  closeIn,
+  codeBoardOf,
+  codeLead,
+  hiddenCount,
+  modeOf,
+  needWords,
+  nextMode,
+  PLAN_HINT,
+  planApprovalMessage,
+  prLine,
+  RESTING_MS,
+  sessionPr,
+  shortPath,
+  workspaceIn,
+} from "../src/lib/session-work.ts"
+
+const pr = (number, state, checks = null) => ({
+  repo: "gotsfather/hermesgots",
+  number,
+  title: `PR ${number}`,
+  state,
+  checks,
+  url: `https://github.com/gotsfather/hermesgots/pull/${number}`,
+})
+
+const when = (at) => ({ on: `on ${at}`, since: `since ${at}` })
+const NOW = 100 * 86_400_000
+
+const session = (id, extra = {}) => ({
+  id,
+  session: `s-${id}`,
+  title: `Title ${id}`,
+  project: "Gots",
+  at: NOW - 1000,
+  running: false,
+  helpers: 0,
+  prs: [],
+  ...extra,
+})
+
+test("a stored mode: an older build's theseus is Auto, nothing stored is Auto, an unknown name is Accept edits", () => {
+  assert.equal(modeOf("theseus"), "auto")
+  assert.equal(modeOf(undefined), "auto")
+  assert.equal(modeOf("plan"), "plan")
+  assert.equal(modeOf("default"), "accept_edits")
+  assert.equal(nextMode("plan"), "accept_edits")
+  assert.equal(nextMode("accept_edits"), "auto")
+  assert.equal(nextMode("auto"), "plan")
+})
+
+test("a workspace answer: its repos and mode, and nothing for another session's record", () => {
+  const body = {
+    workspace: {
+      session_id: "s1",
+      project_id: "gots",
+      branch: "gots/drawer",
+      repos: [{ name: "gotsfather/hermesgots" }, { branch: "x" }],
+      mode: "plan",
+      plan_pending: true,
+      plan_file: "plans/drawer.md",
+    },
+    instructions: "Work in /w",
+  }
+  const ws = workspaceIn(body, "s1")
+  assert.deepEqual(ws?.repos, [{ name: "gotsfather/hermesgots", branch: "gots/drawer" }])
+  assert.equal(ws?.mode, "plan")
+  assert.equal(ws?.planPending, true)
+  assert.equal(ws?.planFile, "plans/drawer.md")
+  assert.equal(ws?.instructions, "Work in /w")
+  assert.equal(ws?.blocked, null)
+  assert.equal(workspaceIn(body, "s2"), null, "a stale record is not this session's")
+  assert.equal(workspaceIn({}, "s1"), null)
+})
+
+test("Start under a plan names the saved plan, or just goes ahead", () => {
+  assert.equal(planApprovalMessage(null), "Go ahead with the plan.")
+  assert.match(planApprovalMessage("plans/a.md"), /^Go ahead with the plan in `plans\/a\.md`\./)
+})
+
+test("a close's answer counts the kept worktrees", () => {
+  assert.deepEqual(closeIn({ state: "done", kept: ["a", "b"] }), {
+    state: "done",
+    kept: 2,
+    error: null,
+  })
+  assert.equal(closeIn({ state: "weird" }).state, "none")
+  assert.equal(closeIn({ state: "failed", error: "busy" }).error, "busy")
+  // The host records a close that couldn't finish as done, with its error.
+  assert.equal(closeIn({ state: "done", error: "a branch wouldn't go" }).state, "failed")
+  assert.equal(closeIn({ state: "closing", kept: [] }).state, "closing")
+})
+
+test("changes: a write's lines and a patch's diff, summed per file, most changed first", () => {
+  const turns = [
+    {
+      parts: [
+        {
+          kind: "tools",
+          calls: [
+            { name: "write_file", arguments: JSON.stringify({ path: "a.ts", content: "1\n2\n" }) },
+            {
+              name: "patch",
+              arguments: JSON.stringify({ path: "b.ts" }),
+              result: JSON.stringify({ diff: "--- b\n+++ b\n+x\n+y\n+z\n-w" }),
+            },
+            { name: "read_file", arguments: JSON.stringify({ path: "c.ts" }) },
+          ],
+        },
+        { kind: "text" },
+      ],
+    },
+    {
+      parts: [
+        {
+          kind: "tools",
+          calls: [
+            {
+              name: "patch",
+              arguments: JSON.stringify({ path: "a.ts" }),
+              result: JSON.stringify({ diff: "+q" }),
+            },
+            { name: "write_file", arguments: "not json" },
+          ],
+        },
+      ],
+    },
+  ]
+  assert.deepEqual(changesOf(turns), [
+    { path: "b.ts", add: 3, rem: 1 },
+    { path: "a.ts", add: 3, rem: 0 },
+  ])
+  assert.equal(shortPath("/app-next/src/lib/x.ts"), "lib/x.ts")
+})
+
+test("the board: a wait needs you, work runs, a green PR is ready, the rest rest", () => {
+  const sessions = [
+    session("wait", { wait: { kind: "question", count: 2 }, running: true }),
+    session("run", { running: true, branch: "gots/run" }),
+    session("help", { helpers: 1 }),
+    session("failed", { prs: [pr(3, "open", "failure")] }),
+    session("green", { prs: [pr(4, "open", "success")] }),
+    session("nochecks", { prs: [pr(5, "open")] }),
+    session("draft", { prs: [pr(6, "draft", "success")] }),
+    session("old", { at: NOW - RESTING_MS - 1 }),
+    session("done", { resolvedAt: NOW - 5 }),
+    session("donelong", { resolvedAt: NOW - RESTING_MS - 1 }),
+  ]
+  const board = codeBoardOf(sessions, NOW, when)
+  const ids = (cards) => cards.map((c) => c.id)
+  assert.deepEqual(ids(board.needs), ["wait", "failed"])
+  assert.deepEqual(ids(board.working), ["run", "help"])
+  assert.deepEqual(ids(board.ready), ["green", "nochecks"])
+  assert.deepEqual(ids(board.resting), ["draft"])
+  assert.deepEqual(ids(board.resolved), ["done"])
+  assert.equal(board.working[0].where, "Gots · gots/run")
+  assert.equal(board.ready[0].sub, "#4 passed its checks")
+  assert.equal(board.ready[1].sub, "#5 is ready to merge")
+  assert.equal(board.resolved[0].sub, `Resolved on ${NOW - 5}`)
+  assert.equal(hiddenCount(sessions, board), 2)
+  assert.deepEqual(codeLead(board), { needs: 2, working: 2 })
+
+  const all = codeBoardOf(sessions, NOW, when, { all: true })
+  assert.deepEqual(ids(all.resting), ["draft", "old"])
+  assert.deepEqual(ids(all.resolved), ["done", "donelong"])
+  assert.equal(hiddenCount(sessions, all), 0)
+})
+
+test("a Needs you card says what the session wants", () => {
+  const board = codeBoardOf(
+    [
+      session("a", { wait: { kind: "approval", command: "rm -rf build" } }),
+      session("b", { wait: { kind: "plan" } }),
+      session("c", { wait: { kind: "question", count: 1 } }),
+      session("d", { wait: { kind: "stalled", reason: "Out of credit" } }),
+      session("e", { prs: [pr(9, "open", "failure")] }),
+    ],
+    NOW,
+    when,
+  )
+  assert.deepEqual(board.needs.map(needWords).sort(), [
+    "Asks you a question",
+    "Checks failed on #9",
+    "Out of credit",
+    "Plan ready to read",
+    "Wants to run a command",
+  ])
+})
+
+test("a session's pull request: a failed one first, then one to merge, then the newest open", () => {
+  assert.equal(sessionPr([pr(1, "open", "success"), pr(2, "open", "failure")])?.number, 2)
+  assert.equal(sessionPr([pr(1, "draft"), pr(2, "open", "success")])?.number, 2)
+  assert.equal(sessionPr([pr(1, "draft"), pr(4, "draft"), pr(9, "merged")])?.number, 4)
+  assert.equal(sessionPr([pr(1, "closed"), pr(2, "merged")])?.number, 2)
+  assert.equal(sessionPr([]), undefined)
+  assert.deepEqual(prLine(pr(1, "merged")), { words: "merged", tone: "muted" })
+  assert.deepEqual(prLine(pr(1, "open", "failure")), { words: "checks failed", tone: "danger" })
+  assert.deepEqual(prLine(pr(1, "open", "pending")), { words: "checks running", tone: "muted" })
+  assert.deepEqual(prLine(pr(1, "open", "success")), { words: "checks passed", tone: "green" })
+  assert.deepEqual(prLine(pr(1, "open")), { words: "open", tone: "green" })
+})
+
+test("the plan hint is the plugin's own line, word for word", () => {
+  const source = readFileSync(new URL("../../plugin/prompt_builder.py", import.meta.url), "utf8")
+  const block = /^PLAN_HINT = \(\n([\s\S]*?)\n\)/m.exec(source)
+  assert.ok(block, "prompt_builder.py still sets PLAN_HINT")
+  const plugin = [...block[1].matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]).join("")
+  assert.equal(PLAN_HINT, plugin)
+})

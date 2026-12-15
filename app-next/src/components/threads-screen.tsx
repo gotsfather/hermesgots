@@ -723,6 +723,16 @@ export function ResolvedCard({ onReopen }: { onReopen?: () => void }) {
   )
 }
 
+/** In the box's place while a session can't take another turn, with the host's reason. */
+export function ReadOnlyCard({ reason }: { reason: string }) {
+  return (
+    <div className="mx-3 rounded-3xl bg-muted p-4 text-sm">
+      <p className="font-medium">This session is read-only.</p>
+      <p className="text-muted-foreground">{reason}</p>
+    </div>
+  )
+}
+
 /** One thread opened: a session waiting on you, or today's resolved and read-only cards. */
 function ThreadPage({
   thread,
@@ -740,12 +750,7 @@ function ThreadPage({
     mode === "resolved" ? (
       <ResolvedCard />
     ) : mode === "readonly" ? (
-      <div className="mx-3 rounded-3xl bg-muted p-4 text-sm">
-        <p className="font-medium">This session is read-only.</p>
-        <p className="text-muted-foreground">
-          It was closed on Hermes’s host, so it can’t take another turn.
-        </p>
-      </div>
+      <ReadOnlyCard reason="It was closed on Hermes’s host, so it can’t take another turn." />
     ) : page === 1 ? (
       <QuestionCard
         botName="Hermes"

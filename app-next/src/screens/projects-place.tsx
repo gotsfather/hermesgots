@@ -32,13 +32,11 @@ import {
   UsageSheet,
 } from "@/components/project-sheets"
 import { EmptyState, FilterChips, LeadLine, LetterCoin } from "@/components/work-marks"
-import { db, type Conversation, type Profile } from "@/lib/db"
-import { READ_TIMEOUT_MS } from "@/lib/freshness"
+import { db, type Profile } from "@/lib/db"
 import { NO_RUNS, reasonText, useLiveRuns } from "@/lib/live-runs"
 import { openLink } from "@/lib/open-link"
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import {
-  DONE_WINDOW_MS,
   boardOf,
   cloningOf,
   coinOf,
@@ -56,7 +54,6 @@ import {
   type CardAct,
   type HostProject,
   type Lane,
-  type PullRequest,
   type ReadyIssue,
 } from "@/lib/project-board"
 import {
@@ -64,11 +61,9 @@ import {
   addProjectRepo,
   createProject,
   deleteProject,
-  listProjects,
   mergeSessionPr,
   readProjectLibrary,
   readReadyIssues,
-  readSessionPrs,
   removeProjectRepo,
   retryProject,
   signFile,
@@ -76,14 +71,11 @@ import {
 } from "@/lib/projects-host"
 import { tell } from "@/lib/tell"
 import { isThread, titleOf } from "@/lib/threads"
+import { useHostRead, useProjectList, useSessionPrs } from "@/screens/host-reads"
 import { cn } from "@/lib/utils"
 import { useMinute } from "@/lib/use-minute"
 
 const NO_PROFILES: Profile[] = []
-/** How often the list is read again: soon while a project clones, now and then otherwise. */
-const CLONING_MS = 3_000
-const LIST_MS = 30_000
-const PRS_MS = 60_000
 
 type Sheet = "" | "new" | "edit" | "files" | "usage" | "delete"
 
@@ -735,102 +727,4 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
 function namesOf(bots: Bot[]) {
   const names = bots.map((b) => b.name)
   return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]
-}
-
-/** The server's projects, read again soon while one clones and now and then otherwise. */
-function useProjectList(host: HostConnection | undefined, offered: boolean, key: string) {
-  const [held, setHeld] = useState<{ key: string; projects?: HostProject[]; failed?: boolean }>()
-  const [round, setRound] = useState(0)
-  const mine = held?.key === key ? held : undefined
-  const cloning = Boolean(mine?.projects?.some((p) => p.status === "cloning"))
-  useEffect(() => {
-    if (!host || !offered) return
-    const controller = new AbortController()
-    listProjects(
-      host,
-      AbortSignal.any([controller.signal, AbortSignal.timeout(READ_TIMEOUT_MS)]),
-    ).then(
-      (projects) => !controller.signal.aborted && setHeld({ key, projects }),
-      // A failed read keeps what the screen already shows.
-      () =>
-        !controller.signal.aborted &&
-        setHeld((was) => ({
-          key,
-          projects: was?.key === key ? was.projects : undefined,
-          failed: true,
-        })),
-    )
-    return () => controller.abort()
-  }, [host, offered, key, round])
-  useEffect(() => {
-    if (!host || !offered) return
-    const timer = setTimeout(() => setRound((n) => n + 1), cloning ? CLONING_MS : LIST_MS)
-    return () => clearTimeout(timer)
-  }, [host, offered, cloning, round])
-  return {
-    projects: mine?.projects,
-    failed: Boolean(mine?.failed),
-    reread: () => setRound((n) => n + 1),
-  }
-}
-
-/**
- * The pull requests of the sessions a board draws, in one read: those still open, and those that
- * changed within Done's week. A session the host couldn't answer for keeps what this device holds.
- */
-function useSessionPrs(
-  host: HostConnection | undefined,
-  offered: boolean,
-  sessions: Conversation[],
-  now: number,
-) {
-  const ids = sessions
-    .filter((c) => !c.resolvedAt || now - c.updatedAt < DONE_WINDOW_MS)
-    .map((c) => c.hermesSessionId)
-    .sort()
-  const asked = ids.join("\n")
-  const [held, setHeld] = useState<Record<string, PullRequest[]>>({})
-  const [round, setRound] = useState(0)
-  useEffect(() => {
-    if (!host || !offered || !asked) return
-    const controller = new AbortController()
-    const read = () =>
-      readSessionPrs(
-        host,
-        asked.split("\n"),
-        AbortSignal.any([controller.signal, AbortSignal.timeout(READ_TIMEOUT_MS)]),
-      ).then(
-        (prs) => !controller.signal.aborted && setHeld((was) => ({ ...was, ...prs })),
-        () => {},
-      )
-    void read()
-    const timer = setInterval(() => void read(), PRS_MS)
-    return () => {
-      controller.abort()
-      clearInterval(timer)
-    }
-  }, [host, offered, asked, round])
-  return { held, reread: () => setRound((n) => n + 1) }
-}
-
-/** A read of the host's, asked once per key while its feature is offered. */
-function useHostRead<T>(
-  host: HostConnection | undefined,
-  offered: boolean,
-  read: (host: HostConnection, signal: AbortSignal) => Promise<T>,
-  key: string,
-) {
-  const [held, setHeld] = useState<{ key: string; value?: T; failed?: boolean }>()
-  const ask = useEffectEvent((h: HostConnection, signal: AbortSignal) => read(h, signal))
-  useEffect(() => {
-    if (!host || !offered) return
-    const controller = new AbortController()
-    ask(host, AbortSignal.any([controller.signal, AbortSignal.timeout(READ_TIMEOUT_MS)])).then(
-      (value) => !controller.signal.aborted && setHeld({ key, value }),
-      () => !controller.signal.aborted && setHeld({ key, failed: true }),
-    )
-    return () => controller.abort()
-  }, [host, offered, key])
-  const mine = held?.key === key ? held : undefined
-  return { value: mine?.value, failed: Boolean(mine?.failed) }
 }

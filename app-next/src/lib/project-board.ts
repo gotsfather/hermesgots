@@ -176,9 +176,9 @@ export function prsBatchIn(body: unknown): Record<string, PullRequest[]> {
 }
 
 /** An open pull request, never a draft, whose checks failed: one the reader has to look at. */
-const prFailed = (pr: PullRequest) => pr.state === "open" && pr.checks === "failure"
+export const prFailed = (pr: PullRequest) => pr.state === "open" && pr.checks === "failure"
 /** An open pull request, never a draft, whose checks settled green or that has none. */
-const prReady = (pr: PullRequest) =>
+export const prReady = (pr: PullRequest) =>
   pr.state === "open" && pr.checks !== "pending" && pr.checks !== "failure"
 
 // Issues ready for the bot

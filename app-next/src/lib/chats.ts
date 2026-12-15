@@ -30,6 +30,8 @@ export async function mainChat(profileId: string): Promise<Conversation | undefi
 export async function createChat(
   profileId: string,
   modelChoice?: ModelChoice,
+  /** What else the chat starts with, such as the project a coding session works in. */
+  extra?: Partial<Conversation>,
 ): Promise<Conversation> {
   const now = Date.now()
   const chat: Conversation = {
@@ -41,6 +43,7 @@ export async function createChat(
     updatedAt: now,
     changedAt: now,
     ...(modelChoice ? { modelChoice } : {}),
+    ...extra,
   }
   await db.conversations.add(chat)
   return chat
