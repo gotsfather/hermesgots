@@ -73,7 +73,8 @@ test("a switch replaces the address, so back leaves the app rather than stepping
     async () => {
       await click(find('[aria-label^="Hermes,"]'))
       await click(find('[data-bot-id="p2"]'))
-      assert.equal(find("h1")?.textContent, "Scout")
+      await settle()
+      assert.ok(find('input[aria-label="Message Scout"]'), "Scout's chat is open")
       assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "REPLACE")
     },
   )
