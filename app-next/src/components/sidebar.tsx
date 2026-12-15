@@ -7,14 +7,11 @@
  */
 import {
   ChevronsUpDownIcon,
-  CodeXmlIcon,
   HistoryIcon,
-  MessageCircleIcon,
   PanelLeftCloseIcon,
   PanelLeftOpenIcon,
   SearchIcon,
   SettingsIcon,
-  UsersIcon,
 } from "lucide-react"
 import { useState, type ReactNode } from "react"
 
@@ -25,7 +22,7 @@ import { CoinFace } from "./coin-face"
 import { ALL, AWAY, NO_LINES, TODAY, TONE_CLASS, type PlaceLine, type SideGroup } from "./menu-data"
 import { PLACES, shownPlaces, type Place } from "./places"
 import { CountBadge, StatusDot } from "./status-marks"
-import type { LaterRow, Thread } from "./threads-data"
+import { KIND_ICON, todayGroups, type LaterRow, type Thread } from "./threads-data"
 import { RailWorkshop, WorkshopPanel, type WorkshopProps } from "./workshop"
 
 interface BotCardProps {
@@ -283,28 +280,32 @@ export function ThreadSideList({
   onOpen: (t: Thread) => void
   onLater?: (r: LaterRow) => void
 }) {
-  const live = rows.filter((r) => !r.archived && r.state !== "resolved")
-  const working = live.filter((r) => r.state === "working")
-  const groups: { name: string; urgent?: boolean; note?: string; rows: Thread[] }[] = recent
-    ? [
-        {
-          name: "Pinned and recent",
-          rows: [...live.filter((r) => r.pinned), ...live.filter((r) => !r.pinned).slice(0, 8)],
-        },
-      ]
-    : view === "today"
+  const { live, need, working, done } = todayGroups(rows)
+  // Each group's place in the list: Later today, drawn on its own, sits between moving and done.
+  const groups: { id: string; name: string; urgent?: boolean; note?: string; rows: Thread[] }[] =
+    recent
       ? [
-          { name: "Needs you", urgent: true, rows: live.filter((r) => r.state === "waiting") },
-          { name: "Moving now", note: `${working.length} working`, rows: working },
           {
-            name: "Done today",
-            rows: live.filter((r) => r.day === 0 && !r.state),
+            id: "recent",
+            name: "Pinned and recent",
+            rows: [...live.filter((r) => r.pinned), ...live.filter((r) => !r.pinned).slice(0, 8)],
           },
         ]
-      : [
-          { name: "Pinned", rows: live.filter((r) => r.pinned) },
-          { name: "Recent", rows: live.filter((r) => !r.pinned).slice(0, 40) },
-        ]
+      : view === "today"
+        ? [
+            { id: "need", name: "Needs you", urgent: true, rows: need },
+            {
+              id: "working",
+              name: "Working now",
+              note: `${working.length} working`,
+              rows: working,
+            },
+            { id: "done", name: "Done today", rows: done },
+          ]
+        : [
+            { id: "pinned", name: "Pinned", rows: live.filter((r) => r.pinned) },
+            { id: "recent", name: "Recent", rows: live.filter((r) => !r.pinned).slice(0, 40) },
+          ]
   const shown = groups.filter((g) => g.rows.length)
   const laterShown = !recent && view === "today" ? later : []
   if (!shown.length && !laterShown.length)
@@ -312,15 +313,11 @@ export function ThreadSideList({
   return (
     <div className="flex flex-col gap-2">
       {shown.map((g) => (
-        <section
-          key={g.name}
-          aria-label={g.name}
-          style={{ order: g.name === "Done today" ? 2 : 0 }}
-        >
+        <section key={g.id} aria-label={g.name} style={{ order: g.id === "done" ? 2 : 0 }}>
           <h3
             className={cn(
               "flex justify-between px-3 pt-2 pb-1 text-[13px] font-semibold",
-              g.urgent ? "text-info" : "text-muted-foreground",
+              g.urgent ? "text-info-ink" : "text-muted-foreground",
             )}
           >
             {g.name}
@@ -329,8 +326,7 @@ export function ThreadSideList({
           {g.rows.map((r) => {
             const waiting = r.state === "waiting"
             const working = r.state === "working"
-            const Icon =
-              r.kind === "session" ? CodeXmlIcon : r.kind === "room" ? UsersIcon : MessageCircleIcon
+            const Icon = KIND_ICON[r.kind]
             return (
               <button
                 key={r.id}
@@ -346,7 +342,7 @@ export function ThreadSideList({
                   className={cn(
                     "inline-flex size-7 shrink-0 items-center justify-center rounded-lg",
                     waiting
-                      ? "bg-info/12 text-info"
+                      ? "bg-info/12 text-info-ink"
                       : working
                         ? "bg-(--hub-soft) text-(--hub-fg)"
                         : "bg-muted text-muted-foreground",
@@ -366,7 +362,7 @@ export function ThreadSideList({
                   <span
                     className={cn(
                       "block truncate text-xs",
-                      waiting ? "text-info" : "text-muted-foreground",
+                      waiting ? "text-info-ink" : "text-muted-foreground",
                     )}
                   >
                     {(waiting && r.reason) || r.line || r.when}

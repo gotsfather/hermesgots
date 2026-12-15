@@ -8,6 +8,7 @@ import type { LaterRow } from "@/components/threads-data"
 import type { Profile } from "@/lib/db"
 import { READ_TIMEOUT_MS, ROUTINES_MS } from "@/lib/freshness"
 import { serverRoot } from "@/lib/host-url"
+import { ask } from "@/lib/net-watch"
 
 /** A next run as the host writes it: an ISO time, or seconds or milliseconds since 1970. */
 export function runTime(value: unknown): number | undefined {
@@ -50,25 +51,29 @@ export function laterToday(jobs: unknown[], now = Date.now()): LaterRow[] {
     }))
 }
 
+const NO_ROWS: LaterRow[] = []
+
+/** The bot's routines still to run today; only ever this bot's, so a switch never shows the last one's. */
 export function useLaterToday(bot: Profile | undefined): LaterRow[] {
-  const [rows, setRows] = useState<LaterRow[]>([])
+  const [answer, setAnswer] = useState<{ owner: string; rows: LaterRow[] }>()
   const server = bot?.baseUrl
   const key = bot?.apiKey
+  const owner = `${bot?.id}\n${server}`
   useEffect(() => {
     if (!server) return
     let gone = false
     const read = async () => {
       if (document.visibilityState !== "visible") return
       try {
-        const response = await fetch(`${serverRoot(server)}/api/jobs?include_disabled=true`, {
+        const response = await ask(`${serverRoot(server)}/api/jobs?include_disabled=true`, {
           headers: key ? { Authorization: `Bearer ${key}` } : {},
           signal: AbortSignal.timeout(READ_TIMEOUT_MS),
         })
         if (!response.ok) return
         const body = (await response.json()) as { jobs?: unknown }
-        if (!gone) setRows(laterToday(Array.isArray(body.jobs) ? body.jobs : []))
+        if (!gone) setAnswer({ owner, rows: laterToday(Array.isArray(body.jobs) ? body.jobs : []) })
       } catch {
-        // The last answer stands while the host is away.
+        // This bot's last answer stands while its host is away.
       }
     }
     void read()
@@ -77,6 +82,6 @@ export function useLaterToday(bot: Profile | undefined): LaterRow[] {
       gone = true
       clearInterval(timer)
     }
-  }, [server, key])
-  return rows
+  }, [owner, server, key])
+  return answer?.owner === owner ? answer.rows : NO_ROWS
 }

@@ -24,6 +24,8 @@ import { Responsive, useDevice, type Device } from "@/components/responsive"
 import { Roster, RosterHint } from "@/components/roster"
 import { BotCard, SearchAnywhere, SidebarFoot, ThreadSideList, YouRow } from "@/components/sidebar"
 import type { Thread } from "@/components/threads-data"
+import { ResolvedCard } from "@/components/threads-screen"
+import { quoteText } from "@/lib/words"
 import { QUIET_WORKSHOP, type WorkshopId, type WorkshopProps } from "@/components/workshop"
 import { openingBot, useHubBots, useRecentBots, visitBot } from "@/lib/hub-bots"
 import { readLocal, writeLocal } from "@/lib/local"
@@ -153,7 +155,7 @@ function BotHubFor({
     onScreen: page === "chat" || (page === "threads" && Boolean(thread)),
     start: starting?.quote,
     sendNow: starting?.send,
-    onThread: (quote) => openThread("new", { quote: quoted(quote) }),
+    onThread: (quote) => openThread("new", { quote: quoteText(quote) }),
     // The new thread has its chat now: the address names it, so back and a reload find it.
     onStarted: (id) => void navigate(threadPath(bot.id, id), { replace: true }),
   })
@@ -165,11 +167,17 @@ function BotHubFor({
     if (page === "chat") overChat.current = true
     slidePage(() => void navigate(to, { state, replace: page === "threads" && Boolean(thread) }), 1)
   }
+  // A room opens in Rooms; anything else in place. Every list of threads opens a row this way.
+  const openRow = (t: Thread) => (t.kind === "room" ? go("rooms") : openThread(t.id))
+  // A routine's next run: Routines, until the profile's Upcoming tab is built to open it on.
+  const openLater = () => go("routines")
   const threads = useThreadsPlace(bot, bots, {
-    onOpen: (t) => (t.kind === "room" ? go("rooms") : openThread(t.id)),
+    // The list and its lines are read only where they show: the Threads page, the desktop's
+    // sidebar, or the phone's open drawer. The wait count is read everywhere, for the places row.
+    onScreen: page === "threads" || device !== "phone" || drawer,
+    onOpen: openRow,
     onNew: (text) => openThread("new", { send: text }),
-    // A routine's next run opens on the profile's Upcoming tab, which comes with the profile.
-    onLater: () => go("routines"),
+    onLater: openLater,
   })
   const openChat = opens ? threadsRow(threads.rows, opens) : undefined
 
@@ -199,8 +207,10 @@ function BotHubFor({
     setDrawer(false)
     closeRoster()
     if (next === page) {
-      // Threads again from an open thread: back to the list.
-      if (next === "threads" && thread) slidePage(() => void navigate(botPath(bot.id, next)), -1)
+      // Threads again from an open thread: back to the list. A thread pushed over Chat gives its
+      // place to the list, which then sits over Chat as any page does, so Chat is still a step back.
+      if (next === "threads" && thread)
+        slidePage(() => void navigate(botPath(bot.id, next), { replace: overChat.current }), -1)
       return
     }
     const dir = PAGES.indexOf(next) < PAGES.indexOf(page) ? -1 : 1
@@ -337,8 +347,8 @@ function BotHubFor({
         rows: threads.rows,
         later: threads.later,
         current: opens ?? undefined,
-        onOpen: (t) => (t.kind === "room" ? go("rooms") : openThread(t.id)),
-        onLater: () => go("routines"),
+        onOpen: openRow,
+        onLater: openLater,
       }}
       bare={device === "phone" && (isWorkshop(page) || opens !== undefined)}
       noRow={isWorkshop(page)}
@@ -410,7 +420,7 @@ function BotHubFor({
                     view="all"
                     recent
                     current={opens ?? undefined}
-                    onOpen={(t) => (t.kind === "room" ? go("rooms") : openThread(t.id))}
+                    onOpen={openRow}
                   />
                 }
                 you={you}
@@ -559,15 +569,6 @@ function threadsRow(rows: Thread[], id: string) {
   return rows.find((row) => row.id === id)
 }
 
-/** A reply quoted into a new thread's box, as Markdown reads a quote. */
-function quoted(text: string) {
-  return `${text
-    .trim()
-    .split("\n")
-    .map((line) => `> ${line}`)
-    .join("\n")}\n\n`
-}
-
 /** An open thread's own bar: back to the list, its title and what it waits on. */
 function ThreadHeader({
   title,
@@ -590,24 +591,8 @@ function ThreadHeader({
       </button>
       <div className="min-w-0">
         <h2 className="truncate font-semibold">{title}</h2>
-        {line && <p className="truncate text-xs text-info">{line}</p>}
+        {line && <p className="truncate text-xs text-info-ink">{line}</p>}
       </div>
-    </div>
-  )
-}
-
-/** A resolved session's card where the box was: today's words, and Reopen. */
-function ResolvedCard({ onReopen }: { onReopen: () => void }) {
-  return (
-    <div className="mx-3 flex items-center justify-between gap-3 rounded-3xl bg-muted p-4">
-      <p className="text-sm">This session is resolved.</p>
-      <button
-        type="button"
-        onClick={onReopen}
-        className="h-11 shrink-0 rounded-full bg-background px-4 font-semibold whitespace-nowrap shadow-sm"
-      >
-        Reopen
-      </button>
     </div>
   )
 }

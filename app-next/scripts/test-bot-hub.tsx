@@ -225,7 +225,8 @@ const chat = (id: string, fields: Record<string, unknown>) => ({
   profileId: "p1",
   hermesSessionId: `gots-${id}`,
   title: "New chat",
-  createdAt: Date.now() - 60_000,
+  // Something was said in it, so it is a row.
+  createdAt: Date.now() - 120_000,
   updatedAt: Date.now() - 60_000,
   changedAt: 1,
   ...fields,
@@ -283,6 +284,40 @@ test("Threads lists the bot's side chats and sessions, without its Chat, and tid
       assert.ok((await db.conversations.get("login"))?.readAt, "and is read")
       await click(find('button[aria-label="Back to threads"]'))
       assert.match(main(), /Fix the login bug/, "back on the list")
+    },
+  )
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("a thread opened over Chat goes back to the list, and Chat is still a step back", async () => {
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  await db.conversations.bulkPut([chat("car", { title: "Car insurance renewal" })])
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+      <NavigationType />
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      await click(find('button[aria-label="Menu"]'))
+      const row = [...document.querySelectorAll('aside[aria-label="Menu"] button')].find((b) =>
+        b.textContent?.includes("Car insurance renewal"),
+      )
+      await click(row ?? null)
+      await settle()
+      assert.match(find("h2")?.textContent ?? "", /Car insurance renewal/, "the thread opens")
+      assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "PUSH", "pushed over Chat")
+      await click(find('button[aria-label="Back to threads"]'))
+      await settle()
+      assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "REPLACE", "the list takes its place")
+      await click(find('nav[aria-label="Places"] button[aria-label="Chat"]'))
+      await settle()
+      assert.ok(find('input[aria-label="Message Hermes"]'), "Chat opens, not the thread")
+      absent("h2", "with no thread's header")
+      assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "POP", "by going back")
     },
   )
   await db.conversations.clear()
