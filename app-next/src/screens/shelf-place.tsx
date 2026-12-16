@@ -36,9 +36,12 @@ import {
   ShelfPageHead,
 } from "@/components/shelf-parts"
 import { EmptyState, FilterChips, LeadLine, WorkSpinner } from "@/components/work-marks"
+import { Presence } from "@/components/presence"
+import { Previewer, type PreviewFile } from "@/components/previewer"
 import { db } from "@/lib/db"
 import { HOST_WORK_MS, LIST_MS, READ_TIMEOUT_MS } from "@/lib/freshness"
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
+import { previewView, readsText } from "@/lib/preview-file"
 import { words as said } from "@/lib/profile-words"
 import {
   SHELF_FEATURES as F,
@@ -110,6 +113,8 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
   const [turn, setTurn] = useState(0)
   const [filter, setFilter] = useState<ShelfFilter>("all")
   const [who, setWho] = useState("all")
+  // A saved file the app can draw, open in the Previewer: a picture, a note, a page, a clip.
+  const [file, setFile] = useState<PreviewFile>()
   const [question, setQuestion] = useState("")
   const [why, setWhy] = useState<string | null>(null)
   const [sheet, setSheet] = useState<"" | "paste" | "summary" | "save" | "remove">("")
@@ -206,7 +211,20 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
     if (x.file && host) {
       try {
         const blob = await readShelfFile(host, x.id)
-        window.open(URL.createObjectURL(blob), "_blank", "noopener")
+        const view = previewView(blob.type || undefined, x.file)
+        // A file the Previewer can't draw, such as a PDF, opens in the browser as it did.
+        if (view === "file")
+          return void window.open(URL.createObjectURL(blob), "_blank", "noopener")
+        const text = readsText(view) ? await blob.text() : undefined
+        setFile({
+          key: x.id,
+          name: x.file,
+          ...(blob.type ? { type: blob.type } : {}),
+          size: blob.size,
+          from: nameOf(x),
+          src: URL.createObjectURL(blob),
+          ...(text !== undefined ? { text } : {}),
+        })
       } catch (error) {
         tell.error(said(error, "Couldn’t open the file"))
       }
@@ -552,6 +570,20 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
           </PillButton>
         </PageSheet>
       )}
+      <Presence>
+        {file && (
+          <Previewer
+            key={file.key}
+            files={[file]}
+            index={0}
+            onIndex={() => undefined}
+            onClose={() => {
+              if (file.src) URL.revokeObjectURL(file.src)
+              setFile(undefined)
+            }}
+          />
+        )}
+      </Presence>
     </>
   )
 

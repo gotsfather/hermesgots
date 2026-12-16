@@ -69,7 +69,9 @@ The board's own measures and rules for this screen.
 - Chat: a file chip in your message. Same chat lists the files you sent here.
 - Projects: Made lately and All files. Same folder lists the files in that piece of work.
 - Bot profile: Soul, User and Memory.
-- Canvas keeps its own full-size page. Shelf's Read moves into the Previewer once Shelf is built.
+- Shelf: Read on a saved file opens it here when the app can draw it. A link, and a file it
+  can't draw such as a PDF, opens in the browser.
+- Canvas keeps its own full-size page.
 
 ### What this needs, honestly
 
