@@ -8,7 +8,7 @@ import { prefetches, takePrefetchedPage } from "../lib/push-prefetch.ts"
 import type { Agent } from "./agents"
 import type { Row } from "./fold"
 import { isLast, newestRead, PAGE, repeats, uniq } from "./pages.ts"
-import { parseTodos, type SessionTodos } from "./todos.ts"
+import { todosOf, type SessionTodos } from "./todos.ts"
 import type { Waiting } from "./state"
 
 /** A bot's server, as its base URL (`/v1` or not, `/p/<profile>` or not) and key. */
@@ -362,22 +362,31 @@ export async function readSessionFailure(
   }
 }
 
-/** The chat's to-do list; null where the agent wrote none, undefined where the plugin didn't answer. */
+/**
+ * The chat's to-do list, read locally from its transcript: the newest todo write paired with its
+ * call. By default it reads the newest page only; with `allPages` it walks newer pages first until
+ * it finds a list or the transcript starts. Undefined when no page holds one, the host didn't
+ * answer, or the read failed; a list the agent cleared comes back as an empty one.
+ */
 export async function readTodos(
   connection: Connection,
   session: string,
   signal?: AbortSignal,
-): Promise<SessionTodos | null | undefined> {
+  { allPages = false }: { allPages?: boolean } = {},
+): Promise<SessionTodos | undefined> {
   try {
-    const response = await ask(
-      `${plugin(connection)}/sessions/${encodeURIComponent(session)}/todos`,
-      { headers: headers(connection), signal: within(signal) },
-    )
-    if (!response.ok) return undefined
-    return parseTodos(await response.json())
+    const pages: Row[][] = []
+    for (let offset = 0; ; offset += PAGE) {
+      const page = await readPage(connection, session, offset, signal)
+      if (repeats(page, pages[0])) throw new HostStuck(`The host answered offset ${offset} again.`)
+      pages.unshift(page)
+      const todos = todosOf(uniq(pages.flat()))
+      if (todos) return todos
+      if (!allPages || isLast(page)) return undefined
+    }
   } catch (error) {
     // An abort or a host that can't be reached is no news; anything else is a broken answer.
-    if (!(error instanceof DOMException) && !(error instanceof TypeError))
+    if (!signal?.aborted && !(error instanceof DOMException) && !(error instanceof TypeError))
       console.warn("Couldn't read the to-do list", error)
     return undefined
   }
