@@ -170,6 +170,9 @@ async function keptNewest(
   }
 }
 
+/** The host's own page cap for a display-order archive read. */
+export const ARCHIVE_PAGE = 500
+
 /**
  * A session's whole transcript, oldest row first. With `archived` it holds the rows a compaction took
  * out of it too, in the conversation's order rather than the ids'. The host pages newest-first by offset, so older
@@ -180,13 +183,14 @@ export async function readTranscript(
   session: string,
   signal?: AbortSignal,
   archived = false,
+  limit = PAGE,
 ): Promise<Row[]> {
   const pages: Row[][] = []
-  for (let offset = 0; ; offset += PAGE) {
-    const page = await readPage(connection, session, offset, signal, archived)
+  for (let offset = 0; ; offset += limit) {
+    const page = await readPage(connection, session, offset, signal, archived, limit)
     if (repeats(page, pages[0])) throw new HostStuck(`The host answered offset ${offset} again.`)
     pages.unshift(page)
-    if (isLast(page)) break
+    if (page.length < limit) break
   }
   return uniq(pages.flat())
 }

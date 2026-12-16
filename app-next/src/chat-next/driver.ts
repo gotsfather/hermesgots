@@ -30,6 +30,7 @@ import { spoken } from "@/lib/words"
 import {
   followRun,
   HostAway,
+  ARCHIVE_PAGE,
   HostRefused,
   actOnQueued,
   postRun,
@@ -349,6 +350,7 @@ export class ChatDriver {
   /** Lets go of the host: a page that leaves follows nothing. */
   close() {
     this.alive.abort()
+    if (this.earlier === "reading") this.earlier = "idle"
     for (const timer of this.todoTimers) window.clearTimeout(timer)
     this.todoTimers = []
     window.clearTimeout(this.agentsTimer)
@@ -397,7 +399,7 @@ export class ChatDriver {
     this.set({})
     const { signal } = this.alive
     try {
-      const rows = await readTranscript(this.connection, session, signal, true)
+      const rows = await readTranscript(this.connection, session, signal, true, ARCHIVE_PAGE)
       if (signal.aborted) return
       if (!rows.length) {
         this.archiveSpent = true

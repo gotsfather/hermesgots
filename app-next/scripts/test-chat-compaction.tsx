@@ -31,7 +31,7 @@ function host(
   rows = recorded("compaction.live.json").data,
   archive = recorded("compaction.archive.json").data,
 ) {
-  const asked: { offset: number; archive: boolean }[] = []
+  const asked: { offset: number; limit: number; archive: boolean }[] = []
   let mode: "rows" | "empty" | "fail" = "rows"
   let compactions: { at: number; row?: number }[] | undefined
   let hold: Promise<void> | undefined
@@ -50,7 +50,7 @@ function host(
       const archiveRead = url.searchParams.get("include_compacted") === "true"
       const offset = Number(url.searchParams.get("offset") ?? 0)
       const limit = Number(url.searchParams.get("limit") ?? 50)
-      asked.push({ offset, archive: archiveRead })
+      asked.push({ offset, limit, archive: archiveRead })
       if (archiveRead) {
         if (hold) await hold
         if (mode === "fail") return json({ error: { message: "no archive" } }, 500)
@@ -139,6 +139,11 @@ test("a compacted chat offers its archived rows and loads them on request", asyn
     assert.ok(
       fake.asked.some((one) => one.archive),
       "the control reads the display order with include_compacted=true",
+    )
+    assert.equal(
+      fake.asked.filter((one) => one.archive).every((one) => one.limit === 500),
+      true,
+      "the archive read asks the host's full page",
     )
     const text = transcriptText(driver)
     assert.match(
@@ -257,6 +262,26 @@ test("the Earlier messages control is disabled while the archive read runs", asy
     )
     assert.ok(!find("[data-earlier]"), "the control goes once the archive is loaded")
   })
+})
+
+test("reopening after a close during the archive read offers the control again", async () => {
+  const fake = host()
+  fake.holdArchive()
+  const driver = await open()
+  try {
+    assert.ok(driver.get().earlier, "the compacted chat offers its archive")
+    const loading = driver.loadEarlier()
+    await wait()
+    assert.equal(driver.get().earlier, "reading", "the control is disabled while it reads")
+    driver.close()
+    fake.releaseArchive()
+    await loading
+    await driver.open()
+    await wait()
+    assert.equal(driver.get().earlier, "idle", "a reopened chat offers the control again")
+  } finally {
+    driver.close()
+  }
 })
 
 test("a chat the plugin says compacted offers its archive with no seam in the live rows", async () => {
