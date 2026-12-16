@@ -1,4 +1,4 @@
-import Dexie, { type EntityTable } from "dexie"
+import Dexie, { type EntityTable, type Table } from "dexie"
 
 import type { Face } from "@/lib/face"
 
@@ -90,19 +90,26 @@ export interface Tombstone {
 }
 
 /**
- * A meeting being recorded, kept as it records (a chunk every few seconds) so a page closed
- * mid-meeting loses only the last seconds; it goes once its host has the file or it's discarded.
+ * A meeting being recorded, kept as it records so a page closed mid-meeting loses only the last
+ * seconds; it goes once its host has the file or it's discarded. The sound is in `meetingChunks`, a
+ * row a chunk, so each write adds one chunk instead of rewriting them all.
  */
 export interface MeetingRecording {
   id: string
   profileId: string
   projectId?: string
   type: string
-  chunks: Blob[]
   ms: number
   startedAt: number
   /** When it was last written. */
   at: number
+}
+
+/** One few-second piece of a recording's sound, in the order it was heard. */
+export interface MeetingChunk {
+  recordingId: string
+  index: number
+  blob: Blob
 }
 
 export const db = new Dexie(DB_NAME) as Dexie & {
@@ -112,6 +119,7 @@ export const db = new Dexie(DB_NAME) as Dexie & {
   vault: EntityTable<VaultKey, "id">
   tombstones: EntityTable<Tombstone, "id">
   meetingRecordings: EntityTable<MeetingRecording, "id">
+  meetingChunks: Table<MeetingChunk, [string, number]>
 }
 
 db.version(1).stores({ settings: "key" })
@@ -127,6 +135,36 @@ db.version(3).stores({
   conversations: "id, profileId, hermesSessionId, [profileId+updatedAt]",
 })
 db.version(4).stores({ meetingRecordings: "id, profileId" })
+// A recording's sound moves out of its row, a chunk a row.
+db.version(5)
+  .stores({ meetingChunks: "[recordingId+index], recordingId" })
+  .upgrade(async (tx) => {
+    const rows = tx.table<MeetingRecording & { chunks?: Blob[] }, string>("meetingRecordings")
+    const chunks = tx.table<MeetingChunk, [string, number]>("meetingChunks")
+    const all = await rows.toArray()
+    await chunks.bulkPut(
+      all.flatMap((row) =>
+        (row.chunks ?? []).map((blob, index) => ({ recordingId: row.id, index, blob })),
+      ),
+    )
+    await rows.toCollection().modify((row) => {
+      delete row.chunks
+    })
+  })
+
+/** Drops recordings and their sound together. */
+export async function dropRecordings(ids: string[]) {
+  await db.transaction("rw", [db.meetingRecordings, db.meetingChunks], async () => {
+    await db.meetingChunks.where("recordingId").anyOf(ids).delete()
+    await db.meetingRecordings.bulkDelete(ids)
+  })
+}
+
+/** A recording's sound, in the order it was heard. */
+export async function recordingChunks(id: string) {
+  const rows = await db.meetingChunks.where("recordingId").equals(id).sortBy("index")
+  return rows.map((row) => row.blob)
+}
 
 /** Today's app's default bot fields, so a record this app writes still reads there. */
 export const DEFAULT_PROFILE = {
@@ -155,10 +193,12 @@ export async function updateProfile(id: string, changes: Partial<Profile>) {
 export async function deleteProfile(id: string, { remote = false } = {}) {
   await db.transaction(
     "rw",
-    [db.profiles, db.conversations, db.tombstones, db.meetingRecordings],
+    [db.profiles, db.conversations, db.tombstones, db.meetingRecordings, db.meetingChunks],
     async () => {
       await db.conversations.where("profileId").equals(id).delete()
-      await db.meetingRecordings.where("profileId").equals(id).delete()
+      await dropRecordings(
+        (await db.meetingRecordings.where("profileId").equals(id).primaryKeys()) as string[],
+      )
       await db.profiles.delete(id)
       if (!remote)
         await db.tombstones.put({ id: `bot:${id}`, profileId: id, deletedAt: Date.now() })
@@ -170,7 +210,15 @@ export async function deleteProfile(id: string, { remote = false } = {}) {
 export async function clearAccountData() {
   await db.transaction(
     "rw",
-    [db.profiles, db.conversations, db.vault, db.tombstones, db.settings, db.meetingRecordings],
+    [
+      db.profiles,
+      db.conversations,
+      db.vault,
+      db.tombstones,
+      db.settings,
+      db.meetingRecordings,
+      db.meetingChunks,
+    ],
     async () => {
       await Promise.all([
         db.profiles.clear(),
@@ -179,6 +227,7 @@ export async function clearAccountData() {
         db.tombstones.clear(),
         db.settings.clear(),
         db.meetingRecordings.clear(),
+        db.meetingChunks.clear(),
       ])
     },
   )

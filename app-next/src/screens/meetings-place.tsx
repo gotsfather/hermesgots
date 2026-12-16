@@ -86,7 +86,7 @@ import {
 import {
   forgetRecording,
   isRecording,
-  recordingFile,
+  savedRecordingFile,
   useMeetingRecorder,
 } from "@/lib/meeting-recorder"
 import { parseTranscript } from "@/lib/meeting-text"
@@ -207,9 +207,10 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
   }, [gone, onScreen])
 
   // --- recording ----------------------------------------------------------------------------
+  // Only the recordings' rows, not their sound, and only while Meetings shows.
   const kept = useLiveQuery(
-    () => db.meetingRecordings.where("profileId").equals(bot.id).toArray(),
-    [bot.id],
+    () => (onScreen ? db.meetingRecordings.where("profileId").equals(bot.id).toArray() : []),
+    [bot.id, onScreen],
   )
   const savedSending = new Set(sending.map((s) => s.saved).filter(Boolean))
   const unfinished = (kept ?? []).filter((r) => !isRecording(r.id) && !savedSending.has(r.id))
@@ -478,8 +479,10 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
         local
         act="Send"
         onAct={() => {
-          const file = recordingFile(r)
-          void upload(file, file.name, r.projectId ?? "", r.id)
+          void savedRecordingFile(r).then(
+            (file) => upload(file, file.name, r.projectId ?? "", r.id),
+            (error) => tell.error(said(error, "Couldn’t read the recording")),
+          )
         }}
         onOpen={() => {
           setDiscard(r.id)
