@@ -80,12 +80,13 @@ export function WorkRow({
   const [earlier, setEarlier] = useState(false)
   const n = all.length
   const latest = all.at(-1)
+  // At work, name the call still running in the continuous; a later call in a batch may have ended
+  // first, and its past-tense words must not stand in for the call at work.
+  const atWork = all.findLast((step) => step.running)
   const line = stopped
     ? `You stopped it after ${steps(n)}`
     : !done
-      ? latest?.kind === "thought"
-        ? "Thinking…"
-        : (latest?.t ?? "Starting")
+      ? (atWork?.t ?? (latest?.kind === "thought" ? "Thinking…" : (latest?.t ?? "Starting")))
       : sub
   const hidden = !done && !earlier && n > LATEST ? n - LATEST : 0
   return (
@@ -96,7 +97,7 @@ export function WorkRow({
         onClick={() => setChosen(!open)}
         className="-mx-2 flex min-h-12 items-center gap-3 rounded-xl px-2 text-left hover:bg-accent/60"
       >
-        <span aria-hidden className="flex w-10 shrink-0 justify-center">
+        <span aria-hidden className="ml-1.5 flex size-7 shrink-0 items-center justify-center">
           <HeadMark done={!!done} stopped={!!stopped} last={latest} />
         </span>
         <span className="min-w-0 flex-1">

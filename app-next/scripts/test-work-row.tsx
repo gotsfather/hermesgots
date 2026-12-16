@@ -13,6 +13,39 @@ import { useCallPanel } from "@/components/call-panel"
 import { WorkRow } from "@/components/work-row"
 import { settle } from "./component-kit"
 
+/** The title and the subtitle a work row's header draws. */
+async function header(steps: Step[], done?: boolean) {
+  const container = document.createElement("div")
+  document.body.append(container)
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(<WorkRow title="Work" steps={steps} done={done} />))
+    await settle()
+    const spans = [...container.querySelectorAll("button[aria-expanded] span.min-w-0 > span")].map(
+      (span) => span.textContent,
+    )
+    return { title: spans[0], subtitle: spans[1] }
+  } finally {
+    await act(async () => root.unmount())
+    container.remove()
+  }
+}
+
+test("the subtitle names the call still at work in continuous wording, not a later call that finished", async () => {
+  const atWork = await header([
+    { kind: "command", t: "Running a command", input: "pnpm test", running: true },
+    { kind: "read", t: "Read app.log", input: "/tmp/app.log" },
+  ])
+  assert.equal(atWork.subtitle, "Running a command")
+})
+
+test("with no call running, the subtitle keeps the last step's wording rather than Thinking…", async () => {
+  const waiting = await header([
+    { kind: "command", t: "Ran a command", input: "pnpm test", output: ["ok"], exit: 0 },
+  ])
+  assert.equal(waiting.subtitle, "Ran a command")
+})
+
 const command: Step = {
   kind: "command",
   t: "Ran a command",
