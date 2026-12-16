@@ -20,6 +20,7 @@ import {
   WorkRow,
 } from "./chat-parts"
 import { chatSeed, STARTERS, type ChatItem, type ChatStart } from "./chat-seed"
+import { useCallPanel } from "./call-panel"
 import { CoinFace } from "./coin-face"
 import { Button } from "./ui/button"
 import { Composer, EdgeNote, MadeChip, SendChoice } from "./composer"
@@ -127,6 +128,7 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
   const [text, setText] = useState(seed.text ?? "")
   const [now, setNow] = useState(false)
   const [sheet, setSheet] = useState(seed.sheet)
+  const calls = useCallPanel({ start: seed.call })
   const plusAnchor = useRef<HTMLButtonElement>(null)
   const [picks, setPicks] = useState(["Lint", "Tests"])
   const [page, setPage] = useState(1)
@@ -250,6 +252,7 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
               onThread={noop}
             />
           )}
+          {calls.node}
           {toast && <Toast>{toast}</Toast>}
         </>
       }
@@ -258,7 +261,7 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
         <Empty bot={bot} onStart={(t) => setItems([{ k: "me", t }])} />
       ) : (
         <>
-          <ChatLog items={items} botName={name} earlier={seed.earlier} />
+          {calls.wrap(<ChatLog items={items} botName={name} earlier={seed.earlier} />)}
           {busy && seed.word && (
             <div className="mx-auto mt-4 max-w-[672px]">
               <StatusLine bot={bot} word={seed.word} />

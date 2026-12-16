@@ -3,7 +3,8 @@
 Tap a file and it opens beside what you were doing: a panel on the right from a tablet up, a sheet
 that leaves the top of the screen showing on a phone. Pictures open on Details, with the chat's or
 the folder's other files one tab away. Notes open on Read, and Write edits the markdown where the
-host can save it. Ask about this sends the file back to the bot with your question.
+host can save it. Ask about this sends the file back to the bot with your question. A command
+from a reply's work opens in the same frame, whole (see [chat.md](chat.md)).
 
 - **Screen:** `PreviewerScreen` in `src/components/previewer-screen.tsx`
 - **Stories:** `Redesign/Screens/Previewer` in `src/components/redesign-screen-previewer.stories.tsx`
@@ -68,6 +69,7 @@ The board's own measures and rules for this screen.
 ### Where it opens
 
 - Chat: a file chip in your message, or a file a reply named with a `MEDIA:` tag. Same chat lists the files in this chat.
+- Chat: a command in a reply's work opens whole in the same frame, titled Terminal, with Command and Output (see [chat.md](chat.md)). Only one of the two shows at a time: opening a command closes a file, and opening a file closes the command.
 - Projects: Made lately and All files. Same folder lists the files in that piece of work.
 - Code: a file in Made. Same folder lists the files in that library folder.
 - Bot profile: Soul, User and Memory.
