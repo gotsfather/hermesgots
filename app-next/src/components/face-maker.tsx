@@ -9,7 +9,7 @@ import { ShuffleIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
 
 import { BotCoin } from "@/components/bot-coin"
-import { HUES, hubColor } from "@/components/coin"
+import { HUB_CLASS, HUES, hubStyle } from "@/components/coin"
 import { EYES, FINISHES, LOBES, sameFace, type Face } from "@/lib/face"
 import { cn } from "@/lib/utils"
 
@@ -90,7 +90,10 @@ export function FaceMaker({
               onPick={() => set({ hue })}
               className="rounded-full"
             >
-              <span className="size-9 rounded-full" style={{ background: hubColor(hue) }} />
+              <span
+                className={cn("size-9 rounded-full bg-(--hub)", HUB_CLASS)}
+                style={hubStyle(hue)}
+              />
             </Radio>
           ))}
         </Choices>

@@ -3,45 +3,45 @@ version: alpha
 name: Gots
 description: The app's surfaces, tone inks, type, measures and shapes, as CSS tokens.
 colors:
-  background: "oklch(1 0 0)"
-  foreground: "oklch(0.145 0 0)"
-  card: "oklch(1 0 0)"
-  card-foreground: "oklch(0.145 0 0)"
-  popover: "oklch(1 0 0)"
-  popover-foreground: "oklch(0.145 0 0)"
-  primary: "oklch(0.527 0.154 150.069)"
-  primary-foreground: "oklch(0.982 0.018 155.826)"
-  secondary: "oklch(0.967 0.001 286.375)"
-  secondary-foreground: "oklch(0.21 0.006 285.885)"
-  muted: "oklch(0.97 0 0)"
-  muted-foreground: "oklch(0.556 0 0)"
-  accent: "oklch(0.97 0 0)"
-  accent-foreground: "oklch(0.205 0 0)"
-  destructive: "oklch(0.577 0.245 27.325)"
-  destructive-ink: "oklch(0.52 0.22 27)"
-  border: "oklch(0.922 0 0)"
-  input: "oklch(0.922 0 0)"
-  ring: "oklch(0.708 0 0)"
-  warning: "oklch(0.7 0.17 55)"
-  warning-ink: "oklch(0.52 0.15 55)"
-  success: "oklch(0.65 0.17 152)"
-  info: "oklch(0.55 0.17 255)"
-  merged: "oklch(0.55 0.2 300)"
-  usage-input: "oklch(0.6 0.17 255)"
-  usage-output: "oklch(0.64 0.19 40)"
-  usage-cache-write: "oklch(0.62 0.14 165)"
-  usage-cache-read: "oklch(0.7 0.15 75)"
-  syntax-keyword: "oklch(0.55 0.2 15)"
-  syntax-string: "oklch(0.5 0.13 150)"
-  syntax-number: "oklch(0.5 0.15 250)"
-  syntax-title: "oklch(0.5 0.17 300)"
-  syntax-attr: "oklch(0.55 0.13 60)"
-  syntax-comment: "oklch(0.556 0 0)"
-  chart-1: "oklch(0.55 0.15 150)"
-  chart-2: "oklch(0.62 0.16 55)"
-  chart-3: "oklch(0.52 0.14 255)"
-  chart-4: "oklch(0.58 0.16 310)"
-  chart-5: "oklch(0.62 0.12 195)"
+  background: "oklch(0.9578 0.0058 264.53)"
+  foreground: "oklch(0.4355 0.0430 279.33)"
+  card: "oklch(0.9578 0.0058 264.53)"
+  card-foreground: "oklch(0.4355 0.0430 279.33)"
+  popover: "oklch(0.9578 0.0058 264.53)"
+  popover-foreground: "oklch(0.4355 0.0430 279.33)"
+  primary: "oklch(0.6250 0.1772 140.44)"
+  primary-foreground: "oklch(0.1828 0.0204 284.20)"
+  secondary: "oklch(0.9335 0.0087 264.52)"
+  secondary-foreground: "oklch(0.4355 0.0430 279.33)"
+  muted: "oklch(0.9335 0.0087 264.52)"
+  muted-foreground: "oklch(0.4920 0.0385 279.30)"
+  accent: "oklch(0.9335 0.0087 264.52)"
+  accent-foreground: "oklch(0.4355 0.0430 279.33)"
+  destructive: "oklch(0.5505 0.2155 19.81)"
+  destructive-ink: "oklch(0.5505 0.2155 19.81)"
+  border: "oklch(0.8575 0.0145 268.48)"
+  input: "oklch(0.8083 0.0174 271.20)"
+  ring: "oklch(0.6638 0.1751 273.13)"
+  warning: "oklch(0.7140 0.1494 67.78)"
+  warning-ink: "oklch(0.50 0.1494 67.78)"
+  success: "oklch(0.6250 0.1772 140.44)"
+  info: "oklch(0.5586 0.2255 262.09)"
+  merged: "oklch(0.5547 0.2503 297.02)"
+  usage-input: "oklch(0.5586 0.2255 262.09)"
+  usage-output: "oklch(0.6920 0.2041 42.43)"
+  usage-cache-write: "oklch(0.6023 0.0981 201.10)"
+  usage-cache-read: "oklch(0.7140 0.1494 67.78)"
+  syntax-keyword: "oklch(0.5505 0.2155 19.81)"
+  syntax-string: "oklch(0.6250 0.1772 140.44)"
+  syntax-number: "oklch(0.5586 0.2255 262.09)"
+  syntax-title: "oklch(0.5547 0.2503 297.02)"
+  syntax-attr: "oklch(0.6920 0.2041 42.43)"
+  syntax-comment: "oklch(0.4920 0.0385 279.30)"
+  chart-1: "oklch(0.6250 0.1772 140.44)"
+  chart-2: "oklch(0.6920 0.2041 42.43)"
+  chart-3: "oklch(0.5586 0.2255 262.09)"
+  chart-4: "oklch(0.5547 0.2503 297.02)"
+  chart-5: "oklch(0.6023 0.0981 201.10)"
 typography:
   headline-lg:
     fontFamily: Figtree Variable
@@ -291,33 +291,34 @@ for what is grouped, then `{colors.popover}` for what is opened over both. Hairl
 
 ## Colors
 
-The palette is neutral with one accent, in light and in dark.
+The palette is Catppuccin's (https://catppuccin.com/palette/): Latte in the light and Mocha in the
+dark, with one green accent.
 **Light and dark are the same token names**: every screen reads `{colors.background}`,
 `{colors.card}`, `{colors.foreground}` and the rest, and the mode swaps the values behind them.
 Nothing is styled for one mode alone, and a colour written as a literal instead of a token is a bug
 that only shows in the dark.
 
-- **Background:** the page, and the surface a card stands on — `oklch(1 0 0)` in the light and
-  `oklch(0.145 0 0)` in the dark.
+- **Background:** the page, and the surface a card stands on — Latte's Base (`{colors.background}`,
+  #eff1f5) in the light and Mocha's Base (#1e1e2e) in the dark.
 - **Card and popover:** the grouped surface, `{colors.card}` for a list of rows and
   `{colors.popover}` for a sheet, a drawer or a menu. Both take their own ink,
   `{colors.card-foreground}` and `{colors.popover-foreground}`, so text never borrows a colour from
   the surface under it.
-- **Primary:** the app's green, `oklch(0.527 0.154 150.069)` in the light and
-  `oklch(0.448 0.119 151.328)` in the dark, always with `{colors.primary-foreground}` on it. It is
-  spent on one action per screen, a current value, and the dot that says a bot is online.
+- **Primary:** the app's green — Latte's Green `{colors.primary}` in the light and Mocha's Green in
+  the dark — always with `{colors.primary-foreground}` on it. It is spent on one action per screen,
+  a current value, and the dot that says a bot is online.
 - **Muted and accent:** the plate of a field and a row at rest (`{colors.muted}`), and the fill of
-  the row that is open (`{colors.accent}`).
+  the row that is open (`{colors.accent}`), both Mantle in the light and Surface 1 in the dark.
 - **Border, input and ring:** the hairlines. `{colors.border}` divides cards and groups,
-  `{colors.input}` edges a field, and `{colors.ring}` is the 3px focus ring. In the dark the two
-  hairlines are white at 10% and 15%.
+  `{colors.input}` edges a field, and `{colors.ring}` is the 3px focus ring, Lavender in both modes.
+  In the dark the two hairlines are Mocha's Surface 1 and Surface 2.
 - **The tone inks:** `{colors.warning}` and `{colors.destructive}` are tones, not text. Each has a
-  line of its own — `{colors.warning-ink}` and `{colors.destructive-ink}` — because a tone read as a
-  line of text on its own tint scores 2.55:1, where its ink scores 5.25:1. In the dark both inks
-  collapse into their tones (`--warning-ink: var(--warning)`), since the dark tone is already a line
-  that reads at 6.95:1. **A plate and its ink are two entries**: `warning-plate` carries the tint
-  and `warning-line` reads the ink against the surface that tint sits on, since a pair read as one
-  entry scores 2.06:1 — and that is not what the app draws.
+  line of its own — `{colors.warning-ink}` and `{colors.destructive-ink}` — because the lighter
+  Latte tone read as a line on its own tint falls below 4.5:1, while its ink clears it. In the dark
+  both inks collapse into their tones (`--warning-ink: var(--warning)`), since the dark tone is
+  already a line that reads. **A plate and its ink are two entries**: `warning-plate` carries the
+  tint and `warning-line` reads the ink against the surface that tint sits on — and that is not
+  what the app draws.
 - **Success, info and merged:** the dots and marks a row carries — a merge, a live pull request, a
   count at work. They are fills at 8px, never text.
 - **Usage and syntax:** the four usage bars by kind, and the six colours a tool card's code is
