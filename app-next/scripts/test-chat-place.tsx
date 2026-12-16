@@ -691,3 +691,65 @@ test("a first page that doesn't fill the screen reads the next one in on its own
     await db.profiles.clear()
   }
 })
+
+test("new content follows the reader at the bottom, and leaves them alone scrolled up", async () => {
+  const fake = host()
+  await longChat(fake)
+  const back = tall(4000)
+  const wasScroll = HTMLElement.prototype.scrollIntoView
+  let scrolled = 0
+  HTMLElement.prototype.scrollIntoView = () => {
+    scrolled += 1
+  }
+  try {
+    await mount(screen, async () => {
+      await settle()
+      await settle()
+      const main = find("main") as HTMLElement
+      let top = 0
+      Object.defineProperty(main, "scrollTop", {
+        configurable: true,
+        get: () => top,
+        set: (to: number) => void (top = to),
+      })
+      const logBox = find('[role="log"]')
+      const watcher = (
+        globalThis as unknown as {
+          __resizeObservers: { watching: Element[]; report: () => void }[]
+        }
+      ).__resizeObservers.find((one) => one.watching.includes(logBox!))
+      assert.ok(watcher, "the log is watched for its own growth")
+      const scrollTo = async (next: number) => {
+        top = next
+        await act(async () => {
+          main.dispatchEvent(new Event("scroll"))
+        })
+        await settle()
+      }
+      const grow = async () => {
+        await act(async () => watcher!.report())
+        await settle()
+      }
+
+      await scrollTo(3400)
+      scrolled = 0
+      await grow()
+      assert.equal(scrolled, 1, "at the bottom, new content scrolls into view")
+
+      await scrollTo(3360)
+      scrolled = 0
+      await grow()
+      assert.equal(scrolled, 0, "scrolled up, new content leaves the reader where they are")
+
+      await scrollTo(3400)
+      scrolled = 0
+      await grow()
+      assert.equal(scrolled, 1, "back at the bottom, it follows again")
+    })
+  } finally {
+    HTMLElement.prototype.scrollIntoView = wasScroll
+    back()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
