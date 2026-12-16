@@ -31,6 +31,7 @@ import { ProfileScreen } from "@/components/profile-screen"
 import { ProjectsScreen } from "@/components/projects-screen"
 import { ResearchScreen } from "@/components/research-screen"
 import { CanvasScreen } from "@/components/canvas-screen"
+import { PreviewerScreen } from "@/components/previewer-screen"
 import { deviceFor, DeviceProvider, type Device } from "@/components/responsive"
 import { RoutinesScreen } from "@/components/routines-screen"
 import { Screen } from "@/components/screen-story"
@@ -49,6 +50,7 @@ import * as profileStories from "@/components/redesign-screen-profile.stories"
 import * as projectsStories from "@/components/redesign-screen-projects.stories"
 import * as researchStories from "@/components/redesign-screen-research.stories"
 import * as canvasStories from "@/components/redesign-screen-canvas.stories"
+import * as previewerStories from "@/components/redesign-screen-previewer.stories"
 import * as routinesStories from "@/components/redesign-screen-routines.stories"
 import * as threadsStories from "@/components/redesign-screen-threads.stories"
 
@@ -88,6 +90,7 @@ const BOARDS: Board[] = [
   board("meetings", (start) => <MeetingsScreen start={start} />, meetingsStories),
   board("research", (start) => <ResearchScreen start={start} />, researchStories),
   board("canvas", (start) => <CanvasScreen start={start} />, canvasStories),
+  board("previewer", (start) => <PreviewerScreen start={start} />, previewerStories),
 ]
 
 test("every screen spec belongs to a screen these tests draw", () => {
@@ -187,6 +190,16 @@ const SAYS = new Map<string, Record<string, string>>([
       foreign: "Runs locked down until you trust it.",
       everyone: "Every bot’s canvases",
       widget: "Home screen widgets are in the Android app.",
+    },
+  ],
+  [
+    "previewer",
+    {
+      others: "Same chat (5)",
+      write: "2 lines changed",
+      discard: "Discard changes?",
+      file: "The app can’t show this kind of file.",
+      failed: "Couldn’t reach Hermes’s host.",
     },
   ],
 ])
