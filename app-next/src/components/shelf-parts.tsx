@@ -21,7 +21,7 @@ import {
 import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
-import { botById } from "./bots"
+import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { PromptForm } from "./composer"
 import { BackButton, HomeTitle, INPUT, PhoneTop, PillButton, SendButton } from "./page-frame"
@@ -59,25 +59,20 @@ export function KindChip({ kind, className }: { kind: ShelfKind; className?: str
   )
 }
 
-/** Who saved it: their face, or nothing for you. */
-function Saver({ item, faces }: { item: ShelfItem; faces?: boolean }) {
-  if (item.who === "you" || !faces) return null
-  const bot = botById(item.bot)
-  return <CoinFace coin={bot} size={20} label={bot.name} />
-}
-
 /** One card in the list: what it is, its take, how long it takes, who saved it and when. */
 export function ShelfCard({
   item,
-  faces,
+  saver,
+  coin,
   onOpen,
 }: {
   item: ShelfItem
-  /** Draw the saving bot's face, where more than one bot saves here. */
-  faces?: boolean
+  /** The saving bot's name. */
+  saver: string
+  /** The saving bot's face, where more than one bot saves here. */
+  coin?: Bot
   onOpen: () => void
 }) {
-  const bot = botById(item.bot)
   const time = timeOf(item)
   return (
     <button
@@ -100,9 +95,9 @@ export function ShelfCard({
       <span className="line-clamp-2 text-[17px] leading-snug font-semibold">{item.title}</span>
       {item.take && <span className="line-clamp-2 text-sm text-muted-foreground">{item.take}</span>}
       <span className="mt-auto flex items-center gap-1.5 pt-1 text-xs text-muted-foreground">
-        <Saver item={item} faces={faces} />
+        {item.who === "bot" && coin && <CoinFace coin={coin} size={20} label={saver} />}
         <span className="truncate">
-          {item.who === "you" ? "You" : bot.name} · {item.source} · {item.when}
+          {item.who === "you" ? "You" : saver} · {item.source} · {item.when}
         </span>
       </span>
     </button>
@@ -389,6 +384,7 @@ function Fix({
  */
 export function ItemPage({
   item,
+  saver,
   why,
   onWhy,
   onUse,
@@ -399,6 +395,8 @@ export function ItemPage({
   onRetry,
 }: {
   item: ShelfItem
+  /** The bot that saved or reads it. */
+  saver: string
   /** The why being written, or null while it shows. */
   why: string | null
   onWhy: (v: string | null, save?: boolean) => void
@@ -409,7 +407,6 @@ export function ItemPage({
   onKeepLink: () => void
   onRetry: () => void
 }) {
-  const bot = botById(item.bot)
   const phone = useDevice() === "phone"
   return (
     <article
@@ -425,7 +422,7 @@ export function ItemPage({
         </span>
         <h1 className="text-[26px] leading-tight font-semibold tracking-tight">{item.title}</h1>
         <p className="text-sm text-muted-foreground">
-          {savedLine(item, bot.name)}
+          {savedLine(item, saver)}
           {timeOf(item) && ` · ${timeOf(item)}`}
         </p>
       </div>
@@ -467,7 +464,7 @@ export function ItemPage({
         </form>
       )}
       {item.state === "reading" && (
-        <Part title={`${bot.name} is reading it`}>
+        <Part title={`${saver} is reading it`}>
           <StageList
             steps={READ_STEPS.map((t, i) => ({
               t,
@@ -496,7 +493,7 @@ export function ItemPage({
             <Fix
               icon={<GlobeIcon />}
               title="Use your Chrome"
-              sub={`If Chrome is on for ${bot.name}`}
+              sub={`If Chrome is on for ${saver}`}
               onClick={onChrome}
             />
             <Fix

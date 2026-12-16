@@ -162,7 +162,8 @@ export function ShelfScreen({ start = "home" }: { start?: ShelfStart }) {
     <ShelfCard
       key={x.id}
       item={x}
-      faces={everyone || savers.length > 1}
+      saver={nameOf(x)}
+      coin={everyone || savers.length > 1 ? botById(x.bot) : undefined}
       onOpen={() => {
         setOpen(x.id)
         if (x.unread && x.state === "ready") patch(x.id, { unread: false })
@@ -249,6 +250,7 @@ export function ShelfScreen({ start = "home" }: { start?: ShelfStart }) {
       <ShelfPageHead onBack={() => setOpen(null)} />
       <ItemPage
         item={current}
+        saver={nameOf(current)}
         why={why}
         onWhy={(v, save) => {
           if (save) {
