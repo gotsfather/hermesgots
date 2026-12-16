@@ -31,6 +31,9 @@ function host(
   archive = recorded("compaction.archive.json").data,
 ) {
   const asked: { offset: number; archive: boolean }[] = []
+  let mode: "rows" | "empty" | "fail" = "rows"
+  let hold: Promise<void> | undefined
+  let release: (() => void) | undefined
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(String(input))
     if (url.pathname.endsWith("/health")) return json({ status: "ok" })
@@ -44,14 +47,42 @@ function host(
       const offset = Number(url.searchParams.get("offset") ?? 0)
       const limit = Number(url.searchParams.get("limit") ?? 50)
       asked.push({ offset, archive: archiveRead })
-      const all = archiveRead ? archive : rows
+      if (archiveRead) {
+        if (hold) await hold
+        if (mode === "fail") return json({ error: { message: "no archive" } }, 500)
+      }
+      const all = archiveRead ? (mode === "empty" ? [] : archive) : rows
       const end = Math.max(0, all.length - offset)
       return json({ data: all.slice(Math.max(0, end - limit), end) })
     }
     return json({}, 404)
   }) as typeof fetch
-  return { asked }
+  return {
+    asked,
+    archive: (next: "rows" | "empty" | "fail") => {
+      mode = next
+    },
+    holdArchive: () => {
+      hold = new Promise<void>((done) => {
+        release = done
+      })
+    },
+    releaseArchive: () => {
+      release?.()
+      release = undefined
+      hold = undefined
+    },
+  }
 }
+
+const transcriptText = (driver: ChatDriver) =>
+  driver
+    .get()
+    .turns.flatMap((turn) => [
+      turn.user,
+      ...turn.parts.flatMap((part) => (part.kind === "text" ? [part.text] : [])),
+    ])
+    .join("\n")
 
 async function seed() {
   await db.profiles.clear()
@@ -102,19 +133,56 @@ test("a compacted chat offers its archived rows and loads them on request", asyn
       fake.asked.some((one) => one.archive),
       "the control reads the display order with include_compacted=true",
     )
-    const text = driver
-      .get()
-      .turns.flatMap((turn) => [
-        turn.user,
-        ...turn.parts.flatMap((part) => (part.kind === "text" ? [part.text] : [])),
-      ])
-      .join("\n")
+    const text = transcriptText(driver)
     assert.match(
       text,
       /First request, before the context was compacted\./,
       "the archived turn is back in the thread",
     )
     assert.equal(driver.get().earlier, undefined, "the control goes once the archive is loaded")
+  } finally {
+    driver.close()
+  }
+})
+
+test("a failed archive read leaves the control to try again", async () => {
+  const fake = host()
+  fake.archive("fail")
+  const driver = await open()
+  try {
+    await driver.loadEarlier()
+    await wait()
+    assert.equal(driver.get().earlier, "failed", "the failed read keeps the control")
+    fake.archive("rows")
+    await driver.loadEarlier()
+    await wait()
+    assert.match(
+      transcriptText(driver),
+      /First request, before the context was compacted\./,
+      "the second press loads the archive",
+    )
+    assert.equal(driver.get().earlier, undefined, "and the control goes")
+  } finally {
+    driver.close()
+  }
+})
+
+test("an archive the host answers empty marks the control spent", async () => {
+  const fake = host()
+  fake.archive("empty")
+  const driver = await open()
+  try {
+    await driver.loadEarlier()
+    await wait()
+    assert.equal(driver.get().earlier, undefined, "an empty archive offers nothing more")
+    assert.doesNotMatch(transcriptText(driver), /First request, before the context was compacted\./)
+    const asked = fake.asked.filter((one) => one.archive).length
+    await driver.loadEarlier()
+    assert.equal(
+      fake.asked.filter((one) => one.archive).length,
+      asked,
+      "a spent control does not ask again",
+    )
   } finally {
     driver.close()
   }
@@ -154,6 +222,33 @@ test("a compacted chat loads its archived rows from the Earlier messages control
       fake.asked.some((one) => one.archive),
       "the host was asked for the display order",
     )
+  })
+})
+
+test("the Earlier messages control is disabled while the archive read runs", async () => {
+  const fake = host()
+  fake.holdArchive()
+  await seed()
+  const screen = (
+    <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>
+  )
+  await mount(screen, async () => {
+    await until(() => Boolean(find("[data-earlier]")), "the Earlier messages control")
+    await click(find("[data-earlier]"))
+    await until(() => fake.asked.some((one) => one.archive), "the archive read is under way")
+    const button = find("[data-earlier]") as HTMLButtonElement | null
+    assert.equal(button?.disabled, true, "the control refuses a second press while it reads")
+    fake.releaseArchive()
+    const log = () => find('[role="log"]')?.textContent ?? ""
+    await until(
+      () => /First request, before the context was compacted\./.test(log()),
+      "the archived turn is back in the thread",
+    )
+    assert.ok(!find("[data-earlier]"), "the control goes once the archive is loaded")
   })
 })
 

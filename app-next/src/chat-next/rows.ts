@@ -271,7 +271,36 @@ export function chatRows({
       t: item.text,
       ...(item.pending ? { pending: true } : {}),
     })
-  return rows
+  return keepDividers(rows)
+}
+
+/**
+ * A compaction divider stands between two drawn messages, and one stands in a gap. A divider with
+ * nothing drawn above or below it is dropped; two in one gap keep the first.
+ */
+function keepDividers(rows: ChatRow[]): ChatRow[] {
+  const side = (row: ChatRow) => row.k === "me" || row.k === "bot" || row.k === "work"
+  const before: number[] = []
+  let last = -1
+  rows.forEach((row, at) => {
+    before[at] = last
+    if (side(row)) last = at
+  })
+  const after: number[] = []
+  last = -1
+  for (let at = rows.length - 1; at >= 0; at--) {
+    after[at] = last
+    if (side(rows[at])) last = at
+  }
+  const gaps = new Set<string>()
+  return rows.filter((row, at) => {
+    if (row.k !== "compaction") return true
+    if (before[at] < 0 || after[at] < 0) return false
+    const gap = `${before[at]}:${after[at]}`
+    if (gaps.has(gap)) return false
+    gaps.add(gap)
+    return true
+  })
 }
 
 /**

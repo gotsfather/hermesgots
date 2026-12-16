@@ -110,10 +110,16 @@ const AGENTS_SOON = 800
 /** How often the helpers are read again while one of them is still at work. */
 const AGENTS_AGAIN = 4000
 
+/** Whether a folded transcript holds a compaction seam: the host holds archived rows above it. */
+const compacted = (turns: Turn[]) =>
+  turns.some((turn) => turn.parts.some((part) => part.kind === "compaction"))
+
 export class ChatDriver {
   private snap: ChatSnapshot
   /** The Earlier messages control's own state, kept outside the thread as the page's doing. */
-  private earlier: "idle" | "reading" | "failed" | "spent" = "idle"
+  private earlier: "idle" | "reading" | "failed" = "idle"
+  /** The host answered the archive read with no rows: the control stays gone. */
+  private archiveSpent = false
   private listeners = new Set<() => void>()
   private alive = new AbortController()
   private following?: string
@@ -191,15 +197,8 @@ export class ChatDriver {
     const busy = thread.running || Boolean(this.following) || this.starting
     // A compaction's seam in the turned rows is the word that the host holds archived rows above
     // the live transcript. The reader asks for them once.
-    const seam = turns.some((turn) => turn.parts.some((part) => part.kind === "compaction"))
     const earlier =
-      seam && !thread.archived && this.earlier !== "spent"
-        ? this.earlier === "reading"
-          ? "reading"
-          : this.earlier === "failed"
-            ? "failed"
-            : "idle"
-        : undefined
+      compacted(turns) && !thread.archived && !this.archiveSpent ? this.earlier : undefined
     return {
       ...next,
       turns,
@@ -380,11 +379,8 @@ export class ChatDriver {
    */
   async loadEarlier() {
     const session = this.session
-    if (!session || this.earlier === "reading" || this.earlier === "spent") return
-    const seam = this.snap.turns.some((turn) =>
-      turn.parts.some((part) => part.kind === "compaction"),
-    )
-    if (!seam || this.snap.thread.archived) return
+    if (!session || this.earlier === "reading" || this.archiveSpent) return
+    if (!compacted(this.snap.turns) || this.snap.thread.archived) return
     this.earlier = "reading"
     this.set({})
     const { signal } = this.alive
@@ -392,7 +388,8 @@ export class ChatDriver {
       const rows = await readTranscript(this.connection, session, signal, true)
       if (signal.aborted) return
       if (!rows.length) {
-        this.earlier = "spent"
+        this.archiveSpent = true
+        this.earlier = "idle"
         this.set({})
         return
       }

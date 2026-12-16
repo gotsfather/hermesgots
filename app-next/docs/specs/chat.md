@@ -28,6 +28,8 @@ unlike its line here fails the tests.
   Once the bot writes, its work folds to one line. One tap opens it: the edit as its diff, the command with what it printed. Both come from the transcript Hermes keeps.
 - **Files in a reply** · `media` · Works today
   A reply names files with `MEDIA:` tags: a picture as a tile, other files as rows. A tap opens the Previewer on the chat’s files.
+- **Compacted chat** · `compacted` · Works today
+  Hermes compacted the conversation: Earlier messages sits above the log, a tap reads the archived turns back into the thread, and a Compaction divider marks where the context split.
 
 ### When Hermes needs you, or you need Hermes
 
