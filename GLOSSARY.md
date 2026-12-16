@@ -40,32 +40,24 @@ _Avoid_: auth server, login service, GoTrue
 The only way to get an account session. On Android it leaves the app and comes back through a Custom Tab.
 _Avoid_: log in, authorise, connect account
 
-**Vault**:
-The key that encrypts what syncs. The server can only hold it wrapped by a passkey or a recovery code.
-_Avoid_: sync key, master password, encryption account
-
 **Sync**:
-The encrypted copy of your bots, appearance switches and chat lists, kept for you on the sync server.
+The copy of your bots, prompts, appearance switches, share links and coding choices kept for you on the sync server.
 _Avoid_: backup, cloud, account data
 
 **Sync server**:
-The site that holds the synced copy: the origin Gots is read from in the browser, and the site the Android app was built for.
+The host that holds a sync group's documents, in the Gots plugin's store. The first host the user links becomes the sync server.
 _Avoid_: backend, cloud, "the server"
 
-**Recovery code**:
-The code that comes with every vault and is the only way into sync on a device without a passkey; on Android, the only way in at all. Setup always issues one, and Settings can replace it with a fresh code.
-_Avoid_: backup code, recovery phrase, seed
+**Sync group**:
+One set of synced documents shared by servers. A server belongs to at most one sync group.
+_Avoid_: account, workspace, organisation
 
-**Passkey**:
-An optional way to unlock sync on a device whose authenticator can hold one, sitting beside the recovery code and never in place of it.
-_Avoid_: biometric login, fingerprint login, WebAuthn credential
-
-**Sync locked**:
-The account session is intact but this device holds no vault key, so sync stays off until it is unlocked (the step Gots shows as "Unlock sync").
-_Avoid_: signed out, re-login, locked account
+**Bot host**:
+A host linked in a sync group after the sync server: it keeps its own bots' chats, sessions and work, and adds its bot to the group's documents.
+_Avoid_: secondary server, worker, replica
 
 **Setup**:
-The first run, one step at a time: sign in, turn on or unlock sync, save the recovery code, choose the leaderboard, then link a bot. Its last step writes `onboarded`, which is what stops the app asking again; a device that was set up before opens straight into its chats. A host with no Identity has no sign-in and no sync to do, so its setup is the seed bot linked by hand in Settings.
+The first run, one step at a time: welcome, link a host, find the bots it brings and meet them. Its last step writes `onboarded`, which is what stops the app asking again; a device that was set up before opens straight into its chats.
 _Avoid_: onboarding, wizard, first-run flow
 
 **Derived fact**:
