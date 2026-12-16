@@ -43,6 +43,30 @@ async function hermesTitle(connection: Connection, session: string) {
   return typeof title === "string" && title.trim() ? title.trim() : undefined
 }
 
+const wantsTitle = (chat: Conversation) => chat.title === NEW_CHAT_TITLE && !chat.titleEdited
+
+/** The waits before each later ask for a title Hermes hasn't given yet. */
+const TITLE_WAITS = [3_000, 6_000, 12_000, 24_000]
+/** Chats whose title is being waited for, so two passes don't wait twice. */
+const titling = new Set<string>()
+
+/** Asks again for a title Hermes hasn't given yet, until it has, the chat is named here, or the waits run out. */
+async function titleLater(connection: Connection, chat: Conversation) {
+  if (titling.has(chat.id)) return
+  titling.add(chat.id)
+  try {
+    for (const wait of TITLE_WAITS) {
+      await new Promise((done) => setTimeout(done, wait))
+      const now = await db.conversations.get(chat.id)
+      if (!now || !wantsTitle(now) || now.hermesTitle) return
+      const title = await hermesTitle(connection, chat.hermesSessionId).catch(() => undefined)
+      if (title) return void (await db.conversations.update(chat.id, { hermesTitle: title }))
+    }
+  } finally {
+    titling.delete(chat.id)
+  }
+}
+
 /**
  * The clock a row's line is read against: the chat's own, or later, the moment its last run ended on
  * the host. A reply or Hermes's title lands after the send that moved the chat, so the run's end is
@@ -76,11 +100,14 @@ export async function fillLines(bot: Profile, chats: Conversation[], runs: LiveR
           const signal = AbortSignal.timeout(READ_TIMEOUT_MS)
           const [rows, title] = await Promise.all([
             readPage(connection, chat.hermesSessionId, 0, signal, false, ROWS),
-            chat.title === NEW_CHAT_TITLE && !chat.titleEdited
+            wantsTitle(chat)
               ? hermesTitle(connection, chat.hermesSessionId).catch(() => undefined)
               : undefined,
           ])
           const line = lastLineOf(rows)
+          // Hermes names a chat a moment after its first reply, often after the run has ended: a
+          // title still missing then is asked for again a few times, so a new thread's name lands.
+          if (!title && wantsTitle(chat)) void titleLater(connection, chat)
           // Nothing to show yet: the run's end moves the clock and asks again.
           if (!line && !title) return
           // Local fields only: the clock sync merges on stays where it was.

@@ -54,7 +54,7 @@ test("a run held on an approval waits on the reader, and a waking session still 
     threadOf(chat(), parseLiveRuns({ sessions: { s1: "running" } }), NOW).line,
     "Working",
   )
-  assert.equal(threadOf(chat(), runs({ subagents: { s1: 2 } }), NOW).line, "2 helpers at work")
+  assert.equal(threadOf(chat(), runs({ subagents: { s1: 2 } }), NOW).line, "2 sub-agents at work")
 })
 
 test("the plugin's live answer keeps only what this build knows how to say", () => {

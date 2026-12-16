@@ -716,8 +716,12 @@ stands over content. Don't put words in a floating button.
 ### Chat
 
 Bot text runs in the column at 16px. Your messages are bubbles in `{colors.muted}`, at most 290px
-wide with 22px corners. The composer is a 52px pill, 16px from the sides, with a 40px send button
-that becomes Stop when the box is empty and the bot is working. Everything a reply does between its
+wide on a phone and 448px wider, with 22px corners. The composer is a pill at least 52px tall, 16px
+from the sides, that grows with the words to eight lines and then scrolls, with a 40px send button
+that becomes Stop when the box is empty and the bot is working. On a phone it and the row of places
+float over the chat's end with a fade, as the header floats over its top. An open thread's header,
+a chat thread's and a coding session's alike, is three floating pieces on every screen: back, the
+bot's coin with the title, and the thread's menu. Everything a reply does between its
 words, thinking and calls alike, is one work block. Folded, it is one unboxed line: the last
 step's mark, "Worked for 48s" at 15px, "6 steps · 1 failed" under it, the lines its edits changed
 and a chevron. It is open while the bot works and folds once words come. Open, its steps hang on a

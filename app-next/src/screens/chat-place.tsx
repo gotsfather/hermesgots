@@ -24,6 +24,7 @@ import { Composer, EdgeNote, SendChoice } from "@/components/composer"
 import { PromptDock, type PromptAnswer } from "@/components/prompt-dock"
 import { PickMenu } from "@/components/pick-menu"
 import { MessageActions, PlusSheet } from "@/components/sheets"
+import { SubAgentSheet } from "./sub-agent-sheet"
 import { canRecord, micError, Take } from "@/chat-next/take"
 import { VoiceBar, type VoiceState } from "@/components/voice-bar"
 import { HostSaid, readDictation, speak } from "@/chat-next/api"
@@ -61,7 +62,12 @@ export interface ChatPlace {
    * mode and pull request), and in the box's place while nothing waits on an answer (a plan to start).
    * `steps: false` leaves out the to-do pill, for a page that shows the steps itself.
    */
-  dockWith: (extra: { edge?: ReactNode; slot?: ReactNode; steps?: boolean }) => ReactNode
+  dockWith: (extra: {
+    edge?: ReactNode
+    slot?: ReactNode
+    tools?: ReactNode
+    steps?: boolean
+  }) => ReactNode
 }
 
 export interface ChatPlaceOptions {
@@ -153,6 +159,13 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   }, [started])
   /** The prompt you chose to answer in your own words: the composer comes back for it. */
   const [ownFor, setOwnFor] = useState<string>()
+  /** The sub-agent whose work is open, read only. */
+  const [agent, setAgent] = useState<{
+    session: string
+    title: string
+    sub: string
+    working: boolean
+  }>()
   /** While the bot works: Right now rather than Next. */
   const [steer, setSteer] = useState(false)
   const [plus, setPlus] = useState(false)
@@ -515,10 +528,12 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const dockWith = ({
     edge: extraEdge,
     slot,
+    tools,
     steps,
   }: {
     edge?: ReactNode
     slot?: ReactNode
+    tools?: ReactNode
     steps?: boolean
   }) =>
     slot && !waiting ? (
@@ -560,6 +575,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         }
         placeholder={own ? `Answer ${bot.name} in your own words` : undefined}
         edge={edgeWith(extraEdge, steps)}
+        tools={tools}
         menu={menu}
         ready={staged.length > 0}
       />
@@ -599,6 +615,18 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
             })
           }
           onHoldReply={setHeld}
+          onAgent={(next) =>
+            setAgent((was) =>
+              was &&
+              was.session === next.session &&
+              was.title === next.title &&
+              was.sub === next.sub &&
+              was.working === next.working
+                ? was
+                : next,
+            )
+          }
+          openAgent={agent?.session}
           onOpenFile={openFile}
           onRemoveQueued={(id) =>
             void driver.removeQueued(id).then((took) => {
@@ -616,7 +644,17 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     sheet: (
       <>
         {preview.node}
-        {held ? (
+        {agent && connection ? (
+          <SubAgentSheet
+            bot={bot}
+            connection={connection}
+            session={agent.session}
+            title={agent.title}
+            sub={agent.sub}
+            working={agent.working}
+            onClose={() => setAgent(undefined)}
+          />
+        ) : held ? (
           <MessageActions
             quote={held}
             onClose={() => setHeld(undefined)}

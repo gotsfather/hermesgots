@@ -1,6 +1,6 @@
 /**
  * The log of a real chat: Detail 2's rows (your bubbles, the work line, the bot's words, a card for
- * each helper), the status line with its rotating word while the bot works, the empty chat's
+ * each sub-agent), the status line with its rotating word while the bot works, the empty chat's
  * greeting and starters, and the to-do pill on the composer's edge.
  */
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react"
@@ -44,6 +44,8 @@ export function ChatLog({
   onSteerQueued,
   onRemoveQueued,
   onHoldReply,
+  onAgent,
+  openAgent,
   onOpenFile,
 }: {
   bot: Bot
@@ -58,6 +60,10 @@ export function ChatLog({
   onRemoveQueued: (id: string) => void
   /** A reply held or right-clicked: its words, for the message's actions. */
   onHoldReply?: (text: string) => void
+  /** A sub-agent's card tapped: its session, what it was asked and where it stands. */
+  onAgent?: (agent: { session: string; title: string; sub: string; working: boolean }) => void
+  /** The sub-agent whose work is open: its card's news goes to `onAgent` as the card changes. */
+  openAgent?: string
   /** Opens a file a message carried, one the host saved, in the Previewer. */
   onOpenFile?: (file: SentFile) => void
 }) {
@@ -147,6 +153,29 @@ export function ChatLog({
     watcher.observe(mark)
     return () => watcher.disconnect()
   }, [drawn, partial])
+  // And while what came doesn't fill the screen, reads the next page in on its own, so there is
+  // something to scroll up to. Once the log fills it, the top's watcher reads the rest as you scroll.
+  // A read that brought nothing new stops it.
+  const held = thread.rows.length
+  const asked = useRef<number>(undefined)
+  useEffect(() => {
+    if (!drawn || !partial || snap.older || asked.current === held) return
+    const scroller = end.current?.closest("main")
+    if (scroller && scroller.scrollHeight > scroller.clientHeight) return
+    asked.current = held
+    older()
+  }, [drawn, partial, snap.older, held])
+
+  // The open sub-agent's sheet follows its card, so its status, and whether it still reads, stay true.
+  const live = openAgent
+    ? rows.find((row) => row.k === "helper" && row.agent === openAgent)
+    : undefined
+  const card = live?.k === "helper" ? live : undefined
+  const tell = useEffectEvent(onAgent ?? (() => undefined))
+  useEffect(() => {
+    if (card?.agent)
+      tell({ session: card.agent, title: card.t, sub: card.sub, working: Boolean(card.working) })
+  }, [card?.agent, card?.t, card?.sub, card?.working])
 
   if (!rows.length) return <Empty bot={bot} onStart={onStart} failed={thread.error} />
 
@@ -212,7 +241,24 @@ export function ChatLog({
               />
             )
           case "helper":
-            return <ThreadCard key={row.id} title={row.t} sub={row.sub} />
+            return (
+              <ThreadCard
+                key={row.id}
+                title={row.t}
+                sub={row.sub}
+                onOpen={
+                  row.agent && onAgent
+                    ? () =>
+                        onAgent({
+                          session: row.agent!,
+                          title: row.t,
+                          sub: row.sub,
+                          working: Boolean(row.working),
+                        })
+                    : undefined
+                }
+              />
+            )
           case "queued": {
             const id = row.id.slice(2)
             return (

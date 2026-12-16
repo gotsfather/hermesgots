@@ -1,6 +1,6 @@
 # Code, rethought as a workbench
 
-Code is where your bot writes software for you. Home sorts every coding session by what it needs from you: answer it, watch it, merge it, or let it rest. Commands to allow and questions can be answered right from the list. Inside a session, the chat sits next to the work: its steps, changed files, helpers and pull request. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.
+Code is where your bot writes software for you. Home sorts every coding session by what it needs from you: answer it, watch it, merge it, or let it rest. Commands to allow and questions can be answered right from the list. Inside a session, the chat sits next to the work: its steps, changed files, sub-agents and pull request. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.
 
 - **Screen:** `CodeScreen` in `src/components/code-screen.tsx`
 - **Stories:** `Redesign/Screens/Code` in `src/components/redesign-screen-code.stories.tsx`
@@ -23,14 +23,14 @@ unlike its line here fails the tests.
 - **A command to allow** · `approval` · Works today · phone
   Today’s Once, This session, Always and Deny, in the box’s place. The command shows in full, in the code font.
 - **The work sheet** · `work` · New in the app · phone
-  The strip above the box opens the work: steps from the bot’s own to-do list, files changed, helpers and what it made.
+  The strip above the box opens the work: steps from the bot’s own to-do list, files changed, sub-agents and what it made.
 - **A plan to read** · `plan` · Works today · phone
   Today’s plan card: Start on Auto, Start with Accept edits, or Keep planning.
 
 ### On a desktop
 
 - **Code** · `home` · New in the app · desktop
-  Bands across the page. Working tiles show a ring for steps done, the step it’s on now, helpers, and lines added and removed so far.
+  Bands across the page. Working tiles show a ring for steps done, the step it’s on now, sub-agents, and lines added and removed so far.
 - **A session at work** · `session` · New in the app · desktop
   The chat on the left and the work on the right. Tap a file to see what changed in it. The ring and the steps come from the to-do list the plugin already keeps.
 
@@ -77,17 +77,17 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### A session, top to bottom
 
-- Header: back to Code, the bot’s face, the title, project and branch, then Finish.
+- Header: back to Code, the bot’s coin with the title, project and branch, then the thread’s menu, which holds Finish session.
 - The chat: what you asked, what the bot says, and each tool call with its lines added and removed.
 - The box: mode, the pull request pill, and Send, which turns into Stop while it works.
 - In the box’s place, when it waits: the plan, the command to allow, or the question.
-- Beside it: Steps, Changes, Helpers, Pull request and Made.
+- Beside it: Steps, Changes, Sub-agents, Pull request and Made.
 
 ### What’s already in the app or plugin
 
 - Sessions across projects with Waiting, Running, Idle, Pinned and Resolved. Archive, Resolve and Delete.
 - Plan, Accept edits and Auto. The plan card, the approval card and the question card.
-- The bot’s to-do list with its progress, helpers that can be stopped, and Stop for the whole turn.
+- The bot’s to-do list with its progress, sub-agents that can be stopped, and Stop for the whole turn.
 - Lines added and removed per tool call. The pull request pill with its checks. Outputs it made.
 - Discard closes the pull request, deletes the branch and keeps unpushed work. A session closes when its pull request merges.
 
@@ -96,7 +96,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The Code list is hidden by default behind a Developer switch. Here it’s a place of its own.
 - Sections become four bands, and the list answers commands and questions in place.
 - Working tiles show the step it’s on, read from the to-do list, not only a spinner.
-- The to-do list, helpers, changes and pull request move out of popups into one work panel.
+- The to-do list, sub-agents, changes and pull request move out of popups into one work panel.
 - The New session screen folds into the box at the bottom of the home.
 
 ### Where tasks fit
@@ -108,7 +108,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### What this needs, honestly
 
-- Works today: modes, the plan, approval and question cards, stop, helpers, the pull request pill, Resolve and Discard.
+- Works today: modes, the plan, approval and question cards, stop, sub-agents, the pull request pill, Resolve and Discard.
 - New in the app: the bands, answering from the list, the step on each tile, the work panel, starting from the home.
 - Needs plugin work: Merge, and the whole diff of a branch against main.
 - Future: a super agent that shows every bot’s sessions together.

@@ -98,7 +98,7 @@ export const THREADS: Thread[] = [
     id: "heat",
     kind: "chat",
     title: "Heat pump quotes",
-    line: "2 helpers at work",
+    line: "2 sub-agents at work",
     when: "14:06",
     day: 0,
     state: "working",

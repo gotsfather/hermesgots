@@ -153,7 +153,7 @@ export const Work: Story = {
 export const Cards: Story = {
   render: () => (
     <>
-      <ThreadCard title="Heat pump quotes" sub="A helper is comparing three installers" />
+      <ThreadCard title="Heat pump quotes" sub="A sub-agent is comparing three installers" />
       <HandoffCard bot={botById("chef")} title="Saturday dinner" sub="Chef took this over" />
       <WaitLine text="Waiting for your OK" />
       <AnswerLine text="You allowed it once" />

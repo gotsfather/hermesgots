@@ -1,14 +1,13 @@
 /**
- * A coding session, as its thread shows it: the header names its project and branch and holds
- * Finish; the work beside the thread on a wide screen, behind a strip on a phone (its steps, the
- * files its edits changed, its helpers, its pull request and what it made); its mode and pull request
+ * A coding session, as its thread shows it: the header names its project and branch, and its menu
+ * holds Finish; the work beside the thread on a wide screen, behind a strip on a phone (its steps, the
+ * files its edits changed, its sub-agents, its pull request and what it made); its mode and pull request
  * above the box; and a plan waiting for a go in the box's place. A session is any of the bot's
  * threads in a project, so this adds to the thread rather than replacing it.
  */
 import { useLiveQuery } from "dexie-react-hooks"
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 import {
-  ArrowLeftIcon,
   CheckIcon,
   GitPullRequestIcon,
   ListChecksIcon,
@@ -19,7 +18,7 @@ import {
 
 import type { Bot } from "@/components/bots"
 import { ModePill, PrPill, SlotCard, WorkSection, type WorkRow } from "@/components/code-parts"
-import { PageSheet, PillButton } from "@/components/page-frame"
+import { PageSheet } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
 import { ReadOnlyCard } from "@/components/threads-screen"
@@ -66,20 +65,21 @@ export interface CodeSessionOptions {
   /** The session's chat, once it has one. */
   chatId?: string
   onScreen: boolean
-  /** Where Back goes, as its label names it: threads, Code or Projects. */
-  backTo: string
   onBack: () => void
 }
 
 export interface CodeSessionPlace {
   /** Whether this thread is a coding session at all: one in a project. */
   on: boolean
-  header: ReactNode
+  /** What its header says, and Finish for its menu while the session is open. */
+  header: { title: string; line: string; finish?: () => void } | null
   /** The phone's strip under the header, which opens the work. */
   strip: ReactNode
   /** The work beside the thread on a tablet or desktop. */
   aside: ReactNode
   edge: ReactNode
+  /** Inside the box beside +: the session's mode. */
+  tools: ReactNode
   slot: ReactNode
   over: ReactNode
 }
@@ -87,7 +87,7 @@ export interface CodeSessionPlace {
 export function useCodeSession(
   bot: Bot,
   chat: ChatPlace,
-  { chatId, onScreen, backTo, onBack }: CodeSessionOptions,
+  { chatId, onScreen, onBack }: CodeSessionOptions,
 ): CodeSessionPlace {
   const device = useDevice()
   const phone = device === "phone"
@@ -137,7 +137,16 @@ export function useCodeSession(
   const [keptPlanning, setKeptPlanning] = useState<string>()
 
   if (!on || !row)
-    return { on: false, header: null, strip: null, aside: null, edge: null, slot: null, over: null }
+    return {
+      on: false,
+      header: null,
+      strip: null,
+      aside: null,
+      edge: null,
+      tools: null,
+      slot: null,
+      over: null,
+    }
 
   const session = row.hermesSessionId
   const title = titleOf(row)
@@ -229,27 +238,11 @@ export function useCodeSession(
     }
   }
 
-  const header = (
-    <div className="mx-auto mb-2 flex w-full max-w-[672px] items-center gap-2">
-      <button
-        type="button"
-        aria-label={`Back to ${backTo}`}
-        onClick={onBack}
-        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent"
-      >
-        <ArrowLeftIcon className="size-5" />
-      </button>
-      <div className="min-w-0 flex-1">
-        <h2 className="truncate font-semibold">{title}</h2>
-        {where && <p className="truncate font-mono text-xs text-muted-foreground">{where}</p>}
-      </div>
-      {!resolved && (
-        <PillButton size={44} onClick={() => setSheet("finish")}>
-          Finish
-        </PillButton>
-      )}
-    </div>
-  )
+  const header = {
+    title,
+    line: where,
+    finish: resolved ? undefined : () => setSheet("finish"),
+  }
 
   const prLook = pr && prLine(pr)
   const strip = phone &&
@@ -275,7 +268,7 @@ export function useCodeSession(
         {helpers.length > 0 && (
           <span className="inline-flex items-center gap-1 font-medium whitespace-nowrap text-info">
             <UsersIcon aria-hidden className="size-4" />
-            {helpers.length} {helpers.length === 1 ? "helper" : "helpers"}
+            {helpers.length} {helpers.length === 1 ? "sub-agent" : "sub-agents"}
           </span>
         )}
         {pr && (
@@ -332,7 +325,7 @@ export function useCodeSession(
       )}
       {helpers.length > 0 && (
         <WorkSection
-          name="Helpers"
+          name="Sub-agents"
           note={`${helpers.length} working`}
           noteTone="info"
           rows={helpers.map((agent) => ({ t: agent.goal, kind: "helper" as const }))}
@@ -387,24 +380,26 @@ export function useCodeSession(
     </aside>
   )
 
-  const edge = !resolved && (
+  // The mode sits in the box beside +; the pull request, on a wide screen, on the box's edge.
+  const tools = !resolved && (
+    <ModePill
+      inBox
+      mode={PILL_MODE[mode]}
+      onClick={() => {
+        const next = nextMode(mode)
+        void changeMode(next).then((took) => took && tell(`Mode: ${MODE_WORDS[next]}`))
+      }}
+    />
+  )
+  const edge = !resolved && pr && prLook && !phone && (
     <div className="flex items-center gap-2">
-      <ModePill
-        mode={PILL_MODE[mode]}
-        onClick={() => {
-          const next = nextMode(mode)
-          void changeMode(next).then((took) => took && tell(`Mode: ${MODE_WORDS[next]}`))
-        }}
+      <PrPill
+        n={pr.number}
+        passed={prLook.tone === "green"}
+        words={prLook.words}
+        tone={prLook.tone}
+        onClick={pr.url ? () => openLink(pr.url!) : undefined}
       />
-      {pr && prLook && !phone && (
-        <PrPill
-          n={pr.number}
-          passed={prLook.tone === "green"}
-          words={prLook.words}
-          tone={prLook.tone}
-          onClick={pr.url ? () => openLink(pr.url!) : undefined}
-        />
-      )}
     </div>
   )
 
@@ -484,7 +479,7 @@ export function useCodeSession(
     </Presence>
   )
 
-  return { on: true, header, strip, aside, edge, slot, over }
+  return { on: true, header, strip, aside, edge, tools, slot, over }
 }
 
 function FinishChoice({

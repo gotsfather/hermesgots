@@ -1,0 +1,108 @@
+/**
+ * An open thread's header, the same for a chat thread and a coding session on every screen: three
+ * floating pieces over a fade, as the hub's own header floats, so the log scrolls up under them.
+ * Back on the left, the bot's coin and the thread's title in the middle, the thread's menu on the
+ * right. Whatever the screen hangs under it (a coding session's strip on a phone) floats with it.
+ */
+import { ArrowLeftIcon, EllipsisIcon } from "lucide-react"
+import type { ReactNode } from "react"
+
+import { cn } from "@/lib/utils"
+import type { Bot } from "./bots"
+import { CoinFace } from "./coin-face"
+import { FloatButton } from "./float-button"
+
+export function ThreadBar({
+  bot,
+  title,
+  line,
+  lineTone = "muted",
+  backTo,
+  onBack,
+  onMenu,
+  phone,
+  children,
+}: {
+  bot: Bot
+  title: string
+  /** A short line under the title: what it waits on, or a session's project and branch. */
+  line?: string
+  /** `info` for what the thread waits on, `mono` for a project and branch. */
+  lineTone?: "muted" | "info" | "mono"
+  /** Where back goes, as its label names it. */
+  backTo: string
+  onBack: () => void
+  /** The thread's menu; left out, the right-hand button isn't drawn. */
+  onMenu?: () => void
+  /** A phone's bar stands below the status bar and camera. */
+  phone?: boolean
+  children?: ReactNode
+}) {
+  return (
+    <div data-thread-head className="relative pb-2">
+      <div
+        aria-hidden
+        className="absolute inset-x-0 top-0 -bottom-6 bg-linear-to-b from-background via-background/85 to-transparent"
+      />
+      <div
+        className={cn(
+          "relative grid grid-cols-[48px_minmax(0,1fr)_48px] items-center gap-2 px-3",
+          phone ? "pt-[calc(var(--safe-top)+8px)]" : "pt-3",
+        )}
+      >
+        <FloatButton
+          aria-label={`Back to ${backTo}`}
+          onClick={onBack}
+          className="pointer-events-auto"
+        >
+          <ArrowLeftIcon />
+        </FloatButton>
+        <div className="pointer-events-auto flex h-12 max-w-full min-w-0 items-center gap-2 justify-self-center rounded-full bg-background/85 py-1.5 pr-4 pl-1.5 shadow-sm ring-1 ring-border backdrop-blur-md">
+          <CoinFace coin={bot} size={36} />
+          <div className="min-w-0">
+            <h2 className="truncate text-sm leading-tight font-semibold">{title}</h2>
+            {line && (
+              <p
+                className={cn(
+                  "truncate text-xs leading-tight",
+                  lineTone === "info" ? "text-info-ink" : "text-muted-foreground",
+                  lineTone === "mono" && "font-mono",
+                )}
+              >
+                {line}
+              </p>
+            )}
+          </div>
+        </div>
+        {onMenu ? (
+          <FloatButton aria-label="Thread options" onClick={onMenu} className="pointer-events-auto">
+            <EllipsisIcon />
+          </FloatButton>
+        ) : (
+          <span aria-hidden className="size-12" />
+        )}
+      </div>
+      {children && (
+        <div className="pointer-events-auto relative mx-auto max-w-[672px] px-3 pt-2">
+          {children}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * The main chat's header on a tablet or desktop, as a phone's floats over its chat: the bot's face
+ * in the middle over a fade, opening what it opens on a phone.
+ */
+export function FaceBar({ children }: { children: ReactNode }) {
+  return (
+    <div className="relative pb-2">
+      <div
+        aria-hidden
+        className="absolute inset-x-0 top-0 -bottom-6 bg-linear-to-b from-background via-background/85 to-transparent"
+      />
+      <div className="pointer-events-auto relative flex justify-center pt-3">{children}</div>
+    </div>
+  )
+}

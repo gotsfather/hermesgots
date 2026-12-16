@@ -84,7 +84,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The project: name, goal and repositories. Tap it to edit.
 - Made lately: the last three files the bot filed, then All files.
 - Needs you: a plan to read, failed checks, a pull request ready to merge.
-- Working: what’s running and with how many helpers. Resting sessions fade.
+- Working: what’s running and with how many sub-agents. Resting sessions fade.
 - To do, then Done for this week. The box starts a new session here.
 
 ### What’s already in the app or plugin

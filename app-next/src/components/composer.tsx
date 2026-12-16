@@ -5,7 +5,7 @@
  * today's steer.
  */
 import { ArrowUpIcon, FileIcon, MicIcon, PlusIcon, SquareIcon } from "lucide-react"
-import { useId, type PointerEvent, type ReactNode } from "react"
+import { useId, useLayoutEffect, useRef, type PointerEvent, type ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 import { Layer, Presence } from "./presence"
@@ -34,6 +34,8 @@ interface ComposerProps {
   placeholder?: string
   /** What sits on the box's top edge: the busy choice, an offline note, or the files chip. */
   edge?: ReactNode
+  /** What sits inside the box beside +, such as a coding session's mode. */
+  tools?: ReactNode
   /**
    * The `/` or `@` menu, opened over the box rather than pushing the chat up, so typing past it or
    * taking the sign out never moves the page.
@@ -60,6 +62,7 @@ export function PromptForm({
   ready,
   className,
   inputClassName,
+  multiline,
 }: {
   value: string
   /** Sendable with no words: files are there. */
@@ -74,8 +77,64 @@ export function PromptForm({
   after: (typed: boolean) => ReactNode
   className?: string
   inputClassName?: string
+  /**
+   * The words wrap onto as many lines as they take, up to eight, then scroll. On a keyboard Enter
+   * sends and Shift+Enter starts a line; on a touch screen Enter starts a line and the button sends.
+   */
+  multiline?: boolean
 }) {
   const typed = value.trim().length > 0 || Boolean(ready)
+  const box = useRef<HTMLTextAreaElement>(null)
+  useLayoutEffect(() => {
+    const el = box.current
+    if (el) fitBox(el)
+  }, [value, multiline])
+  // A box drawn wider or narrower wraps its words afresh, so it fits them again; its own change of
+  // height is not a reason to.
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el || typeof ResizeObserver === "undefined") return
+    let width = el.clientWidth
+    const watch = new ResizeObserver(() => {
+      if (el.clientWidth === width) return
+      width = el.clientWidth
+      fitBox(el)
+    })
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [multiline])
+  if (multiline)
+    return (
+      <form
+        className={className}
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (typed) onSend?.()
+        }}
+      >
+        {before}
+        <textarea
+          ref={box}
+          rows={1}
+          value={value}
+          onChange={(e) => onChange?.(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") onEscape?.(typed)
+            if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || !enterSends())
+              return
+            e.preventDefault()
+            if (typed) onSend?.()
+          }}
+          placeholder={label}
+          aria-label={label}
+          className={cn(
+            "max-h-[212px] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-2.5 text-base leading-6 outline-none placeholder:text-muted-foreground",
+            inputClassName,
+          )}
+        />
+        {after(typed)}
+      </form>
+    )
   return (
     <form
       className={className}
@@ -103,6 +162,23 @@ export function PromptForm({
   )
 }
 
+/**
+ * The tallest the box grows before its words scroll: eight 24px lines and its 20px of padding
+ * (`max-h-[212px]`), as the height is the box's whole.
+ */
+const MAX_BOX = 212
+
+/** Sets the box as tall as its words, up to `MAX_BOX`. */
+function fitBox(el: HTMLTextAreaElement) {
+  el.style.height = "auto"
+  if (el.scrollHeight) el.style.height = `${Math.min(el.scrollHeight, MAX_BOX)}px`
+}
+
+/** Whether Enter sends: on a screen driven by a mouse and keyboard, not on a touch screen. */
+const enterSends = () =>
+  typeof window !== "undefined" &&
+  !!window.matchMedia?.("(hover: hover) and (pointer: fine)").matches
+
 export function Composer({
   botName,
   value,
@@ -119,6 +195,7 @@ export function Composer({
   voice,
   placeholder,
   edge,
+  tools,
   menu,
   ready,
   className,
@@ -136,7 +213,8 @@ export function Composer({
       {edge}
       {voice ?? (
         <PromptForm
-          className="flex h-[52px] items-center gap-1 rounded-[26px] bg-muted pr-1.5 pl-1"
+          multiline
+          className="flex min-h-[52px] items-end gap-1 rounded-[26px] bg-muted py-1 pr-1.5 pl-1"
           value={value}
           onChange={onChange}
           onSend={onSend}
@@ -144,14 +222,17 @@ export function Composer({
           onEscape={() => busy && onStop?.()}
           label={words}
           before={
-            <button
-              type="button"
-              aria-label="Add a photo, file or skill"
-              onClick={onPlus}
-              className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-            >
-              <PlusIcon className="size-5" />
-            </button>
+            <>
+              <button
+                type="button"
+                aria-label="Add a photo, file or skill"
+                onClick={onPlus}
+                className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+              >
+                <PlusIcon className="size-5" />
+              </button>
+              {tools}
+            </>
           }
           after={(typed) =>
             typed ? (

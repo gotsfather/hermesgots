@@ -424,7 +424,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
               aria-label="Stop"
               onClick={() => {
                 set(s.id, "resting", { since: "Resting since just now" })
-                say("Stopped, with its helpers. It rests until you say more.")
+                say("Stopped, with its sub-agents. It rests until you say more.")
               }}
               className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-foreground text-background"
             >
@@ -605,7 +605,7 @@ export function WorkPanel({
       )}
       {s.helpers.length > 0 && (
         <WorkSection
-          name="Helpers"
+          name="Sub-agents"
           note={`${s.helpers.length} working`}
           noteTone="info"
           rows={s.helpers.map((t) => ({ t, kind: "helper" as const }))}
@@ -709,7 +709,7 @@ function SessionPage({
           {s.helpers.length > 0 && (
             <span className="inline-flex items-center gap-1 font-medium whitespace-nowrap text-info">
               <UsersIcon aria-hidden className="size-4" />
-              {s.helpers.length} helpers
+              {s.helpers.length} sub-agents
             </span>
           )}
           {s.pr && (

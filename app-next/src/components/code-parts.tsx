@@ -245,7 +245,7 @@ export function WorkingView({
           <span className="mt-1 flex items-center gap-3 text-xs">
             {helpers > 0 && (
               <span className="font-medium text-info">
-                {helpers} {helpers === 1 ? "helper" : "helpers"}
+                {helpers} {helpers === 1 ? "sub-agent" : "sub-agents"}
               </span>
             )}
             {add + rem > 0 && <LineDiff add={add} rem={rem} />}
@@ -393,20 +393,44 @@ export function SlotCard({
 }
 
 /** A session's mode, as the pill in its box: tap to move on to the next. */
-export function ModePill({ mode, onClick }: { mode: Mode; onClick?: () => void }) {
+export function ModePill({
+  mode,
+  onClick,
+  inBox,
+}: {
+  mode: Mode
+  onClick?: () => void
+  /** Drawn inside the box, beside +: smaller, so the words keep their room. */
+  inBox?: boolean
+}) {
   const Icon = mode === "plan" ? MapIcon : mode === "auto" ? ZapIcon : PencilIcon
+  // In the box the pill is drawn 36px tall inside a 44px tap area.
+  const look = cn(
+    "rounded-full",
+    mode === "auto" ? "bg-info/12 text-info-ink" : "bg-background ring-1 ring-border",
+  )
   return (
     <button
       type="button"
       aria-label={`Change mode: ${MODE_NAME[mode]}`}
       onClick={onClick}
       className={cn(
-        "inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap",
-        mode === "auto" ? "bg-info/12 text-info" : "bg-background ring-1 ring-border",
+        "inline-flex h-11 shrink-0 items-center rounded-full font-medium whitespace-nowrap",
+        !inBox && look,
+        !inBox && "gap-1.5 px-3 text-sm",
       )}
     >
-      <Icon aria-hidden className="size-4" />
-      {MODE_NAME[mode]}
+      {inBox ? (
+        <span className={cn("inline-flex h-9 items-center gap-1.5 px-2.5 text-xs", look)}>
+          <Icon aria-hidden className="size-4" />
+          {MODE_NAME[mode]}
+        </span>
+      ) : (
+        <>
+          <Icon aria-hidden className="size-4" />
+          {MODE_NAME[mode]}
+        </>
+      )}
     </button>
   )
 }
@@ -472,18 +496,18 @@ function RowIcon({ kind }: { kind: WorkRow["kind"] }) {
   return <CircleIcon aria-hidden className="size-4 shrink-0 text-muted-foreground/60" />
 }
 
-export type WorkSectionName = "Plan" | "Steps" | "Changes" | "Helpers" | "Pull request" | "Made"
+export type WorkSectionName = "Plan" | "Steps" | "Changes" | "Sub-agents" | "Pull request" | "Made"
 
 const SECTION_ICON: Record<WorkSectionName, LucideIcon> = {
   Plan: MapIcon,
   Steps: ListChecksIcon,
   Changes: PencilIcon,
-  Helpers: UsersIcon,
+  "Sub-agents": UsersIcon,
   "Pull request": GitPullRequestIcon,
   Made: FileTextIcon,
 }
 
-/** One section of the work beside the thread: Plan, Steps, Changes, Helpers, Pull request or Made. */
+/** One section of the work beside the thread: Plan, Steps, Changes, Sub-agents, Pull request or Made. */
 export function WorkSection({
   name,
   note,

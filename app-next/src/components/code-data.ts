@@ -154,7 +154,7 @@ export const SESSIONS: Session[] = [
       ["tokens-check.md", "Today, 08:02"],
       ["atoms-sheet.png", "Today, 08:10"],
     ],
-    said: "Foundation is done: colours, type and spacing, read from the app’s own tokens. I’ve asked two helpers to check the Atoms against the canvas and to draft the Molecules while I write the Atoms.",
+    said: "Foundation is done: colours, type and spacing, read from the app’s own tokens. I’ve asked two sub-agents to check the Atoms against the canvas and to draft the Molecules while I write the Atoms.",
     tools: [
       { verb: "Created", what: "colors.stories.tsx", add: 148, rem: 0 },
       { verb: "Created", what: "type.stories.tsx", add: 96, rem: 0 },

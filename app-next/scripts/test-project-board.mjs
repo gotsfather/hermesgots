@@ -170,7 +170,7 @@ test("running sessions work, resting ones fade under them, merged ones are done 
     board.working.map((c) => c.id),
     ["run", "rest"],
   )
-  assert.equal(board.working[0].sub, "Working · 2 helpers")
+  assert.equal(board.working[0].sub, "Working · 2 sub-agents")
   assert.equal(board.working[1].sub, "Resting since yesterday")
   assert.deepEqual(
     board.done.map((c) => c.id),

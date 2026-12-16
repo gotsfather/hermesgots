@@ -54,9 +54,9 @@ const past: ChatItem[] = [
   { k: "me", t: "Can you get three quotes for a heat pump?" },
   {
     k: "bot",
-    t: "That’s a bigger job, so I set a helper on it in the background. I’ll come back here when the quotes are in.",
+    t: "That’s a bigger job, so I set a sub-agent on it in the background. I’ll come back here when the quotes are in.",
   },
-  { k: "thread", t: "Heat pump quotes", sub: "Helper at work · 2 of 3 quotes in" },
+  { k: "thread", t: "Heat pump quotes", sub: "Sub-agent at work · 2 of 3 quotes in" },
 ]
 
 const news: ChatItem[] = [
