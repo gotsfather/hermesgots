@@ -75,7 +75,16 @@ export function ProfileFrame({
 }
 
 /** The enabled routines under Daily, Weekly, Monthly and Custom, each with when it runs. */
-export function Upcoming({ name, jobs }: { name: string; jobs: unknown[] | undefined }) {
+export function Upcoming({
+  name,
+  jobs,
+  onOpen,
+}: {
+  name: string
+  jobs: unknown[] | undefined
+  /** Opens that routine's page. */
+  onOpen?: (id: string) => void
+}) {
   const groups = useMemo(
     () => routineGroups(cronJobsOf({ jobs: jobs ?? [] }).filter((j) => j.enabled)),
     [jobs],
@@ -98,6 +107,7 @@ export function Upcoming({ name, jobs }: { name: string; jobs: unknown[] | undef
                   typeof job.nextRunAt === "string" ? job.nextRunAt : null,
                 ) || NOT_SET
               }
+              onClick={onOpen ? () => onOpen(job.id) : undefined}
             />
           ))}
         </SettingsSection>
