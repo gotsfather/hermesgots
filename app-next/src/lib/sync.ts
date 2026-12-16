@@ -10,9 +10,11 @@ import {
 import { forgetCommunity } from "@/lib/community"
 import { clearAccountData, db, deleteProfile, type Profile } from "@/lib/db"
 import { syncCanvasWidgetBot } from "@/lib/canvas-widget-native"
-import { mergeDocs, type Doc, type Entry } from "@/lib/merge"
+import { legacyDocCodec } from "@/lib/legacy-doc-codec"
+import { type Doc, type Entry } from "@/lib/merge"
 import { netlifyDocs } from "@/lib/netlify-doc-transport"
-import { stopRegistryReads, syncRegistry } from "@/lib/registry"
+import { readRegistry, stopRegistryReads } from "@/lib/registry-consumer"
+import { syncDocument } from "@/lib/sync-engine"
 import {
   generateDataKey,
   hasPasskeys,
@@ -23,11 +25,8 @@ import {
   openInbox,
   passkeyWrapper,
   recoveryWrapper,
-  seal,
   unlockWithPasskey,
   unlockWithRecoveryCode,
-  unseal,
-  type Sealed,
   type Vault,
 } from "@/lib/vault"
 
@@ -224,37 +223,6 @@ export async function signOut() {
   setState({ account: signedOut(), vault: "unknown", passkeys: false, error: undefined })
 }
 
-async function readDoc<T>(key: CryptoKey, name: string) {
-  const doc = await netlifyDocs.getDoc<Sealed>(name)
-  if (!doc) return { entries: {} as Doc<T>, etag: undefined }
-  const entries = await unseal<Doc<T>>(key, doc.data, `gots:${userId()}:${name}`)
-  return { entries, etag: doc.etag }
-}
-
-async function writeDoc<T>(key: CryptoKey, name: string, entries: Doc<T>, etag?: string) {
-  return netlifyDocs.putDoc(name, await seal(key, entries, `gots:${userId()}:${name}`), etag)
-}
-
-/**
- * Pulls a document, merges it with this device's records and writes it back if this device had
- * anything newer. Retries when another device wrote in between.
- */
-async function syncDoc<T>(
-  key: CryptoKey,
-  name: string,
-  local: () => Promise<Doc<T>>,
-  apply: (pull: [string, Entry<T>][]) => Promise<void>,
-) {
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const remote = await readDoc<T>(key, name)
-    const { merged, pull, changed } = mergeDocs(remote.entries, await local())
-    if (changed && !(await writeDoc(key, name, merged, remote.etag))) continue
-    await apply(pull)
-    return merged
-  }
-  throw new Error("Another device kept changing the same data. Try again.")
-}
-
 /** The synced part of a bot: everything but its id, its clock and this device's own fields. */
 export function botValue(profile: Profile): BotValue {
   const { id: _id, updatedAt: _updatedAt, ...value } = profile as Record<string, unknown>
@@ -285,25 +253,31 @@ async function localBots(): Promise<Doc<BotValue>> {
 }
 
 async function syncBots(key: CryptoKey) {
-  const merged = await syncDoc<BotValue>(key, "bots", localBots, async (pull) => {
-    for (const [id, entry] of pull) {
-      if (entry.deleted) {
-        if (await db.profiles.get(id)) await deleteProfile(id, { remote: true })
-      } else if (entry.value) {
-        const row = await db.transaction("rw", db.profiles, db.tombstones, async () => {
-          const before = await db.profiles.get(id)
-          const after = botRow(id, entry, before)
-          await db.profiles.put(after)
-          await db.tombstones.delete(`bot:${id}`)
-          return before && (before.baseUrl !== after.baseUrl || before.apiKey !== after.apiKey)
-            ? after
-            : undefined
-        })
-        // Another device moved the bot to a new host or key: its home screen widgets follow.
-        if (row) void syncCanvasWidgetBot(row)
+  const merged = await syncDocument<BotValue>(
+    netlifyDocs,
+    legacyDocCodec(key, userId()!),
+    "bots",
+    localBots,
+    async (pull) => {
+      for (const [id, entry] of pull) {
+        if (entry.deleted) {
+          if (await db.profiles.get(id)) await deleteProfile(id, { remote: true })
+        } else if (entry.value) {
+          const row = await db.transaction("rw", db.profiles, db.tombstones, async () => {
+            const before = await db.profiles.get(id)
+            const after = botRow(id, entry, before)
+            await db.profiles.put(after)
+            await db.tombstones.delete(`bot:${id}`)
+            return before && (before.baseUrl !== after.baseUrl || before.apiKey !== after.apiKey)
+              ? after
+              : undefined
+          })
+          // Another device moved the bot to a new host or key: its home screen widgets follow.
+          if (row) void syncCanvasWidgetBot(row)
+        }
       }
-    }
-  })
+    },
+  )
   // Pushed removals live on in the merged document; the row that says so can go.
   for (const tombstone of await botTombstones()) {
     if (merged[tombstone.profileId]?.at === tombstone.deletedAt)
@@ -347,12 +321,7 @@ export function syncNow(): Promise<void> {
 }
 
 async function pullRegistry() {
-  try {
-    await syncRegistry()
-    setState({ registryError: undefined })
-  } catch (error) {
-    setState({ registryError: error instanceof Error ? error.message : "Couldn’t refresh bots" })
-  }
+  await readRegistry((registryError) => setState({ registryError }))
 }
 
 /** Reads the registry now, for the screen that waits on a bot to link. */
