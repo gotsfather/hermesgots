@@ -12,8 +12,10 @@ import "@/index.css"
 import { startChatSync } from "@/lib/chat-sync"
 import { startPush } from "@/lib/push"
 import { startSync } from "@/lib/sync"
+import { applyStoredTheme } from "@/lib/theme"
 
 markNativeScrollbars()
+applyStoredTheme()
 
 // A sign-in that Identity returned to the site root moves on to `/auth/native.html`, so this page
 // never draws.

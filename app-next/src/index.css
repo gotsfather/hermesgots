@@ -156,6 +156,67 @@
   --chart-5: oklch(0.8585 0.0792 182.75);
 }
 
+/*
+ * AMOLED: true white surfaces in the light and true black in the dark, with Catppuccin's accents and
+ * tones kept. The light block overrides the neutral tokens under `:root`; the dark block wins over
+ * both `.dark` and the light block by its higher specificity.
+ */
+[data-theme="amoled"] {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.625 0.1772 140.44);
+  --primary-foreground: oklch(0.1828 0.0204 284.2);
+  --secondary: oklch(0.955 0 0);
+  --secondary-foreground: oklch(0.145 0 0);
+  --muted: oklch(0.955 0 0);
+  --muted-foreground: oklch(0.44 0 0);
+  --accent: oklch(0.955 0 0);
+  --accent-foreground: oklch(0.145 0 0);
+  --border: oklch(0.88 0 0);
+  --input: oklch(0.82 0 0);
+  --ring: oklch(0.6638 0.1751 273.13);
+  --sidebar: oklch(0.97 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.625 0.1772 140.44);
+  --sidebar-primary-foreground: oklch(0.1828 0.0204 284.2);
+  --sidebar-accent: oklch(0.94 0 0);
+  --sidebar-accent-foreground: oklch(0.145 0 0);
+  --sidebar-border: oklch(0.88 0 0);
+  --sidebar-ring: oklch(0.6638 0.1751 273.13);
+}
+
+.dark[data-theme="amoled"] {
+  --background: oklch(0 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.145 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.145 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.8577 0.1092 142.72);
+  --primary-foreground: oklch(0.1828 0.0204 284.2);
+  --secondary: oklch(0.2 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.2 0 0);
+  --muted-foreground: oklch(0.78 0 0);
+  --accent: oklch(0.2 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --border: oklch(1 0 0 / 12%);
+  --input: oklch(1 0 0 / 18%);
+  --ring: oklch(0.8166 0.091 277.31);
+  --sidebar: oklch(0.145 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.8577 0.1092 142.72);
+  --sidebar-primary-foreground: oklch(0.1828 0.0204 284.2);
+  --sidebar-accent: oklch(0.2 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 12%);
+  --sidebar-ring: oklch(0.8166 0.091 277.31);
+}
+
 @keyframes work-pulse {
   0%,
   100% {
@@ -194,6 +255,11 @@
 .dark .ink-card {
   --foreground: oklch(0.324 0.0319 281.98);
   --background: oklch(0.8787 0.0426 272.28);
+}
+
+.dark[data-theme="amoled"] .ink-card {
+  --foreground: oklch(0.145 0 0);
+  --background: oklch(0.985 0 0);
 }
 
 @theme inline {
