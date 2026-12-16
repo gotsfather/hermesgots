@@ -38,12 +38,23 @@ const profile: Profile = {
 }
 
 /** The host: answers the reads, takes a run, and streams it when the test says. */
-function host({ refuse = false, refuseSteer = false, rows: initialRows = [] as unknown[] } = {}) {
+function host({
+  refuse = false,
+  refuseSteer = false,
+  holdOffset,
+  rows: initialRows = [] as unknown[],
+}: {
+  refuse?: boolean
+  refuseSteer?: boolean
+  holdOffset?: number
+  rows?: unknown[]
+} = {}) {
   const seen: string[] = []
   const bodies: Record<string, unknown> = {}
   let rows: unknown[] = initialRows
   let push: ((line: string) => void) | undefined
   let end: (() => void) | undefined
+  let releaseHeld: (() => void) | undefined
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -81,7 +92,15 @@ function host({ refuse = false, refuseSteer = false, rows: initialRows = [] as u
       })
     if (method === "POST" && /\/attachments\?name=/.test(url))
       return json({ path: `/uploads/${new URL(url).searchParams.get("name")}` })
-    if (url.includes("/messages?")) return json({ data: rows })
+    if (url.includes("/messages?")) {
+      const query = new URL(url).searchParams
+      const offset = Number(query.get("offset") ?? 0)
+      const limit = Number(query.get("limit") ?? 50)
+      const end = Math.max(0, rows.length - offset)
+      const data = rows.slice(Math.max(0, end - limit), end)
+      if (offset === holdOffset) await new Promise<void>((resolve) => (releaseHeld = resolve))
+      return json({ data })
+    }
     if (url.endsWith("/runs/live")) return json({ run_ids: {} })
     if (url.endsWith("/agents")) return json({ agents: [] })
     if (method === "POST" && url.endsWith("/v1/runs")) {
@@ -122,6 +141,10 @@ function host({ refuse = false, refuseSteer = false, rows: initialRows = [] as u
     seen,
     bodies,
     setRows: (next: unknown[]) => (rows = next),
+    release: () => {
+      releaseHeld?.()
+      releaseHeld = undefined
+    },
     event: async (event: Record<string, unknown>) => {
       await act(async () => push?.(JSON.stringify({ run_id: "r1", ...event })))
       await settle()
@@ -726,8 +749,8 @@ test("leaving Chat for another page drops the take, so the mic isn't left on", a
   await db.profiles.clear()
 })
 
-/** A chat on the host fuller than one page, already the bot's chat on this device. */
-async function longChat(fake: ReturnType<typeof host>) {
+/** A chat on the host of `count` rows, oldest first, already the bot's chat on this device. */
+async function pagedChat(fake: ReturnType<typeof host>, count = 50) {
   await db.profiles.put(profile)
   await db.conversations.put({
     id: "c1",
@@ -739,7 +762,7 @@ async function longChat(fake: ReturnType<typeof host>) {
     changedAt: 2,
   })
   fake.setRows(
-    Array.from({ length: 50 }, (_, i) => ({
+    Array.from({ length: count }, (_, i) => ({
       id: i + 1,
       role: i % 2 ? "assistant" : "user",
       content: `Line ${i}`,
@@ -747,6 +770,14 @@ async function longChat(fake: ReturnType<typeof host>) {
       ...(i % 2 ? { finish_reason: "stop" } : {}),
     })),
   )
+}
+
+const longChat = (fake: ReturnType<typeof host>) => pagedChat(fake)
+
+/** Waits until `ok` holds, giving the page's own async reads time to land. */
+async function until(ok: () => boolean) {
+  for (let i = 0; i < 100 && !ok(); i += 1) await settle()
+  assert.ok(ok(), "the condition held")
 }
 
 /** Makes the page as tall as `height` for each scroller, since this DOM has no layout. */
@@ -771,19 +802,59 @@ function tall(height: number) {
   }
 }
 
-test("a first page that fills the screen reads no more until you scroll up", async () => {
+test("a chat keeps reading older pages until it reaches the top", async () => {
   const fake = host()
-  await longChat(fake)
+  await pagedChat(fake, 120)
   const back = tall(4000)
   try {
     await mount(screen, async () => {
       await settle()
       await settle()
-      assert.match(log(), /Line 49/)
+      assert.match(log(), /Line 119/, "the newest page is drawn first")
+      await until(() => /Line 0/.test(log()))
       assert.ok(
-        !fake.seen.some((line) => line.includes("/messages?") && line.includes("offset=50")),
-        "no second page on open",
+        fake.seen.some((line) => line.includes("/messages?") && line.includes("offset=50")),
+        "the next older page was read",
       )
+      assert.ok(
+        fake.seen.some((line) => line.includes("/messages?") && line.includes("offset=100")),
+        "the last older page was read",
+      )
+      assert.ok(
+        !fake.seen.some((line) => line.includes("/messages?") && line.includes("offset=150")),
+        "the short page ends the walk",
+      )
+    })
+  } finally {
+    back()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("a small loader sits above the rows while older pages are still loading", async () => {
+  const fake = host({ holdOffset: 50 })
+  await pagedChat(fake, 120)
+  const back = tall(4000)
+  try {
+    await mount(screen, async () => {
+      await settle()
+      await until(() => Boolean(find("[data-loading-older]")))
+      assert.match(log(), /Line 119/)
+      const loader = find("[data-loading-older]")
+      const box = find('[role="log"]') as HTMLElement
+      const children = [...box.children]
+      const rowsAt = children.findIndex((one) => /Line 119/.test(one.textContent ?? ""))
+      const loaderAt = children.indexOf(loader!)
+      assert.ok(loaderAt >= 0 && loaderAt < rowsAt, "the loader stands above the rows")
+      assert.ok(
+        loader?.classList.contains("absolute"),
+        "the loader sits over the log rather than in its flow",
+      )
+      await act(async () => fake.release())
+      await until(() => /Line 0/.test(log()))
+      await until(() => find("[data-loading-older]") === null)
+      assert.equal(find("[data-loading-older]"), null, "the loader goes once the chat is whole")
     })
   } finally {
     back()
