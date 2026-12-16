@@ -132,3 +132,14 @@ test("more than one open pull request draws +N muted beside the lead one", async
     },
   )
 })
+
+test("an empty ring with no fraction draws no arc, while a full one fills it", async () => {
+  await mount(bar({ progress: progress({ frac: null, spin: false, line: "Waiting for you" }) }), async () => {
+    const arc = document.querySelector("[data-progress-arc]") as HTMLElement
+    assert.ok(Number(arc.style.strokeDashoffset) > 100, "the empty ring's arc is hidden")
+  })
+  await mount(bar({ progress: progress({ frac: 1, line: "All 7 done" }) }), async () => {
+    const arc = document.querySelector("[data-progress-arc]") as HTMLElement
+    assert.equal(Number(arc.style.strokeDashoffset), 0, "the full ring's arc shows all the way round")
+  })
+})

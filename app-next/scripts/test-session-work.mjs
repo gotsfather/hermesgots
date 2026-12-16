@@ -353,6 +353,17 @@ test("session progress: the priority order and nothing to show", () => {
     sessionProgress({ waiting: true, items: seven, prs: [pr(212, "open", "failure")] }).line,
     "Waiting for you",
   )
+  // Merged always shows a full ring, even with steps left.
+  assert.equal(sessionProgress({ items: seven, prs: [pr(212, "merged")] }).frac, 1)
+  // More than one open pull request appends the rest, muted, to the line in every state.
+  const two = [pr(1, "open", "failure"), pr(2, "open", "success")]
+  assert.equal(sessionProgress({ items: [], prs: two }).line, "#1 checks failed +1")
+  assert.equal(sessionProgress({ waiting: true, items: seven, prs: two }).line, "Waiting for you +1")
+  const running = [pr(1, "open", "success"), pr(2, "open", "pending")]
+  assert.equal(
+    sessionProgress({ busy: true, items: seven, prs: running }).line,
+    "5 of 7 · Compare the cover +1",
+  )
   // Checks failed beats working on steps.
   assert.equal(
     sessionProgress({ busy: true, items: seven, prs: [pr(212, "open", "failure")] }).line,

@@ -386,15 +386,18 @@ export function sessionProgress(input: SessionProgressInput): SessionProgress | 
       : pr && pr.state === "open" && pr.checks === "failure"
         ? "red"
         : null
+  const open = (input.prs ?? []).filter((one) => one.state === "open").length
+  const extra = pr ? open - (pr.state === "open" ? 1 : 0) : 0
+  const withExtra = (line: string) => (extra > 0 ? `${line} +${extra}` : line)
 
   if (waiting) {
-    return { frac, spin: false, line: "Waiting for you", tone: "info", dot: prDot }
+    return { frac, spin: false, line: withExtra("Waiting for you"), tone: "info", dot: prDot }
   }
   if (pr && failed) {
     return {
       frac: steps && done < total ? done / total : 1,
       spin: false,
-      line: `#${pr.number} checks failed`,
+      line: withExtra(`#${pr.number} checks failed`),
       tone: "danger",
       dot: "red",
     }
@@ -403,20 +406,18 @@ export function sessionProgress(input: SessionProgressInput): SessionProgress | 
     return {
       frac: done / total,
       spin: false,
-      line: `${done} of ${total} · ${now}`,
+      line: withExtra(`${done} of ${total} · ${now}`),
       tone: "muted",
       dot: prDot,
     }
   }
   if (pr) {
     const look = prLine(pr)
-    const open = (input.prs ?? []).filter((one) => one.state === "open").length
-    const extra = open - (pr.state === "open" ? 1 : 0)
     const tone = look.tone === "danger" ? "danger" : look.words === "checks passed" ? "green" : "muted"
     return {
-      frac: steps && done < total ? done / total : 1,
+      frac: pr.state === "merged" ? 1 : steps && done < total ? done / total : 1,
       spin: false,
-      line: `#${pr.number} ${look.words}${extra > 0 ? ` +${extra}` : ""}`,
+      line: withExtra(`#${pr.number} ${look.words}`),
       tone,
       dot: prDot,
     }

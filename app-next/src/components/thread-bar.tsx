@@ -73,7 +73,7 @@ export function ProgressRing({
           )}
           style={{
             strokeDasharray: progress.spin ? `${c / 4} ${c}` : `${c}`,
-            strokeDashoffset: progress.spin || frac === null ? 0 : c * (1 - frac),
+            strokeDashoffset: progress.spin ? 0 : frac === null ? c : c * (1 - frac),
             transformOrigin: "18px 18px",
           }}
         />
