@@ -1510,7 +1510,7 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
         )
         conn.execute("CREATE INDEX IF NOT EXISTS read_at ON reads (at)")
         # v96: which of a meeting's action items are done, as a JSON list of their places in the
-        # notes (meetings.py), and whether its recording is kept for playing back.
+        # notes (meetings.py).
         meeting_columns = {row[1] for row in conn.execute("PRAGMA table_info(meetings)")}
         if "done_items" not in meeting_columns:
             conn.execute("ALTER TABLE meetings ADD COLUMN done_items TEXT NOT NULL DEFAULT '[]'")

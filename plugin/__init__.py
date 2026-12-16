@@ -5706,7 +5706,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         found = await asyncio.to_thread(meetings.recording, store_path(), request.match_info["meeting_id"])
         if found is None:
             return _error(web, "This meeting has no recording kept.", 404)
-        return web.FileResponse(found, headers={"Cache-Control": "private, max-age=3600"})
+        headers = media.response_headers(
+            found.name, media.content_type(found), ranges="bytes", cache="private, max-age=3600"
+        )
+        return web.FileResponse(found, headers=headers)
 
     async def finish_meeting(request: "web.Request") -> "web.Response":
         return await meeting_step(request, meetings.finish)
