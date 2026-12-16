@@ -156,6 +156,7 @@ export function useThreadsList({
           ref={optionsButton}
           icon={EllipsisIcon}
           label="Options"
+          haspopup
           onClick={() => {
             menuFrom.current = optionsButton.current
             setMenuExtra(undefined)
@@ -574,6 +575,7 @@ function ActionButton({
   label,
   disabled,
   danger,
+  haspopup,
   onClick,
 }: {
   ref?: Ref<HTMLButtonElement>
@@ -581,6 +583,8 @@ function ActionButton({
   label: string
   disabled?: boolean
   danger?: boolean
+  /** Opens a menu, which a screen reader hears. */
+  haspopup?: boolean
   onClick?: () => void
 }) {
   return (
@@ -588,6 +592,7 @@ function ActionButton({
       ref={ref}
       type="button"
       aria-label={label}
+      aria-haspopup={haspopup ? "menu" : undefined}
       disabled={disabled}
       onClick={onClick}
       className={cn(
