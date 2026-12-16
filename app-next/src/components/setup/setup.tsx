@@ -15,6 +15,7 @@ import { tell } from "@/lib/tell"
 import { readClipboard } from "@/lib/clipboard"
 
 import { BotCoin } from "@/components/bot-coin"
+import { accentForHue } from "@/components/coin"
 import { Responsive } from "@/components/responsive"
 import {
   BoardArt,
@@ -105,10 +106,10 @@ function band(step: Step) {
   return "var(--band-vault)"
 }
 
-/** The face step tints with the bot's own hue, part of the bots' fixed character palette. */
+/** The face step tints with the bot's own accent, part of the bots' Catppuccin palette. */
 const faceBand = (hue: number): [string, string] => [
-  `oklch(0.96 0.03 ${hue})`,
-  `oklch(0.24 0.03 ${hue})`,
+  `oklch(0.96 0.03 ${accentForHue(hue, false).h})`,
+  `oklch(0.24 0.03 ${accentForHue(hue, true).h})`,
 ]
 
 function bandHeight(step: Step) {

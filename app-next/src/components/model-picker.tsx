@@ -338,14 +338,14 @@ interface Row {
   model: string
 }
 
-/** A provider's mark: its first letter on a tone of its own. */
+/** A provider's mark: its first letter on a Latte accent of its own. */
 const TONES = [
-  "bg-[oklch(0.55_0.13_45)]",
-  "bg-[oklch(0.5_0.16_260)]",
-  "bg-[oklch(0.5_0.13_150)]",
-  "bg-[oklch(0.42_0.02_260)]",
-  "bg-[oklch(0.5_0.15_330)]",
-  "bg-[oklch(0.5_0_0)]",
+  "bg-[#fe640b]",
+  "bg-[#1e66f5]",
+  "bg-[#40a02b]",
+  "bg-[#8839ef]",
+  "bg-[#ea76cb]",
+  "bg-[#e64553]",
 ]
 
 function toneOf(slug: string) {
