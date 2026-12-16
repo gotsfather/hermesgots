@@ -1,8 +1,7 @@
 /**
- * The box at the bottom of a chat, and what sits on its top edge. One button does three jobs: it
- * talks while the box is empty, sends once there is text, and stops the bot while it works. While the
- * bot is busy and you type, the edge asks how to send it: Next joins the host's queue, Right now is
- * today's steer.
+ * The box at the bottom of a chat, and what sits on its top edge. The mic stays beside one action
+ * button: Send once there is text, and Stop while the bot works. While the bot is busy and you
+ * type, the edge asks how to send it: Next joins the host's queue, Right now is today's steer.
  */
 import { ArrowUpIcon, FileIcon, MicIcon, PlusIcon, SquareIcon } from "lucide-react"
 import {
