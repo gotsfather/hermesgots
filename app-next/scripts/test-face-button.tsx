@@ -8,6 +8,7 @@ import test from "node:test"
 import { BOTS } from "@/components/bots"
 import { FaceButton } from "@/components/face-button"
 import { FloatingHeader } from "@/components/floating-header"
+import { Hub } from "@/components/hub"
 import { mount } from "./component-kit"
 
 const hermes = BOTS[0]
@@ -50,6 +51,21 @@ test("the phone header's menu and search keep their place while the face grows",
       assert.ok(
         slot?.parentElement?.classList.contains("top-[calc(var(--safe-top)+90px)]"),
         "Roster sits 12 px under the 70 px face",
+      )
+    },
+  )
+})
+
+test("the phone page starts below the enlarged header", async () => {
+  await mount(
+    <Hub bot={hermes}>
+      <div data-chat-row />
+    </Hub>,
+    async () => {
+      const main = document.querySelector("main")
+      assert.ok(
+        main?.classList.contains("pt-[calc(var(--safe-top)+94px)]"),
+        "a chat starts 94 px down, 16 px under the 70 px face",
       )
     },
   )

@@ -578,7 +578,7 @@ redesign adds. `deviceFor` in `src/components/responsive.tsx` picks the layout f
 - **Desktop:** the sidebar starts docked open at 320px.
 - **The header floats.** There is no top bar. The current bot's face and the side buttons float 8px
   below the safe area and 12px from the sides, over a 92px fade of the page colour, so content never
-  runs under them. A chat starts 80px down.
+  runs under them. A chat starts 94px down.
 - **Nothing sits under the status bar, the camera or the gesture bar.** The header, the phone's menu,
   a sheet and the row of places keep inside the safe area (`--safe-top` and `--safe-bottom` in
   `src/index.css`, which read the WebView's insets on any Android version).

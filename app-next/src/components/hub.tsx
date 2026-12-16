@@ -185,7 +185,7 @@ function PhoneHub({
       <main
         className={cn(
           "m-page min-h-0 flex-1 overflow-y-auto px-4",
-          head ? "" : bare ? "pt-[calc(var(--safe-top)+1rem)]" : "pt-[calc(var(--safe-top)+5rem)]",
+          head ? "" : bare ? "pt-[calc(var(--safe-top)+1rem)]" : "pt-[calc(var(--safe-top)+94px)]",
         )}
         // The box and the row float over the page's end, as the header floats over its top: the page
         // scrolls under both, and its last line still clears them.

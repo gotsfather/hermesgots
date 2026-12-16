@@ -94,7 +94,7 @@ export function FaceButton({
       }}
     >
       <CoinFace coin={bot} state={faceState(bot)} size={60} />
-      <HoldRing holding={pressed || !!holding} size={75} className="-inset-[2.5px]" />
+      <HoldRing holding={pressed || !!holding} className="-inset-[2.5px]" />
       <StatusDot
         presence={bot.presence}
         size={15}
