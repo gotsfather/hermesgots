@@ -69,7 +69,6 @@ export type ProjectsStart =
   | "home"
   | "project"
   | "new"
-  | "merged"
   | "started"
   | "files"
   | "cloning"
@@ -81,7 +80,7 @@ export type ProjectsStart =
 type Sheet = "" | "new" | "edit" | "files" | "usage" | "delete"
 
 const hermes = BOTS[0]
-const ON_BOARD: ProjectsStart[] = ["project", "merged", "started", "files", "menu", "usage"]
+const ON_BOARD: ProjectsStart[] = ["project", "started", "files", "menu", "usage"]
 
 /** Who worked on each card last, for a super agent's faces. */
 const CARD_FACE: Record<string, string> = {
@@ -123,7 +122,6 @@ export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
   const [menu, setMenu] = useState(start === "menu")
   const menuButton = useRef<HTMLButtonElement>(null)
   const [filter, setFilter] = useState<"all" | "archived">("all")
-  const [merged, setMerged] = useState(start === "merged")
   const [allDone, setAllDone] = useState(false)
   const [made, setMade] = useState<{ project: Project; cloning: boolean } | null>(
     start === "cloning" ? { project: CLONING, cloning: true } : null,
@@ -141,7 +139,7 @@ export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
   const say = (t: string) => setToast(t)
 
   const todo = GOTS_BOARD.todo.filter((c) => !took.includes(c.id))
-  const needs = GOTS_BOARD.needs.filter((c) => !(merged && c.id === "roster"))
+  const needs = GOTS_BOARD.needs
   const working: LaneCardData[] = [
     ...started.map((s, i) => ({
       id: `started-${i}`,
@@ -152,22 +150,13 @@ export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
     })),
     ...GOTS_BOARD.working,
   ]
-  const doneAll: LaneCardData[] = [
-    ...(merged
-      ? [{ id: "roster-done", title: "Roster on tablet", sub: "Merged #212 just now" }]
-      : []),
-    ...GOTS_BOARD.done,
-  ]
-  const done = allDone ? doneAll : doneAll.slice(0, DONE_SHOWN + (merged ? 1 : 0))
+  const doneAll: LaneCardData[] = [...GOTS_BOARD.done]
+  const done = allDone ? doneAll : doneAll.slice(0, DONE_SHOWN)
   const cards: Record<Lane, LaneCardData[]> = { needs, working, todo, done }
   const count = (k: Lane) => (k === "done" ? doneAll.length : cards[k].length)
 
   const act = (card: LaneCardData, a: CardAct) => {
     switch (a) {
-      case "merge":
-        setMerged(true)
-        say("Merged #212. The session closes by itself.")
-        return
       case "start":
         setTook([...took, card.id])
         setStarted([{ title: card.title, from: card.source?.from ?? "" }, ...started])
@@ -313,7 +302,7 @@ export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
               ) : undefined
             }
             more={
-              l.key === "done" && doneAll.length > DONE_SHOWN + (merged ? 1 : 0) ? (
+              l.key === "done" && doneAll.length > DONE_SHOWN ? (
                 <button
                   type="button"
                   aria-expanded={allDone}

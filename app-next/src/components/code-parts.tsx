@@ -1,7 +1,7 @@
 /**
  * The pieces of the Code board: the card for a session that needs you, a working session's card with
- * its step ring, a row for one ready to merge or resting, an item of a session's thread, the card that
- * waits in the box's place, and a section of the work panel beside the thread.
+ * its step ring, a row for one resting, an item of a session's thread, the card that waits in the
+ * box's place, and the one list of the work beside the thread.
  */
 import {
   CheckIcon,
@@ -13,13 +13,11 @@ import {
   GitMergeIcon,
   GitPullRequestClosedIcon,
   GitPullRequestIcon,
-  ListChecksIcon,
   MapIcon,
   MessageCircleQuestionIcon,
   PencilIcon,
   ShieldAlertIcon,
   SquareTerminalIcon,
-  UsersIcon,
   XIcon,
   ZapIcon,
   type LucideIcon,
@@ -264,7 +262,7 @@ export function WorkingView({
   )
 }
 
-/** A row in Ready to merge or Resting: an icon, the title and one line, and its buttons if any. */
+/** A row in Ready or Resting: an icon, the title and one line, and its buttons if any. */
 export function SessionRow({
   title,
   sub,
@@ -481,130 +479,6 @@ export function PrPill({
       {`#${n} · ${said}`}
       {more ? <span className="font-normal text-muted-foreground">+{more}</span> : null}
     </button>
-  )
-}
-
-export interface WorkRow {
-  t: string
-  mono?: boolean
-  kind?: StepKind | "fail" | "file" | "helper"
-  add?: number
-  rem?: number
-  /** A row you can open, such as a changed file, which opens its diff. */
-  go?: () => void
-  /** What a screen reader says the tap does. */
-  label?: string
-}
-
-/** A row's mark: a tick, a cross, the spinner (blue for a helper), a page, or an open circle. */
-function RowIcon({ kind }: { kind: WorkRow["kind"] }) {
-  if (kind === "done")
-    return <CheckIcon aria-hidden className={cn("size-4 shrink-0", GREEN_TEXT)} />
-  if (kind === "fail") return <XIcon aria-hidden className="size-4 shrink-0 text-destructive-ink" />
-  if (kind === "doing" || kind === "helper")
-    return <WorkSpinner tone={kind === "helper" ? "info" : "green"} className="shrink-0" />
-  if (kind === "file")
-    return <FileTextIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-  return <CircleIcon aria-hidden className="size-4 shrink-0 text-muted-foreground/60" />
-}
-
-export type WorkSectionName = "Plan" | "Steps" | "Changes" | "Sub-agents" | "Pull request" | "Made"
-
-const SECTION_ICON: Record<WorkSectionName, LucideIcon> = {
-  Plan: MapIcon,
-  Steps: ListChecksIcon,
-  Changes: PencilIcon,
-  "Sub-agents": UsersIcon,
-  "Pull request": GitPullRequestIcon,
-  Made: FileTextIcon,
-}
-
-/** One section of the work beside the thread: Plan, Steps, Changes, Sub-agents, Pull request or Made. */
-export function WorkSection({
-  name,
-  note,
-  noteTone,
-  noteMono,
-  bar,
-  rows,
-  acts,
-}: {
-  name: WorkSectionName
-  note?: ReactNode
-  noteTone?: Tone
-  /** Draw the note in the code face, as a branch or a file name is. */
-  noteMono?: boolean
-  /** Steps done, as a part of one. */
-  bar?: number
-  rows: WorkRow[]
-  acts?: Act[]
-}) {
-  const Icon = SECTION_ICON[name]
-  return (
-    <section
-      aria-label={name}
-      className="flex flex-col gap-2 rounded-2xl bg-card p-3.5 ring-1 ring-border"
-    >
-      <h3 className="flex items-center gap-2 text-sm font-semibold">
-        <Icon aria-hidden className="size-4 text-muted-foreground" />
-        <span className="flex-1">{name}</span>
-        {note && (
-          <span
-            className={cn(
-              "text-xs font-medium",
-              noteTone && toneText(noteTone),
-              noteMono && "font-mono",
-            )}
-          >
-            {note}
-          </span>
-        )}
-      </h3>
-      {bar !== undefined && (
-        <span aria-hidden className="h-1.5 overflow-hidden rounded-full bg-muted">
-          <span
-            className={cn("block h-full rounded-full", GREEN_FILL)}
-            style={{ width: `${Math.round(bar * 100)}%` }}
-          />
-        </span>
-      )}
-      <ul className="flex flex-col">
-        {rows.map((r) => {
-          const inner = (
-            <>
-              <RowIcon kind={r.kind} />
-              <span
-                className={cn(
-                  "min-w-0 flex-1 truncate",
-                  r.mono && "font-mono text-xs",
-                  r.kind === "done" && "text-muted-foreground",
-                )}
-              >
-                {r.t}
-              </span>
-              {r.add !== undefined && <LineDiff add={r.add} rem={r.rem ?? 0} />}
-            </>
-          )
-          return (
-            <li key={r.t}>
-              {r.go ? (
-                <button
-                  type="button"
-                  aria-label={r.label}
-                  onClick={r.go}
-                  className="-mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center gap-2.5 rounded-xl px-2 text-left text-sm hover:bg-accent"
-                >
-                  {inner}
-                </button>
-              ) : (
-                <span className="flex min-h-9 items-center gap-2.5 text-sm">{inner}</span>
-              )}
-            </li>
-          )
-        })}
-      </ul>
-      {acts && acts.length > 0 && <Acts acts={acts} />}
-    </section>
   )
 }
 

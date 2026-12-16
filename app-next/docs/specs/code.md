@@ -1,6 +1,6 @@
 # Code, rethought as a workbench
 
-Code is where your bot writes software for you. Home sorts every coding session by what it needs from you: answer it, watch it, merge it, or let it rest. Commands to allow and questions can be answered right from the list. Inside a session, the chat sits next to the work: its steps, changed files, sub-agents and pull request. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.
+Code is where your bot writes software for you. Home sorts every coding session by what it needs from you: answer it, watch it, or let it rest. Commands to allow and questions can be answered right from the list. Inside a session, the chat sits next to the work: its pull requests, steps, changed files, sub-agents and made files. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.
 
 - **Screen:** `CodeScreen` in `src/components/code-screen.tsx`
 - **Stories:** `Redesign/Screens/Code` in `src/components/redesign-screen-code.stories.tsx`
@@ -19,11 +19,11 @@ unlike its line here fails the tests.
 ### On a phone
 
 - **Code** · `home` · New in the app · phone
-  Four bands: Needs you, Working, Ready to merge and Resting. A command to allow or a question gets its answer buttons right on the card.
+  Four bands: Needs you, Working, Ready and Resting. A command to allow or a question gets its answer buttons right on the card.
 - **A command to allow** · `approval` · Works today · phone
   Today’s Once, This session, Always and Deny, in the box’s place. The command shows in full, in the code font.
 - **The work sheet** · `work` · New in the app · phone
-  The strip above the box opens the work: steps from the bot’s own to-do list, files changed, sub-agents and what it made.
+  The strip above the box opens the work: every pull request with finished ones folded, steps with done ones folded, files changed grouped by folder, sub-agents and what it made.
 - **A changed file** · `file` · New in the app · phone
   A file under Changes opens its edits, one card each, with the file's own line numbers. Previous and Next step through the other files.
 - **A plan to read** · `plan` · Works today · phone
@@ -47,8 +47,8 @@ unlike its line here fails the tests.
 
 - **The work beside the chat** · `session` · New in the app · tablet
   The same work panel, from 300 px wide, next to the 80 px rail.
-- **Ready to merge** · `ready` · Needs plugin work · tablet
-  A session whose pull request passed its checks offers Merge. The app and plugin can’t merge yet. Closing the session after a merge works today.
+- **Checks passed** · `ready` · New in the app · tablet
+  A session whose pull request passed its checks sits in Ready and opens its pull request on GitHub. There is no Merge in the app.
 
 ### Starting and finishing
 
@@ -83,7 +83,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The chat: what you asked, what the bot says, and each tool call with its lines added and removed.
 - The box: mode, the pull request pill, and Send, which turns into Stop while it works. The mode pill sits clear of + and the words; when the words outgrow the row they move to the line above, leaving the gap between the mode pill and Send empty.
 - In the box’s place, when it waits: the plan, the command to allow, or the question.
-- Beside it: Steps, Changes, Sub-agents, Pull request and Made. Until the session has any of them, nothing is drawn beside it: no stand-in while it loads.
+- Beside it: Pull requests, Steps, Changes, Sub-agents and Made, one list with no boxes. A section with nothing in it is left out. Done steps and finished pull requests fold in place, the step in progress is highlighted, and changed files group by folder with a +/− bar.
 - A file under Changes opens a sheet of its edits, one card each with its lines. Previous and Next step through the other files. It shows only edits made by the bot's edit tools: a file a command changed, or the branch's whole diff, needs plugin work.
 
 ### What’s already in the app or plugin
@@ -114,5 +114,5 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - Works today: modes, the plan, approval and question cards, stop, sub-agents, the pull request pill, Resolve and Discard.
 - New in the app: the bands, answering from the list, the step on each tile, the work panel, starting from the home.
-- Needs plugin work: Merge, and the whole diff of a branch against main.
+- Needs plugin work: the whole diff of a branch against main.
 - Future: a super agent that shows every bot’s sessions together.

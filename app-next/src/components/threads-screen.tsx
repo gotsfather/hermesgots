@@ -27,7 +27,7 @@ import { BOTS } from "./bots"
 import { Composer } from "./composer"
 import { QuestionCard } from "./docked-cards"
 import { BotText, MyBubble, WorkRow } from "./chat-parts"
-import { WorkAside, WorkSection } from "./code-parts"
+import { WorkAside, WorkList } from "./code-parts"
 import { Hub, Toast } from "./hub"
 import { INPUT, PillButton } from "./page-frame"
 import { OptionsMenu } from "./options-menu"
@@ -1037,28 +1037,14 @@ function ThreadPage({
 function HeatWork({ device }: { device: Device }) {
   return (
     <WorkAside device={device}>
-      <div className="flex flex-col gap-3 p-4">
-        <WorkSection
-          name="Steps"
-          note="1 of 3"
-          noteTone="green"
-          bar={1 / 3}
-          rows={[
-            { t: "Find installers near the house", kind: "done" },
-            { t: "Ask three for a quote", kind: "doing" },
-            { t: "Put the quotes side by side", kind: "todo" },
-          ]}
-        />
-        <WorkSection
-          name="Sub-agents"
-          note="2 working"
-          noteTone="info"
-          rows={[
-            { t: "Ask Warmte Direct for a quote", kind: "helper" },
-            { t: "Ask Klimaat Plus for a quote", kind: "helper" },
-          ]}
-        />
-      </div>
+      <WorkList
+        steps={[
+          { t: "Find installers near the house", kind: "done" },
+          { t: "Ask three for a quote", kind: "doing" },
+          { t: "Put the quotes side by side", kind: "todo" },
+        ]}
+        helpers={["Ask Warmte Direct for a quote", "Ask Klimaat Plus for a quote"]}
+      />
     </WorkAside>
   )
 }

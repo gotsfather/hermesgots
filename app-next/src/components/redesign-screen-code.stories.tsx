@@ -87,8 +87,8 @@ export const Question: Story = {
 }
 
 export const Ready: Story = {
-  name: "Ready to merge",
-  tags: ["needs-plugin-work"],
+  name: "Checks passed",
+  tags: ["new-in-the-app"],
   render: () => (
     <Screen>
       <CodeScreen start="ready" />

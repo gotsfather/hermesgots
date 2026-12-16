@@ -1,7 +1,7 @@
 /**
  * Projects with a real bot: the server's projects as a gallery that says which need you, and one
  * project's board from its sessions, their pull requests and the issues ready for the bot. Merge
- * shows only where the host offers it, and the … menu writes to the host.
+ * stays out of the app, and the … menu writes to the host.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -163,7 +163,7 @@ test("the gallery says which project needs you, and a cloning one says how far a
       const gots = find('button[aria-label="Gots: needs you"]')
       assert.ok(gots, "Gots's card wears what it needs")
       assert.match(gots?.textContent ?? "", /1 needs you1 working/)
-      assert.match(gots?.textContent ?? "", /Latest: Roster on tablet · #212 passed its checks/)
+      assert.match(gots?.textContent ?? "", /Latest: Roster on tablet · #212 checks passed/)
       const garden = find('button[aria-label="Smart garden: cloning"]')
       assert.match(garden?.textContent ?? "", /Cloning 1 of 2 repositories/)
       assert.ok(button("New project"), "New project is at hand")
@@ -183,9 +183,10 @@ test("a project's board: a pull request to look at, what runs, an issue ready, a
       await settle()
       await settle()
       const needs = find('section[aria-label="Needs you"]')?.textContent ?? ""
-      assert.match(needs, /Roster on tablet#212 passed its checks and is ready to merge/)
+      assert.match(needs, /Roster on tablet#212 checks passed/)
       assert.ok(find('button[aria-label="Open on GitHub: Roster on tablet"]'))
-      absent('button[aria-label="Merge: Roster on tablet"]', "no Merge the host can't do")
+      assert.doesNotMatch(needs, /\bMerge\b/)
+      assert.doesNotMatch(needs, /ready to merge/i)
       assert.match(
         find('section[aria-label="Working"]')?.textContent ?? "",
         /Smoother drawerWorking/,
@@ -213,14 +214,19 @@ test("a project's board: a pull request to look at, what runs, an issue ready, a
   )
 })
 
-test("Merge shows where the host offers it, and asks the host to merge that session's pull request", async () => {
+test("a project's board draws no Merge even where the host offers session_merge", async () => {
   await onProjects(
     "/bot/p1/projects/gots",
     { sessions: [session("ready", "Roster on tablet")], features: [...ALL, "session_merge"] },
     async (wrote) => {
-      await click(find('button[aria-label="Merge: Roster on tablet"]'))
-      await settle()
-      assert.deepEqual(wrote.at(-1), { url: "/sessions/s-ready/merge", body: {} })
+      const needs = find('section[aria-label="Needs you"]')?.textContent ?? ""
+      assert.match(needs, /#212 checks passed/)
+      assert.doesNotMatch(main(), /\bMerge\b/, "no Merge act anywhere on the board")
+      assert.equal(
+        [...document.querySelectorAll("button")].filter((b) => b.textContent?.includes("Merge")).length,
+        0,
+      )
+      assert.equal(wrote.filter((w) => w.url.endsWith("/merge")).length, 0)
     },
   )
 })

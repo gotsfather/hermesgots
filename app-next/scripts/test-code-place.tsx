@@ -97,7 +97,7 @@ function host(
   }) as typeof fetch
 }
 
-const FEATURES = ["projects", "prs_batch", "sessions", "todos"]
+const FEATURES = ["projects", "prs_batch", "sessions", "todos", "session_merge"]
 
 async function onCode(body: () => Promise<void>) {
   await mount(
@@ -132,12 +132,13 @@ test("Code sorts the sessions into bands, and a session opens with its own heade
     assert.match(needs, /npm install/)
     assert.match(find('section[aria-label="Working"]')?.textContent ?? "", /Smoother drawer/)
     assert.match(
-      find('section[aria-label="Ready to merge"]')?.textContent ?? "",
-      /Roster on tablet.*#212 passed its checks/,
+      find('section[aria-label="Ready"]')?.textContent ?? "",
+      /Roster on tablet.*#212 checks passed/,
     )
     assert.match(find('section[aria-label="Resting"]')?.textContent ?? "", /Dark mode/)
     assert.doesNotMatch(main(), /Not a project chat/, "a chat outside a project isn't a session")
-    absent('button[aria-label="Merge: Roster on tablet"]', "no Merge the host can't do")
+    assert.doesNotMatch(main(), /\bMerge\b/, "no Merge act, even where the host offers session_merge")
+    assert.doesNotMatch(main(), /ready to merge/i, "a green pull request says Checks passed")
     assert.ok(find('[aria-label^="What should"], textarea'), "the box asks what to build")
 
     await click(find('section[aria-label="Working"] button'))
@@ -318,7 +319,7 @@ test("Code leaves out empty lanes, and its resolved sessions list when asked", a
     await settle()
     assert.ok(find('section[aria-label="Working"]'), "the lane with a session shows")
     absent('section[aria-label="Needs you"]', "an empty lane is left out")
-    absent('section[aria-label="Ready to merge"]')
+    absent('section[aria-label="Ready"]')
     absent('section[aria-label="Resting"]')
     await click(button("1 resolved this week"))
     assert.match(
@@ -670,6 +671,98 @@ test("on a phone a side thread keeps its to-dos on the box, with nothing beside 
           "the pill stays on the box",
         )
       },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("a session's work panel lists every pull request, folds finished ones and the edge pill shows +N without Merge", async () => {
+  const realFetch = globalThis.fetch
+  const json = (body: unknown) =>
+    new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } })
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    const path = url.slice(url.indexOf("/api/plugins/gots") + "/api/plugins/gots".length)
+    if (path === "/info")
+      return json({ features: ["projects", "prs_batch", "sessions", "todos", "session_merge"] })
+    if (path === "/projects") return json({ projects: PROJECTS })
+    if (path === "/runs/live") return json({ sessions: {}, run_ids: {} })
+    if (path.startsWith("/prs?"))
+      return json({
+        prs: {
+          "s-multi": [
+            {
+              repo: "gotsfather/hermesgots",
+              number: 212,
+              title: "Smoother drawer",
+              state: "open",
+              checks: "success",
+              url: "https://github.com/gotsfather/hermesgots/pull/212",
+            },
+            {
+              repo: "gotsfather/hermesgots-site",
+              number: 31,
+              title: "Document the drawer",
+              state: "open",
+              checks: "pending",
+              url: "https://github.com/gotsfather/hermesgots-site/pull/31",
+            },
+            {
+              repo: "gotsfather/hermesgots",
+              number: 209,
+              title: "Drawer spring",
+              state: "closed",
+              checks: null,
+              url: "https://github.com/gotsfather/hermesgots/pull/209",
+            },
+          ],
+        },
+      })
+    if (url.includes("/messages?") || url.endsWith("/agents") || url.includes("/queue"))
+      return json({ data: [], agents: [], items: [] })
+    return json({})
+  }) as typeof fetch
+  try {
+    await db.profiles.bulkPut([profile("multi")])
+    await db.conversations.bulkPut([session("multi", "Smoother drawer")])
+    await onDesktop(() =>
+      mount(
+        <MemoryRouter initialEntries={["/bot/p1/threads/multi"]}>
+          <Routes>
+            <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+          </Routes>
+        </MemoryRouter>,
+        async () => {
+          await settle()
+          await settle()
+          await settle()
+          const aside = find('aside[aria-label="The work"]')
+          assert.ok(aside, "the work aside is beside the session")
+          const work = aside?.textContent ?? ""
+          assert.match(work, /Pull requests/)
+          assert.match(work, /2 open/)
+          assert.match(work, /#212 Smoother drawer/)
+          assert.match(work, /#31 Document the drawer/)
+          assert.match(work, /1 closed earlier/)
+          assert.ok(!work.includes("#209 Drawer spring"), "the finished pull request starts folded")
+          assert.ok(aside?.querySelector('a[href*="/pull/212"]'), "a pull request row opens on GitHub")
+          assert.ok(aside?.querySelector('a[href*="/pull/31"]'))
+          const pill = find('button[aria-label^="Pull request 212, checks passed"]')
+          assert.ok(pill, "the edge pill names the leading pull request")
+          assert.match(pill?.textContent ?? "", /\+1/, "and counts the other open one")
+          assert.doesNotMatch(document.body.textContent ?? "", /\bMerge\b/)
+          assert.doesNotMatch(document.body.textContent ?? "", /ready to merge/i)
+          const fold = [...(aside?.querySelectorAll("button") ?? [])].find((b) =>
+            b.textContent?.includes("closed earlier"),
+          )
+          await click(fold ?? null)
+          assert.match(aside?.textContent ?? "", /#209 Drawer spring/)
+          assert.match(aside?.textContent ?? "", /Closed/)
+        },
+      ),
     )
   } finally {
     globalThis.fetch = realFetch
