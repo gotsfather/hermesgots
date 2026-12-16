@@ -28,6 +28,11 @@ type Story = StoryObj<typeof meta>
 
 /** Camera, photos and files, then skills and pointing at a session or a bot. */
 export const Plus: Story = { render: () => <PlusSheet botName="Hermes" /> }
+/** In a new thread whose host runs sessions: Start a code session, under it the project picked. */
+export const PlusInANewThread: Story = {
+  name: "Plus, in a new thread",
+  render: () => <PlusSheet botName="Hermes" onCode={() => {}} project="hermesgots" />,
+}
 /** On a tablet or desktop the + menu stands beside its + button, not as a centred sheet. */
 export const PlusBesideItsButton: Story = {
   name: "Plus, beside its button",

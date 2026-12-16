@@ -68,6 +68,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - A command's output and an edit's diff stop at a set height and scroll inside, with no Show all; a command opens at its last line. Long lines wrap; nothing scrolls sideways. A command's input is bold, its output plain.
 - Docked cards: 12 px from the sides, 24 px corners, 48 px buttons, with the main choice twice as wide as Don’t allow.
 - The header floats over the top with its fade: back, the bot's coin with the title, and the thread's menu as three pieces; the chat starts below it. On wider screens the main chat has only the coin, centered.
+- On a tablet or desktop a side thread with steps, changes or sub-agents has them beside it, in a coding session's work panel: the chat keeps its 672 px column where there is room and the panel takes the width past it. The to-do pill then leaves the box. New in the app: all three are read today; a phone keeps the pill. Threads' Work beside it moment draws it.
 
 ### Loading a chat
 

@@ -25,6 +25,7 @@ import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
 import { botById, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
+import type { Device } from "./responsive"
 import { Acts, type Act } from "./page-frame"
 import {
   MODE_NAME,
@@ -593,5 +594,24 @@ export function WorkSection({
       </ul>
       {acts && acts.length > 0 && <Acts acts={acts} />}
     </section>
+  )
+}
+
+/**
+ * The work beside a thread on a tablet or desktop: from 300 px on a tablet and 340 px on a desktop,
+ * taking every pixel past the thread's 672 px column where there is room, up to the column's own
+ * width. Where there isn't, the panel keeps its floor and the column narrows.
+ */
+export function WorkAside({ device, children }: { device: Device; children: ReactNode }) {
+  return (
+    <aside
+      aria-label="The work"
+      className={cn(
+        "flex-[999_1_0%] overflow-y-auto border-l border-border p-4",
+        device === "tablet" ? "max-w-[672px] min-w-[300px]" : "max-w-[672px] min-w-[340px]",
+      )}
+    >
+      {children}
+    </aside>
   )
 }

@@ -4,6 +4,7 @@
  */
 import assert from "node:assert/strict"
 import test from "node:test"
+import { act } from "react"
 import { MemoryRouter, Route, Routes } from "react-router"
 
 import { db, type Conversation, type Profile } from "@/lib/db"
@@ -329,4 +330,350 @@ test("Code leaves out empty lanes, and its resolved sessions list when asked", a
   globalThis.fetch = realFetch
   await db.conversations.clear()
   await db.profiles.clear()
+})
+
+/** Lays every box out as wide as a desktop, so the hub draws a desktop's layout. */
+async function onDesktop(body: () => Promise<void>) {
+  const real = Element.prototype.getBoundingClientRect
+  Element.prototype.getBoundingClientRect = function () {
+    return { ...real.call(this), width: 1440, height: 900 }
+  }
+  try {
+    await body()
+  } finally {
+    Element.prototype.getBoundingClientRect = real
+  }
+}
+
+test("a session still being read draws nothing beside it in place of its work", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(FEATURES, PROJECTS, [])
+  try {
+    await db.profiles.bulkPut([profile("wide")])
+    await db.conversations.bulkPut([session("run", "Smoother drawer")])
+    await onDesktop(() =>
+      mount(
+        <MemoryRouter initialEntries={["/bot/p1/threads/run"]}>
+          <Routes>
+            <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+          </Routes>
+        </MemoryRouter>,
+        async () => {
+          await settle()
+          await settle()
+          assert.ok(find('[aria-label="Sidebar"]'), "drawn as a desktop")
+          // Its transcript and to-do list never answer here: a placeholder card used to stand in.
+          assert.doesNotMatch(document.body.textContent ?? "", /Steps show here/)
+          absent('aside[aria-label="The work"]', "no work panel before there is work")
+        },
+      ),
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("on a wide screen a side thread's steps sit beside it, and the box drops its pill", async () => {
+  const realFetch = globalThis.fetch
+  const todo = {
+    revision: 1,
+    todos: [
+      { id: "1", content: "Read both quotes", status: "completed" },
+      { id: "2", content: "Compare the cover", status: "in_progress" },
+    ],
+  }
+  globalThis.fetch = host(
+    FEATURES,
+    PROJECTS,
+    [],
+    [
+      {
+        id: 1,
+        role: "assistant",
+        content: "",
+        tool_calls: [
+          {
+            id: "c1",
+            type: "function",
+            function: { name: "todo_list", arguments: JSON.stringify({ todos: todo.todos }) },
+          },
+        ],
+      },
+      {
+        id: 2,
+        role: "tool",
+        content: JSON.stringify(todo),
+        tool_call_id: "c1",
+        tool_name: "todo_list",
+      },
+    ],
+  )
+  try {
+    await db.profiles.bulkPut([profile("side")])
+    await db.conversations.bulkPut([session("car", "Car insurance", { projectId: undefined })])
+    await onDesktop(() =>
+      mount(
+        <MemoryRouter initialEntries={["/bot/p1/threads/car"]}>
+          <Routes>
+            <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+          </Routes>
+        </MemoryRouter>,
+        async () => {
+          await settle()
+          await settle()
+          const work = find('aside[aria-label="The work"]')?.textContent ?? ""
+          assert.match(work, /Steps.*1 of 2/, "the steps beside the thread")
+          assert.match(work, /Compare the cover/)
+          assert.doesNotMatch(main(), /to-dos done/, "and not again on the box")
+        },
+      ),
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+/** A new thread opened from the Threads box's +, with the add sheet up. */
+async function newThreadWithPlus(base: string, features: string[], projects: unknown[]) {
+  const wrote: { url: string; body: unknown }[] = []
+  globalThis.fetch = host(features, projects, wrote)
+  await db.conversations.clear()
+  await db.profiles.bulkPut([profile(base)])
+  return wrote
+}
+
+const threadsScreen = (
+  <MemoryRouter initialEntries={["/bot/p1/threads"]}>
+    <Routes>
+      <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+    </Routes>
+  </MemoryRouter>
+)
+
+test("a new thread's + starts a code session in a ready project, keeping what was typed", async () => {
+  const realFetch = globalThis.fetch
+  const wrote = await newThreadWithPlus("start", FEATURES, [
+    ...PROJECTS,
+    { ...PROJECTS[0], id: "site", name: "Website", status: "cloning" },
+    { ...PROJECTS[0], id: "old", name: "Old blog", archived: true },
+  ])
+  try {
+    await mount(threadsScreen, async () => {
+      await settle()
+      await click(find('button[aria-label="Add a photo, file or skill"]'))
+      await settle()
+      await settle()
+      const box = find("textarea") as HTMLTextAreaElement
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+          box,
+          "Make the drawer slide smoother",
+        )
+        box.dispatchEvent(new Event("input", { bubbles: true }))
+      })
+      await click(button("Start a code session"))
+      await settle()
+      await settle()
+      const sheet = find('[role="dialog"][aria-label="Start a code session"]')
+      assert.ok(sheet, "the projects come up")
+      assert.deepEqual(
+        [...sheet!.querySelectorAll("button")].map((row) => row.textContent?.trim()),
+        ["Gots"],
+        "only a project that is ready, and not archived",
+      )
+      await click(button("Gots"))
+      await settle()
+      absent('[role="dialog"][aria-label="Start a code session"]', "a pick closes the sheet")
+      absent('[role="dialog"][aria-label="Add to your message"]', "and the + sheet stays shut")
+      assert.match(find("[data-thread-head]")?.textContent ?? "", /New session.*Gots/)
+      assert.equal(
+        (find("textarea") as HTMLTextAreaElement).value,
+        "Make the drawer slide smoother",
+        "what was typed stays",
+      )
+      await act(async () => {
+        find("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+      })
+      await settle()
+      await settle()
+      const made = await db.conversations.toArray()
+      assert.equal(made.length, 1, "the first message makes the chat")
+      assert.equal(made[0].projectId, "gots", "in the project picked")
+      assert.ok(
+        wrote.some(
+          (w) =>
+            w.url.endsWith(`/sessions/${made[0].hermesSessionId}/workspace`) &&
+            (w.body as { project_id?: string }).project_id === "gots",
+        ),
+        "and the plugin is asked for its worktree there",
+      )
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("a new thread offers no code session where the host runs none", async () => {
+  const realFetch = globalThis.fetch
+  await newThreadWithPlus("nosessions", ["projects"], PROJECTS)
+  try {
+    await mount(threadsScreen, async () => {
+      await settle()
+      await click(find('button[aria-label="Add a photo, file or skill"]'))
+      await settle()
+      await settle()
+      assert.ok(find('[role="dialog"][aria-label="Add to your message"]'))
+      assert.equal(button("Start a code session"), null)
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+})
+
+/** Opens the + sheet on the Threads box and its Start a code session. */
+async function openProjectSheet() {
+  await click(find('button[aria-label="Add a photo, file or skill"]'))
+  await settle()
+  await settle()
+  // Once a project is picked, the row names it under its title.
+  await click(
+    [...document.querySelectorAll("button")].find((b) =>
+      b.textContent?.startsWith("Start a code session"),
+    ) ?? null,
+  )
+  await settle()
+  await settle()
+  return find('[role="dialog"][aria-label="Start a code session"]')
+}
+
+test("a new thread's project sheet says so when no project is ready, and offers Projects", async () => {
+  const realFetch = globalThis.fetch
+  await newThreadWithPlus("noready", FEATURES, [{ ...PROJECTS[0], status: "cloning" }])
+  try {
+    await mount(threadsScreen, async () => {
+      await settle()
+      const sheet = await openProjectSheet()
+      assert.ok(sheet, "the sheet comes up")
+      assert.match(sheet!.textContent ?? "", /Projects show here once one is ready/)
+      assert.ok(button("Open Projects"), "and offers Projects")
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+})
+
+test("a new thread's project sheet says so when the projects can't be read", async () => {
+  const realFetch = globalThis.fetch
+  await newThreadWithPlus("failed", FEATURES, PROJECTS)
+  const base = globalThis.fetch
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
+    String(input).endsWith("/projects")
+      ? Promise.resolve(new Response("", { status: 500 }))
+      : base(input, init)) as typeof fetch
+  try {
+    await mount(threadsScreen, async () => {
+      await settle()
+      const sheet = await openProjectSheet()
+      assert.match(sheet?.textContent ?? "", /Couldn’t read this bot’s projects/)
+      assert.ok(button("Open Projects"))
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+})
+
+test("picking again in a new thread changes its project", async () => {
+  const realFetch = globalThis.fetch
+  await newThreadWithPlus("again", FEATURES, [
+    ...PROJECTS,
+    { ...PROJECTS[0], id: "site", name: "Website", created_at: (T - 86_400_000 * 40) / 1000 },
+  ])
+  try {
+    await mount(threadsScreen, async () => {
+      await settle()
+      await openProjectSheet()
+      await click(button("Gots"))
+      await settle()
+      await settle()
+      assert.match(find("[data-thread-head]")?.textContent ?? "", /Gots/)
+      await openProjectSheet()
+      await click(button("Website"))
+      await settle()
+      const head = find("[data-thread-head]")?.textContent ?? ""
+      assert.match(head, /Website/, "the new pick")
+      assert.doesNotMatch(head, /Gots/, "in place of the old one")
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("on a phone a side thread keeps its to-dos on the box, with nothing beside it", async () => {
+  const realFetch = globalThis.fetch
+  const todos = [
+    { id: "1", content: "Read both quotes", status: "completed" },
+    { id: "2", content: "Compare the cover", status: "in_progress" },
+  ]
+  globalThis.fetch = host(
+    FEATURES,
+    PROJECTS,
+    [],
+    [
+      {
+        id: 1,
+        role: "assistant",
+        content: "",
+        tool_calls: [
+          {
+            id: "c1",
+            type: "function",
+            function: { name: "todo_list", arguments: JSON.stringify({ todos }) },
+          },
+        ],
+      },
+      {
+        id: 2,
+        role: "tool",
+        content: JSON.stringify({ revision: 1, todos }),
+        tool_call_id: "c1",
+        tool_name: "todo_list",
+      },
+    ],
+  )
+  try {
+    await db.profiles.bulkPut([profile("phone")])
+    await db.conversations.bulkPut([session("car", "Car insurance", { projectId: undefined })])
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads/car"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await settle()
+        absent('aside[aria-label="The work"]', "no panel beside it on a phone")
+        assert.match(
+          document.body.textContent ?? "",
+          /1 of 2 to-dos done/,
+          "the pill stays on the box",
+        )
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
 })
