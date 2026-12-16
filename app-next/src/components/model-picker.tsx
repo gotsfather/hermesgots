@@ -146,7 +146,7 @@ export function ModelChooser({
 
   return (
     <div
-      className="flex min-h-0 flex-1 flex-col gap-2"
+      className="flex min-h-0 flex-auto flex-col gap-2"
       onKeyDown={(e) => {
         if (e.key !== "Escape") return
         e.stopPropagation()
@@ -211,8 +211,10 @@ export function ModelChooser({
           </button>
         )}
       </div>
-      <div className="relative min-h-0 flex-1">
-        <div className="absolute inset-0 flex flex-col gap-1 overflow-y-auto pb-2">
+      {/* Sized by its rows up to the sheet's height, then scrolling; while a sort can be picked it
+          keeps room for the sort's menu. */}
+      <div className={cn("relative flex min-h-0 flex-auto flex-col", flat && "min-h-56")}>
+        <div className="flex min-h-0 flex-auto flex-col gap-1 overflow-y-auto overscroll-contain pb-2">
           {menu === undefined ? (
             <Note>Reading {botName}’s models…</Note>
           ) : menu === null ? (

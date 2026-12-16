@@ -827,7 +827,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
           <BottomSheet
             label="Rewrite with another model"
             onClose={() => setChooser(false)}
-            className="h-[min(640px,85dvh)]"
+            className="max-h-[min(640px,85dvh)]"
           >
             <ModelChooser
               botName={bot.name}

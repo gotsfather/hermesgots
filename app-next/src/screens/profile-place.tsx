@@ -624,7 +624,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
           <BottomSheet
             label={CHOOSER_TITLES[sheet.kind]}
             onClose={close}
-            className="h-[min(640px,85dvh)]"
+            className="max-h-[min(640px,85dvh)]"
           >
             <ModelChooser
               botName={name}

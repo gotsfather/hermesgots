@@ -59,8 +59,11 @@ export function SheetFrame({ label, children, onClose, className }: SheetProps) 
         aria-label={label}
         tabIndex={-1}
         className={cn(
+          // Sized by what it holds, up to the room the screen has; past that its content scrolls.
           "relative flex flex-col bg-popover shadow-xl",
-          card ? "m-card w-[520px] rounded-3xl ring-1 ring-border" : "m-sheet rounded-t-[28px]",
+          card
+            ? "m-card max-h-[calc(100%-var(--safe-top)-4.5rem)] w-[520px] rounded-3xl ring-1 ring-border"
+            : "m-sheet max-h-[calc(100%-var(--safe-top)-1rem)] rounded-t-[28px]",
           className,
         )}
       >
@@ -110,7 +113,10 @@ export function BottomSheet({ label, children, onClose, className }: SheetProps)
     <SheetFrame
       label={label}
       onClose={onClose}
-      className={cn("gap-2 px-4 pt-2 pb-[max(1.5rem,var(--safe-bottom))]", className)}
+      className={cn(
+        "gap-2 overflow-y-auto overscroll-contain px-4 pt-2 pb-[max(1.5rem,var(--safe-bottom))]",
+        className,
+      )}
     >
       {!card && <span aria-hidden className="mx-auto mb-2 h-1 w-9 rounded-full bg-border" />}
       {children}

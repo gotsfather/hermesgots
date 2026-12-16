@@ -738,8 +738,10 @@ place. See [`docs/specs/chat.md`](docs/specs/chat.md).
 
 A row is 56px of `{colors.card}` with 16px padding, a title at 16px and at most one muted line; the
 open row takes `{colors.accent}`. Cards are `{rounded.3xl}`. Below 1024px a pop-up is a bottom
-sheet; from 1024px it is a drawer or a menu beside its button. Fields are filled, not outlined: 48px
-of `{colors.muted}`, `{rounded.full}`, 16px of typed text.
+sheet; from 1024px it is a centred card or a menu beside its button. A sheet or a card sizes to what
+it holds, up to the screen's room, and scrolls past that; it never keeps empty space under its
+content. Fields are filled, not outlined: 48px of `{colors.muted}`, `{rounded.full}`, 16px of typed
+text.
 
 ### Buttons
 
