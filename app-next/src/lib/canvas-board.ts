@@ -4,7 +4,7 @@
  */
 import { useSyncExternalStore } from "react"
 
-import type { CanvasWidgetSize } from "@/lib/canvas-document"
+import { WIDGET_SIZES, type WidgetSize } from "@/lib/widget-sizes"
 import { readLocal, writeLocal } from "@/lib/local"
 
 export interface BoardTile {
@@ -12,14 +12,17 @@ export interface BoardTile {
   bot: string
   /** The canvas. */
   id: string
-  size: CanvasWidgetSize
+  size: WidgetSize
   /** Its title and the sizes its widget allows, as last read, so another bot's tile draws too. */
   title?: string
-  sizes?: CanvasWidgetSize[]
+  sizes?: WidgetSize[]
+  /** Its version and how often its widget is drawn again, as last read, for its picture's freshness. */
+  version?: number
+  refresh?: number
 }
 
 const KEY = "canvas-board"
-const SIZES = new Set(["2x2", "4x2", "4x4"])
+const SIZES = new Set<string>(WIDGET_SIZES)
 const heard = new Set<() => void>()
 let held: BoardTile[] | undefined
 
@@ -34,11 +37,13 @@ function read(): BoardTile[] {
                 {
                   bot: t.bot,
                   id: t.id,
-                  size: t.size as CanvasWidgetSize,
+                  size: t.size as WidgetSize,
                   ...(typeof t.title === "string" ? { title: t.title } : {}),
+                  ...(typeof t.version === "number" ? { version: t.version } : {}),
+                  ...(typeof t.refresh === "number" ? { refresh: t.refresh } : {}),
                   ...(Array.isArray(t.sizes)
                     ? {
-                        sizes: t.sizes.filter((s): s is CanvasWidgetSize => SIZES.has(s as string)),
+                        sizes: t.sizes.filter((s): s is WidgetSize => SIZES.has(s as string)),
                       }
                     : {}),
                 },
@@ -76,8 +81,8 @@ export function useBoard(): BoardTile[] {
 }
 
 /**
- * The board's tiles for one bot brought up to date with its canvases as just read: titles and
- * sizes copied in, and tiles whose canvas is gone or lost its widget taken off. Unchanged, it is the
+ * The board's tiles for one bot brought up to date with its canvases as just read: titles, sizes,
+ * versions and refreshes copied in, and tiles whose canvas is gone or lost its widget taken off. Unchanged, it is the
  * same array, so nothing is written.
  */
 export function syncBoard(
@@ -86,7 +91,8 @@ export function syncBoard(
     id: string
     title: string
     archived: boolean
-    widget: { sizes: CanvasWidgetSize[] } | null
+    version: number
+    widget: { sizes: WidgetSize[]; refreshMinutes: number } | null
   }[],
 ) {
   setBoard((was) => {
@@ -98,42 +104,28 @@ export function syncBoard(
         changed = true
         return []
       }
-      const sizes = c.widget.sizes
+      const { sizes, refreshMinutes: refresh } = c.widget
       const size = sizes.includes(t.size) ? t.size : (sizes[0] ?? t.size)
-      if (t.title === c.title && size === t.size && String(t.sizes) === String(sizes)) return [t]
+      if (
+        t.title === c.title &&
+        size === t.size &&
+        String(t.sizes) === String(sizes) &&
+        t.version === c.version &&
+        t.refresh === refresh
+      )
+        return [t]
       changed = true
-      return [{ ...t, title: c.title, sizes: [...sizes], size }]
+      return [{ ...t, title: c.title, sizes: [...sizes], size, version: c.version, refresh }]
     })
     return changed ? next : was
   })
 }
 
-const OWNERS = "canvas-owners"
-
-/** Which bot each canvas this device has read belongs to, for a home screen widget's tap. */
-export function rememberOwners(bot: string, ids: string[]) {
-  let owners: Record<string, string> = {}
-  try {
-    owners = (JSON.parse(readLocal(OWNERS) ?? "{}") as Record<string, string>) ?? {}
-  } catch {
-    owners = {}
-  }
-  let changed = false
-  for (const id of ids)
-    if (owners[id] !== bot) {
-      owners[id] = bot
-      changed = true
-    }
-  if (changed) writeLocal(OWNERS, JSON.stringify(owners))
-}
-
-/** The bot a canvas belongs to, where this device has read it. */
-export function ownerOf(id: string): string | undefined {
-  try {
-    const owners = JSON.parse(readLocal(OWNERS) ?? "{}") as Record<string, unknown>
-    const bot = owners[id]
-    return typeof bot === "string" ? bot : undefined
-  } catch {
-    return undefined
-  }
+/** The list with the first item that matches moved one place earlier; unchanged when it is first. */
+export function moveEarlier<T>(all: T[], match: (t: T) => boolean): T[] {
+  const at = all.findIndex(match)
+  if (at < 1) return all
+  const next = [...all]
+  ;[next[at - 1], next[at]] = [next[at], next[at - 1]]
+  return next
 }

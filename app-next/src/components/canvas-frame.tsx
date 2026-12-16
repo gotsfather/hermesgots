@@ -5,6 +5,7 @@
  * waits on the reader's OK where the host asks for one. A library the page asks for is dropped, since
  * the new app doesn't carry them yet, and the screen says so.
  */
+import { useTheme } from "next-themes"
 import { useEffect, useMemo, useRef, useState } from "react"
 
 import {
@@ -15,7 +16,7 @@ import {
   type BridgeHostCall,
 } from "@/lib/canvas-bridge"
 import { canvasCss } from "@/lib/canvas-css"
-import { canvasDocument, themeTokens } from "@/lib/canvas-document"
+import { canvasDocument, readScroll, themeTokens, type CanvasMode } from "@/lib/canvas-document"
 import { onlineCopy } from "@/lib/canvas-copy"
 import { callCanvas, type HostPage } from "@/lib/canvas-host"
 import { openLink } from "@/lib/open-link"
@@ -27,12 +28,23 @@ import { cn } from "@/lib/utils"
 /** A tool's call runs on the host, which gives it 30 seconds; this outlasts that. */
 const TOOL_MS = 45_000
 
-function readTheme() {
+/** The app's theme as the page is given it: the mode and its tokens, read off the app's own root. */
+function lookOf(mode: CanvasMode) {
   const styles = getComputedStyle(document.documentElement)
-  return (name: string) => styles.getPropertyValue(name)
+  return { mode, tokens: themeTokens((name) => styles.getPropertyValue(name)) }
 }
 
-const darkNow = () => document.documentElement.classList.contains("dark")
+/**
+ * Where the reader had scrolled each canvas to, so a page drawn again (a new theme, its classes
+ * compiled, a new version) opens where they were. A few canvases' places, newest last.
+ */
+const SCROLLED = new Map<string, number>()
+const SCROLLS_KEPT = 12
+function keepScroll(id: string, at: number) {
+  SCROLLED.delete(id)
+  SCROLLED.set(id, at)
+  if (SCROLLED.size > SCROLLS_KEPT) SCROLLED.delete(SCROLLED.keys().next().value!)
+}
 
 export function CanvasFrame({
   host,
@@ -69,32 +81,31 @@ export function CanvasFrame({
   }, [id, version, html, key])
   const compiled = css?.key === key ? css.css : undefined
 
-  const [mode, setMode] = useState<"light" | "dark">(() => (darkNow() ? "dark" : "light"))
+  // The tokens are read once the app has drawn its new theme, a frame after the switch.
+  const { resolvedTheme } = useTheme()
+  const mode: CanvasMode = resolvedTheme === "dark" ? "dark" : "light"
+  const [look, setLook] = useState(() => lookOf(mode))
   useEffect(() => {
-    const watch = new MutationObserver(() => setMode(darkNow() ? "dark" : "light"))
-    watch.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] })
-    return () => watch.disconnect()
-  }, [])
+    const next = requestAnimationFrame(() =>
+      setLook((was) => (was.mode === mode ? was : lookOf(mode))),
+    )
+    return () => cancelAnimationFrame(next)
+  }, [mode])
 
   const drawn = useMemo(() => {
     if (!html || compiled === undefined) return undefined
     try {
       return canvasDocument(html, {
-        mode,
-        tokens: themeTokens(readTheme()),
+        ...look,
         css: compiled,
         foreign,
         native: isNative(),
+        scroll: SCROLLED.get(id) ?? 0,
       })
     } catch {
       return null
     }
-  }, [html, compiled, mode, foreign])
-
-  // The data, read once per page drawn: the screen keys this frame by version, so a new version is a
-  // new frame and a fresh read.
-  const copy = useMemo(() => onlineCopy(host, id), [host, id])
-  useEffect(() => () => copy.close(), [copy])
+  }, [html, compiled, look, foreign, id])
 
   const consent = useRef(onConsent)
   const point = useRef(onPoint)
@@ -105,6 +116,9 @@ export function CanvasFrame({
   const [ready, setReady] = useState(0)
 
   useEffect(() => {
+    // The data, read once per page drawn: the screen keys this frame by version, so a new version
+    // is a new frame and a fresh read.
+    const copy = onlineCopy(host, id)
     const call = (c: BridgeHostCall) =>
       c.method === "read"
         ? callCanvas(host, id, c.shape, c.args)
@@ -134,9 +148,17 @@ export function CanvasFrame({
       point: (p) => point.current(p),
       ready: () => setReady((n) => n + 1),
     })
-    window.addEventListener("message", hear)
-    return () => window.removeEventListener("message", hear)
-  }, [host, id, copy, foreign])
+    const listen = (event: MessageEvent) => {
+      const at = event.source === frame.current?.contentWindow ? readScroll(event.data) : null
+      if (at === null) hear(event)
+      else keepScroll(id, at)
+    }
+    window.addEventListener("message", listen)
+    return () => {
+      window.removeEventListener("message", listen)
+      copy.close()
+    }
+  }, [host, id, foreign])
 
   // Pointing is armed once the page's half is listening, and let go when it ends.
   useEffect(() => {

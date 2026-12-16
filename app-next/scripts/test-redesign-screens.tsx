@@ -181,11 +181,11 @@ const SAYS = new Map<string, Record<string, string>>([
   [
     "canvas",
     {
-      make: "Nothing is built until you OK the plan.",
+      make: "makes it, you OK the plan",
       plan: "Waiting for your OK",
       point: "Tap a part of the page",
       makewidget: "No widget yet. Say what it should show.",
-      newwidget: "Every widget lives on a canvas. Tap it to open the canvas.",
+      newwidget: "Say what it shows",
       picker: "Choose a widget",
       foreign: "Runs locked down until you trust it.",
       everyone: "Every bot’s canvases",

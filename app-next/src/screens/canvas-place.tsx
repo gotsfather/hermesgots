@@ -14,6 +14,8 @@ import { FrameIcon } from "lucide-react"
 import { useTheme } from "next-themes"
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 
+import { useHostList, type ListCache } from "@/screens/host-list"
+
 import type { Bot } from "@/components/bots"
 import {
   STARTERS,
@@ -21,6 +23,10 @@ import {
   type GalleryView,
   type ToolView,
   type WidgetSize,
+  leadParts,
+  shownCanvases,
+  type CanvasSheet,
+  type ListFilter,
 } from "@/components/canvas-data"
 import { CanvasFrame } from "@/components/canvas-frame"
 import { BoardPicture, HostPicture } from "@/components/canvas-picture"
@@ -31,7 +37,6 @@ import {
   NewWidgetSheet,
   OptionsSheet,
   WidgetSheet,
-  type ListFilter,
 } from "@/components/canvas-pages"
 import {
   BoardGrid,
@@ -41,6 +46,7 @@ import {
   ChangeBox,
   ChangesPanel,
   ForeignBand,
+  GalleryBand,
   NoPage,
   PageHeader,
   PointBand,
@@ -50,10 +56,10 @@ import {
 import { AskBox, PageSheet, PillButton } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
-import { EmptyState, type Tone } from "@/components/work-marks"
+import { EmptyState } from "@/components/work-marks"
 import { WorkSpinner } from "@/components/work-marks"
 import {
-  rememberOwners,
+  moveEarlier,
   sameTile,
   setBoard,
   syncBoard,
@@ -77,8 +83,10 @@ import {
   deleteCanvas,
   exportCanvas,
   grantTool,
+  checkGalleryUpdate,
   importCanvas,
   installGallery,
+  updateFromGallery,
   listCanvases,
   listGallery,
   makeCanvas,
@@ -88,21 +96,27 @@ import {
   restoreVersion,
   stopBuild,
   type CanvasChanges,
+  type GalleryUpdate,
   type HostCanvas,
   type HostLaneRow,
   type HostPage,
 } from "@/lib/canvas-host"
-import { canvasLibraryPlan } from "@/lib/canvas-document"
-import { canvasView, isWorking, lastEnding, librariesLine, versionsOf } from "@/lib/canvas-view"
-import { WIDGET_CREATE_PROMPT } from "@/lib/canvas-widget"
+import { canvasView, isWorking, lastEnding, pageLibrariesLine, versionsOf } from "@/lib/canvas-view"
+import {
+  WIDGET_CREATE_PROMPT,
+  WIDGET_DEFAULT_REFRESH_MINUTES,
+  WIDGET_DEFAULT_SIZE,
+  pictureStamp,
+} from "@/lib/canvas-widget"
 import {
   canPinCanvasWidget,
   pinCanvasWidget,
   syncCanvasWidgetCatalog,
   syncCanvasWidgetConfig,
+  type WidgetBot,
 } from "@/lib/canvas-widget-native"
 import { db } from "@/lib/db"
-import { HOST_WORK_MS, LIST_MS, READ_TIMEOUT_MS } from "@/lib/freshness"
+import { GALLERY_CHECK_MS, READ_TIMEOUT_MS } from "@/lib/freshness"
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { pointText, type CanvasPoint } from "@/lib/point-marker"
 import { words as said } from "@/lib/profile-words"
@@ -122,7 +136,7 @@ export interface CanvasPlaceOptions {
   bots: Bot[]
 }
 
-type Sheet = "" | "make" | "widget" | "newwidget" | "options" | "delete" | "gallery"
+type Sheet = CanvasSheet
 
 export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   const { onScreen, open, onOpen, onOther, bots } = options
@@ -213,6 +227,33 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     setShownPlan(plan)
     setChanges(true)
   }
+
+  // A Gallery canvas is checked against the store as it opens and every few minutes while open.
+  const checkKey =
+    host && record?.galleryVersion && has(F.galleryUpdates)
+      ? `${record.id}@${record.galleryVersion}`
+      : ""
+  const [checked, setChecked] = useState<{ key: string; answer: GalleryUpdate }>()
+  useEffect(() => {
+    if (!checkKey || !host || !onScreen) return
+    const id = checkKey.slice(0, checkKey.lastIndexOf("@"))
+    const stop = new AbortController()
+    const ask = () =>
+      checkGalleryUpdate(host, id, stop.signal).then(
+        (answer) => !stop.signal.aborted && setChecked({ key: checkKey, answer }),
+        () => undefined,
+      )
+    ask()
+    const every = setInterval(ask, GALLERY_CHECK_MS)
+    return () => {
+      stop.abort()
+      clearInterval(every)
+    }
+  }, [checkKey, host, onScreen])
+  const galleryUpdate =
+    checked?.key === checkKey && (checked.answer.latest || !checked.answer.listed)
+      ? checked.answer
+      : undefined
 
   // --- acting on a canvas -------------------------------------------------------------------
   const write = async (go: () => Promise<unknown>, done?: string) => {
@@ -416,6 +457,8 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
               size: w.defaultSize,
               title: c.title,
               sizes: [...w.sizes],
+              version: c.version,
+              refresh: w.refreshMinutes,
             },
           ]
         : all.filter((t) => !sameTile(t, { bot: bot.id, id: c.id })),
@@ -461,27 +504,8 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   const mine = views
   const waiting = mine.filter((c) => c.build?.phase === "waiting")
   const building = mine.filter((c) => c.build && c.build.phase !== "waiting")
-  const shown = mine
-    .filter((c) =>
-      filter === "archived"
-        ? c.archived
-        : filter === "building"
-          ? Boolean(c.build) && !c.archived
-          : !c.archived,
-    )
-    .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)))
-  const lead: { t: string; tone?: Tone }[] = [
-    ...(waiting.length
-      ? [
-          {
-            t: `${waiting.length} ${waiting.length === 1 ? "needs" : "need"} you. `,
-            tone: "info" as const,
-          },
-        ]
-      : []),
-    ...(building.length ? [{ t: `${building.length} building. `, tone: "green" as const }] : []),
-    { t: `${board.length} ${board.length === 1 ? "widget" : "widgets"} on your board.` },
-  ]
+  const shown = shownCanvases(mine, filter)
+  const lead = leadParts(mine, board.length)
 
   const boardView = (
     <section aria-label="Your board" className="flex flex-col gap-3">
@@ -494,7 +518,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
       {board.length ? (
         <div className={cn(phone && "-mx-4 -mt-3 overflow-x-auto px-4 pt-3 pb-1")}>
           <BoardGrid>
-            {board.map((t) => {
+            {board.map((t, i) => {
               const other = t.bot !== bot.id
               const title = t.title ?? "Widget"
               return (
@@ -508,6 +532,9 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
                   onOpen={() => (other ? onOther(t.bot, t.id) : onOpen(t.id))}
                   onRemove={() => setBoard((all) => all.filter((x) => !sameTile(x, t)))}
                   onCycle={() => cycle(t)}
+                  onEarlier={
+                    i ? () => setBoard((all) => moveEarlier(all, (x) => sameTile(x, t))) : undefined
+                  }
                 >
                   <BoardPicture tile={t} mode={theme} title={title} />
                 </WidgetTile>
@@ -592,7 +619,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   )
 
   // --- one canvas ---------------------------------------------------------------------------
-  const libraries = page ? librariesLine(page.html ? canvasLibraryPlan(page.html) : []) : ""
+  const libraries = pageLibrariesLine(page?.html)
   const versions = page ? versionsOf(read.lane, page.keptFrom, now, page.version) : []
   const note = record && !record.build ? lastEnding(read.lane) : undefined
 
@@ -616,6 +643,20 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
           <ForeignBand
             onTrust={() =>
               patch(record, { foreign: false }, `${record.title} can use its tools now`)
+            }
+          />
+        )}
+        {galleryUpdate && !pointing && (
+          <GalleryBand
+            latest={galleryUpdate.latest}
+            needs={galleryUpdate.needs}
+            busy={busy || Boolean(record.build)}
+            onUpdate={() =>
+              host &&
+              write(
+                () => updateFromGallery(host, record.id),
+                `${record.title} is on version ${galleryUpdate.latest}`,
+              )
             }
           />
         )}
@@ -685,7 +726,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   const body = !host ? null : open && !record && !gone ? null : canvasPage || home
 
   // --- sheets -------------------------------------------------------------------------------
-  const widgetSize = size ?? (current?.widget?.size as WidgetSize | undefined) ?? "4x2"
+  const widgetSize = size ?? current?.widget?.size ?? WIDGET_DEFAULT_SIZE
   // Every tool it declares, every grant given (a read allowed through its ask included) and, for a
   // page that asks before it reads, the four reads: each can be turned off where it was turned on.
   const toolNames = [
@@ -735,7 +776,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
                     id={record.id}
                     size={widgetSize}
                     mode={mode}
-                    stamp={`${record.version}:${stamp}`}
+                    stamp={pictureStamp(record.version, record.widget?.refreshMinutes, now, stamp)}
                     title={record.title}
                   />
                 </WidgetFace>
@@ -745,11 +786,8 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
             onSize={setSize}
             mode={mode}
             onMode={setMode}
-            refresh={current.widget?.refresh ?? 30}
-            onRefresh={(minutes) => {
-              patch(record, { widget_refresh_minutes: minutes })
-              void syncCanvasWidgetConfig(record.id, { refreshMinutes: minutes })
-            }}
+            refresh={current.widget?.refresh ?? WIDGET_DEFAULT_REFRESH_MINUTES}
+            onRefresh={(minutes) => patch(record, { widget_refresh_minutes: minutes })}
             onBoard={onBoard(record.id)}
             onToggleBoard={(on) => toggleBoard(record, on)}
             native={native}
@@ -896,103 +934,126 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
 
 // --- reading the host -----------------------------------------------------------------------------
 
-interface Held {
-  key: string
-  list?: HostCanvas[]
+/** The open canvas, read on its own: its page and its builds, newest first. */
+interface Opened {
   page?: HostPage
-  /** The open canvas's builds, newest first. */
   lane: HostLaneRow[]
-  failed?: boolean
 }
 
 /** What each host last said, so coming back to Canvas draws at once. */
-const heldByHost = new Map<string, Held>()
+const heldByHost: ListCache<HostCanvas, Opened> = new Map()
+
+/** What the launcher's picker was last told per bot, and each pinned widget per canvas. */
+const toldPicker = new Map<string, string>()
+const toldWidget = new Map<string, string>()
+
+/**
+ * Hands a bot's canvases to the Android launcher: the picker's list, and each pinned widget's title
+ * and refresh, so a change made on another device reaches them too. Only what changed since the
+ * last round crosses the bridge.
+ */
+function tellLauncher(owner: WidgetBot, list: HostCanvas[]) {
+  const widgets = list.filter((c) => c.widget)
+  const picker = JSON.stringify([owner, widgets.map((c) => [c.id, c.title, c.archived, c.widget])])
+  if (toldPicker.get(owner.id) !== picker) {
+    toldPicker.set(owner.id, picker)
+    void syncCanvasWidgetCatalog(owner, list)
+  }
+  for (const c of widgets) {
+    const refreshMinutes = c.widget!.refreshMinutes
+    const said = `${c.title}\n${refreshMinutes}`
+    if (toldWidget.get(c.id) === said) continue
+    toldWidget.set(c.id, said)
+    void syncCanvasWidgetConfig(c.id, { title: c.title, refreshMinutes })
+  }
+}
+
+/** The open canvas's page, read again only when its version or trust moved, and its builds. */
+async function readOpened(
+  host: HostConnection,
+  record: HostCanvas,
+  had: Opened | undefined,
+  signal: AbortSignal,
+): Promise<Opened> {
+  const fresh =
+    had?.page && had.page.version === record.version && had.page.foreign === record.foreign
+  const [page, lane] = await Promise.all([
+    fresh ? had.page : readCanvas(host, record.id, signal),
+    readBuilds(host, record.id, signal).catch(() => had?.lane ?? []),
+  ])
+  return { page, lane }
+}
 
 /**
  * The bot's canvases, read while Canvas shows: once a minute, and every few seconds while one is
- * building. The open canvas's page is read when its version moves, and its builds every round.
- * Each read also brings the board's tiles and the launcher's picker up to date.
+ * building (`screens/host-list.ts`). The open canvas's page and builds are read with the list, at
+ * once when it opens, and on their own: a page that won't read leaves the list as read. Each round
+ * also brings the board's tiles and the launcher up to date.
  */
 function useCanvases(
   host: HostConnection | undefined,
   onScreen: boolean,
   open: string | undefined,
-  owner: { id: string; name: string; baseUrl: string; apiKey: string },
+  owner: WidgetBot,
 ) {
-  const key = host ? `${host.baseUrl}\n${host.apiKey}` : ""
-  const [held, setHeldState] = useState<Held | undefined>(() => heldByHost.get(key))
-  const setHeld = (change: (was: Held) => Held) =>
-    setHeldState((was) => {
-      const base = was?.key === key ? was : (heldByHost.get(key) ?? { key, lane: [] })
-      const next = change(base)
-      heldByHost.set(key, next)
-      return next
-    })
-  const [round, setRound] = useState(0)
-  const mine = held?.key === key ? held : heldByHost.get(key)
-  const busy = (mine?.list ?? []).some((c) => isWorking(c.build))
-  const reading = useRef(false)
-  const step = useEffectEvent(async () => {
-    if (!host || reading.current) return
-    reading.current = true
-    try {
-      const list = await listCanvases(host, AbortSignal.timeout(READ_TIMEOUT_MS))
-      const record = open ? list.find((c) => c.id === open) : undefined
-      const had = mine?.page
-      let page = had?.id === open ? had : undefined
-      if (record && (!page || page.version !== record.version || page.foreign !== record.foreign))
-        page = await readCanvas(host, record.id, AbortSignal.timeout(READ_TIMEOUT_MS))
-      const lane = record
-        ? await readBuilds(host, record.id, AbortSignal.timeout(READ_TIMEOUT_MS)).catch(() =>
-            mine?.page?.id === record.id ? mine.lane : [],
-          )
-        : []
-      setHeld((was) => ({ ...was, list, page, lane, failed: false }))
+  const { held, set, reread } = useHostList<HostCanvas, Opened>(host, heldByHost, {
+    onScreen,
+    open,
+    busy: (h) => (h?.items ?? []).some((c) => isWorking(c.build)),
+    step: async (h, was, stop) => {
+      const signal = AbortSignal.any([stop, AbortSignal.timeout(READ_TIMEOUT_MS)])
+      const list = await listCanvases(h, signal)
       syncBoard(owner.id, list)
-      rememberOwners(
-        owner.id,
-        list.map((c) => c.id),
-      )
-      void syncCanvasWidgetCatalog(owner, list)
-    } catch {
-      setHeld((was) => ({ ...was, failed: true }))
-    } finally {
-      reading.current = false
-    }
+      tellLauncher(owner, list)
+      const record = open ? list.find((c) => c.id === open) : undefined
+      const opened = record
+        ? await readOpened(h, record, was?.details[record.id], signal).catch(() => undefined)
+        : undefined
+      return (now) => ({
+        ...now,
+        items: list,
+        failed: false,
+        // Only the open canvas is held on its own; one closed is read afresh when it opens again.
+        details: record && opened ? { [record.id]: opened } : record ? now.details : {},
+        unread: record && !opened ? [record.id] : [],
+      })
+    },
+    readOne: async (h, id, signal) => {
+      const was = heldByHost.get(`${h.baseUrl}\n${h.apiKey}`)
+      const record = was?.items?.find((c) => c.id === id)
+      return record
+        ? readOpened(h, record, was?.details[id], signal)
+        : { page: await readCanvas(h, id, signal), lane: [] }
+    },
   })
-  useEffect(() => {
-    if (!host || !onScreen) return
-    let gone = false
-    let timer: number | undefined
-    const tick = async () => {
-      if (document.visibilityState === "visible") await step()
-      if (!gone) timer = window.setTimeout(() => void tick(), busy ? HOST_WORK_MS : LIST_MS)
-    }
-    void tick()
-    return () => {
-      gone = true
-      window.clearTimeout(timer)
-    }
-  }, [host, key, onScreen, busy, round, open])
+  const opened = open ? held?.details[open] : undefined
+  const change = (id: string, f: (o: Opened) => Opened) =>
+    set((was) => {
+      const o = was.details[id]
+      return o ? { ...was, details: { ...was.details, [id]: f(o) } } : was
+    })
   return {
-    list: mine?.list,
-    page: mine?.page,
-    lane: mine?.lane ?? [],
-    failed: Boolean(mine?.failed),
-    reread: () => setRound((n) => n + 1),
+    list: held?.items,
+    page: opened?.page,
+    lane: opened?.lane ?? [],
+    failed: Boolean(held?.failed),
+    reread,
     /** A record as the host just answered with it. */
     put: (c: HostCanvas) =>
-      setHeld((was) => ({
+      set((was) => ({
         ...was,
-        list: was.list?.some((x) => x.id === c.id)
-          ? was.list.map((x) => (x.id === c.id ? { ...x, ...c } : x))
-          : [c, ...(was.list ?? [])],
+        items: was.items?.some((x) => x.id === c.id)
+          ? was.items.map((x) => (x.id === c.id ? { ...x, ...c } : x))
+          : [c, ...(was.items ?? [])],
       })),
     /** A page as the host just answered with it, such as a version brought back. */
-    putPage: (p: HostPage) => setHeld((was) => ({ ...was, page: p })),
+    putPage: (p: HostPage) =>
+      set((was) => ({
+        ...was,
+        details: { ...was.details, [p.id]: { lane: was.details[p.id]?.lane ?? [], page: p } },
+      })),
     setGrants: (id: string, grants: CanvasGrant[]) =>
-      setHeld((was) => (was.page?.id === id ? { ...was, page: { ...was.page, grants } } : was)),
-    drop: (id: string) =>
-      setHeld((was) => ({ ...was, list: was.list?.filter((c) => c.id !== id) })),
+      change(id, (o) => (o.page ? { ...o, page: { ...o.page, grants } } : o)),
+    drop: (id: string) => set((was) => ({ ...was, items: was.items?.filter((c) => c.id !== id) })),
   }
 }
