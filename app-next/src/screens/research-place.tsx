@@ -698,9 +698,6 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
           setClaimId(id)
           setSheet("claim")
         },
-        onPatch: () => undefined,
-        onBrief: () => undefined,
-        onScope: () => undefined,
         onRetry: () => tryAgain(x),
         say: tell,
       }}
@@ -801,7 +798,6 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
             room: missedRoom(x),
             change: (change) => setMissed((was) => ({ ...was, ...change })),
           }}
-          models={[]}
           rewrite={canRewrite && !x.pending}
           act={{
             onSheet: (s) => {
@@ -816,7 +812,6 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
             },
             onSource: openSource,
             onMore: (questions) => more(x, questions),
-            onModel: () => undefined,
             onDelete: () => deleteIt(x),
             say: tell,
           }}
