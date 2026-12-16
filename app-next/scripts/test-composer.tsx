@@ -40,7 +40,8 @@ function withLayout(box: number) {
             : this.tagName === "SPAN"
               ? words
                 ? words.length * 8 + 24
-                : 44
+                : [...this.children].filter((child) => child.tagName === "BUTTON").length * 44 +
+                  Math.max(0, this.children.length - 1) * 2
               : 44
     const height = this.tagName === "FORM" ? (stacked ? 88 : 44) : 44
     const top =
@@ -190,6 +191,23 @@ test("words that outgrow the controls' row move above them and keep focus", asyn
   }
 })
 
+test("the wrapped words sit tight above the controls row", async () => {
+  const back = withLayout(360)
+  try {
+    await mount(<Box />, async () => {
+      const field = find("form textarea") as HTMLTextAreaElement
+      await type("x".repeat(30))
+      assert.ok(field.classList.contains("order-first"))
+      assert.ok(field.classList.contains("pb-0.5"), "the words sit close above the controls")
+      assert.ok(!field.classList.contains("py-2.5"), "no extra room under the last line")
+      await type("short")
+      assert.ok(field.classList.contains("py-2.5"), "inline words keep the box centred")
+    })
+  } finally {
+    back()
+  }
+})
+
 test("a line break keeps the words above the controls", async () => {
   const back = withLayout(360)
   try {
@@ -282,6 +300,39 @@ test("the move to the line above animates the box and controls, unless motion is
     anim.restore()
     back()
   }
+})
+
+test("the mic stays beside the send or stop button", async () => {
+  await mount(
+    <HubScope bot={BOTS[0]} className="flex w-[390px] flex-col gap-4">
+      <Composer botName="Hermes" value="hello" />
+    </HubScope>,
+    async () => {
+      const talk = find('[aria-label="Talk"]')
+      const send = find('[aria-label="Send"]')
+      assert.ok(talk, "the mic stays once words are typed")
+      assert.ok(send, "and Send is beside it")
+      assert.equal(talk?.nextElementSibling, send, "the mic sits left of Send")
+    },
+  )
+  await mount(
+    <HubScope bot={BOTS[0]} className="flex w-[390px] flex-col gap-4">
+      <Composer botName="Hermes" value="" busy />
+    </HubScope>,
+    async () => {
+      assert.ok(find('[aria-label="Talk"]'), "the mic stays while the bot works")
+      assert.ok(find('[aria-label="Stop Hermes"]'), "and Stop is beside it")
+    },
+  )
+  await mount(
+    <HubScope bot={BOTS[0]} className="flex w-[390px] flex-col gap-4">
+      <Composer botName="Hermes" value="next please" busy />
+    </HubScope>,
+    async () => {
+      assert.ok(find('[aria-label="Talk"]'), "and while a message is queued")
+      assert.ok(find('[aria-label="Send next"]'), "the mic sits beside Send next")
+    },
+  )
 })
 
 test("every row the composer's picker detects wears the bot's accent", async () => {

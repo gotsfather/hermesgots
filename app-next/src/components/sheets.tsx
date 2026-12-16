@@ -1,7 +1,8 @@
 /**
  * The sheets a phone screen raises from its bottom edge: the + button's, a held message's, a held
  * thread's. Each sits over a dimmed screen in a 28 px cornered panel, or from 1024 px as a centred
- * card, and is drawn inside the screen it belongs to (ADR 0270). The … menu is `OptionsMenu`.
+ * card, and is drawn inside the screen it belongs to (ADR 0270). The + button's menu sits beside
+ * its button on a wider screen. The … menu is `OptionsMenu`.
  */
 import {
   AtSignIcon,
@@ -17,6 +18,7 @@ import {
 } from "lucide-react"
 import { useContext, useEffect, useRef, type ReactNode, type RefObject } from "react"
 
+import { useAnchoredClose, useAnchorPlace } from "@/lib/anchor-place"
 import { useClosing } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { InMenu } from "./menu-context"
@@ -186,12 +188,13 @@ const PICKER: Record<AddFrom, { accept?: string; capture?: "environment" }> = {
   files: {},
 }
 
-/** The + button: camera, photos and files, then skills (/) and pointing at a thread or a bot (@). */
+/** Camera, photos and files, then skills (/) and pointing at a thread or a bot (@). */
 export function PlusSheet({
   botName,
   onClose,
   onFiles,
   onKey,
+  anchor,
 }: {
   botName: string
   onClose?: () => void
@@ -199,9 +202,12 @@ export function PlusSheet({
   onFiles?: (files: File[]) => void
   /** "/" or "@", to start that menu in the message. */
   onKey?: (key: "/" | "@") => void
+  /** The + button it opened from: wider screens open the menu beside it. */
+  anchor?: RefObject<HTMLElement | null>
 }) {
-  return (
-    <BottomSheet label="Add to your message" onClose={onClose}>
+  const device = useDevice()
+  const content = (
+    <>
       <div className="grid grid-cols-3 gap-2">
         {ADD_FROM.map(([t, Icon, from]) => (
           <label
@@ -237,7 +243,65 @@ export function PlusSheet({
         end={<Key k="@" />}
         onClick={() => onKey?.("@")}
       />
+    </>
+  )
+  if (device !== "phone" && anchor)
+    return (
+      <AnchorDialog label="Add to your message" anchor={anchor} onClose={onClose}>
+        {content}
+      </AnchorDialog>
+    )
+  return (
+    <BottomSheet label="Add to your message" onClose={onClose}>
+      {content}
     </BottomSheet>
+  )
+}
+
+/** A card beside its button on a wider screen: no dimmed page behind it, and it closes on Escape or a tap away. */
+function AnchorDialog({
+  label,
+  anchor,
+  onClose,
+  children,
+}: {
+  label: string
+  anchor: RefObject<HTMLElement | null>
+  onClose?: () => void
+  children: ReactNode
+}) {
+  const panel = useRef<HTMLElement>(null)
+  const closing = useClosing()
+  const place = useAnchorPlace(panel, anchor, { side: "above", align: "start" })
+  useAnchoredClose(panel, anchor, () => onClose?.(), { enabled: !closing })
+  useEffect(() => {
+    const el = panel.current
+    el?.focus({ preventScroll: true })
+    const button = anchor.current
+    return () => {
+      const at = document.activeElement
+      if (button?.isConnected && (!at || at === document.body || el?.contains(at)))
+        button.focus({ preventScroll: true })
+    }
+  }, [anchor])
+  return (
+    <div data-closing={closing || undefined} className="contents">
+      <section
+        ref={panel}
+        role="dialog"
+        aria-label={label}
+        tabIndex={-1}
+        style={{
+          top: place?.top,
+          left: place?.left,
+          maxHeight: place?.maxHeight,
+          visibility: place ? undefined : "hidden",
+        }}
+        className="m-card fixed z-40 flex w-[320px] max-w-[calc(100vw-16px)] flex-col gap-2 overflow-y-auto overscroll-contain rounded-3xl bg-popover px-4 py-3 text-popover-foreground shadow-xl ring-1 ring-border"
+      >
+        {children}
+      </section>
+    </div>
   )
 }
 

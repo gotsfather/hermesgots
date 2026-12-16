@@ -5,16 +5,9 @@
  * under it. Its rows are `SheetRow`s, which take the `menuitem` role inside it.
  */
 import { EllipsisIcon } from "lucide-react"
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type ReactNode,
-  type RefObject,
-} from "react"
+import { useEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject } from "react"
 
+import { useAnchoredClose, useAnchorPlace } from "@/lib/anchor-place"
 import { useClosing } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { useDevice } from "./responsive"
@@ -103,51 +96,14 @@ function MenuSheet({ label, title, onClose, children }: OptionsMenuProps) {
   )
 }
 
-/** How far the dropdown keeps from its button and from the window's edges. */
-const GAP = 6
-const EDGE = 8
-
-interface Place {
-  top: number
-  right: number
-  maxHeight: number
-  up: boolean
-}
-
-/** Under the button and right-aligned with it, or above it where there is more room there. */
-function placeOf(anchor: HTMLElement | null | undefined, menu: HTMLElement): Place {
-  const wide = window.innerWidth
-  const tall = window.innerHeight
-  // Without its button, the menu stands where a header's … would.
-  const box = anchor?.getBoundingClientRect() ?? {
-    top: 0,
-    bottom: 56,
-    right: wide - 12,
-  }
-  const right = Math.min(Math.max(EDGE, wide - box.right), wide - menu.offsetWidth - EDGE)
-  const below = tall - box.bottom - GAP - EDGE
-  const above = box.top - GAP - EDGE
-  const up = menu.scrollHeight > below && above > below
-  const maxHeight = Math.max(0, up ? above : below)
-  const top = up ? box.top - GAP - Math.min(menu.scrollHeight, maxHeight) : box.bottom + GAP
-  return { top, right: Math.max(EDGE, right), maxHeight, up }
-}
-
 function Dropdown({ label, anchor, onClose, children }: OptionsMenuProps) {
   const menu = useRef<HTMLDivElement>(null)
   const closing = useClosing()
-  const [place, setPlace] = useState<Place>()
-
-  useLayoutEffect(() => {
-    const place = () => menu.current && setPlace(placeOf(anchor?.current, menu.current))
-    place()
-    window.addEventListener("resize", place)
-    window.addEventListener("scroll", place, true)
-    return () => {
-      window.removeEventListener("resize", place)
-      window.removeEventListener("scroll", place, true)
-    }
-  }, [anchor])
+  const place = useAnchorPlace(menu, anchor, { side: "below", align: "end" })
+  useAnchoredClose(menu, anchor, onClose, {
+    enabled: !closing,
+    onEscape: () => anchor?.current?.focus({ preventScroll: true }),
+  })
 
   // Focus starts on the first row and, once the menu goes with focus still in it, returns to the
   // button; a row that opened a sheet has already taken focus there.
@@ -161,28 +117,6 @@ function Dropdown({ label, anchor, onClose, children }: OptionsMenuProps) {
         button.focus({ preventScroll: true })
     }
   }, [anchor])
-
-  // A press anywhere else closes it; its own button is left to toggle it.
-  useEffect(() => {
-    if (closing) return
-    const press = (e: PointerEvent) => {
-      const at = e.target as Node
-      if (menu.current?.contains(at) || anchor?.current?.contains(at)) return
-      onClose()
-    }
-    const key = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== "Escape") return
-      e.stopPropagation()
-      onClose()
-      anchor?.current?.focus({ preventScroll: true })
-    }
-    document.addEventListener("pointerdown", press, true)
-    document.addEventListener("keydown", key, true)
-    return () => {
-      document.removeEventListener("pointerdown", press, true)
-      document.removeEventListener("keydown", key, true)
-    }
-  }, [anchor, closing, onClose])
 
   return (
     <div data-closing={closing || undefined} className="contents">
