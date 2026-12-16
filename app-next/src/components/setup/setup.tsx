@@ -15,6 +15,7 @@ import { tell } from "@/lib/tell"
 import { readClipboard } from "@/lib/clipboard"
 
 import { BotCoin } from "@/components/bot-coin"
+import { LinkHostSheet } from "@/components/link-host-sheet"
 import { Responsive } from "@/components/responsive"
 import {
   BoardArt,
@@ -835,6 +836,7 @@ export function LinkStep() {
   const [code, setCode] = useState(() => codes.held(accountId()))
   const [error, setError] = useState<string>()
   const [attempt, setAttempt] = useState(0)
+  const [manual, setManual] = useState(false)
 
   useEffect(() => {
     if (code) {
@@ -909,10 +911,22 @@ export function LinkStep() {
       <span className="text-[13px] leading-[1.4] text-muted-foreground">
         Or paste the code in the Hermes dashboard, Gots tab. It works for 30 minutes.
       </span>
+      <button type="button" className={link} onClick={() => setManual(true)}>
+        Enter address and key
+      </button>
       <div className="flex min-h-[52px] items-center gap-3 rounded-2xl border-[1.5px] border-dashed border-border px-4 text-[15px] text-muted-foreground">
         {SPINNER}
         Waiting for your host…
       </div>
+      {manual && (
+        <LinkHostSheet
+          onClose={() => setManual(false)}
+          onLinked={() => {
+            void refreshBots()
+            setAttempt((n) => n + 1)
+          }}
+        />
+      )}
     </div>
   )
 }

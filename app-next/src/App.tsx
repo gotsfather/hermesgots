@@ -5,10 +5,12 @@ import { Route, Routes, useNavigate } from "react-router"
 import { Mark } from "@/components/mark"
 import { Setup } from "@/components/setup/setup"
 import { db } from "@/lib/db"
+import { linkHostFromLink } from "@/lib/link-host-runtime"
 import { onAppLink } from "@/lib/native"
 import { onOpenPush } from "@/lib/push"
 import { listenForShares, receiveShare } from "@/lib/share"
 import { retrySync, useSyncState } from "@/lib/sync"
+import { tell } from "@/lib/tell"
 import { BotHubScreen, OpenLastBot } from "@/screens/bot-hub"
 import { LegacyLink } from "@/screens/legacy-links"
 import { ShareScreen } from "@/screens/share-screen"
@@ -27,7 +29,6 @@ const LEGACY = [
 function Hubs() {
   return (
     <>
-      <Arrivals />
       <Routes>
         <Route path="/bot/:botId/*" element={<BotHubScreen />} />
         <Route path="/share" element={<ShareScreen />} />
@@ -55,14 +56,28 @@ function Arrivals() {
     // A home screen widget's tap: the canvas on its own bot's Canvas. A link with no bot or canvas
     // opens the bot opened last.
     onAppLink((url) => {
-      if (!url.startsWith("gots://canvas")) return false
-      const link = new URL(url).searchParams
-      const id = link.get("id") ?? ""
-      const bot = link.get("bot") ?? ""
-      void navigate(
-        bot && id ? `/bot/${encodeURIComponent(bot)}/canvas/${encodeURIComponent(id)}` : "/",
-      )
-      return true
+      if (url.startsWith("gots://canvas")) {
+        const link = new URL(url).searchParams
+        const id = link.get("id") ?? ""
+        const bot = link.get("bot") ?? ""
+        void navigate(
+          bot && id ? `/bot/${encodeURIComponent(bot)}/canvas/${encodeURIComponent(id)}` : "/",
+        )
+        return true
+      }
+      // The QR code `gots link` prints: link its host with the address and key it carries.
+      if (url.startsWith("gots://link")) {
+        void linkHostFromLink(url)
+          .then(({ bot }) => {
+            tell(`${bot.name} linked`)
+            void navigate("/")
+          })
+          .catch((error: unknown) => {
+            tell.error(error instanceof Error ? error.message : "Couldn’t link the host.")
+          })
+        return true
+      }
+      return false
     })
     return () => {
       stopPushes()
@@ -117,8 +132,11 @@ function Home() {
 
 export default function App() {
   return (
-    <Routes>
-      <Route path="*" element={<Home />} />
-    </Routes>
+    <>
+      <Arrivals />
+      <Routes>
+        <Route path="*" element={<Home />} />
+      </Routes>
+    </>
   )
 }

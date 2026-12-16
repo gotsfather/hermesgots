@@ -7,6 +7,8 @@ export type Step =
 export interface SyncServerRecord {
   url: string
   key: string
+  /** The sync group id every later host joins. */
+  group: string
 }
 
 /** What this device keeps locally when setup decides where to stand. */

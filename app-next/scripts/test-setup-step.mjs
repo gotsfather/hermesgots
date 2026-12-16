@@ -6,7 +6,7 @@ import { legacySetupStep, setupStep } from "../src/lib/setup-step.ts"
 
 const signedIn = { status: "signed-in", user: {}, accountId: "a" }
 const at = (account, vault) => ({ account, vault, passkeys: false, syncing: false })
-const syncServer = { url: "https://hermes.example", key: "secret" }
+const syncServer = { url: "https://hermes.example", key: "secret", group: "group-1" }
 
 test("a device with no sync server opens on welcome", () => {
   assert.equal(setupStep({ syncServer: null, bots: 0 }), "welcome")
