@@ -1,0 +1,353 @@
+/**
+ * A chat Hermes compacted shows the messages the compaction archived. app-next reads the live
+ * transcript on open, which leaves only the summary and the rows written after it. The reader asks
+ * for the archived rows with the Earlier messages control; the host answers that read with
+ * `include_compacted=true`.
+ */
+import assert from "node:assert/strict"
+import test from "node:test"
+import { MemoryRouter, Route, Routes } from "react-router"
+
+import { ChatDriver } from "@/chat-next/driver"
+import type { Turn } from "@/chat-next/fold"
+import { db } from "@/lib/db"
+import { BotHubScreen } from "@/screens/bot-hub"
+import { click, find, mount, until } from "./component-kit"
+import { recorded } from "./chat-next-fixtures"
+
+const HOST = "https://h.invalid"
+const SESSION = "fixture-compaction"
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  })
+
+const wait = () => new Promise((resolve) => setTimeout(resolve, 30))
+
+/** A host holding the recorded compacted session: live rows by default, the display read when asked. */
+function host(
+  rows = recorded("compaction.live.json").data,
+  archive = recorded("compaction.archive.json").data,
+) {
+  const asked: { offset: number; limit: number; archive: boolean }[] = []
+  let mode: "rows" | "empty" | "fail" = "rows"
+  let compactions: { at: number; row?: number }[] | undefined
+  let hold: Promise<void> | undefined
+  let release: (() => void) | undefined
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/health")) return json({ status: "ok" })
+    if (url.pathname.includes("/plugins/gots/info")) return json({})
+    if (url.pathname.endsWith("/runs/live")) return json({ run_ids: {} })
+    if (url.pathname.endsWith("/agents")) return json({ agents: [] })
+    if (url.pathname.endsWith("/queue")) return json({})
+    if (url.pathname.endsWith("/failure")) return json({})
+    if (url.pathname.endsWith(`/sessions/${SESSION}/context`))
+      return compactions === undefined ? json({}, 404) : json({ compactions })
+    if (url.pathname.endsWith(`/sessions/${SESSION}/messages`)) {
+      const archiveRead = url.searchParams.get("include_compacted") === "true"
+      const offset = Number(url.searchParams.get("offset") ?? 0)
+      const limit = Number(url.searchParams.get("limit") ?? 50)
+      asked.push({ offset, limit, archive: archiveRead })
+      if (archiveRead) {
+        if (hold) await hold
+        if (mode === "fail") return json({ error: { message: "no archive" } }, 500)
+      }
+      const all = archiveRead ? (mode === "empty" ? [] : archive) : rows
+      const end = Math.max(0, all.length - offset)
+      return json({ data: all.slice(Math.max(0, end - limit), end) })
+    }
+    return json({}, 404)
+  }) as typeof fetch
+  return {
+    asked,
+    archive: (next: "rows" | "empty" | "fail") => {
+      mode = next
+    },
+    setCompactions: (list: { at: number; row?: number }[]) => {
+      compactions = list
+    },
+    holdArchive: () => {
+      hold = new Promise<void>((done) => {
+        release = done
+      })
+    },
+    releaseArchive: () => {
+      release?.()
+      release = undefined
+      hold = undefined
+    },
+  }
+}
+
+const transcriptText = (driver: ChatDriver) =>
+  driver
+    .get()
+    .turns.flatMap((turn) => [
+      turn.user,
+      ...turn.parts.flatMap((part) => (part.kind === "text" ? [part.text] : [])),
+    ])
+    .join("\n")
+
+async function seed() {
+  await db.profiles.clear()
+  await db.conversations.clear()
+  await db.profiles.put({
+    id: "p1",
+    name: "Hermes",
+    baseUrl: `${HOST}/v1`,
+    apiKey: "k",
+    model: "",
+    botId: "p1",
+    createdAt: 1,
+    updatedAt: 1,
+  })
+  await db.conversations.put({
+    id: "c1",
+    profileId: "p1",
+    hermesSessionId: SESSION,
+    title: "Main",
+    main: true,
+    createdAt: 1,
+    updatedAt: 1,
+    changedAt: 1,
+  })
+}
+
+async function open() {
+  await seed()
+  const driver = new ChatDriver("p1", { server: `${HOST}/v1`, key: "k" })
+  await driver.open()
+  await wait()
+  return driver
+}
+
+test("a compacted chat offers its archived rows and loads them on request", async () => {
+  const fake = host()
+  const driver = await open()
+  try {
+    assert.ok(driver.get().earlier, "the screen offers the archived rows")
+    assert.equal(
+      fake.asked.every((one) => !one.archive),
+      true,
+      "opening reads the live rows only",
+    )
+    await driver.loadEarlier()
+    await wait()
+    assert.ok(
+      fake.asked.some((one) => one.archive),
+      "the control reads the display order with include_compacted=true",
+    )
+    assert.equal(
+      fake.asked.filter((one) => one.archive).every((one) => one.limit === 500),
+      true,
+      "the archive read asks the host's full page",
+    )
+    const text = transcriptText(driver)
+    assert.match(
+      text,
+      /First request, before the context was compacted\./,
+      "the archived turn is back in the thread",
+    )
+    assert.equal(driver.get().earlier, undefined, "the control goes once the archive is loaded")
+  } finally {
+    driver.close()
+  }
+})
+
+test("a failed archive read leaves the control to try again", async () => {
+  const fake = host()
+  fake.archive("fail")
+  const driver = await open()
+  try {
+    await driver.loadEarlier()
+    await wait()
+    assert.equal(driver.get().earlier, "failed", "the failed read keeps the control")
+    fake.archive("rows")
+    await driver.loadEarlier()
+    await wait()
+    assert.match(
+      transcriptText(driver),
+      /First request, before the context was compacted\./,
+      "the second press loads the archive",
+    )
+    assert.equal(driver.get().earlier, undefined, "and the control goes")
+  } finally {
+    driver.close()
+  }
+})
+
+test("an archive the host answers empty marks the control spent", async () => {
+  const fake = host()
+  fake.archive("empty")
+  const driver = await open()
+  try {
+    await driver.loadEarlier()
+    await wait()
+    assert.equal(driver.get().earlier, undefined, "an empty archive offers nothing more")
+    assert.doesNotMatch(transcriptText(driver), /First request, before the context was compacted\./)
+    const asked = fake.asked.filter((one) => one.archive).length
+    await driver.loadEarlier()
+    assert.equal(
+      fake.asked.filter((one) => one.archive).length,
+      asked,
+      "a spent control does not ask again",
+    )
+  } finally {
+    driver.close()
+  }
+})
+
+test("a compacted chat loads its archived rows from the Earlier messages control", async () => {
+  const fake = host()
+  await seed()
+  const screen = (
+    <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>
+  )
+  await mount(screen, async () => {
+    await until(() => Boolean(find("[data-earlier]")), "the Earlier messages control")
+    const log = () => find('[role="log"]')?.textContent ?? ""
+    assert.doesNotMatch(log(), /First request, before the context was compacted\./)
+    await click(find("[data-earlier]"))
+    await until(
+      () => /First request, before the context was compacted\./.test(log()),
+      "the archived turn is back in the thread",
+    )
+    assert.equal(
+      log().split("First request, before the context was compacted.").length - 1,
+      1,
+      "the archived turn draws once",
+    )
+    assert.equal(
+      document.querySelectorAll('[data-slot="compaction"]').length,
+      2,
+      "one Compaction divider for each boundary the recording holds",
+    )
+    assert.ok(!find("[data-earlier]"), "the control goes once the archive is loaded")
+    assert.ok(
+      fake.asked.some((one) => one.archive),
+      "the host was asked for the display order",
+    )
+  })
+})
+
+test("the Earlier messages control is disabled while the archive read runs", async () => {
+  const fake = host()
+  fake.holdArchive()
+  await seed()
+  const screen = (
+    <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>
+  )
+  await mount(screen, async () => {
+    await until(() => Boolean(find("[data-earlier]")), "the Earlier messages control")
+    await click(find("[data-earlier]"))
+    await until(() => fake.asked.some((one) => one.archive), "the archive read is under way")
+    const button = find("[data-earlier]") as HTMLButtonElement | null
+    assert.equal(button?.disabled, true, "the control refuses a second press while it reads")
+    fake.releaseArchive()
+    const log = () => find('[role="log"]')?.textContent ?? ""
+    await until(
+      () => /First request, before the context was compacted\./.test(log()),
+      "the archived turn is back in the thread",
+    )
+    assert.ok(!find("[data-earlier]"), "the control goes once the archive is loaded")
+  })
+})
+
+test("reopening after a close during the archive read offers the control again", async () => {
+  const fake = host()
+  fake.holdArchive()
+  const driver = await open()
+  try {
+    assert.ok(driver.get().earlier, "the compacted chat offers its archive")
+    const loading = driver.loadEarlier()
+    await wait()
+    assert.equal(driver.get().earlier, "reading", "the control is disabled while it reads")
+    driver.close()
+    fake.releaseArchive()
+    await loading
+    await driver.open()
+    await wait()
+    assert.equal(driver.get().earlier, "idle", "a reopened chat offers the control again")
+  } finally {
+    driver.close()
+  }
+})
+
+test("a chat the plugin says compacted offers its archive with no seam in the live rows", async () => {
+  const before = [
+    { id: 1, role: "user", content: "Before compaction", timestamp: 1 },
+    { id: 2, role: "assistant", content: "Archived answer", finish_reason: "stop", timestamp: 2 },
+  ]
+  const after = [
+    { id: 10, role: "user", content: "After compaction", timestamp: 10 },
+    { id: 11, role: "assistant", content: "Live answer", finish_reason: "stop", timestamp: 11 },
+  ]
+  const fake = host(after, [...before, ...after])
+  fake.setCompactions([{ at: 5 }])
+  const driver = await open()
+  try {
+    assert.ok(driver.get().earlier, "the compactions list offers the archive")
+    await driver.loadEarlier()
+    await wait()
+    const text = transcriptText(driver)
+    assert.match(text, /Before compaction/, "the archived turn is back in the thread")
+    assert.match(text, /Archived answer/)
+    assert.match(text, /After compaction/, "the live turn stays")
+    assert.equal(driver.get().earlier, undefined, "the control goes once the archive is loaded")
+  } finally {
+    driver.close()
+  }
+})
+
+test("the plugin's summary row draws the compaction divider", async () => {
+  const recording = recorded("compaction-reply-row.live.json") as {
+    data: unknown[]
+    compactions: { at: number; row?: number }[]
+  }
+  const fake = host(recording.data, recording.data)
+  fake.setCompactions(recording.compactions)
+  const driver = await open()
+  try {
+    const seams = driver
+      .get()
+      .turns.reduce(
+        (count: number, turn: Turn) =>
+          count + turn.parts.filter((part) => part.kind === "compaction").length,
+        0,
+      )
+    assert.equal(seams, 1, "the named summary row marks the boundary")
+  } finally {
+    driver.close()
+  }
+})
+
+test("a chat the host never compacted offers no Earlier messages control", async () => {
+  const fake = host([
+    { id: 1, role: "user", content: "Hello", timestamp: 1 },
+    { id: 2, role: "assistant", content: "Hi", finish_reason: "stop", timestamp: 2 },
+  ])
+  fake.setCompactions([])
+  const driver = await open()
+  try {
+    assert.equal(driver.get().earlier, undefined, "nothing was archived")
+    await driver.loadEarlier()
+    assert.equal(
+      fake.asked.every((one) => !one.archive),
+      true,
+      "and nothing asks for the archive",
+    )
+  } finally {
+    driver.close()
+  }
+})
