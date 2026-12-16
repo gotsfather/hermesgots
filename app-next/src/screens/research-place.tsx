@@ -723,8 +723,40 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
         : `Couldn’t reach ${bot.host}, so this research can’t open`}
     </EmptyState>
   )
+  // A finished mission is drawn from its own read; until that lands there's nothing to show yet.
+  const unheld = x?.stage === "delivered" && !read.details[x.id]
+  const unread = (
+    <EmptyState
+      className="pt-16"
+      icon={<TelescopeIcon aria-hidden />}
+      action={
+        <div className="flex gap-2">
+          <PillButton size={44} onClick={read.reread}>
+            Try again
+          </PillButton>
+          <PillButton size={44} onClick={() => onOpen(undefined)}>
+            Back to Research
+          </PillButton>
+        </div>
+      }
+    >
+      {`Couldn’t read this research from ${bot.host}`}
+    </EmptyState>
+  )
   const waiting = open && !x && !gone
-  const body = !host ? null : x ? page : waiting ? (unreadable ? lost : null) : home
+  const body = !host
+    ? null
+    : x
+      ? unheld
+        ? read.unread.includes(x.id)
+          ? unread
+          : null
+        : page
+      : waiting
+        ? unreadable
+          ? lost
+          : null
+        : home
 
   // --- sheets -------------------------------------------------------------------------------
   const own = models.menu?.model
@@ -850,6 +882,8 @@ interface Held {
   details: Record<string, HostMission>
   unavailable: string
   failed?: boolean
+  /** Missions whose own read failed last round, so their page says so rather than drawing empty. */
+  unread?: string[]
 }
 
 /** What each host last said, so coming back to Research draws at once. */
@@ -893,11 +927,14 @@ function useMissions(
           ((m.stage === "delivered" || m.id === open) && details[m.id]?.updatedAt !== m.updatedAt),
       )
       const fresh: Record<string, HostMission> = {}
+      const unread: string[] = []
       for (let i = 0; i < stale.length; i += 4) {
-        const reads = await Promise.allSettled(
-          stale.slice(i, i + 4).map((m) => readMission(host, m.id, signal())),
-        )
-        for (const r of reads) if (r.status === "fulfilled") fresh[r.value.id] = r.value
+        const batch = stale.slice(i, i + 4)
+        const reads = await Promise.allSettled(batch.map((m) => readMission(host, m.id, signal())))
+        reads.forEach((r, j) => {
+          if (r.status === "fulfilled") fresh[r.value.id] = r.value
+          else unread.push(batch[j].id)
+        })
       }
       if (stop.aborted) return
       setHeld((was) => ({
@@ -906,6 +943,7 @@ function useMissions(
         unavailable: list.unavailable,
         details: { ...was.details, ...fresh },
         failed: false,
+        unread,
       }))
     } catch {
       if (!stop.aborted) setHeld((was) => ({ ...was, failed: true }))
@@ -933,6 +971,7 @@ function useMissions(
     details: mine?.details ?? {},
     unavailable: mine?.unavailable ?? "",
     failed: Boolean(mine?.failed),
+    unread: mine?.unread ?? [],
     reread: () => setRound((n) => n + 1),
     /** A mission as the host just answered with it: the list keeps its old stamp, so it's read again. */
     put: (m: HostMission) =>

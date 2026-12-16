@@ -106,7 +106,7 @@ const button = (words: string) =>
   [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === words) ?? null
 const labelled = (label: string) => find(`button[aria-label="${label}"]`)
 
-type Odd = { broken?: boolean; rows?: unknown[] }
+type Odd = { broken?: boolean; rows?: unknown[]; unread?: boolean }
 
 function host(features: string[], wrote: { url: string; body: unknown }[], more: Odd = {}) {
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -127,6 +127,7 @@ function host(features: string[], wrote: { url: string; body: unknown }[], more:
       return new Response(
         JSON.stringify({ missions: [DONE, BRIEF, READING, ...(more.rows ?? [])], unavailable: "" }),
       )
+    if (path === "/research/r1" && more.unread) return new Response("{}", { status: 500 })
     if (path === "/research/r1") return new Response(JSON.stringify({ mission: DETAIL }))
     if (path === "/research/r2") return new Response(JSON.stringify({ mission: BRIEF }))
     if (path === "/research/r3") return new Response(JSON.stringify({ mission: READING }))
@@ -303,5 +304,21 @@ test("a mission's page the host can't read says so, with a way back", async () =
       })
     },
     { broken: true },
+  )
+})
+
+test("a finished mission whose own read fails says so, not an empty answer", async () => {
+  await withHost(
+    "unread",
+    ["research"],
+    async () => {
+      await on("/bot/p1/research/r1", async () => {
+        await settled()
+        assert.match(main(), /Couldn’t read this research/)
+        assert.ok(button("Try again"))
+        assert.doesNotMatch(main(), /See all/)
+      })
+    },
+    { unread: true },
   )
 })
