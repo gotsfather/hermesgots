@@ -69,19 +69,17 @@ export function useStartChoice(
     }
   }
   const first = choices[0]?.id ?? ""
-  const [id, setId] = useState(() => {
-    const kept = read()
-    return kept && choices.some((c) => c.id === kept) ? kept : first
-  })
+  // What the device kept. Null until the reader picks here, so a choice that appears once the
+  // host answers (Ask, Code session) becomes the default ahead of the ones already drawn.
+  const [kept, setKept] = useState<string | null>(() => read() ?? null)
   useEffect(() => {
-    const kept = read()
-    setId(kept && choices.some((c) => c.id === kept) ? kept : first)
+    setKept(read() ?? null)
     // Reading the kept choice again only when the bot or place changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
-  const active = choices.some((c) => c.id === id) ? id : first
+  const active = kept && choices.some((c) => c.id === kept) ? kept : first
   const pick = (next: string) => {
-    setId(next)
+    setKept(next)
     try {
       globalThis.localStorage?.setItem(key, next)
     } catch {

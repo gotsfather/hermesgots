@@ -1,6 +1,6 @@
 /**
  * Shelf's pieces, drawn the same by the board and the real place: a kind's chip, a card in the list,
- * the pick for the time you have, the box that asks the shelf, what was just saved, an item's page
+ * the pick for the time you have, what was just saved, an item's page
  * (its summary, points and parts, or the steps while it reads, or the fixes when it couldn't) and an
  * answer's page with its sources. Each takes what it shows and what a tap does, and keeps no data.
  */
@@ -23,8 +23,7 @@ import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
-import { PromptForm } from "./composer"
-import { BackButton, HomeTitle, INPUT, PhoneTop, PillButton, SendButton } from "./page-frame"
+import { BackButton, HomeTitle, INPUT, PhoneTop, PillButton } from "./page-frame"
 import { useDevice } from "./responsive"
 import {
   KINDS,
@@ -199,47 +198,6 @@ export function PickCard({
         ) : (
           <p className="text-sm text-background/70">Nothing unread fits. Try a longer time.</p>
         ))}
-    </section>
-  )
-}
-
-/** The box that asks the shelf, with a few questions to start from. */
-export function AskCard({
-  value,
-  onChange,
-  onAsk,
-  chips,
-}: {
-  value: string
-  onChange: (v: string) => void
-  onAsk: (question: string) => void
-  chips: readonly (readonly [string, string])[]
-}) {
-  return (
-    <section
-      aria-label="Ask your shelf"
-      className="flex flex-col gap-3 rounded-[26px] bg-muted/50 p-5"
-    >
-      <div className="flex flex-col gap-0.5">
-        <h2 className="text-lg font-semibold">Ask your shelf</h2>
-        <p className="text-sm text-muted-foreground">Answers name what they used.</p>
-      </div>
-      <PromptForm
-        className="flex h-12 items-center gap-1.5 rounded-full bg-background pr-1.5 pl-2 ring-1 ring-border"
-        inputClassName="px-2"
-        value={value}
-        onChange={onChange}
-        onSend={() => value.trim() && onAsk(value.trim())}
-        label="Ask what you saved…"
-        after={(typed) => <SendButton typed={typed} label="Ask" />}
-      />
-      <div className="flex gap-2 overflow-x-auto">
-        {chips.map(([name, question]) => (
-          <PillButton key={name} size={44} onClick={() => onAsk(question)}>
-            {name}
-          </PillButton>
-        ))}
-      </div>
     </section>
   )
 }
@@ -726,7 +684,6 @@ export function ShelfHome({
   title,
   lead,
   pick,
-  ask,
   just,
   filters,
   cards,
@@ -737,7 +694,6 @@ export function ShelfHome({
   title: string
   lead: ReactNode
   pick: ReactNode
-  ask: ReactNode
   just: ReactNode
   filters: ReactNode
   cards: ReactNode[]
@@ -761,10 +717,7 @@ export function ShelfHome({
         <EmptyWays botName={botName} />
       ) : (
         <>
-          <div className={cn("grid items-start gap-4", !phone && "grid-cols-2")}>
-            {pick}
-            {ask}
-          </div>
+          <div className={cn("grid items-start gap-4", !phone && "grid-cols-2")}>{pick}</div>
           {just}
           <section aria-label="Everything saved" className="flex flex-col gap-3">
             {filters}
