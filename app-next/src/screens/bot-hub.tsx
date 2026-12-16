@@ -501,7 +501,10 @@ function BotHubFor({
     [bot.id, navigate],
   )
 
-  /** Opens a page of this bot's hub, sliding it in from the side it sits on. */
+  /**
+   * Opens a page of this bot's hub, sliding it in from the side it sits on, except the profile,
+   * which the bot's face morphs into.
+   */
   /** Goes to a page, or to one of its tabs (`profile/upcoming`). */
   const go = (next: Page, tab?: ProfileTab, still = drawer) => {
     setDrawer(false)
@@ -531,11 +534,7 @@ function BotHubFor({
     if (push) overChat.current = true
     const change = () => void navigate(to, { replace: !push })
     // The bot's face grows into its profile and back: Material's container transform.
-    if (
-      !still &&
-      ((page === "chat" && next === "profile") || (page === "profile" && next === "chat"))
-    )
-      morphFace(change)
+    if (!still && (next === "profile" || (page === "profile" && next === "chat"))) morphFace(change)
     else turnPage(change, dir, still)
   }
 

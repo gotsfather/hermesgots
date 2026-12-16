@@ -771,7 +771,7 @@
 :root[data-morph="face"] [data-bot-face] {
   view-transition-name: bot-face;
 }
-/* The face sits inside these, so they keep no snapshot of their own while it grows. */
+/* The header, page and floating foot fade with the page instead of keeping snapshots of their own. */
 :root[data-morph="face"] .m-head,
 :root[data-morph="face"] .m-page,
 :root[data-morph="face"] .m-foot {

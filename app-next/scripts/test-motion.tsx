@@ -57,3 +57,30 @@ test("the face morph flag stays until the transition ends", async () => {
     delete root.dataset.morph
   }
 })
+
+test("a face morph that does not run leaves the running morph its flag", async () => {
+  const doc = document as Document & { startViewTransition?: unknown }
+  const ends: (() => void)[] = []
+  doc.startViewTransition = (update: () => void) => {
+    update()
+    return { finished: new Promise<void>((resolve) => ends.push(resolve)) }
+  }
+  const root = document.documentElement
+  try {
+    morphFace(() => undefined)
+    assert.equal(root.dataset.morph, "face")
+    delete doc.startViewTransition
+    let ran = false
+    morphFace(() => {
+      ran = true
+    })
+    assert.equal(ran, true, "the page still changes without a view transition")
+    assert.equal(root.dataset.morph, "face")
+    ends[0]()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    assert.equal(root.dataset.morph, undefined, "the running morph still clears its flag")
+  } finally {
+    delete doc.startViewTransition
+    delete root.dataset.morph
+  }
+})

@@ -62,12 +62,13 @@ let morphing = 0
  */
 export function morphFace(change: () => void | Promise<void>) {
   const root = document.documentElement
-  const mine = ++morphing
+  let mine: number | undefined
   const t = transition(change, () => {
+    mine = ++morphing
     root.dataset.morph = "face"
   })
   void t?.finished.finally(() => {
-    if (morphing === mine) delete root.dataset.morph
+    if (mine !== undefined && morphing === mine) delete root.dataset.morph
   })
 }
 
