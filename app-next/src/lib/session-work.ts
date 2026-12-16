@@ -30,6 +30,13 @@ export const MODE_WORDS: Record<SessionMode, string> = {
   auto: "Auto",
 }
 
+/** The line under the Mode switch: what the picked mode does. */
+export const MODE_LINES: Record<SessionMode, string> = {
+  plan: "Plans first, then waits for your OK.",
+  accept_edits: "Makes changes, and asks before running commands.",
+  auto: "Makes changes and runs commands without asking.",
+}
+
 /** What a stored mode reads as: an older build's `theseus` is Auto, a name nothing knows is Accept edits. */
 export function modeOf(raw: unknown): SessionMode {
   if (raw === "theseus") return "auto"

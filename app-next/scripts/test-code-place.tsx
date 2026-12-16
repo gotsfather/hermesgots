@@ -9,7 +9,7 @@ import { MemoryRouter, Route, Routes } from "react-router"
 
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { BotHubScreen } from "@/screens/bot-hub"
-import { absent, click, find, mount, settle } from "./component-kit"
+import { absent, click, find, mount, settle, until } from "./component-kit"
 
 const T = Date.now()
 const profile = (base: string): Profile => ({
@@ -477,6 +477,115 @@ test("a code session's mode sits on + and a resolved session passes none", async
         assert.match(document.body.textContent ?? "", /This session is resolved/)
         absent('button[aria-label^="Add a photo"]', "no box on a resolved session")
         absent('button[aria-label^="Change mode"]', "no mode pill there either")
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("a code session's mode sits on + and the + menu changes it", async () => {
+  const wrote: { url: string; body: unknown }[] = []
+  const base = host(FEATURES, PROJECTS, wrote, [])
+  let refuse = false
+  let release: (() => void) | undefined
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).endsWith("/mode")) {
+      await new Promise<void>((ok) => {
+        release = ok
+      })
+      if (refuse)
+        return new Response(JSON.stringify({ error: { message: "The host said no" } }), {
+          status: 500,
+          headers: { "Content-Type": "application/json" },
+        })
+    }
+    return base(input, init)
+  }) as typeof fetch
+  try {
+    await db.profiles.bulkPut([profile("switch")])
+    await db.conversations.bulkPut([session("drawer", "Smoother drawer")])
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads/drawer"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await settle()
+        const plus = () => find('button[aria-label^="Add a photo, file or skill"]')
+        assert.equal(
+          plus()?.getAttribute("aria-label"),
+          "Add a photo, file or skill. Mode: Auto",
+          "the badge starts on Auto",
+        )
+        await click(plus())
+        const sheet = () => find('[role="dialog"][aria-label="Add to your message"]')
+        assert.ok(sheet(), "the + menu opens")
+        const tabs = () =>
+          [
+            ...(sheet()?.querySelectorAll('[role="tablist"][aria-label="Mode"] [role="tab"]') ?? []),
+          ] as HTMLElement[]
+        assert.deepEqual(
+          tabs().map((tab) => tab.textContent),
+          ["Plan", "Accept edits", "Auto"],
+        )
+        assert.equal(tabs()[2].getAttribute("aria-selected"), "true", "the switch shows Auto")
+        assert.match(
+          sheet()?.textContent ?? "",
+          /Makes changes and runs commands without asking\./,
+          "with the line saying what Auto does",
+        )
+        await click(tabs()[0])
+        assert.equal(tabs()[0].getAttribute("aria-selected"), "true", "Plan moves at once")
+        assert.ok(tabs()[0].querySelector('[data-slot="spinner"]'), "with a spinner while saving")
+        assert.ok(tabs()[1].hasAttribute("disabled"), "and the other parts disabled at 50%")
+        await until(() => release !== undefined, "the host is asked for the mode")
+        await act(async () => release?.())
+        await until(
+          () => plus()?.getAttribute("aria-label")?.endsWith("Mode: Plan") === true,
+          "the badge takes Plan when the host answers",
+        )
+        assert.deepEqual(wrote.at(-1), {
+          url: "/sessions/s-drawer/mode",
+          body: { mode: "plan" },
+        })
+        assert.ok(sheet(), "the menu stays open after a change")
+        assert.match(
+          sheet()?.textContent ?? "",
+          /Plans first, then waits for your OK\./,
+          "and the line under the switch says what Plan does",
+        )
+        assert.equal(
+          tabs()[0].querySelector('[data-slot="spinner"]'),
+          null,
+          "the spinner stops once saved",
+        )
+        refuse = true
+        release = undefined
+        await click(tabs()[1])
+        assert.equal(tabs()[1].getAttribute("aria-selected"), "true", "the pick moves at once")
+        await until(() => release !== undefined, "the host is asked for the refused mode")
+        await act(async () => release?.())
+        await until(
+          () => tabs()[0].getAttribute("aria-selected") === "true",
+          "the switch slides back to the old mode when the host refuses",
+        )
+        assert.equal(
+          (await db.conversations.get("drawer"))?.mode,
+          "plan",
+          "the row keeps the mode the host holds",
+        )
+        assert.equal(
+          plus()?.getAttribute("aria-label"),
+          "Add a photo, file or skill. Mode: Plan",
+          "and the badge keeps it too",
+        )
+        assert.ok(sheet(), "the menu is still open after a refusal")
       },
     )
   } finally {

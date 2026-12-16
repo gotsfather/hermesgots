@@ -61,6 +61,8 @@ export interface ChatPlace {
   dock: ReactNode
   /** A sheet over the whole screen: the + button's, or a held message's. */
   sheet: ReactNode
+  /** The sheets with a page's own parts: a coding session's mode switches in the + menu. */
+  sheetWith: (extra: { mode?: ModeControl }) => ReactNode
   /** What the chat holds now, for a page that draws more of it, such as a session's work. */
   snap?: ChatSnapshot
   /**
@@ -742,7 +744,12 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     },
     dock: dockWith({}),
     dockWith,
-    sheet: (
+    sheet: sheetWith({}),
+    sheetWith,
+  }
+
+  function sheetWith({ mode }: { mode?: ModeControl }) {
+    return (
       <>
         {preview.node}
         {calls.node}
@@ -816,10 +823,11 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
                 : undefined
             }
             project={project?.name}
+            mode={mode}
           />
         ) : null}
       </>
-    ),
+    )
   }
 }
 

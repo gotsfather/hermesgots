@@ -9,6 +9,8 @@ import {
   codeBoardOf,
   codeLead,
   hiddenCount,
+  MODE_LINES,
+  MODE_WORDS,
   modeOf,
   needWords,
   nextMode,
@@ -53,6 +55,15 @@ test("a stored mode: an older build's theseus is Auto, nothing stored is Auto, a
   assert.equal(nextMode("plan"), "accept_edits")
   assert.equal(nextMode("accept_edits"), "auto")
   assert.equal(nextMode("auto"), "plan")
+})
+
+test("the mode words and the lines under the Mode switch are exact", () => {
+  assert.deepEqual(MODE_WORDS, { plan: "Plan", accept_edits: "Accept edits", auto: "Auto" })
+  assert.deepEqual(MODE_LINES, {
+    plan: "Plans first, then waits for your OK.",
+    accept_edits: "Makes changes, and asks before running commands.",
+    auto: "Makes changes and runs commands without asking.",
+  })
 })
 
 test("a workspace answer: its repos and mode, and nothing for another session's record", () => {
