@@ -18,6 +18,8 @@ import {
   WaitLine,
   WorkRow,
 } from "@/components/chat-parts"
+import { AskedCard } from "@/components/asked-card"
+import { receiptOf } from "@/lib/clarify-receipt"
 import { STARTERS } from "@/components/chat-seed"
 import { CoinFace } from "@/components/coin-face"
 import { Button } from "@/components/ui/button"
@@ -325,6 +327,10 @@ export function ChatLog({
                 }
               />
             )
+          case "asked": {
+            const model = receiptOf(row.call)
+            return model ? <AskedCard key={row.id} bot={bot} model={model} /> : null
+          }
           case "queued": {
             const id = row.id.slice(2)
             return (

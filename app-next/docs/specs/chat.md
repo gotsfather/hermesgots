@@ -43,6 +43,8 @@ unlike its line here fails the tests.
   Drawn in the composer’s place, as today. The plain sentence is the approval’s own description; the command is one tap away.
 - **Asking a question** · `question` · Works today
   Today’s question card: choices, ticks for several, a page per question, and an answer in your own words.
+- **Answered question** · `asked` · New in the app
+  A clarify call is answered: its card shows the question, every choice, the pick and any own words.
 - **Talking while it works** · `busytype` · Works today
   Next goes to the host’s queue; Right now is today’s steer. Both exist; the choice on the box edge is new layout only.
 - **The + button** · `plus` · Works today
@@ -111,7 +113,9 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The face dot turns blue. Every bot’s waits come from the host’s live runs, so other faces can count them (Detail 1).
 - Approvals keep today’s four answers: Allow once, Allow in this chat, Always allow, and Don’t allow. The plain sentence comes first; the command is one tap away.
 - Questions page through “1 of 2”, tick for several, and always offer “Answer in my own words”.
-- Once answered, one quiet line records what you said. One that timed out says “No longer waiting”.
+- Approvals keep one quiet line after they are answered (“You allowed it once”, “You didn’t allow it”), and a timeout says “No longer waiting”.
+- An answered clarify call draws a Receipt card after the work block that holds it, instead of a quiet line or your own words as a separate bubble. The card is read-only: the bot’s coin and name asked, the question, every offered choice as a chip, picked ones filled with a check and the rest outlined, a recommended star where the call’s arguments mark one. Own words show as a quote block, then “Instead of” and every choice as a dimmed chip; any real picks stay filled. Skipped shows a “Skipped” tag, a timeout and unanswered show “No answer”, and a single such card sits at opacity 85.
+- A call with several questions is one card: “N questions” on the right, each question numbered “1 of 2” above it and divided by a 1px border line, with a skipped or unanswered question’s tag above its number. Any choice over 28 characters switches that question to a list of rows, each with an empty ring or filled check-circle, text that wraps, and a soft tint on the picked row. More than four choices show every pick and the recommendation, then the first others until three show in Hermes’s order; the rest fold into “+N more” and tap open in place with “Show fewer”, for the session only. Nothing wraps button text, and chips carry a screen-reader picked word.
 
 ### When things go wrong
 

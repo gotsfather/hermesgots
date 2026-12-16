@@ -200,7 +200,9 @@ export function receiptOf(call: ClarifyCall): Receipt | null {
       const index = said ? questionAt(asked, said) : -1
       return { raw, at, index }
     })
-    .filter((one): one is { raw: Record<string, unknown>; at: number; index: number } => Boolean(one))
+    .filter((one): one is { raw: Record<string, unknown>; at: number; index: number } =>
+      Boolean(one),
+    )
     .sort((a, b) => {
       const ak = a.index >= 0 ? a.index : asked.length + a.at
       const bk = b.index >= 0 ? b.index : asked.length + b.at

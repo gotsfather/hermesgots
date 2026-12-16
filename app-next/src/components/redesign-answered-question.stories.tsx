@@ -92,12 +92,10 @@ export const PickedSeveral: Story = {
           },
         ],
         [
-          replied(
-            "Which checks should run on it?",
-            ["Lint", "Tests", "Build"],
-            "answered",
-            ["Lint", "Tests"],
-          ),
+          replied("Which checks should run on it?", ["Lint", "Tests", "Build"], "answered", [
+            "Lint",
+            "Tests",
+          ]),
         ],
       )}
     />
@@ -164,7 +162,14 @@ export const Skipped: Story = {
             choices: ["Yes, add it to the PR (Recommended)", "No"],
           },
         ],
-        [replied("Record a demo GIF for the PR?", ["Yes, add it to the PR", "No"], "skipped", null)],
+        [
+          replied(
+            "Record a demo GIF for the PR?",
+            ["Yes, add it to the PR", "No"],
+            "skipped",
+            null,
+          ),
+        ],
       )}
     />
   ),
@@ -214,7 +219,12 @@ export const SetOfQuestions: Story = {
           },
         ],
         [
-          replied("Open it as a draft?", ["Yes, as a draft", "No, ready for review"], "answered", "Yes, as a draft"),
+          replied(
+            "Open it as a draft?",
+            ["Yes, as a draft", "No, ready for review"],
+            "answered",
+            "Yes, as a draft",
+          ),
           replied("Which checks should run on it?", ["Lint", "Tests", "Build"], "skipped", null),
         ],
       )}
@@ -259,14 +269,7 @@ const regionsOffered = ["Amsterdam", "Frankfurt", "London", "Paris", "Stockholm"
 const regionCard = () =>
   receipt(
     [{ question: "Which region should the host run in?", choices: regions }],
-    [
-      replied(
-        "Which region should the host run in?",
-        regionsOffered,
-        "answered",
-        "Stockholm",
-      ),
-    ],
+    [replied("Which region should the host run in?", regionsOffered, "answered", "Stockholm")],
   )
 
 /** Over 4: picked, recommended, then the first others; the rest fold. */

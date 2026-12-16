@@ -4,13 +4,7 @@
  * the docked question card. Every colour is a theme token, so light, dark and AMOLED follow.
  */
 import { useState } from "react"
-import {
-  CheckIcon,
-  ClockIcon,
-  QuoteIcon,
-  SkipForwardIcon,
-  StarIcon,
-} from "lucide-react"
+import { CheckIcon, ClockIcon, QuoteIcon, SkipForwardIcon, StarIcon } from "lucide-react"
 
 import type { Receipt, ReceiptChoice, ReceiptQuestion, ReceiptState } from "@/lib/clarify-receipt"
 import { cn } from "@/lib/utils"
@@ -32,13 +26,7 @@ function StateTag({ state }: { state: Exclude<ReceiptState, "answered"> }) {
   )
 }
 
-function Chip({
-  choice,
-  instead,
-}: {
-  choice: ReceiptChoice
-  instead?: boolean
-}) {
+function Chip({ choice, instead }: { choice: ReceiptChoice; instead?: boolean }) {
   return (
     <span
       data-choice={choice.text}
@@ -61,13 +49,7 @@ function Chip({
   )
 }
 
-function ChoiceRow({
-  choice,
-  instead,
-}: {
-  choice: ReceiptChoice
-  instead?: boolean
-}) {
+function ChoiceRow({ choice, instead }: { choice: ReceiptChoice; instead?: boolean }) {
   return (
     <span
       data-choice={choice.text}
@@ -108,13 +90,7 @@ function ChoiceRow({
   )
 }
 
-function ChoiceList({
-  choices,
-  instead,
-}: {
-  choices: ReceiptChoice[]
-  instead?: boolean
-}) {
+function ChoiceList({ choices, instead }: { choices: ReceiptChoice[]; instead?: boolean }) {
   return (
     <div data-layout="list" className="flex flex-col gap-1.5">
       {choices.map((choice) => (
@@ -124,13 +100,7 @@ function ChoiceList({
   )
 }
 
-function ChipList({
-  choices,
-  instead,
-}: {
-  choices: ReceiptChoice[]
-  instead?: boolean
-}) {
+function ChipList({ choices, instead }: { choices: ReceiptChoice[]; instead?: boolean }) {
   return (
     <div data-layout="chips" className="flex flex-wrap gap-1.5">
       {choices.map((choice) => (
@@ -227,11 +197,7 @@ function QuestionBlock({
         <span className="text-xs font-semibold text-muted-foreground">Instead of</span>
       )}
       {question.choices.length > 0 && (
-        <Choices
-          question={question}
-          instead={Boolean(question.words)}
-          defaultOpen={defaultOpen}
-        />
+        <Choices question={question} instead={Boolean(question.words)} defaultOpen={defaultOpen} />
       )}
     </div>
   )

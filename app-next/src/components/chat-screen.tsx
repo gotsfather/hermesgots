@@ -6,6 +6,7 @@
  */
 import { useRef, useState } from "react"
 
+import { AskedCard } from "./asked-card"
 import { BOTS, botById, THREE, type Bot } from "./bots"
 import {
   AnswerLine,
@@ -45,10 +46,12 @@ const SUPER: Bot = {
 export function ChatLog({
   items,
   botName = "Hermes",
+  bot = BOTS[0],
   earlier,
 }: {
   items: ChatItem[]
   botName?: string
+  bot?: Bot
   earlier?: boolean
 }) {
   return (
@@ -102,6 +105,8 @@ export function ChatLog({
             return <WaitLine key={i} text={x.t} />
           case "answer":
             return <AnswerLine key={i} text={x.t} deny={x.deny} />
+          case "asked":
+            return <AskedCard key={i} bot={bot} model={x.model} />
         }
       })}
     </div>
@@ -261,7 +266,7 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
         <Empty bot={bot} onStart={(t) => setItems([{ k: "me", t }])} />
       ) : (
         <>
-          {calls.wrap(<ChatLog items={items} botName={name} earlier={seed.earlier} />)}
+          {calls.wrap(<ChatLog items={items} botName={name} bot={bot} earlier={seed.earlier} />)}
           {busy && seed.word && (
             <div className="mx-auto mt-4 max-w-[672px]">
               <StatusLine bot={bot} word={seed.word} />

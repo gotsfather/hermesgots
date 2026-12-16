@@ -43,10 +43,7 @@ test("a receipt card draws chips, quotes, tags and screen-reader words", async (
       assert.ok(figure)
       assert.equal(figure.getAttribute("aria-label"), `Hermes asked: ${question}`)
       assert.match(figure.textContent ?? "", /Hermes asked/)
-      assert.equal(
-        find('[data-choice="Synced to the host"]')?.getAttribute("data-picked"),
-        "true",
-      )
+      assert.equal(find('[data-choice="Synced to the host"]')?.getAttribute("data-picked"), "true")
       assert.equal(find('[data-choice="Not at all"]')?.getAttribute("data-picked"), null)
       assert.ok(find('[aria-label="Recommended"]'), "the marked choice carries its star label")
       assert.match(figure.textContent ?? "", /picked/)
@@ -57,7 +54,12 @@ test("a receipt card draws chips, quotes, tags and screen-reader words", async (
     <AskedCard
       bot={BOTS[0]}
       model={card(
-        [{ question: "What should the setting be called?", choices: ["Drawer memory", "Remember drawer"] }],
+        [
+          {
+            question: "What should the setting be called?",
+            choices: ["Drawer memory", "Remember drawer"],
+          },
+        ],
         [
           replied(
             "What should the setting be called?",
@@ -118,7 +120,12 @@ test("a receipt card draws a set with numbers and an inner tag", async () => {
           { question: second, choices: ["Lint", "Tests", "Build"] },
         ],
         [
-          replied(first, ["Yes, as a draft", "No, ready for review"], "answered", "Yes, as a draft"),
+          replied(
+            first,
+            ["Yes, as a draft", "No, ready for review"],
+            "answered",
+            "Yes, as a draft",
+          ),
           replied(second, ["Lint", "Tests", "Build"], "skipped", null),
         ],
       )}
@@ -166,7 +173,9 @@ test("a receipt card lists long choices and folds more than four", async () => {
       assert.ok(find('[data-layout="list"]'))
       assert.equal(find('[data-layout="chips"]'), null)
       assert.equal(
-        find('[data-choice="Warn in the result, never block the work"]')?.getAttribute("data-picked"),
+        find('[data-choice="Warn in the result, never block the work"]')?.getAttribute(
+          "data-picked",
+        ),
         "true",
       )
     },
