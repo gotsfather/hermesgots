@@ -181,6 +181,12 @@ function editOf(
   return {}
 }
 
+/** One edit call's diff on its own, as a changed file's sheet lists its edits apart from the reply. */
+export function editDiffOf(call: ToolCall): DiffLine[] {
+  const args = record(call.arguments === undefined ? undefined : parseArgs(call.arguments))
+  return editOf(call, args, false).diff ?? []
+}
+
 const SKILL_TOOL = "skill_manage"
 const SKILL_READ = "skill_view"
 
@@ -193,7 +199,8 @@ function skillReadOf(
   const envelope = result ? readEnvelope(result) : undefined
   const name = text(args?.name) ?? text(envelope?.fields.name) ?? given
   if (!name) return undefined
-  const body = text(envelope?.fields.content) ?? (envelope ? undefined : result?.trim() || undefined)
+  const body =
+    text(envelope?.fields.content) ?? (envelope ? undefined : result?.trim() || undefined)
   return { name, ...(body ? { text: body } : {}) }
 }
 
@@ -237,7 +244,9 @@ function skillEditOf(args: Record<string, unknown> | undefined): Partial<Step> |
   return {
     kind: "edit",
     diff: diff.slice(0, MAX_LINES),
-    ...(files.length ? { input: files.length === 1 ? files[0] : `${files[0]} and ${files.length - 1} more` } : {}),
+    ...(files.length
+      ? { input: files.length === 1 ? files[0] : `${files[0]} and ${files.length - 1} more` }
+      : {}),
   }
 }
 

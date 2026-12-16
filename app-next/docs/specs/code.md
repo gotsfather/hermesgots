@@ -82,6 +82,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The box: mode, the pull request pill, and Send, which turns into Stop while it works.
 - In the box’s place, when it waits: the plan, the command to allow, or the question.
 - Beside it: Steps, Changes, Sub-agents, Pull request and Made.
+- A file under Changes opens a sheet of its edits, one card each with its lines. Previous and Next step through the other files. It shows only edits made by the bot's edit tools: a file a command changed, or the branch's whole diff, needs plugin work.
 
 ### What’s already in the app or plugin
 

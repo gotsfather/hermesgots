@@ -23,6 +23,7 @@ import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
 import { ReadOnlyCard } from "@/components/threads-screen"
 import { GREEN_SOFT, GREEN_TEXT, LineDiff } from "@/components/work-marks"
+import { ChangeSheet } from "@/screens/change-sheet"
 import type { ChatPlace } from "@/screens/chat-place"
 import { db } from "@/lib/db"
 import { openLink } from "@/lib/open-link"
@@ -132,6 +133,7 @@ export function useCodeSession(
     return () => controller.abort()
   }, [host, workspaceSession, chatRow, idle, turns])
   const [sheet, setSheet] = useState<"" | "work" | "finish">("")
+  const [file, setFile] = useState("")
   const [busy, setBusy] = useState(false)
   /** The plan set aside with Keep planning, by its file, so a new plan asks again. */
   const [keptPlanning, setKeptPlanning] = useState<string>()
@@ -320,6 +322,11 @@ export function useCodeSession(
             kind: "file" as const,
             add: c.add,
             rem: c.rem,
+            label: `Open the edits to ${shortPath(c.path)}`,
+            go: () => {
+              setSheet("")
+              setFile(c.path)
+            },
           }))}
         />
       )}
@@ -447,6 +454,15 @@ export function useCodeSession(
         <PageSheet key="work" title="The work" sub={title} onClose={() => setSheet("")}>
           <div className="overflow-y-auto">{panel}</div>
         </PageSheet>
+      )}
+      {file !== "" && (
+        <ChangeSheet
+          key="file"
+          changes={changes}
+          path={file}
+          onPath={setFile}
+          onClose={() => setFile("")}
+        />
       )}
       {sheet === "finish" && (
         <PageSheet

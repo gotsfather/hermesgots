@@ -127,12 +127,7 @@ export function WorkRow({
           )}
           <ol className="m-0 flex list-none flex-col gap-3.5 p-0">
             {all.slice(hidden).map((step, i) => (
-              <StepItem
-                key={hidden + i}
-                step={step}
-                first={i === 0}
-                last={hidden + i === n - 1}
-              />
+              <StepItem key={hidden + i} step={step} first={i === 0} last={hidden + i === n - 1} />
             ))}
           </ol>
         </div>
@@ -283,7 +278,9 @@ function Command({ step }: { step: Step }) {
               Exit {step.exit}
             </span>
           )}
-          {step.running && <Spinner aria-hidden className="size-3.5 shrink-0 text-terminal-prompt" />}
+          {step.running && (
+            <Spinner aria-hidden className="size-3.5 shrink-0 text-terminal-prompt" />
+          )}
         </div>
         {out.length > 0 && (
           <pre
@@ -320,9 +317,7 @@ const SIGN: Record<DiffLine["k"], string> = { add: "+", del: "−", ctx: " ", ga
 
 /** A card: the file and the lines it changed, then its diff with each line's number in the file. */
 function Edit({ step }: { step: Step }) {
-  const diff = step.diff ?? []
-  const shown = diff
-  const numbered = diff.some((line) => line.n !== undefined)
+  const shown = step.diff ?? []
   return (
     <>
       <div className="overflow-hidden rounded-xl ring-1 ring-border">
@@ -338,36 +333,42 @@ function Edit({ step }: { step: Step }) {
           )}
           {step.running && <Spinner aria-hidden className="size-3.5 shrink-0 text-(--hub)" />}
         </div>
-        {shown.length > 0 && (
-          <div
-            role="group"
-            aria-label="Changes"
-            tabIndex={0}
-            className="max-h-72 overflow-y-auto py-2 font-mono text-xs leading-5"
-          >
-            {shown.map((line, i) => (
-              <span
-                key={i}
-                className={cn("flex gap-2.5 px-2.5", LINE[line.k])}
-              >
-                {numbered && (
-                  <span aria-hidden className="w-7 shrink-0 text-right text-muted-foreground/70 select-none">
-                    {line.n ?? ""}
-                  </span>
-                )}
-                <span aria-hidden className="w-2 shrink-0 select-none">
-                  {SIGN[line.k]}
-                </span>
-                <span className="min-w-0 flex-1 break-words whitespace-pre-wrap">
-                  {line.k === "gap" ? "" : line.t || " "}
-                </span>
-              </span>
-            ))}
-          </div>
-        )}
+        {shown.length > 0 && <DiffLines lines={shown} className="max-h-72 overflow-y-auto" />}
       </div>
       <Notes step={step} />
     </>
+  )
+}
+
+/** A diff's lines, each with its number in the file where the diff gave one. */
+export function DiffLines({ lines, className }: { lines: DiffLine[]; className?: string }) {
+  const numbered = lines.some((line) => line.n !== undefined)
+  return (
+    <div
+      role="group"
+      aria-label="Changes"
+      tabIndex={0}
+      className={cn("py-2 font-mono text-xs leading-5", className)}
+    >
+      {lines.map((line, i) => (
+        <span key={i} className={cn("flex gap-2.5 px-2.5", LINE[line.k])}>
+          {numbered && (
+            <span
+              aria-hidden
+              className="w-7 shrink-0 text-right text-muted-foreground/70 select-none"
+            >
+              {line.n ?? ""}
+            </span>
+          )}
+          <span aria-hidden className="w-2 shrink-0 select-none">
+            {SIGN[line.k]}
+          </span>
+          <span className="min-w-0 flex-1 break-words whitespace-pre-wrap">
+            {line.k === "gap" ? "" : line.t || " "}
+          </span>
+        </span>
+      ))}
+    </div>
   )
 }
 
@@ -380,7 +381,9 @@ function SkillRead({ step, skill }: { step: Step; skill: NonNullable<Step["skill
   return (
     <>
       <span className="flex min-w-0 items-center gap-1.5 text-sm leading-[22px]">
-        <span className="shrink-0 font-semibold">{step.running ? "Reading skill" : "Read skill"}</span>
+        <span className="shrink-0 font-semibold">
+          {step.running ? "Reading skill" : "Read skill"}
+        </span>
         {skill.text ? (
           <button
             type="button"

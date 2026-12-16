@@ -128,9 +128,11 @@ export interface FileChange {
   path: string
   add: number
   rem: number
+  /** The edit calls that changed it, oldest first, so its sheet can show each one's diff. */
+  calls: CallLike[]
 }
 
-interface CallLike {
+export interface CallLike {
   name: string
   arguments?: string
   result?: string
@@ -162,8 +164,13 @@ export function changesOf(
         const stats =
           call.name === "patch" ? patchStats(call.result ?? "") : writeStats(call.name, args)
         if (!stats) continue
-        const held = byPath.get(path) ?? { path, add: 0, rem: 0 }
-        byPath.set(path, { path, add: held.add + stats.added, rem: held.rem + stats.removed })
+        const held = byPath.get(path) ?? { path, add: 0, rem: 0, calls: [] }
+        byPath.set(path, {
+          path,
+          add: held.add + stats.added,
+          rem: held.rem + stats.removed,
+          calls: [...held.calls, call],
+        })
       }
     }
   return [...byPath.values()].sort((a, b) => b.add + b.rem - (a.add + a.rem))
