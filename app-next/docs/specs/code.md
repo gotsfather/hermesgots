@@ -24,6 +24,8 @@ unlike its line here fails the tests.
   Today’s Once, This session, Always and Deny, in the box’s place. The command shows in full, in the code font.
 - **The work sheet** · `work` · New in the app · phone
   The strip above the box opens the work: steps from the bot’s own to-do list, files changed, sub-agents and what it made.
+- **A changed file** · `file` · New in the app · phone
+  A file under Changes opens its edits, one card each, with the file's own line numbers. Previous and Next step through the other files.
 - **A plan to read** · `plan` · Works today · phone
   Today’s plan card: Start on Auto, Start with Accept edits, or Keep planning.
 
@@ -82,6 +84,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The box: mode, the pull request pill, and Send, which turns into Stop while it works.
 - In the box’s place, when it waits: the plan, the command to allow, or the question.
 - Beside it: Steps, Changes, Sub-agents, Pull request and Made.
+- A file under Changes opens a sheet of its edits, one card each with its lines. Previous and Next step through the other files. It shows only edits made by the bot's edit tools: a file a command changed, or the branch's whole diff, needs plugin work.
 
 ### What’s already in the app or plugin
 

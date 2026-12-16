@@ -226,11 +226,14 @@ export function PageSheet({
   title,
   sub,
   onClose,
+  foot,
   children,
 }: {
   title: string
   sub?: string
   onClose?: () => void
+  /** Buttons that stay under the content while it scrolls. */
+  foot?: ReactNode
   children: ReactNode
 }) {
   return (
@@ -249,9 +252,19 @@ export function PageSheet({
           <XIcon aria-hidden className="size-5" />
         </button>
       </header>
-      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 pb-[max(1.5rem,var(--safe-bottom))]">
+      <div
+        className={cn(
+          "flex min-h-0 flex-col gap-4 overflow-y-auto px-5",
+          foot ? "pb-3" : "pb-[max(1.5rem,var(--safe-bottom))]",
+        )}
+      >
         {children}
       </div>
+      {foot && (
+        <div className="flex gap-2.5 border-t border-border px-5 pt-3 pb-[max(1.5rem,var(--safe-bottom))]">
+          {foot}
+        </div>
+      )}
     </SheetFrame>
   )
 }

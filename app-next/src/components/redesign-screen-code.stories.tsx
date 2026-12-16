@@ -46,6 +46,16 @@ export const Work: Story = {
   ),
 }
 
+export const File: Story = {
+  name: "A changed file",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <CodeScreen start="file" />
+    </Screen>
+  ),
+}
+
 export const Plan: Story = {
   name: "A plan to read",
   tags: ["works-today"],

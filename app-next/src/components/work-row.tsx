@@ -320,7 +320,6 @@ const SIGN: Record<DiffLine["k"], string> = { add: "+", del: "−", ctx: " ", ga
 /** A card: the file and the lines it changed, then its diff with each line's number in the file. */
 function Edit({ step }: { step: Step }) {
   const diff = step.diff ?? []
-  const numbered = diff.some((line) => line.n !== undefined)
   return (
     <>
       <div className="overflow-hidden rounded-xl ring-1 ring-border">
@@ -336,36 +335,42 @@ function Edit({ step }: { step: Step }) {
           )}
           {step.running && <Spinner aria-hidden className="size-3.5 shrink-0 text-(--hub)" />}
         </div>
-        {diff.length > 0 && (
-          <div
-            role="group"
-            aria-label="Changes"
-            tabIndex={0}
-            className="max-h-72 overflow-y-auto py-2 font-mono text-xs leading-5"
-          >
-            {diff.map((line, i) => (
-              <span key={i} className={cn("flex gap-2.5 px-2.5", LINE[line.k])}>
-                {numbered && (
-                  <span
-                    aria-hidden
-                    className="w-7 shrink-0 text-right text-muted-foreground/70 select-none"
-                  >
-                    {line.n ?? ""}
-                  </span>
-                )}
-                <span aria-hidden className="w-2 shrink-0 select-none">
-                  {SIGN[line.k]}
-                </span>
-                <span className="min-w-0 flex-1 break-words whitespace-pre-wrap">
-                  {line.k === "gap" ? "" : line.t || " "}
-                </span>
-              </span>
-            ))}
-          </div>
-        )}
+        {diff.length > 0 && <DiffLines lines={diff} className="max-h-72 overflow-y-auto" />}
       </div>
       <Notes step={step} />
     </>
+  )
+}
+
+/** A diff's lines, each with its number in the file where the diff gave one. */
+export function DiffLines({ lines, className }: { lines: DiffLine[]; className?: string }) {
+  const numbered = lines.some((line) => line.n !== undefined)
+  return (
+    <div
+      role="group"
+      aria-label="Changes"
+      tabIndex={0}
+      className={cn("py-2 font-mono text-xs leading-5", className)}
+    >
+      {lines.map((line, i) => (
+        <span key={i} className={cn("flex gap-2.5 px-2.5", LINE[line.k])}>
+          {numbered && (
+            <span
+              aria-hidden
+              className="w-7 shrink-0 text-right text-muted-foreground/70 select-none"
+            >
+              {line.n ?? ""}
+            </span>
+          )}
+          <span aria-hidden className="w-2 shrink-0 select-none">
+            {SIGN[line.k]}
+          </span>
+          <span className="min-w-0 flex-1 break-words whitespace-pre-wrap">
+            {line.k === "gap" ? "" : line.t || " "}
+          </span>
+        </span>
+      ))}
+    </div>
   )
 }
 

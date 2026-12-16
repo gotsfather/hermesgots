@@ -127,15 +127,27 @@ test("changes: a write's lines and a patch's diff, summed per file, most changed
               result: JSON.stringify({ diff: "+q" }),
             },
             { name: "write_file", arguments: "not json" },
+            {
+              name: "write_file",
+              arguments: JSON.stringify({ path: "d.ts", content: "never\nwritten" }),
+              result: JSON.stringify({ success: false, error: "permission denied" }),
+            },
           ],
         },
       ],
     },
   ]
-  assert.deepEqual(changesOf(turns), [
-    { path: "b.ts", add: 3, rem: 1 },
-    { path: "a.ts", add: 3, rem: 0 },
-  ])
+  const changes = changesOf(turns)
+  assert.deepEqual(
+    changes.map(({ path, add, rem }) => ({ path, add, rem })),
+    [
+      { path: "b.ts", add: 3, rem: 1 },
+      { path: "a.ts", add: 3, rem: 0 },
+    ],
+  )
+  assert.equal(changes[1].calls.length, 2, "a file keeps each edit that changed it, oldest first")
+  assert.equal(changes[1].calls[1].name, "patch")
+  assert.ok(!changes.some((c) => c.path === "d.ts"), "a write that failed changed nothing")
   assert.equal(shortPath("/app-next/src/lib/x.ts"), "lib/x.ts")
 })
 

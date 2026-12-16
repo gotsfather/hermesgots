@@ -9,7 +9,7 @@ import type { ToolEvent } from "../lib/db.ts"
 import { readEnvelope } from "../lib/json-envelope.ts"
 import { fileNameOf } from "../lib/media-kind.ts"
 import { parseArgs } from "../lib/tool-calls.ts"
-import { exitCode, kindOf } from "../lib/tools.ts"
+import { callOutcome, exitCode, kindOf } from "../lib/tools.ts"
 
 import { PRUNED, type ToolCall } from "./fold.ts"
 
@@ -181,6 +181,16 @@ function editOf(
         .map((t, i) => ({ k: "add" as const, t, n: i + 1 })),
     }
   return {}
+}
+
+/**
+ * One edit call's diff on its own, as a changed file's sheet lists its edits apart from the reply. A
+ * call whose result says it failed shows only what that result says it changed, as in the reply.
+ */
+export function editDiffOf(call: ToolCall): DiffLine[] {
+  const args = record(call.arguments === undefined ? undefined : parseArgs(call.arguments))
+  const failed = callOutcome(call.name, call.result).state !== "ok"
+  return editOf(call, args, failed).diff ?? []
 }
 
 const SKILL_TOOL = "skill_manage"
