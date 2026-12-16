@@ -145,3 +145,13 @@ export const Code: Story = {
     </Screen>
   ),
 }
+
+export const Work: Story = {
+  name: "Work beside it",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ThreadsScreen start="work" />
+    </Screen>
+  ),
+}

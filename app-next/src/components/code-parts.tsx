@@ -598,9 +598,9 @@ export function WorkSection({
 }
 
 /**
- * The work beside a thread on a tablet or desktop. The thread keeps its 672 px column and the panel
- * takes every pixel past it, from 300 px on a tablet and 340 px on a desktop, up to the column's own
- * width; only past that does the column's margin grow again.
+ * The work beside a thread on a tablet or desktop: from 300 px on a tablet and 340 px on a desktop,
+ * taking every pixel past the thread's 672 px column where there is room, up to the column's own
+ * width. Where there isn't, the panel keeps its floor and the column narrows.
  */
 export function WorkAside({ device, children }: { device: Device; children: ReactNode }) {
   return (

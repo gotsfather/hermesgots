@@ -122,6 +122,11 @@ export function projectOrder(a: HostProject, b: HostProject) {
   return (b.lastActiveAt ?? b.createdAt) - (a.lastActiveAt ?? a.createdAt)
 }
 
+/** The projects a session can start in: ready on the host and not archived, in the lists' order. */
+export function startable(projects: HostProject[] | undefined): HostProject[] {
+  return (projects ?? []).filter((p) => !p.archived && p.status === "ready").sort(projectOrder)
+}
+
 /** A project's letter Coin, the same on every device: its hue and shape from its id. */
 export function coinOf(id: string): { hue: number; lobes: number; phase: number } {
   let hash = 2166136261

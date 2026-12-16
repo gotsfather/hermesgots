@@ -50,6 +50,8 @@ unlike its line here fails the tests.
   Write and send: today’s app-made chat runs, then Hermes’s own auto-title names it. Starting from the list is new layout.
 - **Start a code session** · `code` · New in the app
   A new thread’s + offers Start a code session, which lists the host’s ready projects. A pick makes the thread a session in that project, and its first message starts it in its worktree, as Code’s box does.
+- **Work beside it** · `work` · New in the app · desktop
+  A thread outside a project, at work: its steps and sub-agents stand beside it in a coding session’s work panel, and the chat keeps its column. A phone draws no panel and keeps the to-do pill on the box.
 
 ## Rules
 

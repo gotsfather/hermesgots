@@ -192,9 +192,8 @@ const PICKER: Record<AddFrom, { accept?: string; capture?: "environment" }> = {
 }
 
 /**
- * The + button: camera, photos, the camera and files, then skills (/) and
- * pointing at a thread or a bot (@), and in a new thread whose host runs sessions, starting a code
- * session in one of its projects.
+ * The + button: Photos, Camera and Files, then skills (/) and pointing at a thread or a bot (@), and
+ * in a new thread whose host runs sessions, starting a code session in one of its projects.
  */
 export function PlusSheet({
   botName,

@@ -34,7 +34,7 @@ import { db, type Profile } from "@/lib/db"
 import { NO_RUNS, refreshRuns, useLiveRuns } from "@/lib/live-runs"
 import { openLink } from "@/lib/open-link"
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
-import { dayWords, projectOrder, prsIn } from "@/lib/project-board"
+import { dayWords, prsIn, startable } from "@/lib/project-board"
 import { PROJECT_FEATURES as F, mergeSessionPr } from "@/lib/projects-host"
 import { answerWait, branchOf } from "@/lib/session-host"
 import {
@@ -116,9 +116,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
 
   const projects = list.projects
   const named = new Map((projects ?? []).map((p) => [p.id, p.name]))
-  const startable = (projects ?? [])
-    .filter((p) => !p.archived && p.status === "ready")
-    .sort(projectOrder)
+  const ready = startable(projects)
 
   const codeSessions: CodeSession[] = sessions.map((c) => {
     const id = c.hermesSessionId
@@ -224,7 +222,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
   const cols = phone ? "grid-cols-1" : "grid-cols-1 md:grid-cols-2 xl:grid-cols-3"
   const empty = sessions.length === 0
   const noPlugin = Boolean(info) && !has(F.list)
-  const noProjects = projects !== undefined && startable.length === 0
+  const noProjects = projects !== undefined && ready.length === 0
 
   const top = phone && (
     <div className="flex items-center justify-between">
@@ -406,7 +404,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
     </div>
   )
 
-  const project = startable.length ? startable[pick % startable.length] : undefined
+  const project = ready.length ? ready[pick % ready.length] : undefined
   const canStart = Boolean(project) && has("sessions")
   const dock =
     canStart && project ? (
@@ -418,7 +416,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
         value={text}
         onChange={setText}
         before={
-          startable.length > 1 ? (
+          ready.length > 1 ? (
             <button
               type="button"
               aria-label={`Change project: ${project.name}`}

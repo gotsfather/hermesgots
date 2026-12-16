@@ -27,11 +27,13 @@ import { BOTS } from "./bots"
 import { Composer } from "./composer"
 import { QuestionCard } from "./docked-cards"
 import { BotText, MyBubble, WorkRow } from "./chat-parts"
+import { WorkAside, WorkSection } from "./code-parts"
 import { Hub, Toast } from "./hub"
 import { INPUT, PillButton } from "./page-frame"
 import { OptionsMenu } from "./options-menu"
 import { HOME_ORDER, PROJECTS_ON_HOST } from "./projects-data"
 import { AskOnce, BottomSheet, ProjectSheet, SheetRow } from "./sheets"
+import { useDevice, type Device } from "./responsive"
 import { ViewSwitch } from "./sidebar"
 import { ThreadRow } from "./thread-row"
 import {
@@ -62,6 +64,7 @@ export type ThreadsStart =
   | "readonly"
   | "sending"
   | "code"
+  | "work"
 
 const hermes = BOTS[0]
 
@@ -488,7 +491,9 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
       ? "login"
       : ["resolved", "readonly"].includes(start)
         ? "router"
-        : "",
+        : start === "work"
+          ? "heat"
+          : "",
   )
   // A new thread's + offers Start a code session, which lists the projects ready on the host.
   const [coding, setCoding] = useState(start === "code")
@@ -541,7 +546,15 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
     return (
       <ThreadPage
         thread={t}
-        mode={start === "resolved" ? "resolved" : start === "readonly" ? "readonly" : "waiting"}
+        mode={
+          start === "resolved"
+            ? "resolved"
+            : start === "readonly"
+              ? "readonly"
+              : start === "work"
+                ? "work"
+                : "waiting"
+        }
         onBack={() => setOpen("")}
       />
     )
@@ -867,16 +880,20 @@ export function ReadOnlyCard({ reason }: { reason: string }) {
   )
 }
 
-/** One thread opened: a session waiting on you, or today's resolved and read-only cards. */
+/**
+ * One thread opened: a session waiting on you, today's resolved and read-only cards, or a thread at
+ * work with its steps and sub-agents beside it on a tablet or desktop.
+ */
 function ThreadPage({
   thread,
   mode,
   onBack,
 }: {
   thread: Thread
-  mode: "waiting" | "resolved" | "readonly"
+  mode: "waiting" | "resolved" | "readonly" | "work"
   onBack: () => void
 }) {
+  const device = useDevice()
   const [page, setPage] = useState(1)
   const [picks, setPicks] = useState(["Lint", "Tests"])
   const [answer, setAnswer] = useState("")
@@ -918,6 +935,7 @@ function ThreadPage({
       place="threads"
       bare
       dock={card}
+      aside={mode === "work" && device !== "phone" && <HeatWork device={device} />}
     >
       <div className="mx-auto flex max-w-[672px] flex-col gap-4">
         <div className="flex items-center gap-2">
@@ -938,55 +956,71 @@ function ThreadPage({
             </p>
           </div>
         </div>
-        <MyBubble
-          text={
-            mode === "waiting"
-              ? "Fix the login bug and open a pull request"
-              : "Check the router for a firmware update"
-          }
-          botName="Hermes"
-        />
-        <WorkRow
-          title={mode === "waiting" ? "Editing 2 files" : "Worked for 6s"}
-          sub={mode === "waiting" ? undefined : "2 steps"}
-          done={mode !== "waiting"}
-          steps={
-            mode === "waiting"
-              ? [
-                  {
-                    kind: "command",
-                    t: "Ran a command",
-                    input: "git switch -c fix/login",
-                    output: ["Switched to a new branch 'fix/login'"],
-                    exit: 0,
-                  },
-                  {
-                    kind: "edit",
-                    t: "Edited 2 files",
-                    input: "src/server/cookies.ts",
-                    added: 9,
-                    removed: 0,
-                  },
-                ]
-              : [
-                  {
-                    kind: "command",
-                    t: "Ran a command",
-                    input: "ssh router cat /etc/version",
-                    output: ["3.4.12"],
-                    exit: 0,
-                  },
-                  {
-                    kind: "web",
-                    t: "Searched the web",
-                    input: "router firmware 3.4 latest release",
-                  },
-                ]
-          }
-        />
-        <BotText
-          text={mode === "waiting" ? thread.line : "Nothing to update. Closed with no changes."}
-        />
+        {mode === "work" ? (
+          <>
+            <MyBubble text="Get three quotes for a heat pump for the house" botName="Hermes" />
+            <WorkRow
+              title="Working"
+              steps={[
+                { kind: "web", t: "Searched the web", input: "heat pump installers near me" },
+                { kind: "other", t: "Started 2 sub-agents" },
+              ]}
+            />
+            <BotText text="Two sub-agents are asking installers. I’ll put the quotes side by side." />
+          </>
+        ) : (
+          <>
+            <MyBubble
+              text={
+                mode === "waiting"
+                  ? "Fix the login bug and open a pull request"
+                  : "Check the router for a firmware update"
+              }
+              botName="Hermes"
+            />
+            <WorkRow
+              title={mode === "waiting" ? "Editing 2 files" : "Worked for 6s"}
+              sub={mode === "waiting" ? undefined : "2 steps"}
+              done={mode !== "waiting"}
+              steps={
+                mode === "waiting"
+                  ? [
+                      {
+                        kind: "command",
+                        t: "Ran a command",
+                        input: "git switch -c fix/login",
+                        output: ["Switched to a new branch 'fix/login'"],
+                        exit: 0,
+                      },
+                      {
+                        kind: "edit",
+                        t: "Edited 2 files",
+                        input: "src/server/cookies.ts",
+                        added: 9,
+                        removed: 0,
+                      },
+                    ]
+                  : [
+                      {
+                        kind: "command",
+                        t: "Ran a command",
+                        input: "ssh router cat /etc/version",
+                        output: ["3.4.12"],
+                        exit: 0,
+                      },
+                      {
+                        kind: "web",
+                        t: "Searched the web",
+                        input: "router firmware 3.4 latest release",
+                      },
+                    ]
+              }
+            />
+            <BotText
+              text={mode === "waiting" ? thread.line : "Nothing to update. Closed with no changes."}
+            />
+          </>
+        )}
         {answer && (
           <>
             <MyBubble text={answer} botName="Hermes" />
@@ -995,5 +1029,35 @@ function ThreadPage({
         )}
       </div>
     </Hub>
+  )
+}
+
+/** The work beside the heat pump thread: its steps and the sub-agents asking installers. */
+function HeatWork({ device }: { device: Device }) {
+  return (
+    <WorkAside device={device}>
+      <div className="flex flex-col gap-3">
+        <WorkSection
+          name="Steps"
+          note="1 of 3"
+          noteTone="green"
+          bar={1 / 3}
+          rows={[
+            { t: "Find installers near the house", kind: "done" },
+            { t: "Ask three for a quote", kind: "doing" },
+            { t: "Put the quotes side by side", kind: "todo" },
+          ]}
+        />
+        <WorkSection
+          name="Sub-agents"
+          note="2 working"
+          noteTone="info"
+          rows={[
+            { t: "Ask Warmte Direct for a quote", kind: "helper" },
+            { t: "Ask Klimaat Plus for a quote", kind: "helper" },
+          ]}
+        />
+      </div>
+    </WorkAside>
   )
 }

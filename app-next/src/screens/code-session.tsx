@@ -217,7 +217,11 @@ export function useCodeSession(
       on: false,
       header: null,
       strip: null,
-      aside: <WorkAside device={device}>{threadWork}</WorkAside>,
+      aside: (
+        <WorkAside device={device}>
+          <div className="flex flex-col gap-3">{threadWork}</div>
+        </WorkAside>
+      ),
       edge: null,
       tools: null,
       slot: null,

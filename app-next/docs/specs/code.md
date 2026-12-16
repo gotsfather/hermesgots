@@ -74,7 +74,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - A band with nothing in it is left out; the line under the title already counts it. “N resolved this week” opens a Resolved band under Resting.
 - Needs you cards: 24 px corners and a blue edge. Answer buttons are 36 px pills.
 - Working tiles: a 52 px ring for the steps, the step it’s on, then small pills.
-- Work panel: at least 340 px on a desktop and 300 px on a tablet, taking every pixel past the chat's 672 px column up to the column's own width; a sheet on a phone.
+- Work panel: at least 340 px on a desktop and 300 px on a tablet. Where the pane has room it takes every pixel past the chat's 672 px column, up to the column's own width; where it has not, as on a 1280 px desktop beside the sidebar or a 1024 px tablet, the panel keeps its floor and the column narrows. A sheet on a phone.
 - Code text, commands, branches and line counts use JetBrains Mono.
 
 ### A session, top to bottom

@@ -58,6 +58,7 @@ import {
   SessionRow,
   SlotCard,
   ToolLine,
+  WorkAside,
   WorkSection,
   WorkingCard,
   type Act,
@@ -882,13 +883,7 @@ function SessionPage({
           </div>
         </div>
         {!phone && hasWork(s) && (
-          <aside
-            aria-label="The work"
-            className={cn(
-              "flex-[999_1_0%] overflow-y-auto border-l border-border p-4",
-              device === "tablet" ? "max-w-[680px] min-w-[300px]" : "max-w-[680px] min-w-[340px]",
-            )}
-          >
+          <WorkAside device={device}>
             <WorkPanel
               session={s}
               onMerge={onMerge}
@@ -896,7 +891,7 @@ function SessionPage({
               onSay={onSay}
               onFile={onFile}
             />
-          </aside>
+          </WorkAside>
         )}
       </div>
     </div>

@@ -36,7 +36,7 @@ import { NO_RUNS, useLiveRuns } from "@/lib/live-runs"
 import { fileNameOf } from "@/lib/media-kind"
 import { mediaImages } from "@/lib/media-parts"
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
-import { projectOrder } from "@/lib/project-board"
+import { startable } from "@/lib/project-board"
 import { PROJECT_FEATURES } from "@/lib/projects-host"
 import { useProjectList } from "@/screens/host-reads"
 import { randomId } from "@/lib/utils"
@@ -298,10 +298,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     unsent && info?.features.includes("sessions") && info.features.includes(PROJECT_FEATURES.list),
   )
   const projectList = useProjectList(host, canCode && picking, `start:${bot.id}`)
-  const ready = projectList.projects
-    ?.filter((p) => !p.archived && p.status === "ready")
-    .sort(projectOrder)
-    .map((p) => ({ id: p.id, name: p.name }))
+  const ready =
+    projectList.projects && startable(projectList.projects).map((p) => ({ id: p.id, name: p.name }))
   const sentFiles = useMemo(() => chatFiles(snap?.turns ?? [], bot.name), [snap?.turns, bot.name])
   const openFile = (file: SentFile) => {
     const at = sentFiles.findIndex((one) => one.path === file.path)
