@@ -19,7 +19,7 @@ import { ThreadsScreen } from "@/components/threads-screen"
 import type { Thread } from "@/components/threads-data"
 import { PANEL_LABEL } from "@/components/workshop"
 import { BotHubScreen } from "@/screens/bot-hub"
-import { absent, click, find, leave, mount, settle } from "./component-kit"
+import { absent, click, find, leave, mount, settle, until } from "./component-kit"
 
 /** Opens Roster the way a keyboard does: the menu key on the face, which a long press matches. */
 async function openRoster(face: Element | null) {
@@ -421,7 +421,10 @@ test("Today's Done keeps threads resolved or archived today, on Threads and the 
         (await db.conversations.get("live"))?.archivedAt,
         "archiving records when it happened",
       )
-      assert.match(done(), /Car insurance renewal/, "what was archived today moves to Done")
+      await until(
+        () => /Car insurance renewal/.test(done()),
+        "what was archived today moves to Done",
+      )
       await hold(row())
       await click(find('[role="toolbar"] button[aria-label="Unarchive"]'))
       assert.equal(
@@ -429,7 +432,7 @@ test("Today's Done keeps threads resolved or archived today, on Threads and the 
         undefined,
         "unarchiving clears it",
       )
-      assert.match(idle(), /Car insurance renewal/, "unarchiving returns it to Idle")
+      await until(() => /Car insurance renewal/.test(idle()), "unarchiving returns it to Idle")
     },
   )
   const rows = threadsOf(await db.conversations.toArray(), NO_RUNS, now)
