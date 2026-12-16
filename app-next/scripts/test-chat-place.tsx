@@ -880,3 +880,79 @@ test("new content follows the reader at the bottom, and leaves them alone scroll
     await db.profiles.clear()
   }
 })
+
+test("a run the poll names while already waiting docks its prompt", async () => {
+  const T = Date.now()
+  const chat: Conversation = {
+    id: "c1",
+    profileId: "p1",
+    hermesSessionId: "s1",
+    title: "Nightly build",
+    projectId: "proj",
+    createdAt: T - 60_000,
+    updatedAt: T - 1_000,
+    changedAt: T - 1_000,
+  }
+  let live: Record<string, unknown> = { sessions: {}, run_ids: {} }
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith("/info")) return json({ features: ["projects", "sessions", "todos"] })
+    if (url.endsWith("/runs/live")) return json(live)
+    if (url.includes("/projects")) return json({ projects: [] })
+    if (url.includes("/messages?"))
+      return json({ data: [{ id: 1, role: "user", content: "Run the build", timestamp: 1 }] })
+    if (url.endsWith("/agents")) return json({ agents: [] })
+    if (url.endsWith("/todos")) return json({ todos: [] })
+    if (url.includes("/queue")) return json({ items: [] })
+    if (url.includes("/prs")) return json({ prs: {} })
+    if (url.endsWith("/v1/runs/r1/events"))
+      return new Response(new ReadableStream({ start() {} }), {
+        headers: { "Content-Type": "text/event-stream" },
+      })
+    if (url.endsWith("/v1/runs/r1"))
+      return json({
+        status: "waiting_for_approval",
+        approval: {
+          event: "approval.request",
+          prompt_id: "a1",
+          execution_generation: 1,
+          command: "rm -rf dist",
+          choices: ["once", "deny"],
+        },
+      })
+    return json({}, 404)
+  }) as typeof fetch
+  await db.conversations.clear()
+  await db.profiles.clear()
+  await db.profiles.put(profile)
+  await db.conversations.put(chat)
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads/c1"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await settle()
+        await settle()
+        live = {
+          sessions: { s1: "waiting_for_approval" },
+          run_ids: { s1: "r1" },
+          waiting: { s1: { kind: "approval", command: "rm -rf dist" } },
+        }
+        await act(async () => refreshRuns(profile))
+        await settle()
+        await settle()
+        assert.ok(find('[aria-label="Hermes wants to run a command"]'), "the approval card docks")
+        assert.equal(find("form textarea"), null, "the composer steps aside")
+      },
+    )
+  } finally {
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})

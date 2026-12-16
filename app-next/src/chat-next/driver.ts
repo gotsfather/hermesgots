@@ -224,6 +224,20 @@ export class ChatDriver {
     this.joined.add(run)
     this.apply({ type: "attach", run })
     void this.follow(run)
+    // A host sends a prompt only to whoever follows at the time: one raised before this page
+    // joined is read off the run itself.
+    void this.readWaiting(run)
+  }
+
+  /**
+   * Reads the prompt an already-joined run waits on, since a stream only replays events to whoever
+   * followed when they were sent.
+   */
+  private async readWaiting(run: string) {
+    const { signal } = this.alive
+    const waiting = await readRun(this.connection, run, signal)
+    if (waiting && !signal.aborted && this.following === run)
+      this.apply({ type: "waiting", waiting })
   }
 
   /** Follows a run this page started, once: a poll that named it first already joined it. */
@@ -295,10 +309,7 @@ export class ChatDriver {
       this.joined.add(run)
       this.apply({ type: "attach", run })
       void this.follow(run)
-      // A host sends a prompt only to whoever follows at the time: one raised before this page
-      // joined is read off the run itself.
-      const waiting = await readRun(this.connection, run, signal)
-      if (waiting && !signal.aborted) this.apply({ type: "waiting", waiting })
+      await this.readWaiting(run)
     }
     if (!signal.aborted) this.joinLive()
   }
