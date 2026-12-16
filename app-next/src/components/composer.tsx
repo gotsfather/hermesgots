@@ -5,7 +5,7 @@
  * today's steer.
  */
 import { ArrowUpIcon, FileIcon, MicIcon, PlusIcon, SquareIcon } from "lucide-react"
-import { useId, useLayoutEffect, useRef, type PointerEvent, type ReactNode } from "react"
+import { useId, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 import { Layer, Presence } from "./presence"
@@ -85,56 +85,106 @@ export function PromptForm({
 }) {
   const typed = value.trim().length > 0 || Boolean(ready)
   const box = useRef<HTMLTextAreaElement>(null)
+  /**
+   * Whether the words have moved to the line above the controls, because they no longer fit beside
+   * them. They keep the room they had there, moved by any change of the box's own width, so a
+   * rotation cannot flip them back and forth as the row they sit on changes width.
+   */
+  const [stacked, setStacked] = useState(false)
+  const inlineRoom = useRef(0)
+  const formWidth = useRef(0)
+  const measure = useRef<() => void>(() => {})
   useLayoutEffect(() => {
     const el = box.current
-    if (el) fitBox(el)
-  }, [value, multiline])
+    if (!el) return
+    const run = () => {
+      fitBox(el)
+      if (!multiline) return
+      const form = el.form
+      if (!form) return
+      if (stacked) {
+        const delta = form.clientWidth - formWidth.current
+        if (delta) inlineRoom.current = Math.max(0, inlineRoom.current + delta)
+      } else {
+        inlineRoom.current = el.clientWidth
+      }
+      formWidth.current = form.clientWidth
+      const wide =
+        value.includes("\n") ||
+        (inlineRoom.current > 0 && wordWidth(el, value) > inlineRoom.current)
+      if (wide !== stacked) setStacked(wide)
+    }
+    measure.current = run
+    run()
+  }, [value, multiline, stacked])
   // A box drawn wider or narrower wraps its words afresh, so it fits them again; its own change of
   // height is not a reason to.
   useLayoutEffect(() => {
     const el = box.current
     if (!el || typeof ResizeObserver === "undefined") return
+    const form = el.form
     let width = el.clientWidth
+    let outer = form?.clientWidth ?? 0
     const watch = new ResizeObserver(() => {
-      if (el.clientWidth === width) return
+      const nextOuter = form?.clientWidth ?? outer
+      if (el.clientWidth === width && nextOuter === outer) return
       width = el.clientWidth
-      fitBox(el)
+      outer = nextOuter
+      measure.current()
     })
     watch.observe(el)
+    if (form) watch.observe(form)
     return () => watch.disconnect()
   }, [multiline])
-  if (multiline)
+  if (multiline) {
+    const field = (
+      <textarea
+        ref={box}
+        rows={1}
+        value={value}
+        onChange={(e) => onChange?.(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") onEscape?.(typed)
+          if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || !enterSends()) return
+          e.preventDefault()
+          if (typed) onSend?.()
+        }}
+        placeholder={label}
+        aria-label={label}
+        className={cn(
+          "max-h-[212px] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-2.5 text-base leading-6 outline-none placeholder:text-muted-foreground",
+          stacked && "w-full flex-none px-4",
+          inputClassName,
+        )}
+      />
+    )
     return (
       <form
-        className={className}
+        className={cn(className, stacked && "flex-col items-stretch")}
         onSubmit={(e) => {
           e.preventDefault()
           if (typed) onSend?.()
         }}
       >
-        {before}
-        <textarea
-          ref={box}
-          rows={1}
-          value={value}
-          onChange={(e) => onChange?.(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") onEscape?.(typed)
-            if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || !enterSends())
-              return
-            e.preventDefault()
-            if (typed) onSend?.()
-          }}
-          placeholder={label}
-          aria-label={label}
-          className={cn(
-            "max-h-[212px] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-2.5 text-base leading-6 outline-none placeholder:text-muted-foreground",
-            inputClassName,
-          )}
-        />
-        {after(typed)}
+        {stacked ? (
+          <>
+            {field}
+            <div className="flex min-h-11 items-center gap-1">
+              {before}
+              <span aria-hidden className="flex-1" />
+              {after(typed)}
+            </div>
+          </>
+        ) : (
+          <>
+            {before}
+            {field}
+            {after(typed)}
+          </>
+        )}
       </form>
     )
+  }
   return (
     <form
       className={className}
@@ -172,6 +222,19 @@ const MAX_BOX = 212
 function fitBox(el: HTMLTextAreaElement) {
   el.style.height = "auto"
   if (el.scrollHeight) el.style.height = `${Math.min(el.scrollHeight, MAX_BOX)}px`
+}
+
+let ruler: CanvasRenderingContext2D | null | undefined
+
+/** How wide the words are in the field's own font: its widest line, when they span more than one. */
+function wordWidth(el: HTMLTextAreaElement, text: string) {
+  if (!text) return 0
+  const context =
+    ruler === undefined ? (ruler = document.createElement("canvas").getContext("2d")) : ruler
+  if (!context) return 0
+  const style = getComputedStyle(el)
+  context.font = `${style.fontStyle || "normal"} ${style.fontWeight || "400"} ${style.fontSize || "16px"} ${style.fontFamily || "sans-serif"}`
+  return Math.max(...text.split("\n").map((line) => context.measureText(line).width))
 }
 
 /** Whether Enter sends: on a screen driven by a mouse and keyboard, not on a touch screen. */
@@ -231,7 +294,7 @@ export function Composer({
               >
                 <PlusIcon className="size-5" />
               </button>
-              {tools}
+              {tools && <span className="mr-2 ml-1 flex shrink-0 items-center">{tools}</span>}
             </>
           }
           after={(typed) =>

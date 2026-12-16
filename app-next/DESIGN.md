@@ -718,7 +718,10 @@ stands over content. Don't put words in a floating button.
 Bot text runs in the column at 16px. Your messages are bubbles in `{colors.muted}`, at most 290px
 wide on a phone and 448px wider, with 22px corners. The composer is a pill at least 52px tall, 16px
 from the sides, that grows with the words to eight lines and then scrolls, with a 40px send button
-that becomes Stop when the box is empty and the bot is working. On a phone it and the row of places
+that becomes Stop when the box is empty and the bot is working. When the words no longer fit beside
+the controls — a coding session's mode pill and the send button — they move to a line above across
+the box's full width, and the controls keep the bottom row with the gap between them empty. On a
+phone it and the row of places
 float over the chat's end with a fade, as the header floats over its top. An open thread's header,
 a chat thread's and a coding session's alike, is three floating pieces on every screen: back, the
 bot's coin with the title, and the thread's menu. Everything a reply does between its
