@@ -51,9 +51,9 @@ export const CANVAS_THEME = [
  * never loses one it does.
  */
 export function canvasClasses(html: string): string[] {
-  const markup = html
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
+  // One pass, so whichever opens first wins: a `<!--` inside a script is the script's text, and a
+  // `<script>` inside a comment is the comment's.
+  const markup = html.replace(/<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
   const found = new Set<string>()
   const attribute = /(?:^|[\s"'/<])class\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'`=<>]+))/gi
   for (const match of markup.matchAll(attribute)) {
