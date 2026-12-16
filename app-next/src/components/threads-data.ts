@@ -290,24 +290,25 @@ export function pillFilter(pill: Pill) {
 
 /**
  * Today's groups, as both the Threads list and the sidebar draw them: what waits on you, what is
- * working, the rest of today's, unread first, and what was resolved or archived today. Closed rows
- * are in Done only on the day they closed, and in none of the live groups.
+ * working, today's live finished rows unread first, and what was resolved or archived today.
+ * Closed rows are in Done only on the day they closed, and in none of the live groups.
  */
 export function todayGroups(rows: Thread[]) {
   const closed = (r: Thread) => Boolean(r.archived) || r.state === "resolved"
   const live = rows.filter((r) => !closed(r))
   const need = live.filter((r) => r.state === "waiting")
   const working = live.filter((r) => r.state === "working")
-  const done = rows
-    .filter((r) =>
-      closed(r) ? r.closedDay === 0 : r.day === 0 && r.state !== "waiting" && r.state !== "working",
-    )
+  const idle = live
+    .filter((r) => r.day === 0 && r.state !== "waiting" && r.state !== "working")
     .sort((a, b) => Number(!!b.unread) - Number(!!a.unread))
-  return { live, need, working, done }
+  const done = rows
+    .filter((r) => closed(r) && r.closedDay === 0)
+    .sort((a, b) => Number(!!b.unread) - Number(!!a.unread))
+  return { live, need, working, idle, done }
 }
 
 /** Nothing for today: no waits, nothing running, nothing finished today and no routine still to run. */
 export function todayIsEmpty(rows: Thread[], later: readonly unknown[]) {
-  const { need, working, done } = todayGroups(rows)
-  return !need.length && !working.length && !done.length && !later.length
+  const { need, working, idle, done } = todayGroups(rows)
+  return !need.length && !working.length && !idle.length && !done.length && !later.length
 }

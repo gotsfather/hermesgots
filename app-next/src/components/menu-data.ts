@@ -84,8 +84,8 @@ export const TODAY: SideGroup[] = [
     ],
   },
   {
-    name: "Moving now",
-    note: "2 working",
+    name: "Working",
+    note: "2",
     rows: [
       {
         title: "Fix the router’s DNS",
@@ -104,6 +104,19 @@ export const TODAY: SideGroup[] = [
     ],
   },
   {
+    name: "Idle",
+    note: "1",
+    rows: [
+      {
+        title: "Morning brief",
+        line: "Sent to Chat at 7:00",
+        icon: HistoryIcon,
+        done: true,
+        bot: "hermes",
+      },
+    ],
+  },
+  {
     name: "Later",
     note: "20:00",
     rows: [
@@ -117,14 +130,8 @@ export const TODAY: SideGroup[] = [
   },
   {
     name: "Done",
+    note: "2",
     rows: [
-      {
-        title: "Morning brief",
-        line: "Sent to Chat at 7:00",
-        icon: HistoryIcon,
-        done: true,
-        bot: "hermes",
-      },
       {
         title: "Tidy the changelog",
         line: "Resolved today at 13:50",

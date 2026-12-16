@@ -171,7 +171,7 @@ test("a pulled archive keeps one clock, and an older undated archive stays undat
   assert.equal(archiveClock({ archived: false }, dated, NOW), undefined, "unarchive clears it")
 })
 
-test("Today groups what needs you, what works, and the rest of today unread first", () => {
+test("Today groups Working, Idle and Done apart, with closed rows out of Idle", () => {
   const rows: Thread[] = [
     { id: "a", kind: "chat", title: "", line: "", when: "", day: 0 },
     { id: "b", kind: "chat", title: "", line: "", when: "", day: 0, unread: true },
@@ -179,6 +179,16 @@ test("Today groups what needs you, what works, and the rest of today unread firs
     { id: "d", kind: "chat", title: "", line: "", when: "", day: 0, state: "working" },
     { id: "e", kind: "chat", title: "", line: "", when: "", day: 1 },
     { id: "f", kind: "chat", title: "", line: "", when: "", day: 0, archived: true },
+    {
+      id: "g",
+      kind: "chat",
+      title: "",
+      line: "",
+      when: "",
+      day: 0,
+      archived: true,
+      closedDay: 0,
+    },
   ]
   const groups = todayGroups(rows)
   assert.deepEqual(
@@ -190,8 +200,14 @@ test("Today groups what needs you, what works, and the rest of today unread firs
     ["d"],
   )
   assert.deepEqual(
-    groups.done.map((r) => r.id),
+    groups.idle.map((r) => r.id),
     ["b", "a"],
+    "today's finished threads, unread first",
+  )
+  assert.deepEqual(
+    groups.done.map((r) => r.id),
+    ["g"],
+    "only resolved or archived threads closed today",
   )
 })
 
@@ -246,8 +262,14 @@ test("Today's Done keeps threads resolved or archived today, and older closed on
     "closed rows stay out of All and the recent list",
   )
   assert.deepEqual(
+    groups.idle.map((r) => r.id),
+    ["live"],
+    "today's live finished thread sits in Idle",
+  )
+  assert.deepEqual(
     groups.done.map((r) => r.id),
-    ["live", "arch", "res"],
+    ["arch", "res"],
+    "resolved and archived today sit in Done",
   )
   assert.equal(
     todayIsEmpty(

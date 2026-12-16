@@ -12,7 +12,10 @@ import { db, type Profile } from "@/lib/db"
 import { hubBot } from "@/lib/hub-bots"
 import { NO_RUNS } from "@/lib/live-runs"
 import { threadsOf } from "@/lib/threads"
+import { DeviceProvider } from "@/components/responsive"
 import { ThreadSideList } from "@/components/sidebar"
+import { ThreadsScreen } from "@/components/threads-screen"
+import type { Thread } from "@/components/threads-data"
 import { PANEL_LABEL } from "@/components/workshop"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { absent, click, find, leave, mount, settle } from "./component-kit"
@@ -397,10 +400,12 @@ test("Today's Done keeps threads resolved or archived today, on Threads and the 
     async () => {
       await settle()
       const main = () => find("main")?.textContent ?? ""
+      const idle = () => find('section[aria-label="Idle"]')?.textContent ?? ""
       const done = () => find('section[aria-label="Done"]')?.textContent ?? ""
+      assert.match(idle(), /Car insurance renewal/, "today's finished thread is in Idle")
+      assert.doesNotMatch(done(), /Car insurance renewal/, "Done holds closed threads only")
       assert.match(done(), /Archived today/, "archived today is in Done")
       assert.match(done(), /Resolved today/, "resolved today is in Done")
-      assert.match(done(), /Car insurance renewal/, "alongside today's rest")
       assert.doesNotMatch(main(), /Archived before/, "older archives stay out of Today")
       assert.doesNotMatch(main(), /Resolved before/, "older resolved rows stay out of Today")
 
@@ -415,7 +420,7 @@ test("Today's Done keeps threads resolved or archived today, on Threads and the 
         (await db.conversations.get("live"))?.archivedAt,
         "archiving records when it happened",
       )
-      assert.match(done(), /Car insurance renewal/, "what was archived today stays in Done")
+      assert.match(done(), /Car insurance renewal/, "what was archived today moves to Done")
       await hold(row())
       await click(find('[role="toolbar"] button[aria-label="Unarchive"]'))
       assert.equal(
@@ -423,18 +428,97 @@ test("Today's Done keeps threads resolved or archived today, on Threads and the 
         undefined,
         "unarchiving clears it",
       )
-      assert.match(done(), /Car insurance renewal/)
+      assert.match(idle(), /Car insurance renewal/, "unarchiving returns it to Idle")
     },
   )
   const rows = threadsOf(await db.conversations.toArray(), NO_RUNS, now)
   await mount(<ThreadSideList rows={rows} view="today" onOpen={() => undefined} />, async () => {
     const text = document.body.textContent ?? ""
-    assert.match(text, /Archived today/)
-    assert.match(text, /Resolved today/)
+    assert.match(find('section[aria-label="Idle"]')?.textContent ?? "", /Car insurance renewal/)
+    assert.match(find('section[aria-label="Done"]')?.textContent ?? "", /Archived today/)
+    assert.match(find('section[aria-label="Done"]')?.textContent ?? "", /Resolved today/)
     assert.doesNotMatch(text, /Archived before|Resolved before/)
   })
   await db.conversations.clear()
   await db.profiles.clear()
+})
+
+test("Today orders Working, Idle and Done and counts them on Threads and the sidebar", async () => {
+  const rows: Thread[] = [
+    {
+      id: "wait",
+      kind: "chat",
+      title: "Waiting thread",
+      line: "",
+      when: "",
+      day: 0,
+      state: "waiting",
+      reason: "2 questions to answer",
+    },
+    {
+      id: "work",
+      kind: "chat",
+      title: "Working thread",
+      line: "",
+      when: "",
+      day: 0,
+      state: "working",
+    },
+    { id: "idle1", kind: "chat", title: "Idle one", line: "", when: "", day: 0 },
+    { id: "idle2", kind: "chat", title: "Idle two", line: "", when: "", day: 0 },
+    {
+      id: "done1",
+      kind: "chat",
+      title: "Done one",
+      line: "",
+      when: "",
+      day: 0,
+      archived: true,
+      closedDay: 0,
+    },
+  ]
+
+  await mount(
+    <DeviceProvider device="phone">
+      <ThreadsScreen start="today" />
+    </DeviceProvider>,
+    async () => {
+      const sections = [...document.querySelectorAll("section[aria-label]")]
+      const names = sections.map((s) => s.getAttribute("aria-label"))
+      assert.deepEqual(names, ["Needs you", "Working", "Idle", "Later", "Done"])
+      const heading = (name: string) =>
+        find(`section[aria-label="${name}"] h3`)?.textContent?.replace(/\s+/g, "") ?? ""
+      assert.equal(heading("Working"), "Working2")
+      assert.equal(heading("Idle"), "Idle3")
+      assert.equal(heading("Done"), "Done2")
+      assert.doesNotMatch(document.body.textContent ?? "", /Working now/)
+    },
+  )
+
+  await mount(
+    <ThreadSideList
+      rows={rows}
+      view="today"
+      later={[{ id: "bin", title: "Bin day", time: "19:30", line: "Every Tuesday" }]}
+      onOpen={() => undefined}
+    />,
+    async () => {
+      const sections = [...document.querySelectorAll("section[aria-label]")]
+      assert.deepEqual(
+        sections.map((s) => s.getAttribute("aria-label")),
+        ["Needs you", "Working", "Idle", "Done", "Later"],
+        "Later is drawn last in the DOM and placed before Done by flex order",
+      )
+      const heading = (name: string) =>
+        find(`section[aria-label="${name}"] h3`)?.textContent?.replace(/\s+/g, "") ?? ""
+      assert.equal(heading("Working"), "Working1")
+      assert.equal(heading("Idle"), "Idle2")
+      assert.equal(heading("Done"), "Done1")
+      assert.equal(find('section[aria-label="Done"]')?.getAttribute("style"), "order: 2;")
+      assert.equal(find('section[aria-label="Later"]')?.getAttribute("style"), "order: 1;")
+      assert.doesNotMatch(document.body.textContent ?? "", /Working now|working/)
+    },
+  )
 })
 
 test("the Threads box's + opens a new thread with its add sheet; Today leaves out empty groups", async () => {
@@ -450,7 +534,7 @@ test("the Threads box's + opens a new thread with its add sheet; Today leaves ou
       await settle()
       const main = () => find("main")?.textContent ?? ""
       absent('section[aria-label="Needs you"]', "nothing needs you, so no group says so")
-      absent('section[aria-label="Working now"]', "nor is anything working")
+      absent('section[aria-label="Working"]', "nor is anything working")
       assert.doesNotMatch(main(), /Later today|Done today/, "the Today tab doesn't say today again")
       await click(find('button[aria-label="Add a photo, file or skill"]'))
       await settle()

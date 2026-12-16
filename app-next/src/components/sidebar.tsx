@@ -286,8 +286,8 @@ export function ThreadSideList({
   onOpen: (t: Thread) => void
   onLater?: (r: LaterRow) => void
 }) {
-  const { live, need, working, done } = todayGroups(rows)
-  // Each group's place in the list: Later, drawn on its own, sits between moving and done.
+  const { live, need, working, idle, done } = todayGroups(rows)
+  // Each group's place in the list: Later, drawn on its own, sits between Idle and Done.
   const groups: { id: string; name: string; urgent?: boolean; note?: string; rows: Thread[] }[] =
     recent
       ? [
@@ -302,11 +302,12 @@ export function ThreadSideList({
             { id: "need", name: "Needs you", urgent: true, rows: need },
             {
               id: "working",
-              name: "Working now",
-              note: `${working.length} working`,
+              name: "Working",
+              note: `${working.length}`,
               rows: working,
             },
-            { id: "done", name: "Done", rows: done },
+            { id: "idle", name: "Idle", note: `${idle.length}`, rows: idle },
+            { id: "done", name: "Done", note: `${done.length}`, rows: done },
           ]
         : [
             { id: "pinned", name: "Pinned", rows: live.filter((r) => r.pinned) },

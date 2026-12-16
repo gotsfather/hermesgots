@@ -688,7 +688,7 @@ function TodayView({
       picked={picked.includes(t.id)}
     />
   )
-  const { need, working, done } = todayGroups(rows)
+  const { need, working, idle, done } = todayGroups(rows)
   return (
     <>
       <div className="px-2">
@@ -701,8 +701,11 @@ function TodayView({
       <Group title="Needs you" count={need.length} urgent>
         {need.map(row)}
       </Group>
-      <Group title="Working now" count={working.length}>
+      <Group title="Working" count={working.length}>
         {working.map(row)}
+      </Group>
+      <Group title="Idle" count={idle.length}>
+        {idle.map(row)}
       </Group>
       <Group title="Later" count={later.length}>
         {later.map((r) => (
