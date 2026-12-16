@@ -1037,7 +1037,7 @@ function ThreadPage({
 function HeatWork({ device }: { device: Device }) {
   return (
     <WorkAside device={device}>
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-3 p-4">
         <WorkSection
           name="Steps"
           note="1 of 3"

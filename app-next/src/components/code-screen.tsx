@@ -674,7 +674,7 @@ export function WorkPanel({
   const d = doneOf(s)
   const n = s.todos.length
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3 p-4">
       {s.plan && s.state === "plan" && (
         <WorkSection
           name="Plan"

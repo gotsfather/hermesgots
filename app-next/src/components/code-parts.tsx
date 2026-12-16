@@ -5,9 +5,13 @@
  */
 import {
   CheckIcon,
+  ChevronRightIcon,
   CircleIcon,
   CodeXmlIcon,
+  ExternalLinkIcon,
   FileTextIcon,
+  GitMergeIcon,
+  GitPullRequestClosedIcon,
   GitPullRequestIcon,
   ListChecksIcon,
   MapIcon,
@@ -20,8 +24,11 @@ import {
   ZapIcon,
   type LucideIcon,
 } from "lucide-react"
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 
+import { openLink } from "@/lib/open-link"
+import type { PullRequest } from "@/lib/project-board"
+import { changeFolders, prHeading, prLine, prRows, shortPath } from "@/lib/session-work"
 import { cn } from "@/lib/utils"
 import { botById, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
@@ -442,6 +449,7 @@ export function PrPill({
   passed,
   words,
   tone,
+  more,
   onClick,
 }: {
   n: number
@@ -449,6 +457,8 @@ export function PrPill({
   /** What its checks say, where the host said more than passed or failed. */
   words?: string
   tone?: "green" | "danger" | "muted"
+  /** Other open or draft pull requests the session has beside this one. */
+  more?: number
   onClick?: () => void
 }) {
   const said = words ?? (passed ? "checks passed" : "1 check failed")
@@ -456,7 +466,7 @@ export function PrPill({
   return (
     <button
       type="button"
-      aria-label={`Pull request ${n}, ${said}`}
+      aria-label={`Pull request ${n}, ${said}${more ? `, ${more} more open` : ""}`}
       onClick={onClick}
       className={cn(
         "inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap",
@@ -469,6 +479,7 @@ export function PrPill({
     >
       <GitPullRequestIcon aria-hidden className="size-4" />
       {`#${n} · ${said}`}
+      {more ? <span className="font-normal text-muted-foreground">+{more}</span> : null}
     </button>
   )
 }
@@ -597,6 +608,396 @@ export function WorkSection({
   )
 }
 
+/** One section of the work list: its heading and its rows, with no box around either. */
+export function WorkGroup({
+  name,
+  note,
+  noteTone,
+  ring,
+  children,
+}: {
+  name: string
+  note?: ReactNode
+  noteTone?: Tone
+  /** A small ring on the heading, for a step list's progress. */
+  ring?: { done: number; total: number }
+  children: ReactNode
+}) {
+  return (
+    <section aria-label={name} className="flex flex-col">
+      <h3 className="flex h-7 items-center gap-2 text-[13px] font-semibold text-muted-foreground">
+        {ring && <StepRing done={ring.done} total={ring.total} size={18} bare />}
+        <span className="flex-1">{name}</span>
+        {note !== undefined && (
+          <span className={cn("text-xs font-semibold", noteTone && toneText(noteTone))}>
+            {note}
+          </span>
+        )}
+      </h3>
+      <ul className="flex flex-col">{children}</ul>
+    </section>
+  )
+}
+
+export interface WorkListChange {
+  path: string
+  add: number
+  rem: number
+}
+
+export interface WorkListMade {
+  name: string
+  path?: string
+}
+
+const prWords = (words: string) => words.charAt(0).toUpperCase() + words.slice(1)
+const repoShort = (repo: string) => repo.split("/").filter(Boolean).pop() ?? repo
+const fileName = (path: string) => path.split("/").filter(Boolean).pop() ?? path
+const focusRow =
+  "relative after:absolute after:-inset-y-1 after:inset-x-0 after:content-[''] hover:bg-accent"
+
+function PrRow({
+  pr,
+  onOpen,
+}: {
+  pr: PullRequest
+  onOpen?: (url: string) => void
+}) {
+  const line = prLine(pr)
+  const status = prWords(line.words)
+  const title = `#${pr.number} ${pr.title}`.trim()
+  const short = repoShort(pr.repo)
+  const label = `Pull request ${pr.number}, ${pr.title}, ${pr.repo}, ${line.words}. Opens GitHub.`
+  const tile =
+    pr.state === "merged"
+      ? "bg-merged/15 text-merged"
+      : pr.state === "closed" || pr.state === "draft" || line.tone === "muted"
+        ? "bg-muted text-muted-foreground"
+        : line.tone === "danger"
+          ? "bg-destructive/12 text-destructive-ink"
+          : "bg-success/15 text-success-ink"
+  const ink =
+    pr.state === "merged"
+      ? "text-merged"
+      : line.tone === "green"
+        ? "text-success-ink"
+        : line.tone === "danger"
+          ? "text-destructive-ink"
+          : "text-muted-foreground"
+  const inner = (
+    <>
+      <span
+        aria-hidden
+        className={cn(
+          "inline-flex size-8 shrink-0 items-center justify-center rounded-[10px]",
+          tile,
+        )}
+      >
+        {pr.state === "merged" ? (
+          <GitMergeIcon className="size-4" />
+        ) : pr.state === "closed" ? (
+          <GitPullRequestClosedIcon className="size-4" />
+        ) : (
+          <GitPullRequestIcon className="size-4" />
+        )}
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span
+          className={cn(
+            "truncate text-sm font-semibold",
+            (pr.state === "merged" || pr.state === "closed") && "text-muted-foreground",
+          )}
+        >
+          {title}
+        </span>
+        <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+          {short && <span className="truncate">{short}</span>}
+          {short && <span aria-hidden>·</span>}
+          {pr.state === "open" && pr.checks === "pending" && (
+            <WorkSpinner tone="muted" className="size-3 shrink-0" />
+          )}
+          <span className={cn("truncate", ink)}>{status}</span>
+        </span>
+      </span>
+      {pr.url && <ExternalLinkIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />}
+    </>
+  )
+  if (!pr.url)
+    return <div className="flex min-h-12 items-center gap-2.5">{inner}</div>
+  const url = pr.url
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={label}
+      onClick={(e) => {
+        e.preventDefault()
+        ;(onOpen ?? openLink)(url)
+      }}
+      className="flex min-h-12 items-center gap-2.5 rounded-[10px] text-left"
+    >
+      {inner}
+    </a>
+  )
+}
+
+function DiffBar({ add, rem, max }: { add: number; rem: number; max: number }) {
+  return (
+    <span
+      aria-hidden
+      className="flex h-1.5 w-8 shrink-0 overflow-hidden rounded-full bg-muted @min-[320px]:w-10"
+    >
+      <span
+        className={cn("h-full", GREEN_FILL)}
+        style={{ width: `${max ? (add / max) * 100 : 0}%` }}
+      />
+      <span
+        className="h-full bg-destructive"
+        style={{ width: `${max ? (rem / max) * 100 : 0}%` }}
+      />
+    </span>
+  )
+}
+
+function WorkListRow({
+  children,
+  onClick,
+  label,
+}: {
+  children: ReactNode
+  onClick?: () => void
+  label?: string
+}) {
+  if (!onClick)
+    return (
+      <li>
+        <span className="flex min-h-9 items-center gap-2.5 text-sm">{children}</span>
+      </li>
+    )
+  return (
+    <li>
+      <button
+        type="button"
+        aria-label={label}
+        onClick={onClick}
+        className={cn("flex h-9 w-full items-center gap-2 text-left", focusRow)}
+      >
+        {children}
+      </button>
+    </li>
+  )
+}
+
+/**
+ * A session's work beside the thread and in the phone's sheet: one list with a small heading per
+ * section and no boxes. Pull requests come first, with finished ones folded where live ones stand
+ * beside them, then Steps with done ones folded, Changes grouped by folder, Sub-agents and Made.
+ */
+export function WorkList({
+  prs = [],
+  steps = [],
+  changes = [],
+  helpers = [],
+  made = [],
+  onOpenPr,
+  onOpenChange,
+  onOpenMade,
+  className,
+}: {
+  prs?: PullRequest[]
+  steps?: { t: string; kind: StepKind }[]
+  changes?: WorkListChange[]
+  helpers?: string[]
+  made?: WorkListMade[]
+  onOpenPr?: (url: string) => void
+  onOpenChange?: (path: string) => void
+  onOpenMade?: (file: WorkListMade) => void
+  className?: string
+}) {
+  const [stepsOpen, setStepsOpen] = useState(false)
+  const [closedOpen, setClosedOpen] = useState(false)
+
+  const doneSteps = steps.filter((s) => s.kind === "done")
+  const allDone = steps.length > 0 && doneSteps.length === steps.length
+  const doingAt = steps.findIndex((s) => s.kind === "doing")
+  const nextStep =
+    doingAt >= 0
+      ? steps.slice(doingAt + 1).find((s) => s.kind === "todo")
+      : steps.find((s) => s.kind === "todo")
+  const heading = prHeading(prs)
+  const { rows: prList, folded } = prRows(prs)
+  const add = changes.reduce((n, c) => n + c.add, 0)
+  const rem = changes.reduce((n, c) => n + c.rem, 0)
+  const maxChange = Math.max(1, ...changes.map((c) => c.add + c.rem))
+  const folders = changeFolders(changes)
+
+  return (
+    <div className={cn("@container flex flex-col gap-3 px-4 pt-3 pb-4", className)}>
+      {prs.length > 0 && (
+        <WorkGroup name={heading.name} note={heading.note}>
+          {prList.map((pr) => (
+            <li key={`${pr.repo}#${pr.number}`}>
+              <PrRow pr={pr} onOpen={onOpenPr} />
+            </li>
+          ))}
+          {folded.length > 0 && (
+            <li>
+              <button
+                type="button"
+                aria-expanded={closedOpen}
+                onClick={() => setClosedOpen(!closedOpen)}
+                className={cn(
+                  "flex h-9 w-full items-center gap-2 text-left text-sm text-muted-foreground",
+                  focusRow,
+                )}
+              >
+                <span className="flex-1 truncate">{folded.length} closed earlier</span>
+                <ChevronRightIcon
+                  aria-hidden
+                  className={cn("size-4 shrink-0 transition-transform", closedOpen && "rotate-90")}
+                />
+              </button>
+            </li>
+          )}
+          {closedOpen &&
+            folded.map((pr) => (
+              <li key={`${pr.repo}#${pr.number}`}>
+                <PrRow pr={pr} onOpen={onOpenPr} />
+              </li>
+            ))}
+        </WorkGroup>
+      )}
+
+      {steps.length > 0 && (
+        <WorkGroup
+          name="Steps"
+          ring={{ done: doneSteps.length, total: steps.length }}
+          note={`${doneSteps.length} of ${steps.length}`}
+          noteTone="green"
+        >
+          {doneSteps.length > 0 && (
+            <li>
+              <button
+                type="button"
+                aria-expanded={stepsOpen}
+                onClick={() => setStepsOpen(!stepsOpen)}
+                className={cn(
+                  "flex h-9 w-full items-center gap-2.5 text-left text-sm text-muted-foreground",
+                  focusRow,
+                )}
+              >
+                <CheckIcon aria-hidden className={cn("size-4 shrink-0", GREEN_TEXT)} />
+                <span className="flex-1 truncate">
+                  {allDone ? `All ${steps.length} done` : `${doneSteps.length} done`}
+                </span>
+                <ChevronRightIcon
+                  aria-hidden
+                  className={cn("size-4 shrink-0 transition-transform", stepsOpen && "rotate-90")}
+                />
+              </button>
+            </li>
+          )}
+          {stepsOpen &&
+            doneSteps.map((step) => (
+              <li key={step.t}>
+                <span className="flex min-h-9 items-center gap-2.5 text-sm text-muted-foreground">
+                  <CheckIcon aria-hidden className={cn("size-4 shrink-0", GREEN_TEXT)} />
+                  <span className="min-w-0 flex-1 truncate">{step.t}</span>
+                </span>
+              </li>
+            ))}
+          {!allDone && doingAt >= 0 && (
+            <li key={steps[doingAt].t}>
+              <span className="flex min-h-9 items-center gap-2.5 rounded-[10px] bg-primary/12 px-2 text-sm">
+                <WorkSpinner className="size-4 shrink-0" />
+                <span className={cn("min-w-0 flex-1 truncate font-semibold", GREEN_TEXT)}>
+                  {steps[doingAt].t}
+                </span>
+              </span>
+            </li>
+          )}
+          {!allDone && nextStep && (
+            <li key={nextStep.t}>
+              <span className="flex min-h-9 items-center gap-2.5 text-sm">
+                <CircleIcon aria-hidden className="size-4 shrink-0 text-muted-foreground/60" />
+                <span className="min-w-0 flex-1 truncate">{nextStep.t}</span>
+              </span>
+            </li>
+          )}
+        </WorkGroup>
+      )}
+
+      {changes.length > 0 && (
+        <WorkGroup name="Changes" note={<LineDiff add={add} rem={rem} />}>
+          {folders.flatMap(({ folder, files }) => [
+            <li
+              key={`folder:${folder}`}
+              className="font-mono text-[11px] leading-5 text-muted-foreground"
+            >
+              {folder === "/" ? "/" : `${folder}/`}
+            </li>,
+            ...files.map((change) => (
+              <li key={change.path}>
+                {onOpenChange ? (
+                  <button
+                    type="button"
+                    aria-label={`Open the edits to ${shortPath(change.path)}`}
+                    onClick={() => onOpenChange(change.path)}
+                    className="relative flex h-8 w-full items-center gap-2 text-left after:absolute after:-inset-y-1.5 after:inset-x-0 after:content-[''] hover:bg-accent"
+                  >
+                    <span className="min-w-0 flex-1 truncate font-mono text-[13px]">
+                      {fileName(change.path)}
+                    </span>
+                    <DiffBar add={change.add} rem={change.rem} max={maxChange} />
+                    <LineDiff add={change.add} rem={change.rem} />
+                  </button>
+                ) : (
+                  <span className="flex h-8 items-center gap-2">
+                    <span className="min-w-0 flex-1 truncate font-mono text-[13px]">
+                      {fileName(change.path)}
+                    </span>
+                    <DiffBar add={change.add} rem={change.rem} max={maxChange} />
+                    <LineDiff add={change.add} rem={change.rem} />
+                  </span>
+                )}
+              </li>
+            )),
+          ])}
+        </WorkGroup>
+      )}
+
+      {helpers.length > 0 && (
+        <WorkGroup name="Sub-agents" note={`${helpers.length} working`} noteTone="info">
+          {helpers.map((helper) => (
+            <li key={helper}>
+              <span className="flex min-h-9 items-center gap-2.5 text-sm">
+                <WorkSpinner tone="info" className="size-4 shrink-0" />
+                <span className="min-w-0 flex-1 truncate">{helper}</span>
+              </span>
+            </li>
+          ))}
+        </WorkGroup>
+      )}
+
+      {made.length > 0 && (
+        <WorkGroup name="Made" note={String(made.length)}>
+          {made.map((file) => (
+            <WorkListRow
+              key={file.name}
+              label={onOpenMade ? `Open ${file.name}` : undefined}
+              onClick={onOpenMade ? () => onOpenMade(file) : undefined}
+            >
+              <FileTextIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 flex-1 truncate text-sm">{file.name}</span>
+            </WorkListRow>
+          ))}
+        </WorkGroup>
+      )}
+    </div>
+  )
+}
+
 /**
  * The work beside a thread on a tablet or desktop: from 300 px on a tablet and 340 px on a desktop,
  * taking every pixel past the thread's 672 px column where there is room, up to the column's own
@@ -607,7 +1008,7 @@ export function WorkAside({ device, children }: { device: Device; children: Reac
     <aside
       aria-label="The work"
       className={cn(
-        "flex-[999_1_0%] overflow-y-auto border-l border-border p-4",
+        "flex-[999_1_0%] overflow-y-auto border-l border-border",
         device === "tablet" ? "max-w-[672px] min-w-[300px]" : "max-w-[672px] min-w-[340px]",
       )}
     >
