@@ -55,7 +55,7 @@ export const Wrapped: Story = {
     <ToolDemo start="Check the failing tests on the sync branch and fix what they show." />
   ),
 }
-/** The `/` menu over the box, its detected skills in the bot's accent. */
+/** The `/` menu over the box, its detected skills and mentions in the bot's accent. */
 export const Skills: Story = {
   render: () => <SkillsDemo />,
 }
@@ -111,14 +111,12 @@ function SkillsDemo() {
                 name: "plan",
                 sub: "Plans the work first",
                 icon: SparklesIcon,
-                accent: true,
               },
               {
                 key: "skill:sync",
                 name: "sync",
                 sub: "Keeps the device in step",
                 icon: SparklesIcon,
-                accent: true,
               },
               { key: "bot:scout", name: "Scout", sub: "Bot", icon: BotIcon },
             ]}

@@ -720,7 +720,9 @@ wide on a phone and 448px wider, with 22px corners. The composer is a pill at le
 from the sides, that grows with the words to eight lines and then scrolls, with a 40px send button
 that becomes Stop when the box is empty and the bot is working. When the words no longer fit beside
 the controls — a coding session's mode pill and the send button — they move to a line above across
-the box's full width, and the controls keep the bottom row with the gap between them empty. On a
+the box's full width, and the controls keep the bottom row with the gap between them empty; the
+move is animated — the box grows, the field slides across and the controls step down — and snaps
+with reduced motion. On a
 phone it and the row of places
 float over the chat's end with a fade, as the header floats over its top. An open thread's header,
 a chat thread's and a coding session's alike, is three floating pieces on every screen: back, the

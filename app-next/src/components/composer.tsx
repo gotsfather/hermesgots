@@ -8,6 +8,7 @@ import { ArrowUpIcon, FileIcon, MicIcon, PlusIcon, SquareIcon } from "lucide-rea
 import { useId, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
+import { reducedMotion } from "@/lib/motion"
 import { Layer, Presence } from "./presence"
 import { keyboardClick } from "@/lib/keyboard-click"
 
@@ -91,19 +92,38 @@ export function PromptForm({
    * mode pill changing its words moves them back when they fit again.
    */
   const [stacked, setStacked] = useState(false)
+  const flips = useRef<Animation[]>([])
+  const restore = useRef<() => void>(() => {})
+  const flip = useRef<{
+    form: DOMRect
+    field: DOMRect
+    paddingLeft: number
+    paddingRight: number
+    controls: DOMRect[]
+  } | null>(null)
   const measure = useRef<() => void>(() => {})
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return
     const run = () => {
-      fitBox(el)
-      if (!multiline) return
       const form = el.form
-      if (!form) return
-      const style = getComputedStyle(form)
+      if (!multiline || !form) {
+        fitBox(el)
+        return
+      }
       const controls = [...form.children].filter(
         (child): child is HTMLElement => child !== el && child instanceof HTMLElement,
       )
+      const style = getComputedStyle(form)
+      const fieldStyle = getComputedStyle(el)
+      const before = {
+        form: form.getBoundingClientRect(),
+        field: el.getBoundingClientRect(),
+        paddingLeft: parseFloat(fieldStyle.paddingLeft) || 0,
+        paddingRight: parseFloat(fieldStyle.paddingRight) || 0,
+        controls: controls.map((child) => child.getBoundingClientRect()),
+      }
+      fitBox(el)
       const chrome = controls.reduce((sum, child) => sum + child.getBoundingClientRect().width, 0)
       const room =
         form.clientWidth -
@@ -112,7 +132,33 @@ export function PromptForm({
         chrome -
         (parseFloat(style.columnGap) || 0) * controls.length
       const wide = value.includes("\n") || (room > 0 && wordWidth(el, value) > room)
-      if (wide !== stacked) setStacked(wide)
+      if (wide !== stacked) {
+        for (const one of flips.current) one.cancel()
+        flips.current = []
+        restore.current()
+        restore.current = () => {}
+        flip.current =
+          !reducedMotion() && typeof form.animate === "function" && typeof el.animate === "function"
+            ? before
+            : null
+        setStacked(wide)
+        return
+      }
+      const pending = flip.current
+      flip.current = null
+      if (pending) {
+        const wrapped = animateWrap(form, el, controls, pending)
+        flips.current = wrapped.anims
+        restore.current = wrapped.restore
+        void Promise.all(wrapped.anims.map((one) => one.finished))
+          .catch(() => {})
+          .finally(() => {
+            if (flips.current !== wrapped.anims) return
+            flips.current = []
+            restore.current()
+            restore.current = () => {}
+          })
+      }
     }
     measure.current = run
     run()
@@ -203,6 +249,70 @@ const MAX_BOX = 212
 function fitBox(el: HTMLTextAreaElement) {
   el.style.height = "auto"
   if (el.scrollHeight) el.style.height = `${Math.min(el.scrollHeight, MAX_BOX)}px`
+}
+
+/**
+ * Slides the wrapped box from where it was to the line above: the box grows, the field slides left
+ * and widens, and the controls step down to the bottom row. Everything is already in its new place;
+ * each piece starts at the offset of its old one and travels home.
+ */
+function animateWrap(
+  form: HTMLFormElement,
+  field: HTMLTextAreaElement,
+  controls: HTMLElement[],
+  from: {
+    form: DOMRect
+    field: DOMRect
+    paddingLeft: number
+    paddingRight: number
+    controls: DOMRect[]
+  },
+) {
+  const formTo = form.getBoundingClientRect()
+  const fieldTo = field.getBoundingClientRect()
+  const controlsTo = controls.map((one) => one.getBoundingClientRect())
+  const fieldStyle = getComputedStyle(field)
+  const rootStyle = getComputedStyle(document.documentElement)
+  const duration = parseFloat(rootStyle.getPropertyValue("--arrive")) || 250
+  const easing =
+    rootStyle.getPropertyValue("--ease-glide").trim() || "cubic-bezier(0.22, 1, 0.36, 1)"
+  const timing: KeyframeAnimationOptions = { duration, easing }
+  const wasOverflow = field.style.overflowY
+  field.style.overflowY = "hidden"
+  const anims = [
+    form.animate([{ height: `${from.form.height}px` }, { height: `${formTo.height}px` }], timing),
+    field.animate(
+      [
+        {
+          transform: `translate(${from.field.left - fieldTo.left}px, ${from.field.top - fieldTo.top}px)`,
+          width: `${from.field.width}px`,
+          height: `${from.field.height}px`,
+          paddingLeft: `${from.paddingLeft}px`,
+          paddingRight: `${from.paddingRight}px`,
+        },
+        {
+          transform: "translate(0px, 0px)",
+          width: `${fieldTo.width}px`,
+          height: `${fieldTo.height}px`,
+          paddingLeft: fieldStyle.paddingLeft,
+          paddingRight: fieldStyle.paddingRight,
+        },
+      ],
+      timing,
+    ),
+    ...controls.map((one, i) =>
+      one.animate(
+        [
+          {
+            transform: `translate(${from.controls[i].left - controlsTo[i].left}px, ${from.controls[i].top - controlsTo[i].top}px)`,
+          },
+          { transform: "translate(0px, 0px)" },
+        ],
+        timing,
+      ),
+    ),
+  ]
+  return { anims, restore: () => (field.style.overflowY = wasOverflow) }
 }
 
 let ruler: CanvasRenderingContext2D | null | undefined
