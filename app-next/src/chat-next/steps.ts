@@ -1,7 +1,7 @@
 /**
  * What each step of a reply's work shows when its block is open: a thought as its own words, a
  * command with what ran and what came back, an edit as its diff, a run of reads and searches folded
- * into one. Read from the call's own arguments and result, which Hermes's transcript keeps whole; a
+ * into one, a skill read as its name and text. Read from the call's own arguments and result, which Hermes's transcript keeps whole; a
  * live call has only the host's preview, so it shows what that preview says and no more. Pure, so
  * `scripts/test-chat-steps.mjs` drives it without a screen.
  */
@@ -48,11 +48,13 @@ export interface Step {
   /** A folded run of reads and searches: each file's name or each search's words. */
   items?: string[]
   /** A skill the bot read (`skill_view`): its name, and its text where the result held it. */
-  skill?: { name: string; text?: string }
+  skill?: { name: string; text?: string; cut?: boolean }
 }
 
 /** The most lines of output or diff a step keeps, so one huge result can't weigh the chat down. */
 export const MAX_LINES = 400
+/** The most of a skill's text a step keeps; a longer skill shows this much and says it goes on. */
+export const MAX_SKILL_CHARS = 40_000
 /** A diff worked out in the app compares at most this many line pairs, else it shows old then new. */
 const MAX_PAIRS = 250_000
 
@@ -190,18 +192,32 @@ export function editDiffOf(call: ToolCall): DiffLine[] {
 const SKILL_TOOL = "skill_manage"
 const SKILL_READ = "skill_view"
 
-/** The skill a `skill_view` call read: its name, and its SKILL.md text where the result held it. */
+/** A SKILL.md's YAML frontmatter, which the skill's own name and the sheet's title already cover. */
+const FRONTMATTER = /^---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/
+
+/**
+ * The skill a `skill_view` call read: its name, and its SKILL.md text where the result held it. A
+ * failed call's result is its error, never the skill; a live result cut short is marked partial.
+ */
 function skillReadOf(
   args: Record<string, unknown> | undefined,
   result: string | undefined,
   given: string | undefined,
-): Step["skill"] | undefined {
+  failed: boolean,
+): Partial<Step> | undefined {
   const envelope = result ? readEnvelope(result) : undefined
   const name = text(args?.name) ?? text(envelope?.fields.name) ?? given
   if (!name) return undefined
-  const body =
-    text(envelope?.fields.content) ?? (envelope ? undefined : result?.trim() || undefined)
-  return { name, ...(body ? { text: body } : {}) }
+  const raw = failed
+    ? undefined
+    : (text(envelope?.fields.content) ?? (envelope ? undefined : result?.trim() || undefined))
+  const body = raw?.replace(FRONTMATTER, "").trim()
+  if (!body) return { skill: { name } }
+  const cut = body.length > MAX_SKILL_CHARS
+  return {
+    skill: { name, text: cut ? body.slice(0, MAX_SKILL_CHARS) : body, ...(cut ? { cut } : {}) },
+    ...(envelope?.cut ? { partial: true } : {}),
+  }
 }
 
 /**
@@ -299,8 +315,13 @@ export function callStep(call: ToolCall, tool: ToolEvent, words: string): Step {
     if (edit) Object.assign(step, edit)
     else if (given) step.input = given
   } else if (tool.tool === SKILL_READ) {
-    const skill = skillReadOf(args, trimmed || running ? undefined : result, given)
-    if (skill) step.skill = skill
+    const read = skillReadOf(
+      args,
+      trimmed || running ? undefined : result,
+      given,
+      tool.status === "failed",
+    )
+    if (read) Object.assign(step, read)
     else if (given) step.input = given
   } else if (given) {
     step.input = given

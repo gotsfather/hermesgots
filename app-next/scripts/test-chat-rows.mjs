@@ -171,6 +171,9 @@ test("a stretch with nothing to name is still a title", () => {
     }),
     "Searched the web",
   )
+  const skill = { tool: "skill_view", label: "canvas-craft", toolCallId: "1", startedAt: 0 }
+  assert.equal(wordsOf({ ...skill, status: "running" }), "Reading a skill")
+  assert.equal(wordsOf({ ...skill, status: "completed" }), "Read a skill")
 })
 
 test("a prompt's answer sits under the turn that asked, with your own words above it", () => {
