@@ -5,9 +5,14 @@
  */
 import type { ShelfAnswer, ShelfItem, ShelfKind, ShelfState } from "@/components/shelf-data"
 import { WRITE_TIMEOUT_MS } from "@/lib/freshness"
-import { pluginRoot } from "@/lib/host-url"
 import { dayWords } from "@/lib/meeting-plan"
-import { PluginRefused, pluginCall, type HostConnection } from "@/lib/plugin-info"
+import {
+  PluginRefused,
+  pluginBlob,
+  pluginCall,
+  pluginUpload,
+  type HostConnection,
+} from "@/lib/plugin-info"
 
 /** The features each part of Shelf needs from the host's `/info`. */
 export const SHELF_FEATURES = {
@@ -146,26 +151,12 @@ export async function saveToShelf(
 /** Saves a file as it is, up to the host's 10 MB. */
 export async function uploadToShelf(host: HostConnection, file: Blob, name: string, why = "") {
   const query = new URLSearchParams({ name, ...(why ? { why } : {}) })
-  const response = await fetch(`${pluginRoot(host.baseUrl)}${path("upload")}?${query}`, {
-    method: "POST",
-    headers: {
-      ...(host.apiKey ? { Authorization: `Bearer ${host.apiKey}` } : {}),
-      "Content-Type": file.type || "application/octet-stream",
-    },
-    body: file,
-    signal: AbortSignal.timeout(120_000),
-  })
-  const said = (await response.json().catch(() => ({}))) as {
-    item?: HostShelfItem
-    error?: string | { message?: string }
-  }
-  if (!response.ok)
-    throw new PluginRefused(
-      typeof said.error === "string"
-        ? said.error
-        : (said.error?.message ?? `The host answered ${response.status}.`),
-      response.status,
-    )
+  const said = await pluginUpload<{ item?: HostShelfItem }>(
+    host,
+    `${path("upload")}?${query}`,
+    file,
+    AbortSignal.timeout(120_000),
+  )
   return mustBe(said.item)
 }
 
@@ -276,11 +267,5 @@ export async function shelfFileUrl(host: HostConnection, id: string) {
 
 /** An uploaded file's bytes, read with the key. */
 export async function readShelfFile(host: HostConnection, id: string) {
-  const response = await fetch(`${pluginRoot(host.baseUrl)}${path(id, "/file")}`, {
-    headers: host.apiKey ? { Authorization: `Bearer ${host.apiKey}` } : {},
-    signal: AbortSignal.timeout(120_000),
-  })
-  if (!response.ok)
-    throw new PluginRefused(`The host answered ${response.status}.`, response.status)
-  return response.blob()
+  return pluginBlob(host, path(id, "/file"), AbortSignal.timeout(120_000))
 }
