@@ -197,7 +197,8 @@ test("the stored theme is AMOLED until a device picks one, and the pick keeps it
   assert.equal(DEFAULT_THEME, "amoled")
   assert.deepEqual(
     THEMES.map((theme) => theme.label),
-    ["Catppuccin", "AMOLED"],
+    ["AMOLED", "Catppuccin"],
+    "the themes stand alphabetically",
   )
   assert.deepEqual(readThemeRecord(), { value: "amoled", at: 0 })
   applyStoredTheme()

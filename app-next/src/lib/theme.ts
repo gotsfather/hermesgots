@@ -11,9 +11,10 @@
 import { CATPPUCCIN } from "./catppuccin.ts"
 import { readLocal, writeLocal } from "./local.ts"
 
+/** The themes in the order Appearance draws them: alphabetically by label. */
 export const THEMES = [
-  { value: "catppuccin", label: "Catppuccin" },
   { value: "amoled", label: "AMOLED" },
+  { value: "catppuccin", label: "Catppuccin" },
 ] as const
 
 export type ThemeName = (typeof THEMES)[number]["value"]
@@ -98,7 +99,11 @@ export function isThemeName(raw: unknown): raw is ThemeName {
 }
 
 export function themeLabel(value: ThemeName) {
-  return THEMES.find((theme) => theme.value === value)?.label ?? THEMES[1].label
+  return (
+    THEMES.find((theme) => theme.value === value)?.label ??
+    THEMES.find((theme) => theme.value === DEFAULT_THEME)?.label ??
+    DEFAULT_THEME
+  )
 }
 
 /** This device's record: the stored choice, or AMOLED at clock 0 so an account's choice can win. */

@@ -60,6 +60,11 @@ test("Settings lists Appearance with its theme, and the page draws the mode and 
       const themeRow = document.querySelector('section[aria-label="Theme"] > div')
       assert.equal(themeRow?.children.length, 2, "two theme cards today")
       assert.match(themeRow?.className ?? "", /grid-cols-3/, "the theme cards keep three columns")
+      assert.deepEqual(
+        [...(themeRow?.children ?? [])].map((one) => one.textContent?.trim()),
+        ["AMOLED", "Catppuccin"],
+        "the themes stand alphabetically",
+      )
     },
   )
 })
