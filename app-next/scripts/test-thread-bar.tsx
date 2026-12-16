@@ -112,3 +112,23 @@ test("the ring's dot and the turning arc say how checks stand and that it is sta
     assert.match(arc?.getAttribute("class") ?? "", /1\.2s/)
   })
 })
+
+test("more than one open pull request draws +N muted beside the lead one", async () => {
+  await mount(
+    bar({ progress: progress({ frac: 1, dot: "green", line: "#212 checks passed +1", lineTone: "green" }) }),
+    async () => {
+      const line = [...document.querySelectorAll("[data-thread-head] p")].find((p) =>
+        /#212 checks passed/.test(p.textContent ?? ""),
+      )
+      const spans = [...(line?.querySelectorAll("span") ?? [])].map((span) => ({
+        text: span.textContent,
+        cls: span.getAttribute("class") ?? "",
+      }))
+      assert.deepEqual(
+        spans.map((s) => s.text),
+        ["#212 checks passed", " +1"],
+      )
+      assert.match(spans[1].cls, /text-muted-foreground/)
+    },
+  )
+})

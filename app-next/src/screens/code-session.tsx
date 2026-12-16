@@ -1,9 +1,10 @@
 /**
- * A coding session, as its thread shows it: the header names its project and branch, and its menu
- * holds Finish; the work beside the thread on a wide screen, behind a strip on a phone (its steps, the
- * files its edits changed, its sub-agents, its pull request and what it made); its mode and pull request
- * above the box; and a plan waiting for a go in the box's place. A session is any of the bot's
- * threads in a project, so this adds to the thread rather than replacing it.
+ * A coding session, as its thread shows it: the header names its project and branch, and its ring
+ * carries the session's progress; its menu holds Finish; the work beside the thread on a wide screen,
+ * behind the header pill on a phone (its steps, the files its edits changed, its sub-agents, its pull
+ * request and what it made); its mode and pull request above the box; and a plan waiting for a go in
+ * the box's place. A session is any of the bot's threads in a project, so this adds to the thread
+ * rather than replacing it.
  */
 import { useLiveQuery } from "dexie-react-hooks"
 import { useEffect, useMemo, useState, type ReactNode } from "react"

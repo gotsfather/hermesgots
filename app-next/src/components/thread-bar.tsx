@@ -35,8 +35,17 @@ const LINE_TONE: Record<ThreadProgress["lineTone"], string> = {
   danger: "text-destructive-ink font-semibold",
 }
 
+/** The line's colour and weight for a progress tone, shared with the Screens prototype. */
+export const progressLineClass = (tone: ThreadProgress["lineTone"]) => LINE_TONE[tone]
+
 /** The 36px progress ring round a 28px coin, and the dot that says how a pull request's checks stand. */
-function ProgressRing({ progress, bot }: { progress: ThreadProgress; bot: Bot }) {
+export function ProgressRing({
+  progress,
+  bot,
+}: {
+  progress: Pick<ThreadProgress, "frac" | "spin" | "dot">
+  bot: Bot
+}) {
   const r = 16.5
   const c = 2 * Math.PI * r
   const frac = progress.frac === null ? null : Math.min(1, Math.max(0, progress.frac))
@@ -128,7 +137,17 @@ export function ThreadBar({
         <h2 className="truncate text-sm leading-tight font-semibold">{title}</h2>
         {phone && progress ? (
           <p className={cn("truncate text-xs leading-tight", LINE_TONE[progress.lineTone])}>
-            {progress.line}
+            {(() => {
+              const parts = /^(.*?)( \+\d+)$/.exec(progress.line)
+              return parts ? (
+                <>
+                  <span>{parts[1]}</span>
+                  <span className="font-normal text-muted-foreground">{parts[2]}</span>
+                </>
+              ) : (
+                progress.line
+              )
+            })()}
           </p>
         ) : (
           line && (
