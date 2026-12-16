@@ -22,21 +22,42 @@ export interface Picks {
   note?: string
 }
 
+export interface PicksReadout {
+  /** The open menu's contents, or null while no `/` or `@` word is being typed. */
+  picks: Picks | null
+  /** The bot's enabled skills once read: the composer accents `/skill` words with them. */
+  skillNames: string[]
+}
+
 export function usePicks(
   botId: string,
   connection: Connection | undefined,
   token: PickToken | null,
   chatSession?: string,
-): Picks | null {
+): PicksReadout {
   const sign = token?.sign
-  const [skills, setSkills] = useState<SkillItem[] | "reading" | "failed">()
+  const server = connection?.server
+  const apiKey = connection?.key
+  const key = server && apiKey ? JSON.stringify([botId, server, apiKey]) : ""
+  const [skills, setSkills] = useState<{ key: string; value: SkillItem[] | "failed" }>()
+  const read = skills?.key === key ? skills.value : undefined
   useEffect(() => {
-    if (sign !== "/" || skills !== undefined || !connection) return
-    setSkills("reading")
-    readSkills(connection)
-      .then(setSkills)
-      .catch(() => setSkills("failed"))
-  }, [sign, skills, connection])
+    if (sign !== "/" || !server || !apiKey || read !== undefined) return
+    let live = true
+    const forKey = key
+    readSkills({ server, key: apiKey }).then(
+      (value) => {
+        if (live) setSkills({ key: forKey, value })
+      },
+      () => {
+        if (live) setSkills({ key: forKey, value: "failed" })
+      },
+    )
+    return () => {
+      live = false
+    }
+  }, [sign, server, apiKey, key, read])
+  const active = read ?? (server && apiKey ? "reading" : undefined)
 
   const named = useLiveQuery(async () => {
     if (sign !== "@") return []
@@ -66,9 +87,10 @@ export function usePicks(
     return [...others, ...threads]
   }, [sign, botId, chatSession])
 
-  if (!token) return null
+  const skillNames = Array.isArray(active) ? active.map((skill) => skill.name) : []
+  if (!token) return { picks: null, skillNames }
   if (token.sign === "/") {
-    const list = Array.isArray(skills) ? skills : []
+    const list = Array.isArray(active) ? active : []
     const items = ranked(
       list.map((skill) => ({ name: skill.name, sub: skill.description })),
       token.query,
@@ -76,16 +98,19 @@ export function usePicks(
       .slice(0, MOST)
       .map((skill) => ({ key: `skill:${skill.name}`, ...skill, icon: SparklesIcon }))
     return {
-      label: "Skills and commands",
-      items,
-      note:
-        skills === "failed"
-          ? "Couldn’t read this bot’s skills."
-          : !Array.isArray(skills)
-            ? "Reading this bot’s skills…"
-            : list.length
-              ? `No skill matches “${token.query}”`
-              : "This bot has no skills yet.",
+      picks: {
+        label: "Skills and commands",
+        items,
+        note:
+          active === "failed"
+            ? "Couldn’t read this bot’s skills."
+            : !Array.isArray(active)
+              ? "Reading this bot’s skills…"
+              : list.length
+                ? `No skill matches “${token.query}”`
+                : "This bot has no skills yet.",
+      },
+      skillNames,
     }
   }
   const items = ranked(
@@ -103,8 +128,11 @@ export function usePicks(
       icon: one.mention.kind === "bot" ? BotIcon : MessageSquareIcon,
     }))
   return {
-    label: "Point at a thread or a bot",
-    items,
-    note: named?.length ? `Nothing matches “${token.query}”` : "No other threads or bots yet.",
+    picks: {
+      label: "Point at a thread or a bot",
+      items,
+      note: named?.length ? `Nothing matches “${token.query}”` : "No other threads or bots yet.",
+    },
+    skillNames,
   }
 }

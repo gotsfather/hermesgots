@@ -1,7 +1,8 @@
 import { useId, useMemo } from "react"
 import { useTheme } from "next-themes"
 
-import { chroma, coinPath } from "@/components/coin"
+import { accentForHue, coinPath } from "@/components/coin"
+import { CATPPUCCIN } from "@/lib/catppuccin"
 import type { Face } from "@/lib/face"
 
 /**
@@ -65,23 +66,32 @@ const POSE: Record<CoinState, [number, number, number, number]> = {
 const r2 = (v: number) => Math.round(v * 100) / 100
 
 function colours(h: number, dark: boolean, grey: boolean) {
-  const C = chroma(h)
   if (grey)
-    return {
-      main: dark ? `oklch(0.5 0.01 ${h})` : `oklch(0.7 0.01 ${h})`,
-      pale: dark ? `oklch(0.3 0.006 ${h})` : `oklch(0.93 0.004 ${h})`,
-      deep: dark ? `oklch(0.75 0.01 ${h})` : `oklch(0.5 0.01 ${h})`,
-      white: dark ? "oklch(0.85 0 0)" : "oklch(0.99 0 0)",
-    }
+    return dark
+      ? {
+          main: CATPPUCCIN.mocha.overlay1.hex,
+          pale: CATPPUCCIN.mocha.surface0.hex,
+          deep: CATPPUCCIN.mocha.subtext1.hex,
+          white: CATPPUCCIN.mocha.text.hex,
+        }
+      : {
+          main: CATPPUCCIN.latte.overlay1.hex,
+          pale: CATPPUCCIN.latte.mantle.hex,
+          deep: CATPPUCCIN.latte.subtext1.hex,
+          white: CATPPUCCIN.latte.base.hex,
+        }
+  const a = accentForHue(h, dark)
+  const C = a.c
+  const H = a.h
   return {
-    main: `oklch(0.56 ${C} ${h})`,
+    main: a.hex,
     pale: dark
-      ? `oklch(0.33 ${(C * 0.4).toFixed(3)} ${h})`
-      : `oklch(0.92 ${(C * 0.32).toFixed(3)} ${h})`,
+      ? `oklch(0.33 ${(C * 0.4).toFixed(3)} ${H})`
+      : `oklch(0.92 ${(C * 0.32).toFixed(3)} ${H})`,
     deep: dark
-      ? `oklch(0.86 ${(C * 0.6).toFixed(3)} ${h})`
-      : `oklch(0.36 ${(C * 0.9).toFixed(3)} ${h})`,
-    white: `oklch(0.99 0.01 ${h})`,
+      ? `oklch(0.86 ${(C * 0.6).toFixed(3)} ${H})`
+      : `oklch(0.36 ${(C * 0.9).toFixed(3)} ${H})`,
+    white: `oklch(0.99 0.01 ${H})`,
   }
 }
 
@@ -161,18 +171,20 @@ export function BotCoin({
   const light = face.tone === "light"
   // Chalk grain and clay shade need room to read: under 28px they draw plain.
   const fine = size >= 28
-  const C = chroma(hue)
+  const accent = accentForHue(hue, dark)
+  const C = accent.c
+  const H = accent.h
   const neonFill = grey
     ? dark
       ? "oklch(0.25 0 0)"
       : "oklch(0.35 0 0)"
-    : `oklch(${dark ? 0.2 : 0.26} ${(C * 0.35).toFixed(3)} ${hue})`
-  const neonInk = grey ? col.pale : `oklch(0.9 ${(C * 0.7).toFixed(3)} ${hue})`
+    : `oklch(${dark ? 0.2 : 0.26} ${(C * 0.35).toFixed(3)} ${H})`
+  const neonInk = grey ? col.pale : `oklch(0.9 ${(C * 0.7).toFixed(3)} ${H})`
   const glassFill = grey
     ? col.pale
     : dark
-      ? `oklch(${light ? 0.3 : 0.38} ${(C * 0.6).toFixed(3)} ${hue})`
-      : `oklch(${light ? 0.94 : 0.88} ${(C * (light ? 0.3 : 0.5)).toFixed(3)} ${hue})`
+      ? `oklch(${light ? 0.3 : 0.38} ${(C * 0.6).toFixed(3)} ${H})`
+      : `oklch(${light ? 0.94 : 0.88} ${(C * (light ? 0.3 : 0.5)).toFixed(3)} ${H})`
   const fill =
     finish === "glass" ? glassFill : finish === "neon" ? neonFill : light ? col.pale : col.main
   const edge =
@@ -289,7 +301,7 @@ export function BotCoin({
           cy="24"
           r="22.6"
           fill="none"
-          stroke="oklch(0.55 0.17 255)"
+          stroke="var(--info)"
           strokeWidth="2"
         />
       )}
@@ -338,7 +350,7 @@ export function BotCoin({
           <path
             d={d}
             fill="none"
-            stroke={grey ? col.main : `oklch(${dark ? 0.78 : 0.68} ${C} ${hue})`}
+            stroke={grey ? col.main : `oklch(${dark ? 0.78 : 0.68} ${C} ${H})`}
             strokeWidth="1.7"
             filter={`url(#${id("glow")})`}
           />
@@ -391,8 +403,8 @@ export function BotCoin({
           cx="39.5"
           cy="39.5"
           r="5"
-          fill={state === "failed" ? "oklch(0.58 0.2 27)" : "oklch(0.55 0.17 255)"}
-          stroke={dark ? "oklch(0.145 0 0)" : "oklch(1 0 0)"}
+          fill={state === "failed" ? "var(--destructive)" : "var(--info)"}
+          stroke="var(--background)"
           strokeWidth="2"
         />
       )}

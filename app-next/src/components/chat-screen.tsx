@@ -4,7 +4,7 @@
  * answers taps (open the steps, answer the OK, tick a choice, type while it works, stop it) so a
  * reviewer can try the moment rather than only look at it.
  */
-import { useState } from "react"
+import { useRef, useState } from "react"
 
 import { BOTS, botById, THREE, type Bot } from "./bots"
 import {
@@ -110,6 +110,7 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
   const [now, setNow] = useState(false)
   const [sheet, setSheet] = useState(seed.sheet)
   const calls = useCallPanel(seed.call)
+  const plusAnchor = useRef<HTMLButtonElement>(null)
   const [picks, setPicks] = useState(["Lint", "Tests"])
   const [page, setPage] = useState(1)
   const [toast, setToast] = useState("")
@@ -205,7 +206,9 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
           setBusy(false)
           setToast("Stopped. Your next message starts fresh.")
         }}
-        onPlus={() => setSheet("plus")}
+        onPlus={() => setSheet(sheet === "plus" ? undefined : "plus")}
+        plusAnchor={plusAnchor}
+        plusOpen={sheet === "plus"}
         busy={busy}
         edge={edge}
       />
@@ -218,7 +221,9 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
       dock={docked}
       over={
         <>
-          {sheet === "plus" && <PlusSheet botName={name} onClose={() => setSheet(undefined)} />}
+          {sheet === "plus" && (
+            <PlusSheet botName={name} anchor={plusAnchor} onClose={() => setSheet(undefined)} />
+          )}
           {sheet === "actions" && (
             <MessageActions
               quote={HELD}

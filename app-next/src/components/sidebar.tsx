@@ -22,7 +22,7 @@ import { CoinFace } from "./coin-face"
 import { ALL, AWAY, NO_LINES, TODAY, TONE_CLASS, type PlaceLine, type SideGroup } from "./menu-data"
 import { PLACES, ROW_PLACES, shownPlaces, type Place } from "./places"
 import { CountBadge, StatusDot } from "./status-marks"
-import { KIND_ICON, todayGroups, type LaterRow, type Thread } from "./threads-data"
+import { DONE_SHOWN, KIND_ICON, todayGroups, type LaterRow, type Thread } from "./threads-data"
 import { RailWorkshop, WorkshopPanel, type WorkshopProps } from "./workshop"
 
 interface BotCardProps {
@@ -162,7 +162,10 @@ export function PlaceList({
   )
 }
 
-/** Today or All, the switch under the places. */
+/**
+ * Today or All threads: the one switch both the Threads list and the sidebar draw, so its height,
+ * gutter and sliding pill stay in step.
+ */
 export function ViewSwitch({
   view,
   onView,
@@ -173,9 +176,14 @@ export function ViewSwitch({
   return (
     <div
       role="tablist"
-      aria-label="Threads"
-      className="grid h-12 grid-cols-2 rounded-full bg-muted p-0.5 text-sm"
+      aria-label="Which threads"
+      className="relative grid h-11 shrink-0 grid-cols-2 rounded-full bg-muted p-1 text-sm"
     >
+      <span
+        aria-hidden
+        className="absolute inset-y-1 left-1 w-[calc((100%-8px)/2)] rounded-full bg-background shadow-sm transition-transform motion-reduce:transition-none"
+        style={{ transform: view === "all" ? "translateX(100%)" : undefined }}
+      />
       {(["today", "all"] as const).map((v) => (
         <button
           key={v}
@@ -184,10 +192,8 @@ export function ViewSwitch({
           aria-selected={view === v}
           onClick={() => onView?.(v)}
           className={cn(
-            "rounded-full",
-            view === v
-              ? "bg-background font-semibold shadow-sm"
-              : "font-medium text-muted-foreground",
+            "relative rounded-full after:absolute after:inset-x-0 after:-inset-y-1",
+            view === v ? "font-semibold" : "font-medium text-muted-foreground",
           )}
         >
           {v === "today" ? "Today" : "All threads"}
@@ -204,55 +210,75 @@ export function ThreadGroups({
   groups: SideGroup[]
   superAgent?: boolean
 }) {
+  const [seenGroups, setSeenGroups] = useState(groups)
+  const [allDone, setAllDone] = useState(false)
+  if (seenGroups !== groups) {
+    setSeenGroups(groups)
+    setAllDone(false)
+  }
   return (
     <div className="flex flex-col gap-2">
-      {groups.map((g) => (
-        <section key={g.name} aria-label={g.name} className="flex flex-col gap-1">
-          <h3
-            className={cn(
-              "flex justify-between px-3 pt-2 pb-1 text-[13px] font-semibold",
-              g.urgent ? "text-info" : "text-muted-foreground",
-            )}
-          >
-            {g.name}
-            {g.note && <span className="font-normal">{g.note}</span>}
-          </h3>
-          {g.rows.map((r) => (
-            <button
-              key={r.title}
-              type="button"
+      {groups.map((g) => {
+        const rows =
+          g.name === "Done" && !allDone ? g.rows.slice(0, DONE_SHOWN) : g.rows
+        return (
+          <section key={g.name} aria-label={g.name} className="flex flex-col gap-1">
+            <h3
               className={cn(
-                "flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-accent",
-                r.done && "opacity-60",
+                "flex justify-between px-3 pt-2 pb-1 text-[13px] font-semibold",
+                g.urgent ? "text-info" : "text-muted-foreground",
               )}
             >
-              {superAgent && r.bot ? (
-                <CoinFace coin={botById(r.bot)} size={28} />
-              ) : (
-                <span
-                  className={cn(
-                    "inline-flex size-7 shrink-0 items-center justify-center rounded-lg",
-                    r.tone === "info"
-                      ? "bg-info/12 text-info"
-                      : r.working
-                        ? "bg-(--hub-soft) text-(--hub-fg)"
-                        : "bg-muted text-muted-foreground",
-                  )}
-                >
-                  <r.icon className="size-3.5" aria-hidden />
+              {g.name}
+              {g.note && <span className="font-normal">{g.note}</span>}
+            </h3>
+            {rows.map((r) => (
+              <button
+                key={r.title}
+                type="button"
+                className={cn(
+                  "flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-accent",
+                  r.done && "opacity-60",
+                )}
+              >
+                {superAgent && r.bot ? (
+                  <CoinFace coin={botById(r.bot)} size={28} />
+                ) : (
+                  <span
+                    className={cn(
+                      "inline-flex size-7 shrink-0 items-center justify-center rounded-lg",
+                      r.tone === "info"
+                        ? "bg-info/12 text-info"
+                        : r.working
+                          ? "bg-(--hub-soft) text-(--hub-fg)"
+                          : "bg-muted text-muted-foreground",
+                    )}
+                  >
+                    <r.icon className="size-3.5" aria-hidden />
+                  </span>
+                )}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">{r.title}</span>
+                  <span className={cn("block truncate text-xs", TONE_CLASS[r.tone ?? "muted"])}>
+                    {r.line}
+                  </span>
                 </span>
-              )}
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium">{r.title}</span>
-                <span className={cn("block truncate text-xs", TONE_CLASS[r.tone ?? "muted"])}>
-                  {r.line}
-                </span>
-              </span>
-              {r.working && <Spinner aria-label="Working" className="shrink-0 text-(--hub)" />}
-            </button>
-          ))}
-        </section>
-      ))}
+                {r.working && <Spinner aria-label="Working" className="shrink-0 text-(--hub)" />}
+              </button>
+            ))}
+            {g.name === "Done" && g.rows.length > DONE_SHOWN && (
+              <button
+                type="button"
+                aria-expanded={allDone}
+                onClick={() => setAllDone(!allDone)}
+                className="mx-3 flex min-h-11 items-center justify-center rounded-full text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
+              >
+                {allDone ? "Show less" : "Show more"}
+              </button>
+            )}
+          </section>
+        )
+      })}
     </div>
   )
 }
@@ -280,8 +306,14 @@ export function ThreadSideList({
   onOpen: (t: Thread) => void
   onLater?: (r: LaterRow) => void
 }) {
-  const { live, need, working, done } = todayGroups(rows)
-  // Each group's place in the list: Later, drawn on its own, sits between moving and done.
+  const { live, need, working, idle, done } = todayGroups(rows)
+  const [seenView, setSeenView] = useState(view)
+  const [allDone, setAllDone] = useState(false)
+  if (seenView !== view) {
+    setSeenView(view)
+    setAllDone(false)
+  }
+  // Each group's place in the list: Later, drawn on its own, sits between Idle and Done.
   const groups: { id: string; name: string; urgent?: boolean; note?: string; rows: Thread[] }[] =
     recent
       ? [
@@ -296,11 +328,17 @@ export function ThreadSideList({
             { id: "need", name: "Needs you", urgent: true, rows: need },
             {
               id: "working",
-              name: "Working now",
-              note: `${working.length} working`,
+              name: "Working",
+              note: `${working.length}`,
               rows: working,
             },
-            { id: "done", name: "Done", rows: done },
+            { id: "idle", name: "Idle", note: `${idle.length}`, rows: idle },
+            {
+              id: "done",
+              name: "Done",
+              note: `${done.length}`,
+              rows: allDone ? done : done.slice(0, DONE_SHOWN),
+            },
           ]
         : [
             { id: "pinned", name: "Pinned", rows: live.filter((r) => r.pinned) },
@@ -380,6 +418,16 @@ export function ThreadSideList({
               </button>
             )
           })}
+          {g.id === "done" && done.length > DONE_SHOWN && (
+            <button
+              type="button"
+              aria-expanded={allDone}
+              onClick={() => setAllDone(!allDone)}
+              className="mx-3 flex min-h-11 items-center justify-center rounded-full text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
+            >
+              {allDone ? "Show less" : "Show more"}
+            </button>
+          )}
         </section>
       ))}
       {laterShown.length > 0 && (

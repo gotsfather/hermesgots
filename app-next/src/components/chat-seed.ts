@@ -37,6 +37,7 @@ export type ChatStart =
   | "failed"
   | "offline"
   | "actions"
+  | "media"
   | "super"
 
 export interface ChatSeed {
@@ -243,6 +244,18 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
       return { items: [...past, ...news], sheet: "plus", made: "2 files" }
     case "actions":
       return { items: [...past, ...news], sheet: "actions", made: "2 files" }
+    case "media":
+      return {
+        items: [
+          { k: "day", t: "Today" },
+          { k: "me", t: "Send me the chart and the report" },
+          {
+            k: "bot",
+            t: "Here they are:\n\nMEDIA:/opt/data/files/chart.png\nMEDIA:/opt/data/files/report.pdf",
+          },
+        ],
+        made: "2 files",
+      }
     case "busytype":
       return {
         items: [

@@ -1,13 +1,22 @@
 /**
- * The box at the bottom of a chat, and what sits on its top edge. One button does three jobs: it
- * talks while the box is empty, sends once there is text, and stops the bot while it works. While the
- * bot is busy and you type, the edge asks how to send it: Next joins the host's queue, Right now is
- * today's steer.
+ * The box at the bottom of a chat, and what sits on its top edge. The mic stays beside one action
+ * button: Send once there is text, and Stop while the bot works. While the bot is busy and you
+ * type, the edge asks how to send it: Next joins the host's queue, Right now is today's steer.
  */
 import { ArrowUpIcon, FileIcon, MicIcon, PlusIcon, SquareIcon } from "lucide-react"
-import { useId, useLayoutEffect, useRef, type PointerEvent, type ReactNode } from "react"
+import {
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+  type ReactNode,
+  type RefObject,
+} from "react"
 
 import { cn } from "@/lib/utils"
+import { reducedMotion } from "@/lib/motion"
 import { Layer, Presence } from "./presence"
 import { keyboardClick } from "@/lib/keyboard-click"
 
@@ -18,6 +27,10 @@ interface ComposerProps {
   onSend?: () => void
   onStop?: () => void
   onPlus?: () => void
+  /** The + button, which the add menu hangs from on a wider screen. */
+  plusAnchor?: RefObject<HTMLButtonElement | null>
+  /** Whether the add menu is open, for the + button's state. */
+  plusOpen?: boolean
   busy?: boolean
   /** While busy: what's typed goes into the reply now, rather than after it. */
   steer?: boolean
@@ -25,6 +38,8 @@ interface ComposerProps {
   onTalk?: () => void
   /** The mic under a finger or pointer: a tap starts a take, a hold talks until you let go. */
   onTalkPress?: (event: PointerEvent<HTMLButtonElement>) => void
+  /** The words field, for a caller that reads the caret or puts it back after a take. */
+  fieldRef?: RefObject<HTMLTextAreaElement | null>
   /** The mic is listening: the button stops it. */
   listening?: boolean
   /** The host can't hear you yet: the mic is greyed, and pressing it says why. */
@@ -43,7 +58,15 @@ interface ComposerProps {
   menu?: ReactNode
   /** Something other than words can be sent: files picked for the message. */
   ready?: boolean
+  /** The `/skill` words and `@reference` names to accent in the field. */
+  marks?: FieldMark[]
   className?: string
+}
+
+/** Where a matched `/skill` or `@reference` sits in the field's words. */
+export interface FieldMark {
+  start: number
+  end: number
 }
 
 /**
@@ -63,6 +86,8 @@ export function PromptForm({
   className,
   inputClassName,
   multiline,
+  fieldRef,
+  marks,
 }: {
   value: string
   /** Sendable with no words: files are there. */
@@ -77,62 +102,202 @@ export function PromptForm({
   after: (typed: boolean) => ReactNode
   className?: string
   inputClassName?: string
+  /** The words field, handed out for a caller that needs its caret. */
+  fieldRef?: RefObject<HTMLTextAreaElement | null>
   /**
    * The words wrap onto as many lines as they take, up to eight, then scroll. On a keyboard Enter
    * sends and Shift+Enter starts a line; on a touch screen Enter starts a line and the button sends.
    */
   multiline?: boolean
+  /** The `/skill` and `@reference` ranges to accent in the words. */
+  marks?: FieldMark[]
 }) {
   const typed = value.trim().length > 0 || Boolean(ready)
   const box = useRef<HTMLTextAreaElement>(null)
+  const fieldBox = useRef<HTMLDivElement>(null)
+  const mirror = useRef<HTMLDivElement>(null)
+  const attachMirror = useCallback((node: HTMLDivElement | null) => {
+    mirror.current = node
+    if (node && box.current) node.scrollTop = box.current.scrollTop
+  }, [])
+  const attachBox = useCallback(
+    (node: HTMLTextAreaElement | null) => {
+      box.current = node
+      if (fieldRef) fieldRef.current = node
+    },
+    [fieldRef],
+  )
+  /**
+   * Whether the words have moved to the line above the controls, because they no longer fit beside
+   * them. The room is measured afresh from the box and its controls' own widths, so a resize or a
+   * mode pill changing its words moves them back when they fit again.
+   */
+  const [stacked, setStacked] = useState(false)
+  const flips = useRef<Animation[]>([])
+  const restore = useRef<() => void>(() => {})
+  const flip = useRef<{
+    form: DOMRect
+    field: DOMRect
+    paddingLeft: number
+    paddingRight: number
+    controls: DOMRect[]
+  } | null>(null)
+  const measure = useRef<() => void>(() => {})
   useLayoutEffect(() => {
     const el = box.current
-    if (el) fitBox(el)
-  }, [value, multiline])
-  // A box drawn wider or narrower wraps its words afresh, so it fits them again; its own change of
-  // height is not a reason to.
+    if (!el) return
+    const run = () => {
+      const form = el.form
+      if (!multiline || !form) {
+        fitBox(el)
+        return
+      }
+      const field = fieldBox.current ?? el
+      const controls = [...form.children].filter(
+        (child): child is HTMLElement => child instanceof HTMLElement && child !== field,
+      )
+      const style = getComputedStyle(form)
+      const fieldStyle = getComputedStyle(field)
+      const before = {
+        form: form.getBoundingClientRect(),
+        field: field.getBoundingClientRect(),
+        paddingLeft: parseFloat(fieldStyle.paddingLeft) || 0,
+        paddingRight: parseFloat(fieldStyle.paddingRight) || 0,
+        controls: controls.map((child) => child.getBoundingClientRect()),
+      }
+      fitBox(el)
+      const chrome = controls.reduce((sum, child) => sum + child.getBoundingClientRect().width, 0)
+      const room =
+        form.clientWidth -
+        (parseFloat(style.paddingLeft) || 0) -
+        (parseFloat(style.paddingRight) || 0) -
+        chrome -
+        (parseFloat(style.columnGap) || 0) * controls.length
+      const wide = value.includes("\n") || (room > 0 && wordWidth(el, value) > room)
+      if (wide !== stacked) {
+        for (const one of flips.current) one.cancel()
+        flips.current = []
+        restore.current()
+        restore.current = () => {}
+        flip.current =
+          !reducedMotion() &&
+          typeof form.animate === "function" &&
+          typeof field.animate === "function"
+            ? before
+            : null
+        setStacked(wide)
+        return
+      }
+      const pending = flip.current
+      flip.current = null
+      if (pending) {
+        const wrapped = animateWrap(form, field, el, controls, pending)
+        flips.current = wrapped.anims
+        restore.current = wrapped.restore
+        void Promise.all(wrapped.anims.map((one) => one.finished))
+          .catch(() => {})
+          .finally(() => {
+            if (flips.current !== wrapped.anims) return
+            flips.current = []
+            restore.current()
+            restore.current = () => {}
+          })
+      }
+    }
+    measure.current = run
+    run()
+  }, [value, multiline, stacked])
+  // A box drawn wider or narrower wraps its words afresh, so it fits them again; a control that
+  // grows or shrinks changes the room beside it, and the box's own change of height is no reason to.
   useLayoutEffect(() => {
     const el = box.current
     if (!el || typeof ResizeObserver === "undefined") return
-    let width = el.clientWidth
-    const watch = new ResizeObserver(() => {
-      if (el.clientWidth === width) return
-      width = el.clientWidth
-      fitBox(el)
-    })
+    const form = el.form
+    const field = fieldBox.current ?? el
+    const watch = new ResizeObserver(() => measure.current())
     watch.observe(el)
+    if (field !== el) watch.observe(field)
+    if (form) {
+      watch.observe(form)
+      for (const child of form.children) if (child !== field) watch.observe(child)
+    }
     return () => watch.disconnect()
   }, [multiline])
+  const pieces = splitMarks(value, marks)
+  const marked = pieces.some((one) => one.mark)
   if (multiline)
     return (
       <form
-        className={className}
+        className={cn(className, stacked && "flex-wrap")}
         onSubmit={(e) => {
           e.preventDefault()
           if (typed) onSend?.()
         }}
       >
         {before}
-        <textarea
-          ref={box}
-          rows={1}
-          value={value}
-          onChange={(e) => onChange?.(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") onEscape?.(typed)
-            if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || !enterSends())
-              return
-            e.preventDefault()
-            if (typed) onSend?.()
-          }}
-          placeholder={label}
-          aria-label={label}
+        <div
+          ref={fieldBox}
+          data-slot="composer-field"
           className={cn(
-            "max-h-[212px] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-2.5 text-base leading-6 outline-none placeholder:text-muted-foreground",
-            inputClassName,
+            "relative min-w-0 flex-1",
+            stacked ? "order-first w-full flex-none px-4 pt-2.5 pb-0.5" : "py-2.5",
           )}
-        />
-        {after(typed)}
+        >
+          <div className="relative">
+            <textarea
+              ref={attachBox}
+              rows={1}
+              value={value}
+              onChange={(e) => onChange?.(e.target.value)}
+              onScroll={(e) => {
+                if (mirror.current) mirror.current.scrollTop = e.currentTarget.scrollTop
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") onEscape?.(typed)
+                if (
+                  e.key !== "Enter" ||
+                  e.shiftKey ||
+                  e.nativeEvent.isComposing ||
+                  !enterSends()
+                )
+                  return
+                e.preventDefault()
+                if (typed) onSend?.()
+              }}
+              placeholder={label}
+              aria-label={label}
+              className={cn(
+                "block max-h-[192px] w-full min-w-0 resize-none overflow-y-auto bg-transparent text-base leading-6 outline-none placeholder:text-muted-foreground",
+                marked && "text-transparent caret-foreground",
+                inputClassName,
+              )}
+            />
+            {marked && (
+              <div
+                ref={attachMirror}
+                aria-hidden="true"
+                data-slot="composer-marks"
+                className={cn(
+                  "pointer-events-none absolute inset-0 overflow-hidden text-base leading-6 whitespace-pre-wrap break-words",
+                  inputClassName,
+                )}
+              >
+                {pieces.map((one, i) =>
+                  one.mark ? (
+                    <span key={i} data-pick="" className="text-(--hub-fg)">
+                      {one.text}
+                    </span>
+                  ) : (
+                    one.text
+                  ),
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+        <span className={cn("flex shrink-0 items-center gap-0.5", stacked && "ml-auto")}>
+          {after(typed)}
+        </span>
       </form>
     )
   return (
@@ -163,15 +328,107 @@ export function PromptForm({
 }
 
 /**
- * The tallest the box grows before its words scroll: eight 24px lines and its 20px of padding
- * (`max-h-[212px]`), as the height is the box's whole.
+ * The tallest the words grow before they scroll: eight 24px lines. The field's own padding sits on
+ * its wrapper (10px top and bottom inline, 10px and 2px stacked) so the eight lines are its whole.
  */
-const MAX_BOX = 212
+const MAX_BOX = 192
 
 /** Sets the box as tall as its words, up to `MAX_BOX`. */
 function fitBox(el: HTMLTextAreaElement) {
   el.style.height = "auto"
   if (el.scrollHeight) el.style.height = `${Math.min(el.scrollHeight, MAX_BOX)}px`
+}
+
+/** Splits the field's words at the marked ranges, so the mirror can accent just those words. */
+function splitMarks(value: string, marks: FieldMark[] = []) {
+  const pieces: { text: string; mark: boolean }[] = []
+  let at = 0
+  for (const mark of marks) {
+    if (mark.start < at || mark.end <= mark.start || mark.end > value.length) continue
+    if (mark.start > at) pieces.push({ text: value.slice(at, mark.start), mark: false })
+    pieces.push({ text: value.slice(mark.start, mark.end), mark: true })
+    at = mark.end
+  }
+  if (at < value.length) pieces.push({ text: value.slice(at), mark: false })
+  return pieces
+}
+
+/**
+ * Slides the wrapped box from where it was to the line above: the box grows, the field slides left
+ * and widens, and the controls step down to the bottom row. Everything is already in its new place;
+ * each piece starts at the offset of its old one and travels home.
+ */
+function animateWrap(
+  form: HTMLFormElement,
+  field: HTMLElement,
+  scroller: HTMLTextAreaElement,
+  controls: HTMLElement[],
+  from: {
+    form: DOMRect
+    field: DOMRect
+    paddingLeft: number
+    paddingRight: number
+    controls: DOMRect[]
+  },
+) {
+  const formTo = form.getBoundingClientRect()
+  const fieldTo = field.getBoundingClientRect()
+  const controlsTo = controls.map((one) => one.getBoundingClientRect())
+  const fieldStyle = getComputedStyle(field)
+  const rootStyle = getComputedStyle(document.documentElement)
+  const duration = parseFloat(rootStyle.getPropertyValue("--arrive")) || 250
+  const easing =
+    rootStyle.getPropertyValue("--ease-glide").trim() || "cubic-bezier(0.22, 1, 0.36, 1)"
+  const timing: KeyframeAnimationOptions = { duration, easing }
+  const wasOverflow = scroller.style.overflowY
+  scroller.style.overflowY = "hidden"
+  const anims = [
+    form.animate([{ height: `${from.form.height}px` }, { height: `${formTo.height}px` }], timing),
+    field.animate(
+      [
+        {
+          transform: `translate(${from.field.left - fieldTo.left}px, ${from.field.top - fieldTo.top}px)`,
+          width: `${from.field.width}px`,
+          height: `${from.field.height}px`,
+          paddingLeft: `${from.paddingLeft}px`,
+          paddingRight: `${from.paddingRight}px`,
+        },
+        {
+          transform: "translate(0px, 0px)",
+          width: `${fieldTo.width}px`,
+          height: `${fieldTo.height}px`,
+          paddingLeft: fieldStyle.paddingLeft,
+          paddingRight: fieldStyle.paddingRight,
+        },
+      ],
+      timing,
+    ),
+    ...controls.map((one, i) =>
+      one.animate(
+        [
+          {
+            transform: `translate(${from.controls[i].left - controlsTo[i].left}px, ${from.controls[i].top - controlsTo[i].top}px)`,
+          },
+          { transform: "translate(0px, 0px)" },
+        ],
+        timing,
+      ),
+    ),
+  ]
+  return { anims, restore: () => (scroller.style.overflowY = wasOverflow) }
+}
+
+let ruler: CanvasRenderingContext2D | null | undefined
+
+/** How wide the words are in the field's own font: its widest line, when they span more than one. */
+function wordWidth(el: HTMLTextAreaElement, text: string) {
+  if (!text) return 0
+  const context =
+    ruler === undefined ? (ruler = document.createElement("canvas").getContext("2d")) : ruler
+  if (!context) return 0
+  const style = getComputedStyle(el)
+  context.font = `${style.fontStyle || "normal"} ${style.fontWeight || "400"} ${style.fontSize || "16px"} ${style.fontFamily || "sans-serif"}`
+  return Math.max(...text.split("\n").map((line) => context.measureText(line).width))
 }
 
 /** Whether Enter sends: on a screen driven by a mouse and keyboard, not on a touch screen. */
@@ -186,6 +443,8 @@ export function Composer({
   onSend,
   onStop,
   onPlus,
+  plusAnchor,
+  plusOpen,
   busy,
   steer,
   onTalk,
@@ -197,10 +456,35 @@ export function Composer({
   edge,
   tools,
   menu,
+  marks,
   ready,
   className,
+  fieldRef,
 }: ComposerProps) {
   const words = placeholder ?? (busy ? "Add to it, or ask something next" : `Message ${botName}`)
+  const micButton = (
+    <button
+      type="button"
+      aria-label={micOff ? "Talk, not available yet" : listening ? "Stop listening" : "Talk"}
+      aria-pressed={listening ?? undefined}
+      onPointerDown={onTalkPress}
+      onClick={(event) => {
+        // A pointer's press already started the take; a key's click has no pointer.
+        if (!onTalkPress || keyboardClick(event)) onTalk?.()
+      }}
+      onContextMenu={(event) => event.preventDefault()}
+      className={cn(
+        "inline-flex size-11 shrink-0 touch-none items-center justify-center rounded-full select-none",
+        listening
+          ? "bg-(--hub) text-primary-foreground motion-safe:animate-pulse"
+          : micOff
+            ? "text-muted-foreground opacity-50"
+            : "text-muted-foreground hover:bg-accent",
+      )}
+    >
+      <MicIcon className="size-5" />
+    </button>
+  )
   return (
     <div className={cn("relative flex flex-col gap-2 px-4", className)}>
       <Presence>
@@ -214,70 +498,54 @@ export function Composer({
       {voice ?? (
         <PromptForm
           multiline
+          fieldRef={fieldRef}
           className="flex min-h-[52px] items-end gap-1 rounded-[26px] bg-muted py-1 pr-1.5 pl-1"
           value={value}
           onChange={onChange}
           onSend={onSend}
           ready={ready}
+          marks={marks}
           onEscape={() => busy && onStop?.()}
           label={words}
           before={
             <>
               <button
+                ref={plusAnchor}
                 type="button"
                 aria-label="Add a photo, file or skill"
+                aria-haspopup="dialog"
+                aria-expanded={plusOpen ?? undefined}
                 onClick={onPlus}
                 className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
               >
                 <PlusIcon className="size-5" />
               </button>
-              {tools}
+              {tools && <span className="mr-2 ml-1 flex shrink-0 items-center">{tools}</span>}
             </>
           }
-          after={(typed) =>
-            typed ? (
-              <button
-                type="submit"
-                aria-label={busy ? (steer ? "Send now" : "Send next") : "Send"}
-                className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-(--hub) text-primary-foreground"
-              >
-                <ArrowUpIcon className="size-5" />
-              </button>
-            ) : busy ? (
-              <button
-                type="button"
-                aria-label={`Stop ${botName}`}
-                onClick={onStop}
-                className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-foreground text-background"
-              >
-                <SquareIcon className="size-3.5 fill-current" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                aria-label={
-                  micOff ? "Talk, not available yet" : listening ? "Stop listening" : "Talk"
-                }
-                aria-pressed={listening ?? undefined}
-                onPointerDown={onTalkPress}
-                onClick={(event) => {
-                  // A pointer's press already started the take; a key's click has no pointer.
-                  if (!onTalkPress || keyboardClick(event)) onTalk?.()
-                }}
-                onContextMenu={(event) => event.preventDefault()}
-                className={cn(
-                  "inline-flex size-11 shrink-0 touch-none items-center justify-center rounded-full select-none",
-                  listening
-                    ? "bg-(--hub) text-primary-foreground motion-safe:animate-pulse"
-                    : micOff
-                      ? "text-muted-foreground opacity-50"
-                      : "text-muted-foreground hover:bg-accent",
-                )}
-              >
-                <MicIcon className="size-5" />
-              </button>
-            )
-          }
+          after={(typed) => (
+            <>
+              {micButton}
+              {typed ? (
+                <button
+                  type="submit"
+                  aria-label={busy ? (steer ? "Send now" : "Send next") : "Send"}
+                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-(--hub) text-primary-foreground"
+                >
+                  <ArrowUpIcon className="size-5" />
+                </button>
+              ) : busy ? (
+                <button
+                  type="button"
+                  aria-label={`Stop ${botName}`}
+                  onClick={onStop}
+                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-foreground text-background"
+                >
+                  <SquareIcon className="size-3.5 fill-current" />
+                </button>
+              ) : null}
+            </>
+          )}
         />
       )}
     </div>

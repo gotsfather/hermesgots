@@ -32,8 +32,8 @@ export function ThreadBar({
   /** Where back goes, as its label names it. */
   backTo: string
   onBack: () => void
-  /** The thread's menu; left out, the right-hand button isn't drawn. */
-  onMenu?: () => void
+  /** Opens the thread's menu from its … button; left out, the button isn't drawn. */
+  onMenu?: (button: HTMLElement) => void
   /** A phone's bar stands below the status bar and camera. */
   phone?: boolean
   children?: ReactNode
@@ -75,7 +75,12 @@ export function ThreadBar({
           </div>
         </div>
         {onMenu ? (
-          <FloatButton aria-label="Thread options" onClick={onMenu} className="pointer-events-auto">
+          <FloatButton
+            aria-label="Thread options"
+            aria-haspopup="menu"
+            onClick={(e) => onMenu(e.currentTarget)}
+            className="pointer-events-auto"
+          >
             <EllipsisIcon />
           </FloatButton>
         ) : (

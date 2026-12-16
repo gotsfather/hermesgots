@@ -68,8 +68,9 @@ The board's own measures and rules for this screen.
 
 ### Where it opens
 
-- Chat: a file chip in your message. Same chat lists the files you sent here.
+- Chat: a file chip in your message, or a file a reply named with a `MEDIA:` tag. Same chat lists the files in this chat.
 - Projects: Made lately and All files. Same folder lists the files in that piece of work.
+- Code: a file in Made. Same folder lists the files in that library folder.
 - Bot profile: Soul, User and Memory.
 - Shelf: Read on a saved file opens it here when the app can draw it. A link, and a file it
   can't draw such as a PDF, opens in the browser.

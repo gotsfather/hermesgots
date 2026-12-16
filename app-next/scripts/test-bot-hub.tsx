@@ -5,11 +5,18 @@
  */
 import assert from "node:assert/strict"
 import test from "node:test"
-import { act } from "react"
+import { act, useState } from "react"
 import { MemoryRouter, Route, Routes, useNavigationType } from "react-router"
 
 import { db, type Profile } from "@/lib/db"
 import { hubBot } from "@/lib/hub-bots"
+import { NO_RUNS } from "@/lib/live-runs"
+import { threadsOf } from "@/lib/threads"
+import { DeviceProvider } from "@/components/responsive"
+import { ALL, TODAY } from "@/components/menu-data"
+import { ThreadGroups, ThreadSideList } from "@/components/sidebar"
+import { ThreadsScreen } from "@/components/threads-screen"
+import type { Thread } from "@/components/threads-data"
 import { PANEL_LABEL } from "@/components/workshop"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { absent, click, find, leave, mount, settle } from "./component-kit"
@@ -351,6 +358,306 @@ test("a thread opened over Chat goes back to the list, and Chat is still a step 
   await db.profiles.clear()
 })
 
+test("Today's Done keeps threads resolved or archived today, on Threads and the sidebar", async () => {
+  const now = Date.now()
+  const today = now - 60_000
+  const before = now - 2 * 86_400_000
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
+  await db.conversations.bulkPut([
+    chat("live", { title: "Car insurance renewal", updatedAt: today }),
+    chat("arch", {
+      title: "Archived today",
+      archived: true,
+      archivedAt: today,
+      createdAt: before,
+      updatedAt: before,
+    }),
+    chat("archOld", {
+      title: "Archived before",
+      archived: true,
+      archivedAt: before,
+      updatedAt: today,
+    }),
+    chat("res", {
+      title: "Resolved today",
+      projectId: "proj",
+      resolvedAt: today,
+      createdAt: before,
+      updatedAt: before + 60_000,
+    }),
+    chat("resOld", {
+      title: "Resolved before",
+      projectId: "proj",
+      resolvedAt: before,
+      updatedAt: today,
+    }),
+  ])
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/threads"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      const main = () => find("main")?.textContent ?? ""
+      const idle = () => find('section[aria-label="Idle"]')?.textContent ?? ""
+      const done = () => find('section[aria-label="Done"]')?.textContent ?? ""
+      assert.match(idle(), /Car insurance renewal/, "today's finished thread is in Idle")
+      assert.doesNotMatch(done(), /Car insurance renewal/, "Done holds closed threads only")
+      assert.match(done(), /Archived today/, "archived today is in Done")
+      assert.match(done(), /Resolved today/, "resolved today is in Done")
+      assert.doesNotMatch(main(), /Archived before/, "older archives stay out of Today")
+      assert.doesNotMatch(main(), /Resolved before/, "older resolved rows stay out of Today")
+
+      const row = () => find('button[aria-label^="Chat, Car insurance renewal"]')
+      const hold = async (el: Element | null) =>
+        act(async () => {
+          el!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))
+        })
+      await hold(row())
+      await click(find('[role="toolbar"] button[aria-label="Archive"]'))
+      assert.ok(
+        (await db.conversations.get("live"))?.archivedAt,
+        "archiving records when it happened",
+      )
+      assert.match(done(), /Car insurance renewal/, "what was archived today moves to Done")
+      await hold(row())
+      await click(find('[role="toolbar"] button[aria-label="Unarchive"]'))
+      assert.equal(
+        (await db.conversations.get("live"))?.archivedAt,
+        undefined,
+        "unarchiving clears it",
+      )
+      assert.match(idle(), /Car insurance renewal/, "unarchiving returns it to Idle")
+    },
+  )
+  const rows = threadsOf(await db.conversations.toArray(), NO_RUNS, now)
+  await mount(<ThreadSideList rows={rows} view="today" onOpen={() => undefined} />, async () => {
+    const text = document.body.textContent ?? ""
+    assert.match(find('section[aria-label="Idle"]')?.textContent ?? "", /Car insurance renewal/)
+    assert.match(find('section[aria-label="Done"]')?.textContent ?? "", /Archived today/)
+    assert.match(find('section[aria-label="Done"]')?.textContent ?? "", /Resolved today/)
+    assert.doesNotMatch(text, /Archived before|Resolved before/)
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("Today orders Working, Idle and Done and counts them on Threads and the sidebar", async () => {
+  const rows: Thread[] = [
+    {
+      id: "wait",
+      kind: "chat",
+      title: "Waiting thread",
+      line: "",
+      when: "",
+      day: 0,
+      state: "waiting",
+      reason: "2 questions to answer",
+    },
+    {
+      id: "work",
+      kind: "chat",
+      title: "Working thread",
+      line: "",
+      when: "",
+      day: 0,
+      state: "working",
+    },
+    { id: "idle1", kind: "chat", title: "Idle one", line: "", when: "", day: 0 },
+    { id: "idle2", kind: "chat", title: "Idle two", line: "", when: "", day: 0 },
+    {
+      id: "done1",
+      kind: "chat",
+      title: "Done one",
+      line: "",
+      when: "",
+      day: 0,
+      archived: true,
+      closedDay: 0,
+    },
+  ]
+
+  await mount(
+    <DeviceProvider device="phone">
+      <ThreadsScreen start="today" />
+    </DeviceProvider>,
+    async () => {
+      const sections = [...document.querySelectorAll("section[aria-label]")]
+      const names = sections.map((s) => s.getAttribute("aria-label"))
+      assert.deepEqual(names, ["Needs you", "Working", "Idle", "Later", "Done"])
+      const heading = (name: string) =>
+        find(`section[aria-label="${name}"] h3`)?.textContent?.replace(/\s+/g, "") ?? ""
+      assert.equal(heading("Working"), "Working2")
+      assert.equal(heading("Idle"), "Idle3")
+      assert.equal(heading("Done"), "Done6")
+      assert.doesNotMatch(document.body.textContent ?? "", /Working now/)
+    },
+  )
+
+  await mount(
+    <ThreadSideList
+      rows={rows}
+      view="today"
+      later={[{ id: "bin", title: "Bin day", time: "19:30", line: "Every Tuesday" }]}
+      onOpen={() => undefined}
+    />,
+    async () => {
+      const sections = [...document.querySelectorAll("section[aria-label]")]
+      assert.deepEqual(
+        sections.map((s) => s.getAttribute("aria-label")),
+        ["Needs you", "Working", "Idle", "Done", "Later"],
+        "Later is drawn last in the DOM and placed before Done by flex order",
+      )
+      const heading = (name: string) =>
+        find(`section[aria-label="${name}"] h3`)?.textContent?.replace(/\s+/g, "") ?? ""
+      assert.equal(heading("Working"), "Working1")
+      assert.equal(heading("Idle"), "Idle2")
+      assert.equal(heading("Done"), "Done1")
+      assert.equal(find('section[aria-label="Done"]')?.getAttribute("style"), "order: 2;")
+      assert.equal(find('section[aria-label="Later"]')?.getAttribute("style"), "order: 1;")
+      assert.doesNotMatch(document.body.textContent ?? "", /Working now|working/)
+    },
+  )
+})
+
+test("Done shows five recent rows and toggles the rest on Threads and the sidebar", async () => {
+  await mount(
+    <DeviceProvider device="phone">
+      <ThreadsScreen start="today" />
+    </DeviceProvider>,
+    async () => {
+      const done = () => find('section[aria-label="Done"]')?.textContent ?? ""
+      assert.match(done(), /Tidy the changelog/)
+      assert.doesNotMatch(done(), /Old invoice/, "the sixth closed row waits behind Show more")
+      const toggle = (label: string) =>
+        [...document.querySelectorAll("button")].find(
+          (b) => b.textContent?.trim() === label,
+        ) ?? null
+      await click(toggle("Show more"))
+      assert.ok(find('button[aria-expanded="true"]'), "the toggle says it is open")
+      assert.match(done(), /Old invoice/, "Show more reveals the rest")
+      await click(toggle("Show less"))
+      assert.doesNotMatch(done(), /Old invoice/, "Show less folds them back")
+    },
+  )
+
+  const rows: Thread[] = Array.from({ length: 6 }, (_, i) => ({
+    id: `done${i + 1}`,
+    kind: "chat",
+    title: `Done row ${i + 1}`,
+    line: "",
+    when: "",
+    day: 0,
+    archived: true,
+    closedDay: 0,
+    closedAt: 1_000 + i,
+  }))
+  await mount(<ThreadSideList rows={rows} view="today" onOpen={() => undefined} />, async () => {
+    const done = () => find('section[aria-label="Done"]')?.textContent ?? ""
+    assert.equal(
+      find('section[aria-label="Done"] h3')?.textContent?.replace(/\s+/g, ""),
+      "Done6",
+      "the heading still counts every closed row",
+    )
+    assert.match(done(), /Done row 6/, "newest closed first")
+    assert.match(done(), /Done row 2/)
+    assert.doesNotMatch(done(), /Done row 1/, "the sixth row waits behind Show more")
+    const toggle = (label: string) =>
+      [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label) ??
+      null
+    await click(toggle("Show more"))
+    assert.match(done(), /Done row 1/, "Show more reveals the oldest")
+    await click(toggle("Show less"))
+    assert.doesNotMatch(done(), /Done row 1/, "Show less folds it back")
+  })
+})
+
+test("a row archived in the prototype leads Done and keeps the recent five", async () => {
+  await mount(
+    <DeviceProvider device="phone">
+      <ThreadsScreen start="today" />
+    </DeviceProvider>,
+    async () => {
+      const row = find('button[aria-label^="Chat, Letter from the dentist"]')
+      assert.ok(row, "the row is in Idle")
+      await act(async () => {
+        row!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))
+      })
+      await click(find('[role="toolbar"] button[aria-label="Archive"]'))
+      const done = () => find('section[aria-label="Done"]')?.textContent ?? ""
+      assert.match(done(), /Letter from the dentist/, "the newly archived row shows in Done")
+      assert.ok(
+        done().indexOf("Letter from the dentist") < done().indexOf("Tidy the changelog"),
+        "the newly archived row leads Done",
+      )
+      assert.doesNotMatch(done(), /Old invoice/, "Done still shows only the recent five")
+    },
+  )
+})
+
+test("Show more folds back when Today is left and reopened on the sidebar", async () => {
+  const rows: Thread[] = Array.from({ length: 6 }, (_, i) => ({
+    id: `done${i + 1}`,
+    kind: "chat",
+    title: `Done row ${i + 1}`,
+    line: "",
+    when: "",
+    day: 0,
+    archived: true,
+    closedDay: 0,
+    closedAt: 1_000 + i,
+  }))
+  function ViewHarness() {
+    const [view, setView] = useState<"today" | "all">("today")
+    return (
+      <>
+        <button type="button" onClick={() => setView(view === "today" ? "all" : "today")}>
+          Switch view
+        </button>
+        <ThreadSideList rows={rows} view={view} onOpen={() => undefined} />
+      </>
+    )
+  }
+  await mount(<ViewHarness />, async () => {
+    const toggle = (label: string) =>
+      [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label) ??
+      null
+    await click(toggle("Show more"))
+    assert.match(find('section[aria-label="Done"]')?.textContent ?? "", /Done row 1/)
+    await click(toggle("Switch view"))
+    await click(toggle("Switch view"))
+    const done = () => find('section[aria-label="Done"]')?.textContent ?? ""
+    assert.doesNotMatch(done(), /Done row 1/, "returning to Today folds the extra Done rows")
+    assert.ok(toggle("Show more"), "with Show more offered again")
+  })
+
+  function GroupsHarness() {
+    const [all, setAll] = useState(false)
+    return (
+      <>
+        <button type="button" onClick={() => setAll(!all)}>
+          Switch groups
+        </button>
+        <ThreadGroups groups={all ? ALL : TODAY} />
+      </>
+    )
+  }
+  await mount(<GroupsHarness />, async () => {
+    const toggle = (label: string) =>
+      [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label) ??
+      null
+    await click(toggle("Show more"))
+    assert.match(find('section[aria-label="Done"]')?.textContent ?? "", /Old invoice/)
+    await click(toggle("Switch groups"))
+    await click(toggle("Switch groups"))
+    const done = () => find('section[aria-label="Done"]')?.textContent ?? ""
+    assert.doesNotMatch(done(), /Old invoice/, "returning to Today folds the extra Done rows")
+    assert.ok(toggle("Show more"), "with Show more offered again")
+  })
+})
+
 test("the Threads box's + opens a new thread with its add sheet; Today leaves out empty groups", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   await db.conversations.bulkPut([chat("car", { title: "Car insurance renewal" })])
@@ -364,7 +671,7 @@ test("the Threads box's + opens a new thread with its add sheet; Today leaves ou
       await settle()
       const main = () => find("main")?.textContent ?? ""
       absent('section[aria-label="Needs you"]', "nothing needs you, so no group says so")
-      absent('section[aria-label="Working now"]', "nor is anything working")
+      absent('section[aria-label="Working"]', "nor is anything working")
       assert.doesNotMatch(main(), /Later today|Done today/, "the Today tab doesn't say today again")
       await click(find('button[aria-label="Add a photo, file or skill"]'))
       await settle()

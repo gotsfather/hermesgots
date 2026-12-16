@@ -10,11 +10,11 @@
  * routes are `lib/shelf-host.ts`'s; the pieces are the board's (`components/shelf-parts.tsx`).
  */
 import { useLiveQuery } from "dexie-react-hooks"
-import { LibraryBigIcon, PaperclipIcon, PlusIcon, XIcon } from "lucide-react"
+import { LibraryBigIcon, PaperclipIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react"
 import { useEffect, useEffectEvent, useMemo, useState } from "react"
 
 import { BOTS, type Bot } from "@/components/bots"
-import { INPUT, PageSheet, PillButton } from "@/components/page-frame"
+import { HeadAction, INPUT, PageSheet, PillButton } from "@/components/page-frame"
 import { useDevice } from "@/components/responsive"
 import {
   fits,
@@ -426,9 +426,9 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
   const itemPage = current && host && (
     <>
       <ShelfPageHead onBack={() => onOpen(undefined)}>
-        <PillButton size={44} danger onClick={() => setSheet("remove")}>
+        <HeadAction icon={Trash2Icon} danger onClick={() => setSheet("remove")}>
           Remove
-        </PillButton>
+        </HeadAction>
       </ShelfPageHead>
       <ItemPage
         item={current}

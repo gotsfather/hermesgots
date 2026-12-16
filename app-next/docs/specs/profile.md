@@ -80,7 +80,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - Threads tab: now the Threads place, one tap from anywhere in the bot.
 - Approvals tab: now Threads Today’s “Needs you” group, with the same wait text. The “Right now” tile counts them here.
-- Mute notifications: still in ⋯, and now also a switch in Notifications.
+- Mute notifications: still in ⋯ (a sheet below a desktop, a menu under it on a desktop), and now
+  also a switch in Notifications.
 - Show in Gots: the same switch as Settings › Hosts, now also on the profile. Off reads “Hidden in Gots”.
 - Picture: the fixed set of pictures becomes the Face maker.
 

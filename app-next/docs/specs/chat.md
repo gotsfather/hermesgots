@@ -26,6 +26,8 @@ unlike its line here fails the tests.
   The work block stays open while the bot works: its thought, the log it read, and the command still running. A running command shows what it runs but not its output, which the host sends only when it ends.
 - **Open the steps** · `steps` · New in the app
   Once the bot writes, its work folds to one line. One tap opens it: the edit as its diff, the command with what it printed. Both come from the transcript Hermes keeps.
+- **Files in a reply** · `media` · Works today
+  A reply names files with `MEDIA:` tags: a picture as a tile, other files as rows. A tap opens the Previewer on the chat’s files.
 - **A long command** · `command` · New in the app
   A command many lines long keeps to a set height: its first line, how many more it runs to, and the last 5 lines it printed. One tap opens it whole.
 - **The whole command** · `call` · New in the app · phone
@@ -42,7 +44,7 @@ unlike its line here fails the tests.
 - **Talking while it works** · `busytype` · Works today
   Next goes to the host’s queue; Right now is today’s steer. Both exist; the choice on the box edge is new layout only.
 - **The + button** · `plus` · Works today
-  Camera, photos and files, then skills (/) and pointing at a session or a bot (@). No model pill on the box for now.
+  Camera, photos and files, then skills (/) and pointing at a session or a bot (@). On a phone it rises from the bottom edge; on a tablet or desktop it stands beside the + button. No model pill on the box for now.
 
 ### When things go wrong, and the bigger picture
 
@@ -62,14 +64,21 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Sizes
 
 - Chat column: 16 px from each side, bot text 16 px on 1.6 lines, your bubbles at most 290 px wide on a phone and 448 px (two thirds of the column) wider, with 22 px corners.
-- Composer: 52 px tall to start, growing with the words to eight lines and then scrolling; 16 px from the sides, 8 px above the places row. On a keyboard Enter sends and Shift+Enter starts a line; on a touch screen Enter starts a line. On a phone the box and the places row float over the chat with a fade. The send button is 40 px; everything you tap is at least 44 px.
-- Mic, as today: a tap swaps the box for the voice bar (Cancel, the level, the time, Stop, Send); Stop puts the words in the box and Send sends them. Hold the mic to talk until you let go; slide off it first to drop the take.
+- Composer: 52 px tall to start, growing with the words to eight lines and then scrolling; 16 px from the sides, 8 px above the places row. When the words no longer fit beside the mode pill and Send they move to a line above, full width, sitting 6 px above the controls' row (2 px field padding plus the 4 px row gap), and the controls keep the bottom row with the gap between them empty; the mode pill sits clear of + and the words, and the move is animated (the box grows, the field slides across and the controls step down), snapping with reduced motion. On a keyboard Enter sends and Shift+Enter starts a line; on a touch screen Enter starts a line. On a phone the box and the places row float over the chat with a fade. The send button is 40 px; everything you tap is at least 44 px.
+- Skills and mentions the composer detects for `/` and `@` wear the bot's accent (`--hub-fg`) in the field's words, so a matched name stands apart from normal text while the `/` and `@` menu rows stay plain.
+- Mic, as today: a tap swaps the box for the voice bar (Cancel, the level, the time, Stop, Send); Stop puts the words in at the caret the take started from and returns focus there, and Send sends them. The mic stays beside Send or Stop even when the box holds words. Hold the mic to talk until you let go; slide off it first to drop the take.
+- The + menu: beside its + button on a tablet or desktop, a card closed by Escape or a press away; from the bottom edge as a sheet on a phone.
 - Work block: folded, an unboxed 48 px line with the last step’s mark in a 40 px column. Open, steps hang on a 2 px rail, 14 px apart, each with a 28 px mark holding a 16 px icon, as icons are elsewhere in the app.
 - An edit's diff stops at a set height and scrolls inside, with no Show all. Long lines wrap; nothing scrolls sideways.
 - A command's card keeps a set height however long the command or its output: “$” and the command's first line in bold, “+N lines” for the rest of it, then its last 5 lines of output in plain weight, each cut to one line, with how many came before. Nothing scrolls inside it.
 - One tap opens the whole command beside the chat, in the Previewer's frame: a sheet on a phone, a 460 px panel from 1024 px. It reads Working directory, Command and Output. The command is bold on the terminal's dark, and on a phone stops at 6 lines with Show all; the output is plain, each line numbered, and its exit code sits beside Output when it failed. Long lines wrap; nothing scrolls sideways.
 - Docked cards: 12 px from the sides, 24 px corners, 48 px buttons, with the main choice twice as wide as Don’t allow.
 - The header floats over the top with its fade: back, the bot's coin with the title, and the thread's menu as three pieces; the chat starts below it. On wider screens the main chat has only the coin, centered.
+
+### Loading a chat
+
+- A chat opens on its newest page and reads older pages in on its own until it reaches the top.
+- A small centred loader sits above the rows while older pages load.
 
 ### A reply, start to finish
 
@@ -81,6 +90,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Words stream in with a caret. The face in the header turns its ring the whole time, so you see it’s working from any place.
 - Steps name calls as today (“Ran a command”, “Read app.log”). Diffs, commands and their output come from the transcript, so a finished reply shows them all. Output while a command runs, and the whole diff before the reply ends, need plugin work: the host sends a call’s result only when it ends, cut at 500 characters while the reply streams.
 - A big job runs as a sub-agent: a card here, its own transcript behind it (read only, New in the app), and a count on the status line.
+- A reply names a file with `MEDIA:<path>`; the file draws in the reply and opens in the Previewer on the chat's files.
 
 ### Talking while it works
 

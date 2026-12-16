@@ -15,7 +15,7 @@ import {
   PlusIcon,
   XIcon,
 } from "lucide-react"
-import { useState } from "react"
+import { useRef, useState } from "react"
 
 import { SearchField } from "@/components/search-field"
 import { cn } from "@/lib/utils"
@@ -121,6 +121,7 @@ export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
     start === "new" || start === "files" || start === "usage" ? start : "",
   )
   const [menu, setMenu] = useState(start === "menu")
+  const menuButton = useRef<HTMLButtonElement>(null)
   const [filter, setFilter] = useState<"all" | "archived">("all")
   const [merged, setMerged] = useState(start === "merged")
   const [allDone, setAllDone] = useState(false)
@@ -216,8 +217,10 @@ export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
         <BackButton to="Projects" onClick={() => setOnBoard(false)} />
         <span className="flex-1" />
         <button
+          ref={menuButton}
           type="button"
           aria-label="Project options"
+          aria-haspopup="menu"
           aria-expanded={menu}
           onClick={() => setMenu(!menu)}
           className="inline-flex size-11 items-center justify-center rounded-full bg-muted hover:bg-accent"
@@ -347,6 +350,8 @@ export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
     <>
       {menu && onBoard && (
         <ProjectMenu
+          name={GOTS.name}
+          anchor={menuButton}
           pinned={pinned}
           archived={false}
           usage

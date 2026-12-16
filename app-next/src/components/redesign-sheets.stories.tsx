@@ -1,9 +1,12 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { ArchiveIcon, PinIcon, Trash2Icon } from "lucide-react"
+import { useRef } from "react"
 
 import { BOTS } from "./bots"
 import { HubScope } from "./hub-scope"
-import { BottomSheet, MessageActions, PlusSheet, SheetRow } from "./sheets"
+import { OptionsMenu } from "./options-menu"
+import { DeviceProvider } from "./responsive"
+import { MessageActions, PlusSheet, SheetRow } from "./sheets"
 
 const meta = {
   title: "Redesign/Molecules/Sheets",
@@ -25,16 +28,59 @@ type Story = StoryObj<typeof meta>
 
 /** Camera, photos and files, then skills and pointing at a session or a bot. */
 export const Plus: Story = { render: () => <PlusSheet botName="Hermes" /> }
+/** On a tablet or desktop the + menu stands beside its + button, not as a centred sheet. */
+export const PlusBesideItsButton: Story = {
+  name: "Plus, beside its button",
+  render: () => <PlusBesideDemo />,
+}
+function PlusBesideDemo() {
+  const anchor = useRef<HTMLButtonElement>(null)
+  return (
+    <DeviceProvider device="desktop">
+      <div className="flex h-full items-end p-4">
+        <button
+          ref={anchor}
+          type="button"
+          aria-label="Add a photo, file or skill"
+          className="inline-flex size-11 items-center justify-center rounded-full bg-muted text-xl"
+        >
+          +
+        </button>
+      </div>
+      <PlusSheet botName="Hermes" anchor={anchor} />
+    </DeviceProvider>
+  )
+}
 /** Copy and Read aloud work today; Make it a thread is new. */
 export const HoldAMessage: Story = {
   render: () => <MessageActions quote="Two can come on Thursday morning." />,
 }
+const rows = (
+  <>
+    <SheetRow icon={PinIcon} title="Pin" />
+    <SheetRow icon={ArchiveIcon} title="Archive" />
+    <SheetRow icon={Trash2Icon} title="Delete" danger />
+  </>
+)
+
+/** The … menu below a desktop: a sheet from the bottom edge, on a tablet too. */
 export const RowMenu: Story = {
   render: () => (
-    <BottomSheet label="Car insurance renewal">
-      <SheetRow icon={PinIcon} title="Pin" />
-      <SheetRow icon={ArchiveIcon} title="Archive" />
-      <SheetRow icon={Trash2Icon} title="Delete" danger />
-    </BottomSheet>
+    <DeviceProvider device="phone">
+      <OptionsMenu label="Thread options" title="Car insurance renewal" onClose={() => {}}>
+        {rows}
+      </OptionsMenu>
+    </DeviceProvider>
+  ),
+}
+/** The same menu on a desktop, dropped from its … button. */
+export const RowMenuDesktop: Story = {
+  name: "Row menu, desktop",
+  render: () => (
+    <DeviceProvider device="desktop">
+      <OptionsMenu label="Thread options" title="Car insurance renewal" onClose={() => {}}>
+        {rows}
+      </OptionsMenu>
+    </DeviceProvider>
   ),
 }
