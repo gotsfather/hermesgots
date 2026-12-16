@@ -1442,6 +1442,63 @@ test("Delegation leads with the Subagent model, and a pick writes the host's del
   await db.profiles.clear()
 })
 
+test("Roster opens beside the sidebar without a notch", async () => {
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1), profile("p2", "Scout", 2)])
+  const wasRect = HTMLElement.prototype.getBoundingClientRect
+  HTMLElement.prototype.getBoundingClientRect = () =>
+    ({ width: 1400, height: 900, top: 0, left: 0, right: 1400, bottom: 900, x: 0, y: 0 }) as DOMRect
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        assert.ok(find('aside[aria-label="Sidebar"]'), "a desktop draws the sidebar")
+        await click(find('aside[aria-label="Sidebar"] button[aria-haspopup="dialog"]'))
+        assert.ok(find('[role="dialog"][aria-label="Switch bots"]'), "Roster opens from the card")
+        assert.ok(find('[data-roster-at="side"]'), "Roster opens beside the sidebar")
+        absent("[data-roster-notch]", "no notch points at nothing")
+      },
+    )
+  } finally {
+    HTMLElement.prototype.getBoundingClientRect = wasRect
+    await db.profiles.clear()
+  }
+})
+
+test("a hold on the Chat face opens Roster under it with the notch", async () => {
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1), profile("p2", "Scout", 2)])
+  const wasRect = HTMLElement.prototype.getBoundingClientRect
+  HTMLElement.prototype.getBoundingClientRect = () =>
+    ({ width: 1400, height: 900, top: 0, left: 0, right: 1400, bottom: 900, x: 0, y: 0 }) as DOMRect
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        const face = find('button[aria-label*="Tap for its profile"]')
+        assert.ok(face, "the Chat face is on screen")
+        await openRoster(face)
+        assert.ok(find('[role="dialog"][aria-label="Switch bots"]'), "Roster opens")
+        const at = find('[data-roster-at="face"]')
+        assert.ok(at, "Roster opens under the Chat face")
+        assert.ok(at?.parentElement?.contains(find("main")), "in the chat column, not beside the sidebar")
+        assert.ok(find("[data-roster-notch]"), "with the top notch")
+      },
+    )
+  } finally {
+    HTMLElement.prototype.getBoundingClientRect = wasRect
+    await db.profiles.clear()
+  }
+})
+
 test("with nothing for today, Threads opens on All with no switch; the header's search finds threads", async () => {
   const lastWeek = Date.now() - 6 * 86_400_000
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
