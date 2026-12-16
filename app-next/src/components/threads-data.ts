@@ -33,8 +33,6 @@ export interface Thread {
   when: string
   /** Days before today: 0 is today. */
   day: number
-  /** The date group a real row sits in; the mock reads `dateGroup(day)`. */
-  group?: string
   state?: ThreadState
   /** The app's own wait text, shown in the line's place while the thread waits on you. */
   reason?: string
@@ -51,6 +49,15 @@ export interface Thread {
 
 export const THREADS: Thread[] = [
   {
+    id: "photo",
+    kind: "chat",
+    title: "Photo backup speed",
+    line: "Running bash",
+    when: "14:24",
+    day: 0,
+    state: "working",
+  },
+  {
     id: "login",
     kind: "session",
     title: "Fix the login bug",
@@ -61,6 +68,15 @@ export const THREADS: Thread[] = [
     reason: "2 questions to answer",
     project: "hermesgots",
     unread: true,
+  },
+  {
+    id: "heat",
+    kind: "chat",
+    title: "Heat pump quotes",
+    line: "2 sub-agents at work",
+    when: "14:06",
+    day: 0,
+    state: "working",
   },
   {
     id: "sat",
@@ -84,24 +100,6 @@ export const THREADS: Thread[] = [
     state: "waiting",
     reason: "Approve rm -rf node_modules",
     unread: true,
-  },
-  {
-    id: "photo",
-    kind: "chat",
-    title: "Photo backup speed",
-    line: "Running bash",
-    when: "14:24",
-    day: 0,
-    state: "working",
-  },
-  {
-    id: "heat",
-    kind: "chat",
-    title: "Heat pump quotes",
-    line: "2 sub-agents at work",
-    when: "14:06",
-    day: 0,
-    state: "working",
   },
   {
     id: "cal",
@@ -228,7 +226,7 @@ export const LATER_TODAY: LaterRow[] = [
   { id: "backup", title: "Backup check", time: "22:00", line: "On the 15th of each month" },
 ]
 
-/** Today's threads as the Today view counts them, so the profile's Right now tiles agree with it. */
+/** What the profile's Right now tiles count: waits, runs, and routines still to run today. */
 export function todayCounts(rows: Thread[] = THREADS, later: LaterRow[] = LATER_TODAY) {
   const live = rows.filter((r) => !r.archived)
   return {
@@ -238,16 +236,7 @@ export function todayCounts(rows: Thread[] = THREADS, later: LaterRow[] = LATER_
   }
 }
 
-/** The app's own date groups, Today to the month's name. */
-export function dateGroup(day: number): string {
-  if (day === 0) return "Today"
-  if (day === 1) return "Yesterday"
-  if (day < 7) return "This week"
-  if (day < 15) return "This month"
-  return day < 46 ? "November" : day < 76 ? "October" : "September"
-}
-
-/** The pills on All, today's chat list's plus Code for sessions. */
+/** The pills over the list: today's chat list's, plus Code for sessions. */
 export const PILLS = ["All", "Unread", "Archived", "Chats", "Rooms", "Code"] as const
 export type Pill = (typeof PILLS)[number]
 
@@ -266,21 +255,15 @@ export function pillFilter(pill: Pill) {
 }
 
 /**
- * Today's groups, as both the Threads list and the sidebar draw them: what waits on you, what is
- * working, and the rest of today's, unread first. Archived and resolved threads are in none.
+ * The one list's groups, as the Threads list, the sidebar and the phone's menu draw them: your pins,
+ * what waits on you, then the rest newest first, running ones among them. Give it the rows a pill
+ * keeps; a group with nothing in it is for the caller to leave out.
  */
-export function todayGroups(rows: Thread[]) {
-  const live = rows.filter((r) => !r.archived && r.state !== "resolved")
-  const need = live.filter((r) => r.state === "waiting")
-  const working = live.filter((r) => r.state === "working")
-  const done = live
-    .filter((r) => r.day === 0 && r.state !== "waiting" && r.state !== "working")
-    .sort((a, b) => Number(!!b.unread) - Number(!!a.unread))
-  return { live, need, working, done }
-}
-
-/** Nothing for today: no waits, nothing running, nothing finished today and no routine still to run. */
-export function todayIsEmpty(rows: Thread[], later: readonly unknown[]) {
-  const { need, working, done } = todayGroups(rows)
-  return !need.length && !working.length && !done.length && !later.length
+export function threadGroups(rows: Thread[]) {
+  const pinned = rows.filter((r) => r.pinned)
+  const need = rows.filter((r) => !r.pinned && r.state === "waiting")
+  const recents = rows
+    .filter((r) => !r.pinned && r.state !== "waiting")
+    .sort((a, b) => a.day - b.day)
+  return { pinned, need, recents }
 }

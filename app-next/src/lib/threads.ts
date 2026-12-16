@@ -49,22 +49,6 @@ export function whenOf(at: number, now: number) {
   return date.toLocaleDateString(undefined, { day: "numeric", month: "short" })
 }
 
-/** The date group a row sits in: Today, Yesterday, This week, This month, then the month's name. */
-export function groupOf(at: number, now: number) {
-  const day = daysBefore(at, now)
-  if (day === 0) return "Today"
-  if (day === 1) return "Yesterday"
-  if (day < 7) return "This week"
-  const date = new Date(at)
-  const today = new Date(now)
-  if (date.getMonth() === today.getMonth() && date.getFullYear() === today.getFullYear())
-    return "This month"
-  return date.toLocaleDateString(undefined, {
-    month: "long",
-    ...(date.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }),
-  })
-}
-
 /** Who sits in a room, by the names its roster gives them. */
 function membersOf(chat: Conversation) {
   const room = chat.room as { members?: { displayName?: string; handle?: string }[] } | undefined
@@ -104,7 +88,6 @@ export function threadOf(chat: Conversation, runs: LiveRuns, now: number): Threa
     line,
     when: whenOf(chat.updatedAt, now),
     day: daysBefore(chat.updatedAt, now),
-    group: groupOf(chat.updatedAt, now),
     state,
     reason: wait ? reasonText(wait) : undefined,
     project: wait?.project,

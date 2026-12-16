@@ -9,7 +9,7 @@
  *   screen in a 672 px column beside it with its dock under it. The rail names the places, so the row
  *   under the box goes.
  * - On a desktop: the docked 320 px sidebar, as the menu board's desktop frames draw it — the bot
- *   card, search, the places, Today or All, then Workshop pinned above you — and the same column. The card
+ *   card, search, the places, its threads, then Workshop pinned above you — and the same column. The card
  *   opens Roster beside the sidebar, where the phone's face opens it under the face.
  */
 import { useLayoutEffect, useState, type ReactNode } from "react"
@@ -19,10 +19,10 @@ import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
 import { FloatingHeader } from "./floating-header"
 import { HubScope } from "./hub-scope"
-import { ALL, AWAY, PLACE_LINES, TODAY, type PlaceLine } from "./menu-data"
+import { AWAY, PLACE_LINES, SIDE_THREADS, type PlaceLine } from "./menu-data"
 import { PlacesRow } from "./places-row"
 import type { Place } from "./places"
-import { todayIsEmpty, type LaterRow, type Thread } from "./threads-data"
+import type { Thread } from "./threads-data"
 import { useDevice } from "./responsive"
 import type { WorkshopProps } from "./workshop"
 import {
@@ -33,7 +33,6 @@ import {
   SidebarFrame,
   ThreadGroups,
   ThreadSideList,
-  ViewSwitch,
 } from "./sidebar"
 
 /** What the hub draws on every device. */
@@ -98,10 +97,8 @@ interface PhoneProps {
 
 export interface SideThreads {
   rows: Thread[]
-  later?: LaterRow[]
   current?: string
   onOpen: (t: Thread) => void
-  onLater?: (r: LaterRow) => void
 }
 
 type HubProps = FrameProps & PhoneProps
@@ -249,9 +246,6 @@ function WideHub({
   className,
   rail,
 }: FrameProps & { rail: boolean }) {
-  const [view, setView] = useState<"today" | "all">("today")
-  // With nothing for today, the sidebar shows All and leaves the switch out, as the Threads list does.
-  const todayEmpty = threads ? todayIsEmpty(threads.rows, threads.later ?? []) : false
   // A click on the card does what the phone's hold does, and with Roster open what its tap does.
   const card = rosterOpen ? (onFaceTap ?? onFaceHold) : (onFaceHold ?? onFaceTap)
   return (
@@ -279,26 +273,17 @@ function WideHub({
           <BotCard bot={bot} others={others} open={rosterOpen} onClick={card} />
           {!noSearch && <SearchAnywhere bot={bot} onClick={onSearch} />}
           <PlaceList current={place ?? undefined} lines={lines} places={places} onGo={onGo} />
-          {!noThreads && (
-            <>
-              {!todayEmpty && <ViewSwitch view={view} onView={setView} />}
-              {threads ? (
-                <ThreadSideList
-                  rows={threads.rows}
-                  later={threads.later}
-                  view={todayEmpty ? "all" : view}
-                  current={threads.current}
-                  onOpen={threads.onOpen}
-                  onLater={threads.onLater}
-                />
-              ) : (
-                // A bot that is away has only its last day to show, whichever list is picked.
-                <ThreadGroups
-                  groups={bot.presence === "offline" ? AWAY : view === "all" ? ALL : TODAY}
-                />
-              )}
-            </>
-          )}
+          {!noThreads &&
+            (threads ? (
+              <ThreadSideList
+                rows={threads.rows}
+                current={threads.current}
+                onOpen={threads.onOpen}
+              />
+            ) : (
+              // A bot that is away shows its work as paused until it's back.
+              <ThreadGroups groups={bot.presence === "offline" ? AWAY : SIDE_THREADS} />
+            ))}
         </SidebarFrame>
       )}
       <WideColumn dock={dock} head={head} wide={wide} beside={Boolean(aside)}>

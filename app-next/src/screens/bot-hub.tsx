@@ -268,8 +268,6 @@ function BotHubFor({
   }
   // A room opens in Rooms; anything else in place. Every list of threads opens a row this way.
   const openRow = (t: Thread) => (t.kind === "room" ? go("rooms") : openThread(t.id))
-  // A routine's next run opens on the profile's Upcoming tab, which lists every run to come.
-  const openLater = () => go("profile", "upcoming")
   const threads = useThreadsPlace(bot, bots, {
     // The list and its lines are read only where they show: the Threads page, the profile, the
     // desktop's sidebar, or the phone's open drawer. The wait count is read everywhere, for the places row.
@@ -278,7 +276,6 @@ function BotHubFor({
     onOpen: openRow,
     onNew: (text) => openThread("new", { send: text }),
     onStartWith: (how, text) => openThread("new", { with: how, quote: text || undefined }),
-    onLater: openLater,
     // A thread deleted from its own menu leaves its screen for the list.
     onRemoved: (ids) => {
       if (opens && ids.includes(opens)) leaveThread()
@@ -744,10 +741,8 @@ function BotHubFor({
       waiting={threads.waiting}
       threads={{
         rows: threads.rows,
-        later: threads.later,
         current: opens ?? undefined,
         onOpen: openRow,
-        onLater: openLater,
       }}
       // A meeting's page has its own Back header and is a step off the hub, as a Workshop page is.
       bare={
@@ -869,8 +864,7 @@ function BotHubFor({
                 threads={
                   <ThreadSideList
                     rows={threads.rows}
-                    view="all"
-                    recent
+                    max={8}
                     current={opens ?? undefined}
                     onOpen={openRow}
                   />

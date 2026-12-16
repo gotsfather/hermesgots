@@ -1,28 +1,34 @@
 /**
  * The sidebar, rebuilt around one bot. The bot card on top opens Roster, so the sidebar never lists
  * bots and stays one length whether you have 3 or 30. Under it: search, the places with a live
- * line each, and this bot's threads by what you do next, scrolling under them. Workshop is pinned at
+ * line each, and this bot's threads, pins and waits first, scrolling under them. Workshop is pinned at
  * the foot, above you, and never scrolls away. A phone gets the same thing minus the five places
  * in the row under its composer.
  */
 import {
   ChevronsUpDownIcon,
-  HistoryIcon,
   PanelLeftCloseIcon,
   PanelLeftOpenIcon,
   SearchIcon,
   SettingsIcon,
 } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import type { ReactNode } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 import { THREE, botById, faceState, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
-import { ALL, AWAY, NO_LINES, TODAY, TONE_CLASS, type PlaceLine, type SideGroup } from "./menu-data"
+import {
+  AWAY,
+  NO_LINES,
+  SIDE_THREADS,
+  TONE_CLASS,
+  type PlaceLine,
+  type SideGroup,
+} from "./menu-data"
 import { PLACES, ROW_PLACES, shownPlaces, type Place } from "./places"
 import { CountBadge, StatusDot } from "./status-marks"
-import { KIND_ICON, todayGroups, type LaterRow, type Thread } from "./threads-data"
+import { KIND_ICON, pillFilter, threadGroups, type Thread } from "./threads-data"
 import { RailWorkshop, WorkshopPanel, type WorkshopProps } from "./workshop"
 
 interface BotCardProps {
@@ -162,41 +168,6 @@ export function PlaceList({
   )
 }
 
-/** Today or All, the switch under the places. */
-export function ViewSwitch({
-  view,
-  onView,
-}: {
-  view: "today" | "all"
-  onView?: (v: "today" | "all") => void
-}) {
-  return (
-    <div
-      role="tablist"
-      aria-label="Threads"
-      className="grid h-12 grid-cols-2 rounded-full bg-muted p-0.5 text-sm"
-    >
-      {(["today", "all"] as const).map((v) => (
-        <button
-          key={v}
-          type="button"
-          role="tab"
-          aria-selected={view === v}
-          onClick={() => onView?.(v)}
-          className={cn(
-            "rounded-full",
-            view === v
-              ? "bg-background font-semibold shadow-sm"
-              : "font-medium text-muted-foreground",
-          )}
-        >
-          {v === "today" ? "Today" : "All threads"}
-        </button>
-      ))}
-    </div>
-  )
-}
-
 export function ThreadGroups({
   groups,
   superAgent,
@@ -258,75 +229,40 @@ export function ThreadGroups({
 }
 
 /**
- * A bot's real threads under the places: Today's waits, runs and finished rows, or All's pins and
- * newest rows. Each opens its thread; the one open now is marked.
+ * A bot's real threads under the places: pins, what waits on you, then the newest. Each opens its
+ * thread; the one open now is marked.
  */
 export function ThreadSideList({
   rows,
-  view,
   current,
-  recent,
-  later = [],
+  max = 40,
   onOpen,
-  onLater,
 }: {
   rows: Thread[]
-  view: "today" | "all"
   current?: string
-  /** The phone's menu: pins, then the newest few, with no groups by state. */
-  recent?: boolean
-  /** Today's routines still to run, listed under what is moving. */
-  later?: LaterRow[]
+  /** How many of the newest it lists under the pins and waits. */
+  max?: number
   onOpen: (t: Thread) => void
-  onLater?: (r: LaterRow) => void
 }) {
-  const { live, need, working, done } = todayGroups(rows)
-  // Each group's place in the list: Later, drawn on its own, sits between moving and done.
-  const groups: { id: string; name: string; urgent?: boolean; note?: string; rows: Thread[] }[] =
-    recent
-      ? [
-          {
-            id: "recent",
-            name: "Pinned and recent",
-            rows: [...live.filter((r) => r.pinned), ...live.filter((r) => !r.pinned).slice(0, 8)],
-          },
-        ]
-      : view === "today"
-        ? [
-            { id: "need", name: "Needs you", urgent: true, rows: need },
-            {
-              id: "working",
-              name: "Working now",
-              note: `${working.length} working`,
-              rows: working,
-            },
-            { id: "done", name: "Done", rows: done },
-          ]
-        : [
-            { id: "pinned", name: "Pinned", rows: live.filter((r) => r.pinned) },
-            { id: "recent", name: "Recent", rows: live.filter((r) => !r.pinned).slice(0, 40) },
-          ]
-  const shown = groups.filter((g) => g.rows.length)
-  const laterShown = !recent && view === "today" ? later : []
-  if (!shown.length && !laterShown.length)
+  const { pinned, need, recents } = threadGroups(rows.filter(pillFilter("All")))
+  const groups = [
+    { id: "pinned", name: "Pinned", rows: pinned },
+    { id: "need", name: "Needs you", urgent: true, rows: need },
+    { id: "recents", name: "Recents", rows: recents.slice(0, max) },
+  ].filter((g) => g.rows.length)
+  if (!groups.length)
     return <p className="px-3 py-2 text-sm text-muted-foreground">Nothing here yet</p>
   return (
     <div className="flex flex-col gap-2">
-      {shown.map((g) => (
-        <section
-          key={g.id}
-          aria-label={g.name}
-          className="flex flex-col gap-1"
-          style={{ order: g.id === "done" ? 2 : 0 }}
-        >
+      {groups.map((g) => (
+        <section key={g.id} aria-label={g.name} className="flex flex-col gap-1">
           <h3
             className={cn(
-              "flex justify-between px-3 pt-2 pb-1 text-[13px] font-semibold",
+              "px-3 pt-2 pb-1 text-[13px] font-semibold",
               g.urgent ? "text-info-ink" : "text-muted-foreground",
             )}
           >
             {g.name}
-            {g.note && <span className="font-normal">{g.note}</span>}
           </h3>
           {g.rows.map((r) => {
             const waiting = r.state === "waiting"
@@ -382,32 +318,6 @@ export function ThreadSideList({
           })}
         </section>
       ))}
-      {laterShown.length > 0 && (
-        <section aria-label="Later" className="flex flex-col gap-1" style={{ order: 1 }}>
-          <h3 className="flex justify-between px-3 pt-2 pb-1 text-[13px] font-semibold text-muted-foreground">
-            Later
-            <span className="font-normal">{laterShown[0].time}</span>
-          </h3>
-          {laterShown.map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              onClick={() => onLater?.(r)}
-              className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-accent"
-            >
-              <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-                <HistoryIcon className="size-3.5" aria-hidden />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium">{r.title}</span>
-                <span className="block truncate text-xs text-muted-foreground">
-                  {r.time} · {r.line}
-                </span>
-              </span>
-            </button>
-          ))}
-        </section>
-      )}
     </div>
   )
 }
@@ -445,7 +355,7 @@ export function SidebarFrame({
 
 /**
  * The docked sidebar a bot's places draw beside their column: the bot card (and Roster under it, when
- * the screen opens it there), search, the places, then Today or All. The hub and the menu board
+ * the screen opens it there), search, the places, then its threads. The hub and the menu board
  * draw this one sidebar, so the two cannot drift.
  */
 export function DockedSidebar({
@@ -458,7 +368,6 @@ export function DockedSidebar({
   place,
   lines,
   onGo,
-  view: firstView = "today",
 }: {
   bot: Bot
   others?: number
@@ -471,20 +380,15 @@ export function DockedSidebar({
   place?: Place
   lines: Record<Place, PlaceLine>
   onGo?: (p: Place) => void
-  /** The list it starts on. */
-  view?: "today" | "all"
 }) {
-  const [view, setView] = useState(firstView)
-  // A bot that is away has only its last day to show, whichever list is picked.
-  const away = bot.presence === "offline"
-  const groups = away ? AWAY : view === "all" ? ALL : TODAY
+  // A bot that is away shows its work as paused until it's back.
+  const groups = bot.presence === "offline" ? AWAY : SIDE_THREADS
   return (
     <SidebarFrame>
       <BotCard bot={bot} others={others} superAgent={superAgent} open={open} onClick={onCard} />
       {roster}
       <SearchAnywhere bot={bot} />
       <PlaceList current={place} lines={lines} onGo={onGo} />
-      <ViewSwitch view={view} onView={setView} />
       <ThreadGroups groups={groups} superAgent={superAgent} />
     </SidebarFrame>
   )

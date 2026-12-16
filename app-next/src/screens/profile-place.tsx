@@ -146,7 +146,7 @@ export interface ProfilePlaceOptions {
   /** Whether the profile is the page shown: the hook stays mounted, and reads only then. */
   onScreen: boolean
   tab: ProfileTab
-  /** The same counts as Threads' Today view, so the tiles agree with it. */
+  /** What waits on you, what runs, and the routines still to run today. */
   counts: { waiting: number; working: number; later: number }
   /** The host's cron jobs as Threads last read them; undefined until the first answer. */
   jobs: unknown[] | undefined

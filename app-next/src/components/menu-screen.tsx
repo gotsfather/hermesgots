@@ -14,7 +14,7 @@ import { chatSeed } from "./chat-seed"
 import { ChatLog } from "./chat-screen"
 import { Composer } from "./composer"
 import { HubScope } from "./hub-scope"
-import { AWAY_LINES, PLACE_LINES, TODAY } from "./menu-data"
+import { AWAY_LINES, PLACE_LINES, SIDE_THREADS } from "./menu-data"
 import { Hub, WideColumn } from "./hub"
 import { sidebarOnly, type Place } from "./places"
 import { useDevice, type Device } from "./responsive"
@@ -34,7 +34,6 @@ export type MenuStart =
   | "open"
   | "settings"
   | "full"
-  | "all"
   | "workshop"
   | "offline"
   | "others"
@@ -72,7 +71,6 @@ const DRAWN: Record<MenuStart, Device> = {
   peek: "tablet",
   workshop: "tablet",
   full: "desktop",
-  all: "desktop",
   offline: "desktop",
   others: "desktop",
   roster: "desktop",
@@ -139,15 +137,7 @@ function PhoneMenu({ start }: { start: MenuStart }) {
                     <BotCard bot={hermes} others={1} superAgent={superAgent} />
                     <SearchAnywhere bot={hermes} phone />
                     <PlaceList lines={PLACE_LINES} places={sidebarOnly().map((p) => p.id)} />
-                    <ThreadGroups
-                      groups={[
-                        {
-                          name: "Pinned and recent",
-                          rows: TODAY.flatMap((g) => g.rows).slice(0, 5),
-                        },
-                      ]}
-                      superAgent={superAgent}
-                    />
+                    <ThreadGroups groups={SIDE_THREADS} superAgent={superAgent} />
                   </div>
                   <SidebarFoot />
                 </>
@@ -209,7 +199,6 @@ function DesktopSidebar({ start }: { start: MenuStart }) {
         place={place}
         lines={offline ? AWAY_LINES : PLACE_LINES}
         onGo={setPlace}
-        view={start === "all" ? "all" : "today"}
       />
       <ChatColumn bot={bot} />
     </HubScope>

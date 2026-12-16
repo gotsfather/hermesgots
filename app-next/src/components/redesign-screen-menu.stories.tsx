@@ -57,16 +57,6 @@ export const Full: Story = {
   ),
 }
 
-export const All: Story = {
-  name: "All threads",
-  tags: ["new-in-the-app"],
-  render: () => (
-    <Screen>
-      <MenuScreen start="all" />
-    </Screen>
-  ),
-}
-
 export const Workshop: Story = {
   name: "Projects, Code, Routines and Rooms on the rail",
   tags: ["new-in-the-app"],

@@ -2,12 +2,12 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { pillFilter, todayGroups, type Thread } from "@/components/threads-data"
+import { pillFilter, threadGroups, type Thread } from "@/components/threads-data"
 import type { Conversation } from "@/lib/db"
 import { NO_RUNS, parseLiveRuns, reasonText, type LiveRuns } from "@/lib/live-runs"
 import { timeOf } from "@/lib/routine-plan"
 import { laterToday } from "@/lib/routines-today"
-import { groupOf, isArchived, isThread, threadOf, titleOf, whenOf } from "@/lib/threads"
+import { isArchived, isThread, threadOf, titleOf, whenOf } from "@/lib/threads"
 import { quoteText } from "@/lib/words"
 
 const NOW = new Date(2026, 11, 15, 14, 30).getTime()
@@ -91,14 +91,8 @@ test("a row's title is the reader's, else Hermes's, else the placeholder", () =>
   assert.equal(titleOf(chat({ title: "New chat", titleEdited: true })), "New chat")
 })
 
-test("dates read as the app's own groups, rolling over at midnight", () => {
+test("a row's time rolls over to Yesterday at midnight", () => {
   const midnight = new Date(2026, 11, 15).getTime()
-  assert.equal(groupOf(midnight + 1, NOW), "Today")
-  assert.equal(groupOf(midnight - 1, NOW), "Yesterday")
-  assert.equal(groupOf(midnight - 3 * 24 * HOUR, NOW), "This week")
-  assert.equal(groupOf(new Date(2026, 11, 2).getTime(), NOW), "This month")
-  assert.equal(groupOf(new Date(2026, 10, 2).getTime(), NOW), "November")
-  assert.match(groupOf(new Date(2025, 10, 2).getTime(), NOW), /2025/)
   assert.equal(whenOf(midnight - 1, NOW), "Yesterday")
 })
 
@@ -119,27 +113,36 @@ test("resolved sessions leave every pill; archived ones are under Archived alone
   assert.equal(pillFilter("Code")(row({ archived: true })), false)
 })
 
-test("Today groups what needs you, what works, and the rest of today unread first", () => {
+test("one list: pins, then what waits on you, then the rest newest first, running ones among them", () => {
   const rows: Thread[] = [
-    { id: "a", kind: "chat", title: "", line: "", when: "", day: 0 },
-    { id: "b", kind: "chat", title: "", line: "", when: "", day: 0, unread: true },
-    { id: "c", kind: "chat", title: "", line: "", when: "", day: 0, state: "waiting" },
-    { id: "d", kind: "chat", title: "", line: "", when: "", day: 0, state: "working" },
-    { id: "e", kind: "chat", title: "", line: "", when: "", day: 1 },
-    { id: "f", kind: "chat", title: "", line: "", when: "", day: 0, archived: true },
+    { id: "old", kind: "chat", title: "", line: "", when: "", day: 3 },
+    { id: "run", kind: "chat", title: "", line: "", when: "", day: 0, state: "working" },
+    { id: "ask", kind: "chat", title: "", line: "", when: "", day: 1, state: "waiting" },
+    { id: "pin", kind: "chat", title: "", line: "", when: "", day: 2, pinned: true },
+    { id: "new", kind: "chat", title: "", line: "", when: "", day: 0 },
+    {
+      id: "pinask",
+      kind: "chat",
+      title: "",
+      line: "",
+      when: "",
+      day: 0,
+      state: "waiting",
+      pinned: true,
+    },
   ]
-  const groups = todayGroups(rows)
+  const groups = threadGroups(rows)
+  assert.deepEqual(
+    groups.pinned.map((r) => r.id),
+    ["pin", "pinask"],
+  )
   assert.deepEqual(
     groups.need.map((r) => r.id),
-    ["c"],
+    ["ask"],
   )
   assert.deepEqual(
-    groups.working.map((r) => r.id),
-    ["d"],
-  )
-  assert.deepEqual(
-    groups.done.map((r) => r.id),
-    ["b", "a"],
+    groups.recents.map((r) => r.id),
+    ["run", "new", "old"],
   )
 })
 

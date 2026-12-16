@@ -14,7 +14,6 @@ const thread: Thread = {
   line: "Booked",
   when: "1m",
   day: 0,
-  group: "Today",
   pinned: false,
   muted: false,
   archived: false,

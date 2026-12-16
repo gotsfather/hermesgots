@@ -1,13 +1,14 @@
 /**
  * Threads with a real bot: its side chats, rooms and coding sessions from this device's copy of its
- * chat list, their waits and runs from its host, and the routines it still runs today. The hub draws
- * the list in its middle and the box or the selection bar in its dock, so this hands back each part.
+ * chat list, and their waits and runs from its host. The routines it still runs today are read here
+ * for the profile's counts, not listed. The hub draws the list in its middle and the box or the
+ * selection bar in its dock, so this hands back each part.
  */
 import { useLiveQuery } from "dexie-react-hooks"
 import { useEffect, useEffectEvent, useMemo } from "react"
 
 import type { Bot } from "@/components/bots"
-import type { LaterRow, Thread } from "@/components/threads-data"
+import type { Thread } from "@/components/threads-data"
 import { useThreadsList } from "@/components/threads-screen"
 import { db, type Profile } from "@/lib/db"
 import { NO_RUNS, useLiveRuns } from "@/lib/live-runs"
@@ -37,7 +38,6 @@ export function useThreadsPlace(
     onOpen,
     onNew,
     onStartWith,
-    onLater,
     onRemoved,
   }: {
     /** Whether the list shows anywhere: off screen, its routines and lines aren't read. */
@@ -45,7 +45,6 @@ export function useThreadsPlace(
     onOpen: (t: Thread) => void
     onNew: (text: string) => void
     onStartWith?: (how: "plus" | "talk", text: string) => void
-    onLater: (r: LaterRow) => void
     /** Threads just deleted, so the one open can be left. */
     onRemoved?: (ids: string[]) => void
   },
@@ -107,11 +106,6 @@ export function useThreadsPlace(
     if (onScreen && dueKey) fill()
   }, [onScreen, dueKey])
 
-  const today = new Date(now).toLocaleDateString(undefined, {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  })
   const marks = {
     pin: (t: Thread) => (profile ? togglePin(profile, t.id) : undefined),
     mute: (t: Thread) => toggleMute(t.id),
@@ -125,11 +119,8 @@ export function useThreadsPlace(
   const list = useThreadsList({
     botName: bot.name,
     rows,
-    later,
-    today,
     marks,
     onOpen,
-    onLater,
     onNew,
     onStartWith,
     say: (text) => tell(text),
