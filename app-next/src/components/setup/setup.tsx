@@ -46,7 +46,7 @@ import {
   useSyncState,
   type PendingSetup,
 } from "@/lib/sync"
-import { setupStep, type Step } from "@/lib/setup-step"
+import { legacySetupStep, type Step } from "@/lib/setup-step"
 import { normalizeRecoveryCode, supportsPasskeys } from "@/lib/vault"
 
 /**
@@ -152,7 +152,7 @@ export function Setup() {
   // Until a button picks the next step, setup stands where this device's state puts it, so a
   // sign-in that lands without a reload (Android) moves on from welcome by itself.
   const [chosen, setStep] = useState<Step>()
-  const step = chosen ?? setupStep(sync, bots.length)
+  const step = chosen ?? legacySetupStep(sync, bots.length)
 
   // Unlock and restore are a returning person's; every other step after welcome is a new one's.
   const flow = BACK.includes(step) ? BACK : NEW
