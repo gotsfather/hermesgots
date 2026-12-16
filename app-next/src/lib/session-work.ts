@@ -243,8 +243,8 @@ export interface CodeBoard {
 export const RESTING_MS = 7 * 86_400_000
 
 /**
- * Sorts sessions into the four bands: waiting on you, working, a pull request ready to merge, and
- * resting. A failed check waits on you, since the reader has to look at it. A resolved session
+ * Sorts sessions into the four bands: waiting on you, working, a pull request whose checks passed,
+ * and resting. A failed check waits on you, since the reader has to look at it. A resolved session
  * leaves the bands for the Resolved list; one resting longer than a week is left to the full list.
  */
 export function codeBoardOf(
@@ -278,10 +278,7 @@ export function codeBoardOf(
         ...base,
         band: "ready",
         pr: ready,
-        sub:
-          ready.checks === "success"
-            ? `#${ready.number} passed its checks`
-            : `#${ready.number} is ready to merge`,
+        sub: `#${ready.number} checks passed`,
       })
     else if (all || now - s.at < RESTING_MS)
       board.resting.push({ ...base, band: "resting", sub: `Resting since ${when(s.at).since}` })
@@ -316,11 +313,68 @@ export function codeLead(board: CodeBoard) {
   return { needs: board.needs.length, working: board.working.length }
 }
 
-/** The pull request a session shows: one to look at first, then one to merge, then its newest. */
+/** The pull request a session's pill shows: one to look at first, then a green one, then its newest. */
 export function sessionPr(prs: PullRequest[]): PullRequest | undefined {
   const open = prs.filter((pr) => pr.state === "open" || pr.state === "draft")
   const newest = (list: PullRequest[]) => [...list].sort((a, b) => b.number - a.number)[0]
   return prs.find(prFailed) ?? prs.find(prReady) ?? newest(open) ?? newest(prs)
+}
+
+/** Whether a pull request is still live: open or a draft. */
+export const prLive = (pr: PullRequest) => pr.state === "open" || pr.state === "draft"
+
+/** Pull requests as the work list orders them: failed checks first, live newest first, then finished. */
+export function prOrder(prs: PullRequest[]): PullRequest[] {
+  const newest = (list: PullRequest[]) => [...list].sort((a, b) => b.number - a.number)
+  const failed = newest(prs.filter(prFailed))
+  const live = newest(prs.filter((pr) => prLive(pr) && !prFailed(pr)))
+  const finished = newest(prs.filter((pr) => !prLive(pr)))
+  return [...failed, ...live, ...finished]
+}
+
+/** The work list's pull request rows, with finished ones folded where live ones are beside them. */
+export function prRows(prs: PullRequest[]): { rows: PullRequest[]; folded: PullRequest[] } {
+  const ordered = prOrder(prs)
+  const rows = ordered.filter(prLive)
+  if (!rows.length) return { rows: ordered, folded: [] }
+  return { rows, folded: ordered.filter((pr) => !prLive(pr)) }
+}
+
+/** The work list's pull request heading: singular for one, counting live ones. */
+export function prHeading(prs: PullRequest[]): { name: string; note?: string } {
+  const live = prs.filter(prLive).length
+  return {
+    name: prs.length === 1 ? "Pull request" : "Pull requests",
+    ...(live ? { note: `${live} open` } : {}),
+  }
+}
+
+/** How many more open or draft pull requests a session has besides the one its pill shows. */
+export function moreOpenPrs(prs: PullRequest[], lead: PullRequest | undefined): number {
+  const live = prs.filter(prLive).length
+  return Math.max(0, live - (lead && prLive(lead) ? 1 : 0))
+}
+
+/** A changed file's folder, with files at the repository root under `/`. */
+export function changeFolder(path: string): string {
+  const parts = path.split("/").filter(Boolean)
+  return parts.length > 1 ? parts.slice(0, -1).join("/") : "/"
+}
+
+/** Changed files grouped by folder, folders alphabetical with the root last and files in their order. */
+export function changeFolders<T extends { path: string }>(
+  changes: T[],
+): { folder: string; files: T[] }[] {
+  const groups = new Map<string, T[]>()
+  for (const change of changes) {
+    const folder = changeFolder(change.path)
+    const held = groups.get(folder)
+    if (held) held.push(change)
+    else groups.set(folder, [change])
+  }
+  return [...groups.entries()]
+    .sort(([a], [b]) => (a === "/" ? 1 : b === "/" ? -1 : a < b ? -1 : a > b ? 1 : 0))
+    .map(([folder, files]) => ({ folder, files }))
 }
 
 /** What a pull request's pill and section say of it, and in which colour. */
@@ -330,6 +384,5 @@ export function prLine(pr: PullRequest): { words: string; tone: "green" | "dange
   if (pr.state === "draft") return { words: "draft", tone: "muted" }
   if (pr.checks === "failure") return { words: "checks failed", tone: "danger" }
   if (pr.checks === "pending") return { words: "checks running", tone: "muted" }
-  if (pr.checks === "success") return { words: "checks passed", tone: "green" }
-  return { words: "open", tone: "green" }
+  return { words: "checks passed", tone: "green" }
 }
