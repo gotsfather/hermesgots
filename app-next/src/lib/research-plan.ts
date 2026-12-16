@@ -44,6 +44,9 @@ export interface Mission {
   aud?: string
   depth: Depth
   outline?: string[]
+  /** A comparison's options and what it judges them on, as the brief names them. */
+  options?: string[]
+  criteria?: string[]
   look?: Partial<Record<SourceKind, boolean>>
   src?: number
   claims?: number

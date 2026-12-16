@@ -147,6 +147,8 @@ export const MISSIONS: Mission[] = [
       "Notes, battery and price",
       "The pick",
     ],
+    options: ["Kindle Scribe", "reMarkable Paper Pro", "Kobo Elipsa 2E"],
+    criteria: ["How A4 PDFs look", "Notes", "Battery", "Price"],
     look: { docs: true, articles: true, videos: true, forums: true },
   },
   {
