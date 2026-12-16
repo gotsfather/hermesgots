@@ -7,6 +7,7 @@ import { CONFIG_TABS, configTabAt, type ConfigTab } from "@/lib/host-config"
 import { LLM_PROVIDERS } from "@/lib/llm-providers"
 import { MCP_FEATURES } from "@/lib/mcp-host"
 import { SKILL_FEATURES } from "@/lib/skills-host"
+import { STT_KEYS } from "@/lib/stt-providers"
 import { WEBBRIDGE_FEATURE } from "@/lib/webbridge"
 
 /** The plugin feature a bot's ntfy page is offered on (`plugin/ntfy.py`). */
@@ -32,6 +33,12 @@ const about = (page: ProfileSubpage) => (isOwnPage(page) ? OWN_PAGES[page] : CON
 export const subpageSegment = (page: ProfileSubpage) => about(page).segment
 export const subpageTitle = (page: ProfileSubpage) => about(page).title
 export const subpageFeature = (page: ProfileSubpage) => about(page).feature
+
+/** Whether the host offers this page: Providers opens for either kind of provider key it can write. */
+export function subpageOffered(page: ProfileSubpage, has: (feature: string) => boolean) {
+  if (page === "providers") return has(LLM_PROVIDERS) || has(STT_KEYS)
+  return has(subpageFeature(page))
+}
 
 /** The page a segment of the address names, if any. */
 export function subpageAt(segment: string | undefined): ProfileSubpage | undefined {
