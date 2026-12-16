@@ -5,9 +5,10 @@
  * today's steer.
  */
 import { ArrowUpIcon, FileIcon, MicIcon, PlusIcon, SquareIcon } from "lucide-react"
-import { useId, useLayoutEffect, useRef, type PointerEvent, type ReactNode } from "react"
+import { useId, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
+import { reducedMotion } from "@/lib/motion"
 import { Layer, Presence } from "./presence"
 import { keyboardClick } from "@/lib/keyboard-click"
 
@@ -85,28 +86,101 @@ export function PromptForm({
 }) {
   const typed = value.trim().length > 0 || Boolean(ready)
   const box = useRef<HTMLTextAreaElement>(null)
+  /**
+   * Whether the words have moved to the line above the controls, because they no longer fit beside
+   * them. The room is measured afresh from the box and its controls' own widths, so a resize or a
+   * mode pill changing its words moves them back when they fit again.
+   */
+  const [stacked, setStacked] = useState(false)
+  const flips = useRef<Animation[]>([])
+  const restore = useRef<() => void>(() => {})
+  const flip = useRef<{
+    form: DOMRect
+    field: DOMRect
+    paddingLeft: number
+    paddingRight: number
+    controls: DOMRect[]
+  } | null>(null)
+  const measure = useRef<() => void>(() => {})
   useLayoutEffect(() => {
     const el = box.current
-    if (el) fitBox(el)
-  }, [value, multiline])
-  // A box drawn wider or narrower wraps its words afresh, so it fits them again; its own change of
-  // height is not a reason to.
+    if (!el) return
+    const run = () => {
+      const form = el.form
+      if (!multiline || !form) {
+        fitBox(el)
+        return
+      }
+      const controls = [...form.children].filter(
+        (child): child is HTMLElement => child !== el && child instanceof HTMLElement,
+      )
+      const style = getComputedStyle(form)
+      const fieldStyle = getComputedStyle(el)
+      const before = {
+        form: form.getBoundingClientRect(),
+        field: el.getBoundingClientRect(),
+        paddingLeft: parseFloat(fieldStyle.paddingLeft) || 0,
+        paddingRight: parseFloat(fieldStyle.paddingRight) || 0,
+        controls: controls.map((child) => child.getBoundingClientRect()),
+      }
+      fitBox(el)
+      const chrome = controls.reduce((sum, child) => sum + child.getBoundingClientRect().width, 0)
+      const room =
+        form.clientWidth -
+        (parseFloat(style.paddingLeft) || 0) -
+        (parseFloat(style.paddingRight) || 0) -
+        chrome -
+        (parseFloat(style.columnGap) || 0) * controls.length
+      const wide = value.includes("\n") || (room > 0 && wordWidth(el, value) > room)
+      if (wide !== stacked) {
+        for (const one of flips.current) one.cancel()
+        flips.current = []
+        restore.current()
+        restore.current = () => {}
+        flip.current =
+          !reducedMotion() && typeof form.animate === "function" && typeof el.animate === "function"
+            ? before
+            : null
+        setStacked(wide)
+        return
+      }
+      const pending = flip.current
+      flip.current = null
+      if (pending) {
+        const wrapped = animateWrap(form, el, controls, pending)
+        flips.current = wrapped.anims
+        restore.current = wrapped.restore
+        void Promise.all(wrapped.anims.map((one) => one.finished))
+          .catch(() => {})
+          .finally(() => {
+            if (flips.current !== wrapped.anims) return
+            flips.current = []
+            restore.current()
+            restore.current = () => {}
+          })
+      }
+    }
+    measure.current = run
+    run()
+  }, [value, multiline, stacked])
+  // A box drawn wider or narrower wraps its words afresh, so it fits them again; a control that
+  // grows or shrinks changes the room beside it, and the box's own change of height is no reason to.
   useLayoutEffect(() => {
     const el = box.current
     if (!el || typeof ResizeObserver === "undefined") return
-    let width = el.clientWidth
-    const watch = new ResizeObserver(() => {
-      if (el.clientWidth === width) return
-      width = el.clientWidth
-      fitBox(el)
-    })
+    const form = el.form
+    const watch = new ResizeObserver(() => measure.current())
     watch.observe(el)
+    if (form) {
+      watch.observe(form)
+      for (const child of form.children) if (child !== el) watch.observe(child)
+    }
     return () => watch.disconnect()
   }, [multiline])
   if (multiline)
     return (
       <form
-        className={className}
+        className={cn(className, stacked && "flex-wrap")}
         onSubmit={(e) => {
           e.preventDefault()
           if (typed) onSend?.()
@@ -129,10 +203,13 @@ export function PromptForm({
           aria-label={label}
           className={cn(
             "max-h-[212px] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-2.5 text-base leading-6 outline-none placeholder:text-muted-foreground",
+            stacked && "order-first w-full flex-none px-4",
             inputClassName,
           )}
         />
-        {after(typed)}
+        <span className={cn("flex shrink-0 items-center", stacked && "ml-auto")}>
+          {after(typed)}
+        </span>
       </form>
     )
   return (
@@ -172,6 +249,83 @@ const MAX_BOX = 212
 function fitBox(el: HTMLTextAreaElement) {
   el.style.height = "auto"
   if (el.scrollHeight) el.style.height = `${Math.min(el.scrollHeight, MAX_BOX)}px`
+}
+
+/**
+ * Slides the wrapped box from where it was to the line above: the box grows, the field slides left
+ * and widens, and the controls step down to the bottom row. Everything is already in its new place;
+ * each piece starts at the offset of its old one and travels home.
+ */
+function animateWrap(
+  form: HTMLFormElement,
+  field: HTMLTextAreaElement,
+  controls: HTMLElement[],
+  from: {
+    form: DOMRect
+    field: DOMRect
+    paddingLeft: number
+    paddingRight: number
+    controls: DOMRect[]
+  },
+) {
+  const formTo = form.getBoundingClientRect()
+  const fieldTo = field.getBoundingClientRect()
+  const controlsTo = controls.map((one) => one.getBoundingClientRect())
+  const fieldStyle = getComputedStyle(field)
+  const rootStyle = getComputedStyle(document.documentElement)
+  const duration = parseFloat(rootStyle.getPropertyValue("--arrive")) || 250
+  const easing =
+    rootStyle.getPropertyValue("--ease-glide").trim() || "cubic-bezier(0.22, 1, 0.36, 1)"
+  const timing: KeyframeAnimationOptions = { duration, easing }
+  const wasOverflow = field.style.overflowY
+  field.style.overflowY = "hidden"
+  const anims = [
+    form.animate([{ height: `${from.form.height}px` }, { height: `${formTo.height}px` }], timing),
+    field.animate(
+      [
+        {
+          transform: `translate(${from.field.left - fieldTo.left}px, ${from.field.top - fieldTo.top}px)`,
+          width: `${from.field.width}px`,
+          height: `${from.field.height}px`,
+          paddingLeft: `${from.paddingLeft}px`,
+          paddingRight: `${from.paddingRight}px`,
+        },
+        {
+          transform: "translate(0px, 0px)",
+          width: `${fieldTo.width}px`,
+          height: `${fieldTo.height}px`,
+          paddingLeft: fieldStyle.paddingLeft,
+          paddingRight: fieldStyle.paddingRight,
+        },
+      ],
+      timing,
+    ),
+    ...controls.map((one, i) =>
+      one.animate(
+        [
+          {
+            transform: `translate(${from.controls[i].left - controlsTo[i].left}px, ${from.controls[i].top - controlsTo[i].top}px)`,
+          },
+          { transform: "translate(0px, 0px)" },
+        ],
+        timing,
+      ),
+    ),
+  ]
+  return { anims, restore: () => (field.style.overflowY = wasOverflow) }
+}
+
+let ruler: CanvasRenderingContext2D | null | undefined
+
+/** How wide the words are in the field's own font: its widest line, when they span more than one. */
+function wordWidth(el: HTMLTextAreaElement, text: string) {
+  if (!text) return 0
+  const context =
+    ruler === undefined ? (ruler = document.createElement("canvas").getContext("2d")) : ruler
+  if (!context) return 0
+  const style = getComputedStyle(el)
+  context.font = `${style.fontStyle || "normal"} ${style.fontWeight || "400"} ${style.fontSize || "16px"} ${style.fontFamily || "sans-serif"}`
+  return Math.max(...text.split("\n").map((line) => context.measureText(line).width))
 }
 
 /** Whether Enter sends: on a screen driven by a mouse and keyboard, not on a touch screen. */
@@ -231,7 +385,7 @@ export function Composer({
               >
                 <PlusIcon className="size-5" />
               </button>
-              {tools}
+              {tools && <span className="mr-2 ml-1 flex shrink-0 items-center">{tools}</span>}
             </>
           }
           after={(typed) =>

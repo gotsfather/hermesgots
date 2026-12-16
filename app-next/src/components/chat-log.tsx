@@ -95,13 +95,14 @@ export function ChatLog({
   )
   const waiting = thread.waiting
   const word = useRotatingWord(working, writing(turns))
+  const log = useRef<HTMLDivElement>(null)
   const end = useRef<HTMLDivElement>(null)
   const top = useRef<HTMLDivElement>(null)
-  const last = rows.at(-1)
-  const tail = `${rows.length}:${last?.k === "bot" ? last.t.length : ""}:${working}:${thread.waiting?.promptId}`
 
-  // Follows the newest words while you're at the bottom; scrolled up, it leaves you where you are.
-  // An empty chat draws no log, so the listener goes on once the first row is there.
+  // Follows new content while you're at the bottom; scrolled up, it leaves you where you are. The
+  // log's own height is what it follows — words, a step, a folded command all grow it — rather than
+  // one row's text, so nothing arriving at the end slips by. An empty chat draws no log, so both
+  // the listener and the watcher go on once the first row is there.
   const pinned = useRef(true)
   /** How far the view's top sits from the log's end, kept for rows read in above. */
   const fromBottom = useRef<number>(undefined)
@@ -110,15 +111,24 @@ export function ChatLog({
     const scroller = end.current?.closest("main")
     if (!drawn || !scroller) return
     const onScroll = () => {
-      pinned.current = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80
+      pinned.current = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 8
       fromBottom.current = scroller.scrollHeight - scroller.scrollTop
     }
     scroller.addEventListener("scroll", onScroll, { passive: true })
     return () => scroller.removeEventListener("scroll", onScroll)
   }, [drawn])
   useLayoutEffect(() => {
-    if (pinned.current) end.current?.scrollIntoView?.({ block: "end" })
-  }, [tail])
+    const box = log.current
+    if (!drawn || !box) return
+    const follow = () => {
+      if (pinned.current) end.current?.scrollIntoView?.({ block: "end" })
+    }
+    follow()
+    if (typeof ResizeObserver === "undefined") return
+    const watch = new ResizeObserver(follow)
+    watch.observe(box)
+    return () => watch.disconnect()
+  }, [drawn])
 
   // Older rows read in above keep what you were looking at where it was: the page doesn't jump to
   // them, so reaching the top reads more without the log seeming to load afresh.
@@ -180,7 +190,12 @@ export function ChatLog({
   if (!rows.length) return <Empty bot={bot} onStart={onStart} failed={thread.error} />
 
   return (
-    <div role="log" aria-live="polite" className="mx-auto flex max-w-[672px] flex-col gap-4">
+    <div
+      ref={log}
+      role="log"
+      aria-live="polite"
+      className="mx-auto flex max-w-[672px] flex-col gap-4"
+    >
       <div ref={top} aria-hidden className="h-px" />
       {rows.map((row) => {
         switch (row.k) {
