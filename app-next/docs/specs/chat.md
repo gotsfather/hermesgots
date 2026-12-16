@@ -26,6 +26,8 @@ unlike its line here fails the tests.
   The work block stays open while the bot works: its thought, the log it read, and the command still running. A running command shows what it runs but not its output, which the host sends only when it ends.
 - **Open the steps** · `steps` · New in the app
   Once the bot writes, its work folds to one line. One tap opens it: the edit as its diff, the command with what it printed. Both come from the transcript Hermes keeps.
+- **Files in a reply** · `media` · Works today
+  A reply names files with `MEDIA:` tags: a picture as a tile, other files as rows. A tap opens the Previewer on the chat’s files.
 
 ### When Hermes needs you, or you need Hermes
 
@@ -74,6 +76,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Words stream in with a caret. The face in the header turns its ring the whole time, so you see it’s working from any place.
 - Steps name calls as today (“Ran a command”, “Read app.log”). Diffs, commands and their output come from the transcript, so a finished reply shows them all. Output while a command runs, and the whole diff before the reply ends, need plugin work: the host sends a call’s result only when it ends, cut at 500 characters while the reply streams.
 - A big job runs as a sub-agent: a card here, its own transcript behind it (read only, New in the app), and a count on the status line.
+- A reply names a file with `MEDIA:<path>`; the file draws in the reply and opens in the Previewer on the chat's files.
 
 ### Talking while it works
 

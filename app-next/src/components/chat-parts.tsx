@@ -14,11 +14,14 @@ import {
 } from "lucide-react"
 
 import type { Step } from "@/chat-next/rows"
+import { mediaImages } from "@/lib/media-parts"
+import type { HostConnection } from "@/lib/plugin-info"
 import { cn } from "@/lib/utils"
 import { useHold } from "./use-hold"
 import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { Markdown } from "./markdown"
+import { MediaTag } from "./media-tag"
 import { useDevice } from "./responsive"
 
 /** Where the day changes, and where the news since you last looked starts. */
@@ -151,18 +154,30 @@ export function BotText({
   caret,
   stopped,
   onHold,
+  host,
+  onOpenMedia,
 }: {
   text: string
   by?: Bot
   caret?: boolean
   stopped?: boolean
-  /** Held, right-clicked or menu-keyed: the message's actions. */
-  onHold?: () => void
+  /** Held, right-clicked or menu-keyed: the message's actions, with its media tags taken out. */
+  onHold?: (text: string) => void
+  /** The bot's host, which signs the files the reply names. */
+  host?: HostConnection
+  /** Opens one of those files in the Previewer. */
+  onOpenMedia?: (path: string) => void
 }) {
-  const hold = useHold(onHold)
+  const parts = mediaImages(text)
+  const plain = parts.flatMap((part) => (part.kind === "text" ? [part.text] : [])).join("\n\n")
+  const hold = useHold(onHold ? () => onHold(plain) : undefined)
+  const last = parts.length - 1
   return (
     <div
-      className="flex flex-col gap-1 rounded-lg outline-none select-text focus-visible:ring-2 focus-visible:ring-ring"
+      className={cn(
+        "flex flex-col gap-3 rounded-lg outline-none select-text focus-visible:ring-2 focus-visible:ring-ring",
+        !parts.some((part) => part.kind === "media") && "gap-1",
+      )}
       {...hold}
     >
       {by && (
@@ -170,11 +185,18 @@ export function BotText({
           <CoinFace coin={by} size={20} /> {by.name}
         </span>
       )}
-      <Markdown
-        text={text}
-        end={caret ? "caret" : stopped ? "stopped" : undefined}
-        className={cn("text-base leading-relaxed", stopped && "text-muted-foreground")}
-      />
+      {parts.map((part, at) =>
+        part.kind === "text" ? (
+          <Markdown
+            key={`${part.at}-text`}
+            text={part.text}
+            end={at === last ? (caret ? "caret" : stopped ? "stopped" : undefined) : undefined}
+            className={cn("text-base leading-relaxed", stopped && "text-muted-foreground")}
+          />
+        ) : (
+          <MediaTag key={`${part.at}-media`} paths={part.paths} host={host} onOpen={onOpenMedia} />
+        ),
+      )}
     </div>
   )
 }
