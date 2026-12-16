@@ -134,7 +134,7 @@ logger = logging.getLogger(__name__)
 # status of every item on the host that owns it (`reads.py`, ADR 0254): one row per item and the
 # moment it was last read on any of the account's devices, which is the map the `reads` document
 # holds, moved beside the items it is about.
-SCHEMA_VERSION = 95
+SCHEMA_VERSION = 96
 
 
 def data_dir(hermes_home: Path) -> Path:
@@ -1509,6 +1509,11 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
                )"""
         )
         conn.execute("CREATE INDEX IF NOT EXISTS read_at ON reads (at)")
+        # v96: which of a meeting's action items are done, as a JSON list of their places in the
+        # notes (meetings.py).
+        meeting_columns = {row[1] for row in conn.execute("PRAGMA table_info(meetings)")}
+        if "done_items" not in meeting_columns:
+            conn.execute("ALTER TABLE meetings ADD COLUMN done_items TEXT NOT NULL DEFAULT '[]'")
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
 

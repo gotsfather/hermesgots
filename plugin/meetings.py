@@ -22,6 +22,8 @@ with the app closed:
   lines it rests on as ``[12:04]`` stamps; the check is code, not trust: a stamp the transcript
   doesn't have is dropped, and a bullet left with none is kept but marked ``unsourced``. An action
   item's owner is kept only if the transcript says that name, else it reads "Owner not stated".
+- **Done.** An action item can be marked done (``set_done``), by its place in the notes; the mark is
+  kept beside the notes, so writing them again starts every item open.
 - **Tell.** A push when the notes are ready (``meeting_done``) and when a step fails
   (``meeting_failed``).
 - **Resume.** A restart continues a meeting in ``transcribing`` from its first part not yet done, and
@@ -119,6 +121,43 @@ def folder(path: Path, meeting_id: str) -> Path:
     return path.parent / "meetings" / meeting_id
 
 
+def _is_kept(file: Path) -> bool:
+    """Whether a file in a meeting's folder is its joined recording, kept for playing back."""
+    return file.name.startswith("audio.") and file.suffix != ".partial"
+
+
+def kept_audio(path: Path, meeting_id: str) -> Optional[Path]:
+    """The recording kept for playing back, once it's transcribed; None for a transcript, or a
+    meeting transcribed before recordings were kept."""
+    found = sorted(folder(path, meeting_id).glob("audio.*"))
+    return next((file for file in found if _is_kept(file)), None)
+
+
+def recording(path: Path, meeting_id: str) -> Optional[Path]:
+    """The kept recording of a ready meeting this host holds; only a known id names a folder."""
+    found = meeting(path, meeting_id)
+    if found is None or not found["audio"]:
+        return None
+    return kept_audio(path, meeting_id)
+
+
+def set_done(path: Path, meeting_id: str, item: Any, done: Any) -> Dict[str, Any]:
+    """Marks one action item done or open again, by its place in the notes' action items."""
+    found = _need(path, meeting_id)
+    items = (found.get("notes") or {}).get("action_items") or []
+    if not isinstance(item, int) or isinstance(item, bool) or not 0 <= item < len(items):
+        raise MeetingError("No such action item.", 404)
+    if not isinstance(done, bool):
+        raise MeetingError("done must be true or false.")
+    marked = set(found["done_items"])
+    if done:
+        marked.add(item)
+    else:
+        marked.discard(item)
+    _update(path, meeting_id, done_items=json.dumps(sorted(marked)))
+    return _need(path, meeting_id)
+
+
 def no_notes() -> Optional[str]:
     """Why this host can't write notes, else None."""
     if getattr(ctx, "llm", None) is None:
@@ -202,7 +241,7 @@ def create(
     return meeting(path, meeting_id)  # type: ignore[return-value]
 
 
-def _view(conn: sqlite3.Connection, row: sqlite3.Row, full: bool) -> Dict[str, Any]:
+def _view(conn: sqlite3.Connection, path: Path, row: sqlite3.Row, full: bool) -> Dict[str, Any]:
     done = conn.execute(
         "SELECT COUNT(*) FROM meeting_parts WHERE meeting_id = ? AND done = 1", (row["id"],)
     ).fetchone()[0]
@@ -220,6 +259,8 @@ def _view(conn: sqlite3.Connection, row: sqlite3.Row, full: bool) -> Dict[str, A
         "duration": row["duration"],
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
+        "done_items": json.loads(row["done_items"] or "[]"),
+        "audio": row["stage"] == "ready" and kept_audio(path, row["id"]) is not None,
     }
     if full:
         found["transcript"] = json.loads(row["transcript"] or "[]")
@@ -237,7 +278,7 @@ def meetings(path: Path, profile: Optional[str] = None) -> List[Dict[str, Any]]:
     conn = _open(path)
     try:
         rows = conn.execute("SELECT * FROM meetings ORDER BY created_at DESC").fetchall()
-        return [_view(conn, row, False) for row in rows if profile is None or row["profile"] == profile]
+        return [_view(conn, path, row, False) for row in rows if profile is None or row["profile"] == profile]
     finally:
         conn.close()
 
@@ -246,7 +287,7 @@ def meeting(path: Path, meeting_id: str) -> Optional[Dict[str, Any]]:
     conn = _open(path)
     try:
         row = conn.execute("SELECT * FROM meetings WHERE id = ?", (meeting_id,)).fetchone()
-        return _view(conn, row, True) if row is not None else None
+        return _view(conn, path, row, True) if row is not None else None
     finally:
         conn.close()
 
@@ -518,7 +559,19 @@ def _transcribe(path: Path, meeting_id: str) -> None:
         raise MeetingError("Nobody could be heard in the recording.")
     lines.sort(key=lambda line: line["at"])
     _update(path, meeting_id, stage="writing", transcript=json.dumps(lines), duration=lines[-1]["at"], error=None)
-    shutil.rmtree(folder(path, meeting_id), ignore_errors=True)
+    # The joined recording stays for playing back; anything else in the folder was only scaffolding.
+    # Listed first, so removing files doesn't change what's being walked.
+    try:
+        leftovers = list(folder(path, meeting_id).iterdir())
+    except FileNotFoundError:
+        leftovers = []
+    for leftover in leftovers:
+        if _is_kept(leftover):
+            continue
+        if leftover.is_dir():
+            shutil.rmtree(leftover, ignore_errors=True)
+        else:
+            leftover.unlink(missing_ok=True)
 
 
 # --- notes --------------------------------------------------------------------------------------
@@ -983,7 +1036,7 @@ def _write(path: Path, meeting_id: str) -> None:
         raise MeetingError("There is no transcript to write notes from.")
     notes = write_notes(found["transcript"])
     notes["topics"] = write_topics(found["transcript"])
-    _update(path, meeting_id, stage="ready", notes=json.dumps(notes), error=None)
+    _update(path, meeting_id, stage="ready", notes=json.dumps(notes), done_items="[]", error=None)
     _tell(path, "meeting_done", meeting_id, found["title"])
 
 

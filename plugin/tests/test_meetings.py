@@ -162,7 +162,36 @@ class MeetingsTest(unittest.TestCase):
             [{"at": 1, "text": "Hello"}, {"at": 8, "text": "there"}, {"at": 303, "text": "Back"}],
         )
         self.assertEqual(done["duration"], 303)
-        self.assertFalse(meetings.folder(self.path, found["id"]).exists())
+        kept = [f.name for f in meetings.folder(self.path, found["id"]).iterdir()]
+        self.assertEqual(kept, ["audio.webm"])
+        self.assertFalse(done["audio"])  # only once the notes are written
+
+    def test_the_recording_is_kept_for_playing_back_once_ready(self):
+        tt, found = self.audio(1)
+        with_model(tt, [[Segment(0, "Ship it Friday")]])
+        self.upload(found["id"], 0, b"whole")
+        meetings.finish(self.path, found["id"])
+        meetings._transcribe(self.path, found["id"])
+        self.llm.answers.extend([notes(), {"topics": []}])
+        meetings._write(self.path, found["id"])
+        done = meetings.meeting(self.path, found["id"])
+        self.assertTrue(done["audio"])
+        self.assertTrue(meetings.meetings(self.path)[0]["audio"])
+        self.assertEqual(meetings.recording(self.path, found["id"]).read_bytes(), b"whole")
+        for unknown in ("..", "m_nope"):
+            self.assertIsNone(meetings.recording(self.path, unknown))
+
+    def test_a_transcript_has_no_recording(self):
+        done = self.written([{"at": 0, "text": "Hi"}], notes(), {"topics": []})
+        self.assertFalse(done["audio"])
+        self.assertIsNone(meetings.kept_audio(self.path, done["id"]))
+
+    def test_a_half_joined_recording_is_not_played(self):
+        _, found = self.audio(1)
+        where = meetings.folder(self.path, found["id"])
+        where.mkdir(parents=True, exist_ok=True)
+        (where / "audio.partial").write_bytes(b"x")
+        self.assertIsNone(meetings.kept_audio(self.path, found["id"]))
 
     def test_the_chunks_are_joined_in_order_and_cut_into_windows(self):
         tt, found = self.audio(2, seconds=700)
@@ -389,6 +418,39 @@ class MeetingsTest(unittest.TestCase):
         again = self.written(lines, notes("S."), ValueError("bad"))
         self.assertEqual(again["stage"], "ready")
         self.assertEqual(again["notes"]["topics"], [])
+
+    def todo(self):
+        lines = [{"at": 0, "text": "Ana sends the deck."}, {"at": 30, "text": "Ben books the room."}]
+        items = [{"text": "Send the deck", "cites": ["0:00"]}, {"text": "Book the room", "cites": ["0:30"]}]
+        return self.written(lines, notes("S.", action_items=items), {"topics": []})
+
+    def test_an_action_item_is_marked_done_and_open_again(self):
+        found = self.todo()
+        self.assertEqual(found["done_items"], [])
+        self.assertEqual(meetings.set_done(self.path, found["id"], 1, True)["done_items"], [1])
+        self.assertEqual(meetings.set_done(self.path, found["id"], 0, True)["done_items"], [0, 1])
+        self.assertEqual(meetings.set_done(self.path, found["id"], 1, True)["done_items"], [0, 1])
+        self.assertEqual(meetings.set_done(self.path, found["id"], 1, False)["done_items"], [0])
+        self.assertEqual(meetings.meetings(self.path)[0]["done_items"], [0])
+
+    def test_a_done_mark_needs_a_real_item_and_a_yes_or_no(self):
+        found = self.todo()
+        for item in (2, -1, "0", True, None):
+            with self.assertRaises(meetings.MeetingError) as raised:
+                meetings.set_done(self.path, found["id"], item, True)
+            self.assertEqual(raised.exception.status, 404)
+        with self.assertRaises(meetings.MeetingError) as raised:
+            meetings.set_done(self.path, found["id"], 0, "yes")
+        self.assertEqual(raised.exception.status, 400)
+        with self.assertRaises(meetings.MeetingError):
+            meetings.set_done(self.path, "nope", 0, True)
+
+    def test_writing_the_notes_again_starts_every_item_open(self):
+        found = self.todo()
+        meetings.set_done(self.path, found["id"], 0, True)
+        self.llm.answers.extend([notes("Again.", action_items=[{"text": "New", "cites": []}]), {"topics": []}])
+        meetings._write(self.path, found["id"])
+        self.assertEqual(meetings.meeting(self.path, found["id"])["done_items"], [])
 
     def ready(self):
         lines = [
