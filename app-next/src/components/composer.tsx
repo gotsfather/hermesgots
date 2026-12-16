@@ -87,12 +87,10 @@ export function PromptForm({
   const box = useRef<HTMLTextAreaElement>(null)
   /**
    * Whether the words have moved to the line above the controls, because they no longer fit beside
-   * them. They keep the room they had there, moved by any change of the box's own width, so a
-   * rotation cannot flip them back and forth as the row they sit on changes width.
+   * them. The room is measured afresh from the box and its controls' own widths, so a resize or a
+   * mode pill changing its words moves them back when they fit again.
    */
   const [stacked, setStacked] = useState(false)
-  const inlineRoom = useRef(0)
-  const formWidth = useRef(0)
   const measure = useRef<() => void>(() => {})
   useLayoutEffect(() => {
     const el = box.current
@@ -102,89 +100,72 @@ export function PromptForm({
       if (!multiline) return
       const form = el.form
       if (!form) return
-      if (stacked) {
-        const delta = form.clientWidth - formWidth.current
-        if (delta) inlineRoom.current = Math.max(0, inlineRoom.current + delta)
-      } else {
-        inlineRoom.current = el.clientWidth
-      }
-      formWidth.current = form.clientWidth
-      const wide =
-        value.includes("\n") ||
-        (inlineRoom.current > 0 && wordWidth(el, value) > inlineRoom.current)
+      const style = getComputedStyle(form)
+      const controls = [...form.children].filter(
+        (child): child is HTMLElement => child !== el && child instanceof HTMLElement,
+      )
+      const chrome = controls.reduce((sum, child) => sum + child.getBoundingClientRect().width, 0)
+      const room =
+        form.clientWidth -
+        (parseFloat(style.paddingLeft) || 0) -
+        (parseFloat(style.paddingRight) || 0) -
+        chrome -
+        (parseFloat(style.columnGap) || 0) * controls.length
+      const wide = value.includes("\n") || (room > 0 && wordWidth(el, value) > room)
       if (wide !== stacked) setStacked(wide)
     }
     measure.current = run
     run()
   }, [value, multiline, stacked])
-  // A box drawn wider or narrower wraps its words afresh, so it fits them again; its own change of
-  // height is not a reason to.
+  // A box drawn wider or narrower wraps its words afresh, so it fits them again; a control that
+  // grows or shrinks changes the room beside it, and the box's own change of height is no reason to.
   useLayoutEffect(() => {
     const el = box.current
     if (!el || typeof ResizeObserver === "undefined") return
     const form = el.form
-    let width = el.clientWidth
-    let outer = form?.clientWidth ?? 0
-    const watch = new ResizeObserver(() => {
-      const nextOuter = form?.clientWidth ?? outer
-      if (el.clientWidth === width && nextOuter === outer) return
-      width = el.clientWidth
-      outer = nextOuter
-      measure.current()
-    })
+    const watch = new ResizeObserver(() => measure.current())
     watch.observe(el)
-    if (form) watch.observe(form)
+    if (form) {
+      watch.observe(form)
+      for (const child of form.children) if (child !== el) watch.observe(child)
+    }
     return () => watch.disconnect()
   }, [multiline])
-  if (multiline) {
-    const field = (
-      <textarea
-        ref={box}
-        rows={1}
-        value={value}
-        onChange={(e) => onChange?.(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") onEscape?.(typed)
-          if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || !enterSends()) return
-          e.preventDefault()
-          if (typed) onSend?.()
-        }}
-        placeholder={label}
-        aria-label={label}
-        className={cn(
-          "max-h-[212px] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-2.5 text-base leading-6 outline-none placeholder:text-muted-foreground",
-          stacked && "w-full flex-none px-4",
-          inputClassName,
-        )}
-      />
-    )
+  if (multiline)
     return (
       <form
-        className={cn(className, stacked && "flex-col items-stretch")}
+        className={cn(className, stacked && "flex-wrap")}
         onSubmit={(e) => {
           e.preventDefault()
           if (typed) onSend?.()
         }}
       >
-        {stacked ? (
-          <>
-            {field}
-            <div className="flex min-h-11 items-center gap-1">
-              {before}
-              <span aria-hidden className="flex-1" />
-              {after(typed)}
-            </div>
-          </>
-        ) : (
-          <>
-            {before}
-            {field}
-            {after(typed)}
-          </>
-        )}
+        {before}
+        <textarea
+          ref={box}
+          rows={1}
+          value={value}
+          onChange={(e) => onChange?.(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") onEscape?.(typed)
+            if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || !enterSends())
+              return
+            e.preventDefault()
+            if (typed) onSend?.()
+          }}
+          placeholder={label}
+          aria-label={label}
+          className={cn(
+            "max-h-[212px] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-2.5 text-base leading-6 outline-none placeholder:text-muted-foreground",
+            stacked && "order-first w-full flex-none px-4",
+            inputClassName,
+          )}
+        />
+        <span className={cn("flex shrink-0 items-center", stacked && "ml-auto")}>
+          {after(typed)}
+        </span>
       </form>
     )
-  }
   return (
     <form
       className={className}
