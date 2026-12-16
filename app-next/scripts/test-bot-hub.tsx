@@ -95,7 +95,7 @@ test("a switch replaces the address, so back leaves the app rather than stepping
   await db.profiles.clear()
 })
 
-test("a place not built yet opens and says so, and Chat is back where it was", async () => {
+test("a place opens over Chat, the next replaces it, and Chat is back where it was", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   await mount(
     <MemoryRouter initialEntries={["/bot/p1/chat"]}>
@@ -107,7 +107,7 @@ test("a place not built yet opens and says so, and Chat is back where it was", a
     async () => {
       await settle()
       await click(find('nav[aria-label="Places"] button[aria-label="Canvas"]'))
-      assert.match(find("main")?.textContent ?? "", /CanvasNot in this build yet\./)
+      assert.match(find("main")?.textContent ?? "", /Canvas/)
       assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "PUSH", "pushed over Chat")
       absent('input[aria-label="Message Hermes"]', "no box on a page that isn't Chat")
       await click(find('nav[aria-label="Places"] button[aria-label="Research"]'))

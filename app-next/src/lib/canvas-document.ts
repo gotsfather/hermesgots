@@ -341,9 +341,7 @@ function rewriteHtml(html: string, change: (attributes: string) => string): stri
   const open = /<html\b([^>]*)>/i.exec(html)
   if (!open) return html
   return (
-    html.slice(0, open.index) +
-    `<html${change(open[1])}>` +
-    html.slice(open.index + open[0].length)
+    html.slice(0, open.index) + `<html${change(open[1])}>` + html.slice(open.index + open[0].length)
   )
 }
 

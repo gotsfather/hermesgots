@@ -18,6 +18,7 @@ import {
 } from "lucide-react"
 import { createElement, type ReactNode } from "react"
 
+import type { Face } from "@/lib/face"
 import { cn } from "@/lib/utils"
 import { botById } from "./bots"
 import {
@@ -38,6 +39,9 @@ import { PillButton, SendButton } from "./page-frame"
 import { PromptForm } from "./composer"
 import { useDevice } from "./responsive"
 import { WorkSpinner } from "./work-marks"
+
+/** A bot's face, as a tile or card draws it. */
+type Coin = { face: Face; name?: string }
 
 /** A canvas's mark: its icon or emoji on a square in its own hue. */
 export function CanvasMark({
@@ -165,6 +169,7 @@ export function WidgetTile({
   size,
   sizes,
   bot,
+  coin,
   editing,
   onOpen,
   onRemove,
@@ -176,6 +181,8 @@ export function WidgetTile({
   sizes: WidgetSize[]
   /** Whose canvas, where the board holds more than one bot's. */
   bot?: string
+  /** A real bot's face, in place of the seed's. */
+  coin?: Coin
   editing?: boolean
   onOpen?: () => void
   onRemove?: () => void
@@ -201,8 +208,12 @@ export function WidgetTile({
       >
         {children}
       </button>
-      {bot && !editing && (
-        <CoinFace coin={botById(bot)} size={22} className="absolute right-2.5 bottom-2.5" />
+      {(coin ?? bot) && !editing && (
+        <CoinFace
+          coin={coin ?? botById(bot ?? "")}
+          size={22}
+          className="absolute right-2.5 bottom-2.5"
+        />
       )}
       {editing && (
         <>
@@ -301,12 +312,15 @@ export function CanvasCard({
   canvas,
   art,
   face,
+  coin,
   onOpen,
 }: {
   canvas: CanvasView
   /** Its picture: the host's tile image, or the seed's bars. */
   art: ReactNode
   face?: boolean
+  /** A real bot's face, in place of the seed's. */
+  coin?: Coin
   onOpen: () => void
 }) {
   const line = cardLine(canvas)
@@ -355,7 +369,7 @@ export function CanvasCard({
             <span className="truncate">{line.t}</span>
           </span>
         </span>
-        {face && <CoinFace coin={botById(canvas.bot)} size={26} />}
+        {face && <CoinFace coin={coin ?? botById(canvas.bot)} size={26} />}
       </span>
     </button>
   )
@@ -729,7 +743,7 @@ export function ChangesPanel({
           <XIcon aria-hidden className="size-5" />
         </button>
       </header>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pt-1 pb-4">
         {build?.phase === "waiting" ? (
           <PlanCard build={build} onApprove={onApprove} onStop={onStop} />
         ) : build ? (

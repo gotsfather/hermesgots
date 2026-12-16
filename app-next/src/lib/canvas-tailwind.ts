@@ -57,7 +57,10 @@ export function canvasClasses(html: string): string[] {
   const found = new Set<string>()
   const attribute = /(?:^|[\s"'/<])class\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'`=<>]+))/gi
   for (const match of markup.matchAll(attribute)) {
-    const value = (match[1] ?? match[2] ?? match[3] ?? "").replace(/&#(?:32|x20);|&nbsp;|&Tab;/gi, " ")
+    const value = (match[1] ?? match[2] ?? match[3] ?? "").replace(
+      /&#(?:32|x20);|&nbsp;|&Tab;/gi,
+      " ",
+    )
     for (const name of value.split(/\s+/)) if (name) found.add(name)
   }
   return [...found].sort()

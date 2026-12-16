@@ -4,6 +4,7 @@ import { Route, Routes, useNavigate } from "react-router"
 
 import { Mark } from "@/components/mark"
 import { Setup } from "@/components/setup/setup"
+import { ownerOf } from "@/lib/canvas-board"
 import { db } from "@/lib/db"
 import { onAppLink } from "@/lib/native"
 import { onOpenPush } from "@/lib/push"
@@ -52,10 +53,15 @@ function Arrivals() {
       receiveShare(share)
       void navigate("/share")
     })
-    // A pinned canvas's shortcut: Canvas is the bot's place, which comes in a later milestone.
+    // A home screen widget's or a pinned canvas's tap: the canvas on its own bot's Canvas, where this
+    // device has read it, else Canvas on the bot opened last.
     onAppLink((url) => {
       if (!url.startsWith("gots://canvas")) return false
-      void navigate("/canvas")
+      const id = new URL(url).searchParams.get("id") ?? ""
+      const bot = id ? ownerOf(id) : undefined
+      void navigate(
+        bot ? `/bot/${encodeURIComponent(bot)}/canvas/${encodeURIComponent(id)}` : "/canvas",
+      )
       return true
     })
     return () => {

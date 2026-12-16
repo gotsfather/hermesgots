@@ -57,6 +57,8 @@ export function CanvasHome({
   onMake,
   onStarter,
   onGallery,
+  botName = "Hermes",
+  inHub,
 }: {
   title: string
   lead: { t: string; tone?: Tone }[]
@@ -71,6 +73,9 @@ export function CanvasHome({
   onMake: () => void
   onStarter: (words: string) => void
   onGallery: () => void
+  botName?: string
+  /** Drawn in the app's hub, which brings its own phone header and gutters. */
+  inHub?: boolean
 }) {
   const device = useDevice()
   const phone = device === "phone"
@@ -78,10 +83,10 @@ export function CanvasHome({
     <div
       className={cn(
         "mx-auto flex w-full max-w-[1120px] flex-col gap-6",
-        phone ? "px-4 pb-10" : "px-7 pt-7 pb-10",
+        phone ? (inHub ? "pb-10" : "px-4 pb-10") : "px-7 pt-7 pb-10",
       )}
     >
-      {phone && <PhoneTop search="Search canvases" />}
+      {phone && !inHub && <PhoneTop search="Search canvases" />}
       <HomeTitle title={title}>{!empty && <LeadLine parts={lead} />}</HomeTitle>
       {empty ? (
         <EmptyState
@@ -105,8 +110,8 @@ export function CanvasHome({
           <span className="block text-lg font-semibold text-foreground">
             Ask for a page, get one
           </span>
-          A tracker, a dashboard, a tool. Hermes builds, checks and keeps it current. Any canvas can
-          have a widget.
+          A tracker, a dashboard, a tool. {botName} builds, checks and keeps it current. Any canvas
+          can have a widget.
         </EmptyState>
       ) : (
         <>
@@ -263,6 +268,7 @@ export function MakeSheet({
   onMake,
   onClose,
   busy,
+  botName = "Hermes",
 }: {
   value: string
   onChange: (v: string) => void
@@ -273,9 +279,10 @@ export function MakeSheet({
   onMake: () => void
   onClose: () => void
   busy?: boolean
+  botName?: string
 }) {
   return (
-    <PageSheet title="New canvas" sub="Hermes makes it, you OK the plan" onClose={onClose}>
+    <PageSheet title="New canvas" sub={`${botName} makes it, you OK the plan`} onClose={onClose}>
       <AskField label="What should it be?" value={value} onChange={onChange} ideas={starters} />
       {files.length > 0 && (
         <p className="text-sm text-muted-foreground">
@@ -438,6 +445,8 @@ export function NewWidgetSheet({
   without,
   onMake,
   onClose,
+  botName = "Hermes",
+  busy,
 }: {
   value: string
   onChange: (v: string) => void
@@ -448,6 +457,8 @@ export function NewWidgetSheet({
   without: CanvasView[]
   onMake: () => void
   onClose: () => void
+  botName?: string
+  busy?: boolean
 }) {
   return (
     <PageSheet title="New widget" sub="Say what it shows" onClose={onClose}>
@@ -462,7 +473,7 @@ export function NewWidgetSheet({
         <span className="text-sm font-medium">Put it on</span>
         <div role="radiogroup" aria-label="Put it on" className="flex flex-col gap-1">
           {[
-            { id: "new", title: "A new canvas", sub: "Hermes makes a small page with it" },
+            { id: "new", title: "A new canvas", sub: `${botName} makes a small page with it` },
             ...without.map((c) => ({ id: c.id, title: c.title, sub: "Adds it to this canvas" })),
           ].map((o) => (
             <button
@@ -486,8 +497,8 @@ export function NewWidgetSheet({
           ))}
         </div>
       </div>
-      <PillButton size={48} dark wide disabled={!value.trim()} onClick={onMake}>
-        Make it
+      <PillButton size={48} dark wide disabled={!value.trim() || busy} onClick={onMake}>
+        {busy ? "Making it…" : "Make it"}
       </PillButton>
       <p className="text-center text-[13px] text-muted-foreground">
         Every widget lives on a canvas. Tap it to open the canvas.

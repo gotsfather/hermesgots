@@ -124,22 +124,30 @@ export async function pluginCall<T = unknown>(
   })
   if (!response.ok) {
     let said: string | undefined
+    let code: string | undefined
     try {
-      const answer = (await response.json()) as { error?: string | { message?: string } }
+      const answer = (await response.json()) as {
+        error?: string | { message?: string; code?: unknown }
+      }
       said = typeof answer.error === "string" ? answer.error : answer.error?.message
+      const named = typeof answer.error === "object" ? answer.error?.code : undefined
+      code = typeof named === "string" && named ? named : undefined
     } catch {
       // Not JSON.
     }
-    throw new PluginRefused(said ?? `The host answered ${response.status}.`, response.status)
+    throw new PluginRefused(said ?? `The host answered ${response.status}.`, response.status, code)
   }
   return (await response.json().catch(() => ({}))) as T
 }
 
 export class PluginRefused extends Error {
   readonly status: number
-  constructor(message: string, status: number) {
+  /** The host's own name for the refusal, where it gives one: a canvas's consent hold is one. */
+  readonly code?: string
+  constructor(message: string, status: number, code?: string) {
     super(message)
     this.name = "PluginRefused"
     this.status = status
+    if (code) this.code = code
   }
 }
