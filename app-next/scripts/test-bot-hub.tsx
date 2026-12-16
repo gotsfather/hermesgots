@@ -1461,6 +1461,51 @@ test("Roster opens beside the sidebar without a notch", async () => {
         assert.ok(find('[role="dialog"][aria-label="Switch bots"]'), "Roster opens from the card")
         assert.ok(find('[data-roster-at="side"]'), "Roster opens beside the sidebar")
         absent("[data-roster-notch]", "no notch points at nothing")
+        await click(find('button[aria-label="Close"]'))
+        assert.ok(
+          find('[role="dialog"][aria-label="Switch bots"]'),
+          "Roster stays while it leaves",
+        )
+        await leave()
+        absent('[role="dialog"][aria-label="Switch bots"]', "Roster closes after leaving")
+      },
+    )
+  } finally {
+    HTMLElement.prototype.getBoundingClientRect = wasRect
+    await db.profiles.clear()
+  }
+})
+
+test("a sidebar opening resized to a phone keeps Roster's notch", async () => {
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1), profile("p2", "Scout", 2)])
+  let width = 1400
+  const wasRect = HTMLElement.prototype.getBoundingClientRect
+  HTMLElement.prototype.getBoundingClientRect = () =>
+    ({ width, height: 900, top: 0, left: 0, right: width, bottom: 900, x: 0, y: 0 }) as DOMRect
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await click(find('aside[aria-label="Sidebar"] button[aria-haspopup="dialog"]'))
+        assert.ok(find('[data-roster-at="side"]'), "Roster opens beside the sidebar")
+        absent("[data-roster-notch]", "with no notch")
+        width = 390
+        const face = find('[data-device]')
+        const watcher = (
+          globalThis as unknown as {
+            __resizeObservers: { watching: Element[]; report: () => void }[]
+          }
+        ).__resizeObservers.find((one) => one.watching.includes(face!))
+        assert.ok(watcher, "the screen watches its own width")
+        await act(async () => watcher!.report())
+        await settle()
+        assert.ok(find('[role="dialog"][aria-label="Switch bots"]'), "Roster stays open")
+        assert.ok(find("[data-roster-notch]"), "a phone shows the notch under its header face")
       },
     )
   } finally {

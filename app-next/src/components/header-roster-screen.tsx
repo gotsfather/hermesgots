@@ -10,6 +10,7 @@ import { BOTS, THREE, needYou, type Bot } from "./bots"
 import { chatSeed } from "./chat-seed"
 import { ChatLog } from "./chat-screen"
 import { Composer, MadeChip } from "./composer"
+import { useDevice } from "./responsive"
 import { Hub, Toast } from "./hub"
 import { Roster, RosterHint } from "./roster"
 
@@ -26,6 +27,7 @@ export function HeaderRosterScreen({
   bots?: number
 }) {
   const bots = count > 3 ? BOTS : THREE
+  const device = useDevice()
   const [current, setCurrent] = useState<Bot>(bots[0])
   const [recent, setRecent] = useState(["scout", "courier", "atlas"])
   const [open, setOpen] = useState(!["rest", "holding"].includes(start))
@@ -42,6 +44,7 @@ export function HeaderRosterScreen({
       bot={current}
       others={needYou(bots, current.id).length}
       rosterOpen={open}
+      rosterAnchor="side"
       holding={start === "holding"}
       onFaceHold={() => {
         setToast("")
@@ -57,6 +60,7 @@ export function HeaderRosterScreen({
             query={query}
             onQueryChange={setQuery}
             onPick={pick}
+            noArrow={device !== "phone"}
             sliding={start === "slide" ? "scout" : undefined}
             superAgent={start === "super"}
           />

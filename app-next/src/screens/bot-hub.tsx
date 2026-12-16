@@ -844,7 +844,7 @@ function BotHubFor({
               onNew={openNewBot}
               onProfile={() => go("profile")}
               noManage
-              noArrow={rosterAnchor === "side"}
+              noArrow={device !== "phone" && rosterAnchor === "side"}
               sliding={sliding}
             />
           )}

@@ -262,7 +262,6 @@ function WideHub({
   const card = rosterOpen
     ? (onFaceTap ?? onFaceHold)
     : (onCard ?? onFaceHold ?? onFaceTap)
-  const shownRoster = rosterOpen ? roster : undefined
   return (
     <HubScope
       bot={bot}
@@ -314,12 +313,12 @@ function WideHub({
         dock={dock}
         head={head}
         wide={wide}
-        roster={rosterAnchor === "face" ? shownRoster : undefined}
+        roster={rosterAnchor === "face" ? roster : undefined}
       >
         {children}
       </WideColumn>
       {aside}
-      {shownRoster && rosterAnchor !== "face" && (
+      {roster && rosterAnchor !== "face" && (
         <div
           data-roster-at="side"
           className={cn(
