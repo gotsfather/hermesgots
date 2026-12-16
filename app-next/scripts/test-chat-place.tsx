@@ -37,10 +37,10 @@ const profile: Profile = {
 }
 
 /** The host: answers the reads, takes a run, and streams it when the test says. */
-function host({ refuse = false, refuseSteer = false } = {}) {
+function host({ refuse = false, refuseSteer = false, rows: initialRows = [] as unknown[] } = {}) {
   const seen: string[] = []
   const bodies: Record<string, unknown> = {}
-  let rows: unknown[] = []
+  let rows: unknown[] = initialRows
   let push: ((line: string) => void) | undefined
   let end: (() => void) | undefined
   const json = (body: unknown, status = 200) =>
@@ -83,7 +83,6 @@ function host({ refuse = false, refuseSteer = false } = {}) {
     if (url.includes("/messages?")) return json({ data: rows })
     if (url.endsWith("/runs/live")) return json({ run_ids: {} })
     if (url.endsWith("/agents")) return json({ agents: [] })
-    if (url.endsWith("/todos")) return json({ todos: [] })
     if (method === "POST" && url.endsWith("/v1/runs")) {
       if (refuse) throw new TypeError("Failed to fetch")
       return json({ run_id: "r1" })
@@ -210,6 +209,59 @@ test("a message the host can't take stays as not sent, and Try again sends it", 
 
 const button = (text: string) =>
   [...document.querySelectorAll("button")].find((b) => b.textContent === text) ?? null
+
+test("a chat shows its to-do list from the transcript with no plugin route", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put({
+    id: "c1",
+    profileId: "p1",
+    hermesSessionId: "s1",
+    title: "Move",
+    createdAt: 1,
+    updatedAt: 1,
+  })
+  const todo = {
+    revision: 2,
+    todos: [
+      { id: "1", content: "Pack", status: "completed" },
+      { id: "2", content: "Move", status: "in_progress" },
+    ],
+  }
+  const fake = host({
+    rows: [
+      { id: 1, role: "user", content: "Plan the move", timestamp: 1 },
+      {
+        id: 2,
+        role: "assistant",
+        content: "",
+        timestamp: 2,
+        tool_calls: [
+          {
+            id: "c1",
+            type: "function",
+            function: { name: "todo_list", arguments: JSON.stringify({ todos: todo.todos }) },
+          },
+        ],
+      },
+      {
+        id: 3,
+        role: "tool",
+        content: JSON.stringify(todo),
+        tool_call_id: "c1",
+        tool_name: "todo_list",
+        timestamp: 3,
+      },
+      { id: 4, role: "assistant", content: "On it.", finish_reason: "stop", timestamp: 4 },
+    ],
+  })
+  await mount(screen, async () => {
+    await settle()
+    assert.match(document.body.textContent ?? "", /1 of 2 to-dos done/)
+    assert.ok(!fake.seen.some((line) => line.includes("/todos")), "the plugin route is not read")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
 
 test("a command waiting on your OK takes the composer's place, and your answer goes to the host", async () => {
   await db.profiles.put(profile)

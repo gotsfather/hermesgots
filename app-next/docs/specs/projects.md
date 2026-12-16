@@ -108,7 +108,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - The To do lane is your tasks idea, for one project: meeting action items and GitHub issues.
 - Ticking an item off works on this device only. Keeping it needs a done flag in the plugin.
-- A bot’s own to-do list in a chat is already in the plugin, from its todo_list tool.
+- A bot’s own to-do list in a chat is already in its transcript, from its todo_list tool.
 - A tasks place across every project and chat stays for later, as you said.
 
 ### What this needs, honestly

@@ -34,7 +34,7 @@ unlike its line here fails the tests.
 - **Code** · `home` · New in the app · desktop
   Bands across the page. Working tiles show a ring for steps done, the step it’s on now, sub-agents, and lines added and removed so far.
 - **A session at work** · `session` · New in the app · desktop
-  The chat on the left and the work on the right. Tap a file to see what changed in it. The ring and the steps come from the to-do list the plugin already keeps.
+  The chat on the left and the work on the right. Tap a file to see what changed in it. The ring and the steps come from the to-do list read off the chat’s transcript.
 
 ### When a session waits on you
 
@@ -104,7 +104,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Where tasks fit
 
-- Steps is your idea of seeing the bot’s current to-do in a chat. The plugin already keeps that list.
+- Steps is your idea of seeing the bot’s current to-do in a chat. The chat’s transcript already keeps that list.
 - It shows on the tile as a ring and the step it’s on, and in full in the work panel.
 - Tasks from meeting recordings live in each project’s To do lane, as in the Projects design.
 - A tasks place across every project and chat stays for later, as you said.
