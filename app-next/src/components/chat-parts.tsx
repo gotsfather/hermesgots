@@ -24,12 +24,13 @@ import { Markdown } from "./markdown"
 import { MediaTag } from "./media-tag"
 import { useDevice } from "./responsive"
 
-/** Where the day changes, and where the news since you last looked starts. */
-export function DayLine({ label, news }: { label: string; news?: boolean }) {
+/** The quiet break below, with its label between two hairlines. */
+function SeparatorLine({ label, news, slot }: { label: string; news?: boolean; slot?: string }) {
   return (
     <div
       role="separator"
       aria-label={label}
+      {...(slot ? { "data-slot": slot } : {})}
       className={cn(
         "flex items-center gap-3 py-2 text-xs font-medium",
         news ? "text-info" : "text-muted-foreground",
@@ -40,6 +41,16 @@ export function DayLine({ label, news }: { label: string; news?: boolean }) {
       <span className={cn("h-px flex-1", news ? "bg-info/30" : "bg-border")} />
     </div>
   )
+}
+
+/** Where the day changes, and where the news since you last looked starts. */
+export function DayLine({ label, news }: { label: string; news?: boolean }) {
+  return <SeparatorLine label={label} news={news} />
+}
+
+/** Where the host compacted the conversation; the rows above are summarised in what follows. */
+export function CompactionLine() {
+  return <SeparatorLine label="Compaction" slot="compaction" />
 }
 
 export type SendState = "sent" | "queued" | "failed" | "steer"

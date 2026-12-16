@@ -28,6 +28,8 @@ unlike its line here fails the tests.
   Once the bot writes, its work folds to one line. One tap opens it: the edit as its diff, the command with what it printed. Both come from the transcript Hermes keeps.
 - **Files in a reply** · `media` · Works today
   A reply names files with `MEDIA:` tags: a picture as a tile, other files as rows. A tap opens the Previewer on the chat’s files.
+- **Compacted chat** · `compacted` · Works today
+  Hermes compacted the conversation: Earlier messages sits above the log, a tap reads the archived turns back into the thread, and a Compaction divider marks where the context split.
 
 ### When Hermes needs you, or you need Hermes
 
@@ -71,6 +73,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - A chat opens on its newest page and reads older pages in on its own until it reaches the top.
 - A small centred loader sits above the rows while older pages load.
+- A compacted chat offers Earlier messages above the rows. A press reads the host's display order and puts the rows the compaction archived back in the thread, once.
+- The host's compaction draws a Compaction divider between the messages either side of it.
 
 ### A reply, start to finish
 

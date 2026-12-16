@@ -170,6 +170,9 @@ async function keptNewest(
   }
 }
 
+/** The host's own page cap for a display-order archive read. */
+export const ARCHIVE_PAGE = 500
+
 /**
  * A session's whole transcript, oldest row first. With `archived` it holds the rows a compaction took
  * out of it too, in the conversation's order rather than the ids'. The host pages newest-first by offset, so older
@@ -180,13 +183,14 @@ export async function readTranscript(
   session: string,
   signal?: AbortSignal,
   archived = false,
+  limit = PAGE,
 ): Promise<Row[]> {
   const pages: Row[][] = []
-  for (let offset = 0; ; offset += PAGE) {
-    const page = await readPage(connection, session, offset, signal, archived)
+  for (let offset = 0; ; offset += limit) {
+    const page = await readPage(connection, session, offset, signal, archived, limit)
     if (repeats(page, pages[0])) throw new HostStuck(`The host answered offset ${offset} again.`)
     pages.unshift(page)
-    if (isLast(page)) break
+    if (page.length < limit) break
   }
   return uniq(pages.flat())
 }
@@ -357,6 +361,45 @@ export async function readSessionFailure(
     if (typeof text !== "string" || !text.trim()) return undefined
     // The host's clock, in ms: a reason older than the turn it would explain is another failure's.
     return { text, ...(typeof at === "number" && at > 0 ? { at: at * 1000 } : {}) }
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * A time the host compacted the session's context, as the plugin recorded it (`compactions.py`).
+ */
+export interface SessionCompaction {
+  at: number
+  /** The summary row the compaction wrote, where the host names it. */
+  row?: number
+}
+
+/**
+ * The compactions the plugin recorded for the session, oldest first. Undefined when the host has no
+ * context route (an older plugin), could not answer, or answered without a list.
+ */
+export async function readSessionCompactions(
+  connection: Connection,
+  session: string,
+  signal?: AbortSignal,
+): Promise<SessionCompaction[] | undefined> {
+  try {
+    const response = await ask(
+      `${plugin(connection)}/sessions/${encodeURIComponent(session)}/context`,
+      { headers: headers(connection), signal: within(signal) },
+    )
+    if (!response.ok) return undefined
+    const { compactions } = (await response.json()) as { compactions?: unknown }
+    if (!Array.isArray(compactions)) return undefined
+    const found: SessionCompaction[] = []
+    for (const raw of compactions) {
+      const item = (raw ?? {}) as { at?: unknown; row?: unknown }
+      if (typeof item.at !== "number" || !Number.isFinite(item.at)) continue
+      const row = typeof item.row === "number" && Number.isInteger(item.row) ? item.row : undefined
+      found.push({ at: item.at, ...(row === undefined ? {} : { row }) })
+    }
+    return found
   } catch {
     return undefined
   }

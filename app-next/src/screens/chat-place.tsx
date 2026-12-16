@@ -642,6 +642,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
           snap={snap}
           onStart={send}
           onOlder={() => void driver.readOlder()}
+          onEarlier={() => void driver.loadEarlier()}
           onRetry={(request) => void driver.retry(request)}
           onResend={(row) =>
             void driver.send(row.row.text, {
