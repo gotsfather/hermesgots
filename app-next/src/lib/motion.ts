@@ -39,3 +39,27 @@ export function slidePage(change: () => void | Promise<void>, dir: 1 | -1 = 1) {
     return done
   })
 }
+
+/**
+ * Switches bots with the sidebar's list sliding out and the new bot's sliding in (`hub-side` in
+ * `src/index.css`). Where the browser can't, or reduced motion is on, the bot just changes.
+ */
+export function swapBot(change: () => void | Promise<void>) {
+  const doc = document as Document & {
+    startViewTransition?: (update: () => void | Promise<void>) => { finished: Promise<void> }
+  }
+  if (!doc.startViewTransition || reducedMotion()) {
+    void change()
+    return
+  }
+  const root = document.documentElement
+  root.dataset.swap = "bot"
+  const t = doc.startViewTransition(() => {
+    let done: void | Promise<void> = undefined
+    flushSync(() => {
+      done = change()
+    })
+    return done
+  })
+  void t.finished.finally(() => delete root.dataset.swap)
+}

@@ -119,7 +119,7 @@ export function PlaceList({
   onGo?: (p: Place) => void
 }) {
   return (
-    <nav aria-label="Places" className="flex flex-col">
+    <nav aria-label="Places" className="flex flex-col gap-1">
       {shownPlaces(places).map(({ id, name, icon: Icon }) => {
         const on = id === current
         const L = lines[id]
@@ -207,7 +207,7 @@ export function ThreadGroups({
   return (
     <div className="flex flex-col gap-2">
       {groups.map((g) => (
-        <section key={g.name} aria-label={g.name}>
+        <section key={g.name} aria-label={g.name} className="flex flex-col gap-1">
           <h3
             className={cn(
               "flex justify-between px-3 pt-2 pb-1 text-[13px] font-semibold",
@@ -313,7 +313,12 @@ export function ThreadSideList({
   return (
     <div className="flex flex-col gap-2">
       {shown.map((g) => (
-        <section key={g.id} aria-label={g.name} style={{ order: g.id === "done" ? 2 : 0 }}>
+        <section
+          key={g.id}
+          aria-label={g.name}
+          className="flex flex-col gap-1"
+          style={{ order: g.id === "done" ? 2 : 0 }}
+        >
           <h3
             className={cn(
               "flex justify-between px-3 pt-2 pb-1 text-[13px] font-semibold",
@@ -378,7 +383,7 @@ export function ThreadSideList({
         </section>
       ))}
       {laterShown.length > 0 && (
-        <section aria-label="Later" style={{ order: 1 }}>
+        <section aria-label="Later" className="flex flex-col gap-1" style={{ order: 1 }}>
           <h3 className="flex justify-between px-3 pt-2 pb-1 text-[13px] font-semibold text-muted-foreground">
             Later
             <span className="font-normal">{laterShown[0].time}</span>
@@ -430,7 +435,7 @@ export function SidebarFrame({
       aria-label="Sidebar"
       className="relative flex h-full w-80 shrink-0 flex-col border-r border-border bg-sidebar"
     >
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">{children}</div>
+      <div className="m-side flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">{children}</div>
       <SidebarFoot workshop={workshop} you={you} collapse onCollapse={onCollapse} />
     </aside>
   )

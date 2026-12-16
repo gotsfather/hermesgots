@@ -610,7 +610,7 @@ function Group({
   // An empty group says nothing the summary line doesn't: it is left out.
   if (count === 0) return null
   return (
-    <section aria-label={title} className="flex flex-col">
+    <section aria-label={title} className="flex flex-col gap-1">
       <h3
         className={cn(
           "px-2 pt-2 pb-1 text-[13px] font-semibold",

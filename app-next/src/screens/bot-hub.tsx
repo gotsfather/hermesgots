@@ -51,7 +51,7 @@ import {
 import { isFailing, isPaused, routinesOf } from "@/lib/routine-plan"
 import { openingBot, useHubBots, useRecentBots, visitBot } from "@/lib/hub-bots"
 import { readLocal, writeLocal } from "@/lib/local"
-import { slidePage, useClosing } from "@/lib/motion"
+import { slidePage, swapBot, useClosing } from "@/lib/motion"
 import { useSyncState } from "@/lib/sync"
 import { tell } from "@/lib/tell"
 import { isSettingsSection, type SettingsSectionId } from "@/lib/settings-sections"
@@ -486,8 +486,8 @@ function BotHubFor({
       const to = botPath(next.id)
       if (overChat.current) {
         overChat.current = false
-        void goBack().then(() => navigate(to, { replace: true }))
-      } else void navigate(to, { replace: true })
+        void goBack().then(() => swapBot(() => void navigate(to, { replace: true })))
+      } else swapBot(() => void navigate(to, { replace: true }))
     },
     [bot.id, navigate],
   )
