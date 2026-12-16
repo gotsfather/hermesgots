@@ -73,6 +73,14 @@ const FAILED = item({
   saved_by: "bot",
   parts: 0,
 })
+const WORDS = item({
+  id: "w1",
+  title: "Idea for the sync rewrite",
+  url: null,
+  source: "",
+  how: "paste",
+  parts: 1,
+})
 const DETAIL = {
   ...READY,
   parts: [
@@ -106,7 +114,8 @@ function host(features: string[], wrote: Wrote) {
               answer: {
                 text: "Keep the data on the device.",
                 used: [
-                  { id: "a1", title: "Local-first software", kind: "read", source: "", part: 1 },
+                  // Parts from 0: the first one counts too.
+                  { id: "a1", title: "Local-first software", kind: "read", source: "", part: 0 },
                 ],
                 searched: 3,
               },
@@ -119,9 +128,15 @@ function host(features: string[], wrote: Wrote) {
     }
     if (path === "/info") return new Response(JSON.stringify({ features }))
     if (path === "/shelf")
-      return new Response(JSON.stringify({ items: [READING, READY, FAILED], unavailable: null }))
+      return new Response(
+        JSON.stringify({
+          items: url.includes("words.invalid") ? [WORDS] : [READING, READY, FAILED],
+          unavailable: null,
+        }),
+      )
     if (path === "/shelf/a1") return new Response(JSON.stringify({ item: DETAIL }))
     if (path === "/shelf/x1") return new Response(JSON.stringify({ item: FAILED }))
+    if (path === "/shelf/w1") return new Response(JSON.stringify({ item: { ...WORDS, parts: [] } }))
     return new Promise(() => undefined)
   }) as typeof fetch
 }
@@ -202,6 +217,21 @@ test("an item's page shows why it was saved, its parts and the chat it was used 
   })
 })
 
+test("saved words have nothing to open, so their page has no Open", async () => {
+  await withHost("words", ["shelf"], async () => {
+    await on("/bot/p1/shelf/w1", async () => {
+      await settled()
+      assert.match(main(), /Idea for the sync rewrite/)
+      const done = button("Done")
+      assert.ok(done)
+      assert.deepEqual(
+        [...(done.parentElement?.querySelectorAll("button") ?? [])].map((b) => b.textContent),
+        ["Ask", "Done"],
+      )
+    })
+  })
+})
+
 test("one it couldn't read offers to paste, keep the link or try again", async () => {
   await withHost("failed", ["shelf"], async (wrote) => {
     await on("/bot/p1/shelf/x1", async () => {
@@ -232,7 +262,7 @@ test("a host that answers from the shelf names what it used", async () => {
         body: { question: "What did I save on sync?" },
       })
       assert.match(main(), /Searched 3 · used 1/)
-      assert.match(main(), /Local-first software · Part: 2/)
+      assert.match(main(), /Local-first software · Part: 1/)
     })
   })
 })
@@ -270,6 +300,31 @@ test("a link shared from another app saves to the shelf on a host that has it", 
           },
         })
         assert.match(document.body.textContent ?? "", /hub/)
+      },
+    )
+  })
+})
+
+test("a link shared with a file goes to a chat, so neither is lost", async () => {
+  const { receiveShare } = await import("@/lib/share")
+  const { ShareScreen } = await import("@/screens/share-screen")
+  await withHost("both", ["shelf"], async () => {
+    receiveShare({
+      id: "sh2",
+      title: "Notes",
+      links: ["https://inkandswitch.com/local-first"],
+      files: [new File(["x"], "notes.pdf", { type: "application/pdf" })],
+      refused: [],
+    })
+    await mount(
+      <MemoryRouter initialEntries={["/share"]}>
+        <Routes>
+          <Route path="/share" element={<ShareScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settled()
+        assert.equal(find('section[aria-label="Save to Shelf"]'), null)
       },
     )
   })

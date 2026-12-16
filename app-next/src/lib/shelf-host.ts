@@ -15,8 +15,6 @@ export const SHELF_FEATURES = {
   shelf: "shelf",
   /** Ask your shelf. */
   ask: "shelf_ask",
-  /** PDFs read into text. */
-  pdf: "shelf_pdf",
 } as const
 
 /** An item as the host answers with it. */
@@ -227,7 +225,7 @@ export async function removeShelfItem(host: HostConnection, id: string) {
 }
 
 /**
- * An ask as the screen reads it. The host names a used part by its number from 0, or none when the
+ * An ask as the screen reads it. The host names the part it gave the model, from 0, or none when the
  * item is one part; the screen says it from 1.
  */
 function askFrom(raw: unknown): HostShelfAsk {
@@ -235,7 +233,7 @@ function askFrom(raw: unknown): HostShelfAsk {
   if (!ask.answer) return ask
   const used = (ask.answer.used as { part?: unknown }[]).map((u) => ({
     ...(u as ShelfAnswer["used"][number]),
-    part: typeof u.part === "number" && u.part > 0 ? String(u.part + 1) : undefined,
+    part: typeof u.part === "number" && u.part >= 0 ? String(u.part + 1) : undefined,
   }))
   return { ...ask, answer: { ...ask.answer, used } }
 }
@@ -262,7 +260,21 @@ export async function readShelfAsk(host: HostConnection, id: string, signal?: Ab
   )
 }
 
-/** The kept file's address with the key, for opening an uploaded PDF. */
+/**
+ * An address the phone's browser can open an uploaded file at without the key: the host signs it
+ * for this file alone, for a few minutes.
+ */
+export async function shelfFileUrl(host: HostConnection, id: string) {
+  const answer = await pluginCall<{ url?: unknown }>(host, path(id, "/file/url"), {
+    body: {},
+    signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
+  })
+  if (typeof answer.url !== "string" || !/^https?:\/\//.test(answer.url))
+    throw new PluginRefused("The host's answer couldn't be read.", 502)
+  return answer.url
+}
+
+/** An uploaded file's bytes, read with the key. */
 export async function readShelfFile(host: HostConnection, id: string) {
   const response = await fetch(`${pluginRoot(host.baseUrl)}${path(id, "/file")}`, {
     headers: host.apiKey ? { Authorization: `Bearer ${host.apiKey}` } : {},
