@@ -5,6 +5,7 @@
  * with what ran and what came back, an edit as its diff.
  */
 import {
+  BookOpenIcon,
   BrainIcon,
   ChevronRightIcon,
   FilePenLineIcon,
@@ -16,19 +17,19 @@ import {
   WrenchIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
 import type { DiffLine, Step, StepKind } from "@/chat-next/rows"
 import { fileNameOf } from "@/lib/media-kind"
 import { cn } from "@/lib/utils"
+import { Markdown } from "./markdown"
+import { PageSheet } from "./page-frame"
+import { Presence } from "./presence"
 import { LineDiff } from "./work-marks"
 
 /** While it works, the block shows this many of its latest steps, with the rest a tap above. */
 const LATEST = 4
-/** Lines of output or diff a step shows before "Show all": 8 on a phone, 12 from `md` up. */
-const PHONE_LINES = 8
-const WIDE_LINES = 12
 /** A folded run lists this many files and searches before "and N more". */
 const ITEMS = 8
 
@@ -126,7 +127,7 @@ export function WorkRow({
           )}
           <ol className="m-0 flex list-none flex-col gap-3.5 p-0">
             {all.slice(hidden).map((step, i) => (
-              <StepItem key={hidden + i} step={step} last={hidden + i === n - 1} />
+              <StepItem key={hidden + i} step={step} first={i === 0} last={hidden + i === n - 1} />
             ))}
           </ol>
         </div>
@@ -143,17 +144,30 @@ function HeadMark({ done, stopped, last }: { done: boolean; stopped: boolean; la
   return last ? <Mark step={{ ...last, running: false }} /> : null
 }
 
-/** Where a step sits on the rail: its mark, and the line down to the next step unless it is the last. */
-function StepItem({ step, last }: { step: Step; last: boolean }) {
+/**
+ * Where a step sits on the rail: its mark, centred on the step beside it, and the line that joins it
+ * to the steps above and below, through the gap between them.
+ */
+function StepItem({ step, first, last }: { step: Step; first: boolean; last: boolean }) {
   return (
-    <li className="relative flex min-w-0 gap-3">
-      {!last && (
-        <span aria-hidden className="absolute top-7 -bottom-3.5 left-[13px] w-0.5 bg-border" />
+    <li className="relative flex min-w-0 items-center gap-3">
+      {!(first && last) && (
+        <span
+          aria-hidden
+          className={cn(
+            "absolute left-[13px] w-0.5 bg-border",
+            first ? "top-1/2" : "-top-[7px]",
+            last ? "bottom-1/2" : "-bottom-[7px]",
+          )}
+        />
       )}
-      <span aria-hidden className="relative flex size-7 shrink-0 items-center justify-center">
+      <span
+        aria-hidden
+        className="relative flex size-7 shrink-0 items-center justify-center rounded-lg bg-background"
+      >
         <Mark step={step} />
       </span>
-      <div className="flex min-w-0 flex-1 flex-col gap-2 pt-[3px]">
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
         <StepBody step={step} />
       </div>
     </li>
@@ -161,10 +175,10 @@ function StepItem({ step, last }: { step: Step; last: boolean }) {
 }
 
 /** Each step's mark is a 28px tile with its kind's 16px icon, the app's icon size: a brain for a
- * thought, a terminal on dark for a command (red once it fails), a pen on green for an edit, a quiet
- * round one for a read or a search. The step at work pulses in the hub's green. */
+ * thought, a terminal on dark for a command (red once it fails), a pen on green for an edit, an open
+ * book for a skill read, a quiet round one for a read or a search. The step at work pulses in the hub's green. */
 function Mark({ step }: { step: Step }) {
-  const Icon = ICON[step.kind]
+  const Icon = step.skill ? BookOpenIcon : ICON[step.kind]
   const tone = step.running
     ? "rounded-lg bg-(--hub) text-white animate-pulse motion-reduce:animate-none"
     : step.failed
@@ -192,14 +206,20 @@ function StepBody({ step }: { step: Step }) {
     case "edit":
       return <Edit step={step} />
     default:
+      if (step.skill) return <SkillRead step={step} skill={step.skill} />
       return (
         <>
-          <span className="text-sm leading-[22px] break-words text-muted-foreground">{step.t}</span>
-          {step.items?.length ? (
-            <Items items={step.items} />
-          ) : (
-            step.input && <Mono className="line-clamp-3 text-muted-foreground">{step.input}</Mono>
-          )}
+          {/* One line: what it did in bold, then what it did it on. */}
+          <span
+            title={step.input ? `${step.t} ${step.input}` : step.t}
+            className="truncate text-sm leading-[22px]"
+          >
+            <span className="font-semibold">{step.t}</span>
+            {!step.items?.length && step.input && (
+              <span className="font-mono text-[13px] text-muted-foreground"> {step.input}</span>
+            )}
+          </span>
+          {step.items?.length ? <Items items={step.items} /> : null}
           <Notes step={step} />
         </>
       )
@@ -225,24 +245,30 @@ function Thought({ text }: { text: string }) {
   )
 }
 
-/** A dark card: what ran, its exit code when it failed, and the end of what it printed. */
+/**
+ * A dark card: what ran in bold, its exit code when it failed, and what it printed in plain weight,
+ * up to a set height with the rest a scroll inside. It opens at the end, the part that matters.
+ */
 function Command({ step }: { step: Step }) {
-  const [all, setAll] = useState(false)
   const out = step.output ?? []
   const bad = step.exit !== undefined && step.exit !== 0
-  const shown = all ? out : out.slice(-WIDE_LINES)
-  // The lines a phone leaves out of the wide view's twelve: the first ones of the tail.
-  const phoneHides = all ? 0 : Math.max(0, shown.length - PHONE_LINES)
+  const outRef = useRef<HTMLPreElement>(null)
+  const last = out.at(-1)
+  // Each time the output grows, as a cut live result gives way to the whole one, open at its end.
+  useLayoutEffect(() => {
+    const el = outRef.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [out.length, last])
   return (
     <>
       <div className="overflow-hidden rounded-xl bg-terminal text-terminal-foreground">
         <div
           className={cn(
             "flex min-w-0 items-center gap-2 px-3 pt-2.5",
-            shown.length > 0 ? "pb-0" : "pb-2.5",
+            out.length > 0 ? "pb-0" : "pb-2.5",
           )}
         >
-          <span className="min-w-0 flex-1 font-mono text-[13px] leading-5 break-words">
+          <span className="min-w-0 flex-1 font-mono text-[13px] leading-5 font-semibold break-words">
             {step.input ? (
               <>
                 <span aria-hidden className="text-terminal-prompt">
@@ -259,19 +285,25 @@ function Command({ step }: { step: Step }) {
               Exit {step.exit}
             </span>
           )}
-          {step.running && <Spinner aria-hidden className="size-3.5 shrink-0 text-terminal-prompt" />}
+          {step.running && (
+            <Spinner aria-hidden className="size-3.5 shrink-0 text-terminal-prompt" />
+          )}
         </div>
-        {shown.length > 0 && (
-          <pre className="m-0 px-3 pt-2 pb-3 font-mono text-xs leading-5 break-words whitespace-pre-wrap">
-            {shown.map((text, i) => (
-              <span key={i} className={cn("block", i < phoneHides && "max-md:hidden")}>
+        {out.length > 0 && (
+          <pre
+            ref={outRef}
+            tabIndex={0}
+            aria-label="Output"
+            className="m-0 max-h-60 overflow-y-auto px-3 pt-2 pb-3 font-mono text-xs leading-5 font-normal break-words whitespace-pre-wrap opacity-85"
+          >
+            {out.map((text, i) => (
+              <span key={i} className="block">
                 {text || " "}
               </span>
             ))}
           </pre>
         )}
       </div>
-      <ShowAll count={out.length} all={all} onClick={() => setAll(!all)} />
       <Notes step={step} />
     </>
   )
@@ -287,9 +319,7 @@ const SIGN: Record<DiffLine["k"], string> = { add: "+", del: "−", ctx: " ", ga
 
 /** A card: the file and the lines it changed, then its diff with each line's number in the file. */
 function Edit({ step }: { step: Step }) {
-  const [all, setAll] = useState(false)
   const diff = step.diff ?? []
-  const shown = all ? diff : diff.slice(0, WIDE_LINES)
   const numbered = diff.some((line) => line.n !== undefined)
   return (
     <>
@@ -297,7 +327,7 @@ function Edit({ step }: { step: Step }) {
         <div
           className={cn(
             "flex min-w-0 items-center gap-2 px-3 py-2",
-            shown.length > 0 && "border-b border-border",
+            diff.length > 0 && "border-b border-border",
           )}
         >
           <Mono className="min-w-0 flex-1">{step.input ? fileNameOf(step.input) : step.t}</Mono>
@@ -306,19 +336,20 @@ function Edit({ step }: { step: Step }) {
           )}
           {step.running && <Spinner aria-hidden className="size-3.5 shrink-0 text-(--hub)" />}
         </div>
-        {shown.length > 0 && (
-          <div role="group" aria-label="Changes" className="py-2 font-mono text-xs leading-5">
-            {shown.map((line, i) => (
-              <span
-                key={i}
-                className={cn(
-                  "flex gap-2.5 px-2.5",
-                  LINE[line.k],
-                  !all && i >= PHONE_LINES && "max-md:hidden",
-                )}
-              >
+        {diff.length > 0 && (
+          <div
+            role="group"
+            aria-label="Changes"
+            tabIndex={0}
+            className="max-h-72 overflow-y-auto py-2 font-mono text-xs leading-5"
+          >
+            {diff.map((line, i) => (
+              <span key={i} className={cn("flex gap-2.5 px-2.5", LINE[line.k])}>
                 {numbered && (
-                  <span aria-hidden className="w-7 shrink-0 text-right text-muted-foreground/70 select-none">
+                  <span
+                    aria-hidden
+                    className="w-7 shrink-0 text-right text-muted-foreground/70 select-none"
+                  >
                     {line.n ?? ""}
                   </span>
                 )}
@@ -333,8 +364,48 @@ function Edit({ step }: { step: Step }) {
           </div>
         )}
       </div>
-      <ShowAll count={diff.length} all={all} onClick={() => setAll(!all)} />
       <Notes step={step} />
+    </>
+  )
+}
+
+/**
+ * A skill the bot read: one line, the skill's name a button that opens its text. Until the app's
+ * previewer lands here it opens in a sheet, drawn as markdown.
+ */
+function SkillRead({ step, skill }: { step: Step; skill: NonNullable<Step["skill"]> }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <span className="flex min-w-0 items-center gap-1.5 text-sm leading-[22px]">
+        <span className="shrink-0 font-semibold">
+          {step.running ? "Reading skill" : "Read skill"}
+        </span>
+        {skill.text ? (
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            className="-my-3 min-h-11 min-w-0 truncate rounded-full px-1.5 font-mono text-[13px] text-info-ink underline-offset-2 hover:underline"
+          >
+            {skill.name}
+          </button>
+        ) : (
+          <span className="min-w-0 truncate font-mono text-[13px] text-muted-foreground">
+            {skill.name}
+          </span>
+        )}
+      </span>
+      <Notes step={step} />
+      <Presence>
+        {open && skill.text && (
+          <PageSheet title={skill.name} sub="Skill" onClose={() => setOpen(false)}>
+            <Markdown text={skill.text} className="pb-2 text-[15px]" />
+            {skill.cut && (
+              <p className="pb-2 text-xs text-muted-foreground">The skill goes on past here.</p>
+            )}
+          </PageSheet>
+        )}
+      </Presence>
     </>
   )
 }
@@ -373,33 +444,12 @@ function Notes({ step }: { step: Step }) {
   )
 }
 
-/** "Show all 48 lines", on a phone past 8 lines and on a wide screen past 12. */
-function ShowAll({ count, all, onClick }: { count: number; all: boolean; onClick: () => void }) {
-  if (count <= PHONE_LINES) return null
-  return (
-    <MoreButton onClick={onClick} className={cn(!all && count <= WIDE_LINES && "md:hidden")}>
-      {all ? "Show fewer lines" : `Show all ${count} lines`}
-    </MoreButton>
-  )
-}
-
-function MoreButton({
-  onClick,
-  className,
-  children,
-}: {
-  onClick: () => void
-  className?: string
-  children: React.ReactNode
-}) {
+function MoreButton({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className={cn(
-        "-my-2 -ml-2 h-11 self-start rounded-full px-2 text-xs font-medium whitespace-nowrap text-muted-foreground hover:bg-accent",
-        className,
-      )}
+      className="-my-2 -ml-2 h-11 self-start rounded-full px-2 text-xs font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
     >
       {children}
     </button>
