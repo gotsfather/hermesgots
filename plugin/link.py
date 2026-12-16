@@ -1,11 +1,13 @@
-"""Links a Hermes profile to a Gots account, so it shows up in the app as a bot by itself.
+"""Links a Hermes profile to Gots, by host QR or by the legacy registry code.
 
-``hermes gots link <code> --site <app URL>`` claims a link code the app minted, which gives this
-profile a host token. The profile's bot record (name, URL, API key) is sealed to the account's inbox
-key before it leaves (ECIES on P-256, the same scheme as ``openFromInbox`` in the app's ``vault.ts``),
-so the registry passes it along without being able to read it. The gateway then re-publishes the
-record when it changes and checks in every 10 minutes (``run``). Everything is best effort: a
-registry that can't be reached only means the app's copy is a little stale.
+``hermes gots link`` configures the default profile's ``.env`` and prints a ``gots://link`` deep
+link and QR code for the app. The deprecated app still uses ``hermes gots link <code> --site <app
+URL>``, which claims a link code the app minted and gives this profile a host token. The profile's
+bot record (name, URL, API key) is sealed to the account's inbox key before it leaves (ECIES on
+P-256, the same scheme as ``openFromInbox`` in the app's ``vault.ts``), so the registry passes it
+along without being able to read it. The gateway then re-publishes the record when it changes and
+checks in every 10 minutes (``run``). Everything is best effort: a registry that can't be reached
+only means the app's copy is a little stale.
 
 State lives in ``$HERMES_HOME/plugin-data/gots/link.json`` (0600), per profile.
 """
@@ -53,6 +55,14 @@ INFO = b"gots-inbox-v1"
 # or `url`, which are the profile's own.
 HOST_KEYS = ("token", "site", "userId", "hostId", "inbox", "origins")
 LINK_SYNC_FEATURE = "link_sync"
+
+# The new host-link path serves only the default profile and opens this app origins list.
+DEFAULT_PROFILE_ONLY = (
+    "Only the default profile links to Gots. Run `hermes gots link` from the default profile."
+)
+APP_ORIGINS = ("https://app.hermesgots.dev", "https://localhost")
+DEEP_LINK = "gots://link"
+RESTART_HINT = "Restart the gateway to apply the changes: hermes gateway restart"
 
 # `wake` pokes the loop, so Sync now runs the next pass at once (ADR 0248).
 _ticker = ticker.Ticker("link")
@@ -682,11 +692,69 @@ def http_warning(url: str) -> Optional[str]:
     return None
 
 
-def cmd_link(args: Any) -> int:
-    from hermes_constants import get_hermes_home
+def app_origins(extra: Optional[List[str]]) -> List[str]:
+    """The app origins the host allows, defaults first and each once."""
+    ordered: List[str] = []
+    for origin in (*APP_ORIGINS, *(extra or [])):
+        value = str(origin).strip()
+        if value and value not in ordered:
+            ordered.append(value)
+    return ordered
 
-    home = Path(get_hermes_home())
-    state = load_state(home)
+
+def deep_link(url: str, key: str) -> str:
+    return f"{DEEP_LINK}?{urllib.parse.urlencode({'url': url, 'key': key})}"
+
+
+def print_link(url: str, key: str) -> None:
+    """Prints the deep link and a terminal QR code, or the address and key without qrcode."""
+    target = deep_link(url, key)
+    print(f"Open this link in Gots on your phone:\n{target}")
+    try:
+        import qrcode
+    except ImportError:
+        print(f"Address: {url}")
+        print(f"Key: {key}")
+        return
+    qr = qrcode.QRCode(border=1)
+    qr.add_data(target)
+    qr.make(fit=True)
+    qr.print_ascii(invert=True)
+
+
+def _cmd_link_host(home: Path, state: Dict[str, Any], args: Any) -> int:
+    """The no-code link: configure the default profile and print its QR deep link."""
+    if profile_name(home) != "default":
+        print(DEFAULT_PROFILE_ONLY)
+        return 2
+    assume = bool(args.yes)
+    try:
+        url = set_url(home, state, args.url or _ask(
+            "The URL your phone reaches this Hermes host at", default_url(home, state), assume
+        ))
+        changes = env_changes(
+            home, url, app_origins(getattr(args, "origin", None)), process_env=False
+        )
+        if changes:
+            apply_env(home, changes)
+        key = env_value(home, "API_SERVER_KEY")
+        if not key:
+            print("Couldn't read API_SERVER_KEY from this profile's .env.")
+            return 1
+        print_link(url, key)
+        enable_platform(home)
+        print(RESTART_HINT)
+        warning = http_warning(url)
+        if warning:
+            print(f"Note: {warning}")
+        return 0
+    except LinkError as error:
+        print(str(error))
+        return 1
+
+
+def _cmd_link_legacy(home: Path, state: Dict[str, Any], args: Any) -> int:
+    """The deprecated app's ``<code> --site`` path through the registry."""
     site = (args.site or state.get("site") or "").rstrip("/")
     if not site:
         print("Add --site with the address you open Gots at, as the app's command does.")
@@ -737,7 +805,7 @@ def cmd_link(args: Any) -> int:
             restart = True
             print("Turned Gots on as a delivery platform, so a routine's answer can arrive in a chat.")
         if restart:
-            print("Restart the gateway to apply the changes: hermes gateway restart")
+            print(RESTART_HINT)
         warning = http_warning(url)
         if warning:
             print(f"Note: {warning}")
@@ -745,6 +813,16 @@ def cmd_link(args: Any) -> int:
     except LinkError as error:
         print(str(error))
         return 1
+
+
+def cmd_link(args: Any) -> int:
+    from hermes_constants import get_hermes_home
+
+    home = Path(get_hermes_home())
+    state = load_state(home)
+    if not args.code and not args.site:
+        return _cmd_link_host(home, state, args)
+    return _cmd_link_legacy(home, state, args)
 
 
 def shown_env(key: str, value: str) -> str:
@@ -812,9 +890,14 @@ def cmd_status(args: Any) -> int:
 def setup_cli(parser: Any) -> None:
     commands = parser.add_subparsers(dest="gots_command")
     link = commands.add_parser("link", help="Link this profile to your Gots account")
-    link.add_argument("code", nargs="?", help="The link code from the app")
-    link.add_argument("--site", help="The address you open Gots at")
+    link.add_argument("code", nargs="?", help="The link code from the deprecated app")
+    link.add_argument("--site", help="The address you open Gots at (deprecated app link)")
     link.add_argument("--url", help="The URL the app reaches this profile's API server at")
+    link.add_argument(
+        "--origin",
+        action="append",
+        help="An extra app origin allowed to call the API server; repeatable",
+    )
     link.add_argument("--yes", "-y", action="store_true", help="Accept the defaults")
     link.set_defaults(func=cmd_link)
     unlink = commands.add_parser("unlink", help="Remove this profile from your Gots account")
