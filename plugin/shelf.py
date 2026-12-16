@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import contextlib
 import html
+import http.client
 import ipaddress
 import json
 import logging
@@ -179,8 +180,10 @@ def _line(value: Any, limit: int) -> str:
 def _tags(value: Any) -> List[str]:
     if isinstance(value, str):
         value = value.split(",")
+    if not isinstance(value, (list, tuple)):
+        return []
     tags: List[str] = []
-    for tag in value or []:
+    for tag in value:
         clean = _line(tag, MAX_TAG).lower().lstrip("#")
         if clean and clean not in tags:
             tags.append(clean)
@@ -188,8 +191,10 @@ def _tags(value: Any) -> List[str]:
 
 
 def _points(value: Any) -> List[str]:
+    if not isinstance(value, (list, tuple)):
+        return []
     points: List[str] = []
-    for point in value or []:
+    for point in value:
         clean = _line(point, MAX_POINT)
         if clean:
             points.append(clean)
@@ -438,7 +443,7 @@ def save_file(
                 scope,
                 saved_by,
                 how,
-                "notes" if kind == "notes" and file_name.lower().endswith((".md", ".txt")) else kind,
+                kind,
                 file_name,
                 _line(Path(file_name).stem.replace("-", " ").replace("_", " "), MAX_TITLE),
                 _line(why, MAX_WHY),
@@ -452,7 +457,14 @@ def save_file(
     return _need(path, item_id)
 
 
+_ITEM_ID = re.compile(r"sh_[0-9a-f]{16}")
+
+
 def files_dir(path: Path, item_id: str) -> Path:
+    """An item's own folder. Only an id this module made names one, so a route's id can't reach
+    outside the shelf."""
+    if not _ITEM_ID.fullmatch(item_id or ""):
+        raise ShelfError("No such item.", 404)
     return path.parent / "shelf" / item_id
 
 
@@ -481,6 +493,8 @@ def set_fields(path: Path, item_id: str, **changes: Any) -> Dict[str, Any]:
     if "summary" in changes and changes["summary"] is not None:
         fields["summary"] = " ".join(str(changes["summary"]).split())[:MAX_SUMMARY]
     if "tags" in changes and changes["tags"] is not None:
+        if not isinstance(changes["tags"], (str, list)):
+            raise ShelfError("tags must be a list of words.", 400)
         fields["tags"] = json.dumps(_tags(changes["tags"]))
     if "done" in changes and changes["done"] is not None:
         if not isinstance(changes["done"], bool):
@@ -538,6 +552,8 @@ def keep_link(path: Path, item_id: str) -> Dict[str, Any]:
 
 
 def remove(path: Path, item_id: str) -> bool:
+    if not _ITEM_ID.fullmatch(item_id or ""):
+        return False
     conn = _open(path)
     try:
         gone = conn.execute("DELETE FROM shelf_items WHERE id = ?", (item_id,)).rowcount
@@ -547,12 +563,14 @@ def remove(path: Path, item_id: str) -> bool:
             conn.execute("DELETE FROM shelf_fts WHERE item_id = ?", (item_id,))
     finally:
         conn.close()
+    if not gone:
+        return False
     folder = files_dir(path, item_id)
     if folder.is_dir():
-        for file in folder.iterdir():
+        for file in list(folder.iterdir()):
             file.unlink(missing_ok=True)
         folder.rmdir()
-    return bool(gone)
+    return True
 
 
 def record_use(path: Path, item_id: str, session_id: Optional[str], bot: str) -> None:
@@ -715,24 +733,59 @@ def to_text(data: bytes, content_type: str, name: str = "") -> Tuple[str, str, s
 # ---------------------------------------------------------------------------------------------- fetch
 
 
-def _public(host: str) -> None:
-    """Refuses a name that resolves to a private, loopback, link-local or reserved address, so a
-    saved link can't reach the host's own network."""
+def _public(host: str) -> str:
+    """The address to connect to for a name, refused unless every address it resolves to is a
+    global one, so a saved link can't reach the host's own network or shared address space."""
     try:
         infos = socket.getaddrinfo(host, None)
     except OSError:
         raise ShelfError("The link's site couldn't be found.", 502) from None
+    if not infos:
+        raise ShelfError("The link's site couldn't be found.", 502)
     for info in infos:
         address = ipaddress.ip_address(info[4][0].split("%")[0])
-        if (
-            address.is_private
-            or address.is_loopback
-            or address.is_link_local
-            or address.is_reserved
-            or address.is_multicast
-            or address.is_unspecified
-        ):
+        if not address.is_global or address.is_multicast or address.is_unspecified:
             raise ShelfError("Gots only reads public web addresses.", 403)
+    return infos[0][4][0]
+
+
+def _pinned(address, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, source_address=None, *rest):
+    """Connects to the address that was just checked, so a name that changes its answer between the
+    check and the connection (DNS rebinding) can't reach a private address."""
+    host, port = address[0], address[1]
+    return socket.create_connection((_public(host), port), timeout, source_address)
+
+
+class _PinnedHTTPConnection(http.client.HTTPConnection):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._create_connection = _pinned
+
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """Connects to the checked address; the certificate is still checked against the name."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._create_connection = _pinned
+
+
+def _through_proxy(req) -> bool:
+    return req.has_proxy() or bool(getattr(req, "_tunnel_host", None))
+
+
+class _PinnedHTTP(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        if _through_proxy(req):
+            return super().http_open(req)
+        return self.do_open(_PinnedHTTPConnection, req)
+
+
+class _PinnedHTTPS(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        if _through_proxy(req):
+            return super().https_open(req)
+        return self.do_open(_PinnedHTTPSConnection, req, context=self._context)
 
 
 class _Checked(urllib.request.HTTPRedirectHandler):
@@ -747,7 +800,7 @@ class _Checked(urllib.request.HTTPRedirectHandler):
 def fetch(url: str) -> Tuple[bytes, str]:
     """A public page's bytes and content type, or a ShelfError saying why not."""
     _public(urllib.parse.urlsplit(url).hostname or "")
-    opener = urllib.request.build_opener(_Checked())
+    opener = urllib.request.build_opener(_Checked(), _PinnedHTTP(), _PinnedHTTPS())
     request = urllib.request.Request(
         url,
         headers={
@@ -1157,7 +1210,7 @@ def answer(path: Path, question: str) -> Dict[str, Any]:
                 "SELECT text FROM shelf_parts WHERE item_id = ? AND part = ?", (entry["id"], part)
             ).fetchone()
             body = row["text"][:ASK_CHARS_PER_ITEM] if row else entry["summary"]
-            given[entry["id"]] = entry
+            given[entry["id"]] = {**entry, "sent": part}
             blocks.append(f"[{entry['id']}] {entry['title']} (part {part})\nSummary: {entry['summary']}\n{body}")
     finally:
         conn.close()
@@ -1173,9 +1226,9 @@ def answer(path: Path, question: str) -> Dict[str, Any]:
         entry = given.get(str((cite or {}).get("id") or ""))
         if entry is None or any(u["id"] == entry["id"] for u in used):
             continue
-        part = cite.get("part") if isinstance(cite.get("part"), int) else None
-        if part is not None and not 0 <= part < entry["parts"]:
-            part = None
+        # The model saw one part of each item, so that's the part it read from, whatever it wrote;
+        # an item of one part names none.
+        part = entry["sent"] if entry["parts"] > 1 else None
         used.append({"id": entry["id"], "title": entry["title"], "kind": entry["kind"], "source": entry["source"], "part": part})
     text = str(raw.get("answer") or "").strip()[:MAX_ANSWER]
     if not text:

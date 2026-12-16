@@ -5822,14 +5822,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         if found is None:
             return _error(web, "This item has no file.", 404)
         file, content_type, name = found
-        return web.FileResponse(
-            file,
-            headers={
-                "Content-Type": content_type,
-                "Content-Disposition": f"inline; filename*=UTF-8''{quote(name)}",
-                "Cache-Control": "private, max-age=3600",
-            },
-        )
+        headers = media.response_headers(name, content_type, ranges="bytes", cache="private, max-age=3600")
+        return web.FileResponse(file, headers=headers)
 
     async def shelf_change(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
@@ -5868,6 +5862,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         return await shelf_step(request, shelf.retry)
 
     async def shelf_paste(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
         body = await json_body(request)
         if body is None:
             return _error(web, "Body must be a JSON object", 400)

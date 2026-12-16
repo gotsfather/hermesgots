@@ -9,6 +9,7 @@ cite.
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import types
 import unittest
@@ -157,6 +158,22 @@ class ShelfTest(unittest.TestCase):
         with mock.patch.object(shelf.socket, "getaddrinfo", return_value=[(2, 1, 6, "", ("127.0.0.1", 0))]):
             with self.assertRaises(shelf.ShelfError):
                 shelf.fetch("http://localhost:8642/")
+        # Shared address space isn't private, but it isn't public either.
+        with mock.patch.object(shelf.socket, "getaddrinfo", return_value=[(2, 1, 6, "", ("100.64.0.1", 0))]):
+            with self.assertRaises(shelf.ShelfError):
+                shelf.fetch("http://cgnat.example/")
+
+    def test_a_name_that_turns_private_after_the_check_is_refused(self):
+        public = [(2, 1, 6, "", ("93.184.216.34", 0))]
+        private = [(2, 1, 6, "", ("127.0.0.1", 0))]
+        quiet = {key: "" for key in ("http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY")}
+        with mock.patch.dict(os.environ, quiet), mock.patch.object(
+            shelf.socket, "getaddrinfo", side_effect=[public, private]
+        ), mock.patch.object(shelf.socket, "create_connection") as connect:
+            with self.assertRaises(shelf.ShelfError) as refused:
+                shelf.fetch("http://rebind.example/")
+        self.assertEqual(refused.exception.status, 403)
+        connect.assert_not_called()
 
     def test_text_is_split_at_headings_and_long_parts_cut(self):
         text = "# One\n\n" + "a " * 200 + "\n\n# Tiny\n\nshort bit\n\n# Long\n\n" + ("b " * 500 + "\n\n") * 6
@@ -199,6 +216,28 @@ class ShelfTest(unittest.TestCase):
         # A new why is found by search.
         self.assertEqual(shelf.search(self.path, "friday")["items"][0]["id"], found["id"])
 
+    def test_remove_reaches_no_folder_but_an_items_own(self):
+        root = Path(self.dir.name)
+        victim = root / "victim"
+        victim.mkdir()
+        (victim / "important.txt").write_text("keep me")
+        self.saved_page()
+        (self.path.parent / "shelf").mkdir(parents=True, exist_ok=True)
+        depth = len(self.path.parent.relative_to(root).parts) + 1
+        self.assertFalse(shelf.remove(self.path, "../" * depth + "victim"))
+        self.assertTrue((victim / "important.txt").exists())
+        self.assertFalse(shelf.remove(self.path, "sh_0000000000000000"))
+        with self.assertRaises(shelf.ShelfError) as refused:
+            shelf.files_dir(self.path, "../x")
+        self.assertEqual(refused.exception.status, 404)
+
+    def test_tags_that_arent_words_are_refused(self):
+        found = self.saved_page()
+        with self.assertRaises(shelf.ShelfError) as refused:
+            shelf.set_fields(self.path, found["id"], tags=5)
+        self.assertEqual(refused.exception.status, 400)
+        self.assertEqual(shelf.set_fields(self.path, found["id"], tags=["ops", 7])["tags"], ["ops", "7"])
+
     def test_remove_takes_everything(self):
         found = self.saved_page()
         self.assertTrue(shelf.remove(self.path, found["id"]))
@@ -236,7 +275,6 @@ class ShelfTest(unittest.TestCase):
     # -- tools
 
     def test_the_tools(self):
-        home = Path(self.dir.name)
         with mock.patch.object(shelf, "_here", return_value=(self.path, "work", "work")), mock.patch.object(
             shelf, "spawn"
         ) as spawn:
@@ -260,7 +298,6 @@ class ShelfTest(unittest.TestCase):
             self.assertTrue(updated["done"])
         used = shelf.item(self.path, found["id"])["used"]
         self.assertEqual([(use["session_id"], use["bot"]) for use in used], [("chat-9", "work")])
-        del home
 
     def test_the_save_tool_keeps_out_the_hermes_folder(self):
         root = Path(self.dir.name) / "hermes"
@@ -284,6 +321,12 @@ class ShelfTest(unittest.TestCase):
         self.assertEqual([used["id"] for used in answered["used"]], [found["id"]])
         self.assertEqual(answered["used"][0]["part"], 1)
         self.assertEqual(answered["searched"], 1)
+
+    def test_an_answer_names_the_part_it_was_shown(self):
+        found = self.saved_page()
+        self.llm.answers.append({"answer": "One owner.", "used": [{"id": found["id"], "part": 0}]})
+        answered = shelf.answer(self.path, "who ships a task?")
+        self.assertEqual(answered["used"][0]["part"], 1)  # it was shown part 1, not part 0
 
     def test_an_answer_with_nothing_matching_calls_no_model(self):
         self.saved_page()
