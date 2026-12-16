@@ -1,6 +1,6 @@
 /**
- * The five places of a bot's hub, in a row under the composer on a phone: Chat, Threads, Canvas,
- * Research and Meetings. The current one sits on a pill in the bot's colour that slides between
+ * The six places of a bot's hub, in a row under the composer on a phone: Chat, Threads, Canvas,
+ * Research, Meetings and Shelf. The current one sits on a pill in the bot's colour that slides between
  * them; Threads carries a blue count while threads wait on you.
  */
 import { cn } from "@/lib/utils"

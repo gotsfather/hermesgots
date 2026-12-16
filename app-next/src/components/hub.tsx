@@ -3,13 +3,13 @@
  * (`responsive.tsx`).
  *
  * - On a phone: the floating header on top, the screen's own content scrolling under it, and at the
- *   bottom whatever docks there (the composer, a docked card, a selection bar) over the row of five
+ *   bottom whatever docks there (the composer, a docked card, a selection bar) over the row of six
  *   places. Whatever the face opens, Roster, hangs from the face.
  * - On a tablet: the 80 px rail on the left, as the menu board's tablet frames draw it, and the
  *   screen in a 672 px column beside it with its dock under it. The rail names the places, so the row
  *   under the box goes.
  * - On a desktop: the docked 320 px sidebar, as the menu board's desktop frames draw it — the bot
- *   card, search, the five places, Today or All, then Workshop pinned above you — and the same column. The card
+ *   card, search, the six places, Today or All, then Workshop pinned above you — and the same column. The card
  *   opens Roster beside the sidebar, where the phone's face opens it under the face.
  */
 import { useState, type ReactNode } from "react"

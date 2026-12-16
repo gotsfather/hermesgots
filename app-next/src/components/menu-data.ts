@@ -29,6 +29,7 @@ export const PLACE_LINES: Record<Place, PlaceLine> = {
   canvas: { line: "4" },
   research: { line: "Reading", ring: true },
   meetings: { line: "Record" },
+  shelf: { line: "4 unread" },
 }
 
 /** No live lines yet: every place is quiet. */
@@ -38,6 +39,7 @@ export const NO_LINES: Record<Place, PlaceLine> = {
   canvas: { line: "" },
   research: { line: "" },
   meetings: { line: "" },
+  shelf: { line: "" },
 }
 
 export const AWAY_LINES: Record<Place, PlaceLine> = {
@@ -46,6 +48,7 @@ export const AWAY_LINES: Record<Place, PlaceLine> = {
   canvas: { line: "4" },
   research: { line: "" },
   meetings: { line: "" },
+  shelf: { line: "" },
 }
 
 export interface SideRow {
