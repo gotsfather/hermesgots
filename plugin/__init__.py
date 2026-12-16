@@ -3768,15 +3768,51 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         await asyncio.to_thread(push.unsubscribe, store_path(), endpoint)
         return web.json_response({"object": "gots.push", "subscribed": False})
 
+    def sync_refusal(error: "sync.SyncError"):
+        """A sync refusal with its code and, for another group, the sync server it belongs to."""
+        body: Dict[str, Any] = {"error": {"message": error.words}}
+        if error.code is not None:
+            body["error"]["code"] = error.code
+        if error.sync_server is not None:
+            body["syncServer"] = error.sync_server
+        return web.json_response(body, status=error.status)
+
+    def sync_profile_refusal(request: "web.Request") -> Optional["web.Response"]:
+        named = request.match_info.get("profile") or _request_profile()
+        if named and named != "default":
+            return _error(web, "Sync serves the default profile only.", 403, "forbidden")
+        return None
+
     def sync_guard(request: "web.Request") -> Optional["web.Response"]:
         """The Bearer check and the default-profile-only check every sync route answers first."""
         denied = unauthorized(request)
         if denied is not None:
             return denied
-        named = request.match_info.get("profile") or _request_profile()
-        if named and named != "default":
-            return _error(web, "Sync serves the default profile only.", 403, "forbidden")
-        return None
+        return sync_profile_refusal(request)
+
+    async def read_sync_body(request: "web.Request") -> Dict[str, Any]:
+        declared = request.content_length
+        if (
+            isinstance(declared, int)
+            and not isinstance(declared, bool)
+            and declared > sync.MAX_BYTES
+        ):
+            raise sync.SyncError("Document too large", 413)
+        try:
+            raw = await request.read()
+        except web.HTTPRequestEntityTooLarge:
+            raise sync.SyncError("Document too large", 413) from None
+        if len(raw) > sync.MAX_BYTES:
+            raise sync.SyncError("Document too large", 413)
+        if not raw:
+            return {}
+        try:
+            body = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            raise sync.SyncError("Invalid JSON", 400) from None
+        if not isinstance(body, dict):
+            raise sync.SyncError("Body must be a JSON object", 400)
+        return body
 
     async def read_sync_doc(request: "web.Request") -> "web.Response":
         refused = sync_guard(request)
@@ -3798,27 +3834,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         name = request.match_info.get("name", "")
         try:
             sync.check_name(name)
+            body = await read_sync_body(request)
         except sync.SyncError as error:
             return _error(web, str(error), error.status)
-        declared = request.content_length
-        if (
-            isinstance(declared, int)
-            and not isinstance(declared, bool)
-            and declared > sync.MAX_BYTES
-        ):
-            return _error(web, "Document too large", 413)
-        try:
-            raw = await request.read()
-        except web.HTTPRequestEntityTooLarge:
-            return _error(web, "Document too large", 413)
-        if len(raw) > sync.MAX_BYTES:
-            return _error(web, "Document too large", 413)
-        try:
-            body = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, ValueError):
-            return _error(web, "Invalid JSON", 400)
-        if not isinstance(body, dict):
-            return _error(web, "Body must be a JSON object", 400)
         if "etag" in body and not isinstance(body["etag"], str):
             return _error(web, "Invalid etag", 400)
         etag = body.get("etag") or None
@@ -3841,9 +3859,67 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return _error(web, str(error), error.status)
         return web.Response(status=204)
 
+    async def get_sync_group(request: "web.Request") -> "web.Response":
+        refused = sync_guard(request)
+        if refused is not None:
+            return refused
+        info = await asyncio.to_thread(sync.group_info, store_path())
+        return web.json_response(info)
+
+    async def post_sync_group(request: "web.Request") -> "web.Response":
+        refused = sync_guard(request)
+        if refused is not None:
+            return refused
+        try:
+            info = await asyncio.to_thread(sync.mint_group, store_path())
+        except sync.SyncError as error:
+            return sync_refusal(error)
+        return web.json_response(info)
+
+    async def join_sync_group(request: "web.Request") -> "web.Response":
+        refused = sync_guard(request)
+        if refused is not None:
+            return refused
+        try:
+            body = await read_sync_body(request)
+            joined = await asyncio.to_thread(
+                sync.join,
+                store_path(),
+                body.get("group"),
+                body.get("syncServer"),
+                body.get("address"),
+            )
+        except sync.SyncError as error:
+            return sync_refusal(error)
+        return web.json_response(joined)
+
+    async def post_sync_member(request: "web.Request") -> "web.Response":
+        # The group id is the credential and never an API key: the sync server's key stays in the
+        # app, and this route unlocks member names and addresses only, never documents.
+        refused = sync_profile_refusal(request)
+        if refused is not None:
+            return refused
+        try:
+            body = await read_sync_body(request)
+            members = await asyncio.to_thread(
+                sync.record_member,
+                store_path(),
+                body.get("group"),
+                body.get("hostId"),
+                body.get("name"),
+                body.get("address"),
+            )
+        except sync.SyncError as error:
+            return sync_refusal(error)
+        return web.json_response({"members": members})
+
     app.router.add_get(f"{PREFIX}/sync/docs/{{name}}", read_sync_doc)
     app.router.add_route("PUT", f"{PREFIX}/sync/docs/{{name}}", write_sync_doc)
     app.router.add_delete(f"{PREFIX}/sync/docs/{{name}}", delete_sync_doc)
+    app.router.add_get(f"{PREFIX}/sync/group", get_sync_group)
+    app.router.add_post(f"{PREFIX}/sync/group", post_sync_group)
+    app.router.add_post(f"{PREFIX}/sync/group/join", join_sync_group)
+    app.router.add_post(f"{PREFIX}/sync/members", post_sync_member)
 
     # The bot's own files, read and written from its profile (`profile-files`, profile_files.py):
     # one route for both, since the write answers with every file as the read would.

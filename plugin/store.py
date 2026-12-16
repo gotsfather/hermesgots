@@ -139,7 +139,11 @@ logger = logging.getLogger(__name__)
 # the questions asked of the whole shelf.
 # 98 keeps the five synced documents (`sync.py`): one plaintext JSON row per allowed document name
 # with the etag a write names. One new table, so nothing already written has to move.
-SCHEMA_VERSION = 98
+# 99 keeps the host's sync group (`sync.py`): one row naming this host and the single group it
+# belongs to (the sync server address is set for a member host and null for the sync server), and
+# the member address directory a sync server keeps (`sync_members`). Two new tables, so nothing
+# already written has to move.
+SCHEMA_VERSION = 99
 
 
 def data_dir(hermes_home: Path) -> Path:
@@ -1604,6 +1608,28 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
                    data TEXT NOT NULL,
                    etag TEXT NOT NULL,
                    updated_at INTEGER NOT NULL
+               )"""
+        )
+        # v99: the sync group this host belongs to (`sync.py`). One row, since a store is one default
+        # profile's; `sync_server` is null when this host is the sync server itself, else the address
+        # of the server it joined. `sync_members` is the member list a sync server records through
+        # its keyless member route: one row per host, replaced as it re-registers.
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS sync_group (
+                   host_id TEXT NOT NULL,
+                   group_id TEXT,
+                   sync_server TEXT,
+                   updated_at INTEGER NOT NULL
+               )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS sync_members (
+                   group_id TEXT NOT NULL,
+                   host_id TEXT NOT NULL,
+                   name TEXT NOT NULL,
+                   address TEXT NOT NULL,
+                   updated_at INTEGER NOT NULL,
+                   PRIMARY KEY (group_id, host_id)
                )"""
         )
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")

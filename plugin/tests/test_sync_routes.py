@@ -198,14 +198,14 @@ class SyncRoutesTest(unittest.TestCase):
         self.assertIn("sync_host", answer["payload"]["features"])
 
     def test_a_store_migrated_for_sync_holds_the_sync_docs_table(self) -> None:
-        self.assertEqual(SCHEMA_VERSION, 98)
+        self.assertEqual(SCHEMA_VERSION, 99)
         conn = connect(self.path)
         try:
             version = conn.execute("PRAGMA user_version").fetchone()[0]
             columns = {row[1] for row in conn.execute("PRAGMA table_info(sync_docs)")}
         finally:
             conn.close()
-        self.assertEqual(version, 98)
+        self.assertEqual(version, 99)
         self.assertEqual(columns, {"name", "data", "etag", "updated_at"})
 
 
