@@ -1,0 +1,743 @@
+/**
+ * Canvas's home and sheets, as the board draws them and the live place reuses them: the home with
+ * its board and every canvas, the sheets that make a canvas or a widget, a widget's own sheet, a
+ * canvas's options and the Gallery, and the Android home screen and picker the stories show.
+ */
+import {
+  ArchiveIcon,
+  ArchiveRestoreIcon,
+  DownloadIcon,
+  FrameIcon,
+  ImportIcon,
+  PaperclipIcon,
+  PinIcon,
+  PinOffIcon,
+  SmartphoneIcon,
+  StoreIcon,
+  Trash2Icon,
+} from "lucide-react"
+import type { ReactNode } from "react"
+
+import { cn } from "@/lib/utils"
+import {
+  MARKS,
+  REFRESH,
+  STARTERS,
+  WIDGET_IDEAS,
+  CANVAS_WIDGET_IDEAS,
+  WIDGET_SIZES,
+  refreshWords,
+  sizeWords,
+  type CanvasView,
+  type GalleryView,
+  type ToolView,
+  type WidgetSize,
+} from "./canvas-data"
+import { CanvasMark } from "./canvas-parts"
+import { HomeTitle, PageSheet, PhoneTop, PillButton } from "./page-frame"
+import { useDevice } from "./responsive"
+import { SheetRow } from "./sheets"
+import { EmptyState, FilterChips, LeadLine, type Tone } from "./work-marks"
+
+export type ListFilter = "all" | "building" | "archived"
+
+/**
+ * Canvas's home: the title and what needs you, the board, then every canvas with its filter, and
+ * the Gallery. With nothing made yet, one sentence on what a canvas is and the starters.
+ */
+export function CanvasHome({
+  title,
+  lead,
+  board,
+  filter,
+  onFilter,
+  counts,
+  cards,
+  empty,
+  onMake,
+  onStarter,
+  onGallery,
+}: {
+  title: string
+  lead: { t: string; tone?: Tone }[]
+  /** The board, or nothing where it's empty and the list is too. */
+  board?: ReactNode
+  filter: ListFilter
+  onFilter: (f: ListFilter) => void
+  counts: { building: number; archived: number }
+  cards: ReactNode[]
+  /** Nothing made at all. */
+  empty: boolean
+  onMake: () => void
+  onStarter: (words: string) => void
+  onGallery: () => void
+}) {
+  const device = useDevice()
+  const phone = device === "phone"
+  return (
+    <div
+      className={cn(
+        "mx-auto flex w-full max-w-[1120px] flex-col gap-6",
+        phone ? "px-4 pb-10" : "px-7 pt-7 pb-10",
+      )}
+    >
+      {phone && <PhoneTop search="Search canvases" />}
+      <HomeTitle title={title}>{!empty && <LeadLine parts={lead} />}</HomeTitle>
+      {empty ? (
+        <EmptyState
+          icon={<FrameIcon />}
+          className="pt-10"
+          action={
+            <div className="flex flex-col items-center gap-3">
+              <div className="flex flex-wrap justify-center gap-2">
+                {STARTERS.slice(0, 3).map((s) => (
+                  <PillButton key={s} size={38} onClick={() => onStarter(s)}>
+                    {s}
+                  </PillButton>
+                ))}
+              </div>
+              <PillButton size={44} dark onClick={onMake}>
+                Make a canvas
+              </PillButton>
+            </div>
+          }
+        >
+          <span className="block text-lg font-semibold text-foreground">
+            Ask for a page, get one
+          </span>
+          A tracker, a dashboard, a tool. Hermes builds, checks and keeps it current. Any canvas can
+          have a widget.
+        </EmptyState>
+      ) : (
+        <>
+          {board}
+          <section aria-label="Canvases" className="flex flex-col gap-3">
+            <div className="flex items-center gap-2">
+              <h2 className="flex-1 text-[15px] font-semibold">Canvases</h2>
+              <PillButton size={34} onClick={onGallery}>
+                <StoreIcon aria-hidden className="size-4" />
+                Gallery
+              </PillButton>
+            </div>
+            <FilterChips
+              label="Which canvases"
+              value={filter}
+              onChange={onFilter}
+              items={[
+                { key: "all", name: "All" },
+                ...(counts.building
+                  ? [{ key: "building" as const, name: "Building", count: counts.building }]
+                  : []),
+                ...(counts.archived
+                  ? [{ key: "archived" as const, name: "Archived", count: counts.archived }]
+                  : []),
+              ]}
+            />
+            {cards.length ? (
+              <div
+                className={cn(
+                  "grid gap-3",
+                  phone ? "grid-cols-1" : device === "tablet" ? "grid-cols-2" : "grid-cols-3",
+                )}
+              >
+                {cards}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">Nothing here with this filter.</p>
+            )}
+          </section>
+        </>
+      )}
+    </div>
+  )
+}
+
+/** One choice of a few, as a row of pills: a widget's size, its light or dark, its refresh. */
+function Choice<K extends string | number>({
+  label,
+  items,
+  value,
+  onChange,
+}: {
+  label: string
+  items: { key: K; name: string; off?: boolean }[]
+  value: K
+  onChange: (k: K) => void
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-sm font-medium">{label}</span>
+      <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-2">
+        {items.map((it) => (
+          <button
+            key={String(it.key)}
+            type="button"
+            role="radio"
+            aria-checked={it.key === value}
+            onClick={() => onChange(it.key)}
+            className={cn(
+              "inline-flex h-9 items-center rounded-full px-3.5 text-sm font-medium whitespace-nowrap",
+              it.key === value ? "bg-foreground text-background" : "bg-muted hover:bg-accent",
+              it.off && it.key !== value && "text-muted-foreground",
+            )}
+          >
+            {it.name}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** A switch row in a sheet: its words, then the switch. */
+export function SwitchRow({
+  title,
+  sub,
+  on,
+  onChange,
+}: {
+  title: string
+  sub?: string
+  on: boolean
+  onChange: (on: boolean) => void
+}) {
+  return (
+    <label className="flex min-h-12 items-center gap-3">
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium">{title}</span>
+        {sub && <span className="block text-xs text-muted-foreground">{sub}</span>}
+      </span>
+      <input
+        type="checkbox"
+        role="switch"
+        checked={on}
+        onChange={(e) => onChange(e.target.checked)}
+        className="h-6 w-10 shrink-0 cursor-pointer appearance-none rounded-full bg-muted-foreground/40 transition-colors before:block before:size-5 before:translate-x-0.5 before:rounded-full before:bg-background before:transition-transform checked:bg-foreground checked:before:translate-x-[18px]"
+      />
+    </label>
+  )
+}
+
+/** Words to ask with, and ideas to tap that fill them in. */
+function AskField({
+  label,
+  value,
+  onChange,
+  ideas,
+  rows = 3,
+}: {
+  label: string
+  value: string
+  onChange: (v: string) => void
+  ideas: string[]
+  rows?: number
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <textarea
+        aria-label={label}
+        placeholder={label}
+        value={value}
+        rows={rows}
+        onChange={(e) => onChange(e.target.value)}
+        className="w-full resize-none rounded-2xl bg-muted p-4 text-base ring-1 ring-transparent outline-none focus:ring-ring"
+      />
+      <div className="flex flex-wrap gap-2">
+        {ideas.map((s) => (
+          <PillButton key={s} size={34} onClick={() => onChange(s)}>
+            {s}
+          </PillButton>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** New canvas: say what you want, tap a starter, add files; nothing is built until you OK the plan. */
+export function MakeSheet({
+  value,
+  onChange,
+  starters,
+  files,
+  onFiles,
+  onMake,
+  onClose,
+  busy,
+}: {
+  value: string
+  onChange: (v: string) => void
+  starters: string[]
+  /** The names of the files added. */
+  files: string[]
+  onFiles?: () => void
+  onMake: () => void
+  onClose: () => void
+  busy?: boolean
+}) {
+  return (
+    <PageSheet title="New canvas" sub="Hermes makes it, you OK the plan" onClose={onClose}>
+      <AskField label="What should it be?" value={value} onChange={onChange} ideas={starters} />
+      {files.length > 0 && (
+        <p className="text-sm text-muted-foreground">
+          {files.length === 1 ? files[0] : `${files.length} files`} added
+        </p>
+      )}
+      <div className="flex gap-2">
+        {onFiles && (
+          <PillButton size={48} onClick={onFiles}>
+            <PaperclipIcon aria-hidden className="size-4" />
+            Add files
+          </PillButton>
+        )}
+        <PillButton
+          size={48}
+          dark
+          className="flex-1"
+          disabled={!value.trim() || busy}
+          onClick={onMake}
+        >
+          {busy ? "Making it…" : "Make it"}
+        </PillButton>
+      </div>
+      <p className="text-center text-[13px] text-muted-foreground">
+        Nothing is built until you OK the plan.
+      </p>
+    </PageSheet>
+  )
+}
+
+/**
+ * A canvas's widget. With one: a preview at its size and in light or dark, the sizes it allows, how
+ * often it's drawn, whether it's on your board, the home screen, Refresh now and Remove. Without
+ * one: say what it should show, and the bot adds it like any change.
+ */
+export function WidgetSheet({
+  canvas,
+  preview,
+  size,
+  onSize,
+  mode,
+  onMode,
+  refresh,
+  onRefresh,
+  onBoard,
+  onToggleBoard,
+  native,
+  onHome,
+  onRefreshNow,
+  onRemove,
+  ask,
+  onAsk,
+  onMake,
+  onClose,
+}: {
+  canvas: CanvasView
+  /** The widget drawn at the size and mode picked. */
+  preview?: ReactNode
+  size: WidgetSize
+  onSize: (s: WidgetSize) => void
+  mode: "light" | "dark"
+  onMode: (m: "light" | "dark") => void
+  refresh: number
+  onRefresh: (minutes: number) => void
+  onBoard: boolean
+  onToggleBoard: (on: boolean) => void
+  /** Whether this is the Android app, which can pin a home screen widget. */
+  native: boolean
+  onHome?: () => void
+  onRefreshNow: () => void
+  onRemove: () => void
+  ask: string
+  onAsk: (v: string) => void
+  onMake: () => void
+  onClose: () => void
+}) {
+  const w = canvas.widget
+  const building = Boolean(canvas.build?.widget)
+  if (!w)
+    return (
+      <PageSheet title="Widget" sub={canvas.title} onClose={onClose}>
+        {building ? (
+          <p className="text-[15px]">
+            The widget is being made. You can close this. It lands on your board when it’s done.
+          </p>
+        ) : (
+          <>
+            <p className="text-[15px]">No widget yet. Say what it should show.</p>
+            <AskField
+              label="What should it show?"
+              value={ask}
+              onChange={onAsk}
+              ideas={CANVAS_WIDGET_IDEAS}
+              rows={2}
+            />
+            <PillButton size={48} dark wide disabled={!ask.trim()} onClick={onMake}>
+              Make the widget
+            </PillButton>
+            <p className="text-center text-[13px] text-muted-foreground">
+              Shows this canvas’s data. Tap it to open the canvas.
+            </p>
+          </>
+        )}
+      </PageSheet>
+    )
+  const missing = !w.sizes.includes(size)
+  return (
+    <PageSheet title="Widget" sub={canvas.title} onClose={onClose}>
+      <div className="flex justify-center rounded-[26px] bg-muted/60 p-4">{preview}</div>
+      {missing && (
+        <p className="text-sm text-muted-foreground">
+          It isn’t made for {sizeWords(size)} yet. Ask for {sizeWords(size)} in Change it.
+        </p>
+      )}
+      <Choice
+        label="Size"
+        value={size}
+        onChange={onSize}
+        items={WIDGET_SIZES.map((s) => ({ key: s, name: sizeWords(s), off: !w.sizes.includes(s) }))}
+      />
+      <Choice
+        label="Preview in"
+        value={mode}
+        onChange={onMode}
+        items={[
+          { key: "light", name: "Light" },
+          { key: "dark", name: "Dark" },
+        ]}
+      />
+      <Choice
+        label="Refresh"
+        value={refresh}
+        onChange={onRefresh}
+        items={REFRESH.map((r) => ({ key: r.minutes, name: r.name }))}
+      />
+      <SwitchRow title="On your board" on={onBoard} onChange={onToggleBoard} />
+      {native ? (
+        <SheetRow icon={SmartphoneIcon} title="Add to home screen" onClick={onHome} />
+      ) : (
+        <p className="text-sm text-muted-foreground">Home screen widgets are in the Android app.</p>
+      )}
+      <div className="flex gap-2">
+        <PillButton size={44} className="flex-1" onClick={onRefreshNow}>
+          Refresh now
+        </PillButton>
+        <PillButton size={44} danger className="flex-1" onClick={onRemove}>
+          Remove widget
+        </PillButton>
+      </div>
+    </PageSheet>
+  )
+}
+
+/** New widget, from the board: say what it shows, then put it on a new canvas or one without one. */
+export function NewWidgetSheet({
+  value,
+  onChange,
+  on,
+  onOn,
+  without,
+  onMake,
+  onClose,
+}: {
+  value: string
+  onChange: (v: string) => void
+  /** "new" for a new canvas, or the id of a canvas without a widget. */
+  on: string
+  onOn: (on: string) => void
+  /** Canvases without a widget, that one could go on. */
+  without: CanvasView[]
+  onMake: () => void
+  onClose: () => void
+}) {
+  return (
+    <PageSheet title="New widget" sub="Say what it shows" onClose={onClose}>
+      <AskField
+        label="What should it show?"
+        value={value}
+        onChange={onChange}
+        ideas={WIDGET_IDEAS}
+        rows={2}
+      />
+      <div className="flex flex-col gap-1.5">
+        <span className="text-sm font-medium">Put it on</span>
+        <div role="radiogroup" aria-label="Put it on" className="flex flex-col gap-1">
+          {[
+            { id: "new", title: "A new canvas", sub: "Hermes makes a small page with it" },
+            ...without.map((c) => ({ id: c.id, title: c.title, sub: "Adds it to this canvas" })),
+          ].map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              role="radio"
+              aria-checked={on === o.id}
+              onClick={() => onOn(o.id)}
+              className={cn(
+                "flex min-h-12 items-center gap-3 rounded-2xl px-3 text-left",
+                on === o.id
+                  ? "bg-foreground/[0.06] ring-2 ring-foreground"
+                  : "bg-muted hover:bg-accent",
+              )}
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium">{o.title}</span>
+                <span className="block text-xs text-muted-foreground">{o.sub}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <PillButton size={48} dark wide disabled={!value.trim()} onClick={onMake}>
+        Make it
+      </PillButton>
+      <p className="text-center text-[13px] text-muted-foreground">
+        Every widget lives on a canvas. Tap it to open the canvas.
+      </p>
+    </PageSheet>
+  )
+}
+
+/**
+ * A canvas's options: its mark, its widget, pin, wiki backup, the tools it may use, export, the home
+ * screen, archive and delete. Each part shows only where the host can do it.
+ */
+export function OptionsSheet({
+  canvas,
+  botName,
+  onMark,
+  onWidget,
+  onPin,
+  vault,
+  onVault,
+  tools,
+  onTool,
+  withData,
+  onWithData,
+  onExport,
+  native,
+  onHome,
+  onArchive,
+  deleting,
+  onDelete,
+  onClose,
+}: {
+  canvas: CanvasView
+  botName: string
+  onMark: (mark: string) => void
+  onWidget: () => void
+  onPin: () => void
+  /** Whether it's backed up to a wiki, where the host can; undefined where it can't. */
+  vault?: boolean
+  onVault?: (on: boolean) => void
+  tools: ToolView[]
+  onTool: (id: string, allowed: boolean) => void
+  withData: boolean
+  onWithData: (on: boolean) => void
+  onExport: () => void
+  native: boolean
+  onHome?: () => void
+  onArchive: () => void
+  /** The delete waits for its confirm: undefined, then asking, then deleting. */
+  deleting?: "ask"
+  onDelete: (sure: boolean) => void
+  onClose: () => void
+}) {
+  if (deleting === "ask")
+    return (
+      <PageSheet title={`Delete ${canvas.title}?`} onClose={() => onDelete(false)}>
+        <p className="text-muted-foreground">
+          Its page, data, widget and chat go with it. This can’t be undone.
+        </p>
+        <div className="flex gap-2">
+          <PillButton size={44} danger className="flex-1" onClick={() => onDelete(true)}>
+            Delete
+          </PillButton>
+          <PillButton size={44} className="flex-1" onClick={() => onDelete(false)}>
+            Keep it
+          </PillButton>
+        </div>
+      </PageSheet>
+    )
+  const w = canvas.widget
+  return (
+    <PageSheet
+      title={canvas.title}
+      sub={`${botName} · ${canvas.version ? `v${canvas.version}` : "No page yet"}`}
+      onClose={onClose}
+    >
+      <div className="flex flex-col gap-1.5">
+        <span className="text-sm font-medium">Mark</span>
+        <div role="radiogroup" aria-label="Mark" className="flex flex-wrap gap-1.5">
+          {Object.keys(MARKS).map((m) => (
+            <button
+              key={m}
+              type="button"
+              role="radio"
+              aria-label={m.replace("-", " ")}
+              aria-checked={canvas.mark === m}
+              onClick={() => onMark(m)}
+              className={cn(
+                "rounded-[30%] p-0.5",
+                canvas.mark === m ? "ring-2 ring-foreground" : "ring-1 ring-transparent",
+              )}
+            >
+              <CanvasMark mark={m} hue={canvas.hue} size={34} />
+            </button>
+          ))}
+        </div>
+      </div>
+      <SheetRow
+        icon={FrameIcon}
+        title="Widget"
+        sub={w ? `${sizeWords(w.size)} · ${refreshWords(w.refresh)}` : "None yet"}
+        onClick={onWidget}
+      />
+      <SheetRow
+        icon={canvas.pinned ? PinOffIcon : PinIcon}
+        title={canvas.pinned ? "Unpin" : "Pin to the top"}
+        onClick={onPin}
+      />
+      {vault !== undefined && onVault && (
+        <SwitchRow
+          title="Back up to a wiki"
+          sub="Its page and data, as notes"
+          on={vault}
+          onChange={onVault}
+        />
+      )}
+      {tools.length > 0 && (
+        <div className="flex flex-col gap-1">
+          <span className="text-sm font-medium">Tools it may use</span>
+          {tools.map((t) => (
+            <SwitchRow
+              key={t.id}
+              title={t.name}
+              sub={`${t.what} · ${t.allowed ? "Allowed" : "Not allowed"}`}
+              on={t.allowed}
+              onChange={(on) => onTool(t.id, on)}
+            />
+          ))}
+        </div>
+      )}
+      <div className="flex items-center gap-2">
+        <label className="flex flex-1 items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={withData}
+            onChange={(e) => onWithData(e.target.checked)}
+            className="size-4 accent-foreground"
+          />
+          Include data
+        </label>
+        <PillButton size={38} onClick={onExport}>
+          <DownloadIcon aria-hidden className="size-4" />
+          Export
+        </PillButton>
+      </div>
+      {native && w && onHome && (
+        <SheetRow icon={SmartphoneIcon} title="Add to home screen" onClick={onHome} />
+      )}
+      <SheetRow
+        icon={canvas.archived ? ArchiveRestoreIcon : ArchiveIcon}
+        title={canvas.archived ? "Put it back" : "Archive"}
+        onClick={onArchive}
+      />
+      <SheetRow icon={Trash2Icon} title="Delete" danger onClick={() => onDelete(false)} />
+    </PageSheet>
+  )
+}
+
+/** The Gallery: ready-made canvases to install, and a canvas file to import. */
+export function GallerySheet({
+  items,
+  installed,
+  onInstall,
+  onImport,
+  note,
+  onClose,
+}: {
+  items: GalleryView[]
+  /** Slugs installed, or being installed. */
+  installed: Record<string, "busy" | "done">
+  onInstall: (slug: string) => void
+  onImport?: () => void
+  /** What the host said, where it couldn't list them. */
+  note?: string
+  onClose: () => void
+}) {
+  return (
+    <PageSheet title="Gallery" sub="Ready-made canvases" onClose={onClose}>
+      {note && <p className="text-sm text-muted-foreground">{note}</p>}
+      <ul className="flex flex-col divide-y divide-border">
+        {items.map((g) => (
+          <li key={g.slug} className="flex items-center gap-3 py-2.5">
+            <CanvasMark mark={g.mark} hue={g.hue} size={40} />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-medium">{g.title}</span>
+              <span className="block text-sm text-muted-foreground">{g.what}</span>
+            </span>
+            <PillButton
+              size={34}
+              dark={!installed[g.slug]}
+              disabled={Boolean(installed[g.slug])}
+              onClick={() => onInstall(g.slug)}
+            >
+              {installed[g.slug] === "done"
+                ? "Installed"
+                : installed[g.slug]
+                  ? "Installing…"
+                  : "Install"}
+            </PillButton>
+          </li>
+        ))}
+      </ul>
+      {onImport && <SheetRow icon={ImportIcon} title="Import a canvas file" onClick={onImport} />}
+      <p className="text-center text-[13px] text-muted-foreground">
+        Made by other people. Runs locked down until you trust it.
+      </p>
+    </PageSheet>
+  )
+}
+
+/** The Android home screen with Gots widgets on it, as a story shows it. */
+export function HomeScreenMock({ tiles }: { tiles: ReactNode }) {
+  return (
+    <div
+      className="relative flex size-full flex-col gap-6 overflow-hidden p-5 pt-12"
+      style={{ background: "linear-gradient(160deg, oklch(0.55 0.1 250), oklch(0.4 0.12 300))" }}
+    >
+      <p className="text-center text-5xl font-light text-white tabular-nums">09:41</p>
+      <p className="-mt-4 text-center text-sm text-white/80">Wednesday 16 December</p>
+      <div className="mx-auto flex flex-col gap-4">{tiles}</div>
+      <p className="mt-auto text-center text-xs text-white/70">Tap a widget to open its canvas</p>
+    </div>
+  )
+}
+
+/** Android's picker when you add a Gots Canvas widget: each canvas with a widget, its bot and sizes. */
+export function PickerMock({
+  rows,
+}: {
+  rows: { title: string; bot: string; sizes: WidgetSize[]; mark?: string; hue: number }[]
+}) {
+  return (
+    <div className="absolute inset-x-0 bottom-0 z-10 flex flex-col gap-3 rounded-t-[28px] bg-background p-5 shadow-2xl">
+      <div>
+        <p className="text-lg font-semibold">Choose a widget</p>
+        <p className="text-sm text-muted-foreground">Gots Canvas</p>
+      </div>
+      <ul className="flex flex-col divide-y divide-border">
+        {rows.map((r) => (
+          <li key={r.title} className="flex items-center gap-3 py-2.5">
+            <CanvasMark mark={r.mark} hue={r.hue} size={36} />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-medium">{r.title}</span>
+              <span className="block text-sm text-muted-foreground">
+                {r.bot} · {r.sizes.map(sizeWords).join(", ")}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}

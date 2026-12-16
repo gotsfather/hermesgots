@@ -1,0 +1,734 @@
+/**
+ * Canvas, as the board draws it. The home opens on your board of widgets from every bot, then every
+ * canvas, with Make something at the foot. A canvas opens full size, its changes beside it on a wide
+ * screen and over it on a phone: the plan waiting for your OK, the build's steps, the versions to go
+ * back to and the box. A widget's sheet sets its size and refresh, and puts it on the home screen,
+ * where the stories draw the Android home screen and its picker.
+ */
+import { useEffect, useRef, useState } from "react"
+
+import { cn } from "@/lib/utils"
+import { BOTS, botById } from "./bots"
+import { Toast } from "./hub"
+import { AskBox, PageFrame } from "./page-frame"
+import { useDevice } from "./responsive"
+import {
+  GALLERY,
+  SEED,
+  SEED_BOARD,
+  STARTERS,
+  WIDGET_SIZES,
+  type BoardTile,
+  type BuildView,
+  type CanvasView,
+  type Drawn,
+  type WidgetSize,
+} from "./canvas-data"
+import {
+  BoardGrid,
+  BoardHead,
+  CanvasCard,
+  ChangeBox,
+  ChangesPanel,
+  DrawnPage,
+  DrawnWidget,
+  ForeignBand,
+  NoPage,
+  PageBars,
+  PageHeader,
+  PointBand,
+  WidgetFace,
+  WidgetTile,
+} from "./canvas-parts"
+import {
+  CanvasHome,
+  GallerySheet,
+  HomeScreenMock,
+  MakeSheet,
+  NewWidgetSheet,
+  OptionsSheet,
+  PickerMock,
+  WidgetSheet,
+  type ListFilter,
+} from "./canvas-pages"
+
+export type CanvasStart =
+  | "home"
+  | "page"
+  | "widget"
+  | "homescreen"
+  | "make"
+  | "plan"
+  | "point"
+  | "options"
+  | "newwidget"
+  | "makewidget"
+  | "edit"
+  | "picker"
+  | "changes"
+  | "building"
+  | "foreign"
+  | "everyone"
+
+type Seeded = CanvasView & { drawn: Drawn }
+type Sheet = "" | "make" | "widget" | "newwidget" | "options" | "delete" | "gallery"
+
+/** The canvas each moment opens on. */
+const OPEN: Partial<Record<CanvasStart, string>> = {
+  page: "energy",
+  widget: "energy",
+  plan: "trip",
+  point: "energy",
+  options: "energy",
+  makewidget: "spend",
+  changes: "energy",
+  building: "energy",
+  foreign: "tip",
+}
+
+const SHEET: Partial<Record<CanvasStart, Sheet>> = {
+  widget: "widget",
+  make: "make",
+  options: "options",
+  newwidget: "newwidget",
+  makewidget: "widget",
+}
+
+/** The seed as a moment starts it: one canvas building a change while it builds. */
+function seedFor(start: CanvasStart): Seeded[] {
+  if (start !== "building") return SEED
+  return SEED.map((c) =>
+    c.id === "energy"
+      ? { ...c, build: { phase: "building", ask: "Add this month’s total under the bars" } }
+      : c,
+  )
+}
+
+/** One step of a build, and the version it publishes at the end. */
+function stepBuild(c: Seeded): { next: Seeded; say?: string; wait?: number } {
+  const b = c.build
+  if (!b) return { next: c }
+  if (b.phase === "planning")
+    return {
+      next: { ...c, build: { ...b, phase: "waiting", plan: planFor(b) } },
+      say: `${c.title}: the plan is ready`,
+    }
+  if (b.phase === "building")
+    return { next: { ...c, build: { ...b, phase: "checking" } }, wait: 1300 }
+  if (b.phase === "checking" || b.phase === "publishing") {
+    const version = c.version + 1
+    const line = b.widget ? "Added the widget" : (b.ask ?? "A change")
+    return {
+      next: {
+        ...c,
+        version,
+        age: "Just now",
+        build: undefined,
+        widget: b.widget ? { sizes: ["2x2", "4x2"], size: "2x2", refresh: 30 } : c.widget,
+        drawn: {
+          ...c.drawn,
+          value: c.drawn.value ?? c.drawn.kpis[0]?.[1],
+          sub: c.drawn.sub ?? c.drawn.kpis[0]?.[0],
+          history: [{ version, line, when: "Just now", checked: true }, ...c.drawn.history],
+        },
+      },
+      say: `${c.title} is now v${version}`,
+    }
+  }
+  return { next: c }
+}
+
+function planFor(b: BuildView) {
+  return b.widget
+    ? `I’ll add a 2×2 and a 4×2 widget showing ${b.ask?.toLowerCase() ?? "the main number"}, drawn from the page’s own data.`
+    : `I’ll ${b.ask?.toLowerCase().replace(/\.$/, "") ?? "make the change"}, keeping the rest of the page as it is.`
+}
+
+export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
+  const device = useDevice()
+  const phone = device === "phone"
+  const everyone = start === "everyone"
+  const bot = BOTS[0]
+  const [canvases, setCanvases] = useState<Seeded[]>(() => seedFor(start))
+  const [board, setBoard] = useState<BoardTile[]>(SEED_BOARD)
+  const [open, setOpen] = useState<string | null>(OPEN[start] ?? null)
+  const [sheet, setSheet] = useState<Sheet>(SHEET[start] ?? "")
+  const [changes, setChanges] = useState(
+    start === "plan" || start === "changes" || start === "building",
+  )
+  const [editing, setEditing] = useState(start === "edit")
+  const [pointing, setPointing] = useState(start === "point")
+  const [pointAt, setPointAt] = useState("")
+  const [filter, setFilter] = useState<ListFilter>("all")
+  const [ask, setAsk] = useState("")
+  const [make, setMake] = useState(
+    start === "make" ? "A tracker for my plants, when to water each" : "",
+  )
+  const [files, setFiles] = useState<string[]>([])
+  const [change, setChange] = useState("")
+  const [widgetAsk, setWidgetAsk] = useState("")
+  const [newOn, setNewOn] = useState("new")
+  const [size, setSize] = useState<WidgetSize | null>(null)
+  const [mode, setMode] = useState<"light" | "dark">("light")
+  const [withData, setWithData] = useState(true)
+  const [vault, setVault] = useState<Record<string, boolean>>({})
+  const [installed, setInstalled] = useState<Record<string, "busy" | "done">>({})
+  const [toast, setToast] = useState("")
+  const say = setToast
+  const count = useRef(0)
+
+  // Builds walk on timers, which read the canvases as they are when they fire.
+  const live = useRef(canvases)
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([])
+  useEffect(() => {
+    live.current = canvases
+  }, [canvases])
+  useEffect(() => () => timers.current.forEach(clearTimeout), [])
+  useEffect(() => {
+    if (!toast) return
+    const t = setTimeout(() => setToast(""), 2400)
+    return () => clearTimeout(t)
+  }, [toast])
+  const later = (fn: () => void, ms: number) => {
+    timers.current.push(setTimeout(fn, ms))
+  }
+  const advance = (id: string) => {
+    const c = live.current.find((x) => x.id === id)
+    if (!c) return
+    const s = stepBuild(c)
+    setCanvases((all) => all.map((x) => (x.id === id ? s.next : x)))
+    if (s.say) say(s.say)
+    if (s.wait) later(() => advance(id), s.wait)
+  }
+  // The building moment carries on as if the host were building.
+  useEffect(() => {
+    if (start === "building") later(() => advance("energy"), 1800)
+    // Only once, as the moment opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const byId = (id: string) => canvases.find((c) => c.id === id)
+  const patch = (id: string, more: Partial<Seeded>) =>
+    setCanvases((all) => all.map((c) => (c.id === id ? { ...c, ...more } : c)))
+  const botName = (c: CanvasView) => botById(c.bot).name
+  const current = open ? byId(open) : undefined
+  const go = (id: string) => {
+    setOpen(id)
+    setSheet("")
+    setChanges(false)
+    setPointing(false)
+    setPointAt("")
+    setSize(null)
+  }
+
+  /** A change asked for: the bot plans first, and the plan waits for your OK. */
+  const ask4 = (id: string, words: string, widget?: boolean) => {
+    patch(id, { build: { phase: "planning", ask: words, widget } })
+    later(() => advance(id), 1200)
+  }
+  const approve = (c: Seeded) => {
+    if (!c.build) return
+    patch(c.id, { build: { ...c.build, phase: "building" } })
+    say("Building. It goes live once it passes its checks.")
+    later(() => advance(c.id), 1400)
+  }
+  const stop = (c: Seeded) => {
+    patch(c.id, { build: undefined })
+    say("Stopped. Nothing changed.")
+  }
+  const sendChange = () => {
+    if (!current) return
+    const words = change.trim()
+    if (!words) return
+    const at = pointAt ? `${pointAt}: ` : ""
+    if (current.build?.phase === "waiting") {
+      patch(current.id, { build: { ...current.build, phase: "planning", ask: at + words } })
+      later(() => advance(current.id), 1000)
+      say("Changing the plan")
+    } else if (current.build) {
+      say("Wait for this build to finish")
+      return
+    } else {
+      ask4(current.id, at + words)
+      say(`${botName(current)} is planning it`)
+    }
+    setChange("")
+    setPointAt("")
+  }
+  const restore = (c: Seeded, v: number) => {
+    const version = c.version + 1
+    patch(c.id, {
+      version,
+      age: "Just now",
+      drawn: {
+        ...c.drawn,
+        history: [
+          { version, line: `Back to v${v}`, when: "Just now", checked: true },
+          ...c.drawn.history,
+        ],
+      },
+    })
+    say(`Went back to v${v}, as v${version}`)
+  }
+  const makeCanvas = (words: string) => {
+    count.current += 1
+    const id = `new${count.current}`
+    const title = words.length > 32 ? `${words.slice(0, 30).replace(/\s+\S*$/, "")}…` : words
+    const c: Seeded = {
+      id,
+      bot: bot.id,
+      title,
+      hue: (count.current * 70) % 360,
+      version: 0,
+      age: "Just now",
+      widget: null,
+      build: { phase: "planning", ask: words },
+      drawn: { kpis: [], bars: [], rows: [], history: [], tools: [] },
+    }
+    setCanvases((all) => [c, ...all])
+    setMake("")
+    setFiles([])
+    go(id)
+    setChanges(true)
+    later(() => advance(id), 1200)
+  }
+  const makeWidget = () => {
+    const words = widgetAsk.trim()
+    if (!words) return
+    setWidgetAsk("")
+    if (newOn === "new") {
+      makeCanvas(words)
+      return
+    }
+    ask4(newOn, words, true)
+    setSheet("")
+    say(`${botName(byId(newOn) ?? SEED[0])} is planning the widget`)
+  }
+  const onBoard = (id: string) => board.some((t) => t.id === id)
+  const toggleBoard = (c: Seeded, on: boolean) => {
+    if (!c.widget) return
+    const w = c.widget
+    setBoard((all) =>
+      on ? [...all, { id: c.id, size: w.size }] : all.filter((t) => t.id !== c.id),
+    )
+  }
+  const cycle = (t: BoardTile) => {
+    const sizes = byId(t.id)?.widget?.sizes ?? [t.size]
+    const next = sizes[(sizes.indexOf(t.size) + 1) % sizes.length] ?? t.size
+    setBoard((all) => all.map((x) => (x.id === t.id ? { ...x, size: next } : x)))
+  }
+
+  // the home
+  const mine = everyone ? canvases : canvases.filter((c) => c.bot === bot.id)
+  const building = mine.filter((c) => c.build && c.build.phase !== "waiting")
+  const waiting = mine.filter((c) => c.build?.phase === "waiting")
+  const archived = mine.filter((c) => c.archived)
+  const shown = mine
+    .filter((c) =>
+      filter === "archived"
+        ? c.archived
+        : filter === "building"
+          ? Boolean(c.build) && !c.archived
+          : !c.archived,
+    )
+    .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)))
+  const tiles = board.flatMap((t) => {
+    const c = byId(t.id)
+    return c?.widget ? [{ t, c }] : []
+  })
+  const lead = [
+    ...(waiting.length
+      ? [
+          {
+            t: `${waiting.length} ${waiting.length === 1 ? "needs" : "need"} you. `,
+            tone: "info" as const,
+          },
+        ]
+      : []),
+    ...(building.length ? [{ t: `${building.length} building. `, tone: "green" as const }] : []),
+    { t: `${tiles.length} ${tiles.length === 1 ? "widget" : "widgets"} live.` },
+  ]
+  const boardView = (
+    <section aria-label="Your board" className="flex flex-col gap-3">
+      <BoardHead
+        count={tiles.length}
+        editing={editing}
+        onEdit={() => setEditing((e) => !e)}
+        onAdd={() => setSheet("newwidget")}
+      />
+      {tiles.length ? (
+        <div className={cn(phone && "-mx-4 -mt-3 overflow-x-auto px-4 pt-3 pb-1")}>
+          <BoardGrid>
+            {tiles.map(({ t, c }) => (
+              <WidgetTile
+                key={t.id}
+                title={c.title}
+                size={t.size}
+                sizes={c.widget?.sizes ?? [t.size]}
+                bot={c.bot !== bot.id ? c.bot : undefined}
+                editing={editing}
+                onOpen={() => go(c.id)}
+                onRemove={() => setBoard((all) => all.filter((x) => x.id !== t.id))}
+                onCycle={() => cycle(t)}
+              >
+                <DrawnWidget
+                  title={c.title}
+                  mark={c.mark}
+                  hue={c.hue}
+                  size={t.size}
+                  drawn={c.drawn}
+                />
+              </WidgetTile>
+            ))}
+          </BoardGrid>
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">No widgets on your board. Plus makes one.</p>
+      )}
+    </section>
+  )
+  const home = (
+    <CanvasHome
+      title={everyone ? "Every bot’s canvases" : "Canvas"}
+      lead={lead}
+      board={boardView}
+      filter={filter}
+      onFilter={setFilter}
+      counts={{
+        building: mine.filter((c) => c.build && !c.archived).length,
+        archived: archived.length,
+      }}
+      cards={shown.map((c) => (
+        <CanvasCard
+          key={c.id}
+          canvas={c}
+          face={everyone}
+          art={
+            <PageBars
+              bars={c.drawn.bars.length ? c.drawn.bars : [2, 3, 2, 4, 3]}
+              hue={c.hue}
+              className="h-14"
+            />
+          }
+          onOpen={() => go(c.id)}
+        />
+      ))}
+      empty={!mine.length}
+      onMake={() => setSheet("make")}
+      onStarter={(s) => {
+        setMake(s)
+        setSheet("make")
+      }}
+      onGallery={() => setSheet("gallery")}
+    />
+  )
+
+  // a canvas
+  const page = current && (
+    <div className="flex size-full min-h-0">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <PageHeader
+          canvas={current}
+          changesOpen={changes}
+          onBack={() => {
+            setOpen(null)
+            setChanges(false)
+          }}
+          onWidget={() => setSheet("widget")}
+          onChanges={() => setChanges((o) => !o)}
+          onMore={() => setSheet("options")}
+        />
+        {current.foreign && (
+          <ForeignBand
+            onTrust={() => {
+              patch(current.id, { foreign: false })
+              say(`${current.title} can use its tools now`)
+            }}
+          />
+        )}
+        {pointing && (
+          <PointBand
+            onCancel={() => {
+              setPointing(false)
+            }}
+          />
+        )}
+        <div
+          className={cn("relative min-h-0 flex-1 overflow-y-auto", pointing && "cursor-crosshair")}
+          onClickCapture={(e) => {
+            if (!pointing) return
+            e.preventDefault()
+            setPointing(false)
+            setPointAt("The week’s bars")
+            setChanges(true)
+          }}
+        >
+          {current.version ? (
+            <div
+              className={cn(
+                pointing && "[&_[data-part=bars]]:ring-2 [&_[data-part=bars]]:ring-info",
+              )}
+            >
+              <DrawnPage title={current.title} hue={current.hue} drawn={current.drawn} />
+            </div>
+          ) : (
+            <NoPage build={current.build} />
+          )}
+        </div>
+      </div>
+      {changes && (
+        <ChangesPanel
+          canvas={current}
+          botName={botName(current)}
+          versions={current.drawn.history}
+          onClose={() => setChanges(false)}
+          onApprove={() => approve(current)}
+          onStop={() => stop(current)}
+          onRestore={(v) => restore(current, v)}
+          box={
+            <ChangeBox
+              value={change}
+              onChange={setChange}
+              onSend={sendChange}
+              planning={current.build?.phase === "waiting"}
+              pointAt={pointAt || undefined}
+              onPoint={
+                current.version
+                  ? () => {
+                      setPointing(true)
+                      if (phone) setChanges(false)
+                    }
+                  : undefined
+              }
+              onUnpoint={() => setPointAt("")}
+            />
+          }
+        />
+      )}
+    </div>
+  )
+
+  // the sheets
+  const sheetC = current ?? (sheet === "widget" ? byId("energy") : undefined)
+  const widgetSize = size ?? sheetC?.widget?.size ?? "4x2"
+  const over = (
+    <>
+      {sheet === "make" && (
+        <MakeSheet
+          value={make}
+          onChange={setMake}
+          starters={STARTERS}
+          files={files}
+          onFiles={() => setFiles((f) => [...f, `photo-${f.length + 1}.jpg`])}
+          onMake={() => makeCanvas(make.trim())}
+          onClose={() => setSheet("")}
+        />
+      )}
+      {sheet === "widget" && sheetC && (
+        <WidgetSheet
+          canvas={sheetC}
+          preview={
+            sheetC.widget ? (
+              <div className={cn(mode === "dark" && "dark")}>
+                <WidgetFace size={widgetSize}>
+                  <DrawnWidget
+                    title={sheetC.title}
+                    mark={sheetC.mark}
+                    hue={sheetC.hue}
+                    size={widgetSize}
+                    drawn={sheetC.drawn}
+                  />
+                </WidgetFace>
+              </div>
+            ) : undefined
+          }
+          size={widgetSize}
+          onSize={setSize}
+          mode={mode}
+          onMode={setMode}
+          refresh={sheetC.widget?.refresh ?? 30}
+          onRefresh={(minutes) => {
+            const w = sheetC.widget
+            if (w) patch(sheetC.id, { widget: { ...w, refresh: minutes } })
+          }}
+          onBoard={onBoard(sheetC.id)}
+          onToggleBoard={(on) => toggleBoard(sheetC, on)}
+          native={false}
+          onRefreshNow={() => say("Drawing it again")}
+          onRemove={() => {
+            ask4(sheetC.id, "Remove the widget")
+            setSheet("")
+            say("Removing the widget is a change. The plan waits for your OK.")
+          }}
+          ask={widgetAsk}
+          onAsk={setWidgetAsk}
+          onMake={() => {
+            const words = widgetAsk.trim()
+            if (!words) return
+            ask4(sheetC.id, words, true)
+            setWidgetAsk("")
+            say(`${botName(sheetC)} is planning the widget`)
+          }}
+          onClose={() => {
+            setSheet("")
+            setSize(null)
+          }}
+        />
+      )}
+      {sheet === "newwidget" && (
+        <NewWidgetSheet
+          value={widgetAsk}
+          onChange={setWidgetAsk}
+          on={newOn}
+          onOn={setNewOn}
+          without={canvases.filter(
+            (c) => c.bot === bot.id && !c.widget && !c.archived && c.version > 0,
+          )}
+          onMake={makeWidget}
+          onClose={() => setSheet("")}
+        />
+      )}
+      {(sheet === "options" || sheet === "delete") && current && (
+        <OptionsSheet
+          canvas={current}
+          botName={botName(current)}
+          onMark={(mark) => patch(current.id, { mark })}
+          onWidget={() => setSheet("widget")}
+          onPin={() => patch(current.id, { pinned: !current.pinned })}
+          vault={vault[current.id] ?? false}
+          onVault={(on) => setVault((v) => ({ ...v, [current.id]: on }))}
+          tools={current.drawn.tools}
+          onTool={(id, allowed) =>
+            patch(current.id, {
+              drawn: {
+                ...current.drawn,
+                tools: current.drawn.tools.map((t) => (t.id === id ? { ...t, allowed } : t)),
+              },
+            })
+          }
+          withData={withData}
+          onWithData={setWithData}
+          onExport={() => say(withData ? "Exported with its data" : "Exported without its data")}
+          native={false}
+          onArchive={() => {
+            patch(current.id, { archived: !current.archived })
+            say(current.archived ? "Put back" : "Archived")
+          }}
+          deleting={sheet === "delete" ? "ask" : undefined}
+          onDelete={(sure) => {
+            if (sheet !== "delete") {
+              setSheet("delete")
+              return
+            }
+            if (!sure) {
+              setSheet("options")
+              return
+            }
+            setCanvases((all) => all.filter((c) => c.id !== current.id))
+            setBoard((all) => all.filter((t) => t.id !== current.id))
+            setOpen(null)
+            setSheet("")
+            say(`${current.title} deleted`)
+          }}
+          onClose={() => setSheet("")}
+        />
+      )}
+      {sheet === "gallery" && (
+        <GallerySheet
+          items={GALLERY}
+          installed={installed}
+          onInstall={(slug) => {
+            setInstalled((i) => ({ ...i, [slug]: "busy" }))
+            later(() => {
+              setInstalled((i) => ({ ...i, [slug]: "done" }))
+              say("Installed. It runs locked down until you trust it.")
+            }, 900)
+          }}
+          onImport={() => say("Pick a .canvas file")}
+          onClose={() => setSheet("")}
+        />
+      )}
+      {toast && <Toast>{toast}</Toast>}
+    </>
+  )
+
+  // Android's own screens, as the stories show them
+  if (start === "homescreen" || start === "picker") {
+    const on = (id: string, s: WidgetSize) => {
+      const c = byId(id)
+      if (!c) return null
+      return (
+        <WidgetFace size={s}>
+          <DrawnWidget title={c.title} mark={c.mark} hue={c.hue} size={s} drawn={c.drawn} />
+        </WidgetFace>
+      )
+    }
+    return (
+      <div className="relative size-full overflow-hidden">
+        <HomeScreenMock
+          tiles={
+            <>
+              {on("energy", "4x2")}
+              <div className="flex gap-4">
+                {on("plants", "2x2")}
+                {on("bins", "2x2")}
+              </div>
+            </>
+          }
+        />
+        {start === "picker" && (
+          <PickerMock
+            rows={canvases
+              .filter((c) => c.widget && !c.archived)
+              .map((c) => ({
+                title: c.title,
+                bot: botName(c),
+                sizes: c.widget?.sizes ?? [...WIDGET_SIZES],
+                mark: c.mark,
+                hue: c.hue,
+              }))}
+          />
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <PageFrame
+      place="canvas"
+      bot={bot}
+      superAgent={everyone}
+      placeLines={{
+        canvas: waiting.length
+          ? {
+              line: `${waiting.length} ${waiting.length === 1 ? "needs" : "need"} you`,
+              tone: "info",
+              dot: true,
+            }
+          : {
+              line: building.length
+                ? `${building.length} building`
+                : String(mine.filter((c) => !c.archived).length),
+            },
+      }}
+      foot={
+        !current && mine.length ? (
+          <AskBox
+            label="Make something…"
+            value={ask}
+            onChange={setAsk}
+            onSend={() => {
+              setMake(ask.trim())
+              setAsk("")
+              setSheet("make")
+            }}
+            className={cn(!phone && "mx-auto w-full max-w-[560px]")}
+          />
+        ) : undefined
+      }
+      over={over}
+    >
+      {page ?? home}
+    </PageFrame>
+  )
+}

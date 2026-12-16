@@ -165,6 +165,16 @@
   }
 }
 
+/* A board's tiles while you arrange it. */
+@keyframes wiggle {
+  from {
+    rotate: -0.8deg;
+  }
+  to {
+    rotate: 0.8deg;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

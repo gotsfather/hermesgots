@@ -1,0 +1,133 @@
+# Canvas, a board of widgets over the pages a bot makes
+
+Ask for a page and your bot builds it, checks it and keeps it current. Any canvas can have a widget.
+Canvas opens on a board of your widgets from every bot, then every canvas. A canvas opens full
+size, with its changes beside it on a wide screen and over it on a phone. The same widgets sit on
+the Android home screen.
+
+- **Screen:** `CanvasScreen` in `src/components/canvas-screen.tsx`
+- **Stories:** `Redesign/Screens/Canvas` in `src/components/redesign-screen-canvas.stories.tsx`
+
+The rules every screen shares are in [DESIGN.md](../../DESIGN.md). This file holds what is
+particular to this screen.
+
+## Moments
+
+Each moment is one Screens story. A line reads: the story's name in bold, the screen's
+`start`, the moment's tag, then the device it was drawn on (no device means a phone). The note
+under it is what the moment shows. `scripts/test-redesign-screens.tsx` reads this list, so a story
+named, tagged or started unlike its line here fails the tests.
+
+### On a phone
+
+- **Canvas** · `home` · New in the app · phone
+  Your board of live widgets, then every canvas. Tap a widget to open its canvas.
+- **A canvas** · `page` · Works today · phone
+  The page the bot wrote, full screen. Change it or open its widget.
+- **Its widget** · `widget` · Works today · phone
+  Size, refresh, on the board, home screen. Light and dark come from the host.
+- **On the home screen** · `homescreen` · Works today · phone
+  The same widgets on Android. Tap one to open the canvas.
+
+### Make and change
+
+- **New canvas** · `make` · Works today · phone
+  Say what you want. Starters to tap. Files if it needs them.
+- **The plan waits** · `plan` · Works today · phone
+  Approve or Stop. Typing changes the plan.
+- **Point at a part** · `point` · Works today · phone
+  Tap a part of the page, then say what to change.
+- **Options** · `options` · Works today · phone
+  Mark, pin, tools it may use, wiki backup, export, delete.
+
+### Widgets
+
+- **New widget, from the board** · `newwidget` · New in the app · phone
+  Say what it shows. It goes on a new canvas or one without a widget.
+- **A canvas without a widget** · `makewidget` · Works today · phone
+  One box. The bot adds it and checks it like any change.
+- **Arrange the board** · `edit` · New in the app · phone
+  Take widgets off, step through the sizes the widget supports.
+- **Choose a widget** · `picker` · Works today · phone
+  Android’s picker when you add a Gots Canvas widget.
+
+### On a desktop
+
+- **Canvas** · `home` · New in the app · desktop
+  Board, then canvases. Make something floats at the foot.
+- **Change it** · `changes` · Works today · desktop
+  Page beside its changes: the box, the build, versions to go back to.
+
+### On a tablet
+
+- **While it builds** · `building` · Works today · tablet
+  Plan, build, check on phone and tablet, then one new version.
+- **Its widget** · `widget` · Works today · tablet
+  Home screen widgets stay in the Android app.
+
+### Shared canvases and every bot
+
+- **From the Gallery** · `foreign` · Works today · desktop
+  Locked down until you trust it.
+- **Every bot’s canvases** · `everyone` · New in the app · desktop
+  Picked in the Roster. Faces show whose canvas it is.
+
+## Rules
+
+The board's own measures and rules for this screen, as the canvas wrote them.
+
+### Sizes
+
+- Widget tiles: 170 px a step, so 2×2 is 170 × 170, 4×2 is 356 × 170 and 4×4 is 356 × 356.
+- Board columns: 2 on a phone, 4 on a tablet, 5 on a desktop.
+- Changes beside a page: 380 px. On a phone they cover the page.
+
+### Where Canvas lives
+
+- Stays one of the places, after Threads.
+- Opens on the board, then the canvases.
+- A canvas opens full size. Changes sit beside it, or full screen on a phone.
+- Pinned canvases come first in the list.
+
+### The board
+
+- Your widgets from every bot, in one grid.
+- Sizes 2×2, 4×2 and 4×4, as the widget allows.
+- Edit: take one off, or step through its sizes. Plus adds a new one.
+- The app draws the host’s pictures, so the board and the home screen match.
+
+### What widgets do today
+
+- One widget per canvas, written by the bot.
+- The host draws it as a picture, light and dark.
+- Refresh every 15 minutes to a day, or by hand.
+- Read-only data and allowed tools only. Tap opens the canvas.
+- Android home screen only.
+
+### Making and changing
+
+- Each ask is one build: plan, build, check, publish.
+- The plan is the bot’s own words, a sentence or two, and it can wait for your OK.
+- Checked on phone and tablet sizes, light and dark.
+- Every change is a version. Going back makes a new one.
+
+### What this needs, honestly
+
+- Works today: making, changing, the plan and its OK, pointing, versions, widgets and their
+  pictures, tools a page may use, the Gallery, import and export, wiki backup, pin and archive.
+- New in the app: the board, its layout and sizes, New widget, the new page chrome and every
+  bot’s canvases in one list.
+- App-only for now: the board is kept on this device, so another phone or computer has its own.
+- Not in the new app yet: a canvas needs its host, since the new app keeps no copy to use
+  offline. The libraries a page can ask for (charts, maps, 3D and the rest) aren’t in the new app,
+  so a page that uses one says so.
+- Needs plugin work: more than one widget per canvas, and widgets you can tap into, like a tick
+  or a toggle.
+- Future: alerts when a widget’s value crosses a line.
+
+### Open choices, and what the app does until you pick
+
+- One board for all your devices, or one per device? One per device for now.
+- Does the board show every bot, or only the current one? Every bot.
+- More than one widget per canvas? One, as the host keeps today.
+- Does Plus make a new canvas or pick one? Plus is New widget, which offers both.
