@@ -1815,24 +1815,32 @@ test("an upcoming routine on the profile opens its routine page", async () => {
     return new Promise(() => undefined)
   }) as typeof fetch
   await mount(
-    <MemoryRouter initialEntries={["/bot/p1/profile/upcoming"]}>
-      <Routes>
-        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
-      </Routes>
-    </MemoryRouter>,
-    async () => {
-      await settle()
-      await until(() => /Morning brief/.test(find("main")?.textContent ?? ""), "Upcoming lists the routine")
-      await click(
-        [...document.querySelectorAll("main button")].find((b) =>
-          b.textContent?.startsWith("Morning brief"),
-        ) ?? null,
-      )
-      await settle()
-      await settle()
-      assert.ok(find('section[aria-label="What it does"]'), "the routine's page opens")
-      assert.match(find('section[aria-label="What it does"]')?.textContent ?? "", /Sum up my unread mail/)
-    },
+  <MemoryRouter initialEntries={["/bot/p1/profile/upcoming"]}>
+    <Routes>
+      <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+    </Routes>
+  </MemoryRouter>,
+  async () => {
+    await settle()
+    await until(() => /Morning brief/.test(find("main")?.textContent ?? ""), "Upcoming lists the routine")
+    await click(
+      [...document.querySelectorAll("main button")].find((b) =>
+        b.textContent?.startsWith("Morning brief"),
+      ) ?? null,
+    )
+    await settle()
+    await settle()
+    assert.ok(find('section[aria-label="What it does"]'), "the routine's page opens")
+    assert.match(find('section[aria-label="What it does"]')?.textContent ?? "", /Sum up my unread mail/)
+    await click(find('button[aria-label="Back to Routines"]'))
+    await settle()
+    await settle()
+    await until(
+      () => Boolean(find('[aria-label="Profile sections"]')),
+      "Back returns to the profile's Upcoming tab",
+    )
+    assert.match(find("main")?.textContent ?? "", /Morning brief/, "the Upcoming list is back")
+  },
   )
   globalThis.fetch = realFetch
   await db.profiles.clear()
@@ -1898,6 +1906,114 @@ test("Browser settings show a spinner while loading, then open from the cache ne
     })
   } finally {
     globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+})
+
+test("a host with speech keys but no model-provider feature still opens Providers", async () => {
+  await db.profiles.bulkPut([
+    { ...profile("p1", "Hermes", 1), baseUrl: "https://stt-only.invalid/v1", apiKey: "own" },
+  ])
+  let llmCalls = 0
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["stt_keys"] }))
+    if (url.endsWith("/api/plugins/gots/llm-providers")) {
+      llmCalls += 1
+      return new Promise(() => undefined)
+    }
+    if (url.endsWith("/api/plugins/gots/speech"))
+      return new Response(
+        JSON.stringify({
+          speech: {
+            stt: {
+              providers: [
+                { name: "groq", masked: "gsk-...7c11", key_set: true, env: "GROQ_API_KEY" },
+                { name: "openai", masked: null, key_set: false, env: "OPENAI_API_KEY" },
+              ],
+            },
+          },
+        }),
+      )
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  await mount(
+    <MemoryRouter initialEntries={["/bot/p1/profile"]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await settle()
+      await settle()
+      const main = () => find("main")?.textContent ?? ""
+      assert.match(main(), /GroqKey gsk-\.\.\.7c11/)
+      await click(
+        [...document.querySelectorAll("main button")].find((b) =>
+          b.textContent?.startsWith("Add new provider"),
+        ) ?? null,
+      )
+      await settle()
+      await settle()
+      assert.equal(llmCalls, 0, "no model-provider read on a host without that feature")
+      assert.match(main(), /OpenAINot set/, "the Providers page opens with speech rows")
+      assert.ok(find('h1, header'), "the Providers page frame draws")
+    },
+  )
+  globalThis.fetch = realFetch
+  await db.profiles.clear()
+})
+
+test("an expired browser answer never hides a failed read", async () => {
+  const held = {
+    ...profile("stale", "Hermes", 1),
+    baseUrl: "https://stale.invalid/v1",
+    apiKey: "own",
+  }
+  await db.profiles.bulkPut([held])
+  localStorage.setItem(
+    "gots-next:webbridge:stale",
+    JSON.stringify({
+      baseUrl: held.baseUrl,
+      at: 0,
+      record: {
+        mode: "builtin",
+        url: "http://127.0.0.1:10086",
+        scripts: false,
+        default_url: "http://127.0.0.1:10086",
+        status: { state: "unknown", version: null, update: false },
+      },
+    }),
+  )
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["webbridge"] }))
+    if (url.endsWith("/api/plugins/gots/webbridge")) throw new TypeError("Failed to fetch")
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/stale/profile/web-browser"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await settle()
+        const main = () => find("main")?.textContent ?? ""
+        assert.match(main(), /Failed to fetch/, "the failed read is said, not hidden by the stale copy")
+        assert.ok(find('button[aria-label="Try again"]'), "a retry is offered")
+        assert.doesNotMatch(main(), /Browses with/, "the stale settings are not shown as current")
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    localStorage.removeItem("gots-next:webbridge:stale")
     await db.profiles.clear()
   }
 })

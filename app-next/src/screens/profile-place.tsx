@@ -73,7 +73,7 @@ import {
 } from "@/lib/host-config"
 import {
   NTFY_FEATURE,
-  subpageFeature,
+  subpageOffered,
   subpageTitle,
   type ProfileSubpage,
 } from "@/lib/profile-subpages"
@@ -358,7 +358,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   const fileOpen = sheet?.kind === "file" ? FILES.find((f) => f.id === sheet.id) : undefined
   const fileHeld = fileOpen ? shownFiles?.find((f) => f.id === fileOpen.id) : undefined
 
-  const page = settings && host && has(subpageFeature(settings)) ? settings : undefined
+  const page = settings && host && subpageOffered(settings, has) ? settings : undefined
   const body = page ? (
     <ProfileFrame
       name={name}
@@ -373,7 +373,13 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
       ) : page === "webBrowser" ? (
         <WebBrowserPage key={bot.id} id={bot.id} name={name} host={host!} />
       ) : page === "providers" ? (
-        <ProvidersPage key={bot.id} name={name} host={host!} sttOn={has(STT_KEYS)} />
+        <ProvidersPage
+          key={bot.id}
+          name={name}
+          host={host!}
+          llmOn={has(LLM_PROVIDERS)}
+          sttOn={has(STT_KEYS)}
+        />
       ) : page === "ntfy" ? (
         profile && <NtfyPage key={bot.id} name={name} profile={profile} />
       ) : (

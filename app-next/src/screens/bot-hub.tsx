@@ -472,8 +472,10 @@ function BotHubFor({
     },
     onBack: () => go("chat"),
     onThreads: () => go("threads"),
-    onRoutine: (id) =>
-      slidePage(() => void navigate(`${routinesPath}/${encodeURIComponent(id)}`), 1),
+    onRoutine: (id) => {
+      boardPushed.current = true
+      slidePage(() => void navigate(`${routinesPath}/${encodeURIComponent(id)}`), 1)
+    },
     onLeave: (next) =>
       new Promise<void>((resolve) => {
         open(next)

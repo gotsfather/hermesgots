@@ -54,7 +54,7 @@ export function useWebBridge(host: HostConnection, id: string, name: string) {
     return { key, kept: found, answered: Boolean(found) }
   })
   const mine = state.key === key ? state : undefined
-  // A kept answer drawn before this read answers still shows; a failed read keeps it too.
+  // A failed read is said in its banner even where an old copy stands; a kept copy shows until then.
   const shown =
     mine?.kept ??
     cachedWebBridge(key, { trusted: false }) ??
@@ -76,26 +76,23 @@ export function useWebBridge(host: HostConnection, id: string, name: string) {
       },
       (error: unknown) => {
         if (controller.signal.aborted) return
-        setState((now) => {
-          const held = now.key === key ? now.kept : shown
-          return {
-            key,
-            kept: held,
-            answered: true,
-            failed: !held,
-            said: words(error, `Couldn’t read ${name}’s browser.`),
-          }
-        })
+        setState((now) => ({
+          key,
+          kept: now.key === key ? now.kept : shown,
+          answered: true,
+          failed: true,
+          said: words(error, `Couldn’t read ${name}’s browser.`),
+        }))
       },
     )
     return () => controller.abort()
     // The connection is what the answer belongs to; a retry is `round`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, storageKey, host.baseUrl, round])
-  const read = shown
-    ? ({ state: "read", value: shown.record } as const)
-    : mine?.failed
-      ? ({ state: "failed", said: mine.said ?? "Couldn’t read it." } as const)
+  const read = mine?.failed
+    ? ({ state: "failed", said: mine.said ?? "Couldn’t read it." } as const)
+    : shown
+      ? ({ state: "read", value: shown.record } as const)
       : ({ state: "reading" } as const)
   return {
     read,

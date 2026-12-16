@@ -22,6 +22,7 @@ import {
   providerRows,
   submittableKey,
   type LlmProviderRow,
+  type LlmProviders,
 } from "@/lib/llm-providers"
 import type { HostConnection } from "@/lib/plugin-info"
 import { words } from "@/lib/profile-words"
@@ -48,42 +49,50 @@ type RowTarget = LlmProviderRow | SttProviderRow
 export function ProvidersPage({
   name,
   host,
+  llmOn,
   sttOn,
 }: {
   name: string
   host: HostConnection
+  /** Whether the host lists and writes model provider keys. */
+  llmOn: boolean
   /** Whether the host can write a speech provider's key at all. */
   sttOn: boolean
 }) {
-  const providers = useProviders(host, name, true)
+  const providers = useProviders(host, name, llmOn)
   const speech = useSttProviders(host, name, sttOn)
   const [query, setQuery] = useState("")
   const [open, setOpen] = useState<string>()
-  const read = providers.read
+  const block: LlmProviders =
+    llmOn && providers.read.state === "read"
+      ? providers.read.value
+      : { providers: [], endpoints: [] }
   const speechRead = speech.read
   const sttProviders = speechRead.state === "read" ? speechRead.value : []
   const sttRows =
     speechRead.state === "read"
-      ? sttProviderRows(sttProviders, read.state === "read" ? read.value : undefined)
+      ? sttProviderRows(sttProviders, block)
       : []
   const rows = (() => {
-    if (read.state !== "read") return { providers: [], stt: [], endpoints: [] }
     const q = query.trim().toLowerCase()
     const matches = (row: { title: string; purpose: string }) =>
       !q || row.title.toLowerCase().includes(q) || row.purpose.toLowerCase().includes(q)
     return {
-      providers: providerRows(read.value).filter(matches),
+      providers: providerRows(block).filter(matches),
       stt: sttRows.filter(matches),
-      endpoints: endpointRows(read.value).filter(matches),
+      endpoints: endpointRows(block).filter(matches),
     }
   })()
 
-  if (read.state === "reading" || (sttOn && speechRead.state === "reading"))
+  if ((llmOn && providers.read.state === "reading") || (sttOn && speechRead.state === "reading"))
     return <p className="py-12 text-center text-muted-foreground">Reading {name}’s providers…</p>
-  if (read.state === "failed")
-    return <Banner action={<Retry onRetry={async () => providers.again()} />}>{read.said}</Banner>
+  if (llmOn && providers.read.state === "failed")
+    return (
+      <Banner action={<Retry onRetry={async () => providers.again()} />}>
+        {providers.read.said}
+      </Banner>
+    )
 
-  const block = read.value
   const provider = block.providers.find((p) => p.slug === open)
   const endpoint = block.endpoints.find((e) => customTarget(e.id) === open)
   const stt = sttProviders.find((p) => p.name === sttProviderOf(open ?? ""))
