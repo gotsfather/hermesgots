@@ -36,10 +36,13 @@ export function RecordCard({
   onUpload,
   onBot,
   onProject,
+  off,
 }: {
   bot: string
   line: string
   project: string
+  /** The host can't transcribe: Record is shown off, and pressing it says why. */
+  off?: boolean
   onRecord?: () => void
   onUpload?: () => void
   onBot?: () => void
@@ -62,8 +65,12 @@ export function RecordCard({
         <button
           type="button"
           aria-label="Start recording"
+          aria-disabled={off || undefined}
           onClick={onRecord}
-          className="relative inline-flex shrink-0 items-center justify-center rounded-full bg-destructive ring-4 ring-background/15 hover:bg-destructive/90"
+          className={cn(
+            "relative inline-flex shrink-0 items-center justify-center rounded-full bg-destructive ring-4 ring-background/15 hover:bg-destructive/90",
+            off && "opacity-50 hover:bg-destructive",
+          )}
           style={{ width: size, height: size }}
         >
           <span aria-hidden className="size-[38%] rounded-full bg-background" />
@@ -77,15 +84,17 @@ export function RecordCard({
       </div>
       <div className={cn("flex flex-wrap items-center gap-2", phone && "flex-col items-stretch")}>
         <span className="flex gap-2">
-          <button
-            type="button"
-            className={chip}
-            onClick={onBot}
-            aria-label={`Written up by ${bot}`}
-          >
-            {bot}
-            <ChevronDownIcon aria-hidden className="size-4" />
-          </button>
+          {onBot && (
+            <button
+              type="button"
+              className={chip}
+              onClick={onBot}
+              aria-label={`Written up by ${bot}`}
+            >
+              {bot}
+              <ChevronDownIcon aria-hidden className="size-4" />
+            </button>
+          )}
           <button
             type="button"
             className={chip}
@@ -220,17 +229,22 @@ export function TodoRow({
   onStart?: () => void
 }) {
   return (
-    <div className="flex items-center gap-2 py-1.5">
-      <button
-        type="button"
-        aria-label={`Mark done: ${todo.t}`}
-        onClick={onTick}
-        className="group inline-flex size-11 shrink-0 items-center justify-center rounded-full"
-      >
-        <span className="inline-flex size-6 items-center justify-center rounded-full ring-[1.5px] ring-info group-hover:bg-info/10">
-          <CheckIcon aria-hidden className="size-3.5 text-info opacity-0 group-hover:opacity-100" />
-        </span>
-      </button>
+    <div className={cn("flex items-center gap-2 py-1.5", !onTick && "pl-2")}>
+      {onTick && (
+        <button
+          type="button"
+          aria-label={`Mark done: ${todo.t}`}
+          onClick={onTick}
+          className="group inline-flex size-11 shrink-0 items-center justify-center rounded-full"
+        >
+          <span className="inline-flex size-6 items-center justify-center rounded-full ring-[1.5px] ring-info group-hover:bg-info/10">
+            <CheckIcon
+              aria-hidden
+              className="size-3.5 text-info opacity-0 group-hover:opacity-100"
+            />
+          </span>
+        </button>
+      )}
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="font-medium">{todo.t}</span>
         <span className="flex flex-wrap items-center gap-2 text-sm">
@@ -244,7 +258,9 @@ export function TodoRow({
           >
             <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full bg-muted px-2.5 text-[13px] group-hover/chip:bg-accent">
               <span className="truncate">{from}</span>
-              <span className="font-mono text-xs text-muted-foreground">{stamp(todo.at)}</span>
+              {todo.at >= 0 && (
+                <span className="font-mono text-xs text-muted-foreground">{stamp(todo.at)}</span>
+              )}
             </span>
           </button>
         </span>
@@ -361,26 +377,28 @@ export function HowItWent({
   return (
     <div className="flex flex-col gap-1.5">
       <div className="relative h-[30px]">
-        {moments.map((m) => {
-          const look = KIND[m.k]
-          const Icon = look.icon
-          const left = Math.min(97, Math.max(3, (m.at / len) * 100))
-          return (
-            <button
-              key={`${m.k}${m.at}${m.t}`}
-              type="button"
-              aria-label={`${look.name} at ${stamp(m.at)}: ${m.t}`}
-              onClick={() => onMoment?.(m)}
-              className={cn(
-                "absolute top-0 inline-flex size-[26px] -translate-x-1/2 items-center justify-center rounded-full text-background ring-2 ring-background",
-                look.fill,
-              )}
-              style={{ left: `${left}%` }}
-            >
-              <Icon aria-hidden className="size-3.5" />
-            </button>
-          )
-        })}
+        {moments
+          .filter((m) => m.at >= 0)
+          .map((m) => {
+            const look = KIND[m.k]
+            const Icon = look.icon
+            const left = Math.min(97, Math.max(3, (m.at / len) * 100))
+            return (
+              <button
+                key={`${m.k}${m.at}${m.t}`}
+                type="button"
+                aria-label={`${look.name} at ${stamp(m.at)}: ${m.t}`}
+                onClick={() => onMoment?.(m)}
+                className={cn(
+                  "absolute top-0 inline-flex size-[26px] -translate-x-1/2 items-center justify-center rounded-full text-background ring-2 ring-background",
+                  look.fill,
+                )}
+                style={{ left: `${left}%` }}
+              >
+                <Icon aria-hidden className="size-3.5" />
+              </button>
+            )
+          })}
       </div>
       <div className="flex h-10 gap-[3px]">
         {topics.map((tp, i) => (
@@ -442,14 +460,18 @@ export function MomentSection({
             <span className="flex min-w-0 flex-1 flex-col gap-1">
               <span>{m.t}</span>
               <span className="flex items-center gap-2 text-sm">
-                <button
-                  type="button"
-                  onClick={onOpen}
-                  aria-label={`Go to ${stamp(m.at)} in the meeting`}
-                  className="-my-2 -ml-1 inline-flex h-11 items-center rounded-lg px-1 font-mono text-[13px] text-muted-foreground hover:bg-accent"
-                >
-                  {stamp(m.at)}
-                </button>
+                {m.at >= 0 ? (
+                  <button
+                    type="button"
+                    onClick={onOpen}
+                    aria-label={`Go to ${stamp(m.at)} in the meeting`}
+                    className="-my-2 -ml-1 inline-flex h-11 items-center rounded-lg px-1 font-mono text-[13px] text-muted-foreground hover:bg-accent"
+                  >
+                    {stamp(m.at)}
+                  </button>
+                ) : (
+                  <span className="text-[13px] text-muted-foreground">No source</span>
+                )}
                 {kind === "todo" && (
                   <span className={m.owner ? "text-foreground/75" : "text-muted-foreground"}>
                     {ownerOf(m)}

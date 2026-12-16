@@ -1,0 +1,377 @@
+/**
+ * Meetings with a real bot: the host's meetings on the home (in progress, every open to-do, then by
+ * week), a meeting's page with its summary and topics, and only the controls the host offers: ticking
+ * a to-do needs `meeting_todo_done`, asking needs `meetings_ask`.
+ */
+import assert from "node:assert/strict"
+import test from "node:test"
+import { MemoryRouter, Route, Routes } from "react-router"
+
+import { startOfDay } from "@/lib/days"
+import { db, type Profile } from "@/lib/db"
+import { BotHubScreen } from "@/screens/bot-hub"
+import { click, find, mount, settle } from "./component-kit"
+
+const T = Date.now()
+// An hour ago, but never before today, so it lands in This week even early on a Monday.
+const MADE = Math.max(T - 3_600_000, startOfDay(T))
+const profile = (base: string): Profile => ({
+  id: "p1",
+  name: "Hermes",
+  baseUrl: `https://${base}.invalid/v1`,
+  apiKey: "own",
+  model: "",
+  botId: "p1",
+  createdAt: 1,
+  updatedAt: 1,
+})
+
+const row = (more: Record<string, unknown>) => ({
+  id: "m1",
+  title: "Pricing review",
+  project_id: "",
+  kind: "audio",
+  stage: "ready",
+  parts: 3,
+  parts_stored: 3,
+  parts_done: 3,
+  error: "",
+  duration: 1800,
+  created_at: MADE,
+  updated_at: T - 3_000_000,
+  done_items: [],
+  audio: false,
+  ...more,
+})
+const READY = row({})
+const GOING = row({
+  id: "m2",
+  title: "Standup",
+  stage: "transcribing",
+  parts_done: 1,
+  created_at: T - 600_000,
+})
+const DETAIL = {
+  ...READY,
+  transcript: [
+    { at: 5, text: "Let's start with the price." },
+    { at: 700, text: "The launch moves a week." },
+  ],
+  notes: {
+    summary: "We kept the price and moved the launch a week.",
+    key_points: [],
+    decisions: [{ text: "Keep the price", cites: ["00:05"] }],
+    action_items: [
+      { text: "Email the partners", owner: "Sam", cites: ["11:40"] },
+      { text: "Check the numbers", owner: "Owner not stated", cites: [] },
+    ],
+    open_questions: [],
+    topics: [
+      { title: "Price", start: 0, end: 600, summary: "Kept as it is" },
+      { title: "Launch", start: 600, end: 1800, summary: "Moved a week" },
+    ],
+  },
+  chat: [],
+}
+
+const main = () => find("main")?.textContent ?? ""
+const button = (words: string) =>
+  [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === words) ?? null
+const labelled = (label: string) => find(`button[aria-label="${label}"]`)
+
+/** Answers a route its own way; undefined leaves it to the usual fake. */
+type Answer = (path: string, init?: RequestInit) => Promise<Response> | Response | undefined
+
+function host(features: string[], wrote: { url: string; body: unknown }[], answer?: Answer) {
+  return (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    const at = url.indexOf("/api/plugins/gots")
+    const path = at >= 0 ? url.slice(at + "/api/plugins/gots".length) : new URL(url).pathname
+    const own = answer?.(path, init)
+    if (own) {
+      if (init?.method === "POST")
+        wrote.push({ url: path, body: JSON.parse(String(init.body ?? "{}")) })
+      return own
+    }
+    if (init?.method === "POST" || init?.method === "DELETE") {
+      wrote.push({ url: path, body: JSON.parse(String(init?.body ?? "{}")) })
+      return new Response(JSON.stringify({ meeting: DETAIL }))
+    }
+    if (path === "/info") return new Response(JSON.stringify({ features }))
+    if (path === "/meetings")
+      return new Response(JSON.stringify({ meetings: [READY, GOING], unavailable: "" }))
+    if (path === "/meetings/m1") return new Response(JSON.stringify({ meeting: DETAIL }))
+    if (path === "/meetings/m2") return new Response(JSON.stringify({ meeting: GOING }))
+    return new Promise(() => undefined)
+  }) as typeof fetch
+}
+
+async function on(address: string, body: () => Promise<void>) {
+  await mount(
+    <MemoryRouter initialEntries={[address]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    body,
+  )
+}
+
+async function withHost(
+  base: string,
+  features: string[],
+  body: (wrote: { url: string; body: unknown }[]) => Promise<void>,
+  answer?: Answer,
+) {
+  const wrote: { url: string; body: unknown }[] = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(features, wrote, answer)
+  try {
+    await db.profiles.bulkPut([profile(base)])
+    await body(wrote)
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+}
+
+const settled = async () => {
+  for (let i = 0; i < 4; i++) await settle()
+}
+
+test("Meetings draws what is on its way, every open to-do and the meetings by week", async () => {
+  await withHost("home", ["meetings", "meeting_todo_done"], async (wrote) => {
+    await on("/bot/p1/meetings", async () => {
+      await settled()
+      assert.match(main(), /2 to-dos from your meetings\./)
+      const going = find('section[aria-label="In progress"]')?.textContent ?? ""
+      assert.match(going, /Standup/)
+      assert.match(going, /Transcribing · 2 of 3/)
+      const todos = find('section[aria-label="To do from your meetings"]')?.textContent ?? ""
+      assert.match(todos, /Email the partners/)
+      assert.match(todos, /Check the numbers/)
+      assert.match(find('section[aria-label="This week"]')?.textContent ?? "", /Pricing review/)
+      await click(labelled("Mark done: Email the partners"))
+      await settle()
+      assert.deepEqual(wrote.at(-1), { url: "/meetings/m1/done", body: { item: 0, done: true } })
+    })
+  })
+})
+
+test("a host that can't keep a done mark shows no tick", async () => {
+  await withHost("notick", ["meetings"], async () => {
+    await on("/bot/p1/meetings", async () => {
+      await settled()
+      assert.match(main(), /Email the partners/)
+      assert.equal(labelled("Mark done: Email the partners"), null)
+    })
+  })
+})
+
+test("a host without Meetings says to update its plugin", async () => {
+  await withHost("none", [], async () => {
+    await on("/bot/p1/meetings", async () => {
+      await settled()
+      assert.match(main(), /doesn’t have Meetings yet/)
+      assert.equal(button("Record"), null)
+    })
+  })
+})
+
+test("a meeting's page leads with its summary, and asks about it", async () => {
+  await withHost("page", ["meetings", "meetings_ask"], async (wrote) => {
+    await on("/bot/p1/meetings/m1", async () => {
+      await settled()
+      assert.match(
+        find('section[aria-label="Summary"]')?.textContent ?? "",
+        /kept the price and moved the launch/,
+      )
+      const topics = find('section[aria-label="Topics"]')?.textContent ?? ""
+      assert.match(topics, /Price.*Launch/)
+      await click(button("What did we decide?"))
+      await settle()
+      assert.deepEqual(wrote.at(-1), {
+        url: "/meetings/m1/ask",
+        body: { question: "What did we decide?" },
+      })
+    })
+  })
+})
+
+const refused = () =>
+  new Response(JSON.stringify({ error: "Host refused: no done mark" }), { status: 500 })
+
+test("a Done the host refuses brings the to-do back", async () => {
+  await withHost(
+    "refuse",
+    ["meetings", "meeting_todo_done"],
+    async () => {
+      await on("/bot/p1/meetings", async () => {
+        await settled()
+        await click(labelled("Mark done: Email the partners"))
+        await settled()
+        assert.ok(labelled("Mark done: Email the partners"), "the to-do is back")
+      })
+    },
+    (path) => (path === "/meetings/m1/done" ? refused() : undefined),
+  )
+})
+
+test("a second Done pressed while the first is on its way still goes", async () => {
+  let release = () => {}
+  const first = new Promise<Response>((done) => {
+    release = () => done(new Response(JSON.stringify({ meeting: DETAIL })))
+  })
+  let sent = 0
+  await withHost(
+    "queue",
+    ["meetings", "meeting_todo_done"],
+    async (wrote) => {
+      await on("/bot/p1/meetings", async () => {
+        await settled()
+        await click(labelled("Mark done: Email the partners"))
+        await click(labelled("Mark done: Check the numbers"))
+        await settle()
+        release()
+        await settled()
+        const done = wrote.filter((w) => w.url === "/meetings/m1/done").map((w) => w.body)
+        assert.deepEqual(done, [
+          { item: 0, done: true },
+          { item: 1, done: true },
+        ])
+      })
+    },
+    (path) => (path === "/meetings/m1/done" && sent++ === 0 ? first : undefined),
+  )
+})
+
+test("a meeting's page says so when the host can't list meetings", async () => {
+  await withHost(
+    "lost",
+    ["meetings"],
+    async () => {
+      await on("/bot/p1/meetings/m1", async () => {
+        await settled()
+        assert.match(main(), /Couldn’t reach .*, so this meeting can’t open/)
+        assert.ok(button("Back to Meetings"))
+      })
+    },
+    (path) => (path === "/meetings" ? new Response("{}", { status: 500 }) : undefined),
+  )
+})
+
+test("an unsent recording isn't called all written up", async () => {
+  await db.meetingChunks.put({
+    recordingId: "r1",
+    index: 0,
+    blob: new Blob(["voice"], { type: "audio/webm" }),
+  })
+  await db.meetingRecordings.put({
+    id: "r1",
+    profileId: "p1",
+    type: "audio/webm",
+    ms: 60_000,
+    startedAt: T - 600_000,
+    at: T - 540_000,
+  })
+  try {
+    await withHost(
+      "unsent",
+      ["meetings"],
+      async () => {
+        await on("/bot/p1/meetings", async () => {
+          await settled()
+          assert.doesNotMatch(main(), /All written up/)
+          assert.match(main(), /1 recording not sent\./)
+          assert.doesNotMatch(main(), /Record or upload a meeting to get a summary/)
+        })
+      },
+      (path) =>
+        path === "/meetings"
+          ? new Response(JSON.stringify({ meetings: [], unavailable: "" }))
+          : undefined,
+    )
+  } finally {
+    await db.meetingRecordings.clear()
+    await db.meetingChunks.clear()
+  }
+})
+
+test("leaving Meetings mid-recording closes the microphone and keeps what was heard", async () => {
+  const realMedia = Object.getOwnPropertyDescriptor(navigator, "mediaDevices")
+  const realRecorder = (globalThis as { MediaRecorder?: unknown }).MediaRecorder
+  let stopped = 0
+  let opened = 0
+  class FakeRecorder {
+    static isTypeSupported = (type: string) => type === "audio/webm"
+    state = "inactive"
+    mimeType = "audio/webm"
+    private heard: Record<string, ((event: { data: Blob }) => void)[]> = {}
+    start() {
+      this.state = "recording"
+    }
+    stop() {
+      this.state = "inactive"
+      for (const one of this.heard.dataavailable ?? [])
+        one({ data: new Blob(["voice"], { type: "audio/webm" }) })
+      for (const one of this.heard.stop ?? []) one({ data: new Blob() })
+    }
+    addEventListener(type: string, listener: (event: { data: Blob }) => void) {
+      ;(this.heard[type] ??= []).push(listener)
+    }
+  }
+  const track = { stop: () => void stopped++, addEventListener() {} }
+  Object.defineProperty(navigator, "mediaDevices", {
+    configurable: true,
+    value: {
+      getUserMedia: async () => {
+        opened++
+        return { getTracks: () => [track], getAudioTracks: () => [track] }
+      },
+    },
+  })
+  ;(globalThis as { MediaRecorder?: unknown }).MediaRecorder = FakeRecorder
+  try {
+    await withHost("leave", ["meetings"], async () => {
+      await on("/bot/p1/meetings", async () => {
+        await settled()
+        await click(labelled("Start recording"))
+        await settled()
+        assert.equal(opened, 1)
+        const chat = [...document.querySelectorAll('nav[aria-label="Places"] button')].find(
+          (b) => b.getAttribute("aria-label") === "Chat" || b.textContent?.trim() === "Chat",
+        )
+        assert.ok(chat, "a way to another place")
+        await click(chat)
+        await settled()
+        assert.equal(stopped, 1, "the microphone is closed")
+        assert.equal(await db.meetingRecordings.count(), 1, "what was heard stays on the device")
+      })
+    })
+  } finally {
+    if (realMedia) Object.defineProperty(navigator, "mediaDevices", realMedia)
+    else delete (navigator as { mediaDevices?: unknown }).mediaDevices
+    ;(globalThis as { MediaRecorder?: unknown }).MediaRecorder = realRecorder
+    await db.meetingRecordings.clear()
+    await db.meetingChunks.clear()
+  }
+})
+
+test("a saved recording's sound reads back in the order it was heard", async () => {
+  const { savedRecordingFile, forgetRecording } = await import("@/lib/meeting-recorder")
+  await db.meetingChunks.bulkPut([
+    { recordingId: "r2", index: 1, blob: new Blob(["heard second"]) },
+    { recordingId: "r2", index: 0, blob: new Blob(["heard first, "]) },
+  ])
+  const row = { id: "r2", profileId: "p1", type: "audio/webm", ms: 1, startedAt: T, at: T }
+  await db.meetingRecordings.put(row)
+  try {
+    const file = await savedRecordingFile(row)
+    assert.equal(await file.text(), "heard first, heard second")
+    await forgetRecording("r2")
+    assert.equal(await db.meetingChunks.count(), 0, "its sound goes with it")
+  } finally {
+    await db.meetingRecordings.clear()
+    await db.meetingChunks.clear()
+  }
+})
