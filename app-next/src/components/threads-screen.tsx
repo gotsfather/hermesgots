@@ -927,7 +927,7 @@ function ThreadPage({
           botName="Hermes"
         />
         <WorkRow
-          title={mode === "waiting" ? "Editing 2 files" : "Worked for 6s"}
+          title={mode === "waiting" ? "Ran a command, editing 2 files" : "Worked for 6s"}
           sub={mode === "waiting" ? undefined : "2 steps"}
           done={mode !== "waiting"}
           steps={
@@ -942,10 +942,11 @@ function ThreadPage({
                   },
                   {
                     kind: "edit",
-                    t: "Edited 2 files",
+                    t: "Editing 2 files",
                     input: "src/server/cookies.ts",
                     added: 9,
                     removed: 0,
+                    running: true,
                   },
                 ]
               : [
