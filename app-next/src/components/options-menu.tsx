@@ -33,6 +33,14 @@ interface OptionsMenuProps {
 }
 
 export function OptionsMenu(props: OptionsMenuProps) {
+  // Its button says the menu is open while it is, so a screen reader hears it from every caller.
+  const { anchor } = props
+  useEffect(() => {
+    const button = anchor?.current
+    if (!button || button.hasAttribute("aria-expanded")) return
+    button.setAttribute("aria-expanded", "true")
+    return () => button.removeAttribute("aria-expanded")
+  }, [anchor])
   return useDevice() === "desktop" ? <Dropdown {...props} /> : <MenuSheet {...props} />
 }
 
