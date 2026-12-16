@@ -54,7 +54,7 @@ import * as previewerStories from "@/components/redesign-screen-previewer.storie
 import * as routinesStories from "@/components/redesign-screen-routines.stories"
 import * as threadsStories from "@/components/redesign-screen-threads.stories"
 
-import { absent, click, missing, mount, pressDown } from "./component-kit.tsx"
+import { absent, click, leave as playedOut, missing, mount, pressDown } from "./component-kit.tsx"
 import { screenSpecs, type Moment, type ScreenSpec } from "./screen-specs.ts"
 
 const DEVICES: Device[] = ["phone", "tablet", "desktop"]
@@ -433,6 +433,8 @@ test("leaving an edited file asks to discard, and Keep editing stays", async () 
     await leave()
     assert.ok(says("Discard changes?"))
     await click(button("Keep editing"))
+    // The question leaves as every sheet does, so it is gone once its motion has played out.
+    await playedOut()
     assert.ok(!says("Discard changes?") && !missing("textarea"), "Keep editing closed the file")
     await leave()
     await click(button("Discard"))
