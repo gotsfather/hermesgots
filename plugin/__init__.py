@@ -101,6 +101,7 @@ from . import (
     skill_catalog,
     ntfy,
     push,
+    shelf,
     ship,
     stream,
     talk,
@@ -562,6 +563,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     # A canvas's session writes and reads its own page, and no other session does; see canvases.py.
     canvases.wire(adapter)
     meetings.wire(adapter)
+    # The host's shelf: what its bots save, read and answer from; see shelf.py.
+    shelf.wire(adapter)
     takes.wire(adapter)
 
     async def daily_cleanup(_app: Any):
@@ -616,6 +619,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             asyncio.ensure_future(research.run(home)),
             # A recording left half-transcribed by a restart carries on; see meetings.py.
             asyncio.ensure_future(meetings.run(home)),
+            # Shelf items and questions a restart left half-read; see shelf.py.
+            asyncio.ensure_future(shelf.run(home)),
             # Projects left to work their own tasks are swept for work while the host runs; see
             # afk.py. A sweep is woken when one is turned on and when a session finishes.
             asyncio.ensure_future(afk.run(adapter)),
@@ -967,6 +972,11 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # An action item marked done, and the recording played back (meetings.py).
                     "meeting_todo_done",
                     "meeting_audio",
+                    # The host's shelf, its search and questions asked of it (shelf.py); PDFs are read
+                    # only where the host has a PDF reader.
+                    "shelf",
+                    "shelf_ask",
+                    *(["shelf_pdf"] if shelf.reads_pdf() else []),
                     # A take spoken into the charm is filed on this host (takes.py), which must
                     # both hear a take and write a reading of it — the gate meetings' own pair
                     # makes. A host that can't draws the day note's one refusal rather than an
@@ -5726,6 +5736,226 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return _error(web, "No such meeting.", 404)
         return web.json_response({"object": "gots.meeting.removed", "removed": True})
 
+    def shelf_here() -> tuple:
+        # On the loop thread, for the reason store_path is: the host's one shelf, the asking bot.
+        home = profile_home()
+        return shelf.shelf_path(home), shelf.bot_of(home), _request_profile()
+
+    async def shelf_list(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        path, _bot, _scope = shelf_here()
+        await asyncio.to_thread(shelf.resume, path)
+        rows = await asyncio.to_thread(shelf.items, path)
+        return web.json_response({"object": "gots.shelf", "items": rows, "unavailable": shelf.no_model()})
+
+    async def shelf_save(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        body = await json_body(request)
+        if body is None:
+            return _error(web, "Body must be a JSON object", 400)
+        path, bot, scope = shelf_here()
+        how = body.get("how") if body.get("how") in ("share", "app") else "app"
+        try:
+            found = await asyncio.to_thread(
+                shelf.save, path, bot, scope, "you", how, body.get("url"), body.get("text"),
+                body.get("title"), body.get("why"),
+            )
+        except shelf.ShelfError as error:
+            return _error(web, str(error), error.status)
+        if found["state"] == "reading":
+            shelf.spawn(path, found["id"])
+        return web.json_response({"object": "gots.shelf.item", "item": found}, status=201)
+
+    async def shelf_upload(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        try:
+            data = await request.read()
+        except web.HTTPRequestEntityTooLarge:
+            return _error(web, "The file is larger than 10 MB.", 413)
+        path, bot, scope = shelf_here()
+        try:
+            found = await asyncio.to_thread(
+                shelf.save_file, path, bot, scope, "you", "upload", request.query.get("name"), data,
+                request.headers.get("content-type") or "", request.query.get("why"),
+            )
+        except shelf.ShelfError as error:
+            return _error(web, str(error), error.status)
+        shelf.spawn(path, found["id"])
+        return web.json_response({"object": "gots.shelf.item", "item": found}, status=201)
+
+    async def shelf_get(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        path, _bot, _scope = shelf_here()
+        found = await asyncio.to_thread(shelf.item, path, request.match_info["item_id"])
+        if found is None:
+            return _error(web, "No such item on the shelf.", 404)
+        return web.json_response({"object": "gots.shelf.item", "item": found})
+
+    async def shelf_text(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        path, _bot, _scope = shelf_here()
+        try:
+            found = await asyncio.to_thread(shelf.text_of, path, request.match_info["item_id"])
+        except shelf.ShelfError as error:
+            return _error(web, str(error), error.status)
+        return web.json_response({"object": "gots.shelf.text", **found})
+
+    async def shelf_file(request: "web.Request") -> "web.StreamResponse":
+        """An uploaded file's bytes: this bot's key, or an address ``shelf_file_url`` signed, since
+        the phone's browser opens the file and can't carry the key."""
+        item_id = request.match_info["item_id"]
+        signed = request.query.get(media.URL_PARAM, "")
+        if signed:
+            key = await asyncio.to_thread(media.signing_key, store_path())
+            permitted = await asyncio.to_thread(
+                media.covers, key, signed, shelf.signed_path(item_id), _request_profile() or ""
+            )
+            if not permitted:
+                return _error(web, "Unauthorized", 401)
+        else:
+            denied = unauthorized(request)
+            if denied is not None:
+                return denied
+        path, _bot, _scope = shelf_here()
+        try:
+            found = await asyncio.to_thread(shelf.kept_file, path, item_id)
+        except shelf.ShelfError as error:
+            return _error(web, str(error), error.status)
+        if found is None:
+            return _error(web, "This item has no file.", 404)
+        file, content_type, name = found
+        headers = media.response_headers(name, content_type, ranges="bytes", cache="private, max-age=3600")
+        return web.FileResponse(file, headers=headers)
+
+    async def shelf_file_url(request: "web.Request") -> "web.Response":
+        """Mints an address for an uploaded file, for the phone's browser to open without the key:
+        this item's file alone, for the minutes a signature lives for."""
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        path, _bot, _scope = shelf_here()
+        item_id = request.match_info["item_id"]
+        try:
+            found = await asyncio.to_thread(shelf.kept_file, path, item_id)
+        except shelf.ShelfError as error:
+            return _error(web, str(error), error.status)
+        if found is None:
+            return _error(web, "This item has no file.", 404)
+        key = await asyncio.to_thread(media.signing_key, store_path())
+        url, expires = media.signed_url(
+            request, key, shelf.signed_path(item_id), _request_profile() or "", {}
+        )
+        return web.json_response({"object": "gots.shelf.file_url", "url": url, "expires": expires})
+
+    async def shelf_change(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        body = await json_body(request)
+        if body is None:
+            return _error(web, "Body must be a JSON object", 400)
+        path, _bot, _scope = shelf_here()
+        changes = {
+            key: body[key]
+            for key in ("why", "title", "summary", "tags", "done", "later_until", "opened")
+            if key in body
+        }
+        try:
+            found = await asyncio.to_thread(shelf.set_fields, path, request.match_info["item_id"], **changes)
+        except shelf.ShelfError as error:
+            return _error(web, str(error), error.status)
+        return web.json_response({"object": "gots.shelf.item", "item": found})
+
+    async def shelf_step(request: "web.Request", step, *args) -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        path, _bot, _scope = shelf_here()
+        item_id = request.match_info["item_id"]
+        try:
+            found = await asyncio.to_thread(step, path, item_id, *args)
+        except shelf.ShelfError as error:
+            return _error(web, str(error), error.status)
+        if found["state"] == "reading":
+            shelf.spawn(path, item_id)
+        return web.json_response({"object": "gots.shelf.item", "item": found})
+
+    async def shelf_retry(request: "web.Request") -> "web.Response":
+        return await shelf_step(request, shelf.retry)
+
+    async def shelf_paste(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        body = await json_body(request)
+        if body is None:
+            return _error(web, "Body must be a JSON object", 400)
+        return await shelf_step(request, shelf.paste, body.get("text"))
+
+    async def shelf_keep_link(request: "web.Request") -> "web.Response":
+        return await shelf_step(request, shelf.keep_link)
+
+    async def shelf_remove(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        path, _bot, _scope = shelf_here()
+        if not await asyncio.to_thread(shelf.remove, path, request.match_info["item_id"]):
+            return _error(web, "No such item on the shelf.", 404)
+        return web.json_response({"object": "gots.shelf.removed", "removed": True})
+
+    async def shelf_find(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        path, _bot, _scope = shelf_here()
+        try:
+            found = await asyncio.to_thread(
+                shelf.search, path, request.query.get("q"), request.query.get("kind") or None
+            )
+        except shelf.ShelfError as error:
+            return _error(web, str(error), error.status)
+        return web.json_response({"object": "gots.shelf.search", **found})
+
+    async def shelf_ask(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        body = await json_body(request)
+        if body is None:
+            return _error(web, "Body must be a JSON object", 400)
+        path, bot, scope = shelf_here()
+        reason = shelf.no_model()
+        if reason:
+            return _error(web, reason, 501)
+        try:
+            found = await asyncio.to_thread(shelf.ask, path, bot, scope, body.get("question"))
+        except shelf.ShelfError as error:
+            return _error(web, str(error), error.status)
+        shelf.spawn_answer(path, found["id"])
+        return web.json_response({"object": "gots.shelf.ask", "ask": found}, status=202)
+
+    async def shelf_asked(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        path, _bot, _scope = shelf_here()
+        try:
+            found = await asyncio.to_thread(shelf.asked, path, request.match_info["ask_id"])
+        except shelf.ShelfError as error:
+            return _error(web, str(error), error.status)
+        return web.json_response({"object": "gots.shelf.ask", "ask": found})
+
     async def list_take_day(request: "web.Request") -> "web.Response":
         """One day note: the takes whose own clock and offset put them on `day`, oldest first.
 
@@ -5902,6 +6132,22 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/meetings/{{meeting_id}}/remove", remove_meeting)
     app.router.add_post(f"{PREFIX}/meetings/{{meeting_id}}/done", mark_meeting_item)
     app.router.add_get(f"{PREFIX}/meetings/{{meeting_id}}/audio", meeting_audio)
+    # The host's shelf; see shelf.py. The fixed paths come before {item_id}.
+    app.router.add_get(f"{PREFIX}/shelf", shelf_list)
+    app.router.add_post(f"{PREFIX}/shelf", shelf_save)
+    app.router.add_post(f"{PREFIX}/shelf/upload", shelf_upload)
+    app.router.add_get(f"{PREFIX}/shelf/search", shelf_find)
+    app.router.add_post(f"{PREFIX}/shelf/ask", shelf_ask)
+    app.router.add_get(f"{PREFIX}/shelf/asks/{{ask_id}}", shelf_asked)
+    app.router.add_get(f"{PREFIX}/shelf/{{item_id}}", shelf_get)
+    app.router.add_post(f"{PREFIX}/shelf/{{item_id}}", shelf_change)
+    app.router.add_get(f"{PREFIX}/shelf/{{item_id}}/text", shelf_text)
+    app.router.add_get(f"{PREFIX}/shelf/{{item_id}}/file", shelf_file)
+    app.router.add_post(f"{PREFIX}/shelf/{{item_id}}/file/url", shelf_file_url)
+    app.router.add_post(f"{PREFIX}/shelf/{{item_id}}/retry", shelf_retry)
+    app.router.add_post(f"{PREFIX}/shelf/{{item_id}}/paste", shelf_paste)
+    app.router.add_post(f"{PREFIX}/shelf/{{item_id}}/link", shelf_keep_link)
+    app.router.add_post(f"{PREFIX}/shelf/{{item_id}}/remove", shelf_remove)
     app.router.add_post(f"{PREFIX}/takes", post_take)
     app.router.add_post(f"{PREFIX}/takes/header", post_take_header)
     app.router.add_post(f"{PREFIX}/takes/{{id}}/act", post_take_act)
@@ -6357,6 +6603,7 @@ def register(ctx) -> None:
     research.register(ctx)
     canvases.register(ctx)
     meetings.register(ctx)
+    shelf.register(ctx)
     takes.register(ctx)
     take_reading.register(ctx)
     dictation_cleanup.register(ctx)
