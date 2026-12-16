@@ -70,7 +70,8 @@ named, tagged or started unlike its line here fails the tests.
 
 - The host fetches the page, reads it and writes a title, a one-line take, a summary, key points,
   tags and parts with their reading time.
-- Videos and podcasts are read from their page only. The bot can’t hear them yet.
+- Videos and podcasts are read from their captions where the host has yt-dlp and a JS runtime (node
+  or deno), and from their page only otherwise. The bot still can’t hear audio.
 - PDFs need the host to have pypdf. Without it, a PDF can’t be read.
 - A page the host can’t reach fails. You can paste its text, ask your bot to open it in your Chrome
   if Chrome is on for Hermes, or keep only the link.
@@ -88,4 +89,4 @@ named, tagged or started unlike its line here fails the tests.
   Shelf says so and saves nothing.
 - New in the app: the pick for your time, the filters, the item page and the share target.
 - Kept on the host: one shelf per host, which every bot on that host shares.
-- Future: one shelf across hosts, matching by meaning, and hearing videos and podcasts.
+- Future: one shelf across hosts, matching by meaning, and hearing videos and podcasts without captions.

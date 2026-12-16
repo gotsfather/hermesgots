@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import tempfile
 import types
 import unittest
@@ -120,13 +121,171 @@ class ShelfTest(unittest.TestCase):
     def test_a_video_is_read_from_its_page_only(self):
         found = shelf.save(self.path, "default", None, "you", "share", "https://youtu.be/abc")
         self.llm.answers.append(summary(part_titles=[]))
-        with mock.patch.object(shelf, "fetch", return_value=(PAGE, "text/html")):
+        with mock.patch.object(shelf, "reads_transcript", return_value=False), mock.patch.object(
+            shelf, "fetch", return_value=(PAGE, "text/html")
+        ):
             shelf._read(self.path, found["id"])
         found = shelf.item(self.path, found["id"])
         self.assertEqual(found["kind"], "watch")
         self.assertEqual(found["note"], shelf.PAGE_ONLY_NOTE)
         self.assertIsNone(found["minutes"])
         self.assertNotIn("owner owner", self.llm.calls[0]["input"][0]["text"])
+
+    def test_a_video_is_read_from_its_transcript(self):
+        found = shelf.save(self.path, "default", None, "you", "share", "https://www.youtube.com/watch?v=abc")
+        self.llm.answers.append(summary(part_titles=[]))
+        transcript = "Welcome to the talk about small teams shipping. " * 40
+        with mock.patch.object(shelf, "reads_transcript", return_value=True), mock.patch.object(
+            shelf, "transcript", return_value=(transcript, "Ship small")
+        ) as reader, mock.patch.object(shelf, "fetch") as fetch:
+            shelf._read(self.path, found["id"])
+        found = shelf.item(self.path, found["id"])
+        self.assertEqual(found["state"], "ready")
+        self.assertIsNone(found["note"])
+        self.assertEqual(found["title"], "Ship small")
+        self.assertIn("small teams shipping", self.llm.calls[0]["input"][0]["text"])
+        self.assertGreaterEqual(found["minutes"], 1)
+        reader.assert_called_once_with("https://www.youtube.com/watch?v=abc")
+        fetch.assert_not_called()
+
+    def test_a_video_falls_back_to_its_page_when_the_transcript_fails(self):
+        found = shelf.save(self.path, "default", None, "you", "share", "https://youtu.be/abc")
+        self.llm.answers.append(summary(part_titles=[]))
+        with mock.patch.object(shelf, "reads_transcript", return_value=True), mock.patch.object(
+            shelf, "transcript", side_effect=shelf.ShelfError("This video has no captions to read.")
+        ), mock.patch.object(shelf, "fetch", return_value=(PAGE, "text/html")):
+            shelf._read(self.path, found["id"])
+        found = shelf.item(self.path, found["id"])
+        self.assertEqual(found["state"], "ready")
+        self.assertEqual(found["note"], shelf.PAGE_ONLY_NOTE)
+
+    def test_a_video_falls_back_to_its_page_when_the_transcript_reader_breaks(self):
+        found = shelf.save(self.path, "default", None, "you", "share", "https://youtu.be/abc")
+        self.llm.answers.append(summary(part_titles=[]))
+        with mock.patch.object(shelf, "reads_transcript", return_value=True), mock.patch.object(
+            shelf, "transcript", side_effect=OSError("disk full")
+        ), mock.patch.object(shelf, "fetch", return_value=(PAGE, "text/html")):
+            shelf._read(self.path, found["id"])
+        found = shelf.item(self.path, found["id"])
+        self.assertEqual(found["state"], "ready")
+        self.assertEqual(found["note"], shelf.PAGE_ONLY_NOTE)
+
+    def test_transcript_reader_needs_yt_dlp_and_a_js_runtime(self):
+        fake = types.SimpleNamespace()
+        with mock.patch.dict(sys.modules, {"yt_dlp": fake}), mock.patch.object(shelf.shutil, "which", return_value=None):
+            self.assertFalse(shelf.reads_transcript())
+        with mock.patch.dict(sys.modules, {"yt_dlp": fake}), mock.patch.object(
+            shelf.shutil, "which", side_effect=lambda name: "/usr/bin/node" if name == "node" else None
+        ):
+            self.assertTrue(shelf.reads_transcript())
+        with mock.patch.dict(sys.modules, {"yt_dlp": None}), mock.patch.object(
+            shelf.shutil, "which", return_value="/usr/bin/deno"
+        ):
+            self.assertFalse(shelf.reads_transcript())
+
+    def test_transcript_reads_yt_dlp_captions(self):
+        calls = []
+        info = {
+            "title": "Ship small video",
+            "automatic_captions": {"en": [{"ext": "json3"}]},
+        }
+
+        class FakeYdl:
+            def __init__(self, options):
+                self.options = options
+                calls.append(options)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def extract_info(self, url, download=True):
+                if not download:
+                    return info
+                folder = Path(self.options["outtmpl"]).parent
+                (folder / "abc.en.json3").write_text(
+                    json.dumps(
+                        {
+                            "events": [
+                                {"segs": [{"utf8": "Hello"}, {"utf8": " there."}]},
+                                {"segs": [{"utf8": "\n"}], "aAppend": 1},
+                                {"segs": [{"utf8": "This"}, {"utf8": " is"}, {"utf8": " the"}, {"utf8": " talk."}]},
+                            ]
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+                return info
+
+        def which(name):
+            return "/usr/bin/node" if name == "node" else None
+
+        with mock.patch.dict(sys.modules, {"yt_dlp": types.SimpleNamespace(YoutubeDL=FakeYdl)}), mock.patch.object(
+            shelf, "_public", return_value="93.184.216.34"
+        ), mock.patch.object(shelf.shutil, "which", side_effect=which):
+            text, title = shelf.transcript("https://www.youtube.com/watch?v=abc")
+        self.assertEqual(text, "Hello there. This is the talk.")
+        self.assertEqual(title, "Ship small video")
+        self.assertEqual(len(calls), 2)
+        probe, download = calls
+        self.assertTrue(probe["skip_download"])
+        self.assertTrue(probe["noplaylist"])
+        self.assertEqual(download["subtitleslangs"], ["en"])
+        self.assertTrue(download["writeautomaticsub"])
+        self.assertFalse(download["writesubtitles"])
+        self.assertEqual(download["js_runtimes"], {"node": {}})
+        self.assertNotIn("best", download["subtitlesformat"])
+
+    def test_caption_language_prefers_english_and_manual_tracks(self):
+        info = {
+            "subtitles": {"fr": [{"ext": "json3"}]},
+            "automatic_captions": {"en-US": [{"ext": "json3"}], "es": [{"ext": "vtt"}]},
+        }
+        self.assertEqual(shelf.caption_language(info), ("en-US", True))
+        info["subtitles"]["en"] = [{"ext": "json3"}]
+        self.assertEqual(shelf.caption_language(info), ("en", False))
+        self.assertEqual(shelf.caption_language({"subtitles": {"fr": [{"ext": "srt"}]}}), ("fr", False))
+        self.assertIsNone(shelf.caption_language({"subtitles": {}}))
+
+    def test_transcript_refuses_a_private_host_before_yt_dlp_runs(self):
+        YoutubeDL = mock.Mock()
+        with mock.patch.dict(sys.modules, {"yt_dlp": types.SimpleNamespace(YoutubeDL=YoutubeDL)}), mock.patch.object(
+            shelf.socket, "getaddrinfo", return_value=[(2, 1, 6, "", ("10.0.0.5", 0))]
+        ):
+            with self.assertRaises(shelf.ShelfError) as refused:
+                shelf.transcript("https://www.youtube.com/watch?v=abc")
+        self.assertEqual(refused.exception.status, 403)
+        YoutubeDL.assert_not_called()
+
+    def test_transcript_refuses_a_video_without_captions(self):
+        class NoCaptionsYdl:
+            def __init__(self, options):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def extract_info(self, url, download=True):
+                return {"title": "Silent video"}
+
+        with mock.patch.dict(sys.modules, {"yt_dlp": types.SimpleNamespace(YoutubeDL=NoCaptionsYdl)}):
+            with self.assertRaises(shelf.ShelfError) as refused:
+                shelf.transcript("https://www.youtube.com/watch?v=abc")
+        self.assertIn("captions", str(refused.exception))
+
+    def test_vtt_and_srt_captions_become_text(self):
+        raw = (
+            "WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nHello there.\n\n"
+            "00:00:02.000 --> 00:00:04.000\nThis is the talk.\n"
+        )
+        self.assertEqual(shelf.caption_text(raw, "vtt"), "Hello there. This is the talk.")
+        srt = "1\n00:00:00,000 --> 00:00:02,000\nHello there.\n\n2\n00:00:02,000 --> 00:00:04,000\nThis is the talk.\n"
+        self.assertEqual(shelf.caption_text(srt, "srt"), "Hello there. This is the talk.")
 
     def test_a_failed_read_says_why_and_can_be_pasted(self):
         found = shelf.save(self.path, "default", None, "you", "share", "https://example.com/paywall")

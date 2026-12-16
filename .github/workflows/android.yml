@@ -4,20 +4,15 @@ on:
   push:
     branches: [main]
     paths:
-      - "app/**"
-      - "app-next/android/**"
-      - "app-next/capacitor.config.ts"
+      - "app-next/**"
       - ".github/workflows/android.yml"
   pull_request:
     branches: [main]
     paths:
-      - "app/**"
-      - "app-next/android/**"
-      - "app-next/capacitor.config.ts"
+      - "app-next/**"
       - ".github/workflows/android.yml"
   # Run by hand on any branch: the branch it is pointed at is packaged and its APK kept as an
   # artifact. A pull request's build is thrown away, so this is the only way one of them installs.
-  # On a branch other than main that is the new app (`app-next/`) while it is built.
   workflow_dispatch:
 
 concurrency:
@@ -28,11 +23,11 @@ permissions:
   contents: read
 
 jobs:
-  # Which Android projects to build, and whether today's native project itself moved. A pull request
-  # that only touches the app's TypeScript gets the static checks; packaging an APK is what main pays
-  # for, since only a push distributes it. A run on demand asked for a branch rather than a diff, so
-  # it packages. The new app's project is built when its own native files moved, and on a hand-run
-  # off main; it is never distributed.
+  # Whether to build the app (`app-next/`), and whether its native project itself moved. A pull
+  # request that only touches the app's TypeScript gets the static checks; packaging an APK is what
+  # main pays for, since only a push distributes it. A run on demand asked for a branch rather than a
+  # diff, so it packages, main included. Today's app (`app/`) is no longer built here: its tagged
+  # release is still android-release.yml's.
   changes:
     name: What changed
     runs-on: ubuntu-latest
@@ -51,34 +46,20 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD: ${{ github.sha }}
           EVENT: ${{ github.event_name }}
-          REF: ${{ github.ref }}
         run: |
           # `changed-areas.sh` prints every area when the base cannot be worked out at all — a run on
           # demand has none, and a first push's base is forty zeros — so packaging what is here needs
           # no case of its own, and this job carries no second opinion on what "no diff" means.
           areas=$(bash "$GITHUB_WORKSPACE/.github/scripts/changed-areas.sh" "$BASE" "$HEAD")
-          app=false native=false next=false
+          next=false native=false
           while IFS= read -r area; do
             case "$area" in
-              app) app=true ;;
-              native) native=true ;;
-              native-next) next=true ;;
+              app-next) next=true ;;
+              native-next) next=true native=true ;;
             esac
           done <<< "$areas"
-          if [ "$EVENT" = workflow_dispatch ]; then
-            # A hand-run packages one project: the new app on a branch other than main, today's on
-            # main or a tag.
-            if [[ "$REF" == refs/heads/* && "$REF" != refs/heads/main ]]; then
-              projects='["app-next"]'
-            else
-              projects='["app"]'
-            fi
-          else
-            list=()
-            if [ "$app" = true ] || [ "$native" = true ]; then list+=('"app"'); fi
-            if [ "$next" = true ]; then list+=('"app-next"'); fi
-            projects="[$(IFS=,; echo "${list[*]}")]"
-          fi
+          if [ "$EVENT" = workflow_dispatch ]; then next=true native=true; fi
+          if [ "$next" = true ]; then projects='["app-next"]'; else projects='[]'; fi
           {
             echo "native=$native"
             echo "projects=$projects"
@@ -103,7 +84,8 @@ jobs:
       FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
       # Name the build after the PR's head, not the merge commit Actions checks out.
       COMMIT_REF: ${{ github.event.pull_request.head.sha || github.sha }}
-    # Both projects are `dev.hermesgots`, signed with the same key.
+    # `dev.hermesgots`, signed with the same key as today's app, so a tester's phone updates from
+    # today's app to this one in place.
     defaults:
       run:
         working-directory: ${{ matrix.project }}
@@ -129,9 +111,8 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # `pnpm lint` is not repeated here: it covers `app/src`, which `tests.yml`'s App gates job lints
-      # whenever the diff includes it, and a native-only diff — what this job mostly builds — has no
-      # app source in it to lint.
+      # `pnpm lint` is not repeated here: `tests.yml`'s New app gates job lints `app-next/` whenever
+      # the diff includes it.
 
       - name: Firebase config
         if: env.FIREBASE_GOOGLE_SERVICES != ''
@@ -151,17 +132,16 @@ jobs:
           # MEMENTO_SITE_URL with a prefix — its primary URL is a custom domain, and no branch-deploy
           # URL can be built from one. Unset, this falls back to production rather than building a
           # tester app with no sync at all.
-          # The new app's tester build goes through the new app's own candidate (deploy-next.yml) once
+          # The tester build goes through the new app's own candidate (deploy-next.yml) once
           # MEMENTO_CANDIDATE_NEXT_URL is set; until then it shares today's app's candidate.
           VITE_SITE_URL: >-
-            ${{ matrix.project == 'app-next' && vars.MEMENTO_CANDIDATE_NEXT_URL ||
-            vars.MEMENTO_CANDIDATE_URL || vars.MEMENTO_SITE_URL }}
+            ${{ vars.MEMENTO_CANDIDATE_NEXT_URL || vars.MEMENTO_CANDIDATE_URL || vars.MEMENTO_SITE_URL }}
           # Crash reports from a tester build land in the same project as the release; the release
           # it came from tells them apart. Unset, the app reports nothing.
           VITE_SENTRY_DSN: ${{ vars.SENTRY_DSN }}
-          # The new app makes research share links on the share site, as its web build does.
-          VITE_SHARE_URL: ${{ matrix.project == 'app-next' && vars.SHARE_URL || '' }}
-          VITE_SHARE_CANDIDATE_URL: ${{ matrix.project == 'app-next' && vars.SHARE_CANDIDATE_URL || '' }}
+          # The app makes research share links on the share site, as its web build does.
+          VITE_SHARE_URL: ${{ vars.SHARE_URL }}
+          VITE_SHARE_CANDIDATE_URL: ${{ vars.SHARE_CANDIDATE_URL }}
 
       - name: Version
         run: |
@@ -175,8 +155,8 @@ jobs:
         working-directory: ${{ matrix.project }}/android
         env:
           EVENT: ${{ github.event_name }}
-          # The new app's project is only built when its native files moved (or by hand).
-          NATIVE_CHANGED: ${{ matrix.project == 'app-next' || needs.changes.outputs.native == 'true' }}
+          # A pull request packages only when the native project moved; a push or a hand-run always does.
+          NATIVE_CHANGED: ${{ needs.changes.outputs.native == 'true' }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
@@ -212,7 +192,7 @@ jobs:
       # would refuse to install over the last.
       - name: Distribute to testers with Firebase App Distribution
         if: >-
-          github.event_name == 'push' && matrix.project == 'app' && env.KEYSTORE_BASE64 != '' &&
+          github.event_name == 'push' && matrix.project == 'app-next' && env.KEYSTORE_BASE64 != '' &&
           env.FIREBASE_SERVICE_ACCOUNT != ''
         env:
           FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
