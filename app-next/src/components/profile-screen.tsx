@@ -43,6 +43,7 @@ import {
   SettingsSection,
   type ProfileTab,
 } from "./profile-parts"
+import { Previewer } from "./previewer"
 import { AskOnce, BottomSheet } from "./sheets"
 import { todayCounts } from "./threads-data"
 import { Toast } from "./hub"
@@ -171,9 +172,7 @@ function ProfileBody({ start, bot }: { start: ProfileStart; bot: Bot }) {
   const [show, setShow] = useState(true)
   const [dictation, setDictation] = useState(true)
   const [toast, setToast] = useState("")
-  const [edited, setEdited] = useState(false)
   const [file, setFile] = useState("Memory")
-  const [leaving, setLeaving] = useState(false)
   // A saved face reaches the coin behind the sheet and the hub's colour.
   const shown: Bot = { ...bot, name, face }
   const scrollTo = start === "middle" || start === "bottom" ? start : undefined
@@ -373,29 +372,15 @@ function ProfileBody({ start, bot }: { start: ProfileStart; bot: Bot }) {
         </BottomSheet>
       )}
       {sheet === "file" && (
-        <BottomSheet label={file} onClose={() => (edited ? setLeaving(true) : setSheet(""))}>
-          <p className="px-1 pb-2 font-semibold">{file}</p>
-          <textarea
-            key={file}
-            aria-label={file}
-            defaultValue={FILE_TEXT[file]}
-            onChange={() => setEdited(true)}
-            className="min-h-48 w-full rounded-2xl bg-muted p-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          />
-        </BottomSheet>
-      )}
-      {leaving && (
-        <AskOnce
-          title="Discard changes?"
-          body={`What you typed in ${file} isn’t saved.`}
-          yes="Discard"
-          no="Keep editing"
-          onYes={() => {
-            setLeaving(false)
-            setEdited(false)
-            setSheet("")
-          }}
-          onNo={() => setLeaving(false)}
+        <Previewer
+          key={file}
+          files={[{ key: file, name: file, from: name, text: FILE_TEXT[file] }]}
+          index={0}
+          onIndex={() => undefined}
+          onClose={() => setSheet("")}
+          onSave={async () => undefined}
+          onRemove={async () => undefined}
+          start={{ note: "write" }}
         />
       )}
       {sheet === "delete" && (

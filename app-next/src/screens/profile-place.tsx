@@ -45,7 +45,8 @@ import { ProvidersPage } from "@/components/providers-page"
 import { SkillsPage } from "@/components/skills-page"
 import { ModelChooser } from "@/components/model-picker"
 import { Presence } from "@/components/presence"
-import { BrowserTab, FileSheet, ProfileFrame, Upcoming } from "@/components/profile-pages"
+import { Previewer } from "@/components/previewer"
+import { BrowserTab, ProfileFrame, Upcoming } from "@/components/profile-pages"
 import {
   FileTiles,
   NOT_SET,
@@ -586,20 +587,32 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
       </Presence>
       <Presence>
         {fileOpen && host && (
-          <FileSheet
+          <Previewer
             key={fileOpen.id}
-            title={fileOpen.title}
-            file={fileHeld}
+            files={[
+              {
+                key: fileOpen.id,
+                name: fileOpen.title,
+                text: fileHeld?.text ?? "",
+                line: fileHeld?.path || editedWhen(fileHeld),
+              },
+            ]}
+            index={0}
+            onIndex={() => undefined}
             onClose={close}
             onSave={async (text) => {
               const next = await writeProfileFile(host, fileOpen.id, text)
               setSavedFiles({ key: bot.id, files: next })
             }}
-            onRemove={async () => {
-              const next = await removeProfileFile(host, fileOpen.id)
-              setSavedFiles({ key: bot.id, files: next })
-              close()
-            }}
+            onRemove={
+              fileHeld?.modified
+                ? async () => {
+                    const next = await removeProfileFile(host, fileOpen.id)
+                    setSavedFiles({ key: bot.id, files: next })
+                    close()
+                  }
+                : undefined
+            }
           />
         )}
       </Presence>

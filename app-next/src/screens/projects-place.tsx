@@ -66,10 +66,10 @@ import {
   readReadyIssues,
   removeProjectRepo,
   retryProject,
-  signFile,
   updateProject,
 } from "@/lib/projects-host"
 import { tell } from "@/lib/tell"
+import { usePreviewer } from "@/screens/use-previewer"
 import { isThread, titleOf } from "@/lib/threads"
 import { useHostRead, useProjectList, useSessionPrs } from "@/screens/host-reads"
 import { cn } from "@/lib/utils"
@@ -180,6 +180,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
     (h, signal) => readProjectLibrary(h, current!.id, signal),
     `library:${bot.id}:${current?.id}`,
   )
+  const preview = usePreviewer({ host, hostName: bot.host, others: "Same folder" })
 
   const boardFor = (p: HostProject, withIssues?: { ready: ReadyIssue[]; blocked: ReadyIssue[] }) =>
     boardOf({
@@ -509,7 +510,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
                   name={f.name}
                   image={isImage(f.name)}
                   width={phone ? 114 : 100}
-                  onOpen={has(F.media) ? () => void openFile(f.path) : undefined}
+                  onOpen={has(F.media) ? () => openFile(f.path) : undefined}
                 />
               ))}
             </div>
@@ -573,13 +574,20 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
     </div>
   )
 
-  async function openFile(path: string) {
-    if (!host) return
-    try {
-      openLink(await signFile(host, path))
-    } catch (error) {
-      tell(error instanceof Error && error.message ? error.message : `Couldn’t reach ${bot.host}`)
-    }
+  /** Opens a library file in the Previewer, beside the others in its folder. */
+  function openFile(path: string) {
+    const folder = files.find((g) => g.files.some((f) => f.path === path))
+    if (!folder) return
+    preview.open(
+      folder.files.map((f) => ({
+        path: f.path,
+        name: f.name,
+        at: f.at,
+        where: folder.name,
+        from: bot.name,
+      })),
+      folder.files.findIndex((f) => f.path === path),
+    )
   }
 
   // A board opened by its address before the projects are read: the way back, and while the read
@@ -702,7 +710,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
           name={current.name}
           folders={files}
           now={now}
-          onOpen={has(F.media) ? (path) => void openFile(path) : undefined}
+          onOpen={has(F.media) ? (path) => openFile(path) : undefined}
           onClose={closeSheet}
         />
       )}
@@ -712,7 +720,17 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
     </Presence>
   )
 
-  return { body, over, dock, wide: (open ? "fill" : "scroll") as "fill" | "scroll" }
+  return {
+    body,
+    over: (
+      <>
+        {over}
+        {preview.node}
+      </>
+    ),
+    dock,
+    wide: (open ? "fill" : "scroll") as "fill" | "scroll",
+  }
 }
 
 /** "Scout", "Scout and Atlas", "Scout, Atlas and Kit". */

@@ -31,6 +31,10 @@ import { stage, type Staged } from "@/chat-next/attach"
 import { ChatDriver, type ChatSnapshot } from "@/chat-next/driver"
 import { pickToken, withPick } from "@/chat-next/pick-token"
 import { db, type Conversation } from "@/lib/db"
+import type { HostConnection } from "@/lib/plugin-info"
+import { randomId } from "@/lib/utils"
+import type { SentFile } from "@/chat-next/fold"
+import { usePreviewer, type HostFile } from "@/screens/use-previewer"
 import type { Mention } from "@/lib/mention-marker"
 import { usePicks } from "@/screens/use-picks"
 import { XIcon, FileIcon } from "lucide-react"
@@ -209,6 +213,39 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
 
   const away = !online || bot.presence === "offline" || Boolean(snap?.away)
   const busy = Boolean(snap?.busy)
+
+  // A file in a bubble opens in the Previewer beside the chat, with the chat's other files a tap away.
+  const host = useMemo<HostConnection | undefined>(
+    () =>
+      server !== undefined && key !== undefined ? { baseUrl: server, apiKey: key } : undefined,
+    [server, key],
+  )
+  const preview = usePreviewer({
+    host,
+    hostName: bot.host,
+    others: "Same chat",
+    onAsk: (file, words) => {
+      if (!driver) return
+      if (busy) return void tell(`Ask once ${bot.name} finishes.`)
+      void driver.send(words, {
+        held: [
+          {
+            id: randomId(),
+            name: file.name,
+            type: file.type ?? "",
+            size: file.size ?? 0,
+            image: (file.type ?? "").startsWith("image/"),
+            path: file.path,
+          },
+        ],
+      })
+    },
+  })
+  const sentFiles = useMemo(() => chatFiles(snap?.turns ?? []), [snap?.turns])
+  const openFile = (file: SentFile) => {
+    const at = sentFiles.findIndex((one) => one.path === file.path)
+    if (at >= 0) preview.open(sentFiles, at)
+  }
   const shown: Bot = busy ? { ...bot, presence: "busy" } : bot
 
   const waiting = snap?.thread.waiting
@@ -556,6 +593,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
             })
           }
           onHoldReply={setHeld}
+          onOpenFile={openFile}
           onRemoveQueued={(id) =>
             void driver.removeQueued(id).then((took) => {
               if (!took) tell("Couldn’t remove that message. Try again.")
@@ -569,41 +607,66 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     },
     dock: dockWith({}),
     dockWith,
-    sheet: held ? (
-      <MessageActions
-        quote={held}
-        onClose={() => setHeld(undefined)}
-        onCopy={() => {
-          setHeld(undefined)
-          navigator.clipboard.writeText(held).then(
-            () => tell("Copied"),
-            () => tell("Couldn’t copy that"),
-          )
-        }}
-        onSpeak={() => {
-          setHeld(undefined)
-          void readAloud(held)
-        }}
-        onThread={
-          onThread &&
-          (() => {
-            setHeld(undefined)
-            onThread(held)
-          })
-        }
-      />
-    ) : plus ? (
-      <PlusSheet
-        botName={bot.name}
-        onClose={() => setPlus(false)}
-        onFiles={addFiles}
-        onKey={(sign) => {
-          setPlus(false)
-          setText(text && !/\s$/.test(text) ? `${text} ${sign}` : `${text}${sign}`)
-        }}
-      />
-    ) : null,
+    sheet: (
+      <>
+        {preview.node}
+        {held ? (
+          <MessageActions
+            quote={held}
+            onClose={() => setHeld(undefined)}
+            onCopy={() => {
+              setHeld(undefined)
+              navigator.clipboard.writeText(held).then(
+                () => tell("Copied"),
+                () => tell("Couldn’t copy that"),
+              )
+            }}
+            onSpeak={() => {
+              setHeld(undefined)
+              void readAloud(held)
+            }}
+            onThread={
+              onThread &&
+              (() => {
+                setHeld(undefined)
+                onThread(held)
+              })
+            }
+          />
+        ) : plus ? (
+          <PlusSheet
+            botName={bot.name}
+            onClose={() => setPlus(false)}
+            onFiles={addFiles}
+            onKey={(sign) => {
+              setPlus(false)
+              setText(text && !/\s$/.test(text) ? `${text} ${sign}` : `${text}${sign}`)
+            }}
+          />
+        ) : null}
+      </>
+    ),
   }
+}
+
+/** The files you sent in this chat that the host keeps, oldest first: the Previewer's Same chat. */
+function chatFiles(turns: { at?: number; files?: SentFile[] }[]): HostFile[] {
+  return turns.flatMap((turn) =>
+    (turn.files ?? []).flatMap((file) =>
+      file.path && !file.host
+        ? [
+            {
+              path: file.path,
+              name: file.name,
+              type: file.type,
+              size: file.size,
+              from: "You",
+              ...(turn.at ? { at: turn.at } : {}),
+            },
+          ]
+        : [],
+    ),
+  )
 }
 
 const noSubscribe = () => () => {}

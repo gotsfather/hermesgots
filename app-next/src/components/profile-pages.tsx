@@ -1,26 +1,19 @@
 /**
- * The bot profile's own pieces with a real bot: its bar, the Upcoming and Browser tabs, and the
- * sheet one of its files opens in. The page that puts them together is `screens/profile-place.tsx`.
+ * The bot profile's own pieces with a real bot: its bar, and the Upcoming and Browser tabs. One of its
+ * files opens in the Previewer. The page that puts them together is `screens/profile-place.tsx`.
  */
 import { ArrowLeftIcon, CalendarIcon, EllipsisIcon, GlobeIcon, XIcon } from "lucide-react"
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 
 import { FloatButton } from "@/components/float-button"
 import { BackButton } from "@/components/page-frame"
-import { Presence } from "@/components/presence"
 import { NOT_SET, SettingsRow, SettingsSection } from "@/components/profile-parts"
 import { useDevice } from "@/components/responsive"
-import { AskOnce, BottomSheet } from "@/components/sheets"
 import { cronJobsOf } from "@/lib/cron-jobs"
 import { BROWSER_SESSIONS_MS } from "@/lib/freshness"
 import type { HostConnection } from "@/lib/plugin-info"
-import {
-  closeBrowserSession,
-  readBrowserSessions,
-  type BrowserSession,
-  type ProfileFile,
-} from "@/lib/profile-host"
-import { editedWhen, whenText, words } from "@/lib/profile-words"
+import { closeBrowserSession, readBrowserSessions, type BrowserSession } from "@/lib/profile-host"
+import { whenText, words } from "@/lib/profile-words"
 import { routineGroups } from "@/lib/routine-groups"
 import { describeSchedule } from "@/lib/schedule"
 import { tell } from "@/lib/tell"
@@ -213,125 +206,6 @@ export function BrowserTab({
       </SettingsSection>
       {failed && <p className="px-1 text-xs text-muted-foreground">{failed}</p>}
     </div>
-  )
-}
-
-/**
- * One of its files: read as it stands on the host, edited in place, saved whole. Leaving with an
- * edit not saved asks first; a written file can be deleted, after which its tile reads as never
- * written.
- */
-export function FileSheet({
-  title,
-  file,
-  onClose,
-  onSave,
-  onRemove,
-}: {
-  title: string
-  file: ProfileFile | undefined
-  onClose: () => void
-  onSave: (text: string) => Promise<void>
-  onRemove: () => Promise<void>
-}) {
-  const start = file?.text ?? ""
-  const [text, setText] = useState(start)
-  const [asking, setAsking] = useState<"leave" | "delete">()
-  const [busy, setBusy] = useState(false)
-  const edited = text !== start
-  const leave = () => (edited ? setAsking("leave") : onClose())
-  const written = Boolean(file?.modified)
-  return (
-    <>
-      <BottomSheet label={title} onClose={leave} className="max-h-[90dvh]">
-        <div className="flex items-center gap-2 px-1">
-          <div className="min-w-0 flex-1">
-            <p className="font-semibold">{title}</p>
-            <p className="truncate text-xs text-muted-foreground">
-              {file?.path || editedWhen(file)}
-            </p>
-          </div>
-          <button
-            type="button"
-            aria-label="Close"
-            onClick={leave}
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent"
-          >
-            <XIcon className="size-5" />
-          </button>
-        </div>
-        <textarea
-          aria-label={title}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="Not written yet"
-          className="min-h-56 w-full flex-1 resize-none rounded-2xl bg-muted p-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        />
-        <div className="flex items-center gap-2 pt-1">
-          {written && (
-            <button
-              type="button"
-              onClick={() => setAsking("delete")}
-              className="h-11 rounded-full px-4 font-medium whitespace-nowrap text-destructive-ink hover:bg-destructive/10"
-            >
-              Delete file
-            </button>
-          )}
-          <span className="flex-1" />
-          <button
-            type="button"
-            disabled={!edited || busy}
-            onClick={async () => {
-              setBusy(true)
-              try {
-                await onSave(text)
-                tell("Saved")
-                onClose()
-              } catch (error) {
-                tell.error(words(error, `Couldn’t save ${title}.`))
-              } finally {
-                setBusy(false)
-              }
-            }}
-            className="h-11 rounded-full bg-(--hub) px-5 font-semibold whitespace-nowrap text-primary-foreground disabled:opacity-50"
-          >
-            Save
-          </button>
-        </div>
-      </BottomSheet>
-      <Presence>
-        {asking === "leave" && (
-          <AskOnce
-            title="Discard changes?"
-            body={`What you typed in ${title} isn’t saved.`}
-            yes="Discard"
-            no="Keep editing"
-            onYes={onClose}
-            onNo={() => setAsking(undefined)}
-          />
-        )}
-      </Presence>
-      <Presence>
-        {asking === "delete" && (
-          <AskOnce
-            title={`Delete ${title}?`}
-            body="The bot starts it again from nothing."
-            yes="Delete"
-            no="Cancel"
-            onYes={async () => {
-              setAsking(undefined)
-              try {
-                await onRemove()
-                tell(`${title} deleted`)
-              } catch (error) {
-                tell.error(words(error, `Couldn’t delete ${title}.`))
-              }
-            }}
-            onNo={() => setAsking(undefined)}
-          />
-        )}
-      </Presence>
-    </>
   )
 }
 
