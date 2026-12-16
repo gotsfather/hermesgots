@@ -1,4 +1,4 @@
-import Dexie, { type EntityTable } from "dexie"
+import Dexie, { type EntityTable, type Table } from "dexie"
 
 import type { Face } from "@/lib/face"
 
@@ -90,15 +90,15 @@ export interface Tombstone {
 }
 
 /**
- * A meeting being recorded, kept as it records (a chunk every few seconds) so a page closed
- * mid-meeting loses only the last seconds; it goes once its host has the file or it's discarded.
+ * A meeting being recorded, kept as it records so a page closed mid-meeting loses only the last
+ * seconds; it goes once its host has the file or it's discarded. The sound is in `meetingChunks`, a
+ * row a chunk, so each write adds one chunk instead of rewriting them all.
  */
 export interface MeetingRecording {
   id: string
   profileId: string
   projectId?: string
   type: string
-  chunks: Blob[]
   ms: number
   startedAt: number
   /** When it was last written. */
@@ -122,6 +122,13 @@ export interface MissionShare {
   expiresAt: number
 }
 
+/** One few-second piece of a recording's sound, in the order it was heard. */
+export interface MeetingChunk {
+  recordingId: string
+  index: number
+  blob: Blob
+}
+
 export const db = new Dexie(DB_NAME) as Dexie & {
   settings: EntityTable<Setting, "key">
   profiles: EntityTable<Profile, "id">
@@ -130,6 +137,7 @@ export const db = new Dexie(DB_NAME) as Dexie & {
   tombstones: EntityTable<Tombstone, "id">
   meetingRecordings: EntityTable<MeetingRecording, "id">
   missionShares: EntityTable<MissionShare, "id">
+  meetingChunks: Table<MeetingChunk, [string, number]>
 }
 
 db.version(1).stores({ settings: "key" })
@@ -146,6 +154,36 @@ db.version(3).stores({
 })
 db.version(4).stores({ meetingRecordings: "id, profileId" })
 db.version(5).stores({ missionShares: "id, missionId, profileId" })
+// A recording's sound moves out of its row, a chunk a row.
+db.version(6)
+  .stores({ meetingChunks: "[recordingId+index], recordingId" })
+  .upgrade(async (tx) => {
+    const rows = tx.table<MeetingRecording & { chunks?: Blob[] }, string>("meetingRecordings")
+    const chunks = tx.table<MeetingChunk, [string, number]>("meetingChunks")
+    const all = await rows.toArray()
+    await chunks.bulkPut(
+      all.flatMap((row) =>
+        (row.chunks ?? []).map((blob, index) => ({ recordingId: row.id, index, blob })),
+      ),
+    )
+    await rows.toCollection().modify((row) => {
+      delete row.chunks
+    })
+  })
+
+/** Drops recordings and their sound together. */
+export async function dropRecordings(ids: string[]) {
+  await db.transaction("rw", [db.meetingRecordings, db.meetingChunks], async () => {
+    await db.meetingChunks.where("recordingId").anyOf(ids).delete()
+    await db.meetingRecordings.bulkDelete(ids)
+  })
+}
+
+/** A recording's sound, in the order it was heard. */
+export async function recordingChunks(id: string) {
+  const rows = await db.meetingChunks.where("recordingId").equals(id).sortBy("index")
+  return rows.map((row) => row.blob)
+}
 
 /** Today's app's default bot fields, so a record this app writes still reads there. */
 export const DEFAULT_PROFILE = {
@@ -174,10 +212,19 @@ export async function updateProfile(id: string, changes: Partial<Profile>) {
 export async function deleteProfile(id: string, { remote = false } = {}) {
   await db.transaction(
     "rw",
-    [db.profiles, db.conversations, db.tombstones, db.meetingRecordings, db.missionShares],
+    [
+      db.profiles,
+      db.conversations,
+      db.tombstones,
+      db.meetingRecordings,
+      db.meetingChunks,
+      db.missionShares,
+    ],
     async () => {
       await db.conversations.where("profileId").equals(id).delete()
-      await db.meetingRecordings.where("profileId").equals(id).delete()
+      await dropRecordings(
+        (await db.meetingRecordings.where("profileId").equals(id).primaryKeys()) as string[],
+      )
       // A link made from the bot's research lapses on its own; with the bot gone, so does its row.
       await db.missionShares.where("profileId").equals(id).delete()
       await db.profiles.delete(id)
@@ -199,6 +246,7 @@ export async function clearAccountData() {
       db.settings,
       db.meetingRecordings,
       db.missionShares,
+      db.meetingChunks,
     ],
     async () => {
       await Promise.all([
@@ -209,6 +257,7 @@ export async function clearAccountData() {
         db.settings.clear(),
         db.meetingRecordings.clear(),
         db.missionShares.clear(),
+        db.meetingChunks.clear(),
       ])
     },
   )
