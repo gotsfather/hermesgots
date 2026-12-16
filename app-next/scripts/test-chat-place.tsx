@@ -400,6 +400,11 @@ test("/ lists the bot's skills, and a pick goes into the message", async () => {
     assert.ok(menu, "the menu opens")
     assert.match(menu?.textContent ?? "", /planPlans the work first/)
     assert.doesNotMatch(menu?.textContent ?? "", /old/, "a skill switched off isn't offered")
+    const skillName = [...menu!.querySelectorAll('[role="option"] span')].find(
+      (one) => one.textContent === "plan",
+    )
+    assert.ok(skillName?.classList.contains("font-semibold"), "a detected skill's name is semibold")
+    assert.ok(skillName?.classList.contains("text-(--hub-fg)"), "and carries the bot's accent")
     await click(button("planPlans the work first"))
     assert.equal((find("form textarea") as HTMLTextAreaElement).value, "/plan ")
     await leave()
@@ -762,6 +767,68 @@ test("a first page that doesn't fill the screen reads the next one in on its own
       )
     })
   } finally {
+    back()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("new content follows the reader at the bottom, and leaves them alone scrolled up", async () => {
+  const fake = host()
+  await longChat(fake)
+  const back = tall(4000)
+  const wasScroll = HTMLElement.prototype.scrollIntoView
+  let scrolled = 0
+  HTMLElement.prototype.scrollIntoView = () => {
+    scrolled += 1
+  }
+  try {
+    await mount(screen, async () => {
+      await settle()
+      await settle()
+      const main = find("main") as HTMLElement
+      let top = 0
+      Object.defineProperty(main, "scrollTop", {
+        configurable: true,
+        get: () => top,
+        set: (to: number) => void (top = to),
+      })
+      const logBox = find('[role="log"]')
+      const watcher = (
+        globalThis as unknown as {
+          __resizeObservers: { watching: Element[]; report: () => void }[]
+        }
+      ).__resizeObservers.find((one) => one.watching.includes(logBox!))
+      assert.ok(watcher, "the log is watched for its own growth")
+      const scrollTo = async (next: number) => {
+        top = next
+        await act(async () => {
+          main.dispatchEvent(new Event("scroll"))
+        })
+        await settle()
+      }
+      const grow = async () => {
+        await act(async () => watcher!.report())
+        await settle()
+      }
+
+      await scrollTo(3400)
+      scrolled = 0
+      await grow()
+      assert.equal(scrolled, 1, "at the bottom, new content scrolls into view")
+
+      await scrollTo(3360)
+      scrolled = 0
+      await grow()
+      assert.equal(scrolled, 0, "scrolled up, new content leaves the reader where they are")
+
+      await scrollTo(3400)
+      scrolled = 0
+      await grow()
+      assert.equal(scrolled, 1, "back at the bottom, it follows again")
+    })
+  } finally {
+    HTMLElement.prototype.scrollIntoView = wasScroll
     back()
     await db.conversations.clear()
     await db.profiles.clear()
