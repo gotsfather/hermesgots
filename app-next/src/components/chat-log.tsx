@@ -67,14 +67,14 @@ export function ChatLog({
   /** Opens a file a message carried, one the host saved, in the Previewer. */
   onOpenFile?: (file: SentFile) => void
 }) {
-  const { thread, turns, busy, stopped, origin } = snap
+  const { thread, turns, busy, working, stopped, origin } = snap
   const rows = useMemo(
     () =>
       chatRows({
         turns,
         cards: thread.agents ? cardsOf(turns, thread.agents) : undefined,
         unsent: thread.unsent,
-        running: busy,
+        running: working,
         stopped,
         answers: snap.answers,
         queued: thread.queue?.items,
@@ -85,7 +85,7 @@ export function ChatLog({
       turns,
       thread.agents,
       thread.unsent,
-      busy,
+      working,
       stopped,
       snap.answers,
       thread.queue,
@@ -94,7 +94,7 @@ export function ChatLog({
     ],
   )
   const waiting = thread.waiting
-  const word = useRotatingWord(busy, writing(turns))
+  const word = useRotatingWord(working, writing(turns))
   const log = useRef<HTMLDivElement>(null)
   const end = useRef<HTMLDivElement>(null)
   const top = useRef<HTMLDivElement>(null)
@@ -308,7 +308,7 @@ export function ChatLog({
           }
         />
       ) : (
-        busy && <StatusLine bot={bot} word={word} />
+        working && <StatusLine bot={bot} word={word} />
       )}
       <div ref={end} aria-hidden />
     </div>

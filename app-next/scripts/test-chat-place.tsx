@@ -8,7 +8,8 @@ import test, { afterEach } from "node:test"
 import { act } from "react"
 import { MemoryRouter, Route, Routes } from "react-router"
 
-import { db, type Profile } from "@/lib/db"
+import { db, type Conversation, type Profile } from "@/lib/db"
+import { refreshRuns } from "@/lib/live-runs"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { click, find, leave, mount, settle } from "./component-kit"
 
@@ -780,6 +781,132 @@ test("a first page that doesn't fill the screen reads the next one in on its own
   }
 })
 
+/** A thread the host opens with one row, and a live answer the test moves as the host would. */
+test("a run started elsewhere joins the open chat and shows it working", async () => {
+  const T = Date.now()
+  const chat: Conversation = {
+    id: "c1",
+    profileId: "p1",
+    hermesSessionId: "s1",
+    title: "Nightly build",
+    projectId: "proj",
+    createdAt: T - 60_000,
+    updatedAt: T - 1_000,
+    changedAt: T - 1_000,
+  }
+  let live: Record<string, unknown> = { sessions: {}, run_ids: {} }
+  let rows: unknown[] = [{ id: 1, role: "user", content: "Run the build", timestamp: 1 }]
+  let push: ((line: string) => void) | undefined
+  let end: (() => void) | undefined
+  let streams = 0
+  const seen: string[] = []
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    const method = init?.method ?? "GET"
+    seen.push(`${method} ${url.replace(HOST, "")}`)
+    if (url.endsWith("/info")) return json({ features: ["projects", "sessions", "todos"] })
+    if (url.endsWith("/runs/live")) return json(live)
+    if (url.includes("/projects")) return json({ projects: [] })
+    if (url.includes("/messages?")) return json({ data: rows })
+    if (url.endsWith("/agents")) return json({ agents: [] })
+    if (url.endsWith("/todos")) return json({ todos: [] })
+    if (url.includes("/queue")) return json({ items: [] })
+    if (url.includes("/prs")) return json({ prs: {} })
+    if (url.endsWith("/v1/runs/r1/events")) {
+      streams += 1
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            const bytes = new TextEncoder()
+            push = (line) => controller.enqueue(bytes.encode(`data: ${line}\n\n`))
+            end = () => controller.close()
+          },
+        }),
+        { headers: { "Content-Type": "text/event-stream" } },
+      )
+    }
+    if (url.endsWith("/v1/runs/r1")) return json({ status: "running" })
+    return json({}, 404)
+  }) as typeof fetch
+  const poll = async (next: Record<string, unknown>) => {
+    live = next
+    await act(async () => refreshRuns(profile))
+    await settle()
+    await settle()
+  }
+  const waitFor = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i += 1) {
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 10)))
+    }
+    assert.ok(ok(), "the condition held")
+  }
+  await db.conversations.clear()
+  await db.profiles.clear()
+  await db.profiles.put(profile)
+  await db.conversations.put(chat)
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads/c1"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await settle()
+        await settle()
+        assert.match(log(), /Run the build/)
+        assert.equal(find('[role="status"]'), null, "nothing works yet")
+
+        // The host counts a sub-agent at work with no run in flight: the sidebar reads working.
+        await poll({ sessions: {}, run_ids: {}, subagents: { s1: 1 } })
+        assert.ok(find('[role="status"]'), "the working sign shows while a sub-agent works")
+
+        // A run starts elsewhere: the poll names it, and the open chat follows it.
+        await poll({ sessions: { s1: "running" }, run_ids: { s1: "r1" } })
+        await waitFor(() => streams === 1)
+        await act(async () =>
+          push?.(JSON.stringify({ event: "message.delta", seq: 0, delta: "Checking" })),
+        )
+        await settle()
+        assert.match(log(), /Checking/)
+        assert.ok(find('[role="status"]'), "the working sign stays while it runs")
+        rows = [
+          { id: 1, role: "user", content: "Run the build", timestamp: 1 },
+          {
+            id: 2,
+            role: "assistant",
+            content: "The build passed.",
+            finish_reason: "stop",
+            timestamp: 2,
+          },
+        ]
+        await act(async () => push?.(JSON.stringify({ event: "run.completed", seq: 1 })))
+        await act(async () => end?.())
+        await settle()
+        assert.match(log(), /The build passed\./)
+        assert.equal(
+          find('[role="status"]'),
+          null,
+          "the sign goes at the run's end, though the poll still names it",
+        )
+
+        await poll({ sessions: {}, run_ids: {} })
+        assert.equal(find('[role="status"]'), null, "the sign stays gone once nothing works")
+      },
+    )
+    assert.ok(
+      seen.some((line) => line.endsWith("/v1/runs/r1/events")),
+      "the run was followed",
+    )
+  } finally {
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
 test("new content follows the reader at the bottom, and leaves them alone scrolled up", async () => {
   const fake = host()
   await longChat(fake)
@@ -837,6 +964,82 @@ test("new content follows the reader at the bottom, and leaves them alone scroll
   } finally {
     HTMLElement.prototype.scrollIntoView = wasScroll
     back()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("a run the poll names while already waiting docks its prompt", async () => {
+  const T = Date.now()
+  const chat: Conversation = {
+    id: "c1",
+    profileId: "p1",
+    hermesSessionId: "s1",
+    title: "Nightly build",
+    projectId: "proj",
+    createdAt: T - 60_000,
+    updatedAt: T - 1_000,
+    changedAt: T - 1_000,
+  }
+  let live: Record<string, unknown> = { sessions: {}, run_ids: {} }
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith("/info")) return json({ features: ["projects", "sessions", "todos"] })
+    if (url.endsWith("/runs/live")) return json(live)
+    if (url.includes("/projects")) return json({ projects: [] })
+    if (url.includes("/messages?"))
+      return json({ data: [{ id: 1, role: "user", content: "Run the build", timestamp: 1 }] })
+    if (url.endsWith("/agents")) return json({ agents: [] })
+    if (url.endsWith("/todos")) return json({ todos: [] })
+    if (url.includes("/queue")) return json({ items: [] })
+    if (url.includes("/prs")) return json({ prs: {} })
+    if (url.endsWith("/v1/runs/r1/events"))
+      return new Response(new ReadableStream({ start() {} }), {
+        headers: { "Content-Type": "text/event-stream" },
+      })
+    if (url.endsWith("/v1/runs/r1"))
+      return json({
+        status: "waiting_for_approval",
+        approval: {
+          event: "approval.request",
+          prompt_id: "a1",
+          execution_generation: 1,
+          command: "rm -rf dist",
+          choices: ["once", "deny"],
+        },
+      })
+    return json({}, 404)
+  }) as typeof fetch
+  await db.conversations.clear()
+  await db.profiles.clear()
+  await db.profiles.put(profile)
+  await db.conversations.put(chat)
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads/c1"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await settle()
+        await settle()
+        live = {
+          sessions: { s1: "waiting_for_approval" },
+          run_ids: { s1: "r1" },
+          waiting: { s1: { kind: "approval", command: "rm -rf dist" } },
+        }
+        await act(async () => refreshRuns(profile))
+        await settle()
+        await settle()
+        assert.ok(find('[aria-label="Hermes wants to run a command"]'), "the approval card docks")
+        assert.equal(find("form textarea"), null, "the composer steps aside")
+      },
+    )
+  } finally {
     await db.conversations.clear()
     await db.profiles.clear()
   }
