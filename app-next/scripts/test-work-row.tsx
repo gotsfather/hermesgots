@@ -84,6 +84,9 @@ test("a tap opens the whole command beside the chat, in three parts", async () =
     assert.deepEqual(parts, ["Working directory", "Command · 3 lines", "Output · 30 lines"])
     assert.match(panel.textContent ?? "", /\/opt\/data\/projects\/gots/)
     assert.match(panel.textContent ?? "", /Exit 1/)
-    assert.match(panel.textContent ?? "", /line 0(?!\d)/)
+    const out = [...panel.querySelectorAll('[aria-label="Output"] > span')]
+    assert.equal(out.length, 30)
+    assert.equal(out[0].lastElementChild?.textContent, "line 0")
+    assert.equal(out[0].firstElementChild?.textContent, "1")
   })
 })
