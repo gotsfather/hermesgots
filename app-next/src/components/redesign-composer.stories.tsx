@@ -55,7 +55,7 @@ export const Wrapped: Story = {
     <ToolDemo start="Check the failing tests on the sync branch and fix what they show." />
   ),
 }
-/** The `/` menu over the box, its detected skills and mentions in the bot's accent. */
+/** Matched `/` skills and `@` references wear the bot's accent in the words; the menu stays plain. */
 export const Skills: Story = {
   render: () => <SkillsDemo />,
 }
@@ -95,13 +95,17 @@ function ToolDemo({ start }: { start: string }) {
 }
 
 function SkillsDemo() {
-  const [text, setText] = useState("/")
+  const [text, setText] = useState("/plan and ask @Scout")
   return (
     <div className="pt-[280px]">
       <Composer
         botName="Hermes"
         value={text}
         onChange={setText}
+        marks={[
+          { start: 0, end: 5 },
+          { start: 14, end: 20 },
+        ]}
         menu={
           <PickMenu
             label="Skills and commands"

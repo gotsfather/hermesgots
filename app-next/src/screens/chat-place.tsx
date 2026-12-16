@@ -30,7 +30,7 @@ import { VoiceBar, type VoiceState } from "@/components/voice-bar"
 import { HostSaid, readDictation, speak } from "@/chat-next/api"
 import { stage, type Staged } from "@/chat-next/attach"
 import { ChatDriver, type ChatSnapshot } from "@/chat-next/driver"
-import { pickToken, withPick } from "@/chat-next/pick-token"
+import { pickMarks, pickToken, withPick } from "@/chat-next/pick-token"
 import { db, type Conversation } from "@/lib/db"
 import { NO_RUNS, useLiveRuns } from "@/lib/live-runs"
 import { fileNameOf } from "@/lib/media-kind"
@@ -210,11 +210,16 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     [bot.id],
   )
   const token = pickToken(text)
-  const picks = usePicks(
+  const { picks, skillNames } = usePicks(
     bot.id,
     server !== undefined && key !== undefined ? { server, key } : undefined,
     token,
     driver?.session_,
+  )
+  const marks = pickMarks(
+    text,
+    skillNames,
+    mentions.map((one) => one.name),
   )
   // What was typed, picked or held belongs to the bot and the chat it was for: switching bots, or
   // moving between Chat and a thread or from one thread to another, starts clean. A new thread
@@ -622,6 +627,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         edge={edgeWith(extraEdge, steps)}
         tools={tools}
         menu={menu}
+        marks={marks}
         ready={staged.length > 0}
       />
     )
