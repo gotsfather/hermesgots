@@ -93,12 +93,17 @@ function PlacesDemo() {
   return <PlaceList current={place} lines={PLACE_LINES} onGo={setPlace} />
 }
 
-function ThreadsDemo() {
-  const [view, setView] = useState<"today" | "all">("today")
+function ThreadsDemo({ view = "today" }: { view?: "today" | "all" }) {
+  const [picked, setView] = useState<"today" | "all">(view)
   return (
     <>
-      <ViewSwitch view={view} onView={setView} />
-      <ThreadGroups groups={view === "today" ? TODAY : ALL} />
+      <ViewSwitch view={picked} onView={setView} />
+      <ThreadGroups groups={picked === "today" ? TODAY : ALL} />
     </>
   )
+}
+
+/** The switch's other side: All threads, with the sliding pill moved over. */
+export const ThreadsAll: Story = {
+  render: () => <ThreadsDemo view="all" />,
 }
