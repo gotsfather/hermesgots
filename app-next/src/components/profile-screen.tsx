@@ -374,7 +374,9 @@ function ProfileBody({ start, bot }: { start: ProfileStart; bot: Bot }) {
       {sheet === "file" && (
         <Previewer
           key={file}
-          files={[{ key: file, name: file, from: name, text: FILE_TEXT[file] }]}
+          files={[
+            { key: file, name: file, type: "text/markdown", from: name, text: FILE_TEXT[file] },
+          ]}
           index={0}
           onIndex={() => undefined}
           onClose={() => setSheet("")}

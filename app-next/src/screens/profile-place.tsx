@@ -593,6 +593,8 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
               {
                 key: fileOpen.id,
                 name: fileOpen.title,
+                // A bot's files are markdown, though their names here carry no .md.
+                type: "text/markdown",
                 text: fileHeld?.text ?? "",
                 line: fileHeld?.path || editedWhen(fileHeld),
               },
@@ -600,6 +602,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
             index={0}
             onIndex={() => undefined}
             onClose={close}
+            start={{ note: "write" }}
             onSave={async (text) => {
               const next = await writeProfileFile(host, fileOpen.id, text)
               setSavedFiles({ key: bot.id, files: next })
