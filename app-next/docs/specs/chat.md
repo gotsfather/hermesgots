@@ -64,6 +64,11 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Docked cards: 12 px from the sides, 24 px corners, 48 px buttons, with the main choice twice as wide as Don’t allow.
 - The header floats over the top with its fade: back, the bot's coin with the title, and the thread's menu as three pieces; the chat starts below it. On wider screens the main chat has only the coin, centered.
 
+### Loading a chat
+
+- A chat opens on its newest page and reads older pages in on its own until it reaches the top.
+- A small centred loader sits above the rows while older pages load.
+
 ### A reply, start to finish
 
 - Send, and the bot’s sticker appears under your message with one of the app’s rotating words (Untangling, Weighing…).

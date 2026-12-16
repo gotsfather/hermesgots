@@ -325,16 +325,24 @@ export class ChatDriver {
     this.stopWanted = undefined
   }
 
-  /** Reads the page of rows above the ones held, when the chat has more. */
+  /**
+   * Reads the pages of rows above the ones held, one after another, until one comes back short or
+   * a page adds nothing new: a stale offset leaves the rows as they were, so the walk stops there
+   * rather than asking for the same page again.
+   */
   async readOlder() {
     const session = this.session
     if (!session || !this.snap.thread.partial || this.snap.older) return
     const { signal } = this.alive
     this.set({ older: true })
     try {
-      const rows = await readPage(this.connection, session, this.snap.thread.rows.length, signal)
-      if (signal.aborted) return
-      this.apply({ type: "older", rows, last: rows.length < PAGE })
+      while (!signal.aborted && this.snap.thread.partial) {
+        const held = this.snap.thread.rows.length
+        const rows = await readPage(this.connection, session, held, signal)
+        if (signal.aborted) return
+        this.apply({ type: "older", rows, last: rows.length < PAGE })
+        if (this.snap.thread.rows.length === held) break
+      }
     } catch {
       if (!signal.aborted) this.apply({ type: "read-failed" })
     } finally {

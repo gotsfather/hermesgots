@@ -19,6 +19,7 @@ import {
 } from "@/components/chat-parts"
 import { STARTERS } from "@/components/chat-seed"
 import { CoinFace } from "@/components/coin-face"
+import { Spinner } from "@/components/ui/spinner"
 import { cardsOf } from "@/chat-next/agents"
 import type { ChatSnapshot } from "@/chat-next/driver"
 import type { SentFile } from "@/chat-next/fold"
@@ -149,9 +150,8 @@ export function ChatLog({
     if (scroller) fromBottom.current = scroller.scrollHeight - scroller.scrollTop
   })
 
-  // Reads older rows in when the top of the log comes into view.
-  // One watcher for as long as there is more: a read that failed is asked again only once the top
-  // leaves view and comes back, never in a loop against a host that isn't answering.
+  // Asks for older rows again when the top of the log comes into view: the walk below reads what it
+  // can by itself, so this is the retry after one that failed, once the top leaves view and returns.
   const partial = Boolean(thread.partial)
   const older = useEffectEvent(onOlder)
   useEffect(() => {
@@ -163,15 +163,18 @@ export function ChatLog({
     watcher.observe(mark)
     return () => watcher.disconnect()
   }, [drawn, partial])
-  // And while what came doesn't fill the screen, reads the next page in on its own, so there is
-  // something to scroll up to. Once the log fills it, the top's watcher reads the rest as you scroll.
-  // A read that brought nothing new stops it.
+  // Reads the older pages in on its own until the chat is whole, so a reader never has to reach the
+  // top for each page. The walk owns its chain while it runs; a failed or fruitless read stops it
+  // here, and the top's watcher is what tries again once the reader goes back there.
   const held = thread.rows.length
   const asked = useRef<number>(undefined)
   useEffect(() => {
-    if (!drawn || !partial || snap.older || asked.current === held) return
-    const scroller = end.current?.closest("main")
-    if (scroller && scroller.scrollHeight > scroller.clientHeight) return
+    if (!drawn || !partial) return
+    if (snap.older) {
+      asked.current = held
+      return
+    }
+    if (asked.current === held) return
     asked.current = held
     older()
   }, [drawn, partial, snap.older, held])
@@ -194,9 +197,22 @@ export function ChatLog({
       ref={log}
       role="log"
       aria-live="polite"
-      className="mx-auto flex max-w-[672px] flex-col gap-4"
+      className="relative mx-auto flex max-w-[672px] flex-col gap-4"
     >
       <div ref={top} aria-hidden className="h-px" />
+      {snap.older && (
+        <div
+          data-loading-older
+          className="pointer-events-none absolute inset-x-0 top-2 z-10 flex justify-center"
+        >
+          <span className="rounded-full bg-background/90 p-2 shadow-sm">
+            <Spinner
+              aria-label="Loading earlier messages"
+              className="size-4 text-muted-foreground"
+            />
+          </span>
+        </div>
+      )}
       {rows.map((row) => {
         switch (row.k) {
           case "day":
