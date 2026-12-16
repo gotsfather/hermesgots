@@ -120,7 +120,7 @@ export function BottomSheet({ label, children, onClose, className }: SheetProps)
 
 /** A row of a sheet or a menu: icon, words, and whatever it ends with. */
 export function SheetRow({
-  icon: Icon,
+  icon,
   title,
   sub,
   end,
@@ -138,15 +138,31 @@ export function SheetRow({
   onClick?: () => void
 }) {
   return (
-    <button
-      type="button"
-      role={role}
-      onClick={onClick}
-      className={cn(
-        "flex min-h-12 w-full items-center gap-3 rounded-2xl px-2 text-left hover:bg-accent",
-        danger && "text-destructive-ink",
-      )}
-    >
+    <button type="button" role={role} onClick={onClick} className={rowClass(danger)}>
+      <RowBody icon={icon} title={title} sub={sub} end={end} />
+    </button>
+  )
+}
+
+const rowClass = (danger?: boolean) =>
+  cn(
+    "flex min-h-12 w-full items-center gap-3 rounded-2xl px-2 text-left hover:bg-accent",
+    danger && "text-destructive-ink",
+  )
+
+function RowBody({
+  icon: Icon,
+  title,
+  sub,
+  end,
+}: {
+  icon: LucideIcon
+  title: string
+  sub?: string
+  end?: ReactNode
+}) {
+  return (
+    <>
       <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted">
         <Icon className="size-4" aria-hidden />
       </span>
@@ -155,11 +171,11 @@ export function SheetRow({
         {sub && <span className="block text-xs text-muted-foreground">{sub}</span>}
       </span>
       {end}
-    </button>
+    </>
   )
 }
 
-/** Where each tile takes its files from: a photo library, the camera, or any file. */
+/** Where each row takes its files from: a photo library, the camera, or any file. */
 type AddFrom = "photos" | "camera" | "files"
 
 const ADD_FROM: [string, LucideIcon, AddFrom][] = [
@@ -174,66 +190,50 @@ const PICKER: Record<AddFrom, { accept?: string; capture?: "environment" }> = {
   files: {},
 }
 
-/** The + button: camera, photos and files, then skills (/) and pointing at a thread or a bot (@). */
+/**
+ * The + button, a list like every other sheet's: photos, the camera and files, then skills (/) and
+ * pointing at a thread or a bot (@).
+ */
 export function PlusSheet({
-  botName,
   onClose,
   onFiles,
   onKey,
 }: {
-  botName: string
   onClose?: () => void
-  /** The files picked from a tile. */
+  /** The files picked from a row. */
   onFiles?: (files: File[]) => void
   /** "/" or "@", to start that menu in the message. */
   onKey?: (key: "/" | "@") => void
 }) {
   return (
     <BottomSheet label="Add to your message" onClose={onClose}>
-      <div className="grid grid-cols-3 gap-2">
-        {ADD_FROM.map(([t, Icon, from]) => (
-          <label
-            key={t}
-            className="flex h-20 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl bg-muted text-sm font-medium hover:bg-accent has-focus-visible:ring-2 has-focus-visible:ring-ring"
-          >
-            <Icon className="size-5" aria-hidden /> {t}
-            <input
-              type="file"
-              multiple={from !== "camera"}
-              {...PICKER[from]}
-              className="sr-only"
-              onChange={(e) => {
-                const picked = [...(e.target.files ?? [])]
-                e.target.value = ""
-                if (picked.length) onFiles?.(picked)
-              }}
-            />
-          </label>
-        ))}
-      </div>
-      <SheetRow
-        icon={SlashIcon}
-        title="Skills and commands"
-        sub={`Things ${botName} knows how to do`}
-        end={<Key k="/" />}
-        onClick={() => onKey?.("/")}
-      />
-      <SheetRow
-        icon={AtSignIcon}
-        title="Point at a thread or a bot"
-        sub={`So ${botName} knows what you mean`}
-        end={<Key k="@" />}
-        onClick={() => onKey?.("@")}
-      />
+      <p className="px-2 pb-1 font-semibold">Add to your message</p>
+      {ADD_FROM.map(([title, icon, from]) => (
+        // A label around the picker, so a tap opens it as the device's own gesture.
+        <label
+          key={from}
+          className={cn(
+            rowClass(),
+            "cursor-pointer has-focus-visible:ring-2 has-focus-visible:ring-ring",
+          )}
+        >
+          <RowBody icon={icon} title={title} />
+          <input
+            type="file"
+            multiple={from !== "camera"}
+            {...PICKER[from]}
+            className="sr-only"
+            onChange={(e) => {
+              const picked = [...(e.target.files ?? [])]
+              e.target.value = ""
+              if (picked.length) onFiles?.(picked)
+            }}
+          />
+        </label>
+      ))}
+      <SheetRow icon={SlashIcon} title="Skills and commands" onClick={() => onKey?.("/")} />
+      <SheetRow icon={AtSignIcon} title="Point at a thread or a bot" onClick={() => onKey?.("@")} />
     </BottomSheet>
-  )
-}
-
-function Key({ k }: { k: string }) {
-  return (
-    <kbd className="rounded-md bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground">
-      {k}
-    </kbd>
   )
 }
 

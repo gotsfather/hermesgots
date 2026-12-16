@@ -36,7 +36,7 @@ unlike its line here fails the tests.
 - **Talking while it works** · `busytype` · Works today
   Next goes to the host’s queue; Right now is today’s steer. Both exist; the choice on the box edge is new layout only.
 - **The + button** · `plus` · Works today
-  Camera, photos and files, then skills (/) and pointing at a session or a bot (@). No model pill on the box for now.
+  Photos, the camera and files, then skills (/) and pointing at a thread or a bot (@), one row each, as every other sheet lists its choices. No model pill on the box for now.
 
 ### When things go wrong, and the bigger picture
 

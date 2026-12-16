@@ -679,7 +679,6 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
           />
         ) : plus ? (
           <PlusSheet
-            botName={bot.name}
             onClose={() => setPlus(false)}
             onFiles={addFiles}
             onKey={(sign) => {

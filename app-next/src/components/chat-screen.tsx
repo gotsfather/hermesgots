@@ -216,7 +216,7 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
       dock={docked}
       over={
         <>
-          {sheet === "plus" && <PlusSheet botName={name} onClose={() => setSheet(undefined)} />}
+          {sheet === "plus" && <PlusSheet onClose={() => setSheet(undefined)} />}
           {sheet === "actions" && (
             <MessageActions
               quote={HELD}

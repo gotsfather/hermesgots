@@ -369,7 +369,14 @@ test("the Threads box's + opens a new thread with its add sheet; Today leaves ou
       await click(find('button[aria-label="Add a photo, file or skill"]'))
       await settle()
       assert.match(find("h2")?.textContent ?? "", /New thread/, "a new thread opens")
-      assert.ok(find('[aria-label="Add to your message"]'), "with the add sheet up")
+      const sheet = find('[role="dialog"][aria-label="Add to your message"]')
+      assert.ok(sheet, "with the add sheet up")
+      // The sheet lists its choices as every other sheet does: one row each, no tiles, no notes.
+      assert.deepEqual(
+        [...sheet!.querySelectorAll("button, label")].map((row) => row.textContent?.trim()),
+        ["Photos", "Camera", "Files", "Skills and commands", "Point at a thread or a bot"],
+      )
+      assert.doesNotMatch(sheet!.textContent ?? "", /knows/, "and nothing explains them")
       assert.ok(find("[data-thread-head] h2"), "under a bar that stays at the top")
     },
   )
