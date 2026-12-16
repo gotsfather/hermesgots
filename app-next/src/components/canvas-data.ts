@@ -47,6 +47,7 @@ export const REFRESH: { minutes: number; name: string }[] = [
   { minutes: 30, name: "30 min" },
   { minutes: 60, name: "1 hour" },
   { minutes: 360, name: "6 hours" },
+  { minutes: 1440, name: "1 day" },
   { minutes: 0, name: "By hand" },
 ]
 

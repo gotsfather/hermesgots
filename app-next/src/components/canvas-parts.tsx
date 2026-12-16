@@ -34,6 +34,7 @@ import {
   type VersionView,
   type WidgetSize,
 } from "./canvas-data"
+import { CANVAS_HUE_CLASS, canvasHueStyle } from "./canvas-hue"
 import { CoinFace } from "./coin-face"
 import { PillButton, SendButton } from "./page-frame"
 import { PromptForm } from "./composer"
@@ -58,13 +59,12 @@ export function CanvasMark({
   return (
     <span
       aria-hidden
-      className={cn("inline-flex shrink-0 items-center justify-center rounded-[30%]", className)}
-      style={{
-        width: size,
-        height: size,
-        background: `oklch(0.94 0.04 ${hue})`,
-        color: `oklch(0.42 0.12 ${hue})`,
-      }}
+      className={cn(
+        "inline-flex shrink-0 items-center justify-center rounded-[30%] bg-(--cv-pale) text-(--cv-ink)",
+        CANVAS_HUE_CLASS,
+        className,
+      )}
+      style={{ ...canvasHueStyle(hue), width: size, height: size }}
     >
       {isEmoji(mark) ? (
         <span style={{ fontSize: size * 0.55 }}>{mark}</span>
@@ -79,15 +79,16 @@ export function CanvasMark({
 function Spark({ values, hue, className }: { values: number[]; hue: number; className?: string }) {
   const top = Math.max(1, ...values)
   return (
-    <span aria-hidden className={cn("flex w-full items-end gap-[3px]", className)}>
+    <span
+      aria-hidden
+      className={cn("flex w-full items-end gap-[3px]", CANVAS_HUE_CLASS, className)}
+      style={canvasHueStyle(hue)}
+    >
       {values.map((v, i) => (
         <span
           key={i}
-          className="flex-1 rounded-sm"
-          style={{
-            height: `${Math.max(8, (v / top) * 100)}%`,
-            background: `oklch(0.62 0.13 ${hue} / ${i === values.length - 1 ? 1 : 0.45})`,
-          }}
+          className={cn("flex-1 rounded-sm bg-(--cv-bar)", i < values.length - 1 && "opacity-45")}
+          style={{ height: `${Math.max(8, (v / top) * 100)}%` }}
         />
       ))}
     </span>
@@ -269,7 +270,8 @@ export function BoardHead({
   count: number
   editing: boolean
   onEdit: () => void
-  onAdd: () => void
+  /** Left out where the host draws no widgets. */
+  onAdd?: () => void
 }) {
   return (
     <div className="flex items-center gap-2">
@@ -283,10 +285,12 @@ export function BoardHead({
           {editing ? "Done" : "Edit"}
         </PillButton>
       )}
-      <PillButton size={34} onClick={onAdd}>
-        <PlusIcon aria-hidden className="size-4" />
-        Widget
-      </PillButton>
+      {onAdd && (
+        <PillButton size={34} onClick={onAdd}>
+          <PlusIcon aria-hidden className="size-4" />
+          Widget
+        </PillButton>
+      )}
     </div>
   )
 }
@@ -335,8 +339,11 @@ export function CanvasCard({
       )}
     >
       <span
-        className="relative flex h-24 items-end overflow-hidden px-4 pb-3"
-        style={{ background: `oklch(0.95 0.03 ${canvas.hue})` }}
+        className={cn(
+          "relative flex h-24 items-end overflow-hidden bg-(--cv-plate) px-4 pb-3",
+          CANVAS_HUE_CLASS,
+        )}
+        style={canvasHueStyle(canvas.hue)}
       >
         {art}
         <span className="absolute top-3 left-3 flex gap-1.5">
@@ -390,7 +397,8 @@ export function PageHeader({
   canvas: CanvasView
   changesOpen: boolean
   onBack: () => void
-  onWidget: () => void
+  /** Left out where the host draws no widgets. */
+  onWidget?: () => void
   onChanges: () => void
   onMore: () => void
 }) {
@@ -417,7 +425,7 @@ export function PageHeader({
           {canvas.version ? `v${canvas.version}` : "No page yet"}
         </span>
       </span>
-      {!phone && (
+      {!phone && onWidget && (
         <PillButton size={38} onClick={onWidget}>
           Widget
         </PillButton>

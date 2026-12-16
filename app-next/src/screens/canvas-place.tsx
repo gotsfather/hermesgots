@@ -60,7 +60,13 @@ import {
   useBoard,
   type BoardTile,
 } from "@/lib/canvas-board"
-import { grantAction, grantWords, type CanvasGrant } from "@/lib/canvas-bridge"
+import {
+  CANVAS_READS,
+  grantAction,
+  grantWords,
+  hostGrant,
+  type CanvasGrant,
+} from "@/lib/canvas-bridge"
 import type { CanvasMode } from "@/lib/canvas-document"
 import { IMPORT_MAX_BYTES, canvasFileName, saveBlob } from "@/lib/canvas-file"
 import {
@@ -161,13 +167,18 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   const [busy, setBusy] = useState(false)
   const [gallery, setGallery] = useState<{ items?: GalleryView[]; note?: string }>({})
   const [installed, setInstalled] = useState<Record<string, "busy" | "done">>({})
-  const [consent, setConsent] = useState<{ tool: string; answer: (yes: boolean) => void }>()
+  // Asks wait their turn: a second tool asking while one is on screen is answered after it.
+  const [asks, setAsks] = useState<{ tool: string; answer: (yes: boolean) => void }[]>([])
+  const consent = asks[0]
   const importer = useRef<HTMLInputElement>(null)
 
   const list = read.list ?? []
   const record = open ? list.find((c) => c.id === open) : undefined
   const page: HostPage | undefined =
-    record && read.page?.id === record.id ? { ...read.page, ...record } : undefined
+    // The list's build is the fresh one: a page read before a build ended still carries it.
+    record && read.page?.id === record.id
+      ? { ...read.page, ...record, build: record.build }
+      : undefined
   const current = record ? canvasView(record, bot.id, now) : undefined
   const views = list.map((c) => canvasView(c, bot.id, now))
 
@@ -178,6 +189,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     if (gone && onScreen) leave()
   }, [gone, onScreen])
 
+  const [shownPlan, setShownPlan] = useState<string>()
   // A new page starts with its changes closed, nothing pointed at, and its widget at its own size.
   const [was, setWas] = useState(open)
   if (was !== open) {
@@ -187,11 +199,16 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     setPoint(undefined)
     setSize(null)
     setChange("")
+    setShownPlan(undefined)
+    // Asks from the page that closed are answered no: their frame is gone.
+    if (asks.length) {
+      for (const a of asks) a.answer(false)
+      setAsks([])
+    }
   }
 
   // A plan that waits for your OK opens the changes once, so the OK is right there.
   const plan = record?.build?.phase === "waiting" ? record.build.id : undefined
-  const [shownPlan, setShownPlan] = useState<string>()
   if (plan && plan !== shownPlan) {
     setShownPlan(plan)
     setChanges(true)
@@ -219,7 +236,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     if (!host || !prompt) return
     void write(
       async () => {
-        const made = await makeCanvas(host, bot.id, prompt)
+        const made = await makeCanvas(host, bot.id, prompt, has(F.builds))
         read.put(made)
         setMake("")
         setAsk("")
@@ -227,7 +244,10 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
         onOpen(made.id)
         setChanges(true)
       },
-      then ?? `${bot.name} is planning it. The plan waits for your OK.`,
+      then ??
+        (has(F.builds)
+          ? `${bot.name} is planning it. The plan waits for your OK.`
+          : `${bot.name} is making it`),
     )
   }
 
@@ -247,7 +267,9 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
         ? "Changing the plan"
         : working
           ? "Asked. It starts once this build is done."
-          : `${bot.name} is planning it`,
+          : record.builds
+            ? `${bot.name} is planning it`
+            : `${bot.name} is changing it`,
     )
   }
 
@@ -286,8 +308,12 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
       setWidgetAsk("")
       return
     }
-    const c = list.find((x) => x.id === newOn)
-    if (c) askWidget(c, words)
+    // The sheet's pick can go stale while it's open: a widget can land, or a build start.
+    const c = list.find(
+      (x) => x.id === newOn && !x.widget && !x.archived && x.version > 0 && !x.build,
+    )
+    if (!c) return tell.error("That canvas can’t take a widget right now. Pick another.")
+    askWidget(c, words)
   }
 
   const removeIt = (c: HostCanvas) =>
@@ -410,20 +436,23 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   }
 
   const askConsent = (tool: string) =>
-    new Promise<boolean>((resolve) => setConsent({ tool, answer: resolve }))
+    new Promise<boolean>((resolve) => setAsks((all) => [...all, { tool, answer: resolve }]))
   const answerConsent = (yes: boolean) => {
     const asked = consent
     if (!asked) return
-    setConsent(undefined)
-    if (!yes || !host || !record) return asked.answer(false)
+    // One answer covers every ask for the same tool that's waiting, so it isn't asked twice.
+    const same = asks.filter((a) => a.tool === asked.tool)
+    setAsks((all) => all.filter((a) => !same.includes(a)))
+    const answer = (allowed: boolean) => same.forEach((a) => a.answer(allowed))
+    if (!yes || !host || !record) return answer(false)
     grantTool(host, record.id, asked.tool, true).then(
       (grants) => {
         read.setGrants(record.id, grants)
-        asked.answer(true)
+        answer(true)
       },
       (error: unknown) => {
         tell.error(said(error, `Couldn’t reach ${bot.host}`))
-        asked.answer(false)
+        answer(false)
       },
     )
   }
@@ -460,7 +489,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
         count={board.length}
         editing={editing}
         onEdit={() => setEditing((e) => !e)}
-        onAdd={() => setSheet("newwidget")}
+        onAdd={has(F.widgets) ? () => setSheet("newwidget") : undefined}
       />
       {board.length ? (
         <div className={cn(phone && "-mx-4 -mt-3 overflow-x-auto px-4 pt-3 pb-1")}>
@@ -528,7 +557,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
       title="Canvas"
       botName={bot.name}
       lead={lead}
-      board={boardView}
+      board={mine.length || board.length ? boardView : undefined}
       filter={filter}
       onFilter={setFilter}
       counts={{
@@ -558,14 +587,14 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
         setMake(s)
         setSheet("make")
       }}
-      onGallery={openGallery}
+      onGallery={has(F.gallery) ? openGallery : undefined}
     />
   )
 
   // --- one canvas ---------------------------------------------------------------------------
   const libraries = page ? librariesLine(page.html ? canvasLibraryPlan(page.html) : []) : ""
-  const versions = page ? versionsOf(read.lane, page.keptFrom, now) : []
-  const note = page && !page.build ? lastEnding(read.lane) : undefined
+  const versions = page ? versionsOf(read.lane, page.keptFrom, now, page.version) : []
+  const note = record && !record.build ? lastEnding(read.lane) : undefined
 
   const canvasPage = record && current && host && (
     <div
@@ -579,7 +608,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
           canvas={current}
           changesOpen={changes}
           onBack={() => onOpen(undefined)}
-          onWidget={() => setSheet("widget")}
+          onWidget={has(F.widgets) ? () => setSheet("widget") : undefined}
           onChanges={() => setChanges((o) => !o)}
           onMore={() => setSheet("options")}
         />
@@ -657,7 +686,16 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
 
   // --- sheets -------------------------------------------------------------------------------
   const widgetSize = size ?? (current?.widget?.size as WidgetSize | undefined) ?? "4x2"
-  const tools: ToolView[] = (page?.tools ?? []).map((tool) => {
+  // Every tool it declares, every grant given (a read allowed through its ask included) and, for a
+  // page that asks before it reads, the four reads: each can be turned off where it was turned on.
+  const toolNames = [
+    ...new Set([
+      ...(page?.tools ?? []),
+      ...(page?.grants ?? []).map((g) => g.tool),
+      ...(record?.foreign ? CANVAS_READS.map(hostGrant) : []),
+    ]),
+  ]
+  const tools: ToolView[] = toolNames.map((tool) => {
     const allowed = page?.grants.find((g) => g.tool === tool)?.allowed ?? false
     const what = grantAction(tool)
     return {
@@ -756,8 +794,8 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
             key="options"
             canvas={current}
             botName={bot.name}
-            onMark={(mark) => patch(record, { mark })}
-            onWidget={() => setSheet("widget")}
+            onMark={has(F.mark) ? (mark) => patch(record, { mark }) : undefined}
+            onWidget={has(F.widgets) ? () => setSheet("widget") : undefined}
             onPin={() => patch(record, { pinned: !record.pinned })}
             vault={has(F.vault) ? record.vault : undefined}
             onVault={(on) =>
@@ -767,7 +805,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
             onTool={(tool, allowed) => allowTool(record, tool, allowed)}
             withData={withData}
             onWithData={setWithData}
-            onExport={() => exportIt(record)}
+            onExport={has(F.transfer) ? () => exportIt(record) : undefined}
             native={native}
             onHome={() => pin(record, widgetSize)}
             onArchive={() => {
