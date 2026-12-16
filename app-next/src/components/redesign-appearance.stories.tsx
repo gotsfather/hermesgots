@@ -11,17 +11,16 @@ const meta = {
   title: "Redesign/Molecules/Appearance",
   parameters: { layout: "padded" },
   decorators: [
-    (Story) => (
+    (Story, context) => (
       <ThemeProvider
+        key={context.globals.mode}
         attribute="class"
-        defaultTheme="system"
-        enableSystem
+        defaultTheme={context.globals.mode === "dark" ? "dark" : "light"}
+        enableSystem={false}
         storageKey="gots-next:story-appearance"
         scriptProps={{ type: "application/json" }}
       >
-        <div className="w-[390px] max-w-full">
-          <Story />
-        </div>
+        <Story />
       </ThemeProvider>
     ),
   ],
@@ -31,13 +30,17 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Picker: Story = {
-  render: () => <AppearanceSettings />,
+  render: () => (
+    <div className="mx-auto w-[390px] max-w-full">
+      <AppearanceSettings />
+    </div>
+  ),
 }
 
 /** The wide page's measure: Settings stands at 640 px on a tablet or desktop. */
 export const Wide: Story = {
   render: () => (
-    <div className="w-[640px] max-w-full">
+    <div className="mx-auto w-[640px] max-w-full">
       <AppearanceSettings />
     </div>
   ),
