@@ -468,7 +468,11 @@ export class ChatDriver {
 
   /** A turn's `POST /v1/runs` body: the words, and the model this chat is on where one is picked. */
   private body(session: string, input: string): Record<string, unknown> {
-    return { session_id: session, input, ...pickFields(this.pick) }
+    return {
+      session_id: session,
+      input: [{ role: "user", content: input }],
+      ...pickFields(this.pick),
+    }
   }
 
   /**
