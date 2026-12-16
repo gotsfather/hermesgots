@@ -3,17 +3,9 @@ import { useState } from "react"
 
 import { BOTS } from "./bots"
 import { HubScope } from "./hub-scope"
-import { ALL, AWAY_LINES, PLACE_LINES, TODAY } from "./menu-data"
+import { AWAY, AWAY_LINES, PLACE_LINES, SIDE_THREADS } from "./menu-data"
 import type { Place } from "./places"
-import {
-  BotCard,
-  PlaceList,
-  Rail,
-  SearchAnywhere,
-  ThreadGroups,
-  ViewSwitch,
-  YouRow,
-} from "./sidebar"
+import { BotCard, PlaceList, Rail, SearchAnywhere, ThreadGroups, YouRow } from "./sidebar"
 import { WorkshopPanel } from "./workshop"
 
 const hermes = BOTS[0]
@@ -50,8 +42,12 @@ export const Places: Story = {
 export const PlacesOffline: Story = {
   render: () => <PlaceList current="chat" lines={AWAY_LINES} />,
 }
+/** This bot's threads in one list: pins, what waits on you, then the newest. */
 export const Threads: Story = {
-  render: () => <ThreadsDemo />,
+  render: () => <ThreadGroups groups={SIDE_THREADS} />,
+}
+export const ThreadsOffline: Story = {
+  render: () => <ThreadGroups groups={AWAY} />,
 }
 /** Workshop, pinned above you: a dot says blue needs you, green running, red failing. */
 export const Workshop: Story = {
@@ -91,14 +87,4 @@ export const RailWorkshopOpen: Story = {
 function PlacesDemo() {
   const [place, setPlace] = useState<Place>("chat")
   return <PlaceList current={place} lines={PLACE_LINES} onGo={setPlace} />
-}
-
-function ThreadsDemo() {
-  const [view, setView] = useState<"today" | "all">("today")
-  return (
-    <>
-      <ViewSwitch view={view} onView={setView} />
-      <ThreadGroups groups={view === "today" ? TODAY : ALL} />
-    </>
-  )
 }

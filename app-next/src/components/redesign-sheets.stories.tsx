@@ -25,8 +25,8 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** Camera, photos and files, then skills and pointing at a session or a bot. */
-export const Plus: Story = { render: () => <PlusSheet botName="Hermes" /> }
+/** Photos, the camera and files, then skills and pointing at a thread or a bot. */
+export const Plus: Story = { render: () => <PlusSheet /> }
 /** Copy and Read aloud work today; Make it a thread is new. */
 export const HoldAMessage: Story = {
   render: () => <MessageActions quote="Two can come on Thursday morning." />,

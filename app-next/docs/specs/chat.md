@@ -36,7 +36,7 @@ unlike its line here fails the tests.
 - **Talking while it works** · `busytype` · Works today
   Next goes to the host’s queue; Right now is today’s steer. Both exist; the choice on the box edge is new layout only.
 - **The + button** · `plus` · Works today
-  Camera, photos and files, then skills (/) and pointing at a session or a bot (@). No model pill on the box for now.
+  Photos, the camera and files, then skills (/) and pointing at a thread or a bot (@), one row each, as every other sheet lists its choices. No model pill on the box for now.
 
 ### When things go wrong, and the bigger picture
 
@@ -62,6 +62,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - A command's output and an edit's diff stop at a set height and scroll inside, with no Show all; a command opens at its last line. Long lines wrap; nothing scrolls sideways. A command's input is bold, its output plain.
 - Docked cards: 12 px from the sides, 24 px corners, 48 px buttons, with the main choice twice as wide as Don’t allow.
 - The header floats over the top with its fade: back, the bot's coin with the title, and the thread's menu as three pieces; the chat starts below it. On wider screens the main chat has only the coin, centered.
+- On a tablet or desktop a side thread with steps, changes or sub-agents has them beside it, in a coding session's work panel: the chat keeps its 672 px column and the panel takes the width past it. The to-do pill then leaves the box. New in the app: all three are read today; a phone keeps the pill.
 
 ### A reply, start to finish
 

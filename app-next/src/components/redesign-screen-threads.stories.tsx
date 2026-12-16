@@ -16,22 +16,12 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-export const Today: Story = {
-  name: "Today",
+export const List: Story = {
+  name: "The list",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
-      <ThreadsScreen start="today" />
-    </Screen>
-  ),
-}
-
-export const All: Story = {
-  name: "All",
-  tags: ["new-in-the-app"],
-  render: () => (
-    <Screen>
-      <ThreadsScreen start="all" />
+      <ThreadsScreen start="list" />
     </Screen>
   ),
 }
@@ -132,6 +122,16 @@ export const Sending: Story = {
   render: () => (
     <Screen>
       <ThreadsScreen start="sending" />
+    </Screen>
+  ),
+}
+
+export const Code: Story = {
+  name: "Start a code session",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ThreadsScreen start="code" />
     </Screen>
   ),
 }

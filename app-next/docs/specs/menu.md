@@ -1,6 +1,6 @@
 # The menu and the sidebar, in full
 
-Built on the Deck sidebar from the first round. On a tablet or desktop it opens on the bot card, search, the five places with what each is doing, then Today or All threads. Projects, Code, Routines and Rooms are pinned at the bottom, above you, with no heading over them. On a phone the drawer is the same sidebar minus the five places, which stay in the row under the box; Shelf, and any place added after it, is in the drawer, under search. Every frame says what the app does today and what is new.
+Built on the Deck sidebar from the first round. On a tablet or desktop it opens on the bot card, search, the five places with what each is doing, then this bot’s threads in one list. Projects, Code, Routines and Rooms are pinned at the bottom, above you, with no heading over them. On a phone the drawer is the same sidebar minus the five places, which stay in the row under the box; Shelf, and any place added after it, is in the drawer, under search. Every frame says what the app does today and what is new.
 
 - **Screen:** `MenuScreen` in `src/components/menu-screen.tsx`
 - **Stories:** `Redesign/Screens/Menu and sidebar` in `src/components/redesign-screen-menu.stories.tsx`
@@ -21,16 +21,14 @@ unlike its line here fails the tests.
 - **The menu button** · `closed` · Works today · phone
   Today’s drawer button, in the floating header from Detail 1. The five places stay in the row under the box.
 - **The menu** · `open` · New in the app · phone
-  The sidebar minus the places: the bot card, search for this bot, Pinned and recent, then Projects, Code, Routines and Rooms pinned at the bottom, above you.
+  The sidebar minus the places: the bot card, search for this bot, then Pinned, Needs you and the newest few in Recents, then Projects, Code, Routines and Rooms pinned at the bottom, above you.
 - **Settings** · `settings` · Works today · phone
   The gear opens Settings as it is today: account, hosts with their bots, Appearance, Dictation, Notifications.
 
 ### On a desktop
 
 - **The sidebar** · `full` · New in the app · desktop
-  Docked at 320 px, as today. The five places show what each is doing, and Today lists this bot’s threads by what you do next.
-- **All threads** · `all` · New in the app · desktop
-  The switch under the places flips to every thread, by week. Today’s app lists sessions in the Chat row instead.
+  Docked at 320 px, as today. The five places show what each is doing, then this bot’s threads in one list: Pinned, Needs you, Recents. Today’s app lists sessions in the Chat row instead.
 
 ### The pinned four, and when the bot is offline
 
@@ -58,7 +56,7 @@ unlike its line here fails the tests.
 - **A super agent** · `desktop-super` · Future · desktop
   Everyone on the card, and each thread wears the face of the bot doing it. The host can’t combine bots’ hubs yet.
 - **The same, on a phone** · `phone-super` · Future · phone
-  Pinned and recent work from every bot, each row with its bot’s face.
+  Pinned, Needs you and Recents from every bot, each row with its bot’s face.
 
 ## Rules
 
@@ -77,7 +75,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The bot card. Click or tap it for Roster, whose first row is the bot’s profile.
 - Search or go anywhere, Ctrl K. On a phone it searches only this bot.
 - The five places, each with one live line: “1 needs you”, a count, Reading, Record.
-- Today or All threads, grouped by what you do next. On a phone these live in Threads.
+- This bot’s threads in one list: Pinned, Needs you, then Recents newest first, a running one in its place with its spinner. Empty groups are left out, and no tabs. The phone’s drawer lists the newest few; the whole list, with its pills and Archived, is in Threads.
 - Projects, Code, Routines and Rooms, pinned at the bottom with no heading. Then you and the collapse button.
 
 ### What’s already in the app
@@ -107,7 +105,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### What this needs, honestly
 
 - Works today: the drawer, sizes, rail, peek, Settings, waits, offline and the routine dot.
-- New in the app: the bot card and its Roster, the five places with live lines, Today and All here, the four pinned tiles, search, the tablet starting on the rail.
+- New in the app: the bot card and its Roster, the five places with live lines, the threads here, the four pinned tiles, search, the tablet starting on the rail.
 - Needs plugin work: nothing in this detail.
 - Future: a super agent that joins bots’ hubs. The host can’t do that yet.
 - No new plugin route is needed for anything shown here.

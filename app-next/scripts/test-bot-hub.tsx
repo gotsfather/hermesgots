@@ -277,12 +277,10 @@ test("Threads lists the bot's side chats and sessions, without its Chat, and tid
     async () => {
       await settle()
       const main = () => find("main")?.textContent ?? ""
-      assert.match(main(), /needs? you · \d+ working/, "Today opens first")
-      assert.match(main(), /Car insurance renewal/)
+      assert.match(main(), /Car insurance renewal/, "one list opens, every thread in it")
       assert.match(main(), /The cheaper quote leaves out cover\./, "with its last line")
       assert.doesNotMatch(main(), /Bot Chat/, "Chat is no thread")
       assert.doesNotMatch(main(), /canvas's own/, "nor is a canvas's chat")
-      await click(find('[role="tab"][aria-selected="false"]'))
       assert.match(main(), /Fix the login bug/)
       assert.doesNotMatch(main(), /Old flat move/, "archived rows wait under Archived")
 
@@ -351,7 +349,7 @@ test("a thread opened over Chat goes back to the list, and Chat is still a step 
   await db.profiles.clear()
 })
 
-test("the Threads box's + opens a new thread with its add sheet; Today leaves out empty groups", async () => {
+test("the Threads box's + opens a new thread with its add sheet; the one list leaves out empty groups", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   await db.conversations.bulkPut([chat("car", { title: "Car insurance renewal" })])
   await mount(
@@ -362,14 +360,25 @@ test("the Threads box's + opens a new thread with its add sheet; Today leaves ou
     </MemoryRouter>,
     async () => {
       await settle()
-      const main = () => find("main")?.textContent ?? ""
       absent('section[aria-label="Needs you"]', "nothing needs you, so no group says so")
-      absent('section[aria-label="Working now"]', "nor is anything working")
-      assert.doesNotMatch(main(), /Later today|Done today/, "the Today tab doesn't say today again")
+      absent('section[aria-label="Pinned"]', "nor is anything pinned")
+      assert.match(
+        find('section[aria-label="Recents"]')?.textContent ?? "",
+        /Car insurance renewal/,
+        "the thread sits in Recents",
+      )
+      absent('[role="tablist"][aria-label="Threads"]', "with no Today or All to switch between")
       await click(find('button[aria-label="Add a photo, file or skill"]'))
       await settle()
       assert.match(find("h2")?.textContent ?? "", /New thread/, "a new thread opens")
-      assert.ok(find('[aria-label="Add to your message"]'), "with the add sheet up")
+      const sheet = find('[role="dialog"][aria-label="Add to your message"]')
+      assert.ok(sheet, "with the add sheet up")
+      // The sheet lists its choices as every other sheet does: one row each, no tiles, no notes.
+      assert.deepEqual(
+        [...sheet!.querySelectorAll("button, label")].map((row) => row.textContent?.trim()),
+        ["Photos", "Camera", "Files", "Skills and commands", "Point at a thread or a bot"],
+      )
+      assert.doesNotMatch(sheet!.textContent ?? "", /knows/, "and nothing explains them")
       assert.ok(find("[data-thread-head] h2"), "under a bar that stays at the top")
     },
   )

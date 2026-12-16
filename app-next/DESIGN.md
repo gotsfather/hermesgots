@@ -593,7 +593,10 @@ redesign adds. `deviceFor` in `src/components/responsive.tsx` picks the layout f
    (`PLACES` in `src/components/places.ts`). On a phone the first five stay in the row under the
    composer, and on a tablet in the rail; Shelf, and any place added after it, lives in the
    sidebar only (`ROW_PLACES`).
-4. Today or All threads, grouped by what you do next. On a phone, threads live in their own screen.
+4. This bot's threads in one list, no tabs: Pinned, Needs you, then Recents newest first, a running
+   thread in its place with its spinner, and an empty group left out (`threadGroups` in
+   `src/components/threads-data.ts`). The phone's drawer lists the newest few; Threads holds the
+   whole list with its pills and Archived.
 5. Projects, Code, Routines and Rooms, pinned at the bottom as four tiles with no heading over
    them, each with a dot (blue needs you, green running, red failing).
 6. You (the account row) and the collapse button.

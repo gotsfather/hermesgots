@@ -1,6 +1,6 @@
 /**
- * What the sidebar and the phone's menu list for Hermes: each place's live line, Today's threads by
- * what you do next, and Workshop. Every line is one the app can already fill from the host.
+ * What the sidebar and the phone's menu list for Hermes: each place's live line, this bot's threads
+ * and Workshop. Every line is one the app can already fill from the host.
  */
 import {
   CodeXmlIcon,
@@ -69,7 +69,19 @@ export interface SideGroup {
   rows: SideRow[]
 }
 
-export const TODAY: SideGroup[] = [
+/** The sidebar's threads, as one list: pins, what waits on you, then the newest. */
+export const SIDE_THREADS: SideGroup[] = [
+  {
+    name: "Pinned",
+    rows: [
+      {
+        title: "Holiday packing list",
+        line: "Added chargers and the passports",
+        icon: LayersIcon,
+        bot: "hermes",
+      },
+    ],
+  },
   {
     name: "Needs you",
     urgent: true,
@@ -84,8 +96,7 @@ export const TODAY: SideGroup[] = [
     ],
   },
   {
-    name: "Moving now",
-    note: "2 working",
+    name: "Recents",
     rows: [
       {
         title: "Fix the router’s DNS",
@@ -101,62 +112,13 @@ export const TODAY: SideGroup[] = [
         working: true,
         bot: "courier",
       },
-    ],
-  },
-  {
-    name: "Later",
-    note: "20:00",
-    rows: [
+      { title: "Holiday photo album", line: "Done yesterday", icon: LayersIcon, bot: "hermes" },
       {
-        title: "Bin reminder",
-        line: "Paper and plastic this week",
-        icon: HistoryIcon,
-        bot: "hermes",
-      },
-    ],
-  },
-  {
-    name: "Done",
-    rows: [
-      {
-        title: "Morning brief",
-        line: "Sent to Chat at 7:00",
-        icon: HistoryIcon,
-        done: true,
-        bot: "hermes",
-      },
-    ],
-  },
-]
-
-export const ALL: SideGroup[] = [
-  {
-    name: "Needs you",
-    note: "1",
-    urgent: true,
-    rows: [
-      {
-        title: "Heat pump quotes",
-        line: "Which installer visits first?",
+        title: "Cheaper energy contract",
+        line: "Done in November",
         icon: LayersIcon,
-        tone: "info",
+        bot: "hermes",
       },
-    ],
-  },
-  {
-    name: "This week",
-    note: "9",
-    rows: [
-      { title: "Fix the router’s DNS", line: "Working", icon: LayersIcon, working: true },
-      { title: "Holiday photo album", line: "Done yesterday", icon: LayersIcon, done: true },
-      { title: "New lights in the hall", line: "Done Monday", icon: LayersIcon, done: true },
-    ],
-  },
-  {
-    name: "Earlier",
-    note: "13",
-    rows: [
-      { title: "Cheaper energy contract", line: "Done in November", icon: LayersIcon, done: true },
     ],
   },
 ]
@@ -175,7 +137,7 @@ export const AWAY: SideGroup[] = [
     ],
   },
   {
-    name: "Paused",
+    name: "Recents",
     note: "Hermes is offline",
     rows: [
       {
@@ -186,11 +148,6 @@ export const AWAY: SideGroup[] = [
       },
       { title: "Smoother drawer in Gots", line: "Code · paused", icon: CodeXmlIcon, done: true },
     ],
-  },
-  {
-    name: "Later",
-    note: "20:00",
-    rows: [{ title: "Bin reminder", line: "Runs if Hermes is back by then", icon: HistoryIcon }],
   },
 ]
 

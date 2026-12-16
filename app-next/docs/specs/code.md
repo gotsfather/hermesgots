@@ -46,7 +46,7 @@ unlike its line here fails the tests.
 ### On a tablet
 
 - **The work beside the chat** · `session` · New in the app · tablet
-  The same work panel, 300 px wide, next to the 80 px rail.
+  The same work panel, from 300 px wide, next to the 80 px rail.
 - **Ready to merge** · `ready` · Needs plugin work · tablet
   A session whose pull request passed its checks offers Merge. The app and plugin can’t merge yet. Closing the session after a merge works today.
 
@@ -74,7 +74,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - A band with nothing in it is left out; the line under the title already counts it. “N resolved this week” opens a Resolved band under Resting.
 - Needs you cards: 24 px corners and a blue edge. Answer buttons are 36 px pills.
 - Working tiles: a 52 px ring for the steps, the step it’s on, then small pills.
-- Work panel: 340 px on a desktop, 300 px on a tablet, a sheet on a phone.
+- Work panel: at least 340 px on a desktop and 300 px on a tablet, taking every pixel past the chat's 672 px column up to the column's own width; a sheet on a phone.
 - Code text, commands, branches and line counts use JetBrains Mono.
 
 ### A session, top to bottom
@@ -83,7 +83,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The chat: what you asked, what the bot says, and each tool call with its lines added and removed.
 - The box: mode, the pull request pill, and Send, which turns into Stop while it works.
 - In the box’s place, when it waits: the plan, the command to allow, or the question.
-- Beside it: Steps, Changes, Sub-agents, Pull request and Made.
+- Beside it: Steps, Changes, Sub-agents, Pull request and Made. Until the session has any of them, nothing is drawn beside it: no stand-in while it loads.
 - A file under Changes opens a sheet of its edits, one card each with its lines. Previous and Next step through the other files. It shows only edits made by the bot's edit tools: a file a command changed, or the branch's whole diff, needs plugin work.
 
 ### What’s already in the app or plugin
@@ -101,6 +101,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Working tiles show the step it’s on, read from the to-do list, not only a spinner.
 - The to-do list, sub-agents, changes and pull request move out of popups into one work panel.
 - The New session screen folds into the box at the bottom of the home.
+- A new thread starts one too: its + sheet's Start a code session picks the project, and its first message starts the session there (see Threads).
 
 ### Where tasks fit
 

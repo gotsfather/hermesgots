@@ -257,6 +257,7 @@ function BotHubFor({
     onThread: (quote) => openThread("new", { quote: quoteText(quote) }),
     // The new thread has its chat now: the address names it, so back and a reload find it.
     onStarted: (id) => void navigate(threadPath(bot.id, id), { replace: true }),
+    onProjects: () => go("projects"),
   })
   const openThread = (id: string, state?: NewThread) => {
     setDrawer(false)
@@ -268,8 +269,6 @@ function BotHubFor({
   }
   // A room opens in Rooms; anything else in place. Every list of threads opens a row this way.
   const openRow = (t: Thread) => (t.kind === "room" ? go("rooms") : openThread(t.id))
-  // A routine's next run opens on the profile's Upcoming tab, which lists every run to come.
-  const openLater = () => go("profile", "upcoming")
   const threads = useThreadsPlace(bot, bots, {
     // The list and its lines are read only where they show: the Threads page, the profile, the
     // desktop's sidebar, or the phone's open drawer. The wait count is read everywhere, for the places row.
@@ -278,7 +277,6 @@ function BotHubFor({
     onOpen: openRow,
     onNew: (text) => openThread("new", { send: text }),
     onStartWith: (how, text) => openThread("new", { with: how, quote: text || undefined }),
-    onLater: openLater,
     // A thread deleted from its own menu leaves its screen for the list.
     onRemoved: (ids) => {
       if (opens && ids.includes(opens)) leaveThread()
@@ -697,11 +695,18 @@ function BotHubFor({
       <ThreadBar
         bot={bot}
         phone={device === "phone"}
-        title={session?.title ?? openChat?.title ?? (opens === null ? "New thread" : "")}
+        title={
+          session?.title ??
+          openChat?.title ??
+          (opens === null ? (chat.session ? "New session" : "New thread") : "")
+        }
         line={
           session
             ? session.line
-            : [openChat?.project, openChat?.state === "waiting" ? openChat.reason : null]
+            : [
+                openChat?.project ?? chat.session?.name,
+                openChat?.state === "waiting" ? openChat.reason : null,
+              ]
                 .filter(Boolean)
                 .join(" · ")
         }
@@ -745,10 +750,8 @@ function BotHubFor({
       waiting={threads.waiting}
       threads={{
         rows: threads.rows,
-        later: threads.later,
         current: opens ?? undefined,
         onOpen: openRow,
-        onLater: openLater,
       }}
       // A meeting's page has its own Back header and is a step off the hub, as a Workshop page is.
       bare={
@@ -801,6 +804,9 @@ function BotHubFor({
               slot: codeSession.slot,
               steps: false,
             })
+          ) : codeSession.aside ? (
+            // The thread's steps sit in the work beside it, so the box drops its to-do pill.
+            chat.dockWith({ steps: false })
           ) : (
             chat.dock
           )
@@ -867,8 +873,7 @@ function BotHubFor({
                 threads={
                   <ThreadSideList
                     rows={threads.rows}
-                    view="all"
-                    recent
+                    max={8}
                     current={opens ?? undefined}
                     onOpen={openRow}
                   />
@@ -975,8 +980,8 @@ function readFolded(): Partial<Record<Device, boolean>> {
 /**
  * The phone's menu: the sidebar minus the five places in the row under the box. The bot card (tap it
  * for Roster), search for this bot, the places only the sidebar holds, then Workshop pinned at the
- * foot above you. Pinned and
- * recent threads join it with Threads. It slides in from the left over a dimmed screen, and out again.
+ * foot above you. The threads list joins it with Threads. It slides in from the left over a dimmed
+ * screen, and out again.
  */
 function Drawer({
   bot,
@@ -996,7 +1001,7 @@ function Drawer({
   places?: ReactNode
   /** Settings in place of the menu, once the gear at its foot was tapped. */
   settings?: ReactNode
-  /** Pinned and recent threads, under search. */
+  /** The threads list, under search. */
   threads: ReactNode
   you: ReactNode
   workshop: WorkshopProps

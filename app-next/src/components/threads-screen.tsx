@@ -1,9 +1,8 @@
 /**
- * Threads, as Detail 3 draws it: one bot's side chats, rooms and coding sessions. Today groups them
- * by what they need from you and adds the routines still to run; All is today's list by date, with
- * today's pills plus Code and the pins in a band of their own. With nothing for today the list opens on
- * All with no switch. Finding a thread by its words is the header's search, not this list's. Hold a
- * row to select, open one to see a session waiting on you, resolved, or read-only.
+ * Threads, as Detail 3 draws it: one bot's side chats, rooms and coding sessions in one list, your
+ * pins first, then what waits on you, then the rest newest first, with today's pills plus Code over
+ * it. Finding a thread by its words is the header's search, not this list's. Hold a row to select,
+ * open one to see a session waiting on you, resolved, or read-only.
  */
 import {
   ArchiveIcon,
@@ -11,7 +10,6 @@ import {
   BellOffIcon,
   CheckCheckIcon,
   EllipsisIcon,
-  HistoryIcon,
   PencilIcon,
   PinIcon,
   Trash2Icon,
@@ -30,24 +28,13 @@ import { BotText, MyBubble, WorkRow } from "./chat-parts"
 import { Hub, Toast } from "./hub"
 import { INPUT, PillButton } from "./page-frame"
 import { OptionsMenu } from "./options-menu"
-import { AskOnce, BottomSheet, SheetRow } from "./sheets"
+import { HOME_ORDER, PROJECTS_ON_HOST } from "./projects-data"
+import { AskOnce, BottomSheet, ProjectSheet, SheetRow } from "./sheets"
 import { ThreadRow } from "./thread-row"
-import {
-  LATER_TODAY,
-  PILLS,
-  THREADS,
-  dateGroup,
-  pillFilter,
-  todayGroups,
-  todayIsEmpty,
-  type LaterRow,
-  type Pill,
-  type Thread,
-} from "./threads-data"
+import { PILLS, THREADS, pillFilter, threadGroups, type Pill, type Thread } from "./threads-data"
 
 export type ThreadsStart =
-  | "today"
-  | "all"
+  | "list"
   | "archived"
   | "search"
   | "select"
@@ -58,6 +45,7 @@ export type ThreadsStart =
   | "resolved"
   | "readonly"
   | "sending"
+  | "code"
 
 const hermes = BOTS[0]
 
@@ -74,12 +62,8 @@ export interface ThreadMarks {
 export interface ThreadsListProps {
   botName: string
   rows: Thread[]
-  later: LaterRow[]
-  /** Today's date, as the Today view heads it. */
-  today: string
   marks: ThreadMarks
   onOpen: (t: Thread) => void
-  onLater?: (r: LaterRow) => void
   /** The box under the list: its first message starts a thread. */
   onNew: (text: string) => void
   /** The box's + or mic: a new thread opens with what was typed, the sheet up or the mic on. */
@@ -96,21 +80,15 @@ export interface ThreadsListProps {
 export function useThreadsList({
   botName,
   rows,
-  later,
-  today,
   marks,
   onOpen,
-  onLater,
   onNew,
   onStartWith,
   say,
   onRemoved,
-  start = "today",
+  start = "list",
 }: ThreadsListProps) {
   const [asking, setAsking] = useState("")
-  const [view, setView] = useState<"today" | "all">(
-    start === "today" || start === "empty" || start === "sending" ? "today" : "all",
-  )
   const [pill, setPill] = useState<Pill>(start === "archived" ? "Archived" : "All")
   // Search opens from the header's magnifier, over the list, as the Threads board draws it.
   const [searching, setSearching] = useState(start === "search")
@@ -123,7 +101,13 @@ export function useThreadsList({
   const menuFrom = useRef<HTMLElement | null>(null)
   const optionsButton = useRef<HTMLButtonElement>(null)
   const [renaming, setRenaming] = useState("")
-  const [text, setText] = useState(start === "sending" ? "Find a plumber for the dripping tap" : "")
+  const [text, setText] = useState(
+    start === "sending"
+      ? "Find a plumber for the dripping tap"
+      : start === "code"
+        ? "Make the drawer slide smoother"
+        : "",
+  )
   const [toast, setToast] = useState(start === "pinfull" ? PIN_FULL : "")
   const tell = (said: string | void) => {
     if (!said) return
@@ -132,9 +116,6 @@ export function useThreadsList({
   }
   // Rows another device removed leave the selection too.
   const live = picked.filter((id) => rows.some((r) => r.id === id))
-  // With nothing for today, the list opens on All and there's nothing to switch to.
-  const todayEmpty = todayIsEmpty(rows, later)
-  const shownView = todayEmpty ? "all" : view
   const q = query.trim().toLowerCase()
   const found = q
     ? rows.filter(
@@ -407,49 +388,10 @@ export function useThreadsList({
         )
       ) : (
         <>
-          {!selecting && !todayEmpty && (
-            <div
-              role="tablist"
-              aria-label="Which threads"
-              className="relative grid h-11 grid-cols-2 rounded-full bg-muted p-1"
-            >
-              <span
-                aria-hidden
-                className="absolute inset-y-1 left-1 w-[calc((100%-8px)/2)] rounded-full bg-background shadow-sm transition-transform motion-reduce:transition-none"
-                style={{ transform: shownView === "all" ? "translateX(100%)" : undefined }}
-              />
-              {(["today", "all"] as const).map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  role="tab"
-                  aria-selected={shownView === v}
-                  onClick={() => setView(v)}
-                  className={cn(
-                    "relative rounded-full text-sm after:absolute after:inset-x-0 after:-inset-y-1",
-                    shownView === v ? "font-semibold" : "font-medium text-muted-foreground",
-                  )}
-                >
-                  {v === "today" ? "Today" : "All"}
-                </button>
-              ))}
-            </div>
-          )}
           {rows.length === 0 ? (
             <p className="py-16 text-center text-muted-foreground">No threads with {botName} yet</p>
-          ) : shownView === "today" ? (
-            <TodayView
-              rows={rows}
-              later={later}
-              today={today}
-              onOpen={tap}
-              onHold={hold}
-              onLater={onLater}
-              picked={live}
-              selecting={selecting}
-            />
           ) : (
-            <AllView
+            <ThreadList
               rows={rows}
               pill={pill}
               onPill={setPill}
@@ -490,7 +432,7 @@ export interface MenuExtra {
 }
 
 /** The live prototype: Hermes's threads on the canvas's day, every mark kept in the page. */
-export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
+export function ThreadsScreen({ start = "list" }: { start?: ThreadsStart }) {
   const [rows, setRows] = useState<Thread[]>(() =>
     start === "empty"
       ? []
@@ -507,13 +449,13 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
         ? "router"
         : "",
   )
+  // A new thread's + offers Start a code session, which lists the projects ready on the host.
+  const [coding, setCoding] = useState(start === "code")
   const change = (ids: string[], o: Partial<Thread>) =>
     setRows((rs) => rs.map((r) => (ids.includes(r.id) ? { ...r, ...o } : r)))
   const list = useThreadsList({
     botName: hermes.name,
     rows,
-    later: LATER_TODAY,
-    today: "Tuesday, 15 December",
     start,
     onOpen: (t) => setOpen(t.id),
     onNew: (title) =>
@@ -563,7 +505,17 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
       place="threads"
       waiting={list.waiting}
       dock={list.dock}
-      over={list.over}
+      over={
+        coding ? (
+          <ProjectSheet
+            projects={HOME_ORDER.map((id) => ({ id, name: PROJECTS_ON_HOST[id].name }))}
+            onPick={() => setCoding(false)}
+            onClose={() => setCoding(false)}
+          />
+        ) : (
+          list.over
+        )
+      }
       onSearch={list.search}
     >
       {list.body}
@@ -664,7 +616,7 @@ function Group({
   urgent?: boolean
   children: React.ReactNode
 }) {
-  // An empty group says nothing the summary line doesn't: it is left out.
+  // A group with nothing in it is left out.
   if (count === 0) return null
   return (
     <section aria-label={title} className="flex flex-col gap-1">
@@ -682,78 +634,7 @@ function Group({
   )
 }
 
-function TodayView({
-  rows,
-  later,
-  today,
-  onOpen,
-  onHold,
-  onLater,
-  picked = [],
-  selecting,
-}: {
-  rows: Thread[]
-  later: LaterRow[]
-  today: string
-  onOpen: (t: Thread) => void
-  onHold: (t: Thread) => void
-  onLater?: (r: LaterRow) => void
-  picked?: string[]
-  selecting?: boolean
-}) {
-  const row = (t: Thread) => (
-    <ThreadRow
-      key={t.id}
-      thread={t}
-      onOpen={onOpen}
-      onHold={onHold}
-      selecting={selecting}
-      picked={picked.includes(t.id)}
-    />
-  )
-  const { need, working, done } = todayGroups(rows)
-  return (
-    <>
-      <div className="px-2">
-        <p className="text-lg font-semibold">{today}</p>
-        <p className="text-sm text-muted-foreground">
-          {need.length} {need.length === 1 ? "needs" : "need"} you · {working.length} working ·{" "}
-          {later.length} later
-        </p>
-      </div>
-      <Group title="Needs you" count={need.length} urgent>
-        {need.map(row)}
-      </Group>
-      <Group title="Working now" count={working.length}>
-        {working.map(row)}
-      </Group>
-      <Group title="Later" count={later.length}>
-        {later.map((r) => (
-          <button
-            key={r.id}
-            type="button"
-            onClick={() => onLater?.(r)}
-            className="flex min-h-14 items-center gap-3 rounded-[18px] px-2 text-left hover:bg-accent"
-          >
-            <span className="inline-flex size-11 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
-              <HistoryIcon className="size-5" aria-hidden />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block font-medium">{r.title}</span>
-              <span className="block text-sm text-muted-foreground">{r.line}</span>
-            </span>
-            <span className="text-sm font-medium text-muted-foreground">{r.time}</span>
-          </button>
-        ))}
-      </Group>
-      <Group title="Done" count={done.length}>
-        {done.map(row)}
-      </Group>
-    </>
-  )
-}
-
-interface AllViewProps {
+interface ThreadListProps {
   rows: Thread[]
   pill: Pill
   onPill: (p: Pill) => void
@@ -763,12 +644,14 @@ interface AllViewProps {
   onHold: (t: Thread) => void
 }
 
-function AllView({ rows, pill, onPill, picked, selecting, onOpen, onHold }: AllViewProps) {
+/** The pills, then the rows a pill keeps: your pins in a band, what waits on you, then the newest. */
+function ThreadList({ rows, pill, onPill, picked, selecting, onOpen, onHold }: ThreadListProps) {
   const shown = rows.filter(pillFilter(pill))
-  const pins = pill !== "All" ? [] : shown.filter((t) => t.pinned)
-  const rest = shown.filter((t) => !pins.includes(t))
-  const groupOf = (t: Thread) => t.group ?? dateGroup(t.day)
-  const groups = [...new Set(rest.map(groupOf))]
+  // Archived is one plain list: nothing there is pinned, and a wait in it isn't asking you now.
+  const { pinned, need, recents } =
+    pill === "Archived" ? { pinned: [], need: [], recents: shown } : threadGroups(shown)
+  // The limit counts pins across the list, whichever pill shows some of them.
+  const pins = rows.filter((r) => r.pinned && !r.archived).length
   const row = (t: Thread) => (
     <ThreadRow
       key={t.id}
@@ -794,7 +677,7 @@ function AllView({ rows, pill, onPill, picked, selecting, onOpen, onHold }: AllV
             aria-selected={pill === p}
             onClick={() => onPill(p)}
             className={cn(
-              "h-11 shrink-0 rounded-full px-3.5 text-sm",
+              "h-11 shrink-0 rounded-full px-3.5 text-sm whitespace-nowrap",
               pill === p
                 ? "bg-foreground font-semibold text-background"
                 : "bg-muted font-medium text-muted-foreground",
@@ -804,25 +687,26 @@ function AllView({ rows, pill, onPill, picked, selecting, onOpen, onHold }: AllV
           </button>
         ))}
       </div>
-      {pins.length > 0 && (
+      {pinned.length > 0 && (
         <section aria-label="Pinned" className="rounded-[22px] bg-muted/50 p-1">
           <h3 className="flex items-center gap-1.5 px-2 pt-1.5 text-[13px] font-semibold text-muted-foreground">
             <PinIcon className="size-3.5" aria-hidden /> Pinned{" "}
             <span className="font-normal">
-              {pins.length} of {PIN_LIMIT}
+              {pins} of {PIN_LIMIT}
             </span>
           </h3>
-          {pins.map(row)}
+          {pinned.map(row)}
         </section>
       )}
       {shown.length === 0 && (
         <p className="py-10 text-center text-muted-foreground">Nothing under {pill}</p>
       )}
-      {groups.map((g) => (
-        <Group key={g} title={g}>
-          {rest.filter((t) => groupOf(t) === g).map(row)}
-        </Group>
-      ))}
+      <Group title="Needs you" count={need.length} urgent>
+        {need.map(row)}
+      </Group>
+      <Group title="Recents" count={recents.length}>
+        {recents.map(row)}
+      </Group>
     </>
   )
 }
