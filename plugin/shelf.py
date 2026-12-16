@@ -9,7 +9,8 @@ item names the bot that saved it. An item goes reading → ready, or failed with
 - **Read.** A link is fetched by the host (public addresses only: a name that resolves to a private,
   loopback or link-local address is refused, at every redirect). HTML loses its markup and keeps its
   headings; a PDF is read only when the host has ``pypdf``; a text file is read as it is. A video or
-  podcast page is read for its page words only, since nothing here hears audio, and its item says so.
+  podcast on a media host is read from its captions when the host has ``yt-dlp`` and a JS runtime
+  (node or deno), and from its page words only otherwise, with the item saying so.
 - **Write.** The text is cut into parts at its headings, or every ~1200 words where it has none. One
   call to the saving profile's own model (``ctx.llm``) names the item and writes its take, summary,
   key points, tags and a title for each part, from the text alone. Minutes are words / 230.
@@ -36,8 +37,10 @@ import json
 import logging
 import math
 import re
+import shutil
 import socket
 import sqlite3
+import tempfile
 import threading
 import time
 import urllib.error
@@ -91,6 +94,8 @@ VIDEO_HOSTS = ("youtube.com", "youtu.be", "vimeo.com", "loom.com", "twitch.tv", 
 AUDIO_HOSTS = ("spotify.com", "podcasts.apple.com", "overcast.fm", "pocketcasts.com", "soundcloud.com")
 AUDIO_EXT = (".mp3", ".m4a", ".wav", ".ogg", ".opus", ".flac")
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".mkv")
+TRANSCRIPT_LANGS = ["en.*"]
+TRANSCRIPT_FORMATS = "json3/vtt/best"
 PAGE_ONLY_NOTE = "Read from the page only. Gots can't hear videos or podcasts yet."
 
 
@@ -166,6 +171,17 @@ def reads_pdf() -> bool:
     return True
 
 
+def reads_transcript() -> bool:
+    """Whether this host can read a media page's captions: yt-dlp and a JS runtime it drives."""
+    if shutil.which("node") is None and shutil.which("deno") is None:
+        return False
+    try:
+        import yt_dlp  # noqa: F401  # ty: ignore[import-not-found]
+    except Exception:
+        return False
+    return True
+
+
 def has_index(conn: sqlite3.Connection) -> bool:
     return conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'shelf_fts'").fetchone() is not None
 
@@ -214,6 +230,12 @@ def clean_url(value: Any) -> str:
 def _host(url: str) -> str:
     host = (urllib.parse.urlsplit(url).hostname or "").lower()
     return host[4:] if host.startswith("www.") else host
+
+
+def _media_host(url: str) -> bool:
+    """A link on a video or audio site whose captions yt-dlp is asked to read."""
+    host = _host(url)
+    return any(host == one or host.endswith("." + one) for one in VIDEO_HOSTS + AUDIO_HOSTS)
 
 
 def kind_of(url: Optional[str], file_name: Optional[str] = None, content_type: str = "") -> str:
@@ -825,6 +847,94 @@ def fetch(url: str) -> Tuple[bytes, str]:
         raise ShelfError(f"The page couldn't be reached: {getattr(error, 'reason', error)}", 502) from None
 
 
+# ---------------------------------------------------------------------------------------------- transcript
+
+
+class _QuietYdl:
+    """Silences yt-dlp's own console output on the shelf's background reading thread."""
+
+    def debug(self, message: str) -> None:
+        pass
+
+    def info(self, message: str) -> None:
+        pass
+
+    def warning(self, message: str) -> None:
+        pass
+
+    def error(self, message: str) -> None:
+        pass
+
+
+def caption_text(raw: str, ext: str = "json3") -> str:
+    """A caption track's words: YouTube's json3 events or WebVTT cues, timestamps dropped."""
+    if ext == "json3":
+        try:
+            payload = json.loads(raw)
+        except ValueError:
+            return ""
+        events = payload.get("events") if isinstance(payload, dict) else None
+        lines = []
+        for event in events or []:
+            if not isinstance(event, dict) or not event.get("segs"):
+                continue
+            line = "".join(
+                str(segment.get("utf8") or "") for segment in event["segs"] if isinstance(segment, dict)
+            )
+            if line.strip():
+                lines.append(line.strip())
+        return " ".join(" ".join(lines).split())
+    if ext == "vtt":
+        lines = []
+        for raw_line in raw.splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith(("WEBVTT", "NOTE", "Kind:", "Language:")):
+                continue
+            if "-->" in line or line.isdigit():
+                continue
+            line = html.unescape(re.sub(r"<[^>]+>", "", line)).strip()
+            if line and (not lines or lines[-1] != line):
+                lines.append(line)
+        return " ".join(" ".join(lines).split())
+    return ""
+
+
+def transcript(url: str) -> Tuple[str, str]:
+    """A media link's caption text and title from yt-dlp, or ShelfError saying why not."""
+    try:
+        import yt_dlp  # ty: ignore[import-not-found]
+    except Exception:
+        raise ShelfError("This host can't read video transcripts: it has no yt-dlp.", 501) from None
+    with tempfile.TemporaryDirectory(prefix="gots-shelf-") as folder:
+        options = {
+            "skip_download": True,
+            "noplaylist": True,
+            "writesubtitles": True,
+            "writeautomaticsub": True,
+            "subtitleslangs": list(TRANSCRIPT_LANGS),
+            "subtitlesformat": TRANSCRIPT_FORMATS,
+            "outtmpl": str(Path(folder) / "%(id)s.%(ext)s"),
+            "quiet": True,
+            "no_warnings": True,
+            "noprogress": True,
+            "logger": _QuietYdl(),
+            "socket_timeout": FETCH_TIMEOUT_S,
+            "retries": 0,
+        }
+        try:
+            with yt_dlp.YoutubeDL(options) as ydl:
+                info = ydl.extract_info(url, download=True)
+        except Exception as error:
+            raise ShelfError(f"The video's captions couldn't be read: {error}", 502) from None
+        files = sorted(Path(folder).glob("*.json3")) + sorted(Path(folder).glob("*.vtt"))
+        for file in files:
+            text = caption_text(file.read_text(encoding="utf-8", errors="replace"), file.suffix.lstrip("."))
+            if len(text.split()) >= 5:
+                title = info.get("title") if isinstance(info, dict) else ""
+                return text, _line(title, MAX_TITLE)
+    raise ShelfError("This video has no captions to read.", 415)
+
+
 # ---------------------------------------------------------------------------------------------- write
 
 SUMMARY_SYSTEM = (
@@ -918,14 +1028,23 @@ def _read(path: Path, item_id: str) -> None:
         title = title or page_title
     elif row["url"]:
         _update(path, item_id, step="fetching")
-        data, content_type = fetch(row["url"])
-        text, page_title, description = to_text(data, content_type, urllib.parse.urlsplit(row["url"]).path)
-        title = title or page_title
-        if row["kind"] in ("watch", "listen"):
-            text = "\n\n".join(part for part in (page_title, description) if part)
-            note = PAGE_ONLY_NOTE
-            if not text:
-                raise ShelfError("The page says nothing Gots can read about this video or podcast.")
+        text = ""
+        if row["kind"] in ("watch", "listen") and _media_host(row["url"]) and reads_transcript():
+            try:
+                text, page_title = transcript(row["url"])
+            except ShelfError as error:
+                logger.info("gots: shelf item %s falls back to its page: %s", item_id, error)
+            else:
+                title = title or page_title
+        if not text:
+            data, content_type = fetch(row["url"])
+            text, page_title, description = to_text(data, content_type, urllib.parse.urlsplit(row["url"]).path)
+            title = title or page_title
+            if row["kind"] in ("watch", "listen"):
+                text = "\n\n".join(part for part in (page_title, description) if part)
+                note = PAGE_ONLY_NOTE
+                if not text:
+                    raise ShelfError("The page says nothing Gots can read about this video or podcast.")
     else:
         raise ShelfError("There is nothing to read.")
     text = text[:MAX_TEXT].strip()
@@ -1381,8 +1500,9 @@ SAVE_SCHEMA = {
         "that every bot here can search and answer from. The host reads it in the background: it "
         "fetches a public link (not a sign-in page), reads it, splits it into parts and writes a "
         "summary, so the answer comes back at once with state 'reading'. Videos and podcasts are read "
-        "from their page only. Say why it's being saved in `why`, in the user's words where you have "
-        "them. Saving a link already on the shelf returns that item."
+        "from their captions where the host can, else from their page only. Say why it's being saved "
+        "in `why`, in the user's words where you have them. Saving a link already on the shelf returns "
+        "that item."
     ),
     "parameters": {
         "type": "object",
