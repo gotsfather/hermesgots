@@ -290,7 +290,7 @@ export function MissionPage({
             key="src"
             type="button"
             onClick={() => onSheet("sources")}
-            className="underline decoration-muted-foreground/60 underline-offset-[3px] hover:text-foreground"
+            className="-my-3 inline-flex min-h-11 items-center underline decoration-muted-foreground/60 underline-offset-[3px] hover:text-foreground"
           >
             {c.nsrc} {c.nsrc === 1 ? "source" : "sources"}
           </button>,

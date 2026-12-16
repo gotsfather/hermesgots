@@ -95,7 +95,8 @@ export interface Memo {
   rows: { name: string; weight: number; cells: Cell[] }[]
   /** Each option's weighted total out of 100, or null where the host sent no ranking. */
   totals: (number | null)[]
-  /** The option in first place, and the one it was a close call with (or -1). */
+  /** The option in first place (or -1 when the host names none, as when every option is ruled
+   *  out), and the one it was a close call with (or -1). */
   best: number
   close: number
   /** Points between the first two, where the host ranked them. */
@@ -106,6 +107,8 @@ export interface Memo {
   flip: Seg[][]
   /** Each option's case, and its answer to the others, as paragraphs. */
   cases: { name: string; case: Seg[][]; answer: Seg[][] }[]
+  /** The model that scored it, where the host says. */
+  judge?: string
 }
 
 /** What a finished mission came back with, in the shapes its page draws. */
@@ -220,7 +223,7 @@ export interface HostRevision {
 }
 
 /** The judge's score of one option on one criterion; flagged when no claim or reason backs it. */
-export interface HostScore {
+interface HostScore {
   score: number | null
   reason: string
   claims: string[]
@@ -237,6 +240,7 @@ interface Outputs {
     ruledOut: { option: string; criterion: string; claim: string }[]
     verdict: Span[][]
     flip: Span[][]
+    judge?: Choice
   }
   verdict?: {
     label: VerdictLabel
@@ -485,6 +489,7 @@ function outputsOf(v: unknown): Outputs | undefined {
       })),
       verdict: spansOf(memo.verdict),
       flip: spansOf(memo.flip),
+      ...(choiceOf(memo.judged_by) ? { judge: choiceOf(memo.judged_by) } : {}),
     }
   }
   const verdict = obj(o.verdict)
@@ -838,7 +843,7 @@ export function segsOf(paragraphs: Span[][]): Seg[] {
 }
 
 /** Paragraphs kept apart, each a run of words with its claims. */
-export const parasOf = (paragraphs: Span[][]): Seg[][] =>
+const parasOf = (paragraphs: Span[][]): Seg[][] =>
   paragraphs.map((p) => segsOf([p])).filter((p) => p.length)
 
 /** A comparison in full: options in the host's ranking order, every score with its reason. */
@@ -866,11 +871,11 @@ function memoOf(m: HostMission, memo: NonNullable<Outputs["memo"]>): Memo {
           : cell.claims.length > 1
             ? [[cell.reason, cell.claims[0], cell.claims.slice(1)]]
             : [[cell.reason, cell.claims[0] ?? ""]]
-        return { score, why, thin: !cell || cell.flagged }
+        return { score, why, thin: !cell || cell.flagged || !cell.claims.length }
       }),
     })),
     totals: order.map(total),
-    best: best >= 0 ? best : 0,
+    best,
     close: m.decision?.close && second ? order.indexOf(second) : -1,
     ...(m.decision?.margin !== undefined ? { margin: m.decision.margin } : {}),
     out: memo.ruledOut
@@ -886,6 +891,7 @@ function memoOf(m: HostMission, memo: NonNullable<Outputs["memo"]>): Memo {
       .map((id) => cases.get(id))
       .filter((o): o is NonNullable<typeof o> => Boolean(o))
       .map((o) => ({ name: o.name || named(o.id), case: parasOf(o.case), answer: parasOf(o.rebuttal) })),
+    ...(memo.judge ? { judge: memo.judge.model } : {}),
   }
 }
 

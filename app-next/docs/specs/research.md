@@ -44,7 +44,7 @@ unlike its line here fails the tests.
 ### The answer, in the shape you asked for
 
 - **Compare and decide** · `compare` · New in the app · tablet
-  The pick with its total out of 100 and how close the call was, then one table of every score out of 10 with how much each thing matters and the totals. Tap a score for the judge’s reason and its claim; a score with no claim behind it says so. Then what would change the pick, and each side’s case with its answer to the others, folded. The host sends all of it today; the app used to drop the reasons, weights and totals and run each case into its answer.
+  The pick with its total out of 100 and how close the call was, then one table of every score out of 10 with how much each thing matters and the totals. Tap a score for the judge’s reason and its claim; a score with no claim behind it says so. Then what would change the pick, and each side’s case with its answer to the others, folded, and which model judged it. When the host names no pick, as when every option is ruled out, the page says so in place of the pick. The host sends all of it today; the app used to drop the reasons, weights and totals and run each case into its answer.
 - **A shared link** · `shared` · Future · phone
   The same page with no app around it: a strip saying where it came from and how long the link lasts, the title and its facts, the answer, the sources and Made with Gots. Links still open today’s share page until the new app has its own.
 - **Verify a claim** · `verify` · New in the app · tablet

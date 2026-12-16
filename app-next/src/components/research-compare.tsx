@@ -10,7 +10,7 @@ import type { Memo, Seg } from "@/lib/research-plan"
 import { cn } from "@/lib/utils"
 
 /** What a criterion's weight (1 to 5) means, in words. */
-export const WEIGHT_WORDS: Record<number, string> = {
+const WEIGHT_WORDS: Record<number, string> = {
   5: "Matters most",
   4: "Matters a lot",
   3: "Matters",
@@ -20,15 +20,17 @@ export const WEIGHT_WORDS: Record<number, string> = {
 
 const weightWords = (w: number) => WEIGHT_WORDS[Math.max(1, Math.min(5, Math.round(w)))]
 
-/** The cell a page opens on: the pick's lowest score, the one most worth a reason. */
+/** The cell a page opens on: the pick's lowest score, the one most worth a reason (the first
+ *  option's when there's no pick). */
 function firstCell(memo: Memo): [row: number, col: number] {
-  let at: [number, number] = [0, memo.best]
+  const col = Math.max(0, memo.best)
+  let at: [number, number] = [0, col]
   let low = Infinity
   memo.rows.forEach((r, i) => {
-    const s = r.cells[memo.best]?.score ?? 0
+    const s = r.cells[col]?.score ?? 0
     if (s < low) {
       low = s
-      at = [i, memo.best]
+      at = [i, col]
     }
   })
   return at
@@ -48,9 +50,9 @@ export function CompareMemo({
   phone: boolean
 }) {
   const [sel, setSel] = useState<[number, number]>(() => firstCell(memo))
-  const [open, setOpen] = useState<Record<number, boolean>>({ 0: true })
+  const [open, setOpen] = useState<Record<number, boolean>>({})
   const { opts, best, close } = memo
-  const total = memo.totals[best]
+  const total = best >= 0 ? memo.totals[best] : null
   const paras = (ps: Seg[][], className?: string) =>
     ps.map((p, i) => (
       <p key={i} className={className}>
@@ -61,47 +63,58 @@ export function CompareMemo({
   const row = memo.rows[r]
   const cell = row?.cells[col]
   const out = memo.out.filter((o) => o.option >= 0)
+  const allOut = opts.length > 0 && opts.every((_, i) => out.some((o) => o.option === i))
 
   return (
     <>
-      <section
-        aria-label="The pick"
-        className="flex flex-col gap-3.5 rounded-[26px] bg-merged/6 p-[22px]"
-      >
-        <span className="text-[13px] font-semibold text-foreground/60">The pick</span>
-        <span className="-mt-2 flex items-baseline gap-3">
-          <span
-            className={cn(
-              "min-w-0 flex-1 font-bold tracking-tight text-merged",
-              phone ? "text-[26px]" : "text-[30px]",
+      {best >= 0 ? (
+        <section
+          aria-label="The pick"
+          className="flex flex-col gap-3.5 rounded-[26px] bg-merged/6 p-[22px]"
+        >
+          <span className="text-[13px] font-semibold text-foreground/60">The pick</span>
+          <span className="-mt-2 flex items-baseline gap-3">
+            <span
+              className={cn(
+                "min-w-0 flex-1 font-bold tracking-tight text-merged",
+                phone ? "text-[26px]" : "text-[30px]",
+              )}
+            >
+              {opts[best]}
+            </span>
+            {total !== null && total !== undefined && (
+              <span className="shrink-0 font-semibold tracking-tight">
+                <span className={phone ? "text-[26px]" : "text-[30px]"}>{total}</span>
+                <span className="text-sm font-medium text-muted-foreground">/100</span>
+              </span>
             )}
-          >
-            {opts[best]}
           </span>
-          {total !== null && total !== undefined && (
-            <span className="shrink-0 font-semibold tracking-tight">
-              <span className={phone ? "text-[26px]" : "text-[30px]"}>{total}</span>
-              <span className="text-sm font-medium text-muted-foreground">/100</span>
+          {close >= 0 && (
+            <span className="-mt-1 inline-flex min-h-[26px] items-center self-start rounded-full bg-warning/16 px-2.5 py-0.5 text-[13px] font-semibold text-warning-ink">
+              {memo.margin !== undefined
+                ? `Close call: ${memo.margin} ${memo.margin === 1 ? "point" : "points"} ahead of ${opts[close]}`
+                : `Close call with ${opts[close]}`}
             </span>
           )}
-        </span>
-        {close >= 0 && (
-          <span className="-mt-1 inline-flex min-h-[26px] items-center self-start rounded-full bg-warning/16 px-2.5 py-0.5 text-[13px] font-semibold text-warning-ink">
-            {memo.margin !== undefined
-              ? `Close call: ${memo.margin} ${memo.margin === 1 ? "point" : "points"} ahead of ${opts[close]}`
-              : `Close call with ${opts[close]}`}
+          <div className="flex flex-col gap-3">
+            {paras(memo.verdict, cn("leading-relaxed", phone ? "text-[17px]" : "text-lg"))}
+          </div>
+        </section>
+      ) : (
+        <section aria-label="No pick" className="flex flex-col gap-3.5 rounded-[26px] bg-muted/60 p-[22px]">
+          <span className={cn("font-bold tracking-tight", phone ? "text-[26px]" : "text-[30px]")}>
+            {allOut ? "Every option is ruled out" : "No pick"}
           </span>
-        )}
-        <div className="flex flex-col gap-3">
-          {paras(memo.verdict, cn("leading-relaxed", phone ? "text-[17px]" : "text-lg"))}
-        </div>
-      </section>
+          {memo.verdict.length > 0 && (
+            <div className="flex flex-col gap-3">
+              {paras(memo.verdict, cn("leading-relaxed", phone ? "text-[17px]" : "text-lg"))}
+            </div>
+          )}
+        </section>
+      )}
 
       <section aria-label="Scores" className="flex flex-col gap-2.5">
-        <span className="flex items-baseline gap-2">
-          <h2 className="flex-1 text-xl font-semibold tracking-tight">Scores</h2>
-          <span className="text-[13px] text-muted-foreground">Tap one for why</span>
-        </span>
+        <h2 className="text-xl font-semibold tracking-tight">Scores</h2>
         <div className="overflow-x-auto rounded-[18px] ring-1 ring-border">
           <table className="w-full min-w-[320px] border-separate border-spacing-0 text-left">
             <thead>
@@ -209,7 +222,12 @@ export function CompareMemo({
               {cell.score === null ? "No score" : `${cell.score} of 10`}
             </span>
             {cell.why.length > 0 && (
-              <p className="text-[15px] leading-normal">{run(cell.why)}</p>
+              <p className="text-[15px] leading-normal">
+                {/* A reason with no claim is said once, by the line under it, not by a chip too. */}
+                {cell.why.map((seg, i) => (
+                  <span key={i}>{seg[1] ? run([seg]) : seg[0]}</span>
+                ))}
+              </p>
             )}
             {cell.thin && (
               <span className="flex items-center gap-1.5 text-[13px] font-medium text-warning-ink">
@@ -233,7 +251,7 @@ export function CompareMemo({
           aria-label="What would change the pick"
           className="flex flex-col gap-1.5 rounded-[22px] bg-info/7 p-4"
         >
-          <h2 className="flex items-center gap-2 text-[15px] font-semibold text-info">
+          <h2 className="flex items-center gap-2 text-[15px] font-semibold text-info-ink">
             <RefreshCwIcon aria-hidden className="size-4" />
             What would change the pick
           </h2>
@@ -256,7 +274,7 @@ export function CompareMemo({
                   className="flex min-h-14 items-center gap-3 py-2.5 text-left"
                 >
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="text-[17px] font-semibold">The case for {c.name}</span>
+                    <span className="truncate text-[17px] font-semibold">The case for {c.name}</span>
                     {!on && first && (
                       <span className="truncate text-[13px] text-muted-foreground">{first}</span>
                     )}
@@ -288,6 +306,10 @@ export function CompareMemo({
           })}
         </section>
       )}
+
+      <p className="text-xs text-muted-foreground">
+        Judged by {memo.judge ?? "the bot’s own model"}.
+      </p>
     </>
   )
 }
