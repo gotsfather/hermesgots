@@ -450,7 +450,7 @@ export class ChatDriver {
     let item
     try {
       const said = mentionText(words, mentions)
-      const instructions = await this.workspace(session, words)
+      const instructions = await this.heldInstructions()
       item = await queueMessage(
         this.connection,
         session,
@@ -635,6 +635,18 @@ export class ChatDriver {
     return [PLAN_HINT, instructions].filter(Boolean).join("\n")
   }
 
+  /**
+   * A queued or steered turn's line: the plan hint and the worktree line a session already holds. It
+   * asks the plugin nothing, so a slow or refusing workspace route can't refuse a message the running
+   * turn will pick up; the next turn of its own tells the plugin again.
+   */
+  private async heldInstructions(): Promise<string> {
+    const chat = this.chatId ? await db.conversations.get(this.chatId) : undefined
+    const held = chat?.worktree as { instructions?: unknown } | undefined
+    const line = typeof held?.instructions === "string" ? held.instructions : ""
+    return [PLAN_HINT, line].filter(Boolean).join("\n")
+  }
+
   private async ensureSession(): Promise<string> {
     if (this.session) return this.session
     const chat = await createChat(this.profileId, this.pick && storedPick(this.pick), this.starts)
@@ -763,5 +775,9 @@ export class ChatDriver {
  */
 function writesTodos(event: RunEvent) {
   const tool = event.tool ?? ""
-  return TODO_TOOLS.has(tool) || (tool === "tool_call" && /"revision"/.test(event.preview ?? ""))
+  const preview = event.preview ?? ""
+  return (
+    TODO_TOOLS.has(tool) ||
+    (tool === "tool_call" && preview.includes('"todos"') && preview.includes('"revision"'))
+  )
 }

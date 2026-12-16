@@ -404,7 +404,11 @@ export function useCodeSession(
 
   // Nothing is drawn beside the thread until there is work to show: no stand-in while it loads.
   const work =
-    items.length > 0 || changes.length > 0 || helpers.length > 0 || Boolean(pr) || made.length > 0
+    items.length > 0 ||
+    changes.length > 0 ||
+    helpers.length > 0 ||
+    Boolean(prLook) ||
+    made.length > 0
   const aside = !phone && work && <WorkAside device={device}>{panel}</WorkAside>
 
   // The mode sits in the box beside +; the pull request, on a wide screen, on the box's edge.

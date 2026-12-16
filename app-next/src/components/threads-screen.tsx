@@ -642,7 +642,11 @@ interface ThreadListProps {
 /** The pills, then the rows a pill keeps: your pins in a band, what waits on you, then the newest. */
 function ThreadList({ rows, pill, onPill, picked, selecting, onOpen, onHold }: ThreadListProps) {
   const shown = rows.filter(pillFilter(pill))
-  const { pinned, need, recents } = threadGroups(shown)
+  // Archived is one plain list: nothing there is pinned, and a wait in it isn't asking you now.
+  const { pinned, need, recents } =
+    pill === "Archived" ? { pinned: [], need: [], recents: shown } : threadGroups(shown)
+  // The limit counts pins across the list, whichever pill shows some of them.
+  const pins = rows.filter((r) => r.pinned && !r.archived).length
   const row = (t: Thread) => (
     <ThreadRow
       key={t.id}
@@ -683,7 +687,7 @@ function ThreadList({ rows, pill, onPill, picked, selecting, onOpen, onHold }: T
           <h3 className="flex items-center gap-1.5 px-2 pt-1.5 text-[13px] font-semibold text-muted-foreground">
             <PinIcon className="size-3.5" aria-hidden /> Pinned{" "}
             <span className="font-normal">
-              {pinned.length} of {PIN_LIMIT}
+              {pins} of {PIN_LIMIT}
             </span>
           </h3>
           {pinned.map(row)}

@@ -800,7 +800,7 @@ function SessionPage({
           Finish
         </HeadAction>
       </header>
-      {phone && (
+      {phone && hasWork(s) && (
         <button
           type="button"
           aria-label="Open the work"
