@@ -20,6 +20,7 @@ import {
   LockIcon,
   NetworkIcon,
   PencilIcon,
+  PlusIcon,
   SlidersHorizontalIcon,
   TerminalIcon,
   Trash2Icon,
@@ -78,6 +79,8 @@ import {
 } from "@/lib/profile-subpages"
 import { LLM_PROVIDERS, providerRows } from "@/lib/llm-providers"
 import { useProviders } from "@/lib/providers-host"
+import { STT_KEYS, sttProviderRows } from "@/lib/stt-providers"
+import { useSttProviders } from "@/lib/stt-host"
 import { rowOn } from "@/lib/settings-values"
 import { useRead } from "@/lib/use-read"
 import { WEBBRIDGE_FEATURE } from "@/lib/webbridge"
@@ -158,13 +161,15 @@ export interface ProfilePlaceOptions {
   onSettings: (page: ProfileSubpage | undefined) => void
   onBack: () => void
   onThreads: () => void
+  /** Opens one of the bot's routines, from the Upcoming tab. */
+  onRoutine: (id: string) => void
   /** Moves to another bot before this one is deleted. */
   onLeave: (next: Bot) => Promise<void> | void
 }
 
 /** The profile's page, and the sheets it draws over the whole hub. */
 export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOptions) {
-  const { onScreen, tab, counts, jobs, onTab, onBack, onThreads, onLeave } = options
+  const { onScreen, tab, counts, jobs, onTab, onBack, onThreads, onRoutine, onLeave } = options
   const { settings, onSettings } = options
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
   const baseUrl = onScreen ? profile?.baseUrl : undefined
@@ -318,6 +323,16 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   }
   const keyed =
     providers.read.state === "read" ? providerRows(providers.read.value).filter((r) => r.value) : []
+  // Speech-to-text providers live under the same Providers caption, read where the host writes keys.
+  const speechOn = has(STT_KEYS) && !settings
+  const speech = useSttProviders(host, name, speechOn)
+  const speechRows =
+    speechOn && speech.read.state === "read"
+      ? sttProviderRows(
+          speech.read.value,
+          providers.read.state === "read" ? providers.read.value : undefined,
+        ).filter((row) => row.configured)
+      : []
 
   // The host's own settings pages, as many as its plugin carries.
   const pages = CONFIG_TAB_IDS.filter((one) => has(CONFIG_TABS[one].feature))
@@ -356,9 +371,9 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
       ) : page === "tools" ? (
         <McpPage key={bot.id} name={name} host={host!} has={has} />
       ) : page === "webBrowser" ? (
-        <WebBrowserPage key={bot.id} name={name} host={host!} />
+        <WebBrowserPage key={bot.id} id={bot.id} name={name} host={host!} />
       ) : page === "providers" ? (
-        <ProvidersPage key={bot.id} name={name} host={host!} />
+        <ProvidersPage key={bot.id} name={name} host={host!} sttOn={has(STT_KEYS)} />
       ) : page === "ntfy" ? (
         profile && <NtfyPage key={bot.id} name={name} profile={profile} />
       ) : (
@@ -408,33 +423,30 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
       {tab === "profile" && (
         <>
           <RightNow {...counts} onOpen={onThreads} />
-          {has("profile_files") && (
-            <SettingsSection title="Its files">
-              {files.failed && !shownFiles ? (
-                <p className="px-4 py-5 text-sm text-muted-foreground">
-                  {name}’s host didn’t send its files.
-                </p>
-              ) : (
-                <FileTiles
-                  disabled={!shownFiles}
-                  files={FILES.map(({ id, title, icon }) => {
-                    const file = shownFiles?.find((f) => f.id === id)
-                    return {
-                      title,
-                      // The file's own name on the host, for the tile's spoken name.
-                      sub: file?.path || title,
-                      icon,
-                      when: shownFiles ? editedWhen(file) : "…",
-                    }
-                  })}
-                  onOpen={(title) => {
-                    const file = FILES.find((f) => f.title === title)
-                    if (file && shownFiles) setSheet({ kind: "file", id: file.id })
-                  }}
-                />
-              )}
-            </SettingsSection>
-          )}
+          {has("profile_files") &&
+            (files.failed && !shownFiles ? (
+              <p className="text-sm text-muted-foreground">
+                {name}’s host didn’t send its files.
+              </p>
+            ) : (
+              <FileTiles
+                disabled={!shownFiles}
+                files={FILES.map(({ id, title, icon }) => {
+                  const file = shownFiles?.find((f) => f.id === id)
+                  return {
+                    title,
+                    // The file's own name on the host, for the tile's spoken name.
+                    sub: file?.path || title,
+                    icon,
+                    when: shownFiles ? editedWhen(file) : "…",
+                  }
+                })}
+                onOpen={(title) => {
+                  const file = FILES.find((f) => f.title === title)
+                  if (file && shownFiles) setSheet({ kind: "file", id: file.id })
+                }}
+              />
+            ))}
           {(has("host_model") || has("fallbacks")) && (
             <SettingsSection title="Models">
               {has("host_model") && (
@@ -469,7 +481,6 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                 <SettingsRow
                   icon={WrenchIcon}
                   title="Tools"
-                  sub="From its MCP servers"
                   onClick={() => onSettings("tools")}
                 />
               )}
@@ -477,7 +488,6 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                 <SettingsRow
                   icon={GlobeIcon}
                   title="Browser"
-                  sub="It may open web pages"
                   onClick={() => onSettings("webBrowser")}
                 />
               )}
@@ -495,7 +505,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
               />
             </SettingsSection>
           )}
-          {has(LLM_PROVIDERS) && (
+          {(has(LLM_PROVIDERS) || speechOn) && (
             <SettingsSection title="Providers">
               {keyed.map((one) => (
                 <SettingsRow
@@ -506,9 +516,18 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                   onClick={() => onSettings("providers")}
                 />
               ))}
+              {speechRows.map((one) => (
+                <SettingsRow
+                  key={one.target}
+                  icon={KeyRoundIcon}
+                  title={one.title}
+                  value={one.line}
+                  onClick={() => onSettings("providers")}
+                />
+              ))}
               <SettingsRow
-                icon={KeyRoundIcon}
-                title={keyed.length ? "Every provider" : "Add a key"}
+                icon={PlusIcon}
+                title="Add new provider"
                 sub={providers.read.state === "failed" ? "Couldn’t read its keys" : undefined}
                 onClick={() => onSettings("providers")}
               />
@@ -552,7 +571,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
           )}
         </>
       )}
-      {tab === "upcoming" && <Upcoming name={name} jobs={jobs} />}
+      {tab === "upcoming" && <Upcoming name={name} jobs={jobs} onOpen={onRoutine} />}
       {tab === "browser" && <BrowserTab name={name} host={host} info={info} has={has} />}
     </ProfileFrame>
   )

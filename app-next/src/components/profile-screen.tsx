@@ -17,6 +17,7 @@ import {
   HeartIcon,
   KeyRoundIcon,
   NetworkIcon,
+  PlusIcon,
   SlidersHorizontalIcon,
   SparklesIcon,
   Trash2Icon,
@@ -233,9 +234,7 @@ function ProfileBody({ start, bot }: { start: ProfileStart; bot: Bot }) {
               {!scrollTo && (
                 <>
                   <RightNow {...todayCounts()} />
-                  <SettingsSection title="Its files">
-                    <FileTiles files={FILES} onOpen={(t) => setFile(t)} />
-                  </SettingsSection>
+                  <FileTiles files={FILES} onOpen={(t) => setFile(t)} />
                   <SettingsSection title="Models">
                     <SettingsRow icon={CpuIcon} title="Thinks with" value="claude-sonnet" />
                     <SettingsRow icon={AudioLinesIcon} title="Hears with" value="whisper" />
@@ -250,7 +249,7 @@ function ProfileBody({ start, bot }: { start: ProfileStart; bot: Bot }) {
                   >
                     <SettingsRow icon={SparklesIcon} title="Skills" value="12" />
                     <SettingsRow icon={WrenchIcon} title="Tools" value="18" />
-                    <SettingsRow icon={GlobeIcon} title="Browser" sub="It may open web pages" />
+                    <SettingsRow icon={GlobeIcon} title="Browser" />
                   </SettingsSection>
                   <SettingsSection title="Dictation">
                     <SettingsRow
@@ -264,6 +263,12 @@ function ProfileBody({ start, bot }: { start: ProfileStart; bot: Bot }) {
                   <SettingsSection title="Providers">
                     <SettingsRow icon={KeyRoundIcon} title="Anthropic" value="Key ending 4f2a" />
                     <SettingsRow icon={KeyRoundIcon} title="OpenAI" value={NOT_SET} />
+                    <SettingsRow
+                      icon={KeyRoundIcon}
+                      title="Groq (speech-to-text)"
+                      value="Key ending 7c11"
+                    />
+                    <SettingsRow icon={PlusIcon} title="Add new provider" />
                   </SettingsSection>
                 </>
               )}
