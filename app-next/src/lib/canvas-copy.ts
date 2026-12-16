@@ -6,6 +6,7 @@
  */
 import {
   applyWrite,
+  byCodePoint,
   inOrder,
   LIST_MAX,
   PAGE_MAX,
@@ -86,7 +87,9 @@ export function onlineCopy(host: HostConnection, id: string): OnlineCopy {
       await swept
       const held = of(collection)
       if (held.length || (counts.get(collection) ?? 0) <= SWEEP_MAX) {
-        const start = after ? held.findIndex((r) => r.id === after) + 1 : 0
+        // A keyset, as the host's own page is: the rows after `after`, whether or not it's still there.
+        const past = after === null ? 0 : held.findIndex((r) => byCodePoint(r.id, after) > 0)
+        const start = past === -1 ? held.length : past
         const cut = held.slice(start, start + limit)
         const more = start + limit < held.length
         return { rows: cut, next: more ? (cut.at(-1)?.id ?? null) : null }
@@ -104,6 +107,9 @@ export function onlineCopy(host: HostConnection, id: string): OnlineCopy {
       return whole
     },
     async write(call) {
+      // The sweep's pages are older than any write, so a write waits for it rather than being
+      // folded under rows and a count the host gave before it.
+      await swept
       const args =
         call.method === "put"
           ? { collection: call.collection, id: call.id, doc: call.doc }

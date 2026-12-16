@@ -279,7 +279,7 @@ export class ChatDriver {
 
   /**
    * Sends a message as a turn. One that doesn't reach the host stays in the thread as not sent, so
-   * nothing has to be typed twice; `resend` is that row, sent again.
+   * nothing has to be typed twice; `resend` is that row, sent again. Says whether the host took it.
    */
   async send(
     text: string,
@@ -297,9 +297,9 @@ export class ChatDriver {
       held?: Attachment[]
       mentions?: Mention[]
     } = {},
-  ) {
+  ): Promise<boolean> {
     const words = text.trim()
-    if ((!words && !files.length && !held.length) || this.snap.busy) return
+    if ((!words && !files.length && !held.length) || this.snap.busy) return false
     const id = resend?.id ?? randomId()
     const at = resend?.at ?? Date.now()
     this.starting = true
@@ -360,7 +360,7 @@ export class ChatDriver {
       // Nothing reached the host, so a stop pressed meanwhile has nothing left to stop.
       this.stopWanted?.(true)
       this.stopWanted = undefined
-      if (this.alive.signal.aborted) return
+      if (this.alive.signal.aborted) return false
       this.set({ away: error instanceof HostAway })
       this.apply({
         type: "unsent",
@@ -387,17 +387,18 @@ export class ChatDriver {
               ? error.message || NOT_TAKEN
               : spoken(error, NOT_TAKEN),
       })
-      return
+      return false
     }
     this.starting = false
     if (resend) this.apply({ ...drawn, replaces: resend.id })
     this.set({ away: false })
     if (this.chatId) touchChat(this.chatId).catch(() => undefined)
-    if (this.alive.signal.aborted) return
+    if (this.alive.signal.aborted) return true
     void this.follow(run)
     const wanted = this.stopWanted
     this.stopWanted = undefined
     if (wanted) wanted(await this.stopRun(run))
+    return true
   }
 
   /** A turn's `POST /v1/runs` body: the words, and the model this chat is on where one is picked. */

@@ -183,21 +183,26 @@ const profile = (base: string): Profile => ({
   updatedAt: 1,
 })
 
-function host(features: string[]) {
+function host(features: string[], canvases: unknown[] = [RECORD, BUILDING]) {
   return (async (input: RequestInfo | URL) => {
     const url = String(input)
     const at = url.indexOf("/api/plugins/gots")
     const path = at >= 0 ? url.slice(at + "/api/plugins/gots".length) : new URL(url).pathname
     if (path === "/info") return new Response(JSON.stringify({ features }))
-    if (path === "/canvases") return new Response(JSON.stringify({ canvases: [RECORD, BUILDING] }))
+    if (path === "/canvases") return new Response(JSON.stringify({ canvases }))
     if (path.endsWith("/builds")) return new Response(JSON.stringify({ builds: [] }))
     return new Promise(() => undefined)
   }) as typeof fetch
 }
 
-async function onCanvas(base: string, features: string[], run: () => Promise<void>) {
+async function onCanvas(
+  base: string,
+  features: string[],
+  run: () => Promise<void>,
+  canvases?: unknown[],
+) {
   const realFetch = globalThis.fetch
-  globalThis.fetch = host(features)
+  globalThis.fetch = host(features, canvases)
   try {
     await db.profiles.bulkPut([profile(base)])
     await mount(
@@ -220,12 +225,22 @@ async function onCanvas(base: string, features: string[], run: () => Promise<voi
 const main = () => find("main")?.textContent ?? ""
 
 test("Canvas draws the host's canvases, the one waiting on a plan included", async () => {
-  await onCanvas("canvas", ["canvas", "canvas_builds", "canvas_widgets"], async () => {
-    const list = find('section[aria-label="Canvases"]')?.textContent ?? ""
-    assert.match(list, /Plant log/)
-    assert.match(list, /Run tracker/)
-    assert.doesNotMatch(main(), /doesn’t have Canvas yet/)
-  })
+  await onCanvas(
+    "canvas",
+    ["canvas", "canvas_builds", "canvas_widgets", "canvas_gallery"],
+    async () => {
+      const add = [...(find('section[aria-label="Your board"]')?.querySelectorAll("button") ?? [])]
+      assert.ok(
+        add.some((b) => b.textContent?.trim() === "Widget"),
+        "the board offers a widget",
+      )
+      assert.ok(find('section[aria-label="Canvases"]')?.textContent?.includes("Gallery"))
+      const list = find('section[aria-label="Canvases"]')?.textContent ?? ""
+      assert.match(list, /Plant log/)
+      assert.match(list, /Run tracker/)
+      assert.doesNotMatch(main(), /doesn’t have Canvas yet/)
+    },
+  )
 })
 
 test("a host without Canvas says to update its plugin", async () => {
@@ -233,4 +248,36 @@ test("a host without Canvas says to update its plugin", async () => {
     assert.match(main(), /doesn’t have Canvas yet/)
     assert.equal(find('section[aria-label="Canvases"]'), null)
   })
+})
+
+test("what the host doesn't offer isn't shown: no Gallery, no widget button", async () => {
+  await onCanvas("plain", ["canvas"], async () => {
+    const list = find('section[aria-label="Canvases"]')?.textContent ?? ""
+    assert.match(list, /Plant log/)
+    assert.doesNotMatch(list, /Gallery/)
+    const buttons = [
+      ...(find('section[aria-label="Your board"]')?.querySelectorAll("button") ?? []),
+    ]
+    assert.equal(
+      buttons.some((b) => b.textContent?.trim() === "Widget"),
+      false,
+    )
+  })
+})
+
+test("a bot with no canvases still shows the board's tiles from other bots", async () => {
+  setBoard(() => [{ bot: "p2", id: "c9", size: "2x2", title: "Rain gauge" }])
+  try {
+    await onCanvas(
+      "none",
+      ["canvas", "canvas_widgets"],
+      async () => {
+        assert.ok(find('section[aria-label="Your board"]'))
+        assert.match(main(), /Ask for a page, get one/)
+      },
+      [],
+    )
+  } finally {
+    setBoard(() => [])
+  }
 })

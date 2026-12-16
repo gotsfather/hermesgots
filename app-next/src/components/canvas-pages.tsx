@@ -62,7 +62,8 @@ export function CanvasHome({
 }: {
   title: string
   lead: { t: string; tone?: Tone }[]
-  /** The board, or nothing where it's empty and the list is too. */
+  /** The board, or nothing where it's empty and the list is too. A board with tiles shows even
+   * when this bot has no canvases, since its tiles can be any bot's. */
   board?: ReactNode
   filter: ListFilter
   onFilter: (f: ListFilter) => void
@@ -72,7 +73,8 @@ export function CanvasHome({
   empty: boolean
   onMake: () => void
   onStarter: (words: string) => void
-  onGallery: () => void
+  /** Opens the Gallery, where the host has one. */
+  onGallery?: () => void
   botName?: string
   /** Drawn in the app's hub, which brings its own phone header and gutters. */
   inHub?: boolean
@@ -88,6 +90,7 @@ export function CanvasHome({
     >
       {phone && !inHub && <PhoneTop search="Search canvases" />}
       <HomeTitle title={title}>{!empty && <LeadLine parts={lead} />}</HomeTitle>
+      {empty && board}
       {empty ? (
         <EmptyState
           icon={<FrameIcon />}
@@ -119,10 +122,12 @@ export function CanvasHome({
           <section aria-label="Canvases" className="flex flex-col gap-3">
             <div className="flex items-center gap-2">
               <h2 className="flex-1 text-[15px] font-semibold">Canvases</h2>
-              <PillButton size={34} onClick={onGallery}>
-                <StoreIcon aria-hidden className="size-4" />
-                Gallery
-              </PillButton>
+              {onGallery && (
+                <PillButton size={34} onClick={onGallery}>
+                  <StoreIcon aria-hidden className="size-4" />
+                  Gallery
+                </PillButton>
+              )}
             </div>
             <FilterChips
               label="Which canvases"
@@ -416,7 +421,15 @@ export function WidgetSheet({
         label="Refresh"
         value={refresh}
         onChange={onRefresh}
-        items={REFRESH.map((r) => ({ key: r.minutes, name: r.name }))}
+        items={[
+          ...REFRESH.map((r) => ({ key: r.minutes, name: r.name })),
+          // A pace the host set that isn't one of these still shows as chosen.
+          ...(REFRESH.some((r) => r.minutes === refresh)
+            ? []
+            : [
+                { key: refresh, name: refreshWords(refresh).replace(/^./, (c) => c.toUpperCase()) },
+              ]),
+        ]}
       />
       <SwitchRow title="On your board" on={onBoard} onChange={onToggleBoard} />
       {native ? (
@@ -533,8 +546,9 @@ export function OptionsSheet({
 }: {
   canvas: CanvasView
   botName: string
-  onMark: (mark: string) => void
-  onWidget: () => void
+  /** Each is left out where the host doesn't offer it, and its row goes with it. */
+  onMark?: (mark: string) => void
+  onWidget?: () => void
   onPin: () => void
   /** Whether it's backed up to a wiki, where the host can; undefined where it can't. */
   vault?: boolean
@@ -543,7 +557,7 @@ export function OptionsSheet({
   onTool: (id: string, allowed: boolean) => void
   withData: boolean
   onWithData: (on: boolean) => void
-  onExport: () => void
+  onExport?: () => void
   native: boolean
   onHome?: () => void
   onArchive: () => void
@@ -575,33 +589,37 @@ export function OptionsSheet({
       sub={`${botName} · ${canvas.version ? `v${canvas.version}` : "No page yet"}`}
       onClose={onClose}
     >
-      <div className="flex flex-col gap-1.5">
-        <span className="text-sm font-medium">Mark</span>
-        <div role="radiogroup" aria-label="Mark" className="flex flex-wrap gap-1.5">
-          {Object.keys(MARKS).map((m) => (
-            <button
-              key={m}
-              type="button"
-              role="radio"
-              aria-label={m.replace("-", " ")}
-              aria-checked={canvas.mark === m}
-              onClick={() => onMark(m)}
-              className={cn(
-                "rounded-[30%] p-0.5",
-                canvas.mark === m ? "ring-2 ring-foreground" : "ring-1 ring-transparent",
-              )}
-            >
-              <CanvasMark mark={m} hue={canvas.hue} size={34} />
-            </button>
-          ))}
+      {onMark && (
+        <div className="flex flex-col gap-1.5">
+          <span className="text-sm font-medium">Mark</span>
+          <div role="radiogroup" aria-label="Mark" className="flex flex-wrap gap-1.5">
+            {Object.keys(MARKS).map((m) => (
+              <button
+                key={m}
+                type="button"
+                role="radio"
+                aria-label={m.replace("-", " ")}
+                aria-checked={canvas.mark === m}
+                onClick={() => onMark(m)}
+                className={cn(
+                  "rounded-[30%] p-0.5",
+                  canvas.mark === m ? "ring-2 ring-foreground" : "ring-1 ring-transparent",
+                )}
+              >
+                <CanvasMark mark={m} hue={canvas.hue} size={34} />
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
-      <SheetRow
-        icon={FrameIcon}
-        title="Widget"
-        sub={w ? `${sizeWords(w.size)} · ${refreshWords(w.refresh)}` : "None yet"}
-        onClick={onWidget}
-      />
+      )}
+      {onWidget && (
+        <SheetRow
+          icon={FrameIcon}
+          title="Widget"
+          sub={w ? `${sizeWords(w.size)} · ${refreshWords(w.refresh)}` : "None yet"}
+          onClick={onWidget}
+        />
+      )}
       <SheetRow
         icon={canvas.pinned ? PinOffIcon : PinIcon}
         title={canvas.pinned ? "Unpin" : "Pin to the top"}
@@ -629,21 +647,23 @@ export function OptionsSheet({
           ))}
         </div>
       )}
-      <div className="flex items-center gap-2">
-        <label className="flex flex-1 items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={withData}
-            onChange={(e) => onWithData(e.target.checked)}
-            className="size-4 accent-foreground"
-          />
-          Include data
-        </label>
-        <PillButton size={38} onClick={onExport}>
-          <DownloadIcon aria-hidden className="size-4" />
-          Export
-        </PillButton>
-      </div>
+      {onExport && canvas.version > 0 && (
+        <div className="flex items-center gap-2">
+          <label className="flex flex-1 items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={withData}
+              onChange={(e) => onWithData(e.target.checked)}
+              className="size-4 accent-foreground"
+            />
+            Include data
+          </label>
+          <PillButton size={38} onClick={onExport}>
+            <DownloadIcon aria-hidden className="size-4" />
+            Export
+          </PillButton>
+        </div>
+      )}
       {native && w && onHome && (
         <SheetRow icon={SmartphoneIcon} title="Add to home screen" onClick={onHome} />
       )}

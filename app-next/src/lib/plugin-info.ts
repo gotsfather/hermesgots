@@ -23,7 +23,8 @@ export interface PluginInfo {
   browserReason?: string
   /** Whether Research can run on the host, its words where it can't, and whether a mission can be
    *  written with another model than the bot's own. */
-  research?: { ready: boolean; reason: string; models: boolean }
+  /** Research's state; `models` and `providers` say whether a rewrite may pick each. */
+  research?: { ready: boolean; reason: string; models: boolean; providers: boolean }
 }
 
 const answers = new Map<string, { at: number; info: Promise<PluginInfo | undefined> }>()
@@ -45,7 +46,11 @@ export function pluginInfo(host: HostConnection): Promise<PluginInfo | undefined
       const body = (await response.json()) as {
         features?: unknown
         browser_reason?: unknown
-        research?: { ready?: unknown; reason?: unknown; writers?: { model?: unknown } }
+        research?: {
+          ready?: unknown
+          reason?: unknown
+          writers?: { model?: unknown; provider?: unknown }
+        }
       }
       const reason = typeof body.browser_reason === "string" ? body.browser_reason.trim() : ""
       const research =
@@ -61,6 +66,7 @@ export function pluginInfo(host: HostConnection): Promise<PluginInfo | undefined
                 ready: research.ready !== false,
                 reason: typeof research.reason === "string" ? research.reason : "",
                 models: research.writers?.model === true,
+                providers: research.writers?.provider === true,
               },
             }
           : {}),
@@ -107,19 +113,27 @@ export async function hasFeature(host: HostConnection, feature: string): Promise
   return Boolean((await pluginFeatures(host))?.includes(feature))
 }
 
-/** Plain JSON to and from a bot's plugin, with the key and a timeout. Throws on a status that isn't ok. */
-export async function pluginCall<T = unknown>(
+/**
+ * A request to a bot's plugin with the key and a timeout, its answer as it came. Throws
+ * `PluginRefused`, with the plugin's own words where it gave some, on a status that isn't ok.
+ */
+export async function pluginFetch(
   host: HostConnection,
   path: string,
-  { body, method, signal }: { body?: unknown; method?: string; signal?: AbortSignal } = {},
-): Promise<T> {
+  {
+    body,
+    type,
+    method,
+    signal,
+  }: { body?: BodyInit; type?: string; method?: string; signal?: AbortSignal } = {},
+): Promise<Response> {
   const response = await fetch(`${pluginRoot(host.baseUrl)}${path}`, {
     method: method ?? (body === undefined ? "GET" : "POST"),
     headers: {
       ...(host.apiKey ? { Authorization: `Bearer ${host.apiKey}` } : {}),
-      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      ...(type ? { "Content-Type": type } : {}),
     },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    ...(body === undefined ? {} : { body }),
     signal: signal ?? AbortSignal.timeout(READ_TIMEOUT_MS),
   })
   if (!response.ok) {
@@ -137,6 +151,20 @@ export async function pluginCall<T = unknown>(
     }
     throw new PluginRefused(said ?? `The host answered ${response.status}.`, response.status, code)
   }
+  return response
+}
+
+/** Plain JSON to and from a bot's plugin, with the key and a timeout. Throws on a status that isn't ok. */
+export async function pluginCall<T = unknown>(
+  host: HostConnection,
+  path: string,
+  { body, method, signal }: { body?: unknown; method?: string; signal?: AbortSignal } = {},
+): Promise<T> {
+  const response = await pluginFetch(host, path, {
+    method,
+    signal,
+    ...(body === undefined ? {} : { body: JSON.stringify(body), type: "application/json" }),
+  })
   return (await response.json().catch(() => ({}))) as T
 }
 

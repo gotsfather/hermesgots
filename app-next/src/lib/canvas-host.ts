@@ -259,14 +259,23 @@ export async function readBuilds(host: HostConnection, id: string, signal?: Abor
     : []
 }
 
-/** A canvas from what was asked: the host writes the record and queues the build that makes it. */
-export async function makeCanvas(host: HostConnection, botId: string, prompt: string) {
+/**
+ * A canvas from what was asked: the host writes the record and queues the build that makes it. On a
+ * host with builds (`canvas_builds`) that build plans first and waits for an OK; on one without, it
+ * just runs.
+ */
+export async function makeCanvas(
+  host: HostConnection,
+  botId: string,
+  prompt: string,
+  builds = true,
+) {
   const answer = await pluginCall(host, root(), {
     body: {
       prompt,
       profile_id: botId,
       body: { input: [{ role: "user", content: prompt }] },
-      builds: true,
+      ...(builds ? { builds: true } : {}),
     },
     signal: write(),
   })

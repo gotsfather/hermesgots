@@ -636,7 +636,7 @@ export function storedDoc(value: unknown): CanvasDoc | null {
  * the BMP (an emoji, say) would sort on the other side of a BMP name in a copy the app sorted with
  * `<` alone. `byCodePoint` is the comparison both sides agree on.
  */
-function byCodePoint(a: string, b: string): number {
+export function byCodePoint(a: string, b: string): number {
   const left = [...a]
   const right = [...b]
   for (let at = 0; at < Math.min(left.length, right.length); at += 1) {
