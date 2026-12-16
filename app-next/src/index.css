@@ -766,6 +766,56 @@
     transform: translateX(calc(var(--page-dir, 1) * 8px));
   }
 }
+/* The bot's face grows into its profile and back: Material's container transform. The face is the
+ * one element that persists (`bot-face`); the page fades through behind it. */
+:root[data-morph="face"] [data-bot-face] {
+  view-transition-name: bot-face;
+}
+/* The face sits inside these, so they keep no snapshot of their own while it grows. */
+:root[data-morph="face"] .m-head,
+:root[data-morph="face"] .m-page,
+:root[data-morph="face"] .m-foot {
+  view-transition-name: none;
+}
+:root[data-morph="face"]::view-transition {
+  background: var(--background);
+}
+:root[data-morph="face"]::view-transition-old(root) {
+  animation: m-face-page-out 90ms linear both;
+}
+:root[data-morph="face"]::view-transition-new(root) {
+  animation: m-face-page-in 210ms var(--ease-glide) 90ms both;
+}
+:root[data-morph="face"]::view-transition-group(bot-face) {
+  animation-duration: 300ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+:root[data-morph="face"]::view-transition-old(bot-face) {
+  animation: m-face-coin-out 90ms linear both;
+}
+:root[data-morph="face"]::view-transition-new(bot-face) {
+  animation: m-face-coin-in 210ms var(--ease-glide) 90ms both;
+}
+@keyframes m-face-page-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes m-face-page-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes m-face-coin-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes m-face-coin-in {
+  from {
+    opacity: 0;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .m-scrim,

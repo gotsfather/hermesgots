@@ -5,7 +5,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { swapBot } from "@/lib/motion"
+import { morphFace, swapBot } from "@/lib/motion"
 
 test("an earlier bot switch ending late leaves the newer switch its slide", async () => {
   const doc = document as Document & { startViewTransition?: unknown }
@@ -28,5 +28,32 @@ test("an earlier bot switch ending late leaves the newer switch its slide", asyn
   } finally {
     delete doc.startViewTransition
     delete root.dataset.swap
+  }
+})
+
+test("the face morph flag stays until the transition ends", async () => {
+  const doc = document as Document & { startViewTransition?: unknown }
+  const ends: (() => void)[] = []
+  const seen: (string | undefined)[] = []
+  doc.startViewTransition = (update: () => void) => {
+    seen.push(document.documentElement.dataset.morph)
+    update()
+    return { finished: new Promise<void>((resolve) => ends.push(resolve)) }
+  }
+  const root = document.documentElement
+  try {
+    morphFace(() => undefined)
+    morphFace(() => undefined)
+    assert.equal(seen[0], "face", "the flag is on the root before the old snapshot")
+    assert.equal(root.dataset.morph, "face")
+    ends[0]()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    assert.equal(root.dataset.morph, "face", "the first morph ending leaves the second its flag")
+    ends[1]()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    assert.equal(root.dataset.morph, undefined, "the last morph clears it")
+  } finally {
+    delete doc.startViewTransition
+    delete root.dataset.morph
   }
 })
