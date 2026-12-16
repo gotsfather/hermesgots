@@ -129,6 +129,11 @@ test("a closed row's closedDay reads its close time, not its last message", () =
     0,
   )
   assert.equal(
+    threadOf(chat({ ...old, archived: true, archivedAt: NOW - HOUR }), NO_RUNS, NOW).closedAt,
+    NOW - HOUR,
+    "a closed row keeps its close time for Done's order",
+  )
+  assert.equal(
     threadOf(chat({ ...old, archived: true, archivedAt: NOW - 25 * HOUR }), NO_RUNS, NOW).closedDay,
     1,
   )
@@ -145,6 +150,7 @@ test("a closed row's closedDay reads its close time, not its last message", () =
   const resolved = threadOf(chat({ ...old, projectId: "p1", resolvedAt: NOW - HOUR }), NO_RUNS, NOW)
   assert.equal(resolved.state, "resolved")
   assert.equal(resolved.closedDay, 0)
+  assert.equal(resolved.closedAt, NOW - HOUR)
 })
 
 test("a pulled archive keeps one clock, and an older undated archive stays undated", () => {

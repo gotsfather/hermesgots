@@ -24,6 +24,9 @@ export interface LaterRow {
   line: string
 }
 
+/** The most Done rows either list draws before Show more. */
+export const DONE_SHOWN = 5
+
 export interface Thread {
   id: string
   kind: ThreadKind
@@ -35,6 +38,8 @@ export interface Thread {
   day: number
   /** Days before today a resolved or archived thread was closed: 0 is today. */
   closedDay?: number
+  /** When the thread was resolved or archived, in ms. */
+  closedAt?: number
   /** The date group a real row sits in; the mock reads `dateGroup(day)`. */
   group?: string
   state?: ThreadState
@@ -144,6 +149,47 @@ export const THREADS: Thread[] = [
     title: "Gym membership",
     line: "Cancelled the renewal.",
     when: "13:40",
+    day: 0,
+    closedDay: 0,
+    archived: true,
+  },
+  {
+    id: "renew",
+    kind: "session",
+    title: "Renew the domain",
+    line: "Resolved after the payment went through.",
+    when: "13:10",
+    day: 0,
+    closedDay: 0,
+    state: "resolved",
+    project: "hermesgots",
+  },
+  {
+    id: "leak",
+    kind: "chat",
+    title: "Kitchen tap drip",
+    line: "Booked the plumber for Thursday.",
+    when: "12:40",
+    day: 0,
+    closedDay: 0,
+    archived: true,
+  },
+  {
+    id: "cleanup",
+    kind: "chat",
+    title: "Clear the downloads folder",
+    line: "Freed 4 GB.",
+    when: "11:55",
+    day: 0,
+    closedDay: 0,
+    archived: true,
+  },
+  {
+    id: "invoice",
+    kind: "chat",
+    title: "Old invoice",
+    line: "Sent to accounts on Monday.",
+    when: "10:20",
     day: 0,
     closedDay: 0,
     archived: true,
@@ -303,7 +349,10 @@ export function todayGroups(rows: Thread[]) {
     .sort((a, b) => Number(!!b.unread) - Number(!!a.unread))
   const done = rows
     .filter((r) => closed(r) && r.closedDay === 0)
-    .sort((a, b) => Number(!!b.unread) - Number(!!a.unread))
+    .sort(
+      (a, b) =>
+        (b.closedAt ?? 0) - (a.closedAt ?? 0) || Number(!!b.unread) - Number(!!a.unread),
+    )
   return { live, need, working, idle, done }
 }
 

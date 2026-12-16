@@ -490,7 +490,7 @@ test("Today orders Working, Idle and Done and counts them on Threads and the sid
         find(`section[aria-label="${name}"] h3`)?.textContent?.replace(/\s+/g, "") ?? ""
       assert.equal(heading("Working"), "Working2")
       assert.equal(heading("Idle"), "Idle3")
-      assert.equal(heading("Done"), "Done2")
+      assert.equal(heading("Done"), "Done6")
       assert.doesNotMatch(document.body.textContent ?? "", /Working now/)
     },
   )
@@ -519,6 +519,58 @@ test("Today orders Working, Idle and Done and counts them on Threads and the sid
       assert.doesNotMatch(document.body.textContent ?? "", /Working now|working/)
     },
   )
+})
+
+test("Done shows five recent rows and toggles the rest on Threads and the sidebar", async () => {
+  await mount(
+    <DeviceProvider device="phone">
+      <ThreadsScreen start="today" />
+    </DeviceProvider>,
+    async () => {
+      const done = () => find('section[aria-label="Done"]')?.textContent ?? ""
+      assert.match(done(), /Tidy the changelog/)
+      assert.doesNotMatch(done(), /Old invoice/, "the sixth closed row waits behind Show more")
+      const toggle = (label: string) =>
+        [...document.querySelectorAll("button")].find(
+          (b) => b.textContent?.trim() === label,
+        ) ?? null
+      await click(toggle("Show more"))
+      assert.ok(find('button[aria-expanded="true"]'), "the toggle says it is open")
+      assert.match(done(), /Old invoice/, "Show more reveals the rest")
+      await click(toggle("Show less"))
+      assert.doesNotMatch(done(), /Old invoice/, "Show less folds them back")
+    },
+  )
+
+  const rows: Thread[] = Array.from({ length: 6 }, (_, i) => ({
+    id: `done${i + 1}`,
+    kind: "chat",
+    title: `Done row ${i + 1}`,
+    line: "",
+    when: "",
+    day: 0,
+    archived: true,
+    closedDay: 0,
+    closedAt: 1_000 + i,
+  }))
+  await mount(<ThreadSideList rows={rows} view="today" onOpen={() => undefined} />, async () => {
+    const done = () => find('section[aria-label="Done"]')?.textContent ?? ""
+    assert.equal(
+      find('section[aria-label="Done"] h3')?.textContent?.replace(/\s+/g, ""),
+      "Done6",
+      "the heading still counts every closed row",
+    )
+    assert.match(done(), /Done row 6/, "newest closed first")
+    assert.match(done(), /Done row 2/)
+    assert.doesNotMatch(done(), /Done row 1/, "the sixth row waits behind Show more")
+    const toggle = (label: string) =>
+      [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label) ??
+      null
+    await click(toggle("Show more"))
+    assert.match(done(), /Done row 1/, "Show more reveals the oldest")
+    await click(toggle("Show less"))
+    assert.doesNotMatch(done(), /Done row 1/, "Show less folds it back")
+  })
 })
 
 test("the Threads box's + opens a new thread with its add sheet; Today leaves out empty groups", async () => {

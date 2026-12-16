@@ -130,7 +130,7 @@ export const TODAY: SideGroup[] = [
   },
   {
     name: "Done",
-    note: "2",
+    note: "6",
     rows: [
       {
         title: "Tidy the changelog",
@@ -142,6 +142,34 @@ export const TODAY: SideGroup[] = [
       {
         title: "Gym membership",
         line: "Archived today at 13:40",
+        icon: HistoryIcon,
+        done: true,
+        bot: "hermes",
+      },
+      {
+        title: "Renew the domain",
+        line: "Resolved today at 13:10",
+        icon: CodeXmlIcon,
+        done: true,
+        bot: "hermes",
+      },
+      {
+        title: "Kitchen tap drip",
+        line: "Archived today at 12:40",
+        icon: HistoryIcon,
+        done: true,
+        bot: "hermes",
+      },
+      {
+        title: "Clear the downloads folder",
+        line: "Archived today at 11:55",
+        icon: HistoryIcon,
+        done: true,
+        bot: "hermes",
+      },
+      {
+        title: "Old invoice",
+        line: "Archived today at 10:20",
         icon: HistoryIcon,
         done: true,
         bot: "hermes",

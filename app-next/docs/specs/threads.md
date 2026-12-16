@@ -69,7 +69,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Working: running threads with today’s spinner and a status line, like “2 sub-agents at work”. Naming the tool a row is running (“Running bash”) needs plugin work: `runs/live` doesn’t say which tool is running.
 - Idle: today’s live threads that are not waiting or working, unread first in weight, newest on top.
 - Later: the bot’s routines whose next run (the host’s next_run_at) falls before midnight. Tap one to open it in the profile’s Upcoming tab.
-- Done: threads resolved or archived today, unread first, newest on top.
+- Done: threads resolved or archived today, newest closed first. The five most recent show first, with Show more and Show less in both Threads and the sidebar.
 - The Threads label in the places row counts waits with a blue badge. All of this is new layout over data the host already gives.
 
 ### What All shows
