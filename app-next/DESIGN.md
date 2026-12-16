@@ -745,8 +745,9 @@ wide on a phone and 448px wider, with 22px corners. The composer is a pill at le
 from the sides, that grows with the words to eight lines and then scrolls, with a 40px send button
 that becomes Stop when the box is empty and the bot is working, and the mic beside it whether the box
 holds words or not; what the mic hears lands at the caret the take started from. A coding session's
-mode is an 18px badge on its + button; the + menu starts with the Mode switch (Plan | Accept edits |
-Auto) and the line saying what the picked mode does. When the words no longer fit beside
+mode is an 18px badge on its + button; the + menu puts the Mode switch (Plan | Accept edits | Auto)
+and the line saying what the picked mode does under its Photos, Camera and Files tiles, with room
+above and below it. When the words no longer fit beside
 the controls — the + button and the send button — they move to a line above across
 the box's full width, sitting 6px above the controls' row (2px field padding plus the 4px row gap), which keeps the bottom with the gap between them empty; the
 move is animated — the box grows, the field slides across and the controls step down — and snaps

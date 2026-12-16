@@ -243,28 +243,6 @@ export function PlusSheet({
   }
   const content = (
     <>
-      {mode && shown && (
-        <>
-          <div className="flex flex-col gap-2">
-            <p className="text-xs font-semibold text-muted-foreground">Mode</p>
-            <Segmented
-              label="Mode"
-              options={MODE_OPTIONS}
-              value={shown}
-              onChange={(next) => void pick(next)}
-              saving={saving}
-            />
-            <p
-              aria-live="polite"
-              className="flex gap-2 text-[13px] leading-[18px] text-muted-foreground"
-            >
-              <ModeLineIcon mode={shown} />
-              {MODE_LINES[shown]}
-            </p>
-          </div>
-          <div className="h-px bg-border" />
-        </>
-      )}
       <div className="grid grid-cols-3 gap-2">
         {ADD_FROM.map(([t, Icon, from]) => (
           <label
@@ -286,6 +264,24 @@ export function PlusSheet({
           </label>
         ))}
       </div>
+      {mode && shown && (
+        <div className="flex flex-col gap-2 py-2">
+          <Segmented
+            label="Mode"
+            options={MODE_OPTIONS}
+            value={shown}
+            onChange={(next) => void pick(next)}
+            saving={saving}
+          />
+          <p
+            aria-live="polite"
+            className="flex gap-2 text-[13px] leading-[18px] text-muted-foreground"
+          >
+            <ModeLineIcon mode={shown} />
+            {MODE_LINES[shown]}
+          </p>
+        </div>
+      )}
       <SheetRow
         icon={SlashIcon}
         title="Skills and commands"

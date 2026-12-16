@@ -122,15 +122,32 @@ test("with a mode the + menu shows the Mode part, and without one it doesn't", a
   const mode: ModeControl = { value: "auto", saving: false, onChange: async () => true }
   await mount(<Board device="phone" mode={mode} />, async () => {
     const menu = dialog()
-    assert.match(menu?.textContent ?? "", /Mode/, "the Mode label sits above the switch")
+    assert.doesNotMatch(menu?.textContent ?? "", /\bMode\b/, "no Mode heading above the switch")
     assert.deepEqual(
       modeTabs().map((tab) => tab.textContent),
       ["Plan", "Accept edits", "Auto"],
     )
     assert.equal(modeTabs()[2].getAttribute("aria-selected"), "true", "Auto is selected")
     assert.match(menu?.textContent ?? "", /Makes changes and runs commands without asking\./)
-    assert.match(menu?.textContent ?? "", /Photos\s+Camera\s+Files/, "the tiles stay below")
-    assert.ok(menu?.querySelector("hr, .h-px"), "a hairline separates the Mode part from the tiles")
+    assert.match(menu?.textContent ?? "", /Photos\s+Camera\s+Files/, "the tiles stay above")
+    const tiles = [...(menu?.querySelectorAll("label") ?? [])]
+    const switcher = menu?.querySelector('[role="tablist"][aria-label="Mode"]')
+    assert.equal(tiles.length, 3, "the three tiles come first")
+    assert.ok(
+      tiles[2].compareDocumentPosition(switcher!) & Node.DOCUMENT_POSITION_FOLLOWING,
+      "the switch sits under the tiles",
+    )
+    const skills = [...(menu?.querySelectorAll("button") ?? [])].find((b) =>
+      b.textContent?.includes("Skills and commands"),
+    )
+    assert.ok(
+      switcher!.compareDocumentPosition(skills!) & Node.DOCUMENT_POSITION_FOLLOWING,
+      "and above the skill rows",
+    )
+    assert.ok(
+      switcher?.parentElement?.classList.contains("py-2"),
+      "with room above and below to stand apart",
+    )
   })
   await mount(<Board device="phone" />, async () => {
     assert.equal(dialog()?.querySelector('[role="tablist"][aria-label="Mode"]'), null)
