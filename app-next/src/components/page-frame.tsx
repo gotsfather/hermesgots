@@ -107,13 +107,7 @@ export function PhoneTop({ search }: { search: string }) {
 }
 
 /** A home's title and the line under it, in the size each device gives them. */
-export function HomeTitle({
-  title,
-  children,
-}: {
-  title: string
-  children?: ReactNode
-}) {
+export function HomeTitle({ title, children }: { title: string; children?: ReactNode }) {
   const device = useDevice()
   return (
     <div className="flex flex-col gap-1.5">
@@ -130,28 +124,19 @@ export function HomeTitle({
   )
 }
 
-/** The way back from one project, session or routine to its home, named on a wide screen. */
-export function BackButton({
-  to,
-  wide,
-  onClick,
-}: {
-  to: string
-  wide: boolean
-  onClick?: () => void
-}) {
+/**
+ * The way back from one project, session or routine to its home: the arrow alone, everywhere. Its
+ * name says where it goes, or just "Back" where there is no page to name.
+ */
+export function BackButton({ to, onClick }: { to?: string; onClick?: () => void }) {
   return (
     <button
       type="button"
-      aria-label={`Back to ${to}`}
+      aria-label={to ? `Back to ${to}` : "Back"}
       onClick={onClick}
-      className={cn(
-        "inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full text-sm font-medium hover:bg-accent",
-        wide ? "pr-3.5 pl-2" : "w-11 justify-center",
-      )}
+      className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent"
     >
       <ArrowLeftIcon aria-hidden className="size-5" />
-      {wide && to}
     </button>
   )
 }
@@ -224,13 +209,7 @@ export function SendButton({ typed, label = "Send" }: { typed: boolean; label?: 
  * waits in its place. Both keep the box's 720 px measure, so a card lines up with the box it stands
  * in for.
  */
-export function FootSlot({
-  className,
-  children,
-}: {
-  className?: string
-  children: ReactNode
-}) {
+export function FootSlot({ className, children }: { className?: string; children: ReactNode }) {
   const device = useDevice()
   return (
     <div className={cn("pt-2", device === "phone" ? "px-3 pb-6" : "px-7 pb-5", className)}>
@@ -270,7 +249,9 @@ export function PageSheet({
           <XIcon aria-hidden className="size-5" />
         </button>
       </header>
-      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 pb-[max(1.5rem,var(--safe-bottom))]">{children}</div>
+      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 pb-[max(1.5rem,var(--safe-bottom))]">
+        {children}
+      </div>
     </SheetFrame>
   )
 }

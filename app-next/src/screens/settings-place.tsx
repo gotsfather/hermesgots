@@ -151,7 +151,7 @@ export function SettingsPage({
     <div className="mx-auto flex w-full max-w-[640px] flex-col gap-6 pb-8">
       <div className="flex items-center gap-2">
         {wide ? (
-          <BackButton to={section ? "Settings" : "Back"} wide onClick={onBack} />
+          <BackButton to={section ? "Settings" : undefined} onClick={onBack} />
         ) : (
           <FloatButton aria-label="Back" onClick={onBack}>
             <ArrowLeftIcon />

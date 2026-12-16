@@ -382,7 +382,6 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
         <AskCard
           value={ask}
           kind={kind}
-          note="Hermes reads nothing until you’ve checked its brief"
           onChange={setAsk}
           onKind={setKind}
           onStart={begin}

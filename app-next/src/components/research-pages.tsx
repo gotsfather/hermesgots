@@ -302,7 +302,7 @@ export function MissionPage({
             past ? "border-border" : "border-transparent",
           )}
         >
-          <BackButton to="Research" wide={wide} onClick={onBack} />
+          <BackButton to="Research" onClick={onBack} />
           <button
             type="button"
             aria-label={`${bot.name}’s profile`}
@@ -567,16 +567,18 @@ export function MissionPage({
                   )}
                   {!memo &&
                     c.secs.map(([t, segs], i) => (
-                    <section key={`${i}${t}`} className="flex flex-col gap-2">
-                      <h2 className="flex items-baseline gap-2.5 text-xl font-semibold tracking-tight">
-                        <span className="font-mono text-[13px] font-normal text-muted-foreground">
-                          {i + 1}
-                        </span>
-                        {t}
-                      </h2>
-                      <p className="text-[17px] leading-relaxed text-foreground/90">{run(segs)}</p>
-                    </section>
-                  ))}
+                      <section key={`${i}${t}`} className="flex flex-col gap-2">
+                        <h2 className="flex items-baseline gap-2.5 text-xl font-semibold tracking-tight">
+                          <span className="font-mono text-[13px] font-normal text-muted-foreground">
+                            {i + 1}
+                          </span>
+                          {t}
+                        </h2>
+                        <p className="text-[17px] leading-relaxed text-foreground/90">
+                          {run(segs)}
+                        </p>
+                      </section>
+                    ))}
                 </>
               )}
 

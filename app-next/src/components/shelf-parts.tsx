@@ -156,7 +156,7 @@ export function PickCard({
   return (
     <section
       aria-label="Got some time?"
-      className="flex flex-col gap-4 rounded-[26px] bg-foreground p-5 text-background"
+      className="ink-card flex flex-col gap-4 rounded-[26px] bg-foreground p-5 text-background"
     >
       <h2 className="text-lg font-semibold">Got some time?</h2>
       <div className="flex gap-2 overflow-x-auto">
@@ -323,7 +323,7 @@ export function ShelfPageHead({ onBack, children }: { onBack: () => void; childr
   const phone = useDevice() === "phone"
   return (
     <header className={cn("flex items-center gap-2", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}>
-      <BackButton to="Shelf" wide={!phone} onClick={onBack} />
+      <BackButton to="Shelf" onClick={onBack} />
       <span className="flex-1" />
       {children}
     </header>

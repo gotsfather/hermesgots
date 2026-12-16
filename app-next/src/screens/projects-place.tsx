@@ -415,7 +415,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
       )}
     >
       <div className={cn("flex items-center", phone && "pt-1")}>
-        <BackButton to="Projects" wide={!phone} onClick={() => onOpen(undefined)} />
+        <BackButton to="Projects" onClick={() => onOpen(undefined)} />
         <span className="flex-1" />
         <button
           type="button"
@@ -595,7 +595,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
   const boardWait = (
     <div className={cn("flex flex-col", phone ? "gap-4 pb-4" : "gap-5 px-7 pt-5")}>
       <div className={cn("flex items-center", phone && "pt-1")}>
-        <BackButton to="Projects" wide={!phone} onClick={() => onOpen(undefined)} />
+        <BackButton to="Projects" onClick={() => onOpen(undefined)} />
       </div>
       {list.failed && !projects && (
         <>

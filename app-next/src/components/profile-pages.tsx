@@ -41,7 +41,7 @@ export function ProfileFrame({
     <div className="mx-auto flex w-full max-w-[560px] flex-col gap-5 pb-8">
       <div className="flex min-h-14 items-center justify-between gap-2">
         {wide ? (
-          <BackButton to={back} wide onClick={onBack} />
+          <BackButton to={back} onClick={onBack} />
         ) : (
           <FloatButton aria-label="Back" onClick={onBack}>
             <ArrowLeftIcon />

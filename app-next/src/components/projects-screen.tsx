@@ -213,7 +213,7 @@ export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
   const board = (
     <div className={cn("flex flex-col", phone ? "gap-4 px-4" : "h-full gap-5 px-7 pt-5")}>
       <div className={cn("flex items-center", phone && "pt-2")}>
-        <BackButton to="Projects" wide={!phone} onClick={() => setOnBoard(false)} />
+        <BackButton to="Projects" onClick={() => setOnBoard(false)} />
         <span className="flex-1" />
         <button
           type="button"

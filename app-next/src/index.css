@@ -185,6 +185,16 @@
   }
 }
 
+/*
+ * The large dark card a screen leads with (Record a meeting, New research, Shelf's box): ink on
+ * paper in the light, and in the dark a calm raised grey with light words, never a white slab on
+ * black. Its parts keep using foreground and background, which this swaps inside the card.
+ */
+.dark .ink-card {
+  --foreground: oklch(0.3 0 0);
+  --background: oklch(0.94 0 0);
+}
+
 @theme inline {
   --animate-work-pulse: work-pulse 1.8s ease-in-out infinite;
   --font-sans: "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
@@ -695,6 +705,29 @@
 }
 ::view-transition-new(hub-page) {
   animation: m-page-in var(--arrive) var(--ease-glide) both;
+}
+/* Switching bots on a wide screen: the sidebar's list slides out to the left and the new bot's
+ * slides in from it. It is named only while a bot switch runs, so a page slide never captures it. */
+:root[data-swap="bot"] .m-side {
+  view-transition-name: hub-side;
+}
+:root[data-swap="bot"]::view-transition-old(hub-side) {
+  animation: m-side-out var(--leave) var(--ease-glide) both;
+}
+:root[data-swap="bot"]::view-transition-new(hub-side) {
+  animation: m-side-in var(--arrive) var(--ease-glide) both;
+}
+@keyframes m-side-out {
+  to {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+}
+@keyframes m-side-in {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
 }
 ::view-transition-old(root),
 ::view-transition-new(root) {

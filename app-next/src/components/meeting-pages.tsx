@@ -44,7 +44,7 @@ export function PageHead({
   const phone = device === "phone"
   return (
     <header className={cn("flex items-center gap-3", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}>
-      <BackButton to="Meetings" wide={!phone} onClick={onBack} />
+      <BackButton to="Meetings" onClick={onBack} />
       <CoinFace coin={coin} size={phone ? 32 : 40} label={`${coin.name}’s profile`} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-lg font-semibold">{title}</span>
