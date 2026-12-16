@@ -85,7 +85,10 @@ export const THEME_PREVIEWS: Record<ThemeName, { light: ThemePreview; dark: Them
   },
 }
 
-/** The name of the account document's record that holds the theme choice. */
+/** The account document this app keeps its theme choice in, apart from today's `settings`. */
+export const THEME_DOCUMENT = "appearance"
+
+/** The name of that document's record that holds the theme choice. */
 export const THEME_RECORD = "theme"
 
 const KEY = "theme-choice"

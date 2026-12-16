@@ -15,6 +15,7 @@ import {
   type ThemeName,
   type ThemePreview,
 } from "@/lib/theme"
+import { syncNow } from "@/lib/sync"
 import { cn } from "@/lib/utils"
 
 type ModeValue = "light" | "dark" | "system"
@@ -52,7 +53,10 @@ export function AppearanceSettings() {
               key={value}
               label={label}
               pressed={pickedTheme === value}
-              onPress={() => setThemeChoice(value)}
+              onPress={() => {
+                setThemeChoice(value)
+                void syncNow()
+              }}
             >
               <MiniApp preview={THEME_PREVIEWS[value][dark ? "dark" : "light"]} />
             </PickerCard>

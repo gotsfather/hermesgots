@@ -12,8 +12,10 @@ import {
 import { forgetCommunity } from "@/lib/community"
 import { clearAccountData, db, deleteProfile, type Profile } from "@/lib/db"
 import { syncCanvasWidgetBot } from "@/lib/canvas-widget-native"
-import { mergeDocs, type Doc, type Entry } from "@/lib/merge"
+import { syncDocument, type DocStore } from "@/lib/doc-sync"
+import type { Doc, Entry } from "@/lib/merge"
 import { stopRegistryReads, syncRegistry } from "@/lib/registry"
+import { syncThemeDocument } from "@/lib/theme-sync"
 import {
   generateDataKey,
   hasPasskeys,
@@ -236,6 +238,14 @@ async function writeDoc<T>(key: CryptoKey, name: string, entries: Doc<T>, etag?:
   return putDoc(name, await seal(key, entries, `gots:${userId()}:${name}`), etag)
 }
 
+function docStore(key: CryptoKey): DocStore {
+  return {
+    read: <T>(name: string) => readDoc<T>(key, name),
+    write: <T>(name: string, entries: Doc<T>, etag?: string) =>
+      writeDoc<T>(key, name, entries, etag),
+  }
+}
+
 /**
  * Pulls a document, merges it with this device's records and writes it back if this device had
  * anything newer. Retries when another device wrote in between.
@@ -246,14 +256,7 @@ async function syncDoc<T>(
   local: () => Promise<Doc<T>>,
   apply: (pull: [string, Entry<T>][]) => Promise<void>,
 ) {
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const remote = await readDoc<T>(key, name)
-    const { merged, pull, changed } = mergeDocs(remote.entries, await local())
-    if (changed && !(await writeDoc(key, name, merged, remote.etag))) continue
-    await apply(pull)
-    return merged
-  }
-  throw new Error("Another device kept changing the same data. Try again.")
+  return syncDocument<T>(docStore(key), name, local, apply)
 }
 
 /** The synced part of a bot: everything but its id, its clock and this device's own fields. */
@@ -312,6 +315,15 @@ async function syncBots(key: CryptoKey) {
   }
 }
 
+/**
+ * Carries the device's theme choice through the account's own appearance document, apart from
+ * today's `settings` record: this device writes its choice on the clock it moved, and adopts the
+ * account's when that one is newer.
+ */
+async function syncTheme(key: CryptoKey) {
+  await syncThemeDocument(docStore(key))
+}
+
 async function currentKey() {
   return state.vault === "unlocked" ? localKey() : undefined
 }
@@ -334,6 +346,7 @@ export function syncNow(): Promise<void> {
       try {
         await ensureInbox(key)
         await syncBots(key)
+        await syncTheme(key)
         setState({ error: undefined })
       } catch (error) {
         setState({ error: error instanceof Error ? error.message : "Sync failed" })
