@@ -5,7 +5,16 @@
  * today's steer.
  */
 import { ArrowUpIcon, FileIcon, MicIcon, PlusIcon, SquareIcon } from "lucide-react"
-import { useId, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react"
+import {
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+  type ReactNode,
+  type RefObject,
+} from "react"
 
 import { cn } from "@/lib/utils"
 import { reducedMotion } from "@/lib/motion"
@@ -26,6 +35,8 @@ interface ComposerProps {
   onTalk?: () => void
   /** The mic under a finger or pointer: a tap starts a take, a hold talks until you let go. */
   onTalkPress?: (event: PointerEvent<HTMLButtonElement>) => void
+  /** The words field, for a caller that reads the caret or puts it back after a take. */
+  fieldRef?: RefObject<HTMLTextAreaElement | null>
   /** The mic is listening: the button stops it. */
   listening?: boolean
   /** The host can't hear you yet: the mic is greyed, and pressing it says why. */
@@ -64,6 +75,7 @@ export function PromptForm({
   className,
   inputClassName,
   multiline,
+  fieldRef,
 }: {
   value: string
   /** Sendable with no words: files are there. */
@@ -78,6 +90,8 @@ export function PromptForm({
   after: (typed: boolean) => ReactNode
   className?: string
   inputClassName?: string
+  /** The words field, handed out for a caller that needs its caret. */
+  fieldRef?: RefObject<HTMLTextAreaElement | null>
   /**
    * The words wrap onto as many lines as they take, up to eight, then scroll. On a keyboard Enter
    * sends and Shift+Enter starts a line; on a touch screen Enter starts a line and the button sends.
@@ -86,6 +100,13 @@ export function PromptForm({
 }) {
   const typed = value.trim().length > 0 || Boolean(ready)
   const box = useRef<HTMLTextAreaElement>(null)
+  const attachBox = useCallback(
+    (node: HTMLTextAreaElement | null) => {
+      box.current = node
+      if (fieldRef) fieldRef.current = node
+    },
+    [fieldRef],
+  )
   /**
    * Whether the words have moved to the line above the controls, because they no longer fit beside
    * them. The room is measured afresh from the box and its controls' own widths, so a resize or a
@@ -188,7 +209,7 @@ export function PromptForm({
       >
         {before}
         <textarea
-          ref={box}
+          ref={attachBox}
           rows={1}
           value={value}
           onChange={(e) => onChange?.(e.target.value)}
@@ -207,7 +228,7 @@ export function PromptForm({
             inputClassName,
           )}
         />
-        <span className={cn("flex shrink-0 items-center", stacked && "ml-auto")}>
+        <span className={cn("flex shrink-0 items-center gap-0.5", stacked && "ml-auto")}>
           {after(typed)}
         </span>
       </form>
@@ -353,8 +374,32 @@ export function Composer({
   menu,
   ready,
   className,
+  fieldRef,
 }: ComposerProps) {
   const words = placeholder ?? (busy ? "Add to it, or ask something next" : `Message ${botName}`)
+  const micButton = (
+    <button
+      type="button"
+      aria-label={micOff ? "Talk, not available yet" : listening ? "Stop listening" : "Talk"}
+      aria-pressed={listening ?? undefined}
+      onPointerDown={onTalkPress}
+      onClick={(event) => {
+        // A pointer's press already started the take; a key's click has no pointer.
+        if (!onTalkPress || keyboardClick(event)) onTalk?.()
+      }}
+      onContextMenu={(event) => event.preventDefault()}
+      className={cn(
+        "inline-flex size-11 shrink-0 touch-none items-center justify-center rounded-full select-none",
+        listening
+          ? "bg-(--hub) text-primary-foreground motion-safe:animate-pulse"
+          : micOff
+            ? "text-muted-foreground opacity-50"
+            : "text-muted-foreground hover:bg-accent",
+      )}
+    >
+      <MicIcon className="size-5" />
+    </button>
+  )
   return (
     <div className={cn("relative flex flex-col gap-2 px-4", className)}>
       <Presence>
@@ -368,6 +413,7 @@ export function Composer({
       {voice ?? (
         <PromptForm
           multiline
+          fieldRef={fieldRef}
           className="flex min-h-[52px] items-end gap-1 rounded-[26px] bg-muted py-1 pr-1.5 pl-1"
           value={value}
           onChange={onChange}
@@ -388,50 +434,29 @@ export function Composer({
               {tools && <span className="mr-2 ml-1 flex shrink-0 items-center">{tools}</span>}
             </>
           }
-          after={(typed) =>
-            typed ? (
-              <button
-                type="submit"
-                aria-label={busy ? (steer ? "Send now" : "Send next") : "Send"}
-                className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-(--hub) text-primary-foreground"
-              >
-                <ArrowUpIcon className="size-5" />
-              </button>
-            ) : busy ? (
-              <button
-                type="button"
-                aria-label={`Stop ${botName}`}
-                onClick={onStop}
-                className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-foreground text-background"
-              >
-                <SquareIcon className="size-3.5 fill-current" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                aria-label={
-                  micOff ? "Talk, not available yet" : listening ? "Stop listening" : "Talk"
-                }
-                aria-pressed={listening ?? undefined}
-                onPointerDown={onTalkPress}
-                onClick={(event) => {
-                  // A pointer's press already started the take; a key's click has no pointer.
-                  if (!onTalkPress || keyboardClick(event)) onTalk?.()
-                }}
-                onContextMenu={(event) => event.preventDefault()}
-                className={cn(
-                  "inline-flex size-11 shrink-0 touch-none items-center justify-center rounded-full select-none",
-                  listening
-                    ? "bg-(--hub) text-primary-foreground motion-safe:animate-pulse"
-                    : micOff
-                      ? "text-muted-foreground opacity-50"
-                      : "text-muted-foreground hover:bg-accent",
-                )}
-              >
-                <MicIcon className="size-5" />
-              </button>
-            )
-          }
+          after={(typed) => (
+            <>
+              {micButton}
+              {typed ? (
+                <button
+                  type="submit"
+                  aria-label={busy ? (steer ? "Send now" : "Send next") : "Send"}
+                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-(--hub) text-primary-foreground"
+                >
+                  <ArrowUpIcon className="size-5" />
+                </button>
+              ) : busy ? (
+                <button
+                  type="button"
+                  aria-label={`Stop ${botName}`}
+                  onClick={onStop}
+                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-foreground text-background"
+                >
+                  <SquareIcon className="size-3.5 fill-current" />
+                </button>
+              ) : null}
+            </>
+          )}
         />
       )}
     </div>
