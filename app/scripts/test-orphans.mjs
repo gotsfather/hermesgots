@@ -15,7 +15,7 @@ import test from "node:test"
 import { forgetOrphans, orphaned, orphansOf } from "../netlify/lib/orphans.ts"
 import { memoryStore } from "./netlify-store.mjs"
 
-const DOCS = ["vault", "bots", "prompts", "settings", "shares", "code"]
+const DOCS = ["vault", "bots", "prompts", "settings", "appearance", "shares", "code"]
 const NOW = Date.UTC(2026, 11, 6, 12)
 
 /** The three stores the record lives across, and a clock a case can move. */

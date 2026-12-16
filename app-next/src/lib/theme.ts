@@ -58,7 +58,7 @@ export const THEME_PREVIEWS: Record<ThemeName, { light: ThemePreview; dark: Them
       card: CATPPUCCIN.mocha.surface0.hex,
       foreground: CATPPUCCIN.mocha.text.hex,
       muted: CATPPUCCIN.mocha.surface1.hex,
-      mutedForeground: CATPPUCCIN.mocha.subtext0.hex,
+      mutedForeground: CATPPUCCIN.mocha.subtext1.hex,
       accent: CATPPUCCIN.mocha.green.hex,
       border: CATPPUCCIN.mocha.surface1.hex,
     },

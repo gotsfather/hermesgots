@@ -181,6 +181,15 @@ test("the cards' previews draw each theme's own palette in both modes", () => {
   assert.equal(THEME_PREVIEWS.amoled.dark.background, "#000000")
   assert.equal(THEME_PREVIEWS.amoled.dark.card, "#0a0a0a")
   assert.equal(THEME_PREVIEWS.amoled.dark.accent, CATPPUCCIN.mocha.green.hex)
+  assert.equal(THEME_PREVIEWS.catppuccin.light.mutedForeground, CATPPUCCIN.latte.subtext1.hex)
+  assert.equal(THEME_PREVIEWS.catppuccin.dark.mutedForeground, CATPPUCCIN.mocha.subtext1.hex)
+  const darkMuted = colourOf("muted-foreground", "catppuccin", true)
+  near(darkMuted.l, CATPPUCCIN.mocha.subtext1.l, "dark muted foreground lightness")
+  near(darkMuted.c, CATPPUCCIN.mocha.subtext1.c, "dark muted foreground chroma")
+  assert.ok(
+    Math.abs(darkMuted.h - CATPPUCCIN.mocha.subtext1.h) < 0.006,
+    "dark muted foreground hue",
+  )
 })
 
 test("the stored theme is AMOLED until a device picks one, and the pick keeps its clock", () => {

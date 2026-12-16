@@ -346,7 +346,12 @@ export function syncNow(): Promise<void> {
       try {
         await ensureInbox(key)
         await syncBots(key)
-        await syncTheme(key)
+        try {
+          await syncTheme(key)
+        } catch (error) {
+          // The theme isn't worth the bots and the registry this pass carries.
+          console.debug("[gots] Syncing the theme failed:", error)
+        }
         setState({ error: undefined })
       } catch (error) {
         setState({ error: error instanceof Error ? error.message : "Sync failed" })
