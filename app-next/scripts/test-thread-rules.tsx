@@ -60,6 +60,7 @@ test("a run held on an approval waits on the reader, and a waking session still 
 test("the plugin's live answer keeps only what this build knows how to say", () => {
   const read = parseLiveRuns({
     sessions: { a: "running", b: "waiting_for_approval", c: "stopping" },
+    run_ids: { a: "r1", b: 4 },
     waiting: {
       a: { kind: "question", count: 2, project: "p" },
       b: { kind: "approval", command: "rm -rf node_modules\nmore" },
@@ -70,6 +71,7 @@ test("the plugin's live answer keeps only what this build knows how to say", () 
     ended: { a: 5 },
   })
   assert.deepEqual([...read.running], ["a"])
+  assert.deepEqual(read.runs, { a: "r1" })
   assert.deepEqual([...read.approval], ["b"])
   assert.deepEqual(Object.keys(read.waiting), ["a", "b"])
   assert.equal(read.waiting.a.project, "p")
