@@ -132,8 +132,9 @@ test("Code sorts the sessions into bands, and a session opens with its own heade
     await click(find('section[aria-label="Working"] button'))
     await settle()
     assert.ok(find('button[aria-label="Back to Code"]'), "the session's own header")
-    assert.ok(button("Finish"), "Finish is at hand")
-    assert.match(main(), /Gots/)
+    assert.match(find("[data-thread-head]")?.textContent ?? "", /Gots/, "its project in the bar")
+    await click(find('button[aria-label="Thread options"]'))
+    assert.ok(button("Finish session"), "Finish is in the thread's menu")
   })
   globalThis.fetch = realFetch
   await db.conversations.clear()

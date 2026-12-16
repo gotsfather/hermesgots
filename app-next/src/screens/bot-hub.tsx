@@ -19,12 +19,14 @@ import {
   useState,
   type ReactNode,
 } from "react"
-import { ArrowLeftIcon } from "lucide-react"
+import { CheckCheckIcon } from "lucide-react"
 import { Navigate, useLocation, useNavigate, useParams } from "react-router"
 
 import { needYou, type Bot } from "@/components/bots"
 import type { ProfileTab } from "@/components/profile-parts"
 import { Hub } from "@/components/hub"
+import { FaceButton } from "@/components/face-button"
+import { FaceBar, ThreadBar } from "@/components/thread-bar"
 import { Mark } from "@/components/mark"
 import { NO_LINES, WORKSHOP, type PlaceLine } from "@/components/menu-data"
 import { PLACES, sidebarOnly, type Place } from "@/components/places"
@@ -277,6 +279,10 @@ function BotHubFor({
     onNew: (text) => openThread("new", { send: text }),
     onStartWith: (how, text) => openThread("new", { with: how, quote: text || undefined }),
     onLater: openLater,
+    // A thread deleted from its own menu leaves its screen for the list.
+    onRemoved: (ids) => {
+      if (opens && ids.includes(opens)) leaveThread()
+    },
   })
   const openChat = opens ? threadsRow(threads.rows, opens) : undefined
   /** Back from a thread: to the board or Code it was opened from, else to Threads. */
@@ -288,7 +294,6 @@ function BotHubFor({
   const codeSession = useCodeSession(bot, chat, {
     chatId: opens ?? undefined,
     onScreen: opens !== undefined,
-    backTo: fromBoard ?? "threads",
     onBack: leaveThread,
   })
   /** Whether the board open now was opened from the gallery, so going back is a step back. */
@@ -677,9 +682,58 @@ function BotHubFor({
     ...(shelfPage.unread > 0 && { shelf: { line: `${shelfPage.unread} unread` } }),
   }
 
+  const faceTap = () => (rosterOpen ? closeRoster() : go("profile"))
+  const faceHold = () => {
+    setRosterOpen(true)
+    if (pointerDown.current) setHeld(true)
+  }
+  const session = codeSession.on ? codeSession.header : null
+  const finish = session?.finish
+  // An open thread's bar, a chat thread's and a coding session's alike; on a wider screen the main
+  // chat floats the bot's face over its top, as a phone's header does.
+  const head =
+    opens !== undefined ? (
+      <ThreadBar
+        bot={bot}
+        phone={device === "phone"}
+        title={session?.title ?? openChat?.title ?? (opens === null ? "New thread" : "")}
+        line={
+          session
+            ? session.line
+            : [openChat?.project, openChat?.state === "waiting" ? openChat.reason : null]
+                .filter(Boolean)
+                .join(" · ")
+        }
+        lineTone={session ? "mono" : "info"}
+        backTo={fromBoard ?? "threads"}
+        onBack={leaveThread}
+        onMenu={
+          openChat &&
+          (() =>
+            threads.openMenu(
+              openChat.id,
+              finish && [{ icon: CheckCheckIcon, title: "Finish session", onClick: finish }],
+            ))
+        }
+      >
+        {codeSession.on && codeSession.strip}
+      </ThreadBar>
+    ) : page === "chat" && device !== "phone" ? (
+      <FaceBar>
+        <FaceButton
+          bot={chat.bot}
+          others={others}
+          open={rosterOpen}
+          onTap={faceTap}
+          onHold={faceHold}
+        />
+      </FaceBar>
+    ) : undefined
+
   return (
     <Hub
       bot={chat.bot}
+      head={head}
       others={others}
       place={place}
       lines={placeLines}
@@ -739,7 +793,12 @@ function BotHubFor({
           openChat?.state === "resolved" ? (
             <ResolvedCard onReopen={() => void reopenThread(openChat.id)} />
           ) : codeSession.on ? (
-            chat.dockWith({ edge: codeSession.edge, slot: codeSession.slot, steps: false })
+            chat.dockWith({
+              edge: codeSession.edge,
+              tools: codeSession.tools,
+              slot: codeSession.slot,
+              steps: false,
+            })
           ) : (
             chat.dock
           )
@@ -760,11 +819,8 @@ function BotHubFor({
         ) : undefined
       }
       rosterOpen={rosterOpen}
-      onFaceTap={() => (rosterOpen ? closeRoster() : go("profile"))}
-      onFaceHold={() => {
-        setRosterOpen(true)
-        if (pointerDown.current) setHeld(true)
-      }}
+      onFaceTap={faceTap}
+      onFaceHold={faceHold}
       onMenu={() => setDrawer(true)}
       roster={
         <Presence>
@@ -840,7 +896,7 @@ function BotHubFor({
             )}
           </Presence>
           <Presence>{(page === "chat" || opens !== undefined) && chat.sheet}</Presence>
-          {page === "threads" && opens === undefined && threads.over}
+          {page === "threads" && threads.over}
           {page === "profile" && profilePage.over}
           {page === "projects" && projectsPage.over}
           {page === "routines" && routinesPage.over}
@@ -869,28 +925,7 @@ function BotHubFor({
       {page === "chat" ? (
         chat.log
       ) : opens !== undefined ? (
-        codeSession.on ? (
-          <>
-            <StickyHead phone={device === "phone"}>
-              {codeSession.header}
-              {codeSession.strip}
-            </StickyHead>
-            {chat.log}
-          </>
-        ) : (
-          <>
-            <StickyHead phone={device === "phone"}>
-              <ThreadHeader
-                title={openChat?.title ?? (opens === null ? "New thread" : "")}
-                line={[openChat?.project, openChat?.state === "waiting" ? openChat.reason : null]
-                  .filter(Boolean)
-                  .join(" · ")}
-                onBack={leaveThread}
-              />
-            </StickyHead>
-            {chat.log}
-          </>
-        )
+        chat.log
       ) : page === "threads" ? (
         threads.body
       ) : page === "settings" ? (
@@ -1041,52 +1076,6 @@ function TopOnNewPage({ page }: { page: string }) {
     if (scroller) scroller.scrollTop = 0
   }, [page])
   return <span ref={mark} hidden />
-}
-
-/**
- * An open thread's bar stays at the top while the log scrolls under it. It reaches up over the
- * page's top padding (the camera's safe area on a phone), so nothing shows above it.
- */
-function StickyHead({ phone, children }: { phone: boolean; children: ReactNode }) {
-  const pad = phone ? "calc(var(--safe-top) + 1rem)" : "1.5rem"
-  return (
-    <div
-      data-thread-head
-      className="sticky z-10 bg-background"
-      // A sticky bar stops at the page's padding; pulled up over it, it reaches the very top.
-      style={{ top: `calc(-1 * (${pad}))`, marginTop: `calc(-1 * (${pad}))`, paddingTop: pad }}
-    >
-      {children}
-    </div>
-  )
-}
-
-/** An open thread's own bar: back to the list, its title and what it waits on. */
-function ThreadHeader({
-  title,
-  line,
-  onBack,
-}: {
-  title: string
-  line?: string
-  onBack: () => void
-}) {
-  return (
-    <div className="mx-auto mb-2 flex w-full max-w-[672px] items-center gap-2">
-      <button
-        type="button"
-        aria-label="Back to threads"
-        onClick={onBack}
-        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent"
-      >
-        <ArrowLeftIcon className="size-5" />
-      </button>
-      <div className="min-w-0">
-        <h2 className="truncate font-semibold">{title}</h2>
-        {line && <p className="truncate text-xs text-info-ink">{line}</p>}
-      </div>
-    </div>
-  )
 }
 
 /** Routines' tile in Workshop: how many fail, read off the jobs the Threads list already asks for. */

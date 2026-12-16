@@ -16,6 +16,7 @@ import {
   PinIcon,
   Trash2Icon,
   XIcon,
+  type LucideIcon,
 } from "lucide-react"
 import { useState } from "react"
 
@@ -84,6 +85,8 @@ export interface ThreadsListProps {
   onStartWith?: (how: "plus" | "talk", text: string) => void
   /** Says a sentence in passing; without it the list draws its own toast. */
   say?: (text: string) => void
+  /** Threads just deleted, so a screen showing one of them can leave it. */
+  onRemoved?: (ids: string[]) => void
   /** The moment a story opens on. */
   start?: ThreadsStart
 }
@@ -100,6 +103,7 @@ export function useThreadsList({
   onNew,
   onStartWith,
   say,
+  onRemoved,
   start = "today",
 }: ThreadsListProps) {
   const [asking, setAsking] = useState("")
@@ -112,6 +116,8 @@ export function useThreadsList({
   const [query, setQuery] = useState(start === "search" ? "quote" : "")
   const [picked, setPicked] = useState<string[]>(start === "select" ? ["dent", "school"] : [])
   const [menu, setMenu] = useState(start === "menu" ? "car" : start === "pinfull" ? "budget" : "")
+  /** Rows the menu shows above its own, for the screen that opened it: a session's Finish. */
+  const [menuExtra, setMenuExtra] = useState<MenuExtra[]>()
   const [renaming, setRenaming] = useState("")
   const [text, setText] = useState(start === "sending" ? "Find a plumber for the dripping tap" : "")
   const [toast, setToast] = useState(start === "pinfull" ? PIN_FULL : "")
@@ -161,7 +167,10 @@ export function useThreadsList({
       </button>
       <span className="flex-1 text-sm font-semibold whitespace-nowrap">{live.length} selected</span>
       {live.length === 1 && (
-        <ActionButton icon={EllipsisIcon} label="Options" onClick={() => setMenu(live[0])} />
+        <ActionButton icon={EllipsisIcon} label="Options" onClick={() => {
+            setMenuExtra(undefined)
+            setMenu(live[0])
+          }} />
       )}
       <ActionButton
         icon={ArchiveIcon}
@@ -234,6 +243,17 @@ export function useThreadsList({
       {menuRow && (
         <BottomSheet label={menuRow.title} onClose={() => setMenu("")}>
           <p className="px-2 pb-1 font-semibold">{menuRow.title}</p>
+          {menuExtra?.map((extra) => (
+            <SheetRow
+              key={extra.title}
+              icon={extra.icon}
+              title={extra.title}
+              onClick={() => {
+                setMenu("")
+                extra.onClick()
+              }}
+            />
+          ))}
           <SheetRow
             icon={PinIcon}
             title={menuRow.pinned ? "Unpin" : "Pin"}
@@ -302,6 +322,7 @@ export function useThreadsList({
             done()
             setAsking("")
             tell(await marks.remove(ids))
+            onRemoved?.(ids)
           }}
           onNo={() => setAsking("")}
         />
@@ -320,6 +341,7 @@ export function useThreadsList({
             setAsking("")
             done()
             tell(await marks.remove([askingRow.id]))
+            onRemoved?.([askingRow.id])
           }}
           onNo={() => setAsking("")}
         />
@@ -436,7 +458,19 @@ export function useThreadsList({
       setSearching(true)
     },
     waiting: rows.filter((r) => r.state === "waiting" && !r.archived).length,
+    /** Opens a thread's menu from its own screen, with any rows of that screen's above the list's. */
+    openMenu: (id: string, extra?: MenuExtra[]) => {
+      setMenuExtra(extra)
+      setMenu(id)
+    },
   }
+}
+
+/** A row a screen adds to a thread's menu. */
+export interface MenuExtra {
+  icon: LucideIcon
+  title: string
+  onClick: () => void
 }
 
 /** The live prototype: Hermes's threads on the canvas's day, every mark kept in the page. */

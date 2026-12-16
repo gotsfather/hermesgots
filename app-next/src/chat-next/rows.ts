@@ -42,7 +42,8 @@ export type ChatRow =
       done: boolean
       stopped?: boolean
     }
-  | { k: "helper"; id: string; t: string; sub: string }
+  /** A sub-agent's card; `agent` is its own session on the host, once the host has listed it. */
+  | { k: "helper"; id: string; t: string; sub: string; agent?: string; working?: boolean }
   /** The host gave up on the turn: its words, and the request to ask again. */
   | { k: "failed"; id: string; t: string; request: string }
   /** A message the plugin holds until the reply is over. */
@@ -134,10 +135,10 @@ export function titleOf(tools: ToolEvent[]): string {
 }
 
 const HELPER_SUB: Record<Card["status"], string> = {
-  starting: "Helper starting",
-  running: "Helper at work",
-  done: "Helper finished",
-  stopped: "Helper stopped",
+  starting: "Sub-agent starting",
+  running: "Sub-agent at work",
+  done: "Sub-agent finished",
+  stopped: "Sub-agent stopped",
 }
 
 export function chatRows({
@@ -288,7 +289,14 @@ function spans(kept: ReasoningRun[] | undefined) {
 }
 
 function helperRow(id: string, card: Card): ChatRow {
-  return { k: "helper", id, t: oneLine(card.goal, 80) ?? card.goal, sub: HELPER_SUB[card.status] }
+  return {
+    k: "helper",
+    id,
+    t: oneLine(card.goal, 80) ?? card.goal,
+    sub: HELPER_SUB[card.status],
+    ...(card.agent ? { agent: card.agent.id } : {}),
+    ...(card.status === "running" || card.status === "starting" ? { working: true } : {}),
+  }
 }
 
 /** One step gathered into a stretch, with the call behind it and when it ran, or the time its thinking took. */

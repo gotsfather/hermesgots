@@ -12,7 +12,7 @@
  *   card, search, the places, Today or All, then Workshop pinned above you — and the same column. The card
  *   opens Roster beside the sidebar, where the phone's face opens it under the face.
  */
-import { useState, type ReactNode } from "react"
+import { useLayoutEffect, useState, type ReactNode } from "react"
 
 import { COLUMN, PAGE } from "@/lib/layout"
 import { cn } from "@/lib/utils"
@@ -48,6 +48,11 @@ interface FrameProps {
   onFaceHold?: () => void
   onFaceTap?: () => void
   dock?: ReactNode
+  /**
+   * A bar of the screen's own floating over the top of its pane, such as an open thread's, with the
+   * content scrolling under it. On a phone it takes the floating header's place.
+   */
+  head?: ReactNode
   /** Sheets, toasts, a drawer: anything drawn over the whole hub. */
   over?: ReactNode
   /** The places built so far; every place when left out. A phone with one place has no row. */
@@ -122,6 +127,7 @@ function PhoneHub({
   onFaceTap,
   onMenu,
   dock,
+  head,
   over,
   bare,
   noRow,
@@ -133,16 +139,25 @@ function PhoneHub({
   children,
   className,
 }: HubProps) {
+  const [top, headHeight] = useHeight()
+  const [foot, footHeight] = useHeight()
+  const row = !noRow && (!places || places.length > 1)
   return (
     <HubScope
       bot={bot}
       className={cn(
-        "relative flex size-full flex-col bg-background pb-[var(--safe-bottom)] text-foreground",
+        "relative flex size-full flex-col bg-background text-foreground",
         className,
       )}
     >
-      {!bare && (
+      {head && (
+        <div ref={top} className="m-head pointer-events-none absolute inset-x-0 top-0 z-20">
+          {head}
+        </div>
+      )}
+      {!bare && !head && (
         <FloatingHeader
+          className="m-head"
           bot={bot}
           others={others}
           open={rosterOpen}
@@ -157,7 +172,7 @@ function PhoneHub({
           {roster}
         </FloatingHeader>
       )}
-      {bare && (
+      {(bare || head) && (
         // A Workshop page draws no header, but Roster still opens from the menu's bot card: it
         // takes the header's place at the top.
         <div className="pointer-events-none absolute inset-x-0 top-0 z-20">
@@ -168,22 +183,42 @@ function PhoneHub({
       )}
       <main
         className={cn(
-          "m-page min-h-0 flex-1 overflow-y-auto px-4 pb-4",
-          bare ? "pt-[calc(var(--safe-top)+1rem)]" : "pt-[calc(var(--safe-top)+5rem)]",
+          "m-page min-h-0 flex-1 overflow-y-auto px-4",
+          head ? "" : bare ? "pt-[calc(var(--safe-top)+1rem)]" : "pt-[calc(var(--safe-top)+5rem)]",
         )}
+        // The box and the row float over the page's end, as the header floats over its top: the page
+        // scrolls under both, and its last line still clears them.
+        style={{
+          paddingBottom: footHeight + 16,
+          scrollPaddingBottom: footHeight + 16,
+          ...(head ? { paddingTop: headHeight + 8, scrollPaddingTop: headHeight } : {}),
+        }}
       >
         {children}
       </main>
-      {dock && <div className="pb-2">{dock}</div>}
-      {!noRow && (!places || places.length > 1) && (
-        <PlacesRow
-          current={place}
-          waiting={waiting}
-          places={places}
-          onGo={onGo}
-          className="mt-3 mb-2"
-        />
-      )}
+      <div
+        ref={foot}
+        className="m-foot pointer-events-none absolute inset-x-0 bottom-0 z-10 pb-[var(--safe-bottom)]"
+      >
+        {(dock || row) && (
+          <div
+            aria-hidden
+            className="absolute inset-x-0 -top-6 bottom-0 bg-linear-to-t from-background via-background/90 to-transparent"
+          />
+        )}
+        <div className="pointer-events-auto relative">
+          {dock && <div className="pb-2">{dock}</div>}
+          {row && (
+            <PlacesRow
+              current={place}
+              waiting={waiting}
+              places={places}
+              onGo={onGo}
+              className={cn("mb-2", !dock && "mt-3")}
+            />
+          )}
+        </div>
+      </div>
       {over}
     </HubScope>
   )
@@ -198,6 +233,7 @@ function WideHub({
   onFaceHold,
   onFaceTap,
   dock,
+  head,
   over,
   places,
   lines = PLACE_LINES,
@@ -268,7 +304,7 @@ function WideHub({
           )}
         </SidebarFrame>
       )}
-      <WideColumn dock={dock} wide={wide}>
+      <WideColumn dock={dock} head={head} wide={wide}>
         {children}
       </WideColumn>
       {aside}
@@ -293,26 +329,36 @@ function WideHub({
  */
 export function WideColumn({
   dock,
+  head,
   wide,
   children,
 }: {
   dock?: ReactNode
+  head?: ReactNode
   wide?: "scroll" | "fill"
   children: ReactNode
 }) {
+  const [top, headHeight] = useHeight()
+  const under = head ? { paddingTop: headHeight + 8, scrollPaddingTop: headHeight } : undefined
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+      {head && (
+        <div ref={top} className="m-head pointer-events-none absolute inset-x-0 top-0 z-20">
+          {head}
+        </div>
+      )}
       {wide ? (
         <main
           className={cn(
             "m-page min-h-0 flex-1",
             wide === "fill" ? "flex flex-col overflow-hidden" : "overflow-y-auto",
           )}
+          style={under}
         >
           {children}
         </main>
       ) : (
-        <main className="m-page min-h-0 flex-1 overflow-y-auto px-6 pt-6 pb-4">
+        <main className="m-page min-h-0 flex-1 overflow-y-auto px-6 pt-6 pb-4" style={under}>
           <div className={COLUMN}>{children}</div>
         </main>
       )}
@@ -331,4 +377,19 @@ export function Toast({ children }: { children: ReactNode }) {
       {children}
     </p>
   )
+}
+
+/** How tall an element is drawn, kept current as it grows and shrinks. */
+function useHeight() {
+  const [el, setEl] = useState<HTMLElement | null>(null)
+  const [height, setHeight] = useState(0)
+  useLayoutEffect(() => {
+    if (!el) return setHeight(0)
+    setHeight(el.offsetHeight)
+    if (typeof ResizeObserver === "undefined") return
+    const watch = new ResizeObserver(() => setHeight(el.offsetHeight))
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [el])
+  return [setEl, height] as const
 }

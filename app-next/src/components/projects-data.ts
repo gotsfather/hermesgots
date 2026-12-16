@@ -233,7 +233,7 @@ export const GOTS_BOARD: Record<Lane, LaneCardData[]> = {
     {
       id: "faces",
       title: "Bot faces in the switcher",
-      sub: "Running the tests · 2 helpers",
+      sub: "Running the tests · 2 sub-agents",
       tone: "green",
       spin: true,
     },

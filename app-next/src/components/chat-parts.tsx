@@ -1,7 +1,7 @@
 /**
  * The pieces a chat log is made of in the redesign. Most are today's: the bot's words, your bubbles
  * with their queued and failed states, the work block with its steps (`work-row.tsx`), the helper
- * card. What is new is their shape: your bubbles cap at 290 px with 22 px corners, and the work block
+ * card. What is new is their shape: your bubbles cap at 290 px on a phone (two thirds of the column wider) with 22 px corners, and the work block
  * is a hairline so it reads quieter than the answer.
  */
 import {
@@ -19,6 +19,7 @@ import { useHold } from "./use-hold"
 import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { Markdown } from "./markdown"
+import { useDevice } from "./responsive"
 
 /** Where the day changes, and where the news since you last looked starts. */
 export function DayLine({ label, news }: { label: string; news?: boolean }) {
@@ -63,12 +64,14 @@ export function MyBubble({
 }) {
   const queued = state === "queued"
   const failed = state === "failed"
+  // A phone caps a bubble at 290 px; a wider screen lets it run to two thirds of the column.
+  const cap = useDevice() === "phone" ? "max-w-[290px]" : "max-w-[448px]"
   return (
     <div className="flex flex-col items-end gap-1">
       {files?.map((name, at) => (
         <span
           key={`${name}-${at}`}
-          className="inline-flex max-w-[290px] items-center gap-1.5 rounded-2xl bg-muted px-3 py-2 text-sm font-medium"
+          className={cn("inline-flex items-center gap-1.5 rounded-2xl bg-muted px-3 py-2 text-sm font-medium", cap)}
         >
           <FileIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           <span className="truncate">{name}</span>
@@ -77,7 +80,8 @@ export function MyBubble({
       {text && (
         <p
           className={cn(
-            "max-w-[290px] rounded-[22px] px-4 py-2.5 text-base break-words whitespace-pre-wrap",
+            cap,
+            "rounded-[22px] px-4 py-2.5 text-base break-words whitespace-pre-wrap",
             queued ? "bg-background ring-[1.5px] ring-border ring-inset" : "bg-muted",
             failed && "ring-[1.5px] ring-destructive/50 ring-inset",
             queued && "opacity-85",
@@ -156,11 +160,22 @@ export type { Step }
 export { WorkRow } from "./work-row"
 
 /** A helper's own work (today's subagent), or a thread made from a message: a card that opens it. */
-export function ThreadCard({ title, sub }: { title: string; sub: string }) {
+export function ThreadCard({
+  title,
+  sub,
+  onOpen,
+}: {
+  title: string
+  sub: string
+  /** Opens what it did; left out until the host has listed it. */
+  onOpen?: () => void
+}) {
   return (
     <button
       type="button"
-      className="flex min-h-14 w-full items-center gap-3 rounded-2xl bg-muted/60 px-3 text-left hover:bg-accent"
+      disabled={!onOpen}
+      onClick={onOpen}
+      className="flex min-h-14 w-full items-center gap-3 rounded-2xl bg-muted/60 px-3 text-left enabled:hover:bg-accent"
     >
       <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-(--hub-soft) text-(--hub-fg)">
         <LayersIcon className="size-4" aria-hidden />

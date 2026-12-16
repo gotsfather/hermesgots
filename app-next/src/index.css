@@ -688,6 +688,26 @@
 ::view-transition-new(hub-page) {
   animation: m-page-in var(--arrive) var(--ease-glide) both;
 }
+/* The header and the bottom's box and row float over the page, so they move as themselves: they
+ * stay still, and the page sliding under them never draws over them. */
+.m-head {
+  view-transition-name: hub-head;
+}
+.m-foot {
+  view-transition-name: hub-foot;
+}
+::view-transition-group(hub-head),
+::view-transition-group(hub-foot),
+::view-transition-old(hub-head),
+::view-transition-new(hub-head),
+::view-transition-old(hub-foot),
+::view-transition-new(hub-foot) {
+  animation: none;
+}
+::view-transition-old(hub-head),
+::view-transition-old(hub-foot) {
+  display: none;
+}
 /* Switching bots on a wide screen: the sidebar's list slides out to the left and the new bot's
  * slides in from it. A page change leaves it still. */
 .m-side {

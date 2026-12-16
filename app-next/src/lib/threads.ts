@@ -94,7 +94,7 @@ export function threadOf(chat: Conversation, runs: LiveRuns, now: number): Threa
   const line =
     state === "working"
       ? helpers > 0
-        ? `${helpers} ${helpers === 1 ? "helper" : "helpers"} at work`
+        ? `${helpers} ${helpers === 1 ? "sub-agent" : "sub-agents"} at work`
         : "Working"
       : (chat.lastLine as string | undefined) || ""
   return {

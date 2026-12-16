@@ -130,9 +130,9 @@ function host({ refuse = false, refuseSteer = false } = {}) {
 
 /** Types into the composer as a person would, so React hears it. */
 async function type(text: string) {
-  const input = find("form input") as HTMLInputElement
+  const input = find("form textarea") as HTMLTextAreaElement
   await act(async () => {
-    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+    const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set
     set?.call(input, text)
     input.dispatchEvent(new Event("input", { bubbles: true }))
   })
@@ -227,7 +227,7 @@ test("a command waiting on your OK takes the composer's place, and your answer g
       choices: ["once", "session", "deny"],
     })
     assert.ok(find('[aria-label="Hermes wants to run a command"]'), "the card docks")
-    assert.equal(find("form input"), null, "the composer steps aside")
+    assert.equal(find("form textarea"), null, "the composer steps aside")
     assert.match(log(), /Hermes needs your OK below/)
     assert.match(
       document.body.textContent ?? "",
@@ -243,7 +243,7 @@ test("a command waiting on your OK takes the composer's place, and your answer g
       choice: "once",
     })
     assert.match(log(), /You allowed it once/)
-    assert.ok(find("form input"), "the composer is back")
+    assert.ok(find("form textarea"), "the composer is back")
   })
   await db.conversations.clear()
   await db.profiles.clear()
@@ -265,7 +265,7 @@ test("a question can be answered in your own words, which the log keeps as yours
     })
     assert.match(log(), /Hermes has a question for you below/)
     await click(button("Answer in my own words"))
-    const input = find("form input") as HTMLInputElement
+    const input = find("form textarea") as HTMLTextAreaElement
     assert.equal(input.placeholder, "Answer Hermes in your own words")
     await type("As a draft, with tests")
     await submit()
@@ -320,7 +320,7 @@ test("/ lists the bot's skills, and a pick goes into the message", async () => {
     assert.match(menu?.textContent ?? "", /planPlans the work first/)
     assert.doesNotMatch(menu?.textContent ?? "", /old/, "a skill switched off isn't offered")
     await click(button("planPlans the work first"))
-    assert.equal((find("form input") as HTMLInputElement).value, "/plan ")
+    assert.equal((find("form textarea") as HTMLTextAreaElement).value, "/plan ")
     await leave()
     assert.equal(find('[aria-label="Skills and commands"]'), null, "the menu closes")
     await type("/")
@@ -466,7 +466,7 @@ test("the mic opens the voice bar, and Stop puts the host's words in the box", a
     assert.ok(fake.seen.some((line) => /dictation\/[^/]+\/piece\?index=0/.test(line)))
     assert.deepEqual(fake.bodies.confirm, { pieces: 1 })
     assert.equal(voiceBar(), null, "the box comes back")
-    assert.equal((find("form input") as HTMLInputElement).value, "turn the heating down")
+    assert.equal((find("form textarea") as HTMLTextAreaElement).value, "turn the heating down")
   })
   await db.conversations.clear()
   await db.profiles.clear()
@@ -486,7 +486,7 @@ test("Send on the voice bar sends the words straight to the bot", async () => {
       fake.seen.some((line) => line === "POST /v1/runs"),
       "the words went as a message",
     )
-    assert.equal((find("form input") as HTMLInputElement).value, "")
+    assert.equal((find("form textarea") as HTMLTextAreaElement).value, "")
   })
   await db.conversations.clear()
   await db.profiles.clear()
@@ -557,10 +557,10 @@ for (const [name, x] of [
         assert.equal(voiceBar(), null, "letting go ends the take")
         if (x === 0) {
           assert.deepEqual(fake.bodies.confirm, { pieces: 1 }, "letting go writes it down")
-          assert.equal((find("form input") as HTMLInputElement).value, "turn the heating down")
+          assert.equal((find("form textarea") as HTMLTextAreaElement).value, "turn the heating down")
         } else {
           assert.equal(fake.bodies.confirm, undefined, "nothing was written down")
-          assert.equal((find("form input") as HTMLInputElement).value, "")
+          assert.equal((find("form textarea") as HTMLTextAreaElement).value, "")
         }
       })
     } finally {

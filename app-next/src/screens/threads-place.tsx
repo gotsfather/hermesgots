@@ -38,6 +38,7 @@ export function useThreadsPlace(
     onNew,
     onStartWith,
     onLater,
+    onRemoved,
   }: {
     /** Whether the list shows anywhere: off screen, its routines and lines aren't read. */
     onScreen: boolean
@@ -45,6 +46,8 @@ export function useThreadsPlace(
     onNew: (text: string) => void
     onStartWith?: (how: "plus" | "talk", text: string) => void
     onLater: (r: LaterRow) => void
+    /** Threads just deleted, so the one open can be left. */
+    onRemoved?: (ids: string[]) => void
   },
 ) {
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
@@ -130,6 +133,7 @@ export function useThreadsPlace(
     onNew,
     onStartWith,
     say: (text) => tell(text),
+    onRemoved,
   })
   return { ...list, rows, later, jobs }
 }

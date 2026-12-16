@@ -144,7 +144,7 @@ test("a helper the turn set to work is a card under its call", () => {
   })
   const helper = rows.find((row) => row.k === "helper")
   assert.equal(helper.t, "Heat pump quotes")
-  assert.equal(helper.sub, "Helper at work")
+  assert.equal(helper.sub, "Sub-agent at work")
 })
 
 test("messages that didn't go stand at the end", () => {
@@ -235,7 +235,7 @@ test("helpers no call claims still get their cards at the end of the turn", () =
     k: "helper",
     id: "t0-o0",
     t: "Heat pump quotes",
-    sub: "Helper finished",
+    sub: "Sub-agent finished",
   })
 })
 

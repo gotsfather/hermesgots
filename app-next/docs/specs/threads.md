@@ -66,7 +66,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### What Today shows
 
 - Needs you: every thread with a live wait, worded by the app’s wait text (“Approve rm -rf node_modules”, “2 questions to answer”).
-- Working now: running threads with today’s spinner and a status line, like “2 helpers at work”. Naming the tool a row is running (“Running bash”) needs plugin work: `runs/live` doesn’t say which tool is running.
+- Working now: running threads with today’s spinner and a status line, like “2 sub-agents at work”. Naming the tool a row is running (“Running bash”) needs plugin work: `runs/live` doesn’t say which tool is running.
 - Later: the bot’s routines whose next run (the host’s next_run_at) falls before midnight. Tap one to open it in the profile’s Upcoming tab.
 - Done: the rest of today’s threads, unread first in weight, newest on top.
 - The Threads label in the places row counts waits with a blue badge. All of this is new layout over data the host already gives.

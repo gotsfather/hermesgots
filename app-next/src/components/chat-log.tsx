@@ -43,6 +43,7 @@ export function ChatLog({
   onSteerQueued,
   onRemoveQueued,
   onHoldReply,
+  onAgent,
 }: {
   bot: Bot
   snap: ChatSnapshot
@@ -56,6 +57,8 @@ export function ChatLog({
   onRemoveQueued: (id: string) => void
   /** A reply held or right-clicked: its words, for the message's actions. */
   onHoldReply?: (text: string) => void
+  /** A sub-agent's card tapped: its session, what it was asked and where it stands. */
+  onAgent?: (agent: { session: string; title: string; sub: string; working: boolean }) => void
 }) {
   const { thread, turns, busy, stopped, origin } = snap
   const rows = useMemo(
@@ -143,6 +146,15 @@ export function ChatLog({
     watcher.observe(mark)
     return () => watcher.disconnect()
   }, [drawn, partial])
+  // And reads the rest in on its own, a page at a time, until the chat's first message is there, so
+  // scrolling up never waits. A read that brought nothing new stops it; the top's watcher still asks.
+  const held = thread.rows.length
+  const asked = useRef<number>(undefined)
+  useEffect(() => {
+    if (!drawn || !partial || snap.older || asked.current === held) return
+    asked.current = held
+    older()
+  }, [drawn, partial, snap.older, held])
 
   if (!rows.length) return <Empty bot={bot} onStart={onStart} failed={thread.error} />
 
@@ -192,7 +204,24 @@ export function ChatLog({
               />
             )
           case "helper":
-            return <ThreadCard key={row.id} title={row.t} sub={row.sub} />
+            return (
+              <ThreadCard
+                key={row.id}
+                title={row.t}
+                sub={row.sub}
+                onOpen={
+                  row.agent && onAgent
+                    ? () =>
+                        onAgent({
+                          session: row.agent!,
+                          title: row.t,
+                          sub: row.sub,
+                          working: Boolean(row.working),
+                        })
+                    : undefined
+                }
+              />
+            )
           case "queued": {
             const id = row.id.slice(2)
             return (

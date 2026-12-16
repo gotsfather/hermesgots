@@ -21,7 +21,7 @@ unlike its line here fails the tests.
 - **First open** · `empty` · New in the app
   The bot’s sticker and its own empty-chat lines, as today. New: three of them are buttons, and one tap sends one.
 - **Coming back** · `talk` · New in the app
-  A long job runs as a helper (today’s subagent), shown as a card you can open. New: a chip on the box counts the files this chat holds.
+  A long job runs as a sub-agent, shown as a card you can open: it opens the sub-agent’s own transcript, read only. New: a chip on the box counts the files this chat holds.
 - **Working** · `working` · New in the app
   The work block stays open while the bot works: its thought, the log it read, and the command still running. A running command shows what it runs but not its output, which the host sends only when it ends.
 - **Open the steps** · `steps` · New in the app
@@ -55,24 +55,24 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Sizes
 
-- Chat column: 16 px from each side, bot text 16 px on 1.6 lines, your bubbles at most 290 px wide with 22 px corners.
-- Composer: 52 px tall, 16 px from the sides, 8 px above the places row. The send button is 40 px; everything you tap is at least 44 px.
+- Chat column: 16 px from each side, bot text 16 px on 1.6 lines, your bubbles at most 290 px wide on a phone and 448 px (two thirds of the column) wider, with 22 px corners.
+- Composer: 52 px tall to start, growing with the words to eight lines and then scrolling; 16 px from the sides, 8 px above the places row. On a keyboard Enter sends and Shift+Enter starts a line; on a touch screen Enter starts a line. On a phone the box and the places row float over the chat with a fade. The send button is 40 px; everything you tap is at least 44 px.
 - Mic, as today: a tap swaps the box for the voice bar (Cancel, the level, the time, Stop, Send); Stop puts the words in the box and Send sends them. Hold the mic to talk until you let go; slide off it first to drop the take.
 - Work block: folded, an unboxed 48 px line with the last step’s mark in a 40 px column. Open, steps hang on a 2 px rail, 14 px apart, each with a 28 px mark holding a 16 px icon, as icons are elsewhere in the app.
 - A command's output and an edit's diff show 8 lines on a phone and 12 on a wide screen, then Show all. Long lines wrap; nothing scrolls sideways.
 - Docked cards: 12 px from the sides, 24 px corners, 48 px buttons, with the main choice twice as wide as Don’t allow.
-- The header from Detail 1 floats over the top with its 92 px fade; the chat starts 80 px down.
+- The header floats over the top with its fade: back, the bot's coin with the title, and the thread's menu as three pieces; the chat starts below it. On wider screens the main chat has only the coin, centered.
 
 ### A reply, start to finish
 
 - Send, and the bot’s sticker appears under your message with one of the app’s rotating words (Untangling, Weighing…).
-- Everything the bot does between its words is one work block: its thinking and its calls together. Words, a helper card or your steer end the block.
+- Everything the bot does between its words is one work block: its thinking and its calls together. Words, a sub-agent card or your steer end the block.
 - While it works the block is open, showing its last 4 steps with the earlier ones a tap above. When words come or the reply ends, it folds to one line: “Worked for 48s” when every call was timed (else what it did, “Ran 2 commands”), then “6 steps · 1 failed” and the lines its edits added and removed. Your own tap to open or close it wins.
 - Open, each step shows what it did, with its own mark on the rail. A thought is a brain and violet italics, three lines then More. A command is a dark terminal mark and a dark card: “$ command”, the end of its output and, when it failed, its exit code. An edit is a green pen mark and a card with its file, its +/− and its diff, numbered by the hunk’s line numbers. Every Hermes file edit draws this way: a patch (a V4A one shows each file it touched), a written file, and a skill’s edits, one at a time or in a batch, worked out from what the call was given since the skill tool returns no diff. Reads and searches have round muted marks, and in a row they fold into one step that lists them. The step at work pulses.
 - A failed step turns red, and the block’s tick becomes a red cross. An output Hermes trimmed to save room says so.
 - Words stream in with a caret. The face in the header turns its ring the whole time, so you see it’s working from any place.
 - Steps name calls as today (“Ran a command”, “Read app.log”). Diffs, commands and their output come from the transcript, so a finished reply shows them all. Output while a command runs, and the whole diff before the reply ends, need plugin work: the host sends a call’s result only when it ends, cut at 500 characters while the reply streams.
-- A big job runs as a helper (a subagent): a card here, its own sub-thread behind it, and a count on the status line.
+- A big job runs as a sub-agent: a card here, its own transcript behind it (read only, New in the app), and a count on the status line.
 
 ### Talking while it works
 
