@@ -146,8 +146,8 @@ export const SESSIONS: Session[] = [
       ["stories/redesign/foundation/colors.stories.tsx", 148, 0],
       ["stories/redesign/foundation/type.stories.tsx", 96, 0],
       ["stories/redesign/atoms/coin.stories.tsx", 88, 0],
-      ["stories/redesign/atoms/pill.stories.tsx", 62, 0],
-      [".storybook/preview.ts", 18, 18],
+      ["stories/redesign/atoms/pill.stories.tsx", 9, 0],
+      [".storybook/preview.ts", 3, 2],
     ],
     helpers: ["Checking the Atoms against the canvas", "Drafting the Molecules stories"],
     made: [
@@ -158,7 +158,7 @@ export const SESSIONS: Session[] = [
     tools: [
       { verb: "Created", what: "colors.stories.tsx", add: 148, rem: 0 },
       { verb: "Created", what: "type.stories.tsx", add: 96, rem: 0 },
-      { verb: "Edited", what: "preview.ts", add: 18, rem: 18 },
+      { verb: "Edited", what: "preview.ts", add: 3, rem: 2 },
       { verb: "Ran", what: "pnpm storybook build", term: true },
     ],
     who: "courier",
@@ -321,4 +321,44 @@ export function makeSession(id: string, ask: string, project: string): Session {
     tools: [],
     who: "hermes",
   }
+}
+
+const patch = (path: string, diff: string) => ({
+  name: "patch",
+  arguments: JSON.stringify({ path }),
+  result: JSON.stringify({ success: true, diff }),
+})
+
+/** The edit calls behind a few of the files the sessions changed, for the file sheet they open. */
+export const EDITS: Record<string, { name: string; arguments: string; result?: string }[]> = {
+  "stories/redesign/atoms/pill.stories.tsx": [
+    {
+      name: "write_file",
+      arguments: JSON.stringify({
+        path: "stories/redesign/atoms/pill.stories.tsx",
+        content: [
+          'import type { Meta } from "@storybook/react-vite"',
+          "",
+          'import { Pill } from "@/components/pill"',
+          "",
+          'export default { title: "Redesign/Atoms/Pill" } satisfies Meta',
+          "",
+          "export const Idle = () => <Pill>Idle</Pill>",
+          'export const Working = () => <Pill tone="green">Working</Pill>',
+          'export const Waiting = () => <Pill tone="info">Needs you</Pill>',
+        ].join("\n"),
+      }),
+      result: JSON.stringify({ success: true }),
+    },
+  ],
+  ".storybook/preview.ts": [
+    patch(
+      ".storybook/preview.ts",
+      '--- a\n+++ b\n@@ -4,2 +4,3 @@\n import "../src/index.css"\n-import { withTheme } from "./theme"\n+import { withTheme } from "./theme"\n+import { withViewport } from "./viewport"',
+    ),
+    patch(
+      ".storybook/preview.ts",
+      '--- a\n+++ b\n@@ -12,2 +13,2 @@\n-  decorators: [withTheme],\n+  decorators: [withTheme, withViewport],\n   parameters: { layout: "fullscreen" },',
+    ),
+  ],
 }

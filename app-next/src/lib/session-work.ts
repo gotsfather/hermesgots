@@ -3,11 +3,12 @@
  * session's workspace (its branch, its mode, a plan waiting), a close's report, the files a chat's
  * edits changed, and the four bands Code sorts every session into.
  *
- * Import-free but for `project-board.ts` and `tool-calls.ts`, so `scripts/test-session-work.mjs` runs it with
- * `node --experimental-strip-types`.
+ * Import-free but for `project-board.ts`, `tool-calls.ts` and `tools.ts`, so
+ * `scripts/test-session-work.mjs` runs it with `node --experimental-strip-types`.
  */
 import { prFailed, prReady, type Day, type PullRequest } from "./project-board.ts"
 import { patchStats, writeStats } from "./tool-calls.ts"
+import { callOutcome } from "./tools.ts"
 
 export type SessionMode = "plan" | "accept_edits" | "auto"
 
@@ -148,7 +149,8 @@ const argsOf = (call: CallLike) => {
 
 /**
  * The files this chat's edits touched, most changed first: a `write_file`'s new lines and a
- * `patch`'s diff, summed per path. Only what the chat holds: the branch's whole diff is the host's.
+ * `patch`'s diff, summed per path. A write that failed changed nothing; a failed patch counts only the
+ * diff its result holds. Only what the chat holds: the branch's whole diff is the host's.
  */
 export function changesOf(
   turns: { parts: { kind: string; calls?: CallLike[] }[] }[],
@@ -161,6 +163,7 @@ export function changesOf(
         const args = argsOf(call)
         const path = str(args.path)
         if (!path) continue
+        if (call.name !== "patch" && callOutcome(call.name, call.result).state !== "ok") continue
         const stats =
           call.name === "patch" ? patchStats(call.result ?? "") : writeStats(call.name, args)
         if (!stats) continue

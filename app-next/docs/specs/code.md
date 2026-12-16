@@ -24,6 +24,8 @@ unlike its line here fails the tests.
   Today’s Once, This session, Always and Deny, in the box’s place. The command shows in full, in the code font.
 - **The work sheet** · `work` · New in the app · phone
   The strip above the box opens the work: steps from the bot’s own to-do list, files changed, sub-agents and what it made.
+- **A changed file** · `file` · New in the app · phone
+  A file under Changes opens its edits, one card each, with the file's own line numbers. Previous and Next step through the other files.
 - **A plan to read** · `plan` · Works today · phone
   Today’s plan card: Start on Auto, Start with Accept edits, or Keep planning.
 

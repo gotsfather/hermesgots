@@ -6,14 +6,18 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { useState } from "react"
 
+import { editDiffOf } from "@/chat-next/steps"
 import { changesOf } from "@/lib/session-work"
-import { ChangeSheet } from "@/screens/change-sheet"
+import { ChangeSheet } from "@/components/change-sheet"
 import { click, find, mount, settle } from "./component-kit"
 
-const patch = (path: string, from: string, to: string) => ({
+const patch = (path: string, from: string, to: string, at = 1) => ({
   name: "patch",
   arguments: JSON.stringify({ path, old_string: from, new_string: to }),
-  result: JSON.stringify({ success: true, diff: `--- a\n+++ b\n-${from}\n+${to}` }),
+  result: JSON.stringify({
+    success: true,
+    diff: `--- a\n+++ b\n@@ -${at} +${at} @@\n-${from}\n+${to}`,
+  }),
 })
 
 const turns = [
@@ -27,7 +31,7 @@ const turns = [
             name: "write_file",
             arguments: JSON.stringify({ path: "src/app/notes.md", content: "One\nTwo" }),
           },
-          patch("src/app/drawer.tsx", "open", "shut"),
+          patch("src/app/drawer.tsx", "open", "shut", 40),
         ],
       },
     ],
@@ -51,6 +55,11 @@ test("a changed file's sheet lists its edits apart and steps to the next file", 
     assert.match(sheet(), /src\/app · 2 edits/)
     assert.ok(find('section[aria-label="Edit 1"]') && find('section[aria-label="Edit 2"]'))
     assert.match(find('section[aria-label="Edit 1"]')?.textContent ?? "", /width: 320/)
+    assert.match(
+      find('section[aria-label="Edit 2"]')?.textContent ?? "",
+      /40.*open.*40.*shut/s,
+      "each line carries its own number in the file",
+    )
 
     await click(find('[role="tab"]:nth-child(3)'))
     assert.equal(find('section[aria-label="Edit 1"]'), null, "one edit at a time when picked")
@@ -62,4 +71,14 @@ test("a changed file's sheet lists its edits apart and steps to the next file", 
     assert.equal(find('[role="tab"]'), null, "no picks for a single edit")
     assert.match(find('section[aria-label="Edit 1"]')?.textContent ?? "", /Two/)
   })
+})
+
+test("a write that failed shows no diff, since the file never changed", () => {
+  const failed = {
+    name: "write_file",
+    arguments: JSON.stringify({ path: "src/a.ts", content: "one\ntwo" }),
+    result: JSON.stringify({ success: false, error: "permission denied" }),
+  }
+  assert.deepEqual(editDiffOf(failed), [])
+  assert.deepEqual(changesOf([{ parts: [{ kind: "tools", calls: [failed] }] }]), [])
 })
