@@ -94,10 +94,14 @@ export async function renameThread(bot: Profile, id: string, title: string) {
  * refusal is said rather than undone quietly by the next merge.
  */
 export async function archiveThreads(bot: Profile, ids: string[], archived: boolean) {
+  const at = Date.now()
   const chats = (await db.conversations.bulkGet(ids)).filter((c): c is Conversation => Boolean(c))
   const bots = await writeMarks(
     chats.map((chat) => chat.id),
-    () => (archived ? { archived, pinned: false, pinnedAt: undefined } : { archived }),
+    () =>
+      archived
+        ? { archived, archivedAt: at, pinned: false, pinnedAt: undefined }
+        : { archived, archivedAt: undefined },
   )
   await syncChats(bots)
   const host = hostOf(bot)

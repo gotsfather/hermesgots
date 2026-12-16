@@ -162,7 +162,10 @@ export function PlaceList({
   )
 }
 
-/** Today or All, the switch under the places. */
+/**
+ * Today or All threads: the one switch both the Threads list and the sidebar draw, so its height,
+ * gutter and sliding pill stay in step.
+ */
 export function ViewSwitch({
   view,
   onView,
@@ -173,9 +176,14 @@ export function ViewSwitch({
   return (
     <div
       role="tablist"
-      aria-label="Threads"
-      className="grid h-12 grid-cols-2 rounded-full bg-muted p-0.5 text-sm"
+      aria-label="Which threads"
+      className="relative grid h-11 shrink-0 grid-cols-2 rounded-full bg-muted p-1 text-sm"
     >
+      <span
+        aria-hidden
+        className="absolute inset-y-1 left-1 w-[calc((100%-8px)/2)] rounded-full bg-background shadow-sm transition-transform motion-reduce:transition-none"
+        style={{ transform: view === "all" ? "translateX(100%)" : undefined }}
+      />
       {(["today", "all"] as const).map((v) => (
         <button
           key={v}
@@ -184,10 +192,8 @@ export function ViewSwitch({
           aria-selected={view === v}
           onClick={() => onView?.(v)}
           className={cn(
-            "rounded-full",
-            view === v
-              ? "bg-background font-semibold shadow-sm"
-              : "font-medium text-muted-foreground",
+            "relative rounded-full after:absolute after:inset-x-0 after:-inset-y-1",
+            view === v ? "font-semibold" : "font-medium text-muted-foreground",
           )}
         >
           {v === "today" ? "Today" : "All threads"}
