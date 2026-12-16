@@ -3,6 +3,7 @@
  * one run read back, and the form that makes or edits a routine. They take what to show already in
  * words, so the board's made-up routines and a host's own draw through the same code.
  */
+import { LoaderCircleIcon, PlayIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
 
 import { PRESETS } from "@/lib/routine-plan"
@@ -10,7 +11,15 @@ import { cn } from "@/lib/utils"
 import type { ToolRow } from "./code-data"
 import { ToolLine } from "./code-parts"
 import { MoreButton } from "./options-menu"
-import { BackButton, INPUT, PageSheet, PillButton, SectionHead, SheetField } from "./page-frame"
+import {
+  BackButton,
+  HeadAction,
+  INPUT,
+  PageSheet,
+  PillButton,
+  SectionHead,
+  SheetField,
+} from "./page-frame"
 import { useDevice } from "./responsive"
 import { RoutineFact } from "./routine-parts"
 import {
@@ -124,15 +133,16 @@ export function RoutinePage({
           <span className="block truncate text-lg font-semibold">{name}</span>
           <span className="block truncate text-sm text-muted-foreground">{sub}</span>
         </span>
-        <PillButton
-          size={38}
+        <HeadAction
+          icon={running ? LoaderCircleIcon : PlayIcon}
+          spin={running}
           dark={!running}
           className={running ? cn(GREEN_SOFT, GREEN_TEXT) : undefined}
           label={running ? "Running now" : `Run ${name} now`}
           onClick={onRunNow}
         >
           {running ? "Running" : "Run now"}
-        </PillButton>
+        </HeadAction>
         <MoreButton label="Routine options" onOpen={onMenu} />
       </header>
       <div

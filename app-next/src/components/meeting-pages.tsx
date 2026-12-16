@@ -20,7 +20,7 @@ import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { KIND, stamp, type Moment, type Topic } from "./meetings-data"
 import { MoreButton } from "./options-menu"
-import { BackButton, PillButton } from "./page-frame"
+import { BackButton, HeadAction, PillButton } from "./page-frame"
 import { useDevice } from "./responsive"
 import { StageList } from "./work-marks"
 
@@ -51,10 +51,9 @@ export function PageHead({
         <span className="block truncate text-sm text-muted-foreground">{meta}</span>
       </span>
       {onCopy && (
-        <PillButton size={38} onClick={onCopy} label="Copy notes">
-          <CopyIcon aria-hidden className="size-4" />
-          {!phone && "Copy notes"}
-        </PillButton>
+        <HeadAction icon={CopyIcon} onClick={onCopy}>
+          Copy notes
+        </HeadAction>
       )}
       <MoreButton label="Meeting options" onOpen={onMenu} />
     </header>

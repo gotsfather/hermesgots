@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils"
 import { botById, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { MoreButton, OptionsMenu } from "./options-menu"
-import { BackButton, INPUT, PageSheet, PillButton, SheetField } from "./page-frame"
+import { BackButton, HeadAction, INPUT, PageSheet, PillButton, SheetField } from "./page-frame"
 import { useDevice } from "./responsive"
 import { AskOnce, SheetRow } from "./sheets"
 import { CompareMemo } from "./research-compare"
@@ -175,7 +175,6 @@ export function MissionPage({
   const { tab, revs, made, making, picked } = view
   const { onTab, onPick, onMake, onSource, onProfile, onBack, onSheet, onClaim, onRetry } = act
   const phone = device === "phone"
-  const wide = !phone
   const K = KINDS[m.kind]
   const bot = coin ?? botById(m.who)
   const isDone = m.stage === "done"
@@ -325,15 +324,9 @@ export function MissionPage({
             {m.title}
           </span>
           {isDone && (
-            <PillButton
-              size={44}
-              label="Share"
-              onClick={() => onSheet("share")}
-              className={phone ? "w-11 px-0" : undefined}
-            >
-              <Share2Icon aria-hidden className="size-4" />
-              {wide && "Share"}
-            </PillButton>
+            <HeadAction icon={Share2Icon} onClick={() => onSheet("share")}>
+              Share
+            </HeadAction>
           )}
           <MoreButton label="Mission options" onOpen={act.onMenu} />
         </header>

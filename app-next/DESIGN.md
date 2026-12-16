@@ -753,7 +753,10 @@ A primary action is a `{colors.primary}` pill, 44px tall. A secondary one is `{c
 destructive one is `{colors.destructive-ink}` text on the surface, never a red plate. **Button words
 never wrap**: a button keeps its text on one line with `whitespace-nowrap` or `truncate`, and where
 it can't fit it becomes an icon button. The screens test checks every moment at every width for
-this.
+this. **A header's actions are icons below 1280px**: on a phone or a tablet each is a 44px icon
+button with an `aria-label` and no words; a desktop's header may show its words beside the icon
+(`HeadAction` in `src/components/page-frame.tsx`). A sort control shows its direction as an up or
+down arrow, and pressing the sort in use again turns it round.
 
 ### Fact tags
 

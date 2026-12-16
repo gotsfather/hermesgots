@@ -5,6 +5,7 @@
  * screen and behind a strip on a phone; when it waits on you, the wait takes the box's place.
  */
 import {
+  CheckCheckIcon,
   CheckIcon,
   CodeXmlIcon,
   ListChecksIcon,
@@ -26,12 +27,12 @@ import { CoinFace } from "./coin-face"
 import {
   AskBox,
   BackButton,
+  HeadAction,
   PageSheet,
   PageFrame,
   FootSlot,
   HomeTitle,
   PhoneTop,
-  PillButton,
   SectionHead,
   SendButton,
 } from "./page-frame"
@@ -797,9 +798,9 @@ function SessionPage({
             {s.project} · {s.branch}
           </span>
         </span>
-        <PillButton size={38} onClick={onFinish}>
+        <HeadAction icon={CheckCheckIcon} label="Finish session" onClick={onFinish}>
           Finish
-        </PillButton>
+        </HeadAction>
       </header>
       {phone && (
         <button

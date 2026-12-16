@@ -7,8 +7,10 @@
 import {
   ArrowLeftIcon,
   CrosshairIcon,
+  FrameIcon,
   LayoutGridIcon,
   LockIcon,
+  PencilIcon,
   PinIcon,
   PlusIcon,
   RotateCcwIcon,
@@ -35,7 +37,7 @@ import {
 import { CANVAS_HUE_CLASS, canvasHueStyle } from "./canvas-hue"
 import { CoinFace } from "./coin-face"
 import { MoreButton } from "./options-menu"
-import { PillButton, SendButton } from "./page-frame"
+import { HeadAction, PillButton, SendButton } from "./page-frame"
 import { PromptForm } from "./composer"
 import { useDevice } from "./responsive"
 import { StageList, WorkSpinner } from "./work-marks"
@@ -397,8 +399,8 @@ export function CanvasCard({
 
 /**
  * A canvas's header over its page: back, its mark and title, the version or No page yet, then
- * Widget, Change it and its … menu. On a phone Change it is the pencil's word and Widget is left to
- * the menu.
+ * Widget, Change it and its … menu. Below a desktop Widget and Change it are their icons alone, and
+ * a phone leaves Widget to the menu.
  */
 export function PageHeader({
   canvas,
@@ -440,13 +442,13 @@ export function PageHeader({
         </span>
       </span>
       {!phone && onWidget && (
-        <PillButton size={44} onClick={onWidget}>
+        <HeadAction icon={FrameIcon} onClick={onWidget}>
           Widget
-        </PillButton>
+        </HeadAction>
       )}
-      <PillButton size={44} dark={changesOpen} onClick={onChanges}>
+      <HeadAction icon={PencilIcon} dark={changesOpen} onClick={onChanges}>
         Change it
-      </PillButton>
+      </HeadAction>
       <MoreButton label="Canvas options" onOpen={onMore} />
     </header>
   )

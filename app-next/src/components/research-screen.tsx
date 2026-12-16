@@ -19,7 +19,7 @@ import {
 } from "@/lib/research-plan"
 import { cn } from "@/lib/utils"
 import { BOTS, botById } from "./bots"
-import { HomeTitle, PageFrame, PhoneTop, PillButton, SectionHead } from "./page-frame"
+import { HeadAction, HomeTitle, PageFrame, PhoneTop, SectionHead } from "./page-frame"
 import { useDevice } from "./responsive"
 import { Toast } from "./hub"
 import { HubScope } from "./hub-scope"
@@ -369,14 +369,13 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
           </HomeTitle>
         </div>
         {wide && (
-          <PillButton
-            size={44}
+          <HeadAction
+            icon={SearchIcon}
             label="Search research"
             onClick={() => say("Searches titles and questions")}
           >
-            <SearchIcon aria-hidden className="size-4" />
             Search
-          </PillButton>
+          </HeadAction>
         )}
       </div>
       <div className="mt-[22px]">
