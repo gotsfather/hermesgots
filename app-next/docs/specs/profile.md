@@ -62,7 +62,7 @@ unlike its line here fails the tests.
 - **No browser on this host** · `nobrowser` · Works today
   Today’s sentence when the host can’t show a browser. The host’s other answers have their own sentences too.
 - **One of its files** · `file` · Works today
-  Soul, User and Memory open as today. Leaving an edit unsaved asks “Discard changes?” first.
+  Soul, User and Memory open in the [Previewer](previewer.md) on Write: Save, Undo and Delete file, as today. Leaving an edit unsaved asks “Discard changes?” first.
 
 ## Rules
 

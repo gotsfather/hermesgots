@@ -48,6 +48,8 @@ export function MyBubble({
   onAgain,
   onRemove,
   files,
+  onOpenFile,
+  opens,
   waiting = false,
 }: {
   text: string
@@ -55,6 +57,10 @@ export function MyBubble({
   botName: string
   /** The names of the files the message carried. */
   files?: string[]
+  /** Opens one of them in the Previewer, by its place in `files`; a file it can't open is a label. */
+  onOpenFile?: (at: number) => void
+  /** Which files open, where only some can; with none given, every file does. */
+  opens?: boolean[]
   /** Try again on a failed one, Send now on a queued one. */
   onAgain?: () => void
   onRemove?: () => void
@@ -65,15 +71,31 @@ export function MyBubble({
   const failed = state === "failed"
   return (
     <div className="flex flex-col items-end gap-1">
-      {files?.map((name, at) => (
-        <span
-          key={`${name}-${at}`}
-          className="inline-flex max-w-[290px] items-center gap-1.5 rounded-2xl bg-muted px-3 py-2 text-sm font-medium"
-        >
-          <FileIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="truncate">{name}</span>
-        </span>
-      ))}
+      {files?.map((name, at) => {
+        const chip = (
+          <>
+            <FileIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            <span className="truncate">{name}</span>
+          </>
+        )
+        const look =
+          "inline-flex max-w-[290px] items-center gap-1.5 rounded-2xl bg-muted px-3 py-2 text-sm font-medium"
+        return onOpenFile && opens?.[at] !== false ? (
+          <button
+            key={`${name}-${at}`}
+            type="button"
+            aria-label={`Open ${name}`}
+            onClick={() => onOpenFile(at)}
+            className={cn(look, "min-h-11 text-left hover:bg-accent")}
+          >
+            {chip}
+          </button>
+        ) : (
+          <span key={`${name}-${at}`} className={look}>
+            {chip}
+          </span>
+        )
+      })}
       {text && (
         <p
           className={cn(

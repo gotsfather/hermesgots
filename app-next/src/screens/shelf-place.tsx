@@ -39,11 +39,14 @@ import {
   ShelfFilters,
 } from "@/components/shelf-parts"
 import { EmptyState, LeadLine, WorkSpinner } from "@/components/work-marks"
+import { Presence } from "@/components/presence"
+import { Previewer, type PreviewFile } from "@/components/previewer"
 import { db } from "@/lib/db"
 import { profileSlugOf } from "@/lib/hermes"
 import { HOST_WORK_MS, READ_TIMEOUT_MS } from "@/lib/freshness"
 import { openLink } from "@/lib/open-link"
 import { PluginRefused, usePluginInfo, type HostConnection } from "@/lib/plugin-info"
+import { previewView, readsText } from "@/lib/preview-file"
 import { words as said } from "@/lib/profile-words"
 import {
   SHELF_FEATURES as F,
@@ -53,7 +56,7 @@ import {
   listShelf,
   pasteShelfText,
   readShelfAsk,
-  shelfFileUrl,
+  readShelfFile,
   readShelfItem,
   removeShelfItem,
   retryShelfItem,
@@ -138,12 +141,20 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
   const [turn, setTurn] = useState(0)
   const [filter, setFilter] = useState<ShelfFilter>("all")
   const [who, setWho] = useState("all")
+  // A saved file the app can draw, open in the Previewer: a picture, a note, a page, a clip.
+  const [file, setFile] = useState<PreviewFile>()
+  // The saved file's link lives as long as it is shown: closing, another file and leaving Shelf
+  // each let it go.
+  const src = file?.src
+  useEffect(() => {
+    if (src) return () => URL.revokeObjectURL(src)
+  }, [src])
   const [question, setQuestion] = useState("")
   const [why, setWhy] = useState<string | null>(null)
   const [sheet, setSheet] = useState<"" | "paste" | "summary" | "save" | "remove">("")
   const [draft, setDraft] = useState("")
   const [link, setLink] = useState("")
-  const [file, setFile] = useState<File | null>(null)
+  const [upload, setUpload] = useState<File | null>(null)
   const [asking, setAsking] = useState<HostShelfAsk>()
   const [busy, setBusy] = useState(false)
   // What's drafted for one item stays with it: another item opens with none.
@@ -259,7 +270,21 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
     if (x.url) return openLink(x.url)
     if (x.file && host) {
       try {
-        openLink(await shelfFileUrl(host, x.id))
+        const blob = await readShelfFile(host, x.id)
+        const view = previewView(blob.type || undefined, x.file)
+        // A file the Previewer can't draw, such as a PDF, opens in the browser as it did.
+        if (view === "file")
+          return void window.open(URL.createObjectURL(blob), "_blank", "noopener")
+        const text = readsText(view) ? await blob.text() : undefined
+        setFile({
+          key: x.id,
+          name: x.file,
+          ...(blob.type ? { type: blob.type } : {}),
+          size: blob.size,
+          from: nameOf(x),
+          src: URL.createObjectURL(blob),
+          ...(text !== undefined ? { text } : {}),
+        })
       } catch (error) {
         tell.error(said(error, "Couldn’t open the file"))
       }
@@ -551,14 +576,14 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
           sub={`${bot.name} reads it and can answer from it`}
           onClose={() => setSheet("")}
         >
-          {file ? (
+          {upload ? (
             <div className="flex h-11 items-center gap-2 rounded-2xl bg-muted pr-1 pl-4 text-sm">
               <PaperclipIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 flex-1 truncate">{file.name}</span>
+              <span className="min-w-0 flex-1 truncate">{upload.name}</span>
               <button
                 type="button"
-                aria-label={`Don’t save ${file.name}`}
-                onClick={() => setFile(null)}
+                aria-label={`Don’t save ${upload.name}`}
+                onClick={() => setUpload(null)}
                 className="grid size-11 place-items-center rounded-full text-muted-foreground hover:text-foreground"
               >
                 <XIcon aria-hidden className="size-4" />
@@ -580,7 +605,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
           />
-          {!file && (
+          {!upload && (
             <label className="relative inline-flex h-11 cursor-pointer items-center gap-2 self-start rounded-full px-4 text-sm font-medium focus-within:ring-2 focus-within:ring-ring hover:bg-muted">
               <PaperclipIcon aria-hidden className="size-4" />
               Add a file
@@ -592,7 +617,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
                   e.target.value = ""
                   if (!picked) return
                   if (picked.size > FILE_MOST) return tell.error("Files up to 10 MB")
-                  setFile(picked)
+                  setUpload(picked)
                 }}
               />
             </label>
@@ -600,14 +625,14 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
           <PillButton
             wide
             dark
-            disabled={(!file && !link.trim()) || busy}
+            disabled={(!upload && !link.trim()) || busy}
             onClick={() => {
               const words = link.trim()
               const why = draft.trim()
               void write(
                 () =>
-                  file
-                    ? uploadToShelf(host, file, file.name, why)
+                  upload
+                    ? uploadToShelf(host, upload, upload.name, why)
                     : saveToShelf(
                         host,
                         /^https?:\/\/\S+$/i.test(words)
@@ -620,7 +645,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
                 setSheet("")
                 setLink("")
                 setDraft("")
-                setFile(null)
+                setUpload(null)
               })
             }}
           >
@@ -628,6 +653,17 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
           </PillButton>
         </PageSheet>
       )}
+      <Presence>
+        {file && (
+          <Previewer
+            key={file.key}
+            files={[file]}
+            index={0}
+            onIndex={() => undefined}
+            onClose={() => setFile(undefined)}
+          />
+        )}
+      </Presence>
     </>
   )
 

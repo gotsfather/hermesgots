@@ -121,11 +121,3 @@ export async function listGitHubRepos(host: HostConnection, signal?: AbortSignal
     return typeof name === "string" ? [name] : []
   })
 }
-
-/** A URL the host signs for one of its files, which a browser can open without the bot's key. */
-export async function signFile(host: HostConnection, path: string) {
-  const body = await pluginCall<{ url?: unknown }>(host, "/media/url", { body: { path } })
-  if (typeof body.url !== "string" || !body.url)
-    throw new Error("The host answered without a link to the file.")
-  return body.url
-}

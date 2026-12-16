@@ -21,6 +21,7 @@ import { STARTERS } from "@/components/chat-seed"
 import { CoinFace } from "@/components/coin-face"
 import { cardsOf } from "@/chat-next/agents"
 import type { ChatSnapshot } from "@/chat-next/driver"
+import type { SentFile } from "@/chat-next/fold"
 import { chatRows, type ChatRow } from "@/chat-next/rows"
 import { progressOf, type SessionTodos } from "@/chat-next/todos"
 import { cn } from "@/lib/utils"
@@ -43,6 +44,7 @@ export function ChatLog({
   onSteerQueued,
   onRemoveQueued,
   onHoldReply,
+  onOpenFile,
 }: {
   bot: Bot
   snap: ChatSnapshot
@@ -56,6 +58,8 @@ export function ChatLog({
   onRemoveQueued: (id: string) => void
   /** A reply held or right-clicked: its words, for the message's actions. */
   onHoldReply?: (text: string) => void
+  /** Opens a file a message carried, one the host saved, in the Previewer. */
+  onOpenFile?: (file: SentFile) => void
 }) {
   const { thread, turns, busy, stopped, origin } = snap
   const rows = useMemo(
@@ -154,7 +158,23 @@ export function ChatLog({
           case "day":
             return <DayLine key={row.id} label={row.t} />
           case "me":
-            return <MyBubble key={row.id} text={row.t} botName={bot.name} files={row.files} />
+            return (
+              <MyBubble
+                key={row.id}
+                text={row.t}
+                botName={bot.name}
+                files={row.files?.map((file) => file.name)}
+                opens={row.files?.map((file) => Boolean(file.path))}
+                onOpenFile={
+                  onOpenFile && row.files?.some((file) => file.path)
+                    ? (at) => {
+                        const file = row.files?.[at]
+                        if (file?.path) onOpenFile(file)
+                      }
+                    : undefined
+                }
+              />
+            )
           case "unsent":
             return (
               <MyBubble
