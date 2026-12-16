@@ -589,8 +589,10 @@ redesign adds. `deviceFor` in `src/components/responsive.tsx` picks the layout f
 
 1. The bot card: the current bot's coin and name, 56px with a 44px coin. Click or tap it for Roster.
 2. Search or go anywhere (Ctrl K). On a phone it searches only this bot.
-3. The five places, each with one live line: Chat, Threads, Canvas, Research and Meetings (`PLACES`
-   in `src/components/places.ts`). On a phone they stay in the row under the composer.
+3. The places, each with one live line: Chat, Threads, Canvas, Research and Meetings, then Shelf
+   (`PLACES` in `src/components/places.ts`). On a phone the first five stay in the row under the
+   composer, and on a tablet in the rail; Shelf, and any place added after it, lives in the
+   sidebar only (`ROW_PLACES`).
 4. Today or All threads, grouped by what you do next. On a phone, threads live in their own screen.
 5. Projects, Code, Routines and Rooms, pinned at the bottom as four tiles with no heading over
    them, each with a dot (blue needs you, green running, red failing).

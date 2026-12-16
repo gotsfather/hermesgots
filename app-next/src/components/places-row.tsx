@@ -1,10 +1,10 @@
 /**
- * The six places of a bot's hub, in a row under the composer on a phone: Chat, Threads, Canvas,
- * Research, Meetings and Shelf. The current one sits on a pill in the bot's colour that slides between
+ * The five places of a bot's hub, in a row under the composer on a phone: Chat, Threads, Canvas,
+ * Research and Meetings. Shelf, and any place after it, lives in the menu. The current one sits on a pill in the bot's colour that slides between
  * them; Threads carries a blue count while threads wait on you.
  */
 import { cn } from "@/lib/utils"
-import { shownPlaces, type Place } from "./places"
+import { ROW_PLACES, shownPlaces, type Place } from "./places"
 
 interface PlacesRowProps {
   /** The place open now; none on a screen one step off the hub. */
@@ -18,7 +18,7 @@ interface PlacesRowProps {
 }
 
 export function PlacesRow({ current, waiting = 0, onGo, places, className }: PlacesRowProps) {
-  const shown = shownPlaces(places)
+  const shown = shownPlaces(places).filter((p) => ROW_PLACES.includes(p.id))
   const at = shown.findIndex((p) => p.id === current)
   return (
     <nav

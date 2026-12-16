@@ -2,7 +2,8 @@
 
 Save a page, a video, a podcast, a file or a note once. Your bot reads it, writes a summary and
 splits it into parts, so you can read it later and your bots can answer from it. Shelf opens on
-one pick for the time you have, a box to ask the shelf, then everything saved.
+one pick for the time you have, a box to ask the shelf, then everything saved. It lives in the
+sidebar, and in the phone's menu; the row under the box keeps its five places.
 
 - **Screen:** `ShelfScreen` in `src/components/shelf-screen.tsx`
 - **Stories:** `Redesign/Screens/Shelf` in `src/components/redesign-screen-shelf.stories.tsx`
