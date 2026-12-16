@@ -87,10 +87,22 @@ export function PromptForm({
   const box = useRef<HTMLTextAreaElement>(null)
   useLayoutEffect(() => {
     const el = box.current
-    if (!el) return
-    el.style.height = "auto"
-    if (el.scrollHeight) el.style.height = `${Math.min(el.scrollHeight, MAX_BOX)}px`
+    if (el) fitBox(el)
   }, [value, multiline])
+  // A box drawn wider or narrower wraps its words afresh, so it fits them again; its own change of
+  // height is not a reason to.
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el || typeof ResizeObserver === "undefined") return
+    let width = el.clientWidth
+    const watch = new ResizeObserver(() => {
+      if (el.clientWidth === width) return
+      width = el.clientWidth
+      fitBox(el)
+    })
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [multiline])
   if (multiline)
     return (
       <form
@@ -116,7 +128,7 @@ export function PromptForm({
           placeholder={label}
           aria-label={label}
           className={cn(
-            "max-h-48 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-2.5 text-base leading-6 outline-none placeholder:text-muted-foreground",
+            "max-h-[212px] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-2.5 text-base leading-6 outline-none placeholder:text-muted-foreground",
             inputClassName,
           )}
         />
@@ -150,12 +162,22 @@ export function PromptForm({
   )
 }
 
-/** The tallest the box grows before its words scroll: eight lines (`max-h-48`). */
-const MAX_BOX = 192
+/**
+ * The tallest the box grows before its words scroll: eight 24px lines and its 20px of padding
+ * (`max-h-[212px]`), as the height is the box's whole.
+ */
+const MAX_BOX = 212
+
+/** Sets the box as tall as its words, up to `MAX_BOX`. */
+function fitBox(el: HTMLTextAreaElement) {
+  el.style.height = "auto"
+  if (el.scrollHeight) el.style.height = `${Math.min(el.scrollHeight, MAX_BOX)}px`
+}
 
 /** Whether Enter sends: on a screen driven by a mouse and keyboard, not on a touch screen. */
 const enterSends = () =>
-  typeof window !== "undefined" && !!window.matchMedia?.("(hover: hover) and (pointer: fine)").matches
+  typeof window !== "undefined" &&
+  !!window.matchMedia?.("(hover: hover) and (pointer: fine)").matches
 
 export function Composer({
   botName,

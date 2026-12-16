@@ -145,10 +145,7 @@ function PhoneHub({
   return (
     <HubScope
       bot={bot}
-      className={cn(
-        "relative flex size-full flex-col bg-background text-foreground",
-        className,
-      )}
+      className={cn("relative flex size-full flex-col bg-background text-foreground", className)}
     >
       {head && (
         <div ref={top} className="m-head pointer-events-none absolute inset-x-0 top-0 z-20">
@@ -383,13 +380,12 @@ export function Toast({ children }: { children: ReactNode }) {
 function useHeight() {
   const [el, setEl] = useState<HTMLElement | null>(null)
   const [height, setHeight] = useState(0)
+  // A watcher reports an element's size as soon as it starts watching, and on each change after.
   useLayoutEffect(() => {
-    if (!el) return setHeight(0)
-    setHeight(el.offsetHeight)
-    if (typeof ResizeObserver === "undefined") return
+    if (!el || typeof ResizeObserver === "undefined") return
     const watch = new ResizeObserver(() => setHeight(el.offsetHeight))
     watch.observe(el)
     return () => watch.disconnect()
   }, [el])
-  return [setEl, height] as const
+  return [setEl, el ? height : 0] as const
 }

@@ -572,7 +572,18 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
             })
           }
           onHoldReply={setHeld}
-          onAgent={setAgent}
+          onAgent={(next) =>
+            setAgent((was) =>
+              was &&
+              was.session === next.session &&
+              was.title === next.title &&
+              was.sub === next.sub &&
+              was.working === next.working
+                ? was
+                : next,
+            )
+          }
+          openAgent={agent?.session}
           onRemoveQueued={(id) =>
             void driver.removeQueued(id).then((took) => {
               if (!took) tell("Couldn’t remove that message. Try again.")
@@ -586,50 +597,51 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     },
     dock: dockWith({}),
     dockWith,
-    sheet: agent && connection ? (
-      <SubAgentSheet
-        bot={bot}
-        connection={connection}
-        session={agent.session}
-        title={agent.title}
-        sub={agent.sub}
-        working={agent.working}
-        onClose={() => setAgent(undefined)}
-      />
-    ) : held ? (
-      <MessageActions
-        quote={held}
-        onClose={() => setHeld(undefined)}
-        onCopy={() => {
-          setHeld(undefined)
-          navigator.clipboard.writeText(held).then(
-            () => tell("Copied"),
-            () => tell("Couldn’t copy that"),
-          )
-        }}
-        onSpeak={() => {
-          setHeld(undefined)
-          void readAloud(held)
-        }}
-        onThread={
-          onThread &&
-          (() => {
+    sheet:
+      agent && connection ? (
+        <SubAgentSheet
+          bot={bot}
+          connection={connection}
+          session={agent.session}
+          title={agent.title}
+          sub={agent.sub}
+          working={agent.working}
+          onClose={() => setAgent(undefined)}
+        />
+      ) : held ? (
+        <MessageActions
+          quote={held}
+          onClose={() => setHeld(undefined)}
+          onCopy={() => {
             setHeld(undefined)
-            onThread(held)
-          })
-        }
-      />
-    ) : plus ? (
-      <PlusSheet
-        botName={bot.name}
-        onClose={() => setPlus(false)}
-        onFiles={addFiles}
-        onKey={(sign) => {
-          setPlus(false)
-          setText(text && !/\s$/.test(text) ? `${text} ${sign}` : `${text}${sign}`)
-        }}
-      />
-    ) : null,
+            navigator.clipboard.writeText(held).then(
+              () => tell("Copied"),
+              () => tell("Couldn’t copy that"),
+            )
+          }}
+          onSpeak={() => {
+            setHeld(undefined)
+            void readAloud(held)
+          }}
+          onThread={
+            onThread &&
+            (() => {
+              setHeld(undefined)
+              onThread(held)
+            })
+          }
+        />
+      ) : plus ? (
+        <PlusSheet
+          botName={bot.name}
+          onClose={() => setPlus(false)}
+          onFiles={addFiles}
+          onKey={(sign) => {
+            setPlus(false)
+            setText(text && !/\s$/.test(text) ? `${text} ${sign}` : `${text}${sign}`)
+          }}
+        />
+      ) : null,
   }
 }
 
