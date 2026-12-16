@@ -1537,6 +1537,7 @@ test("a hold on the Chat face opens Roster under it with the notch", async () =>
         assert.ok(find('[role="dialog"][aria-label="Switch bots"]'), "Roster opens")
         const at = find('[data-roster-at="face"]')
         assert.ok(at, "Roster opens under the Chat face")
+        assert.ok(at?.classList.contains("top-[94px]"), "12 px under the 70 px face")
         assert.ok(at?.parentElement?.contains(find("main")), "in the chat column, not beside the sidebar")
         assert.ok(find("[data-roster-notch]"), "with the top notch")
       },

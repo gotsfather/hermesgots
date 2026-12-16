@@ -374,7 +374,7 @@ export function WideColumn({
       {roster && (
         <div
           data-roster-at="face"
-          className="pointer-events-auto absolute top-[80px] left-1/2 z-30 -translate-x-1/2"
+          className="pointer-events-auto absolute top-[94px] left-1/2 z-30 -translate-x-1/2"
         >
           {roster}
         </div>
