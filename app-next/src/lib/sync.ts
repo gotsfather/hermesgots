@@ -94,11 +94,6 @@ export function syncNow(): Promise<void> {
   return running
 }
 
-/** Runs a sync pass now; kept for screens that wait on a newly linked or renamed bot. */
-export function refreshBots() {
-  return syncNow()
-}
-
 /** Forgets this device's local data and sync server, leaving the host's documents alone. */
 export async function forgetDevice() {
   await clearDeviceData()

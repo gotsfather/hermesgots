@@ -14,7 +14,7 @@ import { hostLabel } from "@/lib/bots"
 import { db, type Profile } from "@/lib/db"
 import { createHostProfile } from "@/lib/hermes"
 import { linkedHosts } from "@/lib/linked-hosts"
-import { refreshBots } from "@/lib/sync"
+import { syncNow } from "@/lib/sync"
 import { cn } from "@/lib/utils"
 
 export function NewBotSheet({
@@ -89,9 +89,8 @@ function CreateBot({
         setError(`${made.name} was made, but its host isn’t linked, so it can’t show here.`)
         return
       }
-      // The host put the new bot in the registry: reading it brings the bot here, and the sheet
-      // closes on it.
-      await refreshBots()
+      // Sync brings the new bot here, and the sheet closes on it.
+      await syncNow()
     } catch (failure) {
       setError(
         failure instanceof Error && failure.message ? failure.message : "Couldn’t make that bot.",

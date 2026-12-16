@@ -10,6 +10,7 @@ import {
   renameHostProfile,
 } from "@/lib/hermes"
 import { hostOriginUrl, serverRoot } from "@/lib/host-url"
+import { syncNow } from "@/lib/sync"
 
 /** How long a host gets to answer before its bot reads as offline. */
 const HEALTH_TIMEOUT_MS = 6000
@@ -66,10 +67,11 @@ export async function renameBot(profile: Profile, name: string) {
   const renamed = await renameHostProfile(profile, { name: profileSlugOf(profile), newName: name })
   if (isDefaultProfile(profile)) {
     await updateProfile(profile.id, { name: renamed.display_name || name })
-    return
+  } else {
+    const baseUrl = renamed.base_url
+      ? `${serverRoot(renamed.base_url)}/v1`
+      : profileBaseUrl(profile.baseUrl, renamed.name)
+    await updateProfile(profile.id, { name: renamed.name, baseUrl, hermesProfile: renamed.name })
   }
-  const baseUrl = renamed.base_url
-    ? `${serverRoot(renamed.base_url)}/v1`
-    : profileBaseUrl(profile.baseUrl, renamed.name)
-  await updateProfile(profile.id, { name: renamed.name, baseUrl, hermesProfile: renamed.name })
+  await syncNow()
 }
