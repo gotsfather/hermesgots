@@ -4,12 +4,11 @@
  */
 import assert from "node:assert/strict"
 import test from "node:test"
-import { act } from "react"
 import { MemoryRouter, Route, Routes } from "react-router"
 
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { BotHubScreen } from "@/screens/bot-hub"
-import { click, find, mount, settle } from "./component-kit"
+import { click, find, mount, settle, until } from "./component-kit"
 
 const HOST = "https://made-preview.invalid"
 const T = Date.now()
@@ -82,12 +81,6 @@ function host() {
     }
     return json({}, 404)
   }) as typeof fetch
-}
-
-const until = async (ok: () => boolean, words: string) => {
-  for (let i = 0; i < 100 && !ok(); i += 1)
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 10)))
-  assert.ok(ok(), words)
 }
 
 test("a Made file opens in the Previewer", async () => {

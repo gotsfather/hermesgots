@@ -169,9 +169,18 @@ export function BotText({
   onOpenMedia?: (path: string) => void
 }) {
   const parts = mediaImages(text)
-  const plain = parts.flatMap((part) => (part.kind === "text" ? [part.text] : [])).join("\n\n")
+  const texts = parts.flatMap((part) => (part.kind === "text" ? [part.text] : []))
+  const plain =
+    texts.length === parts.length
+      ? text
+      : texts
+          .map((one) => one.trim())
+          .filter(Boolean)
+          .join("\n\n")
   const hold = useHold(onHold ? () => onHold(plain) : undefined)
   const last = parts.length - 1
+  const end = caret ? "caret" : stopped ? "stopped" : undefined
+  const endsInMedia = parts.at(-1)?.kind === "media"
   return (
     <div
       className={cn(
@@ -190,12 +199,24 @@ export function BotText({
           <Markdown
             key={`${part.at}-text`}
             text={part.text}
-            end={at === last ? (caret ? "caret" : stopped ? "stopped" : undefined) : undefined}
+            end={at === last ? end : undefined}
             className={cn("text-base leading-relaxed", stopped && "text-muted-foreground")}
           />
         ) : (
           <MediaTag key={`${part.at}-media`} paths={part.paths} host={host} onOpen={onOpenMedia} />
         ),
+      )}
+      {endsInMedia && end && (
+        <span
+          data-slot="reply-end"
+          aria-hidden
+          className={cn(
+            "inline-block self-start",
+            end === "caret" && "h-4 w-0.5 translate-y-0.5 bg-foreground motion-safe:animate-pulse",
+            end === "stopped" &&
+              "text-base leading-relaxed text-muted-foreground after:content-['…']",
+          )}
+        />
       )}
     </div>
   )

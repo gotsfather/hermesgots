@@ -7,9 +7,10 @@ import test from "node:test"
 import { act } from "react"
 import { MemoryRouter, Route, Routes } from "react-router"
 
+import { BotText } from "@/components/chat-parts"
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { BotHubScreen } from "@/screens/bot-hub"
-import { click, find, leave, mount, settle } from "./component-kit"
+import { click, find, leave, mount, settle, until } from "./component-kit"
 
 const HOST = "https://media-media.invalid"
 const T = Date.now()
@@ -78,12 +79,6 @@ function host() {
   }) as typeof fetch
 }
 
-const until = async (ok: () => boolean, words: string) => {
-  for (let i = 0; i < 100 && !ok(); i += 1)
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 10)))
-  assert.ok(ok(), words)
-}
-
 test("a reply's MEDIA tag draws the file and opens the Previewer", async () => {
   const realFetch = globalThis.fetch
   globalThis.fetch = host()
@@ -136,4 +131,33 @@ test("a reply's MEDIA tag draws the file and opens the Previewer", async () => {
     await db.conversations.clear()
     await db.profiles.clear()
   }
+})
+
+test("a reply ending in a MEDIA tag keeps its end mark, and its held words lose only the tag", async () => {
+  await mount(<BotText text={"MEDIA:/tmp/a.png"} caret />, async () => {
+    assert.ok(find('[data-slot="reply-end"]'), "the caret has somewhere to draw")
+  })
+  await mount(<BotText text={"MEDIA:/tmp/a.png"} stopped />, async () => {
+    assert.ok(
+      find('[data-slot="reply-end"]'),
+      "a stopped reply ending in a file keeps its ellipsis",
+    )
+  })
+  let held = ""
+  await mount(
+    <BotText
+      text={"Here:\n\nMEDIA:/tmp/a.png\n\nDone."}
+      onHold={(text: string) => {
+        held = text
+      }}
+    />,
+    async () => {
+      assert.equal((document.body.textContent ?? "").includes("MEDIA:"), false)
+      const box = find("[tabindex='0']")
+      await act(async () => {
+        box?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))
+      })
+      assert.equal(held, "Here:\n\nDone.", "no blank lines added around the media")
+    },
+  )
 })
