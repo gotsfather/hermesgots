@@ -1,0 +1,303 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+
+import {
+  briefBody,
+  briefDraftOf,
+  briefProblem,
+  cardOf,
+  contentOf,
+  formatOf,
+  kindOf,
+  markdownOf,
+  missedRoom,
+  missionOf,
+  missionsOf,
+  scopeBody,
+  scopeDraftOf,
+  scopeProblem,
+  stageOf,
+  typeOf,
+} from "../src/lib/research-plan.ts"
+
+const NOW = Date.UTC(2026, 11, 15, 12)
+
+const row = (more = {}) => ({
+  id: "r1",
+  type: "learn",
+  input: "How do transformers work?",
+  title: "How transformers work",
+  goal: "Understand attention",
+  format: "guide",
+  audience: "Just me",
+  depth: "overview",
+  outline: ["The basics", "Attention"],
+  source_kinds: ["docs", "articles", "nonsense"],
+  stage: "delivered",
+  error: null,
+  formats: ["guide"],
+  followups: [],
+  suggestions: ["What is a KV cache?"],
+  options: [],
+  criteria: [],
+  parts: [],
+  terms: [],
+  found: 9,
+  claims: 30,
+  written: 2,
+  created_at: NOW - 3_600_000,
+  updated_at: NOW - 3_000_000,
+  ...more,
+})
+
+const LEDGER = {
+  sources: [
+    { id: "s1", title: "Attention is all you need", url: "https://www.arxiv.org/abs/1706" },
+  ],
+  claims: [
+    {
+      id: "c1",
+      text: "Attention weighs every token.",
+      source: "s1",
+      snippet: "weighs",
+      confidence: "supported",
+    },
+    {
+      id: "c2",
+      text: "It scales with length squared.",
+      source: "s1",
+      snippet: "",
+      confidence: "uncertain",
+    },
+  ],
+}
+
+test("a mission is read in the host's shape, unknown kinds of source dropped", () => {
+  const m = missionOf(row())
+  assert.equal(m.type, "learn")
+  assert.deepEqual(m.sources, ["docs", "articles"])
+  assert.equal(m.followups, 0)
+  assert.equal(m.error, "")
+  assert.equal(missionOf({}), undefined)
+  const list = missionsOf({ missions: [row(), { nope: 1 }], unavailable: "" })
+  assert.equal(list.missions.length, 1)
+})
+
+test("a host without follow-ups leaves Missed something? out", () => {
+  const { followups: _f, ...older } = row()
+  assert.equal(missionOf(older).followups, undefined)
+})
+
+test("kinds and types map both ways, review being the literature type", () => {
+  assert.equal(kindOf("literature"), "review")
+  assert.equal(typeOf("review"), "literature")
+  assert.equal(formatOf("Narrative review"), "review")
+})
+
+test("stages read as the screen draws them", () => {
+  assert.equal(stageOf(missionOf(row({ stage: "brief", busy: "brief" }))), "drafting")
+  assert.equal(stageOf(missionOf(row({ stage: "brief" }))), "brief")
+  assert.equal(stageOf(missionOf(row({ stage: "scope" }))), "scope")
+  assert.equal(stageOf(missionOf(row({ stage: "drafting" }))), "writing")
+  assert.equal(stageOf(missionOf(row({ stage: "reading", error: "Search failed" }))), "failed")
+  assert.equal(stageOf(missionOf(row())), "done")
+})
+
+test("a working card counts in the host's own measures", () => {
+  const reading = cardOf(missionOf(row({ stage: "reading", found: 4, claims: 4 })), "p1", NOW)
+  assert.equal(reading.meter, "4 sources · 4 claims")
+  assert.ok(reading.fill > 0 && reading.fill < 100)
+  const writing = cardOf(missionOf(row({ stage: "drafting", written: 1 })), "p1", NOW)
+  assert.equal(writing.meter, "Section 2 of 2")
+  const done = cardOf(missionOf(row()), "p1", NOW)
+  assert.equal(done.group, "week")
+  assert.match(done.at, /^Today/)
+})
+
+test("a guide's sentences carry their claims, and a flagged one carries none", () => {
+  const m = missionOf(
+    row({
+      ledger: LEDGER,
+      outputs: {
+        guide: {
+          sections: [
+            {
+              title: "The basics",
+              paragraphs: [
+                [
+                  { text: "Attention weighs every token. ", cites: ["c1"] },
+                  { text: "It is magic.", flagged: true },
+                ],
+              ],
+            },
+          ],
+        },
+      },
+    }),
+  )
+  const c = contentOf(m, NOW)
+  assert.equal(c.secs[0][0], "The basics")
+  assert.deepEqual(c.secs[0][1], [
+    ["Attention weighs every token. ", "c1"],
+    ["It is magic.", ""],
+  ])
+  assert.equal(c.src.s1.site, "arxiv.org")
+  assert.equal(c.cl.c2[3], true)
+  assert.equal(c.sum, "Attention weighs every token.")
+  const md = markdownOf(m, c)
+  assert.match(md, /^# How transformers work/)
+  assert.match(md, /Attention weighs every token\. \[1\]/)
+  assert.match(md, /1\. Attention weighs every token\. \(https:\/\/www\.arxiv\.org\/abs\/1706\)/)
+})
+
+test("a fact-check's verdict, sides and plain-words change are read", () => {
+  const m = missionOf(
+    row({
+      type: "verify",
+      ledger: LEDGER,
+      outputs: {
+        verdict: {
+          verdict: {
+            label: "partly_supported",
+            why: "Mostly true.",
+            parts: [{ part: "p1", for: ["c1"], against: ["c2", "c9"] }],
+          },
+          change: ["A bigger study."],
+        },
+      },
+    }),
+  )
+  const c = contentOf(m, NOW)
+  assert.equal(c.verdict, "Partly supported")
+  assert.deepEqual(c.pro, [["Attention weighs every token.", "c1"]])
+  assert.deepEqual(c.con, [["It scales with length squared.", "c2"]])
+  assert.deepEqual(c.secs, [["What would change this", [["A bigger study.", ""]]]])
+})
+
+test("Missed something? has room for three a round, up to twelve sections", () => {
+  assert.equal(missedRoom(missionOf(row())), 3)
+  assert.equal(missedRoom(missionOf(row({ outline: Array(11).fill("x") }))), 1)
+  assert.equal(missedRoom(missionOf(row({ outline: Array(12).fill("x") }))), 0)
+})
+
+test("a learn brief needs a goal and who it's for, and sends only its own fields", () => {
+  const m = missionOf(row({ stage: "brief" }))
+  const d = briefDraftOf(m)
+  assert.equal(briefProblem("learn", d), "")
+  assert.equal(briefProblem("learn", { ...d, audience: " " }), "Say who it’s for")
+  assert.deepEqual(briefBody("learn", d), {
+    title: "How transformers work",
+    goal: "Understand attention",
+    audience: "Just me",
+    format: "guide",
+    depth: "overview",
+  })
+})
+
+test("a compare brief weighs 2 to 6 things and 2 to 5 options", () => {
+  const m = missionOf(
+    row({
+      type: "compare",
+      stage: "brief",
+      options: [
+        { id: "o1", name: "Postgres" },
+        { id: "o2", name: "SQLite" },
+      ],
+      criteria: [
+        { id: "k1", name: "Speed", weight: 3 },
+        { id: "k2", name: "Cost", weight: 9 },
+      ],
+    }),
+  )
+  const d = briefDraftOf(m)
+  assert.equal(briefProblem("compare", d), "")
+  assert.equal(briefProblem("compare", { ...d, options: ["One", " "] }), "Compare 2 to 5 options")
+  const body = briefBody("compare", d)
+  assert.deepEqual(body.options, ["Postgres", "SQLite"])
+  assert.deepEqual(body.criteria, [
+    { name: "Speed", weight: 3 },
+    { name: "Cost", weight: 5 },
+  ])
+})
+
+test("a review's years fall from 1800 to next year, the first before the last", () => {
+  const m = missionOf(
+    row({ type: "literature", stage: "brief", review: { criteria: ["Peer reviewed"] } }),
+  )
+  const d = briefDraftOf(m)
+  assert.equal(briefProblem("literature", d), "")
+  const bounds = `A year is from 1800 to ${new Date().getFullYear() + 1}`
+  assert.equal(briefProblem("literature", { ...d, fromYear: "20" }), bounds)
+  assert.equal(briefProblem("literature", { ...d, fromYear: "1700" }), bounds)
+  assert.equal(briefProblem("literature", { ...d, toYear: "9999" }), bounds)
+  assert.equal(
+    briefProblem("literature", { ...d, fromYear: "2020", toYear: "2010" }),
+    "The first year comes before the last",
+  )
+  assert.equal(briefBody("literature", { ...d, fromYear: "2020" }).from_year, 2020)
+})
+
+test("a visit brief leaves out what it doesn't cover, and any time of year is null", () => {
+  const m = missionOf(
+    row({
+      type: "visit",
+      stage: "brief",
+      visit: {
+        place: { name: "Lisbon", region: "", country: "Portugal" },
+        covers: ["centre", "places"],
+        diets: ["vegan"],
+        stay_kinds: ["hotel"],
+        month: 0,
+      },
+    }),
+  )
+  const d = briefDraftOf(m)
+  assert.equal(briefProblem("visit", d), "")
+  const body = briefBody("visit", d)
+  assert.deepEqual(body.diets, [])
+  assert.deepEqual(body.stay_kinds, [])
+  assert.equal(body.month, null)
+  assert.equal(
+    briefProblem("visit", { ...d, visit: { ...d.visit, covers: [] } }),
+    "Pick at least one thing to cover",
+  )
+})
+
+test("the outline gate checks the plan and sends each kind's own body", () => {
+  const learn = missionOf(row({ stage: "scope", source_kinds: [] }))
+  const d = scopeDraftOf(learn)
+  assert.deepEqual(d.sources, ["docs", "articles"])
+  assert.equal(scopeProblem(learn, d), "")
+  assert.equal(scopeProblem(learn, { ...d, sources: [] }), "Pick at least one kind of source")
+  assert.equal(
+    scopeProblem(learn, { ...d, outline: Array(7).fill("x") }),
+    "The outline holds 6 sections",
+  )
+  assert.deepEqual(scopeBody(learn, d), {
+    outline: ["The basics", "Attention"],
+    source_kinds: ["docs", "articles"],
+  })
+
+  const review = missionOf(
+    row({ type: "literature", stage: "scope", review: { queries: ["attention"], cap: 20 } }),
+  )
+  assert.deepEqual(scopeBody(review, scopeDraftOf(review)), {
+    queries: ["attention"],
+    cap: 20,
+    preprints: true,
+  })
+
+  const visit = missionOf(
+    row({
+      type: "visit",
+      stage: "scope",
+      source_kinds: ["guides"],
+      visit: { covers: ["centre"], plan: { centre: ["Old town"] }, day_trips: true },
+    }),
+  )
+  assert.deepEqual(scopeBody(visit, scopeDraftOf(visit)), {
+    plan: { centre: ["Old town"] },
+    day_trips: false,
+    source_kinds: ["guides"],
+  })
+})

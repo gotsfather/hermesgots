@@ -18,6 +18,8 @@ export interface Listed<T, D> {
   /** Why the host can't keep this list, as it says. */
   unavailable: string
   failed?: boolean
+  /** Items whose own read failed last round, so their page says so rather than drawing empty. */
+  unread?: string[]
 }
 
 /** What one host's list was, per host, so a place coming back draws at once. */
@@ -41,10 +43,14 @@ export interface HostListOptions<T, D> {
   onScreen: boolean
   /** Reads every few seconds instead of once a minute. */
   busy: (held: Listed<T, D> | undefined) => boolean
-  /** One round: reads the host and says how the list changes. A throw marks the list failed. */
+  /**
+   * One round: reads the host and says how the list changes. A throw marks the list failed. `stop`
+   * ends when the place leaves the screen or the host changes; nothing read after that is kept.
+   */
   step: (
     host: HostConnection,
     held: Listed<T, D> | undefined,
+    stop: AbortSignal,
   ) => Promise<(was: Listed<T, D>) => Listed<T, D>>
   /** The item open now, read on its own as soon as it opens. */
   open?: string
@@ -76,13 +82,14 @@ export function useHostList<T, D>(
   const pace = busy ? (options.busyMs ?? HOST_WORK_MS) : (options.idleMs ?? LIST_MS)
 
   const reading = useRef(false)
-  const step = useEffectEvent(async () => {
+  const step = useEffectEvent(async (stop: AbortSignal) => {
     if (!host || reading.current) return
     reading.current = true
     try {
-      set(await options.step(host, mine))
+      const change = await options.step(host, mine, stop)
+      if (!stop.aborted) set(change)
     } catch {
-      set((was) => ({ ...was, failed: true }))
+      if (!stop.aborted) set((was) => ({ ...was, failed: true }))
     } finally {
       reading.current = false
     }
@@ -95,11 +102,11 @@ export function useHostList<T, D>(
       started.current = ""
       return
     }
-    let gone = false
+    const stop = new AbortController()
     let timer: number | undefined
     const tick = async () => {
-      if (document.visibilityState === "visible") await step()
-      if (!gone) timer = window.setTimeout(() => void tick(), pace)
+      if (document.visibilityState === "visible") await step(stop.signal)
+      if (!stop.signal.aborted) timer = window.setTimeout(() => void tick(), pace)
     }
     const mark = `${key}\n${round}`
     if (started.current !== mark) {
@@ -107,7 +114,7 @@ export function useHostList<T, D>(
       void tick()
     } else timer = window.setTimeout(() => void tick(), pace)
     return () => {
-      gone = true
+      stop.abort()
       window.clearTimeout(timer)
     }
   }, [host, key, onScreen, pace, round])

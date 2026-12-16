@@ -56,6 +56,7 @@ import { useProjectsPlace } from "./projects-place"
 import { useCodePlace } from "./code-place"
 import { useRoutinesPlace } from "./routines-place"
 import { useMeetingsPlace } from "./meetings-place"
+import { useResearchPlace } from "./research-place"
 import { useCodeSession } from "./code-session"
 import { subpageAt, subpageSegment } from "@/lib/profile-subpages"
 import { SettingsList, SettingsPage } from "./settings-place"
@@ -150,12 +151,13 @@ function BotHub() {
   const page = PAGES.find((p) => p === head)
   // An address with no page, or one this build doesn't have: the bot's chat. Only Threads opens a
   // thread under it (`threads/<chat>`, or `threads/new` for one not started), Projects a project's
-  // board (`projects/<id>`), Routines a routine's page (`routines/<id>`), Meetings a meeting's page (`meetings/<id>`), Settings a page of its own (`settings/notifications`) and the profile
+  // board (`projects/<id>`), Routines a routine's page (`routines/<id>`), Meetings a meeting's page (`meetings/<id>`), Research a mission's (`research/<id>`), Settings a page of its own (`settings/notifications`) and the profile
   // one of its tabs (`profile/upcoming`).
   const under =
     sub === undefined ||
     (page === "threads" ||
-    ((page === "projects" || page === "routines" || page === "meetings") && Boolean(sub))
+    ((page === "projects" || page === "routines" || page === "meetings" || page === "research") &&
+      Boolean(sub))
       ? true
       : (page === "settings" && isSettingsSection(sub)) ||
         (page === "profile" && (isProfileTab(sub) || subpageAt(sub) !== undefined)))
@@ -349,6 +351,21 @@ function BotHubFor({
       openThread("new", { quote: words, projectId })
     },
   })
+  const researchPath = botPath(bot.id, "research")
+  const researchPage = useResearchPlace(bot, {
+    onScreen: page === "research",
+    open: page === "research" ? thread : undefined,
+    onOpen: (id) => {
+      if (id) {
+        boardPushed.current = true
+        slidePage(() => void navigate(`${researchPath}/${encodeURIComponent(id)}`), 1)
+      } else if (boardPushed.current) {
+        boardPushed.current = false
+        slidePage(goBack, -1)
+      } else slidePage(() => void navigate(researchPath, { replace: true }), -1)
+    },
+    onProfile: () => go("profile"),
+  })
   const profileTab: ProfileTab = page === "profile" && isProfileTab(thread) ? thread : "profile"
   // Off a settings page by any way, the phone's back included, nothing is left to step back from.
   const onSettingsPage = page === "profile" && subpageAt(thread) !== undefined
@@ -528,7 +545,13 @@ function BotHubFor({
   // Back, or the phone's back gesture, onto Chat: the page under it was Chat all along.
   useEffect(() => {
     if (page === "chat") overChat.current = false
-    if (page !== "threads" && page !== "projects" && page !== "routines" && page !== "meetings")
+    if (
+      page !== "threads" &&
+      page !== "projects" &&
+      page !== "routines" &&
+      page !== "meetings" &&
+      page !== "research"
+    )
       boardPushed.current = false
     landed.current?.()
     landed.current = undefined
@@ -608,13 +631,13 @@ function BotHubFor({
           page === "settings" ||
           page === "profile" ||
           opens !== undefined ||
-          (page === "meetings" && Boolean(thread)))
+          ((page === "meetings" || page === "research") && Boolean(thread)))
       }
       noRow={
         isWorkshop(page) ||
         page === "settings" ||
         page === "profile" ||
-        (page === "meetings" && Boolean(thread))
+        ((page === "meetings" || page === "research") && Boolean(thread))
       }
       wide={
         page === "projects"
@@ -625,7 +648,9 @@ function BotHubFor({
               ? routinesPage.wide
               : page === "meetings"
                 ? meetingsPage.wide
-                : undefined
+                : page === "research"
+                  ? researchPage.wide
+                  : undefined
       }
       aside={opens !== undefined ? codeSession.aside : undefined}
       workshop={workshop}
@@ -730,6 +755,7 @@ function BotHubFor({
           {page === "projects" && projectsPage.over}
           {page === "routines" && routinesPage.over}
           {page === "meetings" && meetingsPage.over}
+          {page === "research" && researchPage.over}
           {opens !== undefined && codeSession.over}
           <Presence>
             {newBot && (
@@ -787,6 +813,8 @@ function BotHubFor({
         routinesPage.body
       ) : page === "meetings" ? (
         meetingsPage.body
+      ) : page === "research" ? (
+        researchPage.body
       ) : (
         <UnbuiltPage page={page} onMenu={() => setDrawer(true)} onSearch={() => go("search")} />
       )}

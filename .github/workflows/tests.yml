@@ -194,6 +194,11 @@ jobs:
           cache-dependency-path: app-next/pnpm-lock.yaml
       - name: New app gates
         run: bash .github/scripts/checks.sh app-next
+        env:
+          # Research's share links go on the same share site as today's app's: production's for a
+          # published deploy, the candidate's otherwise (lib/share-site.ts).
+          VITE_SHARE_URL: ${{ vars.SHARE_URL }}
+          VITE_SHARE_CANDIDATE_URL: ${{ vars.SHARE_CANDIDATE_URL }}
 
       - name: Upload the build for the deploy
         if: github.event_name != 'pull_request'

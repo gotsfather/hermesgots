@@ -1,0 +1,353 @@
+/**
+ * Research with a real bot: the host's missions on the home (what needs you, what is being read,
+ * then the finished ones), a brief passed right from its card, a mission's page with its answer and
+ * claims, and only the controls the host offers: Missed something? needs `research_followup`.
+ */
+import assert from "node:assert/strict"
+import test from "node:test"
+import { MemoryRouter, Route, Routes } from "react-router"
+
+import { db, type Profile } from "@/lib/db"
+import { BotHubScreen } from "@/screens/bot-hub"
+import { act } from "react"
+
+import { click, find, mount, settle } from "./component-kit"
+
+async function typeInto(input: Element | null, text: string) {
+  assert.ok(input instanceof HTMLInputElement)
+  await act(async () => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+    set?.call(input, text)
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+}
+
+const T = Date.now()
+const profile = (base: string): Profile => ({
+  id: "p1",
+  name: "Hermes",
+  baseUrl: `https://${base}.invalid/v1`,
+  apiKey: "own",
+  model: "",
+  botId: "p1",
+  createdAt: 1,
+  updatedAt: 1,
+})
+
+const row = (more: Record<string, unknown>) => ({
+  id: "r1",
+  type: "learn",
+  input: "How do transformers work?",
+  title: "How transformers work",
+  goal: "Understand attention",
+  format: "guide",
+  audience: "Just me",
+  depth: "overview",
+  outline: ["The basics"],
+  source_kinds: ["docs"],
+  stage: "delivered",
+  error: null,
+  formats: ["guide"],
+  followups: [],
+  suggestions: ["What is a KV cache?"],
+  options: [],
+  criteria: [],
+  parts: [],
+  terms: [],
+  found: 9,
+  claims: 30,
+  written: 1,
+  created_at: T - 3_600_000,
+  updated_at: T - 3_000_000,
+  ...more,
+})
+const DONE = row({})
+const BRIEF = row({ id: "r2", title: "Home server", stage: "brief", formats: [] })
+const READING = row({ id: "r3", title: "Rust or Go", stage: "reading", found: 3, claims: 5 })
+const OPINION = row({
+  id: "r4",
+  type: "verify",
+  title: "Tabs beat spaces",
+  input: "Tabs beat spaces",
+  stage: "brief",
+  formats: [],
+  uncheckable: "This is a matter of taste, so no source can settle it.",
+})
+const DETAIL = {
+  ...DONE,
+  ledger: {
+    sources: [{ id: "s1", title: "The paper", url: "https://arxiv.org/abs/1706" }],
+    claims: [
+      {
+        id: "c1",
+        text: "Attention weighs every token.",
+        source: "s1",
+        snippet: "weighs",
+        confidence: "supported",
+      },
+    ],
+  },
+  outputs: {
+    guide: {
+      sections: [
+        {
+          title: "The basics",
+          paragraphs: [[{ text: "Attention weighs every token.", cites: ["c1"] }]],
+        },
+      ],
+    },
+  },
+  revisions: [],
+}
+
+const main = () => find("main")?.textContent ?? ""
+const body = () => document.body.textContent ?? ""
+const button = (words: string) =>
+  [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === words) ?? null
+const labelled = (label: string) => find(`button[aria-label="${label}"]`)
+
+type Odd = { broken?: boolean; rows?: unknown[]; unread?: boolean }
+
+function host(features: string[], wrote: { url: string; body: unknown }[], more: Odd = {}) {
+  return (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    const at = url.indexOf("/api/plugins/gots")
+    const path = at >= 0 ? url.slice(at + "/api/plugins/gots".length) : new URL(url).pathname
+    if (init?.method === "POST") {
+      if (path.startsWith("/research"))
+        wrote.push({ url: path, body: JSON.parse(String(init?.body ?? "{}")) })
+      return new Response(JSON.stringify({ mission: { ...BRIEF, stage: "scope" } }))
+    }
+    if (path === "/info")
+      return new Response(
+        JSON.stringify({ features, research: { ready: true, writers: { model: true } } }),
+      )
+    if (path === "/research" && more.broken) return new Response("{}", { status: 500 })
+    if (path === "/research")
+      return new Response(
+        JSON.stringify({ missions: [DONE, BRIEF, READING, ...(more.rows ?? [])], unavailable: "" }),
+      )
+    if (path === "/research/r1" && more.unread) return new Response("{}", { status: 500 })
+    if (path === "/research/r1") return new Response(JSON.stringify({ mission: DETAIL }))
+    if (path === "/research/r2") return new Response(JSON.stringify({ mission: BRIEF }))
+    if (path === "/research/r3") return new Response(JSON.stringify({ mission: READING }))
+    if (path === "/research/r4") return new Response(JSON.stringify({ mission: OPINION }))
+    return new Promise(() => undefined)
+  }) as typeof fetch
+}
+
+async function on(address: string, run: () => Promise<void>) {
+  await mount(
+    <MemoryRouter initialEntries={[address]}>
+      <Routes>
+        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    run,
+  )
+}
+
+async function withHost(
+  base: string,
+  features: string[],
+  run: (wrote: { url: string; body: unknown }[]) => Promise<void>,
+  more: Odd = {},
+) {
+  const wrote: { url: string; body: unknown }[] = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(features, wrote, more)
+  try {
+    await db.profiles.bulkPut([profile(base)])
+    await run(wrote)
+  } finally {
+    globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+}
+
+const settled = async () => {
+  for (let i = 0; i < 4; i++) await settle()
+}
+
+test("Research draws what needs you, what is being read and what is finished", async () => {
+  await withHost("home", ["research"], async (wrote) => {
+    await on("/bot/p1/research", async () => {
+      await settled()
+      assert.match(main(), /1 needs you, 1 being researched\./)
+      const needs = find('section[aria-label="Needs you"]')?.textContent ?? ""
+      assert.match(needs, /Home server/)
+      assert.match(needs, /Understand attention/)
+      assert.match(
+        find('section[aria-label="Being researched"]')?.textContent ?? "",
+        /Rust or Go.*3 sources · 5 claims/,
+      )
+      assert.match(
+        find('section[aria-label="Finished research"]')?.textContent ?? "",
+        /How transformers work/,
+      )
+      await click(labelled("Confirm the brief for Home server"))
+      await settled()
+      assert.deepEqual(wrote.at(-1), {
+        url: "/research/r2/brief",
+        body: {
+          title: "Home server",
+          goal: "Understand attention",
+          audience: "Just me",
+          format: "guide",
+          depth: "overview",
+        },
+      })
+    })
+  })
+})
+
+test("a host without Research says to update its plugin", async () => {
+  await withHost("none", [], async () => {
+    await on("/bot/p1/research", async () => {
+      await settled()
+      assert.match(main(), /doesn’t have Research yet/)
+      assert.equal(labelled("Start research"), null)
+    })
+  })
+})
+
+test("a kind the host doesn't run says so and starts nothing", async () => {
+  await withHost("kinds", ["research"], async (wrote) => {
+    await on("/bot/p1/research", async () => {
+      await settled()
+      await click(labelled("Compare & decide"))
+      await typeInto(find('section[aria-label="New research"] input'), "Rust or Go?")
+      await click(labelled("Start research"))
+      await settled()
+      assert.deepEqual(wrote, [])
+      await click(labelled("Learn & understand"))
+      await click(labelled("Start research"))
+      await settled()
+      assert.deepEqual(wrote.at(-1), {
+        url: "/research",
+        body: { input: "Rust or Go?", type: "learn" },
+      })
+    })
+  })
+})
+
+test("a mission's page leads with its answer, each sentence carrying its claim", async () => {
+  await withHost("page", ["research"], async () => {
+    await on("/bot/p1/research/r1", async () => {
+      await settled()
+      assert.match(main(), /The basics/)
+      assert.match(main(), /Attention weighs every token\./)
+      await click(labelled("Mission options"))
+      await settle()
+      assert.match(body(), /Copy as Markdown/)
+      assert.doesNotMatch(body(), /Missed something\?/)
+      assert.doesNotMatch(body(), /Rewrite/)
+    })
+  })
+})
+
+test("a host that reads for more offers Missed something?", async () => {
+  await withHost("more", ["research", "research_followup"], async (wrote) => {
+    await on("/bot/p1/research/r1", async () => {
+      await settled()
+      await click(labelled("Mission options"))
+      await settle()
+      await click(button("Missed something?"))
+      await settle()
+      const ask = [...document.querySelectorAll('[role="checkbox"]')].find((b) =>
+        /What is a KV cache\?/.test(b.textContent ?? ""),
+      )
+      assert.ok(ask)
+      await click(ask)
+      await click(button("Research these"))
+      await settled()
+      assert.deepEqual(wrote, [
+        { url: "/research/r1/followup", body: { questions: ["What is a KV cache?"] } },
+      ])
+    })
+  })
+})
+
+test("a brief's page is a form for its kind, confirmed only when it's whole", async () => {
+  await withHost("brief", ["research"], async (wrote) => {
+    await on("/bot/p1/research/r2", async () => {
+      await settled()
+      const form = find('section[aria-label="Brief"]')
+      assert.ok(form)
+      assert.match(form.textContent ?? "", /Nothing is read until you confirm it/)
+      const who = [...form.querySelectorAll("input")].find(
+        (i) => (i as HTMLInputElement).value === "Just me",
+      ) as HTMLInputElement | undefined
+      assert.ok(who)
+      assert.equal(button("Confirm brief")?.hasAttribute("disabled"), false)
+      await typeInto(who, " ")
+      assert.equal(button("Confirm brief")?.hasAttribute("disabled"), true)
+      assert.match(form.textContent ?? "", /Say who it’s for/)
+      await typeInto(who, "My team")
+      await click(button("Confirm brief"))
+      await settled()
+      assert.equal(wrote.length, 1)
+      assert.equal(wrote[0]!.url, "/research/r2/brief")
+      assert.equal((wrote[0]!.body as { audience: string }).audience, "My team")
+    })
+  })
+})
+
+test("a mission being read shows how far it has got and asks nothing", async () => {
+  await withHost("reading", ["research"], async (wrote) => {
+    await on("/bot/p1/research/r3", async () => {
+      await settled()
+      assert.match(main(), /Rust or Go/)
+      assert.ok(find('section[aria-label="Progress"]'))
+      assert.equal(button("Confirm brief"), null)
+      assert.equal(button("Start reading"), null)
+      assert.equal(wrote.length, 0)
+    })
+  })
+})
+
+test("a fact-check the host can't settle says why and offers no Confirm", async () => {
+  await withHost(
+    "opinion",
+    ["research"],
+    async (wrote) => {
+      await on("/bot/p1/research/r4", async () => {
+        await settled()
+        assert.match(body(), /a matter of taste, so no source can settle it/)
+        assert.equal(button("Confirm brief"), null)
+        assert.equal(wrote.length, 0)
+      })
+    },
+    { rows: [OPINION] },
+  )
+})
+
+test("a mission's page the host can't read says so, with a way back", async () => {
+  await withHost(
+    "lost",
+    ["research"],
+    async () => {
+      await on("/bot/p1/research/r9", async () => {
+        await settled()
+        assert.ok(button("Back to Research"))
+      })
+    },
+    { broken: true },
+  )
+})
+
+test("a finished mission whose own read fails says so, not an empty answer", async () => {
+  await withHost(
+    "unread",
+    ["research"],
+    async () => {
+      await on("/bot/p1/research/r1", async () => {
+        await settled()
+        assert.match(main(), /Couldn’t read this research/)
+        assert.ok(button("Try again"))
+        assert.doesNotMatch(main(), /See all/)
+      })
+    },
+    { unread: true },
+  )
+})

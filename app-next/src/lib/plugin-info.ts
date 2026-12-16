@@ -21,6 +21,10 @@ const KEPT_MS = 5 * 60_000
 export interface PluginInfo {
   features: string[]
   browserReason?: string
+  /** Whether Research can run on the host, its words where it can't, and whether a mission can be
+   *  written with another model than the bot's own. */
+  /** Research's state; `models` and `providers` say whether a rewrite may pick each. */
+  research?: { ready: boolean; reason: string; models: boolean; providers: boolean }
 }
 
 const answers = new Map<string, { at: number; info: Promise<PluginInfo | undefined> }>()
@@ -39,13 +43,33 @@ export function pluginInfo(host: HostConnection): Promise<PluginInfo | undefined
       // asked again rather than kept.
       if (response.status === 404) return { features: [] }
       if (!response.ok) throw new Error(`The host answered ${response.status}.`)
-      const body = (await response.json()) as { features?: unknown; browser_reason?: unknown }
+      const body = (await response.json()) as {
+        features?: unknown
+        browser_reason?: unknown
+        research?: {
+          ready?: unknown
+          reason?: unknown
+          writers?: { model?: unknown; provider?: unknown }
+        }
+      }
       const reason = typeof body.browser_reason === "string" ? body.browser_reason.trim() : ""
+      const research =
+        body.research && typeof body.research === "object" ? body.research : undefined
       return {
         features: Array.isArray(body.features)
           ? body.features.filter((f): f is string => typeof f === "string")
           : [],
         ...(reason ? { browserReason: reason } : {}),
+        ...(research
+          ? {
+              research: {
+                ready: research.ready !== false,
+                reason: typeof research.reason === "string" ? research.reason : "",
+                models: research.writers?.model === true,
+                providers: research.writers?.provider === true,
+              },
+            }
+          : {}),
       }
     })
     .catch(() => {
@@ -145,5 +169,27 @@ export class PluginRefused extends Error {
     super(message)
     this.name = "PluginRefused"
     this.status = status
+  }
+}
+
+/** The routes of one of the plugin's lists: `/meetings`, `/meetings/<id>`, `/meetings/<id>/retry`. */
+export const listRoutes =
+  (list: string) =>
+  (id = "", route = "") =>
+    `/${list}${id ? `/${encodeURIComponent(id)}` : ""}${route}`
+
+/** The item a host's answer has to carry. */
+export function mustBe<T>(item: T | undefined | null): T {
+  if (!item) throw new PluginRefused("The host's answer couldn't be read.", 502)
+  return item
+}
+
+/** A removal where an item the host no longer has counts as done. */
+export async function goneIsDone(remove: () => Promise<unknown>) {
+  try {
+    await remove()
+  } catch (error) {
+    if (error instanceof PluginRefused && error.status === 404) return
+    throw error
   }
 }

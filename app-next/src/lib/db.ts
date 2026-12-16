@@ -105,6 +105,23 @@ export interface MeetingRecording {
   at: number
 }
 
+/**
+ * A link to a shared research mission. The key rides in `link`'s fragment and the token takes the
+ * share down, and neither exists anywhere but here (`lib/research-share.ts`).
+ */
+export interface MissionShare {
+  id: string
+  missionId: string
+  profileId: string
+  title: string
+  link: string
+  deleteToken: string
+  /** The lifetime it was made with. */
+  days: number
+  createdAt: number
+  expiresAt: number
+}
+
 /** One few-second piece of a recording's sound, in the order it was heard. */
 export interface MeetingChunk {
   recordingId: string
@@ -119,6 +136,7 @@ export const db = new Dexie(DB_NAME) as Dexie & {
   vault: EntityTable<VaultKey, "id">
   tombstones: EntityTable<Tombstone, "id">
   meetingRecordings: EntityTable<MeetingRecording, "id">
+  missionShares: EntityTable<MissionShare, "id">
   meetingChunks: Table<MeetingChunk, [string, number]>
 }
 
@@ -135,7 +153,8 @@ db.version(3).stores({
   conversations: "id, profileId, hermesSessionId, [profileId+updatedAt]",
 })
 db.version(4).stores({ meetingRecordings: "id, profileId" })
-// A recording's sound moves out of its row, a chunk a row. (5 is Research's shared links.)
+db.version(5).stores({ missionShares: "id, missionId, profileId" })
+// A recording's sound moves out of its row, a chunk a row.
 db.version(6)
   .stores({ meetingChunks: "[recordingId+index], recordingId" })
   .upgrade(async (tx) => {
@@ -193,12 +212,21 @@ export async function updateProfile(id: string, changes: Partial<Profile>) {
 export async function deleteProfile(id: string, { remote = false } = {}) {
   await db.transaction(
     "rw",
-    [db.profiles, db.conversations, db.tombstones, db.meetingRecordings, db.meetingChunks],
+    [
+      db.profiles,
+      db.conversations,
+      db.tombstones,
+      db.meetingRecordings,
+      db.meetingChunks,
+      db.missionShares,
+    ],
     async () => {
       await db.conversations.where("profileId").equals(id).delete()
       await dropRecordings(
         (await db.meetingRecordings.where("profileId").equals(id).primaryKeys()) as string[],
       )
+      // A link made from the bot's research lapses on its own; with the bot gone, so does its row.
+      await db.missionShares.where("profileId").equals(id).delete()
       await db.profiles.delete(id)
       if (!remote)
         await db.tombstones.put({ id: `bot:${id}`, profileId: id, deletedAt: Date.now() })
@@ -217,6 +245,7 @@ export async function clearAccountData() {
       db.tombstones,
       db.settings,
       db.meetingRecordings,
+      db.missionShares,
       db.meetingChunks,
     ],
     async () => {
@@ -227,6 +256,7 @@ export async function clearAccountData() {
         db.tombstones.clear(),
         db.settings.clear(),
         db.meetingRecordings.clear(),
+        db.missionShares.clear(),
         db.meetingChunks.clear(),
       ])
     },

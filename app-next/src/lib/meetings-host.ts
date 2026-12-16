@@ -7,7 +7,15 @@
 import { WRITE_TIMEOUT_MS } from "@/lib/freshness"
 import { CHUNK_BYTES, audioType, chunkCount } from "@/lib/meeting-text"
 import { meetingsOf, oneMeeting, type HostMeeting } from "@/lib/meeting-plan"
-import { PluginRefused, pluginCall, pluginFetch, type HostConnection } from "@/lib/plugin-info"
+import {
+  PluginRefused,
+  goneIsDone,
+  listRoutes,
+  mustBe,
+  pluginCall,
+  pluginFetch,
+  type HostConnection,
+} from "@/lib/plugin-info"
 
 /** The features each part of Meetings needs from the host's `/info`. */
 export const MEETING_FEATURES = {
@@ -21,12 +29,7 @@ export const MEETING_FEATURES = {
   audio: "meeting_audio",
 } as const
 
-const path = (id = "", route = "") => `/meetings${id ? `/${encodeURIComponent(id)}` : ""}${route}`
-
-function mustBe(meeting: HostMeeting | undefined) {
-  if (!meeting) throw new PluginRefused("The host's answer couldn't be read.", 502)
-  return meeting
-}
+const path = listRoutes("meetings")
 
 export async function listMeetings(host: HostConnection, signal?: AbortSignal) {
   return meetingsOf(await pluginCall(host, path(), { signal }))
@@ -50,14 +53,8 @@ async function step(host: HostConnection, id: string, action: "finish" | "retry"
 export const retryMeeting = (host: HostConnection, id: string) => step(host, id, "retry")
 
 /** Deletes a meeting with its transcript, notes and recording. One already gone counts as done. */
-export async function removeMeeting(host: HostConnection, id: string) {
-  try {
-    await step(host, id, "remove")
-  } catch (error) {
-    if (error instanceof PluginRefused && error.status === 404) return
-    throw error
-  }
-}
+export const removeMeeting = (host: HostConnection, id: string) =>
+  goneIsDone(() => step(host, id, "remove"))
 
 /** Starts a meeting from a transcript the app read; the host goes straight to writing it up. */
 export async function addTranscript(
