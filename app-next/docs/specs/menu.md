@@ -1,6 +1,6 @@
 # The menu and the sidebar, in full
 
-Built on the Deck sidebar from the first round. On a tablet or desktop it opens on the bot card, search, the five places with what each is doing, then Today or All threads. Projects, Code, Routines and Rooms are pinned at the bottom, above you, with no heading over them. On a phone the drawer is the same sidebar minus the five places, which stay in the row under the box. Every frame says what the app does today and what is new.
+Built on the Deck sidebar from the first round. On a tablet or desktop it opens on the bot card, search, the five places with what each is doing, then Today or All threads. Projects, Code, Routines and Rooms are pinned at the bottom, above you, with no heading over them. On a phone the drawer is the same sidebar minus the five places, which stay in the row under the box; Shelf, and any place added after it, is in the drawer, under search. Every frame says what the app does today and what is new.
 
 - **Screen:** `MenuScreen` in `src/components/menu-screen.tsx`
 - **Stories:** `Redesign/Screens/Menu and sidebar` in `src/components/redesign-screen-menu.stories.tsx`

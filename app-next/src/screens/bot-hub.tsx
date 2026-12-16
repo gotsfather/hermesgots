@@ -26,12 +26,19 @@ import { needYou, type Bot } from "@/components/bots"
 import type { ProfileTab } from "@/components/profile-parts"
 import { Hub } from "@/components/hub"
 import { Mark } from "@/components/mark"
-import { NO_LINES, WORKSHOP } from "@/components/menu-data"
-import { PLACES, type Place } from "@/components/places"
+import { NO_LINES, WORKSHOP, type PlaceLine } from "@/components/menu-data"
+import { PLACES, sidebarOnly, type Place } from "@/components/places"
 import { Presence } from "@/components/presence"
 import { Responsive, useDevice, type Device } from "@/components/responsive"
 import { Roster, RosterHint } from "@/components/roster"
-import { BotCard, SearchAnywhere, SidebarFoot, ThreadSideList, YouRow } from "@/components/sidebar"
+import {
+  BotCard,
+  PlaceList,
+  SearchAnywhere,
+  SidebarFoot,
+  ThreadSideList,
+  YouRow,
+} from "@/components/sidebar"
 import { todayCounts, type Thread } from "@/components/threads-data"
 import { ResolvedCard } from "@/components/threads-screen"
 import { quoteText } from "@/lib/words"
@@ -650,23 +657,25 @@ function BotHubFor({
     />
   )
 
+  const placeLines: Record<Place, PlaceLine> = {
+    ...NO_LINES,
+    ...(threads.waiting && {
+      threads: {
+        line: `${threads.waiting} need${threads.waiting === 1 ? "s" : ""} you`,
+        tone: "info" as const,
+        dot: true,
+      },
+    }),
+    // Known once Shelf has been open: it reads the host only while it shows.
+    ...(shelfPage.unread > 0 && { shelf: { line: `${shelfPage.unread} unread` } }),
+  }
+
   return (
     <Hub
       bot={chat.bot}
       others={others}
       place={place}
-      lines={{
-        ...NO_LINES,
-        ...(threads.waiting && {
-          threads: {
-            line: `${threads.waiting} need${threads.waiting === 1 ? "s" : ""} you`,
-            tone: "info" as const,
-            dot: true,
-          },
-        }),
-        // Known once Shelf has been open: it reads the host only while it shows.
-        ...(shelfPage.unread > 0 && { shelf: { line: `${shelfPage.unread} unread` } }),
-      }}
+      lines={placeLines}
       onGo={go}
       // On the Threads list the magnifier searches its threads, in place; elsewhere it opens search.
       onSearch={page === "threads" && opens === undefined ? threads.search : () => go("search")}
@@ -806,6 +815,16 @@ function BotHubFor({
                   setRosterOpen(true)
                 }}
                 onSearch={() => go("search")}
+                places={
+                  sidebarOnly().length > 0 && (
+                    <PlaceList
+                      current={isPlace(page) ? page : undefined}
+                      lines={placeLines}
+                      places={sidebarOnly().map((p) => p.id)}
+                      onGo={go}
+                    />
+                  )
+                }
                 onClose={() => {
                   setDrawer(false)
                   setDrawerSettings(false)
@@ -910,8 +929,9 @@ function readFolded(): Partial<Record<Device, boolean>> {
 }
 
 /**
- * The phone's menu: the sidebar minus the places, which stay in the row under the box. The bot card
- * (tap it for Roster), search for this bot, then Workshop pinned at the foot above you. Pinned and
+ * The phone's menu: the sidebar minus the five places in the row under the box. The bot card (tap it
+ * for Roster), search for this bot, the places only the sidebar holds, then Workshop pinned at the
+ * foot above you. Pinned and
  * recent threads join it with Threads. It slides in from the left over a dimmed screen, and out again.
  */
 function Drawer({
@@ -924,9 +944,12 @@ function Drawer({
   onBot,
   onSearch,
   onClose,
+  places,
 }: {
   bot: Bot
   others: number
+  /** The places only the sidebar holds, such as Shelf. */
+  places?: ReactNode
   /** Settings in place of the menu, once the gear at its foot was tapped. */
   settings?: ReactNode
   /** Pinned and recent threads, under search. */
@@ -960,6 +983,7 @@ function Drawer({
             <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
               <BotCard bot={bot} others={others} onClick={onBot} />
               <SearchAnywhere bot={bot} phone onClick={onSearch} />
+              {places}
               {threads}
             </div>
             <SidebarFoot workshop={workshop} you={you} />

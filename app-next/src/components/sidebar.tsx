@@ -1,9 +1,9 @@
 /**
  * The sidebar, rebuilt around one bot. The bot card on top opens Roster, so the sidebar never lists
- * bots and stays one length whether you have 3 or 30. Under it: search, the six places with a live
+ * bots and stays one length whether you have 3 or 30. Under it: search, the places with a live
  * line each, and this bot's threads by what you do next, scrolling under them. Workshop is pinned at
- * the foot, above you, and never scrolls away. A phone gets the same thing minus the places, which
- * live in the row under its composer.
+ * the foot, above you, and never scrolls away. A phone gets the same thing minus the five places
+ * in the row under its composer.
  */
 import {
   ChevronsUpDownIcon,
@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils"
 import { THREE, botById, faceState, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { ALL, AWAY, NO_LINES, TODAY, TONE_CLASS, type PlaceLine, type SideGroup } from "./menu-data"
-import { PLACES, shownPlaces, type Place } from "./places"
+import { PLACES, ROW_PLACES, shownPlaces, type Place } from "./places"
 import { CountBadge, StatusDot } from "./status-marks"
 import { KIND_ICON, todayGroups, type LaterRow, type Thread } from "./threads-data"
 import { RailWorkshop, WorkshopPanel, type WorkshopProps } from "./workshop"
@@ -438,7 +438,7 @@ export function SidebarFrame({
 
 /**
  * The docked sidebar a bot's places draw beside their column: the bot card (and Roster under it, when
- * the screen opens it there), search, the six places, then Today or All. The hub and the menu board
+ * the screen opens it there), search, the places, then Today or All. The hub and the menu board
  * draw this one sidebar, so the two cannot drift.
  */
 export function DockedSidebar({
@@ -560,7 +560,7 @@ export function YouRow({
 }
 
 /**
- * The tablet's 80 px rail: the face, then the places named under their icons. At its foot, Workshop's
+ * The tablet's 80 px rail: the face, then the row's five places named under their icons. At its foot, Workshop's
  * square, which opens the four as a menu, and the button that opens the full sidebar.
  */
 export function Rail({
@@ -616,29 +616,31 @@ export function Rail({
       ) : (
         <span className="mb-2">{drawn}</span>
       )}
-      {shownPlaces(places).map(({ id, name, icon: Icon }) => {
-        const on = id === current
-        return (
-          <button
-            key={id}
-            type="button"
-            aria-current={on ? "page" : undefined}
-            onClick={() => onGo?.(id)}
-            className={cn(
-              "relative flex h-14 w-16 flex-col items-center justify-center gap-1 rounded-2xl text-[11px]",
-              on
-                ? "bg-(--hub-soft) font-semibold text-(--hub-fg)"
-                : "font-medium text-muted-foreground hover:bg-accent",
-            )}
-          >
-            <Icon className="size-5" aria-hidden />
-            {name}
-            {lines[id].dot && (
-              <span aria-hidden className="absolute top-2 right-3 size-2 rounded-full bg-info" />
-            )}
-          </button>
-        )
-      })}
+      {shownPlaces(places)
+        .filter((p) => ROW_PLACES.includes(p.id))
+        .map(({ id, name, icon: Icon }) => {
+          const on = id === current
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-current={on ? "page" : undefined}
+              onClick={() => onGo?.(id)}
+              className={cn(
+                "relative flex h-14 w-16 flex-col items-center justify-center gap-1 rounded-2xl text-[11px]",
+                on
+                  ? "bg-(--hub-soft) font-semibold text-(--hub-fg)"
+                  : "font-medium text-muted-foreground hover:bg-accent",
+              )}
+            >
+              <Icon className="size-5" aria-hidden />
+              {name}
+              {lines[id].dot && (
+                <span aria-hidden className="absolute top-2 right-3 size-2 rounded-full bg-info" />
+              )}
+            </button>
+          )
+        })}
       <div className="mt-auto flex flex-col items-center gap-1">
         {workshop !== false && <RailWorkshop {...workshop} defaultOpen={workshopOpen} />}
         <button
