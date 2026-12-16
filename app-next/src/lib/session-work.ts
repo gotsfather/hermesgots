@@ -12,6 +12,15 @@ import { callOutcome } from "./tools.ts"
 
 export type SessionMode = "plan" | "accept_edits" | "auto"
 
+/** A coding session's mode as the composer and its + menu hand it around. */
+export interface ModeControl {
+  value: SessionMode
+  /** Asks the host for the mode; resolves true when it took. */
+  onChange: (next: SessionMode) => Promise<boolean>
+  /** True while a change is on its way. */
+  saving: boolean
+}
+
 /** Auto until a session says otherwise, as today's app starts one. */
 export const DEFAULT_MODE: SessionMode = "auto"
 

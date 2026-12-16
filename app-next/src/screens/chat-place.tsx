@@ -38,6 +38,7 @@ import { mediaImages } from "@/lib/media-parts"
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { startable } from "@/lib/project-board"
 import { PROJECT_FEATURES } from "@/lib/projects-host"
+import type { ModeControl } from "@/lib/session-work"
 import { useProjectList } from "@/screens/host-reads"
 import { randomId } from "@/lib/utils"
 import type { SentFile, Turn } from "@/chat-next/fold"
@@ -79,6 +80,7 @@ export interface ChatPlace {
     slot?: ReactNode
     tools?: ReactNode
     steps?: boolean
+    mode?: ModeControl
   }) => ReactNode
 }
 
@@ -613,11 +615,13 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     slot,
     tools,
     steps,
+    mode,
   }: {
     edge?: ReactNode
     slot?: ReactNode
     tools?: ReactNode
     steps?: boolean
+    mode?: ModeControl
   }) =>
     slot && !waiting ? (
       slot
@@ -662,6 +666,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         placeholder={own ? `Answer ${bot.name} in your own words` : undefined}
         edge={edgeWith(extraEdge, steps)}
         tools={tools}
+        mode={mode?.value}
         menu={menu}
         marks={marks}
         ready={staged.length > 0}

@@ -821,7 +821,7 @@ function BotHubFor({
           ) : codeSession.on ? (
             chat.dockWith({
               edge: codeSession.edge,
-              tools: codeSession.tools,
+              mode: codeSession.mode,
               slot: codeSession.slot,
               steps: false,
             })

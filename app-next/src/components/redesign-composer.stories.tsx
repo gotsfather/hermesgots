@@ -3,7 +3,6 @@ import { BotIcon, SparklesIcon } from "lucide-react"
 import { useState } from "react"
 
 import { BOTS } from "./bots"
-import { ModePill } from "./code-parts"
 import { Composer, EdgeNote, MadeChip, SendChoice } from "./composer"
 import { HubScope } from "./hub-scope"
 import { PickMenu } from "./pick-menu"
@@ -45,7 +44,7 @@ export const Offline: Story = {
 export const Places: Story = {
   render: () => <PlacesDemo />,
 }
-/** A coding session's box: the mode pill sits clear of + and the words. */
+/** A coding session's box: the mode badge sits on its + button. */
 export const WithMode: Story = {
   render: () => <ToolDemo start="" />,
 }
@@ -84,14 +83,7 @@ function PlacesDemo() {
 
 function ToolDemo({ start }: { start: string }) {
   const [text, setText] = useState(start)
-  return (
-    <Composer
-      botName="Hermes"
-      value={text}
-      onChange={setText}
-      tools={<ModePill inBox mode="auto" />}
-    />
-  )
+  return <Composer botName="Hermes" value={text} onChange={setText} mode="auto" />
 }
 
 function SkillsDemo() {

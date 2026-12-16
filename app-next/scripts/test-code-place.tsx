@@ -1,6 +1,6 @@
 /**
  * Code with a real bot: the project sessions in their four bands, a waiting command answered from
- * its card, and a session opened with its own header, mode pill and Finish.
+ * its card, and a session opened with its own header, mode badge on + and Finish.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -429,6 +429,55 @@ test("on a wide screen a side thread's steps sit beside it, and the box drops it
           assert.doesNotMatch(main(), /to-dos done/, "and not again on the box")
         },
       ),
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("a code session's mode sits on + and a resolved session passes none", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(FEATURES, PROJECTS, [], [])
+  try {
+    await db.profiles.bulkPut([profile("badge")])
+    await db.conversations.bulkPut([
+      session("drawer", "Smoother drawer"),
+      session("done", "Fix the sync test", { resolvedAt: T - 86_400_000 }),
+    ])
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads/drawer"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await settle()
+        const plus = find('button[aria-label="Add a photo, file or skill. Mode: Auto"]')
+        assert.ok(plus, "the + label names the session's mode")
+        assert.equal(
+          plus?.querySelector("span")?.getAttribute("aria-hidden"),
+          "true",
+          "the badge is hidden from screen readers",
+        )
+        absent('button[aria-label^="Change mode"]', "the old mode pill left the box")
+      },
+    )
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads/done"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await settle()
+        assert.match(document.body.textContent ?? "", /This session is resolved/)
+        absent('button[aria-label^="Add a photo"]', "no box on a resolved session")
+        absent('button[aria-label^="Change mode"]', "no mode pill there either")
+      },
     )
   } finally {
     globalThis.fetch = realFetch
