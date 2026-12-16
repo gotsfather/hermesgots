@@ -175,6 +175,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   /** While the bot works: Right now rather than Next. */
   const [steer, setSteer] = useState(false)
   const [plus, setPlus] = useState(false)
+  const plusAnchor = useRef<HTMLButtonElement>(null)
   /** Files picked for the next message. */
   const [staged, setStaged] = useState<Staged[]>(() => stagedFrom(startFiles))
   // What a share brought that the box can't take is said once, never dropped without a word.
@@ -590,7 +591,9 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         onStop={() => void stop()}
         busy={busy && !own}
         steer={steer}
-        onPlus={() => setPlus(true)}
+        onPlus={() => setPlus((open) => !open)}
+        plusAnchor={plusAnchor}
+        plusOpen={plus}
         onTalk={() => void startTake()}
         onTalkPress={pressMic}
         micOff={hears !== undefined && !hears.ready}
@@ -715,6 +718,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         ) : plus ? (
           <PlusSheet
             botName={bot.name}
+            anchor={plusAnchor}
             onClose={() => setPlus(false)}
             onFiles={addFiles}
             onKey={(sign) => {

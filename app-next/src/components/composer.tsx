@@ -28,6 +28,10 @@ interface ComposerProps {
   onSend?: () => void
   onStop?: () => void
   onPlus?: () => void
+  /** The + button, which the add menu hangs from on a wider screen. */
+  plusAnchor?: RefObject<HTMLButtonElement | null>
+  /** Whether the add menu is open, for the + button's state. */
+  plusOpen?: boolean
   busy?: boolean
   /** While busy: what's typed goes into the reply now, rather than after it. */
   steer?: boolean
@@ -361,6 +365,8 @@ export function Composer({
   onSend,
   onStop,
   onPlus,
+  plusAnchor,
+  plusOpen,
   busy,
   steer,
   onTalk,
@@ -424,8 +430,11 @@ export function Composer({
           before={
             <>
               <button
+                ref={plusAnchor}
                 type="button"
                 aria-label="Add a photo, file or skill"
+                aria-haspopup="dialog"
+                aria-expanded={plusOpen ?? undefined}
                 onClick={onPlus}
                 className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
               >

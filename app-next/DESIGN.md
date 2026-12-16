@@ -744,7 +744,8 @@ place. See [`docs/specs/chat.md`](docs/specs/chat.md).
 
 A row is 56px of `{colors.card}` with 16px padding, a title at 16px and at most one muted line; the
 open row takes `{colors.accent}`. Cards are `{rounded.3xl}`. Below 1024px a pop-up is a bottom
-sheet; from 1024px it is a centred card or a menu beside its button. A sheet or a card sizes to what
+sheet; from 1024px it is a centred card or a menu beside its button. The + button's menu opens beside
+its + button on a tablet or desktop, and from the bottom edge on a phone. A sheet or a card sizes to what
 it holds, up to the screen's room, and scrolls past that; it never keeps empty space under its
 content. **The … menu is one shape everywhere** (`OptionsMenu` in
 `src/components/options-menu.tsx`): below 1280px, the tablet's rail layout included, a bottom sheet

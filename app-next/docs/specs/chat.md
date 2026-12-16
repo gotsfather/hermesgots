@@ -36,7 +36,7 @@ unlike its line here fails the tests.
 - **Talking while it works** · `busytype` · Works today
   Next goes to the host’s queue; Right now is today’s steer. Both exist; the choice on the box edge is new layout only.
 - **The + button** · `plus` · Works today
-  Camera, photos and files, then skills (/) and pointing at a session or a bot (@). No model pill on the box for now.
+  Camera, photos and files, then skills (/) and pointing at a session or a bot (@). On a phone it rises from the bottom edge; on a tablet or desktop it stands beside the + button. No model pill on the box for now.
 
 ### When things go wrong, and the bigger picture
 
@@ -59,6 +59,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Composer: 52 px tall to start, growing with the words to eight lines and then scrolling; 16 px from the sides, 8 px above the places row. When the words no longer fit beside the mode pill and Send they move to a line above, full width, sitting 2 px above the controls' row, and the controls keep the bottom row with the gap between them empty; the mode pill sits clear of + and the words, and the move is animated (the box grows, the field slides across and the controls step down), snapping with reduced motion. On a keyboard Enter sends and Shift+Enter starts a line; on a touch screen Enter starts a line. On a phone the box and the places row float over the chat with a fade. The send button is 40 px; everything you tap is at least 44 px.
 - Skills and mentions the composer detects for `/` and `@` carry the bot's accent (`--hub-fg`) with a semibold name.
 - Mic, as today: a tap swaps the box for the voice bar (Cancel, the level, the time, Stop, Send); Stop puts the words in at the caret the take started from and returns focus there, and Send sends them. The mic stays beside Send or Stop even when the box holds words. Hold the mic to talk until you let go; slide off it first to drop the take.
+- The + menu: beside its + button on a tablet or desktop, a card closed by Escape or a press away; from the bottom edge as a sheet on a phone.
 - Work block: folded, an unboxed 48 px line with the last step’s mark in a 40 px column. Open, steps hang on a 2 px rail, 14 px apart, each with a 28 px mark holding a 16 px icon, as icons are elsewhere in the app.
 - A command's output and an edit's diff stop at a set height and scroll inside, with no Show all; a command opens at its last line. Long lines wrap; nothing scrolls sideways. A command's input is bold, its output plain.
 - Docked cards: 12 px from the sides, 24 px corners, 48 px buttons, with the main choice twice as wide as Don’t allow.
