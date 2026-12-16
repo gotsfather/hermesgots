@@ -133,8 +133,11 @@ logger = logging.getLogger(__name__)
 # host's cached widget renders (`canvas_widget_renders`, `canvas_widgets.py`). 95 keeps the read
 # status of every item on the host that owns it (`reads.py`, ADR 0254): one row per item and the
 # moment it was last read on any of the account's devices, which is the map the `reads` document
-# holds, moved beside the items it is about.
-SCHEMA_VERSION = 95
+# holds, moved beside the items it is about. 96 keeps which of a meeting's action items are done and
+# whether its recording is kept. 97 is the shelf (`shelf.py`): the links, files and notes saved for
+# the host's bots to read, their parts, a full-text index over those parts, which chats read them and
+# the questions asked of the whole shelf.
+SCHEMA_VERSION = 97
 
 
 def data_dir(hermes_home: Path) -> Path:
@@ -1509,6 +1512,88 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
                )"""
         )
         conn.execute("CREATE INDEX IF NOT EXISTS read_at ON reads (at)")
+        # v96: which of a meeting's action items are done, as a JSON list of their places in the
+        # notes (meetings.py).
+        meeting_columns = {row[1] for row in conn.execute("PRAGMA table_info(meetings)")}
+        if "done_items" not in meeting_columns:
+            conn.execute("ALTER TABLE meetings ADD COLUMN done_items TEXT NOT NULL DEFAULT '[]'")
+        # v97: the shelf (shelf.py). One shelf per host, in the root profile's store, shared by the
+        # host's bots: `bot` is the profile that saved an item, `scope` the profile its reading runs
+        # under. `state` is reading, ready, failed or link (kept as a bare link). `points`, `tags`
+        # are JSON lists. The text lives in `shelf_parts`, one row per part in reading order, and part
+        # -1 is the item's own title, why, take, summary and tags, so a search finds those too.
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS shelf_items (
+                   id TEXT PRIMARY KEY,
+                   bot TEXT NOT NULL,
+                   scope TEXT,
+                   saved_by TEXT NOT NULL,
+                   how TEXT NOT NULL,
+                   kind TEXT NOT NULL,
+                   url TEXT,
+                   file_name TEXT,
+                   title TEXT NOT NULL DEFAULT '',
+                   why TEXT NOT NULL DEFAULT '',
+                   take TEXT NOT NULL DEFAULT '',
+                   summary TEXT NOT NULL DEFAULT '',
+                   points TEXT NOT NULL DEFAULT '[]',
+                   tags TEXT NOT NULL DEFAULT '[]',
+                   note TEXT,
+                   words INTEGER NOT NULL DEFAULT 0,
+                   state TEXT NOT NULL,
+                   step TEXT,
+                   error TEXT,
+                   done INTEGER NOT NULL DEFAULT 0,
+                   later_until INTEGER,
+                   read_at INTEGER,
+                   session_id TEXT,
+                   created_at INTEGER NOT NULL,
+                   updated_at INTEGER NOT NULL
+               )"""
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS shelf_items_created ON shelf_items (created_at)")
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS shelf_parts (
+                   item_id TEXT NOT NULL,
+                   part INTEGER NOT NULL,
+                   title TEXT NOT NULL DEFAULT '',
+                   text TEXT NOT NULL,
+                   words INTEGER NOT NULL DEFAULT 0,
+                   PRIMARY KEY (item_id, part)
+               )"""
+        )
+        # The full-text index over the parts, where this sqlite has FTS5; without it a search reads
+        # the parts with LIKE.
+        try:
+            conn.execute(
+                """CREATE VIRTUAL TABLE IF NOT EXISTS shelf_fts USING fts5(
+                       title, text, item_id UNINDEXED, part UNINDEXED, tokenize = 'porter unicode61'
+                   )"""
+            )
+        except sqlite3.OperationalError:
+            logger.info("gots: this sqlite has no FTS5, so the shelf searches without an index")
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS shelf_uses (
+                   item_id TEXT NOT NULL,
+                   session_id TEXT NOT NULL,
+                   bot TEXT NOT NULL,
+                   at INTEGER NOT NULL,
+                   PRIMARY KEY (item_id, session_id)
+               )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS shelf_asks (
+                   id TEXT PRIMARY KEY,
+                   bot TEXT NOT NULL,
+                   scope TEXT,
+                   question TEXT NOT NULL,
+                   state TEXT NOT NULL,
+                   answer TEXT,
+                   error TEXT,
+                   created_at INTEGER NOT NULL,
+                   updated_at INTEGER NOT NULL
+               )"""
+        )
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
 

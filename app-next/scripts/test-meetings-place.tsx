@@ -261,11 +261,15 @@ test("a meeting's page says so when the host can't list meetings", async () => {
 })
 
 test("an unsent recording isn't called all written up", async () => {
+  await db.meetingChunks.put({
+    recordingId: "r1",
+    index: 0,
+    blob: new Blob(["voice"], { type: "audio/webm" }),
+  })
   await db.meetingRecordings.put({
     id: "r1",
     profileId: "p1",
     type: "audio/webm",
-    chunks: [new Blob(["voice"], { type: "audio/webm" })],
     ms: 60_000,
     startedAt: T - 600_000,
     at: T - 540_000,
@@ -289,6 +293,7 @@ test("an unsent recording isn't called all written up", async () => {
     )
   } finally {
     await db.meetingRecordings.clear()
+    await db.meetingChunks.clear()
   }
 })
 
@@ -348,5 +353,25 @@ test("leaving Meetings mid-recording closes the microphone and keeps what was he
     else delete (navigator as { mediaDevices?: unknown }).mediaDevices
     ;(globalThis as { MediaRecorder?: unknown }).MediaRecorder = realRecorder
     await db.meetingRecordings.clear()
+    await db.meetingChunks.clear()
+  }
+})
+
+test("a saved recording's sound reads back in the order it was heard", async () => {
+  const { savedRecordingFile, forgetRecording } = await import("@/lib/meeting-recorder")
+  await db.meetingChunks.bulkPut([
+    { recordingId: "r2", index: 1, blob: new Blob(["heard second"]) },
+    { recordingId: "r2", index: 0, blob: new Blob(["heard first, "]) },
+  ])
+  const row = { id: "r2", profileId: "p1", type: "audio/webm", ms: 1, startedAt: T, at: T }
+  await db.meetingRecordings.put(row)
+  try {
+    const file = await savedRecordingFile(row)
+    assert.equal(await file.text(), "heard first, heard second")
+    await forgetRecording("r2")
+    assert.equal(await db.meetingChunks.count(), 0, "its sound goes with it")
+  } finally {
+    await db.meetingRecordings.clear()
+    await db.meetingChunks.clear()
   }
 })

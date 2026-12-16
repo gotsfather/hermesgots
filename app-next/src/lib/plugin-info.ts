@@ -179,3 +179,25 @@ export class PluginRefused extends Error {
     if (code) this.code = code
   }
 }
+
+/** The routes of one of the plugin's lists: `/meetings`, `/meetings/<id>`, `/meetings/<id>/retry`. */
+export const listRoutes =
+  (list: string) =>
+  (id = "", route = "") =>
+    `/${list}${id ? `/${encodeURIComponent(id)}` : ""}${route}`
+
+/** The item a host's answer has to carry. */
+export function mustBe<T>(item: T | undefined | null): T {
+  if (!item) throw new PluginRefused("The host's answer couldn't be read.", 502)
+  return item
+}
+
+/** A removal where an item the host no longer has counts as done. */
+export async function goneIsDone(remove: () => Promise<unknown>) {
+  try {
+    await remove()
+  } catch (error) {
+    if (error instanceof PluginRefused && error.status === 404) return
+    throw error
+  }
+}

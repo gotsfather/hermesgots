@@ -11,6 +11,7 @@ import {
 } from "@/lib/account"
 import { forgetCommunity } from "@/lib/community"
 import { clearAccountData, db, deleteProfile, type Profile } from "@/lib/db"
+import { syncCanvasWidgetBot } from "@/lib/canvas-widget-native"
 import { mergeDocs, type Doc, type Entry } from "@/lib/merge"
 import { stopRegistryReads, syncRegistry } from "@/lib/registry"
 import {
@@ -290,10 +291,17 @@ async function syncBots(key: CryptoKey) {
       if (entry.deleted) {
         if (await db.profiles.get(id)) await deleteProfile(id, { remote: true })
       } else if (entry.value) {
-        await db.transaction("rw", db.profiles, db.tombstones, async () => {
-          await db.profiles.put(botRow(id, entry, await db.profiles.get(id)))
+        const row = await db.transaction("rw", db.profiles, db.tombstones, async () => {
+          const before = await db.profiles.get(id)
+          const after = botRow(id, entry, before)
+          await db.profiles.put(after)
           await db.tombstones.delete(`bot:${id}`)
+          return before && (before.baseUrl !== after.baseUrl || before.apiKey !== after.apiKey)
+            ? after
+            : undefined
         })
+        // Another device moved the bot to a new host or key: its home screen widgets follow.
+        if (row) void syncCanvasWidgetBot(row)
       }
     }
   })

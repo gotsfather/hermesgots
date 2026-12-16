@@ -12,12 +12,9 @@ import {
   EllipsisIcon,
   LinkIcon,
   LoaderCircleIcon,
-  PlusIcon,
   RotateCcwIcon,
   Share2Icon,
   Trash2Icon,
-  XIcon,
-  type LucideIcon,
 } from "lucide-react"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 
@@ -33,9 +30,7 @@ import { CompareMemo } from "./research-compare"
 import { ClaimChip, KindPill, ScoreTable, SideCard, VerdictPill } from "./research-parts"
 import {
   KINDS,
-  SOURCE_KINDS,
   STAGES,
-  VISIT_KINDS,
   decision,
   feedOf,
   meterOf,
@@ -129,9 +124,6 @@ export interface MissionActions {
   onBack: () => void
   onSheet: (s: Sheet) => void
   onClaim: (id: string) => void
-  onPatch: (more: Partial<Mission>) => void
-  onBrief: () => void
-  onScope: () => void
   onRetry: () => void
   say: (t: string) => void
 }
@@ -140,7 +132,8 @@ export interface MissionActions {
 export interface SheetActions {
   onSheet: (s: Sheet) => void
   onMore: (questions: string[]) => void
-  onModel: (id: string, name: string) => void
+  /** Rewrite with another model; none where the host can't. */
+  onModel?: (id: string, name: string) => void
   onCopy: () => void
   onSource: (s: Source) => void
   onDelete: () => void
@@ -176,21 +169,7 @@ export function MissionPage({
 }) {
   const device = useDevice()
   const { tab, revs, made, making, picked } = view
-  const {
-    onTab,
-    onPick,
-    onMake,
-    onSource,
-    onProfile,
-    onBack,
-    onSheet,
-    onClaim,
-    onPatch,
-    onBrief,
-    onScope,
-    onRetry,
-    say,
-  } = act
+  const { onTab, onPick, onMake, onSource, onProfile, onBack, onSheet, onClaim, onRetry } = act
   const phone = device === "phone"
   const wide = !phone
   const K = KINDS[m.kind]
@@ -250,7 +229,6 @@ export function MissionPage({
       ? []
       : (view.feed ??
         feedOf(m, c).slice(0, Math.min(4, Math.max(1, Math.round((m.claims ?? 0) / 6)))))
-  const looks = m.kind === "visit" ? VISIT_KINDS : SOURCE_KINDS
   const sources = Object.values(c.src)
   const memo = m.kind === "compare" ? c.memo : undefined
 
@@ -395,157 +373,6 @@ export function MissionPage({
         </div>
 
         {view.form}
-
-        {!view.form && m.stage === "brief" && (
-          <section aria-label="Brief" className="flex max-w-[720px] flex-col gap-4">
-            <p className="text-base leading-normal text-foreground/80">
-              {bot.name} wrote this brief from your question. Nothing is read until you confirm it.
-            </p>
-            <SheetField label="Title">
-              <input
-                className={INPUT}
-                value={m.title}
-                onChange={(e) => onPatch({ title: e.target.value })}
-              />
-            </SheetField>
-            <SheetField label="Goal">
-              <textarea
-                rows={3}
-                className={cn(INPUT, "h-auto resize-none py-3 leading-snug")}
-                value={m.goal ?? ""}
-                onChange={(e) => onPatch({ goal: e.target.value })}
-              />
-            </SheetField>
-            <SheetField label="Who it’s for">
-              <input
-                className={INPUT}
-                value={m.aud ?? ""}
-                onChange={(e) => onPatch({ aud: e.target.value })}
-              />
-            </SheetField>
-            <Choice label="Written as">
-              {K.outs.map((o) => (
-                <Chip
-                  key={o}
-                  on={(m.format ?? K.outs[0]) === o}
-                  onClick={() => onPatch({ format: o })}
-                >
-                  {o}
-                </Chip>
-              ))}
-            </Choice>
-            <Choice label="How deep" grid>
-              {(
-                [
-                  ["overview", "Overview", "Fewer sources, quicker"],
-                  ["deep", "Deep", "More sources, takes longer"],
-                ] as const
-              ).map(([k, t, sub]) => {
-                const on = m.depth === k
-                return (
-                  <button
-                    key={k}
-                    type="button"
-                    role="radio"
-                    aria-checked={on}
-                    onClick={() => onPatch({ depth: k })}
-                    className={cn(
-                      "flex flex-col gap-0.5 rounded-2xl px-3.5 py-3 text-left",
-                      on ? "bg-muted/60 ring-[1.5px] ring-foreground" : "ring-1 ring-border",
-                    )}
-                  >
-                    <span className="text-[15px] font-semibold">{t}</span>
-                    <span className="text-[13px] text-muted-foreground">{sub}</span>
-                  </button>
-                )
-              })}
-            </Choice>
-            <PillButton
-              dark
-              size={44}
-              onClick={onBrief}
-              className="h-[50px] self-start px-6 text-base"
-            >
-              Confirm brief
-            </PillButton>
-          </section>
-        )}
-
-        {!view.form && m.stage === "scope" && (
-          <section aria-label="Outline" className="flex max-w-[720px] flex-col gap-4">
-            <p className="text-base leading-normal text-foreground/80">
-              {bot.name}’s plan, and where it will look. Nothing is read until you approve it.
-            </p>
-            <ol className="flex flex-col gap-2">
-              {(m.outline ?? []).map((o, i) => (
-                <li
-                  key={i}
-                  className="flex items-center gap-2 rounded-2xl bg-muted/70 py-1 pr-1 pl-3.5"
-                >
-                  <span className="w-[18px] shrink-0 font-mono text-[13px] text-muted-foreground">
-                    {i + 1}
-                  </span>
-                  <input
-                    aria-label={`Section ${i + 1}`}
-                    value={o}
-                    onChange={(e) => {
-                      const ol = [...(m.outline ?? [])]
-                      ol[i] = e.target.value
-                      onPatch({ outline: ol })
-                    }}
-                    className="h-11 min-w-0 flex-1 bg-transparent text-base outline-none"
-                  />
-                  <button
-                    type="button"
-                    aria-label={`Remove section ${i + 1}`}
-                    onClick={() =>
-                      (m.outline ?? []).length < 2
-                        ? say("Keep at least one section")
-                        : onPatch({ outline: (m.outline ?? []).filter((_, j) => j !== i) })
-                    }
-                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-                  >
-                    <XIcon aria-hidden className="size-4" />
-                  </button>
-                </li>
-              ))}
-            </ol>
-            <button
-              type="button"
-              onClick={() => onPatch({ outline: [...(m.outline ?? []), "New section"] })}
-              className="inline-flex h-11 items-center gap-1.5 self-start rounded-full px-3.5 text-sm font-medium whitespace-nowrap text-foreground/80 ring-[1.5px] ring-border ring-inset hover:bg-accent"
-            >
-              <PlusIcon aria-hidden className="size-[15px]" />
-              Add a section
-            </button>
-            <Choice label="Where to look" role="group">
-              {(Object.entries(looks) as [keyof typeof looks, [string, LucideIcon]][]).map(
-                ([k, [t, Icon]]) => {
-                  const on = Boolean(m.look?.[k])
-                  return (
-                    <Chip
-                      key={k}
-                      on={on}
-                      check
-                      onClick={() => onPatch({ look: { ...m.look, [k]: !on } })}
-                    >
-                      <Icon aria-hidden className="size-[15px]" />
-                      {t}
-                    </Chip>
-                  )
-                },
-              )}
-            </Choice>
-            <PillButton
-              dark
-              size={44}
-              onClick={onScope}
-              className="h-[50px] self-start px-6 text-base"
-            >
-              Start reading
-            </PillButton>
-          </section>
-        )}
 
         {running && (
           <section aria-label="Progress" className={cn("grid items-start gap-[18px]", side)}>
@@ -1048,7 +875,7 @@ export function Sheets({
   share: Share
   missed: Missed
   /** The models a rewrite can use, after the bot's own: an id, a name and where it runs. */
-  models: [id: string, name: string, where: string][]
+  models?: [id: string, name: string, where: string][]
   /** The host can write a delivered guide again with another model. */
   rewrite: boolean
   coin?: Bot
@@ -1266,7 +1093,10 @@ export function Sheets({
   }
 
   if (sheet === "models") {
-    const rows: [string, string, string][] = [["own", `${bot}’s model`, "Used now"], ...models]
+    const rows: [string, string, string][] = [
+      ["own", `${bot}’s model`, "Used now"],
+      ...(models ?? []),
+    ]
     return (
       <PageSheet
         title="Rewrite with another model"
@@ -1280,7 +1110,7 @@ export function Sheets({
               type="button"
               role="radio"
               aria-checked={i === 0}
-              onClick={() => (i === 0 ? onSheet("") : onModel(id, name))}
+              onClick={() => (i === 0 ? onSheet("") : onModel?.(id, name))}
               className={cn(
                 "flex min-h-14 items-center gap-3 rounded-2xl px-3.5 py-2 text-left",
                 i === 0
@@ -1396,5 +1226,43 @@ export function SwitchRow({
       <span className="flex-1 text-[15px]">{label}</span>
       <Switch checked={on} onCheckedChange={() => onChange()} aria-label={label} />
     </div>
+  )
+}
+
+/** How deep to read: an overview or a deep read. The board's brief and the app's forms both draw it. */
+export function Depth({
+  value,
+  onChange,
+}: {
+  value: string
+  onChange: (v: "overview" | "deep") => void
+}) {
+  return (
+    <Choice label="How deep" grid>
+      {(
+        [
+          ["overview", "Overview", "Fewer sources, quicker"],
+          ["deep", "Deep", "More sources, takes longer"],
+        ] as const
+      ).map(([k, t, sub]) => {
+        const on = value === k
+        return (
+          <button
+            key={k}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => onChange(k)}
+            className={cn(
+              "flex flex-col gap-0.5 rounded-2xl px-3.5 py-3 text-left",
+              on ? "bg-muted/60 ring-[1.5px] ring-foreground" : "ring-1 ring-border",
+            )}
+          >
+            <span className="text-[15px] font-semibold">{t}</span>
+            <span className="text-[13px] text-muted-foreground">{sub}</span>
+          </button>
+        )
+      })}
+    </Choice>
   )
 }

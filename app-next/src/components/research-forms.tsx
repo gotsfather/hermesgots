@@ -24,7 +24,7 @@ import {
 import { cn } from "@/lib/utils"
 import { INPUT, PillButton, SheetField } from "./page-frame"
 import { SOURCE_KINDS, VISIT_KINDS } from "./research-data"
-import { Chip, Choice, SwitchRow } from "./research-pages"
+import { Chip, Choice, Depth, SwitchRow } from "./research-pages"
 
 const SECTION_NAMES: Record<VisitSection, string> = {
   centre: "The centre",
@@ -180,37 +180,6 @@ function TextField({
         />
       )}
     </SheetField>
-  )
-}
-
-function Depth({ value, onChange }: { value: string; onChange: (v: "overview" | "deep") => void }) {
-  return (
-    <Choice label="How deep" grid>
-      {(
-        [
-          ["overview", "Overview", "Fewer sources, quicker"],
-          ["deep", "Deep", "More sources, takes longer"],
-        ] as const
-      ).map(([k, t, sub]) => {
-        const on = value === k
-        return (
-          <button
-            key={k}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            onClick={() => onChange(k)}
-            className={cn(
-              "flex flex-col gap-0.5 rounded-2xl px-3.5 py-3 text-left",
-              on ? "bg-muted/60 ring-[1.5px] ring-foreground" : "ring-1 ring-border",
-            )}
-          >
-            <span className="text-[15px] font-semibold">{t}</span>
-            <span className="text-[13px] text-muted-foreground">{sub}</span>
-          </button>
-        )
-      })}
-    </Choice>
   )
 }
 

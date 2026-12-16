@@ -8,12 +8,22 @@
 import { SearchIcon } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 
+import {
+  briefDraftOf,
+  missionOf,
+  scopeDraftOf,
+  type BriefDraft,
+  type HostMission,
+  type HostType,
+  type ScopeDraft,
+} from "@/lib/research-plan"
 import { cn } from "@/lib/utils"
 import { BOTS, botById } from "./bots"
 import { HomeTitle, PageFrame, PhoneTop, PillButton, SectionHead } from "./page-frame"
 import { useDevice } from "./responsive"
 import { Toast } from "./hub"
 import { HubScope } from "./hub-scope"
+import { BriefForm, ScopeForm } from "./research-forms"
 import { AskCard, LibraryCard, NeedCard, WorkCard, type ResearchAct } from "./research-parts"
 import {
   MissionPage,
@@ -48,6 +58,45 @@ import {
   type ShareLink,
 } from "./research-data"
 import { FilterChips, LeadLine } from "./work-marks"
+
+const HOST_TYPES: Record<Kind, HostType> = {
+  learn: "learn",
+  compare: "compare",
+  verify: "verify",
+  visit: "visit",
+  review: "literature",
+}
+
+/**
+ * A board mission as its host would send it, so the board shows the app's own brief and outline
+ * forms (`research-forms.tsx`) rather than copies of them.
+ */
+const hostOf = (m: Mission): HostMission =>
+  missionOf({
+    id: m.id,
+    type: HOST_TYPES[m.kind],
+    stage: m.stage === "scope" ? "scope" : "brief",
+    input: m.q ?? m.title,
+    title: m.title,
+    goal: m.goal ?? "",
+    audience: m.aud ?? "",
+    format: (m.format ?? "").toLowerCase(),
+    depth: m.depth,
+    outline: m.outline ?? [],
+    source_kinds: Object.entries(m.look ?? {})
+      .filter(([, on]) => on)
+      .map(([k]) => k),
+    options: (m.options ?? []).map((name, i) => ({ id: `o${i}`, name })),
+    criteria: (m.criteria ?? []).map((name, i) => ({ id: `k${i}`, name, weight: 1 })),
+    restatement: m.kind === "verify" ? (m.q ?? m.title) : "",
+    parts: m.kind === "verify" ? (m.outline ?? []).map((text, i) => ({ id: `p${i}`, text })) : [],
+    ...(m.kind === "review"
+      ? { review: { criteria: m.criteria ?? [], queries: m.outline ?? [] } }
+      : {}),
+    ...(m.kind === "visit"
+      ? { visit: { place: { name: m.title }, covers: ["centre", "places", "food", "stay"] } }
+      : {}),
+  })!
 
 export type ResearchStart =
   | "home"
@@ -136,6 +185,8 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
   const [quizMade, setQuizMade] = useState<Record<string, boolean>>({ r1: start === "quiz" })
   const [making, setMaking] = useState("")
   const [picked, setPicked] = useState<Record<string, number>>({})
+  const [brief, setBrief] = useState<{ id: string; d: BriefDraft }>()
+  const [scope, setScope] = useState<{ id: string; d: ScopeDraft }>()
   const [kind, setKind] = useState<Kind>("learn")
   const [ask, setAsk] = useState("")
   const [chip, setChip] = useState<"all" | Kind>("all")
@@ -490,6 +541,44 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
   }
 
   const m = open ? byId(open) : undefined
+  const hm = m && (m.stage === "brief" || m.stage === "scope") ? hostOf(m) : undefined
+  const briefDraft = hm && (brief?.id === hm.id ? brief.d : briefDraftOf(hm))
+  const scopeDraft = hm && (scope?.id === hm.id ? scope.d : scopeDraftOf(hm))
+  const form =
+    m && hm && briefDraft && m.stage === "brief" ? (
+      <BriefForm
+        m={hm}
+        bot={botName(m)}
+        draft={briefDraft}
+        busy={false}
+        onDraft={(change) => setBrief({ id: m.id, d: { ...briefDraft, ...change } })}
+        onConfirm={() => {
+          patch(m.id, {
+            title: briefDraft.title || m.title,
+            goal: briefDraft.goal,
+            aud: briefDraft.audience,
+            depth: briefDraft.depth,
+            options: briefDraft.options,
+            criteria: briefDraft.criteria.map((k) => k.name),
+          })
+          approveBrief(m.id)
+        }}
+      />
+    ) : m && hm && scopeDraft && m.stage === "scope" ? (
+      <ScopeForm
+        m={hm}
+        bot={botName(m)}
+        draft={scopeDraft}
+        busy={false}
+        onDraft={(change) => setScope({ id: m.id, d: { ...scopeDraft, ...change } })}
+        onStart={() => {
+          const look = Object.fromEntries(scopeDraft.sources.map((k) => [k, true]))
+          patch(m.id, { outline: scopeDraft.outline, look })
+          approveScope({ ...m, look })
+        }}
+        onBrief={() => patch(m.id, { stage: "brief" })}
+      />
+    ) : undefined
   const page = m && (
     <MissionPage
       m={m}
@@ -502,6 +591,7 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
         making: making === m.id ? "Quiz" : "",
         picked,
         missed: m.kind === "learn",
+        form,
       }}
       act={{
         onTab: setTab,
@@ -524,9 +614,6 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
           setClaimId(id)
           setSheet("claim")
         },
-        onPatch: (more) => patch(m.id, more),
-        onBrief: () => approveBrief(m.id),
-        onScope: () => approveScope(m),
         onRetry: () => retry(m),
         say,
       }}
