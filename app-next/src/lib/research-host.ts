@@ -79,9 +79,17 @@ export const makeFormat = (host: HostConnection, id: string, format: Format) =>
 export const askMore = (host: HostConnection, id: string, questions: string[]) =>
   act(host, id, "followup", { questions })
 
-/** Writes a delivered Learn mission again from the same sources; no choice means the bot's own model. */
-export const rewrite = (host: HostConnection, id: string, choice?: Choice) =>
-  act(host, id, "rewrite", choice ? { provider: choice.provider, model: choice.model } : {})
+/**
+ * Writes a delivered Learn mission again from the same sources; no choice means the bot's own model.
+ * The provider goes only to a host that lets Gots pick one, since any other refuses the request.
+ */
+export const rewrite = (host: HostConnection, id: string, choice?: Choice, withProvider = false) =>
+  act(
+    host,
+    id,
+    "rewrite",
+    choice ? { model: choice.model, ...(withProvider ? { provider: choice.provider } : {}) } : {},
+  )
 
 /** Deletes a mission with everything it read. One already gone counts as done. */
 export async function removeMission(host: HostConnection, id: string) {

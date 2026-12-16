@@ -23,7 +23,8 @@ export interface PluginInfo {
   browserReason?: string
   /** Whether Research can run on the host, its words where it can't, and whether a mission can be
    *  written with another model than the bot's own. */
-  research?: { ready: boolean; reason: string; models: boolean }
+  /** Research's state; `models` and `providers` say whether a rewrite may pick each. */
+  research?: { ready: boolean; reason: string; models: boolean; providers: boolean }
 }
 
 const answers = new Map<string, { at: number; info: Promise<PluginInfo | undefined> }>()
@@ -45,7 +46,11 @@ export function pluginInfo(host: HostConnection): Promise<PluginInfo | undefined
       const body = (await response.json()) as {
         features?: unknown
         browser_reason?: unknown
-        research?: { ready?: unknown; reason?: unknown; writers?: { model?: unknown } }
+        research?: {
+          ready?: unknown
+          reason?: unknown
+          writers?: { model?: unknown; provider?: unknown }
+        }
       }
       const reason = typeof body.browser_reason === "string" ? body.browser_reason.trim() : ""
       const research =
@@ -61,6 +66,7 @@ export function pluginInfo(host: HostConnection): Promise<PluginInfo | undefined
                 ready: research.ready !== false,
                 reason: typeof research.reason === "string" ? research.reason : "",
                 models: research.writers?.model === true,
+                providers: research.writers?.provider === true,
               },
             }
           : {}),

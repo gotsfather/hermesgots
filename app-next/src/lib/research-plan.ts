@@ -1084,12 +1084,21 @@ export function briefDraftOf(m: HostMission): BriefDraft {
 const filled = (lines: string[]) => lines.map((l) => l.trim()).filter(Boolean)
 
 /** The year a form's box holds, or null for none; NaN for one that isn't a year. */
-const yearOf = (v: string) =>
-  v.trim() ? (/^\d{4}$/.test(v.trim()) ? Number(v.trim()) : NaN) : null
+/** A year the host takes, 1800 to next year; NaN for one it won't, null for none. */
+const yearOf = (v: string) => {
+  const t = v.trim()
+  if (!t) return null
+  const year = /^\d{4}$/.test(t) ? Number(t) : NaN
+  return year >= 1800 && year <= new Date().getFullYear() + 1 ? year : NaN
+}
 
-/** What's wrong with a brief before it goes, in the host's own limits, or "" when it can go. */
-export function briefProblem(type: HostType, d: BriefDraft): string {
+/**
+ * What's wrong with a brief before it goes, in the host's own limits, or "" when it can go. A claim
+ * the host found it can't check (`uncheckable`) never can.
+ */
+export function briefProblem(type: HostType, d: BriefDraft, uncheckable = ""): string {
   if (type === "verify") {
+    if (uncheckable) return uncheckable
     if (!d.restatement.trim()) return "Say the claim in one sentence"
     const parts = filled(d.parts)
     if (!parts.length || parts.length > 4) return "Check 1 to 4 parts"
@@ -1120,7 +1129,8 @@ export function briefProblem(type: HostType, d: BriefDraft): string {
   if (type === "literature") {
     const from = yearOf(d.fromYear)
     const to = yearOf(d.toYear)
-    if (Number.isNaN(from) || Number.isNaN(to)) return "A year is four digits"
+    if (Number.isNaN(from) || Number.isNaN(to))
+      return `A year is from 1800 to ${new Date().getFullYear() + 1}`
     if (from && to && from > to) return "The first year comes before the last"
     const crit = filled(d.reviewCriteria)
     if (!crit.length || crit.length > 6) return "Give 1 to 6 things a paper must meet"

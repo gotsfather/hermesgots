@@ -174,10 +174,12 @@ export async function updateProfile(id: string, changes: Partial<Profile>) {
 export async function deleteProfile(id: string, { remote = false } = {}) {
   await db.transaction(
     "rw",
-    [db.profiles, db.conversations, db.tombstones, db.meetingRecordings],
+    [db.profiles, db.conversations, db.tombstones, db.meetingRecordings, db.missionShares],
     async () => {
       await db.conversations.where("profileId").equals(id).delete()
       await db.meetingRecordings.where("profileId").equals(id).delete()
+      // A link made from the bot's research lapses on its own; with the bot gone, so does its row.
+      await db.missionShares.where("profileId").equals(id).delete()
       await db.profiles.delete(id)
       if (!remote)
         await db.tombstones.put({ id: `bot:${id}`, profileId: id, deletedAt: Date.now() })
@@ -189,7 +191,15 @@ export async function deleteProfile(id: string, { remote = false } = {}) {
 export async function clearAccountData() {
   await db.transaction(
     "rw",
-    [db.profiles, db.conversations, db.vault, db.tombstones, db.settings, db.meetingRecordings],
+    [
+      db.profiles,
+      db.conversations,
+      db.vault,
+      db.tombstones,
+      db.settings,
+      db.meetingRecordings,
+      db.missionShares,
+    ],
     async () => {
       await Promise.all([
         db.profiles.clear(),
@@ -198,6 +208,7 @@ export async function clearAccountData() {
         db.tombstones.clear(),
         db.settings.clear(),
         db.meetingRecordings.clear(),
+        db.missionShares.clear(),
       ])
     },
   )
