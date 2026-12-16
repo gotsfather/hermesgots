@@ -8,6 +8,7 @@
  * same record is the one the account sync merges on its clock. `data-theme` on the root element
  * picks the tokens in `index.css`; an old build without a choice reads AMOLED.
  */
+import { CATPPUCCIN } from "./catppuccin.ts"
 import { readLocal, writeLocal } from "./local.ts"
 
 export const THEMES = [
@@ -24,6 +25,64 @@ export interface ThemeRecord {
   value: ThemeName
   /** This device's clock for the choice, and the clock the account's record merges on. */
   at: number
+}
+
+/** The handful of colours a card's miniature app draws with, one set per theme and mode. */
+export interface ThemePreview {
+  background: string
+  card: string
+  foreground: string
+  muted: string
+  mutedForeground: string
+  accent: string
+  border: string
+}
+
+/**
+ * The previews under the Appearance cards. Catppuccin's come straight from its palette; AMOLED's
+ * are its own light and dark tokens, so a card shows the palette it offers beside the one in use.
+ */
+export const THEME_PREVIEWS: Record<ThemeName, { light: ThemePreview; dark: ThemePreview }> = {
+  catppuccin: {
+    light: {
+      background: CATPPUCCIN.latte.base.hex,
+      card: CATPPUCCIN.latte.base.hex,
+      foreground: CATPPUCCIN.latte.text.hex,
+      muted: CATPPUCCIN.latte.mantle.hex,
+      mutedForeground: CATPPUCCIN.latte.subtext1.hex,
+      accent: CATPPUCCIN.latte.green.hex,
+      border: CATPPUCCIN.latte.surface0.hex,
+    },
+    dark: {
+      background: CATPPUCCIN.mocha.base.hex,
+      card: CATPPUCCIN.mocha.surface0.hex,
+      foreground: CATPPUCCIN.mocha.text.hex,
+      muted: CATPPUCCIN.mocha.surface1.hex,
+      mutedForeground: CATPPUCCIN.mocha.subtext0.hex,
+      accent: CATPPUCCIN.mocha.green.hex,
+      border: CATPPUCCIN.mocha.surface1.hex,
+    },
+  },
+  amoled: {
+    light: {
+      background: "#ffffff",
+      card: "#ffffff",
+      foreground: "#0a0a0a",
+      muted: "#f0f0f0",
+      mutedForeground: "#525252",
+      accent: CATPPUCCIN.latte.green.hex,
+      border: "#d7d7d7",
+    },
+    dark: {
+      background: "#000000",
+      card: "#0a0a0a",
+      foreground: "#fafafa",
+      muted: "#161616",
+      mutedForeground: "#b7b7b7",
+      accent: CATPPUCCIN.mocha.green.hex,
+      border: "#1f1f1f",
+    },
+  },
 }
 
 /** The name of the account document's record that holds the theme choice. */

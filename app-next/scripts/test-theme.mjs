@@ -8,9 +8,11 @@ import { readFileSync } from "node:fs"
 import test from "node:test"
 
 import { HUES, hubStyle } from "../src/components/coin.ts"
+import { CATPPUCCIN } from "../src/lib/catppuccin.ts"
 import {
   DEFAULT_THEME,
   THEMES,
+  THEME_PREVIEWS,
   adoptTheme,
   applyStoredTheme,
   currentTheme,
@@ -168,6 +170,18 @@ globalThis.localStorage = {
   },
 }
 globalThis.document = { documentElement: { dataset: {} } }
+
+test("the cards' previews draw each theme's own palette in both modes", () => {
+  assert.equal(THEME_PREVIEWS.catppuccin.light.background, CATPPUCCIN.latte.base.hex)
+  assert.equal(THEME_PREVIEWS.catppuccin.dark.background, CATPPUCCIN.mocha.base.hex)
+  assert.equal(THEME_PREVIEWS.catppuccin.light.accent, CATPPUCCIN.latte.green.hex)
+  assert.equal(THEME_PREVIEWS.catppuccin.dark.accent, CATPPUCCIN.mocha.green.hex)
+  assert.equal(THEME_PREVIEWS.amoled.light.background, "#ffffff")
+  assert.equal(THEME_PREVIEWS.amoled.light.foreground, "#0a0a0a")
+  assert.equal(THEME_PREVIEWS.amoled.dark.background, "#000000")
+  assert.equal(THEME_PREVIEWS.amoled.dark.card, "#0a0a0a")
+  assert.equal(THEME_PREVIEWS.amoled.dark.accent, CATPPUCCIN.mocha.green.hex)
+})
 
 test("the stored theme is AMOLED until a device picks one, and the pick keeps its clock", () => {
   memory.clear()
