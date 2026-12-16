@@ -111,6 +111,7 @@ export function threadOf(chat: Conversation, runs: LiveRuns, now: number): Threa
     when: whenOf(chat.updatedAt, now),
     day: daysBefore(chat.updatedAt, now),
     closedDay: closedAt === undefined ? undefined : daysBefore(closedAt, now),
+    closedAt,
     group: groupOf(chat.updatedAt, now),
     state,
     reason: wait ? reasonText(wait) : undefined,
