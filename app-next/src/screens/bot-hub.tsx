@@ -841,6 +841,8 @@ function BotHubFor({
           routinesPage.dock
         ) : page === "meetings" ? (
           meetingsPage.dock
+        ) : page === "research" ? (
+          researchPage.dock
         ) : page === "canvas" ? (
           canvasPage.dock
         ) : page === "shelf" ? (
