@@ -134,7 +134,7 @@ ANDROID_KEYSTORE_PASSWORD=… ANDROID_KEY_ALIAS=gots ANDROID_KEY_PASSWORD=… \
 
 ### Building it in CI instead
 
-`.github/workflows/android-release.yml` builds a signed APK for a dated tag (`v2026.09.17`), and `.github/workflows/android.yml` builds one per push to main for the Firebase tester group. Neither needs Firebase: a fork that sets no `FIREBASE_*` name still builds both APKs, publishes the release page and keeps the artifact, and the distribution to testers quietly reaches nobody. To use them in your fork, set the keystore and Firebase secrets they read — every name the workflows take, with what an unset one costs, is one list in [The secrets and variables CI reads](#5-the-secrets-and-variables-ci-reads).
+`.github/workflows/android-release.yml` builds a signed APK for a dated tag (`v2026.09.17`), and `.github/workflows/android.yml` builds one of the new app (`app-next/`) per push to main for the Firebase tester group. Neither needs Firebase: a fork that sets no `FIREBASE_*` name still builds both APKs, publishes the release page and keeps the artifact, and the distribution to testers quietly reaches nobody. To use them in your fork, set the keystore and Firebase secrets they read — every name the workflows take, with what an unset one costs, is one list in [The secrets and variables CI reads](#5-the-secrets-and-variables-ci-reads).
 
 ## 4. Push notifications
 
@@ -167,7 +167,7 @@ looks like a code bug — a candidate deploy with no `SHARE_CANDIDATE_URL` refus
 | `NETLIFY_WEBSITE_SITE_ID` | secret | `deploy-website.yml` | the website's own site. Unset, the website isn't deployed; the app is unaffected. |
 | `MEMENTO_SITE_URL` | variable | `tests.yml`, `deploy.yml`, `android-release.yml` | production's app address. The share page proxies `/api/share` to it and a release APK points at it. Unset, the app gates fail: the share page's build needs it. |
 | `MEMENTO_CANDIDATE_URL` | variable | `deploy.yml`, `android.yml` | the app's `candidate` alias, `https://candidate--<app site>.netlify.app`. The staging share page proxies to it and a merge's test APK signs in through it. Unset, a merge stages no share page — the run stays green and says what it skipped. |
-| `MEMENTO_CANDIDATE_NEXT_URL` | variable | `android.yml` | the new app's `candidate-next` alias, `https://candidate-next--<app site>.netlify.app`, which `deploy-next.yml` deploys while the new app is built. A hand-run test APK of the new app signs in through it. Unset, that APK uses `MEMENTO_CANDIDATE_URL` instead. |
+| `MEMENTO_CANDIDATE_NEXT_URL` | variable | `android.yml` | the new app's `candidate-next` alias, `https://candidate-next--<app site>.netlify.app`, which `deploy-next.yml` deploys. A merge's test APK, now the new app's, signs in through it. Unset, that APK uses `MEMENTO_CANDIDATE_URL` instead. |
 | `SHARE_URL` | variable | `tests.yml`, `deploy.yml` | production's share address, baked into the app as `VITE_SHARE_URL`. Unset, the app gates fail and production has no page to link to. |
 | `SHARE_CANDIDATE_URL` | variable | `tests.yml`, `deploy.yml` | the share page's `candidate` alias, `https://candidate--<share site>.netlify.app`, baked in as `VITE_SHARE_CANDIDATE_URL`. Unset, a candidate deploy stages no page and makes no links: sharing there says *"This build of Gots has no share site to make a link on."* |
 | `PUBLIC_COMMUNITY_URL` | variable | `tests.yml`, `deploy-website.yml` | the app deployment's base URL, which the website's leaderboard reads. Unset, the leaderboard ships its marked sample data. |
