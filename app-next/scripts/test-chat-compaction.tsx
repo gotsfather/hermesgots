@@ -9,6 +9,7 @@ import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"
 
 import { ChatDriver } from "@/chat-next/driver"
+import type { Turn } from "@/chat-next/fold"
 import { db } from "@/lib/db"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { click, find, mount, until } from "./component-kit"
@@ -32,6 +33,7 @@ function host(
 ) {
   const asked: { offset: number; archive: boolean }[] = []
   let mode: "rows" | "empty" | "fail" = "rows"
+  let compactions: { at: number; row?: number }[] | undefined
   let hold: Promise<void> | undefined
   let release: (() => void) | undefined
   globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -42,6 +44,8 @@ function host(
     if (url.pathname.endsWith("/agents")) return json({ agents: [] })
     if (url.pathname.endsWith("/queue")) return json({})
     if (url.pathname.endsWith("/failure")) return json({})
+    if (url.pathname.endsWith(`/sessions/${SESSION}/context`))
+      return compactions === undefined ? json({}, 404) : json({ compactions })
     if (url.pathname.endsWith(`/sessions/${SESSION}/messages`)) {
       const archiveRead = url.searchParams.get("include_compacted") === "true"
       const offset = Number(url.searchParams.get("offset") ?? 0)
@@ -61,6 +65,9 @@ function host(
     asked,
     archive: (next: "rows" | "empty" | "fail") => {
       mode = next
+    },
+    setCompactions: (list: { at: number; row?: number }[]) => {
+      compactions = list
     },
     holdArchive: () => {
       hold = new Promise<void>((done) => {
@@ -252,11 +259,60 @@ test("the Earlier messages control is disabled while the archive read runs", asy
   })
 })
 
+test("a chat the plugin says compacted offers its archive with no seam in the live rows", async () => {
+  const before = [
+    { id: 1, role: "user", content: "Before compaction", timestamp: 1 },
+    { id: 2, role: "assistant", content: "Archived answer", finish_reason: "stop", timestamp: 2 },
+  ]
+  const after = [
+    { id: 10, role: "user", content: "After compaction", timestamp: 10 },
+    { id: 11, role: "assistant", content: "Live answer", finish_reason: "stop", timestamp: 11 },
+  ]
+  const fake = host(after, [...before, ...after])
+  fake.setCompactions([{ at: 5 }])
+  const driver = await open()
+  try {
+    assert.ok(driver.get().earlier, "the compactions list offers the archive")
+    await driver.loadEarlier()
+    await wait()
+    const text = transcriptText(driver)
+    assert.match(text, /Before compaction/, "the archived turn is back in the thread")
+    assert.match(text, /Archived answer/)
+    assert.match(text, /After compaction/, "the live turn stays")
+    assert.equal(driver.get().earlier, undefined, "the control goes once the archive is loaded")
+  } finally {
+    driver.close()
+  }
+})
+
+test("the plugin's summary row draws the compaction divider", async () => {
+  const recording = recorded("compaction-reply-row.live.json") as {
+    data: unknown[]
+    compactions: { at: number; row?: number }[]
+  }
+  const fake = host(recording.data, recording.data)
+  fake.setCompactions(recording.compactions)
+  const driver = await open()
+  try {
+    const seams = driver
+      .get()
+      .turns.reduce(
+        (count: number, turn: Turn) =>
+          count + turn.parts.filter((part) => part.kind === "compaction").length,
+        0,
+      )
+    assert.equal(seams, 1, "the named summary row marks the boundary")
+  } finally {
+    driver.close()
+  }
+})
+
 test("a chat the host never compacted offers no Earlier messages control", async () => {
   const fake = host([
     { id: 1, role: "user", content: "Hello", timestamp: 1 },
     { id: 2, role: "assistant", content: "Hi", finish_reason: "stop", timestamp: 2 },
   ])
+  fake.setCompactions([])
   const driver = await open()
   try {
     assert.equal(driver.get().earlier, undefined, "nothing was archived")

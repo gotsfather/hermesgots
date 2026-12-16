@@ -363,6 +363,45 @@ export async function readSessionFailure(
 }
 
 /**
+ * A time the host compacted the session's context, as the plugin recorded it (`compactions.py`).
+ */
+export interface SessionCompaction {
+  at: number
+  /** The summary row the compaction wrote, where the host names it. */
+  row?: number
+}
+
+/**
+ * The compactions the plugin recorded for the session, oldest first. Undefined when the host has no
+ * context route (an older plugin), could not answer, or answered without a list.
+ */
+export async function readSessionCompactions(
+  connection: Connection,
+  session: string,
+  signal?: AbortSignal,
+): Promise<SessionCompaction[] | undefined> {
+  try {
+    const response = await ask(
+      `${plugin(connection)}/sessions/${encodeURIComponent(session)}/context`,
+      { headers: headers(connection), signal: within(signal) },
+    )
+    if (!response.ok) return undefined
+    const { compactions } = (await response.json()) as { compactions?: unknown }
+    if (!Array.isArray(compactions)) return undefined
+    const found: SessionCompaction[] = []
+    for (const raw of compactions) {
+      const item = (raw ?? {}) as { at?: unknown; row?: unknown }
+      if (typeof item.at !== "number" || !Number.isFinite(item.at)) continue
+      const row = typeof item.row === "number" && Number.isInteger(item.row) ? item.row : undefined
+      found.push({ at: item.at, ...(row === undefined ? {} : { row }) })
+    }
+    return found
+  } catch {
+    return undefined
+  }
+}
+
+/**
  * The chat's to-do list, read locally from its transcript: the newest todo write paired with its
  * call. By default it reads the newest page only; with `allPages` it walks newer pages first until
  * it finds a list or the transcript starts. Undefined when no page holds one, the host didn't

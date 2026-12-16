@@ -5,6 +5,8 @@
  * loop around them the new app draws from. Nothing here is React: a screen subscribes.
  */
 import { createChat, mainChat, touchChat } from "@/lib/chats"
+import { sameSummaryRows, summaryRowsOf } from "@/lib/compaction-seam"
+import { equal } from "@/lib/equal"
 import { ensureWorkspace, keepWorkspace } from "@/lib/session-host"
 import { modeOf, PLAN_HINT } from "@/lib/session-work"
 import { syncChats } from "@/lib/chat-sync"
@@ -38,6 +40,7 @@ import {
   readPage,
   readQueue,
   readRun,
+  readSessionCompactions,
   readSessionFailure,
   readTodos,
   readTranscript,
@@ -48,6 +51,7 @@ import {
   stopRun,
   type Connection,
   type RunEvent,
+  type SessionCompaction,
 } from "./api"
 import { DELEGATE, type Agent } from "./agents"
 import { sentFileOf, type Turn } from "./fold"
@@ -80,7 +84,7 @@ export interface ChatSnapshot {
   older: boolean
   /**
    * The rows a compaction archived are offered: the host holds them in its display order. `undefined`
-   * when the chat never compacted, has no seam to say so, or the archive is loaded or spent.
+   * when the chat has no seam or compaction record to say so, or the archive is loaded or spent.
    */
   earlier?: "idle" | "reading" | "failed"
   /** Turns you stopped, by their place in the thread (`origin` plus their index in `turns`). */
@@ -110,8 +114,9 @@ const AGENTS_SOON = 800
 /** How often the helpers are read again while one of them is still at work. */
 const AGENTS_AGAIN = 4000
 
-/** Whether a folded transcript holds a compaction seam: the host holds archived rows above it. */
-const compacted = (turns: Turn[]) =>
+/** Whether the host holds archived rows above the live transcript: a seam or a compaction record. */
+const compacted = (turns: Turn[], compactions?: SessionCompaction[]) =>
+  (compactions?.length ?? 0) > 0 ||
   turns.some((turn) => turn.parts.some((part) => part.kind === "compaction"))
 
 export class ChatDriver {
@@ -120,6 +125,10 @@ export class ChatDriver {
   private earlier: "idle" | "reading" | "failed" = "idle"
   /** The host answered the archive read with no rows: the control stays gone. */
   private archiveSpent = false
+  /** The plugin's compaction record, read from the session's context. */
+  private compactions?: SessionCompaction[]
+  /** Which compaction read is newest, so an older answer cannot overwrite it. */
+  private compactionsRead = 0
   private listeners = new Set<() => void>()
   private alive = new AbortController()
   private following?: string
@@ -195,10 +204,12 @@ export class ChatDriver {
       ? next.origin
       : originOf({ turns: base.turns ?? [], origin: next.origin }, turns)
     const busy = thread.running || Boolean(this.following) || this.starting
-    // A compaction's seam in the turned rows is the word that the host holds archived rows above
-    // the live transcript. The reader asks for them once.
+    // A seam in the turned rows or the plugin's compaction record is the word that the host holds
+    // archived rows above the live transcript. The reader asks for them once.
     const earlier =
-      compacted(turns) && !thread.archived && !this.archiveSpent ? this.earlier : undefined
+      compacted(turns, this.compactions) && !thread.archived && !this.archiveSpent
+        ? this.earlier
+        : undefined
     return {
       ...next,
       turns,
@@ -324,6 +335,7 @@ export class ChatDriver {
     }
     void this.readBeside()
     void this.readFailure()
+    void this.readCompactions()
     const run = await live
     if (run && !signal.aborted && !this.following && !this.joined.has(run)) {
       this.joined.add(run)
@@ -380,7 +392,7 @@ export class ChatDriver {
   async loadEarlier() {
     const session = this.session
     if (!session || this.earlier === "reading" || this.archiveSpent) return
-    if (!compacted(this.snap.turns) || this.snap.thread.archived) return
+    if (!compacted(this.snap.turns, this.compactions) || this.snap.thread.archived) return
     this.earlier = "reading"
     this.set({})
     const { signal } = this.alive
@@ -821,6 +833,7 @@ export class ChatDriver {
     void this.readBeside()
     if (this.snap.thread.queue?.items.length) void this.pickUpQueue()
     void this.readFailure()
+    void this.readCompactions()
   }
 
   /** The host's own words for a run that failed, which the transcript's notice doesn't carry. */
@@ -830,6 +843,21 @@ export class ChatDriver {
     const { signal } = this.alive
     const failure = await readSessionFailure(this.connection, session, signal)
     if (failure && !signal.aborted) this.apply({ type: "host-failure", ...failure })
+  }
+
+  /** The plugin's compaction record: its list offers the archive and its row ids mark summaries. */
+  private async readCompactions() {
+    const session = this.session
+    if (!session) return
+    const { signal } = this.alive
+    const read = ++this.compactionsRead
+    const compactions = await readSessionCompactions(this.connection, session, signal)
+    if (signal.aborted || compactions === undefined || read !== this.compactionsRead) return
+    if (equal(this.compactions, compactions)) return
+    this.compactions = compactions
+    const summaries = summaryRowsOf(compactions)
+    if (sameSummaryRows(this.snap.thread.summaries, summaries)) this.set({})
+    else this.apply({ type: "summaries", summaries })
   }
 
   /**
