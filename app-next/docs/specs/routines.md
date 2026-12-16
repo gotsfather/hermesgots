@@ -108,5 +108,5 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - Works today: the merged list, run now, pause, edit, delete, the form, runs and their transcripts, pushes.
 - New in the app: the day plan, the next up card with its last answer, Ask to fix it, asking for one from the box.
-- Needs plugin work: skip the next run. The plugin can pause and resume, but not skip one run.
+- Needs plugin work: skip the next run. The plugin can pause and resume, but not skip one run, so the app hides Skip until it can.
 - Future: one box that picks the right bot for a new routine.

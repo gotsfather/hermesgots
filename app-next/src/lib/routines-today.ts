@@ -9,16 +9,7 @@ import type { Profile } from "@/lib/db"
 import { READ_TIMEOUT_MS, ROUTINES_MS } from "@/lib/freshness"
 import { serverRoot } from "@/lib/host-url"
 import { ask } from "@/lib/net-watch"
-
-/** A next run as the host writes it: an ISO time, or seconds or milliseconds since 1970. */
-export function runTime(value: unknown): number | undefined {
-  if (typeof value === "number") return value < 1e12 ? value * 1000 : value
-  if (typeof value === "string") {
-    const at = Date.parse(value)
-    return Number.isNaN(at) ? undefined : at
-  }
-  return undefined
-}
+import { timeOf } from "@/lib/routine-plan"
 
 /** The jobs whose next run is between now and midnight, soonest first. */
 export function laterToday(jobs: unknown[], now = Date.now()): LaterRow[] {
@@ -27,7 +18,7 @@ export function laterToday(jobs: unknown[], now = Date.now()): LaterRow[] {
   return jobs
     .flatMap((raw) => {
       const job = (raw ?? {}) as Record<string, unknown>
-      const at = runTime(job.next_run_at)
+      const at = timeOf(job.next_run_at)
       if (typeof job.id !== "string" || job.enabled === false || !at) return []
       if (at < now || at >= midnight.getTime()) return []
       const spec = (job.schedule && typeof job.schedule === "object" ? job.schedule : {}) as Record<
@@ -51,9 +42,23 @@ export function laterToday(jobs: unknown[], now = Date.now()): LaterRow[] {
     }))
 }
 
+/** Each bot's jobs as its host last answered, whoever asked, so the host is asked once. */
+const answered = new Map<string, { at: number; jobs: unknown[] }>()
+const told = new Set<(owner: string) => void>()
+
+/** Whose jobs these are: a bot on a host. Another bot's answer is never this one's. */
+export const jobsOwner = (bot: Pick<Profile, "id" | "baseUrl">) => `${bot.id}\n${bot.baseUrl}`
+
+/** Keeps a host's answer for every page that reads the same bot's jobs. */
+export function shareJobs(owner: string, jobs: unknown[]) {
+  answered.set(owner, { at: Date.now(), jobs })
+  for (const tell of told) tell(owner)
+}
+
 /**
  * The bot's cron jobs as its host last answered (`GET /api/jobs`, paused ones too), read once a
- * minute while the page that asks is on screen: undefined until the first answer.
+ * minute while the page that asks is on screen: undefined until the first answer. A read Routines
+ * made in that minute stands in for this one.
  */
 export function useHostJobs(bot: Profile | undefined): unknown[] | undefined {
   const [jobs, setJobs] = useState<{ owner: string; jobs: unknown[] }>()
@@ -63,8 +68,16 @@ export function useHostJobs(bot: Profile | undefined): unknown[] | undefined {
   useEffect(() => {
     if (!server) return
     let gone = false
+    const take = (whose: string) => {
+      const kept = answered.get(whose)
+      if (whose === owner && kept && !gone) setJobs({ owner, jobs: kept.jobs })
+    }
+    told.add(take)
+    take(owner)
     const read = async () => {
       if (document.visibilityState !== "visible") return
+      const kept = answered.get(owner)
+      if (kept && Date.now() - kept.at < ROUTINES_MS / 2) return
       try {
         const response = await ask(`${serverRoot(server)}/api/jobs?include_disabled=true`, {
           headers: key ? { Authorization: `Bearer ${key}` } : {},
@@ -72,7 +85,7 @@ export function useHostJobs(bot: Profile | undefined): unknown[] | undefined {
         })
         if (!response.ok) return
         const body = (await response.json()) as { jobs?: unknown }
-        if (!gone) setJobs({ owner, jobs: Array.isArray(body.jobs) ? body.jobs : [] })
+        if (!gone) shareJobs(owner, Array.isArray(body.jobs) ? body.jobs : [])
       } catch {
         // This bot's last answer stands while its host is away.
       }
@@ -81,6 +94,7 @@ export function useHostJobs(bot: Profile | undefined): unknown[] | undefined {
     const timer = setInterval(() => void read(), ROUTINES_MS)
     return () => {
       gone = true
+      told.delete(take)
       clearInterval(timer)
     }
   }, [owner, server, key])

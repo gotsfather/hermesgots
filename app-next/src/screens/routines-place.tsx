@@ -1,0 +1,978 @@
+/**
+ * Routines, with a real bot: its host's cron jobs as a day plan. What keeps failing leads, then what
+ * runs next, large, then the rest by when it runs, and what's paused. A routine's page shows what it
+ * said last time, its runs, when it runs next and what it does. The box at the foot asks the bot for
+ * a new routine in plain words, in a chat of its own, with the form one tap away.
+ *
+ * What the host can't do stays hidden: the run history and a run's transcript need the plugin's
+ * `cron_runs`, editing its `routine_edit`. Skipping one run needs plugin work, so it isn't offered.
+ * The plan is `lib/routine-plan.ts`'s, the routes `lib/routines-host.ts`'s.
+ */
+import { useLiveQuery } from "dexie-react-hooks"
+import {
+  CalendarClockIcon,
+  MenuIcon,
+  PauseIcon,
+  PencilIcon,
+  PlayIcon,
+  SearchIcon,
+  Trash2Icon,
+} from "lucide-react"
+import {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react"
+
+import type { Bot } from "@/components/bots"
+import { CoinFace } from "@/components/coin-face"
+import { FloatButton } from "@/components/float-button"
+import { Markdown } from "@/components/markdown"
+import { AskBox, HomeTitle, PageSheet, PillButton, SectionHead } from "@/components/page-frame"
+import { Presence } from "@/components/presence"
+import { useDevice } from "@/components/responsive"
+import { FailCard, NextHero, RoutineRow } from "@/components/routine-parts"
+import {
+  FormSheet,
+  RoutinePage,
+  RunSheet,
+  type FormValues,
+  type Landing,
+} from "@/components/routine-pages"
+import { SheetRow } from "@/components/sheets"
+import { EmptyState, FilterChips, GREEN_FILL, LeadLine, type Tone } from "@/components/work-marks"
+import { readSkills, type Connection } from "@/chat-next/api"
+import { ChatDriver } from "@/chat-next/driver"
+import { db } from "@/lib/db"
+import { READ_TIMEOUT_MS, ROUTINES_MS } from "@/lib/freshness"
+import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
+import { words as said } from "@/lib/profile-words"
+import {
+  PRESET_DEFAULT,
+  PRESET_FIELD,
+  bodyOf,
+  clockOf,
+  dayLow,
+  dayOf,
+  deliverOf,
+  durOf,
+  failWords,
+  formOf,
+  formProblem,
+  formWords,
+  inWords,
+  kindOf,
+  newForm,
+  patchOf,
+  planOf,
+  routinesOf,
+  runsLine,
+  standingOf,
+  streakOf,
+  stripOf,
+  wordsOf,
+  type HostRoutine,
+  type HostRun,
+  type Kind,
+} from "@/lib/routine-plan"
+import { jobsOwner, shareJobs } from "@/lib/routines-today"
+import {
+  ROUTINE_FEATURES as F,
+  controlRoutine,
+  createRoutine,
+  deleteRoutine,
+  listRoutines,
+  readJobs,
+  readLastSaid,
+  readRunTranscript,
+  readRuns,
+  updateRoutine,
+  type RunRead,
+} from "@/lib/routines-host"
+import { tell } from "@/lib/tell"
+import { useMinute } from "@/lib/use-minute"
+import { cn } from "@/lib/utils"
+
+export interface RoutinesPlaceOptions {
+  onScreen: boolean
+  /** The routine whose page is open, by its id. */
+  open?: string
+  /** Opens a routine's page, or the home with none. */
+  onOpen: (id: string | undefined) => void
+  /** Opens one of the bot's chats. */
+  onThread: (chatId: string) => void
+  /** Opens a new chat with its box already filled in. */
+  onAsk: (words: string) => void
+  onMenu: () => void
+  onSearch: () => void
+}
+
+/** How often the host is asked again while a routine runs or one is being set up. */
+const BUSY_MS = 5_000
+/** How long a routine you started stays shown as running before its host says so. */
+const STARTED_MS = 2 * 60_000
+
+const CHIPS: { key: "all" | Kind; name: string }[] = [
+  { key: "all", name: "All" },
+  { key: "daily", name: "Daily" },
+  { key: "weekly", name: "Weekly" },
+  { key: "often", name: "Often" },
+  { key: "other", name: "Other" },
+]
+
+type Sheet = "" | "run" | "edit" | "new" | "delete" | "menu"
+
+/** A routine asked for in plain words: the chat it's being set up in. */
+interface Asking {
+  id: string
+  words: string
+  driver: ChatDriver
+  /** The jobs the host had when you asked, so the one it made can be told apart. */
+  had: Set<string>
+  /** The host took the ask, so its chat's turn is the bot's to end. */
+  sent?: boolean
+  /** The bot's turn ended without a new routine: it answered in the chat instead. */
+  answered?: boolean
+}
+
+export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
+  const { onScreen, open, onOpen, onThread, onAsk, onMenu, onSearch } = options
+  const device = useDevice()
+  const phone = device === "phone"
+  const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
+  const baseUrl = profile?.baseUrl
+  const apiKey = profile?.apiKey
+  const host = useMemo<HostConnection | undefined>(
+    () => (baseUrl !== undefined && apiKey !== undefined ? { baseUrl, apiKey } : undefined),
+    [baseUrl, apiKey],
+  )
+  const connection = useMemo<Connection | undefined>(
+    () => host && { server: host.baseUrl, key: host.apiKey },
+    [host],
+  )
+  const info = usePluginInfo(onScreen ? host : undefined)
+  const has = (feature: string) => Boolean(info?.features.includes(feature))
+  const now = useMinute()
+
+  const [asking, setAsking] = useState<Asking[]>([])
+  const [started, setStarted] = useState<Record<string, number>>({})
+  const read = useRoutines(
+    host,
+    jobsOwner({ id: bot.id, baseUrl: baseUrl ?? "" }),
+    onScreen,
+    has(F.runs),
+    asking.some((a) => !a.answered) || hasStarted(started),
+  )
+  const routines = read.routines
+  const runs = read.runs
+
+  // A routine you ran stays running until its host says it ran, or for a while.
+  const isStarted = (r: HostRoutine) => {
+    const at = started[r.id]
+    if (!at || Date.now() - at > STARTED_MS) return false
+    const last = runs[r.id]?.at(-1)
+    const done = r.lastRunAt !== undefined && r.lastRunAt >= at - 5_000
+    return !done && !(last && last.at >= at - 5_000 && last.status !== "running")
+  }
+  const standing = (r: HostRoutine) => (isStarted(r) ? "running" : standingOf(r, runs[r.id]))
+
+  const [chip, setChip] = useState<"all" | Kind>("all")
+  const [sheet, setSheet] = useState<Sheet>("")
+  const [runIdx, setRunIdx] = useState(0)
+  const [text, setText] = useState("")
+  const [busy, setBusy] = useState(false)
+
+  const current = open ? routines?.find((r) => r.id === open) : undefined
+  // A page whose routine is gone, deleted here or elsewhere, goes back to the home.
+  const gone = Boolean(open && routines && !current)
+  const leave = useEffectEvent(() => onOpen(undefined))
+  useEffect(() => {
+    if (gone && onScreen) leave()
+  }, [gone, onScreen])
+  const sheetFor = current ? sheet : sheet === "new" ? sheet : ""
+
+  const visible = (routines ?? []).filter((r) => chip === "all" || kindOf(r.schedule) === chip)
+  const plan = planOf(
+    visible.map((r) => (isStarted(r) ? { ...r, state: "running" } : r)),
+    runs,
+    now,
+  )
+
+  // What a routine said last: its newest good run's session, read off the host.
+  const lastGood = (r: HostRoutine) => runs[r.id]?.findLast((x) => x.status === "ok")
+  const saidOf = useSaid(connection, [
+    plan.hero && lastGood(plan.hero.routine)?.session,
+    current && lastGood(current)?.session,
+  ])
+
+  const skills = useSkills(connection, sheetFor === "new" || sheetFor === "edit")
+
+  /** A write to the host: the toast on its way back, and a read of what changed. */
+  const write = async <T,>(go: () => Promise<T>, done: string): Promise<T | undefined> => {
+    if (busy) return undefined
+    setBusy(true)
+    try {
+      const value = await go()
+      tell(done)
+      read.reread()
+      return value
+    } catch (error) {
+      tell(said(error, `Couldn’t reach ${bot.host}`))
+      return undefined
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const runNow = (r: HostRoutine) => {
+    if (!host) return
+    if (standing(r) === "running") return tell("It’s running now")
+    void write(
+      () => controlRoutine(host, r.id, "run"),
+      landingOf(r).to === "chats"
+        ? `Running “${r.name}”. Its answer lands in ${bot.name}’s chats.`
+        : `Running “${r.name}”`,
+    ).then((ok) => {
+      if (ok !== undefined) setStarted((all) => ({ ...all, [r.id]: Date.now() }))
+    })
+  }
+  const pause = (r: HostRoutine) => {
+    if (!host) return
+    setSheet("")
+    void write(
+      () => controlRoutine(host, r.id, "pause"),
+      `Paused “${r.name}”. It won’t run until you resume it.`,
+    )
+  }
+  const resume = async (r: HostRoutine) => {
+    if (!host) return
+    setSheet("")
+    const back = await write(() => controlRoutine(host, r.id, "resume"), "Resumed")
+    if (back?.nextRunAt)
+      tell(`Resumed. Next run ${dayLow(back.nextRunAt, Date.now())} at ${clockOf(back.nextRunAt)}`)
+  }
+  const askFix = (r: HostRoutine) =>
+    onAsk(
+      `My routine “${r.name}” keeps failing${r.lastError ? " with this error" : ""}. Can you find out why and fix it?\n\n${
+        r.lastError ? `> ${r.lastError.split("\n").join("\n> ")}\n\n` : ""
+      }`,
+    )
+
+  /** Asks the bot for a routine in plain words, in a new chat of its own, and follows it. */
+  const ask = async (words: string) => {
+    if (!profile || !connection) return
+    const driver = new ChatDriver(bot.id, connection, null)
+    const id = `${Date.now()}`
+    const had = new Set((routines ?? []).map((r) => r.id))
+    setAsking((all) => [...all, { id, words, driver, had }])
+    setChip("all")
+    await driver.open()
+    if (!(await driver.send(`Set up a routine: ${words}`))) {
+      driver.close()
+      setAsking((all) => all.filter((a) => a.id !== id))
+      setText(words)
+      tell(`Couldn’t reach ${bot.host}`)
+      return
+    }
+    setAsking((all) => all.map((a) => (a.id === id ? { ...a, sent: true } : a)))
+    tell(`${bot.name} is setting it up`)
+  }
+  // Each ask's turn, as it ends: a new routine on the host takes its row's place.
+  const asked = useAskings(asking)
+  const checking = useRef(new Set<string>())
+  const [recheck, setRecheck] = useState(0)
+  const settle = useEffectEvent(async (a: Asking) => {
+    if (!host || checking.current.has(a.id)) return
+    checking.current.add(a.id)
+    let jobs: HostRoutine[]
+    try {
+      jobs = await listRoutines(host)
+    } catch {
+      // The row stays Setting up, and the host is asked again shortly.
+      window.setTimeout(() => setRecheck((n) => n + 1), BUSY_MS)
+      return
+    } finally {
+      checking.current.delete(a.id)
+    }
+    read.reread()
+    const made = jobs.find((r) => !a.had.has(r.id))
+    if (made) {
+      a.driver.close()
+      setAsking((all) => all.filter((x) => x.id !== a.id))
+      tell(`Made “${made.name}”`)
+    } else setAsking((all) => all.map((x) => (x.id === a.id ? { ...x, answered: true } : x)))
+  })
+  useEffect(() => {
+    for (const a of asking) if (a.sent && !a.answered && asked[a.id] === "done") void settle(a)
+  }, [asking, asked, recheck])
+  // The chats follow nothing once the bot's hub goes.
+  const askingRef = useRef(asking)
+  useEffect(() => {
+    askingRef.current = asking
+  }, [asking])
+  useEffect(() => () => askingRef.current.forEach((a) => a.driver.close()), [])
+
+  const runsOf = (r: HostRoutine) => runs[r.id] ?? []
+  const finished = (r: HostRoutine) =>
+    runsOf(r).filter((x) => x.status === "ok" || x.status === "failed")
+  const landingOf = (r: HostRoutine): Landing => {
+    const to = deliverOf(r.deliver)
+    return to === "keep" ? { to: "other", name: r.deliver } : { to }
+  }
+  const words = (r: HostRoutine) => wordsOf(r)
+  // `undefined` while it's still being read; empty when the run said nothing or couldn't be read.
+  const preview = (session?: string) => {
+    const words = session ? saidOf[session] : ""
+    return words === undefined ? undefined : plainOf(words)
+  }
+
+  const empty = routines !== undefined && routines.length === 0 && asking.length === 0
+  const noPlugin = Boolean(info) && !has(F.runs)
+  const lead: { t: string; tone?: Tone }[] = empty
+    ? [{ t: "No routines yet" }]
+    : !visible.length && asking.length === 0
+      ? [{ t: "Nothing here with this filter" }]
+      : [
+          ...(plan.fails.length
+            ? [
+                {
+                  t: `${plan.fails.length} ${plan.fails.length === 1 ? "needs" : "need"} you`,
+                  tone: "danger" as const,
+                },
+                { t: ". " },
+              ]
+            : [{ t: "All running fine. ", tone: "green" as const }]),
+          ...(plan.hero
+            ? [{ t: `Next up: ${plan.hero.routine.name} at ${clockOf(plan.hero.next!)}.` }]
+            : []),
+        ]
+
+  const top = phone && (
+    <div className="flex items-center justify-between">
+      <FloatButton aria-label="Menu" onClick={onMenu}>
+        <MenuIcon />
+      </FloatButton>
+      <FloatButton aria-label="Search" onClick={onSearch}>
+        <SearchIcon />
+      </FloatButton>
+    </div>
+  )
+
+  const home = (
+    <div
+      className={cn(
+        "flex flex-col gap-6",
+        phone ? "pb-6" : "mx-auto w-full max-w-[1120px] px-7 pt-7 pb-8",
+      )}
+    >
+      {top}
+      <HomeTitle title="Routines">
+        {read.failed && !routines ? (
+          <p className="text-[15px] text-muted-foreground">Couldn’t reach {bot.host}</p>
+        ) : routines ? (
+          <LeadLine parts={lead} />
+        ) : null}
+      </HomeTitle>
+      {read.failed && !routines && (
+        <div>
+          <PillButton size={44} onClick={read.reread}>
+            Try again
+          </PillButton>
+        </div>
+      )}
+      {!empty && routines && routines.length > 1 && (
+        <FilterChips label="How often" items={CHIPS} value={chip} onChange={setChip} />
+      )}
+      {empty && (
+        <EmptyState icon={<CalendarClockIcon />} className="pt-16">
+          Nothing runs on its own yet. Ask {bot.name} for a routine below, like a morning brief.
+        </EmptyState>
+      )}
+      {plan.fails.length > 0 && (
+        <section aria-label="Needs you" className="flex flex-col gap-3">
+          <SectionHead
+            name="Needs you"
+            dot="bg-destructive"
+            tone="danger"
+            count={plan.fails.length}
+          />
+          <div className={cn("grid gap-3", device === "desktop" ? "grid-cols-2" : "grid-cols-1")}>
+            {plan.fails.map((r) => {
+              const n = streakOf(r, runsOf(r))
+              const strip = stripOf(runsOf(r), 12)
+              const bad = strip.filter((x) => x === "fail").length
+              const good = strip.filter((x) => x === "ok").length
+              return (
+                <FailCard
+                  key={r.id}
+                  name={r.name}
+                  sched={words(r)}
+                  why={failWords(n, r.lastStatus === "delivery_failed")}
+                  error={r.lastError}
+                  strip={strip}
+                  stripLabel={`Last ${good + bad} runs: ${good} succeeded, ${bad} failed`}
+                  onOpen={() => onOpen(r.id)}
+                  acts={[
+                    { t: `Ask ${bot.name} to fix it`, dark: true, go: () => askFix(r) },
+                    { t: "Run again", label: `Run ${r.name} again`, go: () => runNow(r) },
+                    { t: "Pause", label: `Pause ${r.name}`, go: () => pause(r) },
+                  ]}
+                />
+              )
+            })}
+          </div>
+        </section>
+      )}
+      {plan.hero &&
+        (() => {
+          const { routine: r, next } = plan.hero
+          const done = finished(r)
+          const last = done.at(-1)
+          const good = lastGood(r)
+          const at = good?.at ?? (r.lastStatus === "ok" ? r.lastRunAt : undefined)
+          const words = preview(good?.session)
+          return (
+            <NextHero
+              name={r.name}
+              day={dayOf(next!, now)}
+              clock={clockOf(next!)}
+              soon={inWords(next!, now)}
+              sched={wordsOf(r)}
+              saidWhen={
+                at
+                  ? `What it said ${dayLow(at, now)} at ${clockOf(at)}`
+                  : last || r.lastRunAt
+                    ? "It hasn’t worked yet"
+                    : "It hasn’t run yet"
+              }
+              said={
+                at
+                  ? words === undefined
+                    ? "…"
+                    : words || `Its answer is in ${bot.name}’s chats.`
+                  : `Its first run is ${dayLow(next!, now)} at ${clockOf(next!)}.`
+              }
+              line={runsLine(runsOf(r))}
+              strip={stripOf(runsOf(r), 24)}
+              onPick={
+                done.length
+                  ? (i) => {
+                      const k = done.length - 24 + i
+                      if (k < 0) return
+                      onOpen(r.id)
+                      setRunIdx(k)
+                      setSheet("run")
+                    }
+                  : undefined
+              }
+              onOpen={() => onOpen(r.id)}
+              acts={[
+                {
+                  t: "Run now",
+                  dark: true,
+                  label: `Run ${r.name} now`,
+                  go: () => runNow(r),
+                },
+              ]}
+            />
+          )
+        })()}
+      <List name="Setting up" dot="bg-info" tone="info" rows={asking}>
+        {(a) => (
+          <RoutineRow
+            key={a.id}
+            spin={!a.answered}
+            day={a.answered ? "In a chat" : "Setting up"}
+            name={a.words}
+            fresh
+            sub={
+              a.answered
+                ? `${bot.name} answered. Open the chat to finish.`
+                : `${bot.name} is setting it up in a chat`
+            }
+            onOpen={() => {
+              const chat = a.driver.chat_
+              if (chat) onThread(chat)
+            }}
+          />
+        )}
+      </List>
+      <List name="Running now" dot={GREEN_FILL} tone="green" rows={plan.running}>
+        {(r) => (
+          <RoutineRow
+            key={r.id}
+            spin
+            day="Running"
+            name={r.name}
+            sub={words(r)}
+            onOpen={() => onOpen(r.id)}
+          />
+        )}
+      </List>
+      {(
+        [
+          ["Later today", plan.today],
+          ["Coming up", plan.later],
+        ] as const
+      ).map(([name, rows]) => (
+        <List key={name} name={name} dot="bg-foreground/70" rows={rows}>
+          {({ routine: r, next }) => (
+            <RoutineRow
+              key={r.id}
+              clock={next !== undefined ? clockOf(next) : undefined}
+              day={next !== undefined ? dayOf(next, now) : "Not planned"}
+              name={r.name}
+              sub={words(r)}
+              strip={!phone && finished(r).length ? stripOf(runsOf(r), 8) : undefined}
+              onOpen={() => onOpen(r.id)}
+            />
+          )}
+        </List>
+      ))}
+      <List name="Paused" dot="bg-muted-foreground/50" rows={plan.paused}>
+        {(r) => (
+          <RoutineRow
+            key={r.id}
+            day="Paused"
+            name={r.name}
+            sub={words(r)}
+            faded
+            onOpen={() => onOpen(r.id)}
+            acts={[{ t: "Resume", label: `Resume ${r.name}`, go: () => void resume(r) }]}
+          />
+        )}
+      </List>
+      {noPlugin && routines && routines.length > 0 && (
+        <p className="text-sm text-muted-foreground">
+          Update the Gots plugin on {bot.host} to see each routine’s runs.
+        </p>
+      )}
+    </div>
+  )
+
+  const page = current && (
+    <div className={cn(phone ? "-mx-4" : "mx-auto w-full max-w-[1120px]")}>
+      {(() => {
+        const r = current
+        const done = finished(r)
+        const last = done.at(-1)
+        const good = lastGood(r)
+        const st = standing(r)
+        const lastAt = last?.at ?? r.lastRunAt
+        const lastOk = last ? last.status === "ok" : r.lastRunAt ? r.lastStatus === "ok" : null
+        const goodWords = good?.session ? saidOf[good.session] : undefined
+        const body: ReactNode =
+          lastAt === undefined ? (
+            r.nextRunAt ? (
+              `Its first run is ${dayLow(r.nextRunAt, now)} at ${clockOf(r.nextRunAt)}. What it says will show here.`
+            ) : (
+              "What it says will show here."
+            )
+          ) : lastOk ? (
+            goodWords ? (
+              <p className="line-clamp-6 whitespace-pre-wrap">{plainOf(goodWords)}</p>
+            ) : good?.session && goodWords === undefined ? (
+              <span className="text-muted-foreground">Reading what it said…</span>
+            ) : (
+              `Its answer is in ${bot.name}’s chats.`
+            )
+          ) : (
+            <p className="line-clamp-6 whitespace-pre-wrap">
+              {last?.delivery
+                ? "This run finished, but its answer couldn’t be delivered."
+                : `This run stopped with an error before ${bot.name} could finish.`}
+              {goodWords ? ` The last good run said: “${plainOf(goodWords)}”` : ""}
+            </p>
+          )
+        return (
+          <RoutinePage
+            name={r.name}
+            sub={words(r)}
+            face={<CoinFace coin={bot} size={phone ? 32 : 36} />}
+            bot={bot.name}
+            standing={st}
+            why={failWords(streakOf(r, runsOf(r)), r.lastStatus === "delivery_failed")}
+            error={r.lastError}
+            last={{
+              line:
+                lastAt === undefined
+                  ? "It hasn’t run yet"
+                  : `Last time · ${dayOf(lastAt, now)} at ${clockOf(lastAt)} · ${lastOk ? "Succeeded" : "Failed"}`,
+              ok: lastAt === undefined ? null : Boolean(lastOk),
+              body,
+              onOpen: last?.session
+                ? () => {
+                    setRunIdx(done.length - 1)
+                    setSheet("run")
+                  }
+                : undefined,
+            }}
+            runs={done.map((run) => ({
+              day: dayOf(run.at, now),
+              clock: clockOf(run.at),
+              ok: run.status === "ok",
+              dur: durOf(run.dur),
+            }))}
+            strip={stripOf(runsOf(r), 24)}
+            runsLine={runsLine(runsOf(r))}
+            next={
+              r.nextRunAt !== undefined && st !== "paused"
+                ? {
+                    clock: clockOf(r.nextRunAt),
+                    day: dayOf(r.nextRunAt, now),
+                    soon: inWords(r.nextRunAt, now),
+                  }
+                : undefined
+            }
+            prompt={r.prompt}
+            when={words(r)}
+            landing={landingOf(r)}
+            skills={r.skills}
+            onBack={() => onOpen(undefined)}
+            onRunNow={() => runNow(r)}
+            onMenu={() => setSheet("menu")}
+            onEdit={has(F.edit) ? () => setSheet("edit") : undefined}
+            onOpenRun={(i) => {
+              setRunIdx(i)
+              setSheet("run")
+            }}
+            onAskFix={() => askFix(r)}
+            onResume={() => void resume(r)}
+          />
+        )
+      })()}
+    </div>
+  )
+
+  const body = current ? page : open && !routines ? null : home
+
+  const runFor = current && sheetFor === "run" ? pickRun(finished(current), runIdx) : undefined
+  const runRead = useRunRead(connection, runFor?.session)
+
+  const closeSheet = () => setSheet("")
+  const over = (
+    <Presence>
+      {current && sheetFor === "run" && runFor && (
+        <RunSheet
+          key="run"
+          title={current.name}
+          sub={`${dayOf(runFor.at, now)} at ${clockOf(runFor.at)} · ${runFor.status === "ok" ? "Succeeded" : "Failed"}`}
+          prompt={runRead.value?.prompt ?? current.prompt}
+          tools={runRead.value?.tools ?? []}
+          said={runRead.value?.said ? <Markdown text={runRead.value.said} /> : undefined}
+          error={runFor.error ?? current.lastError}
+          failed={runFor.status === "failed"}
+          bot={bot.name}
+          reading={
+            !runFor.session
+              ? undefined
+              : runRead.failed
+                ? `Couldn’t read this run from ${bot.host}`
+                : !runRead.value
+                  ? "Reading this run…"
+                  : undefined
+          }
+          onClose={closeSheet}
+        />
+      )}
+      {(sheetFor === "new" || (sheetFor === "edit" && current)) && (
+        <FormSheet
+          key={sheetFor}
+          editing={sheetFor === "edit"}
+          bot={bot.name}
+          initial={sheetFor === "edit" && current ? formOf(current) : newForm()}
+          skills={skills}
+          keepName={current && landingOf(current).to === "other" ? current.deliver : undefined}
+          field={PRESET_FIELD}
+          start={PRESET_DEFAULT}
+          words={(f: FormValues) => formWords(f)}
+          saving={busy}
+          onClose={closeSheet}
+          onSave={(f: FormValues) => {
+            if (!host) return
+            const editing = sheetFor === "edit" && current
+            const problem = formProblem(f, !editing)
+            if (problem) return tell(problem)
+            if (editing) {
+              const patch = patchOf(current, f)
+              if (!Object.keys(patch).length) return closeSheet()
+              void write(
+                () => updateRoutine(host, current.id, patch),
+                `Saved “${f.name.trim()}”`,
+              ).then((ok) => ok !== undefined && closeSheet())
+            } else
+              void write(() => createRoutine(host, bodyOf(f)), `Made “${f.name.trim()}”`).then(
+                (made) => {
+                  if (made === undefined) return
+                  setChip("all")
+                  closeSheet()
+                },
+              )
+          }}
+        />
+      )}
+      {current && sheetFor === "delete" && (
+        <PageSheet key="delete" title={`Delete “${current.name}”?`} onClose={closeSheet}>
+          <p className="text-muted-foreground">
+            It stops running, and its run history goes with it.
+          </p>
+          <div className="flex gap-2">
+            <PillButton
+              size={44}
+              danger
+              className="flex-1"
+              disabled={busy}
+              onClick={() =>
+                host &&
+                void write(() => deleteRoutine(host, current.id), `Deleted “${current.name}”`).then(
+                  (ok) => {
+                    if (ok === undefined) return
+                    closeSheet()
+                    onOpen(undefined)
+                  },
+                )
+              }
+            >
+              Delete
+            </PillButton>
+            <PillButton size={44} className="flex-1" onClick={closeSheet}>
+              Keep it
+            </PillButton>
+          </div>
+        </PageSheet>
+      )}
+      {current && sheetFor === "menu" && (
+        <PageSheet key="menu" title={current.name} onClose={closeSheet}>
+          <div className="flex flex-col">
+            {has(F.edit) && (
+              <SheetRow icon={PencilIcon} title="Edit" onClick={() => setSheet("edit")} />
+            )}
+            {standing(current) === "paused" ? (
+              <SheetRow icon={PlayIcon} title="Resume" onClick={() => void resume(current)} />
+            ) : (
+              <SheetRow icon={PauseIcon} title="Pause" onClick={() => pause(current)} />
+            )}
+            <SheetRow icon={Trash2Icon} title="Delete" danger onClick={() => setSheet("delete")} />
+          </div>
+        </PageSheet>
+      )}
+    </Presence>
+  )
+
+  const dock =
+    !current && host ? (
+      <AskBox
+        className={phone ? "px-4 pt-0 pb-0" : "p-0"}
+        label={phone ? "What, and when?" : "Every weekday at 8, sum up my unread mail"}
+        value={text}
+        onChange={setText}
+        after={
+          <PillButton size={38} onClick={() => setSheet("new")}>
+            {phone ? "Form" : "Set it up yourself"}
+          </PillButton>
+        }
+        onSend={() => {
+          const words = text.trim()
+          if (!words) return
+          setText("")
+          void ask(words)
+        }}
+      />
+    ) : undefined
+
+  return { body, over, dock, wide: "scroll" as const }
+}
+
+/** A run picked from the list or the strip: the list counts the finished runs, oldest first. */
+function pickRun(done: HostRun[], i: number) {
+  return done[Math.max(0, Math.min(i, done.length - 1))]
+}
+
+/** Words written in markdown, as plain text for a line or two. */
+function plainOf(text: string) {
+  return text
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/^\s*[-*+]\s+/gm, "• ")
+    .replace(/[*_`~]+/g, "")
+    .trim()
+}
+
+const hasStarted = (started: Record<string, number>) =>
+  Object.values(started).some((at) => Date.now() - at < STARTED_MS)
+
+/**
+ * The bot's routines and their runs, read while Routines shows: once a minute, and every few seconds
+ * while one runs or is being set up. The last answer stands while the host is away.
+ */
+function useRoutines(
+  host: HostConnection | undefined,
+  owner: string,
+  onScreen: boolean,
+  withRuns: boolean,
+  hurried: boolean,
+) {
+  const key = host ? `${host.baseUrl}\n${host.apiKey}` : ""
+  const [held, setHeld] = useState<{
+    key: string
+    routines?: HostRoutine[]
+    runs: Record<string, HostRun[]>
+    failed?: boolean
+  }>()
+  const [round, setRound] = useState(0)
+  const mine = held?.key === key ? held : undefined
+  const running = (mine?.routines ?? []).some((r) => r.state === "running")
+  const fast = hurried || running
+  useEffect(() => {
+    if (!host || !onScreen) return
+    let gone = false
+    let timer: number | undefined
+    const read = async () => {
+      if (document.visibilityState === "visible") {
+        const signal = AbortSignal.timeout(READ_TIMEOUT_MS)
+        const [jobs, runs] = await Promise.allSettled([
+          readJobs(host, signal),
+          withRuns ? readRuns(host, signal) : Promise.resolve({}),
+        ])
+        if (gone) return
+        // Threads and the profile read the same jobs: they take this answer instead of asking.
+        if (jobs.status === "fulfilled") shareJobs(owner, jobs.value)
+        const routines =
+          jobs.status === "fulfilled"
+            ? { status: "fulfilled" as const, value: routinesOf({ jobs: jobs.value }) }
+            : jobs
+        setHeld((was) => {
+          const kept = was?.key === key ? was : undefined
+          return {
+            key,
+            routines: routines.status === "fulfilled" ? routines.value : kept?.routines,
+            runs: runs.status === "fulfilled" ? runs.value : (kept?.runs ?? {}),
+            failed: routines.status === "rejected",
+          }
+        })
+      }
+      if (!gone) timer = window.setTimeout(() => void read(), fast ? BUSY_MS : ROUTINES_MS)
+    }
+    void read()
+    return () => {
+      gone = true
+      window.clearTimeout(timer)
+    }
+  }, [host, key, owner, onScreen, withRuns, fast, round])
+  return {
+    routines: mine?.routines,
+    runs: mine?.runs ?? NO_RUNS,
+    failed: Boolean(mine?.failed),
+    reread: () => setRound((n) => n + 1),
+  }
+}
+
+const NO_RUNS: Record<string, HostRun[]> = {}
+
+/** What each run's session said last, read once a session. */
+function useSaid(connection: Connection | undefined, sessions: (string | undefined)[]) {
+  const [said, setSaid] = useState<Record<string, string>>({})
+  const asked = useRef(new Set<string>())
+  const wanted = sessions.filter((s): s is string => Boolean(s)).join("\n")
+  useEffect(() => {
+    if (!connection) return
+    for (const session of wanted.split("\n")) {
+      if (!session || asked.current.has(session)) continue
+      asked.current.add(session)
+      readLastSaid(connection, session, AbortSignal.timeout(READ_TIMEOUT_MS)).then(
+        (words) => setSaid((all) => ({ ...all, [session]: words })),
+        () => setSaid((all) => ({ ...all, [session]: "" })),
+      )
+    }
+  }, [connection, wanted])
+  return said
+}
+
+/** One run's transcript, read while its sheet is open. */
+function useRunRead(connection: Connection | undefined, session: string | undefined) {
+  const [held, setHeld] = useState<{ session: string; value?: RunRead; failed?: boolean }>()
+  useEffect(() => {
+    if (!connection || !session) return
+    const controller = new AbortController()
+    readRunTranscript(
+      connection,
+      session,
+      AbortSignal.any([controller.signal, AbortSignal.timeout(READ_TIMEOUT_MS * 2)]),
+    ).then(
+      (value) => !controller.signal.aborted && setHeld({ session, value }),
+      () => !controller.signal.aborted && setHeld({ session, failed: true }),
+    )
+    return () => controller.abort()
+  }, [connection, session])
+  const mine = held?.session === session ? held : undefined
+  return { value: mine?.value, failed: Boolean(mine?.failed) }
+}
+
+/** The bot's skills, for the form, read when it opens. */
+function useSkills(connection: Connection | undefined, wanted: boolean) {
+  const [skills, setSkills] = useState<string[]>([])
+  useEffect(() => {
+    if (!connection || !wanted) return
+    const controller = new AbortController()
+    readSkills(connection, controller.signal).then(
+      (list) => !controller.signal.aborted && setSkills(list.map((s) => s.name).sort()),
+      () => undefined,
+    )
+    return () => controller.abort()
+  }, [connection, wanted])
+  return skills
+}
+
+/** Whether each ask's chat is still working: `done` once its turn has ended. */
+function useAskings(asking: Asking[]): Record<string, "working" | "done"> {
+  const subscribe = useMemo(
+    () => (listener: () => void) => {
+      const offs = asking.map((a) => a.driver.subscribe(listener))
+      return () => offs.forEach((off) => off())
+    },
+    [asking],
+  )
+  const snapshot = useMemo(() => {
+    let last = ""
+    let value: Record<string, "working" | "done"> = {}
+    return () => {
+      const next = asking
+        .map((a) => `${a.id}:${a.driver.get().busy || !a.driver.chat_ ? "working" : "done"}`)
+        .join(",")
+      if (next !== last) {
+        last = next
+        value = Object.fromEntries(next ? next.split(",").map((p) => p.split(":")) : [])
+      }
+      return value
+    }
+  }, [asking])
+  return useSyncExternalStore(subscribe, snapshot, snapshot)
+}
+
+function List<T>({
+  name,
+  dot,
+  tone,
+  rows,
+  children,
+}: {
+  name: string
+  dot: string
+  tone?: Tone
+  rows: readonly T[]
+  children: (row: T) => ReactNode
+}) {
+  if (!rows.length) return null
+  return (
+    <section aria-label={name} className="flex flex-col gap-1">
+      <SectionHead name={name} dot={dot} tone={tone} count={rows.length} />
+      <div className="flex flex-col divide-y divide-border">{rows.map(children)}</div>
+    </section>
+  )
+}
