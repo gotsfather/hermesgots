@@ -50,6 +50,11 @@ for (const device of ["phone", "tablet"] as const)
       assert.ok(sheet?.contains(menu()), "its rows are a menu")
       assert.match(sheet?.textContent ?? "", /The thing/, "it names what it acts on")
       assert.equal(items().length, 2, "every row is a menu item")
+      assert.equal(
+        find('[aria-label="Thing options"]')?.getAttribute("aria-expanded"),
+        "true",
+        "its button says the menu is open",
+      )
     })
   })
 
@@ -60,6 +65,11 @@ test("on a desktop the … menu drops from its button, and leaves on Escape or a
     assert.ok(menu()?.classList.contains("fixed"), "a menu that stands by its button")
     assert.ok(!(menu()?.textContent ?? "").includes("The thing"), "the page names the thing")
     assert.equal(document.activeElement, items()[0], "focus starts on the first row")
+    assert.equal(
+      find('[aria-label="Thing options"]')?.getAttribute("aria-expanded"),
+      "true",
+      "its button says the menu is open",
+    )
     await act(async () => {
       menu()!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }))
     })
@@ -73,9 +83,19 @@ test("on a desktop the … menu drops from its button, and leaves on Escape or a
     })
     assert.equal(menu(), null, "Escape closes it")
     assert.equal(document.activeElement, find('[aria-label="Thing options"]'), "focus goes back")
+    assert.equal(
+      find('[aria-label="Thing options"]')?.getAttribute("aria-expanded"),
+      null,
+      "its button says the menu is closed",
+    )
 
     await click(find('button[aria-label="Thing options"]'))
     assert.ok(menu(), "its button opens it again")
+    assert.equal(
+      find('[aria-label="Thing options"]')?.getAttribute("aria-expanded"),
+      "true",
+      "its button says the menu is open again",
+    )
     await act(async () => {
       find('[aria-label="Thing options"]')!.dispatchEvent(
         new window.PointerEvent("pointerdown", { bubbles: true }),

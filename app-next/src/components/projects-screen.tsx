@@ -220,6 +220,7 @@ export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
           ref={menuButton}
           type="button"
           aria-label="Project options"
+          aria-haspopup="menu"
           aria-expanded={menu}
           onClick={() => setMenu(!menu)}
           className="inline-flex size-11 items-center justify-center rounded-full bg-muted hover:bg-accent"

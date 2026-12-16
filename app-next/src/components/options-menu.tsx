@@ -47,12 +47,9 @@ export function OptionsMenu(props: OptionsMenuProps) {
 /** The … button a page's header ends with, handing itself over as the menu's anchor. */
 export function MoreButton({
   label,
-  open,
   onOpen,
 }: {
   label: string
-  /** Whether its menu is open, for a screen reader. */
-  open?: boolean
   onOpen: (button: HTMLElement) => void
 }) {
   return (
@@ -60,7 +57,6 @@ export function MoreButton({
       type="button"
       aria-label={label}
       aria-haspopup="menu"
-      aria-expanded={open}
       onClick={(e) => onOpen(e.currentTarget)}
       className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-muted hover:bg-accent"
     >
