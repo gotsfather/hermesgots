@@ -58,6 +58,7 @@ import { titleOf } from "@/lib/threads"
 import { cn } from "@/lib/utils"
 import { useHostRead, useProjectList, useSessionPrs } from "@/screens/host-reads"
 import { useMinute } from "@/lib/use-minute"
+import { usePreviewer } from "@/screens/use-previewer"
 
 /** The design's names for the plugin's modes. */
 const PILL_MODE = { plan: "plan", accept_edits: "edits", auto: "auto" } as const
@@ -115,6 +116,7 @@ export function useCodeSession(
     (h, signal) => readSessionLibrary(h, row!.hermesSessionId, signal),
     `made:${row?.hermesSessionId}:${turns}`,
   )
+  const preview = usePreviewer({ host, hostName: bot.host, others: "Same folder" })
   // A plan is saved during a turn, so the workspace is read again whenever a turn ends: that is
   // how a finished plan reaches the box, and how a session opened here learns its branch.
   const idle = !snap?.busy
@@ -165,7 +167,24 @@ export function useCodeSession(
   const changes = changesOf(snap?.turns ?? [])
   const [add, rem] = changes.reduce((sum, c) => [sum[0] + c.add, sum[1] + c.rem], [0, 0])
   const helpers = (snap?.thread.agents ?? []).filter((agent) => agent.status === "running")
-  const made = (library.value ?? []).flatMap((folder) => folder.files).sort((a, b) => b.at - a.at)
+  const madeFolders = library.value ?? []
+  const made = madeFolders.flatMap((folder) => folder.files).sort((a, b) => b.at - a.at)
+
+  /** Opens a Made file in the Previewer, beside the other files in its library folder. */
+  const openMade = (path: string) => {
+    const folder = madeFolders.find((one) => one.files.some((file) => file.path === path))
+    if (!folder) return
+    preview.open(
+      folder.files.map((file) => ({
+        path: file.path,
+        name: file.name,
+        at: file.at,
+        where: folder.name,
+        from: bot.name,
+      })),
+      folder.files.findIndex((file) => file.path === path),
+    )
+  }
 
   const failure = (error: unknown) =>
     tell(error instanceof Error && error.message ? error.message : `Couldn’t reach ${bot.host}`)
@@ -359,7 +378,15 @@ export function useCodeSession(
         <WorkSection
           name="Made"
           note={String(made.length)}
-          rows={made.slice(0, 8).map((file) => ({ t: file.name, kind: "file" as const }))}
+          rows={made.slice(0, 8).map((file) => ({
+            t: file.name,
+            kind: "file" as const,
+            label: `Open ${file.name}`,
+            go: () => {
+              setSheet("")
+              openMade(file.path)
+            },
+          }))}
         />
       )}
       {items.length === 0 &&
@@ -449,50 +476,53 @@ export function useCodeSession(
   )
 
   const over = (
-    <Presence>
-      {sheet === "work" && (
-        <PageSheet key="work" title="The work" sub={title} onClose={() => setSheet("")}>
-          <div className="overflow-y-auto">{panel}</div>
-        </PageSheet>
-      )}
-      {file !== "" && (
-        <ChangeSheet
-          key="file"
-          changes={changes}
-          path={file}
-          onPath={setFile}
-          onClose={() => setFile("")}
-        />
-      )}
-      {sheet === "finish" && (
-        <PageSheet
-          key="finish"
-          title="Finish this session"
-          sub={title}
-          onClose={() => setSheet("")}
-        >
-          <FinishChoice
-            tone="green"
-            title="Resolve"
-            sub={
-              pr
-                ? `It moves to Resolved. Its branch and #${pr.number} stay as they are.`
-                : "It moves to Resolved. Its branch stays as it is."
-            }
-            onClick={() => void resolve()}
+    <>
+      {preview.node}
+      <Presence>
+        {sheet === "work" && (
+          <PageSheet key="work" title="The work" sub={title} onClose={() => setSheet("")}>
+            <div className="overflow-y-auto">{panel}</div>
+          </PageSheet>
+        )}
+        {file !== "" && (
+          <ChangeSheet
+            key="file"
+            changes={changes}
+            path={file}
+            onPath={setFile}
+            onClose={() => setFile("")}
           />
-          {(has("closes") || has("close")) && (
+        )}
+        {sheet === "finish" && (
+          <PageSheet
+            key="finish"
+            title="Finish this session"
+            sub={title}
+            onClose={() => setSheet("")}
+          >
             <FinishChoice
-              tone="danger"
-              title="Discard"
-              sub={`${pr && (pr.state === "open" || pr.state === "draft") ? `${bot.name} closes #${pr.number}, deletes its branch on GitHub` : `${bot.name} deletes its branch`} and removes its copies of the project. A copy with unpushed work is kept.`}
-              disabled={busy}
-              onClick={() => void discard()}
+              tone="green"
+              title="Resolve"
+              sub={
+                pr
+                  ? `It moves to Resolved. Its branch and #${pr.number} stay as they are.`
+                  : "It moves to Resolved. Its branch stays as it is."
+              }
+              onClick={() => void resolve()}
             />
-          )}
-        </PageSheet>
-      )}
-    </Presence>
+            {(has("closes") || has("close")) && (
+              <FinishChoice
+                tone="danger"
+                title="Discard"
+                sub={`${pr && (pr.state === "open" || pr.state === "draft") ? `${bot.name} closes #${pr.number}, deletes its branch on GitHub` : `${bot.name} deletes its branch`} and removes its copies of the project. A copy with unpushed work is kept.`}
+                disabled={busy}
+                onClick={() => void discard()}
+              />
+            )}
+          </PageSheet>
+        )}
+      </Presence>
+    </>
   )
 
   return { on: true, header, strip, aside, edge, tools, slot, over }
