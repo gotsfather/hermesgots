@@ -15,7 +15,8 @@ its progress and each item's depth from those rows itself (`app-next/src/chat-ne
   caps at three and stops on loops or missing parents.
 - Every app-next turn carries the `todo_list` hint, as the old app's turns do, and a todo write
   through the bridge refreshes the list from the newest transcript page.
-- Code's working tiles read the newest transcript page too. A list written earlier than that page
-  is not shown there until the page includes it; a chat gets it from its held or full transcript.
+- Code's working tiles read the newest transcript page, and walk older pages once when no list is
+  cached yet; later polls keep the held list when the newest page has none. A chat gets an older
+  list from the older pages it loads or from its full transcript read at a turn's end.
 - This amends [ADR 0006](0006-calculations-belong-on-the-plugin.md) on one point for app-next only.
   The plugin route remains for today's app, and every other derived fact stays on the host.

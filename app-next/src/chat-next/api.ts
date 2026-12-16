@@ -374,18 +374,27 @@ export async function readSessionFailure(
 }
 
 /**
- * The chat's to-do list, read locally from its newest transcript page: the newest todo write
- * paired with its call. Undefined when the page holds none, is no answer at all, or the read
- * failed; a list the agent cleared comes back as an empty one.
+ * The chat's to-do list, read locally from its transcript: the newest todo write paired with its
+ * call. By default it reads the newest page only; with `allPages` it walks newer pages first until
+ * it finds a list or the transcript starts. Undefined when no page holds one, the host didn't
+ * answer, or the read failed; a list the agent cleared comes back as an empty one.
  */
 export async function readTodos(
   connection: Connection,
   session: string,
   signal?: AbortSignal,
+  { allPages = false }: { allPages?: boolean } = {},
 ): Promise<SessionTodos | undefined> {
   try {
-    const rows = await readPage(connection, session, 0, signal)
-    return todosOf(rows) ?? undefined
+    const pages: Row[][] = []
+    for (let offset = 0; ; offset += PAGE) {
+      const page = await readPage(connection, session, offset, signal)
+      if (repeats(page, pages[0])) throw new HostStuck(`The host answered offset ${offset} again.`)
+      pages.unshift(page)
+      const todos = todosOf(uniq(pages.flat()))
+      if (todos) return todos
+      if (!allPages || isLast(page)) return undefined
+    }
   } catch (error) {
     // An abort or a host that can't be reached is no news; anything else is a broken answer.
     if (!(error instanceof DOMException) && !(error instanceof TypeError))

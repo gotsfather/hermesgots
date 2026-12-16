@@ -51,7 +51,7 @@ function host(
   features: string[],
   projects: unknown[],
   wrote: { url: string; body: unknown }[],
-  rows: unknown[] = [],
+  rows: unknown[] | ((offset: number) => unknown[]) = [],
 ) {
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
@@ -87,8 +87,11 @@ function host(
           },
         }),
       )
-    if (/^\/api\/sessions\/[^/]+\/messages$/.test(path))
-      return new Response(JSON.stringify({ data: rows }))
+    if (/^\/api\/sessions\/[^/]+\/messages$/.test(path)) {
+      const offset = Number(new URL(url).searchParams.get("offset") ?? 0)
+      const data = typeof rows === "function" ? rows(offset) : rows
+      return new Response(JSON.stringify({ data }))
+    }
     return new Promise(() => undefined)
   }) as typeof fetch
 }
@@ -182,6 +185,65 @@ test("a Code working tile shows steps from the transcript", async () => {
   try {
     await db.conversations.clear()
     await db.profiles.bulkPut([profile("steps")])
+    await db.conversations.bulkPut([session("run", "Smoother drawer")])
+    await onCode(async () => {
+      await settle()
+      await settle()
+      await settle()
+      const working = find('section[aria-label="Working"]')?.textContent ?? ""
+      assert.match(working, /Compare the cover/)
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("a Code working tile finds steps older than the newest page", async () => {
+  const wrote: { url: string; body: unknown }[] = []
+  const realFetch = globalThis.fetch
+  const todo = {
+    revision: 1,
+    todos: [
+      { id: "1", content: "Open the drawer", status: "completed" },
+      { id: "2", content: "Compare the cover", status: "in_progress" },
+    ],
+  }
+  globalThis.fetch = host(FEATURES, PROJECTS, wrote, (offset) =>
+    offset
+      ? [
+          {
+            id: 51,
+            role: "assistant",
+            content: "",
+            tool_calls: [
+              {
+                id: "c1",
+                type: "function",
+                function: { name: "todo_list", arguments: JSON.stringify({ todos: todo.todos }) },
+              },
+            ],
+          },
+          {
+            id: 52,
+            role: "tool",
+            content: JSON.stringify(todo),
+            tool_call_id: "c1",
+            tool_name: "todo_list",
+          },
+        ]
+      : Array.from({ length: 50 }, (_, i) => ({
+          id: i + 1,
+          role: i % 2 ? "assistant" : "user",
+          content: `Line ${i}`,
+          timestamp: i + 1,
+          ...(i % 2 ? { finish_reason: "stop" } : {}),
+        })),
+  )
+  try {
+    await db.conversations.clear()
+    await db.profiles.bulkPut([profile("steps-old")])
     await db.conversations.bulkPut([session("run", "Smoother drawer")])
     await onCode(async () => {
       await settle()
