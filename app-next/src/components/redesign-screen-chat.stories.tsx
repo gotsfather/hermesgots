@@ -56,6 +56,26 @@ export const Steps: Story = {
   ),
 }
 
+export const LongCommand: Story = {
+  name: "A long command",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ChatScreen start="command" />
+    </Screen>
+  ),
+}
+
+export const WholeCommand: Story = {
+  name: "The whole command",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ChatScreen start="call" />
+    </Screen>
+  ),
+}
+
 export const Approval: Story = {
   name: "Asking for an OK",
   tags: ["works-today"],

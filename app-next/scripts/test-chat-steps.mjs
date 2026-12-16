@@ -40,6 +40,26 @@ test("a command shows what ran, the end of what it printed, and its exit code", 
   assert.equal(step.output.at(-1), "line 499")
 })
 
+test("a command keeps the working directory it was given, for the whole call to show", () => {
+  const step = callStep(
+    {
+      id: "1",
+      name: "terminal",
+      arguments: '{"command":"ls","workdir":"/opt/data/projects/gots","timeout":60}',
+      result: JSON.stringify({ output: "app", exit_code: 0 }),
+    },
+    tool({ tool: "terminal", label: "ls" }),
+    "Ran a command",
+  )
+  assert.equal(step.dir, "/opt/data/projects/gots")
+  const bare = callStep(
+    { id: "1", name: "terminal", arguments: '{"command":"ls","workdir":""}' },
+    tool({ tool: "terminal", label: "ls" }),
+    "Ran a command",
+  )
+  assert.equal(bare.dir, undefined)
+})
+
 test("a running command shows only what it runs; the host sends its output at the end", () => {
   const step = callStep(
     { id: "1", name: "terminal", label: "sleep 9" },

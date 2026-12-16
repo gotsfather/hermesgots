@@ -35,6 +35,7 @@ import { db, type Conversation } from "@/lib/db"
 import type { HostConnection } from "@/lib/plugin-info"
 import { randomId } from "@/lib/utils"
 import type { SentFile } from "@/chat-next/fold"
+import { useCallPanel } from "@/components/call-panel"
 import { usePreviewer, type HostFile } from "@/screens/use-previewer"
 import type { Mention } from "@/lib/mention-marker"
 import { usePicks } from "@/screens/use-picks"
@@ -233,6 +234,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       server !== undefined && key !== undefined ? { baseUrl: server, apiKey: key } : undefined,
     [server, key],
   )
+  // A command in the bot's work opens whole beside the chat, as a file does.
+  const calls = useCallPanel()
   const preview = usePreviewer({
     host,
     hostName: bot.host,
@@ -584,57 +587,59 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   return {
     bot: shown,
     log:
-      !driver || !snap || snap.thread.status === "loading" ? null : (
-        <ChatLog
-          key={bot.id}
-          bot={shown}
-          snap={snap}
-          onStart={send}
-          onOlder={() => void driver.readOlder()}
-          onRetry={(request) => void driver.retry(request)}
-          onResend={(row) =>
-            void driver.send(row.row.text, {
-              resend: row.row,
-              files: row.row.attachments.flatMap((one) =>
-                one.blob
-                  ? [{ id: one.id, file: new File([one.blob], one.name, { type: one.type }) }]
-                  : [],
-              ),
-              // A file already on the host, as one the Previewer asks about, goes by its path.
-              held: row.row.attachments.filter((one) => !one.blob && one.path),
-            })
-          }
-          onRemove={(id) => driver.remove(id)}
-          onSteerQueued={(id) =>
-            void driver.steerNow(id).then((took) => {
-              tell(
-                took
-                  ? `${bot.name} heard you and carries on`
-                  : "Couldn’t send that now. It stays next.",
-              )
-            })
-          }
-          onHoldReply={setHeld}
-          onAgent={(next) =>
-            setAgent((was) =>
-              was &&
-              was.session === next.session &&
-              was.title === next.title &&
-              was.sub === next.sub &&
-              was.working === next.working
-                ? was
-                : next,
-            )
-          }
-          openAgent={agent?.session}
-          onOpenFile={openFile}
-          onRemoveQueued={(id) =>
-            void driver.removeQueued(id).then((took) => {
-              if (!took) tell("Couldn’t remove that message. Try again.")
-            })
-          }
-        />
-      ),
+      !driver || !snap || snap.thread.status === "loading"
+        ? null
+        : calls.wrap(
+            <ChatLog
+              key={bot.id}
+              bot={shown}
+              snap={snap}
+              onStart={send}
+              onOlder={() => void driver.readOlder()}
+              onRetry={(request) => void driver.retry(request)}
+              onResend={(row) =>
+                void driver.send(row.row.text, {
+                  resend: row.row,
+                  files: row.row.attachments.flatMap((one) =>
+                    one.blob
+                      ? [{ id: one.id, file: new File([one.blob], one.name, { type: one.type }) }]
+                      : [],
+                  ),
+                  // A file already on the host, as one the Previewer asks about, goes by its path.
+                  held: row.row.attachments.filter((one) => !one.blob && one.path),
+                })
+              }
+              onRemove={(id) => driver.remove(id)}
+              onSteerQueued={(id) =>
+                void driver.steerNow(id).then((took) => {
+                  tell(
+                    took
+                      ? `${bot.name} heard you and carries on`
+                      : "Couldn’t send that now. It stays next.",
+                  )
+                })
+              }
+              onHoldReply={setHeld}
+              onAgent={(next) =>
+                setAgent((was) =>
+                  was &&
+                  was.session === next.session &&
+                  was.title === next.title &&
+                  was.sub === next.sub &&
+                  was.working === next.working
+                    ? was
+                    : next,
+                )
+              }
+              openAgent={agent?.session}
+              onOpenFile={openFile}
+              onRemoveQueued={(id) =>
+                void driver.removeQueued(id).then((took) => {
+                  if (!took) tell("Couldn’t remove that message. Try again.")
+                })
+              }
+            />,
+          ),
     snap,
     say: async (words) => {
       if (driver) await driver.send(words, { files: [], mentions: [] })
@@ -644,6 +649,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     sheet: (
       <>
         {preview.node}
+        {calls.node}
         {agent && connection ? (
           <SubAgentSheet
             bot={bot}

@@ -3,7 +3,8 @@
 Tap a file and it opens beside what you were doing: a panel on the right from a tablet up, a sheet
 that leaves the top of the screen showing on a phone. Pictures open on Details, with the chat's or
 the folder's other files one tab away. Notes open on Read, and Write edits the markdown where the
-host can save it. Ask about this sends the file back to the bot with your question.
+host can save it. Ask about this sends the file back to the bot with your question. A command
+from a reply's work opens in the same frame, whole (see [chat.md](chat.md)).
 
 - **Screen:** `PreviewerScreen` in `src/components/previewer-screen.tsx`
 - **Stories:** `Redesign/Screens/Previewer` in `src/components/redesign-screen-previewer.stories.tsx`

@@ -33,6 +33,8 @@ export interface Step {
   failed?: boolean
   /** What the call was given: the command it ran, the query it searched, the file it edited. */
   input?: string
+  /** Where a command ran: the working directory it was given, when it was given one. */
+  dir?: string
   /** What came back, line by line. */
   output?: string[]
   exit?: number
@@ -300,6 +302,8 @@ export function callStep(call: ToolCall, tool: ToolEvent, words: string): Step {
   if (trimmed) step.trimmed = true
   if (kind === "command") {
     step.input = text(args?.command) ?? text(args?.code) ?? given
+    const dir = text(args?.workdir)
+    if (dir) step.dir = dir
     if (result && !trimmed && !running) {
       Object.assign(step, outputOf(result))
       const exit = exitCode(result)

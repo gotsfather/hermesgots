@@ -11,18 +11,20 @@ import {
   FilePenLineIcon,
   FileTextIcon,
   GlobeIcon,
+  Maximize2Icon,
   SearchIcon,
   SquareIcon,
   SquareTerminalIcon,
   WrenchIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useLayoutEffect, useRef, useState } from "react"
+import { useState } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
 import type { DiffLine, Step, StepKind } from "@/chat-next/rows"
 import { fileNameOf } from "@/lib/media-kind"
 import { cn } from "@/lib/utils"
+import { commandLines, useOpenCall } from "./call-panel"
 import { Markdown } from "./markdown"
 import { PageSheet } from "./page-frame"
 import { Presence } from "./presence"
@@ -30,6 +32,8 @@ import { LineDiff } from "./work-marks"
 
 /** While it works, the block shows this many of its latest steps, with the rest a tap above. */
 const LATEST = 4
+/** A command's card shows this many of its last lines of output; the rest opens with it whole. */
+const PEEK = 5
 /** A folded run lists this many files and searches before "and N more". */
 const ITEMS = 8
 
@@ -246,40 +250,52 @@ function Thought({ text }: { text: string }) {
 }
 
 /**
- * A dark card: what ran in bold, its exit code when it failed, and what it printed in plain weight,
- * up to a set height with the rest a scroll inside. It opens at the end, the part that matters.
+ * A dark card of a set height: the command's first line in bold, how many more lines it runs to,
+ * then the last lines it printed, so a long command or a long output never makes a tall block. One
+ * tap opens it whole beside the chat; where no screen holds that panel, the card opens in place.
  */
 function Command({ step }: { step: Step }) {
+  const open = useOpenCall()
+  const [whole, setWhole] = useState(false)
   const out = step.output ?? []
   const bad = step.exit !== undefined && step.exit !== 0
-  const outRef = useRef<HTMLPreElement>(null)
-  const last = out.at(-1)
-  // Each time the output grows, as a cut live result gives way to the whole one, open at its end.
-  useLayoutEffect(() => {
-    const el = outRef.current
-    if (el) el.scrollTop = el.scrollHeight
-  }, [out.length, last])
+  const lines = commandLines(step.input)
+  const more = step.input ? lines.length - 1 : 0
+  const shown = whole ? out : out.slice(-PEEK)
+  const earlier = out.length - shown.length
   return (
     <>
-      <div className="overflow-hidden rounded-xl bg-terminal text-terminal-foreground">
-        <div
-          className={cn(
-            "flex min-w-0 items-center gap-2 px-3 pt-2.5",
-            out.length > 0 ? "pb-0" : "pb-2.5",
-          )}
-        >
-          <span className="min-w-0 flex-1 font-mono text-[13px] leading-5 font-semibold break-words">
+      <button
+        type="button"
+        aria-label="Show the whole command"
+        aria-haspopup={open ? "dialog" : undefined}
+        aria-expanded={open ? undefined : whole}
+        onClick={() => (open ? open(step) : setWhole(!whole))}
+        className="block w-full min-w-0 overflow-hidden rounded-xl bg-terminal text-left text-terminal-foreground outline-none hover:bg-terminal/90 focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <span className="flex min-h-10 min-w-0 items-center gap-2 px-3 py-2.5">
+          <span
+            className={cn(
+              "min-w-0 flex-1 font-mono text-[13px] leading-5 font-semibold",
+              whole ? "break-words whitespace-pre-wrap" : "truncate",
+            )}
+          >
             {step.input ? (
               <>
                 <span aria-hidden className="text-terminal-prompt">
                   ${" "}
                 </span>
-                {step.input}
+                {whole ? lines.join("\n") : lines[0]}
               </>
             ) : (
               step.t
             )}
           </span>
+          {more > 0 && !whole && (
+            <span className="shrink-0 text-xs whitespace-nowrap text-terminal-muted">
+              +{more} {more === 1 ? "line" : "lines"}
+            </span>
+          )}
           {bad && (
             <span className="shrink-0 rounded-full bg-destructive/30 px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-terminal-foreground">
               Exit {step.exit}
@@ -288,22 +304,29 @@ function Command({ step }: { step: Step }) {
           {step.running && (
             <Spinner aria-hidden className="size-3.5 shrink-0 text-terminal-prompt" />
           )}
-        </div>
+          {open && <Maximize2Icon aria-hidden className="size-3.5 shrink-0 text-terminal-muted" />}
+        </span>
         {out.length > 0 && (
-          <pre
-            ref={outRef}
-            tabIndex={0}
-            aria-label="Output"
-            className="m-0 max-h-60 overflow-y-auto px-3 pt-2 pb-3 font-mono text-xs leading-5 font-normal break-words whitespace-pre-wrap opacity-85"
-          >
-            {out.map((text, i) => (
-              <span key={i} className="block">
+          <span className="block border-t border-terminal-muted/20 px-3 pt-2 pb-2.5 font-mono text-xs leading-5">
+            {earlier > 0 && (
+              <span className="block text-terminal-muted">
+                {earlier} earlier {earlier === 1 ? "line" : "lines"}
+              </span>
+            )}
+            {shown.map((text, i) => (
+              <span
+                key={i}
+                className={cn(
+                  "block opacity-85",
+                  whole ? "break-words whitespace-pre-wrap" : "truncate",
+                )}
+              >
                 {text || " "}
               </span>
             ))}
-          </pre>
+          </span>
         )}
-      </div>
+      </button>
       <Notes step={step} />
     </>
   )
