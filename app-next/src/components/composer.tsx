@@ -202,8 +202,8 @@ export function PromptForm({
           placeholder={label}
           aria-label={label}
           className={cn(
-            "max-h-[212px] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-2.5 text-base leading-6 outline-none placeholder:text-muted-foreground",
-            stacked && "order-first w-full flex-none px-4",
+            "max-h-[212px] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent text-base leading-6 outline-none placeholder:text-muted-foreground",
+            stacked ? "order-first w-full flex-none px-4 pt-2.5 pb-0.5" : "py-2.5",
             inputClassName,
           )}
         />

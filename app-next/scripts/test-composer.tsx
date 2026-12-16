@@ -190,6 +190,23 @@ test("words that outgrow the controls' row move above them and keep focus", asyn
   }
 })
 
+test("the wrapped words sit tight above the controls row", async () => {
+  const back = withLayout(360)
+  try {
+    await mount(<Box />, async () => {
+      const field = find("form textarea") as HTMLTextAreaElement
+      await type("x".repeat(30))
+      assert.ok(field.classList.contains("order-first"))
+      assert.ok(field.classList.contains("pb-0.5"), "the words sit close above the controls")
+      assert.ok(!field.classList.contains("py-2.5"), "no extra room under the last line")
+      await type("short")
+      assert.ok(field.classList.contains("py-2.5"), "inline words keep the box centred")
+    })
+  } finally {
+    back()
+  }
+})
+
 test("a line break keeps the words above the controls", async () => {
   const back = withLayout(360)
   try {
