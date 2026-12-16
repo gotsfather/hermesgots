@@ -200,3 +200,16 @@ test("a receipt card lists long choices and folds more than four", async () => {
     assert.ok(button("+3 more"))
   })
 })
+
+test("a receipt card shows every pick when over four are all picked", async () => {
+  const picks = ["A", "B", "C", "D", "E"]
+  const model = card(
+    [{ question: "Pick?", choices: picks, multi_select: true }],
+    [replied("Pick?", picks, "answered", picks)],
+  )
+  await mount(<AskedCard bot={BOTS[0]} model={model} />, async () => {
+    assert.equal(document.querySelectorAll("[data-choice]").length, 5)
+    assert.equal(button("Show fewer"), null)
+    assert.equal(button("+0 more"), null)
+  })
+})

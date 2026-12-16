@@ -463,3 +463,42 @@ test("a receipt reads an old result from the call's label and its answers", () =
   assert.equal(receiptOf({ arguments: "", label: "Which colour?", result: "" }), null)
   assert.equal(receiptOf({ arguments: "", label: "Which colour?" }), null, "a waiting call gets no card")
 })
+
+test("a receipt reads an old transcript result from the call's arguments", () => {
+  const card = receiptOf({
+    arguments: JSON.stringify({ question: "Which logs?" }),
+    result: JSON.stringify({ user_response: "Older than 90 days", outcome: "submitted" }),
+  })
+  assert.equal(card?.questions[0].question, "Which logs?", "a transcript call has arguments, not a label")
+  assert.deepEqual(card?.questions[0].choices, [{ text: "Older than 90 days", picked: true }])
+})
+
+test("a receipt keeps a question whose response omits the question text", () => {
+  const card = receiptOf({
+    arguments: JSON.stringify({
+      questions: [
+        { question: "First?", choices: ["Yes", "No"] },
+        { question: "Second?", choices: ["A", "B"] },
+      ],
+    }),
+    result: reply([
+      { choices_offered: ["Yes", "No"], status: "answered", user_response: "Yes" },
+      { question: "Second?", choices_offered: ["A", "B"], status: "answered", user_response: "A" },
+    ]),
+  })
+  assert.deepEqual(
+    card?.questions.map((one) => one.question),
+    ["First?", "Second?"],
+  )
+})
+
+test("a receipt with every choice picked leaves nothing to fold", () => {
+  const picks = ["A", "B", "C", "D", "E"]
+  const card = receiptOf(
+    receiptCall(
+      [{ question: "Pick?", choices: picks, multi_select: true }],
+      [{ question: "Pick?", choices_offered: picks, status: "answered", user_response: picks }],
+    ),
+  )
+  assert.equal(card?.questions[0].shown, undefined)
+})

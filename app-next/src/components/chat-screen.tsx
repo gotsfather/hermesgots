@@ -20,7 +20,7 @@ import {
   WaitLine,
   WorkRow,
 } from "./chat-parts"
-import { chatSeed, STARTERS, type ChatItem, type ChatStart } from "./chat-seed"
+import { chatSeed, askedReceipt, STARTERS, type ChatItem, type ChatStart } from "./chat-seed"
 import { useCallPanel } from "./call-panel"
 import { CoinFace } from "./coin-face"
 import { Button } from "./ui/button"
@@ -156,6 +156,17 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
     ])
     setDock(undefined)
   }
+  const answerQuestion = (draft: string) => {
+    setItems((xs) => [
+      ...xs.filter((x) => x.k !== "wait"),
+      { k: "asked", model: askedReceipt(picks, draft) },
+      {
+        k: "bot",
+        t: "Done. The pull request is open, and the checks you picked are running.",
+      },
+    ])
+    setDock(undefined)
+  }
   const send = () => {
     const t = text.trim()
     setText("")
@@ -211,13 +222,7 @@ export function ChatScreen({ start = "talk", bot: given }: ChatScreenProps) {
           pages={2}
           question="Open it as a draft?"
           choices={["Yes, as a draft", "No, ready for review"]}
-          onPick={(c) =>
-            answered(
-              `You picked ${picks.join(" and ").toLowerCase() || "no checks"}, ${c.startsWith("Yes") ? "as a draft" : "ready for review"}`,
-              false,
-              "Done. The pull request is open, and the checks you picked are running.",
-            )
-          }
+          onPick={(c) => answerQuestion(c)}
         />
       )
     ) : (

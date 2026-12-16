@@ -105,6 +105,41 @@ const receipt: Receipt = receiptOf({
   }),
 }) ?? { questions: [] }
 
+/** The prototype's two-question receipt once its docked question card is answered. */
+export function askedReceipt(picks: string[], draft: string): Receipt {
+  const checks = "Which checks should run on it?"
+  const checkChoices = ["Lint", "Tests", "Build"]
+  const open = "Open it as a draft?"
+  const draftChoices = ["Yes, as a draft", "No, ready for review"]
+  return (
+    receiptOf({
+      arguments: JSON.stringify({
+        questions: [
+          { question: checks, choices: checkChoices, multi_select: true },
+          { question: open, choices: draftChoices },
+        ],
+      }),
+      result: JSON.stringify({
+        responses: [
+          {
+            question: checks,
+            choices_offered: checkChoices,
+            status: picks.length ? "answered" : "skipped",
+            user_response: picks.length ? picks : null,
+          },
+          {
+            question: open,
+            choices_offered: draftChoices,
+            status: "answered",
+            user_response: draft,
+          },
+        ],
+        outcome: "submitted",
+      }),
+    }) ?? { questions: [] }
+  )
+}
+
 const thought: Step = {
   kind: "thought",
   t: "The log shows uploads stalling near 2 MB/s. I’ll test the link before blaming the disk.",

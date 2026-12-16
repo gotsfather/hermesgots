@@ -77,6 +77,7 @@ function shownOf(choices: ReceiptChoice[]): number[] | undefined {
     if (choice.picked || choice.recommended) visible.add(at)
   })
   for (let at = 0; at < choices.length && visible.size < 3; at++) visible.add(at)
+  if (visible.size >= choices.length) return undefined
   return [...visible].sort((a, b) => a - b)
 }
 
@@ -127,10 +128,21 @@ function questionOf(
   }
 }
 
+/** The question an older call's arguments carry: a `questions` list or the one top-level question. */
+function questionFromArgs(argumentsText?: string): string {
+  if (!argumentsText) return ""
+  const fromList = questionsOf(argumentsText)[0]?.question ?? ""
+  if (fromList) return fromList
+  try {
+    const body = plain(JSON.parse(argumentsText))
+    return typeof body?.question === "string" ? body.question.trim() : ""
+  } catch {
+    return ""
+  }
+}
+
 /** An older result that carries no responses: its question from the call's label and its answers. */
-function oldReceipt(result: string, label?: string): Receipt | null {
-  const fallback = label ? unhinted(label.trim()).trim() : ""
-  const read = clarifyRead(result, fallback || undefined)
+function oldReceipt(result: string, label?: string, argumentsText?: string): Receipt | null {
   const parsed = (() => {
     try {
       return JSON.parse(result) as unknown
@@ -139,6 +151,10 @@ function oldReceipt(result: string, label?: string): Receipt | null {
     }
   })()
   const body = plain(parsed)
+  const fromArgs = questionFromArgs(argumentsText)
+  const fromBody = typeof body?.question === "string" ? body.question.trim() : ""
+  const fallback = label ? unhinted(label.trim()).trim() : unhinted(fromArgs || fromBody).trim()
+  const read = clarifyRead(result, fallback || undefined)
   const outcome =
     typeof body?.outcome === "string"
       ? body.outcome
@@ -183,7 +199,7 @@ export function receiptOf(call: ClarifyCall): Receipt | null {
     }
   })()
   const body = plain(parsed)
-  if (!Array.isArray(body?.responses)) return oldReceipt(call.result, call.label)
+  if (!Array.isArray(body?.responses)) return oldReceipt(call.result, call.label, call.arguments)
 
   const outcome =
     typeof body.outcome === "string"
@@ -197,7 +213,7 @@ export function receiptOf(call: ClarifyCall): Receipt | null {
       const raw = plain(entry)
       if (!raw) return undefined
       const said = typeof raw.question === "string" ? raw.question.trim() : ""
-      const index = said ? questionAt(asked, said) : -1
+      const index = said ? questionAt(asked, said) : at < asked.length ? at : -1
       return { raw, at, index }
     })
     .filter((one): one is { raw: Record<string, unknown>; at: number; index: number } =>

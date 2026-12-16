@@ -125,6 +125,7 @@ function Choices({
     ? question.choices.filter((_, at) => question.shown?.includes(at))
     : question.choices
   const hidden = question.choices.length - visible.length
+  const canFold = question.shown !== undefined && question.shown.length < question.choices.length
   return (
     <>
       {question.list ? (
@@ -132,7 +133,7 @@ function Choices({
       ) : (
         <ChipList choices={visible} instead={instead} />
       )}
-      {question.shown !== undefined && (
+      {canFold && (
         <div className="flex flex-wrap gap-1.5">
           {folded && hidden > 0 ? (
             <button
