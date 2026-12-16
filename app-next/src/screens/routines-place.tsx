@@ -39,7 +39,7 @@ import { FailCard, NextHero, RoutineRow } from "@/components/routine-parts"
 import {
   FormSheet,
   RoutinePage,
-  RunSheet,
+  RunPage,
   type FormValues,
   type Landing,
 } from "@/components/routine-pages"
@@ -71,7 +71,6 @@ import {
   patchOf,
   planOf,
   routinesOf,
-  runsLine,
   standingOf,
   streakOf,
   stripOf,
@@ -458,15 +457,12 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
                     : words || `Its answer is in ${bot.name}’s chats.`
                   : `Its first run is ${dayLow(next!, now)} at ${clockOf(next!)}.`
               }
-              line={runsLine(runsOf(r))}
-              strip={stripOf(runsOf(r), 24)}
+              runs={done.map((run) => (run.status === "ok" ? "ok" : "fail"))}
               onPick={
                 done.length
                   ? (i) => {
-                      const k = done.length - 24 + i
-                      if (k < 0) return
                       onOpen(r.id)
-                      setRunIdx(k)
+                      setRunIdx(i)
                       setSheet("run")
                     }
                   : undefined
@@ -619,8 +615,6 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
               ok: run.status === "ok",
               dur: durOf(run.dur),
             }))}
-            strip={stripOf(runsOf(r), 24)}
-            runsLine={runsLine(runsOf(r))}
             next={
               r.nextRunAt !== undefined && st !== "paused"
                 ? {
@@ -653,16 +647,13 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
     </div>
   )
 
-  const body = current ? page : open && !routines ? null : home
-
   const runFor = current && sheetFor === "run" ? pickRun(finished(current), runIdx) : undefined
   const runRead = useRunRead(connection, runFor?.session)
 
-  const closeSheet = () => setSheet("")
-  const over = (
-    <Presence>
-      {current && sheetFor === "run" && runFor && (
-        <RunSheet
+  const runPage =
+    current && sheetFor === "run" && runFor ? (
+      <div className={cn(phone ? "-mx-4" : "mx-auto w-full max-w-[1120px]")}>
+        <RunPage
           key="run"
           title={current.name}
           sub={`${dayOf(runFor.at, now)} at ${clockOf(runFor.at)} · ${runFor.status === "ok" ? "Succeeded" : "Failed"}`}
@@ -681,9 +672,16 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
                   ? "Reading this run…"
                   : undefined
           }
-          onClose={closeSheet}
+          onBack={() => setSheet("")}
         />
-      )}
+      </div>
+    ) : undefined
+
+  const body = runPage ?? (current ? page : open && !routines ? null : home)
+
+  const closeSheet = () => setSheet("")
+  const over = (
+    <Presence>
       {(sheetFor === "new" || (sheetFor === "edit" && current)) && (
         <FormSheet
           key={sheetFor}
