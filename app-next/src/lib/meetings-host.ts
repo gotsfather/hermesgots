@@ -13,6 +13,7 @@ import {
   listRoutes,
   mustBe,
   pluginCall,
+  pluginBlob,
   pluginFetch,
   type HostConnection,
 } from "@/lib/plugin-info"
@@ -160,8 +161,5 @@ export async function markDone(host: HostConnection, id: string, item: number, d
 
 /** The kept recording, read with the key, for a player to take as a local address. */
 export async function readAudio(host: HostConnection, id: string, signal?: AbortSignal) {
-  const response = await pluginFetch(host, path(id, "/audio"), {
-    signal: signal ?? AbortSignal.timeout(CHUNK_TIMEOUT_MS),
-  })
-  return response.blob()
+  return pluginBlob(host, path(id, "/audio"), signal ?? AbortSignal.timeout(CHUNK_TIMEOUT_MS))
 }

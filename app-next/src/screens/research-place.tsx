@@ -119,6 +119,8 @@ export interface ResearchPlaceOptions {
   onOpen: (id: string | undefined) => void
   /** Opens the bot's profile, from the face on a mission's page. */
   onProfile: () => void
+  /** Words to put in the box, from another place (Shelf's "Research more"). You still start it. */
+  fill?: { words: string; at: number }
 }
 
 const CHIPS: { key: "all" | Kind; name: string }[] = [
@@ -186,7 +188,7 @@ function feedFrom(m: HostMission): FeedItem[] {
 }
 
 export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
-  const { onScreen, open, onOpen, onProfile } = options
+  const { onScreen, open, onOpen, onProfile, fill } = options
   const device = useDevice()
   const phone = device === "phone"
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
@@ -211,6 +213,12 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
   const [picked, setPicked] = useState<Record<string, number>>({})
   const [kind, setKind] = useState<Kind>("learn")
   const [ask, setAsk] = useState("")
+  // Words handed over from another place go in the box once, as they arrive.
+  const [filled, setFilled] = useState(fill?.at)
+  if (fill && fill.at !== filled) {
+    setFilled(fill.at)
+    setAsk(fill.words)
+  }
   const [chip, setChip] = useState<"all" | Kind>("all")
   const [brief, setBrief] = useState<{ id: string; d: BriefDraft }>()
   const [scope, setScope] = useState<{ id: string; d: ScopeDraft }>()

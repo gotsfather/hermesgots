@@ -9,7 +9,7 @@
  *   screen in a 672 px column beside it with its dock under it. The rail names the places, so the row
  *   under the box goes.
  * - On a desktop: the docked 320 px sidebar, as the menu board's desktop frames draw it — the bot
- *   card, search, the five places, Today or All, then Workshop pinned above you — and the same column. The card
+ *   card, search, the places, Today or All, then Workshop pinned above you — and the same column. The card
  *   opens Roster beside the sidebar, where the phone's face opens it under the face.
  */
 import { useState, type ReactNode } from "react"

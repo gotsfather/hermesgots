@@ -5,6 +5,7 @@ import { BOTS } from "./bots"
 import { Composer, EdgeNote, MadeChip, SendChoice } from "./composer"
 import { HubScope } from "./hub-scope"
 import { PlacesRow } from "./places-row"
+import type { Place } from "./places"
 
 const meta = {
   title: "Redesign/Molecules/Composer and places",
@@ -60,8 +61,6 @@ function BusyDemo() {
 }
 
 function PlacesDemo() {
-  const [place, setPlace] = useState<"chat" | "threads" | "canvas" | "research" | "meetings">(
-    "chat",
-  )
+  const [place, setPlace] = useState<Place>("chat")
   return <PlacesRow current={place} waiting={3} onGo={setPlace} />
 }

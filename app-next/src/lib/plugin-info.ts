@@ -168,6 +168,26 @@ export async function pluginCall<T = unknown>(
   return (await response.json().catch(() => ({}))) as T
 }
 
+/** A file's bytes from a bot's plugin, read with the key. */
+export async function pluginBlob(host: HostConnection, path: string, signal?: AbortSignal) {
+  return (await pluginFetch(host, path, { signal })).blob()
+}
+
+/** Bytes sent to a bot's plugin as they are, with the key; its JSON answer back. */
+export async function pluginUpload<T = unknown>(
+  host: HostConnection,
+  path: string,
+  file: Blob,
+  signal?: AbortSignal,
+): Promise<T> {
+  const response = await pluginFetch(host, path, {
+    body: file,
+    type: file.type || "application/octet-stream",
+    signal,
+  })
+  return (await response.json().catch(() => ({}))) as T
+}
+
 export class PluginRefused extends Error {
   readonly status: number
   /** The host's own name for the refusal, where it gives one: a canvas's consent hold is one. */

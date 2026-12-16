@@ -13,7 +13,7 @@ import type { CanvasDoc, CanvasGrant } from "@/lib/canvas-bridge"
 import type { WidgetSize } from "@/lib/widget-sizes"
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from "@/lib/freshness"
 import { pluginRoot } from "@/lib/host-url"
-import { PluginRefused, pluginCall, type HostConnection } from "@/lib/plugin-info"
+import { PluginRefused, pluginBlob, pluginCall, type HostConnection } from "@/lib/plugin-info"
 
 /** The features each part of Canvas needs from the host's `/info`. */
 export const CANVAS_FEATURES = {
@@ -421,15 +421,13 @@ export async function widgetPicture(
   mode: CanvasMode,
   signal?: AbortSignal,
 ) {
-  const response = await fetch(widgetUrl(host, id, size, mode), {
-    headers: host.apiKey ? { Authorization: `Bearer ${host.apiKey}` } : {},
-    signal: signal
+  return pluginBlob(
+    host,
+    root(id, `/widget/render?size=${size}&mode=${mode}`),
+    signal
       ? AbortSignal.any([signal, AbortSignal.timeout(RENDER_MS)])
       : AbortSignal.timeout(RENDER_MS),
-  })
-  if (!response.ok)
-    throw new PluginRefused(`The host answered ${response.status}.`, response.status)
-  return response.blob()
+  )
 }
 
 /** Draws the widget again now, past the host's cache. */
@@ -505,16 +503,7 @@ export async function updateFromGallery(host: HostConnection, id: string) {
 
 /** A canvas as one file, its data with it where asked. */
 export async function exportCanvas(host: HostConnection, id: string, data: boolean) {
-  const response = await fetch(
-    `${pluginRoot(host.baseUrl)}${root(id, `/export${data ? "?data=1" : ""}`)}`,
-    {
-      headers: host.apiKey ? { Authorization: `Bearer ${host.apiKey}` } : {},
-      signal: write(),
-    },
-  )
-  if (!response.ok)
-    throw new PluginRefused(`The host answered ${response.status}.`, response.status)
-  return response.blob()
+  return pluginBlob(host, root(id, `/export${data ? "?data=1" : ""}`), write())
 }
 
 /** A canvas from a file: a foreign canvas, and the tools it names that this host has no server for. */

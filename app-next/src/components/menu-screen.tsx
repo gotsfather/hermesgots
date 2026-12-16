@@ -1,6 +1,6 @@
 /**
  * The menu and sidebar, as Detail 5 draws them. A phone keeps today's drawer button and gets the
- * sidebar minus the places, which live in the row under its composer. A desktop docks the full
+ * sidebar minus the five places in the row under its composer; Shelf sits under search. A desktop docks the full
  * sidebar at 320 px beside the chat; a tablet starts on today's 80 px rail with its peek cards.
  * The bot card on top opens Roster, so the sidebar never lists bots. Each moment draws at whatever
  * width it is given (`responsive.tsx`), as `DRAWN` below says.
@@ -16,10 +16,18 @@ import { Composer } from "./composer"
 import { HubScope } from "./hub-scope"
 import { AWAY_LINES, PLACE_LINES, TODAY } from "./menu-data"
 import { Hub, WideColumn } from "./hub"
-import type { Place } from "./places"
+import { sidebarOnly, type Place } from "./places"
 import { useDevice, type Device } from "./responsive"
 import { RosterRow } from "./roster"
-import { BotCard, DockedSidebar, Rail, SearchAnywhere, SidebarFoot, ThreadGroups } from "./sidebar"
+import {
+  BotCard,
+  DockedSidebar,
+  PlaceList,
+  Rail,
+  SearchAnywhere,
+  SidebarFoot,
+  ThreadGroups,
+} from "./sidebar"
 
 export type MenuStart =
   | "closed"
@@ -130,6 +138,7 @@ function PhoneMenu({ start }: { start: MenuStart }) {
                   <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
                     <BotCard bot={hermes} others={1} superAgent={superAgent} />
                     <SearchAnywhere bot={hermes} phone />
+                    <PlaceList lines={PLACE_LINES} places={sidebarOnly().map((p) => p.id)} />
                     <ThreadGroups
                       groups={[
                         {

@@ -133,10 +133,21 @@ test("the phone's menu has search and Workshop, and a tile opens its page", asyn
     </MemoryRouter>,
     async () => {
       await settle()
+      const row = [...document.querySelectorAll('nav[aria-label="Places"] button')]
+      assert.deepEqual(
+        row.map((b) => b.getAttribute("aria-label")),
+        ["Chat", "Threads", "Canvas", "Research", "Meetings"],
+        "the row under the box keeps its five places",
+      )
       await click(find('button[aria-label="Menu"]'))
       const menu = find('aside[aria-label="Menu"]')
       assert.ok(menu, "the menu opens")
       assert.match(menu?.textContent ?? "", /Search Hermes/)
+      assert.match(
+        menu?.querySelector('nav[aria-label="Places"]')?.textContent ?? "",
+        /Shelf/,
+        "Shelf lives in the menu",
+      )
       const tiles = [...(menu?.querySelectorAll(`[aria-label="${PANEL_LABEL}"] button`) ?? [])]
       assert.deepEqual(
         tiles.map((t) => t.getAttribute("aria-label")),
