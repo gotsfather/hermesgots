@@ -34,6 +34,7 @@ import { AskOnce, BottomSheet, SheetRow } from "./sheets"
 import { ViewSwitch } from "./sidebar"
 import { ThreadRow } from "./thread-row"
 import {
+  DONE_SHOWN,
   LATER_TODAY,
   PILLS,
   THREADS,
@@ -514,11 +515,13 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
       archive: (ids, archived) => {
         change(
           ids,
-          archived ? { archived, pinned: false, closedDay: 0 } : { archived, closedDay: undefined },
+          archived
+            ? { archived, pinned: false, closedDay: 0, closedAt: Date.now() }
+            : { archived, closedDay: undefined, closedAt: undefined },
         )
         if (archived) return ids.length === 1 ? "Archived" : `Archived ${ids.length}`
       },
-      resolve: (ids) => change(ids, { state: "resolved", closedDay: 0 }),
+      resolve: (ids) => change(ids, { state: "resolved", closedDay: 0, closedAt: Date.now() }),
       remove: (ids) => setRows((rs) => rs.filter((r) => !ids.includes(r.id))),
     },
   })
@@ -688,7 +691,8 @@ function TodayView({
       picked={picked.includes(t.id)}
     />
   )
-  const { need, working, done } = todayGroups(rows)
+  const { need, working, idle, done } = todayGroups(rows)
+  const [allDone, setAllDone] = useState(false)
   return (
     <>
       <div className="px-2">
@@ -701,8 +705,11 @@ function TodayView({
       <Group title="Needs you" count={need.length} urgent>
         {need.map(row)}
       </Group>
-      <Group title="Working now" count={working.length}>
+      <Group title="Working" count={working.length}>
         {working.map(row)}
+      </Group>
+      <Group title="Idle" count={idle.length}>
+        {idle.map(row)}
       </Group>
       <Group title="Later" count={later.length}>
         {later.map((r) => (
@@ -724,7 +731,17 @@ function TodayView({
         ))}
       </Group>
       <Group title="Done" count={done.length}>
-        {done.map(row)}
+        {(allDone ? done : done.slice(0, DONE_SHOWN)).map(row)}
+        {done.length > DONE_SHOWN && (
+          <button
+            type="button"
+            aria-expanded={allDone}
+            onClick={() => setAllDone(!allDone)}
+            className="mx-2 h-11 rounded-full text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
+          >
+            {allDone ? "Show less" : "Show more"}
+          </button>
+        )}
       </Group>
     </>
   )

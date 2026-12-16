@@ -24,6 +24,9 @@ export interface LaterRow {
   line: string
 }
 
+/** The most Done rows either list draws before Show more. */
+export const DONE_SHOWN = 5
+
 export interface Thread {
   id: string
   kind: ThreadKind
@@ -35,6 +38,8 @@ export interface Thread {
   day: number
   /** Days before today a resolved or archived thread was closed: 0 is today. */
   closedDay?: number
+  /** When the thread was resolved or archived, in ms. */
+  closedAt?: number
   /** The date group a real row sits in; the mock reads `dateGroup(day)`. */
   group?: string
   state?: ThreadState
@@ -135,6 +140,7 @@ export const THREADS: Thread[] = [
     when: "13:50",
     day: 0,
     closedDay: 0,
+    closedAt: Date.now() - 40 * 60_000,
     state: "resolved",
     project: "hermesgots",
   },
@@ -146,6 +152,52 @@ export const THREADS: Thread[] = [
     when: "13:40",
     day: 0,
     closedDay: 0,
+    closedAt: Date.now() - 50 * 60_000,
+    archived: true,
+  },
+  {
+    id: "renew",
+    kind: "session",
+    title: "Renew the domain",
+    line: "Resolved after the payment went through.",
+    when: "13:10",
+    day: 0,
+    closedDay: 0,
+    closedAt: Date.now() - 80 * 60_000,
+    state: "resolved",
+    project: "hermesgots",
+  },
+  {
+    id: "leak",
+    kind: "chat",
+    title: "Kitchen tap drip",
+    line: "Booked the plumber for Thursday.",
+    when: "12:40",
+    day: 0,
+    closedDay: 0,
+    closedAt: Date.now() - 110 * 60_000,
+    archived: true,
+  },
+  {
+    id: "cleanup",
+    kind: "chat",
+    title: "Clear the downloads folder",
+    line: "Freed 4 GB.",
+    when: "11:55",
+    day: 0,
+    closedDay: 0,
+    closedAt: Date.now() - 155 * 60_000,
+    archived: true,
+  },
+  {
+    id: "invoice",
+    kind: "chat",
+    title: "Old invoice",
+    line: "Sent to accounts on Monday.",
+    when: "10:20",
+    day: 0,
+    closedDay: 0,
+    closedAt: Date.now() - 250 * 60_000,
     archived: true,
   },
   {
@@ -290,24 +342,28 @@ export function pillFilter(pill: Pill) {
 
 /**
  * Today's groups, as both the Threads list and the sidebar draw them: what waits on you, what is
- * working, the rest of today's, unread first, and what was resolved or archived today. Closed rows
- * are in Done only on the day they closed, and in none of the live groups.
+ * working, today's live finished rows unread first, and what was resolved or archived today.
+ * Closed rows are in Done only on the day they closed, and in none of the live groups.
  */
 export function todayGroups(rows: Thread[]) {
   const closed = (r: Thread) => Boolean(r.archived) || r.state === "resolved"
   const live = rows.filter((r) => !closed(r))
   const need = live.filter((r) => r.state === "waiting")
   const working = live.filter((r) => r.state === "working")
-  const done = rows
-    .filter((r) =>
-      closed(r) ? r.closedDay === 0 : r.day === 0 && r.state !== "waiting" && r.state !== "working",
-    )
+  const idle = live
+    .filter((r) => r.day === 0 && r.state !== "waiting" && r.state !== "working")
     .sort((a, b) => Number(!!b.unread) - Number(!!a.unread))
-  return { live, need, working, done }
+  const done = rows
+    .filter((r) => closed(r) && r.closedDay === 0)
+    .sort(
+      (a, b) =>
+        (b.closedAt ?? 0) - (a.closedAt ?? 0) || Number(!!b.unread) - Number(!!a.unread),
+    )
+  return { live, need, working, idle, done }
 }
 
 /** Nothing for today: no waits, nothing running, nothing finished today and no routine still to run. */
 export function todayIsEmpty(rows: Thread[], later: readonly unknown[]) {
-  const { need, working, done } = todayGroups(rows)
-  return !need.length && !working.length && !done.length && !later.length
+  const { need, working, idle, done } = todayGroups(rows)
+  return !need.length && !working.length && !idle.length && !done.length && !later.length
 }
