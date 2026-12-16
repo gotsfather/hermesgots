@@ -38,7 +38,8 @@ import {
 import { EmptyState, FilterChips, LeadLine, WorkSpinner } from "@/components/work-marks"
 import { db } from "@/lib/db"
 import { HOST_WORK_MS, LIST_MS, READ_TIMEOUT_MS } from "@/lib/freshness"
-import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
+import { openLink } from "@/lib/open-link"
+import { PluginRefused, usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { words as said } from "@/lib/profile-words"
 import {
   SHELF_FEATURES as F,
@@ -48,7 +49,7 @@ import {
   listShelf,
   pasteShelfText,
   readShelfAsk,
-  readShelfFile,
+  shelfFileUrl,
   readShelfItem,
   removeShelfItem,
   retryShelfItem,
@@ -77,6 +78,8 @@ export interface ShelfPlaceOptions {
 }
 
 const DAY_MS = 24 * 3_600_000
+/** Reads of an answer that fail in a row before the wait ends. */
+const ASK_MISSES = 10
 const WEEK_MS = 7 * DAY_MS
 
 /** Starting questions for the ask, from the shelf's own tags. */
@@ -117,6 +120,13 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
   const [link, setLink] = useState("")
   const [asking, setAsking] = useState<HostShelfAsk>()
   const [busy, setBusy] = useState(false)
+  // What's drafted for one item stays with it: another item opens with none.
+  const [draftFor, setDraftFor] = useState(open)
+  if (draftFor !== open) {
+    setDraftFor(open)
+    setWhy(null)
+    if (sheet === "paste" || sheet === "summary" || sheet === "remove") setSheet("")
+  }
 
   // --- what the host has --------------------------------------------------------------------
   const nameOf = (x: { bot: string }) => saverName(x.bot, bot.name)
@@ -135,7 +145,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
     if (!host) return
     void changeShelfItem(host, id, { opened: true })
       .then(read.put)
-      .catch(() => {})
+      .catch((error) => tell.error(said(error, "Couldn’t mark it read")))
   })
   useEffect(() => {
     if (unreadOpen && onScreen) markOpened(unreadOpen)
@@ -147,13 +157,23 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
     if (!host || !askingId) return
     let gone = false
     let timer: number | undefined
+    let misses = 0
     const tick = async () => {
       try {
         const next = await readShelfAsk(host, askingId, AbortSignal.timeout(READ_TIMEOUT_MS))
         if (gone) return
         if (next.state !== "asking") return setAsking(next)
-      } catch {
-        // Asked again next round.
+        misses = 0
+      } catch (error) {
+        if (gone) return
+        // A question the host doesn't know, or a host gone for a while, ends the wait.
+        if ((error instanceof PluginRefused && error.status === 404) || ++misses >= ASK_MISSES) {
+          return setAsking((was) =>
+            was?.id === askingId
+              ? { ...was, state: "failed", error: said(error, `${bot.host} couldn’t be reached`) }
+              : was,
+          )
+        }
       }
       if (!gone) timer = window.setTimeout(() => void tick(), HOST_WORK_MS)
     }
@@ -162,7 +182,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
       gone = true
       window.clearTimeout(timer)
     }
-  }, [host, askingId])
+  }, [host, askingId, bot.host])
   const ask = async (q: string) => {
     if (!host) return
     if (!has(F.ask)) return tell(`${bot.name}’s host can’t answer from the shelf yet.`)
@@ -188,9 +208,14 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
   const write = async (job: () => Promise<HostShelfItem | void>, done?: string) => {
     if (!host || busy) return false
     setBusy(true)
+    // The host answers with the item as it now is; only without one is the shelf read again.
+    let fresh = false
     try {
       const item = await job()
-      if (item) read.put(item)
+      if (item) {
+        read.put(item)
+        fresh = true
+      }
       if (done) tell(done)
       return true
     } catch (error) {
@@ -198,21 +223,23 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
       return false
     } finally {
       setBusy(false)
-      read.reread()
+      if (!fresh) read.reread()
     }
   }
+  const sessionOf = (id: string) => raw.find((r) => r.id === id)?.session_id ?? undefined
+  /** Whether there's a page, a file or a chat to open: saved words alone have none. */
+  const opens = (x: ShelfItem) => Boolean(x.url || x.file || sessionOf(x.id))
   const openOriginal = async (x: ShelfItem) => {
-    if (x.url) return void window.open(x.url, "_blank", "noopener")
+    if (x.url) return openLink(x.url)
     if (x.file && host) {
       try {
-        const blob = await readShelfFile(host, x.id)
-        window.open(URL.createObjectURL(blob), "_blank", "noopener")
+        openLink(await shelfFileUrl(host, x.id))
       } catch (error) {
         tell.error(said(error, "Couldn’t open the file"))
       }
       return
     }
-    const session = raw.find((r) => r.id === x.id)?.session_id
+    const session = sessionOf(x.id)
     if (session) onThread(session)
   }
 
@@ -425,7 +452,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
     current && host ? (
       <ItemActs
         item={current}
-        onOpen={() => void openOriginal(current)}
+        onOpen={opens(current) ? () => void openOriginal(current) : undefined}
         onAsk={() => void ask(`What does “${current.title}” say?`)}
         onDone={() =>
           void write(
@@ -575,8 +602,18 @@ interface Held {
   failed?: boolean
 }
 
-/** What each host last said, so coming back to Shelf draws at once. */
+/** What the last two hosts said, so coming back to Shelf draws at once. */
 const heldByHost = new Map<string, Held>()
+const HELD_HOSTS = 2
+
+function hold(key: string, held: Held) {
+  heldByHost.delete(key)
+  heldByHost.set(key, held)
+  for (const old of heldByHost.keys()) {
+    if (heldByHost.size <= HELD_HOSTS) break
+    heldByHost.delete(old)
+  }
+}
 
 /**
  * The host's shelf, read while Shelf shows: once a minute, and every few seconds while something is
@@ -590,7 +627,7 @@ function useShelf(host: HostConnection | undefined, onScreen: boolean, open: str
       const base =
         was?.key === key ? was : (heldByHost.get(key) ?? { key, details: {}, unavailable: "" })
       const next = change(base)
-      heldByHost.set(key, next)
+      hold(key, next)
       return next
     })
   const [round, setRound] = useState(0)
@@ -602,14 +639,15 @@ function useShelf(host: HostConnection | undefined, onScreen: boolean, open: str
     reading.current = true
     try {
       const { items, unavailable } = await listShelf(host, AbortSignal.timeout(READ_TIMEOUT_MS))
+      // The open item is read every round: where it was used, and a bot's edits, don't move it in
+      // the list.
       const listed = open ? items.find((x) => x.id === open) : undefined
       const had = open ? mine?.details[open] : undefined
-      const detail =
-        listed && (!had || had.state !== listed.state || had.title !== listed.title)
-          ? await readShelfItem(host, listed.id, AbortSignal.timeout(READ_TIMEOUT_MS)).catch(
-              () => had,
-            )
-          : had
+      const detail = listed
+        ? await readShelfItem(host, listed.id, AbortSignal.timeout(READ_TIMEOUT_MS)).catch(
+            () => had,
+          )
+        : had
       setHeld((was) => ({
         ...was,
         items,
@@ -623,20 +661,47 @@ function useShelf(host: HostConnection | undefined, onScreen: boolean, open: str
       reading.current = false
     }
   })
+  // An item opened is read at once, not at the next round.
+  const keepDetail = useEffectEvent((detail: HostShelfItem) =>
+    setHeld((was) => ({ ...was, details: { ...was.details, [detail.id]: detail } })),
+  )
   useEffect(() => {
-    if (!host || !onScreen) return
+    if (!host || !onScreen || !open) return
+    let gone = false
+    readShelfItem(host, open, AbortSignal.timeout(READ_TIMEOUT_MS)).then(
+      (detail) => {
+        if (!gone) keepDetail(detail)
+      },
+      () => {}, // The next round reads it again.
+    )
+    return () => {
+      gone = true
+    }
+  }, [host, onScreen, open])
+  // A change of pace waits out the new pace; a new host, a return to Shelf or a reread reads now.
+  const started = useRef("")
+  useEffect(() => {
+    if (!host || !onScreen) {
+      started.current = ""
+      return
+    }
     let gone = false
     let timer: number | undefined
+    const pace = busy ? HOST_WORK_MS : LIST_MS
     const tick = async () => {
       if (document.visibilityState === "visible") await step()
-      if (!gone) timer = window.setTimeout(() => void tick(), busy ? HOST_WORK_MS : LIST_MS)
+      if (!gone) timer = window.setTimeout(() => void tick(), pace)
     }
-    void tick()
+    const mark = `${key}\n${round}`
+    if (started.current !== mark) {
+      started.current = mark
+      void tick()
+    } else timer = window.setTimeout(() => void tick(), pace)
     return () => {
       gone = true
       window.clearTimeout(timer)
     }
-  }, [host, key, onScreen, busy, round, open])
+  }, [host, key, onScreen, busy, round])
   return {
     items: mine?.items,
     details: mine?.details ?? {},
@@ -660,6 +725,9 @@ function useShelf(host: HostConnection | undefined, onScreen: boolean, open: str
             : was.details,
       })),
     drop: (id: string) =>
-      setHeld((was) => ({ ...was, items: was.items?.filter((x) => x.id !== id) })),
+      setHeld((was) => {
+        const { [id]: _gone, ...details } = was.details
+        return { ...was, items: was.items?.filter((x) => x.id !== id), details }
+      }),
   }
 }
