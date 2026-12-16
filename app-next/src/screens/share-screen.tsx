@@ -131,13 +131,17 @@ function SaveToShelf({
   const info = usePluginInfo(host)
   const [why, setWhy] = useState("")
   const [busy, setBusy] = useState(false)
+  // One item a save: a file alone, or links and words with no file. A link and a file together
+  // would lose one, so that goes to a chat.
   const file = share.files.length === 1 ? share.files[0] : undefined
-  const fits = Boolean(share.links.length || share.text || file) && share.files.length <= 1
+  const fits = share.files.length
+    ? Boolean(file) && !share.links.length
+    : Boolean(share.links.length || share.text)
   if (!host || !info?.features.includes(SHELF_FEATURES.shelf) || !fits) return null
   const save = async () => {
     setBusy(true)
     try {
-      if (file && !share.links.length) await uploadToShelf(host, file, file.name, why.trim())
+      if (file) await uploadToShelf(host, file, file.name, why.trim())
       else
         await saveToShelf(host, {
           url: share.links[0],
@@ -146,7 +150,11 @@ function SaveToShelf({
           why: why.trim(),
           how: "share",
         })
-      tell(`Saved. ${bot.name} is reading it.`)
+      tell(
+        share.links.length > 1
+          ? `Saved the first link. ${bot.name} is reading it.`
+          : `Saved. ${bot.name} is reading it.`,
+      )
       onSaved()
     } catch (error) {
       tell.error(said(error, `Couldn’t reach ${bot.host}`))
