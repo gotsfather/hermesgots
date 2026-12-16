@@ -6,7 +6,14 @@
  * box at its foot, and raises its sheets over the whole frame. Meetings and Research, two of the
  * places, use the same frame with their place marked instead.
  */
-import { ArrowLeftIcon, ArrowUpIcon, MenuIcon, SearchIcon, XIcon } from "lucide-react"
+import {
+  ArrowLeftIcon,
+  ArrowUpIcon,
+  MenuIcon,
+  SearchIcon,
+  XIcon,
+  type LucideIcon,
+} from "lucide-react"
 import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
@@ -337,6 +344,51 @@ export function PillButton({
     >
       {children}
     </button>
+  )
+}
+
+/**
+ * An action in a page's header: its icon and words on a desktop, the icon alone in a 44 px circle on
+ * a phone or a tablet, where the header has no room for words (DESIGN.md, Buttons).
+ */
+export function HeadAction({
+  icon: Icon,
+  children,
+  label,
+  dark,
+  danger,
+  spin,
+  className,
+  onClick,
+}: {
+  icon: LucideIcon
+  /** The words a desktop shows beside the icon. */
+  children: string
+  /** What it is called, where that says more than its words. */
+  label?: string
+  dark?: boolean
+  danger?: boolean
+  /** Turns its icon, for an action under way. */
+  spin?: boolean
+  className?: string
+  onClick?: () => void
+}) {
+  const words = useDevice() === "desktop"
+  return (
+    <PillButton
+      size={44}
+      dark={dark}
+      danger={danger}
+      label={label ?? children}
+      onClick={onClick}
+      className={cn(!words && "w-11 px-0", className)}
+    >
+      <Icon
+        aria-hidden
+        className={cn(words ? "size-4" : "size-5", spin && "motion-safe:animate-spin")}
+      />
+      {words && children}
+    </PillButton>
   )
 }
 

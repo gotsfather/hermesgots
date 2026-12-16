@@ -3,14 +3,23 @@
  * one run read back, and the form that makes or edits a routine. They take what to show already in
  * words, so the board's made-up routines and a host's own draw through the same code.
  */
-import { EllipsisIcon } from "lucide-react"
+import { LoaderCircleIcon, PlayIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
 
 import { PRESETS } from "@/lib/routine-plan"
 import { cn } from "@/lib/utils"
 import type { ToolRow } from "./code-data"
 import { ToolLine } from "./code-parts"
-import { BackButton, INPUT, PageSheet, PillButton, SectionHead, SheetField } from "./page-frame"
+import { MoreButton } from "./options-menu"
+import {
+  BackButton,
+  HeadAction,
+  INPUT,
+  PageSheet,
+  PillButton,
+  SectionHead,
+  SheetField,
+} from "./page-frame"
 import { useDevice } from "./responsive"
 import { RoutineFact } from "./routine-parts"
 import {
@@ -89,7 +98,7 @@ export function RoutinePage({
   skills: string[]
   onBack: () => void
   onRunNow: () => void
-  onMenu: () => void
+  onMenu: (button: HTMLElement) => void
   /** Hidden where the host can't edit a routine. */
   onEdit?: () => void
   onOpenRun: (i: number) => void
@@ -124,23 +133,17 @@ export function RoutinePage({
           <span className="block truncate text-lg font-semibold">{name}</span>
           <span className="block truncate text-sm text-muted-foreground">{sub}</span>
         </span>
-        <PillButton
-          size={38}
+        <HeadAction
+          icon={running ? LoaderCircleIcon : PlayIcon}
+          spin={running}
           dark={!running}
           className={running ? cn(GREEN_SOFT, GREEN_TEXT) : undefined}
           label={running ? "Running now" : `Run ${name} now`}
           onClick={onRunNow}
         >
           {running ? "Running" : "Run now"}
-        </PillButton>
-        <button
-          type="button"
-          aria-label="More"
-          onClick={onMenu}
-          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-muted hover:bg-accent"
-        >
-          <EllipsisIcon aria-hidden className="size-5" />
-        </button>
+        </HeadAction>
+        <MoreButton label="Routine options" onOpen={onMenu} />
       </header>
       <div
         className={cn(

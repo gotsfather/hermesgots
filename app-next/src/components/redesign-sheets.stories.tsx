@@ -3,7 +3,9 @@ import { ArchiveIcon, PinIcon, Trash2Icon } from "lucide-react"
 
 import { BOTS } from "./bots"
 import { HubScope } from "./hub-scope"
-import { BottomSheet, MessageActions, PlusSheet, SheetRow } from "./sheets"
+import { OptionsMenu } from "./options-menu"
+import { DeviceProvider } from "./responsive"
+import { MessageActions, PlusSheet, SheetRow } from "./sheets"
 
 const meta = {
   title: "Redesign/Molecules/Sheets",
@@ -29,12 +31,32 @@ export const Plus: Story = { render: () => <PlusSheet botName="Hermes" /> }
 export const HoldAMessage: Story = {
   render: () => <MessageActions quote="Two can come on Thursday morning." />,
 }
+const rows = (
+  <>
+    <SheetRow icon={PinIcon} title="Pin" />
+    <SheetRow icon={ArchiveIcon} title="Archive" />
+    <SheetRow icon={Trash2Icon} title="Delete" danger />
+  </>
+)
+
+/** The … menu below a desktop: a sheet from the bottom edge, on a tablet too. */
 export const RowMenu: Story = {
   render: () => (
-    <BottomSheet label="Car insurance renewal">
-      <SheetRow icon={PinIcon} title="Pin" />
-      <SheetRow icon={ArchiveIcon} title="Archive" />
-      <SheetRow icon={Trash2Icon} title="Delete" danger />
-    </BottomSheet>
+    <DeviceProvider device="phone">
+      <OptionsMenu label="Thread options" title="Car insurance renewal" onClose={() => {}}>
+        {rows}
+      </OptionsMenu>
+    </DeviceProvider>
+  ),
+}
+/** The same menu on a desktop, dropped from its … button. */
+export const RowMenuDesktop: Story = {
+  name: "Row menu, desktop",
+  render: () => (
+    <DeviceProvider device="desktop">
+      <OptionsMenu label="Thread options" title="Car insurance renewal" onClose={() => {}}>
+        {rows}
+      </OptionsMenu>
+    </DeviceProvider>
   ),
 }

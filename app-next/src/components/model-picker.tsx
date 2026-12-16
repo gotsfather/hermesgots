@@ -7,6 +7,8 @@
  * model the bot runs on and the one it falls back to, with the same BenchLM scores.
  */
 import {
+  ArrowDownWideNarrowIcon,
+  ArrowUpNarrowWideIcon,
   BarChart3Icon,
   BrainIcon,
   CheckIcon,
@@ -14,7 +16,6 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   EyeIcon,
-  ListFilterIcon,
   RefreshCwIcon,
   SearchIcon,
   XIcon,
@@ -25,7 +26,7 @@ import type { ModelMenu, ModelProvider } from "@/chat-next/api"
 import type { ModelChoice } from "@/lib/db"
 import { contextWords, factsOf, TOP_TIER, type Catalog } from "@/lib/model-catalog"
 import { samePick } from "@/lib/model-pick"
-import { MODEL_SORTS, sortModels, type ModelSort } from "@/lib/model-sort"
+import { FIRST_SORT, MODEL_SORTS, nextSort, sortModels, type SortPick } from "@/lib/model-sort"
 import { benchScore, rankedOn } from "@/lib/rankings"
 import { cn } from "@/lib/utils"
 
@@ -105,7 +106,7 @@ export function ModelChooser({
 }: ModelChooserProps) {
   const [drilled, setDrilled] = useState<string>()
   const [query, setQuery] = useState("")
-  const [sort, setSort] = useState<ModelSort>("name")
+  const [sort, setSort] = useState<SortPick>(FIRST_SORT)
   const [sortOpen, setSortOpen] = useState(false)
 
   const providers = menu?.providers ?? []
@@ -119,12 +120,13 @@ export function ModelChooser({
   const rows: Row[] = flat
     ? sortModels(
         matching,
-        sort,
+        sort.key,
         (row) => row.model,
         (row) => {
           const facts = factsOf(catalog, row.provider.slug, row.model)
           return { cost: facts.cost, context: facts.context, score: benchScore(row.model) }
         },
+        sort.dir,
       )
     : recent.flatMap((pick) => {
         const one = providers.find((p) => p.slug === pick.provider)
@@ -137,13 +139,14 @@ export function ModelChooser({
       })
   const own = menu?.model
   const ownScore = benchScore(own)
-  const sortItem = MODEL_SORTS.find((one) => one.key === sort) ?? MODEL_SORTS[0]
+  const sortItem = MODEL_SORTS.find((one) => one.key === sort.key) ?? MODEL_SORTS[0]
+  const SortArrow = sort.dir === "up" ? ArrowUpNarrowWideIcon : ArrowDownWideNarrowIcon
   const date = rankedOn()
   const search = provider ? `Search ${provider.name}` : "Search models"
 
   return (
     <div
-      className="flex min-h-0 flex-1 flex-col gap-2"
+      className="flex min-h-0 flex-auto flex-col gap-2"
       onKeyDown={(e) => {
         if (e.key !== "Escape") return
         e.stopPropagation()
@@ -195,21 +198,23 @@ export function ModelChooser({
         {flat && (
           <button
             type="button"
-            aria-label={`Sort by ${sortItem.label}`}
+            aria-label={`Sort by ${sortItem.label}, ${sortItem.words[sort.dir].toLowerCase()} first`}
             aria-expanded={sortOpen}
             onClick={() => setSortOpen(!sortOpen)}
             className={cn(
               "flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium whitespace-nowrap",
-              sort === "benchlm" ? "bg-primary/12 text-primary" : "bg-muted",
+              sort.key === "benchlm" ? "bg-primary/12 text-primary" : "bg-muted",
             )}
           >
-            <ListFilterIcon aria-hidden className="size-4" />
+            <SortArrow aria-hidden className="size-4" />
             {sortItem.short}
           </button>
         )}
       </div>
-      <div className="relative min-h-0 flex-1">
-        <div className="absolute inset-0 flex flex-col gap-1 overflow-y-auto pb-2">
+      {/* Sized by its rows up to the sheet's height, then scrolling; while a sort can be picked it
+          keeps room for the sort's menu. */}
+      <div className={cn("relative flex min-h-0 flex-auto flex-col", flat && "min-h-56")}>
+        <div className="flex min-h-0 flex-auto flex-col gap-1 overflow-y-auto overscroll-contain pb-2">
           {menu === undefined ? (
             <Note>Reading {botName}’s models…</Note>
           ) : menu === null ? (
@@ -290,28 +295,37 @@ export function ModelChooser({
             aria-label="Sort models"
             className="absolute top-1 right-0 z-10 flex w-56 flex-col rounded-[18px] bg-popover p-1.5 shadow-xl ring-1 ring-black/5"
           >
-            {MODEL_SORTS.map((one) => (
-              <button
-                key={one.key}
-                type="button"
-                role="menuitemradio"
-                aria-checked={one.key === sort}
-                onClick={() => {
-                  setSort(one.key)
-                  setSortOpen(false)
-                }}
-                className={cn(
-                  "flex h-11 items-center gap-2.5 rounded-xl px-3 text-left text-[15px]",
-                  one.key === sort ? "bg-muted" : "hover:bg-muted",
-                )}
-              >
-                <span className="flex-1 whitespace-nowrap">{one.label}</span>
-                <span className="text-xs whitespace-nowrap text-muted-foreground">{one.dir}</span>
-                <span className="flex w-4">
-                  {one.key === sort && <CheckIcon className="size-4" />}
-                </span>
-              </button>
-            ))}
+            {MODEL_SORTS.map((one) => {
+              const on = one.key === sort.key
+              const dir = on ? sort.dir : one.dir
+              const Arrow = dir === "up" ? ArrowUpNarrowWideIcon : ArrowDownWideNarrowIcon
+              return (
+                <button
+                  key={one.key}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={on}
+                  aria-label={`${one.label}, ${one.words[dir].toLowerCase()} first`}
+                  onClick={() => {
+                    setSort(nextSort(sort, one.key))
+                    setSortOpen(false)
+                  }}
+                  className={cn(
+                    "flex h-11 items-center gap-2.5 rounded-xl px-3 text-left text-[15px]",
+                    on ? "bg-muted" : "hover:bg-muted",
+                  )}
+                >
+                  <span className="flex-1 whitespace-nowrap">{one.label}</span>
+                  <span className="text-xs whitespace-nowrap text-muted-foreground">
+                    {one.words[dir]}
+                  </span>
+                  <Arrow
+                    aria-hidden
+                    className={cn("size-4 shrink-0", !on && "text-muted-foreground/50")}
+                  />
+                </button>
+              )
+            })}
           </div>
         )}
       </div>

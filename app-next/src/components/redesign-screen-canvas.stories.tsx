@@ -96,6 +96,16 @@ export const Options: Story = {
   ),
 }
 
+export const Settings: Story = {
+  name: "Settings",
+  tags: ["works-today"],
+  render: () => (
+    <Screen>
+      <CanvasScreen start="settings" />
+    </Screen>
+  ),
+}
+
 export const NewWidget: Story = {
   name: "New widget, from the board",
   tags: ["new-in-the-app"],

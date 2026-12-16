@@ -92,7 +92,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### One mission, top to bottom
 
-- Header: back to Research, the bot’s face, Share and More. The title shows in it only once the page’s own title has scrolled away.
+- Header: back to Research, the bot’s face, Share and the … menu. Share is its icon alone below a desktop. The title shows in it only once the page’s own title has scrolled away.
 - The kind, the title, then one line of facts: the bot, when, how deep, how many sources (a link to them all) and how many claims. Each is said once; the sources card gives no count of its own. Until it’s finished, the question you asked shows under the facts.
 - The answer in the kind’s own shape: verdict, pick, funnel, trip plan or summary.
 - Then the sections, each sentence with its claim number. A guide has Guide, Quiz and Glossary tabs.
