@@ -29,6 +29,8 @@ export type ChatStart =
   | "talk"
   | "working"
   | "steps"
+  | "command"
+  | "call"
   | "approval"
   | "question"
   | "busytype"
@@ -50,6 +52,8 @@ export interface ChatSeed {
   offline?: boolean
   superAgent?: boolean
   made?: string
+  /** A command open whole beside the chat. */
+  call?: Step
   /** The host compacted the chat: the log offers its archived rows above them. */
   earlier?: boolean
 }
@@ -146,6 +150,61 @@ const fixed: ChatItem = {
   ],
 }
 
+/** A command many lines long, sizing each month's photos against the cap, and what it printed. */
+const sized: Step = {
+  kind: "command",
+  t: "Ran a command",
+  dir: "/home/hermes/bin",
+  input: [
+    "for dir in ~/Pictures/2026-*; do",
+    '  size=$(du -sm "$dir" | cut -f1)',
+    "  # At 2 MB/s, a minute moves 120 MB",
+    '  echo "$(basename "$dir")  $size MB  $(( size / 120 )) min"',
+    "done",
+  ].join("\n"),
+  output: [
+    "2026-01  1126 MB  9 min",
+    "2026-02  922 MB  7 min",
+    "2026-03  1434 MB  11 min",
+    "2026-04  1229 MB  10 min",
+    "2026-05  2048 MB  17 min",
+    "2026-06  2662 MB  22 min",
+    "2026-07  3174 MB  26 min",
+    "2026-08  2253 MB  18 min",
+    "2026-09  1331 MB  11 min",
+    "2026-10  1024 MB  8 min",
+    "2026-11  1638 MB  13 min",
+    "2026-12  4096 MB  34 min",
+  ],
+  exit: 0,
+}
+
+/** The bot sizing each month: the long command, its card at a set height. */
+const measured: ChatItem = {
+  k: "work",
+  title: "Worked for 6s",
+  sub: "2 steps",
+  done: true,
+  open: true,
+  steps: [
+    {
+      kind: "thought",
+      t: "I’ll size each month’s photos, so the cap shows up as minutes rather than a rate.",
+    },
+    sized,
+  ],
+}
+
+const sizedItems: ChatItem[] = [
+  ...news,
+  ask,
+  measured,
+  {
+    k: "bot",
+    t: "At the 2 MB/s cap, December’s photos alone take over half an hour to upload. Lifting the cap in backup.sh fixes it.",
+  },
+]
+
 export const STARTERS = [
   "Did last night’s backup finish?",
   "What’s on my calendar today?",
@@ -181,6 +240,10 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
         ],
         made: "2 files",
       }
+    case "command":
+      return { items: sizedItems, made: "2 files" }
+    case "call":
+      return { items: sizedItems, made: "2 files", call: sized }
     case "plus":
       return { items: [...past, ...news], sheet: "plus", made: "2 files" }
     case "actions":

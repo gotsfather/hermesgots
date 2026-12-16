@@ -737,9 +737,9 @@ step's mark, "Worked for 48s" at 15px, "6 steps · 1 failed" under it, the lines
 and a chevron. It is open while the bot works and folds once words come. Open, its steps hang on a
 2px rail, each with its own 28px mark holding its kind's 16px icon: a thought is a brain on a
 `{colors.thought}` tint with its words in `{colors.thought}` italics, a read or search a round muted
-mark, a command a terminal on `{colors.terminal}` with its card there too ("$" prompt and the
-command in bold, output in plain weight up to a set height and then scrolling, exit code when it
-failed), an edit a pen on green with its diff and line numbers, scrolling past a set height too;
+mark, a command a terminal on `{colors.terminal}` with its card there too, at a set height ("$"
+prompt and the command's first line in bold, how many lines more, its last five lines of output in
+plain weight, exit code when it failed; one tap opens it whole in the Previewer's frame), an edit a pen on green with its diff and line numbers, scrolling past a set height too;
 any other call one line, what it did in bold and what it did it on; additions on
 `{colors.success}` and removals on `{colors.destructive}` at a tenth of their strength. The step at work pulses. Approvals and questions dock in the composer's
 place. See [`docs/specs/chat.md`](docs/specs/chat.md).

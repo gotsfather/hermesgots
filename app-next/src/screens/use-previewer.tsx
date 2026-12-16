@@ -45,7 +45,11 @@ export function usePreviewer({
   others: string
   /** Says whether the chat took the question; the panel closes only when it did. */
   onAsk?: (file: HostFile, words: string) => boolean
-}): { open: (files: HostFile[], index: number) => void; node: ReactNode } {
+}): {
+  open: (files: HostFile[], index: number) => void
+  close: () => void
+  node: ReactNode
+} {
   const [shown, setShown] = useState<{ files: HostFile[]; index: number }>()
   const [reads, setReads] = useState<Record<string, Read>>({})
   const [again, setAgain] = useState(0)
@@ -155,6 +159,7 @@ export function usePreviewer({
     open: (list, index) => {
       if (list[index]) setShown({ files: list, index })
     },
+    close: () => setShown(undefined),
     node,
   }
 }

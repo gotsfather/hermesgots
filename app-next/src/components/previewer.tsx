@@ -19,7 +19,14 @@ import {
   XIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react"
 
 import { Spinner } from "@/components/ui/spinner"
 import { useClosing } from "@/lib/motion"
@@ -91,8 +98,6 @@ export function Previewer(props: PreviewerProps) {
   const { files, index, onClose } = props
   const file = files[index]
   const device = useDevice()
-  const closing = useClosing()
-  const wide = device !== "phone"
   const view = file ? previewView(file.type, file.name) : "file"
   const [note, setNote] = useState<NoteTab>(props.start?.note ?? "read")
   const writing = view === "note" && note === "write" && Boolean(props.onSave)
@@ -107,17 +112,6 @@ export function Previewer(props: PreviewerProps) {
     props.start?.leaving ? "close" : undefined,
   )
   const leave = () => (edited ? setLeaving("close") : onClose())
-
-  // Keys reach the panel only from inside it, so it takes focus as it opens and gives it back to
-  // what had it as it goes. This runs before Write's box takes focus, so the box keeps it.
-  const frame = useRef<HTMLElement>(null)
-  useLayoutEffect(() => {
-    const before = document.activeElement as HTMLElement | null
-    frame.current?.focus({ preventScroll: true })
-    return () => {
-      if (before?.isConnected) before.focus({ preventScroll: true })
-    }
-  }, [])
 
   // Another file drops what was typed in the last one, and opens on Read.
   const key = file?.key
@@ -137,29 +131,17 @@ export function Previewer(props: PreviewerProps) {
     else props.onIndex(next)
   }
 
-  const panel = (
-    <section
-      ref={frame}
-      role="dialog"
-      aria-label={file.name}
-      tabIndex={-1}
+  return (
+    <PanelFrame
+      label={file.name}
+      onClose={leave}
       onKeyDown={(e) => {
-        if (e.key === "Escape") leave()
         if (writing || (e.target as HTMLElement).closest("input, textarea")) return
         if (e.key === "ArrowLeft") step(-1)
         if (e.key === "ArrowRight") step(1)
       }}
-      className={cn(
-        "relative flex min-h-0 flex-col bg-popover text-popover-foreground outline-none",
-        wide
-          ? "m-panel pointer-events-auto h-full shadow-xl ring-1 ring-border"
-          : "m-sheet h-full rounded-t-[28px] shadow-xl",
-        wide && (writing && device === "desktop" ? "w-[min(880px,72%)]" : "w-[460px]"),
-      )}
+      width={writing && device === "desktop" ? "w-[min(880px,72%)]" : undefined}
     >
-      {!wide && (
-        <span aria-hidden className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-border" />
-      )}
       <PanelHead
         file={file}
         view={view}
@@ -290,6 +272,64 @@ export function Previewer(props: PreviewerProps) {
           />
         )}
       </Presence>
+    </PanelFrame>
+  )
+}
+
+/**
+ * The Previewer's frame, for anything opened beside a screen rather than over it: a sheet on a phone
+ * that leaves the top of the screen showing, a panel at the right edge from 1024 px. Escape closes it.
+ */
+export function PanelFrame({
+  label,
+  onClose,
+  onKeyDown,
+  width,
+  children,
+}: {
+  label: string
+  onClose: () => void
+  onKeyDown?: (e: KeyboardEvent<HTMLElement>) => void
+  /** The panel's width from 1024 px, 460 px unless given. */
+  width?: string
+  children: ReactNode
+}) {
+  const wide = useDevice() !== "phone"
+  const closing = useClosing()
+
+  // Keys reach the panel only from inside it, so it takes focus as it opens and gives it back to
+  // what had it as it goes. This runs before Write's box takes focus, so the box keeps it.
+  const frame = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const before = document.activeElement as HTMLElement | null
+    frame.current?.focus({ preventScroll: true })
+    return () => {
+      if (before?.isConnected) before.focus({ preventScroll: true })
+    }
+  }, [])
+
+  const panel = (
+    <section
+      ref={frame}
+      role="dialog"
+      aria-label={label}
+      tabIndex={-1}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onClose()
+        else onKeyDown?.(e)
+      }}
+      className={cn(
+        "relative flex min-h-0 flex-col bg-popover text-popover-foreground outline-none",
+        wide
+          ? "m-panel pointer-events-auto h-full shadow-xl ring-1 ring-border"
+          : "m-sheet h-full rounded-t-[28px] shadow-xl",
+        wide && (width ?? "w-[460px]"),
+      )}
+    >
+      {!wide && (
+        <span aria-hidden className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-border" />
+      )}
+      {children}
     </section>
   )
 
@@ -308,7 +348,7 @@ export function Previewer(props: PreviewerProps) {
       data-closing={closing || undefined}
       className="absolute inset-0 z-30 flex flex-col justify-end overflow-clip"
     >
-      <div aria-hidden className="m-scrim absolute inset-0 bg-black/32" onClick={leave} />
+      <div aria-hidden className="m-scrim absolute inset-0 bg-black/32" onClick={onClose} />
       <div className="relative flex h-[calc(100%-var(--safe-top)-4.5rem)] flex-col">{panel}</div>
     </div>
   )
@@ -366,7 +406,7 @@ function PanelHead({
   )
 }
 
-function RoundButton({
+export function RoundButton({
   label,
   icon: Icon,
   onClick,

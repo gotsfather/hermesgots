@@ -41,6 +41,7 @@ import { PROJECT_FEATURES } from "@/lib/projects-host"
 import { useProjectList } from "@/screens/host-reads"
 import { randomId } from "@/lib/utils"
 import type { SentFile, Turn } from "@/chat-next/fold"
+import { useCallPanel } from "@/components/call-panel"
 import { usePreviewer, type HostFile } from "@/screens/use-previewer"
 import type { Mention } from "@/lib/mention-marker"
 import { usePicks } from "@/screens/use-picks"
@@ -265,6 +266,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       server !== undefined && key !== undefined ? { baseUrl: server, apiKey: key } : undefined,
     [server, key],
   )
+  // A command in the bot's work opens whole beside the chat, as a file does; one of the two at a time.
+  const calls = useCallPanel({ onOpen: () => preview.close() })
   const preview = usePreviewer({
     host,
     hostName: bot.host,
@@ -303,12 +306,16 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const sentFiles = useMemo(() => chatFiles(snap?.turns ?? [], bot.name), [snap?.turns, bot.name])
   const openFile = (file: SentFile) => {
     const at = sentFiles.findIndex((one) => one.path === file.path)
-    if (at >= 0) preview.open(sentFiles, at)
+    if (at < 0) return
+    calls.close()
+    preview.open(sentFiles, at)
   }
   /** Opens a reply's MEDIA file in the same Previewer, over the chat's files. */
   const openMedia = (path: string) => {
     const at = sentFiles.findIndex((one) => one.path === path)
-    if (at >= 0) preview.open(sentFiles, at)
+    if (at < 0) return
+    calls.close()
+    preview.open(sentFiles, at)
   }
   const shown: Bot = working ? { ...bot, presence: "busy" } : bot
 
@@ -664,60 +671,62 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   return {
     bot: shown,
     log:
-      !driver || !snap || snap.thread.status === "loading" ? null : (
-        <ChatLog
-          key={bot.id}
-          bot={shown}
-          snap={snap}
-          onStart={send}
-          onOlder={() => void driver.readOlder()}
-          onEarlier={() => void driver.loadEarlier()}
-          onRetry={(request) => void driver.retry(request)}
-          onResend={(row) =>
-            void driver.send(row.row.text, {
-              resend: row.row,
-              files: row.row.attachments.flatMap((one) =>
-                one.blob
-                  ? [{ id: one.id, file: new File([one.blob], one.name, { type: one.type }) }]
-                  : [],
-              ),
-              // A file already on the host, as one the Previewer asks about, goes by its path.
-              held: row.row.attachments.filter((one) => !one.blob && one.path),
-            })
-          }
-          onRemove={(id) => driver.remove(id)}
-          onSteerQueued={(id) =>
-            void driver.steerNow(id).then((took) => {
-              tell(
-                took
-                  ? `${bot.name} heard you and carries on`
-                  : "Couldn’t send that now. It stays next.",
-              )
-            })
-          }
-          onHoldReply={setHeld}
-          onAgent={(next) =>
-            setAgent((was) =>
-              was &&
-              was.session === next.session &&
-              was.title === next.title &&
-              was.sub === next.sub &&
-              was.working === next.working
-                ? was
-                : next,
-            )
-          }
-          openAgent={agent?.session}
-          onOpenFile={openFile}
-          onOpenMedia={openMedia}
-          host={host}
-          onRemoveQueued={(id) =>
-            void driver.removeQueued(id).then((took) => {
-              if (!took) tell("Couldn’t remove that message. Try again.")
-            })
-          }
-        />
-      ),
+      !driver || !snap || snap.thread.status === "loading"
+        ? null
+        : calls.wrap(
+            <ChatLog
+              key={bot.id}
+              bot={shown}
+              snap={snap}
+              onStart={send}
+              onOlder={() => void driver.readOlder()}
+              onEarlier={() => void driver.loadEarlier()}
+              onRetry={(request) => void driver.retry(request)}
+              onResend={(row) =>
+                void driver.send(row.row.text, {
+                  resend: row.row,
+                  files: row.row.attachments.flatMap((one) =>
+                    one.blob
+                      ? [{ id: one.id, file: new File([one.blob], one.name, { type: one.type }) }]
+                      : [],
+                  ),
+                  // A file already on the host, as one the Previewer asks about, goes by its path.
+                  held: row.row.attachments.filter((one) => !one.blob && one.path),
+                })
+              }
+              onRemove={(id) => driver.remove(id)}
+              onSteerQueued={(id) =>
+                void driver.steerNow(id).then((took) => {
+                  tell(
+                    took
+                      ? `${bot.name} heard you and carries on`
+                      : "Couldn’t send that now. It stays next.",
+                  )
+                })
+              }
+              onHoldReply={setHeld}
+              onAgent={(next) =>
+                setAgent((was) =>
+                  was &&
+                  was.session === next.session &&
+                  was.title === next.title &&
+                  was.sub === next.sub &&
+                  was.working === next.working
+                    ? was
+                    : next,
+                )
+              }
+              openAgent={agent?.session}
+              onOpenFile={openFile}
+              onOpenMedia={openMedia}
+              host={host}
+              onRemoveQueued={(id) =>
+                void driver.removeQueued(id).then((took) => {
+                  if (!took) tell("Couldn’t remove that message. Try again.")
+                })
+              }
+            />,
+          ),
     snap,
     session:
       opens === null && (project || newStarts.includes('"projectId"'))
@@ -731,6 +740,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     sheet: (
       <>
         {preview.node}
+        {calls.node}
         {agent && connection ? (
           <SubAgentSheet
             bot={bot}
