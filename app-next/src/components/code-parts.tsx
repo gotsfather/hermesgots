@@ -404,19 +404,33 @@ export function ModePill({
   inBox?: boolean
 }) {
   const Icon = mode === "plan" ? MapIcon : mode === "auto" ? ZapIcon : PencilIcon
+  // In the box the pill is drawn 36px tall inside a 44px tap area.
+  const look = cn(
+    "rounded-full",
+    mode === "auto" ? "bg-info/12 text-info-ink" : "bg-background ring-1 ring-border",
+  )
   return (
     <button
       type="button"
       aria-label={`Change mode: ${MODE_NAME[mode]}`}
       onClick={onClick}
       className={cn(
-        "inline-flex shrink-0 items-center gap-1.5 rounded-full font-medium whitespace-nowrap",
-        inBox ? "my-1 h-9 px-2.5 text-xs" : "h-11 px-3 text-sm",
-        mode === "auto" ? "bg-info/12 text-info" : "bg-background ring-1 ring-border",
+        "inline-flex h-11 shrink-0 items-center rounded-full font-medium whitespace-nowrap",
+        !inBox && look,
+        !inBox && "gap-1.5 px-3 text-sm",
       )}
     >
-      <Icon aria-hidden className="size-4" />
-      {MODE_NAME[mode]}
+      {inBox ? (
+        <span className={cn("inline-flex h-9 items-center gap-1.5 px-2.5 text-xs", look)}>
+          <Icon aria-hidden className="size-4" />
+          {MODE_NAME[mode]}
+        </span>
+      ) : (
+        <>
+          <Icon aria-hidden className="size-4" />
+          {MODE_NAME[mode]}
+        </>
+      )}
     </button>
   )
 }

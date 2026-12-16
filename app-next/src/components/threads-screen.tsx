@@ -167,10 +167,14 @@ export function useThreadsList({
       </button>
       <span className="flex-1 text-sm font-semibold whitespace-nowrap">{live.length} selected</span>
       {live.length === 1 && (
-        <ActionButton icon={EllipsisIcon} label="Options" onClick={() => {
+        <ActionButton
+          icon={EllipsisIcon}
+          label="Options"
+          onClick={() => {
             setMenuExtra(undefined)
             setMenu(live[0])
-          }} />
+          }}
+        />
       )}
       <ActionButton
         icon={ArchiveIcon}

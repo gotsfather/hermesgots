@@ -77,7 +77,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### A session, top to bottom
 
-- Header: back to Code, the bot’s face, the title, project and branch, then Finish.
+- Header: back to Code, the bot’s coin with the title, project and branch, then the thread’s menu, which holds Finish session.
 - The chat: what you asked, what the bot says, and each tool call with its lines added and removed.
 - The box: mode, the pull request pill, and Send, which turns into Stop while it works.
 - In the box’s place, when it waits: the plan, the command to allow, or the question.

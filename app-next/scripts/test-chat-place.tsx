@@ -557,7 +557,10 @@ for (const [name, x] of [
         assert.equal(voiceBar(), null, "letting go ends the take")
         if (x === 0) {
           assert.deepEqual(fake.bodies.confirm, { pieces: 1 }, "letting go writes it down")
-          assert.equal((find("form textarea") as HTMLTextAreaElement).value, "turn the heating down")
+          assert.equal(
+            (find("form textarea") as HTMLTextAreaElement).value,
+            "turn the heating down",
+          )
         } else {
           assert.equal(fake.bodies.confirm, undefined, "nothing was written down")
           assert.equal((find("form textarea") as HTMLTextAreaElement).value, "")
@@ -596,4 +599,90 @@ test("leaving Chat for another page drops the take, so the mic isn't left on", a
   })
   await db.conversations.clear()
   await db.profiles.clear()
+})
+
+/** A chat on the host fuller than one page, already the bot's chat on this device. */
+async function longChat(fake: ReturnType<typeof host>) {
+  await db.profiles.put(profile)
+  await db.conversations.put({
+    id: "c1",
+    profileId: "p1",
+    title: "Backups",
+    hermesSessionId: "s1",
+    createdAt: 1,
+    updatedAt: 2,
+    changedAt: 2,
+  })
+  fake.setRows(
+    Array.from({ length: 50 }, (_, i) => ({
+      id: i + 1,
+      role: i % 2 ? "assistant" : "user",
+      content: `Line ${i}`,
+      timestamp: i + 1,
+      ...(i % 2 ? { finish_reason: "stop" } : {}),
+    })),
+  )
+}
+
+/** Makes the page as tall as `height` for each scroller, since this DOM has no layout. */
+function tall(height: number) {
+  const was = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollHeight")
+  Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
+    configurable: true,
+    get: () => height,
+  })
+  const client = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientHeight")
+  Object.defineProperty(HTMLElement.prototype, "clientHeight", {
+    configurable: true,
+    get: () => 600,
+  })
+  return () => {
+    for (const [key, desc] of [
+      ["scrollHeight", was],
+      ["clientHeight", client],
+    ] as const)
+      if (desc) Object.defineProperty(HTMLElement.prototype, key, desc)
+      else delete (HTMLElement.prototype as Record<string, unknown>)[key]
+  }
+}
+
+test("a first page that fills the screen reads no more until you scroll up", async () => {
+  const fake = host()
+  await longChat(fake)
+  const back = tall(4000)
+  try {
+    await mount(screen, async () => {
+      await settle()
+      await settle()
+      assert.match(log(), /Line 49/)
+      assert.ok(
+        !fake.seen.some((line) => line.includes("/messages?") && line.includes("offset=50")),
+        "no second page on open",
+      )
+    })
+  } finally {
+    back()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("a first page that doesn't fill the screen reads the next one in on its own", async () => {
+  const fake = host()
+  await longChat(fake)
+  const back = tall(300)
+  try {
+    await mount(screen, async () => {
+      await settle()
+      await settle()
+      assert.ok(
+        fake.seen.some((line) => line.includes("/messages?") && line.includes("offset=50")),
+        "the next page is read",
+      )
+    })
+  } finally {
+    back()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
 })

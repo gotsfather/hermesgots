@@ -124,12 +124,15 @@ export function HomeTitle({ title, children }: { title: string; children?: React
   )
 }
 
-/** The way back from one project, session or routine to its home: the arrow alone, everywhere. */
-export function BackButton({ to, onClick }: { to: string; onClick?: () => void }) {
+/**
+ * The way back from one project, session or routine to its home: the arrow alone, everywhere. Its
+ * name says where it goes, or just "Back" where there is no page to name.
+ */
+export function BackButton({ to, onClick }: { to?: string; onClick?: () => void }) {
   return (
     <button
       type="button"
-      aria-label={`Back to ${to}`}
+      aria-label={to ? `Back to ${to}` : "Back"}
       onClick={onClick}
       className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent"
     >

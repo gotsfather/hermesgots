@@ -483,7 +483,7 @@ export function boardOf({
         ...base,
         sub:
           s.helpers > 0
-            ? `Working · ${s.helpers} ${s.helpers === 1 ? "helper" : "helpers"}`
+            ? `Working · ${s.helpers} ${s.helpers === 1 ? "sub-agent" : "sub-agents"}`
             : "Working",
         tone: "green",
         spin: true,
