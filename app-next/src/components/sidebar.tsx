@@ -22,7 +22,14 @@ import { CoinFace } from "./coin-face"
 import { ALL, AWAY, NO_LINES, TODAY, TONE_CLASS, type PlaceLine, type SideGroup } from "./menu-data"
 import { PLACES, ROW_PLACES, shownPlaces, type Place } from "./places"
 import { CountBadge, StatusDot } from "./status-marks"
-import { DONE_SHOWN, KIND_ICON, todayGroups, type LaterRow, type Thread } from "./threads-data"
+import {
+  DONE_SHOWN,
+  KIND_ICON,
+  todayGroups,
+  todayIsEmpty,
+  type LaterRow,
+  type Thread,
+} from "./threads-data"
 import { RailWorkshop, WorkshopPanel, type WorkshopProps } from "./workshop"
 
 interface BotCardProps {
@@ -457,6 +464,42 @@ export function ThreadSideList({
         </section>
       )}
     </div>
+  )
+}
+
+/**
+ * Today or All threads with the list under it: one part for the docked sidebar and the phone
+ * drawer, so the switch, its empty-day rule and the rows stay in step.
+ */
+export function SidebarThreads({
+  rows,
+  later,
+  current,
+  onOpen,
+  onLater,
+}: {
+  rows: Thread[]
+  /** Today's routines still to run, listed under what is moving. */
+  later?: LaterRow[]
+  current?: string
+  onOpen: (t: Thread) => void
+  onLater?: (r: LaterRow) => void
+}) {
+  const [view, setView] = useState<"today" | "all">("today")
+  // With nothing for today, the sidebar shows All and leaves the switch out, as Threads does.
+  const todayEmpty = todayIsEmpty(rows, later ?? [])
+  return (
+    <>
+      {!todayEmpty && <ViewSwitch view={view} onView={setView} />}
+      <ThreadSideList
+        rows={rows}
+        later={later}
+        view={todayEmpty ? "all" : view}
+        current={current}
+        onOpen={onOpen}
+        onLater={onLater}
+      />
+    </>
   )
 }
 
