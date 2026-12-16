@@ -29,6 +29,7 @@ export type KindId =
   | "web"
   | "browsed"
   | "skill"
+  | "learned"
   | "plan"
   | "pr"
   | "cron"
@@ -70,6 +71,13 @@ const SKILL: Kind = {
   id: "skill",
   verb: "Updated",
   doing: "Updating",
+  title: { one: "a skill", many: "skills" },
+}
+/** A skill the bot read (`skill_view`): its own id, as `read` would fold it into a run of file reads. */
+const LEARNED: Kind = {
+  id: "learned",
+  verb: "Read",
+  doing: "Reading",
   title: { one: "a skill", many: "skills" },
 }
 const PLANNED: Kind = { id: "plan", verb: "Updated", doing: "Updating", title: "todos" }
@@ -162,6 +170,7 @@ const KINDS: Record<string, Kind> = {
   web_search: WEB,
   web_extract: WEB,
   skill_manage: SKILL,
+  skill_view: LEARNED,
   // The retired tool only ever opened its pull request, and keeps those words.
   open_pull_request: OPENED_PR,
 }
@@ -286,7 +295,11 @@ export function phrases(tools: ToolEvent[]) {
       counts.set(kind, { ...seen, refused: seen.refused + 1 })
       continue
     }
-    counts.set(kind, { ...seen, count: seen.count + 1, running: seen.running || tool.status === "running" })
+    counts.set(kind, {
+      ...seen,
+      count: seen.count + 1,
+      running: seen.running || tool.status === "running",
+    })
   }
   return [...counts].flatMap(([kind, { count, running, refused }]) => [
     ...(count ? [`${running ? kind.doing : kind.verb} ${noun(kind, count)}`] : []),
@@ -303,9 +316,7 @@ const firstLine = (text: string) => text.trim().split("\n")[0].trim()
 
 /** What a call's result says happened: it worked, it failed, or nobody ran it (ADR 0098). */
 export type CallOutcome =
-  | { state: "ok" }
-  | { state: "failed"; reason?: string }
-  | { state: "refused" }
+  { state: "ok" } | { state: "failed"; reason?: string } | { state: "refused" }
 
 /**
  * The rule a result is read by: a terminal command on its exit code, every other tool on
@@ -316,7 +327,10 @@ export type CallOutcome =
 export function callOutcome(tool: string, result?: string): CallOutcome {
   if (!result) return { state: "ok" }
   const envelope = readEnvelope(result)
-  if (!envelope) return /^Error\b/.test(result) ? { state: "failed", reason: firstLine(result) } : { state: "ok" }
+  if (!envelope)
+    return /^Error\b/.test(result)
+      ? { state: "failed", reason: firstLine(result) }
+      : { state: "ok" }
   const fields = envelope.fields
   if (fields.status === "blocked") return { state: "refused" }
   const error = fields.error ?? fields.message

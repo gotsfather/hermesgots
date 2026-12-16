@@ -3,7 +3,14 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { callStep, itemOf, lineDiff, thoughtStep, unifiedLines } from "../src/chat-next/steps.ts"
+import {
+  callStep,
+  itemOf,
+  lineDiff,
+  MAX_SKILL_CHARS,
+  thoughtStep,
+  unifiedLines,
+} from "../src/chat-next/steps.ts"
 
 const tool = (fields) => ({
   toolCallId: "1",
@@ -192,7 +199,12 @@ test("a V4A patch that failed part way still shows the files it changed", () => 
         error: "Could not find context in y.ts",
       }),
     },
-    tool({ tool: "patch", label: "x.ts", status: "failed", error: "Could not find context in y.ts" }),
+    tool({
+      tool: "patch",
+      label: "x.ts",
+      status: "failed",
+      error: "Could not find context in y.ts",
+    }),
     "Edited x.ts",
   )
   assert.equal(step.diff.length, 2)
@@ -213,7 +225,12 @@ test("a batch of skill edits shows each edit's diff, as Hermes's skill tool give
             old_string: "## Reading the result",
             new_string: "## What makes it better\n\nWorkers.\n\n## Reading the result",
           },
-          { action: "write_file", name: "litellm-proxy-maintenance", file_path: "scripts/a.sh", file_content: "echo hi" },
+          {
+            action: "write_file",
+            name: "litellm-proxy-maintenance",
+            file_path: "scripts/a.sh",
+            file_content: "echo hi",
+          },
         ],
       }),
       result: JSON.stringify({ success: true, message: "Applied 2 operations" }),
@@ -222,7 +239,10 @@ test("a batch of skill edits shows each edit's diff, as Hermes's skill tool give
     "Updated a skill",
   )
   assert.equal(step.kind, "edit")
-  assert.equal(step.input, "litellm-proxy-maintenance/references/latency-benchmarking.md and 1 more")
+  assert.equal(
+    step.input,
+    "litellm-proxy-maintenance/references/latency-benchmarking.md and 1 more",
+  )
   assert.deepEqual(
     step.diff.map((line) => line.k),
     ["add", "add", "add", "add", "ctx", "gap", "add"],
@@ -236,7 +256,12 @@ test("one skill patch, not in a batch, shows its diff too", () => {
     {
       id: "1",
       name: "skill_manage",
-      arguments: JSON.stringify({ action: "patch", name: "notes", old_string: "a", new_string: "b" }),
+      arguments: JSON.stringify({
+        action: "patch",
+        name: "notes",
+        old_string: "a",
+        new_string: "b",
+      }),
       result: JSON.stringify({ success: true, message: "Patched" }),
     },
     tool({ tool: "skill_manage", label: "notes" }),
@@ -262,4 +287,48 @@ test("deleting a skill changes no lines, so it stays a plain step", () => {
   )
   assert.equal(step.kind, "other")
   assert.equal(step.diff, undefined)
+})
+
+const viewed = (result, fields = {}) =>
+  callStep(
+    { id: "1", name: "skill_view", arguments: '{"name":"canvas-craft"}', result },
+    tool({ tool: "skill_view", label: "canvas-craft", ...fields }),
+    "Read a skill",
+  )
+
+test("a skill read keeps its name and its text, without the SKILL.md frontmatter", () => {
+  const content =
+    "---\nname: canvas-craft\ndescription: how to build a page\n---\n# Canvas craft\n\nBody."
+  const step = viewed(JSON.stringify({ success: true, name: "canvas-craft", content }))
+  assert.deepEqual(step.skill, { name: "canvas-craft", text: "# Canvas craft\n\nBody." })
+  assert.equal(step.partial, undefined)
+  assert.deepEqual(viewed("# Plain\n\nText").skill, {
+    name: "canvas-craft",
+    text: "# Plain\n\nText",
+  })
+})
+
+test("a skill read with no text yet, or a trimmed one, keeps only its name", () => {
+  assert.deepEqual(viewed(undefined, { status: "running" }).skill, { name: "canvas-craft" })
+  assert.deepEqual(viewed("[Old tool output cleared to save context]").skill, {
+    name: "canvas-craft",
+  })
+})
+
+test("a cut skill read is marked partial, and a failed one never shows its error as the skill", () => {
+  const whole = JSON.stringify({
+    success: true,
+    content: "# Canvas craft\n\n" + "Words. ".repeat(80),
+  })
+  const cut = viewed(`${whole.slice(0, 480)}...`)
+  assert.equal(cut.partial, true)
+  assert.ok(cut.skill.text.startsWith("# Canvas craft"))
+  const failed = viewed("Error: Skill 'canvas-craft' not found", { status: "failed" })
+  assert.deepEqual(failed.skill, { name: "canvas-craft" })
+})
+
+test("a long skill keeps only its start, marked as going on", () => {
+  const step = viewed(JSON.stringify({ content: "x".repeat(MAX_SKILL_CHARS + 10) }))
+  assert.equal(step.skill.text.length, MAX_SKILL_CHARS)
+  assert.equal(step.skill.cut, true)
 })

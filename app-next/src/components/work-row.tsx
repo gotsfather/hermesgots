@@ -17,7 +17,7 @@ import {
   WrenchIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
 import type { DiffLine, Step, StepKind } from "@/chat-next/rows"
@@ -127,12 +127,7 @@ export function WorkRow({
           )}
           <ol className="m-0 flex list-none flex-col gap-3.5 p-0">
             {all.slice(hidden).map((step, i) => (
-              <StepItem
-                key={hidden + i}
-                step={step}
-                first={i === 0}
-                last={hidden + i === n - 1}
-              />
+              <StepItem key={hidden + i} step={step} first={i === 0} last={hidden + i === n - 1} />
             ))}
           </ol>
         </div>
@@ -180,8 +175,8 @@ function StepItem({ step, first, last }: { step: Step; first: boolean; last: boo
 }
 
 /** Each step's mark is a 28px tile with its kind's 16px icon, the app's icon size: a brain for a
- * thought, a terminal on dark for a command (red once it fails), a pen on green for an edit, a quiet
- * round one for a read or a search. The step at work pulses in the hub's green. */
+ * thought, a terminal on dark for a command (red once it fails), a pen on green for an edit, an open
+ * book for a skill read, a quiet round one for a read or a search. The step at work pulses in the hub's green. */
 function Mark({ step }: { step: Step }) {
   const Icon = step.skill ? BookOpenIcon : ICON[step.kind]
   const tone = step.running
@@ -257,6 +252,13 @@ function Thought({ text }: { text: string }) {
 function Command({ step }: { step: Step }) {
   const out = step.output ?? []
   const bad = step.exit !== undefined && step.exit !== 0
+  const outRef = useRef<HTMLPreElement>(null)
+  const last = out.at(-1)
+  // Each time the output grows, as a cut live result gives way to the whole one, open at its end.
+  useLayoutEffect(() => {
+    const el = outRef.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [out.length, last])
   return (
     <>
       <div className="overflow-hidden rounded-xl bg-terminal text-terminal-foreground">
@@ -283,11 +285,13 @@ function Command({ step }: { step: Step }) {
               Exit {step.exit}
             </span>
           )}
-          {step.running && <Spinner aria-hidden className="size-3.5 shrink-0 text-terminal-prompt" />}
+          {step.running && (
+            <Spinner aria-hidden className="size-3.5 shrink-0 text-terminal-prompt" />
+          )}
         </div>
         {out.length > 0 && (
           <pre
-            ref={toEnd}
+            ref={outRef}
             tabIndex={0}
             aria-label="Output"
             className="m-0 max-h-60 overflow-y-auto px-3 pt-2 pb-3 font-mono text-xs leading-5 font-normal break-words whitespace-pre-wrap opacity-85"
@@ -305,11 +309,6 @@ function Command({ step }: { step: Step }) {
   )
 }
 
-/** Opens a command's output at its last line. */
-const toEnd = (el: HTMLElement | null) => {
-  if (el) el.scrollTop = el.scrollHeight
-}
-
 const LINE: Record<DiffLine["k"], string> = {
   add: "bg-success/12 text-success-ink",
   del: "bg-destructive/10 text-destructive-ink",
@@ -321,7 +320,6 @@ const SIGN: Record<DiffLine["k"], string> = { add: "+", del: "−", ctx: " ", ga
 /** A card: the file and the lines it changed, then its diff with each line's number in the file. */
 function Edit({ step }: { step: Step }) {
   const diff = step.diff ?? []
-  const shown = diff
   const numbered = diff.some((line) => line.n !== undefined)
   return (
     <>
@@ -329,7 +327,7 @@ function Edit({ step }: { step: Step }) {
         <div
           className={cn(
             "flex min-w-0 items-center gap-2 px-3 py-2",
-            shown.length > 0 && "border-b border-border",
+            diff.length > 0 && "border-b border-border",
           )}
         >
           <Mono className="min-w-0 flex-1">{step.input ? fileNameOf(step.input) : step.t}</Mono>
@@ -338,20 +336,20 @@ function Edit({ step }: { step: Step }) {
           )}
           {step.running && <Spinner aria-hidden className="size-3.5 shrink-0 text-(--hub)" />}
         </div>
-        {shown.length > 0 && (
+        {diff.length > 0 && (
           <div
             role="group"
             aria-label="Changes"
             tabIndex={0}
             className="max-h-72 overflow-y-auto py-2 font-mono text-xs leading-5"
           >
-            {shown.map((line, i) => (
-              <span
-                key={i}
-                className={cn("flex gap-2.5 px-2.5", LINE[line.k])}
-              >
+            {diff.map((line, i) => (
+              <span key={i} className={cn("flex gap-2.5 px-2.5", LINE[line.k])}>
                 {numbered && (
-                  <span aria-hidden className="w-7 shrink-0 text-right text-muted-foreground/70 select-none">
+                  <span
+                    aria-hidden
+                    className="w-7 shrink-0 text-right text-muted-foreground/70 select-none"
+                  >
                     {line.n ?? ""}
                   </span>
                 )}
@@ -380,12 +378,14 @@ function SkillRead({ step, skill }: { step: Step; skill: NonNullable<Step["skill
   return (
     <>
       <span className="flex min-w-0 items-center gap-1.5 text-sm leading-[22px]">
-        <span className="shrink-0 font-semibold">{step.running ? "Reading skill" : "Read skill"}</span>
+        <span className="shrink-0 font-semibold">
+          {step.running ? "Reading skill" : "Read skill"}
+        </span>
         {skill.text ? (
           <button
             type="button"
             onClick={() => setOpen(true)}
-            className="-my-3 min-h-11 min-w-0 truncate rounded-full px-1.5 font-mono text-[13px] text-info underline-offset-2 hover:underline"
+            className="-my-3 min-h-11 min-w-0 truncate rounded-full px-1.5 font-mono text-[13px] text-info-ink underline-offset-2 hover:underline"
           >
             {skill.name}
           </button>
@@ -400,6 +400,9 @@ function SkillRead({ step, skill }: { step: Step; skill: NonNullable<Step["skill
         {open && skill.text && (
           <PageSheet title={skill.name} sub="Skill" onClose={() => setOpen(false)}>
             <Markdown text={skill.text} className="pb-2 text-[15px]" />
+            {skill.cut && (
+              <p className="pb-2 text-xs text-muted-foreground">The skill goes on past here.</p>
+            )}
           </PageSheet>
         )}
       </Presence>
@@ -441,23 +444,12 @@ function Notes({ step }: { step: Step }) {
   )
 }
 
-function MoreButton({
-  onClick,
-  className,
-  children,
-}: {
-  onClick: () => void
-  className?: string
-  children: React.ReactNode
-}) {
+function MoreButton({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className={cn(
-        "-my-2 -ml-2 h-11 self-start rounded-full px-2 text-xs font-medium whitespace-nowrap text-muted-foreground hover:bg-accent",
-        className,
-      )}
+      className="-my-2 -ml-2 h-11 self-start rounded-full px-2 text-xs font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
     >
       {children}
     </button>
