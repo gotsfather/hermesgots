@@ -509,11 +509,25 @@ The tags live in `src/components/facts.ts`, and `FactTag` draws them.
 
 ## Colors
 
-The palette is Catppuccin's (https://catppuccin.com/palette/): Latte in the light and Mocha in the
-dark, with one green accent and the bots' own colours. **Light and dark use the
+A **theme** picks the palette the app draws with, and a **mode** (light, dark or system) picks
+which half of it. Settings › Appearance chooses both; AMOLED is the default theme.
+
+**Catppuccin** (https://catppuccin.com/palette/) is the first theme: Latte in the light and Mocha in
+the dark, with one green accent and the bots' own colours. **Light and dark use the
 same token names**: a screen reads `{colors.background}`, `{colors.card}`, `{colors.foreground}` and
-the rest, and the mode swaps the values in `src/index.css`. The values listed above are the light
-ones. A colour written as a literal instead of a token is a bug that shows only in the dark.
+the rest, and the theme and mode swap the values in `src/index.css`. The values listed above are
+Catppuccin's light ones. A colour written as a literal instead of a token is a bug that shows only
+in the dark.
+
+**AMOLED** is the second theme: it keeps Catppuccin's accents and tones and moves the neutral
+surfaces to pure white in the light and pure black in the dark. In the light `background`, `card`
+and `popover` are `oklch(1 0 0)`, `foreground` is `oklch(0.145 0 0)`, `muted` is `oklch(0.955 0 0)`,
+`muted-foreground` is `oklch(0.44 0 0)`, `border` is `oklch(0.88 0 0)` and `input` is
+`oklch(0.82 0 0)`. In the dark `background` is `oklch(0 0 0)`, `card` and `popover` are
+`oklch(0.145 0 0)`, `foreground` is `oklch(0.985 0 0)`, `muted` is `oklch(0.2 0 0)`,
+`muted-foreground` is `oklch(0.78 0 0)`, `border` is white at 12% and `input` is white at 18%. A
+device applies the theme as `data-theme` on the root element, so the cards' previews can show
+either palette beside the one in use.
 
 - **Background, card and popover:** the page, what is grouped on it, and what opens over both. Each
   has its own ink (`{colors.card-foreground}`, `{colors.popover-foreground}`), so text never borrows

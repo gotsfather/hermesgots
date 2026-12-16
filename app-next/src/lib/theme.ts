@@ -1,0 +1,126 @@
+/**
+ * The app's themes, and the device's choice between them. A **theme** is the colour palette the
+ * whole app draws with: Catppuccin's Latte and Mocha, or AMOLED's true white and true black with
+ * Catppuccin's accents. A **mode** (light, dark or system) stays with next-themes on this device;
+ * only the theme choice follows the account, as the appearance document `sync.ts` carries.
+ *
+ * The choice is kept in this device's localStorage for the first paint, as the mode is, and the
+ * same record is the one the account sync merges on its clock. `data-theme` on the root element
+ * picks the tokens in `index.css`; an old build without a choice reads AMOLED.
+ */
+import { readLocal, writeLocal } from "./local.ts"
+
+export const THEMES = [
+  { value: "catppuccin", label: "Catppuccin" },
+  { value: "amoled", label: "AMOLED" },
+] as const
+
+export type ThemeName = (typeof THEMES)[number]["value"]
+
+/** The theme a device draws until someone picks another, and an account carries none. */
+export const DEFAULT_THEME: ThemeName = "amoled"
+
+export interface ThemeRecord {
+  value: ThemeName
+  /** This device's clock for the choice, and the clock the account's record merges on. */
+  at: number
+}
+
+/** The name of the account document's record that holds the theme choice. */
+export const THEME_RECORD = "theme"
+
+const KEY = "theme-choice"
+
+export function isThemeName(raw: unknown): raw is ThemeName {
+  return THEMES.some((theme) => theme.value === raw)
+}
+
+export function themeLabel(value: ThemeName) {
+  return THEMES.find((theme) => theme.value === value)?.label ?? THEMES[1].label
+}
+
+/** This device's record: the stored choice, or AMOLED at clock 0 so an account's choice can win. */
+export function readThemeRecord(): ThemeRecord {
+  try {
+    const stored: unknown = JSON.parse(readLocal(KEY) ?? "null")
+    if (stored && typeof stored === "object" && isThemeName((stored as ThemeRecord).value)) {
+      const at = (stored as ThemeRecord).at
+      return {
+        value: (stored as ThemeRecord).value,
+        at: typeof at === "number" && Number.isFinite(at) && at > 0 ? Math.floor(at) : 0,
+      }
+    }
+  } catch {
+    // A mangled value is no stored choice: the default stands.
+  }
+  return { value: DEFAULT_THEME, at: 0 }
+}
+
+function writeThemeRecord(record: ThemeRecord) {
+  writeLocal(KEY, JSON.stringify(record))
+}
+
+const listeners = new Set<() => void>()
+
+export function subscribeTheme(listener: () => void) {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+function announce() {
+  for (const listener of listeners) listener()
+}
+
+/** Puts the chosen theme on the root element, where `index.css` reads `data-theme`. */
+export function applyTheme(value: ThemeName, notify = true) {
+  if (typeof document !== "undefined") document.documentElement.dataset.theme = value
+  if (notify) announce()
+}
+
+/** Applies the stored choice at startup, before the first paint. */
+export function applyStoredTheme() {
+  applyTheme(readThemeRecord().value, false)
+}
+
+/** The device's theme now. */
+export function currentTheme(): ThemeName {
+  return readThemeRecord().value
+}
+
+/**
+ * Picks a theme on this device: applies it at once and moves the record's clock so the next sync
+ * carries it to the account. Pressing the theme already in use writes nothing.
+ */
+export function setThemeChoice(value: ThemeName, now = Date.now()): ThemeRecord {
+  const current = readThemeRecord()
+  if (current.value === value) {
+    applyTheme(value)
+    return current
+  }
+  const next: ThemeRecord = { value, at: Math.max(now, current.at + 1) }
+  writeThemeRecord(next)
+  applyTheme(value)
+  return next
+}
+
+/** The theme record as the account's appearance document holds it. */
+export function themeDoc(record: ThemeRecord = readThemeRecord()) {
+  return { [THEME_RECORD]: { at: record.at, value: record.value } }
+}
+
+/**
+ * Takes the account's record for this device: a value this build knows replaces the stored choice
+ * and is applied at once; an unknown value changes nothing.
+ */
+export function adoptTheme(entry: { at?: unknown; value?: unknown } | undefined): boolean {
+  if (!entry || !isThemeName(entry.value)) return false
+  const at =
+    typeof entry.at === "number" && Number.isFinite(entry.at) && entry.at > 0
+      ? Math.floor(entry.at)
+      : 0
+  writeThemeRecord({ value: entry.value, at })
+  applyTheme(entry.value)
+  return true
+}
