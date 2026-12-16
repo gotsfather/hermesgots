@@ -162,7 +162,14 @@ export function sandboxedDocument(
     policy,
     afterPolicy = "",
     afterSafety = "",
-  }: { policy: string; afterPolicy?: string; afterSafety?: string },
+    head = findHead(html),
+  }: {
+    policy: string
+    afterPolicy?: string
+    afterSafety?: string
+    /** The page's head, where the caller has found it already. */
+    head?: { index: number; length: number } | null
+  },
 ): string {
   const prefix =
     `<meta http-equiv="Content-Security-Policy" content="${policy}">` +
@@ -170,7 +177,6 @@ export function sandboxedDocument(
     `<script>${NO_PEER}</script>` +
     `<script>${SUBMIT_IN_PLACE}</script>` +
     afterSafety
-  const head = findHead(html)
   if (!head) return `<head>${prefix}</head>` + html
   const at = head.index + head.length
   return html.slice(0, at) + prefix + html.slice(at)

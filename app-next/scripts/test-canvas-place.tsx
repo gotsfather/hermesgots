@@ -7,7 +7,8 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"
 
-import { setBoard, syncBoard, ownerOf, rememberOwners, useBoard } from "@/lib/canvas-board"
+import { setBoard, syncBoard, useBoard } from "@/lib/canvas-board"
+import { pictureStamp } from "@/components/canvas-picture"
 import { canvasOf, pageOf } from "@/lib/canvas-host"
 import {
   ageWords,
@@ -154,7 +155,13 @@ test("the board follows the host: a lost widget leaves, a size it no longer allo
     { bot: "p2", id: "c1", size: "2x2" },
   ])
   syncBoard("p1", [
-    { id: "c1", title: "Plant log", archived: false, widget: { sizes: ["2x2", "4x2"] } },
+    {
+      id: "c1",
+      title: "Plant log",
+      archived: false,
+      version: 3,
+      widget: { sizes: ["2x2", "4x2"], refreshMinutes: 60 },
+    },
   ])
   let board: ReturnType<typeof useBoard> = []
   setBoard((was) => {
@@ -162,14 +169,29 @@ test("the board follows the host: a lost widget leaves, a size it no longer allo
     return was
   })
   assert.deepEqual(board, [
-    { bot: "p1", id: "c1", size: "2x2", title: "Plant log", sizes: ["2x2", "4x2"] },
+    {
+      bot: "p1",
+      id: "c1",
+      size: "2x2",
+      title: "Plant log",
+      sizes: ["2x2", "4x2"],
+      version: 3,
+      refresh: 60,
+    },
     { bot: "p2", id: "c1", size: "2x2" },
   ])
   setBoard(() => [])
+})
 
-  rememberOwners("p1", ["c1"])
-  assert.equal(ownerOf("c1"), "p1")
-  assert.equal(ownerOf("never"), undefined)
+test("a widget's picture is drawn again on a new version, its own refresh, or Refresh now", () => {
+  const hour = 3_600_000
+  const at = pictureStamp(3, 60, 10 * hour)
+  assert.equal(pictureStamp(3, 60, 10 * hour + 59 * 60_000), at)
+  assert.notEqual(pictureStamp(3, 60, 11 * hour), at)
+  assert.notEqual(pictureStamp(4, 60, 10 * hour), at)
+  assert.notEqual(pictureStamp(3, 60, 10 * hour, 1), at)
+  // Drawn by hand: time alone never draws it again.
+  assert.equal(pictureStamp(3, 0, 0), pictureStamp(3, 0, 1000 * hour))
 })
 
 const profile = (base: string): Profile => ({

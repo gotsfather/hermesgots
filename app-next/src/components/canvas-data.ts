@@ -26,10 +26,9 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
-import { WIDGET_SIZES } from "@/lib/widget-sizes"
+import { WIDGET_SIZES, type WidgetSize } from "@/lib/widget-sizes"
 
-export { WIDGET_SIZES }
-export type WidgetSize = (typeof WIDGET_SIZES)[number]
+export { WIDGET_SIZES, type WidgetSize }
 
 /** A widget's size as the board says it: 2×2. */
 export const sizeWords = (size: WidgetSize) => size.replace("x", "×")
@@ -165,7 +164,7 @@ export function hueOf(id: string) {
   return h
 }
 
-const W3: WidgetSize[] = ["2x2", "4x2", "4x4"]
+const W3: WidgetSize[] = [...WIDGET_SIZES]
 
 export const SEED: (CanvasView & { drawn: Drawn })[] = [
   {

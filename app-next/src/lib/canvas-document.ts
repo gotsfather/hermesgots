@@ -27,14 +27,11 @@ import {
   sandboxedDocument,
 } from "./sandboxed-document.ts"
 
+import type { WidgetSize } from "./widget-sizes.ts"
+
 export { SUBMIT_IN_PLACE }
 
 export type CanvasMode = "light" | "dark"
-
-/** The launcher widget sizes a canvas's widget view may render at (`plugin/canvases.py`). */
-export const WIDGET_SIZES = ["2x2", "4x2", "4x4"] as const
-
-export type CanvasWidgetSize = (typeof WIDGET_SIZES)[number]
 
 export const CANVAS_CSP = SANDBOX_CSP
 
@@ -173,7 +170,8 @@ function askName(tag: string): string | null {
  */
 function commentSpans(html: string): Array<[number, number]> {
   const spans: Array<[number, number]> = []
-  const lower = html.toLowerCase()
+  // Lowered once, and only for a page that has a comment to place.
+  let lowered: string | undefined
   let at = 0
   for (;;) {
     const opened = html.indexOf("<!--", at)
@@ -193,7 +191,7 @@ function commentSpans(html: string): Array<[number, number]> {
     }
     // A `<!--` inside a script's or a style's own text is that element's text, not a comment the
     // parser sees, so it opens nothing here either.
-    if (rawTextAt(lower, opened)) {
+    if (rawTextAt((lowered ??= html.toLowerCase()), opened)) {
       at = opened + 4
       continue
     }
@@ -366,7 +364,7 @@ function withNative(html: string, native: boolean): string {
  * `data-widget-size`, when rendering a widget view: lets a widget adapt density across `2x2`,
  * `4x2` and `4x4` viewports via `document.documentElement.dataset.widgetSize`.
  */
-function withWidgetSize(html: string, widgetSize?: CanvasWidgetSize): string {
+function withWidgetSize(html: string, widgetSize?: WidgetSize): string {
   if (!widgetSize) return html
   return rewriteHtml(html, (attributes) => {
     const declared = /\bdata-widget-size\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i.exec(attributes)
@@ -423,7 +421,7 @@ export function canvasDocument(
     /** Whether the app is the Android shell, which leaves the bar to its WebView. */
     native?: boolean
     /** Target size class when rendering a canvas's widget view (`data-widget-size`). */
-    widgetSize?: CanvasWidgetSize
+    widgetSize?: WidgetSize
   },
 ): string {
   const asks = liveAsks(html)
@@ -434,6 +432,7 @@ export function canvasDocument(
   const head = findHead(page)
   if (!head) throw new Error("a canvas document needs a <head> to be drawn")
   return sandboxedDocument(page, {
+    head,
     policy: foreign ? FOREIGN_CANVAS_CSP : CANVAS_CSP,
     // The theme and the app's scrollbar, then each library's own stylesheet, then the page's compiled
     // classes: a floor under the page's look, so a page that styles a library's element itself still

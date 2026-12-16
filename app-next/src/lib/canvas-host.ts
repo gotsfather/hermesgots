@@ -9,7 +9,7 @@
  */
 import { widgetMetaOf, type CanvasWidgetMeta } from "@/lib/canvas-widget"
 import type { CanvasDoc, CanvasGrant } from "@/lib/canvas-bridge"
-import type { CanvasWidgetSize } from "@/lib/canvas-document"
+import type { WidgetSize } from "@/lib/widget-sizes"
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from "@/lib/freshness"
 import { pluginRoot } from "@/lib/host-url"
 import { PluginRefused, pluginCall, type HostConnection } from "@/lib/plugin-info"
@@ -403,7 +403,7 @@ export async function dataPage(
 export function widgetUrl(
   host: HostConnection,
   id: string,
-  size: CanvasWidgetSize,
+  size: WidgetSize,
   mode: "light" | "dark",
 ) {
   return `${pluginRoot(host.baseUrl)}${root(id, `/widget/render?size=${size}&mode=${mode}`)}`
@@ -416,7 +416,7 @@ const RENDER_MS = 65_000
 export async function widgetPicture(
   host: HostConnection,
   id: string,
-  size: CanvasWidgetSize,
+  size: WidgetSize,
   mode: "light" | "dark",
   signal?: AbortSignal,
 ) {

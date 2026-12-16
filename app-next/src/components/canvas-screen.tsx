@@ -7,6 +7,7 @@
  */
 import { useEffect, useRef, useState } from "react"
 
+import { WIDGET_DEFAULT_REFRESH_MINUTES, WIDGET_DEFAULT_SIZE } from "@/lib/canvas-widget"
 import { cn } from "@/lib/utils"
 import { BOTS, botById } from "./bots"
 import { Toast } from "./hub"
@@ -510,7 +511,7 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
 
   // the sheets
   const sheetC = current ?? (sheet === "widget" ? byId("energy") : undefined)
-  const widgetSize = size ?? sheetC?.widget?.size ?? "4x2"
+  const widgetSize = size ?? sheetC?.widget?.size ?? WIDGET_DEFAULT_SIZE
   const over = (
     <>
       {sheet === "make" && (
@@ -546,7 +547,7 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
           onSize={setSize}
           mode={mode}
           onMode={setMode}
-          refresh={sheetC.widget?.refresh ?? 30}
+          refresh={sheetC.widget?.refresh ?? WIDGET_DEFAULT_REFRESH_MINUTES}
           onRefresh={(minutes) => {
             const w = sheetC.widget
             if (w) patch(sheetC.id, { widget: { ...w, refresh: minutes } })

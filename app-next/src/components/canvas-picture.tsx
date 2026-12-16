@@ -11,6 +11,7 @@ import { WorkSpinner } from "@/components/work-marks"
 import type { BoardTile } from "@/lib/canvas-board"
 import type { CanvasMode } from "@/lib/canvas-document"
 import { widgetPicture } from "@/lib/canvas-host"
+import { WIDGET_DEFAULT_REFRESH_MINUTES } from "@/lib/canvas-widget"
 import { db } from "@/lib/db"
 import type { HostConnection } from "@/lib/plugin-info"
 import { useMinute } from "@/lib/use-minute"
@@ -26,6 +27,20 @@ function keep(key: string, url: string) {
     pictures.delete(oldest)
     URL.revokeObjectURL(gone)
   }
+}
+
+/**
+ * When a widget's picture is drawn again, one rule for the board and the widget sheet: a new version,
+ * its own refresh coming round (never, for one drawn by hand), or Refresh now (`nudge`).
+ */
+export function pictureStamp(
+  version: number | undefined,
+  refresh: number | undefined,
+  now: number,
+  nudge = 0,
+) {
+  const every = (refresh ?? WIDGET_DEFAULT_REFRESH_MINUTES) * 60_000
+  return `${version ?? 0}:${every > 0 ? Math.floor(now / every) : 0}:${nudge}`
 }
 
 /** A widget's picture as its host draws it, with a spinner until it comes. */
@@ -76,7 +91,7 @@ export function HostPicture({
   )
 }
 
-/** One tile's picture, from whichever bot's host it belongs to, redrawn once a quarter hour. */
+/** One tile's picture, from whichever bot's host it belongs to, drawn again as its widget asks. */
 export function BoardPicture({
   tile,
   mode,
@@ -93,7 +108,7 @@ export function BoardPicture({
     () => (baseUrl !== undefined && apiKey !== undefined ? { baseUrl, apiKey } : undefined),
     [baseUrl, apiKey],
   )
-  const quarter = Math.floor(useMinute() / (15 * 60_000))
+  const stamp = pictureStamp(tile.version, tile.refresh, useMinute())
   if (!host) return <span className="block size-full" />
   return (
     <HostPicture
@@ -101,7 +116,7 @@ export function BoardPicture({
       id={tile.id}
       size={tile.size}
       mode={mode}
-      stamp={String(quarter)}
+      stamp={stamp}
       title={title}
     />
   )

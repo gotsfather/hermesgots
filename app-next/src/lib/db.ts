@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable, type Table } from "dexie"
 
+import { removeCanvasWidgetBot, syncCanvasWidgetBot } from "@/lib/canvas-widget-native"
 import type { Face } from "@/lib/face"
 
 /**
@@ -203,6 +204,11 @@ export async function writeSetting(key: string, value: unknown) {
 /** Changes a bot's synced fields, moving the clock sync merges on. */
 export async function updateProfile(id: string, changes: Partial<Profile>) {
   await db.profiles.update(id, { ...changes, updatedAt: Date.now() })
+  // A bot's home screen widgets reach its host on their own, so they hear of a new host or key.
+  if (changes.baseUrl !== undefined || changes.apiKey !== undefined) {
+    const after = await db.profiles.get(id)
+    if (after) void syncCanvasWidgetBot(after)
+  }
 }
 
 /**
@@ -232,6 +238,7 @@ export async function deleteProfile(id: string, { remote = false } = {}) {
         await db.tombstones.put({ id: `bot:${id}`, profileId: id, deletedAt: Date.now() })
     },
   )
+  void removeCanvasWidgetBot(id)
 }
 
 /** Everything this device holds for an account, for signing out. */
