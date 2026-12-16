@@ -7,11 +7,12 @@
 import { SquareTerminalIcon, XIcon } from "lucide-react"
 import { createContext, useContext, useState, type ReactNode } from "react"
 
-import { MAX_LINES } from "@/chat-next/steps"
+import { exitOf, linesOf, MAX_LINES } from "@/chat-next/steps"
 import type { Step } from "@/chat-next/rows"
 import { Presence } from "./presence"
 import { PanelFrame, RoundButton } from "./previewer"
 import { useDevice } from "./responsive"
+import { StepNotes } from "./step-notes"
 
 /** On a phone a long command shows this many lines, with the rest a tap away. */
 const CLAMP = 6
@@ -24,28 +25,27 @@ export const useOpenCall = () => useContext(OpenCall)
 /**
  * The panel for a screen to hold: `wrap` goes around the chat whose commands open in it, `node`
  * where the screen draws its sheets. `start` opens one as the screen first draws, as a story does.
+ * `onOpen` runs as a command opens, so the screen can close the Previewer: one sheet at a time.
  */
-export function useCallPanel(start?: Step) {
+export function useCallPanel({ start, onOpen }: { start?: Step; onOpen?: () => void } = {}) {
   const [call, setCall] = useState<Step | undefined>(start)
+  const open = (step: Step) => {
+    onOpen?.()
+    setCall(step)
+  }
   return {
-    wrap: (children: ReactNode) => (
-      <OpenCall.Provider value={setCall}>{children}</OpenCall.Provider>
-    ),
+    wrap: (children: ReactNode) => <OpenCall.Provider value={open}>{children}</OpenCall.Provider>,
+    close: () => setCall(undefined),
     node: (
       <Presence>{call && <CallPanel step={call} onClose={() => setCall(undefined)} />}</Presence>
     ),
   }
 }
 
-/** A command's text, line by line, with a trailing line break dropped. */
-export function commandLines(input: string | undefined) {
-  return (input ?? "").replace(/\n+$/, "").split("\n")
-}
-
 export function CallPanel({ step, onClose }: { step: Step; onClose: () => void }) {
-  const lines = commandLines(step.input)
+  const lines = linesOf(step.input ?? "")
   const out = step.output ?? []
-  const bad = step.exit !== undefined && step.exit !== 0
+  const exit = exitOf(step)
   return (
     <PanelFrame label="Terminal" onClose={onClose}>
       <header className="flex shrink-0 items-center gap-3 px-4 pt-3 pb-3">
@@ -72,7 +72,7 @@ export function CallPanel({ step, onClose }: { step: Step; onClose: () => void }
         <RoundButton label="Close" onClick={onClose} icon={XIcon} />
       </header>
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pb-[max(1.25rem,var(--safe-bottom))]">
-        {step.input && (
+        {lines.length > 0 && (
           <Part title="Command" count={lines.length}>
             <CommandText lines={lines} />
           </Part>
@@ -83,30 +83,20 @@ export function CallPanel({ step, onClose }: { step: Step; onClose: () => void }
             count={out.length}
             last={out.length >= MAX_LINES}
             end={
-              bad && (
+              exit && (
                 <span className="text-xs font-semibold whitespace-nowrap text-destructive-ink">
-                  Exit {step.exit}
+                  {exit}
                 </span>
               )
             }
           >
             {out.length > 0 ? (
               <Output lines={out} numbered={out.length < MAX_LINES} />
-            ) : step.failed && step.error ? (
-              <p className="m-0 text-sm break-words text-destructive-ink">{step.error}</p>
             ) : (
+              !(step.failed && step.error) &&
               !step.trimmed && <p className="m-0 text-sm text-muted-foreground">No output</p>
             )}
-            {step.trimmed && (
-              <p className="m-0 text-xs text-muted-foreground">
-                Hermes kept only a summary of this output.
-              </p>
-            )}
-            {step.partial && (
-              <p className="m-0 text-xs text-muted-foreground">
-                The rest shows when the reply ends.
-              </p>
-            )}
+            <StepNotes step={step} />
           </Part>
         )}
       </div>

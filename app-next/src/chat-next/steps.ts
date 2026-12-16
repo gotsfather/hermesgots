@@ -70,7 +70,12 @@ const KIND_OF: Record<string, StepKind> = {
   browsed: "web",
 }
 
-const linesOf = (text: string) => {
+/** "Exit 1" when a command failed, else nothing: the card and the panel word it the same. */
+export const exitOf = (step: { exit?: number }) =>
+  step.exit !== undefined && step.exit !== 0 ? `Exit ${step.exit}` : undefined
+
+/** Text as lines: Windows line ends made plain, a trailing line break dropped, nothing as no lines. */
+export const linesOf = (text: string) => {
   const lines = text.replace(/\r\n/g, "\n").replace(/\n+$/, "").split("\n")
   return lines.length === 1 && lines[0] === "" ? [] : lines
 }

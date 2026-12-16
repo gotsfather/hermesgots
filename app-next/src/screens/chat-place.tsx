@@ -249,8 +249,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       server !== undefined && key !== undefined ? { baseUrl: server, apiKey: key } : undefined,
     [server, key],
   )
-  // A command in the bot's work opens whole beside the chat, as a file does.
-  const calls = useCallPanel()
+  // A command in the bot's work opens whole beside the chat, as a file does; one of the two at a time.
+  const calls = useCallPanel({ onOpen: () => preview.close() })
   const preview = usePreviewer({
     host,
     hostName: bot.host,
@@ -279,12 +279,16 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const sentFiles = useMemo(() => chatFiles(snap?.turns ?? [], bot.name), [snap?.turns, bot.name])
   const openFile = (file: SentFile) => {
     const at = sentFiles.findIndex((one) => one.path === file.path)
-    if (at >= 0) preview.open(sentFiles, at)
+    if (at < 0) return
+    calls.close()
+    preview.open(sentFiles, at)
   }
   /** Opens a reply's MEDIA file in the same Previewer, over the chat's files. */
   const openMedia = (path: string) => {
     const at = sentFiles.findIndex((one) => one.path === path)
-    if (at >= 0) preview.open(sentFiles, at)
+    if (at < 0) return
+    calls.close()
+    preview.open(sentFiles, at)
   }
   const shown: Bot = working ? { ...bot, presence: "busy" } : bot
 

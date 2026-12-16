@@ -55,11 +55,11 @@ const command: Step = {
   exit: 1,
 }
 
-function Host() {
+function Host({ step = command }: { step?: Step }) {
   const calls = useCallPanel()
   return (
     <>
-      {calls.wrap(<WorkRow title="Work" steps={[command]} done defaultOpen />)}
+      {calls.wrap(<WorkRow title="Work" steps={[step]} done defaultOpen />)}
       {calls.node}
     </>
   )
@@ -127,5 +127,36 @@ test("a tap opens the whole command beside the chat, its folder under the title"
     assert.equal(out.length, 30)
     assert.equal(out[0].lastElementChild?.textContent, "line 0")
     assert.equal(out[0].firstElementChild?.textContent, "1")
+  })
+})
+
+test("output kept only in its last 400 lines says so and isn't numbered", async () => {
+  const long: Step = {
+    ...command,
+    output: Array.from({ length: 400 }, (_, i) => `line ${i + 600}`),
+    exit: 0,
+  }
+  await drawn(<Host step={long} />, async (container) => {
+    await act(async () => card(container).click())
+    await settle()
+    const panel = container.querySelector('[role="dialog"][aria-label="Terminal"]')
+    assert.ok(panel, "the panel opens")
+    const parts = [...panel.querySelectorAll("h3 > span:first-child")].map((h) => h.textContent)
+    assert.deepEqual(parts, ["Command · 3 lines", "Output · last 400 lines"])
+    assert.doesNotMatch(panel.textContent ?? "", /Exit/)
+    const first = panel.querySelector('[aria-label="Output"] > span')
+    assert.equal(first?.childElementCount, 1, "no line number")
+  })
+})
+
+test("a command with no text shows no Command part", async () => {
+  await drawn(<Host step={{ ...command, input: "\n" }} />, async (container) => {
+    await act(async () => card(container).click())
+    await settle()
+    const panel = container.querySelector('[role="dialog"][aria-label="Terminal"]')
+    const parts = [...(panel?.querySelectorAll("h3 > span:first-child") ?? [])].map(
+      (h) => h.textContent,
+    )
+    assert.deepEqual(parts, ["Output · 30 lines"])
   })
 })

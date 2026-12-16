@@ -22,12 +22,14 @@ import { useState } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
 import type { DiffLine, Step, StepKind } from "@/chat-next/rows"
+import { exitOf, linesOf } from "@/chat-next/steps"
 import { fileNameOf } from "@/lib/media-kind"
 import { cn } from "@/lib/utils"
-import { commandLines, useOpenCall } from "./call-panel"
+import { useOpenCall } from "./call-panel"
 import { Markdown } from "./markdown"
 import { PageSheet } from "./page-frame"
 import { Presence } from "./presence"
+import { StepNotes } from "./step-notes"
 import { LineDiff } from "./work-marks"
 
 /** While it works, the block shows this many of its latest steps, with the rest a tap above. */
@@ -225,7 +227,7 @@ function StepBody({ step }: { step: Step }) {
             )}
           </span>
           {step.items?.length ? <Items items={step.items} /> : null}
-          <Notes step={step} />
+          <StepNotes step={step} />
         </>
       )
   }
@@ -259,9 +261,9 @@ function Command({ step }: { step: Step }) {
   const open = useOpenCall()
   const [whole, setWhole] = useState(false)
   const out = step.output ?? []
-  const bad = step.exit !== undefined && step.exit !== 0
-  const lines = commandLines(step.input)
-  const more = step.input ? lines.length - 1 : 0
+  const exit = exitOf(step)
+  const lines = linesOf(step.input ?? "")
+  const more = Math.max(lines.length - 1, 0)
   const shown = whole ? out : out.slice(-PEEK)
   const earlier = out.length - shown.length
   return (
@@ -274,14 +276,14 @@ function Command({ step }: { step: Step }) {
         onClick={() => (open ? open(step) : setWhole(!whole))}
         className="block w-full min-w-0 overflow-hidden rounded-xl bg-terminal text-left text-terminal-foreground outline-none hover:bg-terminal/90 focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <span className="flex min-h-10 min-w-0 items-center gap-2 px-3 py-2.5">
+        <span className="flex min-h-11 min-w-0 items-center gap-2 px-3 py-2.5">
           <span
             className={cn(
               "min-w-0 flex-1 font-mono text-[13px] leading-5 font-semibold",
               whole ? "break-words whitespace-pre-wrap" : "truncate",
             )}
           >
-            {step.input ? (
+            {lines.length > 0 ? (
               <>
                 <span aria-hidden className="text-terminal-prompt">
                   ${" "}
@@ -297,9 +299,9 @@ function Command({ step }: { step: Step }) {
               +{more} {more === 1 ? "line" : "lines"}
             </span>
           )}
-          {bad && (
+          {exit && (
             <span className="shrink-0 rounded-full bg-destructive/30 px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-terminal-foreground">
-              Exit {step.exit}
+              {exit}
             </span>
           )}
           {step.running && (
@@ -328,7 +330,7 @@ function Command({ step }: { step: Step }) {
           </span>
         )}
       </button>
-      <Notes step={step} />
+      <StepNotes step={step} />
     </>
   )
 }
@@ -361,7 +363,7 @@ function Edit({ step }: { step: Step }) {
         </div>
         {diff.length > 0 && <DiffLines lines={diff} className="max-h-72 overflow-y-auto" />}
       </div>
-      <Notes step={step} />
+      <StepNotes step={step} />
     </>
   )
 }
@@ -424,7 +426,7 @@ function SkillRead({ step, skill }: { step: Step; skill: NonNullable<Step["skill
           </span>
         )}
       </span>
-      <Notes step={step} />
+      <StepNotes step={step} />
       <Presence>
         {open && skill.text && (
           <PageSheet title={skill.name} sub="Skill" onClose={() => setOpen(false)}>
@@ -451,25 +453,6 @@ function Items({ items }: { items: string[] }) {
       ))}
       {more > 0 && <span>and {more} more</span>}
     </span>
-  )
-}
-
-/** What a step can't show: why it failed, an output Hermes trimmed, a result still to come. */
-function Notes({ step }: { step: Step }) {
-  return (
-    <>
-      {step.failed && step.error && !step.output?.length && (
-        <span className="text-xs break-words text-destructive-ink">{step.error}</span>
-      )}
-      {step.trimmed && (
-        <span className="text-xs text-muted-foreground">
-          Hermes kept only a summary of this output.
-        </span>
-      )}
-      {step.partial && (
-        <span className="text-xs text-muted-foreground">The rest shows when the reply ends.</span>
-      )}
-    </>
   )
 }
 
