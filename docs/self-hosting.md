@@ -1,8 +1,8 @@
 # Self-hosting Gots
 
-Gots is three pieces: the app, an optional sync server, and your Hermes host. Self-hosting means running the first two yourself instead of opening [app.hermesgots.dev](https://app.hermesgots.dev) — your chats and your bots' work already live on your own host either way.
+Gots is the app and your Hermes host. The host keeps its bots' chats and work, and the Gots plugin on it also holds the synced documents: the first host you link from the app becomes the sync server, and the hosts that share its documents form a sync group. Self-hosting means running a copy of the app yourself instead of opening [app.hermesgots.dev](https://app.hermesgots.dev) — your chats and your bots' work already live on your own host either way.
 
-What you get out of it is your own copy of the app and your own encrypted vault, so nothing about your accounts passes through anyone else's deployment. What you take on is running it: the Netlify site, its Identity provider, and — if you want an APK of your own — the Android build.
+What you get out of it is your own copy of the app and your synced documents on your own host, plaintext in the plugin's store, with no vault or account in front of them. What you take on is running it: a Netlify site for the app and, if you want an APK of your own, the Android build. The Netlify functions (`registry`, `sync` and `community`) stay for the deprecated `app/`, the one-time migration of its old documents and the deferred features.
 
 This guide is the whole path, in the order you need it.
 
@@ -13,18 +13,18 @@ This guide is the whole path, in the order you need it.
 - A Hermes host, 0.22.5 or newer, with the Gots plugin. That part is yours whether or not you self-host.
 - Optional, for an APK: JDK 21 and the Android SDK, plus a Firebase project if you want push notifications on Android.
 
-## 1. Deploy the app and the sync server
+## 1. Deploy the app and its legacy functions
 
-The site and the sync server are the same Netlify deploy: `netlify.toml` at the repository root builds `app/` (`pnpm build`, publish `dist`), serves the three functions in `app/netlify/functions` — `registry`, `sync` and `community` — and rewrites everything else to `index.html`.
+The sync server is your Hermes host, not Netlify. The site and the legacy functions are one Netlify deploy: `netlify.toml` at the repository root builds `app/` (`pnpm build`, publish `dist`), serves the three functions in `app/netlify/functions` — `registry`, `sync` and `community` — and rewrites everything else to `index.html`. The new app (`app-next/`) is deployed by its own workflow (`.github/workflows/deploy-next.yml`) while it is built beside the old one.
 
 1. In Netlify, **Add new site → Import an existing project**, pick your fork. The build settings come from `netlify.toml`; leave them alone.
 2. Let the site deploy once. Note its address — everything below uses it.
 
 > **Two ways to deploy.** This is how a fork works with nothing set up. The upstream project instead builds in GitHub Actions and publishes by hand (`.github/workflows/deploy.yml`), with Netlify's own Git builds switched off for its site; that path needs `NETLIFY_AUTH_TOKEN` and `NETLIFY_SITE_ID` as repository secrets. Sharing a mission needs the `SHARE_URL` variable, the share page's own address: the app gates build that page, and it doesn't build without it. Staging the share page beside a merge's candidate adds three more: the `NETLIFY_SHARE_SITE_ID` secret names the share page's own site, and the `MEMENTO_CANDIDATE_URL` and `SHARE_CANDIDATE_URL` variables name the app's candidate and that staging page — with either variable unset, a merge stages no share page. Either is fine — pick one and keep it. [The secrets and variables CI reads](#5-the-secrets-and-variables-ci-reads) lists every name the workflows take, and what an unset one costs.
 
-### Turn on Identity
+### Identity (legacy features)
 
-The sync server and the Android app both authenticate through Netlify Identity, and a deploy with Identity on puts the app behind sign-in.
+The new app does not use Netlify Identity: it opens on local bots and links a host by its QR code or address and key. Identity stays available for the deprecated `app/`, the one-time import of its old documents, the community leaderboard, mission share uploads and Android Firebase push. A deploy that uses those turns it on:
 
 - **Project configuration → Identity**: enable it.
 - **Registration → External providers**: add GitHub.
@@ -32,13 +32,13 @@ The sync server and the Android app both authenticate through Netlify Identity, 
 
 ### Storage
 
-Nothing to set up. The registry and sync functions keep their records in [Netlify Blobs](https://docs.netlify.com/blobs/overview/) through `getStore`, and Blobs needs no configuration beyond the site existing.
+Your synced documents — `bots`, `prompts`, `settings`, `shares` and `code` — live plaintext in the Gots plugin store on the sync server host, in `$HERMES_HOME/plugin-data/gots/gots.db` (`sync_docs`), with no Netlify setup for them. The first host a device links is the sync server; there is no encryption key, vault or inbox in front of them, so anyone with the host key or disk access can read them.
 
-What lands there is sealed on the device before it arrives: the bot list, connection details and settings are encrypted with a data key that only your passkey or recovery code unwraps. The functions store ciphertext and counts, and cannot read either.
+Netlify Blobs still holds what the legacy functions keep: the registry's link codes and sealed bot records, the old sealed documents (the deprecated app's `bots`, `prompts`, `settings`, `shares` and `code` plus its `vault` and `inbox`), counts, and the community board. Those old documents are sealed on the device before they arrive, with a data key that only the old passkey or recovery code unwraps. The new app reads them once on the first link, unseals them and merges them into the host's plaintext copies; the old Netlify copies stay in place.
 
 ### Environment variables
 
-Set these under **Project configuration → Environment variables**. Only the first matters for the app itself; the rest are for Android push and the community leaderboard.
+Set these under **Project configuration → Environment variables**. Only the first matters for the app itself; the rest are for the legacy functions and Android push.
 
 | Variable | Needed for | What it is |
 | --- | --- | --- |
@@ -49,34 +49,39 @@ Set these under **Project configuration → Environment variables**. Only the fi
 
 ### A domain
 
-If you point a custom domain at the site, use it everywhere from here on: in `API_SERVER_CORS_ORIGINS`, in the `--site` you link with, and in the Android build below. A mismatch shows up as a failed fetch the app cannot explain.
+If you point a custom domain at the site, use it everywhere from here on: add it to the host's `API_SERVER_CORS_ORIGINS` (or pass `--origin` to `hermes gots link`) and in the Android build below. A mismatch shows up as a failed fetch the app cannot explain.
 
-## 2. Point your host at your deployment
+## 2. Link your host
 
-On the Hermes host:
+On the Hermes host's default profile:
 
 ```bash
 hermes plugins install gotsfather/hermesgots/plugin --enable
 hermes gateway restart
 ```
 
-Then, in your copy of the app, open **Chat**, choose **Link a host** from the list's `…` menu and run the command it shows, with your own address:
+Then run the no-code link from that host's default profile (a named `/p/<profile>` profile is refused and sync never serves or links one):
 
 ```bash
-hermes gots link <code> --site https://your-site.example
+hermes gots link --url https://your-host.example \
+  --origin https://your-site.example
 ```
 
-Linking is also where the API server gets sorted out. The command prints whichever of these your profile's `.env` is missing, offers to write them, and asks you for a gateway restart:
+It asks for the address your phone reaches this host at when `--url` is not given, and saves it. It writes whichever of these the profile's `.env` is missing — adding the app's own origins (`https://app.hermesgots.dev` and `https://localhost`) plus each repeatable `--origin` value — and turns Gots on as a delivery platform:
 
 ```bash
 API_SERVER_ENABLED=true
 API_SERVER_KEY=<64 characters>
-API_SERVER_CORS_ORIGINS=https://your-site.example
+API_SERVER_CORS_ORIGINS=https://app.hermesgots.dev,https://localhost,https://your-site.example
 ```
 
-If you would rather write them by hand, `API_SERVER_KEY` is any 64-character string — `openssl rand -hex 32` makes one — and the app sends it as its bearer token. Keep the origin list exact: scheme and host, no trailing slash.
+If you would rather write them by hand, `API_SERVER_KEY` is any 64-character string — `openssl rand -hex 32` makes one — and the app sends it as its bearer token. Keep the origin list exact: scheme and host, no trailing slash. `--yes` accepts the defaults.
 
-To link another profile as a second bot, install the plugin there too and point the app at `/p/<profile>/v1` with that profile's key. [The plugin's README](../plugin/README.md) covers what those routes do.
+It prints a `gots://link?url=…&key=…` deep link and a terminal QR code (or `Address:` and `Key:` lines when the `qrcode` module is absent), and asks for a gateway restart. Scan the QR code with the phone camera, or open Gots's setup and choose **Enter address and key** and type the same address and key. The first host a device links becomes its sync server; link another host the same way and it joins the same sync group as a bot host. The QR code carries the host's API key, so treat it like a password. A host on plain `http://` outside loopback makes the command warn: a browser on an `https://` page won't call it, so use HTTPS (Tailscale Serve, a tunnel), and keep that origin in `API_SERVER_CORS_ORIGINS`.
+
+### Moving the old Netlify documents
+
+On the first link, a device that still holds the deprecated app's Netlify Identity session (the `nf_jwt` cookie on the web, the old Android `gots-identity` local tokens) and its old data key in the `gots` IndexedDB database `vault` row pulls the old sealed `bots`, `prompts`, `settings`, `shares` and `code` documents, unseals them and merges them into the host's copies. It skips `vault` and `inbox`. A device without either credential links normally and imports nothing; a failed host write leaves the import pending for the next sync. The old `<code> --site <url>` link and `/p/<profile>` serving remain for the deprecated app and its registry. [The plugin's README](../plugin/README.md) covers what those routes do.
 
 ## 3. Build the Android app yourself
 
@@ -100,7 +105,7 @@ cd app/android
 
 The debug APK lands at `app/android/app/build/outputs/apk/debug/app-debug.apk`. `allowMixedContent` is on, so a host on a LAN or Tailscale over plain HTTP works from it.
 
-`VITE_SITE_URL` is the APK's own address, and it is baked in at build time: the web app uses whatever origin served it, while the native build has no origin to ask, so this is how it finds your deployment's registry when it links a host. Leave it out and linking has nowhere to go.
+`VITE_SITE_URL` is the APK's own address, and it is baked in at build time: the web app uses whatever origin served it, while the native build has no origin to ask, so this is how it finds your deployment's legacy Netlify site for the one-time migration and the deprecated app's registry. Leave it out and migration has nowhere to go.
 
 ### A release build
 
@@ -130,7 +135,7 @@ ANDROID_KEYSTORE_PASSWORD=… ANDROID_KEY_ALIAS=gots ANDROID_KEY_PASSWORD=… \
 
 `app/android/app/build.gradle` signs a release build only when `ANDROID_KEYSTORE_PATH` is set; without it the APK comes out unsigned, and it takes the code and the name from `ANDROID_VERSION_CODE` and `ANDROID_VERSION_NAME`. The code is when the build was made, not what it is a version of, and nothing derives one from the app's version: every build — a workflow's or yours — stamps the minute it was built, through the one leaf above (`docs/adr/0182-a-builds-version-code-is-when-it-was-built.md`), and a hand build names its own `ANDROID_VERSION_NAME`.
 
-`VITE_SITE_URL` is read only by the native build — the web app uses whatever origin served it — and it is what the APK uses to name your deployment when it links a host.
+`VITE_SITE_URL` is read only by the native build — the web app uses whatever origin served it — and it names your deployment's legacy Netlify site for migration and the deprecated app's registry.
 
 ### Building it in CI instead
 
@@ -190,11 +195,10 @@ no sharing: there is no share page to link to.
 ## Checklist
 
 - [ ] Site deployed, and its address noted.
-- [ ] Identity on, GitHub added as a provider, registration invite-only.
-- [ ] You are invited and can sign in.
+- [ ] If you use the deprecated app or legacy features: Identity on, GitHub added as a provider, registration invite-only, and you are invited and can sign in.
 - [ ] `FIREBASE_SERVICE_ACCOUNT` set, if you want Android push.
-- [ ] `API_SERVER_ENABLED`, `API_SERVER_KEY` and `API_SERVER_CORS_ORIGINS` in the profile's `.env`, with the gateway restarted after.
-- [ ] `hermes gots link … --site https://your-site` succeeded and the bot shows in the app.
+- [ ] `hermes gots link --url https://your-host.example --origin https://your-site.example` ran on the default profile; `API_SERVER_ENABLED=true`, `API_SERVER_KEY` and `API_SERVER_CORS_ORIGINS` are in its `.env`, with the gateway restarted after.
+- [ ] QR code scanned (or address and key entered in Gots) and the host shows in the app.
 - [ ] Android build has `VITE_SITE_URL` pointing at the same address.
 - [ ] If you build in CI: the secrets and variables it reads are set — [the list](#5-the-secrets-and-variables-ci-reads) says which, and what an unset one costs.
 
@@ -202,9 +206,10 @@ no sharing: there is no share page to link to.
 
 | What you see | What it usually is |
 | --- | --- |
-| The app opens to a sign-in screen you can't get past | Identity is on but you aren't invited, or the GitHub provider isn't added. |
+| The app opens to a sign-in screen you can't get past | The deprecated app has Identity on but you aren't invited, or the GitHub provider isn't added. The new app opens on setup's welcome instead. |
 | `Failed to fetch` on every request, on a phone only | The host is on `http://` behind an `https://` page; use HTTPS (Tailscale Serve, a tunnel), and add that origin to `API_SERVER_CORS_ORIGINS`. |
-| A bot links, then shows as offline | The gateway wasn't restarted after the `.env` lines were written, so the API server isn't listening. |
+| A bot links, then shows as offline | The gateway wasn't restarted after the `.env` lines were written or `hermes gots link` ran, so the API server isn't listening. |
+| The app says a host is in another sync group | That host already belongs to a different sync group than this device's sync server; use the host that minted the group as the sync server, or link a host with no group. |
 | Function answers 401 | The session expired, or the Android build's `VITE_SITE_URL` names a different site than the one you're signed in to. |
 | Nothing arrives on Android, web push works | `google-services.json` wasn't in the APK's build, or `FIREBASE_SERVICE_ACCOUNT` is unset, or the FCM registration hasn't happened yet (it happens at app start). |
 | An APK won't install over the last one | The build already on the phone is newer — its minute is later — or this APK was built outside a workflow with no code at all, so it carries Gradle's default of 1 and installs over nothing already there. |

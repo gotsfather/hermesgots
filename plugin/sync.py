@@ -9,8 +9,9 @@ Documents
 ---------
 * The only allowed names are ``bots``, ``prompts``, ``settings``, ``shares`` and ``code``. Anything
   else — including the retired ``vault`` and ``inbox`` documents — is refused with 400.
-* Each document is a plaintext JSON object, at most 1 MiB. No encryption key, vault or inbox
-  machinery sits in front of it.
+* Each document is a plaintext JSON object, at most 1 MiB; a non-object or malformed body answers
+  400 and a body over the cap answers 413. No encryption key, vault or inbox machinery sits in
+  front of it.
 * ``GET /sync/docs/{name}`` answers ``{ "etag": "...", "data": {...} }``, or 404 when the document
   has never been written.
 * ``PUT /sync/docs/{name}`` takes ``{ "data": {...}, "etag": "..."? }``. With no etag it only
@@ -19,6 +20,8 @@ Documents
   ``{ "etag": "..." }`` with the new etag and stores the document as plaintext JSON.
 * ``DELETE /sync/docs/{name}`` removes the document and answers 204; deleting a missing document
   is still 204.
+* Every document route answers 400 for an unknown name (the retired ``vault`` and ``inbox``
+  included), and 401 without the API server's Bearer key.
 
 Groups
 ------

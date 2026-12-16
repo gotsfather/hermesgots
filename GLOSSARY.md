@@ -57,7 +57,7 @@ A host linked in a sync group after the sync server: it keeps its own bots' chat
 _Avoid_: secondary server, worker, replica
 
 **Setup**:
-The first run, one step at a time: welcome, link a host, find the bots it brings and meet them. Its last step writes `onboarded`, which is what stops the app asking again; a device that was set up before opens straight into its chats.
+The first run, one step at a time: welcome, link a host, find the bots it brings and meet them. Its last step writes `setupDone`, which is what stops the app asking again; a device that was set up before opens straight into its chats.
 _Avoid_: onboarding, wizard, first-run flow
 
 **Derived fact**:

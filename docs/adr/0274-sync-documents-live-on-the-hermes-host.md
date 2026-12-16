@@ -28,9 +28,10 @@ the servers that share them form a sync group.**
   another group id, and a member host refuses to become a first link's sync server. Both answer
   409 with the sync server it already belongs to, and the app shows that error without adding a
   bot.
-- **No encryption.** The documents are plaintext JSON. The vault, data key, recovery code,
-  passkey, inbox and their documents go away with the old sync path, because the data lives on
-  the user's own host.
+- **No encryption in steady-state sync.** The documents are plaintext JSON. The vault, data key,
+  recovery code, passkey, inbox and their documents are dropped from sync because the data lives
+  on the user's own host; the old vault, Identity and sealed-document code remains only for the
+  deprecated app and the one-time migration.
 - **The `bots` document carries every linked host.** A new device that links the sync host gets
   its group and pulls the `bots` document, which holds each bot's host address, key and
   preferences. That is how adding back the sync host brings back all linked hosts.
