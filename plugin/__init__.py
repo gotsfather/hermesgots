@@ -973,10 +973,12 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     "meeting_todo_done",
                     "meeting_audio",
                     # The host's shelf, its search and questions asked of it (shelf.py); PDFs are read
-                    # only where the host has a PDF reader.
+                    # only where the host has a PDF reader, and video/podcast captions only where it
+                    # has yt-dlp and a JS runtime (node or deno), else the item reads its page only.
                     "shelf",
                     "shelf_ask",
                     *(["shelf_pdf"] if shelf.reads_pdf() else []),
+                    *(["shelf_transcript"] if shelf.reads_transcript() else []),
                     # A take spoken into the charm is filed on this host (takes.py), which must
                     # both hear a take and write a reading of it — the gate meetings' own pair
                     # makes. A host that can't draws the day note's one refusal rather than an
