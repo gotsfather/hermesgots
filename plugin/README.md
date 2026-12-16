@@ -2,8 +2,6 @@
 
 The [Gots](../README.md) app uses this plugin to keep each bot's chat list on its Hermes server, to show how full each chat's context is, to show where each chat's model changed, to show the agent's todo list in each chat, to show routine (cron) history, to list Hermes Projects and create them with their GitHub repos cloned in, to run project sessions in their own git worktrees with a permission mode, to read a project's GitHub tasks as AFK's frontier and what is out of it, to claim the oldest ready one and work it in a session of its own, to give that claim back when the session is closed or its run never started and to say when one stalled, to hold AFK's switch for a project, to set the model a bot's delegated tasks run on, and to label its chats in the Hermes dashboard. It reads Hermes's cron execution ledger (`cron/executions.db`), so every device sees the same runs, including the ones that happened while no device was looking.
 
-It has two parts:
-
 - **API server routes** (`__init__.py`). Gots calls these with the bot's API key, and they follow the API server's `API_SERVER_CORS_ORIGINS`.
   - `GET /api/plugins/gots/info` returns the plugin's name, version, features and gate reasons (`browser_reason`, `widget_reason`).
   - `GET /api/plugins/gots/cron/runs?per_job=24[&job_id=…]` returns each job's newest runs from the ledger, newest first.
@@ -90,16 +88,12 @@ It has two parts:
 - **A message queue** (`outbox.py`). What you send while the agent is busy waits on the host, not on your phone, and the plugin starts each message as its own turn when the run before it ends, so a queue you leave behind still goes with the app closed. A queued message can also steer the running reply; one the agent never got to read comes back first in the queue. A stopped reply pauses the queue until you send again.
 - **A routine's answer arrives as a notification** (`platform_gots.py`). Gots is a delivery platform, the shape ntfy has: a routine created in a chat names `deliver: gots` (a system-prompt section says so, and a `pre_tool_call` directive fills it only when the model named nothing), and Hermes's own cron delivery carries the answer there. The plugin strips Hermes's wrapper and pushes one notice through the app's push path — the routine's name as its title and the answer's first line as its body, carrying the run's session so a tap opens it. Nothing is written into a chat or a transcript: the run already wrote its own answer, and its runs live in the routines section. A delivery it cannot attribute to a run pushes nothing. `platforms.gots.enabled` and a gateway restart are the setup, and the link step writes it.
 - **A reply is written as markdown** (`replies.py`, ADR 0122). Hermes tells an `api_server` run to assume plain text and use no markdown, and every Gots run is one; the app's thread draws a reply through `react-markdown`, so that default is wrong here. A system-prompt section, registered like the component library's and a routine's, tells each new session the opposite: the app draws markdown, paragraphs break on a blank line, a list carries three or more points or steps in order, commands and paths are code spans, and a short answer stays short. It reaches a plain chat and a coding session alike — a chat has no worktree and so no `instructions` of the plugin's — and Hermes freezes it into a session's prompt when the session starts, so a chat already open keeps the words it began with.
-- **A dashboard tab** (`dashboard/`). **Gots** in `hermes dashboard` shows the plugin's version, whether it's enabled, how many runs the ledger holds and how many chats it stores.
-
 ## Install
 
 ```bash
 hermes plugins install gotsfather/hermesgots/plugin --enable
 hermes gateway restart
 ```
-
-Restart `hermes dashboard` too if it's running, so it picks up the new tab.
 
 To update, run `hermes plugins update gots`, then restart the gateway.
 
@@ -113,8 +107,6 @@ To update, run `hermes plugins update gots`, then restart the gateway.
 - It seals the bot record (name, URL, API key) to the account's key before it leaves; the registry can't read it.
 
 The gateway then checks in at start and every 10 minutes for each profile it serves, re-publishing the record when the URL or key changed, when the app lost it, or when the account's key changed. A host removed in the app stops (`Check-in: removed in Gots`). `hermes gots status` checks in once and says how it went; `hermes gots unlink` removes the profile from the account.
-
-The Hermes dashboard's **Gots** tab does the same for the dashboard's profile: paste the code, the address you open Gots at and the API server URL, then add the `.env` lines it lists if any. It also shows the link and unlinks.
 
 Gots needs this plugin on every profile it uses: chat lists, context use, todos, questions and Code all live here.
 

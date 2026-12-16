@@ -81,7 +81,7 @@ class LinkHostTest(unittest.TestCase):
     def test_linking_one_profile_links_every_profile_the_host_serves(self):
         self.linking()
         # The profile that claimed the code takes its own key and address first, then publishes, as
-        # the CLI and the dashboard do.
+        # the CLI does.
         self.state["url"] = "https://gots.example"
         link.apply_env(
             self.home,
