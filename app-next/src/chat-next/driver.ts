@@ -17,6 +17,7 @@ import {
   type ModelChoice,
   type Unsent,
 } from "@/lib/db"
+import { NO_RUNS, type LiveRuns } from "@/lib/live-runs"
 import { PluginRefused } from "@/lib/plugin-info"
 import { chosenOf, pickFields, storedPick, withRecent } from "@/lib/model-pick"
 import { retryText } from "@/lib/retry-message"
@@ -72,6 +73,8 @@ export interface ChatSnapshot {
   turns: Turn[]
   /** A run is being followed or started: the composer stops rather than sends. */
   busy: boolean
+  /** The bot works: a run is followed, or the host counts a run, a sub-agent or an owed wake. */
+  working: boolean
   /** Older rows are being read in above. */
   older: boolean
   /** Turns you stopped, by their place in the thread (`origin` plus their index in `turns`). */
@@ -107,6 +110,10 @@ export class ChatDriver {
   private alive = new AbortController()
   private following?: string
   private starting = false
+  /** The shared runs/live answer for this bot, as the last poll gave it. */
+  private live: LiveRuns = NO_RUNS
+  /** Runs this page has joined, so a poll that still names one does not join it twice. */
+  private joined = new Set<string>()
   private session?: string
   private chatId?: string
   private todoTimers: number[] = []
@@ -173,12 +180,57 @@ export class ChatDriver {
     const origin = same
       ? next.origin
       : originOf({ turns: base.turns ?? [], origin: next.origin }, turns)
+    const busy = thread.running || Boolean(this.following) || this.starting
     return {
       ...next,
       turns,
       origin,
-      busy: thread.running || Boolean(this.following) || this.starting,
+      busy,
+      working: busy || this.hostWorking(),
     }
+  }
+
+  /** Whether the host counts this session at work: a run, a sub-agent or a wake it still owes. */
+  private hostWorking() {
+    const session = this.session
+    if (!session) return false
+    // A poll that still names the run this page just finished says nothing is at work.
+    const run = this.live.runs[session]
+    const stale = Boolean(run && this.joined.has(run))
+    return (
+      (!stale && this.live.running.has(session)) ||
+      (this.live.subagents[session] ?? 0) > 0 ||
+      (this.live.waking[session] ?? 0) > 0
+    )
+  }
+
+  /**
+   * Takes the shared runs/live answer for this bot. The sidebar and lists read the same poll, so the
+   * chat shows the same working state and joins a run started elsewhere, queued or woken.
+   */
+  see(live: LiveRuns) {
+    const before = this.hostWorking()
+    this.live = live
+    if (before !== this.hostWorking()) this.set({})
+    this.joinLive()
+  }
+
+  /** Joins the run the shared answer names for this session, unless this page is already on it. */
+  private joinLive() {
+    const session = this.session
+    if (!session || this.snap.thread.status === "loading") return
+    const run = this.live.runs[session]
+    if (!run || this.following || this.joined.has(run)) return
+    this.joined.add(run)
+    this.apply({ type: "attach", run })
+    void this.follow(run)
+  }
+
+  /** Follows a run this page started, once: a poll that named it first already joined it. */
+  private followOnce(run: string) {
+    if (run === this.following || this.joined.has(run)) return
+    this.joined.add(run)
+    void this.follow(run)
   }
 
   private set(patch: Partial<ChatSnapshot>) {
@@ -239,7 +291,8 @@ export class ChatDriver {
     void this.readBeside()
     void this.readFailure()
     const run = await live
-    if (run && !signal.aborted && !this.following) {
+    if (run && !signal.aborted && !this.following && !this.joined.has(run)) {
+      this.joined.add(run)
       this.apply({ type: "attach", run })
       void this.follow(run)
       // A host sends a prompt only to whoever follows at the time: one raised before this page
@@ -247,6 +300,7 @@ export class ChatDriver {
       const waiting = await readRun(this.connection, run, signal)
       if (waiting && !signal.aborted) this.apply({ type: "waiting", waiting })
     }
+    if (!signal.aborted) this.joinLive()
   }
 
   /** Lets go of the host: a page that leaves follows nothing. */
@@ -394,7 +448,7 @@ export class ChatDriver {
     this.set({ away: false })
     if (this.chatId) touchChat(this.chatId).catch(() => undefined)
     if (this.alive.signal.aborted) return true
-    void this.follow(run)
+    this.followOnce(run)
     const wanted = this.stopWanted
     this.stopWanted = undefined
     if (wanted) wanted(await this.stopRun(run))
@@ -516,8 +570,8 @@ export class ChatDriver {
       const started =
         read.started.at(-1)?.run ?? (await readLiveRun(this.connection, session, signal))
       if (started && !signal.aborted && !this.following) {
-        this.apply({ type: "attach", run: started })
-        void this.follow(started)
+        if (!this.joined.has(started)) this.apply({ type: "attach", run: started })
+        this.followOnce(started)
         return
       }
       if (!read.items.length || read.paused) return

@@ -67,14 +67,14 @@ export function ChatLog({
   /** Opens a file a message carried, one the host saved, in the Previewer. */
   onOpenFile?: (file: SentFile) => void
 }) {
-  const { thread, turns, busy, stopped, origin } = snap
+  const { thread, turns, busy, working, stopped, origin } = snap
   const rows = useMemo(
     () =>
       chatRows({
         turns,
         cards: thread.agents ? cardsOf(turns, thread.agents) : undefined,
         unsent: thread.unsent,
-        running: busy,
+        running: working,
         stopped,
         answers: snap.answers,
         queued: thread.queue?.items,
@@ -85,7 +85,7 @@ export function ChatLog({
       turns,
       thread.agents,
       thread.unsent,
-      busy,
+      working,
       stopped,
       snap.answers,
       thread.queue,
@@ -94,11 +94,11 @@ export function ChatLog({
     ],
   )
   const waiting = thread.waiting
-  const word = useRotatingWord(busy, writing(turns))
+  const word = useRotatingWord(working, writing(turns))
   const end = useRef<HTMLDivElement>(null)
   const top = useRef<HTMLDivElement>(null)
   const last = rows.at(-1)
-  const tail = `${rows.length}:${last?.k === "bot" ? last.t.length : ""}:${busy}:${thread.waiting?.promptId}`
+  const tail = `${rows.length}:${last?.k === "bot" ? last.t.length : ""}:${working}:${thread.waiting?.promptId}`
 
   // Follows the newest words while you're at the bottom; scrolled up, it leaves you where you are.
   // An empty chat draws no log, so the listener goes on once the first row is there.
@@ -293,7 +293,7 @@ export function ChatLog({
           }
         />
       ) : (
-        busy && <StatusLine bot={bot} word={word} />
+        working && <StatusLine bot={bot} word={word} />
       )}
       <div ref={end} aria-hidden />
     </div>
