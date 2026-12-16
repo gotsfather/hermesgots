@@ -375,6 +375,13 @@ test("a screen's width picks its layout: a tablet from 1024 px, a desktop from 1
   assert.deepEqual(at, ["phone", "tablet", "tablet", "desktop"])
 })
 
+test("on a desktop, the header's open Roster sits beside the sidebar with no notch", async () => {
+  await mount(at("desktop", <HeaderRosterScreen start="open" bots={3} />), async () => {
+    assert.ok(document.querySelector('[data-roster-at="side"]'), "beside the sidebar")
+    assert.equal(document.querySelector("[data-roster-notch]"), null, "with no notch")
+  })
+})
+
 test("a face that goes away mid-press never opens Roster afterwards", async () => {
   let held = 0
   await mount(<FaceButton bot={BOTS[0]} others={0} onHold={() => held++} />, async () => {

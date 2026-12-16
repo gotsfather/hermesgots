@@ -17,6 +17,8 @@ type StoryArgs = ComponentProps<typeof Roster>
 
 /** Seven bots or fewer: one flat list, the bot you used last first. */
 export const ThreeBots: Story = {}
+/** Beside the sidebar: no notch, because the card that opens it sits beside the panel. */
+export const BesideTheSidebar: Story = { args: { noArrow: true } }
 /** A finger sliding onto Scout lights its row and says who you'll get. */
 export const Sliding: Story = { args: { sliding: "scout" } }
 /** More than seven: search on top, then Recent, Needs you, and each host A to Z. */
