@@ -17,7 +17,14 @@ import {
 } from "lucide-react"
 
 import type { Bot } from "@/components/bots"
-import { ModePill, PrPill, SlotCard, WorkSection, type WorkRow } from "@/components/code-parts"
+import {
+  ModePill,
+  PrPill,
+  SlotCard,
+  WorkAside,
+  WorkSection,
+  type WorkRow,
+} from "@/components/code-parts"
 import { PageSheet } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
@@ -138,6 +145,83 @@ export function useCodeSession(
   /** The plan set aside with Keep planning, by its file, so a new plan asks again. */
   const [keptPlanning, setKeptPlanning] = useState<string>()
 
+  const items = (snap?.todos?.items ?? []).filter((item) => item.status !== "cancelled")
+  const done = items.filter((item) => item.status === "completed").length
+  const changes = changesOf(snap?.turns ?? [])
+  const [add, rem] = changes.reduce((sum, c) => [sum[0] + c.add, sum[1] + c.rem], [0, 0])
+  const helpers = (snap?.thread.agents ?? []).filter((agent) => agent.status === "running")
+  /** What any thread has done that the work beside it shows: its steps, changes and sub-agents. */
+  const threadWork = (
+    <>
+      {items.length > 0 && (
+        <WorkSection
+          name="Steps"
+          note={`${done} of ${items.length}`}
+          noteTone="green"
+          bar={done / items.length}
+          rows={items.map((item): WorkRow => ({
+            t: item.content,
+            kind:
+              item.status === "completed"
+                ? "done"
+                : item.status === "in_progress"
+                  ? "doing"
+                  : "todo",
+          }))}
+        />
+      )}
+      {changes.length > 0 && (
+        <WorkSection
+          name="Changes"
+          note={<LineDiff add={add} rem={rem} />}
+          rows={changes.map((c) => ({
+            t: shortPath(c.path),
+            mono: true,
+            kind: "file" as const,
+            add: c.add,
+            rem: c.rem,
+            label: `Open the edits to ${shortPath(c.path)}`,
+            go: () => {
+              setSheet("")
+              setFile(c.path)
+            },
+          }))}
+        />
+      )}
+      {helpers.length > 0 && (
+        <WorkSection
+          name="Sub-agents"
+          note={`${helpers.length} working`}
+          noteTone="info"
+          rows={helpers.map((agent) => ({ t: agent.goal, kind: "helper" as const }))}
+        />
+      )}
+    </>
+  )
+  const changeSheet = file !== "" && (
+    <ChangeSheet
+      key="file"
+      changes={changes}
+      path={file}
+      onPath={setFile}
+      onClose={() => setFile("")}
+    />
+  )
+
+  // A thread outside a project has no session's work, but on a wide screen its steps, changes and
+  // sub-agents still sit beside it, once it has any; a phone keeps the to-do pill on the box.
+  if (!on && onScreen && row && !phone && (items.length || changes.length || helpers.length))
+    return {
+      on: false,
+      header: null,
+      strip: null,
+      aside: <WorkAside device={device}>{threadWork}</WorkAside>,
+      edge: null,
+      tools: null,
+      slot: null,
+      over: <Presence>{changeSheet}</Presence>,
+    }
+
   if (!on || !row)
     return {
       on: false,
@@ -160,11 +244,6 @@ export function useCodeSession(
   const pr = sessionPr(prs)
   const resolved = typeof row.resolvedAt === "number"
 
-  const items = (snap?.todos?.items ?? []).filter((item) => item.status !== "cancelled")
-  const done = items.filter((item) => item.status === "completed").length
-  const changes = changesOf(snap?.turns ?? [])
-  const [add, rem] = changes.reduce((sum, c) => [sum[0] + c.add, sum[1] + c.rem], [0, 0])
-  const helpers = (snap?.thread.agents ?? []).filter((agent) => agent.status === "running")
   const made = (library.value ?? []).flatMap((folder) => folder.files).sort((a, b) => b.at - a.at)
 
   const failure = (error: unknown) =>
@@ -295,49 +374,7 @@ export function useCodeSession(
 
   const panel = (
     <div className="flex flex-col gap-3">
-      {items.length > 0 && (
-        <WorkSection
-          name="Steps"
-          note={`${done} of ${items.length}`}
-          noteTone="green"
-          bar={done / items.length}
-          rows={items.map((item): WorkRow => ({
-            t: item.content,
-            kind:
-              item.status === "completed"
-                ? "done"
-                : item.status === "in_progress"
-                  ? "doing"
-                  : "todo",
-          }))}
-        />
-      )}
-      {changes.length > 0 && (
-        <WorkSection
-          name="Changes"
-          note={<LineDiff add={add} rem={rem} />}
-          rows={changes.map((c) => ({
-            t: shortPath(c.path),
-            mono: true,
-            kind: "file" as const,
-            add: c.add,
-            rem: c.rem,
-            label: `Open the edits to ${shortPath(c.path)}`,
-            go: () => {
-              setSheet("")
-              setFile(c.path)
-            },
-          }))}
-        />
-      )}
-      {helpers.length > 0 && (
-        <WorkSection
-          name="Sub-agents"
-          note={`${helpers.length} working`}
-          noteTone="info"
-          rows={helpers.map((agent) => ({ t: agent.goal, kind: "helper" as const }))}
-        />
-      )}
+      {threadWork}
       {pr && prLook && (
         <WorkSection
           name="Pull request"
@@ -368,17 +405,7 @@ export function useCodeSession(
   // Nothing is drawn beside the thread until there is work to show: no stand-in while it loads.
   const work =
     items.length > 0 || changes.length > 0 || helpers.length > 0 || Boolean(pr) || made.length > 0
-  const aside = !phone && work && (
-    <aside
-      aria-label="The work"
-      className={cn(
-        "shrink-0 overflow-y-auto border-l border-border p-4",
-        device === "tablet" ? "w-[300px]" : "w-[340px]",
-      )}
-    >
-      {panel}
-    </aside>
-  )
+  const aside = !phone && work && <WorkAside device={device}>{panel}</WorkAside>
 
   // The mode sits in the box beside +; the pull request, on a wide screen, on the box's edge.
   const tools = !resolved && (
@@ -448,15 +475,7 @@ export function useCodeSession(
           <div className="overflow-y-auto">{panel}</div>
         </PageSheet>
       )}
-      {file !== "" && (
-        <ChangeSheet
-          key="file"
-          changes={changes}
-          path={file}
-          onPath={setFile}
-          onClose={() => setFile("")}
-        />
-      )}
+      {changeSheet}
       {sheet === "finish" && (
         <PageSheet
           key="finish"

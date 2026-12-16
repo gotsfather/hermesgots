@@ -845,8 +845,9 @@ function SessionPage({
       <div className="flex min-h-0 flex-1">
         <div
           className={cn(
-            "flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto",
-            phone ? "px-4 py-4" : "px-7 py-5",
+            "flex min-w-0 flex-col gap-3 overflow-y-auto",
+            phone ? "flex-1 px-4 py-4" : "px-7 py-5",
+            !phone && (hasWork(s) ? "flex-[1_1_736px]" : "flex-1"),
           )}
         >
           <div className="mx-auto flex w-full max-w-[680px] flex-col gap-3">
@@ -883,8 +884,8 @@ function SessionPage({
           <aside
             aria-label="The work"
             className={cn(
-              "shrink-0 overflow-y-auto border-l border-border p-4",
-              device === "tablet" ? "w-[300px]" : "w-[340px]",
+              "flex-[999_1_0%] overflow-y-auto border-l border-border p-4",
+              device === "tablet" ? "max-w-[680px] min-w-[300px]" : "max-w-[680px] min-w-[340px]",
             )}
           >
             <WorkPanel

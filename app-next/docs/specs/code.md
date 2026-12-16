@@ -46,7 +46,7 @@ unlike its line here fails the tests.
 ### On a tablet
 
 - **The work beside the chat** · `session` · New in the app · tablet
-  The same work panel, 300 px wide, next to the 80 px rail.
+  The same work panel, from 300 px wide, next to the 80 px rail.
 - **Ready to merge** · `ready` · Needs plugin work · tablet
   A session whose pull request passed its checks offers Merge. The app and plugin can’t merge yet. Closing the session after a merge works today.
 
@@ -74,7 +74,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - A band with nothing in it is left out; the line under the title already counts it. “N resolved this week” opens a Resolved band under Resting.
 - Needs you cards: 24 px corners and a blue edge. Answer buttons are 36 px pills.
 - Working tiles: a 52 px ring for the steps, the step it’s on, then small pills.
-- Work panel: 340 px on a desktop, 300 px on a tablet, a sheet on a phone.
+- Work panel: at least 340 px on a desktop and 300 px on a tablet, taking every pixel past the chat's 672 px column up to the column's own width; a sheet on a phone.
 - Code text, commands, branches and line counts use JetBrains Mono.
 
 ### A session, top to bottom
