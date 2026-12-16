@@ -86,11 +86,17 @@ function versionLine(row: HostLaneRow) {
 
 /**
  * The versions a canvas can go back to, newest first: one for each build that published, from the
- * oldest the host still keeps.
+ * oldest the host still keeps. A version the host keeps with no build behind it (a canvas made before
+ * builds, or one whose build rows were trimmed) is still listed, by its number alone.
  */
-export function versionsOf(rows: HostLaneRow[], keptFrom: number, now: number): VersionView[] {
+export function versionsOf(
+  rows: HostLaneRow[],
+  keptFrom: number,
+  now: number,
+  current = 0,
+): VersionView[] {
   const seen = new Set<number>()
-  return rows
+  const built = rows
     .filter(
       (r): r is HostLaneRow & { version: number } =>
         r.phase === "published" && typeof r.version === "number" && r.version >= keptFrom,
@@ -108,6 +114,12 @@ export function versionsOf(rows: HostLaneRow[], keptFrom: number, now: number): 
         },
       ]
     })
+  const kept: VersionView[] = []
+  // A host that doesn't say which it keeps (no kept_from) gets no guesses.
+  if (keptFrom > 0)
+    for (let v = current; v >= keptFrom; v -= 1)
+      if (!seen.has(v)) kept.push({ version: v, line: "A kept version" })
+  return [...built, ...kept].sort((a, b) => b.version - a.version)
 }
 
 /** Why the last build ended without a version, where it did: the changes say so above the box. */

@@ -58,7 +58,9 @@ import {
   clockOf,
   dayLow,
   dayOf,
+  deliverOf,
   durOf,
+  failWords,
   formOf,
   formProblem,
   formWords,
@@ -128,6 +130,8 @@ interface Asking {
   driver: ChatDriver
   /** The jobs the host had when you asked, so the one it made can be told apart. */
   had: Set<string>
+  /** The host took the ask, so its chat's turn is the bot's to end. */
+  sent?: boolean
   /** The bot's turn ended without a new routine: it answered in the chat instead. */
   answered?: boolean
 }
@@ -153,7 +157,12 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
 
   const [asking, setAsking] = useState<Asking[]>([])
   const [started, setStarted] = useState<Record<string, number>>({})
-  const read = useRoutines(host, onScreen, has(F.runs), asking.length > 0 || hasStarted(started))
+  const read = useRoutines(
+    host,
+    onScreen,
+    has(F.runs),
+    asking.some((a) => !a.answered) || hasStarted(started),
+  )
   const routines = read.routines
   const runs = read.runs
 
@@ -258,27 +267,35 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
     setAsking((all) => [...all, { id, words, driver, had }])
     setChip("all")
     await driver.open()
-    await driver.send(`Set up a routine: ${words}`)
-    if (!driver.get().busy && !driver.chat_) {
+    if (!(await driver.send(`Set up a routine: ${words}`))) {
       driver.close()
       setAsking((all) => all.filter((a) => a.id !== id))
       setText(words)
       tell(`Couldn’t reach ${bot.host}`)
       return
     }
+    setAsking((all) => all.map((a) => (a.id === id ? { ...a, sent: true } : a)))
     tell(`${bot.name} is setting it up`)
   }
   // Each ask's turn, as it ends: a new routine on the host takes its row's place.
   const asked = useAskings(asking)
+  const checking = useRef(new Set<string>())
+  const [recheck, setRecheck] = useState(0)
   const settle = useEffectEvent(async (a: Asking) => {
-    if (!host) return
-    let made: HostRoutine | undefined
+    if (!host || checking.current.has(a.id)) return
+    checking.current.add(a.id)
+    let jobs: HostRoutine[]
     try {
-      made = (await listRoutines(host)).find((r) => !a.had.has(r.id))
+      jobs = await listRoutines(host)
     } catch {
-      // Read again on the next round.
+      // The row stays Setting up, and the host is asked again shortly.
+      window.setTimeout(() => setRecheck((n) => n + 1), BUSY_MS)
+      return
+    } finally {
+      checking.current.delete(a.id)
     }
     read.reread()
+    const made = jobs.find((r) => !a.had.has(r.id))
     if (made) {
       a.driver.close()
       setAsking((all) => all.filter((x) => x.id !== a.id))
@@ -286,8 +303,8 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
     } else setAsking((all) => all.map((x) => (x.id === a.id ? { ...x, answered: true } : x)))
   })
   useEffect(() => {
-    for (const a of asking) if (!a.answered && asked[a.id] === "done") void settle(a)
-  }, [asking, asked])
+    for (const a of asking) if (a.sent && !a.answered && asked[a.id] === "done") void settle(a)
+  }, [asking, asked, recheck])
   // The chats follow nothing once the bot's hub goes.
   const askingRef = useRef(asking)
   useEffect(() => {
@@ -298,12 +315,10 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
   const runsOf = (r: HostRoutine) => runs[r.id] ?? []
   const finished = (r: HostRoutine) =>
     runsOf(r).filter((x) => x.status === "ok" || x.status === "failed")
-  const landingOf = (r: HostRoutine): Landing =>
-    !r.deliver || r.deliver.startsWith("gots")
-      ? { to: "chats" }
-      : r.deliver === "local"
-        ? { to: "none" }
-        : { to: "other", name: r.deliver }
+  const landingOf = (r: HostRoutine): Landing => {
+    const to = deliverOf(r.deliver)
+    return to === "keep" ? { to: "other", name: r.deliver } : { to }
+  }
   const words = (r: HostRoutine) => wordsOf(r)
   // `undefined` while it's still being read; empty when the run said nothing or couldn't be read.
   const preview = (session?: string) => {
@@ -392,7 +407,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
                   key={r.id}
                   name={r.name}
                   sched={words(r)}
-                  why={n > 1 ? `Failed ${n} times in a row` : "Last run failed"}
+                  why={failWords(n, r.lastStatus === "delivery_failed")}
                   error={r.lastError}
                   strip={strip}
                   stripLabel={`Last ${good + bad} runs: ${good} succeeded, ${bad} failed`}
@@ -563,7 +578,9 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
             )
           ) : (
             <p className="line-clamp-6 whitespace-pre-wrap">
-              {`This run stopped with an error before ${bot.name} could finish.`}
+              {last?.delivery
+                ? "This run finished, but its answer couldn’t be delivered."
+                : `This run stopped with an error before ${bot.name} could finish.`}
               {goodWords ? ` The last good run said: “${plainOf(goodWords)}”` : ""}
             </p>
           )
@@ -574,7 +591,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
             face={<CoinFace coin={bot} size={phone ? 32 : 36} />}
             bot={bot.name}
             standing={st}
-            streak={streakOf(r, runsOf(r))}
+            why={failWords(streakOf(r, runsOf(r)), r.lastStatus === "delivery_failed")}
             error={r.lastError}
             last={{
               line:
@@ -763,7 +780,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
       />
     ) : undefined
 
-  return { body, over, dock, wide: "scroll" as const, failing: plan.fails.length }
+  return { body, over, dock, wide: "scroll" as const }
 }
 
 /** A run picked from the list or the strip: the list counts the finished runs, oldest first. */

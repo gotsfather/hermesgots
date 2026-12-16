@@ -55,8 +55,9 @@ const CARRIED = [
   "outputs",
 ] as const
 
-/** A visit's brief as the page draws it, and what the visitor eats, likes, spends and noted. */
+/** A visit's brief as the page draws it. */
 const VISIT_KEPT = ["place", "covers", "month", "stay_kinds", "plan", "day_trips"] as const
+/** What the visitor eats, likes, spends and noted, shared only when they include it. */
 const VISIT_PREFERENCES = ["diets", "diet_note", "interests", "budget", "stay_note"] as const
 
 /** What the sharer chooses: a visit's preferences and a verification's searches start off. */
@@ -203,6 +204,13 @@ export async function takeDownShares(missionId: string) {
   const all = await db.missionShares.where("missionId").equals(missionId).toArray()
   await Promise.all(all.map((row) => deleteShare(row).catch(() => undefined)))
 }
+
+/** Forgets links that have lapsed: the share site has dropped them already. */
+export const pruneShares = (now = Date.now()) =>
+  db.missionShares
+    .filter((row) => row.expiresAt <= now)
+    .delete()
+    .catch(() => 0)
 
 /** This device's live links to one mission, newest first. */
 export function useMissionShares(missionId: string | undefined) {
