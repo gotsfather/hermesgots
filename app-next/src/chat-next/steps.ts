@@ -47,6 +47,8 @@ export interface Step {
   partial?: boolean
   /** A folded run of reads and searches: each file's name or each search's words. */
   items?: string[]
+  /** A skill the bot read (`skill_view`): its name, and its text where the result held it. */
+  skill?: { name: string; text?: string }
 }
 
 /** The most lines of output or diff a step keeps, so one huge result can't weigh the chat down. */
@@ -180,6 +182,20 @@ function editOf(
 }
 
 const SKILL_TOOL = "skill_manage"
+const SKILL_READ = "skill_view"
+
+/** The skill a `skill_view` call read: its name, and its SKILL.md text where the result held it. */
+function skillReadOf(
+  args: Record<string, unknown> | undefined,
+  result: string | undefined,
+  given: string | undefined,
+): Step["skill"] | undefined {
+  const envelope = result ? readEnvelope(result) : undefined
+  const name = text(args?.name) ?? text(envelope?.fields.name) ?? given
+  if (!name) return undefined
+  const body = text(envelope?.fields.content) ?? (envelope ? undefined : result?.trim() || undefined)
+  return { name, ...(body ? { text: body } : {}) }
+}
 
 /**
  * A skill's edits as one diff: each operation of a batch (`operations`), or the call itself. A patch
@@ -272,6 +288,10 @@ export function callStep(call: ToolCall, tool: ToolEvent, words: string): Step {
   } else if (tool.tool === SKILL_TOOL && !running && tool.status !== "failed" && !trimmed) {
     const edit = skillEditOf(args)
     if (edit) Object.assign(step, edit)
+    else if (given) step.input = given
+  } else if (tool.tool === SKILL_READ) {
+    const skill = skillReadOf(args, trimmed || running ? undefined : result, given)
+    if (skill) step.skill = skill
     else if (given) step.input = given
   } else if (given) {
     step.input = given
