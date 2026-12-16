@@ -3,62 +3,62 @@ version: alpha
 name: Gots (new app)
 description: The redesigned app's surfaces, inks, type, measures, shapes and motion, as CSS tokens.
 colors:
-  background: "oklch(1 0 0)"
-  foreground: "oklch(0.145 0 0)"
-  card: "oklch(1 0 0)"
-  card-foreground: "oklch(0.145 0 0)"
-  popover: "oklch(1 0 0)"
-  popover-foreground: "oklch(0.145 0 0)"
-  primary: "oklch(0.527 0.154 150.069)"
-  primary-foreground: "oklch(0.982 0.018 155.826)"
-  secondary: "oklch(0.967 0.001 286.375)"
-  secondary-foreground: "oklch(0.21 0.006 285.885)"
-  muted: "oklch(0.97 0 0)"
-  muted-foreground: "oklch(0.556 0 0)"
-  accent: "oklch(0.97 0 0)"
-  accent-foreground: "oklch(0.205 0 0)"
-  destructive: "oklch(0.577 0.245 27.325)"
-  destructive-ink: "oklch(0.52 0.22 27)"
-  border: "oklch(0.922 0 0)"
-  input: "oklch(0.922 0 0)"
-  ring: "oklch(0.708 0 0)"
-  sidebar: "oklch(0.985 0 0)"
-  sidebar-foreground: "oklch(0.145 0 0)"
-  sidebar-primary: "oklch(0.627 0.194 149.214)"
-  sidebar-accent: "oklch(0.97 0 0)"
-  sidebar-accent-foreground: "oklch(0.205 0 0)"
-  sidebar-border: "oklch(0.922 0 0)"
-  warning: "oklch(0.7 0.17 55)"
-  warning-ink: "oklch(0.52 0.15 55)"
-  success: "oklch(0.65 0.17 152)"
-  success-ink: "oklch(0.45 0.13 150)"
-  info: "oklch(0.55 0.17 255)"
-  info-ink: "oklch(0.45 0.15 255)"
-  merged: "oklch(0.55 0.2 300)"
-  thought: "oklch(0.48 0.17 290)"
-  band-hello: "oklch(0.96 0.03 150)"
-  band-vault: "oklch(0.96 0.02 150)"
-  band-board: "oklch(0.96 0.02 255)"
-  band-link: "oklch(0.95 0.01 150)"
-  terminal: "oklch(0.205 0 0)"
-  terminal-foreground: "oklch(0.92 0 0)"
-  terminal-muted: "oklch(0.7 0 0)"
-  terminal-prompt: "oklch(0.72 0.15 150)"
-  usage-input: "oklch(0.6 0.17 255)"
-  usage-output: "oklch(0.64 0.19 40)"
-  usage-cache-write: "oklch(0.62 0.14 165)"
-  usage-cache-read: "oklch(0.7 0.15 75)"
-  syntax-keyword: "oklch(0.55 0.2 15)"
-  syntax-string: "oklch(0.5 0.13 150)"
-  syntax-number: "oklch(0.5 0.15 250)"
-  syntax-title: "oklch(0.5 0.17 300)"
-  syntax-attr: "oklch(0.55 0.13 60)"
-  syntax-comment: "oklch(0.556 0 0)"
-  chart-1: "oklch(0.55 0.15 150)"
-  chart-2: "oklch(0.62 0.16 55)"
-  chart-3: "oklch(0.52 0.14 255)"
-  chart-4: "oklch(0.58 0.16 310)"
-  chart-5: "oklch(0.62 0.12 195)"
+  background: "oklch(0.9578 0.0058 264.53)"
+  foreground: "oklch(0.4355 0.0430 279.33)"
+  card: "oklch(0.9578 0.0058 264.53)"
+  card-foreground: "oklch(0.4355 0.0430 279.33)"
+  popover: "oklch(0.9578 0.0058 264.53)"
+  popover-foreground: "oklch(0.4355 0.0430 279.33)"
+  primary: "oklch(0.6250 0.1772 140.44)"
+  primary-foreground: "oklch(0.1828 0.0204 284.20)"
+  secondary: "oklch(0.9335 0.0087 264.52)"
+  secondary-foreground: "oklch(0.4355 0.0430 279.33)"
+  muted: "oklch(0.9335 0.0087 264.52)"
+  muted-foreground: "oklch(0.4920 0.0385 279.30)"
+  accent: "oklch(0.9335 0.0087 264.52)"
+  accent-foreground: "oklch(0.4355 0.0430 279.33)"
+  destructive: "oklch(0.5505 0.2155 19.81)"
+  destructive-ink: "oklch(0.5505 0.2155 19.81)"
+  border: "oklch(0.8575 0.0145 268.48)"
+  input: "oklch(0.8083 0.0174 271.20)"
+  ring: "oklch(0.6638 0.1751 273.13)"
+  sidebar: "oklch(0.9335 0.0087 264.52)"
+  sidebar-foreground: "oklch(0.4355 0.0430 279.33)"
+  sidebar-primary: "oklch(0.6250 0.1772 140.44)"
+  sidebar-accent: "oklch(0.9335 0.0087 264.52)"
+  sidebar-accent-foreground: "oklch(0.4355 0.0430 279.33)"
+  sidebar-border: "oklch(0.8575 0.0145 268.48)"
+  warning: "oklch(0.7140 0.1494 67.78)"
+  warning-ink: "oklch(0.50 0.1494 67.78)"
+  success: "oklch(0.6250 0.1772 140.44)"
+  success-ink: "oklch(0.47 0.16 140.44)"
+  info: "oklch(0.5586 0.2255 262.09)"
+  info-ink: "oklch(0.48 0.21 262.09)"
+  merged: "oklch(0.5547 0.2503 297.02)"
+  thought: "oklch(0.5547 0.2503 297.02)"
+  band-hello: "oklch(0.945 0.03 140.44)"
+  band-vault: "oklch(0.945 0.022 201.10)"
+  band-board: "oklch(0.945 0.025 262.09)"
+  band-link: "oklch(0.935 0.012 271.20)"
+  terminal: "oklch(0.1828 0.0204 284.20)"
+  terminal-foreground: "oklch(0.8787 0.0426 272.28)"
+  terminal-muted: "oklch(0.6176 0.0367 276.00)"
+  terminal-prompt: "oklch(0.8577 0.1092 142.72)"
+  usage-input: "oklch(0.5586 0.2255 262.09)"
+  usage-output: "oklch(0.6920 0.2041 42.43)"
+  usage-cache-write: "oklch(0.6023 0.0981 201.10)"
+  usage-cache-read: "oklch(0.7140 0.1494 67.78)"
+  syntax-keyword: "oklch(0.5505 0.2155 19.81)"
+  syntax-string: "oklch(0.6250 0.1772 140.44)"
+  syntax-number: "oklch(0.5586 0.2255 262.09)"
+  syntax-title: "oklch(0.5547 0.2503 297.02)"
+  syntax-attr: "oklch(0.6920 0.2041 42.43)"
+  syntax-comment: "oklch(0.4920 0.0385 279.30)"
+  chart-1: "oklch(0.6250 0.1772 140.44)"
+  chart-2: "oklch(0.6920 0.2041 42.43)"
+  chart-3: "oklch(0.5586 0.2255 262.09)"
+  chart-4: "oklch(0.5547 0.2503 297.02)"
+  chart-5: "oklch(0.6023 0.0981 201.10)"
 typography:
   display:
     fontFamily: Figtree Variable
@@ -509,7 +509,8 @@ The tags live in `src/components/facts.ts`, and `FactTag` draws them.
 
 ## Colors
 
-The palette is neutral, with one green accent and the bots' own colours. **Light and dark use the
+The palette is Catppuccin's (https://catppuccin.com/palette/): Latte in the light and Mocha in the
+dark, with one green accent and the bots' own colours. **Light and dark use the
 same token names**: a screen reads `{colors.background}`, `{colors.card}`, `{colors.foreground}` and
 the rest, and the mode swaps the values in `src/index.css`. The values listed above are the light
 ones. A colour written as a literal instead of a token is a bug that shows only in the dark.
@@ -517,7 +518,8 @@ ones. A colour written as a literal instead of a token is a bug that shows only 
 - **Background, card and popover:** the page, what is grouped on it, and what opens over both. Each
   has its own ink (`{colors.card-foreground}`, `{colors.popover-foreground}`), so text never borrows
   a colour from the surface under it.
-- **Primary:** the app's green, spent on one action per screen and on a current value.
+- **Primary:** the app's green — Latte's Green in the light and Mocha's Green in the dark — spent
+  on one action per screen and on a current value.
 - **Muted and accent:** the plate of a field, a bubble you sent and a row at rest
   (`{colors.muted}`), and the fill of the row that is open (`{colors.accent}`).
 - **Sidebar:** the sidebar and the tablet rail have their own set, a step off the page
@@ -526,8 +528,8 @@ ones. A colour written as a literal instead of a token is a bug that shows only 
   buttons, `{colors.input}` edges a field, and `{colors.ring}` is the 3px focus ring.
 - **Tones and their inks:** `{colors.warning}`, `{colors.destructive}`, `{colors.success}` and
   `{colors.info}` are plates and dots. Text in a tone uses its ink (`{colors.warning-ink}`,
-  `{colors.destructive-ink}`, `{colors.success-ink}`, `{colors.info-ink}`), because a tone read as
-  text on white falls below 4.5:1.
+  `{colors.destructive-ink}`, `{colors.success-ink}`, `{colors.info-ink}`), because a light Latte
+  tone read as text on the page falls below 4.5:1.
 - **What the dots mean:** blue (`{colors.info}`) is "needs you", green (`{colors.success}`) is
   "running", red (`{colors.destructive}`) is "failing" or "stopped". A dot carries no words.
 - **Bands, terminal, usage, syntax and charts:** the tinted strips some cards open with, the dark
@@ -536,14 +538,16 @@ ones. A colour written as a literal instead of a token is a bug that shows only 
 
 ### Bot colours
 
-A bot's colour is the one colour that sits outside the tokens. It comes from its coin's hue: the
-main colour is `oklch(0.56 C h)`, with chroma 0.12 for hues 70 to 130 and 0.15 for the rest, so
-yellows and greens don't glare. `hubStyle` and `HUB_CLASS` in `src/components/coin.ts` set the
-variables on a bot's surfaces, for both modes: `--hub` is the bot's main colour (rings, the send
-button, a selected place), `--hub-fg` its text on the page, `--hub-soft` the wash behind a selected
-row, and `--coin-*` the coin's own fills. A bot whose host is away is drawn in greys of its own hue.
-Read a bot's colour from those variables, never from a literal. The app mark keeps its colour sweep;
-a bot is always one colour.
+A bot's colour is the one colour that sits outside the tokens. It comes from its coin's hue, mapped
+to Catppuccin's accents in `src/components/coin.ts` from `src/lib/catppuccin.ts`: each favourite
+hue has a Latte accent for the light and its Mocha twin for the dark, and any other hue takes the
+nearest accent on the palette. Leaf, which sits between the palette's green and yellow, is the one
+mixed swatch (four fifths Green, one fifth Yellow). `hubStyle` and `HUB_CLASS` in
+`src/components/coin.ts` set the variables on a bot's surfaces, for both modes: `--hub` is the bot's
+main colour (rings, the send button, a selected place), `--hub-fg` its text on the page, `--hub-soft`
+the wash behind a selected row, and `--coin-*` the coin's own fills. A bot whose host is away is
+drawn in the palette's greys. Read a bot's colour from those variables, never from a literal. The
+app mark keeps its colour sweep; a bot is always one colour.
 
 ## Typography
 
@@ -718,7 +722,13 @@ stands over content. Don't put words in a floating button.
 Bot text runs in the column at 16px. Your messages are bubbles in `{colors.muted}`, at most 290px
 wide on a phone and 448px wider, with 22px corners. The composer is a pill at least 52px tall, 16px
 from the sides, that grows with the words to eight lines and then scrolls, with a 40px send button
-that becomes Stop when the box is empty and the bot is working. On a phone it and the row of places
+that becomes Stop when the box is empty and the bot is working, and the mic beside it whether the box
+holds words or not; what the mic hears lands at the caret the take started from. When the words no longer fit beside
+the controls — a coding session's mode pill and the send button — they move to a line above across
+the box's full width, sitting 6px above the controls' row (2px field padding plus the 4px row gap), which keeps the bottom with the gap between them empty; the
+move is animated — the box grows, the field slides across and the controls step down — and snaps
+with reduced motion. On a
+phone it and the row of places
 float over the chat's end with a fade, as the header floats over its top. An open thread's header,
 a chat thread's and a coding session's alike, is three floating pieces on every screen: back, the
 bot's coin with the title, and the thread's menu. Everything a reply does between its
@@ -738,8 +748,15 @@ place. See [`docs/specs/chat.md`](docs/specs/chat.md).
 
 A row is 56px of `{colors.card}` with 16px padding, a title at 16px and at most one muted line; the
 open row takes `{colors.accent}`. Cards are `{rounded.3xl}`. Below 1024px a pop-up is a bottom
-sheet; from 1024px it is a drawer or a menu beside its button. Fields are filled, not outlined: 48px
-of `{colors.muted}`, `{rounded.full}`, 16px of typed text.
+sheet; from 1024px it is a centred card or a menu beside its button. The + button's menu opens beside
+its + button on a tablet or desktop, and from the bottom edge on a phone. A sheet or a card sizes to what
+it holds, up to the screen's room, and scrolls past that; it never keeps empty space under its
+content. **The … menu is one shape everywhere** (`OptionsMenu` in
+`src/components/options-menu.tsx`): below 1280px, the tablet's rail layout included, a bottom sheet
+from the bottom edge, at most 560px wide and centred; from 1280px a menu dropped from its … button,
+right-aligned under it, kept inside the window, closed by a press outside or Escape. Its rows are
+`SheetRow`s, and a form or a question it leads to opens as a sheet of its own. Fields are filled,
+not outlined: 48px of `{colors.muted}`, `{rounded.full}`, 16px of typed text.
 
 ### Buttons
 
@@ -747,7 +764,10 @@ A primary action is a `{colors.primary}` pill, 44px tall. A secondary one is `{c
 destructive one is `{colors.destructive-ink}` text on the surface, never a red plate. **Button words
 never wrap**: a button keeps its text on one line with `whitespace-nowrap` or `truncate`, and where
 it can't fit it becomes an icon button. The screens test checks every moment at every width for
-this.
+this. **A header's actions are icons below 1280px**: on a phone or a tablet each is a 44px icon
+button with an `aria-label` and no words; a desktop's header may show its words beside the icon
+(`HeadAction` in `src/components/page-frame.tsx`). A sort control shows its direction as an up or
+down arrow, and pressing the sort in use again turns it round.
 
 ### Fact tags
 

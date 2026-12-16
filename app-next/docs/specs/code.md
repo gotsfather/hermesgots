@@ -34,7 +34,7 @@ unlike its line here fails the tests.
 - **Code** · `home` · New in the app · desktop
   Bands across the page. Working tiles show a ring for steps done, the step it’s on now, sub-agents, and lines added and removed so far.
 - **A session at work** · `session` · New in the app · desktop
-  The chat on the left and the work on the right. Tap a file to see what changed in it. The ring and the steps come from the to-do list the plugin already keeps.
+  The chat on the left and the work on the right. Tap a file to see what changed in it. The ring and the steps come from the to-do list read off the chat’s transcript.
 
 ### When a session waits on you
 
@@ -81,7 +81,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - Header: back to Code, the bot’s coin with the title, project and branch, then the thread’s menu, which holds Finish session.
 - The chat: what you asked, what the bot says, and each tool call with its lines added and removed.
-- The box: mode, the pull request pill, and Send, which turns into Stop while it works.
+- The box: mode, the pull request pill, and Send, which turns into Stop while it works. The mode pill sits clear of + and the words; when the words outgrow the row they move to the line above, leaving the gap between the mode pill and Send empty.
 - In the box’s place, when it waits: the plan, the command to allow, or the question.
 - Beside it: Steps, Changes, Sub-agents, Pull request and Made.
 - A file under Changes opens a sheet of its edits, one card each with its lines. Previous and Next step through the other files. It shows only edits made by the bot's edit tools: a file a command changed, or the branch's whole diff, needs plugin work.
@@ -104,7 +104,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Where tasks fit
 
-- Steps is your idea of seeing the bot’s current to-do in a chat. The plugin already keeps that list.
+- Steps is your idea of seeing the bot’s current to-do in a chat. The chat’s transcript already keeps that list.
 - It shows on the tile as a ring and the step it’s on, and in full in the work panel.
 - Tasks from meeting recordings live in each project’s To do lane, as in the Projects design.
 - A tasks place across every project and chat stays for later, as you said.

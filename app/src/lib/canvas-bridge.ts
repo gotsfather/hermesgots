@@ -773,7 +773,7 @@ unmark();
 prior={outline:el.style.outline,offset:el.style.outlineOffset,cursor:el.style.cursor};
 lit=el;
 lit.setAttribute("data-gots-point","");
-lit.style.outline="2px solid var(--primary, #6366f1)";
+lit.style.outline="2px solid var(--primary, #1e66f5)";
 lit.style.outlineOffset="1px";
 lit.style.cursor="crosshair"
 }

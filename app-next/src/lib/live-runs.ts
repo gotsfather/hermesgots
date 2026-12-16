@@ -19,6 +19,8 @@ export type WaitingReason =
 export interface LiveRuns {
   /** Sessions with a turn in flight, by Hermes session id. */
   running: Set<string>
+  /** The run in flight for each session, by Hermes session id, so a chat can join it. */
+  runs: Record<string, string>
   /** Sessions whose run is held on a command approval, which waits on the reader. */
   approval: Set<string>
   waiting: Record<string, WaitingReason & { project?: string }>
@@ -31,6 +33,7 @@ export interface LiveRuns {
 
 export const NO_RUNS: LiveRuns = {
   running: new Set(),
+  runs: {},
   approval: new Set(),
   waiting: {},
   subagents: {},
@@ -92,8 +95,13 @@ export function parseLiveRuns(body: unknown): LiveRuns {
         (entry): entry is [string, number] => typeof entry[1] === "number" && entry[1] > 0,
       ),
     )
+  const runs: Record<string, string> = {}
+  for (const [id, run] of Object.entries(object(raw.run_ids))) {
+    if (typeof run === "string" && run) runs[id] = run
+  }
   return {
     running,
+    runs,
     approval,
     waiting,
     subagents: counts(raw.subagents),

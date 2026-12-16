@@ -3,6 +3,7 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { CheckIcon, ChevronLeftIcon, CopyIcon } from "lucide-react"
 
 import { BotCoin } from "@/components/bot-coin"
+import { accentForHue } from "@/components/coin"
 import { LinkHostSheet } from "@/components/link-host-sheet"
 import { HelloArt, LinkArt, MeetArt } from "@/components/setup/setup-art"
 import { Spinner } from "@/components/ui/spinner"
@@ -36,10 +37,10 @@ function band(step: Step) {
   return "var(--band-hello)"
 }
 
-/** The face step tints with the bot's own hue, part of the bots' fixed character palette. */
+/** The face step tints with the bot's own accent, part of the bots' Catppuccin palette. */
 const faceBand = (hue: number): [string, string] => [
-  `oklch(0.96 0.03 ${hue})`,
-  `oklch(0.24 0.03 ${hue})`,
+  `oklch(0.96 0.03 ${accentForHue(hue, false).h})`,
+  `oklch(0.24 0.03 ${accentForHue(hue, true).h})`,
 ]
 
 function bandHeight(step: Step) {

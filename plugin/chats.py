@@ -86,6 +86,8 @@ def _with_archive(value: Dict[str, Any], archived: bool) -> Dict[str, Any]:
     unset flag — absent, never false. An unarchive drops the legacy ``discardedAt`` with it (ADR
     0235): that mark reads as archived, so a record keeping it would put the row straight back on
     every device the next time it pulled, however the device that unarchived had cleared its copy.
+    It drops the app's archive clock (``archivedAt``) too, so a later archive from Hermes starts its
+    own day rather than inheriting the old one.
     """
     return (
         {**value, "archived": True}
@@ -93,7 +95,7 @@ def _with_archive(value: Dict[str, Any], archived: bool) -> Dict[str, Any]:
         else {
             field: item
             for field, item in value.items()
-            if field not in ("archived", "discardedAt")
+            if field not in ("archived", "discardedAt", "archivedAt")
         }
     )
 

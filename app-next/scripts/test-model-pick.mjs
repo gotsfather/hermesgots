@@ -3,7 +3,7 @@ import test from "node:test"
 
 import { contextWords, factsOf } from "../src/lib/model-catalog.ts"
 import { chosenOf, pickFields, storedPick, withRecent } from "../src/lib/model-pick.ts"
-import { sortModels } from "../src/lib/model-sort.ts"
+import { FIRST_SORT, dirOf, nextSort, sortModels } from "../src/lib/model-sort.ts"
 import { benchScore } from "../src/lib/rankings.ts"
 
 test("a chat that picked its bot's own model keeps a marker that reads as no pick", () => {
@@ -78,5 +78,47 @@ test("models.dev's facts and the sorts that use them", () => {
   assert.deepEqual(
     sortModels(rows, "name", (m) => m, facts),
     ["cheap-y", "claude-x", "nope"],
+  )
+})
+
+test("each sort starts its own way, and picking it again turns it round", () => {
+  assert.deepEqual(FIRST_SORT, { key: "name", dir: "up" })
+  assert.equal(dirOf("name"), "up", "names A to Z")
+  assert.equal(dirOf("price"), "up", "cheapest first")
+  assert.equal(dirOf("context"), "down", "largest first")
+  assert.equal(dirOf("benchlm"), "down", "highest score first")
+  const flipped = nextSort(FIRST_SORT, "name")
+  assert.deepEqual(flipped, { key: "name", dir: "down" })
+  assert.deepEqual(nextSort(flipped, "name"), { key: "name", dir: "up" })
+  assert.deepEqual(nextSort(flipped, "benchlm"), { key: "benchlm", dir: "down" }, "its own way")
+  assert.deepEqual(nextSort({ key: "benchlm", dir: "down" }, "benchlm"), {
+    key: "benchlm",
+    dir: "up",
+  })
+})
+
+test("a sort turned round reverses what it knows and keeps the unknown last", () => {
+  const scores = { a: 70, b: 90, c: 80 }
+  const facts = (m) => ({ score: scores[m], cost: scores[m], context: scores[m] })
+  const rows = ["a", "nope", "b", "c"]
+  assert.deepEqual(
+    sortModels(rows, "benchlm", (m) => m, facts),
+    ["b", "c", "a", "nope"],
+  )
+  assert.deepEqual(
+    sortModels(rows, "benchlm", (m) => m, facts, "up"),
+    ["a", "c", "b", "nope"],
+  )
+  assert.deepEqual(
+    sortModels(rows, "price", (m) => m, facts, "down"),
+    ["b", "c", "a", "nope"],
+  )
+  assert.deepEqual(
+    sortModels(rows, "context", (m) => m, facts, "up"),
+    ["a", "c", "b", "nope"],
+  )
+  assert.deepEqual(
+    sortModels(rows, "name", (m) => m, facts, "down"),
+    ["nope", "c", "b", "a"],
   )
 })

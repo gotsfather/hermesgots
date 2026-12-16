@@ -7,6 +7,7 @@
  * colours, with a sign of three joined dots.
  */
 import { useId } from "react"
+import { useTheme } from "next-themes"
 
 import { BotCoin, type CoinState } from "@/components/bot-coin"
 import type { Face } from "@/lib/face"
@@ -110,6 +111,7 @@ export function GlyphCoin({
   const clip = useId()
   const away = state === "offline"
   const pale = coin.tone === 1
+  const dark = useTheme().resolvedTheme === "dark"
   return (
     <span
       role={label ? "img" : undefined}
@@ -120,7 +122,7 @@ export function GlyphCoin({
     >
       <svg viewBox="0 0 48 48" className="size-full overflow-visible">
         {members && members.length > 1 ? (
-          <SuperDisc members={members} clip={clip} away={away} />
+          <SuperDisc members={members} clip={clip} away={away} dark={dark} />
         ) : (
           <>
             <path
@@ -167,7 +169,17 @@ export function GlyphCoin({
 }
 
 /** Pie slices of each member's colour, clipped to a disc whose edge has one lobe a member. */
-function SuperDisc({ members, clip, away }: { members: CoinSpec[]; clip: string; away: boolean }) {
+function SuperDisc({
+  members,
+  clip,
+  away,
+  dark,
+}: {
+  members: CoinSpec[]
+  clip: string
+  away: boolean
+  dark: boolean
+}) {
   const n = members.length
   const at = (a: number) => `${24 + 26 * Math.sin(a)} ${24 - 26 * Math.cos(a)}`
   return (
@@ -179,7 +191,7 @@ function SuperDisc({ members, clip, away }: { members: CoinSpec[]; clip: string;
         {members.map((m, i) => {
           const a0 = (i / n) * Math.PI * 2
           const a1 = ((i + 1) / n) * Math.PI * 2
-          const fill = away ? "var(--coin-main)" : hubColor(m.hue)
+          const fill = away ? "var(--coin-main)" : hubColor(m.hue, undefined, dark)
           return <path key={i} d={`M24 24 L${at(a0)} A26 26 0 0 1 ${at(a1)} Z`} fill={fill} />
         })}
       </g>

@@ -18,7 +18,7 @@ import {
   XIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useState } from "react"
+import { useRef, useState, type Ref } from "react"
 
 import { SearchField } from "@/components/search-field"
 import { PIN_FULL, PIN_LIMIT } from "@/lib/threads"
@@ -29,9 +29,12 @@ import { QuestionCard } from "./docked-cards"
 import { BotText, MyBubble, WorkRow } from "./chat-parts"
 import { Hub, Toast } from "./hub"
 import { INPUT, PillButton } from "./page-frame"
+import { OptionsMenu } from "./options-menu"
 import { AskOnce, BottomSheet, SheetRow } from "./sheets"
+import { ViewSwitch } from "./sidebar"
 import { ThreadRow } from "./thread-row"
 import {
+  DONE_SHOWN,
   LATER_TODAY,
   PILLS,
   THREADS,
@@ -118,6 +121,9 @@ export function useThreadsList({
   const [menu, setMenu] = useState(start === "menu" ? "car" : start === "pinfull" ? "budget" : "")
   /** Rows the menu shows above its own, for the screen that opened it: a session's Finish. */
   const [menuExtra, setMenuExtra] = useState<MenuExtra[]>()
+  /** The … or Options button the menu opened from, which a desktop's menu hangs from. */
+  const menuFrom = useRef<HTMLElement | null>(null)
+  const optionsButton = useRef<HTMLButtonElement>(null)
   const [renaming, setRenaming] = useState("")
   const [text, setText] = useState(start === "sending" ? "Find a plumber for the dripping tap" : "")
   const [toast, setToast] = useState(start === "pinfull" ? PIN_FULL : "")
@@ -168,11 +174,14 @@ export function useThreadsList({
       <span className="flex-1 text-sm font-semibold whitespace-nowrap">{live.length} selected</span>
       {live.length === 1 && (
         <ActionButton
+          ref={optionsButton}
           icon={EllipsisIcon}
           label="Options"
+          haspopup
           onClick={() => {
+            menuFrom.current = optionsButton.current
             setMenuExtra(undefined)
-            setMenu(live[0])
+            setMenu(menu ? "" : live[0])
           }}
         />
       )}
@@ -245,8 +254,12 @@ export function useThreadsList({
   const over = (
     <>
       {menuRow && (
-        <BottomSheet label={menuRow.title} onClose={() => setMenu("")}>
-          <p className="px-2 pb-1 font-semibold">{menuRow.title}</p>
+        <OptionsMenu
+          label="Thread options"
+          title={menuRow.title}
+          anchor={menuFrom}
+          onClose={() => setMenu("")}
+        >
           {menuExtra?.map((extra) => (
             <SheetRow
               key={extra.title}
@@ -302,7 +315,7 @@ export function useThreadsList({
               setAsking(menuRow.id)
             }}
           />
-        </BottomSheet>
+        </OptionsMenu>
       )}
       {renameRow && (
         <RenameSheet
@@ -396,34 +409,7 @@ export function useThreadsList({
         )
       ) : (
         <>
-          {!selecting && !todayEmpty && (
-            <div
-              role="tablist"
-              aria-label="Which threads"
-              className="relative grid h-11 grid-cols-2 rounded-full bg-muted p-1"
-            >
-              <span
-                aria-hidden
-                className="absolute inset-y-1 left-1 w-[calc((100%-8px)/2)] rounded-full bg-background shadow-sm transition-transform motion-reduce:transition-none"
-                style={{ transform: shownView === "all" ? "translateX(100%)" : undefined }}
-              />
-              {(["today", "all"] as const).map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  role="tab"
-                  aria-selected={shownView === v}
-                  onClick={() => setView(v)}
-                  className={cn(
-                    "relative rounded-full text-sm after:absolute after:inset-x-0 after:-inset-y-1",
-                    shownView === v ? "font-semibold" : "font-medium text-muted-foreground",
-                  )}
-                >
-                  {v === "today" ? "Today" : "All"}
-                </button>
-              ))}
-            </div>
-          )}
+          {!selecting && !todayEmpty && <ViewSwitch view={shownView} onView={setView} />}
           {rows.length === 0 ? (
             <p className="py-16 text-center text-muted-foreground">No threads with {botName} yet</p>
           ) : shownView === "today" ? (
@@ -463,9 +449,10 @@ export function useThreadsList({
     },
     waiting: rows.filter((r) => r.state === "waiting" && !r.archived).length,
     /** Opens a thread's menu from its own screen, with any rows of that screen's above the list's. */
-    openMenu: (id: string, extra?: MenuExtra[]) => {
+    openMenu: (id: string, extra?: MenuExtra[], from?: HTMLElement) => {
+      menuFrom.current = from ?? null
       setMenuExtra(extra)
-      setMenu(id)
+      setMenu((m) => (m === id ? "" : id))
     },
   }
 }
@@ -526,10 +513,15 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
       mute: (t) => change([t.id], { muted: !t.muted }),
       rename: (t, title) => change([t.id], { title }),
       archive: (ids, archived) => {
-        change(ids, archived ? { archived, pinned: false } : { archived })
+        change(
+          ids,
+          archived
+            ? { archived, pinned: false, closedDay: 0, closedAt: Date.now() }
+            : { archived, closedDay: undefined, closedAt: undefined },
+        )
         if (archived) return ids.length === 1 ? "Archived" : `Archived ${ids.length}`
       },
-      resolve: (ids) => change(ids, { state: "resolved" }),
+      resolve: (ids) => change(ids, { state: "resolved", closedDay: 0, closedAt: Date.now() }),
       remove: (ids) => setRows((rs) => rs.filter((r) => !ids.includes(r.id))),
     },
   })
@@ -606,22 +598,29 @@ function RenameSheet({
 }
 
 function ActionButton({
+  ref,
   icon: Icon,
   label,
   disabled,
   danger,
+  haspopup,
   onClick,
 }: {
+  ref?: Ref<HTMLButtonElement>
   icon: typeof ArchiveIcon
   label: string
   disabled?: boolean
   danger?: boolean
+  /** Opens a menu, which a screen reader hears. */
+  haspopup?: boolean
   onClick?: () => void
 }) {
   return (
     <button
+      ref={ref}
       type="button"
       aria-label={label}
+      aria-haspopup={haspopup ? "menu" : undefined}
       disabled={disabled}
       onClick={onClick}
       className={cn(
@@ -692,7 +691,8 @@ function TodayView({
       picked={picked.includes(t.id)}
     />
   )
-  const { need, working, done } = todayGroups(rows)
+  const { need, working, idle, done } = todayGroups(rows)
+  const [allDone, setAllDone] = useState(false)
   return (
     <>
       <div className="px-2">
@@ -705,8 +705,11 @@ function TodayView({
       <Group title="Needs you" count={need.length} urgent>
         {need.map(row)}
       </Group>
-      <Group title="Working now" count={working.length}>
+      <Group title="Working" count={working.length}>
         {working.map(row)}
+      </Group>
+      <Group title="Idle" count={idle.length}>
+        {idle.map(row)}
       </Group>
       <Group title="Later" count={later.length}>
         {later.map((r) => (
@@ -728,7 +731,17 @@ function TodayView({
         ))}
       </Group>
       <Group title="Done" count={done.length}>
-        {done.map(row)}
+        {(allDone ? done : done.slice(0, DONE_SHOWN)).map(row)}
+        {done.length > DONE_SHOWN && (
+          <button
+            type="button"
+            aria-expanded={allDone}
+            onClick={() => setAllDone(!allDone)}
+            className="mx-2 h-11 rounded-full text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
+          >
+            {allDone ? "Show less" : "Show more"}
+          </button>
+        )}
       </Group>
     </>
   )

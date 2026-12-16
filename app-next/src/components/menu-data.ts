@@ -84,8 +84,8 @@ export const TODAY: SideGroup[] = [
     ],
   },
   {
-    name: "Moving now",
-    note: "2 working",
+    name: "Working",
+    note: "2",
     rows: [
       {
         title: "Fix the router’s DNS",
@@ -104,6 +104,19 @@ export const TODAY: SideGroup[] = [
     ],
   },
   {
+    name: "Idle",
+    note: "1",
+    rows: [
+      {
+        title: "Morning brief",
+        line: "Sent to Chat at 7:00",
+        icon: HistoryIcon,
+        done: true,
+        bot: "hermes",
+      },
+    ],
+  },
+  {
     name: "Later",
     note: "20:00",
     rows: [
@@ -117,10 +130,46 @@ export const TODAY: SideGroup[] = [
   },
   {
     name: "Done",
+    note: "6",
     rows: [
       {
-        title: "Morning brief",
-        line: "Sent to Chat at 7:00",
+        title: "Tidy the changelog",
+        line: "Resolved today at 13:50",
+        icon: CodeXmlIcon,
+        done: true,
+        bot: "hermes",
+      },
+      {
+        title: "Gym membership",
+        line: "Archived today at 13:40",
+        icon: HistoryIcon,
+        done: true,
+        bot: "hermes",
+      },
+      {
+        title: "Renew the domain",
+        line: "Resolved today at 13:10",
+        icon: CodeXmlIcon,
+        done: true,
+        bot: "hermes",
+      },
+      {
+        title: "Kitchen tap drip",
+        line: "Archived today at 12:40",
+        icon: HistoryIcon,
+        done: true,
+        bot: "hermes",
+      },
+      {
+        title: "Clear the downloads folder",
+        line: "Archived today at 11:55",
+        icon: HistoryIcon,
+        done: true,
+        bot: "hermes",
+      },
+      {
+        title: "Old invoice",
+        line: "Archived today at 10:20",
         icon: HistoryIcon,
         done: true,
         bot: "hermes",

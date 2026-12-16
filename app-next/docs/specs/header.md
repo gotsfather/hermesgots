@@ -87,4 +87,4 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Long names end in an ellipsis; two bots with one name are told apart by their host.
 - A host goes offline: its bots stay, greyed, with when they were last seen. You can still switch and read.
 - The current bot is removed on another device: Gots moves to the bot you used before and says so: “That bot was removed. You’re with Scout.”
-- Tablet and desktop: the same Roster opens from the face at the top of the sidebar, as a popover beside it.
+- Tablet and desktop: the sidebar card or the rail's face opens the same Roster beside it, without its notch. Holding the Chat face opens it under that face, centered in the chat column, with its notch.

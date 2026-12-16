@@ -19,11 +19,13 @@ import {
 } from "@/components/chat-parts"
 import { STARTERS } from "@/components/chat-seed"
 import { CoinFace } from "@/components/coin-face"
+import { Spinner } from "@/components/ui/spinner"
 import { cardsOf } from "@/chat-next/agents"
 import type { ChatSnapshot } from "@/chat-next/driver"
 import type { SentFile } from "@/chat-next/fold"
 import { chatRows, type ChatRow } from "@/chat-next/rows"
 import { progressOf, type SessionTodos } from "@/chat-next/todos"
+import type { HostConnection } from "@/lib/plugin-info"
 import { cn } from "@/lib/utils"
 
 /** The canvas's rotating words: while the bot works, then while it writes. */
@@ -47,6 +49,8 @@ export function ChatLog({
   onAgent,
   openAgent,
   onOpenFile,
+  onOpenMedia,
+  host,
 }: {
   bot: Bot
   snap: ChatSnapshot
@@ -66,15 +70,19 @@ export function ChatLog({
   openAgent?: string
   /** Opens a file a message carried, one the host saved, in the Previewer. */
   onOpenFile?: (file: SentFile) => void
+  /** Opens one of a reply's MEDIA files in the Previewer. */
+  onOpenMedia?: (path: string) => void
+  /** The bot's host, which signs the files a reply names. */
+  host?: HostConnection
 }) {
-  const { thread, turns, busy, stopped, origin } = snap
+  const { thread, turns, busy, working, stopped, origin } = snap
   const rows = useMemo(
     () =>
       chatRows({
         turns,
         cards: thread.agents ? cardsOf(turns, thread.agents) : undefined,
         unsent: thread.unsent,
-        running: busy,
+        running: working,
         stopped,
         answers: snap.answers,
         queued: thread.queue?.items,
@@ -85,7 +93,7 @@ export function ChatLog({
       turns,
       thread.agents,
       thread.unsent,
-      busy,
+      working,
       stopped,
       snap.answers,
       thread.queue,
@@ -94,14 +102,15 @@ export function ChatLog({
     ],
   )
   const waiting = thread.waiting
-  const word = useRotatingWord(busy, writing(turns))
+  const word = useRotatingWord(working, writing(turns))
+  const log = useRef<HTMLDivElement>(null)
   const end = useRef<HTMLDivElement>(null)
   const top = useRef<HTMLDivElement>(null)
-  const last = rows.at(-1)
-  const tail = `${rows.length}:${last?.k === "bot" ? last.t.length : ""}:${busy}:${thread.waiting?.promptId}`
 
-  // Follows the newest words while you're at the bottom; scrolled up, it leaves you where you are.
-  // An empty chat draws no log, so the listener goes on once the first row is there.
+  // Follows new content while you're at the bottom; scrolled up, it leaves you where you are. The
+  // log's own height is what it follows — words, a step, a folded command all grow it — rather than
+  // one row's text, so nothing arriving at the end slips by. An empty chat draws no log, so both
+  // the listener and the watcher go on once the first row is there.
   const pinned = useRef(true)
   /** How far the view's top sits from the log's end, kept for rows read in above. */
   const fromBottom = useRef<number>(undefined)
@@ -110,15 +119,24 @@ export function ChatLog({
     const scroller = end.current?.closest("main")
     if (!drawn || !scroller) return
     const onScroll = () => {
-      pinned.current = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80
+      pinned.current = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 8
       fromBottom.current = scroller.scrollHeight - scroller.scrollTop
     }
     scroller.addEventListener("scroll", onScroll, { passive: true })
     return () => scroller.removeEventListener("scroll", onScroll)
   }, [drawn])
   useLayoutEffect(() => {
-    if (pinned.current) end.current?.scrollIntoView?.({ block: "end" })
-  }, [tail])
+    const box = log.current
+    if (!drawn || !box) return
+    const follow = () => {
+      if (pinned.current) end.current?.scrollIntoView?.({ block: "end" })
+    }
+    follow()
+    if (typeof ResizeObserver === "undefined") return
+    const watch = new ResizeObserver(follow)
+    watch.observe(box)
+    return () => watch.disconnect()
+  }, [drawn])
 
   // Older rows read in above keep what you were looking at where it was: the page doesn't jump to
   // them, so reaching the top reads more without the log seeming to load afresh.
@@ -139,9 +157,8 @@ export function ChatLog({
     if (scroller) fromBottom.current = scroller.scrollHeight - scroller.scrollTop
   })
 
-  // Reads older rows in when the top of the log comes into view.
-  // One watcher for as long as there is more: a read that failed is asked again only once the top
-  // leaves view and comes back, never in a loop against a host that isn't answering.
+  // Asks for older rows again when the top of the log comes into view: the walk below reads what it
+  // can by itself, so this is the retry after one that failed, once the top leaves view and returns.
   const partial = Boolean(thread.partial)
   const older = useEffectEvent(onOlder)
   useEffect(() => {
@@ -153,15 +170,18 @@ export function ChatLog({
     watcher.observe(mark)
     return () => watcher.disconnect()
   }, [drawn, partial])
-  // And while what came doesn't fill the screen, reads the next page in on its own, so there is
-  // something to scroll up to. Once the log fills it, the top's watcher reads the rest as you scroll.
-  // A read that brought nothing new stops it.
+  // Reads the older pages in on its own until the chat is whole, so a reader never has to reach the
+  // top for each page. The walk owns its chain while it runs; a failed or fruitless read stops it
+  // here, and the top's watcher is what tries again once the reader goes back there.
   const held = thread.rows.length
   const asked = useRef<number>(undefined)
   useEffect(() => {
-    if (!drawn || !partial || snap.older || asked.current === held) return
-    const scroller = end.current?.closest("main")
-    if (scroller && scroller.scrollHeight > scroller.clientHeight) return
+    if (!drawn || !partial) return
+    if (snap.older) {
+      asked.current = held
+      return
+    }
+    if (asked.current === held) return
     asked.current = held
     older()
   }, [drawn, partial, snap.older, held])
@@ -180,8 +200,26 @@ export function ChatLog({
   if (!rows.length) return <Empty bot={bot} onStart={onStart} failed={thread.error} />
 
   return (
-    <div role="log" aria-live="polite" className="mx-auto flex max-w-[672px] flex-col gap-4">
+    <div
+      ref={log}
+      role="log"
+      aria-live="polite"
+      className="relative mx-auto flex max-w-[672px] flex-col gap-4"
+    >
       <div ref={top} aria-hidden className="h-px" />
+      {snap.older && (
+        <div
+          data-loading-older
+          className="pointer-events-none absolute inset-x-0 -top-4 z-10 flex justify-center"
+        >
+          <span className="rounded-full bg-background/90 p-2 shadow-sm">
+            <Spinner
+              aria-label="Loading earlier messages"
+              className="size-4 text-muted-foreground"
+            />
+          </span>
+        </div>
+      )}
       {rows.map((row) => {
         switch (row.k) {
           case "day":
@@ -224,7 +262,9 @@ export function ChatLog({
                 text={row.t}
                 caret={row.caret}
                 stopped={row.stopped}
-                onHold={onHoldReply && !row.caret ? () => onHoldReply(row.t) : undefined}
+                onHold={onHoldReply && !row.caret ? onHoldReply : undefined}
+                host={host}
+                onOpenMedia={onOpenMedia}
               />
             )
           case "work":
@@ -293,7 +333,7 @@ export function ChatLog({
           }
         />
       ) : (
-        busy && <StatusLine bot={bot} word={word} />
+        working && <StatusLine bot={bot} word={word} />
       )}
       <div ref={end} aria-hidden />
     </div>

@@ -8,7 +8,8 @@ import test, { afterEach } from "node:test"
 import { act } from "react"
 import { MemoryRouter, Route, Routes } from "react-router"
 
-import { db, type Profile } from "@/lib/db"
+import { db, type Conversation, type Profile } from "@/lib/db"
+import { refreshRuns } from "@/lib/live-runs"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { click, find, leave, mount, settle } from "./component-kit"
 
@@ -37,12 +38,23 @@ const profile: Profile = {
 }
 
 /** The host: answers the reads, takes a run, and streams it when the test says. */
-function host({ refuse = false, refuseSteer = false } = {}) {
+function host({
+  refuse = false,
+  refuseSteer = false,
+  holdOffset,
+  rows: initialRows = [] as unknown[],
+}: {
+  refuse?: boolean
+  refuseSteer?: boolean
+  holdOffset?: number
+  rows?: unknown[]
+} = {}) {
   const seen: string[] = []
   const bodies: Record<string, unknown> = {}
-  let rows: unknown[] = []
+  let rows: unknown[] = initialRows
   let push: ((line: string) => void) | undefined
   let end: (() => void) | undefined
+  let releaseHeld: (() => void) | undefined
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -80,12 +92,20 @@ function host({ refuse = false, refuseSteer = false } = {}) {
       })
     if (method === "POST" && /\/attachments\?name=/.test(url))
       return json({ path: `/uploads/${new URL(url).searchParams.get("name")}` })
-    if (url.includes("/messages?")) return json({ data: rows })
+    if (url.includes("/messages?")) {
+      const query = new URL(url).searchParams
+      const offset = Number(query.get("offset") ?? 0)
+      const limit = Number(query.get("limit") ?? 50)
+      const end = Math.max(0, rows.length - offset)
+      const data = rows.slice(Math.max(0, end - limit), end)
+      if (offset === holdOffset) await new Promise<void>((resolve) => (releaseHeld = resolve))
+      return json({ data })
+    }
     if (url.endsWith("/runs/live")) return json({ run_ids: {} })
     if (url.endsWith("/agents")) return json({ agents: [] })
-    if (url.endsWith("/todos")) return json({ todos: [] })
     if (method === "POST" && url.endsWith("/v1/runs")) {
       if (refuse) throw new TypeError("Failed to fetch")
+      bodies.run = JSON.parse(String(init?.body))
       return json({ run_id: "r1" })
     }
     if (method === "POST" && /\/runs\/r1\/(approval|clarify)$/.test(url)) {
@@ -95,6 +115,10 @@ function host({ refuse = false, refuseSteer = false } = {}) {
     if (method === "POST" && /\/sessions\/[^/]+\/queue$/.test(url)) {
       const sent = JSON.parse(String(init?.body))
       bodies.queue = sent
+      // The plugin's outbox.add requires the run body's input to be a non-empty message list.
+      const input = (sent.body as { input?: unknown } | undefined)?.input
+      if (!Array.isArray(input) || !input.length)
+        return json({ error: { message: "body.input must hold the message" } }, 400)
       return json({ item: { id: "i1", text: sent.text, attachments: [] } })
     }
     if (method === "POST" && /\/queue\/i1\/steer$/.test(url)) {
@@ -117,6 +141,10 @@ function host({ refuse = false, refuseSteer = false } = {}) {
     seen,
     bodies,
     setRows: (next: unknown[]) => (rows = next),
+    release: () => {
+      releaseHeld?.()
+      releaseHeld = undefined
+    },
     event: async (event: Record<string, unknown>) => {
       await act(async () => push?.(JSON.stringify({ run_id: "r1", ...event })))
       await settle()
@@ -211,6 +239,87 @@ test("a message the host can't take stays as not sent, and Try again sends it", 
 const button = (text: string) =>
   [...document.querySelectorAll("button")].find((b) => b.textContent === text) ?? null
 
+test("a chat shows its to-do list from the transcript with no plugin route", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put({
+    id: "c1",
+    profileId: "p1",
+    hermesSessionId: "s1",
+    title: "Move",
+    createdAt: 1,
+    updatedAt: 1,
+  })
+  const todo = {
+    revision: 2,
+    todos: [
+      { id: "1", content: "Pack", status: "completed" },
+      { id: "2", content: "Move", status: "in_progress" },
+    ],
+  }
+  const fake = host({
+    rows: [
+      { id: 1, role: "user", content: "Plan the move", timestamp: 1 },
+      {
+        id: 2,
+        role: "assistant",
+        content: "",
+        timestamp: 2,
+        tool_calls: [
+          {
+            id: "c1",
+            type: "function",
+            function: { name: "todo_list", arguments: JSON.stringify({ todos: todo.todos }) },
+          },
+        ],
+      },
+      {
+        id: 3,
+        role: "tool",
+        content: JSON.stringify(todo),
+        tool_call_id: "c1",
+        tool_name: "todo_list",
+        timestamp: 3,
+      },
+      { id: 4, role: "assistant", content: "On it.", finish_reason: "stop", timestamp: 4 },
+    ],
+  })
+  await mount(screen, async () => {
+    await settle()
+    assert.match(document.body.textContent ?? "", /1 of 2 to-dos done/)
+    assert.ok(!fake.seen.some((line) => line.includes("/todos")), "the plugin route is not read")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("a side thread's turn carries the todo_list hint, and a queued one does", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put({
+    id: "car",
+    profileId: "p1",
+    hermesSessionId: "gots-car",
+    title: "Car insurance renewal",
+    createdAt: 1,
+    updatedAt: 2,
+    changedAt: 1,
+  })
+  const fake = host()
+  await mount(screen, async () => {
+    await settle()
+    await type("Which one is cheaper?")
+    await submit()
+    const run = fake.bodies.run as { session_id: string; instructions?: string }
+    assert.equal(run.session_id, "gots-car")
+    assert.match(run.instructions ?? "", /todo_list/, "the turn asks the agent to keep its list")
+    await type("And the excess?")
+    await submit()
+    const queued = fake.bodies.queue as { body: { instructions?: string } }
+    assert.match(queued.body.instructions ?? "", /todo_list/, "so does a queued one")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
 test("a command waiting on your OK takes the composer's place, and your answer goes to the host", async () => {
   await db.profiles.put(profile)
   const fake = host()
@@ -293,7 +402,9 @@ test("a message sent while the bot works waits as next, or goes into the reply r
     assert.ok(find('[aria-label="Send next"]'))
     await submit()
     assert.equal((fake.bodies.queue as { text: string }).text, "And the videos")
-    assert.equal((fake.bodies.queue as { body: { input: string } }).body.input, "And the videos")
+    assert.deepEqual((fake.bodies.queue as { body: { input: unknown } }).body.input, [
+      { role: "user", content: "And the videos" },
+    ])
     assert.match(log(), /Next up, after Hermes finishes/, "it waits as next")
     await type("Skip the screenshots")
     await click(button("Right now"))
@@ -320,15 +431,71 @@ test("/ lists the bot's skills, and a pick goes into the message", async () => {
     assert.match(menu?.textContent ?? "", /planPlans the work first/)
     assert.doesNotMatch(menu?.textContent ?? "", /old/, "a skill switched off isn't offered")
     await click(button("planPlans the work first"))
-    assert.equal((find("form textarea") as HTMLTextAreaElement).value, "/plan ")
+    const field = find("form textarea") as HTMLTextAreaElement
+    assert.equal(field.value, "/plan ")
+    const marked = find('[data-slot="composer-marks"] [data-pick]')
+    assert.equal(marked?.textContent, "/plan", "the picked skill is accented in the field")
+    assert.ok(marked?.classList.contains("text-(--hub-fg)"), "with the bot's accent")
+    assert.ok(field.classList.contains("text-transparent"), "and the field draws the marked words")
     await leave()
     assert.equal(find('[aria-label="Skills and commands"]'), null, "the menu closes")
+    await type("run /plan and /nope now")
+    await settle()
+    assert.deepEqual(
+      [...document.querySelectorAll('[data-slot="composer-marks"] [data-pick]')].map(
+        (one) => one.textContent,
+      ),
+      ["/plan"],
+      "only the matched skill is accented, not the rest of the words",
+    )
     await type("/")
     await settle()
     assert.ok(find('[aria-label="Skills and commands"]'), "a / opens it again")
+    assert.equal(find('[data-slot="composer-marks"]'), null, "an unmatched token is plain")
     await type("")
     await leave()
     assert.equal(find('[aria-label="Skills and commands"]'), null, "taking the / out closes it")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("a picked @ thread is accented in the message text", async () => {
+  await db.profiles.put(profile)
+  await db.conversations.put({
+    id: "home",
+    profileId: "p1",
+    hermesSessionId: "gots-home",
+    title: "Home",
+    createdAt: 1,
+    updatedAt: 3,
+    changedAt: 1,
+  })
+  await db.conversations.put({
+    id: "car",
+    profileId: "p1",
+    hermesSessionId: "gots-car",
+    title: "Car insurance renewal",
+    createdAt: 1,
+    updatedAt: 2,
+    changedAt: 1,
+  })
+  host()
+  await mount(screen, async () => {
+    await settle()
+    await type("ask @")
+    await settle()
+    const option = () =>
+      [...document.querySelectorAll('[role="option"]')].find((one) =>
+        one.textContent?.includes("Car insurance renewal"),
+      )
+    await until(() => Boolean(option()))
+    await click(option() ?? null)
+    const field = find("form textarea") as HTMLTextAreaElement
+    assert.equal(field.value, "ask @Car insurance renewal ")
+    const marked = find('[data-slot="composer-marks"] [data-pick]')
+    assert.equal(marked?.textContent, "@Car insurance renewal", "the reference is accented")
+    assert.ok(marked?.classList.contains("text-(--hub-fg)"), "with the bot's accent")
   })
   await db.conversations.clear()
   await db.profiles.clear()
@@ -362,8 +529,9 @@ test("a file picked from + is saved on the host and named in the message", async
     await type("Summarise this")
     await submit()
     assert.ok(fake.seen.some((line) => line.includes("/attachments?name=notes.txt")))
-    assert.match(String(sent?.input), /Summarise this\n<attachment name="notes\.txt"/)
-    assert.match(String(sent?.input), /path="\/uploads\/notes\.txt"/)
+    const sentInput = ((sent?.input as { content: string }[] | undefined) ?? [])[0]?.content ?? ""
+    assert.match(String(sentInput), /Summarise this\n<attachment name="notes\.txt"/)
+    assert.match(String(sentInput), /path="\/uploads\/notes\.txt"/)
     assert.match(log(), /notes\.txt/, "your bubble names the file")
   })
   await db.conversations.clear()
@@ -467,6 +635,37 @@ test("the mic opens the voice bar, and Stop puts the host's words in the box", a
     assert.deepEqual(fake.bodies.confirm, { pieces: 1 })
     assert.equal(voiceBar(), null, "the box comes back")
     assert.equal((find("form textarea") as HTMLTextAreaElement).value, "turn the heating down")
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("words in the box keep the mic beside Send, and Stop lands them at the caret", async () => {
+  await db.profiles.put(profile)
+  host()
+  mic()
+  await mount(screen, async () => {
+    await settle()
+    await type("Before after")
+    assert.ok(find('[aria-label="Talk"]'), "the mic stays on screen with words in the box")
+    assert.ok(find('[aria-label="Send"]'), "Send is beside it")
+    const field = find("form textarea") as HTMLTextAreaElement
+    field.focus({ preventScroll: true })
+    field.setSelectionRange(7, 7)
+    await click(find('[aria-label="Talk"]'))
+    await settle()
+    assert.ok(voiceBar(), "the voice bar takes the box's place")
+    await click(inBar("Stop"))
+    await settle()
+    assert.equal(voiceBar(), null, "the box comes back")
+    const landed = find("form textarea") as HTMLTextAreaElement
+    assert.equal(landed.value, "Before turn the heating down after", "the words land at the caret")
+    assert.equal(document.activeElement, landed, "and the field takes focus again")
+    assert.equal(
+      landed.selectionStart,
+      "Before turn the heating down ".length,
+      "with the caret after the dictated words",
+    )
   })
   await db.conversations.clear()
   await db.profiles.clear()
@@ -601,8 +800,8 @@ test("leaving Chat for another page drops the take, so the mic isn't left on", a
   await db.profiles.clear()
 })
 
-/** A chat on the host fuller than one page, already the bot's chat on this device. */
-async function longChat(fake: ReturnType<typeof host>) {
+/** A chat on the host of `count` rows, oldest first, already the bot's chat on this device. */
+async function pagedChat(fake: ReturnType<typeof host>, count = 50) {
   await db.profiles.put(profile)
   await db.conversations.put({
     id: "c1",
@@ -614,7 +813,7 @@ async function longChat(fake: ReturnType<typeof host>) {
     changedAt: 2,
   })
   fake.setRows(
-    Array.from({ length: 50 }, (_, i) => ({
+    Array.from({ length: count }, (_, i) => ({
       id: i + 1,
       role: i % 2 ? "assistant" : "user",
       content: `Line ${i}`,
@@ -622,6 +821,14 @@ async function longChat(fake: ReturnType<typeof host>) {
       ...(i % 2 ? { finish_reason: "stop" } : {}),
     })),
   )
+}
+
+const longChat = (fake: ReturnType<typeof host>) => pagedChat(fake)
+
+/** Waits until `ok` holds, giving the page's own async reads time to land. */
+async function until(ok: () => boolean) {
+  for (let i = 0; i < 100 && !ok(); i += 1) await settle()
+  assert.ok(ok(), "the condition held")
 }
 
 /** Makes the page as tall as `height` for each scroller, since this DOM has no layout. */
@@ -646,19 +853,59 @@ function tall(height: number) {
   }
 }
 
-test("a first page that fills the screen reads no more until you scroll up", async () => {
+test("a chat keeps reading older pages until it reaches the top", async () => {
   const fake = host()
-  await longChat(fake)
+  await pagedChat(fake, 120)
   const back = tall(4000)
   try {
     await mount(screen, async () => {
       await settle()
       await settle()
-      assert.match(log(), /Line 49/)
+      assert.match(log(), /Line 119/, "the newest page is drawn first")
+      await until(() => /Line 0/.test(log()))
       assert.ok(
-        !fake.seen.some((line) => line.includes("/messages?") && line.includes("offset=50")),
-        "no second page on open",
+        fake.seen.some((line) => line.includes("/messages?") && line.includes("offset=50")),
+        "the next older page was read",
       )
+      assert.ok(
+        fake.seen.some((line) => line.includes("/messages?") && line.includes("offset=100")),
+        "the last older page was read",
+      )
+      assert.ok(
+        !fake.seen.some((line) => line.includes("/messages?") && line.includes("offset=150")),
+        "the short page ends the walk",
+      )
+    })
+  } finally {
+    back()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("a small loader sits above the rows while older pages are still loading", async () => {
+  const fake = host({ holdOffset: 50 })
+  await pagedChat(fake, 120)
+  const back = tall(4000)
+  try {
+    await mount(screen, async () => {
+      await settle()
+      await until(() => Boolean(find("[data-loading-older]")))
+      assert.match(log(), /Line 119/)
+      const loader = find("[data-loading-older]")
+      const box = find('[role="log"]') as HTMLElement
+      const children = [...box.children]
+      const rowsAt = children.findIndex((one) => /Line 119/.test(one.textContent ?? ""))
+      const loaderAt = children.indexOf(loader!)
+      assert.ok(loaderAt >= 0 && loaderAt < rowsAt, "the loader stands above the rows")
+      assert.ok(
+        loader?.classList.contains("absolute"),
+        "the loader sits over the log rather than in its flow",
+      )
+      await act(async () => fake.release())
+      await until(() => /Line 0/.test(log()))
+      await until(() => find("[data-loading-older]") === null)
+      assert.equal(find("[data-loading-older]"), null, "the loader goes once the chat is whole")
     })
   } finally {
     back()
@@ -682,6 +929,270 @@ test("a first page that doesn't fill the screen reads the next one in on its own
     })
   } finally {
     back()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+/** A thread the host opens with one row, and a live answer the test moves as the host would. */
+test("a run started elsewhere joins the open chat and shows it working", async () => {
+  const T = Date.now()
+  const chat: Conversation = {
+    id: "c1",
+    profileId: "p1",
+    hermesSessionId: "s1",
+    title: "Nightly build",
+    projectId: "proj",
+    createdAt: T - 60_000,
+    updatedAt: T - 1_000,
+    changedAt: T - 1_000,
+  }
+  let live: Record<string, unknown> = { sessions: {}, run_ids: {} }
+  let rows: unknown[] = [{ id: 1, role: "user", content: "Run the build", timestamp: 1 }]
+  let push: ((line: string) => void) | undefined
+  let end: (() => void) | undefined
+  let streams = 0
+  const seen: string[] = []
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    const method = init?.method ?? "GET"
+    seen.push(`${method} ${url.replace(HOST, "")}`)
+    if (url.endsWith("/info")) return json({ features: ["projects", "sessions", "todos"] })
+    if (url.endsWith("/runs/live")) return json(live)
+    if (url.includes("/projects")) return json({ projects: [] })
+    if (url.includes("/messages?")) return json({ data: rows })
+    if (url.endsWith("/agents")) return json({ agents: [] })
+    if (url.endsWith("/todos")) return json({ todos: [] })
+    if (url.includes("/queue")) return json({ items: [] })
+    if (url.includes("/prs")) return json({ prs: {} })
+    if (url.endsWith("/v1/runs/r1/events")) {
+      streams += 1
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            const bytes = new TextEncoder()
+            push = (line) => controller.enqueue(bytes.encode(`data: ${line}\n\n`))
+            end = () => controller.close()
+          },
+        }),
+        { headers: { "Content-Type": "text/event-stream" } },
+      )
+    }
+    if (url.endsWith("/v1/runs/r1")) return json({ status: "running" })
+    return json({}, 404)
+  }) as typeof fetch
+  const poll = async (next: Record<string, unknown>) => {
+    live = next
+    await act(async () => refreshRuns(profile))
+    await settle()
+    await settle()
+  }
+  const waitFor = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i += 1) {
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 10)))
+    }
+    assert.ok(ok(), "the condition held")
+  }
+  await db.conversations.clear()
+  await db.profiles.clear()
+  await db.profiles.put(profile)
+  await db.conversations.put(chat)
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads/c1"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await settle()
+        await settle()
+        assert.match(log(), /Run the build/)
+        assert.equal(find('[role="status"]'), null, "nothing works yet")
+
+        // The host counts a sub-agent at work with no run in flight: the sidebar reads working.
+        await poll({ sessions: {}, run_ids: {}, subagents: { s1: 1 } })
+        assert.ok(find('[role="status"]'), "the working sign shows while a sub-agent works")
+
+        // A run starts elsewhere: the poll names it, and the open chat follows it.
+        await poll({ sessions: { s1: "running" }, run_ids: { s1: "r1" } })
+        await waitFor(() => streams === 1)
+        await act(async () =>
+          push?.(JSON.stringify({ event: "message.delta", seq: 0, delta: "Checking" })),
+        )
+        await settle()
+        assert.match(log(), /Checking/)
+        assert.ok(find('[role="status"]'), "the working sign stays while it runs")
+        rows = [
+          { id: 1, role: "user", content: "Run the build", timestamp: 1 },
+          {
+            id: 2,
+            role: "assistant",
+            content: "The build passed.",
+            finish_reason: "stop",
+            timestamp: 2,
+          },
+        ]
+        await act(async () => push?.(JSON.stringify({ event: "run.completed", seq: 1 })))
+        await act(async () => end?.())
+        await settle()
+        assert.match(log(), /The build passed\./)
+        assert.equal(
+          find('[role="status"]'),
+          null,
+          "the sign goes at the run's end, though the poll still names it",
+        )
+
+        await poll({ sessions: {}, run_ids: {} })
+        assert.equal(find('[role="status"]'), null, "the sign stays gone once nothing works")
+      },
+    )
+    assert.ok(
+      seen.some((line) => line.endsWith("/v1/runs/r1/events")),
+      "the run was followed",
+    )
+  } finally {
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("new content follows the reader at the bottom, and leaves them alone scrolled up", async () => {
+  const fake = host()
+  await longChat(fake)
+  const back = tall(4000)
+  const wasScroll = HTMLElement.prototype.scrollIntoView
+  let scrolled = 0
+  HTMLElement.prototype.scrollIntoView = () => {
+    scrolled += 1
+  }
+  try {
+    await mount(screen, async () => {
+      await settle()
+      await settle()
+      const main = find("main") as HTMLElement
+      let top = 0
+      Object.defineProperty(main, "scrollTop", {
+        configurable: true,
+        get: () => top,
+        set: (to: number) => void (top = to),
+      })
+      const logBox = find('[role="log"]')
+      const watcher = (
+        globalThis as unknown as {
+          __resizeObservers: { watching: Element[]; report: () => void }[]
+        }
+      ).__resizeObservers.find((one) => one.watching.includes(logBox!))
+      assert.ok(watcher, "the log is watched for its own growth")
+      const scrollTo = async (next: number) => {
+        top = next
+        await act(async () => {
+          main.dispatchEvent(new Event("scroll"))
+        })
+        await settle()
+      }
+      const grow = async () => {
+        await act(async () => watcher!.report())
+        await settle()
+      }
+
+      await scrollTo(3400)
+      scrolled = 0
+      await grow()
+      assert.equal(scrolled, 1, "at the bottom, new content scrolls into view")
+
+      await scrollTo(3360)
+      scrolled = 0
+      await grow()
+      assert.equal(scrolled, 0, "scrolled up, new content leaves the reader where they are")
+
+      await scrollTo(3400)
+      scrolled = 0
+      await grow()
+      assert.equal(scrolled, 1, "back at the bottom, it follows again")
+    })
+  } finally {
+    HTMLElement.prototype.scrollIntoView = wasScroll
+    back()
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("a run the poll names while already waiting docks its prompt", async () => {
+  const T = Date.now()
+  const chat: Conversation = {
+    id: "c1",
+    profileId: "p1",
+    hermesSessionId: "s1",
+    title: "Nightly build",
+    projectId: "proj",
+    createdAt: T - 60_000,
+    updatedAt: T - 1_000,
+    changedAt: T - 1_000,
+  }
+  let live: Record<string, unknown> = { sessions: {}, run_ids: {} }
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith("/info")) return json({ features: ["projects", "sessions", "todos"] })
+    if (url.endsWith("/runs/live")) return json(live)
+    if (url.includes("/projects")) return json({ projects: [] })
+    if (url.includes("/messages?"))
+      return json({ data: [{ id: 1, role: "user", content: "Run the build", timestamp: 1 }] })
+    if (url.endsWith("/agents")) return json({ agents: [] })
+    if (url.endsWith("/todos")) return json({ todos: [] })
+    if (url.includes("/queue")) return json({ items: [] })
+    if (url.includes("/prs")) return json({ prs: {} })
+    if (url.endsWith("/v1/runs/r1/events"))
+      return new Response(new ReadableStream({ start() {} }), {
+        headers: { "Content-Type": "text/event-stream" },
+      })
+    if (url.endsWith("/v1/runs/r1"))
+      return json({
+        status: "waiting_for_approval",
+        approval: {
+          event: "approval.request",
+          prompt_id: "a1",
+          execution_generation: 1,
+          command: "rm -rf dist",
+          choices: ["once", "deny"],
+        },
+      })
+    return json({}, 404)
+  }) as typeof fetch
+  await db.conversations.clear()
+  await db.profiles.clear()
+  await db.profiles.put(profile)
+  await db.conversations.put(chat)
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads/c1"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await settle()
+        await settle()
+        live = {
+          sessions: { s1: "waiting_for_approval" },
+          run_ids: { s1: "r1" },
+          waiting: { s1: { kind: "approval", command: "rm -rf dist" } },
+        }
+        await act(async () => refreshRuns(profile))
+        await settle()
+        await settle()
+        assert.ok(find('[aria-label="Hermes wants to run a command"]'), "the approval card docks")
+        assert.equal(find("form textarea"), null, "the composer steps aside")
+      },
+    )
+  } finally {
     await db.conversations.clear()
     await db.profiles.clear()
   }

@@ -73,6 +73,7 @@ import {
   type Work,
 } from "./meetings-data"
 import { Toast } from "./hub"
+import { OptionsMenu } from "./options-menu"
 import { AskOnce, SheetRow } from "./sheets"
 import { FilterChips, LeadLine } from "./work-marks"
 
@@ -225,6 +226,11 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
   const [work, setWork] = useState<Work[]>(() => (start === "empty" ? [] : WORK_SEED))
   const [open, setOpen] = useState<string | null>(PAGE[start] ?? null)
   const [sheet, setSheet] = useState<Sheet>(SHEET[start] ?? "")
+  const menuFrom = useRef<HTMLElement | null>(null)
+  const openMenu = (button: HTMLElement) => {
+    menuFrom.current = button
+    setSheet((s) => (s === "menu" ? "" : "menu"))
+  }
   const [topic, setTopic] = useState(1)
   const [focus, setFocus] = useState(760)
   const [rec, setRec] = useState<{ sec: number; paused: boolean } | null>(
@@ -574,7 +580,7 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
       error={w.error}
       meta={metaOf(w, w.at)}
       onBack={() => setOpen(null)}
-      onMenu={() => setSheet("menu")}
+      onMenu={openMenu}
       onTryAgain={() => tryAgain(w)}
     />
   ) : x ? (
@@ -588,7 +594,7 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
           setSheet("")
         }}
         onCopy={() => say("Notes copied as Markdown")}
-        onMenu={() => setSheet("menu")}
+        onMenu={openMenu}
       />
       <div
         className={cn(
@@ -889,21 +895,24 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
         </PageSheet>
       )}
       {sheet === "menu" && (w ?? x) && (
-        <PageSheet title={(w ?? x)?.t ?? ""} onClose={() => setSheet("")}>
-          <div className="flex flex-col">
-            {x && (
-              <SheetRow
-                icon={CopyIcon}
-                title="Copy notes"
-                onClick={() => {
-                  setSheet("")
-                  say("Notes copied as Markdown")
-                }}
-              />
-            )}
-            <SheetRow icon={Trash2Icon} title="Delete" danger onClick={() => setSheet("delete")} />
-          </div>
-        </PageSheet>
+        <OptionsMenu
+          label="Meeting options"
+          title={(w ?? x)?.t}
+          anchor={menuFrom}
+          onClose={() => setSheet("")}
+        >
+          {x && (
+            <SheetRow
+              icon={CopyIcon}
+              title="Copy notes"
+              onClick={() => {
+                setSheet("")
+                say("Notes copied as Markdown")
+              }}
+            />
+          )}
+          <SheetRow icon={Trash2Icon} title="Delete" danger onClick={() => setSheet("delete")} />
+        </OptionsMenu>
       )}
       {sheet === "delete" && (
         <AskOnce

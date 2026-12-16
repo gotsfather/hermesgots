@@ -5,7 +5,7 @@
  * when it runs next and what it does.
  */
 import { CalendarClockIcon, PauseIcon, PencilIcon, PlayIcon, Trash2Icon } from "lucide-react"
-import { useMemo, useState, type ReactNode } from "react"
+import { useMemo, useRef, useState, type ReactNode } from "react"
 
 import { failWords } from "@/lib/routine-plan"
 import { cn } from "@/lib/utils"
@@ -24,6 +24,7 @@ import { useDevice } from "./responsive"
 import { Toast } from "./hub"
 import { FormSheet, RoutinePage, RunSheet, type FormValues } from "./routine-pages"
 import { FailCard, NextHero, RoutineRow } from "./routine-parts"
+import { OptionsMenu } from "./options-menu"
 import { SheetRow } from "./sheets"
 import {
   NOW,
@@ -162,6 +163,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
   )
   const empty = routines.length === 0
   const [open, setOpen] = useState<string | null>(OPEN[start] ?? null)
+  const menuFrom = useRef<HTMLElement | null>(null)
   const [sheet, setSheet] = useState<Sheet>(
     start === "run" || start === "edit" || start === "new" || start === "delete" ? start : "",
   )
@@ -539,17 +541,20 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
         </PageSheet>
       )}
       {r && sheet === "menu" && (
-        <PageSheet title={r.name} onClose={() => setSheet("")}>
-          <div className="flex flex-col">
-            <SheetRow icon={PencilIcon} title="Edit" onClick={() => setSheet("edit")} />
-            {r.state === "paused" ? (
-              <SheetRow icon={PlayIcon} title="Resume" onClick={() => resume(r)} />
-            ) : (
-              <SheetRow icon={PauseIcon} title="Pause" onClick={() => pause(r)} />
-            )}
-            <SheetRow icon={Trash2Icon} title="Delete" danger onClick={() => setSheet("delete")} />
-          </div>
-        </PageSheet>
+        <OptionsMenu
+          label="Routine options"
+          title={r.name}
+          anchor={menuFrom}
+          onClose={() => setSheet("")}
+        >
+          <SheetRow icon={PencilIcon} title="Edit" onClick={() => setSheet("edit")} />
+          {r.state === "paused" ? (
+            <SheetRow icon={PlayIcon} title="Resume" onClick={() => resume(r)} />
+          ) : (
+            <SheetRow icon={PauseIcon} title="Pause" onClick={() => pause(r)} />
+          )}
+          <SheetRow icon={Trash2Icon} title="Delete" danger onClick={() => setSheet("delete")} />
+        </OptionsMenu>
       )}
       {toast && <Toast>{toast}</Toast>}
     </>
@@ -621,7 +626,10 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
           skills={r.skills}
           onBack={() => setOpen(null)}
           onRunNow={() => (r.state === "running" ? say("It’s running now") : runNow(r))}
-          onMenu={() => setSheet("menu")}
+          onMenu={(button) => {
+            menuFrom.current = button
+            setSheet((s) => (s === "menu" ? "" : "menu"))
+          }}
           onEdit={() => setSheet("edit")}
           onOpenRun={(i) => {
             setRunIdx(i)

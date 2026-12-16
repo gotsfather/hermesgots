@@ -10,6 +10,8 @@
  */
 import type { CSSProperties } from "react"
 
+import { CATPPUCCIN, type Swatch } from "../lib/catppuccin.ts"
+
 /** The cue round a face: turning while it works, a ring while it waits on you, grey when away. */
 export type FaceState = "idle" | "busy" | "waiting" | "offline"
 
@@ -110,14 +112,107 @@ export function coinPath(lobes: number, phase: number, amp = 0.075): string {
   return `M${points.join(" L")} Z`
 }
 
-/** Yellows and greens go muddy at full chroma, so the hues between them are drawn a little calmer. */
-export const chroma = (hue: number) => (hue >= 70 && hue <= 130 ? 0.12 : 0.15)
+/** Leaf sits between Catppuccin's green and yellow, so it is the one mixed swatch (four fifths Green). */
+const LEAF: Record<"latte" | "mocha", Swatch> = {
+  latte: { name: "Leaf", hex: "#789d29", l: 0.6454, c: 0.146, h: 125.68 },
+  mocha: { name: "Leaf", hex: "#bbe3a4", l: 0.8708, c: 0.0941, h: 134.55 },
+}
+
+/** The catppuccin accents a bot can wear, plus Leaf. */
+function accentsOf(flavour: "latte" | "mocha") {
+  const p = CATPPUCCIN[flavour]
+  return {
+    rosewater: p.rosewater,
+    flamingo: p.flamingo,
+    pink: p.pink,
+    mauve: p.mauve,
+    red: p.red,
+    maroon: p.maroon,
+    peach: p.peach,
+    yellow: p.yellow,
+    green: p.green,
+    teal: p.teal,
+    sky: p.sky,
+    sapphire: p.sapphire,
+    blue: p.blue,
+    lavender: p.lavender,
+    leaf: LEAF[flavour],
+  } as const
+}
+
+export const ACCENTS = { latte: accentsOf("latte"), mocha: accentsOf("mocha") } as const
+
+export type AccentName = keyof typeof ACCENTS.latte
+
+/** Each fixed hue our faces use, mapped to the Catppuccin accent it wears. */
+const HUE_ACCENT: Record<number, AccentName> = {
+  0: "red",
+  25: "red",
+  45: "peach",
+  50: "peach",
+  70: "yellow",
+  80: "yellow",
+  120: "leaf",
+  130: "leaf",
+  150: "green",
+  178: "teal",
+  180: "teal",
+  205: "sky",
+  210: "sky",
+  235: "sapphire",
+  240: "blue",
+  262: "blue",
+  288: "mauve",
+  290: "mauve",
+  312: "lavender",
+  330: "pink",
+  338: "pink",
+}
+
+const ACCENT_NAMES = Object.keys(ACCENTS.latte) as AccentName[]
+
+/** The nearest accent by OKLCH hue, for a face or project with a hue of its own. */
+function nearestAccent(hue: number): AccentName {
+  let best: AccentName = "green"
+  let bestDistance = 361
+  for (const name of ACCENT_NAMES) {
+    const turn = ACCENTS.latte[name].h
+    const straight = Math.abs(hue - turn) % 360
+    const distance = straight > 180 ? 360 - straight : straight
+    if (distance < bestDistance) {
+      bestDistance = distance
+      best = name
+    }
+  }
+  return best
+}
+
+/** The accent a hue wears: a listed hue's own, or the nearest one on the palette. */
+export function accentKeyFor(hue: number): AccentName {
+  const normalized = ((Math.round(hue) % 360) + 360) % 360
+  return HUE_ACCENT[normalized] ?? nearestAccent(normalized)
+}
+
+/** That accent's swatch in the given mode: Latte in the light, Mocha in the dark. */
+export function accentForHue(hue: number, dark = false): Swatch {
+  return ACCENTS[dark ? "mocha" : "latte"][accentKeyFor(hue)]
+}
 
 const fix = (v: number) => v.toFixed(3)
 
-/** A bot's main colour: the hub's fill and the Coin's body, one formula for every place that paints it. */
-export const hubColor = (hue: number, alpha?: number) =>
-  `oklch(0.56 ${chroma(hue)} ${hue}${alpha === undefined ? "" : ` / ${alpha}`})`
+const alphaHex = (alpha: number) =>
+  Math.round(Math.max(0, Math.min(1, alpha)) * 255)
+    .toString(16)
+    .padStart(2, "0")
+
+/** A bot's main colour: the hub's fill and the Coin's body, in Latte or Mocha. */
+export const hubColor = (hue: number, alpha?: number, dark = false) => {
+  const { hex } = accentForHue(hue, dark)
+  return alpha === undefined ? hex : `${hex}${alphaHex(alpha)}`
+}
+
+/** The palette accent's chroma for a hue, kept for the formulas that still tint from it. */
+export const chroma = (hue: number) => accentForHue(hue).c
 
 /**
  * Every size a Coin face is drawn at: a member's signature 20, the working sticker 24, a sidebar
@@ -129,42 +224,47 @@ export const COIN_SIZES = [20, 24, 28, 30, 32, 40, 44, 48, 64, 72, 88, 104] as c
 /**
  * A hub's colours as custom properties, both modes at once. `--hub` is the bot's main colour (rings,
  * the send button, a selected place), `--hub-fg` its text on the page, `--hub-soft` the wash behind a
- * selected row; `--coin-*` are the Coin's own fills. An away bot is drawn in greys of its own hue.
+ * selected row; `--coin-*` are the Coin's own fills. An away bot is drawn in the palette's greys.
  */
 export function hubStyle(hue: number, away = false): CSSProperties {
-  const c = chroma(hue)
   const vars: Record<string, string> = away
     ? {
-        "--hub": `oklch(0.66 0.012 ${hue})`,
-        "--hub-fg-l": `oklch(0.5 0.01 ${hue})`,
-        "--hub-fg-d": `oklch(0.74 0.01 ${hue})`,
-        "--hub-soft-l": `oklch(0.66 0.012 ${hue} / 0.12)`,
-        "--hub-soft-d": `oklch(0.52 0.012 ${hue} / 0.22)`,
-        "--coin-main-l": `oklch(0.66 0.012 ${hue})`,
-        "--coin-main-d": `oklch(0.52 0.012 ${hue})`,
-        "--coin-pale-l": `oklch(0.945 0.005 ${hue})`,
-        "--coin-pale-d": `oklch(0.29 0.005 ${hue})`,
-        "--coin-deep-l": `oklch(0.5 0.01 ${hue})`,
-        "--coin-deep-d": `oklch(0.74 0.01 ${hue})`,
-        "--coin-white": "oklch(0.99 0 0)",
+        "--hub-l": CATPPUCCIN.latte.overlay1.hex,
+        "--hub-d": CATPPUCCIN.mocha.overlay1.hex,
+        "--hub-fg-l": CATPPUCCIN.latte.subtext1.hex,
+        "--hub-fg-d": CATPPUCCIN.mocha.subtext0.hex,
+        "--hub-soft-l": `${CATPPUCCIN.latte.overlay1.hex}1f`,
+        "--hub-soft-d": `${CATPPUCCIN.mocha.overlay1.hex}38`,
+        "--coin-main-l": CATPPUCCIN.latte.overlay1.hex,
+        "--coin-main-d": CATPPUCCIN.mocha.overlay1.hex,
+        "--coin-pale-l": CATPPUCCIN.latte.mantle.hex,
+        "--coin-pale-d": CATPPUCCIN.mocha.surface0.hex,
+        "--coin-deep-l": CATPPUCCIN.latte.subtext1.hex,
+        "--coin-deep-d": CATPPUCCIN.mocha.subtext0.hex,
+        "--coin-white": CATPPUCCIN.latte.base.hex,
       }
-    : {
-        "--hub": hubColor(hue),
-        "--hub-fg-l": `oklch(0.44 ${fix(c * 0.95)} ${hue})`,
-        "--hub-fg-d": `oklch(0.84 ${fix(c * 0.7)} ${hue})`,
-        "--hub-soft-l": hubColor(hue, 0.12),
-        "--hub-soft-d": hubColor(hue, 0.22),
-        "--coin-main-l": hubColor(hue),
-        "--coin-main-d": hubColor(hue),
-        "--coin-pale-l": `oklch(0.93 ${fix(c * 0.3)} ${hue})`,
-        "--coin-pale-d": `oklch(0.33 ${fix(c * 0.4)} ${hue})`,
-        "--coin-deep-l": `oklch(0.44 ${fix(c * 0.95)} ${hue})`,
-        "--coin-deep-d": `oklch(0.84 ${fix(c * 0.7)} ${hue})`,
-        "--coin-white": `oklch(0.99 0.01 ${hue})`,
-      }
+    : (() => {
+        const lat = accentForHue(hue, false)
+        const moc = accentForHue(hue, true)
+        return {
+          "--hub-l": lat.hex,
+          "--hub-d": moc.hex,
+          "--hub-fg-l": `oklch(0.44 ${fix(lat.c * 0.95)} ${lat.h})`,
+          "--hub-fg-d": `oklch(0.84 ${fix(moc.c * 0.7)} ${moc.h})`,
+          "--hub-soft-l": hubColor(hue, 0.12, false),
+          "--hub-soft-d": hubColor(hue, 0.22, true),
+          "--coin-main-l": lat.hex,
+          "--coin-main-d": moc.hex,
+          "--coin-pale-l": `oklch(0.93 ${fix(lat.c * 0.3)} ${lat.h})`,
+          "--coin-pale-d": `oklch(0.33 ${fix(moc.c * 0.4)} ${moc.h})`,
+          "--coin-deep-l": `oklch(0.44 ${fix(lat.c * 0.95)} ${lat.h})`,
+          "--coin-deep-d": `oklch(0.84 ${fix(moc.c * 0.7)} ${moc.h})`,
+          "--coin-white": `oklch(0.99 0.01 ${lat.h})`,
+        }
+      })()
   return vars as CSSProperties
 }
 
 /** Picks each `-l` or `-d` property `hubStyle` wrote by the mode, so children read one name. */
 export const HUB_CLASS =
-  "[--hub-fg:var(--hub-fg-l)] [--hub-soft:var(--hub-soft-l)] [--coin-main:var(--coin-main-l)] [--coin-pale:var(--coin-pale-l)] [--coin-deep:var(--coin-deep-l)] dark:[--hub-fg:var(--hub-fg-d)] dark:[--hub-soft:var(--hub-soft-d)] dark:[--coin-main:var(--coin-main-d)] dark:[--coin-pale:var(--coin-pale-d)] dark:[--coin-deep:var(--coin-deep-d)]"
+  "[--hub:var(--hub-l)] [--hub-fg:var(--hub-fg-l)] [--hub-soft:var(--hub-soft-l)] [--coin-main:var(--coin-main-l)] [--coin-pale:var(--coin-pale-l)] [--coin-deep:var(--coin-deep-l)] dark:[--hub:var(--hub-d)] dark:[--hub-fg:var(--hub-fg-d)] dark:[--hub-soft:var(--hub-soft-d)] dark:[--coin-main:var(--coin-main-d)] dark:[--coin-pale:var(--coin-pale-d)] dark:[--coin-deep:var(--coin-deep-d)]"

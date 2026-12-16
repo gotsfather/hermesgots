@@ -12,11 +12,12 @@ import {
   PaperclipIcon,
   PinIcon,
   PinOffIcon,
+  SlidersHorizontalIcon,
   SmartphoneIcon,
   StoreIcon,
   Trash2Icon,
 } from "lucide-react"
-import type { ReactNode } from "react"
+import type { ReactNode, RefObject } from "react"
 
 import { cn } from "@/lib/utils"
 import { Switch } from "@/components/ui/switch"
@@ -37,6 +38,7 @@ import {
   type ListFilter,
 } from "./canvas-data"
 import { CanvasMark } from "./canvas-parts"
+import { OptionsMenu } from "./options-menu"
 import { HomeTitle, PageSheet, PhoneTop, PillButton } from "./page-frame"
 import { useDevice } from "./responsive"
 import { SheetRow } from "./sheets"
@@ -506,15 +508,73 @@ export function NewWidgetSheet({
 }
 
 /**
- * A canvas's options: its mark, its widget, pin, wiki backup, the tools it may use, export, the home
- * screen, archive and delete. Each part shows only where the host can do it.
+ * A canvas's … menu: its widget, pin, its settings, the home screen, archive and delete. Each row
+ * shows only where the host can do it.
  */
-export function OptionsSheet({
+export function CanvasMenu({
+  canvas,
+  anchor,
+  settings,
+  onWidget,
+  onPin,
+  onSettings,
+  onHome,
+  onArchive,
+  onDelete,
+  onClose,
+}: {
+  canvas: CanvasView
+  /** The … button it opened from. */
+  anchor?: RefObject<HTMLElement | null>
+  /** Whether the host offers any of what Settings holds. */
+  settings: boolean
+  /** Each is left out where the host doesn't offer it, and its row goes with it. */
+  onWidget?: () => void
+  onPin: () => void
+  onSettings: () => void
+  onHome?: () => void
+  onArchive: () => void
+  onDelete: () => void
+  onClose: () => void
+}) {
+  const w = canvas.widget
+  return (
+    <OptionsMenu label="Canvas options" title={canvas.title} anchor={anchor} onClose={onClose}>
+      {onWidget && (
+        <SheetRow
+          icon={FrameIcon}
+          title="Widget"
+          sub={w ? `${sizeWords(w.size)} · ${refreshWords(w.refresh)}` : "None yet"}
+          onClick={onWidget}
+        />
+      )}
+      <SheetRow
+        icon={canvas.pinned ? PinOffIcon : PinIcon}
+        title={canvas.pinned ? "Unpin" : "Pin to the top"}
+        onClick={onPin}
+      />
+      {settings && <SheetRow icon={SlidersHorizontalIcon} title="Settings" onClick={onSettings} />}
+      {w && onHome && (
+        <SheetRow icon={SmartphoneIcon} title="Add to home screen" onClick={onHome} />
+      )}
+      <SheetRow
+        icon={canvas.archived ? ArchiveRestoreIcon : ArchiveIcon}
+        title={canvas.archived ? "Put it back" : "Archive"}
+        onClick={onArchive}
+      />
+      <SheetRow icon={Trash2Icon} title="Delete" danger onClick={onDelete} />
+    </OptionsMenu>
+  )
+}
+
+/**
+ * A canvas's settings, from its menu: its mark, wiki backup, the tools it may use and export. Each
+ * part shows only where the host can do it.
+ */
+export function SettingsSheet({
   canvas,
   botName,
   onMark,
-  onWidget,
-  onPin,
   vault,
   onVault,
   tools,
@@ -522,19 +582,11 @@ export function OptionsSheet({
   withData,
   onWithData,
   onExport,
-  native,
-  onHome,
-  onArchive,
-  deleting,
-  onDelete,
   onClose,
 }: {
   canvas: CanvasView
   botName: string
-  /** Each is left out where the host doesn't offer it, and its row goes with it. */
   onMark?: (mark: string) => void
-  onWidget?: () => void
-  onPin: () => void
   /** Whether it's backed up to a wiki, where the host can; undefined where it can't. */
   vault?: boolean
   onVault?: (on: boolean) => void
@@ -543,35 +595,12 @@ export function OptionsSheet({
   withData: boolean
   onWithData: (on: boolean) => void
   onExport?: () => void
-  native: boolean
-  onHome?: () => void
-  onArchive: () => void
-  /** The delete waits for its confirm: undefined, then asking, then deleting. */
-  deleting?: "ask"
-  onDelete: (sure: boolean) => void
   onClose: () => void
 }) {
-  if (deleting === "ask")
-    return (
-      <PageSheet title={`Delete ${canvas.title}?`} onClose={() => onDelete(false)}>
-        <p className="text-muted-foreground">
-          Its page, data, widget and chat go with it. This can’t be undone.
-        </p>
-        <div className="flex gap-2">
-          <PillButton size={44} danger className="flex-1" onClick={() => onDelete(true)}>
-            Delete
-          </PillButton>
-          <PillButton size={44} className="flex-1" onClick={() => onDelete(false)}>
-            Keep it
-          </PillButton>
-        </div>
-      </PageSheet>
-    )
-  const w = canvas.widget
   return (
     <PageSheet
-      title={canvas.title}
-      sub={`${botName} · ${canvas.version ? `v${canvas.version}` : "No page yet"}`}
+      title="Settings"
+      sub={`${canvas.title} · ${botName} · ${canvas.version ? `v${canvas.version}` : "No page yet"}`}
       onClose={onClose}
     >
       {onMark && (
@@ -597,19 +626,6 @@ export function OptionsSheet({
           </div>
         </div>
       )}
-      {onWidget && (
-        <SheetRow
-          icon={FrameIcon}
-          title="Widget"
-          sub={w ? `${sizeWords(w.size)} · ${refreshWords(w.refresh)}` : "None yet"}
-          onClick={onWidget}
-        />
-      )}
-      <SheetRow
-        icon={canvas.pinned ? PinOffIcon : PinIcon}
-        title={canvas.pinned ? "Unpin" : "Pin to the top"}
-        onClick={onPin}
-      />
       {vault !== undefined && onVault && (
         <SwitchRow
           title="Back up to a wiki"
@@ -649,15 +665,33 @@ export function OptionsSheet({
           </PillButton>
         </div>
       )}
-      {native && w && onHome && (
-        <SheetRow icon={SmartphoneIcon} title="Add to home screen" onClick={onHome} />
-      )}
-      <SheetRow
-        icon={canvas.archived ? ArchiveRestoreIcon : ArchiveIcon}
-        title={canvas.archived ? "Put it back" : "Archive"}
-        onClick={onArchive}
-      />
-      <SheetRow icon={Trash2Icon} title="Delete" danger onClick={() => onDelete(false)} />
+    </PageSheet>
+  )
+}
+
+/** Deleting a canvas asks once: its page, data, widget and chat go with it. */
+export function DeleteSheet({
+  canvas,
+  onDelete,
+  onKeep,
+}: {
+  canvas: CanvasView
+  onDelete: () => void
+  onKeep: () => void
+}) {
+  return (
+    <PageSheet title={`Delete ${canvas.title}?`} onClose={onKeep}>
+      <p className="text-muted-foreground">
+        Its page, data, widget and chat go with it. This can’t be undone.
+      </p>
+      <div className="flex gap-2">
+        <PillButton size={44} danger className="flex-1" onClick={onDelete}>
+          Delete
+        </PillButton>
+        <PillButton size={44} className="flex-1" onClick={onKeep}>
+          Keep it
+        </PillButton>
+      </div>
     </PageSheet>
   )
 }
