@@ -20,9 +20,11 @@ import {
 } from "lucide-react"
 
 import type {
+  Cell,
   Content,
   Depth,
   Kind,
+  Memo,
   Mission,
   Seg,
   Source,
@@ -293,6 +295,98 @@ const S = (t: string, site: string, kind: SourceKind, quote: string): Source => 
   quote,
 })
 
+/** One score out of 10 with the judge's reason and the claim behind it; none makes it thin. */
+const cell = (score: number, why: string, claim?: string): Cell => ({
+  score,
+  why: [[why, claim ?? ""]],
+  thin: !claim,
+})
+
+/** The comparison as the host decides it: weighted scores with reasons, totals out of 100. */
+const R2_MEMO: Memo = {
+  opts: ["Postgres", "SQLite + sync", "Cosmos DB"],
+  rows: [
+    {
+      name: "Cost",
+      weight: 5,
+      cells: [
+        cell(9, "Free, and runs on the home server you already have.", "c3"),
+        cell(9, "Free, and the sync layer is open source too.", "c8"),
+        cell(3, "Bills every month for reserved throughput and stored data.", "c2"),
+      ],
+    },
+    {
+      name: "Works offline",
+      weight: 4,
+      cells: [
+        cell(6, "The phone keeps a cache; the server holds the main copy.", "c5"),
+        cell(9, "The phone holds the main copy, so it works fully offline.", "c5"),
+        cell(6, "No source covered working offline with its SDK."),
+      ],
+    },
+    {
+      name: "Effort to run",
+      weight: 3,
+      cells: [
+        cell(9, "People who run it at home say it needs little looking after.", "c6"),
+        cell(5, "A sync layer leaves conflicts for you to handle.", "c9"),
+        cell(9, "Fully managed: no server to patch or back up.", "c11"),
+      ],
+    },
+    {
+      name: "Fits your stack",
+      weight: 2,
+      cells: [
+        cell(9, "The plugin already speaks SQL, and backups run on the same box.", "c7"),
+        cell(6, "Needs a sync service the plugin doesn’t run yet.", "c10"),
+        cell(4, "Ties sync to Azure, which nothing else in Gots uses.", "c12"),
+      ],
+    },
+  ],
+  totals: [81, 77, 53],
+  best: 0,
+  close: 1,
+  margin: 4,
+  out: [],
+  verdict: [
+    [["Postgres fits Gots sync best: it costs nothing on the home server you already run, and people who run it at home say it needs little care.", "c3", ["c6"]]],
+    [["SQLite with a sync layer is a close second, and wins if working offline matters most.", "c5"], [" Cosmos DB works, but it adds a monthly bill and ties you to Azure.", "c2", ["c12"]]],
+  ],
+  flip: [[["If Gots must work for days without the server, SQLite with a sync layer takes the lead.", "c5"]]],
+  cases: [
+    {
+      name: "Postgres",
+      case: [
+        [["Postgres runs on the home server you already keep on, so it adds no bill and no new account.", "c3"], [" People who run it at home call it the most boring part of their setup, in a good way.", "c6"]],
+        [["Its weak spot is working offline. The phone keeps a cache and the server holds the main copy, which is fine for a few hours without the server.", "c5"]],
+      ],
+      answer: [
+        [["SQLite with a sync layer is stronger offline, but it leaves conflict handling to you, and that is where sync bugs live.", "c9"]],
+      ],
+    },
+    {
+      name: "SQLite + sync",
+      case: [
+        [["With the main copy on the phone, Gots works fully offline and syncs when it can.", "c5"], [" It costs nothing to run.", "c8"]],
+        [["It needs a sync service, which the plugin doesn’t run yet.", "c10"]],
+      ],
+      answer: [
+        [["Postgres needs the server for every write: when the server is down, so is sync.", "c5"]],
+      ],
+    },
+    {
+      name: "Cosmos DB",
+      case: [
+        [["Cosmos DB is fully managed, so there is nothing to patch or back up.", "c11"]],
+        [["It bills each month for the throughput you reserve and the data you store.", "c2"]],
+      ],
+      answer: [
+        [["The bill is small at Gots’ size, but it ties sync to Azure, which nothing else in Gots uses.", "c12"]],
+      ],
+    },
+  ],
+}
+
 export const CONTENT: Record<string, Content> = {
   r1: {
     sum: "A transformer reads a whole passage at once and lets every word look at every other word. That step, called attention, is stacked many times over, and it’s what lets the model follow meaning across long text.",
@@ -492,15 +586,23 @@ export const CONTENT: Record<string, Content> = {
       c3: ["Postgres is open source and free to run on your own machine.", "s2"],
       c5: ["Keeping the main copy on the device lets an app work fully offline.", "s3"],
       c6: ["People running Postgres at home report it needs little looking after.", "s4"],
+      c7: ["Postgres takes plain SQL, the kind the plugin already writes.", "s2"],
+      c8: ["The sync layers the paper looks at are open source.", "s3"],
+      c9: ["A sync layer leaves conflicting edits for the app to settle.", "s3"],
+      c10: ["A sync layer runs as a service of its own beside the database.", "s3"],
+      c11: ["Cosmos DB is a fully managed service: Azure patches and backs it up.", "s1"],
+      c12: ["Cosmos DB runs only on Azure.", "s1"],
     },
     opts: ["Postgres", "SQLite + sync", "Cosmos DB"],
     crit: [
       ["Cost", [5, 5, 2]],
       ["Works offline", [3, 5, 3]],
-      ["Effort to run", [4, 3, 5]],
-      ["Fits your stack", [5, 4, 2]],
+      ["Effort to run", [5, 3, 5]],
+      ["Fits your stack", [5, 3, 2]],
     ],
+    best: 0,
     close: 1,
+    memo: R2_MEMO,
     secs: [
       [
         "Cost",

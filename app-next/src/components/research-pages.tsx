@@ -16,7 +16,7 @@ import {
   Share2Icon,
   Trash2Icon,
 } from "lucide-react"
-import type { ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 
 import { SHARE_DAYS, type ShareDays } from "@/lib/share-crypto"
 import { Switch } from "@/components/ui/switch"
@@ -26,6 +26,7 @@ import { CoinFace } from "./coin-face"
 import { BackButton, INPUT, PageSheet, PillButton, SheetField } from "./page-frame"
 import { useDevice } from "./responsive"
 import { AskOnce, SheetRow } from "./sheets"
+import { CompareMemo } from "./research-compare"
 import { ClaimChip, KindPill, ScoreTable, SideCard, VerdictPill } from "./research-parts"
 import {
   KINDS,
@@ -139,22 +140,32 @@ export interface SheetActions {
   say: (t: string) => void
 }
 
-/** One mission's page: the header, the kind and question, then whatever its stage shows. */
+/** The nearest box that scrolls, for watching the page's title leave it. */
+function scroller(el: HTMLElement): HTMLElement | null {
+  for (let p = el.parentElement; p; p = p.parentElement)
+    if (/(auto|scroll)/.test(getComputedStyle(p).overflowY)) return p
+  return null
+}
+
+/** One mission's page: the header, the kind and title with its facts, then whatever its stage
+ *  shows. The title and its facts are said once, on the page; the bar shows the title only once
+ *  the page's own has scrolled away. A shared page has no bar: a strip names where it came from. */
 export function MissionPage({
   m,
   c,
-  who,
   coin,
   view,
   act,
+  shared,
 }: {
   m: Mission
   c: Content
-  who: string
   /** The bot whose host runs it; the board's own bot by the mission's `who` otherwise. */
   coin?: Bot
   view: MissionView
   act: MissionActions
+  /** Drawn as a shared link's read-only page, and how long the link has left. */
+  shared?: { left: string }
 }) {
   const device = useDevice()
   const { tab, revs, made, making, picked } = view
@@ -219,50 +230,117 @@ export function MissionPage({
       : (view.feed ??
         feedOf(m, c).slice(0, Math.min(4, Math.max(1, Math.round((m.claims ?? 0) / 6)))))
   const sources = Object.values(c.src)
+  const memo = m.kind === "compare" ? c.memo : undefined
+
+  // The bar shows the title once the page's own has scrolled out from under it.
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  const [past, setPast] = useState(false)
+  useEffect(() => {
+    const el = titleRef.current
+    if (!el || shared || typeof IntersectionObserver === "undefined") return
+    const watch = new IntersectionObserver(
+      ([e]) => setPast(!e.isIntersecting && e.boundingClientRect.top < (e.rootBounds?.top ?? 0)),
+      { root: scroller(el), rootMargin: "-68px 0px 0px 0px" },
+    )
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [m.id, shared])
+
+  const depth =
+    isDone && (m.kind === "learn" || m.kind === "compare")
+      ? m.depth === "deep"
+        ? "Deep"
+        : "Overview"
+      : ""
+  const facts: ReactNode[] = [
+    ...(shared
+      ? []
+      : [
+          <span key="bot" className="inline-flex items-center gap-1.5">
+            <CoinFace coin={bot} size={20} />
+            {bot.name}
+          </span>,
+        ]),
+    <span key="at">{m.at}</span>,
+    ...(depth ? [<span key="depth">{depth}</span>] : []),
+    ...(isDone
+      ? [
+          <button
+            key="src"
+            type="button"
+            onClick={() => onSheet("sources")}
+            className="-my-3 inline-flex min-h-11 items-center underline decoration-muted-foreground/60 underline-offset-[3px] hover:text-foreground"
+          >
+            {c.nsrc} {c.nsrc === 1 ? "source" : "sources"}
+          </button>,
+          <span key="claims">
+            {c.nclaims} {c.nclaims === 1 ? "claim" : "claims"}
+          </span>,
+        ]
+      : []),
+  ]
 
   return (
     <div className="flex min-h-full flex-col">
-      <header className="flex h-[68px] shrink-0 items-center gap-2.5 border-b border-border bg-background px-3">
-        <BackButton to="Research" wide={wide} onClick={onBack} />
-        <button
-          type="button"
-          aria-label={`${bot.name}’s profile`}
-          onClick={onProfile}
-          className="inline-flex size-11 shrink-0 items-center justify-center"
+      {shared ? (
+        <div
+          className={cn(
+            "flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border",
+            phone ? "px-4" : "px-7",
+          )}
         >
-          <CoinFace coin={bot} size={40} />
-        </button>
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate font-semibold">{m.title}</span>
-          <span className="truncate text-[13px] text-muted-foreground">
-            {who}
-            {m.at}
-            {isDone && ` · ${c.nsrc} sources`}
-            {isDone &&
-              (m.kind === "learn" || m.kind === "compare") &&
-              ` · ${m.depth === "deep" ? "Deep" : "Overview"}`}
+          <span className="inline-flex items-center gap-2 text-sm font-semibold">
+            <CoinFace coin={bot} size={24} />
+            Shared from Gots
           </span>
-        </span>
-        {isDone && (
+          <span className="text-[13px] text-muted-foreground">Read-only · {shared.left}</span>
+        </div>
+      ) : (
+        <header
+          className={cn(
+            "sticky top-0 z-10 flex h-[68px] shrink-0 items-center gap-2.5 border-b bg-background px-3",
+            past ? "border-border" : "border-transparent",
+          )}
+        >
+          <BackButton to="Research" wide={wide} onClick={onBack} />
+          <button
+            type="button"
+            aria-label={`${bot.name}’s profile`}
+            onClick={onProfile}
+            className="inline-flex size-11 shrink-0 items-center justify-center"
+          >
+            <CoinFace coin={bot} size={40} />
+          </button>
+          <span
+            aria-hidden={!past}
+            className={cn(
+              "min-w-0 flex-1 truncate font-semibold transition-opacity duration-200",
+              past ? "opacity-100" : "opacity-0",
+            )}
+          >
+            {m.title}
+          </span>
+          {isDone && (
+            <PillButton
+              size={44}
+              label="Share"
+              onClick={() => onSheet("share")}
+              className={phone ? "w-11 px-0" : undefined}
+            >
+              <Share2Icon aria-hidden className="size-4" />
+              {wide && "Share"}
+            </PillButton>
+          )}
           <PillButton
             size={44}
-            label="Share"
-            onClick={() => onSheet("share")}
-            className={phone ? "w-11 px-0" : undefined}
+            label="Mission options"
+            onClick={() => onSheet("menu")}
+            className="w-11 px-0"
           >
-            <Share2Icon aria-hidden className="size-4" />
-            {wide && "Share"}
+            <EllipsisIcon aria-hidden className="size-[18px]" />
           </PillButton>
-        )}
-        <PillButton
-          size={44}
-          label="Mission options"
-          onClick={() => onSheet("menu")}
-          className="w-11 px-0"
-        >
-          <EllipsisIcon aria-hidden className="size-[18px]" />
-        </PillButton>
-      </header>
+        </header>
+      )}
 
       <div
         className={cn(
@@ -273,6 +351,7 @@ export function MissionPage({
         <div className="flex flex-col gap-2.5">
           <KindPill kind={m.kind} big className="self-start" />
           <h1
+            ref={titleRef}
             className={cn(
               "leading-[1.1] font-semibold tracking-tight",
               phone ? "text-[26px]" : "text-[34px]",
@@ -280,7 +359,17 @@ export function MissionPage({
           >
             {m.title}
           </h1>
-          {m.q && <p className="text-base leading-normal text-foreground/70">You asked: “{m.q}”</p>}
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+            {facts.map((f, i) => (
+              <span key={i} className="inline-flex items-center gap-2">
+                {i > 0 && <span aria-hidden>·</span>}
+                {f}
+              </span>
+            ))}
+          </p>
+          {m.q && !isDone && (
+            <p className="text-base leading-normal text-foreground/70">You asked: “{m.q}”</p>
+          )}
         </div>
 
         {view.form}
@@ -426,7 +515,8 @@ export function MissionPage({
                       </div>
                     </div>
                   )}
-                  {d && c.opts && (
+                  {memo && <CompareMemo memo={memo} run={run} cite={cite} phone={phone} />}
+                  {d && c.opts && !memo && (
                     <div className={cn("flex flex-col gap-3.5 rounded-[26px] p-[22px]", K.wash)}>
                       <span className="flex flex-wrap items-center gap-2">
                         <span className="text-[26px] font-bold tracking-tight text-merged">
@@ -475,7 +565,8 @@ export function MissionPage({
                       <p className={cn("leading-snug tracking-tight", sum)}>{c.sum}</p>
                     </div>
                   )}
-                  {c.secs.map(([t, segs], i) => (
+                  {!memo &&
+                    c.secs.map(([t, segs], i) => (
                     <section key={`${i}${t}`} className="flex flex-col gap-2">
                       <h2 className="flex items-baseline gap-2.5 text-xl font-semibold tracking-tight">
                         <span className="font-mono text-[13px] font-normal text-muted-foreground">
@@ -558,12 +649,7 @@ export function MissionPage({
 
             <aside className="flex flex-col gap-3">
               <SideCard>
-                <span className="flex items-baseline gap-2">
-                  <h2 className="flex-1 text-[15px] font-semibold">Sources</h2>
-                  <span className="font-mono text-xs text-muted-foreground">
-                    {c.nsrc} sources · {c.nclaims} claims
-                  </span>
-                </span>
+                <h2 className="text-[15px] font-semibold">Sources</h2>
                 {sources.slice(0, 4).map((s, i) => (
                   <SourceRow key={i} s={s} onOpen={() => onSource(s)} />
                 ))}
@@ -571,12 +657,14 @@ export function MissionPage({
                   <PillButton className="bg-card" onClick={() => onSheet("sources")}>
                     See all
                   </PillButton>
-                  <PillButton className="bg-card" onClick={() => onSheet("stats")}>
-                    Reading stats
-                  </PillButton>
+                  {!shared && (
+                    <PillButton className="bg-card" onClick={() => onSheet("stats")}>
+                      Reading stats
+                    </PillButton>
+                  )}
                 </span>
               </SideCard>
-              {view.busy && (
+              {view.busy && !shared && (
                 <span
                   className={cn(
                     "flex items-center gap-2.5 rounded-[22px] bg-primary/6 p-4 text-[15px] dark:bg-success/8",
@@ -587,7 +675,7 @@ export function MissionPage({
                   {view.busy}
                 </span>
               )}
-              {view.missed && !view.busy && (
+              {view.missed && !view.busy && !shared && (
                 <button
                   type="button"
                   onClick={() => onSheet("missed")}
@@ -602,7 +690,7 @@ export function MissionPage({
                   </span>
                 </button>
               )}
-              {c.revs.length + revs.length > 0 && (
+              {c.revs.length + revs.length > 0 && !shared && (
                 <SideCard>
                   <h2 className="text-[15px] font-semibold">Versions</h2>
                   {[...c.revs, ...revs].map(([t, when], i, all) => (
@@ -623,6 +711,24 @@ export function MissionPage({
                 </SideCard>
               )}
             </aside>
+          </div>
+        )}
+
+        {shared && (
+          <div className="flex items-center gap-3 rounded-[22px] bg-muted/50 p-4">
+            <CoinFace coin={bot} size={36} />
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="text-[15px] font-semibold">Made with Gots</span>
+              <span className="text-[13px] text-muted-foreground">
+                Research that cites every claim
+              </span>
+            </span>
+            <a
+              href="https://hermesgots.dev"
+              className="inline-flex h-11 shrink-0 items-center rounded-full bg-foreground px-4 text-sm font-medium whitespace-nowrap text-background"
+            >
+              Get Gots
+            </a>
           </div>
         )}
       </div>
