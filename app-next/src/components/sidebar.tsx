@@ -22,7 +22,14 @@ import { CoinFace } from "./coin-face"
 import { ALL, AWAY, NO_LINES, TODAY, TONE_CLASS, type PlaceLine, type SideGroup } from "./menu-data"
 import { PLACES, ROW_PLACES, shownPlaces, type Place } from "./places"
 import { CountBadge, StatusDot } from "./status-marks"
-import { DONE_SHOWN, KIND_ICON, todayGroups, type LaterRow, type Thread } from "./threads-data"
+import {
+  DONE_SHOWN,
+  KIND_ICON,
+  todayGroups,
+  todayIsEmpty,
+  type LaterRow,
+  type Thread,
+} from "./threads-data"
 import { RailWorkshop, WorkshopPanel, type WorkshopProps } from "./workshop"
 
 interface BotCardProps {
@@ -291,7 +298,6 @@ export function ThreadSideList({
   rows,
   view,
   current,
-  recent,
   later = [],
   onOpen,
   onLater,
@@ -299,8 +305,6 @@ export function ThreadSideList({
   rows: Thread[]
   view: "today" | "all"
   current?: string
-  /** The phone's menu: pins, then the newest few, with no groups by state. */
-  recent?: boolean
   /** Today's routines still to run, listed under what is moving. */
   later?: LaterRow[]
   onOpen: (t: Thread) => void
@@ -315,37 +319,29 @@ export function ThreadSideList({
   }
   // Each group's place in the list: Later, drawn on its own, sits between Idle and Done.
   const groups: { id: string; name: string; urgent?: boolean; note?: string; rows: Thread[] }[] =
-    recent
+    view === "today"
       ? [
+          { id: "need", name: "Needs you", urgent: true, rows: need },
           {
-            id: "recent",
-            name: "Pinned and recent",
-            rows: [...live.filter((r) => r.pinned), ...live.filter((r) => !r.pinned).slice(0, 8)],
+            id: "working",
+            name: "Working",
+            note: `${working.length}`,
+            rows: working,
+          },
+          { id: "idle", name: "Idle", note: `${idle.length}`, rows: idle },
+          {
+            id: "done",
+            name: "Done",
+            note: `${done.length}`,
+            rows: allDone ? done : done.slice(0, DONE_SHOWN),
           },
         ]
-      : view === "today"
-        ? [
-            { id: "need", name: "Needs you", urgent: true, rows: need },
-            {
-              id: "working",
-              name: "Working",
-              note: `${working.length}`,
-              rows: working,
-            },
-            { id: "idle", name: "Idle", note: `${idle.length}`, rows: idle },
-            {
-              id: "done",
-              name: "Done",
-              note: `${done.length}`,
-              rows: allDone ? done : done.slice(0, DONE_SHOWN),
-            },
-          ]
-        : [
-            { id: "pinned", name: "Pinned", rows: live.filter((r) => r.pinned) },
-            { id: "recent", name: "Recent", rows: live.filter((r) => !r.pinned).slice(0, 40) },
-          ]
+      : [
+          { id: "pinned", name: "Pinned", rows: live.filter((r) => r.pinned) },
+          { id: "recent", name: "Recent", rows: live.filter((r) => !r.pinned).slice(0, 40) },
+        ]
   const shown = groups.filter((g) => g.rows.length)
-  const laterShown = !recent && view === "today" ? later : []
+  const laterShown = view === "today" ? later : []
   if (!shown.length && !laterShown.length)
     return <p className="px-3 py-2 text-sm text-muted-foreground">Nothing here yet</p>
   return (
@@ -457,6 +453,42 @@ export function ThreadSideList({
         </section>
       )}
     </div>
+  )
+}
+
+/**
+ * Today or All threads with the list under it: one part for the docked sidebar and the phone
+ * drawer, so the switch, its empty-day rule and the rows stay in step.
+ */
+export function SidebarThreads({
+  rows,
+  later,
+  current,
+  onOpen,
+  onLater,
+}: {
+  rows: Thread[]
+  /** Today's routines still to run, listed under what is moving. */
+  later?: LaterRow[]
+  current?: string
+  onOpen: (t: Thread) => void
+  onLater?: (r: LaterRow) => void
+}) {
+  const [view, setView] = useState<"today" | "all">("today")
+  // With nothing for today, the sidebar shows All and leaves the switch out, as Threads does.
+  const todayEmpty = todayIsEmpty(rows, later ?? [])
+  return (
+    <>
+      {!todayEmpty && <ViewSwitch view={view} onView={setView} />}
+      <ThreadSideList
+        rows={rows}
+        later={later}
+        view={todayEmpty ? "all" : view}
+        current={current}
+        onOpen={onOpen}
+        onLater={onLater}
+      />
+    </>
   )
 }
 
