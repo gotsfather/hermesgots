@@ -9,10 +9,9 @@ import {
   oneMission,
   type Choice,
   type Format,
-  type HostMission,
   type HostType,
 } from "@/lib/research-plan"
-import { PluginRefused, pluginCall, type HostConnection } from "@/lib/plugin-info"
+import { goneIsDone, listRoutes, mustBe, pluginCall, type HostConnection } from "@/lib/plugin-info"
 
 /** The features each part of Research needs from the host's `/info`. */
 export const RESEARCH_FEATURES = {
@@ -23,12 +22,7 @@ export const RESEARCH_FEATURES = {
   rewrite: "research_rewrite",
 } as const
 
-const path = (id = "", route = "") => `/research${id ? `/${encodeURIComponent(id)}` : ""}${route}`
-
-function mustBe(mission: HostMission | undefined) {
-  if (!mission) throw new PluginRefused("The host's answer couldn't be read.", 502)
-  return mission
-}
+const path = listRoutes("research")
 
 export async function listMissions(host: HostConnection, signal?: AbortSignal) {
   return missionsOf(await pluginCall(host, path(), { signal }))
@@ -92,14 +86,10 @@ export const rewrite = (host: HostConnection, id: string, choice?: Choice, withP
   )
 
 /** Deletes a mission with everything it read. One already gone counts as done. */
-export async function removeMission(host: HostConnection, id: string) {
-  try {
-    await pluginCall(host, path(id, "/remove"), {
+export const removeMission = (host: HostConnection, id: string) =>
+  goneIsDone(() =>
+    pluginCall(host, path(id, "/remove"), {
       body: {},
       signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
-    })
-  } catch (error) {
-    if (error instanceof PluginRefused && error.status === 404) return
-    throw error
-  }
-}
+    }),
+  )

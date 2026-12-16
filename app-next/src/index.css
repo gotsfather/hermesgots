@@ -616,6 +616,16 @@
     transform: translateX(-100%);
   }
 }
+@keyframes m-panel-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes m-panel-out {
+  to {
+    transform: translateX(100%);
+  }
+}
 @keyframes m-grow {
   from {
     opacity: 0;
@@ -647,6 +657,10 @@
 .m-drawer {
   animation: m-slide-in var(--arrive) var(--ease-glide) both;
 }
+/* The Previewer's panel, in from the right edge beside the screen it opened over. */
+.m-panel {
+  animation: m-panel-in var(--arrive) var(--ease-glide) both;
+}
 /* Roster: 200ms from the face, its rows following 24ms apart (DESIGN.md, `roster-grow`). */
 .m-roster {
   transform-origin: top center;
@@ -671,6 +685,10 @@
 }
 [data-closing] .m-drawer {
   animation: m-slide-out var(--leave) var(--ease-glide) both;
+}
+[data-closing] .m-panel,
+[data-closing].m-panel {
+  animation: m-panel-out var(--leave) var(--ease-glide) both;
 }
 [data-closing] .m-roster,
 [data-closing].m-roster {
@@ -754,12 +772,15 @@
   .m-sheet,
   .m-card,
   .m-drawer,
+  .m-panel,
   .m-roster,
   .m-roster-row,
   [data-closing] .m-scrim,
   [data-closing] .m-sheet,
   [data-closing] .m-card,
   [data-closing] .m-drawer,
+  [data-closing] .m-panel,
+  [data-closing].m-panel,
   [data-closing] .m-roster {
     animation: none !important;
   }

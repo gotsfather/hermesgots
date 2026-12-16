@@ -9,7 +9,14 @@ import { ensureWorkspace, keepWorkspace } from "@/lib/session-host"
 import { modeOf, PLAN_HINT } from "@/lib/session-work"
 import { syncChats } from "@/lib/chat-sync"
 import { clarifyUnwire } from "@/lib/clarify"
-import { db, updateProfile, type Conversation, type ModelChoice, type Unsent } from "@/lib/db"
+import {
+  db,
+  updateProfile,
+  type Attachment,
+  type Conversation,
+  type ModelChoice,
+  type Unsent,
+} from "@/lib/db"
 import { PluginRefused } from "@/lib/plugin-info"
 import { chosenOf, pickFields, storedPick, withRecent } from "@/lib/model-pick"
 import { retryText } from "@/lib/retry-message"
@@ -41,7 +48,7 @@ import {
   type Connection,
 } from "./api"
 import { DELEGATE, type Agent } from "./agents"
-import type { Turn } from "./fold"
+import { sentFileOf, type Turn } from "./fold"
 import { originOf, PAGE } from "./pages"
 import type { AnswerMark } from "./rows"
 import { saveFile, type Staged } from "./attach"
@@ -280,11 +287,19 @@ export class ChatDriver {
       resend,
       retry = false,
       files = [],
+      held = [],
       mentions = [],
-    }: { resend?: Unsent; retry?: boolean; files?: Staged[]; mentions?: Mention[] } = {},
+    }: {
+      resend?: Unsent
+      retry?: boolean
+      files?: Staged[]
+      /** Files already on the host, sent along by their path: the one the Previewer asks about. */
+      held?: Attachment[]
+      mentions?: Mention[]
+    } = {},
   ): Promise<boolean> {
     const words = text.trim()
-    if ((!words && !files.length) || this.snap.busy) return false
+    if ((!words && !files.length && !held.length) || this.snap.busy) return false
     const id = resend?.id ?? randomId()
     const at = resend?.at ?? Date.now()
     this.starting = true
@@ -293,14 +308,23 @@ export class ChatDriver {
       send: id,
       user: retry ? "" : words,
       ...(retry ? { retry: true } : {}),
-      ...(files.length
+      ...(files.length || held.length
         ? {
-            files: files.map(({ file }) => ({
-              name: file.name,
-              type: file.type,
-              size: file.size,
-              image: isPhoto(file.type),
-            })),
+            files: [
+              ...held.map(({ name, type, size, image, path }) => ({
+                name,
+                type,
+                size,
+                image,
+                ...(path ? { path } : {}),
+              })),
+              ...files.map(({ file }) => ({
+                name: file.name,
+                type: file.type,
+                size: file.size,
+                image: isPhoto(file.type),
+              })),
+            ],
           }
         : {}),
       at,
@@ -312,8 +336,17 @@ export class ChatDriver {
     try {
       const session = await this.ensureSession()
       settle = startSend(session)
-      const instructions = await this.workspace(session, words || files[0]?.file.name)
-      const saved = await Promise.all(files.map((one) => saveFile(this.connection, session, one)))
+      const instructions = await this.workspace(
+        session,
+        words || files[0]?.file.name || held[0]?.name,
+      )
+      const saved = [
+        ...held,
+        ...(await Promise.all(files.map((one) => saveFile(this.connection, session, one)))),
+      ]
+      // The files this device just saved now have a path, so their chips open before the
+      // transcript's row lands.
+      if (files.length) this.apply({ type: "saved", send: id, files: saved.map(sentFileOf) })
       const said = retry ? retryText(words) : mentionText(words, mentions)
       run = await postRun(
         this.connection,
@@ -335,14 +368,17 @@ export class ChatDriver {
           id,
           text: words,
           at,
-          attachments: files.map(({ id: file, file: blob }) => ({
-            id: file,
-            name: blob.name,
-            type: blob.type,
-            size: blob.size,
-            image: isPhoto(blob.type),
-            blob,
-          })),
+          attachments: [
+            ...held,
+            ...files.map(({ id: file, file: blob }) => ({
+              id: file,
+              name: blob.name,
+              type: blob.type,
+              size: blob.size,
+              image: isPhoto(blob.type),
+              blob,
+            })),
+          ],
         },
         error:
           error instanceof HostAway

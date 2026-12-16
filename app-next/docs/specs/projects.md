@@ -44,7 +44,7 @@ unlike its line here fails the tests.
 - **The board on the rail** · `project` · New in the app · tablet
   The same four lanes next to the 80 px rail.
 - **All files** · `files` · Works today · tablet
-  Today’s Library as a sheet: what the bot filed, by piece of work, opened in the previewer. Code changes stay in their pull requests.
+  Today’s Library as a sheet: what the bot filed, by piece of work, opened in the [Previewer](previewer.md). Code changes stay in their pull requests.
 
 ### Making a project
 

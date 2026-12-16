@@ -13,7 +13,7 @@ import { readEnvelope } from "../lib/json-envelope.ts"
 import { oneLine } from "../lib/words.ts"
 
 import { cardsByPart, type Card } from "./agents.ts"
-import { drawsRequest, type Turn } from "./fold.ts"
+import { drawsRequest, type SentFile, type Turn } from "./fold.ts"
 import { toolOf } from "./messages.ts"
 import { callStep, itemOf, thoughtStep, type Step } from "./steps.ts"
 
@@ -21,8 +21,8 @@ export type { DiffLine, Step, StepKind } from "./steps.ts"
 
 export type ChatRow =
   | { k: "day"; id: string; t: string }
-  /** Your message, and the names of the files it carried. */
-  | { k: "me"; id: string; t: string; files?: string[] }
+  /** Your message, and the files it carried. */
+  | { k: "me"; id: string; t: string; files?: SentFile[] }
   /** A message that never reached the host, with its row so it can be sent again or removed. */
   | { k: "unsent"; id: string; t: string; row: Unsent }
   | { k: "bot"; id: string; t: string; caret?: boolean; stopped?: boolean }
@@ -171,7 +171,7 @@ export function chatRows({
     const lastTools = turn.parts.findLastIndex((part) => part.kind === "tools")
     const lastText = turn.parts.findLastIndex((part) => part.kind === "text")
     day(turn.at, id)
-    const files = turn.files?.filter((file) => !file.host).map((file) => file.name)
+    const files = turn.files?.filter((file) => !file.host)
     if (drawsRequest(turn))
       rows.push({ k: "me", id: `${id}-me`, t: turn.user, ...(files?.length ? { files } : {}) })
     const own = cards[at] ?? []

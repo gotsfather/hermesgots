@@ -19,6 +19,8 @@ import {
 import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
+import { Switch } from "@/components/ui/switch"
+import type { CanvasMode } from "@/lib/canvas-document"
 import {
   MARKS,
   REFRESH,
@@ -32,14 +34,13 @@ import {
   type GalleryView,
   type ToolView,
   type WidgetSize,
+  type ListFilter,
 } from "./canvas-data"
 import { CanvasMark } from "./canvas-parts"
 import { HomeTitle, PageSheet, PhoneTop, PillButton } from "./page-frame"
 import { useDevice } from "./responsive"
 import { SheetRow } from "./sheets"
 import { EmptyState, FilterChips, LeadLine, type Tone } from "./work-marks"
-
-export type ListFilter = "all" | "building" | "archived"
 
 /**
  * Canvas's home: the title and what needs you, the board, then every canvas with its filter, and
@@ -99,7 +100,7 @@ export function CanvasHome({
             <div className="flex flex-col items-center gap-3">
               <div className="flex flex-wrap justify-center gap-2">
                 {STARTERS.slice(0, 3).map((s) => (
-                  <PillButton key={s} size={38} onClick={() => onStarter(s)}>
+                  <PillButton key={s} size={44} onClick={() => onStarter(s)}>
                     {s}
                   </PillButton>
                 ))}
@@ -113,8 +114,7 @@ export function CanvasHome({
           <span className="block text-lg font-semibold text-foreground">
             Ask for a page, get one
           </span>
-          A tracker, a dashboard, a tool. {botName} builds, checks and keeps it current. Any canvas
-          can have a widget.
+          A tracker, a dashboard, a tool. {botName} keeps it current.
         </EmptyState>
       ) : (
         <>
@@ -123,7 +123,7 @@ export function CanvasHome({
             <div className="flex items-center gap-2">
               <h2 className="flex-1 text-[15px] font-semibold">Canvases</h2>
               {onGallery && (
-                <PillButton size={34} onClick={onGallery}>
+                <PillButton size={44} onClick={onGallery}>
                   <StoreIcon aria-hidden className="size-4" />
                   Gallery
                 </PillButton>
@@ -186,7 +186,7 @@ function Choice<K extends string | number>({
             aria-checked={it.key === value}
             onClick={() => onChange(it.key)}
             className={cn(
-              "inline-flex h-9 items-center rounded-full px-3.5 text-sm font-medium whitespace-nowrap",
+              "inline-flex h-11 items-center rounded-full px-4 text-sm font-medium whitespace-nowrap",
               it.key === value ? "bg-foreground text-background" : "bg-muted hover:bg-accent",
               it.off && it.key !== value && "text-muted-foreground",
             )}
@@ -212,18 +212,12 @@ export function SwitchRow({
   onChange: (on: boolean) => void
 }) {
   return (
-    <label className="flex min-h-12 items-center gap-3">
+    <label className="flex min-h-12 cursor-pointer items-center gap-3">
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-medium">{title}</span>
         {sub && <span className="block text-xs text-muted-foreground">{sub}</span>}
       </span>
-      <input
-        type="checkbox"
-        role="switch"
-        checked={on}
-        onChange={(e) => onChange(e.target.checked)}
-        className="h-6 w-10 shrink-0 cursor-pointer appearance-none rounded-full bg-muted-foreground/40 transition-colors before:block before:size-5 before:translate-x-0.5 before:rounded-full before:bg-background before:transition-transform checked:bg-foreground checked:before:translate-x-[18px]"
-      />
+      <Switch checked={on} onCheckedChange={(next) => onChange(next)} aria-label={title} />
     </label>
   )
 }
@@ -254,7 +248,7 @@ function AskField({
       />
       <div className="flex flex-wrap gap-2">
         {ideas.map((s) => (
-          <PillButton key={s} size={34} onClick={() => onChange(s)}>
+          <PillButton key={s} size={44} onClick={() => onChange(s)}>
             {s}
           </PillButton>
         ))}
@@ -311,9 +305,6 @@ export function MakeSheet({
           {busy ? "Making it…" : "Make it"}
         </PillButton>
       </div>
-      <p className="text-center text-[13px] text-muted-foreground">
-        Nothing is built until you OK the plan.
-      </p>
     </PageSheet>
   )
 }
@@ -348,8 +339,8 @@ export function WidgetSheet({
   preview?: ReactNode
   size: WidgetSize
   onSize: (s: WidgetSize) => void
-  mode: "light" | "dark"
-  onMode: (m: "light" | "dark") => void
+  mode: CanvasMode
+  onMode: (m: CanvasMode) => void
   refresh: number
   onRefresh: (minutes: number) => void
   onBoard: boolean
@@ -386,9 +377,6 @@ export function WidgetSheet({
             <PillButton size={48} dark wide disabled={!ask.trim()} onClick={onMake}>
               Make the widget
             </PillButton>
-            <p className="text-center text-[13px] text-muted-foreground">
-              Shows this canvas’s data. Tap it to open the canvas.
-            </p>
           </>
         )}
       </PageSheet>
@@ -513,9 +501,6 @@ export function NewWidgetSheet({
       <PillButton size={48} dark wide disabled={!value.trim() || busy} onClick={onMake}>
         {busy ? "Making it…" : "Make it"}
       </PillButton>
-      <p className="text-center text-[13px] text-muted-foreground">
-        Every widget lives on a canvas. Tap it to open the canvas.
-      </p>
     </PageSheet>
   )
 }
@@ -658,7 +643,7 @@ export function OptionsSheet({
             />
             Include data
           </label>
-          <PillButton size={38} onClick={onExport}>
+          <PillButton size={44} onClick={onExport}>
             <DownloadIcon aria-hidden className="size-4" />
             Export
           </PillButton>
@@ -707,7 +692,7 @@ export function GallerySheet({
               <span className="block text-sm text-muted-foreground">{g.what}</span>
             </span>
             <PillButton
-              size={34}
+              size={44}
               dark={!installed[g.slug]}
               disabled={Boolean(installed[g.slug])}
               onClick={() => onInstall(g.slug)}
@@ -723,7 +708,7 @@ export function GallerySheet({
       </ul>
       {onImport && <SheetRow icon={ImportIcon} title="Import a canvas file" onClick={onImport} />}
       <p className="text-center text-[13px] text-muted-foreground">
-        Made by other people. Runs locked down until you trust it.
+        Runs locked down until you trust it.
       </p>
     </PageSheet>
   )
