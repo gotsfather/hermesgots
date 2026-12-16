@@ -66,9 +66,17 @@ async function server(
   return response.json().catch(() => ({})) as Promise<unknown>
 }
 
+/** The host's jobs as it sent them, paused ones too: what Threads and Routines both read. */
+export async function readJobs(host: HostConnection, signal?: AbortSignal): Promise<unknown[]> {
+  const body = (await server(host, jobs(host, "?include_disabled=true"), { signal })) as {
+    jobs?: unknown
+  } | null
+  return Array.isArray(body?.jobs) ? body.jobs : []
+}
+
 /** Every routine on the bot, paused ones too. */
 export async function listRoutines(host: HostConnection, signal?: AbortSignal) {
-  return routinesOf(await server(host, jobs(host, "?include_disabled=true"), { signal }))
+  return routinesOf({ jobs: await readJobs(host, signal) })
 }
 
 /** Each routine's last runs, oldest first. */
