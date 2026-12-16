@@ -478,12 +478,20 @@ function useWorkingTodos(host: HostConnection | undefined, sessions: string[]) {
     if (!host || !asked) return
     const connection = { server: host.baseUrl, key: host.apiKey }
     const controller = new AbortController()
+    const scanned = new Set<string>()
+    const listOf = async (id: string) => {
+      const newest = await readTodos(connection, id, controller.signal)
+      if (newest) {
+        scanned.add(id)
+        return [id, newest] as const
+      }
+      if (scanned.has(id)) return [id, undefined] as const
+      const older = await readTodos(connection, id, controller.signal, { allPages: true })
+      scanned.add(id)
+      return [id, older] as const
+    }
     const read = () =>
-      Promise.all(
-        asked
-          .split("\n")
-          .map(async (id) => [id, await readTodos(connection, id, controller.signal)] as const),
-      ).then((pairs) => {
+      Promise.all(asked.split("\n").map(listOf)).then((pairs) => {
         if (controller.signal.aborted) return
         setHeld((was) => {
           const next = { ...was }

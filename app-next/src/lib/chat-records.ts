@@ -13,17 +13,17 @@ export interface Todo {
   status: TodoStatus
   /** Another item's id, making this one its subtask. */
   parent?: string
-  /** How far it sits under its parents, as the plugin worked it out; 0 when it is a root. */
+  /** How far it sits under its parents, read from the transcript's parents; 0 when it is a root. */
   depth: number
 }
 
-/** A todo list's progress, as the plugin worked it out: a cancelled item counts for neither. */
+/** A todo list's progress: a cancelled item counts for neither. */
 export interface TodoProgress {
   done: number
   total: number
 }
 
-/** How deep a subtask may indent, the same cap the plugin states each item's depth under. */
+/** How deep a subtask may indent, the same cap the plugin and app-next use. */
 export const MAX_TODO_DEPTH = 3
 
 export interface ToolEvent {
