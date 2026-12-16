@@ -1,11 +1,3 @@
-"""The plugin's version stamp, held to one answer.
-
-``plugin.yaml`` is what Hermes reads to decide an install's version, so it is the plugin's only
-version stamp.
-
-Run: python3 -m unittest plugin.tests.test_plugin_versions -v
-"""
-
 from __future__ import annotations
 
 import re

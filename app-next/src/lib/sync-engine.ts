@@ -55,25 +55,27 @@ export async function syncDocument<T>(
   throw new Error("Another device kept changing the same data. Try again.")
 }
 
-/** Syncs one document's writer: the bots document applies its rows; the rest merge empty for now. */
+/** Syncs one document's writer: the bots document applies its rows; the others keep the host's copy. */
 export type DocumentSync = (transport: DocTransport) => Promise<void>
 
-/** Syncs the five documents concurrently, using each document's handler where this app has one. */
+const emptyLocalDoc = async (): Promise<Doc<unknown>> => ({} as Doc<unknown>)
+const ignorePull = async (): Promise<void> => {}
+
+function hostHeldDocument(name: SyncDocument): DocumentSync {
+  return async (transport) => {
+    await syncDocument<unknown>(transport, plaintextCodec, name, emptyLocalDoc, ignorePull)
+  }
+}
+
+/** Syncs the five documents concurrently, using each document's handler or keeping the host's copy. */
 export async function syncDocuments(
   transport: DocTransport,
   documents: Partial<Record<SyncDocument, DocumentSync>> = {},
 ): Promise<void> {
   await Promise.all(
     SYNC_DOCUMENTS.map((name) => {
-      const run = documents[name]
-      if (run) return run(transport)
-      return syncDocument<unknown>(
-        transport,
-        plaintextCodec,
-        name,
-        async () => ({}) as Doc<unknown>,
-        async () => {},
-      )
+      const run = documents[name] ?? hostHeldDocument(name)
+      return run(transport)
     }),
   )
 }

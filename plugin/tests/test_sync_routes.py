@@ -1,11 +1,3 @@
-"""The host sync document routes and store contract.
-
-The five synced documents live plaintext in the plugin store with an etag per document, behind the
-plugin's Bearer key on the default profile. Named profiles never serve sync.
-
-Run: python3 -m unittest plugin.tests.test_sync_routes -v
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -95,7 +87,6 @@ class SyncRoutesTest(unittest.TestCase):
         self.assertIsInstance(etag, str)
         self.assertTrue(etag, "a write mints an etag")
 
-        # A write with no etag only creates a missing document; it cannot overwrite one.
         conflict = self.put("bots", {"data": {"bot-1": {"name": "Other"}}})
         self.assertEqual(conflict["status"], 412)
 
@@ -103,7 +94,6 @@ class SyncRoutesTest(unittest.TestCase):
         self.assertEqual(read["status"], 200)
         self.assertEqual(read["payload"], {"etag": etag, "data": data})
 
-        # A write naming a stale etag is refused and leaves the stored document alone.
         stale = self.put("bots", {"data": {"bot-1": {"name": "Stale"}}, "etag": "not-it"})
         self.assertEqual(stale["status"], 412)
         self.assertEqual(self.get("bots")["payload"]["data"], data)
@@ -128,6 +118,16 @@ class SyncRoutesTest(unittest.TestCase):
             self.assertEqual(answer["status"], 403, f"{method} to a named profile")
             self.assertIn("error", answer["payload"])
         self.assertEqual(self.get("bots")["status"], 404, "nothing was written")
+
+    def test_sync_route_handlers_carry_non_mirrored_metadata(self) -> None:
+        sync_routes = [
+            (method, path, handler)
+            for method, path, handler in self.app.router.added
+            if path.startswith(plugin.PREFIX + "/sync/")
+        ]
+        self.assertTrue(sync_routes)
+        for _, path, handler in sync_routes:
+            self.assertFalse(getattr(handler, "gots_mirror", True), path)
 
     def test_the_mirror_refuses_sync_paths_for_named_profiles(self) -> None:
         mirrored = [

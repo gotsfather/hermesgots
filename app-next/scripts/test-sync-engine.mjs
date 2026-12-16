@@ -1,4 +1,3 @@
-/** Syncing the plaintext host documents: merge, 412 retry, and recovering every linked host. */
 import assert from "node:assert/strict"
 import test from "node:test"
 
@@ -16,7 +15,6 @@ async function load(path, what) {
   }
 }
 
-/** A host's five plaintext documents with the etag contract; a conflicting write can be queued. */
 function fakeHost(initial = {}, conflict = undefined) {
   const docs = new Map()
   for (const [name, doc] of Object.entries(initial)) docs.set(name, { ...doc })
@@ -28,7 +26,6 @@ function fakeHost(initial = {}, conflict = undefined) {
     if (queued && queued.method === method && queued.doc === doc) {
       const step = queued
       queued = undefined
-      // Another device wrote between this device's read and its write.
       docs.set(doc, { etag: `e${++etag}`, data: step.data })
       return json({ error: "Changed since it was read" }, 412)
     }
@@ -59,7 +56,6 @@ function fakeHost(initial = {}, conflict = undefined) {
   return { docs, calls, request }
 }
 
-/** A device's bot rows and tombstones, standing in for Dexie. */
 function memoryBots() {
   const profiles = new Map()
   const tombstones = new Map()
@@ -143,7 +139,6 @@ test("sync merges the bots document over plaintext host documents and retries a 
     bots: botsMod.botsSync(device.store),
   })
 
-  // The bots document was read, refused once, re-read and written back merged.
   assert.deepEqual(
     host.calls.filter((call) => call.doc === "bots").map(({ method }) => method),
     ["GET", "POST", "GET", "POST"],
@@ -156,7 +151,6 @@ test("sync merges the bots document over plaintext host documents and retries a 
   assert.equal("seenAt" in stored.local.value, false, "local fields stay off the document")
   assert.equal("v" in stored, false, "the document is plaintext, not sealed")
 
-  // Every allowed document was asked for, and neither retired document was.
   assert.deepEqual([...new Set(host.calls.map((call) => call.doc))].sort(), [
     "bots",
     "code",
@@ -172,7 +166,6 @@ test("sync merges the bots document over plaintext host documents and retries a 
     p: { at: 1, value: { name: "Keep me" } },
   })
 
-  // Pulled rows landed with their host addresses and keys, including the concurrent host.
   assert.equal(device.profiles.get("remote").baseUrl, "https://remote.example/v1")
   assert.equal(device.profiles.get("remote").apiKey, "remote-key")
   assert.equal(device.profiles.get("other").baseUrl, "https://other.example/v1")
@@ -226,7 +219,6 @@ test("a new device recovers every linked host from the bots document", async () 
       },
     ],
   )
-  // A fresh device had nothing newer to push, so the bots document was left as it was.
   assert.equal(
     host.calls.some((call) => call.method !== "GET"),
     false,

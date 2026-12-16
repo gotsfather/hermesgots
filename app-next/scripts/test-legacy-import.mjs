@@ -1,4 +1,3 @@
-/** Importing the deprecated app's sealed Netlify documents into the sync host, once. */
 import assert from "node:assert/strict"
 import test from "node:test"
 
@@ -41,7 +40,6 @@ async function seal(key, value, aad) {
   return { v: 1, iv: toBase64(iv), ct: toBase64(ct) }
 }
 
-/** The deprecated app's `gots` database, with its vault row holding this device's data key. */
 async function oldKeyDatabase(key, userId) {
   const indexedDB = new IDBFactory()
   const database = await new Promise((resolve, reject) => {
@@ -72,7 +70,6 @@ function useIndexedDB(indexedDB) {
 
 const clone = (value) => structuredClone(value)
 
-/** The sync host's document transport: etag-checked writes, a queued conflict or failed write. */
 function fakeHost(initial = {}, { conflict, failPut } = {}) {
   const docs = new Map(
     Object.entries(initial).map(([name, held]) => [name, { etag: held.etag, data: clone(held.data) }]),
@@ -245,7 +242,6 @@ test("the first link moves old sealed documents to the host", async () => {
   })
   assert.equal(result, "imported")
 
-  // Only the five live documents were asked for, never vault or inbox.
   assert.deepEqual(
     requested.map(({ doc }) => doc).sort(),
     ["bots", "code", "prompts", "settings", "shares"],
@@ -260,7 +256,6 @@ test("the first link moves old sealed documents to the host", async () => {
     false,
   )
 
-  // The conflict retried, and the merged bots document keeps the host's rows and the old one.
   assert.deepEqual(
     host.calls.filter((call) => call.doc === "bots").map(({ method }) => method),
     ["GET", "PUT", "GET", "PUT"],
@@ -274,14 +269,12 @@ test("the first link moves old sealed documents to the host", async () => {
   assert.deepEqual(host.docs.get("bots").data["host-bot"], hostBot)
   assert.deepEqual(host.docs.get("bots").data["concurrent-bot"], concurrentBot)
 
-  // A host record newer than the old copy is never overwritten.
   const prompts = host.docs.get("prompts").data
   assert.equal(prompts.p1.value.name, "Host newer")
   assert.equal(prompts.p1.at, 200)
   assert.equal(prompts["host-only"].value.name, "Host only")
   assert.deepEqual(prompts.p2, oldPrompts.p2)
 
-  // The remaining documents landed plaintext on the host.
   assert.deepEqual(host.docs.get("settings").data, oldSettings)
   assert.deepEqual(host.docs.get("shares").data, oldShares)
   assert.deepEqual(host.docs.get("code").data, oldCode)
@@ -289,7 +282,6 @@ test("the first link moves old sealed documents to the host", async () => {
     assert.equal("v" in host.docs.get(name).data, false, `${name} is plaintext on the host`)
   }
 
-  // The done flag is set after all five land, and a later pass calls old Netlify no more.
   assert.equal(legacy.legacyImportDone(), true)
   assert.notEqual(storage.getItem(`gots-next:${legacy.LEGACY_IMPORT_DONE_KEY}`), null)
 
@@ -533,7 +525,6 @@ test("a failed host write keeps the import pending for the next sync", async () 
   await assert.rejects(() => legacy.importLegacyDocuments(options), /host write failed/)
   assert.equal(legacy.legacyImportDone(), false, "a failed write leaves the flag unset")
 
-  // Another device wrote the shares document while this device waited to retry.
   const existingShare = {
     at: 20,
     value: {

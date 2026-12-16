@@ -38,17 +38,22 @@ export function useSyncState() {
   return useSyncExternalStore(subscribe, () => state)
 }
 
+function hostChanged(before: Profile | undefined, after: Profile): boolean {
+  return Boolean(before && (before.baseUrl !== after.baseUrl || before.apiKey !== after.apiKey))
+}
+
+function syncWidgetsForHostChanges(profiles: Profile[], previous: Map<string, Profile>) {
+  for (const profile of profiles) {
+    if (hostChanged(previous.get(profile.id), profile)) void syncCanvasWidgetBot(profile)
+  }
+}
+
 const bots: BotStore = {
   profiles: () => db.profiles.toArray(),
   botTombstones: async () =>
     (await db.tombstones.where("id").startsWith("bot:").toArray()) as BotTombstone[],
   getProfile: (id) => db.profiles.get(id),
-  saveProfile: async (profile: Profile, previous: Profile | undefined) => {
-    await saveProfile(profile)
-    // Another device moved the bot to a new host or key: its home screen widgets follow.
-    if (previous && (previous.baseUrl !== profile.baseUrl || previous.apiKey !== profile.apiKey))
-      void syncCanvasWidgetBot(profile)
-  },
+  saveProfile: (profile) => saveProfile(profile),
   removeProfile: (id) => deleteProfile(id, { remote: true }),
   forgetTombstone: (id) => db.tombstones.delete(id),
   applyPull: async (pull, previous) => {
@@ -63,12 +68,7 @@ const bots: BotStore = {
     }
     if (writes.length) {
       await saveProfiles(writes)
-      // Another device moved the bot to a new host or key: its home screen widgets follow.
-      for (const profile of writes) {
-        const before = previous.get(profile.id)
-        if (before && (before.baseUrl !== profile.baseUrl || before.apiKey !== profile.apiKey))
-          void syncCanvasWidgetBot(profile)
-      }
+      syncWidgetsForHostChanges(writes, previous)
     }
     for (const id of removed) await deleteProfile(id, { remote: true })
   },
@@ -97,13 +97,7 @@ export function syncNow(): Promise<void> {
       const server = readSyncServer()
       if (!server) break
       const host = hostDocs(server)
-      try {
-        // The one-time old import is best effort: its failure leaves the flag unset to retry later
-        // and never blocks or fails the host sync.
-        await importLegacyNetlify(siteUrl(), host)
-      } catch {
-        // Retried on a later pass.
-      }
+      await importLegacyNetlify(siteUrl(), host).catch(() => undefined)
       try {
         await syncDocuments(host, { bots: botsSync(bots) })
         setState({ error: undefined })

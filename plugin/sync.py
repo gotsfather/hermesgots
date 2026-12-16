@@ -67,29 +67,22 @@ from .store import connect, home_of, now_ms
 
 logger = logging.getLogger(__name__)
 
-# What `info` advertises so the app knows this host can hold the synced documents.
 FEATURE = "sync_host"
 
-# The five documents the host serves, and only those (`vault` and `inbox` are retired).
 DOCUMENTS = ("bots", "prompts", "settings", "shares", "code")
 
-# The largest request body the document routes accept, matching the old document contract.
 MAX_BYTES = 1024 * 1024
 
-# How long a joining host waits for the sync server's member route before keeping its membership
-# without peers. A sync server that is down or slow only costs peer features.
 MEMBERS_TIMEOUT_S = 2.0
 
 MEMBERS_PATH = "/api/plugins/gots/sync/members"
 
-# Refusal codes the app acts on: another sync group (with its sync server) and an unknown group.
 CODE_ANOTHER_GROUP = "another_group"
 CODE_UNKNOWN_GROUP = "unknown_group"
 
 
 @contextlib.contextmanager
 def _transaction(path: Path) -> Iterator[Any]:
-    """One immediate SQLite transaction on the store, committed or rolled back and closed."""
     conn = connect(path)
     try:
         conn.execute("BEGIN IMMEDIATE")
@@ -183,9 +176,6 @@ def delete(path: Path, name: str) -> None:
         conn.close()
 
 
-# The sync group
-
-
 def _required_text(value: Any, field: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise SyncError(f"Missing {field}", 400)
@@ -193,7 +183,6 @@ def _required_text(value: Any, field: str) -> str:
 
 
 def _address(value: Any, field: str) -> str:
-    """A sync server or host address: scheme and host, no query or fragment, no trailing slash."""
     if not isinstance(value, str):
         raise SyncError(f"Invalid {field}", 400)
     address = link.base_address(value, exact=True)

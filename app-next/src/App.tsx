@@ -53,8 +53,6 @@ function Arrivals() {
       receiveShare(share)
       void navigate("/share")
     })
-    // A home screen widget's tap: the canvas on its own bot's Canvas. A link with no bot or canvas
-    // opens the bot opened last.
     onAppLink((url) => {
       if (url.startsWith("gots://canvas")) {
         const link = new URL(url).searchParams
@@ -65,7 +63,6 @@ function Arrivals() {
         )
         return true
       }
-      // The QR code `gots link` prints: link its host with the address and key it carries.
       if (parseHostLink(url)) {
         void linkHostFromLink(url)
           .then(({ bot }) => {
@@ -87,7 +84,6 @@ function Arrivals() {
   return null
 }
 
-/** Local bots open with no host linked; otherwise setup links a host before it runs any step. */
 function Home() {
   const server = useSyncServer()
   const local = useLiveQuery(

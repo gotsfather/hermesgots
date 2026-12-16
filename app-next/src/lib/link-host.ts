@@ -83,23 +83,25 @@ let heldServer: SyncServerRecord | null = null
 
 function parseServer(raw: string | null): SyncServerRecord | null {
   if (!raw) return null
+  let value: unknown
   try {
-    const value = JSON.parse(raw) as Partial<SyncServerRecord> | null
-    if (
-      value &&
-      typeof value.url === "string" &&
-      typeof value.key === "string" &&
-      typeof value.group === "string" &&
-      value.url &&
-      value.key &&
-      value.group
-    ) {
-      return { url: value.url, key: value.key, group: value.group }
-    }
+    value = JSON.parse(raw)
   } catch {
-    // A record this device can't read is no sync server.
+    return null
   }
-  return null
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null
+  const record = value as Record<string, unknown>
+  if (
+    typeof record.url !== "string" ||
+    typeof record.key !== "string" ||
+    typeof record.group !== "string" ||
+    !record.url ||
+    !record.key ||
+    !record.group
+  ) {
+    return null
+  }
+  return { url: record.url, key: record.key, group: record.group }
 }
 
 /** This device's sync server record, or null before a host links. */
@@ -210,7 +212,6 @@ async function checkHost(connect: HostLinkConnect, host: HostLinkHost): Promise<
   return info
 }
 
-/** Makes the first linked host this device's sync server and stores its group. */
 async function linkSyncServer(
   connect: HostLinkConnect,
   host: HostLinkHost,
@@ -226,7 +227,6 @@ async function linkSyncServer(
   return { hostId: minted.hostId, server }
 }
 
-/** Joins a later host to this device's group, answering the host's id and stored server record. */
 async function joinSyncServer(
   connect: HostLinkConnect,
   host: HostLinkHost,
@@ -250,8 +250,6 @@ async function joinSyncServer(
     hostId = joined.hostId
     group = joined.group ?? server.group
   }
-  // Re-linking the sync server itself with a rotated key refreshes its stored record; a later
-  // bot host joining the same group never replaces the sync server's key or address.
   const sameServer = normalizeHostAddress(server.url) === address
   if (!sameServer) return { hostId, server }
   const updated: SyncServerRecord = { url: address, key: host.apiKey, group: group ?? server.group }

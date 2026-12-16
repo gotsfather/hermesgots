@@ -1,4 +1,3 @@
-/** Linking a Hermes host from a QR deep link or by typing its address and API key. */
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
@@ -9,6 +8,7 @@ import {
   linkHost,
   normalizeHostAddress,
   parseHostLink,
+  readSyncServer,
 } from "../src/lib/link-host.ts"
 
 const INFO = {
@@ -320,6 +320,19 @@ test("re-linking the sync server with a rotated key stores the new key", async (
   })
   assert.equal(linked.server.key, "new-key")
   assert.equal(bots[0].apiKey, "new-key")
+})
+
+test("a malformed stored sync server reads as no server", () => {
+  memoryStorage({ "sync-server": "{not json" })
+  assert.equal(readSyncServer(), null)
+  memoryStorage({ "sync-server": { url: "https://sync.example", key: "", group: "group-1" } })
+  assert.equal(readSyncServer(), null)
+  memoryStorage({ "sync-server": { url: "https://sync.example", key: "k", group: "group-1" } })
+  assert.deepEqual(readSyncServer(), {
+    url: "https://sync.example",
+    key: "k",
+    group: "group-1",
+  })
 })
 
 test("the Android shell opens gots link addresses", () => {

@@ -1,4 +1,3 @@
-/** A bot rename and a host removal travel in the bots document, with no registry call. */
 import assert from "node:assert/strict"
 import test from "node:test"
 import { act, useEffect } from "react"
@@ -46,7 +45,6 @@ const json = (body: unknown, status = 200) =>
     headers: { "content-type": "application/json" },
   })
 
-/** The host's plugin: profile rename and the five plaintext documents with an etag. */
 function fakeHost(initial: Record<string, Record<string, unknown>> = {}) {
   const docs = new Map<string, { etag: string; data: Record<string, unknown> }>(
     Object.entries(initial).map(([doc, data]) => [doc, { etag: `e0-${doc}`, data }]),
@@ -180,7 +178,6 @@ test("host removal deletes the host's bots and leaves bot tombstones for the bot
   }
 })
 
-/** The deprecated app's `gots` database holding this device's old data key. */
 async function seedOldVaultKey() {
   const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, [
     "encrypt",

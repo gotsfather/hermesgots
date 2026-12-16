@@ -1036,7 +1036,6 @@ function Drawer({
   )
 }
 
-/** You, at the foot: Settings, and on a wide screen the button that folds the sidebar. */
 function You({
   collapse,
   onCollapse,

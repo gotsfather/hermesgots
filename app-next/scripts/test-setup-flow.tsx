@@ -1,4 +1,3 @@
-/** The app opens on local bots, and setup links a host without Identity or a vault. */
 import assert from "node:assert/strict"
 import test from "node:test"
 import { act } from "react"

@@ -1,13 +1,3 @@
-"""``hermes gots link`` prints a QR deep link and configures the default profile.
-
-The new no-code path writes the API server enable flag, key and app CORS origins into the default
-profile's ``.env``, saves the host address, and prints a ``gots://link?url=...&key=...`` deep link
-with a terminal QR code. A named profile is refused there. The legacy ``<code> --site`` path stays
-for the deprecated app.
-
-Run: python3 -m unittest plugin.tests.test_link_cli -v
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -42,7 +32,6 @@ def run(*argv: str) -> tuple[int, str]:
 
 
 def deep_link_from(output: str) -> urllib.parse.SplitResult:
-    """The one ``gots://link?...`` line printed, parsed into its parts and query."""
     matches = [
         line.strip() for line in output.splitlines() if line.strip().startswith("gots://link?")
     ]

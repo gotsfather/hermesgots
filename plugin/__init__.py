@@ -307,7 +307,6 @@ def _error(web: Any, message: str, status: int, code: str | None = None):
 
 
 def _serves_sync(home: Optional[Path]) -> bool:
-    """Only a store whose own profile home is the default profile serves the synced documents."""
     return home is not None and link.profile_name(home) == "default"
 
 
@@ -486,10 +485,9 @@ def mirror_for_profiles(app: Any, web: Any) -> None:
     """
 
     async def refuse_sync(request: "web.Request"):
-        # Sync serves only the default profile; a named profile's sync path is answered, never
-        # mirrored onto the default profile's documents.
         return _sync_default_only(web)
 
+    setattr(refuse_sync, "gots_mirror", False)
     app.router.add_route("*", f"{PREFIX}/p/{{profile}}/sync/{{rest:.*}}", refuse_sync)
 
     try:
@@ -506,6 +504,7 @@ def mirror_for_profiles(app: Any, web: Any) -> None:
                 return _error(web, "Unknown or unconfigured profile", 404)
             return await handler(request)
 
+        setattr(run, "gots_mirror", False)
         return run
 
     for route in list(app.router.routes()):
@@ -514,8 +513,7 @@ def mirror_for_profiles(app: Any, web: Any) -> None:
         path = path.replace("{rest}", "{rest:.*}")
         if route.method == "HEAD" or not path.startswith(PREFIX + "/"):
             continue
-        # Sync routes are default-profile only and were already refused above for a named profile.
-        if path.startswith(PREFIX + "/sync/") or path.startswith(PREFIX + "/p/"):
+        if not getattr(route.handler, "gots_mirror", True):
             continue
         app.router.add_route(
             route.method, f"{PREFIX}/p/{{profile}}{path[len(PREFIX):]}", scoped(route.handler)
@@ -790,7 +788,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 "widget_reason": widget_reason,
                 "features": [
                     "cron_runs",
-                    # The default profile holds the five synced documents for the app (`sync.py`).
                     *([sync.FEATURE] if _serves_sync(info_home) else []),
                     *browser_features,
                     *profiles_features,
@@ -3778,7 +3775,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         return web.json_response({"object": "gots.push", "subscribed": False})
 
     def sync_refusal(error: "sync.SyncError"):
-        """A sync refusal with its code and, for another group, the sync server it belongs to."""
         body: Dict[str, Any] = {"error": {"message": error.words}}
         if error.code is not None:
             body["error"]["code"] = error.code
@@ -3798,7 +3794,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         return None
 
     def sync_guard(request: "web.Request") -> Optional["web.Response"]:
-        """The Bearer check and the default-profile-only check every sync route answers first."""
         denied = unauthorized(request)
         if denied is not None:
             return denied
@@ -3812,6 +3807,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     return refused
                 return await handler(request)
 
+            setattr(run, "gots_mirror", False)
             return run
 
         return wrap
@@ -3902,8 +3898,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         return web.json_response(joined)
 
     async def post_sync_member(request: "web.Request") -> "web.Response":
-        # The group id is the credential and never an API key: the sync server's key stays in the
-        # app, and this route unlocks member names and addresses only, never documents.
         try:
             body = await read_sync_body(request)
             members = await asyncio.to_thread(

@@ -56,7 +56,6 @@ INFO = b"gots-inbox-v1"
 HOST_KEYS = ("token", "site", "userId", "hostId", "inbox", "origins")
 LINK_SYNC_FEATURE = "link_sync"
 
-# The new host-link path serves only the default profile and opens this app origins list.
 DEFAULT_PROFILE_ONLY = (
     "Only the default profile links to Gots. Run `hermes gots link` from the default profile."
 )
@@ -166,9 +165,6 @@ def call(
     except (urllib.error.URLError, OSError) as error:
         raise LinkError(f"Couldn't reach Gots at {site}: {error}") from None
     return json.loads(raw) if raw else None
-
-
-# State
 
 
 def state_path(home: Path) -> Path:
@@ -728,7 +724,6 @@ def print_link(url: str, key: str) -> None:
 
 
 def _cmd_link_host(home: Path, state: Dict[str, Any], args: Any) -> int:
-    """The no-code link: configure the default profile and print its QR deep link."""
     if profile_name(home) != "default":
         print(DEFAULT_PROFILE_ONLY)
         return 2
@@ -759,7 +754,6 @@ def _cmd_link_host(home: Path, state: Dict[str, Any], args: Any) -> int:
 
 
 def _cmd_link_legacy(home: Path, state: Dict[str, Any], args: Any) -> int:
-    """The deprecated app's ``<code> --site`` path through the registry."""
     site = (args.site or state.get("site") or "").rstrip("/")
     if not site:
         print("Add --site with the address you open Gots at, as the app's command does.")
@@ -793,19 +787,15 @@ def _cmd_link_legacy(home: Path, state: Dict[str, Any], args: Any) -> int:
                 print("Skipped. The app can't reach this profile until they're set.")
 
         if publish(home, state, process_env=True, force=True):
-            # Checks in at once, so the app shows it online without waiting for the gateway.
             check_in(home, process_env=True)
-            # The host is linked once, so every profile it serves arrives with it (ADR 0246).
             adopted = link_host(home, state, url=state.get("url") or url)
             print(f"Linked {record(home, state, process_env=True)['name']}. It shows up in Gots now.")
             if adopted:
                 others = ", ".join(profile_name(path) for path in adopted)
                 print(f"This host serves {others} too, so they arrive as bots of their own.")
-                # The keys written into their .env are read when a gateway starts.
                 restart = True
         else:
             print("Linked, but this profile has no API_SERVER_KEY yet, so the app can't use it.")
-        # Gots is a delivery platform now, so a routine made in a chat can answer there (ADR 0081).
         if enable_platform(home):
             restart = True
             print("Turned Gots on as a delivery platform, so a routine's answer can arrive in a chat.")

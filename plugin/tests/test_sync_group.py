@@ -1,12 +1,3 @@
-"""The host sync group routes and membership store contract.
-
-A host belongs to at most one sync group. The first link mints the group on the sync server; a
-later host joins with the group id and calls the sync server's member route best effort. Named
-profiles never serve or hold a sync group.
-
-Run: python3 -m unittest plugin.tests.test_sync_group -v
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -35,7 +26,6 @@ DOCS_PATH = plugin.PREFIX + "/sync/docs/{name}"
 
 
 def closed_port() -> int:
-    """A local port with nothing listening on it, so a call there fails at once."""
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         return sock.getsockname()[1]
@@ -157,7 +147,6 @@ class SyncGroupTest(unittest.TestCase):
             self.get_group()["payload"], {"hostId": host_id, "group": "group-a"}
         )
 
-        # Joining the same group again keeps the same host id and membership.
         with mock.patch.object(sync, "call_members", return_value=[], create=True):
             again = self.join(
                 {"group": "group-a", "syncServer": server, "address": address}

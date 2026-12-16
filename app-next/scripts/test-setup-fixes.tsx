@@ -1,4 +1,3 @@
-/** Setup's coins, board switch and sheets, as the PR 215 review found them. */
 import assert from "node:assert/strict"
 import test from "node:test"
 import { act, useState } from "react"

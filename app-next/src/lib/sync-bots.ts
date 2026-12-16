@@ -69,11 +69,14 @@ function localBotDoc(profiles: Profile[], tombstones: BotTombstone[]): Doc<BotVa
   for (const profile of profiles) {
     doc[profile.id] = { at: profile.updatedAt, value: botValue(profile) }
   }
-  // Only a bot's own tombstone is a bot removal: a chat's names the bot it belonged to.
   for (const tombstone of tombstones) {
     doc[tombstone.profileId] = { at: tombstone.deletedAt, deleted: true }
   }
   return doc
+}
+
+function carriesRemoval(tombstone: BotTombstone, merged: Doc<BotValue>): boolean {
+  return merged[tombstone.profileId]?.at === tombstone.deletedAt
 }
 
 /** Syncs the `bots` document: merges this device's rows with the host's and applies the pull. */
@@ -108,9 +111,8 @@ export function botsSync(store: BotStore): (transport: DocTransport) => Promise<
         }
       },
     )
-    // Pushed removals live on in the merged document; the tombstone that said so can go.
     const settled = seenTombstones
-      .filter((tombstone) => merged[tombstone.profileId]?.at === tombstone.deletedAt)
+      .filter((tombstone) => carriesRemoval(tombstone, merged))
       .map((tombstone) => tombstone.id)
     if (!settled.length) return
     if (store.forgetTombstones) await store.forgetTombstones(settled)

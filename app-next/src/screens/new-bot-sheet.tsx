@@ -106,7 +106,6 @@ function CreateBot({
         updatedAt: now,
       }
       await saveProfile(row)
-      // Sync carries the new bot in the bots document, and the sheet closes on it.
       await syncNow()
     } catch (failure) {
       setError(

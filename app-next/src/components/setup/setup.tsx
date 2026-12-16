@@ -72,7 +72,6 @@ export function Setup() {
     answer: answers[p.id],
   }))
 
-  // Until a button picks the next step, setup stands where this device's state puts it.
   const [chosen, setStep] = useState<Step>()
   const step = chosen ?? setupStep({ syncServer, bots: bots.length })
 

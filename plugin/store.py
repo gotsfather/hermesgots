@@ -137,12 +137,6 @@ logger = logging.getLogger(__name__)
 # whether its recording is kept. 97 is the shelf (`shelf.py`): the links, files and notes saved for
 # the host's bots to read, their parts, a full-text index over those parts, which chats read them and
 # the questions asked of the whole shelf.
-# 98 keeps the five synced documents (`sync.py`): one plaintext JSON row per allowed document name
-# with the etag a write names. One new table, so nothing already written has to move.
-# 99 keeps the host's sync group (`sync.py`): one row naming this host and the single group it
-# belongs to (the sync server address is set for a member host and null for the sync server), and
-# the member address directory a sync server keeps (`sync_members`). Two new tables, so nothing
-# already written has to move.
 SCHEMA_VERSION = 99
 
 
@@ -1600,8 +1594,6 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
                    updated_at INTEGER NOT NULL
                )"""
         )
-        # v98: the five synced documents (`sync.py`). `data` is the plaintext JSON object, `etag` the
-        # version the app writes against, and `updated_at` the host's clock the row last landed at.
         conn.execute(
             """CREATE TABLE IF NOT EXISTS sync_docs (
                    name TEXT PRIMARY KEY,
@@ -1610,10 +1602,6 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
                    updated_at INTEGER NOT NULL
                )"""
         )
-        # v99: the sync group this host belongs to (`sync.py`). One row, since a store is one default
-        # profile's; `sync_server` is null when this host is the sync server itself, else the address
-        # of the server it joined. `sync_members` is the member list a sync server records through
-        # its keyless member route: one row per host, replaced as it re-registers.
         conn.execute(
             """CREATE TABLE IF NOT EXISTS sync_group (
                    host_id TEXT NOT NULL,
